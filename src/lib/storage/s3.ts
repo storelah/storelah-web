@@ -1,6 +1,7 @@
 /**
  * S3-compatible object storage. Locally this is MinIO from docker compose; on
- * Railway it is the MinIO template. Only the endpoint and credentials differ.
+ * Railway it is a Railway Bucket. Only the endpoint, credentials and
+ * addressing style (S3_FORCE_PATH_STYLE) differ.
  */
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";

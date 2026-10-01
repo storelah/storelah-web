@@ -1,6 +1,6 @@
 # Local infrastructure for the demo: Postgres + MinIO (S3-compatible).
-# On Railway the same two services come from the Postgres plugin and the MinIO template;
-# only the env vars in .env change.
+# Railway never reads this file: there, Postgres is the Railway Postgres service and
+# MinIO is replaced by a Railway Bucket. See docs/setup/railway.md.
 services:
   postgres:
     image: postgres:17

@@ -1,25 +1,49 @@
 # Deploying on Railway
 
-Three services in one Railway project (Singapore region):
+`docker-compose.yml` is local only; Railway never reads it. A deployed environment replaces its services:
 
-1. **Postgres** (Railway plugin). Copy `DATABASE_URL`.
-2. **MinIO** (Railway template). Set `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`. Expose port 9000 with a public domain. Open the console (port 9001) and create the bucket `captures`, or run `mc mb` once.
-3. **App** (this repo). Build `pnpm build`; start `pnpm db:migrate && pnpm db:seed && pnpm start`.
+| `docker-compose.yml` service | On Railway |
+| --- | --- |
+| `postgres` | Railway Postgres service, on a volume |
+| `minio` + `minio-init` | Railway Bucket (the bucket exists on creation; no init step) |
 
-App variables:
+## Services
 
-```
-DATABASE_URL=<from Postgres plugin>
-S3_ENDPOINT=http://<minio-service>.railway.internal:9000
-S3_PUBLIC_ENDPOINT=https://<minio public domain>
-S3_ACCESS_KEY_ID=<MINIO_ROOT_USER>
-S3_SECRET_ACCESS_KEY=<MINIO_ROOT_PASSWORD>
-S3_BUCKET=captures
-S3_FORCE_PATH_STYLE=true
-S3_REGION=us-east-1
-DASHSCOPE_API_KEY=...
-DASHSCOPE_BASE_URL=https://dashscope-intl.aliyuncs.com
-TYPESAFE_API_KEY=...
-```
+One Railway project, Singapore region, three services:
 
-Notes: the app uploads audio through its own API, so MinIO CORS is not needed yet. When mobile uses presigned uploads, set MinIO's `MINIO_API_CORS_ALLOW_ORIGIN`. Railway's private network keeps app-to-MinIO traffic off the public internet.
+| Service | What | Reached by the app at |
+| --- | --- | --- |
+| `Postgres` | Railway Postgres template | `postgres.railway.internal` (private network, `${{Postgres.DATABASE_URL}}`) |
+| `storelah-bucket` | Railway Bucket | the bucket's `ENDPOINT` (HTTPS, server-to-server; `${{storelah-bucket.*}}`) |
+| `storelah` | this repo | public `*.up.railway.app` domain |
+
+Rename the bucket service to `storelah-bucket` on the canvas, or change the prefix in the variables to match the name Railway generated (e.g. `shelved-shelf`).
+
+## Variables
+
+Paste `.env.production.example` into the app service's **Variables → Raw Editor**, then replace `DASHSCOPE_API_KEY` (and `TYPESAFE_API_KEY` if used). Everything else is a reference variable or a fixed value. A filled-in local copy can live in `.env.production`, which is gitignored.
+
+Only these differ from `.env.example`:
+
+| Variable | Local | Railway | Why |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | Postgres on `5434` | `${{Postgres.DATABASE_URL}}` | Private network URL. Keep it a reference so each environment uses its own database. |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | MinIO | `${{storelah-bucket.ENDPOINT}}`, `.REGION`, `.BUCKET` | Each environment writes to its own bucket. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `minioadmin` | `${{storelah-bucket.ACCESS_KEY_ID}}`, `.SECRET_ACCESS_KEY` | |
+| `S3_FORCE_PATH_STYLE` | `true` | `false` | MinIO speaks only path-style; Railway Buckets address the bucket by subdomain. |
+| `S3_PUBLIC_ENDPOINT` | MinIO URL | unset | Defaults to `S3_ENDPOINT`, which is already public HTTPS. Only presigned uploads (future mobile app) use it. |
+| `PORT` | unset | unset | Railway injects it; `next start` reads it. |
+
+## Deploy settings
+
+Kept in `railway.json` (config as code), so nothing has to be set in the dashboard:
+
+- **Builder:** Railpack (detects pnpm from `packageManager`).
+- **Pre-deploy:** `pnpm db:migrate && pnpm db:seed`. Drizzle skips migrations already applied, and the seed only inserts the demo tenant if it is missing, so both are safe on every deploy. A failure here stops the deploy before traffic moves.
+- **Start:** `pnpm start -H ::`. Railway's private network and proxy are IPv6; `next start` binds `0.0.0.0` (IPv4 only) by default, which boots cleanly but answers every request with "Application failed to respond". `-H` is flag-only under `next start`; a `HOSTNAME` variable does not work.
+- **Health check:** `/api/health`, which answers without touching the database.
+
+## Notes
+
+- Audio is uploaded through the app's own API, so the bucket needs no CORS and stays private. When the mobile app uses presigned uploads, set bucket CORS for its origin.
+- Do not keep `.env.production` next to a local `pnpm build && pnpm start`: Next loads it in production mode and it overrides `.env` with unresolved `${{...}}` references. Rename it or point those variables at local services first.
