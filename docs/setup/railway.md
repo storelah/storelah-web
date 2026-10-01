@@ -33,6 +33,10 @@ Only these differ from `.env.example`:
 | `S3_FORCE_PATH_STYLE` | `true` | `false` | MinIO speaks only path-style; Railway Buckets address the bucket by subdomain. |
 | `S3_PUBLIC_ENDPOINT` | MinIO URL | unset | Defaults to `S3_ENDPOINT`, which is already public HTTPS. Only presigned uploads (future mobile app) use it. |
 | `PORT` | unset | unset | Railway injects it; `next start` reads it. |
+| `BETTER_AUTH_SECRET` | local value | fresh `openssl rand -hex 32` | Signs session cookies. Never shared between environments. |
+| `BETTER_AUTH_URL` | `http://localhost:3000` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` | The app's own origin; Google redirects back to `<it>/api/auth/callback/google`. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | dev OAuth client | production OAuth client | Google Cloud Console > Credentials. Add the redirect URI above for each origin. Without them the public page loads but sign-in fails. |
+| `PRERELEASE_CODE` | the code | the code | Checked server-side by `POST /api/prerelease` after Google sign-in. |
 
 ## Deploy settings
 

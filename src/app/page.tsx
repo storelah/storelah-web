@@ -1,13 +1,39 @@
+import { Onboarding } from "@/components/auth/Onboarding";
 import { BuildPrompt } from "@/components/BuildPrompt";
-import { PageTitle } from "@/components/ui";
+import ParticleText from "@/components/reactbits/ParticleText";
+import { getAccess } from "@/lib/access";
+import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-export default function BuildPage() {
+export default async function BuildPage() {
+  const access = await getAccess();
   return (
-    // Cancel main's padding so the bar centres on the visible area under the header.
-    <div className="-mb-32 -mt-8 flex min-h-[calc(100dvh-4.5rem)] flex-col py-8">
-      <BuildPrompt title={<PageTitle>What&apos;s your new app like?</PageTitle>} />
+    <div className="pt-2 sm:pt-4">
+      <Onboarding />
+      <BuildPrompt
+        signedIn={access.signedIn}
+        admitted={access.signedIn && access.admitted}
+        model={env.generateModelName()}
+        title={
+          <div role="heading" aria-level={1}>
+            <ParticleText
+              text="What's your new app like?"
+              fontSize="clamp(2.25rem, 5.5vw, 3.25rem)"
+              fontWeight={400}
+              color="#0a0a0a"
+              highlightColor="#8b8b94"
+              glow={false}
+              particleSize={2.2}
+              density={2}
+              scatter={120}
+              pointerRepel={24}
+              repelRadius={80}
+              className="h-20 min-h-0! sm:h-24"
+            />
+          </div>
+        }
+      />
     </div>
   );
 }

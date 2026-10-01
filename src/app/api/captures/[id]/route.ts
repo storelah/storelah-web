@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
+import { guardApi } from "@/lib/access";
 import { confirmCapture, discardCapture } from "@/lib/ai/pipeline";
 import { currentTenantId } from "@/lib/db/tenant";
 
 /** POST { action: "confirm", entries } | { action: "discard" } */
 export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">) {
+  const denied = await guardApi();
+  if (denied) return denied;
   const { id } = await ctx.params;
   const tenantId = await currentTenantId();
   const body = (await req.json()) as { action: "confirm" | "discard"; entries?: Record<string, unknown>[] };

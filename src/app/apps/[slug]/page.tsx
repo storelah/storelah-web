@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AppView } from "@/components/AppView";
 import { PageTitle } from "@/components/ui";
 import { getAppBundle, listCaptures, listRecords } from "@/lib/apps";
+import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 /** Frame 3: the app's data, with the floating record button. */
 export default async function AppPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  await requirePageAccess();
   const tenantId = await currentTenantId();
   const bundle = await getAppBundle(tenantId, slug);
   if (!bundle) notFound();

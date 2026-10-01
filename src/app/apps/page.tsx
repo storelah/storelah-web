@@ -2,12 +2,14 @@ import Link from "next/link";
 import { ButtonLink, Empty, PageTitle } from "@/components/ui";
 import { AppCard } from "@/components/AppCard";
 import { listApps, listCollections, listRecords } from "@/lib/apps";
+import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
   const { new: fresh } = await searchParams;
+  await requirePageAccess();
   const tenantId = await currentTenantId();
   const [apps, collections] = await Promise.all([listApps(tenantId), listCollections(tenantId)]);
   // Only each app's first table is previewed.

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { guardApi } from "@/lib/access";
 import { applyBlueprint, generateBlueprint } from "@/lib/ai/blueprint";
 import { currentTenantId } from "@/lib/db/tenant";
 
@@ -6,6 +7,8 @@ export const maxDuration = 120;
 
 /** POST { prompt } -> { slug, blueprint, attempts } */
 export async function POST(req: Request) {
+  const denied = await guardApi();
+  if (denied) return denied;
   const { prompt } = (await req.json()) as { prompt?: string };
   if (!prompt || prompt.trim().length < 5) return NextResponse.json({ error: "Describe the app you want in a sentence or two." }, { status: 400 });
   try {

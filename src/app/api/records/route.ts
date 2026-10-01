@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { guardApi } from "@/lib/access";
 import { eq } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
@@ -7,6 +8,8 @@ import { validateRecord } from "@/lib/registry/validate";
 
 /** POST { collectionId, data } -> { id } — the typed-form path. Same validator as the voice path. */
 export async function POST(req: Request) {
+  const denied = await guardApi();
+  if (denied) return denied;
   const tenantId = await currentTenantId();
   const { collectionId, data } = (await req.json()) as { collectionId: string; data: Record<string, unknown> };
   try {

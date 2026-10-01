@@ -1,22 +1,35 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
+  Airplane01Icon,
   ArrowUp02Icon,
+  Book02Icon,
   Cancel01Icon,
+  Car01Icon,
   CheckmarkSquare02Icon,
   Delete02Icon,
+  DropletIcon,
   Dumbbell01Icon,
+  Medicine02Icon,
+  Moon02Icon,
+  PiggyBankIcon,
+  Plant02Icon,
   PlusSignIcon,
   Restaurant01Icon,
   Table01Icon,
   Wallet01Icon,
 } from "@hugeicons/core-free-icons";
+import { GoogleButton } from "@/components/auth/GoogleButton";
+import { PrereleaseCard } from "@/components/auth/PrereleaseCard";
+import ShinyText from "@/components/reactbits/ShinyText";
 import ThoughtLine from "@/components/reactbits/ThoughtLine";
 import { cx } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
+import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import type { FieldType } from "@/lib/db/schema";
 
 const EXAMPLES: { label: string; icon: IconSvgElement; prompt: string }[] = [
@@ -40,6 +53,47 @@ const EXAMPLES: { label: string; icon: IconSvgElement; prompt: string }[] = [
     label: "Work to-dos",
     icon: CheckmarkSquare02Icon,
     prompt: "Work to-dos with a title, priority (low, medium, high), due date and whether it is done. Show open items and a count due this week.",
+  },
+  {
+    label: "Reading list",
+    icon: Book02Icon,
+    prompt:
+      "Books I'm reading: title, author, status (want to read, reading, finished), rating out of 5 and the date I finished. Count of books finished this year.",
+  },
+  {
+    label: "Savings goals",
+    icon: PiggyBankIcon,
+    prompt: "Savings goals: goal name, target amount, amount saved so far and the target date. Show total saved and progress per goal.",
+  },
+  {
+    label: "Car upkeep",
+    icon: Car01Icon,
+    prompt: "Car maintenance log: service type (petrol, service, tyres, repair), cost, mileage and date. Monthly cost chart.",
+  },
+  {
+    label: "Medication",
+    icon: Medicine02Icon,
+    prompt: "Medication log: medicine name, dose, time taken and whether I took it on schedule. Calendar of days with missed doses.",
+  },
+  {
+    label: "Sleep",
+    icon: Moon02Icon,
+    prompt: "Sleep tracker: bedtime, wake time, hours slept and how rested I feel (poor, okay, good). Average hours this week.",
+  },
+  {
+    label: "Plant care",
+    icon: Plant02Icon,
+    prompt: "Plant care: plant name, what I did (water, fertilise, repot), and the date. Calendar of care days.",
+  },
+  {
+    label: "Water intake",
+    icon: DropletIcon,
+    prompt: "Water intake: amount in ml and the time. Total today and a daily chart for the week.",
+  },
+  {
+    label: "Trip planner",
+    icon: Airplane01Icon,
+    prompt: "Trip expenses: item, amount, category (flights, stay, food, transport, activities) and the day of the trip. Total per category.",
   },
 ];
 
@@ -69,13 +123,29 @@ function compose(text: string, table: { name: string; fields: DraftField[] } | n
   return base ? `${base}\n\n${spec}` : `Track ${name.toLowerCase()}. ${spec}`;
 }
 
-/** Heading, bar, then rows; the bar sits in the vertical middle of whatever height the parent gives it. */
-export function BuildPrompt({ title }: { title: ReactNode }) {
+/** Textarea grows from MIN_HEIGHT (two lines) to MAX_HEIGHT, then scrolls. */
+const MIN_HEIGHT = 76;
+const MAX_HEIGHT = 268;
+
+/** Heading, prompt bar, "Create your table", then a grid of example prompts. */
+/** Where a prompt waits while the user is away signing in with Google. */
+const DRAFT_KEY = "storelah:draft";
+
+export function BuildPrompt({ title, model, signedIn, admitted }: { title: ReactNode; model: string; signedIn: boolean; admitted: boolean }) {
   const router = useRouter();
   const ids = useId();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const mirror = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(MIN_HEIGHT);
+  const [gate, setGate] = useState<"login" | "code" | null>(null);
+  // Signed in but not admitted: the code card opens by itself until dismissed.
+  const [codeDismissed, setCodeDismissed] = useState(false);
+  const codeOpen = gate === "code" || (signedIn && !admitted && !codeDismissed);
   const nextId = useRef(2);
-  const [text, setText] = useState("");
+  // Back from Google the prompt is restored from the draft (not sent) until the user edits it.
+  const draft = useStoredValue("session", DRAFT_KEY);
+  const [typed, setText] = useState<string | null>(null);
+  const text = typed ?? draft ?? "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -90,6 +160,16 @@ export function BuildPrompt({ title }: { title: ReactNode }) {
   async function build(e?: FormEvent) {
     e?.preventDefault();
     if (!canSend) return;
+    // Gate: Google sign-in, then the pre-release code. The prompt stays in the bar throughout.
+    if (!signedIn) {
+      writeStored("session", DRAFT_KEY, prompt);
+      setGate("login");
+      return;
+    }
+    if (!admitted) {
+      setGate("code");
+      return;
+    }
     setBusy(true);
     setError(null);
     setDone(null);
@@ -102,6 +182,7 @@ export function BuildPrompt({ title }: { title: ReactNode }) {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "failed");
       setDone(`Built in ${(json.ms / 1000).toFixed(1)} s`);
+      writeStored("session", DRAFT_KEY, null);
       router.push(`/apps?new=${encodeURIComponent(json.slug)}`);
     } catch (err) {
       setError((err as Error).message);
@@ -110,45 +191,78 @@ export function BuildPrompt({ title }: { title: ReactNode }) {
     }
   }
 
+  // A hidden copy of the text measures how tall the textarea should be, so its height can animate.
+  useEffect(() => {
+    const el = mirror.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, el.offsetHeight))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void build();
+    }
+  }
+
   function updateField(id: number, patch: Partial<DraftField>) {
     setFields((fs) => fs.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-[720px] flex-1 grid-rows-[1fr_auto_1fr] text-left">
-      <div className="self-end pb-10 text-center">{title}</div>
-      <form
-        onSubmit={build}
-        className="flex items-center gap-2 rounded-[var(--radius-pill)] border border-line bg-bg py-2 pl-2 pr-2 transition focus-within:border-line-strong"
-      >
-        <button
-          type="button"
-          onClick={() => setTableOpen((o) => !o)}
-          aria-label={tableOpen ? "Close table" : "Create your table"}
-          aria-expanded={tableOpen}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition hover:bg-surface"
-        >
-          <HugeiconsIcon icon={PlusSignIcon} size={20} strokeWidth={1.8} className={cx("transition-transform duration-300", tableOpen && "rotate-45")} />
-        </button>
-        <input
-          ref={input}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="A gym log, a budget, a reading list…"
-          aria-label="Describe your app"
-          className="min-w-0 flex-1 bg-transparent py-2 text-base text-ink outline-none placeholder:text-ink-3"
-        />
-        <button
-          type="submit"
-          disabled={!canSend}
-          aria-label="Build"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-bg transition hover:bg-ink-2 active:scale-95 disabled:bg-surface-2 disabled:text-ink-3"
-        >
-          {busy ? <span className="h-3 w-3 rounded-[3px] bg-current" /> : <HugeiconsIcon icon={ArrowUp02Icon} size={20} strokeWidth={2} />}
-        </button>
+    <div className="mx-auto w-full max-w-[760px] text-left">
+      <div className="pb-6 text-center">{title}</div>
+      <form onSubmit={build} className="rounded-[var(--radius-xl)] border border-line bg-bg transition focus-within:border-line-strong">
+        <div className="relative">
+          <div
+            ref={mirror}
+            aria-hidden
+            className="pointer-events-none invisible absolute inset-x-0 top-0 whitespace-pre-wrap break-words px-6 pb-2 pt-5 text-base leading-6"
+          >
+            {text + "\u200b"}
+          </div>
+          <textarea
+            ref={input}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={onKeyDown}
+            rows={2}
+            placeholder="A gym log, a budget, a reading list…"
+            aria-label="Describe your app"
+            style={{ height }}
+            className={cx(
+              "block w-full resize-none bg-transparent px-6 pb-2 pt-5 text-base leading-6 text-ink outline-none transition-[height] duration-300 ease-out placeholder:text-ink-3",
+              height >= MAX_HEIGHT ? "overflow-y-auto" : "overflow-hidden",
+            )}
+          />
+        </div>
+        <div className="flex items-center gap-3 px-3 pb-3">
+          <button
+            type="button"
+            onClick={() => setTableOpen((o) => !o)}
+            aria-label={tableOpen ? "Close table" : "Create your table"}
+            aria-expanded={tableOpen}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink transition hover:bg-surface"
+          >
+            <HugeiconsIcon icon={PlusSignIcon} size={20} strokeWidth={1.8} className={cx("transition-transform duration-300", tableOpen && "rotate-45")} />
+          </button>
+          <span className="min-w-0 flex-1 truncate text-sm" title="Model that builds the app">
+            <ShinyText text={model} color="#a1a1aa" shineColor="#0a0a0a" speed={3} delay={1} />
+          </span>
+          <button
+            type="submit"
+            disabled={!canSend}
+            aria-label="Build"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-bg transition hover:bg-ink-2 active:scale-95 disabled:bg-surface-2 disabled:text-ink-3"
+          >
+            {busy ? <span className="h-3 w-3 rounded-[3px] bg-current" /> : <HugeiconsIcon icon={ArrowUp02Icon} size={20} strokeWidth={2} />}
+          </button>
+        </div>
       </form>
 
-      <div className="space-y-3 self-start pt-3">
+      <div className="space-y-3 pt-3">
         {(busy || done || error) && (
           <div className="flex min-h-6 justify-center px-4 py-2 text-sm text-ink-2">
             {error ? (
@@ -233,21 +347,54 @@ export function BuildPrompt({ title }: { title: ReactNode }) {
               </motion.div>
             )}
           </AnimatePresence>
+        </div>
 
-          {!tableOpen &&
-            EXAMPLES.map((ex) => (
-              <Row
-                key={ex.label}
-                icon={ex.icon}
-                label={ex.label}
-                onClick={() => {
-                  setText(ex.prompt);
-                  input.current?.focus();
-                }}
-              />
-            ))}
+        <div className="grid gap-3 pt-3 sm:grid-cols-2 md:grid-cols-3">
+          {EXAMPLES.map((ex) => (
+            <button
+              key={ex.label}
+              type="button"
+              onClick={() => {
+                setText(ex.prompt);
+                input.current?.focus();
+              }}
+              className="group flex flex-col gap-3 rounded-[var(--radius-lg)] bg-surface/60 p-5 text-left transition-colors duration-200 hover:bg-surface"
+            >
+              <HugeiconsIcon icon={ex.icon} size={20} strokeWidth={1.6} className="text-ink-3 transition-colors group-hover:text-ink" />
+              <span className="space-y-1">
+                <span className="block text-sm text-ink">{ex.label}</span>
+                <span className="line-clamp-2 text-xs leading-5 text-ink-3">{ex.prompt}</span>
+              </span>
+            </button>
+          ))}
         </div>
       </div>
+      <Modal open={gate === "login"} onClose={() => setGate(null)} label="Sign in">
+        <div className="space-y-6 text-center">
+          <div className="space-y-2">
+            <h2 className="text-2xl tracking-tight text-ink">Sign in to build</h2>
+            <p className="text-sm text-ink-2">Your prompt stays here while you sign in.</p>
+          </div>
+          <GoogleButton callbackURL="/" />
+        </div>
+      </Modal>
+      <Modal
+        open={codeOpen}
+        onClose={() => {
+          setGate(null);
+          setCodeDismissed(true);
+        }}
+        label="Pre-release app login"
+      >
+        <PrereleaseCard
+          onAdmitted={() => {
+            setGate(null);
+            setCodeDismissed(true);
+            router.refresh();
+            input.current?.focus();
+          }}
+        />
+      </Modal>
     </div>
   );
 }

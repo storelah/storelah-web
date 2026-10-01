@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { guardApi } from "@/lib/access";
 import { runCapture } from "@/lib/ai/pipeline";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureKey, putObject } from "@/lib/storage/s3";
@@ -11,6 +12,8 @@ export const maxDuration = 60;
  * -> { capture, collection }
  */
 export async function POST(req: Request) {
+  const denied = await guardApi();
+  if (denied) return denied;
   const tenantId = await currentTenantId();
   try {
     const contentType = req.headers.get("content-type") ?? "";

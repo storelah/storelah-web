@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Nav } from "@/components/Nav";
+import { getAccess } from "@/lib/access";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -12,7 +13,8 @@ export const metadata: Metadata = {
   description: "Describe a tracker, get an app. Speak an entry, it lands in the right table.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const access = await getAccess();
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
       <body className="min-h-full flex flex-col">
@@ -21,7 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/" className="text-base font-normal tracking-tight">
               storelah
             </Link>
-            <Nav />
+            <Nav signedIn={access.signedIn} admitted={access.signedIn && access.admitted} />
           </div>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-6 pb-32 pt-8">{children}</main>

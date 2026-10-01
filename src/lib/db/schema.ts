@@ -14,20 +14,7 @@
  * role `app_user`, which cannot bypass RLS.
  */
 import { sql } from "drizzle-orm";
-import {
-  boolean,
-  index,
-  integer,
-  jsonb,
-  pgPolicy,
-  pgRole,
-  pgTable,
-  real,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgPolicy, pgRole, pgTable, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** Non-superuser role the app runs queries as. Created by drizzle-kit (entities.roles). */
 export const appUser = pgRole("app_user");
@@ -71,7 +58,9 @@ export const apps = pgTable(
   "apps",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
@@ -89,8 +78,12 @@ export const collections = pgTable(
   "collections",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
-    appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "cascade" }),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
     /** Stable identifier used by component configs and by the capture pipeline. Never renamed. */
     key: text("key").notNull(),
     /** Cosmetic. Safe to rename at any time. */
@@ -127,8 +120,12 @@ export const fields = pgTable(
   "fields",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
-    collectionId: uuid("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    collectionId: uuid("collection_id")
+      .notNull()
+      .references(() => collections.id, { onDelete: "cascade" }),
     /** Stable key used inside records.data. Never renamed. */
     key: text("key").notNull(),
     label: text("label").notNull(),
@@ -147,8 +144,12 @@ export const records = pgTable(
   "records",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
-    collectionId: uuid("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    collectionId: uuid("collection_id")
+      .notNull()
+      .references(() => collections.id, { onDelete: "cascade" }),
     /** Human-facing entry number within its collection (#1, #2, …). Set by the records_assign_seq trigger on insert. */
     seq: integer("seq").notNull().default(0),
     data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
@@ -175,8 +176,12 @@ export const components = pgTable(
   "components",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
-    appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "cascade" }),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
     type: text("type").notNull(),
     version: integer("version").notNull(),
     title: text("title").notNull().default(""),
@@ -199,7 +204,9 @@ export const captures = pgTable(
   "captures",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
     /** "voice" | "text" */
     kind: text("kind").notNull(),
     /** S3 object key of the uploaded audio, when kind = voice. */
@@ -215,7 +222,10 @@ export const captures = pgTable(
     status: text("status", { enum: CAPTURE_STATUSES }).notNull(),
     collectionId: uuid("collection_id").references(() => collections.id, { onDelete: "set null" }),
     /** Records saved from `entries`, in the same order. */
-    recordIds: uuid("record_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    recordIds: uuid("record_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     error: text("error"),
     /** Per-stage timings in ms so latency can be inspected per capture. */
     timings: jsonb("timings").$type<Record<string, number>>().notNull().default({}),
@@ -223,6 +233,71 @@ export const captures = pgTable(
   },
   (t) => [index("captures_tenant_created").on(t.tenantId, t.createdAt), tenantPolicy("captures")],
 ).enableRLS();
+
+/*
+ * Auth tables, owned by Better Auth (src/lib/auth.ts). Not tenant-scoped and
+ * not under RLS: they are read and written only by the auth server through
+ * the owner connection, never inside withTenant.
+ */
+export const authUsers = pgTable("auth_users", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  /** When this user entered the pre-release code. Null = signed in but not let in yet. */
+  prereleaseAt: timestamp("prerelease_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const authSessions = pgTable(
+  "auth_sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("auth_sessions_user").on(t.userId)],
+);
+
+export const authAccounts = pgTable(
+  "auth_accounts",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("auth_accounts_user").on(t.userId)],
+);
+
+export const authVerifications = pgTable("auth_verifications", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export type App = typeof apps.$inferSelect;
 export type Collection = typeof collections.$inferSelect;
