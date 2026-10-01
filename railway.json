@@ -4,8 +4,7 @@
     "builder": "RAILPACK"
   },
   "deploy": {
-    "preDeployCommand": ["pnpm db:migrate && pnpm db:seed"],
-    "startCommand": "pnpm start -H ::",
+    "startCommand": "pnpm db:migrate && pnpm db:seed && pnpm start -H ::",
     "healthcheckPath": "/api/health",
     "restartPolicyType": "ON_FAILURE"
   }
