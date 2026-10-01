@@ -1,0 +1,26 @@
+# Prompting and validation rules
+
+## The validate-and-repair loop (`generateValidatedJson` in `src/lib/ai/qwen.ts`)
+
+1. Send system + prompt + the JSON Schema text, in JSON mode (`Output.json()` from the Vercel AI SDK with `supportsStructuredOutputs: false`).
+2. Validate with Ajv against the schema, then run an optional `lint` for semantic checks.
+3. On failure, append the assistant's JSON and a user turn listing the errors, ask for the corrected full object, once.
+4. Throw after two attempts. Callers surface the message to the UI.
+
+Keep the word "JSON" in every prompt: Model Studio requires it in JSON mode.
+
+## Blueprint generation (`src/lib/ai/blueprint.ts`)
+
+- System prompt lists field types, rules (snake_case keys, one date field with `defaultNow` per collection, currency MYR, 3 to 8 select choices with descriptions, one form per collection) and the registry schemas verbatim.
+- `lintBlueprint` checks: unique keys, select fields have >= 2 choices, every collection has a date field and a form, every component config validates against the registry and references existing collections and fields with the right types (chart y over number/currency, date buckets over date fields).
+- Temperature 0.3, model `QWEN_MODEL_GENERATE`.
+
+## Extraction (`extractFields` in `src/lib/ai/pipeline.ts`)
+
+- Schema derived from the chosen collection's non-select fields, each nullable, `additionalProperties: false`.
+- Rules in the system prompt: digits for numbers including Malay numerals, plain numbers for currency, ISO dates resolved against `now` in Asia/Kuala_Lumpur, null when not mentioned, never invent.
+- Temperature 0.
+
+## Confidence
+
+Jev's confidence is used as is. The Qwen fallback's self-reported confidence is known to be poorly calibrated; treat it as a placeholder until Jev access exists. The threshold `CAPTURE_AUTOSAVE_THRESHOLD` (0.8) is a starting point; tune it from the `captures` table once real entries exist.

@@ -1,0 +1,232 @@
+/**
+ * Schema as data.
+ *
+ * The platform has ONE fixed physical schema. A user's "mini-app" never creates
+ * tables or columns: an app is a row in `apps`, each of its tables is a row in
+ * `collections`, each column is a row in `fields`, each entry is a row in
+ * `records` whose values live in one JSONB column keyed by the field's stable
+ * `key`. How the user wants a piece of UI rendered is a row in `components`
+ * (registry type + version + validated JSON config).
+ *
+ * Every table carries `tenant_id` and a row-level-security policy that compares
+ * it with the `app.tenant_id` setting the request sets inside its transaction
+ * (see client.ts `withTenant`). The application connects as the non-superuser
+ * role `app_user`, which cannot bypass RLS.
+ */
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgPolicy,
+  pgRole,
+  pgTable,
+  real,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+/** Non-superuser role the app runs queries as. Created by drizzle-kit (entities.roles). */
+export const appUser = pgRole("app_user");
+
+/** Reusable RLS predicate: the row's tenant must equal the tenant set for this transaction. */
+const tenantMatches = sql`tenant_id = current_setting('app.tenant_id', true)::uuid`;
+
+function tenantPolicy(table: string) {
+  return pgPolicy(`${table}_tenant_isolation`, {
+    as: "permissive",
+    for: "all",
+    to: appUser,
+    using: tenantMatches,
+    withCheck: tenantMatches,
+  });
+}
+
+export const tenants = pgTable(
+  "tenants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  () => [
+    // A tenant may read only its own tenant row.
+    pgPolicy("tenants_self", {
+      for: "select",
+      to: appUser,
+      using: sql`id = current_setting('app.tenant_id', true)::uuid`,
+    }),
+  ],
+).enableRLS();
+
+/** Colours a user can tag an app window with on the apps grid. */
+export const APP_COLORS = ["red", "yellow", "green", "blue", "purple"] as const;
+export type AppColor = (typeof APP_COLORS)[number];
+
+/** A mini-app: what the user asked for, plus a name. Everything else hangs off it. */
+export const apps = pgTable(
+  "apps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    /** The original natural-language prompt, kept so the app can be regenerated or edited later. */
+    prompt: text("prompt").notNull(),
+    /** Window colour on the apps grid, picked by the user to flag significance. Null = plain. */
+    color: text("color", { enum: APP_COLORS }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("apps_tenant_slug").on(t.tenantId, t.slug), tenantPolicy("apps")],
+).enableRLS();
+
+/** A user-defined "table". Stored as a row, never as DDL. */
+export const collections = pgTable(
+  "collections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "cascade" }),
+    /** Stable identifier used by component configs and by the capture pipeline. Never renamed. */
+    key: text("key").notNull(),
+    /** Cosmetic. Safe to rename at any time. */
+    label: text("label").notNull(),
+    /** One sentence the decision model reads to decide whether an entry belongs here. */
+    description: text("description").notNull().default(""),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("collections_app_key").on(t.appId, t.key), tenantPolicy("collections")],
+).enableRLS();
+
+/**
+ * Supported field types. Adding a type is a code change in the registry
+ * (validation + rendering), never a migration.
+ */
+export const FIELD_TYPES = ["text", "number", "currency", "date", "datetime", "boolean", "select"] as const;
+export type FieldType = (typeof FIELD_TYPES)[number];
+
+/** Per-type options stored beside the field. */
+export type FieldOptions = {
+  /** select: the allowed values. `value` is stable, `label` is cosmetic. */
+  choices?: { value: string; label: string; description?: string }[];
+  /** number: display unit such as "kg", "km", "reps". */
+  unit?: string;
+  /** currency: ISO 4217 code such as "MYR". */
+  currency?: string;
+  /** date/datetime: prefill with now when the user leaves it blank. */
+  defaultNow?: boolean;
+};
+
+/** A column of a collection. Adding a field for a user is an INSERT here. */
+export const fields = pgTable(
+  "fields",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    collectionId: uuid("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+    /** Stable key used inside records.data. Never renamed. */
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    type: text("type", { enum: FIELD_TYPES }).notNull(),
+    required: boolean("required").notNull().default(false),
+    options: jsonb("options").$type<FieldOptions>().notNull().default({}),
+    /** Hint for the extraction model, e.g. "amount in ringgit, digits only". */
+    description: text("description").notNull().default(""),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [uniqueIndex("fields_collection_key").on(t.collectionId, t.key), tenantPolicy("fields")],
+).enableRLS();
+
+/** One entry in a collection. Values keyed by field key. */
+export const records = pgTable(
+  "records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    collectionId: uuid("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+    /** Human-facing entry number within its collection (#1, #2, …). Set by the records_assign_seq trigger on insert. */
+    seq: integer("seq").notNull().default(0),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    /** How the record was created: "form" | "voice" | "text". */
+    source: text("source").notNull().default("form"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("records_collection_created").on(t.collectionId, t.createdAt),
+    uniqueIndex("records_collection_seq").on(t.collectionId, t.seq),
+    // Lets `data @> '{"category":"food"}'` and `data ? 'key'` use an index.
+    index("records_data_gin").using("gin", t.data.op("jsonb_path_ops")),
+    tenantPolicy("records"),
+  ],
+).enableRLS();
+
+/**
+ * A component instance on an app's page: WHICH registry component, WHICH
+ * version of its schema, and the user's config for it (validated against
+ * that version's JSON Schema before insert and before render).
+ */
+export const components = pgTable(
+  "components",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    version: integer("version").notNull(),
+    title: text("title").notNull().default(""),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull(),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("components_app_position").on(t.appId, t.position), tenantPolicy("components")],
+).enableRLS();
+
+export const CAPTURE_STATUSES = ["saved", "needs_confirmation", "confirmed", "discarded", "failed"] as const;
+export type CaptureStatus = (typeof CAPTURE_STATUSES)[number];
+
+/**
+ * Audit trail of the capture pipeline: raw input, transcript, what the
+ * decision model answered (with probabilities), what was extracted, and the
+ * outcome. This is also the queue for entries awaiting user confirmation.
+ */
+export const captures = pgTable(
+  "captures",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    /** "voice" | "text" */
+    kind: text("kind").notNull(),
+    /** S3 object key of the uploaded audio, when kind = voice. */
+    mediaKey: text("media_key"),
+    transcript: text("transcript").notNull().default(""),
+    /** Decision-model output: chosen target, label answers, probabilities, confidence, which model answered. */
+    decision: jsonb("decision").$type<Record<string, unknown>>().notNull().default({}),
+    /** Extraction-model output before validation. */
+    extraction: jsonb("extraction").$type<Record<string, unknown>>().notNull().default({}),
+    /** One item per row the entry describes ("nasi lemak and a coffee" = 2): validated, merged field values. */
+    entries: jsonb("entries").$type<Record<string, unknown>[]>().notNull().default([]),
+    confidence: real("confidence").notNull().default(0),
+    status: text("status", { enum: CAPTURE_STATUSES }).notNull(),
+    collectionId: uuid("collection_id").references(() => collections.id, { onDelete: "set null" }),
+    /** Records saved from `entries`, in the same order. */
+    recordIds: uuid("record_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    error: text("error"),
+    /** Per-stage timings in ms so latency can be inspected per capture. */
+    timings: jsonb("timings").$type<Record<string, number>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("captures_tenant_created").on(t.tenantId, t.createdAt), tenantPolicy("captures")],
+).enableRLS();
+
+export type App = typeof apps.$inferSelect;
+export type Collection = typeof collections.$inferSelect;
+export type Field = typeof fields.$inferSelect;
+export type RecordRow = typeof records.$inferSelect;
+export type Component = typeof components.$inferSelect;
+export type Capture = typeof captures.$inferSelect;

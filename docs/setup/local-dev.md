@@ -1,0 +1,35 @@
+# Local development
+
+Prerequisites: Node 22+, pnpm 10, Docker.
+
+```bash
+cp .env.example .env      # fill DASHSCOPE_API_KEY; TYPESAFE_API_KEY optional
+docker compose up -d      # Postgres :5434, MinIO :9100 (console :9101, minioadmin/minioadmin), bucket "captures" auto-created
+pnpm install
+pnpm db:setup             # drizzle-kit migrate + demo tenant
+pnpm db:seed-sample       # optional sample "Spending" app
+pnpm dev                  # http://localhost:3000
+```
+
+Ports 5433/9000/9001 were taken by other projects on the original machine, hence 5434/9100/9101 in docker-compose.yml.
+
+## Environment variables
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `DATABASE_URL` | Postgres | `postgres://postgres:postgres@localhost:5434/dataapp` |
+| `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT` | S3 API (server-side; browser-reachable) | `http://localhost:9100` |
+| `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE` | credentials and bucket | us-east-1, minioadmin, minioadmin, captures, true |
+| `DASHSCOPE_API_KEY` | Qwen chat + ASR | required |
+| `DASHSCOPE_BASE_URL` | region | `https://dashscope-intl.aliyuncs.com` |
+| `QWEN_MODEL_GENERATE`, `QWEN_MODEL_EXTRACT`, `QWEN_ASR_MODEL` | model ids | qwen3.8-max, qwen3.8-flash, qwen3-asr-flash |
+| `TYPESAFE_API_KEY`, `JEV_MODEL` | Jev | optional, jev-latest |
+| `CAPTURE_AUTOSAVE_THRESHOLD` | auto-save gate | 0.8 |
+
+## Scripts
+
+`pnpm dev`, `pnpm build`, `pnpm start`, `pnpm lint`, `pnpm typecheck`, `pnpm db:generate` (after schema changes), `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:seed-sample`, `pnpm smoke`.
+
+## Schema changes
+
+Edit `src/lib/db/schema.ts`, run `pnpm db:generate --name=<change>`, review the SQL in `drizzle/`, run `pnpm db:migrate`. Functions, triggers and grants go in a `drizzle-kit generate --custom` migration.

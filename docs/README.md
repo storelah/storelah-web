@@ -1,0 +1,15 @@
+# Project docs — read me first (humans and agents)
+
+This folder is the shared memory of the project. Every agent working here should read `agents/working-notes.md` first, then the folder for the area being touched.
+
+| Folder | What is in it |
+| --- | --- |
+| `agents/` | Working notes for AI agents: conventions, what is verified, what is not, how to test |
+| `architecture/` | Data model (schema as data), component registry, capture pipeline, tenancy and RLS |
+| `ai/` | The AI providers actually used (Qwen on DashScope, Jev), request shapes, prompting and validation rules |
+| `decisions/` | Architecture decision records: what was decided, why, and what it overrides |
+| `research/` | Condensed stack research (2026-09-30) and the Malaysian speech test set |
+| `setup/` | Local development and Railway deployment, with every environment variable |
+| `design/` | Design system: tokens, primitives, React Bits components, the three frames |
+
+Product in one paragraph: one web app (mobile later) in which a user describes a tracker in a sentence, gets a working mini-app made of tables, fields and components, and then adds entries by voice or text that are routed to the right table and labelled automatically. A mini-app is never generated code; it is rows in a fixed schema plus JSON configs validated against a component registry.

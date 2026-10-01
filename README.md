@@ -1,36 +1,92 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# storelah — MVP demo
 
-## Getting Started
+One web app in which a user describes a tracker in a sentence, gets a working mini-app, and then adds entries by voice or text that land in the right table automatically.
 
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+prompt ──▶ Qwen (blueprint JSON) ──▶ Ajv + registry lint ──▶ rows: apps / collections / fields / components
+voice  ──▶ Qwen3-ASR ──▶ Jev (which table? which labels? + confidence) ──▶ Qwen (extract open fields) ──▶ Ajv ──▶ record row | ask user
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## The foundation (read this first)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Schema as data.** There is one fixed Postgres schema ([src/lib/db/schema.ts](src/lib/db/schema.ts)). A user's mini-app never creates tables or columns:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Concept | Stored as | Notes |
+| --- | --- | --- |
+| An app | a row in `apps` | keeps the original prompt |
+| A user table ("collection") | a row in `collections` | `key` is a stable id, `label` is cosmetic |
+| A column ("field") | a row in `fields` | `type` is one of text, number, currency, date, datetime, boolean, select; `options` holds choices / unit / currency |
+| An entry | a row in `records` | values in one JSONB column keyed by field key; GIN index for `@>` lookups |
+| A piece of UI | a row in `components` | registry `type` + `version` + JSON `config` validated against that version's JSON Schema |
+| A capture | a row in `captures` | transcript, decision-model probabilities, extraction, per-stage timings, outcome |
 
-## Learn More
+Adding a field for a user is an `INSERT`. Renaming is a label change. Charts, tables, forms and calendars are config rows that reference collections and fields by key.
 
-To learn more about Next.js, take a look at the following resources:
+**Row-level security.** Every table has `tenant_id` and an RLS policy. The app runs queries as the non-superuser role `app_user` inside `withTenant()` ([src/lib/db/client.ts](src/lib/db/client.ts)), which sets the tenant for that transaction only. `pnpm smoke` proves a second tenant cannot read or write the first tenant's rows.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Component registry.** [src/lib/registry/components.ts](src/lib/registry/components.ts) defines the only UI blocks a mini-app may use (`form`, `table`, `chart`, `summary_card`, `calendar`), each with a TypeBox schema and a version. The same schema is (a) shown to the LLM, (b) enforced on save, (c) enforced before render, and (d) the hook for `migrateUp` when a component gets a new version. The LLM never emits code.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**One validator for every entry path.** Typed form, text capture and voice capture all pass through `validateRecord()` ([src/lib/registry/validate.ts](src/lib/registry/validate.ts)), whose schema is derived from the collection's field rows.
 
-## Deploy on Vercel
+## The three frames
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. **Build** (`/`): a white prompt bar; a "thought line" shows the build steps while Qwen designs the app.
+2. **Apps** (`/apps`): one card per app; the newest is highlighted.
+3. **Data** (`/apps/<slug>`): Overview / Entries / Captures / Schema views; a floating record button (tap to talk, `Aa` to type) sits centred at the bottom and hides while you scroll down.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Design system: white, light grey, black; rounded and soft. Tokens in `src/app/globals.css`, primitives in `src/components/ui`, React Bits micro components vendored in `src/components/reactbits`. See `docs/design/design-system.md`.
+
+## Docs for agents and humans
+
+`docs/` holds the project memory: architecture, AI providers and request shapes, decisions, research, setup, design. Start at `docs/README.md` and `docs/agents/working-notes.md`.
+
+## Running it
+
+Prerequisites: Node 22+, pnpm, Docker.
+
+```bash
+cp .env.example .env          # then fill in DASHSCOPE_API_KEY (and TYPESAFE_API_KEY if you have Jev access)
+docker compose up -d          # Postgres on :5434, MinIO on :9100 (console :9101, minioadmin/minioadmin)
+pnpm install
+pnpm db:setup                 # migrations (tables, RLS policies, app_user role) + demo tenant
+pnpm db:seed-sample           # optional: a hand-written "Spending" app, no AI key needed
+pnpm smoke                    # optional: foundation checks (validation, RLS), no AI key needed
+pnpm dev                      # http://localhost:3000
+```
+
+### API keys
+
+| Variable | Used for | Where to get it |
+| --- | --- | --- |
+| `DASHSCOPE_API_KEY` | Qwen chat models (app generation, field extraction) and Qwen3-ASR speech-to-text | Alibaba Cloud Model Studio console. Singapore-region keys use the default `DASHSCOPE_BASE_URL`; China-region keys set it to `https://dashscope.aliyuncs.com` and pick China-region model names. |
+| `TYPESAFE_API_KEY` | Jev, the decision model that routes an entry to a table and assigns label values with calibrated probabilities | console.typesafe.ai (early access). Optional: without it the same questions are answered by Qwen with self-reported confidence. |
+| `S3_*` | Audio storage (MinIO locally, MinIO on Railway) | docker compose / Railway MinIO template |
+| `DATABASE_URL` | Postgres | docker compose / Railway Postgres plugin |
+
+Models default to `qwen3.8-max` (generation), `qwen3.8-flash` (extraction) and `qwen3-asr-flash` (speech). Model Studio's strict `json_schema` mode is not offered in the Singapore region, so the app uses JSON mode and validates every response with Ajv, retrying once with the errors.
+
+## Deploying on Railway
+
+1. Create a project with three services: **Postgres** (plugin), **MinIO** (template), and this repo.
+2. MinIO: set `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`, expose port 9000 with a public domain, create a bucket named `captures` from the console (port 9001).
+3. App service variables: `DATABASE_URL` from the Postgres plugin, `S3_ENDPOINT` = the MinIO internal URL (`http://minio.railway.internal:9000`), `S3_PUBLIC_ENDPOINT` = its public domain, `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` = the MinIO root credentials, `S3_BUCKET=captures`, `S3_FORCE_PATH_STYLE=true`, plus `DASHSCOPE_API_KEY`, `TYPESAFE_API_KEY`.
+4. Build command `pnpm build`; start command `pnpm db:migrate && pnpm db:seed && pnpm start`.
+
+Railway's Singapore region keeps the app, database and bucket within a few milliseconds of each other and of Malaysian users.
+
+## Layout
+
+```
+src/lib/db/            schema (tables + RLS), client (withTenant), tenant resolution
+src/lib/registry/      component schemas + versions, field types, Ajv validation
+src/lib/ai/            qwen (validated JSON), asr (Qwen3-ASR), jev (decision model), blueprint (prompt -> app), pipeline (capture)
+src/lib/storage/       S3 / MinIO
+src/app/               pages and route handlers
+src/components/        prompt form, capture bar, config-driven renderer
+scripts/               seed, seed-sample, smoke
+drizzle/               SQL migrations generated from the schema (+ grants for app_user)
+```
+
+## What is deliberately not here yet
+
+Auth (the demo uses one seeded tenant; `currentTenantId()` is the single place to change), mobile, offline sync, photo capture, config editing after creation, and per-user usage caps. The research report covers the choices for each.

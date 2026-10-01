@@ -1,0 +1,31 @@
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { sql } from "drizzle-orm";
+import { Pool } from "pg";
+import { env } from "@/lib/env";
+import * as schema from "./schema";
+
+const globalForDb = globalThis as unknown as { pool?: Pool };
+
+/** One pool per process; Next.js dev hot-reloads modules, so it is cached on globalThis. */
+export const pool = globalForDb.pool ?? new Pool({ connectionString: env.databaseUrl(), max: 10 });
+globalForDb.pool = pool;
+
+export const db = drizzle(pool, { schema });
+export type Db = NodePgDatabase<typeof schema>;
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Runs `fn` inside a transaction scoped to one tenant.
+ *
+ * `SET LOCAL ROLE app_user` drops superuser privileges so RLS is enforced, and
+ * `set_config('app.tenant_id', ..., true)` publishes the tenant to the policies
+ * for the rest of this transaction only (the third argument = transaction-local,
+ * which is what makes this safe behind a connection pooler).
+ */
+export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true)`);
+    await tx.execute(sql`set local role app_user`);
+    return fn(tx);
+  });
+}

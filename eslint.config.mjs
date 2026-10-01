@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored React Bits components keep their upstream style (ref writes during render etc.).
+    "src/components/reactbits/**",
   ]),
 ]);
 

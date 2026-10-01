@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { withTenant } from "@/lib/db/client";
+import * as t from "@/lib/db/schema";
+import { currentTenantId } from "@/lib/db/tenant";
+import { validateRecord } from "@/lib/registry/validate";
+
+/** POST { collectionId, data } -> { id } — the typed-form path. Same validator as the voice path. */
+export async function POST(req: Request) {
+  const tenantId = await currentTenantId();
+  const { collectionId, data } = (await req.json()) as { collectionId: string; data: Record<string, unknown> };
+  try {
+    const result = await withTenant(tenantId, async (tx) => {
+      const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, collectionId));
+      if (fieldRows.length === 0) throw new Error("Unknown collection");
+      // Blank strings from an HTML form mean "not provided".
+      const cleaned = Object.fromEntries(Object.entries(data ?? {}).filter(([, v]) => v !== "" && v != null));
+      for (const f of fieldRows) {
+        if ((f.type === "date" || f.type === "datetime") && cleaned[f.key] == null && f.options.defaultNow) {
+          cleaned[f.key] = f.type === "date" ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date()) : new Date().toISOString();
+        }
+      }
+      const v = validateRecord(fieldRows, cleaned);
+      if (!v.ok) return { ok: false as const, errors: v.errors };
+      const [rec] = await tx.insert(t.records).values({ tenantId, collectionId, data: v.value, source: "form" }).returning({ id: t.records.id });
+      return { ok: true as const, id: rec.id };
+    });
+    return NextResponse.json(result, { status: result.ok ? 200 : 400 });
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+  }
+}

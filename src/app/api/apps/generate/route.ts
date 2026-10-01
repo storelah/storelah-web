@@ -1,0 +1,21 @@
+import { NextResponse } from "next/server";
+import { applyBlueprint, generateBlueprint } from "@/lib/ai/blueprint";
+import { currentTenantId } from "@/lib/db/tenant";
+
+export const maxDuration = 120;
+
+/** POST { prompt } -> { slug, blueprint, attempts } */
+export async function POST(req: Request) {
+  const { prompt } = (await req.json()) as { prompt?: string };
+  if (!prompt || prompt.trim().length < 5) return NextResponse.json({ error: "Describe the app you want in a sentence or two." }, { status: 400 });
+  try {
+    const tenantId = await currentTenantId();
+    const started = Date.now();
+    const { blueprint, attempts } = await generateBlueprint(prompt.trim());
+    const { slug } = await applyBlueprint(tenantId, prompt.trim(), blueprint);
+    return NextResponse.json({ slug, blueprint, attempts, ms: Date.now() - started });
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+  }
+}
