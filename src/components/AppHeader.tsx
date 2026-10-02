@@ -14,8 +14,8 @@ type HeaderApp = Pick<App, "slug" | "name" | "description" | "color" | "themed">
 
 /**
  * The top of an app page: back link, the title with its description folded away behind a
- * chevron, and the app's own settings. `data-bin-target` marks where a saved entry flies
- * to after a capture (see CaptureDock).
+ * chevron, and the palette button for its colour. Deleting the app lives on the Structure tab
+ * (DeleteAppSection). `data-bin-target` marks where a saved entry flies to after a capture.
  */
 export function AppHeader({ app }: { app: HeaderApp }) {
   const [about, setAbout] = useState(false);

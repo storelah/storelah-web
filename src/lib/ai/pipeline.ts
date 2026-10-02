@@ -63,6 +63,8 @@ export type CaptureInput = {
   audio?: { buffer: Buffer; mimeType: "audio/wav" | "audio/mpeg"; mediaKey: string };
   /** Restrict routing to one app (when capturing from inside an app page). */
   appId?: string;
+  /** Called as soon as the transcript is known, before deciding and extracting, so the UI can show it. */
+  onTranscript?: (transcript: string, language?: string) => void;
 };
 
 export type CaptureResult = {
@@ -206,6 +208,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const total = Date.now();
   let transcript = input.text?.trim() ?? "";
   let language: string | undefined;
+  let sttInfo: { route: string; model: string; fallbackReason?: string } | undefined;
 
   if (input.kind === "voice") {
     if (!input.audio) throw new Error("voice capture needs audio");
@@ -213,6 +216,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     transcript = tr.text;
     language = tr.language;
     timings.transcribe = tr.ms;
+    input.onTranscript?.(transcript, language);
+    sttInfo = { route: tr.route, model: tr.model, fallbackReason: tr.fallbackReason };
   }
 
   const base = {
@@ -250,6 +255,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const decisionJson = {
     model: decision.model,
     language,
+    stt: sttInfo,
     app: decision.app ? { id: decision.app.id, name: decision.app.name } : null,
     appProbabilities: decision.appProbabilities,
     appConfidence: decision.appConfidence,
@@ -323,13 +329,22 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     return row;
   });
 
-  const validations = proposed.map((row) => validateRecord(target.fields, row));
-  const tidy = (e: string) => e.replace(/^\//, "").replace("must have required property", "needs").replace(/'/g, "");
-  const invalid = validations.flatMap((v, n) => (v.ok ? [] : v.errors.map((e) => (single ? tidy(e) : `row ${n + 1}: ${tidy(e)}`))));
+  // No confirmation step: whatever validates is saved. A value that fails its field's rule is dropped
+  // (the row keeps its other values) rather than held for a human; a row with nothing left is skipped.
+  const lenient = (row: Record<string, unknown>) => {
+    const first = validateRecord(target.fields, row);
+    if (first.ok) return first.value;
+    const bad = new Set(first.errors.map((e) => e.replace(/^\/([^ ]*).*/, "$1")).filter(Boolean));
+    const trimmed = Object.fromEntries(Object.entries(row).filter(([k]) => !bad.has(k)));
+    const second = validateRecord(target.fields, trimmed);
+    return second.ok ? second.value : null;
+  };
+  const kept = proposed.map(lenient).filter((row): row is Record<string, unknown> => row !== null && !isBlankRecord(row));
+  const invalid: string[] = kept.length === 0 ? ["no usable values were found in the entry"] : [];
   const labelConfidences = [...usedLabels].map((k) => decision.labels[k].confidence);
   const confidence = Math.min(decision.targetConfidence, ...labelConfidences);
-  const autosave = invalid.length === 0 && confidence >= env.captureAutosaveThreshold();
-  const entries = validations.map((v, n) => (v.ok ? v.value : proposed[n]));
+  const autosave = invalid.length === 0;
+  const entries = kept;
 
   const ctx = {
     id: target.id,
@@ -369,16 +384,13 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   timings.total = Date.now() - total;
   const capture = await saveCapture({
     ...base,
-    status: "needs_confirmation",
+    status: "failed",
     decision: decisionJson,
     extraction: { entries: extracted.entries },
     entries,
     confidence,
     collectionId: target.id,
-    error:
-      invalid.length === 0
-        ? `Confidence ${(confidence * 100).toFixed(0)}% is below the auto-save threshold of ${(env.captureAutosaveThreshold() * 100).toFixed(0)}%.`
-        : `Invalid: ${invalid.join("; ")}.`,
+    error: `Not saved: ${invalid.join("; ")}.`,
     timings,
   });
   return { capture, collection: ctx };

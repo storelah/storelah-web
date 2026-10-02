@@ -6,14 +6,14 @@
  */
 import { Type, type Static } from "@sinclair/typebox";
 import type { AppBundle } from "@/lib/apps";
-import { CustomV1, lintCustom, type CustomConfig } from "@/lib/registry/custom";
+import { CustomV1, lintCustom, type CustomConfig, type CustomQuery } from "@/lib/registry/custom";
 import { countRecords, customData, type CustomResult } from "@/lib/records";
 import { DESIGN_VIEW_SYSTEM_PROMPT } from "@/prompts/PROMPTS-DESIGN-VIEW/DESIGN/system";
 import { designViewUserPrompt } from "@/prompts/PROMPTS-DESIGN-VIEW/DESIGN/user";
 import { generateModel, generateValidatedJson } from "./qwen";
 import { traced } from "./tracing";
 
-const PreviewResult = Type.Union([
+export const PreviewResult = Type.Union([
   Type.Object({ kind: Type.Literal("value"), value: Type.Number() }, { additionalProperties: false }),
   Type.Object(
     { kind: Type.Literal("series"), points: Type.Array(Type.Object({ label: Type.String(), value: Type.Number() }, { additionalProperties: false }), { maxItems: 24 }) },
@@ -39,7 +39,7 @@ export type ViewDraft = Static<typeof ViewDraftSchema>;
  * the data to draw it with. `example` is true when the collection has no entries yet and the preview
  * shows the model's example numbers; otherwise the preview is the real result of the view's queries.
  */
-export type DesignedView = { title: string; config: CustomConfig; preview: Record<string, CustomResult>; example: boolean; collection: AppBundle["collections"][number] };
+export type DesignedView = { kind: "blocks"; title: string; config: CustomConfig; preview: Record<string, CustomResult>; example: boolean; collection: AppBundle["collections"][number] };
 
 function lintDraft(bundle: AppBundle, draft: ViewDraft): string[] {
   const col = bundle.collections.find((c) => c.key === draft.config.collection);
@@ -53,9 +53,9 @@ function lintDraft(bundle: AppBundle, draft: ViewDraft): string[] {
 }
 
 /** Queries the model gave no example for preview as empty. */
-function completePreview(draft: ViewDraft): Record<string, CustomResult> {
-  const out: Record<string, CustomResult> = { ...(draft.preview as Record<string, CustomResult>) };
-  for (const q of draft.config.queries) {
+export function completePreview(queries: CustomQuery[], preview: Record<string, unknown>): Record<string, CustomResult> {
+  const out: Record<string, CustomResult> = { ...(preview as Record<string, CustomResult>) };
+  for (const q of queries) {
     if (out[q.name]) continue;
     out[q.name] = q.kind === "value" ? { kind: "value", value: 0 } : q.kind === "series" ? { kind: "series", points: [] } : { kind: "rows", rows: [] };
   }
@@ -81,9 +81,9 @@ async function designViewInner(tenantId: string, bundle: AppBundle, request: str
   const collection = bundle.collections.find((c) => c.key === value.config.collection)!;
   // With entries, preview with the real numbers: the person judges the design on their own data.
   if ((await countRecords(tenantId, collection.id)) > 0) {
-    return { title: value.title, config: value.config, preview: await customData(tenantId, collection, value.config.queries), example: false, collection };
+    return { kind: "blocks", title: value.title, config: value.config, preview: await customData(tenantId, collection, value.config.queries), example: false, collection };
   }
-  return { title: value.title, config: value.config, preview: completePreview(value), example: true, collection };
+  return { kind: "blocks", title: value.title, config: value.config, preview: completePreview(value.config.queries, value.preview), example: true, collection };
 }
 
 /** One designed view, as a LangSmith run in STORELAH-BUILD-APP. */

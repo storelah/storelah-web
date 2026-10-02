@@ -1,0 +1,65 @@
+/**
+ * The "My data" view: one plain table per collection showing every field, newest first, with the
+ * collection's "Add entry" form folded into the table header. It ignores the page's table and form
+ * components (which may show a chosen subset of columns) and reads the entries straight from the
+ * collection, so what is stored is exactly what is seen.
+ */
+import { Suspense } from "react";
+import { unstable_rethrow } from "next/navigation";
+import type { AppBundle, CollectionWithFields } from "@/lib/apps";
+import { fullTableConfig } from "@/lib/apps";
+import { countRecords, tablePage } from "@/lib/records";
+import type { FormConfig } from "@/lib/registry/components";
+import { TableComponent } from "./TableComponent";
+
+/** Runs one collection's query; a failed query becomes an error card for that collection only. */
+async function loadTable(tenantId: string, col: CollectionWithFields) {
+  const config = fullTableConfig(col);
+  try {
+    const [page, total] = await Promise.all([tablePage(tenantId, col, config), countRecords(tenantId, col.id)]);
+    return { config, page, total };
+  } catch (e) {
+    unstable_rethrow(e);
+    console.error(e);
+    return null;
+  }
+}
+
+async function CollectionTable({ tenantId, col, addForm }: { tenantId: string; col: CollectionWithFields; addForm: { title: string; config: FormConfig } }) {
+  const loaded = await loadTable(tenantId, col);
+  if (!loaded) {
+    return (
+      <div className="surface p-5 text-sm text-bad lg:col-span-2">
+        <strong>{col.label}</strong> could not be loaded.
+      </div>
+    );
+  }
+  return <TableComponent rowsUrl={`/api/collections/${col.id}/rows`} title={col.label} config={loaded.config} collection={col} initial={loaded.page} total={loaded.total} addForm={addForm} />;
+}
+
+export function DataTables({ tenantId, bundle }: { tenantId: string; bundle: AppBundle }) {
+  if (bundle.collections.length === 0) return <div className="surface-muted px-6 py-10 text-center text-sm text-ink-3">This app has no tables yet.</div>;
+  // The app's own form for a collection, if it has one, keeps its field order and submit label; otherwise a plain one.
+  const forms = new Map(
+    bundle.components.filter((c) => c.type === "form" && c.valid).map((c) => [(c.config as FormConfig).collection, { title: c.title, config: c.config as FormConfig }]),
+  );
+  return (
+    <div className="grid grid-cols-1 gap-4 *:min-w-0 max-sm:gap-8">
+      {bundle.collections.map((col) => (
+        <Suspense
+          key={col.id}
+          fallback={
+            <div className="surface animate-pulse space-y-3 p-6" aria-hidden>
+              <div className="h-3 w-28 rounded-full bg-surface-2" />
+              {[90, 76, 62, 48, 34].map((w) => (
+                <div key={w} className="h-3 rounded-full bg-surface" style={{ width: `${w}%` }} />
+              ))}
+            </div>
+          }
+        >
+          <CollectionTable tenantId={tenantId} col={col} addForm={forms.get(col.key) ?? { title: "Add entry", config: { collection: col.key } }} />
+        </Suspense>
+      ))}
+    </div>
+  );
+}

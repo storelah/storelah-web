@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { AppView } from "@/components/AppView";
 import { CaptureLog } from "@/components/CaptureLog";
+import { DeleteAppSection } from "@/components/DeleteAppSection";
 import { DesignViewBox } from "@/components/DesignViewBox";
 import { SchemaEditor } from "@/components/SchemaEditor";
+import { DataTables } from "@/components/renderer/DataTables";
 import { Renderer } from "@/components/renderer/Renderer";
 import { captureLog, getAppBundle } from "@/lib/apps";
 import { requirePageAccess } from "@/lib/access";
@@ -41,17 +43,22 @@ export default async function AppPage({ params, searchParams }: { params: Promis
       <AppView appId={bundle.app.id} view={view}>
         {view === "overview" && (
           <>
-            <Renderer tenantId={tenantId} bundle={bundle} types={["summary_card", "chart", "calendar", "custom"]} />
+            <Renderer tenantId={tenantId} bundle={bundle} types={["summary_card", "chart", "calendar", "custom", "code"]} />
             <DesignViewBox slug={bundle.app.slug} />
           </>
         )}
-        {view === "data" && <Renderer tenantId={tenantId} bundle={bundle} types={["form", "table"]} />}
+        {view === "data" && <DataTables tenantId={tenantId} bundle={bundle} />}
         {view === "recordings" && (
           <Suspense fallback={<div className="surface h-40 animate-pulse" aria-hidden />}>
             <Recordings tenantId={tenantId} appId={bundle.app.id} />
           </Suspense>
         )}
-        {view === "structure" && <SchemaEditor bundle={bundle} />}
+        {view === "structure" && (
+          <div className="space-y-6">
+            <SchemaEditor bundle={bundle} />
+            <DeleteAppSection app={bundle.app} />
+          </div>
+        )}
       </AppView>
     </div>
   );

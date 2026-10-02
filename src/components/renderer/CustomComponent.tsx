@@ -5,47 +5,7 @@
  * Every value is resolved here, so a spec can name a query or a field but never run code.
  */
 import { Fragment, type CSSProperties, type ReactNode } from "react";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import {
-  Airplane01Icon,
-  Alert02Icon,
-  AnalyticsDownIcon,
-  AnalyticsUpIcon,
-  Award01Icon,
-  Book02Icon,
-  Briefcase01Icon,
-  Calendar03Icon,
-  Car01Icon,
-  Cash01Icon,
-  CheckmarkCircle02Icon,
-  Clock01Icon,
-  CloudAngledRainIcon,
-  CloudIcon,
-  Coffee02Icon,
-  CreditCardIcon,
-  DropletIcon,
-  Dumbbell01Icon,
-  FavouriteIcon,
-  FireIcon,
-  GiftIcon,
-  Home01Icon,
-  HourglassIcon,
-  Invoice01Icon,
-  Leaf01Icon,
-  Medicine02Icon,
-  Money03Icon,
-  Moon02Icon,
-  PiggyBankIcon,
-  Plant02Icon,
-  ReceiptDollarIcon,
-  Restaurant01Icon,
-  StarIcon,
-  Sun03Icon,
-  Target02Icon,
-  UserIcon,
-  Wallet01Icon,
-  WorkoutRunIcon,
-} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { Field } from "@/lib/db/schema";
 import type { CollectionWithFields } from "@/lib/apps";
 import type { CustomResult } from "@/lib/records";
@@ -53,50 +13,11 @@ import type { CustomBlock, CustomConfig, CustomCondition, CustomFormat, CustomIc
 import { APP_THEMES } from "@/lib/themes";
 import { formatValue } from "@/lib/format";
 import { Card, CardTitle, Chip, Eyebrow, cx } from "@/components/ui";
+import { VIEW_ICON_SVGS as ICONS } from "@/lib/registry/view-icons";
 import { ChartComponent } from "./ChartComponent";
 
 type Row = Record<string, unknown>;
 
-const ICONS: Record<CustomIcon, IconSvgElement> = {
-  money: Money03Icon,
-  wallet: Wallet01Icon,
-  card: CreditCardIcon,
-  cash: Cash01Icon,
-  receipt: ReceiptDollarIcon,
-  invoice: Invoice01Icon,
-  piggy_bank: PiggyBankIcon,
-  chart_up: AnalyticsUpIcon,
-  chart_down: AnalyticsDownIcon,
-  target: Target02Icon,
-  trophy: Award01Icon,
-  star: StarIcon,
-  alert: Alert02Icon,
-  check: CheckmarkCircle02Icon,
-  clock: Clock01Icon,
-  hourglass: HourglassIcon,
-  calendar: Calendar03Icon,
-  fire: FireIcon,
-  sun: Sun03Icon,
-  moon: Moon02Icon,
-  cloud: CloudIcon,
-  rain: CloudAngledRainIcon,
-  droplet: DropletIcon,
-  leaf: Leaf01Icon,
-  plant: Plant02Icon,
-  run: WorkoutRunIcon,
-  dumbbell: Dumbbell01Icon,
-  heart: FavouriteIcon,
-  pill: Medicine02Icon,
-  food: Restaurant01Icon,
-  coffee: Coffee02Icon,
-  book: Book02Icon,
-  car: Car01Icon,
-  plane: Airplane01Icon,
-  home: Home01Icon,
-  gift: GiftIcon,
-  user: UserIcon,
-  briefcase: Briefcase01Icon,
-};
 
 const TONE_ICON: Record<CustomTone, string> = { neutral: "bg-surface-2 text-ink", ok: "bg-ok/15 text-ok", warn: "bg-warn/15 text-warn", bad: "bg-bad/15 text-bad" };
 

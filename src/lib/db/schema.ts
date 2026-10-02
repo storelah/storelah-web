@@ -253,6 +253,31 @@ export const captures = pgTable(
   (t) => [index("captures_tenant_created").on(t.tenantId, t.createdAt), tenantPolicy("captures")],
 ).enableRLS();
 
+/**
+ * A conversation with the builder on the home page (src/lib/ai/build-chat.ts), stored as the AI SDK's
+ * UI messages so it can be reopened exactly as it was drawn: questions, build progress, view previews.
+ * Owned by one signed-in user within the tenant.
+ */
+export const conversations = pgTable(
+  "conversations",
+  {
+    /** Generated in the browser when the conversation starts, so the URL can name it before the first save. */
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    /** The person's first message, shortened. */
+    title: text("title").notNull().default(""),
+    messages: jsonb("messages").$type<unknown[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("conversations_user_updated").on(t.userId, t.updatedAt), tenantPolicy("conversations")],
+).enableRLS();
+
 /*
  * Auth tables, owned by Better Auth (src/lib/auth.ts). Not tenant-scoped and
  * not under RLS: they are read and written only by the auth server through

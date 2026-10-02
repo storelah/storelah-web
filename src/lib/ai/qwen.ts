@@ -1,7 +1,8 @@
 /**
  * Qwen via Alibaba Cloud Model Studio, through its OpenAI-compatible endpoint
- * and the Vercel AI SDK. Two models: a strong one for turning a prompt into an
- * app, a fast one for per-capture extraction.
+ * and the Vercel AI SDK. Three models: a strong one for turning a prompt into an
+ * app, a fast one for per-capture extraction, and a coder that writes the React
+ * file of a coded view.
  *
  * Structured output: Model Studio's `json_schema` strict mode is not available
  * in the Singapore region, so we use JSON mode (`json_object`) and validate
@@ -34,6 +35,10 @@ export function generateModel() {
 
 export function extractModel() {
   return provider().chatModel(env.dashscope().extractModel);
+}
+
+export function codeModel() {
+  return provider().chatModel(env.dashscope().codeModel);
 }
 
 export type JsonCall<T> = {

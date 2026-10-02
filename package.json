@@ -3,8 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "pnpm view-runtime && next dev",
+    "build": "pnpm view-runtime && next build",
+    "view-runtime": "tsx --tsconfig tsconfig.json scripts/build-view-runtime.ts",
     "start": "next start",
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
@@ -16,7 +17,9 @@
     "db:seed-sample": "tsx --tsconfig tsconfig.json scripts/seed-sample.ts",
     "jev:check": "tsx --tsconfig tsconfig.json scripts/jev-check.ts",
     "trace:check": "tsx --tsconfig tsconfig.json scripts/trace-check.ts",
-    "trace:runs": "tsx --tsconfig tsconfig.json scripts/trace-runs.ts"
+    "trace:runs": "tsx --tsconfig tsconfig.json scripts/trace-runs.ts",
+    "stt:check": "tsx --tsconfig tsconfig.json scripts/stt-check.ts",
+    "voice:check": "tsx --tsconfig tsconfig.json scripts/voice-check.ts"
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.103",
@@ -42,6 +45,7 @@
     "pg": "^8.23.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "sucrase": "^3.35.1",
     "vaul": "1.1.2",
     "zod": "^4.6.5"
   },
@@ -54,6 +58,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "dotenv": "^18.0.5",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.3.8",
     "tailwindcss": "^4",

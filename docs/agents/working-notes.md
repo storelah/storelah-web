@@ -125,4 +125,6 @@ curl -X POST localhost:3000/api/capture -H 'content-type: application/json' -d '
 - A model never writes UI code. A niche view is a `custom` component: a spec of queries and blocks from a fixed vocabulary (`src/lib/registry/custom.ts`), drawn by `CustomComponent.tsx`. To give views a new ability, add a block type or query option there, to `lintCustom`, `customData` and the DESIGN-VIEW prompt.
 - The home page chat route passes `originalMessages` to `createUIMessageStream`. Without it, the reply after a tapped answer starts a second assistant message and every earlier part is drawn twice.
 - All runtime AI is Qwen through `src/lib/ai/qwen.ts`. Do not add another provider for new features.
+- `ParticleText` sets `h-full min-h-[240px]` on itself; a height passed through `className` must be marked important (`h-20!`), or on phones `h-full` wins and the canvas is 0px tall (the headline disappears).
+- Home page conversations are saved in `conversations` (`src/lib/conversations.ts`) by the `/api/build` route's `onEnd`, keyed by an id the browser makes. Rows are per user within the tenant; `saveConversation` never overwrites another user's row.
 

@@ -36,7 +36,7 @@ const Filter = Type.Object(
   { additionalProperties: false },
 );
 
-const Query = Type.Object(
+export const Query = Type.Object(
   {
     name: Key,
     /** value: one number. series: one number per group. rows: individual entries. */
@@ -242,22 +242,21 @@ export type CustomDraftValue = Static<typeof CustomDraft>;
 const NUMERIC = new Set(["number", "currency"]);
 const PLACEHOLDER = /\{([a-z][a-z0-9_]*)\}/g;
 
-/**
- * Every reference must resolve: fields exist in the collection, aggregates read numbers,
- * blocks point at queries of the right kind, row fields appear only inside repeat items.
- * Returns readable errors (sent back to the model for one repair), empty when the spec is sound.
- */
-export function lintCustom(cfg: CustomConfig, fields: Pick<Field, "key" | "type">[]): string[] {
-  const errors: string[] = [];
-  const byKey = new Map(fields.map((f) => [f.key, f]));
-  const queries = new Map<string, CustomQuery>();
-  const fieldMust = (where: string, key: string, numeric = false) => {
+/** Pushes an error when `key` is not a field of the collection (or, with `numeric`, not a number field). */
+function fieldCheck(byKey: Map<string, Pick<Field, "key" | "type">>, errors: string[]) {
+  return (where: string, key: string, numeric = false) => {
     const f = byKey.get(key);
     if (!f) errors.push(`${where}: unknown field ${key}`);
     else if (numeric && !NUMERIC.has(f.type)) errors.push(`${where}: field ${key} is ${f.type}, not a number`);
   };
+}
 
-  cfg.queries.forEach((q, i) => {
+/** The checks on a view's queries alone, shared by the block view (custom) and the coded view (src/lib/registry/code.ts). */
+export function lintQueries(list: CustomQuery[], fields: Pick<Field, "key" | "type">[]): string[] {
+  const errors: string[] = [];
+  const fieldMust = fieldCheck(new Map(fields.map((f) => [f.key, f])), errors);
+  const queries = new Map<string, CustomQuery>();
+  list.forEach((q, i) => {
     const where = `queries[${i}] (${q.name})`;
     if (queries.has(q.name)) errors.push(`${where}: duplicate query name`);
     queries.set(q.name, q);
@@ -279,6 +278,19 @@ export function lintCustom(cfg: CustomConfig, fields: Pick<Field, "key" | "type"
       if (f.op !== "is_empty" && f.op !== "not_empty" && f.value === undefined) errors.push(`${where}: filter on ${f.field} with ${f.op} needs a value`);
     }
   });
+  return errors;
+}
+
+/**
+ * Every reference must resolve: fields exist in the collection, aggregates read numbers,
+ * blocks point at queries of the right kind, row fields appear only inside repeat items.
+ * Returns readable errors (sent back to the model for one repair), empty when the spec is sound.
+ */
+export function lintCustom(cfg: CustomConfig, fields: Pick<Field, "key" | "type">[]): string[] {
+  const errors = lintQueries(cfg.queries, fields);
+  const byKey = new Map(fields.map((f) => [f.key, f]));
+  const queries = new Map(cfg.queries.map((q) => [q.name, q]));
+  const fieldMust = fieldCheck(byKey, errors);
 
   const queryOf = (where: string, name: string, kind: CustomQuery["kind"]) => {
     const q = queries.get(name);
@@ -360,15 +372,21 @@ export function lintCustom(cfg: CustomConfig, fields: Pick<Field, "key" | "type"
   return errors;
 }
 
-/** Every field key a custom config depends on, so removing one of them can remove the component. */
-export function customFieldKeys(cfg: CustomConfig): Set<string> {
+/** Every field key a list of queries reads. */
+export function queryFieldKeys(queries: CustomQuery[]): Set<string> {
   const keys = new Set<string>();
-  for (const q of cfg.queries) {
+  for (const q of queries) {
     if (q.field) keys.add(q.field);
     if (q.groupBy) keys.add(q.groupBy.field);
     if (q.sort) keys.add(q.sort.field);
     for (const f of q.filters ?? []) keys.add(f.field);
   }
+  return keys;
+}
+
+/** Every field key a custom config depends on, so removing one of them can remove the component. */
+export function customFieldKeys(cfg: CustomConfig): Set<string> {
+  const keys = queryFieldKeys(cfg.queries);
   const walk = (node: unknown) => {
     if (Array.isArray(node)) return node.forEach(walk);
     if (!node || typeof node !== "object") return;

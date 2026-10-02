@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { guardApi } from "@/lib/access";
-import { updateAppAppearance } from "@/lib/apps";
+import { deleteApp, getAppBundle, updateAppAppearance } from "@/lib/apps";
 import { APP_COLORS, type AppColor } from "@/lib/db/schema";
 import { currentTenantId } from "@/lib/db/tenant";
 
@@ -26,5 +26,22 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/apps/[slug]">)
   const tenantId = await currentTenantId();
   const [row] = await updateAppAppearance(tenantId, slug, patch);
   if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  return NextResponse.json({ ok: true });
+}
+
+/**
+ * DELETE { name } -> removes the app and everything in it. `name` must equal the app's name exactly:
+ * the UI asks the person to type it, and the server checks it too so a stray request cannot delete.
+ */
+export async function DELETE(req: Request, ctx: RouteContext<"/api/apps/[slug]">) {
+  const denied = await guardApi();
+  if (denied) return denied;
+  const { slug } = await ctx.params;
+  const { name } = (await req.json().catch(() => ({}))) as { name?: string };
+  const tenantId = await currentTenantId();
+  const bundle = await getAppBundle(tenantId, slug);
+  if (!bundle) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (typeof name !== "string" || name.trim() !== bundle.app.name) return NextResponse.json({ error: "Type the app's name exactly to delete it." }, { status: 400 });
+  await deleteApp(tenantId, slug);
   return NextResponse.json({ ok: true });
 }

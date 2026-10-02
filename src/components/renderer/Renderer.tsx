@@ -14,9 +14,12 @@ import type { AppBundle, CollectionWithFields } from "@/lib/apps";
 import { localToday } from "@/lib/format";
 import { calendarMonth, chartSeries, countRecords, customData, summaryValue, tablePage } from "@/lib/records";
 import type { CalendarConfig, ChartConfig, ComponentType, FormConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
+import { compileCached, type CodeConfig } from "@/lib/registry/code";
 import type { CustomConfig } from "@/lib/registry/custom";
 import { activeTheme } from "@/lib/themes";
+import { viewTheme, type ViewProps } from "@/lib/view-frame";
 import { CalendarComponent } from "./CalendarComponent";
+import { CodeView } from "./CodeView";
 import { ChartComponent } from "./ChartComponent";
 import { CustomComponent } from "./CustomComponent";
 import { RemoveComponentButton } from "./RemoveComponentButton";
@@ -106,10 +109,40 @@ function CustomData({ tenantId, col, comp, config, colors }: DataProps<CustomCon
   );
 }
 
+function CodeData({ tenantId, col, comp, config, theme }: DataProps<CodeConfig> & { theme: ViewProps["theme"] }) {
+  const compiled = compileCached(config.source);
+  if (!compiled.ok) {
+    return (
+      <Problem wide={config.wide}>
+        <strong>{comp.title}</strong> could not be compiled: {compiled.errors.join("; ")}
+      </Problem>
+    );
+  }
+  return load(
+    comp.title,
+    () => customData(tenantId, col, config.queries),
+    (data) => (
+      <CodeView
+        title={comp.title}
+        actions={<RemoveComponentButton id={comp.id} title={comp.title} />}
+        js={compiled.js}
+        data={data}
+        fields={col.fields}
+        theme={theme}
+        today={localToday()}
+        example={false}
+        wide={config.wide}
+      />
+    ),
+    config.wide,
+  );
+}
+
 export function Renderer({ tenantId, bundle, types }: { tenantId: string; bundle: AppBundle; types: ComponentType[] }) {
   const components = bundle.components.filter((c) => (types as string[]).includes(c.type));
   // Charts are drawn on a canvas, so they cannot read the CSS tokens: hand them the palette's series colours.
-  const colors = activeTheme(bundle.app)?.chart;
+  const theme = activeTheme(bundle.app);
+  const colors = theme?.chart;
   const byKey = new Map(bundle.collections.map((c) => [c.key, c]));
 
   const cards = components.filter((c) => c.type === "summary_card");
@@ -167,6 +200,14 @@ export function Renderer({ tenantId, bundle, types }: { tenantId: string; bundle
         return (
           <Suspense key={comp.id} fallback={<Skeleton lines={4} wide={config.wide} />}>
             <CustomData {...data} config={config} colors={colors} />
+          </Suspense>
+        );
+      }
+      case "code@1": {
+        const config = comp.config as CodeConfig;
+        return (
+          <Suspense key={comp.id} fallback={<Skeleton lines={4} wide={config.wide} />}>
+            <CodeData {...data} config={config} theme={viewTheme(theme)} />
           </Suspense>
         );
       }

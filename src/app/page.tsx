@@ -1,38 +1,34 @@
 import { Onboarding } from "@/components/auth/Onboarding";
 import { BuildPrompt } from "@/components/BuildPrompt";
-import ParticleText from "@/components/reactbits/ParticleText";
 import { getAccess } from "@/lib/access";
+import { getConversation, listConversations } from "@/lib/conversations";
+import { DEMO_TENANT_ID } from "@/lib/db/tenant";
 import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-export default async function BuildPage() {
-  const access = await getAccess();
+/**
+ * Home: build an app by talking to the builder. `?c=<id>` reopens a saved conversation of the signed-in
+ * person; without it, a new one starts and their recent conversations are listed.
+ */
+export default async function BuildPage({ searchParams }: { searchParams: Promise<{ c?: string | string[] }> }) {
+  const [access, { c }] = await Promise.all([getAccess(), searchParams]);
+  const member = access.signedIn && access.admitted ? access : null;
+  const id = typeof c === "string" ? c : undefined;
+  const [conversation, recent] = member
+    ? await Promise.all([id ? getConversation(DEMO_TENANT_ID, member.userId, id) : null, listConversations(DEMO_TENANT_ID, member.userId, 6)])
+    : [null, []];
   return (
     <div className="pt-2 sm:pt-4">
       <Onboarding />
+      {/* Keyed by conversation, so opening another one starts the chat afresh. */}
       <BuildPrompt
+        key={conversation?.id ?? "new"}
         signedIn={access.signedIn}
-        admitted={access.signedIn && access.admitted}
+        admitted={!!member}
         model={env.generateModelName()}
-        title={
-          <div role="heading" aria-level={1}>
-            <ParticleText
-              text="What's your new app like?"
-              fontSize="clamp(2.25rem, 5.5vw, 3.25rem)"
-              fontWeight={400}
-              color="#0a0a0a"
-              highlightColor="#8b8b94"
-              glow={false}
-              particleSize={2.2}
-              density={2}
-              scatter={120}
-              pointerRepel={24}
-              repelRadius={80}
-              className="h-20 min-h-0! sm:h-24"
-            />
-          </div>
-        }
+        conversation={conversation}
+        recent={recent}
       />
     </div>
   );

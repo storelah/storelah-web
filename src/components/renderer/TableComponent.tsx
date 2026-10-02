@@ -15,6 +15,7 @@ import { FormComponent } from "./FormComponent";
  */
 export function TableComponent({
   componentId,
+  rowsUrl,
   title,
   config,
   collection,
@@ -22,7 +23,9 @@ export function TableComponent({
   total,
   addForm,
 }: {
-  componentId: string;
+  componentId?: string;
+  /** Where the next pages come from; defaults to the table component's own rows endpoint. */
+  rowsUrl?: string;
   title: string;
   config: TableConfig;
   collection: CollectionWithFields;
@@ -45,7 +48,7 @@ export function TableComponent({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/components/${componentId}/rows?cursor=${encodeURIComponent(cursor)}`);
+      const res = await fetch(`${rowsUrl ?? `/api/components/${componentId}/rows`}?cursor=${encodeURIComponent(cursor)}`);
       const json = (await res.json()) as TablePage & { error?: string };
       if (!res.ok) throw new Error(json.error ?? "Could not load more entries.");
       setLoaded({ base: initial, more: [...more, ...json.rows], cursor: json.nextCursor });

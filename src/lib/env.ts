@@ -38,8 +38,21 @@ export const env = {
     baseUrl: optional("DASHSCOPE_BASE_URL", "https://dashscope-intl.aliyuncs.com").replace(/\/$/, ""),
     generateModel: generateModelName(),
     extractModel: optional("QWEN_MODEL_EXTRACT", "qwen3.8-flash"),
+    /** Writes the React file of a coded view (src/lib/ai/design-code-view.ts). */
+    codeModel: optional("QWEN_MODEL_CODE", "qwen3-coder-plus"),
     asrModel: optional("QWEN_ASR_MODEL", "qwen3-asr-flash"),
   }),
+
+  /**
+   * Speech-to-text. OpenRouter (e.g. microsoft/mai-transcribe-2) when OPENROUTER_API_KEY and
+   * OPENROUTER_STT_MODEL are set, otherwise Qwen3-ASR on Model Studio. If the OpenRouter call fails
+   * the capture falls back to Qwen3-ASR and records why.
+   */
+  stt: (): { route: "openrouter"; apiKey: string; model: string } | { route: "qwen" } => {
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    const model = process.env.OPENROUTER_STT_MODEL;
+    return apiKey && model ? { route: "openrouter", apiKey, model } : { route: "qwen" };
+  },
 
   /**
    * Jev (TypeSafe AI) reachable two ways, picked from whichever key is present:

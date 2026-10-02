@@ -20,6 +20,7 @@ tenants ─┬─ apps ─┬─ collections ─┬─ fields
 | `records` | one entry | `collection_id`, `seq` (entry number per collection), `data` JSONB `{ [field.key]: value or null }`, `occurred_at` (typed copy of the date field, set by trigger), `source` (form, voice, text), timestamps; indexes `(collection_id, occurred_at, seq)`, unique `(collection_id, seq)`, GIN `jsonb_path_ops` on `data` |
 | `components` | one UI block on the app page | `app_id`, `type`, `version`, `title`, `config` JSONB, `position` |
 | `captures` | one ingestion attempt | `kind`, `media_key` (S3), `transcript`, `decision` JSONB, `extraction` JSONB, `entries` JSONB (one row per item), `confidence`, `status`, `collection_id`, `record_ids`, `error`, `timings` JSONB |
+| `conversations` | one chat with the builder on the home page | `id` (made in the browser, in the URL as `/?c=<id>`), `user_id` (owner), `title` (first message, shortened), `messages` JSONB (AI SDK UI messages, saved after every reply); index `(user_id, updated_at)` |
 
 Field types: `text`, `number`, `currency`, `date`, `datetime`, `boolean`, `select`. Options: `choices[{value,label,description}]` for select (value is stable, label cosmetic), `unit`, `currency` (ISO 4217), `defaultNow` for date fields.
 

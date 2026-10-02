@@ -4,10 +4,16 @@
  */
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
+import { pickDateFieldKey } from "@/lib/registry/fields";
 import * as t from "@/lib/db/schema";
 import { migrateConfig, type ComponentType, type TableConfig } from "@/lib/registry/components";
+import { lintCode, type CodeConfig } from "@/lib/registry/code";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
+
+/** The component types a person designs one at a time and can remove from the Overview. */
+export const VIEW_TYPES = ["custom", "code"] as const;
+export type ViewType = (typeof VIEW_TYPES)[number];
 
 export type CollectionWithFields = t.Collection & { fields: t.Field[] };
 
@@ -147,18 +153,50 @@ export async function captureMediaKey(tenantId: string, captureId: string): Prom
 }
 
 /** Changes an app's colour and/or whether that colour's template tints the app's own pages. */
+/**
+ * The "My data" table of a collection: every field as a column (the registry caps a table at 20),
+ * newest first by the collection's date field, 50 rows a page. Not stored; built from the fields.
+ */
+export function fullTableConfig(col: CollectionWithFields): TableConfig {
+  const date = pickDateFieldKey(col.fields);
+  return { collection: col.key, columns: col.fields.slice(0, 20).map((f) => f.key), ...(date ? { sort: { field: date, direction: "desc" as const } } : {}), limit: 50 };
+}
+
+/** A collection with its fields, by id, for the "My data" rows endpoint. */
+export async function getCollectionContext(tenantId: string, collectionId: string): Promise<CollectionWithFields | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [col] = await tx.select().from(t.collections).where(eq(t.collections.id, collectionId)).limit(1);
+    if (!col) return null;
+    const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, col.id)).orderBy(asc(t.fields.position));
+    return { ...col, fields: fieldRows };
+  });
+}
+
+/** Deletes an app with everything under it (collections, fields, records, components) through the FK cascades. */
+export async function deleteApp(tenantId: string, slug: string): Promise<boolean> {
+  const rows = await withTenant(tenantId, (tx) => tx.delete(t.apps).where(eq(t.apps.slug, slug)).returning({ id: t.apps.id }));
+  return rows.length > 0;
+}
+
 export async function updateAppAppearance(tenantId: string, slug: string, patch: { color?: t.AppColor | null; themed?: boolean }) {
   return withTenant(tenantId, (tx) => tx.update(t.apps).set(patch).where(eq(t.apps.slug, slug)).returning({ slug: t.apps.slug }));
 }
 
 /**
- * Saves a designed view as a "custom" component at the end of the app's page. The config is checked
- * again here (schema and references), whoever sent it. Returns errors instead of saving a broken view.
+ * Saves a designed view at the end of the app's page: a "custom" component (blocks) or a "code"
+ * component (a sandboxed React file). The config is checked again here (schema, references and, for
+ * code, the compile and import allowlist), whoever sent it. Returns errors instead of saving a broken view.
  */
-export async function saveView(tenantId: string, slug: string, title: string, config: unknown): Promise<{ ok: true; id: string } | { ok: false; errors: string[] }> {
-  const valid = validateComponentConfig("custom", 1, config);
+export async function saveView(
+  tenantId: string,
+  slug: string,
+  title: string,
+  config: unknown,
+  type: ViewType = "custom",
+): Promise<{ ok: true; id: string } | { ok: false; errors: string[] }> {
+  const valid = validateComponentConfig(type, 1, config);
   if (!valid.ok) return valid;
-  const cfg = valid.value as CustomConfig;
+  const cfg = valid.value as CustomConfig | CodeConfig;
   return withTenant(tenantId, async (tx) => {
     const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(eq(t.apps.slug, slug)).limit(1);
     if (!app) return { ok: false as const, errors: ["App not found"] };
@@ -169,7 +207,7 @@ export async function saveView(tenantId: string, slug: string, title: string, co
       .limit(1);
     if (!col) return { ok: false as const, errors: [`Unknown collection ${cfg.collection}`] };
     const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, col.id));
-    const errors = lintCustom(cfg, fieldRows);
+    const errors = type === "code" ? lintCode(cfg as CodeConfig, fieldRows) : lintCustom(cfg as CustomConfig, fieldRows);
     if (errors.length) return { ok: false as const, errors };
     const [{ next }] = await tx
       .select({ next: sql<number>`coalesce(max(${t.components.position}), -1) + 1` })
@@ -177,16 +215,16 @@ export async function saveView(tenantId: string, slug: string, title: string, co
       .where(eq(t.components.appId, app.id));
     const [row] = await tx
       .insert(t.components)
-      .values({ tenantId, appId: app.id, type: "custom", version: 1, title: title.trim().slice(0, 60) || "My view", config: cfg, position: next })
+      .values({ tenantId, appId: app.id, type, version: 1, title: title.trim().slice(0, 60) || "My view", config: cfg, position: next })
       .returning({ id: t.components.id });
     return { ok: true as const, id: row.id };
   });
 }
 
-/** Removes a designed view. Only "custom" components can be removed this way; the entries are untouched. */
+/** Removes a designed view. Only "custom" and "code" components can be removed this way; the entries are untouched. */
 export async function removeView(tenantId: string, componentId: string): Promise<boolean> {
   const rows = await withTenant(tenantId, (tx) =>
-    tx.delete(t.components).where(and(eq(t.components.id, componentId), eq(t.components.type, "custom"))).returning({ id: t.components.id }),
+    tx.delete(t.components).where(and(eq(t.components.id, componentId), inArray(t.components.type, VIEW_TYPES))).returning({ id: t.components.id }),
   );
   return rows.length > 0;
 }

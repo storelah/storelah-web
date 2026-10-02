@@ -7,15 +7,29 @@ import { ArrowUp02Icon, SparklesIcon } from "@hugeicons/core-free-icons";
 import ThoughtLine from "@/components/reactbits/ThoughtLine";
 import { ViewPreview, type DesignedViewData } from "@/components/ViewPreview";
 
-const STEPS = ["Reading your app's tables", "Composing the view", "Checking every field and number it uses"];
+type Mode = "code" | "blocks";
 
-/** At the end of an app's Overview: describe a view, see it designed with example data, add it. */
+const STEPS: Record<Mode, string[]> = {
+  blocks: ["Reading your app's tables", "Composing the view", "Checking every field and number it uses"],
+  code: ["Reading your app's tables", "Planning the data and the look", "Writing the view's code", "Checking it compiles and stays in its sandbox"],
+};
+
+const MODES: { value: Mode; label: string; hint: string }[] = [
+  { value: "code", label: "Bespoke", hint: "A one-off design, written as code for this view" },
+  { value: "blocks", label: "From blocks", hint: "Composed from the standard cards, faster" },
+];
+
+/**
+ * At the end of an app's Overview: describe a view, see it designed with example data, add it.
+ * "Bespoke" writes a coded view (src/lib/ai/design-code-view.ts); "From blocks" composes a block view (design-view.ts).
+ */
 export function DesignViewBox({ slug }: { slug: string }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<DesignedViewData | null>(null);
+  const [mode, setMode] = useState<Mode>("code");
 
   async function design(e: FormEvent) {
     e.preventDefault();
@@ -28,7 +42,7 @@ export function DesignViewBox({ slug }: { slug: string }) {
       const res = await fetch(`/api/apps/${encodeURIComponent(slug)}/views/design`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ request }),
+        body: JSON.stringify({ request, mode }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not design it.");
@@ -60,9 +74,26 @@ export function DesignViewBox({ slug }: { slug: string }) {
           <HugeiconsIcon icon={ArrowUp02Icon} size={18} strokeWidth={2} />
         </button>
       </form>
+      <div className="flex flex-wrap items-center gap-1.5 px-2" role="radiogroup" aria-label="Kind of view">
+        {MODES.map((m) => (
+          <button
+            key={m.value}
+            type="button"
+            role="radio"
+            aria-checked={mode === m.value}
+            title={m.hint}
+            disabled={busy}
+            onClick={() => setMode(m.value)}
+            className={`rounded-[var(--radius-pill)] px-3 py-1 text-xs transition ${mode === m.value ? "bg-ink text-bg" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink"}`}
+          >
+            {m.label}
+          </button>
+        ))}
+        <span className="pl-1 text-xs text-ink-3">{MODES.find((m) => m.value === mode)!.hint}</span>
+      </div>
       {busy && (
         <div className="px-2 text-sm text-ink-2">
-          <ThoughtLine working label="Designing your view" steps={STEPS} showTimer color="#52525b" glyph="sparkle" />
+          <ThoughtLine working label="Designing your view" steps={STEPS[mode]} showTimer color="#52525b" glyph="sparkle" />
         </div>
       )}
       {error && <p className="px-2 text-sm text-bad">{error}</p>}

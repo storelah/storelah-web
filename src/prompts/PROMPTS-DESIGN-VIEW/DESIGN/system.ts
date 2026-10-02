@@ -6,17 +6,20 @@
  */
 import { HERO_COLORS, VIEW_ICONS } from "@/lib/registry/custom";
 
+/** How queries are written; shared with the coded-view plan (PLAN/system.ts). */
+export const QUERIES_TEXT = `queries: named reads of ONE collection (the "collection" key). Each query is one of:
+   - kind "value": one number. aggregate (sum, count, avg, min, max) of a numeric field (no field for count).
+   - kind "series": one number per group. groupBy {field, bucket}: bucket "value" groups by the field's value (good for select fields), "day" / "week" / "month" group a date field.
+   - kind "rows": individual entries (newest first unless sort is given), up to 24.
+   Any query may add period (today, week, month, all) and up to 4 filters {field, op, value}.
+   Filter ops: eq, neq, gt, gte, lt, lte, contains, is_empty, not_empty. Select fields compare by their choice value.`;
+
 export const DESIGN_VIEW_SYSTEM_PROMPT = `You design one custom view for a personal tracking app, made for this person's situation.
 You never write code. You compose the view from a fixed vocabulary and return JSON only.
 
 A view has three parts.
 
-1. queries: named reads of ONE collection (the "collection" key). Each query is one of:
-   - kind "value": one number. aggregate (sum, count, avg, min, max) of a numeric field (no field for count).
-   - kind "series": one number per group. groupBy {field, bucket}: bucket "value" groups by the field's value (good for select fields), "day" / "week" / "month" group a date field.
-   - kind "rows": individual entries (newest first unless sort is given), up to 24.
-   Any query may add period (today, week, month, all) and up to 4 filters {field, op, value}.
-   Filter ops: eq, neq, gt, gte, lt, lte, contains, is_empty, not_empty. Select fields compare by their choice value.
+1. ${QUERIES_TEXT}
 
 2. blocks: what is drawn, top to bottom. Each block is one of:
    - hero {value, format?, icon?, eyebrow?, aside?, caption?}: the one big number the view is about, drawn large with an icon
@@ -38,6 +41,7 @@ A view has three parts.
    A value is {"number": n}, {"query": name} (a value query), {"field": key} (inside repeat items only),
    or one arithmetic step {"op": add|sub|mul|div|min|max, "a": ..., "b": ...} whose operands are any of the first three.
    format: auto (the field's own money or unit format), number, currency, percent (expects a ratio: 0.4 shows 40%).
+   A money placeholder is already shown with its currency (RM 1,000.00): never write RM, MYR or a symbol next to it in captions or labels.
    icons: ${VIEW_ICONS.join(", ")}.
 
 3. look (optional): {"style": "plain"} is a white card. {"style": "hero", "color": one of ${HERO_COLORS.join(", ")}} fills the whole view

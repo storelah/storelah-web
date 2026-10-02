@@ -13,7 +13,7 @@ Verified against vendor docs on 2026-09-30 / 2026-10-01. Only these providers ar
 | Native API (used for ASR) | `{base}/api/v1/services/aigc/multimodal-generation/generation` |
 | Chat models in Singapore | `qwen3.8-max`, `qwen3.7-plus`, `qwen3.8-flash` |
 | Structured output | `response_format: { type: "json_schema", strict: true }` exists for qwen3.7/3.8 but the docs say Singapore-region models are not supported yet, so the app uses `json_object` plus Ajv validation and one repair round |
-| ASR model | `qwen3-asr-flash` (sync, WAV/MP3, 10 MB, 5 min); `qwen3-asr-flash-filetrans` (async) |
+| ASR model (fallback route) | `qwen3-asr-flash` (sync, WAV/MP3, 10 MB, 5 min); `qwen3-asr-flash-filetrans` (async) |
 | ASR languages | includes Malay `ms`, English `en`, Indonesian, Chinese, Tamil is not listed |
 
 ASR request body:
@@ -29,6 +29,12 @@ Transcript at `output.choices[0].message.content[0].text`; detected language at 
 Thinking: Qwen3 hybrid models may reason before answering; the app sends `enable_thinking: false` on every chat call (an 83 s extraction was observed before this). Keep it off for JSON replies.
 
 Env: `DASHSCOPE_BASE_URL`, `QWEN_MODEL_GENERATE` (default qwen3.8-max), `QWEN_MODEL_EXTRACT` (qwen3.8-flash), `QWEN_ASR_MODEL` (qwen3-asr-flash).
+
+## Speech-to-text — OpenRouter `OPENROUTER_API_KEY` + `OPENROUTER_STT_MODEL` (preferred), else Qwen3-ASR
+
+`src/lib/ai/asr.ts` picks the route from env: when both OpenRouter variables are set it posts base64 WAV to `https://openrouter.ai/api/v1/audio/transcriptions` with `{ model, input_audio: { data, format }, response_format: "verbose_json" }` and reads `text` and `language`; otherwise it calls Qwen3-ASR on Model Studio. If the OpenRouter call fails, that capture is transcribed by Qwen3-ASR and `captures.decision.stt.fallbackReason` says why. No language hint is sent on either route.
+
+Current model: `microsoft/mai-transcribe-2` (Malay and English with automatic code-switching). Verified 2026-10-03 with `pnpm stt:check <wav>`: an English clip came back exactly ("Nasi Lemak. 5 ringgit. Paid cash.", 1.3 s); a Malay sentence spoken by an English synthetic voice came back with errors, so Malay accuracy must be judged on real speakers (see `docs/research/stt-test-set.md`). The `language` tag is unreliable (an English clip was tagged `sw`); do not branch on it.
 
 ## Jev (TypeSafe AI) — `TYPESAFE_AI_API_KEY` or `AI_GATEWAY_API_KEY` (optional)
 

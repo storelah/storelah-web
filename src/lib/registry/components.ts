@@ -1,9 +1,11 @@
 /**
  * The component registry: the fixed set of UI building blocks a mini-app may
- * use. The LLM never emits UI code; it emits `{ type, version, config }` where
+ * use. The LLM emits `{ type, version, config }` where
  * `config` must validate against the JSON Schema registered for that
  * type+version. The same schema drives validation on save, validation before
- * render, and the prompt that tells the LLM what it may generate.
+ * render, and the prompt that tells the LLM what it may generate. The one type
+ * that carries model-written UI code is "code" (src/lib/registry/code.ts), and it
+ * only ever runs inside a sandboxed iframe.
  *
  * Versioning rules (see the research doc, section 3.2): never edit a published
  * schema; add `version + 1` with a `migrateUp` from the previous version.
@@ -11,6 +13,7 @@
 import { Type, type Static, type TSchema } from "@sinclair/typebox";
 
 import { AGGREGATES, BUCKETS, PERIODS } from "./vocab";
+import { CodeV1 } from "./code";
 import { CustomV1 } from "./custom";
 
 export { AGGREGATES, BUCKETS, PERIODS };
@@ -91,9 +94,9 @@ export const CalendarV1 = Type.Object(
   { additionalProperties: false, description: "A month calendar placing records on the day of their date field." },
 );
 
-export type ComponentType = "form" | "table" | "chart" | "summary_card" | "calendar" | "custom";
+export type ComponentType = "form" | "table" | "chart" | "summary_card" | "calendar" | "custom" | "code";
 
-/** Types the app builder may put on a new app. "custom" is designed later, one view at a time (src/lib/ai/custom-component.ts). */
+/** Types the app builder may put on a new app. "custom" and "code" are designed later, one view at a time (src/lib/ai/design-view.ts). */
 export const BUILDER_TYPES: ComponentType[] = ["form", "table", "chart", "summary_card", "calendar"];
 
 export type RegistryEntry<T extends TSchema = TSchema> = {
@@ -112,6 +115,7 @@ export const REGISTRY: RegistryEntry[] = [
   { type: "summary_card", version: 1, schema: SummaryCardV1 },
   { type: "calendar", version: 1, schema: CalendarV1 },
   { type: "custom", version: 1, schema: CustomV1 },
+  { type: "code", version: 1, schema: CodeV1 },
 ];
 
 export type FormConfig = Static<typeof FormV1>;

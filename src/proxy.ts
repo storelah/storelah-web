@@ -18,5 +18,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except the home page and static assets.
-  matcher: ["/apps/:path*", "/logs/:path*", "/profile/:path*", "/api/:path*"],
+  matcher: ["/apps/:path*", "/logs/:path*", "/profile/:path*", "/docs/:path*", "/api/:path*"],
 };

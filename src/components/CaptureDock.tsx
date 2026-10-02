@@ -5,11 +5,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
-import { CaptureResult, rowName, type CaptureResponse } from "@/components/CaptureResult";
+import { rowName, type CaptureResponse } from "@/components/CaptureResult";
 import LatticeLoader from "@/components/reactbits/LatticeLoader";
 import { cx } from "@/components/ui";
-import { startLiveTranscript, type LiveTranscript } from "@/lib/audio/live-transcript";
-import { startRecording, type Recorder } from "@/lib/audio/recorder";
+import { releaseMicrophone, startRecording, warmMicrophone, type Recorder } from "@/lib/audio/recorder";
 
 /**
  * Recording starts the moment the button is pressed, so nothing is lost and nothing feels late.
@@ -20,20 +19,22 @@ import { startRecording, type Recorder } from "@/lib/audio/recorder";
 const TAP_MS = 250;
 /** How much the button grows while it is held. */
 const ARMED_SCALE = 1.25;
+/** Bars in the waveform; one level sample per animation frame, so ~0.8 s of voice at 60 fps. */
+const WAVE_BARS = 48;
 /** How long the ticked card rests before it flies to its app, and how long a failure stays up. */
 const FILED_REST_MS = 900;
 const FAILED_STAY_MS = 8000;
 
 /**
- * One capture on its way: thinking -> filed (ticked, then binned into its app),
- * or -> confirm (the user checks the fields first), or -> failed.
+ * One capture on its way: thinking -> filed (ticked, then binned into its app), or -> failed.
+ * Nothing is ever held for confirmation.
  */
 type Job = {
   id: number;
   kind: "voice" | "text";
-  /** What was said: the live preview at first, the server's transcript once it is known. */
+  /** What was said, as the speech-to-text model heard it (empty until the server sends it). */
   heard: string;
-  state: "thinking" | "confirm" | "filed" | "failed";
+  state: "thinking" | "filed" | "failed";
   result?: CaptureResponse;
   error?: string;
 };
@@ -48,7 +49,8 @@ type Phase = "idle" | "recording";
  *
  * It is a large round microphone that has to be HELD. Recording starts on press; a press
  * released within a quarter of a second is a tap: its recording is discarded unsent and
- * the icon shakes. Past that the page blurs and the words appear live. Releasing hands the audio to the backend and the
+ * the icon shakes. Past that the page blurs and a waveform shows the voice; no words are shown until the
+ * speech-to-text model has returned them. Releasing hands the audio to the backend and the
  * page comes back at once, so the user can carry on or record the next entry. Each
  * capture shows a small status card (LatticeLoader) stacked at the right of the screen,
  * out of the way; when it is filed the card is ticked and flies
@@ -59,7 +61,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
   const router = useRouter();
   const reduce = useReducedMotion();
   const [phase, setPhaseState] = useState<Phase>("idle");
-  const [live, setLive] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
@@ -70,8 +71,8 @@ export function CaptureDock({ appId }: { appId?: string }) {
   const phaseRef = useRef<Phase>("idle");
   const recorder = useRef<Recorder | null>(null);
   const opening = useRef<Promise<Recorder> | null>(null);
-  const transcript = useRef<LiveTranscript | null>(null);
-  const liveText = useRef("");
+  /** The last second or so of input levels, for the waveform. */
+  const levels = useRef<number[]>([]);
   const held = useRef(false);
   const startedAt = useRef(0);
   const frame = useRef(0);
@@ -82,7 +83,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
 
   const recording = phase === "recording";
   const pressed = phase !== "idle";
-  const confirming = jobs.some((j) => j.state === "confirm");
 
   function setPhase(next: Phase) {
     phaseRef.current = next;
@@ -94,31 +94,69 @@ export function CaptureDock({ appId }: { appId?: string }) {
     if (!rec) return;
     const l = rec.level();
     pulse.set(1 + l * 0.07);
+    levels.current.push(l);
+    if (levels.current.length > WAVE_BARS) levels.current.shift();
     frame.current = requestAnimationFrame(tick);
   }
 
   function stopLoop() {
     cancelAnimationFrame(frame.current);
     pulse.set(1);
+    levels.current = [];
   }
+
+  // The microphone is opened ahead of the press (hover, focus, after a recording) so recording starts at once.
+  useEffect(() => {
+    const onHide = () => document.visibilityState === "hidden" && releaseMicrophone();
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      releaseMicrophone();
+    };
+  }, []);
 
   const patch = (id: number, next: Partial<Job>) => setJobs((all) => all.map((j) => (j.id === id ? { ...j, ...next } : j)));
   const drop = (id: number) => setJobs((all) => all.filter((j) => j.id !== id));
 
-  /** Fire-and-forget upload: the UI never waits on it. */
+  /** Fire-and-forget upload: the UI never waits on it. The reply is a stream: the transcript first, then the result. */
   function submit(body: FormData | string, kind: Job["kind"], heard: string) {
     const id = ++nextId.current;
     setJobs((all) => [...all, { id, kind, heard, state: "thinking" }]);
-    fetch("/api/capture", { method: "POST", headers: typeof body === "string" ? { "content-type": "application/json" } : undefined, body })
-      .then(async (res) => {
-        const json = (await res.json()) as CaptureResponse & { error?: string };
-        if (!res.ok) throw new Error(json.error ?? "Something went wrong.");
-        const said = json.capture.transcript || heard;
-        if (json.capture.status === "saved") patch(id, { state: "filed", result: json, heard: said });
-        else if (json.capture.status === "needs_confirmation") patch(id, { state: "confirm", result: json, heard: said });
-        else patch(id, { state: "failed", heard: said, error: json.capture.error ?? "This was not saved." });
-      })
-      .catch((e: Error) => patch(id, { state: "failed", error: e.message }));
+    const finish = (json: CaptureResponse, said: string) => {
+      if (json.capture.status === "saved") patch(id, { state: "filed", result: json, heard: said });
+      else patch(id, { state: "failed", heard: said, error: json.capture.error ?? "This was not saved." });
+    };
+    (async () => {
+      const res = await fetch("/api/capture", { method: "POST", headers: typeof body === "string" ? { "content-type": "application/json" } : undefined, body });
+      if (!res.ok || !res.body) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(json.error ?? "Something went wrong.");
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffered = "";
+      let said = heard;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffered += decoder.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = buffered.indexOf("\n")) >= 0) {
+          const line = buffered.slice(0, nl).trim();
+          buffered = buffered.slice(nl + 1);
+          if (!line) continue;
+          const event = JSON.parse(line) as { type: string; text?: string; error?: string } & Partial<CaptureResponse>;
+          if (event.type === "transcript") {
+            said = event.text ?? "";
+            patch(id, { heard: said });
+          } else if (event.type === "result" && event.capture) {
+            finish(event as CaptureResponse, event.capture.transcript || said);
+          } else if (event.type === "error") {
+            throw new Error(event.error ?? "Something went wrong.");
+          }
+        }
+      }
+    })().catch((e: Error) => patch(id, { state: "failed", error: e.message }));
   }
 
   /** Press: recording starts at once. Whether it is kept is decided on release. */
@@ -127,8 +165,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
     held.current = true;
     setPhase("recording");
     setNote(null);
-    setLive("");
-    liveText.current = "";
     startedAt.current = performance.now();
     const open = startRecording();
     opening.current = open;
@@ -149,10 +185,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
       return;
     }
     recorder.current = rec;
-    transcript.current = startLiveTranscript((words) => {
-      liveText.current = words;
-      setLive(words);
-    });
     navigator.vibrate?.(14);
     tick();
   }
@@ -163,13 +195,9 @@ export function CaptureDock({ appId }: { appId?: string }) {
     const heldFor = performance.now() - startedAt.current;
     setPhase("idle");
     stopLoop();
-    transcript.current?.stop();
-    transcript.current = null;
     const rec = recorder.current;
     recorder.current = null;
-    opening.current = null; // press() discards a microphone that opens after this
-    const heard = liveText.current;
-    setLive("");
+    opening.current = null; // press() discards a recorder that opens after this
 
     // A tap: the recording is thrown away, nothing is sent. The icon shakes to ask for a hold.
     if (heldFor < TAP_MS) {
@@ -194,7 +222,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
     const form = new FormData();
     form.append("audio", blob, "capture.wav");
     if (appId) form.append("appId", appId);
-    submit(form, "voice", heard);
+    submit(form, "voice", "");
   }
 
   function sendText(e: FormEvent) {
@@ -234,18 +262,12 @@ export function CaptureDock({ appId }: { appId?: string }) {
             <div className="absolute inset-0 bg-bg/70 backdrop-blur-xl" />
           </motion.div>
         )}
-        {/* While an entry waits for the user's check, the page steps back so the fields have the focus. */}
-        {confirming && !recording && (
-          <motion.div key="dim" aria-hidden className="fixed inset-0 z-40 bg-bg/70 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
-        )}
       </AnimatePresence>
 
       {/* Captures being worked on: stacked at the right, out of the way, so the page stays usable. */}
       <div className="pointer-events-none fixed bottom-44 right-4 z-50 flex flex-col items-end gap-3 sm:bottom-10 sm:right-6">
         <AnimatePresence mode="popLayout">
-          {jobs
-            .filter((job) => job.state !== "confirm")
-            .map((job) => (
+          {jobs.map((job) => (
               <motion.div key={job.id} layout initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
                 <JobCard
                   job={job}
@@ -264,40 +286,13 @@ export function CaptureDock({ appId }: { appId?: string }) {
 
       <div className="pointer-events-none fixed inset-x-0 bottom-10 z-50 flex flex-col items-center gap-4 px-4 pb-[env(safe-area-inset-bottom)]">
         <AnimatePresence mode="popLayout">
-          {recording ? (
-            // The words as they are spoken. Anchored to the bottom of a fixed area so long speech scrolls up and fades out.
-            <motion.div
-              key="live"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-              className="flex h-[42vh] w-full max-w-2xl flex-col justify-end gap-4 overflow-hidden pb-10 [mask-image:linear-gradient(to_bottom,transparent,black_28%)]"
-              aria-live="polite"
-            >
-              <p className="text-center text-2xl leading-snug tracking-tight text-ink text-balance sm:text-4xl sm:leading-tight">
-                {live || <span className="text-ink-3">Listening…</span>}
-              </p>
-              <p className="text-center text-sm text-ink-2">Release to save</p>
+          {recording && (
+            // The voice as it is heard: a waveform from the microphone level. No words are shown here, because the
+            // only transcript that counts is the one the speech-to-text model returns after release.
+            <motion.div key="wave" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="flex flex-col items-center gap-4 pb-6">
+              <Waveform levels={levels} reduce={!!reduce} />
+              <p className="text-sm text-ink-2">Release to send</p>
             </motion.div>
-          ) : (
-            jobs.map((job) =>
-              job.state === "confirm" && job.result ? (
-                <motion.div
-                  key={job.id}
-                  layout
-                  initial={{ opacity: 0, y: 16, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8 }}
-                  className="pointer-events-auto max-h-[min(64vh,38rem)] w-[min(44rem,calc(100vw-2rem))] overflow-y-auto rounded-[var(--radius-lg)]"
-                >
-                  <CaptureResult
-                    result={job.result}
-                    onChange={(r) => (r.capture.status === "confirmed" ? patch(job.id, { state: "filed", result: r }) : drop(job.id))}
-                    onClose={() => drop(job.id)}
-                  />
-                </motion.div>
-              ) : null,
-            )
           )}
           {!pressed && note && (
             <motion.div
@@ -346,6 +341,8 @@ export function CaptureDock({ appId }: { appId?: string }) {
                   type="button"
                   aria-label="Hold to record"
                   aria-pressed={recording}
+                  onPointerEnter={() => void warmMicrophone().catch(() => undefined)}
+                  onFocus={() => void warmMicrophone().catch(() => undefined)}
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture(e.pointerId);
                     void press();
@@ -509,4 +506,44 @@ function JobCard({ job, scope, reduce, onBinned, onDismiss }: { job: Job; scope:
       )}
     </div>
   );
+}
+
+/** A row of bars drawn from the recent microphone levels (newest at the right), redrawn every frame. */
+function Waveform({ levels, reduce }: { levels: React.RefObject<number[]>; reduce: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const ctx = el.getContext("2d");
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = 320;
+    const h = 72;
+    el.width = w * dpr;
+    el.height = h * dpr;
+    ctx.scale(dpr, dpr);
+    const ink = getComputedStyle(document.documentElement).getPropertyValue("--color-ink").trim() || "#0a0a0a";
+    let raf = 0;
+    const draw = () => {
+      ctx.clearRect(0, 0, w, h);
+      const gap = 3;
+      const bar = (w - gap * (WAVE_BARS - 1)) / WAVE_BARS;
+      const data = levels.current ?? [];
+      for (let i = 0; i < WAVE_BARS; i++) {
+        const l = data[data.length - WAVE_BARS + i] ?? 0;
+        const height = Math.max(3, l * h);
+        const x = i * (bar + gap);
+        ctx.fillStyle = ink;
+        ctx.globalAlpha = 0.25 + l * 0.75;
+        ctx.beginPath();
+        ctx.roundRect(x, (h - height) / 2, bar, height, bar / 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if (!reduce) raf = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(raf);
+  }, [levels, reduce]);
+  return <canvas ref={canvas} style={{ width: 320, height: 72 }} aria-label="Microphone level" role="img" />;
 }

@@ -8,7 +8,7 @@
 import "dotenv/config";
 import { sql } from "drizzle-orm";
 import { applyBlueprint, lintBlueprint, type Blueprint } from "@/lib/ai/blueprint";
-import { getAppBundle, getTableContext, listCollections, saveView } from "@/lib/apps";
+import { deleteApp, getAppBundle, getTableContext, listCollections, saveView } from "@/lib/apps";
 import { db, pool, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { DEMO_TENANT_ID } from "@/lib/db/tenant";
@@ -240,7 +240,9 @@ async function main() {
   expect(crossInsertBlocked, "RLS blocks inserting a row for another tenant");
 
   // Clean up.
-  await db.execute(sql`delete from apps where slug = ${slug}`);
+  expect(await deleteApp(DEMO_TENANT_ID, slug), "deleteApp removes the app");
+  expect((await getAppBundle(DEMO_TENANT_ID, slug)) === null, "deleted app is gone with its collections");
+  expect((await countRecords(DEMO_TENANT_ID, collectionId)) === 0, "deleted app's records are gone (cascade)");
   await db.execute(sql`delete from tenants where id = ${OTHER_TENANT}`);
   console.log("\nall smoke checks passed");
   await pool.end();

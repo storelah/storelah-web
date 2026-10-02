@@ -1,6 +1,6 @@
 # Component registry
 
-The registry (`src/lib/registry/components.ts`) is the only vocabulary a mini-app page can use. The LLM never emits code; it emits `{ type, version, title, config }` and `config` must validate against the JSON Schema registered for `(type, version)`.
+The registry (`src/lib/registry/components.ts`) is the only vocabulary a mini-app page can use. The LLM emits `{ type, version, title, config }` and `config` must validate against the JSON Schema registered for `(type, version)`.
 
 | Type | Config (v1) | Renders |
 | --- | --- | --- |
@@ -10,6 +10,7 @@ The registry (`src/lib/registry/components.ts`) is the only vocabulary a mini-ap
 | `summary_card` | `collection`, `label`, `aggregate`, `field?`, `period` today/week/month/all | one headline number |
 | `calendar` | `collection`, `dateField`, `titleField` | month grid |
 | `custom` | `collection`, `wide`, `queries[]`, `blocks[]` (see below) | a view designed for one app (`CustomComponent.tsx`) |
+| `code` | `collection`, `wide`, `queries[]`, `source` (one TSX file) | a bespoke view written as code for one app, run in a sandboxed iframe (`CodeView.tsx`) |
 
 Configs reference collections and fields by `key`, never by id, so a config is portable between environments and readable by the LLM.
 
@@ -44,4 +45,23 @@ Configs reference collections and fields by `key`, never by id, so a config is p
 - **icons**: a fixed set named by meaning (`VIEW_ICONS`), mapped to Hugeicons in `CustomComponent.tsx`. Text placeholders also take `{today}`.
 - **values**: `{number}`, `{query}` (a value query), `{field}` (inside repeat items), or one arithmetic step `{op, a, b}`. Text takes `{query_name}` / `{field_key}` placeholders.
 
-The schema is not recursive on purpose (blocks hold items, items hold nothing). `lintCustom` checks every reference against the collection's real fields; it runs on the model's reply (with one repair) and again in `saveView` whatever the caller sent. Removing a field removes any custom view that reads it (`customFieldKeys`). Removing a view (trash icon on the card, `DELETE /api/components/[id]`) is allowed for `custom` only.
+The schema is not recursive on purpose (blocks hold items, items hold nothing). `lintCustom` checks every reference against the collection's real fields; it runs on the model's reply (with one repair) and again in `saveView` whatever the caller sent. Removing a field removes any custom view that reads it (`customFieldKeys`). Removing a view (trash icon on the card, `DELETE /api/components/[id]`) is allowed for `custom` and `code` only.
+
+## The `code` component: bespoke views
+
+`code` is the one type that carries model-written UI code (`src/lib/registry/code.ts`). Data and drawing stay apart: `queries` are the same vocabulary as `custom` and run on the server the same way (RLS, row limits, `customData`); `source` only draws the results it is handed as props and never fetches anything. Chosen with "Bespoke" in the "Design a view" box.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Design flow | `src/lib/ai/design-code-view.ts`, prompts in `PROMPTS-DESIGN-VIEW/PLAN` and `WRITE-CODE` | plan (queries + design brief, JSON) with `QWEN_MODEL_GENERATE`, then the file with `QWEN_MODEL_CODE`; compile errors go back to the coder, 3 attempts |
+| Checks | `compileView` | sucrase TSX -> CommonJS; imports limited to `react`, `motion/react`, `@kit`; obvious escapes (fetch, eval, parent, location, storage, innerHTML) rejected with a readable error. Runs on design, on save and on every render (cached) |
+| Sandbox | `src/lib/view-frame.ts` | `iframe sandbox="allow-scripts"` (opaque origin: no cookies, storage or app DOM) and a CSP first in the document: scripts only from `/view-runtime/` and inline, no connect, images, fonts or forms. The CSP, not the lint, is the boundary |
+| Runtime | `src/view-runtime/` -> `public/view-runtime/runtime.js` | React, motion and `@kit` (format, Icon, value/series/rows, SVG helpers), bundled by `pnpm view-runtime` before `dev` and `build`; not committed |
+| Bridge | `CodeView.tsx` | page -> frame `props`; frame -> page `ready`, `height`, `rendered`, `error`, `layout`. Messages are accepted only from that frame's window |
+| Preview gate | `ViewPreview.tsx` | "Add to Overview" waits for `rendered`. An `error` (it threw) or `layout` (content cut off) goes to `POST /api/apps/[slug]/views/design/repair` once automatically, then on request |
+
+Theme: the page's tokens are re-declared on `:root` in the frame (`--bg`, `--ink`, `--accent`, `--c1`...), with the app's palette when it has one, so a bespoke view looks different from the stock cards but still belongs to the app. The frame has no web fonts; it uses the system font stacks.
+
+Removing a field removes any coded view whose queries read it or whose source names it (`codeFieldKeys`).
+
+Not checked automatically: how it looks. A file can draw without errors and still be wrong to the eye (an invalid CSS value is dropped silently). A screenshot critique pass would be the next step.

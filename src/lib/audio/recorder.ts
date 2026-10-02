@@ -1,17 +1,72 @@
 /**
  * Browser microphone capture that produces a 16 kHz mono WAV blob.
- * MediaRecorder gives us webm/ogg, which Qwen3-ASR does not accept, so the
+ * MediaRecorder gives us webm/ogg, which the speech-to-text models do not accept, so the
  * recording is decoded with WebAudio, downsampled, and re-encoded as PCM WAV.
+ *
+ * Opening the microphone (getUserMedia) is the slow part, 100 to 500 ms, and it would eat the
+ * first syllables. So the stream is kept warm: `warmMicrophone()` opens it ahead of the press
+ * (on hover, focus, or right after a recording) and `startRecording()` reuses it, which makes the
+ * start of a recording instant. The warm stream is released after WARM_IDLE_MS without use, so the
+ * browser's "microphone in use" indicator does not stay on for long.
  */
+
 /**
  * `level()` is the live input loudness, 0..1, for meters and animation.
- * `stop()` finishes and returns the WAV; `cancel()` releases the mic and discards
- * the audio without decoding it (use it for taps and abandoned recordings).
+ * `stop()` finishes and returns the WAV; `cancel()` discards the audio without decoding it.
  */
 export type Recorder = { stop: () => Promise<Blob>; cancel: () => void; level: () => number };
 
+const WARM_IDLE_MS = 90_000;
+
+let warm: MediaStream | null = null;
+let warming: Promise<MediaStream> | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+function live(stream: MediaStream | null): stream is MediaStream {
+  return !!stream && stream.getAudioTracks().some((t) => t.readyState === "live");
+}
+
+function scheduleRelease() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(releaseMicrophone, WARM_IDLE_MS);
+}
+
+/** Opens the microphone ahead of time (idempotent). Resolves when it is ready. */
+export function warmMicrophone(): Promise<MediaStream> {
+  if (live(warm)) {
+    scheduleRelease();
+    return Promise.resolve(warm);
+  }
+  if (!warming) {
+    warming = navigator.mediaDevices
+      .getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+      .then((s) => {
+        warm = s;
+        scheduleRelease();
+        return s;
+      })
+      .finally(() => {
+        warming = null;
+      });
+  }
+  return warming;
+}
+
+/** Closes the warm microphone now (idle timeout, page hidden, or the user is done). */
+export function releaseMicrophone() {
+  clearTimeout(idleTimer);
+  warm?.getTracks().forEach((t) => t.stop());
+  warm = null;
+}
+
+/** True when a press would start recording with no wait. */
+export function microphoneReady(): boolean {
+  return live(warm);
+}
+
 export async function startRecording(): Promise<Recorder> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  const stream = await warmMicrophone();
+  clearTimeout(idleTimer); // never release while recording
   const chunks: BlobPart[] = [];
   const rec = new MediaRecorder(stream);
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -23,16 +78,17 @@ export async function startRecording(): Promise<Recorder> {
   meter.createMediaStreamSource(stream).connect(analyser);
   const samples = new Float32Array(analyser.fftSize);
 
-  const release = () => {
-    stream.getTracks().forEach((t) => t.stop());
+  // The stream stays warm for the next entry; only the meter is closed.
+  const done = () => {
     void meter.close().catch(() => undefined);
+    scheduleRelease();
   };
 
   return {
     cancel: () => {
-      rec.onstop = release;
+      rec.onstop = done;
       if (rec.state !== "inactive") rec.stop();
-      else release();
+      else done();
     },
     level: () => {
       analyser.getFloatTimeDomainData(samples);
@@ -44,7 +100,7 @@ export async function startRecording(): Promise<Recorder> {
     stop: () =>
       new Promise<Blob>((resolve, reject) => {
         rec.onstop = async () => {
-          release();
+          done();
           const audio = new Blob(chunks, { type: rec.mimeType });
           if (audio.size === 0) return reject(new Error("No audio was captured."));
           try {

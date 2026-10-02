@@ -7,13 +7,13 @@ import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 
-export type Access = { signedIn: false } | { signedIn: true; admitted: boolean; name: string; email: string; image: string | null };
+export type Access = { signedIn: false } | { signedIn: true; admitted: boolean; userId: string; name: string; email: string; image: string | null };
 
 export async function getAccess(): Promise<Access> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return { signedIn: false };
   const u = session.user as typeof session.user & { prereleaseAt?: Date | string | null };
-  return { signedIn: true, admitted: u.prereleaseAt != null, name: u.name, email: u.email, image: u.image ?? null };
+  return { signedIn: true, admitted: u.prereleaseAt != null, userId: u.id, name: u.name, email: u.email, image: u.image ?? null };
 }
 
 export class AccessDenied extends Error {
