@@ -78,26 +78,3 @@ body {
     display: none;
   }
 }
-
-/* Rotating multicolour ring of the hold-to-talk button (CaptureDock). */
-@property --ring-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-@keyframes capture-ring-spin {
-  to {
-    --ring-angle: 360deg;
-  }
-}
-.capture-ring {
-  animation: capture-ring-spin 6s linear infinite;
-}
-.capture-ring-fast {
-  animation-duration: 1.2s;
-}
-@media (prefers-reduced-motion: reduce) {
-  .capture-ring {
-    animation: none;
-  }
-}

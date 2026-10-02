@@ -21,7 +21,6 @@
     "@aws-sdk/s3-request-presigner": "^3.1143.0",
     "@hugeicons/core-free-icons": "^4.3.5",
     "@hugeicons/react": "^1.1.10",
-    "@paper-design/shaders-react": "0.0.81",
     "@sinclair/typebox": "^0.34.52",
     "ai": "^7.0.123",
     "ajv": "^8.20.0",

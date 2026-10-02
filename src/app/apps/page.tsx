@@ -32,8 +32,8 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
           </Link>
         </Empty>
       ) : (
-        // Three across on a phone too: the cards scale down as a whole (see AppCard).
-        <div className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-2 sm:gap-x-8 sm:gap-y-10 lg:grid-cols-3">
+        // Two across on a phone: the cards scale down as a whole (see AppCard).
+        <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-8 sm:gap-y-10 lg:grid-cols-3">
           {apps.map((a) => (
             <AppCard key={a.id} app={a} collections={collections.filter((c) => c.appId === a.id)} records={records} fresh={a.slug === fresh} />
           ))}

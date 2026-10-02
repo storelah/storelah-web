@@ -30,7 +30,7 @@ Rules: one accent (black, or the app's colour inside a coloured app; always thro
 | `ThoughtLine` | Frame 1 while building | `working`, `steps`, `label`, `doneLabel`, sparkle glyph |
 | `LatticeLoader` | The status row of a capture card | `status` (working / done / error), `label` = current step, `doneLabel`, `errorLabel`, orbit pattern, 4 px cells, done and error colours from the `ok` and `bad` tokens |
 
-Dependencies: `motion`, `@hugeicons/react`, `@hugeicons/core-free-icons`, `@paper-design/shaders-react` (mesh gradient), `vaul` (the Logs drawer). To add another React Bits component: download `https://reactbits.dev/r/<Name>-TS-TW.json`, write `files[0].content` to `src/components/reactbits/<Name>.tsx`, install its `dependencies`.
+Dependencies: `motion`, `@hugeicons/react`, `@hugeicons/core-free-icons`, `vaul` (the Logs drawer). To add another React Bits component: download `https://reactbits.dev/r/<Name>-TS-TW.json`, write `files[0].content` to `src/components/reactbits/<Name>.tsx`, install its `dependencies`.
 
 ## The frames
 
@@ -46,16 +46,16 @@ One reusable component, used on the apps grid and inside every app. `appId` limi
 
 | Moment | What the user sees |
 | --- | --- |
-| Idle | A large round microphone (88 px) with a slowly rotating multicolour ring, and an "Aa" button for typing |
+| Idle | A large round microphone (88 px, white with a hairline border) and an "Aa" button for typing. No glass, shader or decorative background: those were tried and removed |
 | Tap | Nothing is recorded and the microphone is never opened. The button springs back and a "Hold to talk" hint appears |
 | Pressed | The button grows steadily for 0.5 s (`ARM_MS`) to 1.45x. Reaching full size and starting to record are the same moment, so the growth itself teaches that it must be held |
-| Recording | The page blurs under a WebGL mesh gradient (`MeshGradient` from `@paper-design/shaders-react`, loaded on its own chunk) that swells with the voice. The words appear large above the button, with "Release to save" |
+| Recording | The page blurs and fades back (plain CSS, so it appears at once). The words appear large above the button, with "Release to save". The button swells slightly with the voice |
 | Released | The page returns at once. A card above the button shows what was heard and one status row (`LatticeLoader`) naming the current step, with a stopwatch |
 | Filed | The lattice resolves into a tick and the row reads "Filed in App › Table". After about a second the card flies into the app and shrinks into it; the target pulses and the page data refreshes |
 | Needs a check | The page dims and the editable fields open in a sheet above the button (Save / Discard). Saving continues to the tick and the flight |
 | Not saved | The lattice resolves into a cross with the reason below; the card clears itself after a few seconds |
 
-The flight target is any element with `data-bin-target="<app slug>"`: the app's card on the grid, the header inside an app. With no target on the page the card lifts away. Several captures can be in flight at once; each has its own card. `prefers-reduced-motion` turns the flight into a fade, stops the gradient moving and skips the growth (the 0.5 s hold still applies).
+The flight target is any element with `data-bin-target="<app slug>"`: the app's card on the grid, the header inside an app. With no target on the page the card lifts away. Several captures can be in flight at once; each has its own card. `prefers-reduced-motion` turns the flight into a fade and skips the growth (the 0.5 s hold still applies).
 
 The live words come from the browser's Web Speech API (`src/lib/audio/live-transcript.ts`) and are a preview only; the saved entry is transcribed by Qwen3-ASR from the recorded audio. Where the browser has no speech API the overlay shows "Listening…".
 
@@ -76,8 +76,6 @@ In the default palette these tokens are simply black and grey (`accent` = ink, `
 
 `apps.themed` (default true) is the per-app switch, shown in the app's settings (palette button beside the title) as **Colour this app: Yes / No**. No makes the app look uncoloured; its colour then shows only on its card.
 
-The recording backdrop keeps its own colours in every app.
-
 ## App header (`src/components/AppHeader.tsx`)
 
 Back link, the app's name, a chevron that folds the description out below the title (lighter grey, `text-ink-3`, with padding; closed by default), and the palette button for the app's settings.
@@ -90,4 +88,4 @@ Back link, the app's name, a chevron that folds the description out below the ti
 - The Structure tables hide the Key and Options columns; the Logs table hides App and When (both are in the opened row).
 - The Settings button shows only its icon.
 - The header drops the Build tab and shows only Apps and Logs; the logo already leads to Build.
-- The apps grid stays three across. The card's window is drawn in a unit (`--u`) that is 1px at the 304px design width and shrinks with the card, so it is the same drawing at any size. The colour dots are not a tap target on a phone; the colour is set from inside the app.
+- The apps grid is two across on a phone (three felt crowded), two from `sm`, three from `lg`. The card's window is drawn in a unit (`--u`) that is 1px at the 304px design width and shrinks with the card, so it is the same drawing at any size. The colour dots are not a tap target on a phone; the colour is set from inside the app.
