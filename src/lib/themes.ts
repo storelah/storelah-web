@@ -9,7 +9,7 @@
  * to carry it (4.5:1 or better), the default dark ink otherwise. See `readableOn`.
  *
  * Applying a palette only re-declares the six "solid" design tokens (see globals.css):
- * `themeCss` does it on `:root` for an app's own pages, so `bg-accent`, `text-accent-ink`,
+ * `themeCss` does it on `<main>` for an app's own pages, so `bg-accent`, `text-accent-ink`,
  * `bg-track`... pick the colour up without any component knowing about palettes.
  */
 import type { AppColor } from "@/lib/db/schema";
@@ -100,7 +100,7 @@ export function activeTheme(app: { color: AppColor | null; themed: boolean }): A
 }
 
 /**
- * CSS that re-declares the solid tokens for the whole document. Rendered in a <style> on
+ * CSS that re-declares the solid tokens for the page content. Rendered in a <style> on
  * the app's pages. Page tokens (bg, surface, line, ink...) are deliberately left alone.
  */
 export function themeCss(theme: AppTheme): string {
@@ -114,5 +114,8 @@ export function themeCss(theme: AppTheme): string {
     ["--color-track-ink", dark ? "rgb(255 255 255 / 0.9)" : "rgb(10 10 10 / 0.8)"],
     ["--color-track-ink-hover", ink],
   ];
-  return `:root{${vars.map(([k, v]) => `${k}:${v}`).join(";")}}`;
+  // Scoped to <main>: the header (Build / Apps / Logs, Settings) belongs to the product, not to
+  // the app being viewed, so it keeps the default look. So does anything portalled to <body>,
+  // such as the Logs drawer.
+  return `main{${vars.map(([k, v]) => `${k}:${v}`).join(";")}}`;
 }

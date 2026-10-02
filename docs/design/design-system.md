@@ -66,13 +66,13 @@ An app can be given one of five colours (red, orange, green, blue, purple; store
 | What takes the colour | Tokens | In a coloured app |
 | --- | --- | --- |
 | Primary buttons, switches, calendar chips, the ink chip | `accent`, `accent-hover`, `accent-ink` | the colour's strong tone |
-| The track of pill tabs (view tabs and the header nav) and the labels resting on it | `track`, `track-ink`, `track-ink-hover` | the same strong tone; the active pill stays white with black text |
+| The track of the app's view tabs and the labels resting on it | `track`, `track-ink`, `track-ink-hover` | the same strong tone; the active pill stays white with black text |
 | Chart series | passed to the chart as `colors` | the palette's six steps, leading with the accent |
 | The app's window on the grid | inline `card.bar`, `card.border` | a light title bar and border; the preview inside is untinted |
 
 Text on a coloured component is chosen by contrast, not by hand: `readableOn(fill)` returns white when white reaches 4.5:1 on the fill, otherwise the default dark ink. All five current tones are dark enough for white (5.4:1 to 7.1:1); a lighter tone added later would automatically get dark text.
 
-In the default palette these tokens are simply black and grey (`accent` = ink, `track` = surface), so uncoloured apps look as they always did. `themeCss()` re-declares the six tokens on `:root` from a `<style>` rendered by `src/app/apps/[slug]/page.tsx`; it is server-rendered, so there is no flash, and it goes away when the page is left.
+In the default palette these tokens are simply black and grey (`accent` = ink, `track` = surface), so uncoloured apps look as they always did. `themeCss()` re-declares the six tokens on `<main>` from a `<style>` rendered by `src/app/apps/[slug]/page.tsx`; it is server-rendered, so there is no flash, and it goes away when the page is left. Because it is scoped to `<main>`, the header (Build / Apps / Logs, Settings) and anything portalled to `<body>`, such as the Logs drawer, always keep the default look: they belong to the product, not to the app being viewed.
 
 `apps.themed` (default true) is the per-app switch, shown in the app's settings (palette button beside the title) as **Colour this app: Yes / No**. No makes the app look uncoloured; its colour then shows only on its card.
 
@@ -90,3 +90,4 @@ Back link, the app's name, a chevron that folds the description out below the ti
 - The Structure tables hide the Key and Options columns; the Logs table hides App and When (both are in the opened row).
 - The Settings button shows only its icon.
 - The header drops the Build tab and shows only Apps and Logs; the logo already leads to Build.
+- The apps grid stays three across. The card's window is drawn in a unit (`--u`) that is 1px at the 304px design width and shrinks with the card, so it is the same drawing at any size. The colour dots are not a tap target on a phone; the colour is set from inside the app.

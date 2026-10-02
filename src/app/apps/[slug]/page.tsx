@@ -34,7 +34,7 @@ export default async function AppPage({ params, searchParams }: { params: Promis
 
   return (
     <div className="space-y-6">
-      {/* The app's colour palette: re-declares the solid tokens (buttons, tabs) for the document while this page is mounted. */}
+      {/* The app's colour palette: re-declares the solid tokens (buttons, tabs) for the page content while this page is mounted. The header is not affected. */}
       {theme && <style>{themeCss(theme)}</style>}
       <AppHeader app={bundle.app} />
       <AppView appId={bundle.app.id} view={view}>

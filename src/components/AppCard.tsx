@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { APP_COLORS, type App, type AppColor } from "@/lib/db/schema";
 import type { CollectionWithFields } from "@/lib/apps";
@@ -11,6 +11,9 @@ import { APP_THEMES } from "@/lib/themes";
 import { cx } from "@/components/ui";
 
 const ROWS = 6;
+
+/** The card width, in px, at which the window is drawn at full size. Narrower cards scale the whole drawing down. */
+const DESIGN_WIDTH = 304;
 
 /** An app shown as a small desktop browser window with its first table inside, titled underneath. */
 export function AppCard({ app, collections, records, fresh }: { app: App; collections: CollectionWithFields[]; records: PreviewRow[]; fresh?: boolean }) {
@@ -54,23 +57,37 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
 
   return (
     // data-bin-target: where an entry filed into this app flies to after a capture (see CaptureDock).
-    <div className="group relative space-y-3" data-bin-target={app.slug}>
+    <div className="group relative space-y-2 sm:space-y-3" data-bin-target={app.slug}>
       {/* Whole card opens the app; the preview lets clicks through except on the colour picker. */}
       <Link
         href={`/apps/${app.slug}`}
         aria-label={`Open ${app.name}`}
         className="absolute inset-0 rounded-[var(--radius-md)] outline-none focus-visible:ring-4 focus-visible:ring-surface-2"
       />
+      {/*
+        The window is a drawing in units of --u: 1px at the design width, proportionally less in a
+        narrower card (three across on a phone). Spacing utilities follow it through --spacing;
+        font sizes and the few fixed lengths are written in --u directly. The container sits one
+        level up so the window itself can use the unit.
+      */}
+      <div className="@container pointer-events-none">
       <div
         className={cx(
-          "pointer-events-none aspect-[16/10] overflow-hidden rounded-[var(--radius-md)] border bg-bg transition duration-300 group-hover:-translate-y-1",
+          "aspect-[16/10] overflow-hidden rounded-[calc(var(--u)*14)] border bg-bg transition duration-300 group-hover:-translate-y-1",
           fresh && !color ? "border-ink" : "border-line",
           !color && "group-hover:border-line-strong",
         )}
-        style={theme ? { borderColor: theme.card.border } : undefined}
+        style={
+          {
+            "--u": `min(1px, calc(100cqw / ${DESIGN_WIDTH}))`,
+            "--spacing": "calc(var(--u) * 4)",
+            ...(theme ? { borderColor: theme.card.border } : {}),
+          } as CSSProperties
+        }
       >
         <div className="flex items-center gap-3 bg-surface px-3 py-2 transition-colors" style={theme ? { background: theme.card.bar } : undefined}>
-          <div ref={picker} className="pointer-events-auto relative">
+          {/* Usable from the sm breakpoint up; on a phone the dots are too small to tap and the colour is set inside the app. */}
+          <div ref={picker} className="relative sm:pointer-events-auto">
             <button
               type="button"
               onClick={() => setPicking((p) => !p)}
@@ -104,13 +121,13 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
               </div>
             )}
           </div>
-          <div className="flex-1 truncate rounded-[var(--radius-pill)] bg-bg px-3 py-0.5 text-center text-[10px] text-ink-3">/apps/{app.slug}</div>
+          <div className="flex-1 truncate rounded-[var(--radius-pill)] bg-bg px-3 py-0.5 text-center text-[length:calc(var(--u)*10)] text-ink-3">/apps/{app.slug}</div>
         </div>
 
         <div className="space-y-2.5 p-4" aria-hidden>
-          <p className="truncate text-xs tracking-tight text-ink">{table?.label ?? app.name}</p>
-          <div className="overflow-hidden rounded-[8px] border border-line">
-            <div className="grid bg-surface text-[9px] font-medium text-ink-3" style={grid}>
+          <p className="truncate text-[length:calc(var(--u)*12)] leading-[1.33] tracking-tight text-ink">{table?.label ?? app.name}</p>
+          <div className="overflow-hidden rounded-[calc(var(--u)*8)] border border-line">
+            <div className="grid bg-surface text-[length:calc(var(--u)*9)] font-medium text-ink-3" style={grid}>
               {cols.map((f) => (
                 <span key={f.id} className="truncate px-2 py-1.5">
                   {f.label}
@@ -118,9 +135,9 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
               ))}
             </div>
             {Array.from({ length: ROWS }, (_, i) => (
-              <div key={i} className="grid border-t border-line text-[9px] text-ink-2" style={grid}>
+              <div key={i} className="grid border-t border-line text-[length:calc(var(--u)*9)] text-ink-2" style={grid}>
                 {cols.map((f) => (
-                  <span key={f.id} className="flex h-[22px] items-center truncate px-2">
+                  <span key={f.id} className="flex h-[calc(var(--u)*22)] items-center truncate px-2">
                     {rows[i] ? formatValue(rows[i].data[f.key], f) : <span className="h-1.5 w-2/3 rounded-full bg-surface" />}
                   </span>
                 ))}
@@ -129,10 +146,12 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
           </div>
         </div>
       </div>
-      <p className="pointer-events-none flex items-center justify-center gap-2 text-sm font-medium text-ink">
-        {theme && <span className="h-2 w-2 rounded-full" style={{ background: theme.swatch }} aria-hidden />}
+      </div>
+      {/* Inline, so on a narrow card the dot stays beside the first word when the name wraps. */}
+      <p className="pointer-events-none text-center text-xs leading-tight font-medium text-ink sm:text-sm">
+        {theme && <span className="mr-1.5 mb-0.5 inline-block h-2 w-2 rounded-full align-middle sm:mr-2" style={{ background: theme.swatch }} aria-hidden />}
         {app.name}
-        {fresh && <span className="text-xs font-normal text-ink-3">New</span>}
+        {fresh && <span className="ml-1.5 text-xs font-normal text-ink-3 sm:ml-2">New</span>}
       </p>
     </div>
   );
