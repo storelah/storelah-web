@@ -14,10 +14,10 @@ tenants ─┬─ apps ─┬─ collections ─┬─ fields
 | Table | Row means | Key columns |
 | --- | --- | --- |
 | `tenants` | a customer account (org id once auth exists) | `id`, `name` |
-| `apps` | a mini-app | `tenant_id`, `slug` (unique per tenant), `name`, `description`, `prompt` (original request) |
-| `collections` | a user-defined table | `app_id`, `key` (stable, unique per app), `label` (cosmetic), `description` (one sentence the decision model reads), `position` |
-| `fields` | a column of a collection | `collection_id`, `key` (stable, unique per collection), `label`, `type`, `required`, `options` JSONB, `description` (hint for the extraction model), `position` |
-| `records` | one entry | `collection_id`, `data` JSONB `{ [field.key]: value }`, `source` (form, voice, text), timestamps; GIN index `jsonb_path_ops` on `data` |
+| `apps` | a mini-app | `tenant_id`, `slug` (unique per tenant), `name`, `description`, `prompt` (original request), `color` (one of five colour palettes, or null), `themed` (whether the palette colours the app's components; false = the app looks uncoloured) |
+| `collections` | a user-defined table | `app_id`, `key` (stable, unique per app), `label` (cosmetic), `description` (one sentence the decision model reads), `date_field_key` (which field says when an entry happened), `position` |
+| `fields` | a column of a collection | `collection_id`, `key` (stable, unique per collection), `label`, `type`, `required` (reserved, never set: no field is mandatory), `options` JSONB, `description` (hint for the extraction model), `position` |
+| `records` | one entry | `collection_id`, `seq` (entry number per collection), `data` JSONB `{ [field.key]: value or null }`, `occurred_at` (typed copy of the date field, set by trigger), `source` (form, voice, text), timestamps; indexes `(collection_id, occurred_at, seq)`, unique `(collection_id, seq)`, GIN `jsonb_path_ops` on `data` |
 | `components` | one UI block on the app page | `app_id`, `type`, `version`, `title`, `config` JSONB, `position` |
 | `captures` | one ingestion attempt | `kind`, `media_key` (S3), `transcript`, `decision` JSONB, `extraction` JSONB, `entries` JSONB (one row per item), `confidence`, `status`, `collection_id`, `record_ids`, `error`, `timings` JSONB |
 
@@ -27,8 +27,8 @@ Field types: `text`, `number`, `currency`, `date`, `datetime`, `boolean`, `selec
 
 - Adding a field is an INSERT into `fields`; no migration, no lock, no per-user schema drift.
 - Every app is rendered by the same shell from the same seven tables, so one query path, one validator, one RLS model.
-- Records store values by field key, so renaming a label never touches data. Removing a field is a soft operation: the key stays in old records and is ignored by the renderer (`validateRecord` strips unknown keys only on write).
-- Cross-record queries use JSONB operators (`data @> '{"category":"food"}'`, `data->>'amount'`) backed by the GIN index. Aggregations for charts run in application code today (`src/lib/aggregate.ts`) and can move to SQL with the same index later.
+- Records store values by field key, so renaming a label never touches data.
+- Removing a field is a DELETE in `fields` plus one UPDATE that strips the key from that collection's records (`data - key`). The values are gone, so a later column that gets the same key starts clean.
 
 ## Should a user table be a table or rows?
 
@@ -36,4 +36,36 @@ Rows. A per-user physical table would need DDL at runtime, per-table RLS, per-ta
 
 ## Record validation
 
-`recordSchemaFor(fields)` builds a JSON Schema: each field key maps to a type-specific schema (select becomes an `enum`, currency a non-negative number, date a `format: date` string), required fields are listed, `additionalProperties: false`. `validateRecord` compiles it with Ajv in coercing mode so "5" becomes 5 and unknown keys are dropped.
+`recordSchemaFor(fields)` builds a JSON Schema: each field key maps to a type-specific schema (select becomes an `enum`, currency a non-negative number, date a `format: date` string) that also accepts null, `additionalProperties: false`. `validateRecord` compiles it with Ajv in coercing mode so "5" becomes 5 and unknown keys are dropped.
+
+**No field is mandatory.** An entry can carry a single value. `validateRecord` returns exactly one key per field and stores null for whatever was not given (absent, undefined or ""). The only refusals are a wrong type, a value outside a choice list, and an entry with nothing in it at all. A date field with `defaultNow` still fills itself with today when left blank. App generation never emits `required`; the `fields.required` column is reserved.
+
+## Dynamic columns
+
+`src/lib/schema-edit.ts`, used by the Schema view and `POST|DELETE /api/collections/[id]/fields`.
+
+- **Add**: INSERT into `fields` with a generated snake_case key, unique in the collection. The column is appended to that collection's table components and to forms that list their fields. Existing records simply lack the key, which reads as null. The first date column added to a table becomes its `date_field_key`.
+- **Remove**: `planFieldRemoval` (`src/lib/registry/dependents.ts`, pure, also used by the UI to preview) decides per component: tables and forms drop the column, a table sorted by it loses the sort, and charts, summary cards and calendars that need it are deleted. Then the field row is deleted and the key is stripped from the collection's records. A table keeps at least one column.
+- If the removed column was the date field, the role passes to the next date column (or none) and every row's `occurred_at` is recomputed by the trigger.
+
+## Reading records: each component fetches only what it draws
+
+`src/lib/records.ts`. Nothing loads a collection in bulk, so opening an app costs the same at 100 entries and at 100,000.
+
+| Component | Query | Returned |
+| --- | --- | --- |
+| summary card | one aggregate over `occurred_at >= period start` | 1 number |
+| chart | `GROUP BY` category value or day/week/month of `occurred_at` | up to 50 value buckets or the newest 90 date buckets |
+| table | one page of 50, keyset on `(occurred_at, seq)` when sorted by the date field, on `seq` when unsorted; offset when sorted by another field | 50 rows + a cursor |
+| calendar | the visible month, grouped by day in SQL | up to 31 rows |
+| apps grid | newest 6 rows of each app's first table, one lateral query | 6 rows per app |
+
+`occurred_at` exists because JSONB cannot give an index for a key that differs per collection. The trigger `records_set_occurred_at` copies the value of the collection's date field into it (falling back to `created_at`), so period filters, calendar ranges and date sorting are plain index range scans. `record_ts(text)` parses a stored date and returns null instead of failing. The time zone is Asia/Kuala_Lumpur everywhere (`APP_TZ` in `src/lib/format.ts` and inside `record_ts`).
+
+Field keys are always bound as parameters (`data->>$1`), never spliced into SQL.
+
+Measured on 20,000 entries in one table (local Postgres 17, 2026-10-02): summary card 0.9 ms, table page 0.3 ms (0.6 ms deep in the data), calendar month 1.2 ms, all-time category chart 18 ms (it reads every row of that table). The Entries view sent 50 rows.
+
+## Rendering
+
+`/apps/[slug]` loads only the structure (collections, fields, component configs). The view is in the URL (`?view=overview|entries|captures|schema`), so the server renders and queries only the view on screen. In `Renderer` each data component is an async Server Component behind its own Suspense boundary: the shell appears at once and each card streams in when its query returns. A failed query becomes an error card for that component only. After a capture or a form save, `router.refresh()` re-runs just those small queries. There is no cache layer to invalidate.

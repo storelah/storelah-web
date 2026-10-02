@@ -1,43 +1,65 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import type { RecordRow } from "@/lib/db/schema";
 import type { CollectionWithFields } from "@/lib/apps";
-import type { TableConfig } from "@/lib/registry/components";
+import { formatValue } from "@/lib/format";
+import type { TablePage, TableRow } from "@/lib/records";
+import type { FormConfig, TableConfig } from "@/lib/registry/components";
 import { Button, Card, CardTitle } from "@/components/ui";
-import { formatValue } from "@/lib/aggregate";
+import { FormComponent } from "./FormComponent";
 
-/** `addForm` (render prop, given a close callback) puts an "Add entry" toggle in the card header. */
+/**
+ * Shows one page from the server and fetches the next on demand. `addForm` puts an
+ * "Add entry" toggle in the card header that opens the collection's form in place.
+ */
 export function TableComponent({
+  componentId,
   title,
   config,
   collection,
-  records,
+  initial,
+  total,
   addForm,
 }: {
+  componentId: string;
   title: string;
   config: TableConfig;
   collection: CollectionWithFields;
-  records: RecordRow[];
-  addForm?: (close: () => void) => ReactNode;
+  /** First page, rendered on the server. A refresh hands in a new one, which resets the pages loaded since. */
+  initial: TablePage;
+  total: number;
+  addForm?: { title: string; config: FormConfig };
 }) {
   const [adding, setAdding] = useState(false);
+  const [loaded, setLoaded] = useState<{ base: TablePage; more: TableRow[]; cursor: string | null }>({ base: initial, more: [], cursor: initial.nextCursor });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Pages fetched on top of an older first page are stale once the server sends a new one.
+  const { more, cursor } = loaded.base === initial ? loaded : { more: [], cursor: initial.nextCursor };
+  const rows = [...initial.rows, ...more];
   const fields = config.columns.map((k) => collection.fields.find((f) => f.key === k)).filter((f): f is NonNullable<typeof f> => !!f);
-  let rows = [...records];
-  if (config.sort) {
-    const { field, direction } = config.sort;
-    rows.sort((a, b) => {
-      const av = a.data[field] as string | number | undefined;
-      const bv = b.data[field] as string | number | undefined;
-      const cmp = av == null ? 1 : bv == null ? -1 : av < bv ? -1 : av > bv ? 1 : 0;
-      return direction === "asc" ? cmp : -cmp;
-    });
+
+  async function loadMore() {
+    if (!cursor) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/components/${componentId}/rows?cursor=${encodeURIComponent(cursor)}`);
+      const json = (await res.json()) as TablePage & { error?: string };
+      if (!res.ok) throw new Error(json.error ?? "Could not load more entries.");
+      setLoaded({ base: initial, more: [...more, ...json.rows], cursor: json.nextCursor });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
-  rows = rows.slice(0, config.limit ?? 50);
-  const cell = "px-4 py-3";
+
+  const cell = "px-4 py-3 whitespace-nowrap";
   return (
-    <Card className="lg:col-span-2">
+    // On a phone the card frame is dropped: the table gets the full width and scrolls sideways on its own.
+    <Card className="max-sm:rounded-none max-sm:border-0 max-sm:p-0 lg:col-span-2">
       <CardTitle
         hint={
           addForm && (
@@ -58,11 +80,14 @@ export function TableComponent({
             transition={{ type: "spring", stiffness: 320, damping: 32 }}
             className="overflow-hidden"
           >
-            <div className="pb-6 pt-2">{addForm(() => setAdding(false))}</div>
+            <div className="pb-6 pt-2">
+              <FormComponent title={addForm.title} config={addForm.config} collection={collection} embedded onSaved={() => setAdding(false)} />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
-      <div className="overflow-x-auto rounded-[var(--radius-md)] border border-line">
+      <div className="overflow-hidden rounded-[var(--radius-md)] border border-line">
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-surface">
             <tr className="text-left text-xs text-ink-3">
@@ -76,31 +101,34 @@ export function TableComponent({
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={fields.length + 2} className="px-4 py-10 text-center text-ink-3">
-                  No entries yet.
-                </td>
-              </tr>
-            ) : (
-              rows.map((r) => (
+            {rows.map((r) => (
                 <tr key={r.id} className="border-t border-line">
                   <td className={`${cell} font-mono text-xs text-ink-3`}>#{r.seq}</td>
                   {fields.map((f) => (
-                    <td key={f.key} className={`${cell} text-ink`}>
+                    <td key={f.key} className={`${cell} max-w-64 truncate text-ink`}>
                       {formatValue(r.data[f.key], f)}
                     </td>
                   ))}
                   <td className={`${cell} text-xs text-ink-3`}>{r.source}</td>
                 </tr>
-              ))
-            )}
+              ))}
           </tbody>
         </table>
+        </div>
+        {/* Outside the scrolling area, so it stays centred on screen however wide the table is. */}
+        {rows.length === 0 && <p className="border-t border-line px-4 py-10 text-center text-sm text-ink-3">No entries yet.</p>}
       </div>
-      <p className="mt-3 text-xs text-ink-3">
-        {records.length} {records.length === 1 ? "entry" : "entries"}
-      </p>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <p className="text-xs text-ink-3">
+          {rows.length < total ? `Showing ${rows.length} of ${total.toLocaleString("en-MY")} entries` : `${total.toLocaleString("en-MY")} ${total === 1 ? "entry" : "entries"}`}
+        </p>
+        {error && <p className="text-xs text-bad">{error}</p>}
+        {cursor && (
+          <Button size="sm" variant="secondary" onClick={loadMore} disabled={busy}>
+            {busy ? "Loading…" : "Load more"}
+          </Button>
+        )}
+      </div>
     </Card>
   );
 }

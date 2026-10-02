@@ -18,6 +18,8 @@ export async function POST(req: Request) {
       if (fieldRows.length === 0) throw new Error("Unknown collection");
       // Blank strings from an HTML form mean "not provided".
       const cleaned = Object.fromEntries(Object.entries(data ?? {}).filter(([, v]) => v !== "" && v != null));
+      // No field is mandatory, but an entry with nothing in it is not an entry.
+      if (Object.keys(cleaned).length === 0) return { ok: false as const, errors: ["Fill in at least one field."] };
       for (const f of fieldRows) {
         if ((f.type === "date" || f.type === "datetime") && cleaned[f.key] == null && f.options.defaultNow) {
           cleaned[f.key] = f.type === "date" ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date()) : new Date().toISOString();

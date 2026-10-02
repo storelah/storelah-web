@@ -68,6 +68,11 @@ export const apps = pgTable(
     prompt: text("prompt").notNull(),
     /** Window colour on the apps grid, picked by the user to flag significance. Null = plain. */
     color: text("color", { enum: APP_COLORS }),
+    /**
+     * Whether the colour's palette (src/lib/themes.ts) is used inside the app: its tabs, buttons
+     * and charts. False = the app looks uncoloured and the colour stays on the grid card only.
+     */
+    themed: boolean("themed").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("apps_tenant_slug").on(t.tenantId, t.slug), tenantPolicy("apps")],
@@ -90,6 +95,12 @@ export const collections = pgTable(
     label: text("label").notNull(),
     /** One sentence the decision model reads to decide whether an entry belongs here. */
     description: text("description").notNull().default(""),
+    /**
+     * Key of the date/datetime field that says WHEN an entry happened (the first one by position).
+     * The records_set_occurred_at trigger copies that value into records.occurred_at, so period
+     * filters, date charts and date sorting use a typed, indexed column. Null = no date field.
+     */
+    dateFieldKey: text("date_field_key"),
     position: integer("position").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -130,6 +141,7 @@ export const fields = pgTable(
     key: text("key").notNull(),
     label: text("label").notNull(),
     type: text("type", { enum: FIELD_TYPES }).notNull(),
+    /** Reserved. Nothing sets it: every field is optional and a value that was not given is stored as null. */
     required: boolean("required").notNull().default(false),
     options: jsonb("options").$type<FieldOptions>().notNull().default({}),
     /** Hint for the extraction model, e.g. "amount in ringgit, digits only". */
@@ -155,13 +167,20 @@ export const records = pgTable(
     data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
     /** How the record was created: "form" | "voice" | "text". */
     source: text("source").notNull().default("form"),
+    /**
+     * When the entry happened: the value of the collection's date field, or created_at when the
+     * entry has none. Maintained by the records_set_occurred_at trigger; never written by the app.
+     */
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    index("records_collection_created").on(t.collectionId, t.createdAt),
+    // Period filters, calendar ranges and date-sorted pages: one index range per collection.
+    index("records_collection_occurred").on(t.collectionId, t.occurredAt, t.seq),
+    // Newest-first pages when a table has no sort.
     uniqueIndex("records_collection_seq").on(t.collectionId, t.seq),
-    // Lets `data @> '{"category":"food"}'` and `data ? 'key'` use an index.
+    // Lets containment filters such as `data @> '{"category":"food"}'` use an index.
     index("records_data_gin").using("gin", t.data.op("jsonb_path_ops")),
     tenantPolicy("records"),
   ],

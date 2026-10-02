@@ -10,7 +10,7 @@ import * as t from "@/lib/db/schema";
 import { withTenant } from "@/lib/db/client";
 import { REGISTRY, latestVersion, type ComponentType } from "@/lib/registry/components";
 import { validateComponentConfig } from "@/lib/registry/validate";
-import { FIELD_TYPE_LABELS } from "@/lib/registry/fields";
+import { FIELD_TYPE_LABELS, pickDateFieldKey } from "@/lib/registry/fields";
 import { generateModel, generateValidatedJson } from "./qwen";
 
 const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
@@ -37,7 +37,6 @@ export const BlueprintSchema = Type.Object(
                 key: Key,
                 label: Type.String({ minLength: 1, maxLength: 60 }),
                 type: Type.Union(FIELD_TYPES.map((f) => Type.Literal(f))),
-                required: Type.Boolean(),
                 description: Type.String({ maxLength: 200 }),
                 options: Type.Object(
                   {
@@ -186,6 +185,7 @@ You never write code. You return JSON only.
 Field types: ${FIELD_TYPES.map((f) => `${f} (${FIELD_TYPE_LABELS[f]})`).join(", ")}.
 Rules:
 - keys are snake_case ascii; labels are human readable. Keys are permanent, labels are cosmetic.
+- no field is mandatory: fields have no "required" property, and an entry that leaves a field out stores null for it. Design every table so a row with only one value filled in still makes sense.
 - every collection has exactly one "date" or "datetime" field with options.defaultNow = true, so entries can be charted over time.
 - money fields use type "currency" with options.currency (default "MYR" for Malaysian users).
 - categorical fields use type "select" with 3 to 8 choices; choice values are lowercase snake_case; add a short description per choice when the meaning is not obvious. These choices are what a decision model uses to label voice entries, so make them mutually exclusive and cover the common cases (add an "other" choice).
@@ -227,7 +227,7 @@ export async function applyBlueprint(tenantId: string, prompt: string, bp: Bluep
     for (const [ci, c] of bp.collections.entries()) {
       const [col] = await tx
         .insert(t.collections)
-        .values({ tenantId, appId: app.id, key: c.key, label: c.label, description: c.description, position: ci })
+        .values({ tenantId, appId: app.id, key: c.key, label: c.label, description: c.description, dateFieldKey: pickDateFieldKey(c.fields), position: ci })
         .returning({ id: t.collections.id });
       await tx.insert(t.fields).values(
         c.fields.map((f, fi) => ({
@@ -236,7 +236,6 @@ export async function applyBlueprint(tenantId: string, prompt: string, bp: Bluep
           key: f.key,
           label: f.label,
           type: f.type,
-          required: f.required,
           description: f.description,
           options: f.options,
           position: fi,

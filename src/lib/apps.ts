@@ -1,8 +1,11 @@
-/** Read-side queries. Every call runs inside a tenant-scoped transaction. */
-import { asc, desc, eq, inArray } from "drizzle-orm";
+/**
+ * Read-side queries for app structure (apps, collections, fields, components, captures).
+ * Record reads live in records.ts. Every call runs inside a tenant-scoped transaction.
+ */
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { migrateConfig, type ComponentType } from "@/lib/registry/components";
+import { migrateConfig, type ComponentType, type TableConfig } from "@/lib/registry/components";
 import { validateComponentConfig } from "@/lib/registry/validate";
 
 export type CollectionWithFields = t.Collection & { fields: t.Field[] };
@@ -71,17 +74,78 @@ export async function getAppBundle(tenantId: string, slug: string): Promise<AppB
   });
 }
 
-export async function listRecords(tenantId: string, collectionIds: string[], limit = 500) {
-  if (collectionIds.length === 0) return [];
-  return withTenant(tenantId, (tx) =>
-    tx.select().from(t.records).where(inArray(t.records.collectionId, collectionIds)).orderBy(desc(t.records.createdAt)).limit(limit),
+/** What a table component needs to fetch a page: its (migrated, validated) config and its collection. */
+export async function getTableContext(tenantId: string, componentId: string): Promise<{ config: TableConfig; collection: CollectionWithFields } | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [comp] = await tx.select().from(t.components).where(eq(t.components.id, componentId)).limit(1);
+    if (!comp || comp.type !== "table") return null;
+    const migrated = migrateConfig("table", comp.version, comp.config);
+    if (!validateComponentConfig("table", migrated.version, migrated.config).ok) return null;
+    const config = migrated.config as TableConfig;
+    const [col] = await tx
+      .select()
+      .from(t.collections)
+      .where(and(eq(t.collections.appId, comp.appId), eq(t.collections.key, config.collection)))
+      .limit(1);
+    if (!col) return null;
+    const fields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, col.id)).orderBy(asc(t.fields.position));
+    return { config, collection: { ...col, fields } };
+  });
+}
+
+export type CaptureLogRow = t.Capture & { appName: string | null; appSlug: string | null; collectionLabel: string | null };
+export type CaptureLogPage = { rows: CaptureLogRow[]; nextCursor: string | null };
+
+/**
+ * One page of what the user has said or typed, newest first, with the app and table each
+ * entry was filed under. `appId` narrows it to one app. Keyset on (created_at, id), so a
+ * deep page costs the same as the first.
+ */
+export async function captureLog(tenantId: string, opts: { appId?: string; cursor?: string | null; limit?: number } = {}): Promise<CaptureLogPage> {
+  const limit = Math.min(opts.limit ?? 50, 100);
+  let after: { at: string; id: string } | null = null;
+  if (opts.cursor) {
+    try {
+      const c = JSON.parse(Buffer.from(opts.cursor, "base64url").toString()) as { at?: unknown; id?: unknown };
+      if (typeof c.at === "string" && typeof c.id === "string") after = { at: c.at, id: c.id };
+    } catch {}
+  }
+  const rows = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        capture: t.captures,
+        appName: t.apps.name,
+        appSlug: t.apps.slug,
+        collectionLabel: t.collections.label,
+        at: sql<string>`${t.captures.createdAt}::text`, // full precision, for the cursor
+      })
+      .from(t.captures)
+      .leftJoin(t.collections, eq(t.captures.collectionId, t.collections.id))
+      .leftJoin(t.apps, eq(t.collections.appId, t.apps.id))
+      .where(
+        and(
+          opts.appId ? eq(t.collections.appId, opts.appId) : undefined,
+          after ? sql`(${t.captures.createdAt}, ${t.captures.id}) < (${after.at}::timestamptz, ${after.id}::uuid)` : undefined,
+        ),
+      )
+      .orderBy(desc(t.captures.createdAt), desc(t.captures.id))
+      .limit(limit + 1),
   );
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  return {
+    rows: page.map((r) => ({ ...r.capture, appName: r.appName, appSlug: r.appSlug, collectionLabel: r.collectionLabel })),
+    nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ at: last.at, id: last.capture.id })).toString("base64url") : null,
+  };
 }
 
-export async function listCaptures(tenantId: string, limit = 20) {
-  return withTenant(tenantId, (tx) => tx.select().from(t.captures).orderBy(desc(t.captures.createdAt)).limit(limit));
+/** The S3 key of a capture's audio, if it has one and belongs to this tenant. */
+export async function captureMediaKey(tenantId: string, captureId: string): Promise<string | null> {
+  const [row] = await withTenant(tenantId, (tx) => tx.select({ mediaKey: t.captures.mediaKey }).from(t.captures).where(eq(t.captures.id, captureId)).limit(1));
+  return row?.mediaKey ?? null;
 }
 
-export async function setAppColor(tenantId: string, slug: string, color: t.AppColor | null) {
-  return withTenant(tenantId, (tx) => tx.update(t.apps).set({ color }).where(eq(t.apps.slug, slug)).returning({ slug: t.apps.slug }));
+/** Changes an app's colour and/or whether that colour's template tints the app's own pages. */
+export async function updateAppAppearance(tenantId: string, slug: string, patch: { color?: t.AppColor | null; themed?: boolean }) {
+  return withTenant(tenantId, (tx) => tx.update(t.apps).set(patch).where(eq(t.apps.slug, slug)).returning({ slug: t.apps.slug }));
 }

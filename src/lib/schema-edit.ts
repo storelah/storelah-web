@@ -1,0 +1,180 @@
+/**
+ * Adding and removing columns of a user table. Both are row operations on the
+ * fixed schema: no DDL, no migration.
+ *
+ *  - add:    INSERT into `fields`, then show the column in the collection's tables.
+ *  - remove: DELETE from `fields`, strip the key from the collection's records, and
+ *            fix the components that referenced it (see registry/dependents.ts).
+ *
+ * Keys are generated here and never reused within a collection while a field
+ * with that key exists; removal strips the old values, so a later column that
+ * gets the same key starts clean.
+ */
+import { and, eq, sql } from "drizzle-orm";
+import { withTenant, type Tx } from "@/lib/db/client";
+import * as t from "@/lib/db/schema";
+import { migrateConfig, type ComponentType } from "@/lib/registry/components";
+import { planFieldAddition, planFieldRemoval, type ComponentRef, type FieldRemovalPlan } from "@/lib/registry/dependents";
+import { pickDateFieldKey } from "@/lib/registry/fields";
+import { validateComponentConfig } from "@/lib/registry/validate";
+
+export const MAX_FIELDS = 30;
+
+export type NewFieldInput = {
+  label: string;
+  type: string;
+  /** select: the choice labels, in order. */
+  choices?: string[];
+  /** number: display unit such as "kg". */
+  unit?: string;
+  /** currency: ISO 4217 code. */
+  currency?: string;
+  /** Optional hint for the extraction model: what goes in this column. */
+  description?: string;
+};
+
+type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
+
+/** "Payment method" -> "payment_method". Always a valid key: starts with a letter, snake_case ascii. */
+function slug(label: string, fallback: string): string {
+  const s = label
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48);
+  if (!s) return fallback;
+  return /^[a-z]/.test(s) ? s : `${fallback}_${s}`;
+}
+
+function unique(base: string, taken: Set<string>): string {
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) if (!taken.has(`${base}_${n}`)) return `${base}_${n}`;
+}
+
+function buildOptions(input: NewFieldInput, type: t.FieldType, firstDate: boolean): Result<{ options: t.FieldOptions }> {
+  switch (type) {
+    case "select": {
+      const labels = [...new Set((input.choices ?? []).map((c) => c.trim()).filter(Boolean))];
+      if (labels.length < 2) return { ok: false, error: "A choice column needs at least 2 choices." };
+      if (labels.length > 30) return { ok: false, error: "A choice column can have at most 30 choices." };
+      const taken = new Set<string>();
+      const choices = labels.map((label) => {
+        const value = unique(slug(label, "choice"), taken);
+        taken.add(value);
+        return { value, label: label.slice(0, 60) };
+      });
+      return { ok: true, options: { choices } };
+    }
+    case "number":
+      return { ok: true, options: input.unit?.trim() ? { unit: input.unit.trim().slice(0, 20) } : {} };
+    case "currency": {
+      const currency = (input.currency?.trim() || "MYR").toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currency)) return { ok: false, error: "Currency must be a 3-letter code such as MYR." };
+      return { ok: true, options: { currency } };
+    }
+    case "date":
+    case "datetime":
+      // The first date column of a table becomes its "when it happened" field and defaults to now.
+      return { ok: true, options: firstDate ? { defaultNow: true } : {} };
+    default:
+      return { ok: true, options: {} };
+  }
+}
+
+/** Component rows of an app, with configs brought up to the latest registry version. */
+async function appComponents(tx: Tx, appId: string): Promise<(ComponentRef & { version: number })[]> {
+  const rows = await tx.select().from(t.components).where(eq(t.components.appId, appId));
+  return rows.flatMap((c) => {
+    try {
+      const m = migrateConfig(c.type as ComponentType, c.version, c.config);
+      return [{ id: c.id, type: c.type, title: c.title, config: m.config, version: m.version }];
+    } catch {
+      return []; // an unreadable config is left alone; the renderer already shows it as invalid
+    }
+  });
+}
+
+async function applyUpdates(tx: Tx, updates: FieldRemovalPlan["update"], versions: Map<string, number>) {
+  for (const u of updates) {
+    const version = versions.get(u.component.id)!;
+    const v = validateComponentConfig(u.component.type, version, u.config);
+    if (!v.ok) throw new Error(`Could not update "${u.component.title}": ${v.errors.join("; ")}`);
+    await tx.update(t.components).set({ config: u.config, version }).where(eq(t.components.id, u.component.id));
+  }
+}
+
+export async function addField(tenantId: string, collectionId: string, input: NewFieldInput): Promise<Result<{ field: t.Field }>> {
+  const label = input.label?.trim() ?? "";
+  if (!label) return { ok: false, error: "Give the column a name." };
+  if (label.length > 60) return { ok: false, error: "Column names can be at most 60 characters." };
+  if (!(t.FIELD_TYPES as readonly string[]).includes(input.type)) return { ok: false, error: "Unknown column type." };
+  const type = input.type as t.FieldType;
+
+  return withTenant(tenantId, async (tx) => {
+    const [collection] = await tx.select().from(t.collections).where(eq(t.collections.id, collectionId)).limit(1);
+    if (!collection) return { ok: false, error: "Table not found." };
+    const existing = await tx.select().from(t.fields).where(eq(t.fields.collectionId, collectionId));
+    if (existing.length >= MAX_FIELDS) return { ok: false, error: `A table can have at most ${MAX_FIELDS} columns.` };
+
+    const isDate = type === "date" || type === "datetime";
+    const built = buildOptions(input, type, isDate && !collection.dateFieldKey);
+    if (!built.ok) return built;
+
+    const key = unique(slug(label, "column"), new Set(existing.map((f) => f.key)));
+    const [field] = await tx
+      .insert(t.fields)
+      .values({
+        tenantId,
+        collectionId,
+        key,
+        label,
+        type,
+        options: built.options,
+        description: input.description?.trim().slice(0, 200) ?? "",
+        position: Math.max(-1, ...existing.map((f) => f.position)) + 1,
+      })
+      .returning();
+
+    // No existing record has this key yet, so occurred_at needs no recompute.
+    if (isDate && !collection.dateFieldKey) await tx.update(t.collections).set({ dateFieldKey: key }).where(eq(t.collections.id, collectionId));
+
+    const components = await appComponents(tx, collection.appId);
+    await applyUpdates(tx, planFieldAddition(components, collection.key, key), new Map(components.map((c) => [c.id, c.version])));
+    return { ok: true, field };
+  });
+}
+
+export async function removeField(
+  tenantId: string,
+  collectionId: string,
+  fieldId: string,
+): Promise<Result<{ key: string; removedComponents: string[]; clearedRecords: number }>> {
+  return withTenant(tenantId, async (tx) => {
+    const [collection] = await tx.select().from(t.collections).where(eq(t.collections.id, collectionId)).limit(1);
+    if (!collection) return { ok: false, error: "Table not found." };
+    const fields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, collectionId)).orderBy(t.fields.position);
+    const field = fields.find((f) => f.id === fieldId);
+    if (!field) return { ok: false, error: "Column not found." };
+    const remaining = fields.filter((f) => f.id !== fieldId);
+    if (remaining.length === 0) return { ok: false, error: "A table needs at least one column." };
+
+    const components = await appComponents(tx, collection.appId);
+    const plan = planFieldRemoval(components, collection.key, field.key, remaining.map((f) => f.key));
+    for (const c of plan.remove) await tx.delete(t.components).where(eq(t.components.id, c.id));
+    await applyUpdates(tx, plan.update, new Map(components.map((c) => [c.id, c.version])));
+
+    await tx.delete(t.fields).where(and(eq(t.fields.id, fieldId), eq(t.fields.collectionId, collectionId)));
+
+    // Strip the values. If this was the table's date field, hand the role to the next date
+    // column first and touch every row, so the trigger recomputes occurred_at for all of them.
+    const wasDateField = collection.dateFieldKey === field.key;
+    if (wasDateField) await tx.update(t.collections).set({ dateFieldKey: pickDateFieldKey(remaining) }).where(eq(t.collections.id, collectionId));
+    const stripped = await tx.execute(
+      wasDateField
+        ? sql`update records set data = data - ${field.key}::text, updated_at = now() where collection_id = ${collectionId}::uuid`
+        : sql`update records set data = data - ${field.key}::text, updated_at = now() where collection_id = ${collectionId}::uuid and data ? ${field.key}::text`,
+    );
+    return { ok: true, key: field.key, removedComponents: plan.remove.map((c) => c.title), clearedRecords: stripped.rowCount ?? 0 };
+  });
+}

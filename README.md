@@ -14,13 +14,15 @@ voice  ──▶ Qwen3-ASR ──▶ Jev (which table? which labels? + confidenc
 | Concept | Stored as | Notes |
 | --- | --- | --- |
 | An app | a row in `apps` | keeps the original prompt |
-| A user table ("collection") | a row in `collections` | `key` is a stable id, `label` is cosmetic |
-| A column ("field") | a row in `fields` | `type` is one of text, number, currency, date, datetime, boolean, select; `options` holds choices / unit / currency |
-| An entry | a row in `records` | values in one JSONB column keyed by field key; GIN index for `@>` lookups |
+| A user table ("collection") | a row in `collections` | `key` is a stable id, `label` is cosmetic; `date_field_key` names the field that says when an entry happened |
+| A column ("field") | a row in `fields` | `type` is one of text, number, currency, date, datetime, boolean, select; `options` holds choices / unit / currency. No field is mandatory. Columns can be added and removed from the Schema view |
+| An entry | a row in `records` | values in one JSONB column keyed by field key, null where not given; `occurred_at` is a typed, indexed copy of the date field |
 | A piece of UI | a row in `components` | registry `type` + `version` + JSON `config` validated against that version's JSON Schema |
 | A capture | a row in `captures` | transcript, decision-model probabilities, extraction, per-stage timings, outcome |
 
 Adding a field for a user is an `INSERT`. Renaming is a label change. Charts, tables, forms and calendars are config rows that reference collections and fields by key.
+
+**Each component fetches only what it draws.** A summary card runs one SQL aggregate, a chart one `GROUP BY`, a table loads one page of 50 by cursor, a calendar one month ([src/lib/records.ts](src/lib/records.ts)). Opening an app costs the same at 100 entries and at 100,000. Each component is a Server Component behind its own Suspense boundary, so the page shell appears at once and cards stream in.
 
 **Row-level security.** Every table has `tenant_id` and an RLS policy. The app runs queries as the non-superuser role `app_user` inside `withTenant()` ([src/lib/db/client.ts](src/lib/db/client.ts)), which sets the tenant for that transaction only. `pnpm smoke` proves a second tenant cannot read or write the first tenant's rows.
 
@@ -28,11 +30,13 @@ Adding a field for a user is an `INSERT`. Renaming is a label change. Charts, ta
 
 **One validator for every entry path.** Typed form, text capture and voice capture all pass through `validateRecord()` ([src/lib/registry/validate.ts](src/lib/registry/validate.ts)), whose schema is derived from the collection's field rows.
 
-## The three frames
+## The frames
 
 1. **Build** (`/`): a white prompt bar; a "thought line" shows the build steps while Qwen designs the app.
-2. **Apps** (`/apps`): one card per app; the newest is highlighted.
-3. **Data** (`/apps/<slug>`): Overview / Entries / Captures / Schema views; a floating record button (tap to talk, `Aa` to type) sits centred at the bottom and hides while you scroll down.
+2. **Apps** (`/apps`): one card per app; the newest is highlighted. The floating hold-to-talk button lives here too: speak and the entry is routed to the right app, then flies into its card.
+3. **Data** (`/apps/<slug>`): Overview / My data / Recordings / Structure views, and the same hold-to-talk button (`Aa` to type). Holding it blurs the page behind a mesh gradient and shows the words live.
+4. **Logs** (header tab): a drawer over any page with everything said or typed, with audio playback.
+5. **Settings** (header): Profile and Log out.
 
 Design system: white, light grey, black; rounded and soft. Tokens in `src/app/globals.css`, primitives in `src/components/ui`, React Bits micro components vendored in `src/components/reactbits`. See `docs/design/design-system.md`.
 
@@ -78,7 +82,9 @@ Railway's Singapore region keeps the app, database and bucket within a few milli
 
 ```
 src/lib/db/            schema (tables + RLS), client (withTenant), tenant resolution
-src/lib/registry/      component schemas + versions, field types, Ajv validation
+src/lib/registry/      component schemas + versions, field types, Ajv validation, column add/remove impact
+src/lib/records.ts     record reads: one small SQL query per component (aggregate, GROUP BY, keyset page, month)
+src/lib/schema-edit.ts add / remove a column (row operations, no DDL)
 src/lib/ai/            qwen (validated JSON), asr (Qwen3-ASR), jev (decision model), blueprint (prompt -> app), pipeline (capture)
 src/lib/storage/       S3 / MinIO
 src/app/               pages and route handlers

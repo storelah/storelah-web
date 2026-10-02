@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { LogsDrawer } from "@/components/LogsDrawer";
 import SpecularButton from "@/components/reactbits/SpecularButton";
-import { Button, segmented } from "@/components/ui";
+import { SettingsMenu } from "@/components/SettingsMenu";
+import { cx, segmented } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
 
 const items = [
@@ -12,39 +13,28 @@ const items = [
   { href: "/apps", label: "Apps" },
 ];
 
-export function Nav({ signedIn, admitted }: { signedIn: boolean; admitted: boolean }) {
+export function Nav({ user, admitted }: { user: { name: string; email: string } | null; admitted: boolean }) {
   const path = usePathname();
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2 sm:gap-3">
       {admitted && (
         <nav className={segmented.track}>
           {items.map((it) => {
             const active = it.href === "/" ? path === "/" : path.startsWith(it.href);
             return (
-              <Link key={it.href} href={it.href} className={segmented.item(active)}>
+              // On a phone the logo already leads to Build, so its tab is left out and the bar is just Apps and Logs.
+              <Link key={it.href} href={it.href} className={cx(segmented.item(active), it.href === "/" && "max-sm:hidden")}>
                 {it.label}
               </Link>
             );
           })}
+          {/* Not a page: opens a drawer with everything said so far, from wherever the user is. */}
+          <LogsDrawer />
         </nav>
       )}
-      {signedIn ? (
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            await authClient.signOut();
-            router.push("/");
-            router.refresh();
-            setBusy(false);
-          }}
-        >
-          Log out
-        </Button>
+      {user ? (
+        <SettingsMenu admitted={admitted} name={user.name} email={user.email} />
       ) : (
         <SpecularButton
           size="sm"

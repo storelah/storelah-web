@@ -31,7 +31,7 @@ export async function requireAccess() {
 }
 
 /** For pages: sends anyone not admitted back to the public home page. */
-export async function requirePageAccess() {
+export async function requirePageAccess(): Promise<Extract<Access, { signedIn: true }>> {
   const access = await getAccess();
   if (!access.signedIn || !access.admitted) redirect("/");
   return access;

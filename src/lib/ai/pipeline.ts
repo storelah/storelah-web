@@ -8,8 +8,9 @@
  * field ("labels"), each with a probability distribution and a confidence.
  * EXTRACT splits the entry into one row per item and fills each row's fields
  * (amounts, names, dates, and per-item choices). VALIDATE applies the
- * collection's record schema to every row. The entry is saved automatically when the
- * decision confidence clears the threshold and validation passes; otherwise
+ * collection's record schema to every row. No field is mandatory: whatever the
+ * entry did not mention is stored as null. The entry is saved automatically when
+ * the decision confidence clears the threshold and validation passes; otherwise
  * it is held for a one-tap confirmation.
  */
 import { Type } from "@sinclair/typebox";
@@ -19,7 +20,7 @@ import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { listCollections } from "@/lib/apps";
 import { describeFields } from "@/lib/registry/fields";
-import { validateRecord } from "@/lib/registry/validate";
+import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { transcribe } from "./asr";
 import { askJev, jevAvailable, type ChoiceQuestion } from "./jev";
 import { extractModel, generateValidatedJson } from "./qwen";
@@ -262,7 +263,7 @@ export async function runCapture(input: CaptureInput): Promise<CaptureResult> {
   // which covers details said once for all items ("paid cash").
   const single = extracted.entries.length === 1;
   const usedLabels = new Set<string>();
-  const proposed = extracted.entries.map((e) => {
+  const merged = extracted.entries.map((e) => {
     const row: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(e)) if (v !== null && v !== "") row[k] = v;
     for (const [k, l] of Object.entries(decision.labels)) {
@@ -271,6 +272,26 @@ export async function runCapture(input: CaptureInput): Promise<CaptureResult> {
         usedLabels.add(k);
       }
     }
+    return row;
+  });
+  // With no mandatory fields a row can come back with nothing in it; that is noise, not an entry.
+  const filled = merged.filter((row) => !isBlankRecord(row));
+  if (filled.length === 0) {
+    timings.total = Date.now() - total;
+    return {
+      capture: await saveCapture({
+        ...base,
+        status: "failed",
+        decision: decisionJson,
+        extraction: { entries: extracted.entries },
+        confidence: decision.targetConfidence,
+        collectionId: target.id,
+        error: "Nothing to save was found in that entry.",
+        timings,
+      }),
+    };
+  }
+  const proposed = filled.map((row) => {
     for (const f of target.fields) {
       if ((f.type === "date" || f.type === "datetime") && row[f.key] == null && f.options.defaultNow) {
         row[f.key] = f.type === "date" ? localDate() : new Date().toISOString();
@@ -334,7 +355,7 @@ export async function runCapture(input: CaptureInput): Promise<CaptureResult> {
     error:
       invalid.length === 0
         ? `Confidence ${(confidence * 100).toFixed(0)}% is below the auto-save threshold of ${(env.captureAutosaveThreshold() * 100).toFixed(0)}%.`
-        : `Missing or invalid: ${invalid.join("; ")}.`,
+        : `Invalid: ${invalid.join("; ")}.`,
     timings,
   });
   return { capture, collection: ctx };
@@ -345,7 +366,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
   return withTenant(tenantId, async (tx) => {
     const [cap] = await tx.select().from(t.captures).where(eq(t.captures.id, captureId)).limit(1);
     if (!cap || cap.status !== "needs_confirmation" || !cap.collectionId) throw new Error("Capture is not awaiting confirmation");
-    if (entries.length === 0) return { ok: false as const, errors: ["Nothing to save"] };
+    if (entries.length === 0 || entries.every(isBlankRecord)) return { ok: false as const, errors: ["Nothing to save"] };
     const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, cap.collectionId));
     const results = entries.map((data) => validateRecord(fieldRows, data));
     const errors = results.flatMap((v, n) => (v.ok ? [] : v.errors.map((e) => (entries.length > 1 ? `row ${n + 1}: ${e}` : e))));

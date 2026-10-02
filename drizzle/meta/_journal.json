@@ -50,6 +50,20 @@
       "when": 1790843046488,
       "tag": "0006_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1790886068525,
+      "tag": "0007_record_dates",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1790919820227,
+      "tag": "0008_app_themed",
+      "breakpoints": true
     }
   ]
 }

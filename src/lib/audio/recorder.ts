@@ -3,7 +3,12 @@
  * MediaRecorder gives us webm/ogg, which Qwen3-ASR does not accept, so the
  * recording is decoded with WebAudio, downsampled, and re-encoded as PCM WAV.
  */
-export type Recorder = { stop: () => Promise<Blob> };
+/**
+ * `level()` is the live input loudness, 0..1, for meters and animation.
+ * `stop()` finishes and returns the WAV; `cancel()` releases the mic and discards
+ * the audio without decoding it (use it for taps and abandoned recordings).
+ */
+export type Recorder = { stop: () => Promise<Blob>; cancel: () => void; level: () => number };
 
 export async function startRecording(): Promise<Recorder> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
@@ -11,13 +16,39 @@ export async function startRecording(): Promise<Recorder> {
   const rec = new MediaRecorder(stream);
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   rec.start();
+
+  const meter = new AudioContext();
+  const analyser = meter.createAnalyser();
+  analyser.fftSize = 512;
+  meter.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+
+  const release = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    void meter.close().catch(() => undefined);
+  };
+
   return {
+    cancel: () => {
+      rec.onstop = release;
+      if (rec.state !== "inactive") rec.stop();
+      else release();
+    },
+    level: () => {
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const v of samples) sum += v * v;
+      // Speech RMS sits around 0.02-0.2; stretch it so normal talking reaches the upper half.
+      return Math.min(1, Math.sqrt(sum / samples.length) * 6);
+    },
     stop: () =>
       new Promise<Blob>((resolve, reject) => {
         rec.onstop = async () => {
-          stream.getTracks().forEach((t) => t.stop());
+          release();
+          const audio = new Blob(chunks, { type: rec.mimeType });
+          if (audio.size === 0) return reject(new Error("No audio was captured."));
           try {
-            resolve(await toWav(new Blob(chunks, { type: rec.mimeType })));
+            resolve(await toWav(audio));
           } catch (e) {
             reject(e);
           }

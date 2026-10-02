@@ -19,14 +19,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
       <body className="min-h-full flex flex-col">
         <header className="sticky top-0 z-30 border-b border-line/70 bg-bg/80 backdrop-blur-xl">
-          <div className="mx-auto flex h-18 max-w-5xl items-center justify-between px-6">
+          <div className="mx-auto flex h-18 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
             <Link href="/" className="text-base font-normal tracking-tight">
               storelah
             </Link>
-            <Nav signedIn={access.signedIn} admitted={access.signedIn && access.admitted} />
+            <Nav user={access.signedIn ? { name: access.name, email: access.email } : null} admitted={access.signedIn && access.admitted} />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-6 pb-32 pt-8">{children}</main>
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-32 pt-8 sm:px-6">{children}</main>
       </body>
     </html>
   );

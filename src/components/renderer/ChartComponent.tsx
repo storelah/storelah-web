@@ -8,11 +8,12 @@ const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
 
 const GREYS = ["#0a0a0a", "#52525b", "#8b8b94", "#b4b4bb", "#d4d4d8", "#e5e5e8"];
 
-export function ChartComponent({ title, config, series }: { title: string; config: ChartConfig; series: { label: string; value: number }[] }) {
+/** `colors`: the series colours. Greys by default; a coloured app passes its own. Axes and labels never change. */
+export function ChartComponent({ title, config, series, colors = GREYS }: { title: string; config: ChartConfig; series: { label: string; value: number }[]; colors?: string[] }) {
   const option =
     config.kind === "pie"
       ? {
-          color: GREYS,
+          color: colors,
           animationDuration: 300,
           tooltip: { trigger: "item" },
           series: [
@@ -26,7 +27,7 @@ export function ChartComponent({ title, config, series }: { title: string; confi
           ],
         }
       : {
-          color: GREYS,
+          color: colors,
           animationDuration: 300,
           tooltip: { trigger: "axis" },
           grid: { left: 40, right: 12, top: 12, bottom: 36 },

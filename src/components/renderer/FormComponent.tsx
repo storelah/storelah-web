@@ -78,7 +78,7 @@ export function FormComponent({
               <label className="input flex cursor-pointer items-center gap-3 text-ink-2">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-ink"
+                  className="h-4 w-4 accent-accent"
                   checked={values[f.key] === true}
                   onChange={(e) => setValues({ ...values, [f.key]: e.target.checked })}
                 />

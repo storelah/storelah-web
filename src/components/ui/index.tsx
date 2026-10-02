@@ -16,7 +16,7 @@ type ButtonSize = "sm" | "md" | "lg";
 const buttonBase =
   "inline-flex items-center justify-center gap-2 rounded-[var(--radius-pill)] font-medium whitespace-nowrap transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-surface-2";
 const buttonVariant: Record<ButtonVariant, string> = {
-  primary: "bg-ink text-bg hover:bg-ink-2",
+  primary: "bg-accent text-accent-ink hover:bg-accent-hover",
   secondary: "bg-surface text-ink hover:bg-surface-2",
   ghost: "bg-transparent text-ink-2 hover:bg-surface hover:text-ink",
   danger: "bg-bad text-bg hover:opacity-90",
@@ -40,26 +40,32 @@ export function ButtonLink({
   return <Link className={cx(buttonBase, buttonVariant[variant], buttonSize[size], className)} {...props} />;
 }
 
-/** Pill tabs: a grey track holding padded pills; the active one is white. Shared by the nav and in-page tabs. */
+/**
+ * Pill tabs: a track holding padded pills; the active one is the page colour. Shared by the nav and in-page tabs.
+ * The track and its resting labels have their own tokens, so a colour template can make the track solid with white labels.
+ */
 export const segmented = {
-  track: "flex w-fit items-center gap-1 rounded-[var(--radius-pill)] bg-surface p-1.5",
+  track: "scrollbar-none flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-[var(--radius-pill)] bg-track p-1.5",
   item: (active: boolean) =>
-    cx("rounded-[var(--radius-pill)] px-5 py-2 text-sm font-medium transition", active ? "bg-bg text-ink ring-1 ring-line" : "text-ink-2 hover:text-ink"),
+    cx("shrink-0 rounded-[var(--radius-pill)] px-4 py-2 text-sm font-medium whitespace-nowrap transition sm:px-5", active ? "bg-bg text-ink ring-1 ring-line" : "text-track-ink hover:text-track-ink-hover"),
 };
 
+/** `stretch`: on a phone the track spans the full width and the pills share it equally, so every tab stays visible. */
 export function Segmented<T extends string>({
   items,
   value,
   onChange,
   label,
+  stretch,
 }: {
   items: { value: T; label: ReactNode }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
+  stretch?: boolean;
 }) {
   return (
-    <div role="tablist" aria-label={label} className={segmented.track}>
+    <div role="tablist" aria-label={label} className={cx(segmented.track, stretch && "max-sm:w-full max-sm:gap-0.5 max-sm:p-1")}>
       {items.map((it) => (
         <button
           key={it.value}
@@ -67,7 +73,7 @@ export function Segmented<T extends string>({
           role="tab"
           aria-selected={it.value === value}
           onClick={() => onChange(it.value)}
-          className={segmented.item(it.value === value)}
+          className={cx(segmented.item(it.value === value), stretch && "max-sm:flex-1 max-sm:px-1 max-sm:text-[13px]")}
         >
           {it.label}
         </button>
@@ -77,7 +83,7 @@ export function Segmented<T extends string>({
 }
 
 export function Card({ className, muted, ...props }: ComponentProps<"div"> & { muted?: boolean }) {
-  return <div className={cx(muted ? "surface-muted" : "surface", "p-6", className)} {...props} />;
+  return <div className={cx(muted ? "surface-muted" : "surface", "min-w-0 p-6", className)} {...props} />;
 }
 
 export function CardTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
@@ -95,7 +101,7 @@ export function Chip({ tone = "neutral", className, ...props }: ComponentProps<"
     ok: "bg-ok/10 text-ok",
     warn: "bg-warn/10 text-warn",
     bad: "bg-bad/10 text-bad",
-    ink: "bg-ink text-bg",
+    ink: "bg-accent text-accent-ink",
   };
   return (
     <span className={cx("inline-flex items-center gap-1 rounded-[var(--radius-pill)] px-2.5 py-1 text-xs font-medium", tones[tone], className)} {...props} />

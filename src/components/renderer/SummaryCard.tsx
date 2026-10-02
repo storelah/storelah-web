@@ -1,7 +1,7 @@
 import type { Field } from "@/lib/db/schema";
 import type { SummaryCardConfig } from "@/lib/registry/components";
 import { Stat } from "@/components/ui";
-import { formatValue } from "@/lib/aggregate";
+import { formatValue } from "@/lib/format";
 
 const PERIOD: Record<SummaryCardConfig["period"], string> = { today: "today", week: "this week", month: "this month", all: "all time" };
 

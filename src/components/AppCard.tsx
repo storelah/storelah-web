@@ -3,30 +3,23 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { App, AppColor, RecordRow } from "@/lib/db/schema";
+import { APP_COLORS, type App, type AppColor } from "@/lib/db/schema";
 import type { CollectionWithFields } from "@/lib/apps";
-import { formatValue } from "@/lib/aggregate";
+import { formatValue } from "@/lib/format";
+import type { PreviewRow } from "@/lib/records";
+import { APP_THEMES } from "@/lib/themes";
 import { cx } from "@/components/ui";
 
 const ROWS = 6;
 
-/** Window tint per colour: border, title bar, and the swatch shown in the picker. */
-const TINT: Record<AppColor | "none", { border: string; bar: string; swatch: string; label: string }> = {
-  none: { border: "border-line", bar: "bg-surface", swatch: "bg-bg ring-1 ring-inset ring-line-strong", label: "No colour" },
-  red: { border: "border-red-300", bar: "bg-red-100", swatch: "bg-red-400", label: "Red" },
-  yellow: { border: "border-amber-300", bar: "bg-amber-100", swatch: "bg-amber-400", label: "Yellow" },
-  green: { border: "border-emerald-300", bar: "bg-emerald-100", swatch: "bg-emerald-400", label: "Green" },
-  blue: { border: "border-sky-300", bar: "bg-sky-100", swatch: "bg-sky-400", label: "Blue" },
-  purple: { border: "border-violet-300", bar: "bg-violet-100", swatch: "bg-violet-400", label: "Purple" },
-};
-
 /** An app shown as a small desktop browser window with its first table inside, titled underneath. */
-export function AppCard({ app, collections, records, fresh }: { app: App; collections: CollectionWithFields[]; records: RecordRow[]; fresh?: boolean }) {
+export function AppCard({ app, collections, records, fresh }: { app: App; collections: CollectionWithFields[]; records: PreviewRow[]; fresh?: boolean }) {
   const router = useRouter();
   const [color, setColor] = useState<AppColor | null>(app.color);
   const [picking, setPicking] = useState(false);
   const picker = useRef<HTMLDivElement>(null);
-  const tint = TINT[color ?? "none"];
+  // The colour's palette (src/lib/themes.ts) frames the window: title bar and border.
+  const theme = color ? APP_THEMES[color] : null;
 
   const table = collections[0];
   const cols = table?.fields.slice(0, 4) ?? [];
@@ -60,7 +53,8 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
   }
 
   return (
-    <div className="group relative space-y-3">
+    // data-bin-target: where an entry filed into this app flies to after a capture (see CaptureDock).
+    <div className="group relative space-y-3" data-bin-target={app.slug}>
       {/* Whole card opens the app; the preview lets clicks through except on the colour picker. */}
       <Link
         href={`/apps/${app.slug}`}
@@ -70,11 +64,12 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
       <div
         className={cx(
           "pointer-events-none aspect-[16/10] overflow-hidden rounded-[var(--radius-md)] border bg-bg transition duration-300 group-hover:-translate-y-1",
-          fresh && !color ? "border-ink" : tint.border,
+          fresh && !color ? "border-ink" : "border-line",
           !color && "group-hover:border-line-strong",
         )}
+        style={theme ? { borderColor: theme.card.border } : undefined}
       >
-        <div className={cx("flex items-center gap-3 px-3 py-2 transition-colors", tint.bar)}>
+        <div className="flex items-center gap-3 bg-surface px-3 py-2 transition-colors" style={theme ? { background: theme.card.bar } : undefined}>
           <div ref={picker} className="pointer-events-auto relative">
             <button
               type="button"
@@ -89,20 +84,21 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
             </button>
             {picking && (
               <div role="menu" className="absolute left-0 top-full mt-2 flex gap-2 rounded-[var(--radius-pill)] border border-line bg-bg p-2">
-                {(Object.keys(TINT) as (AppColor | "none")[]).map((k) => (
+                {([null, ...APP_COLORS] as (AppColor | null)[]).map((k) => (
                   <button
-                    key={k}
+                    key={k ?? "none"}
                     type="button"
                     role="menuitemradio"
-                    aria-checked={(color ?? "none") === k}
-                    aria-label={TINT[k].label}
-                    title={TINT[k].label}
-                    onClick={() => pick(k === "none" ? null : k)}
+                    aria-checked={color === k}
+                    aria-label={k ? APP_THEMES[k].label : "No colour"}
+                    title={k ? APP_THEMES[k].label : "No colour"}
+                    onClick={() => pick(k)}
                     className={cx(
                       "h-6 w-6 rounded-full transition hover:scale-110",
-                      TINT[k].swatch,
-                      (color ?? "none") === k && "outline-2 outline-offset-2 outline-ink",
+                      !k && "bg-white ring-1 ring-inset ring-zinc-300",
+                      color === k && "outline-2 outline-offset-2 outline-zinc-900",
                     )}
+                    style={k ? { background: APP_THEMES[k].swatch } : undefined}
                   />
                 ))}
               </div>
@@ -134,7 +130,7 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
         </div>
       </div>
       <p className="pointer-events-none flex items-center justify-center gap-2 text-sm font-medium text-ink">
-        {color && <span className={cx("h-2 w-2 rounded-full", tint.swatch)} aria-hidden />}
+        {theme && <span className="h-2 w-2 rounded-full" style={{ background: theme.swatch }} aria-hidden />}
         {app.name}
         {fresh && <span className="text-xs font-normal text-ink-3">New</span>}
       </p>

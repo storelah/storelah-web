@@ -9,13 +9,12 @@ export const SAMPLE_SPENDING: Blueprint = {
       label: "Expenses",
       description: "Money spent on anything: food, drinks, transport, shopping, bills, entertainment.",
       fields: [
-        { key: "item", label: "Item", type: "text", required: true, description: "What was bought, in the words spoken (e.g. nasi lemak, Grab to KLCC).", options: {} },
-        { key: "amount", label: "Amount", type: "currency", required: true, description: "Amount paid in ringgit as a plain number.", options: { currency: "MYR" } },
+        { key: "item", label: "Item", type: "text", description: "What was bought, in the words spoken (e.g. nasi lemak, Grab to KLCC).", options: {} },
+        { key: "amount", label: "Amount", type: "currency", description: "Amount paid in ringgit as a plain number.", options: { currency: "MYR" } },
         {
           key: "category",
           label: "Category",
           type: "select",
-          required: true,
           description: "Kind of spending.",
           options: {
             choices: [
@@ -32,7 +31,6 @@ export const SAMPLE_SPENDING: Blueprint = {
           key: "payment",
           label: "Payment method",
           type: "select",
-          required: false,
           description: "How it was paid.",
           options: {
             choices: [
@@ -42,7 +40,7 @@ export const SAMPLE_SPENDING: Blueprint = {
             ],
           },
         },
-        { key: "date", label: "Date", type: "date", required: true, description: "Day of the purchase; today unless another day is mentioned.", options: { defaultNow: true } },
+        { key: "date", label: "Date", type: "date", description: "Day of the purchase; today unless another day is mentioned.", options: { defaultNow: true } },
       ],
     },
   ],

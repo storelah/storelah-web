@@ -41,15 +41,23 @@ export function valueSchemaFor(field: Pick<Field, "type" | "options">): TSchema 
   }
 }
 
+/** The same schema, also accepting null: a value that was not given. */
+function nullable(schema: TSchema): TSchema {
+  const { type, enum: allowed, ...rest } = schema as TSchema & { type?: string; enum?: unknown[] };
+  return { ...rest, type: [type ?? "string", "null"], ...(allowed ? { enum: [...allowed, null] } : {}) } as unknown as TSchema;
+}
+
 /**
  * JSON Schema for a whole record of the given collection.
- * Unknown keys are rejected so a stale or hallucinated key can never be stored.
+ * No field is mandatory: every value may be null. Unknown keys are rejected so
+ * a stale or hallucinated key can never be stored.
  */
 export function recordSchemaFor(fields: Pick<Field, "key" | "type" | "options" | "required">[]) {
   const properties: Record<string, TSchema> = {};
   const required: string[] = [];
   for (const f of fields) {
-    properties[f.key] = valueSchemaFor(f);
+    // `required` is reserved (nothing sets it); if a field ever has it, null is not accepted.
+    properties[f.key] = f.required ? valueSchemaFor(f) : nullable(valueSchemaFor(f));
     if (f.required) required.push(f.key);
   }
   return {
@@ -60,11 +68,21 @@ export function recordSchemaFor(fields: Pick<Field, "key" | "type" | "options" |
   } as const;
 }
 
+/**
+ * Which field says WHEN an entry happened: the date/datetime field that
+ * defaults to now, else the first date/datetime field. Stored on the
+ * collection as `date_field_key` and mirrored into records.occurred_at.
+ */
+export function pickDateFieldKey(fields: Pick<Field, "key" | "type" | "options">[]): string | null {
+  const dates = fields.filter((f) => f.type === "date" || f.type === "datetime");
+  return (dates.find((f) => f.options.defaultNow) ?? dates[0])?.key ?? null;
+}
+
 /** Human-readable description of a collection's fields, used in LLM prompts. */
 export function describeFields(fields: Field[]): string {
   return fields
     .map((f) => {
-      const parts = [`- ${f.key} (${f.type}${f.required ? ", required" : ""}): ${f.label}`];
+      const parts = [`- ${f.key} (${f.type}): ${f.label}`];
       if (f.description) parts.push(`. ${f.description}`);
       if (f.type === "select" && f.options.choices?.length) {
         parts.push(`. Allowed values: ${f.options.choices.map((c) => c.value).join(", ")}`);

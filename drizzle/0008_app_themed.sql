@@ -1,0 +1,1 @@
+ALTER TABLE "apps" ADD COLUMN "themed" boolean DEFAULT true NOT NULL;

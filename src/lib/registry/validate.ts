@@ -50,16 +50,27 @@ export function validateComponentConfig(type: string, version: number, config: u
 
 /**
  * Validates and coerces a record against its collection's fields.
- * Mutates a copy: coercion rewrites "12.5" -> 12.5 and drops unknown keys.
+ * The result has exactly one key per field: coercion rewrites "12.5" -> 12.5,
+ * unknown keys are dropped, and a value that was not given (absent, undefined
+ * or "") is stored as null.
  */
 export function validateRecord(
   fieldRows: Pick<Field, "key" | "type" | "options" | "required">[],
   data: unknown,
 ): ValidationResult<Record<string, unknown>> {
-  const schema = recordSchemaFor(fieldRows);
-  const copy = structuredClone(data ?? {});
-  const fn = ajvCoercing.compile(schema); // per-call: field sets are dynamic and small
-  return fn(copy) ? { ok: true, value: copy as Record<string, unknown> } : { ok: false, errors: formatErrors(fn.errors) };
+  const input = (data ?? {}) as Record<string, unknown>;
+  const copy: Record<string, unknown> = {};
+  for (const f of fieldRows) {
+    const v = input[f.key];
+    copy[f.key] = v === undefined || v === "" ? null : v;
+  }
+  const fn = ajvCoercing.compile(recordSchemaFor(fieldRows)); // per-call: field sets are dynamic and small
+  return fn(copy) ? { ok: true, value: copy } : { ok: false, errors: formatErrors(fn.errors) };
+}
+
+/** True when the record carries no value at all. */
+export function isBlankRecord(data: Record<string, unknown>): boolean {
+  return Object.values(data).every((v) => v === null || v === undefined || v === "");
 }
 
 export type { ComponentType };

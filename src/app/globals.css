@@ -16,6 +16,14 @@
   --color-ink: #0a0a0a;
   --color-ink-2: #52525b;
   --color-ink-3: #8b8b94;
+  /* Solid components: primary buttons, switches, calendar chips. A colour template swaps black for its strong tone. */
+  --color-accent: #0a0a0a;
+  --color-accent-hover: #52525b;
+  --color-accent-ink: #ffffff;
+  /* The track of pill tabs and the labels resting on it. Grey by default; solid with white labels in a colour template. */
+  --color-track: #f6f6f7;
+  --color-track-ink: #52525b;
+  --color-track-ink-hover: #0a0a0a;
   --color-ok: #16a34a;
   --color-warn: #d97706;
   --color-bad: #dc2626;
@@ -68,5 +76,28 @@ body {
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* Rotating multicolour ring of the hold-to-talk button (CaptureDock). */
+@property --ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes capture-ring-spin {
+  to {
+    --ring-angle: 360deg;
+  }
+}
+.capture-ring {
+  animation: capture-ring-spin 6s linear infinite;
+}
+.capture-ring-fast {
+  animation-duration: 1.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .capture-ring {
+    animation: none;
   }
 }

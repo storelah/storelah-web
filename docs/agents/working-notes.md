@@ -1,6 +1,6 @@
 # Working notes for agents
 
-Last updated 2026-10-01.
+Last updated 2026-10-02.
 
 ## Fixed decisions (do not re-litigate)
 
@@ -27,8 +27,17 @@ Last updated 2026-10-01.
 | Jev client | `src/lib/ai/jev.ts` |
 | S3 / MinIO | `src/lib/storage/s3.ts` |
 | Browser recorder (16 kHz WAV) | `src/lib/audio/recorder.ts` |
-| Read queries | `src/lib/apps.ts` |
-| Chart / summary / calendar maths | `src/lib/aggregate.ts` |
+| Structure reads (apps, collections, fields, components, captures) | `src/lib/apps.ts` |
+| Record reads: per-component SQL (aggregates, GROUP BY, keyset pages, calendar month) | `src/lib/records.ts` |
+| Add / remove columns | `src/lib/schema-edit.ts`, impact plan in `src/lib/registry/dependents.ts` |
+| Display formatting, app time zone | `src/lib/format.ts` |
+| App page views (`?view=overview\|data\|recordings\|structure`) and their labels | `src/lib/views.ts` |
+| Capture dock: hold-to-talk overlay, thought cards, file-into-app flight | `src/components/CaptureDock.tsx` (flight target: `data-bin-target="<app slug>"`) |
+| Logs (all captures, paged) and audio playback | `captureLog` in `src/lib/apps.ts`, `src/components/CaptureLog.tsx`, `/logs`, `GET /api/captures`, `GET /api/captures/[id]/audio` |
+| Colour palettes (component colours only; text chosen by contrast) | `src/lib/themes.ts`; applied in `src/app/apps/[slug]/page.tsx`, `AppCard`, `Renderer` |
+| Logs tab and drawer (Vaul) | `src/components/LogsDrawer.tsx`, mounted in `Nav` |
+| App header: description accordion, app settings (colour, default background) | `src/components/AppHeader.tsx`, `PATCH /api/apps/[slug]` |
+| Settings menu, Profile | `src/components/SettingsMenu.tsx`, `/profile` |
 | Route handlers | `src/app/api/**` |
 | Pages | `src/app/page.tsx`, `src/app/apps/page.tsx`, `src/app/apps/[slug]/page.tsx` |
 | Renderer (config rows to React) | `src/components/renderer/*` |
@@ -44,6 +53,19 @@ Last updated 2026-10-01.
 - Never rename a `key` (collection or field); change `label`.
 - New tables need `tenant_id`, `tenantPolicy(...)`, and `.enableRLS()`; then `pnpm db:generate`.
 - Keep model IDs in env, never hard-coded.
+- No field is mandatory. Never add a required field; a value that was not given is stored as null. See `architecture/data-model.md`.
+- Never load a collection's records in bulk. A component gets its data from a query in `src/lib/records.ts` that returns only what it draws. A new component type gets a new query there and its own Suspense boundary in the Renderer.
+- Never write `records.occurred_at` from application code; the trigger owns it.
+- A constant exported from a `"use client"` file is not usable on the server (it becomes a client reference, and `next build` does not catch it). Put shared constants in `src/lib`.
+- A colour palette changes components only (the `accent` and `track` tokens, chart series). Never re-declare page tokens (`bg`, `surface`, `line`, `ink`) per app.
+- Solid components use `bg-accent text-accent-ink` (and `bg-track` for tab tracks), not `bg-ink text-bg`, so a colour template can give them its strong tone with white text.
+- Never put Intl's date-time text in a component that renders on both server and client: Node and Safari word it differently and hydration fails. Use `formatDateTime` in `src/lib/format.ts`.
+- If a browser tab shows unstyled swatches or black borders after an edit, it is running old component code against a regenerated stylesheet (Tailwind drops classes that no longer appear in the source). Reload the tab.
+- Never hard-code a grey or white in a component: use the tokens (`bg-bg`, `text-ink`...), or an app's colour template will not reach it. Canvas drawings take their colours as props.
+- A vendored React Bits component that sets a class right before a template expression (`...]${className}`) is not picked up by the Tailwind scanner; pass an equivalent utility through `className`.
+- A `fixed` element that is a direct child of a `space-y-*` container gets a bottom margin from it and stops short of the screen edge. Wrap floating layers in a `display: contents` element (see CaptureDock).
+- New signed-in pages must be added to the `matcher` in `src/proxy.ts` and call `requirePageAccess()`.
+- `next start` on this machine reads `.env.production`, which holds Railway reference variables, not real URLs. Verify locally with `pnpm dev`.
 - No Claude or Anthropic attribution in commits, PRs or issues (user rule).
 - Do not commit unless the user asks.
 
@@ -61,6 +83,30 @@ Verified with the user's real DashScope key on 2026-10-01 (from the `apps` and `
 - The entry needed confirmation because the required `payment_method` was correctly "not mentioned", not because of confidence. The reason is now shown in the capture card.
 - Extraction took 83 s (decide with the same model took 4.4 s). Most likely cause: Qwen3.8 thinking mode on a JSON reply. Fix applied: `enable_thinking: false` on every chat request via `transformRequestBody`, a 25 s per-call timeout, and `timings.extractAttempts`. Re-measured after the fix with a text capture ("kopi peng at mamak, two fifty, cash"): decide 2.6 s, extract 1.4 s, total 4.1 s, auto-saved with amount 2.5 and payment cash. The decide step is the next latency target (Jev should bring it to ~0.3 s).
 - The model once wrote a datetime from a UTC `now` with a +08:00 label (7 h off). `now` is now passed as Kuala Lumpur local ISO time, and unmentioned dates are left null for code to fill.
+
+Verified on 2026-10-02 (local Postgres 17, dev server):
+- `pnpm typecheck`, `pnpm lint`, `pnpm build` pass. `pnpm smoke` now has 38 checks: null for missing values, SQL aggregates over 121 rows, paging in all three sort modes with no gaps or repeats, calendar grouping, add and remove column including the date column, RLS through the new query functions.
+- A throwaway app with 20,000 entries: every view returned 200; card values matched direct SQL; the Entries view sent 50 rows and "Load more" returned the next 50 with no overlap. Query timings are in `architecture/data-model.md`.
+- `/api/records` saved an entry with one field (the rest null) and refused a blank one. Add column and remove column worked through the API; removing a column carried by 20,001 entries took 0.25 s.
+- Not checked in a browser: the Schema view's add/remove controls and the "Load more" button were exercised through their APIs and server render only.
+- Since 2026-10-02 `payment_method` and every other field is optional, so the confirmation case described above no longer occurs for missing values.
+
+Verified on 2026-10-02 in headless Chrome at 390 px and 1280 px, with a throwaway session and `/api/capture` stubbed:
+- No page scrolls sideways at either size (apps grid, all four views, logs, profile).
+- Capture dock: overlay covers the full screen while held, live words render, thought card, tick, flight into the target app (position traced frame by frame), confirm sheet. Typed entries follow the same path.
+- Settings menu lists Profile, Logs, Log out. Logs rows open to an audio player.
+- `GET /api/captures/[id]/audio` returned a real stored WAV (200), honoured `Range` (206), and gave 404 for an entry without audio and 401 signed out.
+- Not checked: the real microphone and the browser speech preview on a physical phone (headless Chrome used a fake device and a scripted preview); Safari.
+
+Verified later on 2026-10-02 in headless Chrome (390 px and 1280 px, `/api/capture` stubbed):
+- Mic: a 140 ms tap sent nothing and never opened the microphone; holding grew the button from 88 to 128 px and the overlay appeared only after 0.5 s. The mesh gradient canvas rendered.
+- Capture card: lattice status row, tick with "Filed in...", flight, and the failed state.
+- Colour templates: all five applied to the document background on the app page, the default-background switch returned it to white, and the grid went back to the default palette. The Spending app was restored to purple afterwards.
+- Not checked on a physical phone: touch hold, haptics, and WebGL performance of the gradient.
+
+Verified later still on 2026-10-02: the solid tier of all five templates (tab track, primary buttons, white labels) at 390 px and 1280 px, with an uncoloured app unchanged; hydration clean in both headless Chrome and the Playwright WebKit build on the grid, data, recordings, logs and overview pages (WebKit failed on four of them before the date-time fix).
+
+Verified at the end of 2026-10-02 (headless Chrome, 390 px and 1280 px): the Logs tab opens the drawer, the skeleton shows while the list loads, rows open to an audio player, Escape closes it; in two coloured apps the page background stayed white and body text black while the tab track took the palette tone with white labels. Drag-to-dismiss of the drawer on a touch screen was not exercised.
 
 Not verified: Jev request/response end to end (built from its docs; no TypeSafe key yet), Malay/Manglish audio (only an English utterance was tried), qwen3.8-max JSON reliability on complex prompts (multi-collection apps).
 

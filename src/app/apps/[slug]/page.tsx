@@ -1,33 +1,52 @@
-import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { AppHeader } from "@/components/AppHeader";
 import { AppView } from "@/components/AppView";
-import { PageTitle } from "@/components/ui";
-import { getAppBundle, listCaptures, listRecords } from "@/lib/apps";
+import { CaptureLog } from "@/components/CaptureLog";
+import { SchemaEditor } from "@/components/SchemaEditor";
+import { Renderer } from "@/components/renderer/Renderer";
+import { captureLog, getAppBundle } from "@/lib/apps";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
+import { activeTheme, themeCss } from "@/lib/themes";
+import { APP_VIEWS, type AppViewName } from "@/lib/views";
 
 export const dynamic = "force-dynamic";
 
-/** Frame 3: the app's data, with the floating record button. */
-export default async function AppPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+async function Recordings({ tenantId, appId }: { tenantId: string; appId: string }) {
+  return <CaptureLog initial={await captureLog(tenantId, { appId })} appId={appId} />;
+}
+
+/**
+ * Frame 3: the app's data, with the floating record button.
+ * Only the structure (collections, fields, component configs) is loaded here. Record data is
+ * fetched per component by the Renderer, and only for the view named in `?view=`.
+ */
+export default async function AppPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ view?: string | string[] }> }) {
+  const [{ slug }, { view: rawView }] = await Promise.all([params, searchParams]);
   await requirePageAccess();
   const tenantId = await currentTenantId();
   const bundle = await getAppBundle(tenantId, slug);
   if (!bundle) notFound();
-  const ids = bundle.collections.map((c) => c.id);
-  const [records, captures] = await Promise.all([listRecords(tenantId, ids), listCaptures(tenantId, 30)]);
-  const appCaptures = captures.filter((c) => c.collectionId == null || ids.includes(c.collectionId));
+  const view: AppViewName = APP_VIEWS.find((v) => v === rawView) ?? "overview";
+
+  const theme = activeTheme(bundle.app);
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <Link href="/apps" className="text-xs text-ink-3 hover:text-ink">
-          ← Apps
-        </Link>
-        <PageTitle sub={bundle.app.description}>{bundle.app.name}</PageTitle>
-      </div>
-      <AppView bundle={bundle} records={records} captures={appCaptures} />
+      {/* The app's colour palette: re-declares the solid tokens (buttons, tabs) for the document while this page is mounted. */}
+      {theme && <style>{themeCss(theme)}</style>}
+      <AppHeader app={bundle.app} />
+      <AppView appId={bundle.app.id} view={view}>
+        {view === "overview" && <Renderer tenantId={tenantId} bundle={bundle} types={["summary_card", "chart", "calendar"]} />}
+        {view === "data" && <Renderer tenantId={tenantId} bundle={bundle} types={["form", "table"]} />}
+        {view === "recordings" && (
+          <Suspense fallback={<div className="surface h-40 animate-pulse" aria-hidden />}>
+            <Recordings tenantId={tenantId} appId={bundle.app.id} />
+          </Suspense>
+        )}
+        {view === "structure" && <SchemaEditor bundle={bundle} />}
+      </AppView>
     </div>
   );
 }

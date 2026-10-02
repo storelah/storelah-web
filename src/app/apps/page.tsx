@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { ButtonLink, Empty, PageTitle } from "@/components/ui";
 import { AppCard } from "@/components/AppCard";
-import { listApps, listCollections, listRecords } from "@/lib/apps";
+import { CaptureDock } from "@/components/CaptureDock";
+import { listApps, listCollections } from "@/lib/apps";
+import { previewRows } from "@/lib/records";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 
@@ -12,9 +14,9 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
   await requirePageAccess();
   const tenantId = await currentTenantId();
   const [apps, collections] = await Promise.all([listApps(tenantId), listCollections(tenantId)]);
-  // Only each app's first table is previewed.
+  // Only each app's first table is previewed: its newest few rows, fetched in one query.
   const firstTables = apps.map((a) => collections.find((c) => c.appId === a.id)).filter((c) => c != null);
-  const records = await listRecords(tenantId, firstTables.map((c) => c.id));
+  const records = await previewRows(tenantId, firstTables.map((c) => c.id));
   return (
     <div className="space-y-10">
       <div className="flex items-center justify-between gap-4">
@@ -36,6 +38,8 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
           ))}
         </div>
       )}
+      {/* No appId: the decision model picks the app too, and the entry flies into its card. */}
+      {apps.length > 0 && <CaptureDock />}
     </div>
   );
 }
