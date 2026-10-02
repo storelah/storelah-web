@@ -6,10 +6,14 @@
  * comes back as "5 ringgit".
  */
 import { env } from "@/lib/env";
+import { traced } from "./tracing";
+import { ASR_OPTIONS } from "@/prompts/PROMPTS-INGEST-DATA/TRANSCRIBE/qwen3-asr";
 
 export type Transcription = { text: string; language?: string; ms: number };
 
-export async function transcribe(audio: Buffer, mimeType: "audio/wav" | "audio/mpeg"): Promise<Transcription> {
+export const transcribe = traced("qwen3-asr.transcribe", transcribeInner, { runType: "llm" });
+
+async function transcribeInner(audio: Buffer, mimeType: "audio/wav" | "audio/mpeg"): Promise<Transcription> {
   const cfg = env.dashscope();
   const started = Date.now();
   const res = await fetch(`${cfg.baseUrl}/api/v1/services/aigc/multimodal-generation/generation`, {
@@ -20,7 +24,7 @@ export async function transcribe(audio: Buffer, mimeType: "audio/wav" | "audio/m
       input: {
         messages: [{ role: "user", content: [{ audio: `data:${mimeType};base64,${audio.toString("base64")}` }] }],
       },
-      parameters: { asr_options: { enable_itn: true } },
+      parameters: { asr_options: ASR_OPTIONS },
     }),
   });
   const json = (await res.json()) as {

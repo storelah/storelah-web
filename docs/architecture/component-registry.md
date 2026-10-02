@@ -9,6 +9,7 @@ The registry (`src/lib/registry/components.ts`) is the only vocabulary a mini-ap
 | `chart` | `collection`, `kind` bar/line/pie, `x {field, bucket value/day/week/month}`, `y {aggregate sum/count/avg/min/max, field?}` | ECharts |
 | `summary_card` | `collection`, `label`, `aggregate`, `field?`, `period` today/week/month/all | one headline number |
 | `calendar` | `collection`, `dateField`, `titleField` | month grid |
+| `custom` | `collection`, `wide`, `queries[]`, `blocks[]` (see below) | a view designed for one app (`CustomComponent.tsx`) |
 
 Configs reference collections and fields by `key`, never by id, so a config is portable between environments and readable by the LLM.
 
@@ -32,3 +33,15 @@ Configs reference collections and fields by `key`, never by id, so a config is p
 2. Add cross-reference checks in `lintBlueprint` (which fields it references, what types they must be).
 3. Add a renderer under `src/components/renderer/` and a case in `Renderer.tsx`.
 4. Mention it in the blueprint system prompt guidance if the LLM should prefer it in some situations.
+
+## The `custom` component: designed views
+
+`custom` lets a model design a view for one person's situation without writing UI code (`src/lib/registry/custom.ts`). The app builder never uses it (`BUILDER_TYPES`); views are designed one at a time by the DESIGN-VIEW prompt flow, from the home page chat or the "Design a view" box on an app's Overview.
+
+- **queries**: named reads of one collection. `value` (one aggregate), `series` (aggregate per group: a field's value, or day/week/month of a date field) or `rows` (up to 24 entries, optional sort). Any query may add a `period` and up to 4 `filters`. They run as parameterised SQL in `customData` (`src/lib/records.ts`), in one tenant transaction, bounded like the built-in components.
+- **blocks**: hero (the one big number, with icon, eyebrow, corner verdict and caption), heading, text, stat (optional icon), progress (bar or ring), badge (with an optional condition), icon (a round chip; inside repeat items `cases` pick the icon and tone per row, e.g. by status), bars, chart, divider, and `repeat`, which draws its items once per row of a `rows` query as a grid of cards or a sideways-scrolling `strip` of small tiles.
+- **look** (optional): `plain` (white card) or `hero` (filled with a palette's strong tone or black, white text). `alert {when, color, text?}` switches the fill and the hero's verdict while a condition holds. A hero view re-declares the page tokens inside its own box, so every block reads correctly on colour.
+- **icons**: a fixed set named by meaning (`VIEW_ICONS`), mapped to Hugeicons in `CustomComponent.tsx`. Text placeholders also take `{today}`.
+- **values**: `{number}`, `{query}` (a value query), `{field}` (inside repeat items), or one arithmetic step `{op, a, b}`. Text takes `{query_name}` / `{field_key}` placeholders.
+
+The schema is not recursive on purpose (blocks hold items, items hold nothing). `lintCustom` checks every reference against the collection's real fields; it runs on the model's reply (with one repair) and again in `saveView` whatever the caller sent. Removing a field removes any custom view that reads it (`customFieldKeys`). Removing a view (trash icon on the card, `DELETE /api/components/[id]`) is allowed for `custom` only.

@@ -34,9 +34,9 @@ Dependencies: `motion`, `@hugeicons/react`, `@hugeicons/core-free-icons`, `vaul`
 
 ## The frames
 
-1. **Build** (`/`): centred headline, example chips (JellyRadio), the white PromptBar, a ThoughtLine that walks through "Reading your request → Designing tables → Choosing components → Validating → Saving". On success it navigates to the apps grid with the new card highlighted.
+1. **Build** (`/`): centred headline, the prompt bar, example prompts. Sending starts a conversation under the bar (`BuildChat.tsx`, AI SDK `useChat`): the builder may ask one question with tappable options, then a ThoughtLine shows the build's real stages as they happen, then the new app as a card, then a designed view drawn with example numbers and an "Add to Overview" button. The examples hide once the conversation starts; the bar takes replies ("Reply, or ask for another view").
 2. **Apps** (`/apps`): a grid of app cards, each a small browser window previewing its first table. The capture dock floats here too; with no app selected, the decision model picks the app.
-3. **Data** (`/apps/[slug]`): pill tabs switch four views, named for the person using the app: **Overview** (stats, charts, calendar), **My data** (tables and forms), **Recordings** (what was said or typed into this app, with playback) and **Structure** (how the app is put together; columns can be added or removed, but the intro line says there is usually nothing to change). The view is in the URL as `?view=overview|data|recordings|structure`.
+3. **Data** (`/apps/[slug]`): pill tabs switch four views, named for the person using the app: **Overview** (stats, charts, calendar, designed views, and at the end a "Design a view" box that previews a view before it is added), **My data** (tables and forms), **Recordings** (what was said or typed into this app, with playback) and **Structure** (how the app is put together; columns can be added or removed, but the intro line says there is usually nothing to change). The view is in the URL as `?view=overview|data|recordings|structure`.
 4. **Logs**: a third tab in the header beside Build and Apps. It does not navigate; it raises a Vaul drawer (`src/components/LogsDrawer.tsx`) over the current page with everything said or typed across all apps, fetched on open with a skeleton while it loads. Each row shows its outcome as a small coloured mark (green tick saved, red cross not saved, amber alert needs confirming, grey dash discarded); the words are kept as the tooltip, for screen readers, and in the opened row. Rows open to an audio player. `/logs` remains as a full page.
 5. **Settings** (header button): a menu with Profile (`/profile`) and Log out.
 
@@ -57,7 +57,7 @@ One reusable component, used on the apps grid and inside every app. `appId` limi
 
 The flight target is any element with `data-bin-target="<app slug>"`: the app's card on the grid, the header inside an app. With no target on the page the card lifts away. Several captures can be in flight at once; each has its own card. `prefers-reduced-motion` turns the flight into a fade and skips the growth (the 0.5 s hold still applies).
 
-The live words come from the browser's Web Speech API (`src/lib/audio/live-transcript.ts`) and are a preview only; the saved entry is transcribed by Qwen3-ASR from the recorded audio. Where the browser has no speech API the overlay shows "Listening…".
+The live words are a preview from the browser's own speech recogniser (`src/lib/audio/live-transcript.ts`), a different engine from the server: they are never saved, they follow the browser's language setting, and in browsers without the API (Firefox) the overlay only shows "Listening…". The saved transcript always comes from Qwen3-ASR on the recorded audio.
 
 ## Colour palettes (`src/lib/themes.ts`)
 

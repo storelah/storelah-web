@@ -41,10 +41,28 @@ export const env = {
     asrModel: optional("QWEN_ASR_MODEL", "qwen3-asr-flash"),
   }),
 
-  /** Jev is optional: when the key is absent the pipeline falls back to a Qwen classification call. */
-  jev: () => {
-    const apiKey = process.env.TYPESAFE_API_KEY;
-    return apiKey ? { apiKey, model: optional("JEV_MODEL", "jev-latest") } : null;
+  /**
+   * Jev (TypeSafe AI) reachable two ways, picked from whichever key is present:
+   *  - "typesafe": a TypeSafe key (TYPESAFE_AI_API_KEY; the older TYPESAFE_API_KEY still works), model "jev-latest"
+   *  - "gateway":  a Vercel AI Gateway key (AI_GATEWAY_API_KEY) or a Vercel OIDC token, model "typesafe-ai/jev"
+   * JEV_ROUTE forces one; JEV_MODEL overrides the model id. Neither key: the Qwen fallback answers the same questions.
+   */
+  jev: (): { route: "typesafe"; apiKey: string; model: string } | { route: "gateway"; apiKey?: string; model: string } | null => {
+    const force = process.env.JEV_ROUTE;
+    const isVercelKey = (k?: string) => !!k && k.startsWith("vck_");
+    // A Vercel AI Gateway key (vck_...) is routed through the gateway whichever variable it was put in.
+    const keys = [process.env.TYPESAFE_AI_API_KEY, process.env.TYPESAFE_API_KEY, process.env.AI_GATEWAY_API_KEY].filter((k): k is string => !!k);
+    const typesafeKey = keys.find((k) => !isVercelKey(k));
+    const gatewayKey = keys.find(isVercelKey);
+    const gatewayOidc = process.env.VERCEL_OIDC_TOKEN;
+    const model = process.env.JEV_MODEL;
+    if (force !== "gateway" && typesafeKey) return { route: "typesafe", apiKey: typesafeKey, model: model && !model.includes("/") ? model : "jev-latest" };
+    if (force !== "typesafe" && (gatewayKey || gatewayOidc)) {
+      // The gateway knows Jev as "typesafe-ai/jev"; TypeSafe's own aliases (jev-latest, jev-1.13.0) do not exist there.
+      const id = model && model.includes("/") ? model : "typesafe-ai/jev";
+      return { route: "gateway", apiKey: gatewayKey, model: id };
+    }
+    return null;
   },
 
   auth: () => ({

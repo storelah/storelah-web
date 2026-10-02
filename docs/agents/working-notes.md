@@ -20,11 +20,13 @@ Last updated 2026-10-02.
 | Component registry + versions + migrateUp | `src/lib/registry/components.ts` |
 | Field types, record JSON Schema | `src/lib/registry/fields.ts` |
 | Ajv validators (configs, records, LLM output) | `src/lib/registry/validate.ts` |
+| Prompt text, by flow and step | `src/prompts/PROMPTS-BUILD-APP/`, `src/prompts/PROMPTS-INGEST-DATA/`, `src/prompts/PROMPTS-SHARED/` |
 | Prompt to app (blueprint schema, lint, apply) | `src/lib/ai/blueprint.ts` |
 | Capture pipeline (decide, extract, validate, save/hold) | `src/lib/ai/pipeline.ts` |
 | Qwen provider + validated JSON loop | `src/lib/ai/qwen.ts` |
 | Qwen3-ASR | `src/lib/ai/asr.ts` |
-| Jev client | `src/lib/ai/jev.ts` |
+| Jev client (AI SDK evaluate; TypeSafe or Vercel AI Gateway) | `src/lib/ai/jev.ts` |
+| LangSmith tracing (two projects) | `src/lib/ai/tracing.ts` |
 | S3 / MinIO | `src/lib/storage/s3.ts` |
 | Browser recorder (16 kHz WAV) | `src/lib/audio/recorder.ts` |
 | Structure reads (apps, collections, fields, components, captures) | `src/lib/apps.ts` |
@@ -120,3 +122,7 @@ pnpm smoke                       # no AI keys needed
 pnpm dev                         # http://localhost:3000
 curl -X POST localhost:3000/api/capture -H 'content-type: application/json' -d '{"text":"nasi lemak, five ringgit, cash"}'
 ```
+- A model never writes UI code. A niche view is a `custom` component: a spec of queries and blocks from a fixed vocabulary (`src/lib/registry/custom.ts`), drawn by `CustomComponent.tsx`. To give views a new ability, add a block type or query option there, to `lintCustom`, `customData` and the DESIGN-VIEW prompt.
+- The home page chat route passes `originalMessages` to `createUIMessageStream`. Without it, the reply after a tapped answer starts a second assistant message and every earlier part is drawn twice.
+- All runtime AI is Qwen through `src/lib/ai/qwen.ts`. Do not add another provider for new features.
+

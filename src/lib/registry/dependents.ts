@@ -4,6 +4,7 @@
  * the server applies exactly the same plan.
  */
 import type { CalendarConfig, ChartConfig, FormConfig, SummaryCardConfig, TableConfig } from "./components";
+import { customFieldKeys, type CustomConfig } from "./custom";
 
 export type ComponentRef = { id: string; type: string; title: string; config: Record<string, unknown> };
 
@@ -55,6 +56,10 @@ export function planFieldRemoval(components: ComponentRef[], collectionKey: stri
         if (cfg.dateField === fieldKey || cfg.titleField === fieldKey) plan.remove.push(component);
         break;
       }
+      case "custom":
+        // A designed view reads the field in its queries or blocks: it cannot be patched safely, so it goes.
+        if (customFieldKeys(component.config as CustomConfig).has(fieldKey)) plan.remove.push(component);
+        break;
     }
   }
   return plan;

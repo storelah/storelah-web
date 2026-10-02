@@ -10,11 +10,12 @@
  */
 import { Type, type Static, type TSchema } from "@sinclair/typebox";
 
-const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
+import { AGGREGATES, BUCKETS, PERIODS } from "./vocab";
+import { CustomV1 } from "./custom";
 
-export const AGGREGATES = ["sum", "count", "avg", "min", "max"] as const;
-export const BUCKETS = ["value", "day", "week", "month"] as const;
-export const PERIODS = ["today", "week", "month", "all"] as const;
+export { AGGREGATES, BUCKETS, PERIODS };
+
+const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
 
 // ---- form v1 -----------------------------------------------------------------
 export const FormV1 = Type.Object(
@@ -90,7 +91,10 @@ export const CalendarV1 = Type.Object(
   { additionalProperties: false, description: "A month calendar placing records on the day of their date field." },
 );
 
-export type ComponentType = "form" | "table" | "chart" | "summary_card" | "calendar";
+export type ComponentType = "form" | "table" | "chart" | "summary_card" | "calendar" | "custom";
+
+/** Types the app builder may put on a new app. "custom" is designed later, one view at a time (src/lib/ai/custom-component.ts). */
+export const BUILDER_TYPES: ComponentType[] = ["form", "table", "chart", "summary_card", "calendar"];
 
 export type RegistryEntry<T extends TSchema = TSchema> = {
   type: ComponentType;
@@ -107,6 +111,7 @@ export const REGISTRY: RegistryEntry[] = [
   { type: "chart", version: 1, schema: ChartV1 },
   { type: "summary_card", version: 1, schema: SummaryCardV1 },
   { type: "calendar", version: 1, schema: CalendarV1 },
+  { type: "custom", version: 1, schema: CustomV1 },
 ];
 
 export type FormConfig = Static<typeof FormV1>;

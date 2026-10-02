@@ -12,17 +12,14 @@ import { startLiveTranscript, type LiveTranscript } from "@/lib/audio/live-trans
 import { startRecording, type Recorder } from "@/lib/audio/recorder";
 
 /**
- * The button must be held this long before recording starts. 250 ms is past the length of a
- * tap (under ~150 ms) and a scroll touch, yet short enough to feel immediate; the usual
- * long-press (400 to 500 ms) is too slow for push-to-talk. A tap only shakes the icon.
+ * Recording starts the moment the button is pressed, so nothing is lost and nothing feels late.
+ * A press released within TAP_MS is a tap: the recording is thrown away unsent, the icon shakes.
+ * 250 ms is past the length of a tap (under ~150 ms) and a scroll touch, yet short enough
+ * that a hold never feels gated.
  */
-const ARM_MS = 250;
-/** The microphone is opened this far into the hold, so it is ready when recording starts but a tap never touches it. */
-const WARM_MS = 110;
+const TAP_MS = 250;
 /** How much the button grows while it is held. */
 const ARMED_SCALE = 1.25;
-/** Recordings shorter than this (after arming) are discarded as a slip. */
-const MIN_SPEECH_MS = 300;
 /** How long the ticked card rests before it flies to its app, and how long a failure stays up. */
 const FILED_REST_MS = 900;
 const FAILED_STAY_MS = 8000;
@@ -41,7 +38,7 @@ type Job = {
   error?: string;
 };
 
-type Phase = "idle" | "arming" | "recording";
+type Phase = "idle" | "recording";
 
 /**
  * The floating record button, used on the apps grid and inside every app.
@@ -49,9 +46,9 @@ type Phase = "idle" | "arming" | "recording";
  *  - `appId` given: the entry is routed among that app's tables.
  *  - no `appId` (the apps grid): the decision model picks the app as well.
  *
- * It is a large round microphone that has to be HELD: a tap only shakes the icon and
- * records nothing. After a quarter of a second of holding, recording starts, the page
- * blurs and the words appear live. Releasing hands the audio to the backend and the
+ * It is a large round microphone that has to be HELD. Recording starts on press; a press
+ * released within a quarter of a second is a tap: its recording is discarded unsent and
+ * the icon shakes. Past that the page blurs and the words appear live. Releasing hands the audio to the backend and the
  * page comes back at once, so the user can carry on or record the next entry. Each
  * capture shows a small status card (LatticeLoader) stacked at the right of the screen,
  * out of the way; when it is filed the card is ticked and flies
@@ -72,14 +69,12 @@ export function CaptureDock({ appId }: { appId?: string }) {
 
   const phaseRef = useRef<Phase>("idle");
   const recorder = useRef<Recorder | null>(null);
-  const warming = useRef<Promise<Recorder> | null>(null);
+  const opening = useRef<Promise<Recorder> | null>(null);
   const transcript = useRef<LiveTranscript | null>(null);
   const liveText = useRef("");
   const held = useRef(false);
   const startedAt = useRef(0);
   const frame = useRef(0);
-  const warmTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const armTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nextId = useRef(0);
 
   // The button swells a little with the voice; set straight from the audio loop, no re-renders.
@@ -126,38 +121,30 @@ export function CaptureDock({ appId }: { appId?: string }) {
       .catch((e: Error) => patch(id, { state: "failed", error: e.message }));
   }
 
-  /** Press: the button starts to grow. Nothing is recorded yet. */
-  function press() {
+  /** Press: recording starts at once. Whether it is kept is decided on release. */
+  async function press() {
     if (held.current) return;
     held.current = true;
-    setPhase("arming");
+    setPhase("recording");
     setNote(null);
     setLive("");
     liveText.current = "";
-    warming.current = null;
-    warmTimer.current = setTimeout(() => {
-      warming.current = startRecording();
-      warming.current.catch(() => undefined); // surfaced in arm()
-    }, WARM_MS);
-    armTimer.current = setTimeout(() => void arm(), ARM_MS);
-  }
-
-  /** The hold has lasted and the button is at full size: recording starts. */
-  async function arm() {
-    if (!held.current) return;
-    setPhase("recording");
-    navigator.vibrate?.(14);
+    startedAt.current = performance.now();
+    const open = startRecording();
+    opening.current = open;
     let rec: Recorder;
     try {
-      rec = await (warming.current ?? startRecording());
+      rec = await open;
     } catch (e) {
-      held.current = false;
-      setPhase("idle");
-      setNote(`Microphone unavailable: ${(e as Error).message}`);
+      if (opening.current === open) {
+        held.current = false;
+        setPhase("idle");
+        setNote(`Microphone unavailable: ${(e as Error).message}`);
+      }
       return;
     }
     // Let go while the microphone was still opening: throw it away.
-    if (!held.current) {
+    if (!held.current || opening.current !== open) {
       rec.cancel();
       return;
     }
@@ -166,42 +153,37 @@ export function CaptureDock({ appId }: { appId?: string }) {
       liveText.current = words;
       setLive(words);
     });
-    startedAt.current = performance.now();
+    navigator.vibrate?.(14);
     tick();
   }
 
   async function release() {
     if (!held.current) return;
     held.current = false;
-    clearTimeout(warmTimer.current);
-    clearTimeout(armTimer.current);
-
-    // Let go before the button finished growing: a tap. Nothing happens, bar a hint.
-    if (phaseRef.current === "arming") {
-      void warming.current?.then((r) => r.cancel()).catch(() => undefined);
-      warming.current = null;
-      setPhase("idle");
-      setShake((n) => n + 1);
-      navigator.vibrate?.(20);
-      setNote("Hold to talk");
-      return;
-    }
-
+    const heldFor = performance.now() - startedAt.current;
     setPhase("idle");
     stopLoop();
     transcript.current?.stop();
     transcript.current = null;
     const rec = recorder.current;
     recorder.current = null;
+    opening.current = null; // press() discards a microphone that opens after this
     const heard = liveText.current;
     setLive("");
-    if (!rec) return; // the microphone never opened in time; arm() discards it when it does
-    navigator.vibrate?.([8, 40, 8]);
-    if (performance.now() - startedAt.current < MIN_SPEECH_MS) {
-      rec.cancel();
-      setNote("Keep holding while you talk");
+
+    // A tap: the recording is thrown away, nothing is sent. The icon shakes to ask for a hold.
+    if (heldFor < TAP_MS) {
+      rec?.cancel();
+      setShake((n) => n + 1);
+      navigator.vibrate?.(20);
+      setNote("Hold to talk");
       return;
     }
+    if (!rec) {
+      setNote("The microphone was still opening. Try again.");
+      return;
+    }
+    navigator.vibrate?.([8, 40, 8]);
     let blob: Blob;
     try {
       blob = await rec.stop();
@@ -245,8 +227,9 @@ export function CaptureDock({ appId }: { appId?: string }) {
             className="fixed inset-0 z-40 overflow-hidden"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            exit={{ opacity: 0, transition: { duration: 0.15, delay: 0 } }}
+            // Appears a beat after the press, so a tap never flashes it.
+            transition={{ duration: 0.2, delay: TAP_MS / 1000 }}
           >
             <div className="absolute inset-0 bg-bg/70 backdrop-blur-xl" />
           </motion.div>
@@ -365,24 +348,23 @@ export function CaptureDock({ appId }: { appId?: string }) {
                   aria-pressed={recording}
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture(e.pointerId);
-                    press();
+                    void press();
                   }}
                   onPointerUp={() => void release()}
                   onPointerCancel={() => void release()}
                   onKeyDown={(e) => {
                     if ((e.key === " " || e.key === "Enter") && !e.repeat) {
                       e.preventDefault();
-                      press();
+                      void press();
                     }
                   }}
                   onKeyUp={(e) => {
                     if (e.key === " " || e.key === "Enter") void release();
                   }}
                   onContextMenu={(e) => e.preventDefault()}
-                  // Held: grows for exactly ARM_MS, so reaching full size and starting to record are the same moment.
-                  // Let go: springs back.
+                  // Held: springs up at once. Let go: springs back.
                   animate={{ scale: pressed && !reduce ? ARMED_SCALE : 1 }}
-                  transition={phase === "arming" ? { duration: ARM_MS / 1000, ease: [0.3, 0, 0.2, 1] } : { type: "spring", stiffness: 380, damping: 26 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 26 }}
                   className="relative block h-22 w-22 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-surface-2"
                   style={{ WebkitTouchCallout: "none" }}
                 >

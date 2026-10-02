@@ -1,17 +1,23 @@
 /**
- * Jev by TypeSafe AI: a decision model, not a text generator. It takes a
- * `state` (here: the transcript) and typed questions, and returns for each
- * Choice question the chosen option, the full probability distribution and a
- * confidence. That is exactly the "binning" step: which table does this entry
- * belong to, and which label values apply.
+ * Jev by TypeSafe AI through the AI SDK's evaluation API. Jev is a decision model, not a text
+ * generator: it takes a `state` (the transcript) and typed questions and answers each Choice
+ * question with the chosen option, the full probability distribution (sums to ~1, rounded to
+ * two decimals) and a confidence. That is the binning step: which app, which table, which labels.
+ *
+ * Reached either directly (TypeSafe key) or through Vercel AI Gateway (gateway key or OIDC token);
+ * see env.jev(). Every call is logged to LangSmith with the distributions when tracing is on.
  */
+import { experimental_evaluate as evaluate, type Experimental_EvaluationQuestion } from "ai";
+import { createGateway } from "@ai-sdk/gateway";
+import { createTypeSafeAi } from "@ai-sdk/typesafe-ai";
 import { env } from "@/lib/env";
+import { traced } from "./tracing";
 
 export type ChoiceQuestion = {
   type: "choice";
   instructions: string;
-  /** option name -> description (string or structured {what, not_for, examples}) */
-  criteria: Record<string, string | Record<string, unknown>>;
+  /** option key -> description: a string, a structured {what, examples, ...} object, a list, or null */
+  criteria: Record<string, string | string[] | Record<string, unknown> | null>;
 };
 
 export type ChoiceAnswer = {
@@ -21,26 +27,51 @@ export type ChoiceAnswer = {
   confidence: number;
 };
 
-export type JevResponse = {
-  model: string;
-  answers: Record<string, ChoiceAnswer>;
-  usage?: { input_tokens: number; output_tokens: number };
-};
+export type JevResult = { model: string; route: "typesafe" | "gateway"; answers: Record<string, ChoiceAnswer>; ms: number; rounding?: unknown };
 
 export function jevAvailable(): boolean {
   return env.jev() !== null;
 }
 
-export async function askJev(state: string, questions: Record<string, ChoiceQuestion>): Promise<JevResponse & { ms: number }> {
+function model() {
   const cfg = env.jev();
-  if (!cfg) throw new Error("TYPESAFE_API_KEY is not set");
-  const started = Date.now();
-  const res = await fetch("https://api.typesafe.ai/v1/systemone", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${cfg.apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: cfg.model, state, questions }),
-  });
-  if (!res.ok) throw new Error(`Jev failed: ${res.status} ${await res.text()}`);
-  const json = (await res.json()) as JevResponse;
-  return { ...json, ms: Date.now() - started };
+  if (!cfg) throw new Error("No Jev route: set TYPESAFE_AI_API_KEY or AI_GATEWAY_API_KEY");
+  if (cfg.route === "typesafe") return { cfg, model: createTypeSafeAi({ apiKey: cfg.apiKey }).evaluationModel(cfg.model) };
+  return { cfg, model: createGateway(cfg.apiKey ? { apiKey: cfg.apiKey } : {}).evaluationModel(cfg.model) };
 }
+
+/**
+ * TypeSafe's confidence statistic, derived from how concentrated the distribution is:
+ * (n * pmax - 1) / (n - 1), which is 1 for a certain answer and 0 for a uniform one.
+ * Used when the provider metadata does not carry Jev's own figure (e.g. through the gateway).
+ */
+function concentration(probabilities: Record<string, number>): number {
+  const ps = Object.values(probabilities);
+  const n = ps.length;
+  if (n < 2) return 1;
+  return Math.max(0, Math.min(1, (n * Math.max(...ps) - 1) / (n - 1)));
+}
+
+export const askJev = traced(
+  "jev.evaluate",
+  async (state: string, questions: Record<string, ChoiceQuestion>): Promise<JevResult> => {
+    const { cfg, model: evaluationModel } = model();
+    const started = Date.now();
+    const res = await evaluate({
+      model: evaluationModel,
+      state,
+      questions: questions as Record<string, Experimental_EvaluationQuestion>,
+      maxRetries: 1,
+      abortSignal: AbortSignal.timeout(15_000),
+    });
+    const meta = res.providerMetadata as { typesafe?: { confidence?: Record<string, number> } } | undefined;
+    const answers: Record<string, ChoiceAnswer> = {};
+    for (const [key, raw] of Object.entries(res.answers as Record<string, { type: string; choice?: string; probabilities?: Record<string, number> }>)) {
+      if (raw.type !== "choice" || !raw.choice) continue;
+      const probabilities = raw.probabilities ?? { [raw.choice]: 1 };
+      answers[key] = { type: "choice", choice: raw.choice, probabilities, confidence: meta?.typesafe?.confidence?.[key] ?? concentration(probabilities) };
+    }
+    return { model: `${cfg.route}:${res.response.modelId}`, route: cfg.route, answers, ms: Date.now() - started, rounding: res.rounding };
+  },
+  { runType: "llm" },
+);

@@ -8,8 +8,23 @@ const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
 
 const GREYS = ["#0a0a0a", "#52525b", "#8b8b94", "#b4b4bb", "#d4d4d8", "#e5e5e8"];
 
-/** `colors`: the series colours. Greys by default; a coloured app passes its own. Axes and labels never change. */
-export function ChartComponent({ title, config, series, colors = GREYS }: { title: string; config: ChartConfig; series: { label: string; value: number }[]; colors?: string[] }) {
+/**
+ * `colors`: the series colours. Greys by default; a coloured app passes its own. Axes and labels never change.
+ * `bare`: no card around it, for a chart inside another card (a custom view).
+ */
+export function ChartComponent({
+  title,
+  config,
+  series,
+  colors = GREYS,
+  bare,
+}: {
+  title: string;
+  config: ChartConfig;
+  series: { label: string; value: number }[];
+  colors?: string[];
+  bare?: boolean;
+}) {
   const option =
     config.kind === "pie"
       ? {
@@ -40,6 +55,14 @@ export function ChartComponent({ title, config, series, colors = GREYS }: { titl
           yAxis: { type: "value", splitLine: { lineStyle: { color: "#f0f0f2" } }, axisLabel: { color: "#8b8b94" } },
           series: [{ type: config.kind, data: series.map((s) => s.value), smooth: true, barMaxWidth: 28, itemStyle: { borderRadius: [8, 8, 0, 0] } }],
         };
+  if (bare) {
+    return (
+      <div>
+        <p className="mb-1 text-xs font-medium text-ink-3">{title}</p>
+        {series.length === 0 ? <p className="py-8 text-center text-sm text-ink-3">No data yet.</p> : <ReactECharts option={option} style={{ height: 220 }} notMerge lazyUpdate />}
+      </div>
+    );
+  }
   return (
     <Card>
       <CardTitle

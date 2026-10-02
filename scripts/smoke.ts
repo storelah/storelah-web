@@ -8,12 +8,13 @@
 import "dotenv/config";
 import { sql } from "drizzle-orm";
 import { applyBlueprint, lintBlueprint, type Blueprint } from "@/lib/ai/blueprint";
-import { getAppBundle, getTableContext, listCollections } from "@/lib/apps";
+import { getAppBundle, getTableContext, listCollections, saveView } from "@/lib/apps";
 import { db, pool, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { DEMO_TENANT_ID } from "@/lib/db/tenant";
-import { calendarMonth, chartSeries, countRecords, summaryValue, tablePage } from "@/lib/records";
+import { calendarMonth, chartSeries, countRecords, customData, summaryValue, tablePage } from "@/lib/records";
 import type { ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
+import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig, validateRecord } from "@/lib/registry/validate";
 import { addField, removeField } from "@/lib/schema-edit";
 
@@ -154,6 +155,41 @@ async function main() {
   const jan = await calendarMonth(DEMO_TENANT_ID, col, { collection: "expenses", dateField: "date", titleField: "item" }, "2026-01");
   expect(jan.length === 28 && jan.every((d) => d.count === 1 && d.titles.length === 1), "calendar returns one grouped row per day of the month");
 
+  // A designed view ("custom" component): the spec is checked against the real fields, saved, and its queries run in SQL.
+  const view: CustomConfig = {
+    collection: "expenses",
+    wide: false,
+    queries: [
+      { name: "food_total", kind: "value", aggregate: "sum", field: "amount", filters: [{ field: "category", op: "eq", value: "food" }] },
+      { name: "big", kind: "value", aggregate: "count", filters: [{ field: "amount", op: "gt", value: 100 }] },
+      { name: "by_category", kind: "series", aggregate: "sum", field: "amount", groupBy: { field: "category", bucket: "value" } },
+      { name: "largest", kind: "rows", sort: { field: "amount", direction: "desc" }, limit: 3 },
+    ],
+    blocks: [
+      { type: "progress", label: "Food", value: { query: "food_total" }, max: { number: 5000 }, style: "bar" },
+      { type: "bars", title: "By category", series: "by_category" },
+      { type: "repeat", rows: "largest", columns: 3, items: [{ type: "stat", label: "{item}", value: { op: "sub", a: { field: "amount" }, b: { number: 1 } } }] },
+    ],
+  };
+  expect(lintCustom(view, col.fields).length === 0, "custom view: a sound spec passes the reference checks");
+  const badView = structuredClone(view);
+  badView.blocks.push({ type: "stat", label: "x", value: { field: "amount" } }, { type: "chart", title: "x", kind: "bar", series: "nope" });
+  const viewErrors = lintCustom(badView, col.fields);
+  expect(viewErrors.some((e) => e.includes("only works inside a repeat")) && viewErrors.some((e) => e.includes("unknown query nope")), "custom view: lint rejects a row field outside a repeat and an unknown query");
+  const savedView = await saveView(DEMO_TENANT_ID, slug, "Spending view", view);
+  expect(savedView.ok && (await getAppBundle(DEMO_TENANT_ID, slug))!.components.find((c) => c.type === "custom")?.valid, "custom view: saved as a component row that validates on read");
+  expect(!(await saveView(DEMO_TENANT_ID, slug, "Broken", badView)).ok, "custom view: saving a broken spec is refused");
+  const viewData = await customData(DEMO_TENANT_ID, col, view.queries);
+  const largest = viewData.largest.kind === "rows" ? viewData.largest.rows.map((r) => r.amount) : [];
+  const byCat = viewData.by_category.kind === "series" ? viewData.by_category.points : [];
+  expect(
+    viewData.food_total.kind === "value" && viewData.food_total.value === 3660 && viewData.big.kind === "value" && viewData.big.value === 20,
+    "custom view: filtered aggregates in SQL (food 3660, 20 entries over 100)",
+  );
+  expect(byCat.find((p) => p.label === "Food")?.value === 3660 && JSON.stringify(largest) === "[120,119,118]", "custom view: grouped series and sorted rows");
+  const theirView = await customData(OTHER_TENANT, col, view.queries);
+  expect(theirView.food_total.kind === "value" && theirView.food_total.value === 0, "RLS hides a custom view's data from another tenant");
+
   // The stored table component pages through the API helper with its own config.
   const tableComp = bundle!.components.find((c) => c.type === "table")!;
   const ctx = await getTableContext(DEMO_TENANT_ID, tableComp.id);
@@ -170,7 +206,10 @@ async function main() {
 
   const amountField = after.collections[0].fields.find((f) => f.key === "amount")!;
   const removed = await removeField(DEMO_TENANT_ID, collectionId, amountField.id);
-  expect(removed.ok && removed.clearedRecords === 121 && removed.removedComponents.length === 2, "remove column: values stripped from 121 records, the 2 components that needed it removed");
+  expect(
+    removed.ok && removed.clearedRecords === 121 && removed.removedComponents.length === 3,
+    "remove column: values stripped from 121 records, the 3 components that needed it (chart, card, custom view) removed",
+  );
   after = (await getAppBundle(DEMO_TENANT_ID, slug))!;
   const tableAfter = after.components.find((c) => c.type === "table")!;
   expect(tableAfter.valid && !(tableAfter.config as TableConfig).columns.includes("amount") && after.components.every((c) => c.valid), "remove column: remaining components are valid and no longer reference it");

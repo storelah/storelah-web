@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
@@ -23,13 +25,14 @@ import {
   Table01Icon,
   Wallet01Icon,
 } from "@hugeicons/core-free-icons";
+import { BuildChat } from "@/components/BuildChat";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { PrereleaseCard } from "@/components/auth/PrereleaseCard";
 import ShinyText from "@/components/reactbits/ShinyText";
-import ThoughtLine from "@/components/reactbits/ThoughtLine";
 import { cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
+import type { BuildChatMessage } from "@/lib/ai/build-chat";
 import type { FieldType } from "@/lib/db/schema";
 
 const EXAMPLES: { label: string; icon: IconSvgElement; prompt: string }[] = [
@@ -109,8 +112,6 @@ const TYPE_LABEL: Record<FieldType, string> = {
 
 const FIELD_TYPES = Object.keys(TYPE_LABEL) as FieldType[];
 
-const STEPS = ["Reading your request", "Designing tables and fields", "Choosing components", "Validating", "Saving"];
-
 type DraftField = { id: number; name: string; type: FieldType };
 
 /** Folds the hand-made table into the prompt so the model builds exactly that. */
@@ -146,16 +147,20 @@ export function BuildPrompt({ title, model, signedIn, admitted }: { title: React
   const draft = useStoredValue("session", DRAFT_KEY);
   const [typed, setText] = useState<string | null>(null);
   const text = typed ?? draft ?? "";
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  // The conversation with the builder (src/lib/ai/build-chat.ts). A tapped answer to a question is sent on by itself.
+  const { messages, sendMessage, addToolOutput, status, error } = useChat<BuildChatMessage>({
+    transport: new DefaultChatTransport({ api: "/api/build" }),
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+  });
+  const busy = status === "submitted" || status === "streaming";
   const [tableOpen, setTableOpen] = useState(false);
   const [tableName, setTableName] = useState("");
   const [fields, setFields] = useState<DraftField[]>([{ id: 1, name: "", type: "text" }]);
 
   const table = tableOpen && (tableName.trim() || fields.some((f) => f.name.trim())) ? { name: tableName, fields } : null;
   const prompt = compose(text, table);
-  const canSend = prompt.length >= 5 && !busy;
+  // A first request needs a sentence; a reply in the conversation can be a single word.
+  const canSend = prompt.length >= (messages.length ? 1 : 5) && !busy;
 
   async function build(e?: FormEvent) {
     e?.preventDefault();
@@ -170,25 +175,10 @@ export function BuildPrompt({ title, model, signedIn, admitted }: { title: React
       setGate("code");
       return;
     }
-    setBusy(true);
-    setError(null);
-    setDone(null);
-    try {
-      const res = await fetch("/api/apps/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ prompt }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "failed");
-      setDone(`Built in ${(json.ms / 1000).toFixed(1)} s`);
-      writeStored("session", DRAFT_KEY, null);
-      router.push(`/apps?new=${encodeURIComponent(json.slug)}`);
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    void sendMessage({ text: prompt });
+    setText("");
+    setTableOpen(false);
+    writeStored("session", DRAFT_KEY, null);
   }
 
   // A hidden copy of the text measures how tall the textarea should be, so its height can animate.
@@ -229,7 +219,7 @@ export function BuildPrompt({ title, model, signedIn, admitted }: { title: React
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
             rows={2}
-            placeholder="A gym log, a budget, a reading list…"
+            placeholder={messages.length ? "Reply, or ask for another view…" : "A gym log, a budget, a reading list…"}
             aria-label="Describe your app"
             style={{ height }}
             className={cx(
@@ -263,15 +253,7 @@ export function BuildPrompt({ title, model, signedIn, admitted }: { title: React
       </form>
 
       <div className="space-y-3 pt-3">
-        {(busy || done || error) && (
-          <div className="flex min-h-6 justify-center px-4 py-2 text-sm text-ink-2">
-            {error ? (
-              <span className="text-bad">{error}</span>
-            ) : (
-              <ThoughtLine working={busy} label="Building your app" doneLabel={done ?? "Done"} steps={STEPS} showTimer color="#52525b" glyph="sparkle" />
-            )}
-          </div>
-        )}
+        <BuildChat messages={messages} addToolOutput={addToolOutput} busy={busy} error={error?.message} />
 
         <div className="space-y-1 pt-3">
           <Row icon={Table01Icon} label="Create your table" active={tableOpen} onClick={() => setTableOpen((o) => !o)} onClose={() => setTableOpen(false)} />
@@ -349,25 +331,27 @@ export function BuildPrompt({ title, model, signedIn, admitted }: { title: React
           </AnimatePresence>
         </div>
 
-        <div className="grid gap-3 pt-3 sm:grid-cols-2 md:grid-cols-3">
-          {EXAMPLES.map((ex) => (
-            <button
-              key={ex.label}
-              type="button"
-              onClick={() => {
-                setText(ex.prompt);
-                input.current?.focus();
-              }}
-              className="group flex flex-col gap-3 rounded-[var(--radius-lg)] bg-surface/60 p-5 text-left transition-colors duration-200 hover:bg-surface"
-            >
-              <HugeiconsIcon icon={ex.icon} size={20} strokeWidth={1.6} className="text-ink-3 transition-colors group-hover:text-ink" />
-              <span className="space-y-1">
-                <span className="block text-sm text-ink">{ex.label}</span>
-                <span className="line-clamp-2 text-xs leading-5 text-ink-3">{ex.prompt}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        {messages.length === 0 && (
+          <div className="grid gap-3 pt-3 sm:grid-cols-2 md:grid-cols-3">
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex.label}
+                type="button"
+                onClick={() => {
+                  setText(ex.prompt);
+                  input.current?.focus();
+                }}
+                className="group flex flex-col gap-3 rounded-[var(--radius-lg)] bg-surface/60 p-5 text-left transition-colors duration-200 hover:bg-surface"
+              >
+                <HugeiconsIcon icon={ex.icon} size={20} strokeWidth={1.6} className="text-ink-3 transition-colors group-hover:text-ink" />
+                <span className="space-y-1">
+                  <span className="block text-sm text-ink">{ex.label}</span>
+                  <span className="line-clamp-2 text-xs leading-5 text-ink-3">{ex.prompt}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <Modal open={gate === "login"} onClose={() => setGate(null)} label="Sign in">
         <div className="space-y-6 text-center">

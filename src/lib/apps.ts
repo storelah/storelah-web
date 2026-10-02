@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { migrateConfig, type ComponentType, type TableConfig } from "@/lib/registry/components";
+import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 
 export type CollectionWithFields = t.Collection & { fields: t.Field[] };
@@ -148,4 +149,44 @@ export async function captureMediaKey(tenantId: string, captureId: string): Prom
 /** Changes an app's colour and/or whether that colour's template tints the app's own pages. */
 export async function updateAppAppearance(tenantId: string, slug: string, patch: { color?: t.AppColor | null; themed?: boolean }) {
   return withTenant(tenantId, (tx) => tx.update(t.apps).set(patch).where(eq(t.apps.slug, slug)).returning({ slug: t.apps.slug }));
+}
+
+/**
+ * Saves a designed view as a "custom" component at the end of the app's page. The config is checked
+ * again here (schema and references), whoever sent it. Returns errors instead of saving a broken view.
+ */
+export async function saveView(tenantId: string, slug: string, title: string, config: unknown): Promise<{ ok: true; id: string } | { ok: false; errors: string[] }> {
+  const valid = validateComponentConfig("custom", 1, config);
+  if (!valid.ok) return valid;
+  const cfg = valid.value as CustomConfig;
+  return withTenant(tenantId, async (tx) => {
+    const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(eq(t.apps.slug, slug)).limit(1);
+    if (!app) return { ok: false as const, errors: ["App not found"] };
+    const [col] = await tx
+      .select()
+      .from(t.collections)
+      .where(and(eq(t.collections.appId, app.id), eq(t.collections.key, cfg.collection)))
+      .limit(1);
+    if (!col) return { ok: false as const, errors: [`Unknown collection ${cfg.collection}`] };
+    const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, col.id));
+    const errors = lintCustom(cfg, fieldRows);
+    if (errors.length) return { ok: false as const, errors };
+    const [{ next }] = await tx
+      .select({ next: sql<number>`coalesce(max(${t.components.position}), -1) + 1` })
+      .from(t.components)
+      .where(eq(t.components.appId, app.id));
+    const [row] = await tx
+      .insert(t.components)
+      .values({ tenantId, appId: app.id, type: "custom", version: 1, title: title.trim().slice(0, 60) || "My view", config: cfg, position: next })
+      .returning({ id: t.components.id });
+    return { ok: true as const, id: row.id };
+  });
+}
+
+/** Removes a designed view. Only "custom" components can be removed this way; the entries are untouched. */
+export async function removeView(tenantId: string, componentId: string): Promise<boolean> {
+  const rows = await withTenant(tenantId, (tx) =>
+    tx.delete(t.components).where(and(eq(t.components.id, componentId), eq(t.components.type, "custom"))).returning({ id: t.components.id }),
+  );
+  return rows.length > 0;
 }

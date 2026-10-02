@@ -1,5 +1,7 @@
 # Prompting and validation rules
 
+All prompt text lives under `src/prompts/` (one folder per flow, one subfolder per step, a README per folder with the order). The logic files only import it.
+
 ## The validate-and-repair loop (`generateValidatedJson` in `src/lib/ai/qwen.ts`)
 
 1. Send system + prompt + the JSON Schema text, in JSON mode (`Output.json()` from the Vercel AI SDK with `supportsStructuredOutputs: false`).

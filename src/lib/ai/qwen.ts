@@ -8,10 +8,12 @@
  * every response with Ajv, repairing once with the validation errors.
  */
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { generateText, Output } from "ai";
+import { Output } from "ai";
+import { generateText } from "./tracing";
 import type { TSchema } from "@sinclair/typebox";
 import { env } from "@/lib/env";
 import { validateAgainst } from "@/lib/registry/validate";
+import { repairMessage, withSchema } from "@/prompts/PROMPTS-SHARED/JSON-REPAIR/repair";
 
 function provider() {
   const cfg = env.dashscope();
@@ -42,6 +44,8 @@ export type JsonCall<T> = {
   /** Extra semantic checks after schema validation; return error strings, empty = ok. */
   lint?: (value: T) => string[];
   temperature?: number;
+  /** Called when the reply failed the checks and the model is asked to fix it, with what was wrong. */
+  onRepair?: (errors: string[]) => void;
 };
 
 /**
@@ -55,7 +59,7 @@ const CALL_TIMEOUT_MS = 25_000;
 export async function generateValidatedJson<T>(call: JsonCall<T>): Promise<{ value: T; attempts: number; raw: string }> {
   const schemaText = JSON.stringify(call.schema);
   let messages = [
-    { role: "user" as const, content: `${call.prompt}\n\nRespond with a single JSON object that conforms to this JSON Schema:\n${schemaText}` },
+    { role: "user" as const, content: withSchema(call.prompt, schemaText) },
   ];
   let lastErrors: string[] = [];
   let raw = "";
@@ -74,14 +78,16 @@ export async function generateValidatedJson<T>(call: JsonCall<T>): Promise<{ val
     const errors = parsed.ok ? (call.lint?.(parsed.value) ?? []) : parsed.errors;
     if (parsed.ok && errors.length === 0) return { value: parsed.value, attempts: attempt, raw };
     lastErrors = errors;
+    if (attempt === 1) call.onRepair?.(errors);
     messages = [
       ...messages,
       { role: "assistant" as const, content: raw } as never,
       {
         role: "user" as const,
-        content: `That JSON was rejected:\n${errors.map((e) => `- ${e}`).join("\n")}\nReturn the corrected full JSON object only.`,
+        content: repairMessage(errors),
       },
     ];
   }
-  throw new Error(`Model output failed validation after 2 attempts: ${lastErrors.join("; ")}`);
+  const tail = raw.length > 400 ? `…${raw.slice(-400)}` : raw;
+  throw new Error(`Model output failed validation after 2 attempts: ${lastErrors.join("; ")}. Last reply (${raw.length} chars): ${tail}`);
 }

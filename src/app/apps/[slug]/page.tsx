@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { AppView } from "@/components/AppView";
 import { CaptureLog } from "@/components/CaptureLog";
+import { DesignViewBox } from "@/components/DesignViewBox";
 import { SchemaEditor } from "@/components/SchemaEditor";
 import { Renderer } from "@/components/renderer/Renderer";
 import { captureLog, getAppBundle } from "@/lib/apps";
@@ -38,7 +39,12 @@ export default async function AppPage({ params, searchParams }: { params: Promis
       {theme && <style>{themeCss(theme)}</style>}
       <AppHeader app={bundle.app} />
       <AppView appId={bundle.app.id} view={view}>
-        {view === "overview" && <Renderer tenantId={tenantId} bundle={bundle} types={["summary_card", "chart", "calendar"]} />}
+        {view === "overview" && (
+          <>
+            <Renderer tenantId={tenantId} bundle={bundle} types={["summary_card", "chart", "calendar", "custom"]} />
+            <DesignViewBox slug={bundle.app.slug} />
+          </>
+        )}
         {view === "data" && <Renderer tenantId={tenantId} bundle={bundle} types={["form", "table"]} />}
         {view === "recordings" && (
           <Suspense fallback={<div className="surface h-40 animate-pulse" aria-hidden />}>

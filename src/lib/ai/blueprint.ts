@@ -8,10 +8,13 @@ import { eq } from "drizzle-orm";
 import { FIELD_TYPES } from "@/lib/db/schema";
 import * as t from "@/lib/db/schema";
 import { withTenant } from "@/lib/db/client";
-import { REGISTRY, latestVersion, type ComponentType } from "@/lib/registry/components";
+import { BUILDER_TYPES, latestVersion, type ComponentType } from "@/lib/registry/components";
+import { DESIGN_SYSTEM_PROMPT } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/system";
+import { designUserPrompt } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/user";
 import { validateComponentConfig } from "@/lib/registry/validate";
-import { FIELD_TYPE_LABELS, pickDateFieldKey } from "@/lib/registry/fields";
+import { pickDateFieldKey } from "@/lib/registry/fields";
 import { generateModel, generateValidatedJson } from "./qwen";
+import { traced } from "./tracing";
 
 const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
 
@@ -72,7 +75,7 @@ export const BlueprintSchema = Type.Object(
     components: Type.Array(
       Type.Object(
         {
-          type: Type.Union(REGISTRY.map((r) => Type.Literal(r.type))),
+          type: Type.Union(BUILDER_TYPES.map((t) => Type.Literal(t))),
           version: Type.Integer({ minimum: 1 }),
           title: Type.String({ minLength: 1, maxLength: 60 }),
           config: Type.Object({}, { additionalProperties: true }),
@@ -174,38 +177,24 @@ export function lintBlueprint(bp: Blueprint): string[] {
   return errors;
 }
 
-function registryDescription(): string {
-  return REGISTRY.map((r) => `- type "${r.type}" version ${r.version}: ${JSON.stringify(r.schema)}`).join("\n");
-}
+/** One app build, prompt to validated blueprint, as one LangSmith run in STORELAH-BUILD-APP. */
+export const generateBlueprint = traced("build-app", generateBlueprintInner, { project: "build" });
 
-const SYSTEM = `You design small personal tracking apps for a no-code platform.
-An app is: 1 to 4 collections (tables), each with fields (columns), plus a page of components from a fixed registry.
-You never write code. You return JSON only.
+/** Stages of a build as they really happen, for a progress display. */
+export type BuildStep = (label: string) => void;
 
-Field types: ${FIELD_TYPES.map((f) => `${f} (${FIELD_TYPE_LABELS[f]})`).join(", ")}.
-Rules:
-- keys are snake_case ascii; labels are human readable. Keys are permanent, labels are cosmetic.
-- no field is mandatory: fields have no "required" property, and an entry that leaves a field out stores null for it. Design every table so a row with only one value filled in still makes sense.
-- every collection has exactly one "date" or "datetime" field with options.defaultNow = true, so entries can be charted over time.
-- money fields use type "currency" with options.currency (default "MYR" for Malaysian users).
-- categorical fields use type "select" with 3 to 8 choices; choice values are lowercase snake_case; add a short description per choice when the meaning is not obvious. These choices are what a decision model uses to label voice entries, so make them mutually exclusive and cover the common cases (add an "other" choice).
-- give every field a one-line description that tells an extraction model how to fill it from a spoken sentence.
-- component configs must validate against the registry schema of their type and reference only collections/fields you defined.
-- a good page has: 1 to 3 summary_card components, one form per collection, one chart, one table; a calendar only when dates are the point (schedules, workouts, meals).
-- collection descriptions are one sentence that lets a classifier decide whether a spoken entry belongs there.
-
-Component registry (JSON Schema per type):
-${registryDescription()}`;
-
-export async function generateBlueprint(prompt: string): Promise<{ blueprint: Blueprint; attempts: number }> {
+async function generateBlueprintInner(prompt: string, onStep?: BuildStep): Promise<{ blueprint: Blueprint; attempts: number }> {
+  onStep?.("Designing tables, fields and components");
   const { value, attempts } = await generateValidatedJson<Blueprint>({
     model: generateModel(),
-    system: SYSTEM,
-    prompt: `Design an app for this request:\n"""${prompt}"""`,
+    system: DESIGN_SYSTEM_PROMPT,
+    prompt: designUserPrompt(prompt),
     schema: BlueprintSchema,
     lint: lintBlueprint,
     temperature: 0.3,
+    onRepair: (errors) => onStep?.(`Fixing ${errors.length === 1 ? "1 problem" : `${errors.length} problems`} the checks found`),
   });
+  onStep?.("Checked against the component registry");
   return { blueprint: value, attempts };
 }
 

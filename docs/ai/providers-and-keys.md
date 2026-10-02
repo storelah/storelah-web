@@ -30,29 +30,22 @@ Thinking: Qwen3 hybrid models may reason before answering; the app sends `enable
 
 Env: `DASHSCOPE_BASE_URL`, `QWEN_MODEL_GENERATE` (default qwen3.8-max), `QWEN_MODEL_EXTRACT` (qwen3.8-flash), `QWEN_ASR_MODEL` (qwen3-asr-flash).
 
-## TypeSafe AI Jev — `TYPESAFE_API_KEY` (optional)
+## Jev (TypeSafe AI) — `TYPESAFE_AI_API_KEY` or `AI_GATEWAY_API_KEY` (optional)
 
-| Item | Value |
-| --- | --- |
-| Endpoint | `POST https://api.typesafe.ai/v1/systemone`, `Authorization: Bearer` |
-| Models | `jev-1.13.0` (pin), `jev-latest`, `jev-preview` |
-| Question types | `choice` (up to 255 options; returns choice, probabilities, confidence), `score` (2 to 10 ordered levels; returns a fractional index, not a free number), `noul` (boolean probability) |
-| Limits | 64k tokens per request, 32k for state plus longest question; text only; 100k tokens/s and 40 requests/s per account |
-| Pricing | $0.042 per 1M input tokens, output free, no free tier |
-| Hosting | US (no region option) |
-| Also available via | Vercel AI Gateway (`typesafe-ai/jev`), OpenRouter decisions endpoint, Pydantic AI |
+Called through the AI SDK's evaluation API (`experimental_evaluate`), never by hand. Two routes, chosen in `env.jev()` from whichever key exists:
 
-Request:
+| Route | Package | Key | Model id |
+| --- | --- | --- | --- |
+| TypeSafe directly | `@ai-sdk/typesafe-ai` | `TYPESAFE_AI_API_KEY` (older `TYPESAFE_API_KEY` still accepted) | `jev-latest` |
+| Vercel AI Gateway | `@ai-sdk/gateway` | `AI_GATEWAY_API_KEY`, or `VERCEL_OIDC_TOKEN` from `vercel env pull` (expires after 12 h) | `typesafe-ai/jev` |
 
-```json
-{ "model": "jev-latest", "state": "<transcript>",
-  "questions": { "target": { "type": "choice", "instructions": "Which table should this entry be saved into?",
-                              "criteria": { "c0": { "what": "Spending › Expenses: ..." }, "none_of_these": "..." } } } }
-```
+`JEV_ROUTE` forces one route; `JEV_MODEL` overrides the id. A `vck_...` key is recognised as a Vercel key whichever variable holds it. On the gateway the id is always `typesafe-ai/jev` (TypeSafe's aliases do not exist there), and the Vercel team needs paid AI credits: the free tier returns "Free tier users do not have access to this model". `pnpm jev:check "<entry>"` calls Jev once and prints the route, answers and distributions. Question types: `choice` (1 to 255 options; chosen option plus the full distribution), `score` (2 to 10 ordered levels; fractional index, not a free number), `boolean` (probability of true). Jev does not count, do arithmetic, parse dates or generate text: closed-set decisions only. Probabilities come back rounded to two decimals, so a distribution sums to about 1. Confidence is TypeSafe's own statistic under `providerMetadata.typesafe.confidence`; when a route does not pass it on, `src/lib/ai/jev.ts` derives it from the distribution's concentration, (n·pmax − 1)/(n − 1). Pricing $0.042 per 1M input tokens, output free; US-hosted; 100k tokens/s and 40 requests/s per account.
 
-Response: `answers.target = { type: "choice", choice: "c0", probabilities: {...}, confidence: 0.93 }`. Confidence is derived from the distribution shape; docs suggest > 0.9 auto-act, 0.5 to 0.9 confirm.
+## LangSmith — `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, `LANGSMITH_ENDPOINT`
 
-Jev does not count, do arithmetic, parse dates or generate text. Use it for closed-set decisions only.
+The endpoint must be the region the key belongs to (US `https://api.smith.langchain.com`, EU `https://eu.api.smith.langchain.com`, APAC `https://apac.api.smith.langchain.com`); the wrong region returns 403 Forbidden on every call, including listing workspaces. `LANGSMITH_PROJECT` is ignored because the project is set per flow in code. Verified 2026-10-02 against APAC: `pnpm trace:check` produced a `build-app` run and an `ingest-capture` run.
+
+`src/lib/ai/tracing.ts` wraps the AI SDK (`wrapAISDK`) and the hand-written calls (`traceable`). Two projects are fixed in code: `STORELAH-BUILD-APP` (root run `build-app`) and `STORELAH-INGEST-DATA-AND-BIN` (root run `ingest-capture`, children `qwen3-asr.transcribe`, `jev.evaluate` with every distribution, the Qwen decide/extract calls). Audio buffers are logged as their byte size only. With tracing off every wrapper is a pass-through.
 
 ## Not used (by decision)
 

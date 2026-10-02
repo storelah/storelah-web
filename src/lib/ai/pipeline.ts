@@ -19,24 +19,40 @@ import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { listCollections } from "@/lib/apps";
-import { describeFields } from "@/lib/registry/fields";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { transcribe } from "./asr";
-import { askJev, jevAvailable, type ChoiceQuestion } from "./jev";
+import { askJev, jevAvailable } from "./jev";
+import { traced } from "./tracing";
 import { extractModel, generateValidatedJson } from "./qwen";
+import { fallbackUserPrompt, FALLBACK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/fallback";
+import { buildQuestions, NONE, UNKNOWN, type AppCtx } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
+import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
+import { extractUserPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/user";
 
 type CollectionCtx = Awaited<ReturnType<typeof listCollections>>[number];
 
 export type LabelDecision = { value: string; confidence: number; probabilities: Record<string, number> };
 
+/** One answered question: the chosen option, the whole distribution (sums to ~1) and the model's confidence. */
+export type Answer = { choice: string; probabilities: Record<string, number>; confidence: number };
+export type Answers = Record<string, Answer>;
+
 export type Decision = {
   model: string;
-  /** Option key -> probability for the routing question. */
+  app: t.App | null;
+  /** App name -> probability. Asked only when more than one app is in play. */
+  appProbabilities: Record<string, number>;
+  appConfidence: number | null;
+  /** Table label -> probability, within the chosen app. */
   targetProbabilities: Record<string, number>;
+  tableConfidence: number | null;
+  /** The lower of the app and table confidences (1 when a level did not need asking). */
   targetConfidence: number;
   target: CollectionCtx | null;
-  /** fieldKey -> decision, only for the chosen collection's select fields. */
+  /** fieldKey -> decision, only for the chosen table's select fields. */
   labels: Record<string, LabelDecision>;
+  /** Every question answered, keyed as asked, with its full distribution: the audit trail. */
+  answers: Answers;
   ms: number;
 };
 
@@ -54,111 +70,99 @@ export type CaptureResult = {
   collection?: { id: string; key: string; label: string; appSlug: string; appName: string; fields: t.Field[] };
 };
 
-const NONE = "none_of_these";
-const UNKNOWN = "not_mentioned";
-
-function targetKey(i: number) {
-  return `c${i}`;
+/** Groups the candidate tables under their apps; keys are short so the decision model reads descriptions, not ids. */
+function groupByApp(collections: CollectionCtx[]): AppCtx[] {
+  const apps: AppCtx[] = [];
+  collections.forEach((col, i) => {
+    let entry = apps.find((a) => a.app.id === col.app.id);
+    if (!entry) {
+      entry = { key: `a${apps.length}`, app: col.app, tables: [] };
+      apps.push(entry);
+    }
+    entry.tables.push({ key: `c${i}`, col });
+  });
+  return apps;
 }
 
-/** Builds the Jev questions for routing + every select field of every candidate collection. */
-function buildQuestions(collections: CollectionCtx[]): Record<string, ChoiceQuestion> {
-  const questions: Record<string, ChoiceQuestion> = {};
-  const criteria: Record<string, Record<string, unknown>> = {};
-  collections.forEach((c, i) => {
-    criteria[targetKey(i)] = {
-      what: `${c.app.name} › ${c.label}: ${c.description}`,
-      fields: c.fields.map((f) => f.label).join(", "),
-    };
-  });
-  criteria[NONE] = { what: "The entry does not belong to any of the listed tables, or is not a data entry at all." };
-  questions.target = {
-    type: "choice",
-    instructions: "Which table should this spoken or typed entry be saved into?",
-    criteria,
-  };
-  collections.forEach((c, i) => {
-    for (const f of c.fields) {
-      if (f.type !== "select" || !f.options.choices?.length) continue;
-      const opts: Record<string, string> = {};
-      for (const ch of f.options.choices) opts[ch.value] = ch.description ? `${ch.label}: ${ch.description}` : ch.label;
-      opts[UNKNOWN] = "The entry gives no information about this.";
-      questions[`label:${targetKey(i)}:${f.key}`] = {
-        type: "choice",
-        instructions: `If this entry is a "${c.label}" entry, what is its ${f.label}?${f.description ? ` (${f.description})` : ""}`,
-        criteria: opts,
-      };
+/** Walks the answered questions down the chosen path: app -> table -> labels. */
+function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number): Decision {
+  const relabel = (probs: Record<string, number>, name: (key: string) => string | undefined) =>
+    Object.fromEntries(Object.entries(probs).map(([k, p]) => [name(k) ?? (k === NONE ? "none of these" : k), p]));
+
+  let app: AppCtx | null = apps[0] ?? null;
+  let appConfidence: number | null = null;
+  let appProbabilities: Record<string, number> = {};
+  if (apps.length > 1) {
+    const a = answers.app;
+    app = a ? (apps.find((x) => x.key === a.choice) ?? null) : null;
+    appConfidence = a?.confidence ?? 0;
+    appProbabilities = relabel(a?.probabilities ?? {}, (k) => apps.find((x) => x.key === k)?.app.name);
+  }
+
+  let target: CollectionCtx | null = null;
+  let tableConfidence: number | null = null;
+  let targetProbabilities: Record<string, number> = {};
+  if (app) {
+    const a = answers[`table:${app.key}`];
+    target = a ? (app.tables.find((x) => x.key === a.choice)?.col ?? null) : null;
+    tableConfidence = a?.confidence ?? 0;
+    targetProbabilities = relabel(a?.probabilities ?? {}, (k) => app!.tables.find((x) => x.key === k)?.col.label);
+  }
+
+  const labels: Record<string, LabelDecision> = {};
+  if (app && target) {
+    const tkey = app.tables.find((x) => x.col.id === target!.id)!.key;
+    for (const f of target.fields) {
+      const a = answers[`label:${tkey}:${f.key}`];
+      const allowed = new Set((f.options.choices ?? []).map((c) => c.value));
+      if (a && a.choice !== UNKNOWN && allowed.has(a.choice)) labels[f.key] = { value: a.choice, confidence: a.confidence, probabilities: a.probabilities };
     }
-  });
-  return questions;
+  }
+
+  return {
+    model,
+    app: app?.app ?? null,
+    appProbabilities,
+    appConfidence,
+    targetProbabilities,
+    tableConfidence,
+    targetConfidence: Math.min(appConfidence ?? 1, tableConfidence ?? 1),
+    target,
+    labels,
+    answers,
+    ms,
+  };
 }
 
 async function decideWithJev(transcript: string, collections: CollectionCtx[]): Promise<Decision> {
-  const questions = buildQuestions(collections);
-  const res = await askJev(transcript, questions);
-  const target = res.answers.target;
-  const idx = collections.findIndex((_, i) => targetKey(i) === target.choice);
-  const chosen = idx >= 0 ? collections[idx] : null;
-  const labels: Record<string, LabelDecision> = {};
-  if (chosen) {
-    for (const f of chosen.fields) {
-      const a = res.answers[`label:${targetKey(idx)}:${f.key}`];
-      if (a && a.choice !== UNKNOWN) labels[f.key] = { value: a.choice, confidence: a.confidence, probabilities: a.probabilities };
-    }
-  }
-  return {
-    model: res.model,
-    targetProbabilities: target.probabilities,
-    targetConfidence: target.confidence,
-    target: chosen,
-    labels,
-    ms: res.ms,
-  };
+  const apps = groupByApp(collections);
+  const res = await askJev(transcript, buildQuestions(apps));
+  const answers: Answers = Object.fromEntries(Object.entries(res.answers).map(([k, a]) => [k, { choice: a.choice, probabilities: a.probabilities, confidence: a.confidence }]));
+  return resolve(answers, apps, res.model, res.ms);
 }
 
 const FallbackSchema = Type.Object(
   {
-    target: Type.String(),
-    target_confidence: Type.Number({ minimum: 0, maximum: 1 }),
-    labels: Type.Record(Type.String(), Type.Object({ value: Type.String(), confidence: Type.Number({ minimum: 0, maximum: 1 }) })),
+    answers: Type.Record(Type.String(), Type.Object({ choice: Type.String(), confidence: Type.Number({ minimum: 0, maximum: 1 }) }, { additionalProperties: false })),
   },
   { additionalProperties: false },
 );
 
-/** Same questions answered by Qwen when no Jev key is configured. Self-reported confidence: less calibrated. */
+/** The same questions answered by Qwen when no Jev route is configured. Self-reported confidence: less calibrated, no distribution. */
 async function decideWithQwen(transcript: string, collections: CollectionCtx[]): Promise<Decision> {
   const started = Date.now();
-  const questions = buildQuestions(collections);
-  const { value } = await generateValidatedJson<{
-    target: string;
-    target_confidence: number;
-    labels: Record<string, { value: string; confidence: number }>;
-  }>({
+  const apps = groupByApp(collections);
+  const questions = buildQuestions(apps);
+  const { value } = await generateValidatedJson<{ answers: Record<string, { choice: string; confidence: number }> }>({
     model: extractModel(),
-    system:
-      "You classify short personal data entries. Answer every question by choosing exactly one option key from its criteria. Report a calibrated confidence between 0 and 1 for each answer.",
-    prompt: `Entry: """${transcript}"""\n\nQuestions (answer key -> option keys):\n${JSON.stringify(questions, null, 1)}\n\nReturn {"target": <option key of question target>, "target_confidence": n, "labels": { "<question key starting with label:>": {"value": <option key>, "confidence": n} }}. Include every label question.`,
+    system: FALLBACK_SYSTEM_PROMPT,
+    prompt: fallbackUserPrompt(transcript, questions),
     schema: FallbackSchema,
     temperature: 0,
+    lint: (v) => Object.entries(v.answers).flatMap(([k, a]) => (questions[k] && !(a.choice in questions[k].criteria) ? [`answers.${k}.choice must be one of ${Object.keys(questions[k].criteria).join(", ")}`] : [])),
   });
-  const idx = collections.findIndex((_, i) => targetKey(i) === value.target);
-  const chosen = idx >= 0 ? collections[idx] : null;
-  const labels: Record<string, LabelDecision> = {};
-  if (chosen) {
-    for (const f of chosen.fields) {
-      const a = value.labels[`label:${targetKey(idx)}:${f.key}`];
-      const allowed = new Set((f.options.choices ?? []).map((c) => c.value));
-      if (a && allowed.has(a.value)) labels[f.key] = { value: a.value, confidence: a.confidence, probabilities: { [a.value]: a.confidence } };
-    }
-  }
-  return {
-    model: `qwen-fallback:${env.dashscope().extractModel}`,
-    targetProbabilities: { [value.target]: value.target_confidence },
-    targetConfidence: value.target_confidence,
-    target: chosen,
-    labels,
-    ms: Date.now() - started,
-  };
+  const answers: Answers = Object.fromEntries(Object.entries(value.answers).map(([k, a]) => [k, { choice: a.choice, probabilities: { [a.choice]: a.confidence }, confidence: a.confidence }]));
+  return resolve(answers, apps, `qwen-fallback:${env.dashscope().extractModel}`, Date.now() - started);
 }
 
 /**
@@ -186,20 +190,18 @@ async function extractEntries(transcript: string, collection: CollectionCtx): Pr
   const now = localIso(new Date());
   const { value, attempts } = await generateValidatedJson<{ entries: Record<string, unknown>[] }>({
     model: extractModel(),
-    system: `You extract structured rows from one short spoken or typed entry, which may mix Malay and English (Manglish).
-One row per distinct item, purchase, workout set or event the entry describes: "ten ringgit nasi lemak and five ringgit coffee" is 2 rows. Words repeated by the speaker ("coffee. Coffee.") are not extra rows. One item = one row.
-Details said once for all items ("all paid cash", "yesterday") apply to every row.
-Rules: numbers as digits (lima puluh = 50, "two fifty" for a price = 2.50, "60 kilos" = 60); currency amounts as plain numbers without symbols;
-dates as ISO 8601 (date: YYYY-MM-DD, datetime: YYYY-MM-DDTHH:mm:ss+08:00) resolved relative to now = ${now} (already Asia/Kuala_Lumpur local time; "esok" = tomorrow, "semalam" = yesterday, "tadi" = earlier today);
-if the entry does not say when, return null for date fields (the system fills in now); for a choice field pick one of the allowed values or null; use null for any field the entry does not mention; never invent values. For a free-text "item" or "name" field, use the words from the entry as spoken.`,
-    prompt: `Table: ${collection.label} (${collection.description})\nFields:\n${describeFields(collection.fields)}\n\nEntry: """${transcript}"""\n\nReturn {"entries": [ ...one object per row... ]}.`,
+    system: extractSystemPrompt(now),
+    prompt: extractUserPrompt(collection, transcript),
     schema,
     temperature: 0,
   });
   return { entries: value.entries, ms: Date.now() - started, attempts };
 }
 
-export async function runCapture(input: CaptureInput): Promise<CaptureResult> {
+/** One capture, end to end, as one LangSmith run in STORELAH-INGEST-DATA-AND-BIN. */
+export const runCapture = traced("ingest-capture", runCaptureInner, { project: "ingest" });
+
+async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const timings: Record<string, number> = {};
   const total = Date.now();
   let transcript = input.text?.trim() ?? "";
@@ -229,15 +231,34 @@ export async function runCapture(input: CaptureInput): Promise<CaptureResult> {
     return { capture: await saveCapture({ ...base, status: "failed", error: "No app to save into yet.", timings }) };
   }
 
-  const decision = jevAvailable() ? await decideWithJev(transcript, collections) : await decideWithQwen(transcript, collections);
+  // Deciding and extracting are independent calls. With one candidate table (inside a single-table
+  // app) extraction starts at once and overlaps the decision, which on the Qwen fallback is the
+  // slowest step; measured captures went from ~7 s to ~4 s. A "none of these" decision discards it.
+  // Jev when a route is configured; if that call fails (no credits, outage, timeout) the capture still
+  // completes on the Qwen fallback and the decision records why.
+  const deciding = jevAvailable()
+    ? decideWithJev(transcript, collections).catch(async (e: Error) => {
+        console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
+        const d = await decideWithQwen(transcript, collections);
+        return { ...d, model: `${d.model} (jev failed: ${e.message.slice(0, 120)})` };
+      })
+    : decideWithQwen(transcript, collections);
+  const earlyExtract = collections.length === 1 ? extractEntries(transcript, collections[0]).catch((e: Error) => e) : null;
+  const decision = await deciding;
   timings.decide = decision.ms;
+  // Stored with the capture: the chosen path and every distribution Jev returned (each sums to ~1).
   const decisionJson = {
     model: decision.model,
     language,
+    app: decision.app ? { id: decision.app.id, name: decision.app.name } : null,
+    appProbabilities: decision.appProbabilities,
+    appConfidence: decision.appConfidence,
     target: decision.target ? { collectionId: decision.target.id, key: decision.target.key, label: decision.target.label } : null,
+    targetProbabilities: decision.targetProbabilities,
+    tableConfidence: decision.tableConfidence,
     targetConfidence: decision.targetConfidence,
-    targetProbabilities: labelProbabilities(decision.targetProbabilities, collections),
     labels: decision.labels,
+    answers: decision.answers,
   };
 
   if (!decision.target) {
@@ -254,8 +275,10 @@ export async function runCapture(input: CaptureInput): Promise<CaptureResult> {
   }
 
   const target = decision.target;
-  const extracted = await extractEntries(transcript, target);
+  const early = earlyExtract ? await earlyExtract : null;
+  const extracted = early && !(early instanceof Error) ? early : await extractEntries(transcript, target);
   timings.extract = extracted.ms;
+  if (early && !(early instanceof Error)) timings.extractOverlapped = 1;
   timings.extractAttempts = extracted.attempts;
 
   // Merge per entry. One entry: the decision model's labels win for select fields (calibrated).
@@ -391,16 +414,6 @@ async function saveCapture(values: typeof t.captures.$inferInsert) {
     const [cap] = await tx.insert(t.captures).values(values).returning();
     return cap;
   });
-}
-
-/** Replace opaque option keys (c0, c1) with "App › Table" labels for the audit trail. */
-function labelProbabilities(probs: Record<string, number>, collections: CollectionCtx[]) {
-  const out: Record<string, number> = {};
-  for (const [k, p] of Object.entries(probs)) {
-    const i = collections.findIndex((_, idx) => targetKey(idx) === k);
-    out[i >= 0 ? `${collections[i].app.name} › ${collections[i].label}` : k] = p;
-  }
-  return out;
 }
 
 function localDate() {

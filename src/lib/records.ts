@@ -16,6 +16,7 @@ import type { CollectionWithFields } from "@/lib/apps";
 import { withTenant } from "@/lib/db/client";
 import { APP_TZ, localToday } from "@/lib/format";
 import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
+import type { CustomFilter, CustomQuery } from "@/lib/registry/custom";
 
 type Col = Pick<CollectionWithFields, "id" | "dateFieldKey" | "fields">;
 
@@ -48,16 +49,24 @@ function periodStart(period: SummaryCardConfig["period"]): Date | null {
   return new Date(`${today.slice(0, 7)}-01T00:00:00+08:00`);
 }
 
+/** select count, sum, avg, min, max of one numeric field over the matching entries of a collection. */
+function aggregateSql(col: Col, field: string | undefined, where: SQL) {
+  const v = field ? num(field) : sql`null::numeric`;
+  return sql`
+    select count(*)::int as count, sum(v) as sum, avg(v) as avg, min(v) as min, max(v) as max
+    from (select ${v} as v from records where collection_id = ${col.id}::uuid ${where}) s`;
+}
+
+type AggregateRow = { count: number; sum: string | null; avg: string | null; min: string | null; max: string | null };
+
+const periodSql = (period: SummaryCardConfig["period"] | undefined) => {
+  const from = period ? periodStart(period) : null;
+  return from ? sql`and occurred_at >= ${from.toISOString()}::timestamptz` : sql``;
+};
+
 /** One aggregate over the period. Returns a single number. */
 export async function summaryValue(tenantId: string, col: Col, cfg: SummaryCardConfig): Promise<number> {
-  const from = periodStart(cfg.period);
-  const v = cfg.field ? num(cfg.field) : sql`null::numeric`;
-  const period = from ? sql`and occurred_at >= ${from.toISOString()}::timestamptz` : sql``;
-  const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<{ count: number; sum: string | null; avg: string | null; min: string | null; max: string | null }>(sql`
-      select count(*)::int as count, sum(v) as sum, avg(v) as avg, min(v) as min, max(v) as max
-      from (select ${v} as v from records where collection_id = ${col.id}::uuid ${period}) s`),
-  );
+  const { rows } = await withTenant(tenantId, (tx) => tx.execute<AggregateRow>(aggregateSql(col, cfg.field, periodSql(cfg.period))));
   return round2(rows[0]?.[cfg.aggregate]);
 }
 
@@ -67,41 +76,51 @@ export async function summaryValue(tenantId: string, col: Col, cfg: SummaryCardC
 const MAX_DATE_BUCKETS = 90;
 const MAX_VALUE_BUCKETS = 50;
 
-/** GROUP BY in the database. Returns one point per bucket. */
-export async function chartSeries(tenantId: string, col: Col, cfg: ChartConfig): Promise<{ label: string; value: number }[]> {
-  const byDate = cfg.x.bucket !== "value";
+type SeriesSpec = { x: { field: string; bucket: ChartConfig["x"]["bucket"] }; y: { aggregate: ChartConfig["y"]["aggregate"]; field?: string } };
+
+/** The GROUP BY behind a chart: one row per bucket, newest date buckets or first value buckets, at most `limit`. */
+function seriesSql(col: Col, spec: SeriesSpec, where: SQL, limit?: number) {
+  const byDate = spec.x.bucket !== "value";
   let x: SQL;
   if (!byDate) {
-    x = sql`coalesce(${text(cfg.x.field)}, '(none)')`;
+    x = sql`coalesce(${text(spec.x.field)}, '(none)')`;
   } else {
-    const local = sql`(${ts(col, cfg.x.field)} at time zone ${APP_TZ})`;
+    const local = sql`(${ts(col, spec.x.field)} at time zone ${APP_TZ})`;
     const label =
-      cfg.x.bucket === "day"
+      spec.x.bucket === "day"
         ? sql`to_char(${local}, 'YYYY-MM-DD')`
-        : cfg.x.bucket === "week"
+        : spec.x.bucket === "week"
           ? sql`to_char(date_trunc('week', ${local}), 'YYYY-MM-DD')` // Monday of that week
           : sql`to_char(${local}, 'YYYY-MM')`;
     x = sql`coalesce(${label}, '(no date)')`;
   }
-  const y = cfg.y.field ? num(cfg.y.field) : sql`null::numeric`;
+  const y = spec.y.field ? num(spec.y.field) : sql`null::numeric`;
   const agg = {
     count: sql`count(*)`,
     sum: sql`coalesce(sum(v), 0)`,
     avg: sql`coalesce(avg(v), 0)`,
     min: sql`coalesce(min(v), 0)`,
     max: sql`coalesce(max(v), 0)`,
-  }[cfg.y.aggregate];
-  const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<{ x: string; value: string }>(sql`
-      select x, ${agg} as value
-      from (select ${x} as x, ${y} as v from records where collection_id = ${col.id}::uuid) s
-      group by x
-      order by x ${byDate ? sql`desc` : sql`asc`}
-      limit ${byDate ? MAX_DATE_BUCKETS : MAX_VALUE_BUCKETS}`),
-  );
-  if (byDate) rows.reverse(); // newest N buckets, shown oldest first
-  const choiceLabel = new Map((col.fields.find((f) => f.key === cfg.x.field)?.options.choices ?? []).map((c) => [c.value, c.label]));
+  }[spec.y.aggregate];
+  return sql`
+    select x, ${agg} as value
+    from (select ${x} as x, ${y} as v from records where collection_id = ${col.id}::uuid ${where}) s
+    group by x
+    order by x ${byDate ? sql`desc` : sql`asc`}
+    limit ${Math.min(limit ?? Infinity, byDate ? MAX_DATE_BUCKETS : MAX_VALUE_BUCKETS)}`;
+}
+
+/** Rows of seriesSql as points: oldest date bucket first, select values shown by their choice label. */
+function seriesPoints(col: Col, spec: SeriesSpec, rows: { x: string; value: string }[]) {
+  if (spec.x.bucket !== "value") rows.reverse(); // newest N buckets, shown oldest first
+  const choiceLabel = new Map((col.fields.find((f) => f.key === spec.x.field)?.options.choices ?? []).map((c) => [c.value, c.label]));
   return rows.map((r) => ({ label: choiceLabel.get(r.x) ?? r.x, value: round2(r.value) }));
+}
+
+/** GROUP BY in the database. Returns one point per bucket. */
+export async function chartSeries(tenantId: string, col: Col, cfg: ChartConfig): Promise<{ label: string; value: number }[]> {
+  const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ x: string; value: string }>(seriesSql(col, cfg, sql``)));
+  return seriesPoints(col, cfg, rows);
 }
 
 // ---- table -------------------------------------------------------------------
@@ -204,6 +223,64 @@ export async function calendarMonth(tenantId: string, col: Col, cfg: CalendarCon
       group by day`),
   );
   return rows;
+}
+
+// ---- custom component -------------------------------------------------------
+
+export type CustomResult = { kind: "value"; value: number } | { kind: "series"; points: { label: string; value: number }[] } | { kind: "rows"; rows: Record<string, unknown>[] };
+
+/** One filter as a WHERE fragment. Numbers compare as numbers, dates as timestamps, everything else as text; values are bound. */
+function filterSql(col: Col, f: CustomFilter): SQL {
+  const field = col.fields.find((x) => x.key === f.field);
+  if (f.op === "is_empty") return sql`coalesce(${text(f.field)}, '') = ''`;
+  if (f.op === "not_empty") return sql`coalesce(${text(f.field)}, '') <> ''`;
+  const v = f.value ?? "";
+  if (f.op === "contains") return sql`${text(f.field)} ilike ${`%${String(v).replace(/[%_\\]/g, (c) => `\\${c}`)}%`}`;
+  const cmp = { eq: sql`=`, neq: sql`<>`, gt: sql`>`, gte: sql`>=`, lt: sql`<`, lte: sql`<=` }[f.op];
+  const numeric = field && (field.type === "number" || field.type === "currency");
+  const dated = field && (field.type === "date" || field.type === "datetime");
+  if (numeric) return sql`${num(f.field)} ${cmp} ${Number(v)}::numeric`;
+  if (dated) return sql`${ts(col, f.field)} ${cmp} record_ts(${String(v)})`;
+  if (typeof v === "boolean") return sql`(${json(f.field)} = ${String(v)}::jsonb) = ${f.op !== "neq"}`;
+  return f.op === "neq" ? sql`${text(f.field)} is distinct from ${String(v)}` : sql`${text(f.field)} ${cmp} ${String(v)}`;
+}
+
+/** Most rows a custom view lists. */
+const MAX_CUSTOM_ROWS = 24;
+
+/**
+ * The named queries of a custom component (src/lib/registry/custom.ts), run in one tenant
+ * transaction. Each is bounded like the built-in components: one aggregate row, at most 24
+ * groups, at most 24 entries.
+ */
+export async function customData(tenantId: string, col: Col, queries: CustomQuery[]): Promise<Record<string, CustomResult>> {
+  return withTenant(tenantId, async (tx) => {
+    const out: Record<string, CustomResult> = {};
+    for (const q of queries) {
+      const where = sql.join([periodSql(q.period), ...(q.filters ?? []).map((f) => sql`and ${filterSql(col, f)}`)], sql` `);
+      if (q.kind === "value") {
+        const { rows } = await tx.execute<AggregateRow>(aggregateSql(col, q.field, where));
+        out[q.name] = { kind: "value", value: round2(rows[0]?.[q.aggregate ?? "count"]) };
+      } else if (q.kind === "series") {
+        const spec: SeriesSpec = { x: q.groupBy!, y: { aggregate: q.aggregate ?? "count", field: q.field } };
+        const { rows } = await tx.execute<{ x: string; value: string }>(seriesSql(col, spec, where, q.limit ?? MAX_CUSTOM_ROWS));
+        out[q.name] = { kind: "series", points: seriesPoints(col, spec, rows) };
+      } else {
+        const sortField = q.sort && col.fields.find((f) => f.key === q.sort!.field);
+        const dir = q.sort?.direction === "asc" ? sql`asc` : sql`desc`;
+        const order = !q.sort
+          ? sql`seq desc`
+          : q.sort.field === col.dateFieldKey
+            ? sql`occurred_at ${dir}, seq desc`
+            : sql`${sortField && (sortField.type === "number" || sortField.type === "currency") ? num(q.sort.field) : text(q.sort.field)} ${dir} nulls last, seq desc`;
+        const { rows } = await tx.execute<{ data: Record<string, unknown> }>(sql`
+          select data from records where collection_id = ${col.id}::uuid ${where}
+          order by ${order} limit ${Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)}`);
+        out[q.name] = { kind: "rows", rows: rows.map((r) => r.data) };
+      }
+    }
+    return out;
+  });
 }
 
 // ---- apps grid preview -------------------------------------------------------

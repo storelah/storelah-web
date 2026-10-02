@@ -1,0 +1,12 @@
+# PROMPTS-BUILD-APP
+
+Flow: one sentence from the user becomes a validated blueprint (tables, fields, components), then rows. LangSmith project `STORELAH-BUILD-APP`, root run `build-app`. Code: `src/lib/ai/blueprint.ts`.
+
+| Step | Folder | Model | What is sent |
+| --- | --- | --- | --- |
+| 1 DESIGN | `DESIGN/system.ts`, `DESIGN/user.ts` | Qwen (`QWEN_MODEL_GENERATE`), JSON mode, thinking off, temperature 0.3 | system rules + registry schemas; user sentence |
+| 2 VALIDATE | (code, `lintBlueprint`) | none | Ajv against the blueprint schema, then cross-reference lint |
+| 3 REPAIR | `../PROMPTS-SHARED/JSON-REPAIR` | same model | the errors, once, asking for the corrected full object |
+| 4 APPLY | (code, `applyBlueprint`) | none | inserts into apps / collections / fields / components |
+
+One prompt per step, no multi-step reasoning inside the model.

@@ -1,0 +1,434 @@
+/**
+ * Draws a custom component (src/lib/registry/custom.ts) from its validated spec and the results
+ * of its queries. Has no server-only imports, so the same component draws a saved view on the
+ * Overview (real query results) and a design preview in the build chat (example results).
+ * Every value is resolved here, so a spec can name a query or a field but never run code.
+ */
+import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import {
+  Airplane01Icon,
+  Alert02Icon,
+  AnalyticsDownIcon,
+  AnalyticsUpIcon,
+  Award01Icon,
+  Book02Icon,
+  Briefcase01Icon,
+  Calendar03Icon,
+  Car01Icon,
+  Cash01Icon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
+  CloudAngledRainIcon,
+  CloudIcon,
+  Coffee02Icon,
+  CreditCardIcon,
+  DropletIcon,
+  Dumbbell01Icon,
+  FavouriteIcon,
+  FireIcon,
+  GiftIcon,
+  Home01Icon,
+  HourglassIcon,
+  Invoice01Icon,
+  Leaf01Icon,
+  Medicine02Icon,
+  Money03Icon,
+  Moon02Icon,
+  PiggyBankIcon,
+  Plant02Icon,
+  ReceiptDollarIcon,
+  Restaurant01Icon,
+  StarIcon,
+  Sun03Icon,
+  Target02Icon,
+  UserIcon,
+  Wallet01Icon,
+  WorkoutRunIcon,
+} from "@hugeicons/core-free-icons";
+import type { Field } from "@/lib/db/schema";
+import type { CollectionWithFields } from "@/lib/apps";
+import type { CustomResult } from "@/lib/records";
+import type { CustomBlock, CustomConfig, CustomCondition, CustomFormat, CustomIcon, CustomItem, CustomOperand, CustomTone, CustomValue, HeroColor } from "@/lib/registry/custom";
+import { APP_THEMES } from "@/lib/themes";
+import { formatValue } from "@/lib/format";
+import { Card, CardTitle, Chip, Eyebrow, cx } from "@/components/ui";
+import { ChartComponent } from "./ChartComponent";
+
+type Row = Record<string, unknown>;
+
+const ICONS: Record<CustomIcon, IconSvgElement> = {
+  money: Money03Icon,
+  wallet: Wallet01Icon,
+  card: CreditCardIcon,
+  cash: Cash01Icon,
+  receipt: ReceiptDollarIcon,
+  invoice: Invoice01Icon,
+  piggy_bank: PiggyBankIcon,
+  chart_up: AnalyticsUpIcon,
+  chart_down: AnalyticsDownIcon,
+  target: Target02Icon,
+  trophy: Award01Icon,
+  star: StarIcon,
+  alert: Alert02Icon,
+  check: CheckmarkCircle02Icon,
+  clock: Clock01Icon,
+  hourglass: HourglassIcon,
+  calendar: Calendar03Icon,
+  fire: FireIcon,
+  sun: Sun03Icon,
+  moon: Moon02Icon,
+  cloud: CloudIcon,
+  rain: CloudAngledRainIcon,
+  droplet: DropletIcon,
+  leaf: Leaf01Icon,
+  plant: Plant02Icon,
+  run: WorkoutRunIcon,
+  dumbbell: Dumbbell01Icon,
+  heart: FavouriteIcon,
+  pill: Medicine02Icon,
+  food: Restaurant01Icon,
+  coffee: Coffee02Icon,
+  book: Book02Icon,
+  car: Car01Icon,
+  plane: Airplane01Icon,
+  home: Home01Icon,
+  gift: GiftIcon,
+  user: UserIcon,
+  briefcase: Briefcase01Icon,
+};
+
+const TONE_ICON: Record<CustomTone, string> = { neutral: "bg-surface-2 text-ink", ok: "bg-ok/15 text-ok", warn: "bg-warn/15 text-warn", bad: "bg-bad/15 text-bad" };
+
+/** An icon in a soft round chip, coloured by tone. */
+function IconChip({ icon, tone = "neutral", size = 36 }: { icon: CustomIcon; tone?: CustomTone; size?: number }) {
+  return (
+    <span className={cx("inline-flex shrink-0 items-center justify-center rounded-full", TONE_ICON[tone])} style={{ width: size, height: size }}>
+      <HugeiconsIcon icon={ICONS[icon]} size={Math.round(size * 0.55)} strokeWidth={1.7} />
+    </span>
+  );
+}
+
+/**
+ * A hero view re-declares the page tokens inside its own box: white text and translucent white surfaces
+ * on a strong fill, so every block drawn inside (stats, bars, tiles, badges) reads correctly without
+ * knowing it is on colour. Status colours become light tints that stay legible on the fill.
+ */
+function heroStyle(color: HeroColor): CSSProperties {
+  const fill = color === "ink" ? "#0a0a0a" : APP_THEMES[color].accent;
+  return {
+    background: fill,
+    "--color-ink": "#ffffff",
+    "--color-ink-2": "rgb(255 255 255 / 0.82)",
+    "--color-ink-3": "rgb(255 255 255 / 0.66)",
+    "--color-surface": "rgb(255 255 255 / 0.12)",
+    "--color-surface-2": "rgb(255 255 255 / 0.2)",
+    "--color-line": "rgb(255 255 255 / 0.22)",
+    "--color-accent": "#ffffff",
+    "--color-accent-ink": fill,
+    "--color-ok": "#bbf7d0",
+    "--color-warn": "#fde68a",
+    "--color-bad": "#fecaca",
+  } as CSSProperties;
+}
+
+/** Today's date as the person reads it, e.g. "Thursday, 2 October". */
+const today = () => new Intl.DateTimeFormat("en-MY", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kuala_Lumpur" }).format(new Date());
+/** `verdict`: the alert's text while the view's alert condition holds; it replaces the hero's aside. */
+type Ctx = { cfg: CustomConfig; data: Record<string, CustomResult>; fields: Map<string, Field>; colors?: string[]; verdict?: string };
+/** A number and the field it came from, so "auto" can show it as money or with its unit. */
+type Num = { value: number; field?: Field };
+
+function operand(ctx: Ctx, v: CustomOperand, row?: Row): Num {
+  if ("number" in v) return { value: v.number };
+  if ("query" in v) {
+    const r = ctx.data[v.query];
+    const q = ctx.cfg.queries.find((x) => x.name === v.query);
+    return { value: r?.kind === "value" ? r.value : 0, field: q?.aggregate !== "count" && q?.field ? ctx.fields.get(q.field) : undefined };
+  }
+  const n = Number(row?.[v.field]);
+  return { value: Number.isFinite(n) ? n : 0, field: ctx.fields.get(v.field) };
+}
+
+function resolve(ctx: Ctx, v: CustomValue, row?: Row): Num {
+  if (!("op" in v)) return operand(ctx, v, row);
+  const a = operand(ctx, v.a, row);
+  const b = operand(ctx, v.b, row);
+  const value = { add: a.value + b.value, sub: a.value - b.value, mul: a.value * b.value, div: b.value === 0 ? 0 : a.value / b.value, min: Math.min(a.value, b.value), max: Math.max(a.value, b.value) }[v.op];
+  // A ratio has no unit; anything else keeps the unit of its first operand.
+  return { value, field: v.op === "div" ? undefined : (a.field ?? b.field) };
+}
+
+function show(n: Num, format: CustomFormat = "auto"): string {
+  const v = Math.round(n.value * 100) / 100;
+  if (format === "percent") return `${Math.round(n.value * 100)}%`;
+  if (format === "currency") return new Intl.NumberFormat("en-MY", { style: "currency", currency: n.field?.options.currency ?? "MYR" }).format(v);
+  if (format === "auto" && n.field) return formatValue(v, n.field);
+  return new Intl.NumberFormat("en-MY", { maximumFractionDigits: 2 }).format(v);
+}
+
+/** Replaces {name} with a field of the row (when inside a repeat) or a value query. */
+function fill(ctx: Ctx, s: string, row?: Row): string {
+  return s.replace(/\{([a-z][a-z0-9_]*)\}/g, (all, name: string) => {
+    if (name === "today") return today();
+    if (row && ctx.fields.has(name)) return formatValue(row[name], ctx.fields.get(name)) || "—";
+    if (ctx.data[name]?.kind === "value") return show(operand(ctx, { query: name }));
+    return all;
+  });
+}
+
+function holds(ctx: Ctx, c: CustomCondition, row?: Row): boolean {
+  const a = resolve(ctx, c.value, row).value;
+  const b = resolve(ctx, c.than, row).value;
+  return { gt: a > b, gte: a >= b, lt: a < b, lte: a <= b, eq: a === b, neq: a !== b }[c.op];
+}
+
+function Ring({ ratio }: { ratio: number }) {
+  const r = 26;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg viewBox="0 0 64 64" className="h-16 w-16 shrink-0 -rotate-90" aria-hidden>
+      <circle cx="32" cy="32" r={r} fill="none" strokeWidth="7" className="stroke-surface-2" />
+      <circle cx="32" cy="32" r={r} fill="none" strokeWidth="7" strokeLinecap="round" className="stroke-accent" strokeDasharray={`${c * ratio} ${c}`} />
+    </svg>
+  );
+}
+
+/** The icon a row gets: the first matching case, else the default. */
+function iconFor(b: Extract<CustomItem, { type: "icon" }>, row?: Row): { icon: CustomIcon; tone?: CustomTone } {
+  const hit = row && b.cases?.find((c) => String(row[c.field] ?? "") === String(c.equals));
+  return hit ? { icon: hit.icon, tone: hit.tone } : { icon: b.icon, tone: b.tone };
+}
+
+/** `compact`: drawn inside a strip tile, centred and small. */
+function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
+  if (compact) {
+    switch (b.type) {
+      case "heading":
+      case "text":
+        return <p className={cx("max-w-[7.5rem] truncate text-sm", b.type === "heading" ? "text-ink" : "text-ink-2")}>{fill(ctx, b.text, row)}</p>;
+      case "stat":
+        return <p className="text-base font-medium tracking-tight text-ink">{show(resolve(ctx, b.value, row), b.format)}</p>;
+      case "icon": {
+        const { icon, tone } = iconFor(b, row);
+        return <IconChip icon={icon} tone={tone} size={40} />;
+      }
+      case "badge":
+        if (b.when && !holds(ctx, b.when, row)) return null;
+        return <Chip tone={b.tone}>{fill(ctx, b.text, row)}</Chip>;
+      default:
+        break;
+    }
+  }
+  switch (b.type) {
+    case "icon": {
+      const { icon, tone } = iconFor(b, row);
+      return <IconChip icon={icon} tone={tone} />;
+    }
+    case "heading":
+      return <h4 className="text-sm font-medium text-ink">{fill(ctx, b.text, row)}</h4>;
+    case "text":
+      return <p className={cx("text-sm leading-relaxed", b.muted ? "text-ink-3" : "text-ink-2")}>{fill(ctx, b.text, row)}</p>;
+    case "stat": {
+      return (
+        <div className="flex items-start gap-3">
+          {b.icon && <IconChip icon={b.icon} />}
+          <div className="min-w-0">
+            <Eyebrow>{fill(ctx, b.label, row)}</Eyebrow>
+            <p className="mt-1 text-2xl font-normal tracking-tight text-ink">{show(resolve(ctx, b.value, row), b.format)}</p>
+            {b.sub && <p className="mt-0.5 text-xs text-ink-3">{fill(ctx, b.sub, row)}</p>}
+          </div>
+        </div>
+      );
+    }
+    case "progress": {
+      const value = resolve(ctx, b.value, row);
+      const max = resolve(ctx, b.max, row);
+      const ratio = max.value > 0 ? Math.min(Math.max(value.value / max.value, 0), 1) : 0;
+      const pct = `${Math.round(ratio * 100)}%`;
+      // "percent" on a progress means: show how far along it is, not the two amounts as percentages.
+      const amounts = b.format === "percent" ? pct : `${show(value, b.format)}`;
+      const of = b.format === "percent" ? null : show(max, b.format);
+      if (b.style === "ring") {
+        return (
+          <div className="flex items-center gap-4">
+            <div className="relative">
+              <Ring ratio={ratio} />
+              <span className="absolute inset-0 flex items-center justify-center text-xs font-medium text-ink">{pct}</span>
+            </div>
+            <div className="min-w-0">
+              <Eyebrow>{b.label}</Eyebrow>
+              <p className="mt-1 truncate text-sm text-ink">
+                {amounts} {of && <span className="text-ink-3">of {of}</span>}
+              </p>
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="truncate text-ink-2">{b.label}</span>
+            <span className="shrink-0 text-ink">
+              {amounts} {of && <span className="text-ink-3">/ {of}</span>}
+            </span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-[var(--radius-pill)] bg-surface-2">
+            <div className="h-full rounded-[var(--radius-pill)] bg-accent" style={{ width: pct }} />
+          </div>
+        </div>
+      );
+    }
+    case "badge":
+      if (b.when && !holds(ctx, b.when, row)) return null;
+      return (
+        <div>
+          <Chip tone={b.tone}>{fill(ctx, b.text, row)}</Chip>
+        </div>
+      );
+  }
+}
+
+const REPEAT_COLUMNS = { 1: "", 2: "sm:grid-cols-2", 3: "sm:grid-cols-2 lg:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4" } as Record<number, string>;
+
+function block(ctx: Ctx, b: CustomBlock): ReactNode {
+  switch (b.type) {
+    case "hero":
+      return (
+        <div>
+          {(b.eyebrow || b.aside) && (
+            <div className="flex items-baseline justify-between gap-4 text-base text-ink-2">
+              <span className="truncate">{b.eyebrow && fill(ctx, b.eyebrow)}</span>
+              {(ctx.verdict ?? b.aside) && <span className="shrink-0 text-ink">{fill(ctx, ctx.verdict ?? b.aside!)}</span>}
+            </div>
+          )}
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="min-w-0 break-words text-4xl font-light tracking-tight text-ink sm:text-6xl">{show(resolve(ctx, b.value), b.format)}</p>
+            {b.icon && <IconChip icon={b.icon} size={52} />}
+          </div>
+          {b.caption && <p className="mt-2 text-sm text-ink-2">{fill(ctx, b.caption)}</p>}
+        </div>
+      );
+    case "divider":
+      return <hr className="border-line" />;
+    case "bars": {
+      const r = ctx.data[b.series];
+      const points = r?.kind === "series" ? r.points : [];
+      const q = ctx.cfg.queries.find((x) => x.name === b.series);
+      const field = q?.aggregate !== "count" && q?.field ? ctx.fields.get(q.field) : undefined;
+      const top = Math.max(...points.map((p) => p.value), 0);
+      return (
+        <div className="space-y-2.5">
+          <Eyebrow>{b.title}</Eyebrow>
+          {points.length === 0 && <p className="text-sm text-ink-3">No data yet.</p>}
+          {points.map((p) => (
+            <div key={p.label} className="space-y-1">
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="truncate text-ink-2">{p.label}</span>
+                <span className="shrink-0 text-ink">{show({ value: p.value, field }, b.format)}</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-[var(--radius-pill)] bg-surface-2">
+                <div className="h-full rounded-[var(--radius-pill)] bg-accent" style={{ width: `${top > 0 ? (p.value / top) * 100 : 0}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    case "chart": {
+      const r = ctx.data[b.series];
+      const q = ctx.cfg.queries.find((x) => x.name === b.series)!;
+      const config = { collection: ctx.cfg.collection, kind: b.kind, x: q.groupBy!, y: { aggregate: q.aggregate ?? "count", field: q.field } };
+      return <ChartComponent bare title={b.title} config={config} series={r?.kind === "series" ? r.points : []} colors={ctx.colors} />;
+    }
+    case "repeat": {
+      const r = ctx.data[b.rows];
+      const rows = r?.kind === "rows" ? r.rows : [];
+      if (rows.length === 0) return <p className="text-sm text-ink-3">{b.empty ?? "Nothing here yet."}</p>;
+      if (b.layout === "strip") {
+        return (
+          <div className="scrollbar-none -mx-2 flex gap-1 overflow-x-auto px-2 pb-1">
+            {rows.map((row, i) => (
+              <div key={i} className="flex min-w-[5.5rem] shrink-0 flex-col items-center gap-2.5 rounded-[var(--radius-md)] px-2 py-1 text-center">
+                {b.items.map((it, j) => (
+                  <Fragment key={j}>{item(ctx, it, row, true)}</Fragment>
+                ))}
+              </div>
+            ))}
+          </div>
+        );
+      }
+      return (
+        <div className={cx("grid grid-cols-1 gap-3", REPEAT_COLUMNS[b.columns])}>
+          {rows.map((row, i) => (
+            <div key={i} className="min-w-0 space-y-3 rounded-[var(--radius-md)] bg-surface p-4">
+              {b.items.map((it, j) => (
+                <Fragment key={j}>{item(ctx, it, row)}</Fragment>
+              ))}
+            </div>
+          ))}
+        </div>
+      );
+    }
+    default:
+      return item(ctx, b);
+  }
+}
+
+/** Consecutive stats and rings sit side by side; everything else takes a line of its own. */
+function groups(blocks: CustomBlock[]): CustomBlock[][] {
+  const out: CustomBlock[][] = [];
+  const tiles = (b: CustomBlock) => b.type === "stat" || (b.type === "progress" && b.style === "ring");
+  for (const b of blocks) {
+    const last = out[out.length - 1];
+    if (last && tiles(b) && tiles(last[0])) last.push(b);
+    else out.push([b]);
+  }
+  return out;
+}
+
+export function CustomComponent({
+  title,
+  actions,
+  config,
+  collection,
+  data,
+  colors,
+}: {
+  title: string;
+  /** Drawn at the right of the title: the remove button on the Overview, nothing in a preview. */
+  actions?: ReactNode;
+  config: CustomConfig;
+  collection: CollectionWithFields;
+  data: Record<string, CustomResult>;
+  colors?: string[];
+}) {
+  const base: Ctx = { cfg: config, data, fields: new Map(collection.fields.map((f) => [f.key, f])), colors };
+  const look = config.look;
+  const hero = look?.style === "hero";
+  const alerting = !!look?.alert && holds(base, look.alert.when);
+  const color = alerting ? look!.alert!.color : (look?.color ?? "blue");
+  const ctx: Ctx = { ...base, verdict: alerting ? look!.alert!.text : undefined };
+  return (
+    <Card
+      className={cx("space-y-5", config.wide && "lg:col-span-2", hero && "border-transparent text-ink transition-colors duration-500")}
+      style={hero ? heroStyle(color) : undefined}
+    >
+      <div className="-mb-2 flex items-center justify-between gap-3">
+        <CardTitle>{title}</CardTitle>
+        {actions}
+      </div>
+      {groups(config.blocks).map((g, i) =>
+        g.length > 1 ? (
+          <div key={i} className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            {g.map((b, j) => (
+              <Fragment key={j}>{block(ctx, b)}</Fragment>
+            ))}
+          </div>
+        ) : (
+          <Fragment key={i}>{block(ctx, g[0])}</Fragment>
+        ),
+      )}
+    </Card>
+  );
+}

@@ -12,11 +12,14 @@ import { Suspense, type ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { AppBundle, CollectionWithFields } from "@/lib/apps";
 import { localToday } from "@/lib/format";
-import { calendarMonth, chartSeries, countRecords, summaryValue, tablePage } from "@/lib/records";
+import { calendarMonth, chartSeries, countRecords, customData, summaryValue, tablePage } from "@/lib/records";
 import type { CalendarConfig, ChartConfig, ComponentType, FormConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
+import type { CustomConfig } from "@/lib/registry/custom";
 import { activeTheme } from "@/lib/themes";
 import { CalendarComponent } from "./CalendarComponent";
 import { ChartComponent } from "./ChartComponent";
+import { CustomComponent } from "./CustomComponent";
+import { RemoveComponentButton } from "./RemoveComponentButton";
 import { FormComponent } from "./FormComponent";
 import { SummaryCard } from "./SummaryCard";
 import { TableComponent } from "./TableComponent";
@@ -94,6 +97,15 @@ function TableData({ tenantId, col, comp, config, addForm }: DataProps<TableConf
   );
 }
 
+function CustomData({ tenantId, col, comp, config, colors }: DataProps<CustomConfig> & { colors?: string[] }) {
+  return load(
+    comp.title,
+    () => customData(tenantId, col, config.queries),
+    (data) => <CustomComponent title={comp.title} actions={<RemoveComponentButton id={comp.id} title={comp.title} />} config={config} collection={col} data={data} colors={colors} />,
+    config.wide,
+  );
+}
+
 export function Renderer({ tenantId, bundle, types }: { tenantId: string; bundle: AppBundle; types: ComponentType[] }) {
   const components = bundle.components.filter((c) => (types as string[]).includes(c.type));
   // Charts are drawn on a canvas, so they cannot read the CSS tokens: hand them the palette's series colours.
@@ -150,6 +162,14 @@ export function Renderer({ tenantId, bundle, types }: { tenantId: string; bundle
             <CalendarData {...data} config={comp.config as CalendarConfig} />
           </Suspense>
         );
+      case "custom@1": {
+        const config = comp.config as CustomConfig;
+        return (
+          <Suspense key={comp.id} fallback={<Skeleton lines={4} wide={config.wide} />}>
+            <CustomData {...data} config={config} colors={colors} />
+          </Suspense>
+        );
+      }
       default:
         return <Problem key={comp.id}>No renderer for {key}</Problem>;
     }
