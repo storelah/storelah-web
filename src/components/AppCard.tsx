@@ -66,7 +66,7 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
       />
       {/*
         The window is a drawing in units of --u: 1px at the design width, proportionally less in a
-        narrower card (three across on a phone). Spacing utilities follow it through --spacing;
+        narrower card (two across on a phone). Spacing utilities follow it through --spacing;
         font sizes and the few fixed lengths are written in --u directly. The container sits one
         level up so the window itself can use the unit.
       */}

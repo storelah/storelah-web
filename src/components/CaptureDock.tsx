@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
@@ -12,23 +11,18 @@ import { cx } from "@/components/ui";
 import { startLiveTranscript, type LiveTranscript } from "@/lib/audio/live-transcript";
 import { startRecording, type Recorder } from "@/lib/audio/recorder";
 
-/** The WebGL mesh gradient (Paper Shaders). Loaded on its own so it never weighs on the first paint. */
-const loadMesh = () => import("@paper-design/shaders-react").then((m) => m.MeshGradient);
-const MeshGradient = dynamic(loadMesh, { ssr: false });
-
-/** Colour spots of the recording backdrop: the ring's own colours, softened. The same in every app. */
-const MESH = ["#ffd3da", "#ffe6bd", "#c4f5db", "#bfe9ff", "#d9d0ff", "#ffffff"];
-/** The button must be held this long, and grow to its full size, before recording starts. A tap does nothing. */
-const ARM_MS = 500;
-/** The microphone is opened this far into the hold, so it is ready by the time recording starts but a tap never touches it. */
-const WARM_MS = 180;
+/**
+ * The button must be held this long before recording starts. 250 ms is past the length of a
+ * tap (under ~150 ms) and a scroll touch, yet short enough to feel immediate; the usual
+ * long-press (400 to 500 ms) is too slow for push-to-talk. A tap only shakes the icon.
+ */
+const ARM_MS = 250;
+/** The microphone is opened this far into the hold, so it is ready when recording starts but a tap never touches it. */
+const WARM_MS = 110;
 /** How much the button grows while it is held. */
-const ARMED_SCALE = 1.45;
+const ARMED_SCALE = 1.25;
 /** Recordings shorter than this (after arming) are discarded as a slip. */
 const MIN_SPEECH_MS = 300;
-/** Glow opacity at rest. */
-const IDLE_GLOW = 0.25;
-const RING = "conic-gradient(from var(--ring-angle), #ff5f6d, #ffc371, #47e891, #2ec5ff, #8f6bff, #ff5f6d)";
 /** How long the ticked card rests before it flies to its app, and how long a failure stays up. */
 const FILED_REST_MS = 900;
 const FAILED_STAY_MS = 8000;
@@ -55,12 +49,12 @@ type Phase = "idle" | "arming" | "recording";
  *  - `appId` given: the entry is routed among that app's tables.
  *  - no `appId` (the apps grid): the decision model picks the app as well.
  *
- * It is a large round microphone that has to be HELD: on press it grows for half a
- * second, and only when it has reached full size does recording start. A tap just
- * springs back. While recording, the page blurs behind a mesh gradient and the words
- * appear live. Releasing hands the audio to the backend and the page comes back at
- * once, so the next entry can be recorded straight away. Each capture then shows a
- * small status card above the button; when it is filed the card is ticked and flies
+ * It is a large round microphone that has to be HELD: a tap only shakes the icon and
+ * records nothing. After a quarter of a second of holding, recording starts, the page
+ * blurs and the words appear live. Releasing hands the audio to the backend and the
+ * page comes back at once, so the user can carry on or record the next entry. Each
+ * capture shows a small status card (LatticeLoader) stacked at the right of the screen,
+ * out of the way; when it is filed the card is ticked and flies
  * into its app (any element with a matching `data-bin-target="<app slug>"`), and the
  * page data is refreshed.
  */
@@ -73,6 +67,8 @@ export function CaptureDock({ appId }: { appId?: string }) {
   const [note, setNote] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
+  /** Bumped on every tap, to replay the icon's shake. */
+  const [shake, setShake] = useState(0);
 
   const phaseRef = useRef<Phase>("idle");
   const recorder = useRef<Recorder | null>(null);
@@ -86,19 +82,12 @@ export function CaptureDock({ appId }: { appId?: string }) {
   const armTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nextId = useRef(0);
 
-  // Glow behind the ring and the mesh behind the page follow the voice; set straight from the audio loop, no re-renders.
-  const glowOpacity = useMotionValue(IDLE_GLOW);
-  const glowScale = useMotionValue(1);
-  const meshScale = useMotionValue(1);
+  // The button swells a little with the voice; set straight from the audio loop, no re-renders.
+  const pulse = useMotionValue(1);
 
   const recording = phase === "recording";
   const pressed = phase !== "idle";
   const confirming = jobs.some((j) => j.state === "confirm");
-
-  // Fetch the gradient code ahead of the first hold.
-  useEffect(() => {
-    void loadMesh();
-  }, []);
 
   function setPhase(next: Phase) {
     phaseRef.current = next;
@@ -109,17 +98,13 @@ export function CaptureDock({ appId }: { appId?: string }) {
     const rec = recorder.current;
     if (!rec) return;
     const l = rec.level();
-    glowOpacity.set(0.4 + l * 0.55);
-    glowScale.set(1 + l * 0.2);
-    meshScale.set(1.04 + l * 0.08);
+    pulse.set(1 + l * 0.07);
     frame.current = requestAnimationFrame(tick);
   }
 
   function stopLoop() {
     cancelAnimationFrame(frame.current);
-    glowOpacity.set(IDLE_GLOW);
-    glowScale.set(1);
-    meshScale.set(1);
+    pulse.set(1);
   }
 
   const patch = (id: number, next: Partial<Job>) => setJobs((all) => all.map((j) => (j.id === id ? { ...j, ...next } : j)));
@@ -196,6 +181,8 @@ export function CaptureDock({ appId }: { appId?: string }) {
       void warming.current?.then((r) => r.cancel()).catch(() => undefined);
       warming.current = null;
       setPhase("idle");
+      setShake((n) => n + 1);
+      navigator.vibrate?.(20);
       setNote("Hold to talk");
       return;
     }
@@ -250,7 +237,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
       <div aria-hidden className="h-52" />
 
       <AnimatePresence>
-        {/* While recording: the page blurs, and a mesh gradient flows over it. */}
+        {/* While recording: the page blurs and steps back. Plain CSS, so it appears at once. */}
         {recording && (
           <motion.div
             key="veil"
@@ -259,12 +246,9 @@ export function CaptureDock({ appId }: { appId?: string }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
+            transition={{ duration: 0.2 }}
           >
-            <div className="absolute inset-0 bg-bg/40 backdrop-blur-xl" />
-            <motion.div className="absolute inset-0 opacity-85" style={{ scale: meshScale }}>
-              <MeshGradient colors={MESH} distortion={0.85} swirl={0.3} speed={reduce ? 0 : 0.55} grainOverlay={0.03} width="100%" height="100%" />
-            </motion.div>
+            <div className="absolute inset-0 bg-bg/70 backdrop-blur-xl" />
           </motion.div>
         )}
         {/* While an entry waits for the user's check, the page steps back so the fields have the focus. */}
@@ -272,6 +256,28 @@ export function CaptureDock({ appId }: { appId?: string }) {
           <motion.div key="dim" aria-hidden className="fixed inset-0 z-40 bg-bg/70 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
         )}
       </AnimatePresence>
+
+      {/* Captures being worked on: stacked at the right, out of the way, so the page stays usable. */}
+      <div className="pointer-events-none fixed bottom-44 right-4 z-50 flex flex-col items-end gap-3 sm:bottom-10 sm:right-6">
+        <AnimatePresence mode="popLayout">
+          {jobs
+            .filter((job) => job.state !== "confirm")
+            .map((job) => (
+              <motion.div key={job.id} layout initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
+                <JobCard
+                  job={job}
+                  scope={appId ? "table" : "app"}
+                  reduce={!!reduce}
+                  onBinned={() => {
+                    drop(job.id);
+                    router.refresh(); // cards, charts and tables pick up the new entry
+                  }}
+                  onDismiss={() => drop(job.id)}
+                />
+              </motion.div>
+            ))}
+        </AnimatePresence>
+      </div>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-10 z-50 flex flex-col items-center gap-4 px-4 pb-[env(safe-area-inset-bottom)]">
         <AnimatePresence mode="popLayout">
@@ -307,20 +313,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
                     onClose={() => drop(job.id)}
                   />
                 </motion.div>
-              ) : (
-                <motion.div key={job.id} layout initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
-                  <JobCard
-                    job={job}
-                    scope={appId ? "table" : "app"}
-                    reduce={!!reduce}
-                    onBinned={() => {
-                      drop(job.id);
-                      router.refresh(); // cards, charts and tables pick up the new entry
-                    }}
-                    onDismiss={() => drop(job.id)}
-                  />
-                </motion.div>
-              ),
+              ) : null,
             )
           )}
           {!pressed && note && (
@@ -365,13 +358,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
                 </button>
               </motion.form>
             ) : (
-              <motion.div key="mic" className="relative" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }}>
-                {/* Coloured glow behind the ring, swelling with the voice while recording. */}
-                <motion.span
-                  aria-hidden
-                  className={cx("capture-ring absolute -inset-1 rounded-full blur-lg", recording && !reduce && "capture-ring-fast")}
-                  style={{ background: RING, opacity: glowOpacity, scale: glowScale }}
-                />
+              <motion.div key="mic" className="relative" style={{ scale: pulse }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <motion.button
                   type="button"
                   aria-label="Hold to record"
@@ -392,19 +379,18 @@ export function CaptureDock({ appId }: { appId?: string }) {
                     if (e.key === " " || e.key === "Enter") void release();
                   }}
                   onContextMenu={(e) => e.preventDefault()}
-                  // Held: grows steadily for exactly ARM_MS, so reaching full size and starting to record are the same moment.
+                  // Held: grows for exactly ARM_MS, so reaching full size and starting to record are the same moment.
                   // Let go: springs back.
                   animate={{ scale: pressed && !reduce ? ARMED_SCALE : 1 }}
                   transition={phase === "arming" ? { duration: ARM_MS / 1000, ease: [0.3, 0, 0.2, 1] } : { type: "spring", stiffness: 380, damping: 26 }}
-                  className={cx(
-                    "capture-ring relative block h-22 w-22 touch-none select-none rounded-full outline-none transition-[padding] duration-300 focus-visible:ring-4 focus-visible:ring-surface-2",
-                    pressed ? "p-[3px]" : "p-[1.5px]",
-                    recording && !reduce && "capture-ring-fast",
-                  )}
-                  style={{ background: RING, WebkitTouchCallout: "none" }}
+                  className="relative block h-22 w-22 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-surface-2"
+                  style={{ WebkitTouchCallout: "none" }}
                 >
-                  <span className={cx("flex h-full w-full items-center justify-center rounded-full bg-bg text-ink transition-colors duration-300", !pressed && "hover:bg-surface")}>
-                    <HugeiconsIcon icon={Mic01Icon} size={32} strokeWidth={1.6} />
+                  <span className={cx("absolute inset-0 flex items-center justify-center rounded-full border transition-colors", recording ? "border-ink bg-ink text-bg" : "border-line bg-bg text-ink")}>
+                    {/* A tap shakes the icon: the button felt the tap and is asking for a hold. */}
+                    <motion.span key={shake} className="flex" animate={shake && !reduce ? { x: [0, -7, 7, -5, 5, -2, 0] } : undefined} transition={{ duration: 0.4, ease: "easeOut" }}>
+                      <HugeiconsIcon icon={Mic01Icon} size={32} strokeWidth={1.6} />
+                    </motion.span>
                   </span>
                 </motion.button>
               </motion.div>
@@ -512,7 +498,7 @@ function JobCard({ job, scope, reduce, onBinned, onDismiss }: { job: Job; scope:
   const title = filed ? (names.length > 1 ? `${names.length} entries: ${names.join(", ")}` : (names[0] ?? "Saved")) : job.heard ? `“${job.heard}”` : null;
 
   return (
-    <div ref={card} data-capture-card className="pointer-events-auto flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-[var(--radius-lg)] border border-line bg-bg px-5 py-4">
+    <div ref={card} data-capture-card className="pointer-events-auto flex w-[min(20rem,calc(100vw-2rem))] items-start gap-3 rounded-[var(--radius-lg)] border border-line bg-bg px-5 py-4">
       <div className="min-w-0 flex-1 space-y-2.5">
         {title && <p className="truncate text-sm text-ink">{title}</p>}
         <div className="overflow-hidden text-ink-2">
