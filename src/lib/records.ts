@@ -202,19 +202,23 @@ export async function countRecords(tenantId: string, collectionId: string): Prom
 
 // ---- calendar ----------------------------------------------------------------
 
-export type CalendarDay = { day: string; count: number; titles: unknown[] };
+/** `value` is what a heatmap shades by: the count, or the day's total of the heat field. */
+export type CalendarDay = { day: string; count: number; value: number; titles: unknown[] };
 
-/** One month, already grouped by day: at most 31 rows, each with a count and its two newest titles. */
+/** One month, already grouped by day: at most 31 rows, each with a count, its heat value and its two newest titles. */
 export async function calendarMonth(tenantId: string, col: Col, cfg: CalendarConfig, month: string): Promise<CalendarDay[]> {
   const [y, m] = month.split("-").map(Number);
   const start = new Date(`${month}-01T00:00:00+08:00`);
   const end = new Date(`${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01T00:00:00+08:00`);
   const when = () => ts(col, cfg.dateField);
+  const heatSum = cfg.style === "heatmap" && cfg.heat?.aggregate === "sum" ? cfg.heat.field : undefined;
   const { rows } = await withTenant(tenantId, (tx) =>
     tx.execute<CalendarDay>(sql`
-      select day, count(*)::int as count, jsonb_path_query_array(jsonb_agg(title order by seq desc), '$[0 to 1]') as titles
+      select day, count(*)::int as count, ${heatSum ? sql`coalesce(sum(amount), 0)::float8` : sql`count(*)::int`} as value,
+        jsonb_path_query_array(jsonb_agg(title order by seq desc), '$[0 to 1]') as titles
       from (
-        select to_char(${when()} at time zone ${APP_TZ}, 'YYYY-MM-DD') as day, ${json(cfg.titleField)} as title, seq
+        select to_char(${when()} at time zone ${APP_TZ}, 'YYYY-MM-DD') as day, ${json(cfg.titleField)} as title, seq,
+          ${heatSum ? num(heatSum) : sql`null`} as amount
         from records
         where collection_id = ${col.id}::uuid
           and ${when()} >= ${start.toISOString()}::timestamptz and ${when()} < ${end.toISOString()}::timestamptz

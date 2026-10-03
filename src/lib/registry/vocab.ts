@@ -2,3 +2,5 @@
 export const AGGREGATES = ["sum", "count", "avg", "min", "max"] as const;
 export const BUCKETS = ["value", "day", "week", "month"] as const;
 export const PERIODS = ["today", "week", "month", "all"] as const;
+/** Shades of a heatmap calendar above "no entries": with the empty level, five in all. */
+export const HEAT_SHADES = 4;

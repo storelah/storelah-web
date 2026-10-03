@@ -54,7 +54,7 @@ export function planFieldRemoval(components: ComponentRef[], collectionKey: stri
         break;
       case "calendar": {
         const cfg = component.config as CalendarConfig;
-        if (cfg.dateField === fieldKey || cfg.titleField === fieldKey) plan.remove.push(component);
+        if (cfg.dateField === fieldKey || cfg.titleField === fieldKey || cfg.heat?.field === fieldKey) plan.remove.push(component);
         break;
       }
       case "custom":

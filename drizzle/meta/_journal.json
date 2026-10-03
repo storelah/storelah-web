@@ -71,6 +71,13 @@
       "when": 1790964275620,
       "tag": "0009_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791016717650,
+      "tag": "0010_app_icons",
+      "breakpoints": true
     }
   ]
 }

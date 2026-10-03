@@ -126,12 +126,15 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="surface-muted flex items-center justify-center px-6 py-10 text-center text-sm text-ink-3">{children}</div>;
 }
 
+/** A headline number. Label at the top, number anchored at the bottom: in a bento tile stretched to its row's height it reads as a deliberate tile, not a short card with a gap under it. */
 export function Stat({ label, value, sub }: { label: ReactNode; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="surface p-6">
+    <div className="surface flex flex-col p-6">
       <Eyebrow>{label}</Eyebrow>
-      <p className="mt-2 text-3xl font-normal tracking-tight text-ink">{value}</p>
-      {sub && <p className="mt-1 text-xs text-ink-3">{sub}</p>}
+      <div className="mt-auto pt-2">
+        <p className="text-3xl font-normal tracking-tight text-ink">{value}</p>
+        {sub && <p className="mt-1 text-xs text-ink-3">{sub}</p>}
+      </div>
     </div>
   );
 }

@@ -9,6 +9,7 @@
  *                  { type: "height", height }        the content's height, whenever it changes
  *                  { type: "rendered" }              drew without an error
  *                  { type: "layout", message }       drew, but its content is cut off or spills out of its card
+ *                  { type: "menu", x, y }            held (touch) or right-clicked: the page opens the component's menu there
  *                  { type: "error", message }        failed to define or draw
  * The frame has an opaque origin and a CSP with no network, so none of this can reach the app or the internet.
  */
@@ -21,7 +22,12 @@ import type { ViewProps } from "@/lib/view-frame";
 
 const MODULES: Record<string, unknown> = { react: React, "react/jsx-runtime": JsxRuntime, "motion/react": Motion, "@kit": Kit };
 
-type Msg = { type: "ready" } | { type: "height"; height: number } | { type: "rendered" } | { type: "error" | "layout"; message: string };
+type Msg =
+  | { type: "ready" }
+  | { type: "height"; height: number }
+  | { type: "rendered" }
+  | { type: "error" | "layout"; message: string }
+  | { type: "menu"; x: number; y: number };
 
 function post(msg: Msg) {
   window.parent.postMessage({ __view: true, ...msg }, "*");
@@ -138,5 +144,26 @@ new ResizeObserver(() => {
   const height = Math.ceil(el.getBoundingClientRect().height);
   if (height !== last) post({ type: "height", height: (last = height) });
 }).observe(el);
+
+// The component's menu (delete) opens from inside the frame too: right-click, or hold on a touch screen.
+// Events cannot bubble out of the iframe, so the gesture is posted with its position in the frame.
+window.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  post({ type: "menu", x: e.clientX, y: e.clientY });
+});
+let hold: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
+const release = () => {
+  if (hold) clearTimeout(hold.timer);
+  hold = null;
+};
+window.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse") return;
+  release();
+  const { clientX: x, clientY: y } = e;
+  hold = { x, y, timer: setTimeout(() => ((hold = null), post({ type: "menu", x, y })), 500) };
+});
+window.addEventListener("pointermove", (e) => hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10 && release());
+window.addEventListener("pointerup", release);
+window.addEventListener("pointercancel", release);
 
 post({ type: "ready" });

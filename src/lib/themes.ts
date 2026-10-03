@@ -70,6 +70,15 @@ export const APP_THEMES: Record<AppColor, AppTheme> = {
   },
 };
 
+/**
+ * What app components fill with when the app has no colour (or has it switched off): a blue scale. Mirrors
+ * --color-data in globals.css; charts and sandboxed views need the values themselves.
+ */
+export const DEFAULT_DATA_THEME = {
+  accent: "#2563eb",
+  chart: ["#2563eb", "#3b82f6", "#60a5fa", "#93c5fd", "#bfdbfe", "#1e3a8a"],
+} as const;
+
 const WHITE = "#ffffff";
 const INK = "#0a0a0a";
 
@@ -113,6 +122,9 @@ export function themeCss(theme: AppTheme): string {
     ["--color-track", theme.accent],
     ["--color-track-ink", dark ? "rgb(255 255 255 / 0.9)" : "rgb(10 10 10 / 0.8)"],
     ["--color-track-ink-hover", ink],
+    // Data fills in components (charts, progress, calendar) follow the app's colour instead of the default blue.
+    ["--color-data", theme.accent],
+    ["--color-data-ink", ink],
   ];
   // Scoped to <main>: the header (Build / Apps / Logs, Settings) belongs to the product, not to
   // the app being viewed, so it keeps the default look. So does anything portalled to <body>,

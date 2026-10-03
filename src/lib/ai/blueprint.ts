@@ -5,10 +5,11 @@
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { eq } from "drizzle-orm";
+import { APP_ICON_KEYS, ICON_COLOR_KEYS } from "@/lib/app-icons";
 import { FIELD_TYPES } from "@/lib/db/schema";
 import * as t from "@/lib/db/schema";
 import { withTenant } from "@/lib/db/client";
-import { BUILDER_TYPES, latestVersion, type ComponentType } from "@/lib/registry/components";
+import { BUILDER_TYPES, latestVersion, type CalendarConfig, type ComponentType } from "@/lib/registry/components";
 import { DESIGN_SYSTEM_PROMPT } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/system";
 import { designUserPrompt } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/user";
 import { validateComponentConfig } from "@/lib/registry/validate";
@@ -22,9 +23,12 @@ export const BlueprintSchema = Type.Object(
   {
     app: Type.Object(
       {
-        name: Type.String({ minLength: 1, maxLength: 60 }),
+        /** Shown under the app's icon every day: one or two words. */
+        name: Type.String({ minLength: 1, maxLength: 24 }),
         slug: Type.String({ minLength: 1, maxLength: 40, pattern: "^[a-z][a-z0-9-]*$" }),
         description: Type.String({ maxLength: 300 }),
+        icon: Type.Optional(Type.Union(APP_ICON_KEYS.map((k) => Type.Literal(k)))),
+        iconColor: Type.Optional(Type.Union(ICON_COLOR_KEYS.map((k) => Type.Literal(k)))),
       },
       { additionalProperties: false },
     ),
@@ -165,10 +169,20 @@ export function lintBlueprint(bp: Blueprint): string[] {
         if (cfg.aggregate !== "count" && !cfg.field) errors.push(`${where}: field is required unless aggregate is count`);
         break;
       }
-      case "calendar":
+      case "calendar": {
         needField(cfg.dateField as string, "dateField");
         needField(cfg.titleField as string, "titleField");
+        const heat = cfg.heat as CalendarConfig["heat"];
+        if (heat && cfg.style !== "heatmap") errors.push(`${where}: heat is only for style heatmap`);
+        if (heat?.aggregate === "sum") {
+          if (!heat.field) errors.push(`${where}: heat.field is required when heat.aggregate is sum`);
+          needField(heat.field, "heat.field");
+          const hf = heat.field ? fieldByKey.get(heat.field) : undefined;
+          if (hf && hf.type !== "number" && hf.type !== "currency") errors.push(`${where}: heat.field must be a number or currency field`);
+        }
+        if (heat?.thresholds?.some((t, i, all) => i > 0 && t <= all[i - 1])) errors.push(`${where}: heat.thresholds must be ascending`);
         break;
+      }
     }
   });
   for (const key of collections.keys()) {
@@ -210,7 +224,7 @@ export async function applyBlueprint(tenantId: string, prompt: string, bp: Bluep
     }
     const [app] = await tx
       .insert(t.apps)
-      .values({ tenantId, slug, name: bp.app.name, description: bp.app.description, prompt })
+      .values({ tenantId, slug, name: bp.app.name, description: bp.app.description, prompt, icon: bp.app.icon ?? null, iconColor: bp.app.iconColor ?? null })
       .returning({ id: t.apps.id });
 
     for (const [ci, c] of bp.collections.entries()) {

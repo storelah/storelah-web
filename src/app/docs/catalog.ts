@@ -1,6 +1,7 @@
 /**
  * What the app builder can put on an app, split by how it is made:
- *  - non-generative: our own components; the model picks them and fills their config, the look never changes;
+ *  - non-generative: our own components; the model picks them and fills their config, the look never changes.
+ *    The builder's components, then the blocks a block view is composed from, each block with its variants;
  *  - generative: a React file the model writes for one request (the "code" component), shown by examples.
  * The sidebar (DocsNav) draws this as a BranchedMenu and the page (page.tsx) renders an anchored section per
  * entry, in this order, so the two cannot drift apart.
@@ -8,6 +9,13 @@
 import type { IconSvgElement } from "@hugeicons/react";
 import {
   Analytics01Icon,
+  ChartBarLineIcon,
+  Loading03Icon,
+  PaintBoardIcon,
+  SmileIcon,
+  StarIcon,
+  Tag01Icon,
+  TextIcon,
   Calendar03Icon,
   DashboardSquare01Icon,
   FireIcon,
@@ -28,14 +36,30 @@ export const DOC_SECTIONS: DocSection[] = [
   {
     label: "Non-generative",
     blurb:
-      "Components drawn by our own code. The app builder places the first five when it builds an app; block views come from “Design a view” with “From blocks”. The model only chooses which component and fills its settings, so every app shares the same shapes.",
+      "Components drawn by our own code, placed by the app builder when it builds an app. The model only chooses which component and fills its settings, so every app shares the same shapes.",
     children: [
       { value: "form", label: "Form", icon: Note01Icon },
       { value: "table", label: "Table", icon: TableIcon },
       { value: "chart", label: "Chart", icon: Analytics01Icon },
       { value: "summary-card", label: "Summary card", icon: DashboardSquare01Icon },
       { value: "calendar", label: "Calendar", icon: Calendar03Icon },
-      { value: "block-view", label: "Block view", icon: GridViewIcon },
+    ],
+  },
+  {
+    label: "Block views",
+    blurb:
+      "Also non-generative. “Design a view” with “From blocks” composes a view from these blocks, drawn by our own code: the model picks blocks and fills them, so it is fast and cannot break, but every block view is made of the same shapes.",
+    children: [
+      { value: "block-hero", label: "Hero", icon: StarIcon },
+      { value: "block-stat", label: "Stat", icon: DashboardSquare01Icon },
+      { value: "block-progress", label: "Progress", icon: Loading03Icon },
+      { value: "block-badge", label: "Badge", icon: Tag01Icon },
+      { value: "block-icon", label: "Icon", icon: SmileIcon },
+      { value: "block-bars", label: "Bars", icon: ChartBarLineIcon },
+      { value: "block-chart", label: "Chart", icon: Analytics01Icon },
+      { value: "block-text", label: "Text", icon: TextIcon },
+      { value: "block-repeat", label: "Repeat", icon: GridViewIcon },
+      { value: "block-look", label: "Look", icon: PaintBoardIcon },
     ],
   },
   {

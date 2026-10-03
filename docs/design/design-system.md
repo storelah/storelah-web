@@ -36,6 +36,7 @@ Dependencies: `motion`, `@hugeicons/react`, `@hugeicons/core-free-icons`, `vaul`
 
 1. **Build** (`/`): the particle headline "What's your new app like?", the prompt bar, "Create your table", example prompts and the person's recent conversations. Sending turns the page into a chat (`BuildPrompt.tsx`, `BuildChat.tsx`, AI SDK `useChat`): the headline re-forms as "Creating your new app" (then "Your new app is ready"), the conversation fills the page and the prompt bar sticks to the bottom of the screen. The person's messages are grey bubbles on the right; the builder's replies are plain text with no bubble or avatar: its words, the preference question as a card (pick one, pick several, or type your own, then Continue), the build's real stages and the new app, then the designed view as a reply with "Add to Overview". A "Thinking" line fills any gap between steps. The page follows the newest reply unless the person has scrolled up. Each conversation is saved after every reply and lives at `/?c=<id>`; "New chat" starts another.
 2. **Apps** (`/apps`): a grid of app cards, each a small browser window previewing its first table. The capture dock floats here too; with no app selected, the decision model picks the app.
+   On a phone the grid is a home screen (`AppsGrid` → `HomeIcon`): four app icons to a row, each a white Hugeicons glyph on a coloured rounded square (`AppIcon`: 60px, corners at 22.5% of the size, a flat fill close to Apple's system colours, a hairline edge; no gradient, no shadow), with the app's name under it in the platform UI font at 12/14px, one line, ellipsis, as on an iOS home screen; a new app gets iOS's blue dot. Icons and colours come from `src/lib/app-icons.ts` (46 icons by meaning, 12 colours); the builder picks both when it creates an app and names it in one or two words. Holding an app shakes the grid and opens a menu beside it (Edit name & icon, Delete app); moving the finger instead drags it towards the trash. The editor (`AppIdentityEditor`) is a bottom sheet with the preview and Save fixed and the colours and icons scrolling between; it also opens from a tap on an app while the grid shakes, and from the icon beside an app's title. From `sm` up each app stays a window card.
 3. **Data** (`/apps/[slug]`): pill tabs switch four views, named for the person using the app: **Overview** (stats, charts, calendar, designed views, and at the end a "Design a view" box that previews a view before it is added), **My data** (tables and forms), **Recordings** (what was said or typed into this app, with playback) and **Structure** (how the app is put together; columns can be added or removed, but the intro line says there is usually nothing to change). The view is in the URL as `?view=overview|data|recordings|structure`.
 4. **Logs**: a third tab in the header beside Build and Apps. It does not navigate; it raises a Vaul drawer (`src/components/LogsDrawer.tsx`) over the current page with everything said or typed across all apps, fetched on open with a skeleton while it loads. Each row shows its outcome as a small coloured mark (green tick saved, red cross not saved, amber alert needs confirming, grey dash discarded); the words are kept as the tooltip, for screen readers, and in the opened row. Rows open to an audio player. `/logs` remains as a full page.
 5. **Settings** (header button): a menu with Profile (`/profile`) and Log out.
@@ -65,14 +66,23 @@ An app can be given one of five colours (red, orange, green, blue, purple; store
 
 | What takes the colour | Tokens | In a coloured app |
 | --- | --- | --- |
-| Primary buttons, switches, calendar chips, the ink chip | `accent`, `accent-hover`, `accent-ink` | the colour's strong tone |
+| Primary buttons, switches, the ink chip | `accent`, `accent-hover`, `accent-ink` | the colour's strong tone |
+| Data fills in app components: progress bars and rings, ranked bars, calendar chips, heatmap shades, today's date | `data`, `data-ink` | the colour's strong tone (default blue `#2563eb`) |
 | The track of the app's view tabs and the labels resting on it | `track`, `track-ink`, `track-ink-hover` | the same strong tone; the active pill stays white with black text |
-| Chart series | passed to the chart as `colors` | the palette's six steps, leading with the accent |
+| Chart series | passed to the chart as `colors` (default: the blue scale `DEFAULT_DATA_THEME`) | the palette's six steps, leading with the accent |
 | The app's window on the grid | inline `card.bar`, `card.border` | a light title bar and border; the preview inside is untinted |
 
 Text on a coloured component is chosen by contrast, not by hand: `readableOn(fill)` returns white when white reaches 4.5:1 on the fill, otherwise the default dark ink. All five current tones are dark enough for white (5.4:1 to 7.1:1); a lighter tone added later would automatically get dark text.
 
-In the default palette these tokens are simply black and grey (`accent` = ink, `track` = surface), so uncoloured apps look as they always did. `themeCss()` re-declares the six tokens on `<main>` from a `<style>` rendered by `src/app/apps/[slug]/page.tsx`; it is server-rendered, so there is no flash, and it goes away when the page is left. Because it is scoped to `<main>`, the header (Build / Apps / Logs, Settings) and anything portalled to `<body>`, such as the Logs drawer, always keep the default look: they belong to the product, not to the app being viewed.
+In the default palette these tokens are simply black and grey (`accent` = ink, `track` = surface), so uncoloured apps look as they always did, except data fills: `data` is blue by default, so charts, progress and calendars read as data rather than as more black ink. Today's date in a calendar is a filled `data` circle around the number, not a border on the cell. `themeCss()` re-declares the solid tokens (and `data`) on `<main>` from a `<style>` rendered by `src/app/apps/[slug]/page.tsx`; it is server-rendered, so there is no flash, and it goes away when the page is left. Because it is scoped to `<main>`, the header (Build / Apps / Logs, Settings) and anything portalled to `<body>`, such as the Logs drawer, always keep the default look: they belong to the product, not to the app being viewed.
+
+### Charts
+
+Charts are deterministic components, so they follow one set of rules wherever they are drawn (`ChartComponent.tsx`, the `bars` and `chart` blocks of a block view):
+
+- Guides, not a ruled grid: four faint dashed horizontal lines, no axis lines, no ticks, and behind each bar a soft full-height track so its height reads against the whole scale. Lines get a faint fill underneath. Quiet axis labels (`ink-3`), every category labelled and truncated when long. Bars have rounded tops; pies are rings with gaps between rounded segments and a legend underneath (no labels around the ring, which a narrow card cuts off).
+- Series take the data palette: the app's colour steps, or the blue `DEFAULT_DATA_THEME`.
+- On a coloured view (a block view with the hero look), graphs with more than one value (chart, ranked bars) sit on a glass well: `radius-md`, a 12% white tint with a 20% white hairline, a light backdrop blur and 16px padding. It is a tint of whatever fill the view has, so it works on every colour without a per-colour rule; never a white panel (too loud) and never bare on the fill (no separation). Inside it, labels, guides and series are white at falling strengths (`ON_COLOR_SERIES`). Single values (hero number, stats, progress) sit directly on the colour.
 
 `apps.themed` (default true) is the per-app switch, shown in the app's settings (palette button beside the title) as **Colour this app: Yes / No**. No makes the app look uncoloured; its colour then shows only on its card.
 
@@ -89,3 +99,16 @@ Back link, the app's name, a chevron that folds the description out below the ti
 - The Settings button shows only its icon.
 - The header drops the Build tab and shows only Apps and Logs; the logo already leads to Build.
 - The apps grid is two across on a phone (three felt crowded), two from `sm`, three from `lg`. The card's window is drawn in a unit (`--u`) that is 1px at the 304px design width and shrinks with the card, so it is the same drawing at any size. The colour dots are not a tap target on a phone; the colour is set from inside the app.
+
+
+### Overview layout: a bento grid
+
+An app's Overview is one grid (`Renderer.tsx`): 2 columns on a phone, 4 on a wide screen, packed densely so small tiles fill the gaps larger ones leave. Each component gets a tile size from what it is and how much it holds (`tileOf`):
+
+| Size | Phone | Wide screen | Components |
+| --- | --- | --- | --- |
+| s | half | a quarter | summary cards; block views of at most 4 simple blocks (no hero, chart, bars or repeat) |
+| m | whole | half | charts, calendars, forms, other block views, coded views |
+| l | whole | whole | tables; block and coded views marked `wide` |
+
+Tiles in a row stretch to one height, so a summary card anchors its number at the bottom (`Stat`). Tiles with a design width (`Fit`: summary cards 220px, small block views 240px, roomier block views without charts 360px) shrink as a whole with CSS `zoom` when their column is narrower, keeping their proportions instead of wrapping; they never enlarge. Charts and coded views are left to size themselves. Inside block views, repeat grids follow the card's own width (container queries): two cards a row in a narrow card or on a phone, the full count only where there is room.

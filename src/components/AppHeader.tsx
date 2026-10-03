@@ -6,11 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon, PaintBoardIcon } from "@hugeicons/core-free-icons";
+import { AppIcon } from "@/components/AppIcon";
+import { AppIdentityEditor } from "@/components/AppIdentityEditor";
 import { cx } from "@/components/ui";
+import { appIconOf } from "@/lib/app-icons";
 import { APP_COLORS, type App, type AppColor } from "@/lib/db/schema";
 import { APP_THEMES } from "@/lib/themes";
 
-type HeaderApp = Pick<App, "slug" | "name" | "description" | "color" | "themed">;
+type HeaderApp = Pick<App, "slug" | "name" | "description" | "color" | "themed" | "icon" | "iconColor">;
 
 /**
  * The top of an app page: back link, the title with its description folded away behind a
@@ -19,12 +22,24 @@ type HeaderApp = Pick<App, "slug" | "name" | "description" | "color" | "themed">
  */
 export function AppHeader({ app }: { app: HeaderApp }) {
   const [about, setAbout] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const look = appIconOf(app);
   return (
     <div className="space-y-2" data-bin-target={app.slug}>
       <Link href="/apps" className="text-xs text-ink-3 hover:text-ink">
         ← Apps
       </Link>
       <div className="flex items-start gap-1.5">
+        {/* The app's home-screen icon; tapping it edits the name, icon and colour. */}
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          aria-label="Edit name and icon"
+          title="Edit name and icon"
+          className="mr-1.5 mt-0.5 shrink-0 rounded-[11px] transition outline-none hover:opacity-90 focus-visible:ring-4 focus-visible:ring-surface-2 sm:mt-1"
+        >
+          <AppIcon icon={look.icon} color={look.color} size={40} />
+        </button>
         <h1 className="min-w-0 text-3xl font-normal tracking-tight text-ink sm:text-4xl">{app.name}</h1>
         {app.description && (
           <button
@@ -42,6 +57,7 @@ export function AppHeader({ app }: { app: HeaderApp }) {
           <AppSettings app={app} />
         </div>
       </div>
+      <AppIdentityEditor app={app} open={editing} onClose={() => setEditing(false)} />
       <AnimatePresence initial={false}>
         {about && app.description && (
           <motion.div

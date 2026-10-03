@@ -3,40 +3,62 @@
 import dynamic from "next/dynamic";
 import type { ChartConfig } from "@/lib/registry/components";
 import { Card, CardTitle } from "@/components/ui";
+import { DEFAULT_DATA_THEME } from "@/lib/themes";
 
 const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
 
-const GREYS = ["#0a0a0a", "#52525b", "#8b8b94", "#b4b4bb", "#d4d4d8", "#e5e5e8"];
+const DEFAULT_SERIES = [...DEFAULT_DATA_THEME.chart];
+
+/** Series on a coloured view: white at falling strengths, so they read on any fill without a colour of their own. */
+export const ON_COLOR_SERIES = ["rgba(255,255,255,0.95)", "rgba(255,255,255,0.72)", "rgba(255,255,255,0.52)", "rgba(255,255,255,0.36)", "rgba(255,255,255,0.24)", "rgba(255,255,255,0.14)"];
 
 /**
- * `colors`: the series colours. Greys by default; a coloured app passes its own. Axes and labels never change.
+ * The two colour schemes of a chart (design-system.md, "Charts"). Guides are faint dashed horizontals with a soft
+ * column track behind each bar: enough to trace a value across, never a ruled grid.
+ */
+const SCHEME = {
+  light: { label: "#8b8b94", legend: "#52525b", guide: "rgba(10,10,10,0.08)", track: "rgba(10,10,10,0.035)" },
+  onColor: { label: "rgba(255,255,255,0.72)", legend: "rgba(255,255,255,0.86)", guide: "rgba(255,255,255,0.18)", track: "rgba(255,255,255,0.08)" },
+};
+
+/**
+ * `colors`: the series colours. Blue by default; a coloured app passes its own; on colour, ON_COLOR_SERIES.
+ * `onColor`: drawn on a coloured view's glass well (CustomComponent's onWell): white labels and guides.
  * `bare`: no card around it, for a chart inside another card (a custom view).
  */
 export function ChartComponent({
   title,
   config,
   series,
-  colors = GREYS,
+  colors = DEFAULT_SERIES,
   bare,
+  onColor,
 }: {
   title: string;
   config: ChartConfig;
   series: { label: string; value: number }[];
   colors?: string[];
   bare?: boolean;
+  onColor?: boolean;
 }) {
+  const ink = onColor ? SCHEME.onColor : SCHEME.light;
   const option =
     config.kind === "pie"
       ? {
           color: colors,
           animationDuration: 300,
           tooltip: { trigger: "item" },
+          // A legend under the ring instead of labels around it: outside labels are cut off on a narrow card.
+          legend: { bottom: 0, icon: "circle", itemWidth: 8, itemHeight: 8, itemGap: 12, textStyle: { color: ink.legend, fontSize: 12 } },
           series: [
             {
               type: "pie",
-              radius: ["55%", "78%"],
-              itemStyle: { borderRadius: 8, borderColor: "#fff", borderWidth: 2 },
-              label: { color: "#52525b" },
+              radius: ["50%", "72%"],
+              center: ["50%", "44%"],
+              // Gaps between segments instead of a white border, so the ring works on white and on glass alike.
+              padAngle: 2,
+              itemStyle: { borderRadius: 6 },
+              label: { show: false },
               data: series.map((s) => ({ name: s.label, value: s.value })),
             },
           ],
@@ -49,11 +71,32 @@ export function ChartComponent({
           xAxis: {
             type: "category",
             data: series.map((s) => s.label),
-            axisLine: { lineStyle: { color: "#e5e5e8" } },
-            axisLabel: { color: "#8b8b94", rotate: series.length > 6 ? 30 : 0 },
+            axisLine: { show: false },
+            axisTick: { show: false },
+            // Every category labelled (ECharts otherwise skips some when narrow); long ones are cut short instead.
+            axisLabel: { color: ink.label, interval: 0, rotate: series.length > 6 ? 30 : 0, width: 72, overflow: "truncate" },
           },
-          yAxis: { type: "value", splitLine: { lineStyle: { color: "#f0f0f2" } }, axisLabel: { color: "#8b8b94" } },
-          series: [{ type: config.kind, data: series.map((s) => s.value), smooth: true, barMaxWidth: 28, itemStyle: { borderRadius: [8, 8, 0, 0] } }],
+          yAxis: {
+            type: "value",
+            splitNumber: 4,
+            splitLine: { show: true, lineStyle: { color: ink.guide, type: [4, 4], width: 1 } },
+            axisLine: { show: false },
+            axisTick: { show: false },
+            axisLabel: { color: ink.label },
+          },
+          series: [
+            {
+              type: config.kind,
+              data: series.map((s) => s.value),
+              smooth: true,
+              barMaxWidth: 28,
+              itemStyle: { borderRadius: [8, 8, 0, 0] },
+              // bar: a soft full-height track behind each bar, so its height reads against the whole scale.
+              ...(config.kind === "bar" ? { showBackground: true, backgroundStyle: { color: ink.track, borderRadius: [8, 8, 0, 0] } } : {}),
+              // line: a faint fill under the line, in the series colour.
+              ...(config.kind === "line" ? { areaStyle: { opacity: onColor ? 0.12 : 0.08 }, symbolSize: 6 } : {}),
+            },
+          ],
         };
   if (bare) {
     return (

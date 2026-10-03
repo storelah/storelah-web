@@ -73,6 +73,9 @@ export const apps = pgTable(
      * and charts. False = the app looks uncoloured and the colour stays on the grid card only.
      */
     themed: boolean("themed").notNull().default(true),
+    /** Home-screen icon: a key of APP_ICON_KEYS and of ICON_COLORS (src/lib/app-icons.ts). Null = derived from name and slug. */
+    icon: text("icon"),
+    iconColor: text("icon_color"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("apps_tenant_slug").on(t.tenantId, t.slug), tenantPolicy("apps")],

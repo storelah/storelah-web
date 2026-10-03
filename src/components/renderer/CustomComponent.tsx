@@ -14,7 +14,7 @@ import { APP_THEMES } from "@/lib/themes";
 import { formatValue } from "@/lib/format";
 import { Card, CardTitle, Chip, Eyebrow, cx } from "@/components/ui";
 import { VIEW_ICON_SVGS as ICONS } from "@/lib/registry/view-icons";
-import { ChartComponent } from "./ChartComponent";
+import { ChartComponent, ON_COLOR_SERIES } from "./ChartComponent";
 
 type Row = Record<string, unknown>;
 
@@ -47,16 +47,33 @@ function heroStyle(color: HeroColor): CSSProperties {
     "--color-line": "rgb(255 255 255 / 0.22)",
     "--color-accent": "#ffffff",
     "--color-accent-ink": fill,
+    "--color-data": "#ffffff",
+    "--color-data-ink": fill,
     "--color-ok": "#bbf7d0",
     "--color-warn": "#fde68a",
     "--color-bad": "#fecaca",
   } as CSSProperties;
 }
 
+/**
+ * Graphs on a coloured view sit on a glass well: a white tint of the fill with a hairline edge and a light blur.
+ * Being translucent, it takes on whatever colour the view has (blue, green, red, ink...), stays legible on all of
+ * them, and still marks the graph off from the rest of the card (design-system.md, "Charts").
+ */
+function onWell(ctx: Ctx, graph: ReactNode): ReactNode {
+  if (!ctx.well) return graph;
+  return (
+    <div className="rounded-[var(--radius-md)] border border-white/20 bg-white/[0.12] p-4 backdrop-blur-md" style={{ boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.12)" }}>
+      {graph}
+    </div>
+  );
+}
+
 /** Today's date as the person reads it, e.g. "Thursday, 2 October". */
 const today = () => new Intl.DateTimeFormat("en-MY", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kuala_Lumpur" }).format(new Date());
 /** `verdict`: the alert's text while the view's alert condition holds; it replaces the hero's aside. */
-type Ctx = { cfg: CustomConfig; data: Record<string, CustomResult>; fields: Map<string, Field>; colors?: string[]; verdict?: string };
+/** `well`: true in a hero view. Graphs (chart, bars) then sit on a glass well and draw in white tints. */
+type Ctx = { cfg: CustomConfig; data: Record<string, CustomResult>; fields: Map<string, Field>; colors?: string[]; verdict?: string; well?: boolean };
 /** A number and the field it came from, so "auto" can show it as money or with its unit. */
 type Num = { value: number; field?: Field };
 
@@ -110,7 +127,7 @@ function Ring({ ratio }: { ratio: number }) {
   return (
     <svg viewBox="0 0 64 64" className="h-16 w-16 shrink-0 -rotate-90" aria-hidden>
       <circle cx="32" cy="32" r={r} fill="none" strokeWidth="7" className="stroke-surface-2" />
-      <circle cx="32" cy="32" r={r} fill="none" strokeWidth="7" strokeLinecap="round" className="stroke-accent" strokeDasharray={`${c * ratio} ${c}`} />
+      <circle cx="32" cy="32" r={r} fill="none" strokeWidth="7" strokeLinecap="round" className="stroke-data" strokeDasharray={`${c * ratio} ${c}`} />
     </svg>
   );
 }
@@ -156,7 +173,8 @@ function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
           {b.icon && <IconChip icon={b.icon} />}
           <div className="min-w-0">
             <Eyebrow>{fill(ctx, b.label, row)}</Eyebrow>
-            <p className="mt-1 text-2xl font-normal tracking-tight text-ink">{show(resolve(ctx, b.value, row), b.format)}</p>
+            {/* Inside a repeat card (row given), a narrow card steps the number down a size so it never overflows. */}
+            <p className={cx("mt-1 font-normal tracking-tight text-ink", row ? "text-lg @[11rem]:text-2xl" : "text-2xl")}>{show(resolve(ctx, b.value, row), b.format)}</p>
             {b.sub && <p className="mt-0.5 text-xs text-ink-3">{fill(ctx, b.sub, row)}</p>}
           </div>
         </div>
@@ -195,7 +213,7 @@ function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-[var(--radius-pill)] bg-surface-2">
-            <div className="h-full rounded-[var(--radius-pill)] bg-accent" style={{ width: pct }} />
+            <div className="h-full rounded-[var(--radius-pill)] bg-data" style={{ width: pct }} />
           </div>
         </div>
       );
@@ -210,7 +228,11 @@ function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
   }
 }
 
-const REPEAT_COLUMNS = { 1: "", 2: "sm:grid-cols-2", 3: "sm:grid-cols-2 lg:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4" } as Record<number, string>;
+/**
+ * Repeat columns follow the card's own width (container queries), not the screen's: a view in a half-width tile or
+ * on a phone gets two cards a row instead of one long column, and the full count only where there is room.
+ */
+const REPEAT_COLUMNS = { 1: "", 2: "grid-cols-2", 3: "grid-cols-2 @2xl:grid-cols-3", 4: "grid-cols-2 @2xl:grid-cols-4" } as Record<number, string>;
 
 function block(ctx: Ctx, b: CustomBlock): ReactNode {
   switch (b.type) {
@@ -238,7 +260,8 @@ function block(ctx: Ctx, b: CustomBlock): ReactNode {
       const q = ctx.cfg.queries.find((x) => x.name === b.series);
       const field = q?.aggregate !== "count" && q?.field ? ctx.fields.get(q.field) : undefined;
       const top = Math.max(...points.map((p) => p.value), 0);
-      return (
+      return onWell(
+        ctx,
         <div className="space-y-2.5">
           <Eyebrow>{b.title}</Eyebrow>
           {points.length === 0 && <p className="text-sm text-ink-3">No data yet.</p>}
@@ -249,18 +272,21 @@ function block(ctx: Ctx, b: CustomBlock): ReactNode {
                 <span className="shrink-0 text-ink">{show({ value: p.value, field }, b.format)}</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-[var(--radius-pill)] bg-surface-2">
-                <div className="h-full rounded-[var(--radius-pill)] bg-accent" style={{ width: `${top > 0 ? (p.value / top) * 100 : 0}%` }} />
+                <div className="h-full rounded-[var(--radius-pill)] bg-data" style={{ width: `${top > 0 ? (p.value / top) * 100 : 0}%` }} />
               </div>
             </div>
           ))}
-        </div>
+        </div>,
       );
     }
     case "chart": {
       const r = ctx.data[b.series];
       const q = ctx.cfg.queries.find((x) => x.name === b.series)!;
       const config = { collection: ctx.cfg.collection, kind: b.kind, x: q.groupBy!, y: { aggregate: q.aggregate ?? "count", field: q.field } };
-      return <ChartComponent bare title={b.title} config={config} series={r?.kind === "series" ? r.points : []} colors={ctx.colors} />;
+      return onWell(
+        ctx,
+        <ChartComponent bare onColor={ctx.well} title={b.title} config={config} series={r?.kind === "series" ? r.points : []} colors={ctx.well ? ON_COLOR_SERIES : ctx.colors} />,
+      );
     }
     case "repeat": {
       const r = ctx.data[b.rows];
@@ -280,14 +306,17 @@ function block(ctx: Ctx, b: CustomBlock): ReactNode {
         );
       }
       return (
+        <div className="@container">
         <div className={cx("grid grid-cols-1 gap-3", REPEAT_COLUMNS[b.columns])}>
           {rows.map((row, i) => (
-            <div key={i} className="min-w-0 space-y-3 rounded-[var(--radius-md)] bg-surface p-4">
+            // Each card is a container too, so its numbers can step down a size when the card is narrow.
+            <div key={i} className="@container min-w-0 space-y-3 rounded-[var(--radius-md)] bg-surface p-4">
               {b.items.map((it, j) => (
                 <Fragment key={j}>{item(ctx, it, row)}</Fragment>
               ))}
             </div>
           ))}
+        </div>
         </div>
       );
     }
@@ -329,7 +358,7 @@ export function CustomComponent({
   const hero = look?.style === "hero";
   const alerting = !!look?.alert && holds(base, look.alert.when);
   const color = alerting ? look!.alert!.color : (look?.color ?? "blue");
-  const ctx: Ctx = { ...base, verdict: alerting ? look!.alert!.text : undefined };
+  const ctx: Ctx = { ...base, verdict: alerting ? look!.alert!.text : undefined, well: hero };
   return (
     <Card
       className={cx("space-y-5", config.wide && "lg:col-span-2", hero && "border-transparent text-ink transition-colors duration-500")}
@@ -341,7 +370,8 @@ export function CustomComponent({
       </div>
       {groups(config.blocks).map((g, i) =>
         g.length > 1 ? (
-          <div key={i} className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          // Columns from the card's own width, not the screen's: a half-width card fits two stats, not three overlapping.
+          <div key={i} className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-4">
             {g.map((b, j) => (
               <Fragment key={j}>{block(ctx, b)}</Fragment>
             ))}

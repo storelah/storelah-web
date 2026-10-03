@@ -14,7 +14,13 @@ import { frameHtml, type ViewField, type ViewProps } from "@/lib/view-frame";
 
 export type CodeViewStatus = { state: "loading" } | { state: "rendered" } | { state: "error"; message: string };
 
-type FrameMsg = { __view: true } & ({ type: "ready" } | { type: "rendered" } | { type: "height"; height: number } | { type: "error" | "layout"; message: string });
+type FrameMsg = { __view: true } & (
+  | { type: "ready" }
+  | { type: "rendered" }
+  | { type: "height"; height: number }
+  | { type: "error" | "layout"; message: string }
+  | { type: "menu"; x: number; y: number }
+);
 
 const MAX_HEIGHT = 2400;
 
@@ -78,6 +84,13 @@ export function CodeView({
         case "rendered":
           onStatus?.({ state: "rendered" });
           return;
+        case "menu": {
+          // Held or right-clicked inside the frame: re-dispatched from the iframe so the ComponentMenu around it opens.
+          const r = frame.current.getBoundingClientRect();
+          const detail = { x: r.left + (Number(msg.x) || 0), y: r.top + (Number(msg.y) || 0) };
+          frame.current.dispatchEvent(new CustomEvent("component-menu", { bubbles: true, detail }));
+          return;
+        }
         case "layout":
           // It drew, so keep showing it; a preview treats the problem as an error to repair before it can be added.
           onStatus?.({ state: "error", message: String(msg.message) });

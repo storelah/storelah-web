@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ButtonLink, Empty, PageTitle } from "@/components/ui";
-import { AppCard } from "@/components/AppCard";
+import { AppsGrid } from "@/components/AppsGrid";
 import { CaptureDock } from "@/components/CaptureDock";
 import { listApps, listCollections } from "@/lib/apps";
 import { previewRows } from "@/lib/records";
@@ -32,12 +32,8 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
           </Link>
         </Empty>
       ) : (
-        // Two across on a phone: the cards scale down as a whole (see AppCard).
-        <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-8 sm:gap-y-10 lg:grid-cols-3">
-          {apps.map((a) => (
-            <AppCard key={a.id} app={a} collections={collections.filter((c) => c.appId === a.id)} records={records} fresh={a.slug === fresh} />
-          ))}
-        </div>
+        // A home screen of app icons on a phone, window cards from sm up. Hold an app to edit or delete apps (AppsGrid).
+        <AppsGrid apps={apps} collections={collections} records={records} fresh={fresh} />
       )}
       {/* No appId: the decision model picks the app too, and the entry flies into its card. */}
       {apps.length > 0 && <CaptureDock />}

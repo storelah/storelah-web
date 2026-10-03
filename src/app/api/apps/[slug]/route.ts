@@ -3,17 +3,32 @@ import { guardApi } from "@/lib/access";
 import { deleteApp, getAppBundle, updateAppAppearance } from "@/lib/apps";
 import { APP_COLORS, type AppColor } from "@/lib/db/schema";
 import { currentTenantId } from "@/lib/db/tenant";
+import { isAppIconKey, isIconColorKey } from "@/lib/app-icons";
 
 /**
- * PATCH { color?: AppColor | null, themed?: boolean }
+ * PATCH { color?: AppColor | null, themed?: boolean, name?: string, icon?: AppIconKey, iconColor?: IconColorKey }
  * `color` picks the app's colour template; `themed: false` keeps the app's own pages on the default background.
+ * `name`, `icon` and `iconColor` are how the app appears on the home-screen grid (src/lib/app-icons.ts).
  */
 export async function PATCH(req: Request, ctx: RouteContext<"/api/apps/[slug]">) {
   const denied = await guardApi();
   if (denied) return denied;
   const { slug } = await ctx.params;
-  const body = (await req.json()) as { color?: string | null; themed?: unknown };
-  const patch: { color?: AppColor | null; themed?: boolean } = {};
+  const body = (await req.json()) as { color?: string | null; themed?: unknown; name?: unknown; icon?: unknown; iconColor?: unknown };
+  const patch: { color?: AppColor | null; themed?: boolean; name?: string; icon?: string; iconColor?: string } = {};
+  if ("name" in body) {
+    const name = typeof body.name === "string" ? body.name.trim().replace(/\s+/g, " ") : "";
+    if (name.length < 1 || name.length > 30) return NextResponse.json({ error: "A name of 1 to 30 characters" }, { status: 400 });
+    patch.name = name;
+  }
+  if ("icon" in body) {
+    if (!isAppIconKey(body.icon)) return NextResponse.json({ error: "Unknown icon" }, { status: 400 });
+    patch.icon = body.icon;
+  }
+  if ("iconColor" in body) {
+    if (!isIconColorKey(body.iconColor)) return NextResponse.json({ error: "Unknown icon colour" }, { status: 400 });
+    patch.iconColor = body.iconColor;
+  }
   if ("color" in body) {
     if (body.color != null && !APP_COLORS.includes(body.color as AppColor)) return NextResponse.json({ error: "Unknown colour" }, { status: 400 });
     patch.color = (body.color ?? null) as AppColor | null;

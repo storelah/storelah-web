@@ -8,7 +8,7 @@ The registry (`src/lib/registry/components.ts`) is the only vocabulary a mini-ap
 | `table` | `collection`, `columns[]`, optional `sort {field, direction}`, `limit` | rows of records |
 | `chart` | `collection`, `kind` bar/line/pie, `x {field, bucket value/day/week/month}`, `y {aggregate sum/count/avg/min/max, field?}` | ECharts |
 | `summary_card` | `collection`, `label`, `aggregate`, `field?`, `period` today/week/month/all | one headline number |
-| `calendar` | `collection`, `dateField`, `titleField` | month grid |
+| `calendar` | `collection`, `dateField`, `titleField`, optional `style` agenda/heatmap, `heat {aggregate count/sum, field?, thresholds? (≤4)}` | month grid: agenda (newest entries per day) or heatmap (days shaded in 4 tones of the app colour plus empty, with a legend) |
 | `custom` | `collection`, `wide`, `queries[]`, `blocks[]` (see below) | a view designed for one app (`CustomComponent.tsx`) |
 | `code` | `collection`, `wide`, `queries[]`, `source` (one TSX file) | a bespoke view written as code for one app, run in a sandboxed iframe (`CodeView.tsx`) |
 

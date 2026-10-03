@@ -12,11 +12,11 @@
  */
 import { Type, type Static, type TSchema } from "@sinclair/typebox";
 
-import { AGGREGATES, BUCKETS, PERIODS } from "./vocab";
+import { AGGREGATES, BUCKETS, HEAT_SHADES, PERIODS } from "./vocab";
 import { CodeV1 } from "./code";
 import { CustomV1 } from "./custom";
 
-export { AGGREGATES, BUCKETS, PERIODS };
+export { AGGREGATES, BUCKETS, HEAT_SHADES, PERIODS };
 
 const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
 
@@ -90,6 +90,26 @@ export const CalendarV1 = Type.Object(
     collection: Key,
     dateField: Key,
     titleField: Key,
+    /** Added within v1 (optional, default "agenda"), so older configs are unchanged. */
+    style: Type.Optional(
+      Type.Union([Type.Literal("agenda"), Type.Literal("heatmap")], {
+        description:
+          "agenda (default): each day shows its newest entries. heatmap: each day is shaded by how much happened, darker for more, with a legend; for habits, workouts or daily spending, where frequency or intensity matters more than what each entry was.",
+      }),
+    ),
+    heat: Type.Optional(
+      Type.Object(
+        {
+          /** count: entries per day. sum: the total of a numeric field per day. */
+          aggregate: Type.Union([Type.Literal("count"), Type.Literal("sum")]),
+          /** Required for sum: a number or currency field. */
+          field: Type.Optional(Key),
+          /** Lowest value of each shade, ascending, at most 4. Days below the first stay empty. Omitted: the month's highest day is split into quarters. */
+          thresholds: Type.Optional(Type.Array(Type.Number({ minimum: 0 }), { minItems: 1, maxItems: HEAT_SHADES })),
+        },
+        { additionalProperties: false, description: "heatmap only: what shades a day." },
+      ),
+    ),
   },
   { additionalProperties: false, description: "A month calendar placing records on the day of their date field." },
 );

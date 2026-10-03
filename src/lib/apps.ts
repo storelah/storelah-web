@@ -178,7 +178,11 @@ export async function deleteApp(tenantId: string, slug: string): Promise<boolean
   return rows.length > 0;
 }
 
-export async function updateAppAppearance(tenantId: string, slug: string, patch: { color?: t.AppColor | null; themed?: boolean }) {
+export async function updateAppAppearance(
+  tenantId: string,
+  slug: string,
+  patch: { color?: t.AppColor | null; themed?: boolean; name?: string; icon?: string; iconColor?: string },
+) {
   return withTenant(tenantId, (tx) => tx.update(t.apps).set(patch).where(eq(t.apps.slug, slug)).returning({ slug: t.apps.slug }));
 }
 
@@ -221,10 +225,11 @@ export async function saveView(
   });
 }
 
-/** Removes a designed view. Only "custom" and "code" components can be removed this way; the entries are untouched. */
-export async function removeView(tenantId: string, componentId: string): Promise<boolean> {
-  const rows = await withTenant(tenantId, (tx) =>
-    tx.delete(t.components).where(and(eq(t.components.id, componentId), inArray(t.components.type, VIEW_TYPES))).returning({ id: t.components.id }),
-  );
+/**
+ * Removes one component from its app's page: any type, from the hold or right-click menu on a component. Only the
+ * component goes; its table, fields and entries are untouched, so a removed form or chart loses no data.
+ */
+export async function removeComponent(tenantId: string, componentId: string): Promise<boolean> {
+  const rows = await withTenant(tenantId, (tx) => tx.delete(t.components).where(eq(t.components.id, componentId)).returning({ id: t.components.id }));
   return rows.length > 0;
 }

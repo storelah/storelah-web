@@ -11,7 +11,7 @@
  */
 import type { Field } from "@/lib/db/schema";
 import type { AppTheme } from "@/lib/themes";
-import { readableOn } from "@/lib/themes";
+import { DEFAULT_DATA_THEME, readableOn } from "@/lib/themes";
 
 /** The result of one query, as src/lib/records.ts returns it. */
 export type ViewResult = { kind: "value"; value: number } | { kind: "series"; points: { label: string; value: number }[] } | { kind: "rows"; rows: Record<string, unknown>[] };
@@ -32,11 +32,10 @@ export type ViewProps = {
   example: boolean;
 };
 
-const GREYS = ["#0a0a0a", "#52525b", "#8b8b94", "#b4b4bb", "#d4d4d8", "#e5e5e8"];
-
+/** The app's colours for a coded view; without an app colour, the default blue data scale. */
 export function viewTheme(theme: AppTheme | null): ViewProps["theme"] {
-  const accent = theme?.accent ?? "#0a0a0a";
-  return { accent, accentInk: readableOn(accent).ink, chart: theme?.chart ?? GREYS };
+  const accent = theme?.accent ?? DEFAULT_DATA_THEME.accent;
+  return { accent, accentInk: readableOn(accent).ink, chart: theme?.chart ?? [...DEFAULT_DATA_THEME.chart] };
 }
 
 /** The page's design tokens, re-declared for the frame. The prompt tells the model to use these names. */

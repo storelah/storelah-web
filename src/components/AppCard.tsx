@@ -62,6 +62,7 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
       <Link
         href={`/apps/${app.slug}`}
         aria-label={`Open ${app.name}`}
+        draggable={false}
         className="absolute inset-0 rounded-[var(--radius-md)] outline-none focus-visible:ring-4 focus-visible:ring-surface-2"
       />
       {/*
