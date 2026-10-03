@@ -2,7 +2,8 @@ import { convertToModelMessages, createUIMessageStream, createUIMessageStreamRes
 import { guardApi, requireAccess } from "@/lib/access";
 import { listApps } from "@/lib/apps";
 import { buildChatTools, type BuildChatMessage } from "@/lib/ai/build-chat";
-import { generateModel } from "@/lib/ai/qwen";
+import { isBuildModel } from "@/lib/ai/models";
+import { generateModel, withBuildModel } from "@/lib/ai/qwen";
 import { isConversationId, saveConversation } from "@/lib/conversations";
 import { currentTenantId } from "@/lib/db/tenant";
 import { buildChatSystemPrompt } from "@/prompts/PROMPTS-BUILD-CHAT/CHAT/system";
@@ -10,18 +11,20 @@ import { buildChatSystemPrompt } from "@/prompts/PROMPTS-BUILD-CHAT/CHAT/system"
 export const maxDuration = 300;
 
 /**
- * POST { id, messages } -> a UI message stream (AI SDK). The home page chat; see src/lib/ai/build-chat.ts.
+ * POST { id, messages, model? } -> a UI message stream (AI SDK). The home page chat; see src/lib/ai/build-chat.ts.
  * `id` names the conversation; the whole conversation is saved when each reply ends, so it can be reopened.
+ * `model` is the Qwen model picked next to the prompt bar (src/lib/ai/models.ts); the whole turn runs on it.
  */
 export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
-  const { id, messages } = (await req.json()) as { id?: string; messages: BuildChatMessage[] };
+  const { id, messages, model } = (await req.json()) as { id?: string; messages: BuildChatMessage[]; model?: unknown };
   const { userId } = await requireAccess();
   const tenantId = await currentTenantId();
   const apps = await listApps(tenantId);
 
-  const stream = createUIMessageStream<BuildChatMessage>({
+  // The stream (and the tools it runs later) is created inside the override, so all of it sees the picked model.
+  const stream = withBuildModel(isBuildModel(model) ? model : undefined, () => createUIMessageStream<BuildChatMessage>({
     // After the person answers a question the reply continues the same assistant message; passing the
     // history lets the stream reuse that message's id instead of starting a second copy of it.
     originalMessages: messages,
@@ -45,6 +48,6 @@ export async function POST(req: Request) {
       if (!isConversationId(id)) return;
       await saveConversation(tenantId, userId, id, all as BuildChatMessage[]).catch((e) => console.error("saving conversation", e));
     },
-  });
+  }));
   return createUIMessageStreamResponse({ stream });
 }

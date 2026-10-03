@@ -10,3 +10,5 @@ Flow: one sentence from the user becomes a validated blueprint (tables, fields, 
 | 4 APPLY | (code, `applyBlueprint`) | none | inserts into apps / collections / fields / components |
 
 One prompt per step, no multi-step reasoning inside the model.
+
+The reply starts with `need` (pain point, decision, rules; `../PROMPTS-SHARED/NEED`), validated with the blueprint and split off before the rows are written. Choices come from the person's own split or categories, summary cards match the rule's period and only show what they really aggregate, and a heatmap calendar's thresholds sit on the rule's numbers.

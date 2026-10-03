@@ -12,6 +12,7 @@ import { DESIGN_VIEW_SYSTEM_PROMPT } from "@/prompts/PROMPTS-DESIGN-VIEW/DESIGN/
 import { designViewUserPrompt } from "@/prompts/PROMPTS-DESIGN-VIEW/DESIGN/user";
 import { generateModel, generateValidatedJson } from "./qwen";
 import { traced } from "./tracing";
+import { NeedSchema } from "./need";
 
 export const PreviewResult = Type.Union([
   Type.Object({ kind: Type.Literal("value"), value: Type.Number() }, { additionalProperties: false }),
@@ -24,6 +25,8 @@ export const PreviewResult = Type.Union([
 
 export const ViewDraftSchema = Type.Object(
   {
+    /** The person's need, written first so the blocks are chosen to answer it (src/lib/ai/need.ts). */
+    need: NeedSchema,
     title: Type.String({ minLength: 1, maxLength: 60 }),
     config: CustomV1,
     /** Example results per query name, to preview the design before the app has entries. Never saved. */

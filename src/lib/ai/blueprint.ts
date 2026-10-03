@@ -16,6 +16,7 @@ import { validateComponentConfig } from "@/lib/registry/validate";
 import { pickDateFieldKey } from "@/lib/registry/fields";
 import { generateModel, generateValidatedJson } from "./qwen";
 import { traced } from "./tracing";
+import { NeedSchema, type Need } from "./need";
 
 const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
 
@@ -93,6 +94,13 @@ export const BlueprintSchema = Type.Object(
 );
 
 export type Blueprint = Static<typeof BlueprintSchema>;
+
+/**
+ * What the model replies with: the person's need first (pain point, decision, rules; src/lib/ai/need.ts), then the
+ * blueprint. JSON is written in order, so the tables and components are designed after the need is spelled out.
+ */
+const BlueprintReplySchema = Type.Object({ need: NeedSchema, ...BlueprintSchema.properties }, { additionalProperties: false });
+type BlueprintReply = Static<typeof BlueprintReplySchema>;
 
 /** Semantic checks the JSON Schema cannot express: cross-references and registry validity. */
 export function lintBlueprint(bp: Blueprint): string[] {
@@ -197,19 +205,20 @@ export const generateBlueprint = traced("build-app", generateBlueprintInner, { p
 /** Stages of a build as they really happen, for a progress display. */
 export type BuildStep = (label: string) => void;
 
-async function generateBlueprintInner(prompt: string, onStep?: BuildStep): Promise<{ blueprint: Blueprint; attempts: number }> {
-  onStep?.("Designing tables, fields and components");
-  const { value, attempts } = await generateValidatedJson<Blueprint>({
+async function generateBlueprintInner(prompt: string, onStep?: BuildStep): Promise<{ blueprint: Blueprint; need: Need; attempts: number }> {
+  onStep?.("Working out what you need, then the tables and components");
+  const { value, attempts } = await generateValidatedJson<BlueprintReply>({
     model: generateModel(),
     system: DESIGN_SYSTEM_PROMPT,
     prompt: designUserPrompt(prompt),
-    schema: BlueprintSchema,
-    lint: lintBlueprint,
+    schema: BlueprintReplySchema,
+    lint: (reply) => lintBlueprint(reply),
     temperature: 0.3,
     onRepair: (errors) => onStep?.(`Fixing ${errors.length === 1 ? "1 problem" : `${errors.length} problems`} the checks found`),
   });
   onStep?.("Checked against the component registry");
-  return { blueprint: value, attempts };
+  const { need, ...blueprint } = value;
+  return { blueprint, need, attempts };
 }
 
 /** Applies a validated blueprint as rows. Returns the new app's slug. */

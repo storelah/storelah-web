@@ -4,8 +4,11 @@
  */
 import type { Field } from "@/lib/db/schema";
 import type { CustomQuery } from "@/lib/registry/custom";
+import { needLines, type Need } from "@/lib/ai/need";
 
 export type WriteCodeContext = {
+  /** Why the person wants this view: pain point, decision, rules (from the plan). Absent on a repair. */
+  need?: Need;
   app: { name: string; description: string };
   collection: { key: string; label: string; dateFieldKey: string | null; fields: Pick<Field, "key" | "label" | "type" | "options">[] };
   title: string;
@@ -39,7 +42,10 @@ function describeQuery(q: CustomQuery) {
 
 export const writeCodeUserPrompt = (ctx: WriteCodeContext, request: string) => `App: ${ctx.app.name}${ctx.app.description ? ` (${ctx.app.description})` : ""}
 The person asked for: """${request}"""
-
+${ctx.need ? `
+Why they want it (every rule here must show, with its numbers and its colour):
+${needLines(ctx.need)}
+` : ""}
 View title (shown above your card by the page): ${ctx.title}
 
 Collection ${ctx.collection.key}: ${ctx.collection.label}.${ctx.collection.dateFieldKey ? ` Date field: ${ctx.collection.dateFieldKey}.` : ""}

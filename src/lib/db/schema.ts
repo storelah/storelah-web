@@ -14,7 +14,7 @@
  * role `app_user`, which cannot bypass RLS.
  */
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgPolicy, pgRole, pgTable, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, jsonb, pgPolicy, pgRole, pgTable, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** Non-superuser role the app runs queries as. Created by drizzle-kit (entities.roles). */
 export const appUser = pgRole("app_user");
@@ -352,3 +352,18 @@ export type Field = typeof fields.$inferSelect;
 export type RecordRow = typeof records.$inferSelect;
 export type Component = typeof components.$inferSelect;
 export type Capture = typeof captures.$inferSelect;
+
+/*
+ * Tokens spent per Qwen model, counted by the app (src/lib/ai/usage.ts) because Model Studio has no API for the
+ * remaining free quota. Not tenant-scoped and not under RLS: the quota belongs to the one API key the whole app
+ * uses, so it is read and written only through the owner connection, never inside withTenant.
+ */
+export const modelUsage = pgTable("model_usage", {
+  model: text("model").primaryKey(),
+  inputTokens: bigint("input_tokens", { mode: "number" }).notNull().default(0),
+  outputTokens: bigint("output_tokens", { mode: "number" }).notNull().default(0),
+  calls: integer("calls").notNull().default(0),
+  /** Set when Model Studio refused a call because the model's free quota is used up (a 403). */
+  exhaustedAt: timestamp("exhausted_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

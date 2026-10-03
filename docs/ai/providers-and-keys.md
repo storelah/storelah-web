@@ -56,3 +56,9 @@ The endpoint must be the region the key belongs to (US `https://api.smith.langch
 ## Not used (by decision)
 
 Anthropic, OpenAI, Google and other LLM vendors; Cloudflare R2; Vercel hosting. See `decisions/adr-002-vendors.md`.
+
+## Picking the builder's model, and the free quota
+
+The prompt bar has a model picker (`src/components/ModelPicker.tsx`) offering the models in `src/lib/ai/models.ts`, grouped by provider: Qwen, Qwen Coder, and the third-party models Model Studio hosts on the same key (GLM, DeepSeek, Kimi). Each was checked on this key through the app's own paths: a JSON-mode call (as the blueprint makes) and a streamed tool call (as the build chat makes). Per-model flags cover the differences: `thinking` models only run with thinking on, so they get it and a 120 s call timeout; `fixedTemperature` models reject any temperature, so none is sent; `coder` models also write coded views when picked. Left out after testing: glm-5.3-prime (malformed JSON) and qwen3.8-2.4t-a95b (173 s for one small tool call). The pick is sent with every `/api/build` request and applied to the whole turn (chat, blueprint, designed views) through `withBuildModel` in `qwen.ts`; a coder model picked there also writes coded views. `QWEN_MODEL_GENERATE` stays the default.
+
+Model Studio gives new users 1,000,000 free tokens (input + output) per model for 90 days (third-party models may differ; the console is the truth), but has no API for what is left: only the console shows it. So every Qwen call passes through a middleware in `qwen.ts` that adds its tokens to `model_usage` (`src/lib/ai/usage.ts`), and the picker shows `1 − used / 1,000,000` per model (`GET /api/models`). It counts what this app spends from the moment the table exists; tokens spent earlier, or by other projects on the same key, are not seen. A 403 free-tier refusal marks the model used up (0%) whatever the count says.

@@ -18,7 +18,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
       <body className="min-h-full flex flex-col">
-        <header className="sticky top-0 z-30 border-b border-line/70 bg-bg/80 backdrop-blur-xl">
+        {/* overflow-x-clip: the Log in button's glow reaches past the screen edge, which would make a phone page scroll sideways. */}
+        <header className="sticky top-0 z-30 overflow-x-clip border-b border-line/70 bg-bg/80 backdrop-blur-xl">
           <div className="mx-auto flex h-18 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
             <Link href="/" className="text-base font-normal tracking-tight">
               storelah

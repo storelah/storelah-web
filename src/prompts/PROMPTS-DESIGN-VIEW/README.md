@@ -27,3 +27,5 @@ A request becomes a `code` component: queries plus one React file, run in a sand
 | 6 REPAIR | `WRITE-CODE/system.ts` (`writeCodeRepairMessage`) | same coder | the error the file threw in the browser, or the layout problem; once automatically |
 
 Nothing is saved by this flow either. `saveView` compiles and checks the file again on "Add to Overview".
+
+Both paths (DESIGN for blocks, PLAN for bespoke) write `need` first (`../PROMPTS-SHARED/NEED`). Blocks turn each rule into blocks with its numbers (a ceiling becomes a hero whose look alerts red over the limit plus a progress bar against it; what is left is one calc step). The bespoke plan turns each rule into a requirement line, and WRITE-CODE receives the need so every rule shows with its number and colour.

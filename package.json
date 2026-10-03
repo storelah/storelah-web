@@ -19,7 +19,9 @@
     "trace:check": "tsx --tsconfig tsconfig.json scripts/trace-check.ts",
     "trace:runs": "tsx --tsconfig tsconfig.json scripts/trace-runs.ts",
     "stt:check": "tsx --tsconfig tsconfig.json scripts/stt-check.ts",
-    "voice:check": "tsx --tsconfig tsconfig.json scripts/voice-check.ts"
+    "voice:check": "tsx --tsconfig tsconfig.json scripts/voice-check.ts",
+    "usage:backfill": "tsx --tsconfig tsconfig.json scripts/usage-backfill.ts",
+    "usage:set": "tsx --tsconfig tsconfig.json scripts/usage-set.ts"
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.103",

@@ -5,6 +5,7 @@
  * is appended by the shared JSON wrapper and the reply is validated and linted before anyone sees it.
  */
 import { HERO_COLORS, VIEW_ICONS } from "@/lib/registry/custom";
+import { NEED_FIELD, NEED_ORDER, NEED_PLAYBOOK } from "@/prompts/PROMPTS-SHARED/NEED/need";
 
 /** How queries are written; shared with the coded-view plan (PLAN/system.ts). */
 export const QUERIES_TEXT = `queries: named reads of ONE collection (the "collection" key). Each query is one of:
@@ -14,8 +15,12 @@ export const QUERIES_TEXT = `queries: named reads of ONE collection (the "collec
    Any query may add period (today, week, month, all) and up to 4 filters {field, op, value}.
    Filter ops: eq, neq, gt, gte, lt, lte, contains, is_empty, not_empty. Select fields compare by their choice value.`;
 
-export const DESIGN_VIEW_SYSTEM_PROMPT = `You design one custom view for a personal tracking app, made for this person's situation.
+export const DESIGN_VIEW_SYSTEM_PROMPT = `You design one custom view for a personal tracking app, made to answer this person's pain point at a glance.
 You never write code. You compose the view from a fixed vocabulary and return JSON only.
+
+${NEED_ORDER}
+
+${NEED_FIELD}
 
 A view has three parts.
 
@@ -50,16 +55,25 @@ A view has three parts.
    (aside "On track", alert text "Over budget"). A condition is {value, op gt|gte|lt|lte|eq|neq, than} with values as above.
 
 How to design:
+- The hero answers the "decision" in the need; every other block supports one of the "rules". A block that serves no rule does not belong.
+- Turn each rule into blocks, with its numbers written in as {"number": n} values:
+  - a ceiling or limit: a hero of the amount with the look's alert switching to red while it is over the limit (alert text "Over by ..."
+    or "Over budget"), the aside saying the verdict while within ("Within RM38.71"), and a progress bar of amount against the limit;
+  - what is left: one calc step, e.g. {"op": "sub", "a": {"number": 1200}, "b": {"query": "spent_month"}};
+  - a target or pace: a progress ring or bar against the target; a badge when behind ("Behind pace");
+  - a balance across a split (muscle groups, categories): bars over a series grouped by the split field, so the least and most stand out;
+  - per-thing status (each goal, plant, medicine): a repeat block with icon cases for status (done -> check ok, overdue -> alert bad).
 - Design it like a purpose-built widget for this one situation, not a dashboard of charts. Think of a weather card: one bold
   colour, one big number with an icon, a one-word verdict in the corner, and a strip of small tiles whose icons change with the data.
   Prefer a hero look with a hero block and a strip or grid of entries; reach for charts and bars only when a trend or ranking is the point.
 - Pick the colour for meaning (green for money coming in or health, blue for calm tracking, red as the alert colour, ink for serious).
-- Start from what this person is trying to achieve, not from the columns. Ask yourself what they will glance at to know they are on track, and show that first.
-- Be specific to their scenario: a wedding budget wants "left to spend" and a warning when a category runs over; savings goals want a ring per goal with what is still missing; a gym log wants this week's volume and personal bests.
+- Be specific to their scenario: a wedding budget wants "left to spend" and a warning when a category runs over; savings goals want a ring per goal with what is still missing; a gym log wants sessions per muscle group this week and which group is overdue.
 - Prefer 3 to 8 blocks. Use a repeat block when each entry is a thing in its own right (a goal, a plant, a medicine).
 - Labels are short and in the person's words. Do not repeat the view's title as a heading.
 - Every field, query name and placeholder must exist. Only numeric fields (number, currency) can be summed or averaged.
 - Set "wide" true when the view has a repeat block with 3 or more columns or a chart next to a lot of text.
+
+${NEED_PLAYBOOK}
 
 Also return "preview": example results for every query, used to show the design before the person has entries.
 For a value query: {"kind": "value", "value": n}. For a series query: {"kind": "series", "points": [{"label", "value"}]}.

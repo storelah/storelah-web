@@ -26,9 +26,12 @@ import { writeCodeUserPrompt } from "@/prompts/PROMPTS-DESIGN-VIEW/WRITE-CODE/us
 import { completePreview, PreviewResult } from "./design-view";
 import { codeModel, generateModel, generateValidatedJson } from "./qwen";
 import { generateText, traced } from "./tracing";
+import { NeedSchema } from "./need";
 
 const PlanSchema = Type.Object(
   {
+    /** The person's need, written first so the queries, brief and checklist follow from it (src/lib/ai/need.ts). */
+    need: NeedSchema,
     title: Type.String({ minLength: 1, maxLength: 60 }),
     collection: Type.String({ minLength: 1, maxLength: 64 }),
     wide: Type.Boolean(),
@@ -110,8 +113,14 @@ async function writeCode(messages: ModelMessage[], attempts = CODE_ATTEMPTS, che
   throw new Error(`The view's code failed its checks after ${attempts} attempts: ${errors.join("; ")}`);
 }
 
-function codeContext(bundle: AppBundle, col: AppBundle["collections"][number], plan: Pick<Plan, "title" | "brief" | "queries"> & { requirements?: Plan["requirements"] }, preview: Record<string, unknown>) {
+function codeContext(
+  bundle: AppBundle,
+  col: AppBundle["collections"][number],
+  plan: Pick<Plan, "title" | "brief" | "queries"> & { requirements?: Plan["requirements"]; need?: Plan["need"] },
+  preview: Record<string, unknown>,
+) {
   return {
+    need: plan.need,
     app: { name: bundle.app.name, description: bundle.app.description ?? "" },
     collection: { key: col.key, label: col.label, dateFieldKey: col.dateFieldKey, fields: col.fields },
     title: plan.title,

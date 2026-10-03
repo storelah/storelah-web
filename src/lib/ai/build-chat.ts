@@ -37,7 +37,13 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
 
     build_app: tool({
       description: "Build a tracking app from a complete brief. Returns the new app's name and slug.",
-      inputSchema: z.object({ brief: z.string().describe("Everything the app should track, in plain words, including the person's preferences.") }),
+      inputSchema: z.object({
+        brief: z
+          .string()
+          .describe(
+            "In plain words, in this order: the pain point; what they decide at a glance; their rules with the numbers worked out; then what is tracked, the columns, the category choices exactly as they named them, and the currency.",
+          ),
+      }),
       execute: async ({ brief }, { toolCallId }) => {
         const steps: string[] = [];
         const report = (state: ProgressData["state"]) => writer.write({ type: "data-progress", id: toolCallId, data: { steps: [...steps], state } });
@@ -46,7 +52,7 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
           report("working");
         };
         try {
-          const { blueprint } = await generateBlueprint(brief, step);
+          const { blueprint, need } = await generateBlueprint(brief, step);
           step("Saving tables and components");
           const { slug } = await applyBlueprint(tenantId, brief, blueprint);
           steps.push(`Built ${blueprint.app.name}`);
@@ -56,6 +62,8 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
             name: blueprint.app.name,
             description: blueprint.app.description,
             tables: blueprint.collections.map((c) => ({ label: c.label, fields: c.fields.map((f) => f.label) })),
+            // What the build understood, so the chat carries the same rules into design_view.
+            need,
           };
         } catch (e) {
           steps.push("Could not build it");
@@ -63,7 +71,12 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
           throw e;
         }
       },
-      toModelOutput: ({ output }) => ({ type: "text", value: `Built "${output.name}" (slug ${output.slug}): ${output.tables.map((t) => `${t.label} [${t.fields.join(", ")}]`).join("; ")}.` }),
+      toModelOutput: ({ output }) => ({
+        type: "text",
+        value:
+          `Built "${output.name}" (slug ${output.slug}): ${output.tables.map((t) => `${t.label} [${t.fields.join(", ")}]`).join("; ")}.` +
+          ` Built around: ${output.need.decision}${output.need.rules.length ? `; rules: ${output.need.rules.join("; ")}` : ""}.`,
+      }),
     }),
 
     design_view: tool({
@@ -73,7 +86,11 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
         "style \"blocks\" composes the standard cards, rings and lists (faster, plainer).",
       inputSchema: z.object({
         slug: z.string().describe("The app's slug."),
-        request: z.string().describe("What the person wants to see at a glance and why, in plain words. Keep their own wording for shapes and warnings."),
+        request: z
+          .string()
+          .describe(
+            "The decision the view must answer and the rules with their numbers and colours, in the person's words (e.g. today's spending against the RM38.71 daily ceiling, green within and red over). Keep their own wording for shapes and warnings.",
+          ),
         style: z
           .enum(["bespoke", "blocks"])
           .describe("bespoke when the person asks for a drawing, a visual metaphor, a specific shape, or conditional warnings; blocks for plain numbers, lists and progress."),

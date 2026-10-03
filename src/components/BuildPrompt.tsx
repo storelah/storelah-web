@@ -28,10 +28,11 @@ import {
   Wallet01Icon,
 } from "@hugeicons/core-free-icons";
 import { BuildChat } from "@/components/BuildChat";
+import { ModelPicker } from "@/components/ModelPicker";
+import { BUILD_MODELS, isBuildModel, type BuildModelId } from "@/lib/ai/models";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { PrereleaseCard } from "@/components/auth/PrereleaseCard";
 import ParticleText from "@/components/reactbits/ParticleText";
-import ShinyText from "@/components/reactbits/ShinyText";
 import { cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
@@ -39,68 +40,73 @@ import type { BuildChatMessage } from "@/lib/ai/build-chat";
 import type { FieldType } from "@/lib/db/schema";
 import { formatDateTime } from "@/lib/format";
 
+/**
+ * Ready-made starts, written as the person would say them: the pain point first, with their own numbers where a
+ * rule depends on them (an income and a share, a target), and a gap where the chat should ask (a gym's training split).
+ * The build chat reasons from the need (PROMPTS-SHARED/NEED) and asks only what is missing.
+ */
 const EXAMPLES: { label: string; icon: IconSvgElement; prompt: string }[] = [
   {
     label: "Spending tracker",
     icon: Wallet01Icon,
     prompt:
-      "Track my daily spending: what I bought, how much, category and whether I paid cash, card or e-wallet. Show this month's total and a chart by category.",
+      "I keep running out of money before the month ends. I earn about RM4,000 and want to spend no more than 30% of it. Give me a daily limit that goes red when I go over and green when I'm within, and show where my money goes by category.",
   },
   {
     label: "Gym log",
     icon: Dumbbell01Icon,
-    prompt: "A gym log: exercise, weight in kg, sets, reps and the muscle group. Weekly volume chart and a calendar of workout days.",
+    prompt: "I want to see which muscle groups I've actually trained and how often I make it to the gym, so I stop skipping days and keep a streak going.",
   },
   {
     label: "Meal planner",
     icon: Restaurant01Icon,
-    prompt: "Meal prep planner: meal name, meal type (breakfast, lunch, dinner, snack), calories and the day I plan to eat it.",
+    prompt: "I want to plan my meals for the week and stay around 1,800 calories a day, without counting everything by hand.",
   },
   {
     label: "Work to-dos",
     icon: CheckmarkSquare02Icon,
-    prompt: "Work to-dos with a title, priority (low, medium, high), due date and whether it is done. Show open items and a count due this week.",
+    prompt: "Things keep slipping past their due date at work. I want to see what's overdue and what's due this week at a glance, most urgent first.",
   },
   {
     label: "Reading list",
     icon: Book02Icon,
     prompt:
-      "Books I'm reading: title, author, status (want to read, reading, finished), rating out of 5 and the date I finished. Count of books finished this year.",
+      "I want to read 20 books this year. Show me if I'm on pace, what I'm reading now and what's next on my list.",
   },
   {
     label: "Savings goals",
     icon: PiggyBankIcon,
-    prompt: "Savings goals: goal name, target amount, amount saved so far and the target date. Show total saved and progress per goal.",
+    prompt: "I'm saving for a few things at once and lose track of which goal is falling behind its target date.",
   },
   {
     label: "Car upkeep",
     icon: Car01Icon,
-    prompt: "Car maintenance log: service type (petrol, service, tyres, repair), cost, mileage and date. Monthly cost chart.",
+    prompt: "I never remember when my car is due for its next service, and I don't know what the car really costs me each month.",
   },
   {
     label: "Medication",
     icon: Medicine02Icon,
-    prompt: "Medication log: medicine name, dose, time taken and whether I took it on schedule. Calendar of days with missed doses.",
+    prompt: "I sometimes miss my doses. I want to see today's doses in order, which ones I've taken, and the days I missed any.",
   },
   {
     label: "Sleep",
     icon: Moon02Icon,
-    prompt: "Sleep tracker: bedtime, wake time, hours slept and how rested I feel (poor, okay, good). Average hours this week.",
+    prompt: "I feel tired most mornings. I want to know if I'm really getting 8 hours a night and spot my short nights.",
   },
   {
     label: "Plant care",
     icon: Plant02Icon,
-    prompt: "Plant care: plant name, what I did (water, fertilise, repot), and the date. Calendar of care days.",
+    prompt: "I forget which plants need water. Each plant needs it at a different interval, and I want to see which ones are due today.",
   },
   {
     label: "Water intake",
     icon: DropletIcon,
-    prompt: "Water intake: amount in ml and the time. Total today and a daily chart for the week.",
+    prompt: "I want to drink 2 litres of water a day and see how close I am today, plus how I did this week.",
   },
   {
     label: "Trip planner",
     icon: Airplane01Icon,
-    prompt: "Trip expenses: item, amount, category (flights, stay, food, transport, activities) and the day of the trip. Total per category.",
+    prompt: "I'm going on a trip with a RM3,000 budget. I want to see how much is left as I spend, what goes on stay, food and transport, and get warned before I overspend.",
   },
 ];
 
@@ -134,6 +140,17 @@ const MAX_HEIGHT = 268;
 
 /** Where a prompt waits while the user is away signing in with Google. */
 const DRAFT_KEY = "storelah:draft";
+/** The model last picked in the prompt bar, remembered in this browser. */
+const MODEL_KEY = "storelah:build-model";
+
+function pickedModel(): BuildModelId | null {
+  try {
+    const id = window.localStorage.getItem(MODEL_KEY);
+    return isBuildModel(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
 
 export type SavedConversation = { id: string; messages: BuildChatMessage[] };
 export type RecentConversation = { id: string; title: string; updatedAt: Date | string };
@@ -175,10 +192,15 @@ export function BuildPrompt({
   // The conversation with the builder (src/lib/ai/build-chat.ts). A tapped answer to a question is sent on by itself.
   // Its id is made here so the URL can name it from the first message; the server saves it under that id.
   const [chatId, setChatId] = useState(() => conversation?.id ?? crypto.randomUUID());
+  // The model picked next to the prompt bar (else the server's default). Sent with every request of the turn,
+  // including the ones sent by themselves after a tapped answer, so the transport reads it at send time.
+  const stored = useStoredValue("local", MODEL_KEY);
+  const fallback: BuildModelId = isBuildModel(model) ? model : BUILD_MODELS[0].id;
+  const buildModel: BuildModelId = isBuildModel(stored) ? stored : fallback;
   const { messages, sendMessage, addToolOutput, status, error } = useChat<BuildChatMessage>({
     id: chatId,
     messages: chatId === conversation?.id ? conversation.messages : undefined,
-    transport: new DefaultChatTransport({ api: "/api/build" }),
+    transport: new DefaultChatTransport({ api: "/api/build", body: () => ({ model: pickedModel() ?? fallback }) }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
   });
   const busy = status === "submitted" || status === "streaming";
@@ -292,9 +314,10 @@ export function BuildPrompt({
         >
           <HugeiconsIcon icon={PlusSignIcon} size={20} strokeWidth={1.8} className={cx("transition-transform duration-300", tableOpen && "rotate-45")} />
         </button>
-        <span className={cx("min-w-0 flex-1 truncate text-sm", chatting && "pl-3")} title="Model that builds the app">
-          <ShinyText text={model} color="#a1a1aa" shineColor="#0a0a0a" speed={3} delay={1} />
-        </span>
+        <div className={cx("min-w-0 flex-1", chatting && "pl-1")}>
+          {/* Refreshes the quota after each turn: the turn has just spent tokens. */}
+          <ModelPicker value={buildModel} onChange={(id) => writeStored("local", MODEL_KEY, id)} refreshKey={status === "ready" ? messages.length : -1} />
+        </div>
         <button
           type="submit"
           disabled={!canSend}
