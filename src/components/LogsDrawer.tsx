@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { CaptureLog } from "@/components/CaptureLog";
 import { Button, segmented } from "@/components/ui";
@@ -14,7 +14,8 @@ import type { CaptureLogPage } from "@/lib/apps";
  * apps, newest first. The list is fetched each time the drawer opens, so it is always
  * current, and a skeleton stands in while it loads.
  */
-export function LogsDrawer() {
+/** `trigger` and `triggerClassName`: how the button that opens it looks (the header tab by default; the phone tab bar passes its own). */
+export function LogsDrawer({ trigger, triggerClassName }: { trigger?: ReactNode; triggerClassName?: string } = {}) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<CaptureLogPage | null>(null);
@@ -42,7 +43,7 @@ export function LogsDrawer() {
       }}
     >
       {/* Lit only on the full Logs page: opening the drawer does not leave the page the user is on. */}
-      <Drawer.Trigger className={segmented.item(path.startsWith("/logs"))}>Logs</Drawer.Trigger>
+      <Drawer.Trigger className={triggerClassName ?? segmented.item(path.startsWith("/logs"))}>{trigger ?? "Logs"}</Drawer.Trigger>
       <Drawer.Portal>
         {/* Above the floating record button (z-50). */}
         <Drawer.Overlay className="fixed inset-0 z-[60] bg-ink/25 backdrop-blur-[2px]" />

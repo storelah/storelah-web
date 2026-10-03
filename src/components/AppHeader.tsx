@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon, PaintBoardIcon } from "@hugeicons/core-free-icons";
-import { AppIcon } from "@/components/AppIcon";
+import { ArrowDown01Icon, ArrowLeft02Icon, PaintBoardIcon } from "@hugeicons/core-free-icons";
+import { AppTile } from "@/components/AppIcon";
 import { AppIdentityEditor } from "@/components/AppIdentityEditor";
 import { cx } from "@/components/ui";
 import { appIconOf } from "@/lib/app-icons";
@@ -16,8 +16,8 @@ import { APP_THEMES } from "@/lib/themes";
 type HeaderApp = Pick<App, "slug" | "name" | "description" | "color" | "themed" | "icon" | "iconColor">;
 
 /**
- * The top of an app page: back link, the title with its description folded away behind a
- * chevron, and the palette button for its colour. Deleting the app lives on the Structure tab
+ * The top of an app page: a round back button, the app's icon and title, and a chevron that unfolds the details:
+ * the description, and the palette button for the app's colour, which is hidden until then. Deleting the app lives on the Structure tab
  * (DeleteAppSection). `data-bin-target` marks where a saved entry flies to after a capture.
  */
 export function AppHeader({ app }: { app: HeaderApp }) {
@@ -25,11 +25,17 @@ export function AppHeader({ app }: { app: HeaderApp }) {
   const [editing, setEditing] = useState(false);
   const look = appIconOf(app);
   return (
-    <div className="space-y-2" data-bin-target={app.slug}>
-      <Link href="/apps" className="text-xs text-ink-3 hover:text-ink">
-        ← Apps
-      </Link>
+    <div data-bin-target={app.slug}>
       <div className="flex items-start gap-1.5">
+        {/* Back to the apps grid: icon only, the same round button as the rest of the header. */}
+        <Link
+          href="/apps"
+          aria-label="Back to apps"
+          title="Back to apps"
+          className="-ml-1 mr-1 mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-ink-2 transition outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2 sm:mt-1"
+        >
+          <HugeiconsIcon icon={ArrowLeft02Icon} size={18} strokeWidth={1.8} />
+        </Link>
         {/* The app's home-screen icon; tapping it edits the name, icon and colour. */}
         <button
           type="button"
@@ -38,24 +44,34 @@ export function AppHeader({ app }: { app: HeaderApp }) {
           title="Edit name and icon"
           className="mr-1.5 mt-0.5 shrink-0 rounded-[11px] transition outline-none hover:opacity-90 focus-visible:ring-4 focus-visible:ring-surface-2 sm:mt-1"
         >
-          <AppIcon icon={look.icon} color={look.color} size={40} />
+          <AppTile icon={look.icon} className="w-11" />
         </button>
         <h1 className="min-w-0 text-3xl font-normal tracking-tight text-ink sm:text-4xl">{app.name}</h1>
-        {app.description && (
-          <button
+        <button
             type="button"
             aria-expanded={about}
             aria-controls="app-about"
-            aria-label={about ? "Hide description" : "Show description"}
+            aria-label={about ? "Hide details" : "Show details"}
             onClick={() => setAbout((o) => !o)}
             className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-3 transition outline-none hover:bg-surface hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2 sm:mt-1"
           >
             <HugeiconsIcon icon={ArrowDown01Icon} size={18} strokeWidth={1.8} className={cx("transition-transform duration-200", about && "rotate-180")} />
           </button>
-        )}
-        <div className="ml-auto shrink-0 pl-2">
-          <AppSettings app={app} />
-        </div>
+        {/* The palette (colour settings) comes out only with the details, so the header stays clean. */}
+        <AnimatePresence initial={false}>
+          {about && (
+            <motion.div
+              key="palette"
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
+              transition={{ type: "spring", stiffness: 420, damping: 30 }}
+              className="ml-auto shrink-0 pl-2"
+            >
+              <AppSettings app={app} />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
       <AppIdentityEditor app={app} open={editing} onClose={() => setEditing(false)} />
       <AnimatePresence initial={false}>

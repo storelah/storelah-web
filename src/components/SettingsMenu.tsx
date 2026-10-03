@@ -16,7 +16,8 @@ const item = "flex w-full items-center gap-3 rounded-[var(--radius-md)] px-3 py-
  * Profile is offered only to admitted users, since that page needs access. Logs live in
  * the header itself (LogsDrawer).
  */
-export function SettingsMenu({ admitted, name, email }: { admitted: boolean; name: string; email: string }) {
+/** `tab`: drawn as the "You" item of the phone tab bar (MobileTabBar), with the menu opening upwards. */
+export function SettingsMenu({ admitted, name, email, tab }: { admitted: boolean; name: string; email: string; tab?: boolean }) {
   const router = useRouter();
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -50,7 +51,22 @@ export function SettingsMenu({ admitted, name, email }: { admitted: boolean; nam
     : [];
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className={cx("relative", tab && "flex flex-1 justify-center")}>
+      {tab ? (
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label="Account"
+          onClick={() => setOpen((o) => !o)}
+          className={cx("flex w-full flex-col items-center gap-1 py-2 text-[11px] font-medium outline-none transition", open ? "text-ink" : "text-ink-3")}
+        >
+          <span className={cx("flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold", open ? "bg-ink text-bg" : "bg-surface-2 text-ink-2")}>
+            {(name.trim()[0] ?? "?").toUpperCase()}
+          </span>
+          You
+        </button>
+      ) : (
       <button
         type="button"
         aria-haspopup="menu"
@@ -65,15 +81,19 @@ export function SettingsMenu({ admitted, name, email }: { admitted: boolean; nam
         <HugeiconsIcon icon={Settings01Icon} size={18} strokeWidth={1.8} />
         <span className="max-sm:hidden">Settings</span>
       </button>
+      )}
       <AnimatePresence>
         {open && (
           <motion.div
             role="menu"
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            initial={{ opacity: 0, y: tab ? 6 : -6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+            exit={{ opacity: 0, y: tab ? 6 : -6, scale: 0.98 }}
             transition={{ type: "spring", stiffness: 420, damping: 30 }}
-            className="absolute right-0 top-full z-50 mt-2 w-60 origin-top-right rounded-[var(--radius-lg)] border border-line bg-bg p-1.5"
+            className={cx(
+              "absolute right-0 z-50 w-60 rounded-[var(--radius-lg)] border border-line bg-bg p-1.5",
+              tab ? "bottom-full right-2 mb-3 origin-bottom-right shadow-[0_10px_30px_-12px_rgb(0_0_0_/_0.25)]" : "top-full mt-2 origin-top-right",
+            )}
           >
             <div className="px-3 pb-2 pt-2.5">
               <p className="truncate text-sm font-medium text-ink">{name}</p>

@@ -34,6 +34,10 @@ export type DocSection = { label: string; children: DocEntry[] };
 
 export const DOC_SECTIONS: DocSection[] = [
   {
+    label: "Apps",
+    children: [{ value: "app-icons", label: "App icons", icon: GridViewIcon }],
+  },
+  {
     label: "Non-generative",
     children: [
       { value: "form", label: "Form", icon: Note01Icon },

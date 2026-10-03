@@ -21,8 +21,9 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
     <div className="space-y-10">
       <div className="flex items-center justify-between gap-4">
         <PageTitle>Your apps</PageTitle>
-        <ButtonLink href="/" variant="secondary">
-          + New app
+        <ButtonLink href="/" variant="secondary" aria-label="New app" className="max-sm:h-11 max-sm:w-11 max-sm:px-0">
+          <span aria-hidden className="text-lg leading-none sm:hidden">+</span>
+          <span className="max-sm:hidden">+ New app</span>
         </ButtonLink>
       </div>
       {apps.length === 0 ? (

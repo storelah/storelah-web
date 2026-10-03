@@ -244,6 +244,15 @@ export function BuildPrompt({
     input.current?.focus();
   }
 
+  // While chatting the prompt bar is pinned to the bottom of the screen: the phone tab bar steps aside (globals.css).
+  useEffect(() => {
+    if (!chatting) return;
+    document.body.dataset.chatting = "";
+    return () => {
+      delete document.body.dataset.chatting;
+    };
+  }, [chatting]);
+
   // Follow the conversation as it grows, unless the person has scrolled up to read.
   const end = useRef<HTMLDivElement>(null);
   const stick = useRef(true);

@@ -11,8 +11,9 @@ import type { CollectionWithFields } from "@/lib/apps";
 import type { CustomResult } from "@/lib/records";
 import type { CustomBlock, CustomConfig, CustomCondition, CustomFormat, CustomIcon, CustomItem, CustomOperand, CustomTone, CustomValue, HeroColor } from "@/lib/registry/custom";
 import { APP_THEMES } from "@/lib/themes";
-import { formatValue } from "@/lib/format";
+import { formatValue, shortNumber, shortValue } from "@/lib/format";
 import { Card, CardTitle, Chip, Eyebrow, cx } from "@/components/ui";
+import { Short } from "@/components/ui/Short";
 import { VIEW_ICON_SVGS as ICONS } from "@/lib/registry/view-icons";
 import { ChartComponent, ON_COLOR_SERIES } from "./ChartComponent";
 
@@ -105,6 +106,22 @@ function show(n: Num, format: CustomFormat = "auto"): string {
   return new Intl.NumberFormat("en-MY", { maximumFractionDigits: 2 }).format(v);
 }
 
+/** The number as a component shows it: shortened from 1,000 up (1.2K), with the exact figure on hover or tap (Short). */
+function shortOf(n: Num, format: CustomFormat = "auto"): { short: string; full: string } {
+  const v = Math.round(n.value * 100) / 100;
+  if (format === "percent") {
+    const p = `${Math.round(n.value * 100)}%`;
+    return { short: p, full: p };
+  }
+  if (format === "currency") return shortNumber(v, { currency: n.field?.options.currency ?? "MYR" });
+  if (format === "auto" && n.field) return shortValue(v, n.field);
+  return shortNumber(v);
+}
+
+function numeral(n: Num, format?: CustomFormat): ReactNode {
+  return <Short {...shortOf(n, format)} />;
+}
+
 /** Replaces {name} with a field of the row (when inside a repeat) or a value query. */
 function fill(ctx: Ctx, s: string, row?: Row): string {
   return s.replace(/\{([a-z][a-z0-9_]*)\}/g, (all, name: string) => {
@@ -182,7 +199,7 @@ function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
       case "text":
         return <p className={cx("max-w-[7.5rem] truncate text-sm", b.type === "heading" ? "text-ink" : "text-ink-2")}>{fill(ctx, b.text, row)}</p>;
       case "stat":
-        return <p className="text-base font-medium tracking-tight text-ink">{show(resolve(ctx, b.value, row), b.format)}</p>;
+        return <p className="text-base font-medium tracking-tight text-ink">{numeral(resolve(ctx, b.value, row), b.format)}</p>;
       case "icon": {
         const { icon, tone } = iconFor(b, row);
         return <IconChip icon={icon} tone={tone} size={40} />;
@@ -210,7 +227,7 @@ function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
           <div className="min-w-0">
             <Eyebrow>{fill(ctx, b.label, row)}</Eyebrow>
             {/* Inside a repeat card (row given), a narrow card steps the number down a size so it never overflows. */}
-            <p className={cx("mt-1 font-normal tracking-tight text-ink", row ? "text-lg @[11rem]:text-2xl" : "text-2xl")}>{show(resolve(ctx, b.value, row), b.format)}</p>
+            <p className={cx("mt-1 font-normal tracking-tight text-ink", row ? "text-lg @[11rem]:text-2xl" : "text-2xl")}>{numeral(resolve(ctx, b.value, row), b.format)}</p>
             {b.sub && <p className="mt-0.5 text-xs text-ink-3">{fill(ctx, b.sub, row)}</p>}
           </div>
         </div>
@@ -223,8 +240,8 @@ function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
       const over = max.value > 0 && value.value > max.value;
       const pct = `${Math.round(ratio * 100)}%`;
       // "percent" on a progress means: show how far along it is, not the two amounts as percentages.
-      const amounts = b.format === "percent" ? pct : `${show(value, b.format)}`;
-      const of = b.format === "percent" ? null : show(max, b.format);
+      const amounts = b.format === "percent" ? pct : numeral(value, b.format);
+      const of = b.format === "percent" ? null : numeral(max, b.format);
       if (b.style === "ring") {
         return (
           <div className="flex items-center gap-4">
@@ -281,7 +298,7 @@ function block(ctx: Ctx, b: CustomBlock): ReactNode {
             </div>
           )}
           <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="min-w-0 break-words text-4xl font-light tracking-tight text-ink sm:text-6xl">{show(resolve(ctx, b.value), b.format)}</p>
+            <p className="min-w-0 break-words text-4xl font-light tracking-tight text-ink sm:text-6xl">{numeral(resolve(ctx, b.value), b.format)}</p>
             {b.icon && <IconChip icon={b.icon} size={52} />}
           </div>
           {b.caption && <p className="mt-2 text-sm text-ink-2">{fill(ctx, b.caption)}</p>}
@@ -304,7 +321,7 @@ function block(ctx: Ctx, b: CustomBlock): ReactNode {
             <div key={p.label} className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="truncate text-ink-2">{p.label}</span>
-                <span className="shrink-0 text-ink">{show({ value: p.value, field }, b.format)}</span>
+                <span className="shrink-0 text-ink">{numeral({ value: p.value, field }, b.format)}</span>
               </div>
               <Track ratio={top > 0 ? p.value / top : 0} size="sm" notches={false} />
             </div>

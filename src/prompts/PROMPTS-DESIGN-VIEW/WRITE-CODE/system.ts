@@ -30,6 +30,9 @@ export default function View({ data, fields, theme, today, example }: ViewProps)
 - "motion/react": motion.div, motion.path, motion.circle, AnimatePresence, etc. Use it for a short entrance and for value changes. Keep it subtle.
 - "@kit":
   - format(v, as?): as = a field key (its currency, unit or choice label), or "number" | "currency" | "percent" (0.42 -> 42%) | "compact" (12.3K).
+    Numbers from 1,000 up come back shortened (1.2K, RM 3.4M) so they never overflow; formatFull(v, as?) gives the exact figure.
+  - <Num value={v} as="field_key" />: draws a number shortened like format(), with the exact figure on hover and on tap.
+    Use it for every amount the person reads (headlines, totals, list amounts); use format() inside SVG <text> and strings.
   - Icon({name, size?, color?, strokeWidth?}): name is one of ${VIEW_ICONS.join(", ")}. No other icons exist.
   - value, series, rows (above); clamp(x, lo, hi); ratio(a, b) (0 when b is 0); scale([d0, d1], [r0, r1]) -> (x) => number.
   - arc(cx, cy, r, startDeg, endDeg) -> SVG path, degrees clockwise from 12 o'clock; line(points, smooth?) and area(points, baseline, smooth?) -> SVG paths.

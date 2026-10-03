@@ -265,7 +265,8 @@ export function CaptureDock({ appId }: { appId?: string }) {
       </AnimatePresence>
 
       {/* Captures being worked on: stacked at the right, out of the way, so the page stays usable. */}
-      <div className="pointer-events-none fixed bottom-44 right-4 z-50 flex flex-col items-end gap-3 sm:bottom-10 sm:right-6">
+      {/* On a phone everything sits above the tab bar (MobileTabBar, about 4rem plus the home-bar inset). */}
+      <div className="pointer-events-none fixed bottom-[calc(14rem+env(safe-area-inset-bottom))] right-4 z-50 flex flex-col items-end gap-3 sm:bottom-10 sm:right-6">
         <AnimatePresence mode="popLayout">
           {jobs.map((job) => (
               <motion.div key={job.id} layout initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
@@ -284,7 +285,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
         </AnimatePresence>
       </div>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-10 z-50 flex flex-col items-center gap-4 px-4 pb-[env(safe-area-inset-bottom)]">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[4.75rem] z-50 flex flex-col items-center gap-4 px-4 pb-[env(safe-area-inset-bottom)] sm:bottom-10">
         <AnimatePresence mode="popLayout">
           {recording && (
             // The voice as it is heard: a waveform from the microphone level. No words are shown here, because the

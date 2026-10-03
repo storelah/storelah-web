@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useOptimistic, useTransition, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { CaptureDock } from "@/components/CaptureDock";
-import { Segmented } from "@/components/ui";
+import JellyRadio from "@/components/reactbits/JellyRadio";
 import { APP_VIEWS, APP_VIEW_LABELS, type AppViewName } from "@/lib/views";
 
 /**
@@ -29,7 +29,23 @@ export function AppView({ appId, view, children }: { appId: string; view: AppVie
 
   return (
     <div className="space-y-6">
-      <Segmented stretch label="View" items={APP_VIEWS.map((v) => ({ value: v, label: APP_VIEW_LABELS[v] }))} value={shown} onChange={show} />
+      {/* Scrolls sideways on a narrow phone rather than wrapping; the chips take the app's colour (accent tokens). */}
+      <div className="scrollbar-none -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <JellyRadio
+          ariaLabel="View"
+          items={APP_VIEWS.map((v) => ({ value: v, label: APP_VIEW_LABELS[v] }))}
+          value={shown}
+          onChange={(v) => show(v as AppViewName)}
+          size="md"
+          chipColor="var(--color-surface)"
+          activeColor="var(--color-accent)"
+          textColor="var(--color-ink-2)"
+          activeTextColor="var(--color-accent-ink)"
+          // JellyRadio pads itself so a chip has room to swell; pull it left so the first chip lines up with the header
+          // (only left: the vertical room keeps a swelling chip from being clipped by the scroll row).
+          className="-ml-[var(--jr-pad-x)]"
+        />
+      </div>
       <motion.div key={view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
         {children}
       </motion.div>

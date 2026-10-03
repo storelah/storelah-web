@@ -14,6 +14,8 @@ import { APP_THEMES } from "@/lib/themes";
 import { viewTheme } from "@/lib/view-frame";
 import { DOC_SECTIONS } from "./catalog";
 import { PromptedExample } from "./PromptedExample";
+import { AppTile } from "@/components/AppIcon";
+import { APP_ICON_KEYS, APP_ICON_LABELS } from "@/lib/app-icons";
 import { DocsNav } from "./DocsNav";
 import { GENERATIVE_EXAMPLES } from "./generative-examples";
 import { BLOCKS, BY_CATEGORY, BY_WEEK, calendarDays, EXPENSES, heatDays, TABLE_ROWS, VIEW_DATA } from "./samples";
@@ -76,7 +78,17 @@ export default function DocsPage() {
       <div className="min-w-0 space-y-16">
         <PageTitle sub="Every component an app can have, with live examples.">Components docs</PageTitle>
 
-        <Group index={0} eyebrow="01 · Non-generative">
+        <Group index={0} eyebrow="00 · Apps">
+          <Entry id="app-icons">
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {APP_ICON_KEYS.map((k) => (
+                <AppTile key={k} icon={k} label={APP_ICON_LABELS[k]} />
+              ))}
+            </div>
+          </Entry>
+        </Group>
+
+        <Group index={1} eyebrow="01 · Non-generative">
           <Entry id="form">
             <Inert>
               <FormComponent title="Add an expense" config={{ collection: "expenses" }} collection={EXPENSES} />
@@ -149,7 +161,7 @@ export default function DocsPage() {
 
         </Group>
 
-        <Group index={1} eyebrow="01 · Non-generative">
+        <Group index={2} eyebrow="01 · Non-generative">
           {BLOCKS.map((block) => (
             <Entry key={block.id} id={block.id}>
               <div className={block.cols === 2 ? "grid gap-6 md:grid-cols-2" : "grid max-w-xl gap-6"}>
@@ -163,7 +175,7 @@ export default function DocsPage() {
           ))}
         </Group>
 
-        <Group index={2} eyebrow="02 · Generative">
+        <Group index={3} eyebrow="02 · Generative">
           {GENERATIVE_EXAMPLES.map((ex) => {
             const compiled = compileView(ex.source);
             return (

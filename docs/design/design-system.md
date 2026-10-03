@@ -112,3 +112,7 @@ An app's Overview is one grid (`Renderer.tsx`): 2 columns on a phone, 4 on a wid
 | l | whole | whole | tables; block and coded views marked `wide` |
 
 Tiles in a row stretch to one height, so a summary card anchors its number at the bottom (`Stat`). Tiles with a design width (`Fit`: summary cards 220px, small block views 240px, roomier block views without charts 360px) shrink as a whole with CSS `zoom` when their column is narrower, keeping their proportions instead of wrapping; they never enlarge. Charts and coded views are left to size themselves. Inside block views, repeat grids follow the card's own width (container queries): two cards a row in a narrow card or on a phone, the full count only where there is room.
+
+### Numbers in components
+
+Components show numbers shortened from 1,000 up (RM 1.2K, 12.5K, RM 3.4M, 1.3B), so a long figure never overflows its tile; the exact figure is a hover away with a mouse (tooltip) and a tap away on a touch screen (tap again to shorten). One rule everywhere: `shortNumber` / `shortValue` in `src/lib/format.ts`, drawn by `Short` (`src/components/ui/Short.tsx`) in summary cards and block views, used for chart axes (tooltips show the exact value) and the heatmap legend. Coded views get the same through `@kit`: `format()` shortens, `formatFull()` does not, `<Num>` draws a number with the tooltip and tap. Tables and forms keep exact values: they are for reading and editing entries.

@@ -44,3 +44,32 @@ export function formatValue(value: unknown, field?: Pick<Field, "type" | "option
       return String(value);
   }
 }
+
+/** Numbers at or above this size are shortened in components (1.2K, 3.4M); the exact figure stays a hover or tap away. */
+export const SHORT_FROM = 1000;
+
+/**
+ * A number for a component: shortened with K, M or B from SHORT_FROM up, so long figures never overflow a tile, and the
+ * full figure for the tooltip. `currency` adds the currency; `unit` follows the number. Below SHORT_FROM both are the same.
+ */
+export function shortNumber(value: number, { currency, unit }: { currency?: string; unit?: string } = {}): { short: string; full: string } {
+  const big = Math.abs(value) >= SHORT_FROM;
+  const fmt = (compact: boolean) =>
+    new Intl.NumberFormat("en-MY", {
+      ...(currency ? { style: "currency", currency } : {}),
+      ...(compact ? { notation: "compact", maximumFractionDigits: 1 } : currency ? {} : { maximumFractionDigits: 2 }),
+    }).format(value);
+  const withUnit = (s: string) => (unit ? `${s} ${unit}` : s);
+  const full = withUnit(fmt(false));
+  return { short: big ? withUnit(fmt(true)) : full, full };
+}
+
+/** formatValue for a component: number and currency fields shortened (shortNumber), every other type as formatValue. */
+export function shortValue(value: unknown, field?: Pick<Field, "type" | "options">): { short: string; full: string } {
+  const n = Number(value);
+  if (field && (field.type === "number" || field.type === "currency") && value != null && value !== "" && Number.isFinite(n)) {
+    return shortNumber(n, field.type === "currency" ? { currency: field.options.currency ?? "MYR" } : { unit: field.options.unit });
+  }
+  const s = formatValue(value, field);
+  return { short: s, full: s };
+}

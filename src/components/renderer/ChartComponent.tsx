@@ -4,6 +4,10 @@ import dynamic from "next/dynamic";
 import type { ChartConfig } from "@/lib/registry/components";
 import { Card, CardTitle } from "@/components/ui";
 import { DEFAULT_DATA_THEME } from "@/lib/themes";
+import { shortNumber } from "@/lib/format";
+
+/** A tooltip's value: the exact figure. */
+const full = (v: unknown) => (typeof v === "number" ? shortNumber(v).full : String(v ?? ""));
 
 const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
 
@@ -47,7 +51,7 @@ export function ChartComponent({
       ? {
           color: colors,
           animationDuration: 300,
-          tooltip: { trigger: "item" },
+          tooltip: { trigger: "item", valueFormatter: full },
           // A legend under the ring instead of labels around it: outside labels are cut off on a narrow card.
           legend: { bottom: 0, icon: "circle", itemWidth: 8, itemHeight: 8, itemGap: 12, textStyle: { color: ink.legend, fontSize: 12 } },
           series: [
@@ -66,7 +70,7 @@ export function ChartComponent({
       : {
           color: colors,
           animationDuration: 300,
-          tooltip: { trigger: "axis" },
+          tooltip: { trigger: "axis", valueFormatter: full },
           grid: { left: 40, right: 12, top: 12, bottom: 36 },
           xAxis: {
             type: "category",
@@ -82,7 +86,8 @@ export function ChartComponent({
             splitLine: { show: true, lineStyle: { color: ink.guide, type: [4, 4], width: 1 } },
             axisLine: { show: false },
             axisTick: { show: false },
-            axisLabel: { color: ink.label },
+            // The scale is shortened (1.2K, 3M); hovering a bar or point shows its exact value (tooltip).
+            axisLabel: { color: ink.label, formatter: (v: number) => shortNumber(v).short },
           },
           series: [
             {

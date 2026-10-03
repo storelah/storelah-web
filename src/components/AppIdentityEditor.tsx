@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Edit how an app appears on the home screen: its name, icon and icon colour, with a live preview.
+ * Edit how an app appears on the home screen: its name and icon (each icon brings its own colour), with a live preview.
  * A bottom sheet (Vaul, like the Logs drawer): the preview and the Save button stay in view while the
  * icon list scrolls, so it never runs past the screen. Opened from the long-press menu on the apps grid,
  * by tapping an app while the grid shakes, and from the icon beside an app's title.
@@ -9,10 +9,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Drawer } from "vaul";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { AppIcon, APP_ICON_GLYPHS } from "@/components/AppIcon";
-import { Button, cx } from "@/components/ui";
-import { APP_ICON_KEYS, ICON_COLORS, ICON_COLOR_KEYS, appIconOf, type AppIconKey, type IconColorKey } from "@/lib/app-icons";
+import { AppTile } from "@/components/AppIcon";
+import { Button } from "@/components/ui";
+import { APP_ICON_KEYS, appIconOf, type AppIconKey } from "@/lib/app-icons";
 
 export type IdentityApp = { slug: string; name: string; icon: string | null; iconColor: string | null };
 
@@ -41,7 +40,6 @@ function EditorBody({ app, onDone }: { app: IdentityApp; onDone: () => void }) {
   const current = appIconOf(app);
   const [name, setName] = useState(app.name);
   const [icon, setIcon] = useState<AppIconKey>(current.icon);
-  const [color, setColor] = useState<IconColorKey>(current.color);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trimmed = name.trim();
@@ -53,7 +51,7 @@ function EditorBody({ app, onDone }: { app: IdentityApp; onDone: () => void }) {
     const res = await fetch(`/api/apps/${encodeURIComponent(app.slug)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: trimmed, icon, iconColor: color }),
+      body: JSON.stringify({ name: trimmed, icon }),
     });
     setBusy(false);
     if (!res.ok) {
@@ -69,7 +67,9 @@ function EditorBody({ app, onDone }: { app: IdentityApp; onDone: () => void }) {
       {/* Fixed top: the icon and name exactly as on the home screen, and the name field. */}
       <div className="shrink-0 space-y-4 px-5 pb-4 pt-3">
         <div className="flex items-center gap-4">
-          <AppIcon icon={icon} color={color} size={60} />
+          <div className="w-20 shrink-0">
+            <AppTile icon={icon} />
+          </div>
           <label className="min-w-0 flex-1 space-y-1">
             <span className="block text-xs font-medium text-ink-3">Name</span>
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} className="input" placeholder="One or two words" />
@@ -77,48 +77,14 @@ function EditorBody({ app, onDone }: { app: IdentityApp; onDone: () => void }) {
         </div>
       </div>
 
-      {/* Scrolls: colours and icons. */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto border-t border-line px-5 py-4">
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-ink-3">Colour</p>
-          <div role="radiogroup" aria-label="Icon colour" className="grid grid-cols-6 gap-2.5 sm:grid-cols-12">
-            {ICON_COLOR_KEYS.map((k) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={color === k}
-                aria-label={ICON_COLORS[k].label}
-                title={ICON_COLORS[k].label}
-                onClick={() => setColor(k)}
-                className={cx("mx-auto h-8 w-8 rounded-full transition", color === k ? "ring-2 ring-ink ring-offset-2 ring-offset-bg" : "active:scale-90")}
-                style={{ background: ICON_COLORS[k].fill }}
-              />
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-ink-3">Icon</p>
-          <div role="radiogroup" aria-label="Icon" className="grid grid-cols-6 gap-2 sm:grid-cols-8">
-            {APP_ICON_KEYS.map((k) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={icon === k}
-                aria-label={k.replace("_", " ")}
-                onClick={() => setIcon(k)}
-                className={cx(
-                  "flex aspect-square items-center justify-center rounded-[var(--radius-sm)] transition",
-                  icon === k ? "text-white" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
-                )}
-                style={icon === k ? { background: ICON_COLORS[color].fill } : undefined}
-              >
-                <HugeiconsIcon icon={APP_ICON_GLYPHS[k]} size={20} strokeWidth={1.7} />
-              </button>
-            ))}
-          </div>
+      {/* Scrolls: the icons, each drawn as it will look (its colour comes with it). */}
+      <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 py-4">
+        <div role="radiogroup" aria-label="Icon" className="grid grid-cols-4 gap-2.5 sm:grid-cols-6">
+          {APP_ICON_KEYS.map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={icon === k} aria-label={k.replace("_", " ")} onClick={() => setIcon(k)} className="block rounded-[11%] outline-none transition active:scale-95">
+              <AppTile icon={k} selected={icon === k} />
+            </button>
+          ))}
         </div>
       </div>
 

@@ -17,14 +17,14 @@ export function Nav({ user, admitted }: { user: { name: string; email: string } 
   const path = usePathname();
 
   return (
-    <div className="flex items-center gap-2 sm:gap-3">
+    // Admitted users on a phone navigate from the bottom tab bar (MobileTabBar); the header keeps only the brand.
+    <div className={cx("flex items-center gap-2 sm:gap-3", admitted && "max-sm:hidden")}>
       {admitted && (
         <nav className={segmented.track}>
           {items.map((it) => {
             const active = it.href === "/" ? path === "/" : path.startsWith(it.href);
             return (
-              // On a phone the logo already leads to Build, so its tab is left out and the bar is just Apps and Logs.
-              <Link key={it.href} href={it.href} className={cx(segmented.item(active), it.href === "/" && "max-sm:hidden")}>
+              <Link key={it.href} href={it.href} className={segmented.item(active)}>
                 {it.label}
               </Link>
             );

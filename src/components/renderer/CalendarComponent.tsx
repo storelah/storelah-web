@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Field } from "@/lib/db/schema";
-import { formatValue } from "@/lib/format";
+import { formatValue, shortNumber, shortValue } from "@/lib/format";
 import type { CalendarDay } from "@/lib/records";
 import type { CalendarConfig } from "@/lib/registry/components";
 import { HEAT_SHADES } from "@/lib/registry/vocab";
@@ -44,7 +44,10 @@ export function CalendarComponent({
 
   if (config?.style === "heatmap") {
     const sum = config.heat?.aggregate === "sum";
-    const fmt = (v: number) => (sum && heatField ? formatValue(Math.round(v * 100) / 100, heatField) : String(Math.round(v * 100) / 100));
+    // The legend is shortened (RM 1.2K+); a day's own label keeps the exact figure.
+    const round = (v: number) => Math.round(v * 100) / 100;
+    const fmt = (v: number) => (sum && heatField ? shortValue(round(v), heatField).full : String(round(v)));
+    const fmtShort = (v: number) => (sum && heatField ? shortValue(round(v), heatField).short : shortNumber(round(v)).short);
     const steps = thresholds(config.heat?.thresholds, Math.max(0, ...days.map((d) => d.value)), !sum);
     return (
       <Card>
@@ -79,7 +82,7 @@ export function CalendarComponent({
             );
           })}
         </div>
-        <Legend steps={steps} fmt={fmt} />
+        <Legend steps={steps} fmt={fmtShort} />
       </Card>
     );
   }

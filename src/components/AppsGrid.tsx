@@ -23,7 +23,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, Delete02Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
 import { AppCard } from "@/components/AppCard";
-import { AppIcon } from "@/components/AppIcon";
+import { AppTile } from "@/components/AppIcon";
 import { AppIdentityEditor } from "@/components/AppIdentityEditor";
 import { appIconOf } from "@/lib/app-icons";
 import { Button, cx } from "@/components/ui";
@@ -225,7 +225,7 @@ export function AppsGrid({ apps, collections, records, fresh }: { apps: App[]; c
   return (
     <>
       {/* Phone: four icons to a row, centred in their columns, as on a home screen. sm and up: window cards. */}
-      <div className="grid grid-cols-4 justify-items-center gap-y-7 sm:grid-cols-2 sm:justify-items-stretch sm:gap-x-8 sm:gap-y-10 lg:grid-cols-3">
+      <div className="grid grid-cols-3 gap-3 sm:grid-cols-2 sm:gap-x-8 sm:gap-y-10 lg:grid-cols-3">
         {shown.map((a, i) => {
           const isDragged = dragging === a.slug;
           const onTrash = isDragged && (overTrash || confirm?.slug === a.slug);
@@ -386,23 +386,22 @@ function AppMenu({ menu, onEdit, onDelete }: { menu: Menu; onEdit: () => void; o
 }
 
 /**
- * An app on the phone home screen: its icon (60px, like iOS) with its name under it in the home-screen label
- * style (system font, 12px, one line, centred, cut off with an ellipsis). A new app gets the blue dot iOS
- * shows beside a just-installed app's name.
+ * An app on the phone home screen: its 3D icon on a square tile with its name under it (AppTile). A new app gets a
+ * blue dot beside its name, as iOS marks a just-installed app.
  */
 function HomeIcon({ app, fresh }: { app: App; fresh: boolean }) {
-  const { icon, color } = appIconOf(app);
+  const { icon } = appIconOf(app);
   return (
-    <Link href={`/apps/${app.slug}`} draggable={false} className="flex w-[4.75rem] flex-col items-center gap-[5px] outline-none sm:hidden">
-      <AppIcon icon={icon} color={color} size={60} />
-      {/* The platform's own UI font (SF Pro on iPhone), like home-screen labels. */}
-      <span
-        className="flex max-w-full items-center gap-1 text-[12px] leading-[14px] tracking-[-0.005em] text-ink"
-        style={{ fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, sans-serif" }}
-      >
-        {fresh && <span aria-label="New" className="h-[5px] w-[5px] shrink-0 rounded-full bg-[#0a84ff]" />}
-        <span className="truncate">{app.name}</span>
-      </span>
+    <Link href={`/apps/${app.slug}`} draggable={false} className="block w-full rounded-[11%] outline-none sm:hidden">
+      <AppTile
+        icon={icon}
+        label={
+          <span className="inline-flex max-w-full items-center justify-center gap-1">
+            {fresh && <span aria-label="New" className="h-[5px] w-[5px] shrink-0 rounded-full bg-[#0a84ff]" />}
+            <span className="truncate">{app.name}</span>
+          </span>
+        }
+      />
     </Link>
   );
 }

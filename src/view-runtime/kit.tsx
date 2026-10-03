@@ -4,7 +4,8 @@
  * the prompt in src/prompts/PROMPTS-DESIGN-VIEW/WRITE-CODE lists exactly what is here.
  */
 import { HugeiconsIcon } from "@hugeicons/react";
-import { formatValue } from "@/lib/format";
+import { useState } from "react";
+import { shortNumber, shortValue } from "@/lib/format";
 import { VIEW_ICONS, type CustomIcon } from "@/lib/registry/custom";
 import { VIEW_ICON_SVGS } from "@/lib/registry/view-icons";
 import type { ViewField, ViewProps, ViewResult } from "@/lib/view-frame";
@@ -20,26 +21,54 @@ export function _setFields(next: Record<string, ViewField>) {
 
 const compact = new Intl.NumberFormat("en-MY", { notation: "compact", maximumFractionDigits: 1 });
 
-/**
- * A number or field value as the person reads it. `as` is a field key (uses that field's currency, unit or
- * choice labels) or one of "number", "currency" (RM), "percent" (0.42 -> 42%), "compact" (12.3K).
- */
-export function format(value: unknown, as?: string): string {
-  if (value == null || value === "") return "";
+/** Both forms of a value: `short` (from 1,000 up: 1.2K, RM 3.4M) and `full` (the exact figure). */
+function forms(value: unknown, as?: string): { short: string; full: string } {
+  if (value == null || value === "") return { short: "", full: "" };
   const n = Number(value);
   switch (as) {
     case undefined:
     case "number":
-      return Number.isFinite(n) ? new Intl.NumberFormat("en-MY", { maximumFractionDigits: 2 }).format(n) : String(value);
+      return Number.isFinite(n) ? shortNumber(n) : { short: String(value), full: String(value) };
     case "currency":
-      return new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(n);
-    case "percent":
-      return `${Math.round(n * 100)}%`;
+      return shortNumber(n, { currency: "MYR" });
+    case "percent": {
+      const p = `${Math.round(n * 100)}%`;
+      return { short: p, full: p };
+    }
     case "compact":
-      return compact.format(n);
+      return { short: compact.format(n), full: shortNumber(n).full };
     default:
-      return fields[as] ? formatValue(value, fields[as]) : String(value);
+      return fields[as] ? shortValue(value, fields[as]) : { short: String(value), full: String(value) };
   }
+}
+
+/**
+ * A number or field value as the person reads it. `as` is a field key (uses that field's currency, unit or
+ * choice labels) or one of "number", "currency" (RM), "percent" (0.42 -> 42%), "compact" (12.3K).
+ * Numbers from 1,000 up are shortened (1.2K, RM 3.4M) so they never overflow; formatFull gives the exact figure.
+ */
+export function format(value: unknown, as?: string): string {
+  return forms(value, as).short;
+}
+
+/** format() without shortening: the exact figure. */
+export function formatFull(value: unknown, as?: string): string {
+  return forms(value, as).full;
+}
+
+/**
+ * A number to show in the view: shortened like format(), with the exact figure as a tooltip on hover and on tap
+ * (tap again to shorten). The way to draw any headline or list amount.
+ */
+export function Num({ value, as }: { value: unknown; as?: string }) {
+  const { short, full } = forms(value, as);
+  const [open, setOpen] = useState(false);
+  if (short === full) return <>{short}</>;
+  return (
+    <span title={full} style={{ cursor: "help" }} onClick={() => setOpen((o) => !o)}>
+      {open ? full : short}
+    </span>
+  );
 }
 
 export const ICON_NAMES = VIEW_ICONS;
