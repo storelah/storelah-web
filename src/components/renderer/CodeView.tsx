@@ -110,10 +110,13 @@ export function CodeView({
 
   return (
     <div ref={box} className={cx("min-w-0", wide && "lg:col-span-2")}>
-      <div className="flex items-center justify-between gap-3 px-1 pb-1">
-        <h3 className="text-base font-normal tracking-tight text-ink">{title}</h3>
-        {actions}
-      </div>
+      {/* No title row when there is nothing to put in it (the docs page names the view itself). */}
+      {(title || actions) && (
+        <div className="flex items-center justify-between gap-3 px-1 pb-1">
+          <h3 className="text-base font-normal tracking-tight text-ink">{title}</h3>
+          {actions}
+        </div>
+      )}
       {error ? (
         <div className="surface space-y-1 p-5 text-sm">
           <p className="text-bad">This view hit an error while drawing.</p>
@@ -127,7 +130,7 @@ export function CodeView({
               // A new file is a new document: remount the frame instead of defining a second view in the old one.
               key={srcDoc}
               ref={frame}
-              title={title}
+              title={title || "Designed view"}
               sandbox="allow-scripts"
               srcDoc={srcDoc}
               className={cx("block h-full w-full border-0 bg-transparent", !ready && "opacity-0")}

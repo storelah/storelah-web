@@ -137,9 +137,9 @@ const BY_WEEK_Q = { name: "by_week", kind: "series", aggregate: "sum", field: "a
 const RECENT_Q = { name: "recent", kind: "rows", limit: 8 } as const;
 const OVER = { value: { query: "spent" }, op: "gt", than: { number: 1200 } } as const;
 
-type Variant = { name: string; what: string; config: CustomConfig; collection?: CollectionWithFields };
+type Variant = { name: string; config: CustomConfig; collection?: CollectionWithFields };
 /** One block of the block-view vocabulary, with its named variants. `cols`: variants side by side on a wide screen. */
-export type BlockDoc = { id: string; note: string; cols: 1 | 2; variants: Variant[] };
+export type BlockDoc = { id: string; cols: 1 | 2; variants: Variant[] };
 
 /** A block view on the expenses table with only the given queries and blocks. */
 const view = (queries: CustomConfig["queries"], blocks: CustomConfig["blocks"], look?: CustomConfig["look"]): CustomConfig => ({
@@ -153,26 +153,24 @@ const view = (queries: CustomConfig["queries"], blocks: CustomConfig["blocks"], 
 export const BLOCKS: BlockDoc[] = [
   {
     id: "block-hero",
-    note: "The one number the view is about, drawn large. At most one, first.",
     cols: 1,
     variants: [
-      { name: "Number", what: "The value and a caption.", config: view([SPENT], [{ type: "hero", value: { query: "spent" }, format: "auto", caption: "Spent this month" }]) },
+      { name: "Number", config: view([SPENT], [{ type: "hero", value: { query: "spent" }, format: "auto", caption: "Spent this month" }]) },
       {
         name: "Full",
-        what: "With an icon, an eyebrow line above and a verdict in the corner.",
+       
         config: view([SPENT], [{ type: "hero", value: { query: "spent" }, format: "auto", icon: "wallet", eyebrow: "{today}", aside: "On track", caption: "Spent this month" }]),
       },
     ],
   },
   {
     id: "block-stat",
-    note: "A headline number with a label. Consecutive stats sit side by side.",
     cols: 2,
     variants: [
-      { name: "Single", what: "One number, with an icon and a line under it.", config: view([SPENT], [{ type: "stat", label: "Spent", value: { query: "spent" }, format: "auto", icon: "wallet", sub: "this month" }]) },
+      { name: "Single", config: view([SPENT], [{ type: "stat", label: "Spent", value: { query: "spent" }, format: "auto", icon: "wallet", sub: "this month" }]) },
       {
         name: "Side by side",
-        what: "Two or three stats in a row.",
+       
         config: view(
           [SPENT, ENTRIES_Q],
           [
@@ -185,21 +183,20 @@ export const BLOCKS: BlockDoc[] = [
   },
   {
     id: "block-progress",
-    note: "Progress toward a target: a value and a max, each a number, a query or a field.",
     cols: 2,
     variants: [
-      { name: "Bar", what: "A horizontal track.", config: view([SPENT], [{ type: "progress", label: "Monthly budget", value: { query: "spent" }, max: { number: 1500 }, style: "bar", format: "currency" }]) },
-      { name: "Ring", what: "A circle, for a few headline goals.", config: view([SPENT], [{ type: "progress", label: "Monthly budget", value: { query: "spent" }, max: { number: 1500 }, style: "ring", format: "currency" }]) },
+      { name: "Bar", config: view([SPENT], [{ type: "progress", label: "Monthly budget", value: { query: "spent" }, max: { number: 1500 }, style: "bar", format: "currency" }]) },
+      { name: "Ring", config: view([SPENT], [{ type: "progress", label: "Monthly budget", value: { query: "spent" }, max: { number: 1500 }, style: "ring", format: "currency" }]) },
+      { name: "Over target", config: view([SPENT], [{ type: "progress", label: "Monthly budget", value: { query: "spent" }, max: { number: 1000 }, style: "bar", format: "currency" }]) },
     ],
   },
   {
     id: "block-badge",
-    note: "A short label in a tone: neutral, ok, warn or bad.",
     cols: 2,
     variants: [
       {
         name: "Tones",
-        what: "The four tones.",
+       
         config: view(
           [],
           [
@@ -212,20 +209,19 @@ export const BLOCKS: BlockDoc[] = [
       },
       {
         name: "Conditional",
-        what: "Shown only while its condition holds; here, spending over RM 1,200.",
+       
         config: view([SPENT], [{ type: "text", text: "Spent {spent} this month.", muted: true }, { type: "badge", text: "Over RM 1,200", tone: "warn", when: OVER }]),
       },
     ],
   },
   {
     id: "block-icon",
-    note: "An icon from a fixed set of 38, in a round chip coloured by tone.",
     cols: 1,
     variants: [
-      { name: "Chip", what: "One icon in a tone.", config: view([], [{ type: "icon", icon: "piggy_bank", tone: "ok" }]) },
+      { name: "Chip", config: view([], [{ type: "icon", icon: "piggy_bank", tone: "ok" }]) },
       {
         name: "Per entry",
-        what: "Inside a repeat, cases pick the icon and tone from each entry's fields.",
+       
         config: view(
           [RECENT_Q],
           [
@@ -255,41 +251,37 @@ export const BLOCKS: BlockDoc[] = [
   },
   {
     id: "block-bars",
-    note: "Ranked horizontal bars over a grouped query, largest first.",
     cols: 1,
-    variants: [{ name: "Ranked", what: "Spending by category.", config: view([BY_CATEGORY_Q], [{ type: "bars", title: "By category", series: "by_category", format: "auto" }]) }],
+    variants: [{ name: "Ranked", config: view([BY_CATEGORY_Q], [{ type: "bars", title: "By category", series: "by_category", format: "auto" }]) }],
   },
   {
     id: "block-chart",
-    note: "A chart over a grouped query, inside the view.",
     cols: 2,
     variants: [
-      { name: "Bar", what: "Categories or periods side by side.", config: view([BY_CATEGORY_Q], [{ type: "chart", title: "By category", kind: "bar", series: "by_category" }]) },
-      { name: "Line", what: "A trend over days, weeks or months.", config: view([BY_WEEK_Q], [{ type: "chart", title: "By week", kind: "line", series: "by_week" }]) },
-      { name: "Pie", what: "Shares of a whole.", config: view([BY_CATEGORY_Q], [{ type: "chart", title: "Share", kind: "pie", series: "by_category" }]) },
+      { name: "Bar", config: view([BY_CATEGORY_Q], [{ type: "chart", title: "By category", kind: "bar", series: "by_category" }]) },
+      { name: "Line", config: view([BY_WEEK_Q], [{ type: "chart", title: "By week", kind: "line", series: "by_week" }]) },
+      { name: "Pie", config: view([BY_CATEGORY_Q], [{ type: "chart", title: "Share", kind: "pie", series: "by_category" }]) },
     ],
   },
   {
     id: "block-text",
-    note: "Words in the person's language, with {placeholders} for numbers, fields and {today}.",
     cols: 2,
     variants: [
       {
         name: "Heading and text",
-        what: "A heading, a sentence with a number in it, and a muted line.",
+       
         config: view([SPENT], [{ type: "heading", text: "This month" }, { type: "text", text: "You have spent {spent} so far." }, { type: "text", text: "Updated {today}", muted: true }]),
       },
-      { name: "Divider", what: "A hairline between parts.", config: view([], [{ type: "text", text: "Above the line" }, { type: "divider" }, { type: "text", text: "Below the line" }]) },
+      { name: "Divider", config: view([], [{ type: "text", text: "Above the line" }, { type: "divider" }, { type: "text", text: "Below the line" }]) },
     ],
   },
   {
     id: "block-repeat",
-    note: "Draws its items (heading, text, stat, progress, badge, icon) once per entry of a rows query.",
     cols: 1,
     variants: [
       {
         name: "Grid",
-        what: "Cards in 1 to 4 columns; here a ring per savings goal.",
+       
         collection: GOALS,
         config: {
           collection: "goals",
@@ -310,7 +302,7 @@ export const BLOCKS: BlockDoc[] = [
       },
       {
         name: "Strip",
-        what: "Small tiles in a row that scrolls sideways, like an hourly forecast.",
+       
         config: view(
           [RECENT_Q],
           [
@@ -331,18 +323,17 @@ export const BLOCKS: BlockDoc[] = [
   },
   {
     id: "block-look",
-    note: "How the whole view looks, set once per view.",
     cols: 1,
     variants: [
-      { name: "Plain", what: "A white card like the rest of the page.", config: view([SPENT], [{ type: "hero", value: { query: "spent" }, format: "auto", icon: "wallet", caption: "Spent this month" }], { style: "plain" }) },
+      { name: "Plain", config: view([SPENT], [{ type: "hero", value: { query: "spent" }, format: "auto", icon: "wallet", caption: "Spent this month" }], { style: "plain" }) },
       {
         name: "Hero",
-        what: "Filled with a strong colour (blue, green, yellow, red, purple or ink) and white text.",
+       
         config: view([SPENT], [{ type: "hero", value: { query: "spent" }, format: "auto", icon: "wallet", aside: "On track", caption: "Spent this month" }], { style: "hero", color: "green" }),
       },
       {
         name: "Hero with graphs · ink",
-        what: "Charts and ranked bars on a coloured view sit on a glass well: a white tint of the fill, with white series and dashed guides.",
+       
         config: view(
           [SPENT, BY_WEEK_Q, BY_CATEGORY_Q],
           [
@@ -356,7 +347,7 @@ export const BLOCKS: BlockDoc[] = [
       },
       {
         name: "Hero with graphs · blue",
-        what: "The same glass on another colour: it is a tint of the fill, so it adapts to every view colour.",
+       
         config: view(
           [SPENT, BY_WEEK_Q, BY_CATEGORY_Q],
           [
@@ -370,7 +361,7 @@ export const BLOCKS: BlockDoc[] = [
       },
       {
         name: "Hero with alert",
-        what: "Switches colour, and replaces the corner verdict, while a condition holds; here, spending over RM 1,200.",
+       
         config: view([SPENT], [{ type: "hero", value: { query: "spent" }, format: "auto", icon: "wallet", aside: "On track", caption: "Spent this month" }], {
           style: "hero",
           color: "green",

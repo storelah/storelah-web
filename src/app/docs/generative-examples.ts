@@ -11,7 +11,6 @@ export type GenerativeExample = {
   id: string;
   /** The kind of request that leads to this view. */
   prompt: string;
-  note: string;
   color: AppColor | null;
   fields: ViewField[];
   data: (today: string) => Record<string, ViewResult>;
@@ -34,7 +33,6 @@ export const GENERATIVE_EXAMPLES: GenerativeExample[] = [
   {
     id: "gen-budget-gauge",
     prompt: "Show this month's spending as a fuel gauge against my RM1,500 budget, with my latest expenses beside it.",
-    note: "A hand-drawn SVG gauge whose colour turns amber past 70% and red past 90%. Tap an expense for its details.",
     color: "green",
     fields: [f("item", "Item", "text"), f("amount", "Amount", "currency", MYR), f("category", "Category", "select", { choices: [{ value: "food", label: "Food" }, { value: "transport", label: "Transport" }, { value: "bills", label: "Bills" }] }), f("date", "Date", "date")],
     data: (today) => ({
@@ -90,7 +88,6 @@ export default function View({ data, example }: ViewProps) {
   {
     id: "gen-savings-jars",
     prompt: "Draw each savings goal as a jar filling up. Warn me about any goal due within a month that isn't close.",
-    note: "One SVG jar per goal, filled to the share saved. Jars due within 30 days turn amber; finished ones turn green.",
     color: "blue",
     fields: [f("goal", "Goal", "text"), f("saved", "Saved", "currency", MYR), f("target", "Target", "currency", MYR), f("due", "Due", "date")],
     data: (today) => ({
@@ -156,7 +153,6 @@ export default function View({ data, today }: ViewProps) {
   {
     id: "gen-workout-heatmap",
     prompt: "A calendar heatmap of my workouts over the last 12 weeks, with my current streak.",
-    note: "84 days as a grid, darker for longer sessions, with the streak and this month's minutes on top. Tap a day.",
     color: "purple",
     fields: [f("minutes", "Minutes", "number", { unit: "min" }), f("date", "Date", "date")],
     data: (today) => {
@@ -235,7 +231,6 @@ export default function View({ data, today }: ViewProps) {
   {
     id: "gen-invoice-timeline",
     prompt: "A timeline of this month's invoices by due date: paid, waiting, and overdue ones that pulse. Put what I'm still owed on top.",
-    note: "Invoices placed on the month by due date, overdue ones pulsing red, with the amount still owed as the headline.",
     color: null,
     fields: [f("client", "Client", "text"), f("amount", "Amount", "currency", MYR), f("due", "Due", "date"), f("status", "Status", "select", { choices: [{ value: "paid", label: "Paid" }, { value: "sent", label: "Sent" }, { value: "overdue", label: "Overdue" }] })],
     data: (today) => {
@@ -310,7 +305,6 @@ export default function View({ data, today }: ViewProps) {
   {
     id: "gen-dose-clock",
     prompt: "Show today's medicine doses on a 24-hour clock so I can see what's taken and what's next.",
-    note: "A 24-hour dial with each dose as a marker, filled once taken, and a hand at the current time.",
     color: "red",
     fields: [f("medicine", "Medicine", "text"), f("time", "Time", "text"), f("taken", "Taken", "boolean")],
     data: () => ({
@@ -386,7 +380,6 @@ export default function View({ data }: ViewProps) {
   {
     id: "gen-receipt",
     prompt: "Print this month's spending like a shop receipt, with the total and what's left of my budget at the bottom.",
-    note: "A receipt with dotted leaders, a total, the budget left, a barcode and a torn edge, all in CSS and SVG.",
     color: "yellow",
     fields: [f("item", "Item", "text"), f("amount", "Amount", "currency", MYR)],
     data: () => ({

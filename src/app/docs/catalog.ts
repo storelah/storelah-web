@@ -30,13 +30,11 @@ import {
 } from "@hugeicons/core-free-icons";
 
 export type DocEntry = { value: string; label: string; icon: IconSvgElement };
-export type DocSection = { label: string; blurb: string; children: DocEntry[] };
+export type DocSection = { label: string; children: DocEntry[] };
 
 export const DOC_SECTIONS: DocSection[] = [
   {
     label: "Non-generative",
-    blurb:
-      "Components drawn by our own code, placed by the app builder when it builds an app. The model only chooses which component and fills its settings, so every app shares the same shapes.",
     children: [
       { value: "form", label: "Form", icon: Note01Icon },
       { value: "table", label: "Table", icon: TableIcon },
@@ -47,8 +45,6 @@ export const DOC_SECTIONS: DocSection[] = [
   },
   {
     label: "Block views",
-    blurb:
-      "Also non-generative. “Design a view” with “From blocks” composes a view from these blocks, drawn by our own code: the model picks blocks and fills them, so it is fast and cannot break, but every block view is made of the same shapes.",
     children: [
       { value: "block-hero", label: "Hero", icon: StarIcon },
       { value: "block-stat", label: "Stat", icon: DashboardSquare01Icon },
@@ -64,8 +60,6 @@ export const DOC_SECTIONS: DocSection[] = [
   },
   {
     label: "Generative",
-    blurb:
-      "Bespoke views from “Design a view” with “Bespoke”. The model writes one React file for the request, and it runs in a sandbox with the app's data and colours. There is no fixed list: these are examples of what it can draw. Each is hand-written to the same rules the model follows (same imports, same checks) and drawn live.",
     children: [
       { value: "gen-budget-gauge", label: "Budget gauge", icon: Timer02Icon },
       { value: "gen-savings-jars", label: "Savings jars", icon: PiggyBankIcon },

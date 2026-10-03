@@ -121,13 +121,49 @@ function holds(ctx: Ctx, c: CustomCondition, row?: Row): boolean {
   return { gt: a > b, gte: a >= b, lt: a < b, lte: a <= b, eq: a === b, neq: a !== b }[c.op];
 }
 
-function Ring({ ratio }: { ratio: number }) {
-  const r = 26;
+/**
+ * A track toward a target, with a knob where it has got to: a soft recessed groove, a fill that grows in from the
+ * left, faint notches at each quarter, and a round knob (the data colour's ink, ringed in the data colour, so it
+ * reads on white cards and on coloured views alike). Past the target it turns red. Shared by progress bars and
+ * ranked bars; `size` sets the groove and knob.
+ */
+function Track({ ratio, over, size = "md", notches = true }: { ratio: number; over?: boolean; size?: "sm" | "md"; notches?: boolean }) {
+  const r = Math.min(Math.max(ratio, 0), 1);
+  const groove = size === "md" ? "h-3" : "h-2.5";
+  const knob = size === "md" ? "h-5 w-5 border-[3px]" : "h-4 w-4 border-[2.5px]";
+  return (
+    // Padding on both sides gives the knob room at 0% and 100% without leaving the card.
+    <div className="px-2.5">
+      <div className={cx("relative rounded-[var(--radius-pill)] bg-surface-2 shadow-[inset_0_1px_2px_rgb(0_0_0_/_0.08)]", groove)}>
+        {/* Notches only on the part still to go: on the fill they would read as dots on the bar. */}
+        {notches &&
+          [0.25, 0.5, 0.75].filter((n) => n > r + 0.03).map((n) => (
+            <span key={n} className="absolute top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-3/30" style={{ left: `${n * 100}%` }} aria-hidden />
+          ))}
+        <div
+          className={cx("track-grow relative h-full rounded-[var(--radius-pill)]", over ? "bg-bad" : "bg-gradient-to-r from-data/55 to-data")}
+          style={{ width: `${r * 100}%` }}
+        >
+          {r > 0 && (
+            <span
+              className={cx("absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 rounded-full bg-data-ink shadow-[0_2px_6px_rgb(0_0_0_/_0.18)]", knob, over ? "border-bad" : "border-data")}
+              aria-hidden
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A ring toward a target. No knob: that is for horizontal tracks only. */
+function Ring({ ratio, over }: { ratio: number; over?: boolean }) {
+  const r = 25;
   const c = 2 * Math.PI * r;
   return (
     <svg viewBox="0 0 64 64" className="h-16 w-16 shrink-0 -rotate-90" aria-hidden>
-      <circle cx="32" cy="32" r={r} fill="none" strokeWidth="7" className="stroke-surface-2" />
-      <circle cx="32" cy="32" r={r} fill="none" strokeWidth="7" strokeLinecap="round" className="stroke-data" strokeDasharray={`${c * ratio} ${c}`} />
+      <circle cx="32" cy="32" r={r} fill="none" strokeWidth="8" className="stroke-surface-2" />
+      <circle cx="32" cy="32" r={r} fill="none" strokeWidth="8" strokeLinecap="round" className={cx("ring-grow", over ? "stroke-bad" : "stroke-data")} strokeDasharray={`${c * ratio} ${c}`} style={{ "--ring-c": c } as CSSProperties} />
     </svg>
   );
 }
@@ -184,6 +220,7 @@ function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
       const value = resolve(ctx, b.value, row);
       const max = resolve(ctx, b.max, row);
       const ratio = max.value > 0 ? Math.min(Math.max(value.value / max.value, 0), 1) : 0;
+      const over = max.value > 0 && value.value > max.value;
       const pct = `${Math.round(ratio * 100)}%`;
       // "percent" on a progress means: show how far along it is, not the two amounts as percentages.
       const amounts = b.format === "percent" ? pct : `${show(value, b.format)}`;
@@ -192,7 +229,7 @@ function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
         return (
           <div className="flex items-center gap-4">
             <div className="relative">
-              <Ring ratio={ratio} />
+              <Ring ratio={ratio} over={over} />
               <span className="absolute inset-0 flex items-center justify-center text-xs font-medium text-ink">{pct}</span>
             </div>
             <div className="min-w-0">
@@ -205,16 +242,14 @@ function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
         );
       }
       return (
-        <div className="space-y-1.5">
+        <div className="space-y-2.5">
           <div className="flex items-baseline justify-between gap-3 text-sm">
             <span className="truncate text-ink-2">{b.label}</span>
             <span className="shrink-0 text-ink">
               {amounts} {of && <span className="text-ink-3">/ {of}</span>}
             </span>
           </div>
-          <div className="h-2 overflow-hidden rounded-[var(--radius-pill)] bg-surface-2">
-            <div className="h-full rounded-[var(--radius-pill)] bg-data" style={{ width: pct }} />
-          </div>
+          <Track ratio={ratio} over={over} />
         </div>
       );
     }
@@ -262,18 +297,16 @@ function block(ctx: Ctx, b: CustomBlock): ReactNode {
       const top = Math.max(...points.map((p) => p.value), 0);
       return onWell(
         ctx,
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <Eyebrow>{b.title}</Eyebrow>
           {points.length === 0 && <p className="text-sm text-ink-3">No data yet.</p>}
           {points.map((p) => (
-            <div key={p.label} className="space-y-1">
+            <div key={p.label} className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="truncate text-ink-2">{p.label}</span>
                 <span className="shrink-0 text-ink">{show({ value: p.value, field }, b.format)}</span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-[var(--radius-pill)] bg-surface-2">
-                <div className="h-full rounded-[var(--radius-pill)] bg-data" style={{ width: `${top > 0 ? (p.value / top) * 100 : 0}%` }} />
-              </div>
+              <Track ratio={top > 0 ? p.value / top : 0} size="sm" notches={false} />
             </div>
           ))}
         </div>,
