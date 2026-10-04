@@ -14,7 +14,7 @@
  * role `app_user`, which cannot bypass RLS.
  */
 import { sql } from "drizzle-orm";
-import { bigint, boolean, index, integer, jsonb, pgPolicy, pgRole, pgTable, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** Non-superuser role the app runs queries as. Created by drizzle-kit (entities.roles). */
 export const appUser = pgRole("app_user");
@@ -286,6 +286,10 @@ export const conversations = pgTable(
  * not under RLS: they are read and written only by the auth server through
  * the owner connection, never inside withTenant.
  */
+/** What a user may do. "admin" adds the admin dashboard (users, usage, simulate account); set only by scripts/admin-grant.ts. */
+export const USER_ROLES = ["user", "admin"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
 export const authUsers = pgTable("auth_users", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -294,6 +298,13 @@ export const authUsers = pgTable("auth_users", {
   image: text("image"),
   /** When this user entered the pre-release code. Null = signed in but not let in yet. */
   prereleaseAt: timestamp("prerelease_at", { withTimezone: true }),
+  role: text("role", { enum: USER_ROLES }).notNull().default("user"),
+  /**
+   * The user's own workspace: everything they create lives in this tenant, so RLS shows each user only their own
+   * apps, entries and conversations. Created on first admitted access (src/lib/db/tenant.ts). Users that existed
+   * before per-user workspaces keep the shared tenant they used (migration 0012).
+   */
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -367,3 +378,82 @@ export const modelUsage = pgTable("model_usage", {
   exhaustedAt: timestamp("exhausted_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/*
+ * Model catalogue and consumption log. Not tenant-scoped and not under RLS: written by the app through the owner
+ * connection (src/lib/usage) and read only by admins (/admin/usage).
+ */
+
+/** Every model the app may call, with its price, so each logged call can be costed when it is written. */
+export const aiModels = pgTable("ai_models", {
+  /** The provider's model id, as sent in the request (e.g. "qwen3.8-max", "qwen3-asr-flash", "jev-latest"). */
+  id: text("id").primaryKey(),
+  provider: text("provider").notNull().default("dashscope"),
+  label: text("label").notNull().default(""),
+  /** Prices per million tokens, in `currency`. Zero until an admin sets them; calls are then logged at no cost. */
+  inputPricePerMTok: numeric("input_price_per_mtok", { precision: 14, scale: 6, mode: "number" }).notNull().default(0),
+  outputPricePerMTok: numeric("output_price_per_mtok", { precision: 14, scale: 6, mode: "number" }).notNull().default(0),
+  currency: text("currency").notNull().default("USD"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Which product flow a model call served, for "app building vs data ingestion". */
+export const USAGE_FLOWS = ["build_chat", "build_app", "design_view", "ingest", "other"] as const;
+export type UsageFlow = (typeof USAGE_FLOWS)[number];
+
+/**
+ * One row per model call. `request_id` groups the calls one user request made (a build, a capture), so a request's
+ * total is a GROUP BY. Costs are computed from ai_models at write time and stored, so a later price change never
+ * rewrites history. Rows are appended in batches by an in-process queue and never block or fail the call they log.
+ */
+export const aiUsageLog = pgTable(
+  "ai_usage_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    requestId: uuid("request_id").notNull(),
+    userId: text("user_id").references(() => authUsers.id, { onDelete: "set null" }),
+    tenantId: uuid("tenant_id"),
+    flow: text("flow", { enum: USAGE_FLOWS }).notNull(),
+    /** The step within the flow: "blueprint", "plan", "code", "chat", "decide", "extract", "asr"... */
+    step: text("step").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    inputCost: numeric("input_cost", { precision: 16, scale: 8, mode: "number" }).notNull().default(0),
+    outputCost: numeric("output_cost", { precision: 16, scale: 8, mode: "number" }).notNull().default(0),
+    currency: text("currency").notNull().default("USD"),
+    durationMs: integer("duration_ms"),
+    status: text("status", { enum: ["ok", "error"] }).notNull().default("ok"),
+    error: text("error"),
+    /** What was sent and returned, trimmed to a few KB, for the admin's payload view. */
+    payload: jsonb("payload").$type<Record<string, unknown>>(),
+  },
+  (t) => [
+    index("ai_usage_log_at").on(t.at),
+    index("ai_usage_log_user_at").on(t.userId, t.at),
+    index("ai_usage_log_flow_at").on(t.flow, t.at),
+    index("ai_usage_log_request").on(t.requestId),
+  ],
+);
+
+/** Every privileged admin action (simulating an account, changing a role), with who, whom, when and from where. */
+export const adminAudit = pgTable(
+  "admin_audit",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    adminId: text("admin_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    action: text("action").notNull(),
+    targetUserId: text("target_user_id").references(() => authUsers.id, { onDelete: "set null" }),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    detail: jsonb("detail").$type<Record<string, unknown>>(),
+  },
+  (t) => [index("admin_audit_at").on(t.at), index("admin_audit_admin").on(t.adminId, t.at)],
+);
+

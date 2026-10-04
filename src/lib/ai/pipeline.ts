@@ -23,6 +23,7 @@ import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { transcribe } from "./asr";
 import { askJev, jevAvailable } from "./jev";
 import { traced } from "./tracing";
+import { withUsageStep } from "@/lib/usage/context";
 import { extractModel, generateValidatedJson } from "./qwen";
 import { fallbackUserPrompt, FALLBACK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/fallback";
 import { buildQuestions, NONE, UNKNOWN, type AppCtx } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
@@ -190,13 +191,13 @@ async function extractEntries(transcript: string, collection: CollectionCtx): Pr
   const entry = { type: "object", properties: props, required: collection.fields.map((f) => f.key), additionalProperties: false };
   const schema = { type: "object", properties: { entries: { type: "array", minItems: 1, items: entry } }, required: ["entries"], additionalProperties: false };
   const now = localIso(new Date());
-  const { value, attempts } = await generateValidatedJson<{ entries: Record<string, unknown>[] }>({
+  const { value, attempts } = await withUsageStep("extract", () => generateValidatedJson<{ entries: Record<string, unknown>[] }>({
     model: extractModel(),
     system: extractSystemPrompt(now),
     prompt: extractUserPrompt(collection, transcript),
     schema,
     temperature: 0,
-  });
+  }), "ingest");
   return { entries: value.entries, ms: Date.now() - started, attempts };
 }
 
@@ -212,7 +213,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
 
   if (input.kind === "voice") {
     if (!input.audio) throw new Error("voice capture needs audio");
-    const tr = await transcribe(input.audio.buffer, input.audio.mimeType);
+    const audio = input.audio;
+    const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType), "ingest");
     transcript = tr.text;
     language = tr.language;
     timings.transcribe = tr.ms;
@@ -241,13 +243,15 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // slowest step; measured captures went from ~7 s to ~4 s. A "none of these" decision discards it.
   // Jev when a route is configured; if that call fails (no credits, outage, timeout) the capture still
   // completes on the Qwen fallback and the decision records why.
-  const deciding = jevAvailable()
-    ? decideWithJev(transcript, collections).catch(async (e: Error) => {
-        console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
-        const d = await decideWithQwen(transcript, collections);
-        return { ...d, model: `${d.model} (jev failed: ${e.message.slice(0, 120)})` };
-      })
-    : decideWithQwen(transcript, collections);
+  const deciding = withUsageStep("decide", () =>
+    jevAvailable()
+      ? decideWithJev(transcript, collections).catch(async (e: Error) => {
+          console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
+          const d = await decideWithQwen(transcript, collections);
+          return { ...d, model: `${d.model} (jev failed: ${e.message.slice(0, 120)})` };
+        })
+      : decideWithQwen(transcript, collections),
+  "ingest");
   const earlyExtract = collections.length === 1 ? extractEntries(transcript, collections[0]).catch((e: Error) => e) : null;
   const decision = await deciding;
   timings.decide = decision.ms;

@@ -27,6 +27,7 @@ import { completePreview, PreviewResult } from "./design-view";
 import { codeModel, generateModel, generateValidatedJson } from "./qwen";
 import { generateText, traced } from "./tracing";
 import { NeedSchema } from "./need";
+import { withUsageStep } from "@/lib/usage/context";
 
 const PlanSchema = Type.Object(
   {
@@ -95,14 +96,20 @@ function extractCode(text: string): string {
 async function writeCode(messages: ModelMessage[], attempts = CODE_ATTEMPTS, check?: (source: string) => string[]): Promise<{ source: string; js: string }> {
   let errors: string[] = [];
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    const result = await generateText({
-      model: codeModel(),
-      system: WRITE_CODE_SYSTEM_PROMPT,
-      messages,
-      temperature: 0.5,
-      maxRetries: 1,
-      timeout: { totalMs: CODE_TIMEOUT_MS },
-    });
+    // A retry after failed checks is logged as "<step>.retry", so the cost of fixing shows apart from the first file.
+    const result = await withUsageStep(
+      (step) => (attempt === 1 ? (step ?? "code") : `${step ?? "code"}.retry`),
+      () =>
+        generateText({
+          model: codeModel(),
+          system: WRITE_CODE_SYSTEM_PROMPT,
+          messages,
+          temperature: 0.5,
+          maxRetries: 1,
+          timeout: { totalMs: CODE_TIMEOUT_MS },
+        }),
+      "design_view",
+    );
     const source = extractCode(result.text);
     const compiled = compileView(source);
     const missing = compiled.ok ? (check?.(source) ?? []) : [];
@@ -147,7 +154,7 @@ export function coverageErrors(source: string, requirements: Plan["requirements"
 }
 
 async function designCodeViewInner(tenantId: string, bundle: AppBundle, request: string): Promise<DesignedCodeView> {
-  const { value: plan } = await generateValidatedJson<Plan>({
+  const { value: plan } = await withUsageStep("plan", () => generateValidatedJson<Plan>({
     model: generateModel(),
     system: PLAN_VIEW_SYSTEM_PROMPT,
     prompt: designViewUserPrompt(
@@ -161,10 +168,10 @@ async function designCodeViewInner(tenantId: string, bundle: AppBundle, request:
     schema: PlanSchema,
     lint: (p) => lintPlan(bundle, p),
     temperature: 0.6,
-  });
+  }), "design_view");
   const collection = bundle.collections.find((c) => c.key === plan.collection)!;
   const examples = completePreview(plan.queries, plan.preview);
-  const { source, js } = await writeCode([{ role: "user", content: writeCodeUserPrompt(codeContext(bundle, collection, plan, examples), request) }], CODE_ATTEMPTS, (src) => coverageErrors(src, plan.requirements));
+  const { source, js } = await withUsageStep("code", () => writeCode([{ role: "user", content: writeCodeUserPrompt(codeContext(bundle, collection, plan, examples), request) }], CODE_ATTEMPTS, (src) => coverageErrors(src, plan.requirements)), "design_view");
   // With entries, preview with the real numbers: the person judges the design on their own data.
   const real = (await countRecords(tenantId, collection.id)) > 0;
   return {
@@ -191,14 +198,14 @@ async function repairCodeViewInner(bundle: AppBundle, input: CodeRepairInput): P
   const queryErrors = lintQueries(input.config.queries, col.fields);
   if (queryErrors.length) throw new Error(queryErrors.join("; "));
   const prompt = writeCodeUserPrompt(codeContext(bundle, col, { title: input.title, brief: input.brief, queries: input.config.queries }, input.preview), input.request);
-  const { source, js } = await writeCode(
+  const { source, js } = await withUsageStep("repair", () => writeCode(
     [
       { role: "user", content: prompt },
       { role: "assistant", content: "```tsx\n" + input.config.source + "\n```" },
       { role: "user", content: writeCodeRepairMessage([input.error.slice(0, 1500)], "browser") },
     ],
     2,
-  );
+  ), "design_view");
   return { config: { ...input.config, source }, js };
 }
 

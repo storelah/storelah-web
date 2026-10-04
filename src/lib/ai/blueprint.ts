@@ -16,6 +16,7 @@ import { validateComponentConfig } from "@/lib/registry/validate";
 import { pickDateFieldKey } from "@/lib/registry/fields";
 import { generateModel, generateValidatedJson } from "./qwen";
 import { traced } from "./tracing";
+import { withUsageStep } from "@/lib/usage/context";
 import { NeedSchema, type Need } from "./need";
 
 const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
@@ -207,7 +208,8 @@ export type BuildStep = (label: string) => void;
 
 async function generateBlueprintInner(prompt: string, onStep?: BuildStep): Promise<{ blueprint: Blueprint; need: Need; attempts: number }> {
   onStep?.("Working out what you need, then the tables and components");
-  const { value, attempts } = await generateValidatedJson<BlueprintReply>({
+  // Logged as app building, also when the build chat's build_app tool runs it inside a chat turn.
+  const { value, attempts } = await withUsageStep("blueprint", () => generateValidatedJson<BlueprintReply>({
     model: generateModel(),
     system: DESIGN_SYSTEM_PROMPT,
     prompt: designUserPrompt(prompt),
@@ -215,7 +217,7 @@ async function generateBlueprintInner(prompt: string, onStep?: BuildStep): Promi
     lint: (reply) => lintBlueprint(reply),
     temperature: 0.3,
     onRepair: (errors) => onStep?.(`Fixing ${errors.length === 1 ? "1 problem" : `${errors.length} problems`} the checks found`),
-  });
+  }), "build_app");
   onStep?.("Checked against the component registry");
   const { need, ...blueprint } = value;
   return { blueprint, need, attempts };

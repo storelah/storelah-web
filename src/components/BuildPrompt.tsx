@@ -36,6 +36,7 @@ import ParticleText from "@/components/reactbits/ParticleText";
 import { cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
+import { announceConversation, conversationTitle } from "@/lib/conversation-events";
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
 import type { FieldType } from "@/lib/db/schema";
 import { formatDateTime } from "@/lib/format";
@@ -230,6 +231,8 @@ export function BuildPrompt({
       return;
     }
     if (!chatting) window.history.replaceState(null, "", `/?c=${chatId}`);
+    // The sidebar lists it (or moves it to the top) at once, without reloading the page under the chat.
+    announceConversation(chatId, chatting ? undefined : conversationTitle(prompt));
     stick.current = true;
     void sendMessage({ text: prompt });
     setText("");
@@ -340,7 +343,10 @@ export function BuildPrompt({
   );
 
   return (
-    <div className={cx("mx-auto w-full max-w-[760px] text-left", chatting && "-mb-32 flex min-h-[calc(100dvh-6.5rem)] flex-col")}>
+    // While chatting it fills the screen below the shell: on a phone the slim header (3.5rem) and <main>'s top padding
+    // (2rem); from sm up there is no header (the sidebar is beside it), only the padding. -mb-32 takes back <main>'s
+    // bottom padding, which is there for the tab bar that steps aside during a chat.
+    <div className={cx("mx-auto w-full max-w-[760px] text-left", chatting && "-mb-32 flex min-h-[calc(100dvh-5.5rem)] flex-col sm:min-h-[calc(100dvh-2rem)]")}>
       <div className={cx("relative text-center", chatting ? "pb-1" : "pb-6")}>
         <div role="heading" aria-level={1}>
           <ParticleText

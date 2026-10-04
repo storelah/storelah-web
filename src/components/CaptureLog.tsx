@@ -8,7 +8,7 @@ import { formatDateTime } from "@/lib/format";
 import { Button, Empty, cx } from "@/components/ui";
 
 /** Each outcome as a small coloured mark: a green tick for saved, a red cross for not saved. The words are kept for screen readers, the tooltip and the opened row. */
-const STATUS: Record<string, { text: string; icon: IconSvgElement; tone: string }> = {
+export const STATUS: Record<string, { text: string; icon: IconSvgElement; tone: string }> = {
   saved: { text: "Saved", icon: Tick02Icon, tone: "bg-ok/10 text-ok" },
   confirmed: { text: "Saved", icon: Tick02Icon, tone: "bg-ok/10 text-ok" },
   failed: { text: "Not saved", icon: Cancel01Icon, tone: "bg-bad/10 text-bad" },
@@ -38,7 +38,8 @@ const when = (at: Date | string) => formatDateTime(at, false);
 /**
  * What was said or typed, newest first, as a plain table. A row opens to the recording
  * itself and the details stored with it. `appId` limits it to one app (the Recordings
- * view); without it this is the Logs page, and each row also says which app it was filed under.
+ * view); without it each row also says which app it was filed under. The Logs page draws its own
+ * notification-style list (src/app/logs/LogsFeed.tsx) and reuses Details and STATUS from here.
  */
 export function CaptureLog({ initial, appId }: { initial: CaptureLogPage; appId?: string }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -144,7 +145,8 @@ export function CaptureLog({ initial, appId }: { initial: CaptureLogPage; appId?
   );
 }
 
-function Details({ capture: c, filed }: { capture: CaptureLogRow; filed: string | null }) {
+/** An opened entry: what was said, the recording when one was kept, and the details stored with it. Also used by the Logs page. */
+export function Details({ capture: c, filed }: { capture: CaptureLogRow; filed: string | null }) {
   const d = c.decision as { model?: string; language?: string };
   const meta: [string, string][] = [
     ["Status", STATUS[c.status].text],

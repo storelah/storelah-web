@@ -6,6 +6,7 @@ import { isBuildModel } from "@/lib/ai/models";
 import { generateModel, withBuildModel } from "@/lib/ai/qwen";
 import { isConversationId, saveConversation } from "@/lib/conversations";
 import { currentTenantId } from "@/lib/db/tenant";
+import { withUsageRequest } from "@/lib/usage/context";
 import { buildChatSystemPrompt } from "@/prompts/PROMPTS-BUILD-CHAT/CHAT/system";
 
 export const maxDuration = 300;
@@ -23,8 +24,9 @@ export async function POST(req: Request) {
   const tenantId = await currentTenantId();
   const apps = await listApps(tenantId);
 
-  // The stream (and the tools it runs later) is created inside the override, so all of it sees the picked model.
-  const stream = withBuildModel(isBuildModel(model) ? model : undefined, () => createUIMessageStream<BuildChatMessage>({
+  // The stream (and the tools it runs later) is created inside the override, so all of it sees the picked model,
+  // and inside the usage request, so every call of the turn (chat steps, blueprint, designed views) is logged to this user.
+  const stream = withUsageRequest({ flow: "build_chat", step: "chat", userId, tenantId }, () => withBuildModel(isBuildModel(model) ? model : undefined, () => createUIMessageStream<BuildChatMessage>({
     // After the person answers a question the reply continues the same assistant message; passing the
     // history lets the stream reuse that message's id instead of starting a second copy of it.
     originalMessages: messages,
@@ -48,6 +50,6 @@ export async function POST(req: Request) {
       if (!isConversationId(id)) return;
       await saveConversation(tenantId, userId, id, all as BuildChatMessage[]).catch((e) => console.error("saving conversation", e));
     },
-  }));
+  })));
   return createUIMessageStreamResponse({ stream });
 }

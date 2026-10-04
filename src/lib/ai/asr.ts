@@ -8,6 +8,8 @@
  */
 import { env } from "@/lib/env";
 import { traced } from "./tracing";
+import { clip } from "@/lib/usage/payload";
+import { logModelCall } from "@/lib/usage/queue";
 import { ASR_OPTIONS } from "@/prompts/PROMPTS-INGEST-DATA/TRANSCRIBE/qwen3-asr";
 
 export type Transcription = { text: string; language?: string; ms: number; route: "openrouter" | "qwen"; model: string; fallbackReason?: string };
@@ -15,6 +17,35 @@ export type Transcription = { text: string; language?: string; ms: number; route
 type Mime = "audio/wav" | "audio/mpeg";
 
 export const transcribe = traced("transcribe", transcribeInner, { runType: "llm" });
+
+/**
+ * Model Studio bills Qwen3-ASR per second of audio; the log counts tokens, so audio is counted at its token rate
+ * (25 audio tokens per second, as Qwen's audio encoder emits them) when the response carries no token counts.
+ * ai_models prices qwen3-asr-flash per million of those tokens accordingly.
+ */
+const AUDIO_TOKENS_PER_SECOND = 25;
+
+type AsrUsage = { input_tokens?: number; output_tokens?: number; prompt_tokens?: number; completion_tokens?: number; seconds?: number };
+
+/** Speech-to-text bypasses the AI SDK, so each call is logged here. The audio itself never reaches the log, only its size. */
+function logAsr(model: string, provider: string, audio: Buffer, mimeType: Mime, started: number, out: { text?: string; usage?: AsrUsage; seconds?: number; error?: unknown }) {
+  const seconds = out.usage?.seconds ?? out.seconds;
+  const input = out.usage?.input_tokens ?? out.usage?.prompt_tokens;
+  logModelCall({
+    model,
+    provider,
+    step: "asr",
+    inputTokens: input || (seconds ? Math.round(seconds * AUDIO_TOKENS_PER_SECOND) : 0),
+    outputTokens: out.usage?.output_tokens ?? out.usage?.completion_tokens,
+    durationMs: Date.now() - started,
+    error: out.error,
+    payload: {
+      audio: { bytes: audio.length, mimeType, ...(seconds ? { seconds } : {}) },
+      ...(out.usage ? { usage: out.usage } : {}),
+      ...(out.text ? { response: clip(out.text) } : {}),
+    },
+  });
+}
 
 async function transcribeInner(audio: Buffer, mimeType: Mime): Promise<Transcription> {
   const cfg = env.stt();
@@ -41,12 +72,18 @@ async function transcribeOpenRouter(audio: Buffer, mimeType: Mime, apiKey: strin
       response_format: "verbose_json",
     }),
     signal: AbortSignal.timeout(20_000),
+  }).catch((error: unknown) => {
+    logAsr(model, "openrouter", audio, mimeType, started, { error });
+    throw error;
   });
-  const json = (await res.json()) as { text?: string; language?: string; duration?: number; error?: { message?: string } | string };
+  const json = (await res.json().catch(() => ({}))) as { text?: string; language?: string; duration?: number; usage?: AsrUsage; error?: { message?: string } | string };
   if (!res.ok || json.error) {
     const msg = typeof json.error === "string" ? json.error : json.error?.message;
-    throw new Error(`OpenRouter STT ${res.status}: ${msg ?? "unknown error"}`);
+    const error = new Error(`OpenRouter STT ${res.status}: ${msg ?? "unknown error"}`);
+    logAsr(model, "openrouter", audio, mimeType, started, { error });
+    throw error;
   }
+  logAsr(model, "openrouter", audio, mimeType, started, { text: json.text, usage: json.usage, seconds: json.duration });
   return { text: (json.text ?? "").trim(), language: json.language, ms: Date.now() - started, route: "openrouter", model };
 }
 
@@ -64,14 +101,23 @@ async function transcribeQwen(audio: Buffer, mimeType: Mime): Promise<Transcript
       parameters: { asr_options: ASR_OPTIONS },
     }),
     signal: AbortSignal.timeout(20_000),
+  }).catch((error: unknown) => {
+    logAsr(cfg.asrModel, "dashscope", audio, mimeType, started, { error });
+    throw error;
   });
-  const json = (await res.json()) as {
+  const json = (await res.json().catch(() => ({}))) as {
     code?: string;
     message?: string;
     output?: { choices?: { message?: { content?: { text?: string }[]; annotations?: { language?: string }[] } }[] };
+    usage?: AsrUsage;
   };
-  if (!res.ok || json.code) throw new Error(`Qwen ASR failed: ${json.code ?? res.status} ${json.message ?? ""}`.trim());
+  if (!res.ok || json.code) {
+    const error = new Error(`Qwen ASR failed: ${json.code ?? res.status} ${json.message ?? ""}`.trim());
+    logAsr(cfg.asrModel, "dashscope", audio, mimeType, started, { error });
+    throw error;
+  }
   const message = json.output?.choices?.[0]?.message;
   const text = (message?.content ?? []).map((c) => c.text ?? "").join(" ").trim();
+  logAsr(cfg.asrModel, "dashscope", audio, mimeType, started, { text, usage: json.usage });
   return { text, language: message?.annotations?.[0]?.language, ms: Date.now() - started, route: "qwen", model: cfg.asrModel };
 }

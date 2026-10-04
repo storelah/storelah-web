@@ -24,6 +24,9 @@ export const auth = betterAuth({
     additionalFields: {
       // Set only by POST /api/prerelease, never from client input.
       prereleaseAt: { type: "date", required: false, input: false },
+      // Set only by scripts/admin-grant.ts and the workspace setup (src/lib/db/tenant.ts), never from client input.
+      role: { type: "string", required: false, input: false, defaultValue: "user" },
+      tenantId: { type: "string", required: false, input: false },
     },
   },
   plugins: [nextCookies()],

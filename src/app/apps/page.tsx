@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ButtonLink, Empty, PageTitle } from "@/components/ui";
 import { AppsGrid } from "@/components/AppsGrid";
-import { CaptureDock } from "@/components/CaptureDock";
+import { DockSlot } from "@/components/DockSlot";
 import { listApps, listCollections } from "@/lib/apps";
 import { previewRows } from "@/lib/records";
 import { requirePageAccess } from "@/lib/access";
@@ -36,8 +36,9 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
         // A home screen of app icons on a phone, window cards from sm up. Hold an app to edit or delete apps (AppsGrid).
         <AppsGrid apps={apps} collections={collections} records={records} fresh={fresh} />
       )}
-      {/* No appId: the decision model picks the app too, and the entry flies into its card. */}
-      {apps.length > 0 && <CaptureDock />}
+      {/* The record button on a computer screen (phones always have it in the tab bar). No appId: the decision model
+          picks the app too, and the entry flies into its card. */}
+      {apps.length > 0 && <DockSlot />}
     </div>
   );
 }

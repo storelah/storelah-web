@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { guardApi } from "@/lib/access";
+import { guardApi, requireAccess } from "@/lib/access";
 import { applyBlueprint, generateBlueprint } from "@/lib/ai/blueprint";
 import { currentTenantId } from "@/lib/db/tenant";
+import { withUsageRequest } from "@/lib/usage/context";
 
 export const maxDuration = 120;
 
@@ -12,9 +13,9 @@ export async function POST(req: Request) {
   const { prompt } = (await req.json()) as { prompt?: string };
   if (!prompt || prompt.trim().length < 5) return NextResponse.json({ error: "Describe the app you want in a sentence or two." }, { status: 400 });
   try {
-    const tenantId = await currentTenantId();
+    const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
     const started = Date.now();
-    const { blueprint, attempts } = await generateBlueprint(prompt.trim());
+    const { blueprint, attempts } = await withUsageRequest({ flow: "build_app", userId, tenantId }, () => generateBlueprint(prompt.trim()));
     const { slug } = await applyBlueprint(tenantId, prompt.trim(), blueprint);
     return NextResponse.json({ slug, blueprint, attempts, ms: Date.now() - started });
   } catch (e) {

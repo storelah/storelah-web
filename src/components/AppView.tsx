@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useOptimistic, useTransition, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { CaptureDock } from "@/components/CaptureDock";
+import { DockSlot } from "@/components/DockSlot";
 import JellyRadio from "@/components/reactbits/JellyRadio";
 import { APP_VIEWS, APP_VIEW_LABELS, type AppViewName } from "@/lib/views";
 
@@ -49,7 +49,8 @@ export function AppView({ appId, view, children }: { appId: string; view: AppVie
       <motion.div key={view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
         {children}
       </motion.div>
-      <CaptureDock appId={appId} />
+      {/* The record button, filing into this app (rendered once by the layout; see DockSlot). */}
+      <DockSlot appId={appId} />
     </div>
   );
 }

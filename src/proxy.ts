@@ -2,21 +2,62 @@
  * Optimistic gate: only "/" is public during the pre-release. Requests without
  * a session cookie are turned away here; the real check (session + pre-release
  * code) runs on the server in src/lib/access.ts.
+ *
+ * It is also the first of three read-only layers for "Simulate account" (src/lib/admin/simulation.ts): while the
+ * simulate cookie is present, any API call that is not GET/HEAD/OPTIONS is refused before it reaches a route,
+ * except sign-in/out and ending the simulation. And it stamps the real method on every request (METHOD_HEADER) so
+ * guardApi() can apply the same rule inside each route.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { METHOD_HEADER, SAFE_METHODS, SIMULATE_COOKIE, verifySimulationToken } from "@/lib/admin/simulation-token";
 
 const PUBLIC_API = ["/api/auth", "/api/health", "/api/prerelease"];
 
+const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+/** Calls allowed to write while simulating: Better Auth itself (sign-in/out) and ending the simulation. */
+function writableWhileSimulating(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  return under(pathname, "/api/auth") || (pathname === "/api/admin/simulate" && request.method === "DELETE");
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (PUBLIC_API.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return NextResponse.next();
-  if (getSessionCookie(request)) return NextResponse.next();
-  if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
-  return NextResponse.redirect(new URL("/", request.url));
+  const simulateCookie = request.cookies.get(SIMULATE_COOKIE)?.value;
+  let dropSimulateCookie = false;
+
+  if (simulateCookie !== undefined) {
+    // Signing out (or in again) ends a simulation: the token is bound to the old session anyway, this just tidies up.
+    // A cookie whose signature or expiry fails is junk; drop it here so it cannot keep the app read-only.
+    const secret = process.env.BETTER_AUTH_SECRET;
+    const valid = !!secret && verifySimulationToken(simulateCookie, secret).ok;
+    if (under(pathname, "/api/auth/sign-out") || under(pathname, "/api/auth/callback") || !valid) {
+      dropSimulateCookie = true;
+      request.cookies.delete(SIMULATE_COOKIE);
+    } else if (pathname.startsWith("/api/") && !SAFE_METHODS.has(request.method) && !writableWhileSimulating(request)) {
+      return NextResponse.json({ error: "Read-only while simulating an account." }, { status: 403 });
+    }
+  }
+
+  const finish = (response: NextResponse) => {
+    if (dropSimulateCookie) response.cookies.set(SIMULATE_COOKIE, "", { path: "/", maxAge: 0, httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production" });
+    return response;
+  };
+  /** Passes the request on with the real method stamped over anything the browser sent in that header. */
+  const pass = () => {
+    const forwarded = new Headers(request.headers);
+    forwarded.set(METHOD_HEADER, request.method);
+    return finish(NextResponse.next({ request: { headers: forwarded } }));
+  };
+
+  if (PUBLIC_API.some((p) => under(pathname, p))) return pass();
+  if (getSessionCookie(request)) return pass();
+  if (pathname.startsWith("/api/")) return finish(NextResponse.json({ error: "Sign in to continue." }, { status: 401 }));
+  return finish(NextResponse.redirect(new URL("/", request.url)));
 }
 
 export const config = {
   // Everything except the home page and static assets.
-  matcher: ["/apps/:path*", "/logs/:path*", "/profile/:path*", "/docs/:path*", "/api/:path*"],
+  matcher: ["/apps/:path*", "/logs/:path*", "/profile/:path*", "/docs/:path*", "/admin/:path*", "/api/:path*"],
 };

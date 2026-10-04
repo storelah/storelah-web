@@ -12,6 +12,7 @@ import { DESIGN_VIEW_SYSTEM_PROMPT } from "@/prompts/PROMPTS-DESIGN-VIEW/DESIGN/
 import { designViewUserPrompt } from "@/prompts/PROMPTS-DESIGN-VIEW/DESIGN/user";
 import { generateModel, generateValidatedJson } from "./qwen";
 import { traced } from "./tracing";
+import { withUsageStep } from "@/lib/usage/context";
 import { NeedSchema } from "./need";
 
 export const PreviewResult = Type.Union([
@@ -66,7 +67,7 @@ export function completePreview(queries: CustomQuery[], preview: Record<string, 
 }
 
 async function designViewInner(tenantId: string, bundle: AppBundle, request: string): Promise<DesignedView> {
-  const { value } = await generateValidatedJson<ViewDraft>({
+  const { value } = await withUsageStep("design", () => generateValidatedJson<ViewDraft>({
     model: generateModel(),
     system: DESIGN_VIEW_SYSTEM_PROMPT,
     prompt: designViewUserPrompt(
@@ -80,7 +81,7 @@ async function designViewInner(tenantId: string, bundle: AppBundle, request: str
     schema: ViewDraftSchema,
     lint: (draft) => lintDraft(bundle, draft),
     temperature: 0.5,
-  });
+  }), "design_view");
   const collection = bundle.collections.find((c) => c.key === value.config.collection)!;
   // With entries, preview with the real numbers: the person judges the design on their own data.
   if ((await countRecords(tenantId, collection.id)) > 0) {

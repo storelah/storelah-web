@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { guardApi } from "@/lib/access";
+import { guardApi, requireAccess } from "@/lib/access";
 import { runCapture, type CaptureInput } from "@/lib/ai/pipeline";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureKey, putObject } from "@/lib/storage/s3";
+import { withUsageRequest } from "@/lib/usage/context";
 
 export const maxDuration = 60;
 
@@ -14,7 +15,13 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
-  const tenantId = await currentTenantId();
+  const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
+  // Every model call of this capture (speech-to-text, decide, extract) is logged as data ingestion for this user,
+  // including the ones still running in the response stream after this handler has returned.
+  return withUsageRequest({ flow: "ingest", userId, tenantId }, () => capture(req, tenantId));
+}
+
+async function capture(req: Request, tenantId: string): Promise<Response> {
   try {
     const contentType = req.headers.get("content-type") ?? "";
     let input: Omit<CaptureInput, "onTranscript">;

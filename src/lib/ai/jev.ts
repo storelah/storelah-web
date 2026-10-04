@@ -12,6 +12,8 @@ import { createGateway } from "@ai-sdk/gateway";
 import { createTypeSafeAi } from "@ai-sdk/typesafe-ai";
 import { env } from "@/lib/env";
 import { traced } from "./tracing";
+import { clip } from "@/lib/usage/payload";
+import { logModelCall } from "@/lib/usage/queue";
 
 export type ChoiceQuestion = {
   type: "choice";
@@ -57,13 +59,21 @@ export const askJev = traced(
   async (state: string, questions: Record<string, ChoiceQuestion>): Promise<JevResult> => {
     const { cfg, model: evaluationModel } = model();
     const started = Date.now();
-    const res = await evaluate({
-      model: evaluationModel,
-      state,
-      questions: questions as Record<string, Experimental_EvaluationQuestion>,
-      maxRetries: 1,
-      abortSignal: AbortSignal.timeout(15_000),
-    });
+    // Jev is not a chat model, so it bypasses the Qwen middleware: its call is logged here, success or failure.
+    const request = { state: clip(state), questions: Object.fromEntries(Object.entries(questions).map(([k, q]) => [k, { instructions: clip(q.instructions, 300), options: Object.keys(q.criteria) }])) };
+    let res;
+    try {
+      res = await evaluate({
+        model: evaluationModel,
+        state,
+        questions: questions as Record<string, Experimental_EvaluationQuestion>,
+        maxRetries: 1,
+        abortSignal: AbortSignal.timeout(15_000),
+      });
+    } catch (e) {
+      logModelCall({ model: cfg.model, provider: cfg.route, durationMs: Date.now() - started, error: e, payload: request });
+      throw e;
+    }
     const meta = res.providerMetadata as { typesafe?: { confidence?: Record<string, number> } } | undefined;
     const answers: Record<string, ChoiceAnswer> = {};
     for (const [key, raw] of Object.entries(res.answers as Record<string, { type: string; choice?: string; probabilities?: Record<string, number> }>)) {
@@ -71,6 +81,14 @@ export const askJev = traced(
       const probabilities = raw.probabilities ?? { [raw.choice]: 1 };
       answers[key] = { type: "choice", choice: raw.choice, probabilities, confidence: meta?.typesafe?.confidence?.[key] ?? concentration(probabilities) };
     }
+    logModelCall({
+      model: cfg.model,
+      provider: cfg.route,
+      inputTokens: res.usage.inputTokens,
+      outputTokens: res.usage.outputTokens,
+      durationMs: Date.now() - started,
+      payload: { ...request, servedBy: res.response.modelId, answers: Object.fromEntries(Object.entries(answers).map(([k, a]) => [k, { choice: a.choice, confidence: Math.round(a.confidence * 100) / 100 }])) },
+    });
     return { model: `${cfg.route}:${res.response.modelId}`, route: cfg.route, answers, ms: Date.now() - started, rounding: res.rounding };
   },
   { runType: "llm" },

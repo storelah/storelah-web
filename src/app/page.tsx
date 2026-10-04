@@ -2,7 +2,7 @@ import { Onboarding } from "@/components/auth/Onboarding";
 import { BuildPrompt } from "@/components/BuildPrompt";
 import { getAccess } from "@/lib/access";
 import { getConversation, listConversations } from "@/lib/conversations";
-import { DEMO_TENANT_ID } from "@/lib/db/tenant";
+import { currentTenantId } from "@/lib/db/tenant";
 import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -15,8 +15,9 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
   const [access, { c }] = await Promise.all([getAccess(), searchParams]);
   const member = access.signedIn && access.admitted ? access : null;
   const id = typeof c === "string" ? c : undefined;
-  const [conversation, recent] = member
-    ? await Promise.all([id ? getConversation(DEMO_TENANT_ID, member.userId, id) : null, listConversations(DEMO_TENANT_ID, member.userId, 6)])
+  const tenantId = member ? await currentTenantId() : null;
+  const [conversation, recent] = member && tenantId
+    ? await Promise.all([id ? getConversation(tenantId, member.userId, id) : null, listConversations(tenantId, member.userId, 6)])
     : [null, []];
   return (
     <div className="pt-2 sm:pt-4">

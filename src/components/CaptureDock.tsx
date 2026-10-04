@@ -56,8 +56,12 @@ type Phase = "idle" | "recording";
  * out of the way; when it is filed the card is ticked and flies
  * into its app (any element with a matching `data-bin-target="<app slug>"`), and the
  * page data is refreshed.
+ *
+ * It is rendered once, by the layout (DockHost in DockSlot.tsx). On a phone it is the raised button in the middle of
+ * the tab bar on every page; from sm up it floats at the bottom centre of the content, and only when `desktop` is set
+ * (a page asked for it with <DockSlot />).
  */
-export function CaptureDock({ appId }: { appId?: string }) {
+export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: boolean }) {
   const router = useRouter();
   const reduce = useReducedMotion();
   const [phase, setPhaseState] = useState<Phase>("idle");
@@ -242,9 +246,8 @@ export function CaptureDock({ appId }: { appId?: string }) {
 
   return (
     // display: contents, so a parent's spacing utilities (space-y-*) cannot put margins on the fixed layers below.
-    <div className="contents">
-      {/* Keeps the end of the page clear of the floating button. */}
-      <div aria-hidden className="h-52" />
+    // Not asked for on a computer screen: display none from sm up hides every layer, while the phone keeps its button.
+    <div className={cx("contents", !desktop && "sm:hidden")}>
 
       <AnimatePresence>
         {/* While recording: the page blurs and steps back. Plain CSS, so it appears at once. */}
@@ -265,8 +268,8 @@ export function CaptureDock({ appId }: { appId?: string }) {
       </AnimatePresence>
 
       {/* Captures being worked on: stacked at the right, out of the way, so the page stays usable. */}
-      {/* On a phone everything sits above the tab bar (MobileTabBar, about 4rem plus the home-bar inset). */}
-      <div className="pointer-events-none fixed bottom-[calc(14rem+env(safe-area-inset-bottom))] right-4 z-50 flex flex-col items-end gap-3 sm:bottom-10 sm:right-6">
+      {/* On a phone everything sits above the tab bar and its raised button (MobileTabBar). */}
+      <div className="pointer-events-none fixed bottom-[calc(7.5rem+env(safe-area-inset-bottom))] right-4 z-50 flex flex-col items-end gap-3 sm:bottom-10 sm:right-6">
         <AnimatePresence mode="popLayout">
           {jobs.map((job) => (
               <motion.div key={job.id} layout initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
@@ -285,7 +288,10 @@ export function CaptureDock({ appId }: { appId?: string }) {
         </AnimatePresence>
       </div>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-[4.75rem] z-50 flex flex-col items-center gap-4 px-4 pb-[env(safe-area-inset-bottom)] sm:bottom-10">
+      {/* Phone: the button's centre sits just under the tab bar's top edge, in its notch (MobileTabBar: 4rem tall, notch
+          centred 6px down), so it rests 26px above the home-bar inset. From sm up it centres on the content beside the
+          sidebar (--sidebar-w, set by AppShell) and slides along when the sidebar opens or closes. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[26px] z-50 flex flex-col items-center gap-4 px-4 pb-[env(safe-area-inset-bottom)] transition-[left] duration-300 ease-out sm:bottom-10 sm:left-[var(--sidebar-w,0px)]">
         <AnimatePresence mode="popLayout">
           {recording && (
             // The voice as it is heard: a waveform from the microphone level. No words are shown here, because the
@@ -363,13 +369,19 @@ export function CaptureDock({ appId }: { appId?: string }) {
                   // Held: springs up at once. Let go: springs back.
                   animate={{ scale: pressed && !reduce ? ARMED_SCALE : 1 }}
                   transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                  className="relative block h-22 w-22 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-surface-2"
+                  className="relative block h-16 w-16 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-line-strong sm:h-22 sm:w-22 sm:focus-visible:ring-surface-2"
                   style={{ WebkitTouchCallout: "none" }}
                 >
-                  <span className={cx("absolute inset-0 flex items-center justify-center rounded-full border transition-colors", recording ? "border-ink bg-ink text-bg" : "border-line bg-bg text-ink")}>
+                  {/* Phone: always the solid black disc of the tab bar, lifted off it by a soft shadow. */}
+                  <span
+                    className={cx(
+                      "absolute inset-0 flex items-center justify-center rounded-full border transition-colors max-sm:border-ink max-sm:bg-ink max-sm:text-bg max-sm:shadow-[0_10px_24px_-8px_rgb(0_0_0_/_0.45)]",
+                      recording ? "border-ink bg-ink text-bg" : "border-line bg-bg text-ink",
+                    )}
+                  >
                     {/* A tap shakes the icon: the button felt the tap and is asking for a hold. */}
                     <motion.span key={shake} className="flex" animate={shake && !reduce ? { x: [0, -7, 7, -5, 5, -2, 0] } : undefined} transition={{ duration: 0.4, ease: "easeOut" }}>
-                      <HugeiconsIcon icon={Mic01Icon} size={32} strokeWidth={1.6} />
+                      <HugeiconsIcon icon={Mic01Icon} size={32} strokeWidth={1.6} className="max-sm:size-7" />
                     </motion.span>
                   </span>
                 </motion.button>
@@ -382,12 +394,15 @@ export function CaptureDock({ appId }: { appId?: string }) {
             onClick={() => setTyping((v) => !v)}
             aria-label={typing ? "Back to voice" : "Type instead"}
             title={typing ? "Back to voice" : "Type instead"}
+            // On a phone, beside the mic it is a small badge on its shoulder, clear of the tab bar's items; beside the
+            // text field it sits at the field's right edge as on a computer.
             className={cx(
-              "absolute left-full top-1/2 ml-4 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-bg text-ink-2 transition hover:text-ink",
+              "absolute left-full flex h-12 w-12 items-center justify-center rounded-full border border-line bg-bg text-ink-2 transition hover:text-ink max-sm:h-9 max-sm:w-9",
+              typing ? "top-1/2 ml-4 -translate-y-1/2 max-sm:ml-2" : "top-1/2 ml-4 -translate-y-1/2 max-sm:-top-2 max-sm:-ml-5 max-sm:translate-y-0",
               pressed && "pointer-events-none opacity-0",
             )}
           >
-            <HugeiconsIcon icon={typing ? Cancel01Icon : TextFontIcon} size={20} strokeWidth={1.8} />
+            <HugeiconsIcon icon={typing ? Cancel01Icon : TextFontIcon} size={20} strokeWidth={1.8} className="max-sm:size-4" />
           </button>
         </div>
       </div>

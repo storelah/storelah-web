@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { guardApi } from "@/lib/access";
+import { guardApi, requireAccess } from "@/lib/access";
 import { getAppBundle } from "@/lib/apps";
 import { designCodeView } from "@/lib/ai/design-code-view";
 import { designView } from "@/lib/ai/design-view";
 import { currentTenantId } from "@/lib/db/tenant";
+import { withUsageRequest } from "@/lib/usage/context";
 
 // A bespoke view is two model calls, the second writing a whole file (with up to two fix-up rounds).
 export const maxDuration = 300;
@@ -19,11 +20,13 @@ export async function POST(req: Request, ctx: RouteContext<"/api/apps/[slug]/vie
   const { slug } = await ctx.params;
   const { request, mode } = (await req.json()) as { request?: string; mode?: string };
   if (!request || request.trim().length < 4) return NextResponse.json({ error: "Describe the view you want." }, { status: 400 });
-  const tenantId = await currentTenantId();
+  const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
   const bundle = await getAppBundle(tenantId, slug);
   if (!bundle) return NextResponse.json({ error: "App not found" }, { status: 404 });
   try {
-    const view = mode === "code" ? await designCodeView(tenantId, bundle, request.trim()) : await designView(tenantId, bundle, request.trim());
+    const view = await withUsageRequest({ flow: "design_view", userId, tenantId }, () =>
+      mode === "code" ? designCodeView(tenantId, bundle, request.trim()) : designView(tenantId, bundle, request.trim()),
+    );
     return NextResponse.json(view);
   } catch (e) {
     console.error(e);

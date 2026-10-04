@@ -17,7 +17,10 @@ import { env } from "@/lib/env";
 import { validateAgainst } from "@/lib/registry/validate";
 import { repairMessage, withSchema } from "@/prompts/PROMPTS-SHARED/JSON-REPAIR/repair";
 import { fixedTemperature, isCoder, needsThinking, type BuildModelId } from "./models";
-import { markExhausted, recordUsage } from "./usage";
+import { markExhausted } from "./usage";
+import { currentUsage, withUsageStep, type UsageContext } from "@/lib/usage/context";
+import { contentText, promptPayload, responsePayload, type ToolCallSummary } from "@/lib/usage/payload";
+import { logModelCall } from "@/lib/usage/queue";
 
 function provider() {
   const cfg = env.dashscope();
@@ -44,46 +47,93 @@ function isQuotaExhausted(e: unknown): boolean {
   return APICallError.isInstance(e) && e.statusCode === 403 && /free.?tier|free.?quota|AllocationQuota/i.test(`${e.message} ${e.responseBody ?? ""}`);
 }
 
-const count = (model: string, usage: { inputTokens: { total?: number }; outputTokens: { total?: number } }) =>
-  void recordUsage(model, usage.inputTokens.total ?? 0, usage.outputTokens.total ?? 0).catch((e) => console.error("recording model usage", e));
-
 /**
- * Counts every call's tokens per model (src/lib/ai/usage.ts), the only way to know how much free quota is left,
- * and marks a model used up when Model Studio refuses it for that. Never changes or fails the call itself.
+ * Logs every call to the consumption log (src/lib/usage: tokens, duration, errors, a trimmed payload, costed at flush,
+ * which also keeps the per-model totals of the free-quota picker), and marks a model used up when Model Studio refuses
+ * it for that. Never changes or fails the call itself: logging is a synchronous push onto an in-memory buffer.
+ *
+ * `created` is the usage context at the moment the model was created (inside the request). A stream is pulled by
+ * whoever reads the response, which may be outside the request's async context; the call then falls back to it.
  */
-const usageMiddleware: LanguageModelMiddleware = {
-  wrapGenerate: async ({ doGenerate, model }) => {
-    try {
-      const result = await doGenerate();
-      count(model.modelId, result.usage);
-      return result;
-    } catch (e) {
-      if (isQuotaExhausted(e)) void markExhausted(model.modelId).catch(() => {});
-      throw e;
-    }
-  },
-  wrapStream: async ({ doStream, model }) => {
-    let result;
-    try {
-      result = await doStream();
-    } catch (e) {
-      if (isQuotaExhausted(e)) void markExhausted(model.modelId).catch(() => {});
-      throw e;
-    }
-    const stream = result.stream.pipeThrough(
-      new TransformStream({
+function usageMiddleware(created: UsageContext | undefined): LanguageModelMiddleware {
+  return {
+    wrapGenerate: async ({ doGenerate, model, params }) => {
+      const started = Date.now();
+      try {
+        const result = await doGenerate();
+        const { text, toolCalls } = contentText(result.content);
+        logModelCall({
+          model: model.modelId,
+          context: created,
+          inputTokens: result.usage.inputTokens.total,
+          outputTokens: result.usage.outputTokens.total,
+          durationMs: Date.now() - started,
+          payload: { ...promptPayload(params), ...responsePayload(text, toolCalls, result.finishReason.unified) },
+        });
+        return result;
+      } catch (e) {
+        if (isQuotaExhausted(e)) void markExhausted(model.modelId).catch(() => {});
+        logModelCall({ model: model.modelId, context: created, durationMs: Date.now() - started, error: e, payload: promptPayload(params) });
+        throw e;
+      }
+    },
+    wrapStream: async ({ doStream, model, params }) => {
+      const started = Date.now();
+      let result;
+      try {
+        result = await doStream();
+      } catch (e) {
+        if (isQuotaExhausted(e)) void markExhausted(model.modelId).catch(() => {});
+        logModelCall({ model: model.modelId, context: created, durationMs: Date.now() - started, error: e, payload: promptPayload(params) });
+        throw e;
+      }
+      // The reply is collected as it passes (text up to a cap, tool calls by name) and logged once, when the stream ends.
+      let text = "";
+      const toolCalls: ToolCallSummary[] = [];
+      let usage: { inputTokens: { total?: number }; outputTokens: { total?: number } } | undefined;
+      let finishReason: string | undefined;
+      let error: unknown;
+      let logged = false;
+      const log = (fallbackError?: string) => {
+        if (logged) return;
+        logged = true;
+        logModelCall({
+          model: model.modelId,
+          context: created,
+          inputTokens: usage?.inputTokens.total,
+          outputTokens: usage?.outputTokens.total,
+          durationMs: Date.now() - started,
+          error: error ?? (usage ? undefined : fallbackError),
+          payload: { ...promptPayload(params), ...responsePayload(text, toolCalls, finishReason) },
+        });
+      };
+      type Part = (typeof result.stream) extends ReadableStream<infer P> ? P : never;
+      const transformer: Transformer<Part, Part> & { cancel?: () => void } = {
         transform(part, controller) {
-          if (part.type === "finish") count(model.modelId, part.usage);
+          try {
+            if (part.type === "text-delta" && text.length < 8_000) text += part.delta;
+            else if (part.type === "tool-call") toolCalls.push({ name: part.toolName, input: part.input });
+            else if (part.type === "error") error = part.error;
+            else if (part.type === "finish") {
+              usage = part.usage;
+              finishReason = part.finishReason.unified;
+              log();
+            }
+          } catch {
+            // Never let bookkeeping break the stream.
+          }
           controller.enqueue(part);
         },
-      }),
-    );
-    return { ...result, stream };
-  },
-};
+        flush: () => log("the stream ended without a finish"),
+        cancel: () => log("the reader cancelled the stream"),
+      };
+      return { ...result, stream: result.stream.pipeThrough(new TransformStream(transformer)) };
+    },
+  };
+}
 
 function chatModel(id: string) {
-  return wrapLanguageModel({ model: provider().chatModel(id), middleware: usageMiddleware });
+  return wrapLanguageModel({ model: provider().chatModel(id), middleware: usageMiddleware(currentUsage()) });
 }
 
 /**
@@ -140,7 +190,8 @@ export async function generateValidatedJson<T>(call: JsonCall<T>): Promise<{ val
   let lastErrors: string[] = [];
   let raw = "";
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const result = await generateText({
+    // The repair round is its own step in the log ("blueprint.repair"), so its cost shows apart from the first try.
+    const ask = () => generateText({
       model: call.model,
       system: call.system,
       messages,
@@ -149,6 +200,7 @@ export async function generateValidatedJson<T>(call: JsonCall<T>): Promise<{ val
       maxRetries: 1,
       timeout: { totalMs: needsThinking(call.model.modelId) ? THINKING_TIMEOUT_MS : CALL_TIMEOUT_MS },
     });
+    const result = await (attempt === 1 ? ask() : withUsageStep((step) => `${step ?? "json"}.repair`, ask));
     raw = result.text;
     const parsed = validateAgainst<T>(call.schema, result.output);
     const errors = parsed.ok ? (call.lint?.(parsed.value) ?? []) : parsed.errors;

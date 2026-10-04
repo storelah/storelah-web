@@ -1,33 +1,81 @@
 /**
  * Who may use the app. During the pre-release only "/" is public; everything
  * else needs a Google sign-in plus the pre-release code (see /api/prerelease).
+ *
+ * While an admin simulates another account (src/lib/admin/simulation.ts), getAccess() returns that TARGET user, so
+ * every page and tenant lookup shows exactly what they would see, with `simulation` set. Such a request is
+ * read-only: requireAccess()/guardApi() refuse anything that could write, the proxy refuses non-GET API calls, and
+ * withTenant() opens read-only transactions. Admin checks always use the REAL signed-in user and refuse outright
+ * while a simulation is on.
  */
+import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
+import { cache } from "react";
+import { resolveSimulation, type Simulation } from "@/lib/admin/simulation";
+import { isWriteRequest } from "@/lib/admin/simulation-request";
 import { auth } from "@/lib/auth";
+import { db } from "@/lib/db/client";
+import * as t from "@/lib/db/schema";
 
-export type Access = { signedIn: false } | { signedIn: true; admitted: boolean; userId: string; name: string; email: string; image: string | null };
+export type { Simulation };
 
-export async function getAccess(): Promise<Access> {
-  const session = await auth.api.getSession({ headers: await headers() });
+export type Access =
+  | { signedIn: false }
+  | {
+      signedIn: true;
+      admitted: boolean;
+      userId: string;
+      name: string;
+      email: string;
+      image: string | null;
+      role: t.UserRole;
+      /** Set while an admin views this user's account read-only; the fields above are then the TARGET user's. */
+      simulation?: Simulation;
+    };
+
+/** The real signed-in user and their session, ignoring any simulation. */
+const realSession = cache(async () => auth.api.getSession({ headers: await headers() }));
+
+/** Cached per render, as the layout, the page and the tenant lookup all ask in one request. */
+export const getAccess = cache(async (): Promise<Access> => {
+  const session = await realSession();
   if (!session) return { signedIn: false };
-  const u = session.user as typeof session.user & { prereleaseAt?: Date | string | null };
-  return { signedIn: true, admitted: u.prereleaseAt != null, userId: u.id, name: u.name, email: u.email, image: u.image ?? null };
-}
+  const u = session.user as typeof session.user & { prereleaseAt?: Date | string | null; role?: string | null };
+  const sim = await resolveSimulation({ userId: u.id, sessionId: session.session.id });
+  if (sim) {
+    const { target, simulation } = sim;
+    return { signedIn: true, admitted: target.admitted, userId: target.id, name: target.name, email: target.email, image: target.image, role: "user", simulation };
+  }
+  return { signedIn: true, admitted: u.prereleaseAt != null, userId: u.id, name: u.name, email: u.email, image: u.image ?? null, role: u.role === "admin" ? "admin" : "user" };
+});
+
+export const READ_ONLY_MESSAGE = "Read-only while simulating an account.";
 
 export class AccessDenied extends Error {
-  constructor(readonly status: 401 | 403) {
-    super(status === 401 ? "Sign in to continue." : "Enter the pre-release code to continue.");
+  constructor(
+    readonly status: 401 | 403,
+    message?: string,
+  ) {
+    super(message ?? (status === 401 ? "Sign in to continue." : "Enter the pre-release code to continue."));
   }
 }
 
-/** For route handlers and server code: throws AccessDenied unless signed in and admitted. */
-export async function requireAccess() {
+async function admitted(strictWrites: boolean) {
   const access = await getAccess();
   if (!access.signedIn) throw new AccessDenied(401);
   if (!access.admitted) throw new AccessDenied(403);
+  if (access.simulation && (await isWriteRequest(strictWrites))) throw new AccessDenied(403, READ_ONLY_MESSAGE);
   return access;
+}
+
+/**
+ * For route handlers and server code: throws AccessDenied unless signed in and admitted. While simulating it also
+ * refuses a request that could write (a non-GET method or a server action).
+ */
+export async function requireAccess() {
+  return admitted(false);
 }
 
 /** For pages: sends anyone not admitted back to the public home page. */
@@ -37,13 +85,70 @@ export async function requirePageAccess(): Promise<Extract<Access, { signedIn: t
   return access;
 }
 
-/** For route handlers: a 401/403 response to return, or null when the caller may proceed. */
+/**
+ * For route handlers: a 401/403 response to return, or null when the caller may proceed. Every API route calls it
+ * first, so this is where a simulated session is made read-only for all of them: unless the proxy stamped a GET,
+ * HEAD or OPTIONS method on the request, it is refused (a missing stamp counts as a write, failing closed).
+ */
 export async function guardApi(): Promise<NextResponse | null> {
   try {
-    await requireAccess();
+    await admitted(true);
     return null;
   } catch (e) {
     if (e instanceof AccessDenied) return NextResponse.json({ error: e.message }, { status: e.status });
     throw e;
   }
+}
+
+/**
+ * The role as stored now. Admin checks read it from the database on every call instead of trusting the session, so a
+ * revoked admin loses access at once (pnpm admin:grant <email> --revoke).
+ */
+async function storedRole(userId: string): Promise<t.UserRole> {
+  const [row] = await db.select({ role: t.authUsers.role }).from(t.authUsers).where(eq(t.authUsers.id, userId)).limit(1);
+  return row?.role === "admin" ? "admin" : "user";
+}
+
+/** The real signed-in user when they are an admitted admin and NOT simulating anyone, else null. */
+async function realAdmin() {
+  const access = await getAccess();
+  // While simulating, access is the target user: the admin area is closed until the admin exits, so nothing an
+  // admin can do is ever done "as" someone else and a simulated view never shows admin-only data.
+  if (!access.signedIn || !access.admitted || access.simulation) return null;
+  if ((await storedRole(access.userId)) !== "admin") return null;
+  return { ...access, role: "admin" as const };
+}
+
+/** For admin route handlers and server code: throws AccessDenied unless signed in, admitted, an admin and not simulating. */
+export async function requireAdmin() {
+  const access = await getAccess();
+  if (!access.signedIn) throw new AccessDenied(401);
+  if (access.simulation) throw new AccessDenied(403, "Exit the simulated account first.");
+  const admin = await realAdmin();
+  if (!admin) throw new AccessDenied(403, "Admins only.");
+  return admin;
+}
+
+/** For admin pages: anyone else (and an admin mid-simulation) gets a 404, so the admin area does not reveal that it exists. */
+export async function requireAdminPage() {
+  const admin = await realAdmin();
+  if (!admin) notFound();
+  return admin;
+}
+
+/** For admin route handlers: a 401/403 response to return, or null when the caller is an admin. */
+export async function guardAdminApi(): Promise<NextResponse | null> {
+  try {
+    await requireAdmin();
+    return null;
+  } catch (e) {
+    if (e instanceof AccessDenied) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
+}
+
+/** The real signed-in session (user id + session id), ignoring any simulation. For the simulate route only. */
+export async function currentSessionIds() {
+  const session = await realSession();
+  return session ? { userId: session.user.id, sessionId: session.session.id, name: session.user.name } : null;
 }
