@@ -47,21 +47,26 @@ function logAsr(model: string, provider: string, audio: Buffer, mimeType: Mime, 
   });
 }
 
-async function transcribeInner(audio: Buffer, mimeType: Mime): Promise<Transcription> {
+/**
+ * `context`: words the speaker is likely to say that a general model mishears, such as the names of their own apps
+ * and tables ("For Work Tasks…" came back as "For WorkPass…", 2026-10-05). Sent as the vocabulary hint each route
+ * supports: OpenRouter's `prompt`, Qwen3-ASR's system message.
+ */
+async function transcribeInner(audio: Buffer, mimeType: Mime, context?: string): Promise<Transcription> {
   const cfg = env.stt();
   if (cfg.route === "openrouter") {
     try {
-      return await transcribeOpenRouter(audio, mimeType, cfg.apiKey, cfg.model);
+      return await transcribeOpenRouter(audio, mimeType, cfg.apiKey, cfg.model, context);
     } catch (e) {
       console.warn(`OpenRouter STT failed, falling back to Qwen3-ASR: ${(e as Error).message}`);
-      const r = await transcribeQwen(audio, mimeType);
+      const r = await transcribeQwen(audio, mimeType, context);
       return { ...r, fallbackReason: (e as Error).message.slice(0, 160) };
     }
   }
-  return transcribeQwen(audio, mimeType);
+  return transcribeQwen(audio, mimeType, context);
 }
 
-async function transcribeOpenRouter(audio: Buffer, mimeType: Mime, apiKey: string, model: string): Promise<Transcription> {
+async function transcribeOpenRouter(audio: Buffer, mimeType: Mime, apiKey: string, model: string, context?: string): Promise<Transcription> {
   const started = Date.now();
   const res = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
     method: "POST",
@@ -70,6 +75,7 @@ async function transcribeOpenRouter(audio: Buffer, mimeType: Mime, apiKey: strin
       model,
       input_audio: { data: audio.toString("base64"), format: mimeType === "audio/mpeg" ? "mp3" : "wav" },
       response_format: "verbose_json",
+      ...(context ? { prompt: context } : {}),
     }),
     signal: AbortSignal.timeout(20_000),
   }).catch((error: unknown) => {
@@ -87,7 +93,7 @@ async function transcribeOpenRouter(audio: Buffer, mimeType: Mime, apiKey: strin
   return { text: (json.text ?? "").trim(), language: json.language, ms: Date.now() - started, route: "openrouter", model };
 }
 
-async function transcribeQwen(audio: Buffer, mimeType: Mime): Promise<Transcription> {
+async function transcribeQwen(audio: Buffer, mimeType: Mime, context?: string): Promise<Transcription> {
   const cfg = env.dashscope();
   const started = Date.now();
   const res = await fetch(`${cfg.baseUrl}/api/v1/services/aigc/multimodal-generation/generation`, {
@@ -96,7 +102,11 @@ async function transcribeQwen(audio: Buffer, mimeType: Mime): Promise<Transcript
     body: JSON.stringify({
       model: cfg.asrModel,
       input: {
-        messages: [{ role: "user", content: [{ audio: `data:${mimeType};base64,${audio.toString("base64")}` }] }],
+        messages: [
+          // Qwen3-ASR reads a system message as context for recognising names and terms; it is not an instruction.
+          ...(context ? [{ role: "system", content: [{ text: context }] }] : []),
+          { role: "user", content: [{ audio: `data:${mimeType};base64,${audio.toString("base64")}` }] },
+        ],
       },
       parameters: { asr_options: ASR_OPTIONS },
     }),

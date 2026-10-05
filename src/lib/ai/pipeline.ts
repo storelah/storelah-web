@@ -211,10 +211,15 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   let language: string | undefined;
   let sttInfo: { route: string; model: string; fallbackReason?: string } | undefined;
 
+  // Loaded before transcribing: the apps' and tables' names are the speaker's own vocabulary, and the speech model
+  // mishears them without a hint ("For Work Tasks…" came back as "For WorkPass…").
+  const collections = await listCollections(input.tenantId, input.appId);
+
   if (input.kind === "voice") {
     if (!input.audio) throw new Error("voice capture needs audio");
     const audio = input.audio;
-    const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType), "ingest");
+    const context = vocabulary(collections);
+    const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, context), "ingest");
     transcript = tr.text;
     language = tr.language;
     timings.transcribe = tr.ms;
@@ -233,7 +238,6 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     return { capture: await saveCapture({ ...base, status: "failed", error: "Nothing was heard.", timings }) };
   }
 
-  const collections = await listCollections(input.tenantId, input.appId);
   if (collections.length === 0) {
     return { capture: await saveCapture({ ...base, status: "failed", error: "No app to save into yet.", timings }) };
   }
@@ -430,6 +434,14 @@ async function saveCapture(values: typeof t.captures.$inferInsert) {
     const [cap] = await tx.insert(t.captures).values(values).returning();
     return cap;
   });
+}
+
+/** The names a speaker uses for their own apps and tables, as a hint for speech-to-text. Empty when there are none. */
+function vocabulary(collections: CollectionCtx[]): string | undefined {
+  const apps = [...new Set(collections.map((c) => c.app.name))];
+  const tables = [...new Set(collections.map((c) => c.label))].filter((t) => !apps.includes(t));
+  if (apps.length === 0) return undefined;
+  return `Names the speaker may say: ${[...apps, ...tables].join(", ")}.`;
 }
 
 function localDate() {
