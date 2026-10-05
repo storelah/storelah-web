@@ -190,6 +190,35 @@ export const records = pgTable(
 ).enableRLS();
 
 /**
+ * Entries deleted from "My data", kept for a day so Undo can put them back (src/lib/record-trash.ts). A delete moves
+ * the rows here in the same transaction that removes them from records, so every read of records (tables, charts,
+ * views, the AI's samples) stops seeing them at once and none of those queries needs a "not deleted" filter.
+ * Restore moves them back with their id, number and timestamps. Rows older than a day are purged on the next delete.
+ */
+export const deletedRecords = pgTable(
+  "deleted_records",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    // A collection removed meanwhile takes its deleted entries with it.
+    collectionId: uuid("collection_id")
+      .notNull()
+      .references(() => collections.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    source: text("source").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    /** One delete press: Undo restores exactly the rows that went together. */
+    batchId: uuid("batch_id").notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("deleted_records_batch").on(t.batchId), index("deleted_records_tenant_deleted").on(t.tenantId, t.deletedAt), tenantPolicy("deleted_records")],
+).enableRLS();
+
+/**
  * A component instance on an app's page: WHICH registry component, WHICH
  * version of its schema, and the user's config for it (validated against
  * that version's JSON Schema before insert and before render).

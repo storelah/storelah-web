@@ -26,6 +26,7 @@ import { cx } from "@/components/ui";
 import { ChartComponent } from "./ChartComponent";
 import { CustomComponent } from "./CustomComponent";
 import { RemoveComponentButton } from "./RemoveComponentButton";
+import { SortableBento, type BentoTile } from "./SortableBento";
 import { FormComponent } from "./FormComponent";
 import { SummaryCard } from "./SummaryCard";
 import { TableComponent } from "./TableComponent";
@@ -194,30 +195,32 @@ export function Renderer({ tenantId, bundle, types }: { tenantId: string; bundle
   const colors = theme?.chart;
   const byKey = new Map(bundle.collections.map((c) => [c.key, c]));
 
-  const cards = components.filter((c) => c.type === "summary_card");
   // A form whose collection also has a table in this view opens from that table instead of standing alone.
   const tabled = new Set(components.filter((c) => c.type === "table" && c.valid).map((c) => (c.config as TableConfig).collection));
   const formFor = new Map(
     components.filter((c) => c.type === "form" && c.valid && tabled.has((c.config as FormConfig).collection)).map((c) => [(c.config as FormConfig).collection, c]),
   );
-  const rest = components.filter((c) => c.type !== "summary_card" && !(c.type === "form" && formFor.get((c.config as FormConfig).collection) === c));
+  // In the person's order (components.position, set by dragging); a new component lands at the end.
+  const shown = components.filter((c) => !(c.type === "form" && formFor.get((c.config as FormConfig).collection) === c));
 
   /**
    * Each component as a bento tile: spanning the columns its size gives it, stretched to its row's height, shrunk
    * as a whole when it has a design width and the column is narrower (Fit), and wrapped so holding or
-   * right-clicking it opens its menu (ComponentMenu: delete).
+   * right-clicking it opens its menu (ComponentMenu: delete). SortableBento lays the tiles out and moves them.
    */
-  const render = (comp: Comp) => {
+  const tile = (comp: Comp): BentoTile => {
     const { size, fit } = tileOf(comp);
     const drawn = draw(comp);
-    return (
+    return {
+      id: comp.id,
       // flex-col + grow on the card (one level down: ComponentMenu is display: contents), so tiles in a row share one height.
-      <div key={comp.id} className={cx("flex min-w-0 flex-col [&>*>*]:grow", SPAN[size])}>
+      className: cx("flex min-w-0 flex-col [&>*>*]:grow", SPAN[size]),
+      node: (
         <ComponentMenu id={comp.id} title={comp.title} kind={KIND[comp.type as ComponentType] ?? comp.type}>
           {fit ? <Fit width={fit}>{drawn}</Fit> : drawn}
         </ComponentMenu>
-      </div>
-    );
+      ),
+    };
   };
 
   const draw = (comp: Comp) => {
@@ -284,9 +287,5 @@ export function Renderer({ tenantId, bundle, types }: { tenantId: string; bundle
   };
 
   if (components.length === 0) return <div className="surface-muted px-6 py-10 text-center text-sm text-ink-3">Nothing to show in this view.</div>;
-  return (
-    // A bento grid: 2 columns on a phone, 4 on a wide screen; dense, so small tiles fill the gaps left by larger ones.
-    // grid-cols-N is minmax(0, 1fr): a wide table scrolls inside its own tile instead of stretching the page.
-    <div className="grid grid-flow-row-dense grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{[...cards, ...rest].map(render)}</div>
-  );
+  return <SortableBento slug={bundle.app.slug} tiles={shown.map(tile)} />;
 }

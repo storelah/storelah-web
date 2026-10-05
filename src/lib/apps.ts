@@ -242,3 +242,19 @@ export async function removeComponent(tenantId: string, componentId: string): Pr
   const rows = await withTenant(tenantId, (tx) => tx.delete(t.components).where(eq(t.components.id, componentId)).returning({ id: t.components.id }));
   return rows.length > 0;
 }
+
+/**
+ * Saves the order the person dragged an app's components into: `ids` in their new order get positions 0, 1, 2…
+ * Ids of another app are ignored. Components of other views are not listed and keep their positions; each view
+ * shows only its own types, so the interleaving never shows.
+ */
+export async function reorderComponents(tenantId: string, slug: string, ids: string[]): Promise<boolean> {
+  return withTenant(tenantId, async (tx) => {
+    const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(eq(t.apps.slug, slug));
+    if (!app) return false;
+    for (const [position, id] of ids.entries()) {
+      await tx.update(t.components).set({ position }).where(and(eq(t.components.id, id), eq(t.components.appId, app.id)));
+    }
+    return true;
+  });
+}

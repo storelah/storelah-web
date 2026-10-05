@@ -17,6 +17,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { Button, cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
+import { DRAG_EVENT } from "./SortableBento";
 
 const HOLD_MS = 500;
 const SLOP = 10;
@@ -49,6 +50,13 @@ export function ComponentMenu({ id, title, kind, children }: { id: string; title
     };
     el.addEventListener("component-menu", open);
     return () => el.removeEventListener("component-menu", open);
+  }, []);
+
+  // A hold that turns into a drag (SortableBento) moves the tile instead: the menu it opened closes.
+  useEffect(() => {
+    const close = () => setAt(null);
+    window.addEventListener(DRAG_EVENT, close);
+    return () => window.removeEventListener(DRAG_EVENT, close);
   }, []);
 
   // The open menu closes on a press outside it, Escape, a scroll or a resize.

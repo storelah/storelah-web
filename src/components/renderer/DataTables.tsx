@@ -34,7 +34,7 @@ async function CollectionTable({ tenantId, col, addForm }: { tenantId: string; c
       </div>
     );
   }
-  return <TableComponent rowsUrl={`/api/collections/${col.id}/rows`} title={col.label} config={loaded.config} collection={col} initial={loaded.page} total={loaded.total} addForm={addForm} />;
+  return <TableComponent rowsUrl={`/api/collections/${col.id}/rows`} deleteUrl={`/api/collections/${col.id}/records/delete`} title={col.label} config={loaded.config} collection={col} initial={loaded.page} total={loaded.total} addForm={addForm} />;
 }
 
 export function DataTables({ tenantId, bundle }: { tenantId: string; bundle: AppBundle }) {
