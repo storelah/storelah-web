@@ -10,7 +10,7 @@
  * leaves the page (so what is new stays marked while they look) or at once with "Mark all read".
  */
 import { useEffect, useState } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Alert02Icon, ArrowDown01Icon, Cancel01Icon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
 import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
@@ -27,15 +27,22 @@ import { Group, Row, Tile } from "./rows";
  * What a row leads with: the app the entry was filed into (its home-screen icon), a bare red cross when it failed,
  * otherwise the status tile (needs confirming, discarded) with a mic or keyboard glyph.
  */
+/**
+ * A status drawn as a bare icon, no tile: the red cross of a failed entry, the amber warning of one that needs
+ * confirming. One size and stroke for both, so they read as a set wherever they appear (rows, the banner).
+ */
+function Mark({ icon, tone, label, box = "h-10 w-10" }: { icon: IconSvgElement; tone: string; label: string; box?: string }) {
+  return (
+    <span role="img" aria-label={label} title={label} className={cx("flex shrink-0 items-center justify-center", box, tone)}>
+      <HugeiconsIcon icon={icon} size={22} strokeWidth={2} />
+    </span>
+  );
+}
+
 function Lead({ c }: { c: CaptureLogRow }) {
   const status = STATUS[c.status] ?? STATUS.failed;
-  if (c.status === "failed") {
-    return (
-      <span role="img" aria-label="Not saved" title="Not saved" className="flex h-10 w-10 shrink-0 items-center justify-center text-bad">
-        <HugeiconsIcon icon={Cancel01Icon} size={22} strokeWidth={2.2} />
-      </span>
-    );
-  }
+  if (c.status === "failed") return <Mark icon={Cancel01Icon} tone="text-bad" label="Not saved" />;
+  if (c.status === "needs_confirmation") return <Mark icon={Alert02Icon} tone="text-warn" label="Needs confirming" />;
   if ((c.status === "saved" || c.status === "confirmed") && c.appSlug && c.appName) {
     const { icon } = appIconOf({ slug: c.appSlug, name: c.appName, icon: c.appIcon, iconColor: c.appIconColor });
     return (
@@ -145,14 +152,9 @@ export function LogsFeed({ initial, now }: { initial: CaptureLogPage; now: strin
       </div>
 
       {waiting > 0 && (
-        <div role="status" className="surface-muted flex items-start gap-3 px-4 py-3.5">
-          <Tile tone={TONE.needs_confirmation} icon={Alert02Icon} small />
-          <div className="min-w-0 pt-0.5">
-            <p className="text-sm font-medium text-ink">
-              {waiting === 1 ? "1 entry needs confirming" : `${waiting} entries need confirming`}
-            </p>
-            <p className="mt-0.5 text-xs leading-5 text-ink-2">They were not filed yet. Open one to hear it and see what was understood.</p>
-          </div>
+        <div role="status" className="surface-muted flex items-center gap-3 px-4 py-3.5">
+          <Mark icon={Alert02Icon} tone="text-warn" label="Needs confirming" box="h-6 w-6" />
+          <p className="min-w-0 text-sm font-medium text-ink">{waiting === 1 ? "1 entry needs confirming" : `${waiting} entries need confirming`}</p>
         </div>
       )}
 
