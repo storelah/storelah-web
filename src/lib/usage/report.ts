@@ -7,8 +7,9 @@
  * Read through the owner connection: the log is not tenant-scoped, and only admin pages call this.
  */
 import { and, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { readDb as db } from "@/lib/db/read";
 import * as t from "@/lib/db/schema";
+import { aiModels } from "@/lib/db/payload-tables";
 
 export const PERIODS = ["today", "7d", "30d", "all"] as const;
 export type Period = (typeof PERIODS)[number];
@@ -54,11 +55,11 @@ export async function usageByFlow(from: Date | null): Promise<(Sums & { flow: t.
 
 export async function usageByModel(from: Date | null) {
   return db
-    .select({ model: l.model, label: t.aiModels.label, ...sums })
+    .select({ model: l.model, label: aiModels.label, ...sums })
     .from(l)
-    .leftJoin(t.aiModels, eq(t.aiModels.id, l.model))
+    .leftJoin(aiModels, eq(aiModels.modelId, l.model))
     .where(since(from))
-    .groupBy(l.model, t.aiModels.label)
+    .groupBy(l.model, aiModels.label)
     .orderBy(desc(sums.cost), desc(sums.calls));
 }
 
@@ -112,10 +113,10 @@ export async function recentCalls(from: Date | null, before: number | null, limi
 /** One call with its payload, for the payload view. */
 export async function usageCall(id: number) {
   const [row] = await db
-    .select({ ...callColumns, payload: l.payload, provider: t.aiModels.provider, modelLabel: t.aiModels.label })
+    .select({ ...callColumns, payload: l.payload, provider: aiModels.provider, modelLabel: aiModels.label })
     .from(l)
     .leftJoin(t.authUsers, eq(t.authUsers.id, l.userId))
-    .leftJoin(t.aiModels, eq(t.aiModels.id, l.model))
+    .leftJoin(aiModels, eq(aiModels.modelId, l.model))
     .where(eq(l.id, id))
     .limit(1);
   return row ?? null;
@@ -135,19 +136,19 @@ export async function modelsWithUsage() {
     .as("used");
   return db
     .select({
-      id: t.aiModels.id,
-      provider: t.aiModels.provider,
-      label: t.aiModels.label,
-      inputPricePerMTok: t.aiModels.inputPricePerMTok,
-      outputPricePerMTok: t.aiModels.outputPricePerMTok,
-      currency: t.aiModels.currency,
-      active: t.aiModels.active,
+      id: aiModels.modelId,
+      provider: aiModels.provider,
+      label: aiModels.label,
+      inputPricePerMTok: aiModels.inputPricePerMTok,
+      outputPricePerMTok: aiModels.outputPricePerMTok,
+      currency: aiModels.currency,
+      active: aiModels.active,
       calls: sql<number>`coalesce(${used.calls}, 0)`.mapWith(Number),
       inputTokens: sql<number>`coalesce(${used.inputTokens}, 0)`.mapWith(Number),
       outputTokens: sql<number>`coalesce(${used.outputTokens}, 0)`.mapWith(Number),
       cost: sql<number>`coalesce(${used.cost}, 0)`.mapWith(Number),
     })
-    .from(t.aiModels)
-    .leftJoin(used, eq(used.model, t.aiModels.id))
-    .orderBy(desc(t.aiModels.active), t.aiModels.provider, t.aiModels.id);
+    .from(aiModels)
+    .leftJoin(used, eq(used.model, aiModels.modelId))
+    .orderBy(desc(aiModels.active), aiModels.provider, aiModels.modelId);
 }

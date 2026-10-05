@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/*
+  Design tokens. Three colours (white, light grey, black) plus a few greys
+  in between, one radius scale, no shadows. See docs/design/design-system.md.
+*/
+@import "../tokens.css";
+
+html {
+  background: var(--color-bg);
+  color: var(--color-ink);
+}
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: var(--color-ink);
+  color: var(--color-bg);
+}
+
+/* Primitives used by the app shell and renderer. Prefer the React components in src/components/ui. */
+
+/* Progress fills grow in from the left once, when drawn (Track and Ring in CustomComponent.tsx). Only the start is
+   given, so they grow to whatever width or arc their style sets. */
+@keyframes track-grow {
+  from {
+    width: 0;
+  }
+}
+@keyframes ring-grow {
+  from {
+    stroke-dasharray: 0 var(--ring-c);
+  }
+}
+.track-grow {
+  animation: track-grow 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.ring-grow {
+  animation: ring-grow 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .track-grow,
+  .ring-grow {
+    animation: none;
+  }
+}
+
+/* The phone tab bar steps aside while a build chat has its prompt bar pinned to the bottom (BuildPrompt). */
+body[data-chatting] [data-tabbar] {
+  display: none;
+}

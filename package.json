@@ -2,6 +2,7 @@
   "name": "storelah",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "pnpm view-runtime && next dev",
     "build": "pnpm view-runtime && next build",
@@ -25,7 +26,9 @@
     "app-icons": "tsx --tsconfig tsconfig.json scripts/build-app-icons.ts",
     "admin:grant": "tsx --tsconfig tsconfig.json scripts/admin-grant.ts",
     "models:seed": "tsx --tsconfig tsconfig.json scripts/models-seed.ts",
-    "usage:check": "tsx --tsconfig tsconfig.json scripts/usage-check.ts"
+    "usage:check": "tsx --tsconfig tsconfig.json scripts/usage-check.ts",
+    "payload": "payload",
+    "payload:migrate": "payload migrate"
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.103",
@@ -36,6 +39,9 @@
     "@aws-sdk/s3-request-presigner": "^3.1143.0",
     "@hugeicons/core-free-icons": "^4.3.5",
     "@hugeicons/react": "^1.1.10",
+    "@payloadcms/db-postgres": "3.90.2",
+    "@payloadcms/next": "3.90.2",
+    "@payloadcms/ui": "3.90.2",
     "@sinclair/typebox": "^0.34.52",
     "ai": "^7.0.127",
     "ajv": "^8.20.0",
@@ -44,10 +50,12 @@
     "drizzle-orm": "^0.45.3",
     "echarts": "^6.1.0",
     "echarts-for-react": "^3.0.6",
+    "graphql": "^16.14.2",
     "langsmith": "^0.10.7",
     "motion": "^12.43.0",
     "next": "16.3.8",
     "ogl": "^1.0.11",
+    "payload": "3.90.2",
     "pg": "^8.23.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -56,6 +64,8 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@swc-node/register": "^1.12.1",
+    "@swc/core": "^1.16.13",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",

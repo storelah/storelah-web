@@ -4,7 +4,7 @@ import { applyBlueprint, generateBlueprint } from "@/lib/ai/blueprint";
 import { currentTenantId } from "@/lib/db/tenant";
 import { withUsageRequest } from "@/lib/usage/context";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /** POST { prompt } -> { slug, blueprint, attempts } */
 export async function POST(req: Request) {

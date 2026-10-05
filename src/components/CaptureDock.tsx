@@ -288,8 +288,8 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
         </AnimatePresence>
       </div>
 
-      {/* Phone: the button's centre sits just under the tab bar's top edge, in its notch (MobileTabBar: 4rem tall, notch
-          centred 6px down), so it rests 26px above the home-bar inset. From sm up it centres on the content beside the
+      {/* Phone: the button's centre sits 6px under the tab bar's top edge, on the bar's bump (MobileTabBar: 4rem tall,
+          bump centred 6px down), so it rests 26px above the home-bar inset. From sm up it centres on the content beside the
           sidebar (--sidebar-w, set by AppShell) and slides along when the sidebar opens or closes. */}
       <div className="pointer-events-none fixed inset-x-0 bottom-[26px] z-50 flex flex-col items-center gap-4 px-4 pb-[env(safe-area-inset-bottom)] transition-[left] duration-300 ease-out sm:bottom-10 sm:left-[var(--sidebar-w,0px)]">
         <AnimatePresence mode="popLayout">

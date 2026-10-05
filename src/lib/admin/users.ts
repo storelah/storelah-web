@@ -4,7 +4,7 @@
  * is one GROUP BY subquery joined to the users, so the page costs a fixed number of queries however many users.
  */
 import { count, desc, eq, max, sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { readDb as db } from "@/lib/db/read";
 import * as t from "@/lib/db/schema";
 
 export type AdminUserRow = {

@@ -381,23 +381,8 @@ export const modelUsage = pgTable("model_usage", {
 
 /*
  * Model catalogue and consumption log. Not tenant-scoped and not under RLS: written by the app through the owner
- * connection (src/lib/usage) and read only by admins (/admin/usage).
+ * connection (src/lib/usage) and read only by admins (the usage view of the Payload admin).
  */
-
-/** Every model the app may call, with its price, so each logged call can be costed when it is written. */
-export const aiModels = pgTable("ai_models", {
-  /** The provider's model id, as sent in the request (e.g. "qwen3.8-max", "qwen3-asr-flash", "jev-latest"). */
-  id: text("id").primaryKey(),
-  provider: text("provider").notNull().default("dashscope"),
-  label: text("label").notNull().default(""),
-  /** Prices per million tokens, in `currency`. Zero until an admin sets them; calls are then logged at no cost. */
-  inputPricePerMTok: numeric("input_price_per_mtok", { precision: 14, scale: 6, mode: "number" }).notNull().default(0),
-  outputPricePerMTok: numeric("output_price_per_mtok", { precision: 14, scale: 6, mode: "number" }).notNull().default(0),
-  currency: text("currency").notNull().default("USD"),
-  active: boolean("active").notNull().default(true),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
 
 /** Which product flow a model call served, for "app building vs data ingestion". */
 export const USAGE_FLOWS = ["build_chat", "build_app", "design_view", "ingest", "other"] as const;

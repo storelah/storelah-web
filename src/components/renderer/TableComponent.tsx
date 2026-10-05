@@ -59,7 +59,7 @@ export function TableComponent({
     }
   }
 
-  const cell = "px-4 py-3 whitespace-nowrap";
+  const cell = "px-4 py-3 align-top whitespace-nowrap";
   return (
     // On a phone the card frame is dropped: the table gets the full width and scrolls sideways on its own.
     <Card className="max-sm:rounded-none max-sm:border-0 max-sm:p-0 lg:col-span-2">
@@ -108,7 +108,9 @@ export function TableComponent({
                 <tr key={r.id} className="border-t border-line">
                   <td className={`${cell} font-mono text-xs text-ink-3`}>#{r.seq}</td>
                   {fields.map((f) => (
-                    <td key={f.key} className={`${cell} max-w-64 truncate text-ink`}>
+                    // Long values wrap downwards instead of being cut off: a column is at least 12rem and at most 20rem wide,
+                    // and a word longer than that (a link, a code) breaks rather than widening the table.
+                    <td key={f.key} className="min-w-48 max-w-80 px-4 py-3 align-top whitespace-normal break-words text-ink">
                       {formatValue(r.data[f.key], f)}
                     </td>
                   ))}

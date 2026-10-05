@@ -7,7 +7,7 @@
  * transaction as the per-model running totals the free-quota picker reads (model_usage), so a retried batch is
  * never counted twice.
  *
- * Rows are costed at flush from an in-memory copy of ai_models, reloaded every PRICES_TTL_MS. A model the
+ * Rows are costed at flush from an in-memory copy of payload.ai_models (the Payload admin's price list), reloaded every PRICES_TTL_MS. A model the
  * catalogue does not know is added to it with zero prices, so it shows up in /admin/models for an admin to price.
  *
  * When the database is unreachable a batch goes back to the front of the buffer and is retried with exponential
@@ -20,6 +20,7 @@ import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { currentUsage, type UsageContext } from "./context";
 import { fitPayload, type UsagePayload } from "./payload";
+import { aiModels } from "@/lib/db/payload-tables";
 
 const FLUSH_MS = 2_000;
 const BATCH = 50;
@@ -213,8 +214,8 @@ async function writeBatch(batch: Row[]) {
 /** The prices for a batch's models, from the cached catalogue; models it lacks are added at zero for an admin to price. */
 async function pricesFor(batch: Row[]): Promise<Map<string, Price>> {
   if (!state.prices || Date.now() - state.pricesAt > PRICES_TTL_MS) {
-    const rows = await db.select().from(t.aiModels);
-    state.prices = new Map(rows.map((m) => [m.id, { input: m.inputPricePerMTok, output: m.outputPricePerMTok, currency: m.currency }]));
+    const rows = await db.select().from(aiModels);
+    state.prices = new Map(rows.map((m) => [m.modelId, { input: m.inputPricePerMTok, output: m.outputPricePerMTok, currency: m.currency }]));
     state.pricesAt = Date.now();
   }
   const prices = state.prices;
@@ -222,12 +223,12 @@ async function pricesFor(batch: Row[]): Promise<Map<string, Price>> {
   for (const r of batch) if (!prices.has(r.log.model)) unknown.set(r.log.model, r.provider);
   if (unknown.size > 0) {
     await db
-      .insert(t.aiModels)
-      .values([...unknown].map(([id, provider]) => ({ id, provider, label: id })))
+      .insert(aiModels)
+      .values([...unknown].map(([modelId, provider]) => ({ modelId, provider, label: modelId })))
       .onConflictDoNothing();
     // Another process may have priced it already: read back what is stored rather than assuming zero.
-    const stored = await db.select().from(t.aiModels).where(inArray(t.aiModels.id, [...unknown.keys()]));
-    for (const m of stored) prices.set(m.id, { input: m.inputPricePerMTok, output: m.outputPricePerMTok, currency: m.currency });
+    const stored = await db.select().from(aiModels).where(inArray(aiModels.modelId, [...unknown.keys()]));
+    for (const m of stored) prices.set(m.modelId, { input: m.inputPricePerMTok, output: m.outputPricePerMTok, currency: m.currency });
   }
   return prices;
 }

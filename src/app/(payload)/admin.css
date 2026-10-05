@@ -1,0 +1,9 @@
+/*
+  Tailwind for the admin's custom views (users, usage), without Tailwind's preflight reset: Payload's own styles stay in
+  charge of the admin shell. Order matters: the scoped reset first, then the utilities unlayered and after it, so a
+  utility beats both the reset and Payload's element styles (a, ul, button...) on the elements our views draw.
+*/
+@import "tailwindcss/theme.css" layer(theme);
+@import "./admin-reset.css";
+@import "tailwindcss/utilities.css";
+@import "../tokens.css";

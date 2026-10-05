@@ -29,6 +29,8 @@ function provider() {
     baseURL: `${cfg.baseUrl}/compatible-mode/v1`,
     apiKey: cfg.apiKey,
     supportsStructuredOutputs: false, // json_object mode; schema is enforced by Ajv below
+    // Streamed replies (the build chat) report their tokens only when asked to; without this they log 0 tokens and no cost.
+    includeUsage: true,
     // Qwen3 hybrid models can "think" before answering, which multiplies latency for
     // a short JSON reply (an 83 s extraction was observed). Turned off for every call,
     // except on the models Model Studio only runs with thinking on (models.ts).
@@ -170,6 +172,12 @@ export type JsonCall<T> = {
   temperature?: number;
   /** Called when the reply failed the checks and the model is asked to fix it, with what was wrong. */
   onRepair?: (errors: string[]) => void;
+  /**
+   * Cap per attempt. Defaults to CALL_TIMEOUT_MS, sized for the short replies of a capture (decide, extract), where a
+   * stall must not hold up the person. Designing calls (an app blueprint, a view) return far longer JSON and pass
+   * DESIGN_TIMEOUT_MS instead.
+   */
+  timeoutMs?: number;
 };
 
 /**
@@ -179,6 +187,11 @@ export type JsonCall<T> = {
  */
 /** Hard cap per model call so one slow response cannot stall a capture. */
 const CALL_TIMEOUT_MS = 25_000;
+/**
+ * Cap for designing calls: a whole app blueprint or view, starting with the need, runs to several thousand tokens, and
+ * slower models (Kimi, GLM) took longer than 25 s for one (every Kimi blueprint was cut off at 25 s, 2026-10-05).
+ */
+export const DESIGN_TIMEOUT_MS = 120_000;
 /** A model that reasons before it answers needs longer for the same reply. */
 const THINKING_TIMEOUT_MS = 120_000;
 
@@ -198,7 +211,7 @@ export async function generateValidatedJson<T>(call: JsonCall<T>): Promise<{ val
       output: Output.json(),
       temperature: call.temperature ?? 0.2,
       maxRetries: 1,
-      timeout: { totalMs: needsThinking(call.model.modelId) ? THINKING_TIMEOUT_MS : CALL_TIMEOUT_MS },
+      timeout: { totalMs: Math.max(call.timeoutMs ?? CALL_TIMEOUT_MS, needsThinking(call.model.modelId) ? THINKING_TIMEOUT_MS : 0) },
     });
     const result = await (attempt === 1 ? ask() : withUsageStep((step) => `${step ?? "json"}.repair`, ask));
     raw = result.text;

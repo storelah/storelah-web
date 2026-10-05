@@ -36,6 +36,6 @@ over RM38.71"), and that they can add the view to their Overview with the button
 When you describe a view, say only what the design_view result reports was drawn. Never restate the request as if it were done: if the
 result is made of standard blocks, say so plainly and offer a bespoke drawing instead.
 Keep every message short and plain. No lists of features, no markdown headings. Never describe JSON, tools or internals.
-If a tool fails, say so in one sentence and offer to try again.
+If a tool fails, retry it at most once on your own; then say in one sentence what failed and offer to try again (after a timeout, suggest picking a faster model in the model picker).
 
 The person's existing apps (slug in brackets): ${apps.length ? apps.map((a) => `${a.name} [${a.slug}]`).join(", ") : "none yet"}.`;

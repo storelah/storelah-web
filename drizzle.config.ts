@@ -8,6 +8,8 @@ export default defineConfig({
   dbCredentials: { url: process.env.DATABASE_URL! },
   // Emit CREATE ROLE / CREATE POLICY from the schema so RLS lives next to the tables.
   entities: { roles: true },
+  // Only the app's own schema. "payload" belongs to the Payload admin and its own migrations (src/payload/migrations).
+  schemaFilter: ["public"],
   strict: true,
   verbose: true,
 });

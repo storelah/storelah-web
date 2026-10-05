@@ -12,6 +12,7 @@ import { db, pool } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { currentUsage, withUsageRequest, withUsageStep } from "@/lib/usage/context";
 import { flushUsage, logModelCall, setUsageWriter, usageQueueStats } from "@/lib/usage/queue";
+import { aiModels } from "@/lib/db/payload-tables";
 
 const BOGUS = "no-such-model-usage-check";
 
@@ -80,7 +81,7 @@ async function realCalls() {
   await db.update(t.aiUsageLog).set({ flow: "other" }).where(eq(t.aiUsageLog.requestId, requestId));
   // Leave no trace of the bogus model in the catalogue the admin prices from.
   await db.delete(t.aiUsageLog).where(eq(t.aiUsageLog.model, BOGUS));
-  await db.delete(t.aiModels).where(eq(t.aiModels.id, BOGUS));
+  await db.delete(aiModels).where(eq(aiModels.modelId, BOGUS));
   await db.delete(t.modelUsage).where(eq(t.modelUsage.model, BOGUS));
 }
 
@@ -135,7 +136,7 @@ async function failureIsolation() {
 async function main() {
   await realCalls();
   await failureIsolation();
-  const leftovers = await db.select({ id: t.aiModels.id }).from(t.aiModels).where(inArray(t.aiModels.id, [BOGUS]));
+  const leftovers = await db.select({ id: aiModels.modelId }).from(aiModels).where(inArray(aiModels.modelId, [BOGUS]));
   assert(leftovers.length === 0, "test model removed from the catalogue");
   await pool.end();
 }

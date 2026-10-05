@@ -1,0 +1,36 @@
+/*
+  The few element defaults the app's views rely on (normally from Tailwind's preflight, which the admin does not load),
+  scoped to .app-view. :where() keeps them at class weight, and admin.css imports this file before the utilities, so a
+  utility on an element (a border, a colour) always wins over these, while they still beat Payload's element styles.
+*/
+.app-view :where(*, ::before, ::after) {
+  box-sizing: border-box;
+  border: 0 solid var(--color-line);
+}
+.app-view {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+}
+.app-view :where(a) {
+  color: inherit;
+  text-decoration: none;
+}
+.app-view :where(ul, ol) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.app-view :where(h1, h2, h3, h4, p, dl, dd) {
+  margin: 0;
+}
+.app-view :where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  background: none;
+}
+.app-view :where(button) {
+  cursor: pointer;
+}
+.app-view :where(table) {
+  border-collapse: collapse;
+}

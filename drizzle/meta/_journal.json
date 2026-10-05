@@ -92,6 +92,20 @@
       "when": 1791128650387,
       "tag": "0012_roles_usage_log",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1791141391644,
+      "tag": "0013_payload_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1791141757093,
+      "tag": "0014_ai_models_to_payload",
+      "breakpoints": true
     }
   ]
 }

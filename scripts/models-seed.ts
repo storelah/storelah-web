@@ -13,7 +13,7 @@ import "dotenv/config";
 import { sql } from "drizzle-orm";
 import { BUILD_MODELS } from "@/lib/ai/models";
 import { db, pool } from "@/lib/db/client";
-import * as t from "@/lib/db/schema";
+import { aiModels } from "@/lib/db/payload-tables";
 
 type Seed = { id: string; provider: string; label: string; input: number; output: number };
 
@@ -55,20 +55,20 @@ function catalogue(): Seed[] {
 async function main() {
   const seeds = catalogue();
   await db
-    .insert(t.aiModels)
-    .values(seeds.map((s) => ({ id: s.id, provider: s.provider, label: s.label, inputPricePerMTok: s.input, outputPricePerMTok: s.output, currency: "USD" })))
+    .insert(aiModels)
+    .values(seeds.map((s) => ({ modelId: s.id, provider: s.provider, label: s.label, inputPricePerMTok: s.input, outputPricePerMTok: s.output, currency: "USD" })))
     .onConflictDoUpdate({
-      target: t.aiModels.id,
+      target: aiModels.modelId,
       // Only an unpriced row takes the seeded price; a label left at the id (auto-added by the usage log) takes the seeded one.
       set: {
-        inputPricePerMTok: sql`case when ${t.aiModels.inputPricePerMTok} = 0 and ${t.aiModels.outputPricePerMTok} = 0 then excluded.input_price_per_mtok else ${t.aiModels.inputPricePerMTok} end`,
-        outputPricePerMTok: sql`case when ${t.aiModels.inputPricePerMTok} = 0 and ${t.aiModels.outputPricePerMTok} = 0 then excluded.output_price_per_mtok else ${t.aiModels.outputPricePerMTok} end`,
-        label: sql`case when ${t.aiModels.label} = '' or ${t.aiModels.label} = ${t.aiModels.id} then excluded.label else ${t.aiModels.label} end`,
+        inputPricePerMTok: sql`case when ${aiModels.inputPricePerMTok} = 0 and ${aiModels.outputPricePerMTok} = 0 then excluded.input_price_per_m_tok else ${aiModels.inputPricePerMTok} end`,
+        outputPricePerMTok: sql`case when ${aiModels.inputPricePerMTok} = 0 and ${aiModels.outputPricePerMTok} = 0 then excluded.output_price_per_m_tok else ${aiModels.outputPricePerMTok} end`,
+        label: sql`case when coalesce(${aiModels.label}, '') = '' or ${aiModels.label} = ${aiModels.modelId} then excluded.label else ${aiModels.label} end`,
         updatedAt: sql`now()`,
       },
     });
-  const rows = await db.select().from(t.aiModels).orderBy(t.aiModels.provider, t.aiModels.id);
-  for (const r of rows) console.log(`${r.id.padEnd(34)} ${r.provider.padEnd(10)} in ${String(r.inputPricePerMTok).padStart(5)}  out ${String(r.outputPricePerMTok).padStart(5)} ${r.currency}/1M`);
+  const rows = await db.select().from(aiModels).orderBy(aiModels.provider, aiModels.modelId);
+  for (const r of rows) console.log(`${r.modelId.padEnd(34)} ${r.provider.padEnd(10)} in ${String(r.inputPricePerMTok).padStart(5)}  out ${String(r.outputPricePerMTok).padStart(5)} ${r.currency}/1M`);
   await pool.end();
 }
 

@@ -1,0 +1,49 @@
+/**
+ * Payload CMS: the admin dashboard at /admin. It owns only its own Postgres schema ("payload") and connects as the
+ * payload_cms role (drizzle/0013_payload_schema.sql), which has no privileges on the app's tables: the app's data
+ * stays under the app's own migrations and row-level security. Admin pages that show app data (users, usage) are
+ * custom views that read it through a read-only connection (src/lib/db/read.ts), never through Payload.
+ *
+ * Sign-in is the app's own Better Auth session (src/payload/auth.ts): no Payload passwords.
+ */
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { postgresAdapter } from "@payloadcms/db-postgres";
+import { buildConfig } from "payload";
+import { env } from "@/lib/env";
+import { Admins } from "./payload/collections/Admins";
+import { AiModels } from "./payload/collections/AiModels";
+
+const dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export default buildConfig({
+  secret: env.payloadSecret(),
+  serverURL: env.auth().baseUrl,
+  routes: { admin: "/admin", api: "/cms-api" },
+  graphQL: { disable: true },
+  telemetry: false,
+  admin: {
+    user: Admins.slug,
+    meta: { titleSuffix: " · storelah admin" },
+    importMap: { baseDir: dirname },
+    components: {
+      afterNavLinks: ["/payload/components/NavLinks#NavLinks"],
+      views: {
+        dashboard: { Component: "/payload/views/UsersView#UsersView" },
+        user: { Component: "/payload/views/UserView#UserView", path: "/users/:id" },
+        usage: { Component: "/payload/views/UsageView#UsageView", path: "/usage", exact: true },
+        call: { Component: "/payload/views/CallView#CallView", path: "/usage/:id" },
+      },
+    },
+  },
+  collections: [Admins, AiModels],
+  db: postgresAdapter({
+    // Every connection Payload opens runs as payload_cms: no rights on the app's tables (see the file comment).
+    pool: { connectionString: env.databaseUrl(), options: "-c role=payload_cms", max: 5 },
+    schemaName: "payload",
+    // Migrations only, in development too: Payload never alters the database on its own.
+    push: false,
+    migrationDir: path.resolve(dirname, "payload/migrations"),
+  }),
+  typescript: { outputFile: path.resolve(dirname, "payload/payload-types.ts") },
+});

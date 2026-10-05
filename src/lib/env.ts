@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 /**
  * Typed access to environment variables. Every external dependency the demo
  * needs is declared here, so a missing key fails loudly at first use with a
@@ -85,6 +87,12 @@ export const env = {
     /** Optional so the public page still renders without them; sign-in fails until both are set. */
     google: process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET } : null,
   }),
+
+  /**
+   * Payload's own signing secret. PAYLOAD_SECRET when set; otherwise derived from BETTER_AUTH_SECRET for a purpose of its
+   * own, so a deploy needs no new variable and the two secrets are still never the same value.
+   */
+  payloadSecret: () => process.env.PAYLOAD_SECRET || createHmac("sha256", required("BETTER_AUTH_SECRET")).update("storelah:payload:v1").digest("hex"),
 
   /** Code a signed-in user must enter once before using the app during the pre-release. */
   prereleaseCode: () => required("PRERELEASE_CODE"),

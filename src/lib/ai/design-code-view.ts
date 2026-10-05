@@ -24,7 +24,7 @@ import { PLAN_VIEW_SYSTEM_PROMPT } from "@/prompts/PROMPTS-DESIGN-VIEW/PLAN/syst
 import { WRITE_CODE_SYSTEM_PROMPT, writeCodeRepairMessage } from "@/prompts/PROMPTS-DESIGN-VIEW/WRITE-CODE/system";
 import { writeCodeUserPrompt } from "@/prompts/PROMPTS-DESIGN-VIEW/WRITE-CODE/user";
 import { completePreview, PreviewResult } from "./design-view";
-import { codeModel, generateModel, generateValidatedJson } from "./qwen";
+import { codeModel, generateModel, DESIGN_TIMEOUT_MS, generateValidatedJson } from "./qwen";
 import { generateText, traced } from "./tracing";
 import { NeedSchema } from "./need";
 import { withUsageStep } from "@/lib/usage/context";
@@ -155,6 +155,7 @@ export function coverageErrors(source: string, requirements: Plan["requirements"
 
 async function designCodeViewInner(tenantId: string, bundle: AppBundle, request: string): Promise<DesignedCodeView> {
   const { value: plan } = await withUsageStep("plan", () => generateValidatedJson<Plan>({
+    timeoutMs: DESIGN_TIMEOUT_MS,
     model: generateModel(),
     system: PLAN_VIEW_SYSTEM_PROMPT,
     prompt: designViewUserPrompt(

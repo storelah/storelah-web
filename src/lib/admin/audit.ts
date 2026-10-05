@@ -5,6 +5,7 @@
 import { desc, eq, or } from "drizzle-orm";
 import { headers } from "next/headers";
 import { db } from "@/lib/db/client";
+import { readDb } from "@/lib/db/read";
 import * as t from "@/lib/db/schema";
 
 export type AdminAction = "simulate_start" | "simulate_end";
@@ -22,7 +23,7 @@ export async function writeAudit(entry: { adminId: string; action: AdminAction; 
 
 /** Latest entries about one user (as the target) or by them (as the admin), with the acting admin's name. */
 export async function auditAbout(userId: string, limit = 20) {
-  return db
+  return readDb
     .select({
       id: t.adminAudit.id,
       at: t.adminAudit.at,

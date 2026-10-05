@@ -15,6 +15,8 @@ import { METHOD_HEADER, SAFE_METHODS, SIMULATE_COOKIE, verifySimulationToken } f
 const PUBLIC_API = ["/api/auth", "/api/health", "/api/prerelease"];
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+/** The app's API and the Payload admin's (/cms-api): same sign-in gate, same read-only rule while simulating. */
+const isApi = (pathname: string) => pathname.startsWith("/api/") || pathname.startsWith("/cms-api/");
 
 /** Calls allowed to write while simulating: Better Auth itself (sign-in/out) and ending the simulation. */
 function writableWhileSimulating(request: NextRequest) {
@@ -35,7 +37,7 @@ export function proxy(request: NextRequest) {
     if (under(pathname, "/api/auth/sign-out") || under(pathname, "/api/auth/callback") || !valid) {
       dropSimulateCookie = true;
       request.cookies.delete(SIMULATE_COOKIE);
-    } else if (pathname.startsWith("/api/") && !SAFE_METHODS.has(request.method) && !writableWhileSimulating(request)) {
+    } else if (isApi(pathname) && !SAFE_METHODS.has(request.method) && !writableWhileSimulating(request)) {
       return NextResponse.json({ error: "Read-only while simulating an account." }, { status: 403 });
     }
   }
@@ -53,11 +55,11 @@ export function proxy(request: NextRequest) {
 
   if (PUBLIC_API.some((p) => under(pathname, p))) return pass();
   if (getSessionCookie(request)) return pass();
-  if (pathname.startsWith("/api/")) return finish(NextResponse.json({ error: "Sign in to continue." }, { status: 401 }));
+  if (isApi(pathname)) return finish(NextResponse.json({ error: "Sign in to continue." }, { status: 401 }));
   return finish(NextResponse.redirect(new URL("/", request.url)));
 }
 
 export const config = {
   // Everything except the home page and static assets.
-  matcher: ["/apps/:path*", "/logs/:path*", "/profile/:path*", "/docs/:path*", "/admin/:path*", "/api/:path*"],
+  matcher: ["/apps/:path*", "/logs/:path*", "/chats/:path*", "/profile/:path*", "/docs/:path*", "/admin/:path*", "/api/:path*", "/cms-api/:path*"],
 };

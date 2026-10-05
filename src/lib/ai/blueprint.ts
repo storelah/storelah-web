@@ -14,7 +14,7 @@ import { DESIGN_SYSTEM_PROMPT } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/system"
 import { designUserPrompt } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/user";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { pickDateFieldKey } from "@/lib/registry/fields";
-import { generateModel, generateValidatedJson } from "./qwen";
+import { generateModel, DESIGN_TIMEOUT_MS, generateValidatedJson } from "./qwen";
 import { traced } from "./tracing";
 import { withUsageStep } from "@/lib/usage/context";
 import { NeedSchema, type Need } from "./need";
@@ -210,6 +210,7 @@ async function generateBlueprintInner(prompt: string, onStep?: BuildStep): Promi
   onStep?.("Working out what you need, then the tables and components");
   // Logged as app building, also when the build chat's build_app tool runs it inside a chat turn.
   const { value, attempts } = await withUsageStep("blueprint", () => generateValidatedJson<BlueprintReply>({
+    timeoutMs: DESIGN_TIMEOUT_MS,
     model: generateModel(),
     system: DESIGN_SYSTEM_PROMPT,
     prompt: designUserPrompt(prompt),

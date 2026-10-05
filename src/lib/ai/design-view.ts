@@ -10,7 +10,7 @@ import { CustomV1, lintCustom, type CustomConfig, type CustomQuery } from "@/lib
 import { countRecords, customData, type CustomResult } from "@/lib/records";
 import { DESIGN_VIEW_SYSTEM_PROMPT } from "@/prompts/PROMPTS-DESIGN-VIEW/DESIGN/system";
 import { designViewUserPrompt } from "@/prompts/PROMPTS-DESIGN-VIEW/DESIGN/user";
-import { generateModel, generateValidatedJson } from "./qwen";
+import { generateModel, DESIGN_TIMEOUT_MS, generateValidatedJson } from "./qwen";
 import { traced } from "./tracing";
 import { withUsageStep } from "@/lib/usage/context";
 import { NeedSchema } from "./need";
@@ -68,6 +68,7 @@ export function completePreview(queries: CustomQuery[], preview: Record<string, 
 
 async function designViewInner(tenantId: string, bundle: AppBundle, request: string): Promise<DesignedView> {
   const { value } = await withUsageStep("design", () => generateValidatedJson<ViewDraft>({
+    timeoutMs: DESIGN_TIMEOUT_MS,
     model: generateModel(),
     system: DESIGN_VIEW_SYSTEM_PROMPT,
     prompt: designViewUserPrompt(

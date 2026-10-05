@@ -91,7 +91,7 @@ export function Sidebar({
         {collapsed ? (
           // Collapsed: one icon in place of the list, opening the conversations on the Logs page.
           <div className="px-3">
-            <Item href="/logs?tab=conversations" label="Conversations" icon={BubbleChatIcon} active={false} collapsed />
+            <Item href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} collapsed />
           </div>
         ) : (
           <Suspense fallback={<Conversations list={list} active={null} />}>

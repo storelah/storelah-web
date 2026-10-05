@@ -1,11 +1,10 @@
 "use client";
 
 /**
- * The phone's navigation, at the bottom where the thumb is: Apps on the left, Logs on the right, and in the middle
- * a notch cut out of the bar's top edge where the record button sits, raised above the bar. The button is not drawn
- * here: it is the one CaptureDock the layout renders (DockHost), positioned to sit in this notch, so it keeps its
- * hold-to-talk behaviour and its captures in flight. Build is reached from the brand in the phone header, the account
- * from the avatar beside it.
+ * The phone's navigation, at the bottom where the thumb is: Apps and Logs on the left, Build and Chats on the right,
+ * and in the middle the record button, raised on a bump of the bar itself (like a tab bar with a centre action). The
+ * button is not drawn here: it is the one CaptureDock the layout renders (DockHost), positioned over the bump, so it
+ * keeps its hold-to-talk behaviour and its captures in flight. The account is the avatar in the phone header.
  *
  * Phones only; from sm up the sidebar carries the same items. Steps aside while a build chat is open on the home page,
  * whose prompt bar is pinned to the bottom then (BuildPrompt sets data-chatting on <body>; globals.css hides
@@ -14,14 +13,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { DashboardSquare01Icon, Notification01Icon } from "@hugeicons/core-free-icons";
+import { BubbleChatIcon, DashboardSquare01Icon, Notification01Icon, SparklesIcon } from "@hugeicons/core-free-icons";
 import { cx } from "@/components/ui";
-
-/**
- * The notch: a circle 40px across the bar's top edge, centred 6px below it, which leaves an even 8px ring around the
- * 64px button (CaptureDock places it to match). A mask, so the bar's own shadow follows the cut-out.
- */
-const NOTCH = "radial-gradient(circle 40px at 50% 6px, transparent 39.5px, #000 40px)";
 
 function Tab({ href, label, icon, active }: { href: string; label: string; icon: IconSvgElement; active: boolean }) {
   return (
@@ -46,15 +39,21 @@ export function MobileTabBar() {
       data-tabbar
       aria-label="Main"
       // Under the recording veil (z-40) and the record button (z-50), so recording blurs the bar like the rest of the page.
+      // The filter draws one outline and shadow around the bar and its bump together, so they read as one shape.
       className="fixed inset-x-0 bottom-0 z-30 sm:hidden"
       style={{ filter: "drop-shadow(0 -1px 0 var(--color-line)) drop-shadow(0 -8px 20px rgb(0 0 0 / 0.05))" }}
     >
-      <div className="rounded-t-[var(--radius-xl)] bg-bg pb-[env(safe-area-inset-bottom)]" style={{ maskImage: NOTCH, WebkitMaskImage: NOTCH }}>
-        {/* Three columns: the middle one is left empty for the record button. */}
-        <div className="mx-auto grid h-16 max-w-md grid-cols-[1fr_6rem_1fr] px-3 pt-1">
+      {/* The bump: a circle of the bar's own white, 76px across, centred 6px under the bar's top edge, where CaptureDock
+          centres the 64px record button. It leaves a solid 6px white ring around the button, never a see-through gap. */}
+      <span aria-hidden className="absolute left-1/2 top-[-32px] h-[76px] w-[76px] -translate-x-1/2 rounded-full bg-bg" />
+      <div className="relative rounded-t-[var(--radius-xl)] bg-bg pb-[env(safe-area-inset-bottom)]">
+        {/* Five columns: the middle one is left empty for the record button. */}
+        <div className="mx-auto grid h-16 max-w-md grid-cols-[1fr_1fr_5rem_1fr_1fr] px-2 pt-1">
           <Tab href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} />
-          <span aria-hidden />
           <Tab href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} />
+          <span aria-hidden />
+          <Tab href="/" label="Build" icon={SparklesIcon} active={path === "/"} />
+          <Tab href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} />
         </div>
       </div>
     </nav>

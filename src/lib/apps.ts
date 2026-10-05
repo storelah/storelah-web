@@ -100,7 +100,14 @@ export async function getTableContext(tenantId: string, componentId: string): Pr
   });
 }
 
-export type CaptureLogRow = t.Capture & { appName: string | null; appSlug: string | null; collectionLabel: string | null };
+export type CaptureLogRow = t.Capture & {
+  appName: string | null;
+  appSlug: string | null;
+  /** The app's home-screen icon, so a log row can show where the entry went (appIconOf turns null into a derived one). */
+  appIcon: string | null;
+  appIconColor: string | null;
+  collectionLabel: string | null;
+};
 export type CaptureLogPage = { rows: CaptureLogRow[]; nextCursor: string | null };
 
 /**
@@ -123,6 +130,8 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
         capture: t.captures,
         appName: t.apps.name,
         appSlug: t.apps.slug,
+        appIcon: t.apps.icon,
+        appIconColor: t.apps.iconColor,
         collectionLabel: t.collections.label,
         at: sql<string>`${t.captures.createdAt}::text`, // full precision, for the cursor
       })
@@ -141,7 +150,7 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   return {
-    rows: page.map((r) => ({ ...r.capture, appName: r.appName, appSlug: r.appSlug, collectionLabel: r.collectionLabel })),
+    rows: page.map((r) => ({ ...r.capture, appName: r.appName, appSlug: r.appSlug, appIcon: r.appIcon, appIconColor: r.appIconColor, collectionLabel: r.collectionLabel })),
     nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ at: last.at, id: last.capture.id })).toString("base64url") : null,
   };
 }
