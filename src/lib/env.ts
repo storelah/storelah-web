@@ -97,5 +97,11 @@ export const env = {
   /** Code a signed-in user must enter once before using the app during the pre-release. */
   prereleaseCode: () => required("PRERELEASE_CODE"),
 
+  /**
+   * The pre-release gate: on unless PRERELEASE_GATE=off. While on, anyone can look around (every page, empty) but
+   * only a signed-in user who entered PRERELEASE_CODE can build, record or type an entry. Off, signing in is enough.
+   */
+  prereleaseGate: () => process.env.PRERELEASE_GATE?.trim().toLowerCase() !== "off",
+
   captureAutosaveThreshold: () => Number(optional("CAPTURE_AUTOSAVE_THRESHOLD", "0.8")),
 };

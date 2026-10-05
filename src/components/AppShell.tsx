@@ -6,7 +6,7 @@ import type { RecentConversation } from "@/components/BuildPrompt";
 import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE, SIDEBAR_WIDTH } from "@/lib/sidebar";
 
 /**
- * The frame around every page for admitted users: the sidebar on the left from sm up, the page beside it. It owns the
+ * The frame around every page, for members and visitors alike (a visitor sees the pages empty): the sidebar on the left from sm up, the page beside it. It owns the
  * collapsed state and publishes the sidebar's width as --sidebar-w, so the column beside it and the fixed record
  * button (which is not inside that column) both follow it. `collapsed` comes from the cookie, read by the layout.
  */
@@ -17,7 +17,7 @@ export function AppShell({
   children,
 }: {
   collapsed: boolean;
-  user: { name: string; email: string; admin?: boolean };
+  user: { name: string; email: string; admin?: boolean; admitted: boolean } | null;
   conversations: RecentConversation[];
   children: ReactNode;
 }) {

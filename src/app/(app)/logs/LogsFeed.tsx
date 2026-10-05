@@ -16,7 +16,7 @@ import { Alert02Icon, ArrowDown01Icon, Cancel01Icon, Mic01Icon, TextFontIcon } f
 import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
 import { appIconOf } from "@/lib/app-icons";
-import { Button, Empty, cx } from "@/components/ui";
+import { Button, NothingYet, cx } from "@/components/ui";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import type { CaptureLogPage, CaptureLogRow } from "@/lib/apps";
 import { dayLabel, groupByDay, timeOfDay } from "./days";
@@ -253,7 +253,7 @@ export function LogsFeed({ initial, now }: { initial: CaptureLogPage; now: strin
   const waiting = rows.filter((c) => c.status === "needs_confirmation").length;
   const today = new Date(now);
 
-  if (rows.length === 0) return <Empty>Nothing said yet. Hold the record button and talk.</Empty>;
+  if (rows.length === 0) return <NothingYet>Everything you say or type will be listed here. Hold the record button and talk.</NothingYet>;
 
   return (
     <div className="space-y-6">

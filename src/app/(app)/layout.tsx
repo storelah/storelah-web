@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -7,7 +6,8 @@ import { AppShell } from "@/components/AppShell";
 import { DockHost, DockProvider } from "@/components/DockSlot";
 import { MobileTabBar } from "@/components/MobileTabBar";
 import { PhoneHeader } from "@/components/PhoneHeader";
-import { Nav } from "@/components/Nav";
+import { LogInButton } from "@/components/Nav";
+import { GateProvider, type GateStatus } from "@/components/auth/AccessGate";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { SimulationBanner } from "@/components/SimulationBanner";
 import { getAccess } from "@/lib/access";
@@ -23,62 +23,46 @@ export const metadata: Metadata = {
   description: "Describe a tracker, get an app. Speak an entry, it lands in the right table.",
 };
 
-/** The wordmark; on every screen it leads back to Build ("/"). */
-function Brand() {
-  return (
-    <Link href="/" className="flex items-center gap-2.5 rounded-[var(--radius-md)] text-base font-medium tracking-tight outline-none focus-visible:ring-4 focus-visible:ring-surface-2">
-      <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-ink text-sm font-semibold leading-none text-bg">
-        s
-      </span>
-      storelah
-    </Link>
-  );
-}
-
 /**
- * Two shells. Visitors (signed out, or waiting for the pre-release code) get the top bar with Log in or Settings.
- * Admitted users get the app shell: the sidebar from sm up, and on a phone a slim header (brand, account) with the
- * bottom tab bar and its record button. Their conversations are loaded here for the sidebar.
+ * One shell for everyone: the sidebar from sm up, and on a phone a slim header with the bottom tab bar and its record
+ * button. Visitors (signed out, or still without the pre-release code) see every page, empty, and are asked to sign in
+ * and enter the code when they try to do something (GateProvider). Members' conversations are loaded for the sidebar.
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const access = await getAccess();
   const member = access.signedIn && access.admitted ? access : null;
-  const [conversations, jar] = member
-    ? await Promise.all([
-        // The sidebar is a convenience: if the list cannot be read, the page still renders, with an empty list.
-        currentTenantId()
+  const [conversations, jar] = await Promise.all([
+    // The sidebar is a convenience: if the list cannot be read, the page still renders, with an empty list.
+    member
+      ? currentTenantId()
           .then((tenantId) => listConversations(tenantId, member.userId, 30))
-          .catch(() => []),
-        cookies(),
-      ])
-    : [[], null];
+          .catch(() => [])
+      : [],
+    cookies(),
+  ]);
+
+  const user = access.signedIn ? { name: access.name, email: access.email, admin: !!member && member.role === "admin", admitted: !!member } : null;
+  const gate: GateStatus = member ? "member" : access.signedIn ? "no-code" : "signed-out";
 
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
       <body className="flex min-h-full flex-col">
         <SimulationBanner />
-        {member ? (
+        <GateProvider status={gate}>
           <DockProvider>
-            <AppShell collapsed={jar?.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED} user={{ name: member.name, email: member.email, admin: member.role === "admin" }} conversations={conversations}>
-              <PhoneHeader account={<SettingsMenu variant="avatar" admitted admin={member.role === "admin"} name={member.name} email={member.email} />} />
+            <AppShell collapsed={jar?.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED} user={user} conversations={conversations}>
+              <PhoneHeader
+                account={
+                  user ? <SettingsMenu variant="avatar" admitted={user.admitted} admin={user.admin} name={user.name} email={user.email} /> : <LogInButton variant="avatar" />
+                }
+              />
               {/* pb-32: the page ends clear of the floating record button, and on a phone of the tab bar. */}
               <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-32 pt-8 sm:px-6">{children}</main>
               <MobileTabBar />
               <DockHost />
             </AppShell>
           </DockProvider>
-        ) : (
-          <>
-            {/* overflow-x-clip: the Log in button's glow reaches past the screen edge, which would make a phone page scroll sideways. */}
-            <header className="sticky top-0 z-30 overflow-x-clip border-b border-line/70 bg-bg/80 backdrop-blur-xl">
-              <div className="mx-auto flex h-18 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
-                <Brand />
-                <Nav user={access.signedIn ? { name: access.name, email: access.email } : null} />
-              </div>
-            </header>
-            <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-32 pt-8 sm:px-6">{children}</main>
-          </>
-        )}
+        </GateProvider>
       </body>
     </html>
   );

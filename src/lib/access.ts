@@ -1,6 +1,7 @@
 /**
- * Who may use the app. During the pre-release only "/" is public; everything
- * else needs a Google sign-in plus the pre-release code (see /api/prerelease).
+ * Who may use the app. Every page can be looked at by anyone (a visitor sees them empty: no workspace); doing
+ * anything (building, recording, typing an entry, every API call) needs a Google sign-in plus the pre-release code
+ * (see /api/prerelease) while the gate is on (env.prereleaseGate, PRERELEASE_GATE).
  *
  * While an admin simulates another account (src/lib/admin/simulation.ts), getAccess() returns that TARGET user, so
  * every page and tenant lookup shows exactly what they would see, with `simulation` set. Such a request is
@@ -18,6 +19,7 @@ import { isWriteRequest } from "@/lib/admin/simulation-request";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
+import { env } from "@/lib/env";
 
 export type { Simulation };
 
@@ -48,7 +50,7 @@ export const getAccess = cache(async (): Promise<Access> => {
     const { target, simulation } = sim;
     return { signedIn: true, admitted: target.admitted, userId: target.id, name: target.name, email: target.email, image: target.image, role: "user", simulation };
   }
-  return { signedIn: true, admitted: u.prereleaseAt != null, userId: u.id, name: u.name, email: u.email, image: u.image ?? null, role: u.role === "admin" ? "admin" : "user" };
+  return { signedIn: true, admitted: u.prereleaseAt != null || !env.prereleaseGate(), userId: u.id, name: u.name, email: u.email, image: u.image ?? null, role: u.role === "admin" ? "admin" : "user" };
 });
 
 export const READ_ONLY_MESSAGE = "Read-only while simulating an account.";
@@ -78,11 +80,17 @@ export async function requireAccess() {
   return admitted(false);
 }
 
-/** For pages: sends anyone not admitted back to the public home page. */
+/** For pages only a member can see (an app, the profile): sends anyone not admitted back to the home page. */
 export async function requirePageAccess(): Promise<Extract<Access, { signedIn: true }>> {
   const access = await getAccess();
   if (!access.signedIn || !access.admitted) redirect("/");
   return access;
+}
+
+/** For pages a visitor may look at: the member, or null for a visitor (who sees the page empty). */
+export async function pageMember(): Promise<Extract<Access, { signedIn: true }> | null> {
+  const access = await getAccess();
+  return access.signedIn && access.admitted ? access : null;
 }
 
 /**

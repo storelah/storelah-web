@@ -1,10 +1,12 @@
 "use client";
 
 /**
- * The phone's navigation, at the bottom where the thumb is: Apps and Logs on the left, Build and Chats on the right,
- * and in the middle the record button, raised on a bump of the bar itself (like a tab bar with a centre action). The
- * button is not drawn here: it is the one CaptureDock the layout renders (DockHost), positioned over the bump, so it
- * keeps its hold-to-talk behaviour and its captures in flight. The account is the avatar in the phone header.
+ * The phone's navigation, as a floating pill like Instagram's: inset from the screen's edges and lifted clear of the
+ * home indicator, fully rounded so it sits inside an iPhone's rounded screen corners instead of running square into
+ * them. Icons only (each named for screen readers); the current one sits on a soft grey capsule. Apps and Logs on the
+ * left, Blocks (the docs) and Chats on the right, and in the middle the record button. The button is not drawn here: it
+ * is the one CaptureDock the layout renders (DockHost), positioned over the middle slot, so it keeps its hold-to-talk
+ * behaviour and its captures in flight. Build is reached from the Apps page and the wordmark in the phone header.
  *
  * Phones only; from sm up the sidebar carries the same items. Steps aside while a build chat is open on the home page,
  * whose prompt bar is pinned to the bottom then (BuildPrompt sets data-chatting on <body>; globals.css hides
@@ -13,21 +15,25 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { BubbleChatIcon, DashboardSquare01Icon, Notification01Icon, SparklesIcon } from "@hugeicons/core-free-icons";
+import { BookOpen01Icon, BubbleChatIcon, DashboardSquare01Icon, Notification01Icon } from "@hugeicons/core-free-icons";
 import { cx } from "@/components/ui";
 
 function Tab({ href, label, icon, active }: { href: string; label: string; icon: IconSvgElement; active: boolean }) {
   return (
     <Link
       href={href}
+      aria-label={label}
       aria-current={active ? "page" : undefined}
-      className={cx(
-        "flex flex-1 flex-col items-center justify-center gap-1 rounded-[var(--radius-md)] text-[11px] outline-none transition-colors focus-visible:bg-surface",
-        active ? "font-semibold text-ink" : "font-medium text-ink-3 hover:text-ink-2",
-      )}
+      className="flex items-center justify-center outline-none"
     >
-      <HugeiconsIcon icon={icon} size={22} strokeWidth={active ? 2 : 1.7} />
-      {label}
+      <span
+        className={cx(
+          "flex h-12 w-full max-w-16 items-center justify-center rounded-full transition-colors duration-200",
+          active ? "bg-surface-2 text-ink" : "text-ink-2 active:bg-surface",
+        )}
+      >
+        <HugeiconsIcon icon={icon} size={24} strokeWidth={active ? 2 : 1.7} />
+      </span>
     </Link>
   );
 }
@@ -39,22 +45,17 @@ export function MobileTabBar() {
       data-tabbar
       aria-label="Main"
       // Under the recording veil (z-40) and the record button (z-50), so recording blurs the bar like the rest of the page.
-      // The filter draws one outline and shadow around the bar and its bump together, so they read as one shape.
-      className="fixed inset-x-0 bottom-0 z-30 sm:hidden"
-      style={{ filter: "drop-shadow(0 -1px 0 var(--color-line)) drop-shadow(0 -8px 20px rgb(0 0 0 / 0.05))" }}
+      // Lifted by the home-indicator inset (at least 12px where a phone has none); CaptureDock centres the record button
+      // on the same line.
+      className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 sm:hidden"
     >
-      {/* The bump: a circle of the bar's own white, 76px across, centred 6px under the bar's top edge, where CaptureDock
-          centres the 64px record button. It leaves a solid 6px white ring around the button, never a see-through gap. */}
-      <span aria-hidden className="absolute left-1/2 top-[-32px] h-[76px] w-[76px] -translate-x-1/2 rounded-full bg-bg" />
-      <div className="relative rounded-t-[var(--radius-xl)] bg-bg pb-[env(safe-area-inset-bottom)]">
-        {/* Five columns: the middle one is left empty for the record button. */}
-        <div className="mx-auto grid h-16 max-w-md grid-cols-[1fr_1fr_5rem_1fr_1fr] px-2 pt-1">
-          <Tab href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} />
-          <Tab href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} />
-          <span aria-hidden />
-          <Tab href="/" label="Build" icon={SparklesIcon} active={path === "/"} />
-          <Tab href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} />
-        </div>
+      <div className="mx-auto grid h-16 max-w-md grid-cols-[1fr_1fr_4.5rem_1fr_1fr] items-center rounded-full border border-line/80 bg-bg/85 px-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.22)] backdrop-blur-xl">
+        <Tab href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} />
+        <Tab href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} />
+        {/* The middle slot, left empty for the record button. */}
+        <span aria-hidden />
+        <Tab href="/docs" label="Blocks" icon={BookOpen01Icon} active={path.startsWith("/docs")} />
+        <Tab href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} />
       </div>
     </nav>
   );

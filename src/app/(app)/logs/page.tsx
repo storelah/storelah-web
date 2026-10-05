@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requirePageAccess } from "@/lib/access";
+import { pageMember } from "@/lib/access";
 import { captureLog } from "@/lib/apps";
 import { currentTenantId } from "@/lib/db/tenant";
 import { BackButton } from "./BackButton";
@@ -9,10 +9,11 @@ export const dynamic = "force-dynamic";
 
 /** Everything the user has said or typed across all apps, as a notifications screen (LogsFeed). Conversations live on /chats. */
 export default async function LogsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
-  const [, { tab }] = await Promise.all([requirePageAccess(), searchParams]);
+  const [member, { tab }] = await Promise.all([pageMember(), searchParams]);
   // Old links to the conversations tab now go to their own page.
   if (tab === "conversations") redirect("/chats");
-  const tenantId = await currentTenantId();
+  // A visitor has no workspace: the feed shows empty.
+  const tenantId = member ? await currentTenantId() : null;
   // One clock for the render, so "Today" and "Yesterday" are worked out once, on the server.
   const now = new Date().toISOString();
 
@@ -24,7 +25,7 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
         </span>
         <h1 className="text-2xl font-normal tracking-tight text-ink sm:text-4xl">Logs</h1>
       </div>
-      <LogsFeed initial={await captureLog(tenantId)} now={now} />
+      <LogsFeed initial={tenantId ? await captureLog(tenantId) : { rows: [], nextCursor: null }} now={now} />
     </div>
   );
 }

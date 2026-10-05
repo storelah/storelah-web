@@ -149,11 +149,12 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
           </div>
         </div>
       </div>
-      {/* Overlaps the window's corner and lifts with it; sized from the card so it keeps its proportion two across on a phone. */}
+      {/* Overlaps the window's corner and lifts with it; sized from the card: a quarter of it on a phone, where the card is
+          small, and less on wider screens, where the same share would be a large icon. */}
       <AppIcon
         icon={appIconOf(app).icon}
-        size="24cqw"
-        className="absolute -right-[5cqw] -top-[7cqw] drop-shadow-[0_6px_10px_rgb(0_0_0/0.12)] transition duration-300 group-hover:-translate-y-1"
+        size="var(--icon)"
+        className="absolute -right-[5cqw] -top-[7cqw] drop-shadow-[0_6px_10px_rgb(0_0_0/0.12)] transition duration-300 [--icon:24cqw] group-hover:-translate-y-1 sm:-right-[3cqw] sm:-top-[4.5cqw] sm:[--icon:15cqw]"
       />
       </div>
       {/* Inline, so on a narrow card the dot stays beside the first word when the name wraps. */}

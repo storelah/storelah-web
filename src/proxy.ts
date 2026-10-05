@@ -1,7 +1,7 @@
 /**
- * Optimistic gate: only "/" is public during the pre-release. Requests without
- * a session cookie are turned away here; the real check (session + pre-release
- * code) runs on the server in src/lib/access.ts.
+ * Optimistic gate for the API: calls without a session cookie are turned away here; the real check (session +
+ * pre-release code) runs on the server in src/lib/access.ts. Pages are open to visitors, who see them empty and are
+ * asked to sign in when they try to do something; the pages that are members-only check for themselves.
  *
  * It is also the first of three read-only layers for "Simulate account" (src/lib/admin/simulation.ts): while the
  * simulate cookie is present, any API call that is not GET/HEAD/OPTIONS is refused before it reaches a route,
@@ -56,7 +56,9 @@ export function proxy(request: NextRequest) {
   if (PUBLIC_API.some((p) => under(pathname, p))) return pass();
   if (getSessionCookie(request)) return pass();
   if (isApi(pathname)) return finish(NextResponse.json({ error: "Sign in to continue." }, { status: 401 }));
-  return finish(NextResponse.redirect(new URL("/", request.url)));
+  // The Payload admin stays out of sight for visitors, as before.
+  if (under(pathname, "/admin")) return finish(NextResponse.redirect(new URL("/", request.url)));
+  return pass();
 }
 
 export const config = {

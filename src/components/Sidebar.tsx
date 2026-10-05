@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The computer's navigation (sm and up), down the left edge: the brand (back to Build), New app, Apps, Logs, then the
+ * The computer's navigation (sm and up), down the left edge: the brand (back to Build), New app, Apps, Logs, Blocks (the docs), then the
  * person's conversations with the builder, newest first, and their account at the foot. Collapsed it keeps a column
  * of icons; the conversations fold into one icon that opens them on the Logs page. Phones use MobileTabBar instead.
  *
@@ -12,8 +12,9 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { BubbleChatIcon, DashboardSquare01Icon, Notification01Icon, PlusSignIcon, Shield01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { BookOpen01Icon, BubbleChatIcon, DashboardSquare01Icon, Notification01Icon, PlusSignIcon, Shield01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import type { RecentConversation } from "@/components/BuildPrompt";
+import { LogInButton } from "@/components/Nav";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { cx } from "@/components/ui";
 import { onConversation, type ConversationTouch } from "@/lib/conversation-events";
@@ -53,7 +54,8 @@ export function Sidebar({
 }: {
   collapsed: boolean;
   onToggle: () => void;
-  user: { name: string; email: string; admin?: boolean };
+  /** null for a signed-out visitor (Log in at the foot); `admitted: false` for one still without the pre-release code. */
+  user: { name: string; email: string; admin?: boolean; admitted: boolean } | null;
   conversations: RecentConversation[];
 }) {
   const path = usePathname();
@@ -84,7 +86,8 @@ export function Sidebar({
         </Suspense>
         <Item href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} collapsed={collapsed} />
         <Item href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} collapsed={collapsed} />
-        {user.admin && <Item href="/admin" label="Admin" icon={Shield01Icon} active={path.startsWith("/admin")} collapsed={collapsed} />}
+        <Item href="/docs" label="Blocks" icon={BookOpen01Icon} active={path.startsWith("/docs")} collapsed={collapsed} />
+        {user?.admin && <Item href="/admin" label="Admin" icon={Shield01Icon} active={path.startsWith("/admin")} collapsed={collapsed} />}
       </nav>
 
       <div className="mt-6 flex min-h-0 flex-1 flex-col">
@@ -112,7 +115,11 @@ export function Sidebar({
           <HugeiconsIcon icon={SidebarLeftIcon} size={20} strokeWidth={1.7} className={cx("shrink-0 transition-transform duration-300", collapsed && "rotate-180")} />
           <Label hidden={collapsed}>Collapse</Label>
         </button>
-        <SettingsMenu variant="sidebar" collapsed={collapsed} admitted admin={user.admin} name={user.name} email={user.email} />
+        {user ? (
+          <SettingsMenu variant="sidebar" collapsed={collapsed} admitted={user.admitted} admin={user.admin} name={user.name} email={user.email} />
+        ) : (
+          <LogInButton variant="sidebar" collapsed={collapsed} />
+        )}
       </div>
     </aside>
   );

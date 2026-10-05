@@ -8,6 +8,7 @@ import { Cancel01Icon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icon
 import { rowName, type CaptureResponse } from "@/components/CaptureResult";
 import LatticeLoader from "@/components/reactbits/LatticeLoader";
 import { cx } from "@/components/ui";
+import { useGate } from "@/components/auth/AccessGate";
 import { releaseMicrophone, startRecording, warmMicrophone, type Recorder } from "@/lib/audio/recorder";
 
 /**
@@ -68,6 +69,8 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
   const [jobs, setJobs] = useState<Job[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
+  // A visitor sees the button but is asked to sign in (and for the pre-release code) instead of recording (AccessGate).
+  const gate = useGate();
   const [text, setText] = useState("");
   /** Bumped on every tap, to replay the icon's shake. */
   const [shake, setShake] = useState(0);
@@ -165,6 +168,7 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
 
   /** Press: recording starts at once. Whether it is kept is decided on release. */
   async function press() {
+    if (gate.locked) return gate.ask();
     if (held.current) return;
     held.current = true;
     setPhase("recording");
@@ -231,6 +235,7 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
 
   function sendText(e: FormEvent) {
     e.preventDefault();
+    if (gate.locked) return gate.ask();
     const said = text.trim();
     if (!said) return;
     submit(JSON.stringify({ text: said, appId }), "text", said);
@@ -288,10 +293,10 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
         </AnimatePresence>
       </div>
 
-      {/* Phone: the button's centre sits 6px under the tab bar's top edge, on the bar's bump (MobileTabBar: 4rem tall,
-          bump centred 6px down), so it rests 26px above the home-bar inset. From sm up it centres on the content beside the
-          sidebar (--sidebar-w, set by AppShell) and slides along when the sidebar opens or closes. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[26px] z-50 flex flex-col items-center gap-4 px-4 pb-[env(safe-area-inset-bottom)] transition-[left] duration-300 ease-out sm:bottom-10 sm:left-[var(--sidebar-w,0px)]">
+      {/* Phone: the button sits in the middle slot of the floating tab bar (MobileTabBar: 4rem tall, lifted by the
+          home-indicator inset or 12px), 4px above its bottom edge so it is centred in it. From sm up it centres on the
+          content beside the sidebar (--sidebar-w, set by AppShell) and slides along when the sidebar opens or closes. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4px)] z-50 flex flex-col items-center gap-4 px-4 transition-[left] duration-300 ease-out sm:bottom-10 sm:left-[var(--sidebar-w,0px)] sm:pb-[env(safe-area-inset-bottom)]">
         <AnimatePresence mode="popLayout">
           {recording && (
             // The voice as it is heard: a waveform from the microphone level. No words are shown here, because the
@@ -348,8 +353,9 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
                   type="button"
                   aria-label="Hold to record"
                   aria-pressed={recording}
-                  onPointerEnter={() => void warmMicrophone().catch(() => undefined)}
-                  onFocus={() => void warmMicrophone().catch(() => undefined)}
+                  // Not for a visitor: warming asks for the microphone, which they cannot use yet.
+                  onPointerEnter={() => !gate.locked && void warmMicrophone().catch(() => undefined)}
+                  onFocus={() => !gate.locked && void warmMicrophone().catch(() => undefined)}
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture(e.pointerId);
                     void press();
@@ -369,19 +375,19 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
                   // Held: springs up at once. Let go: springs back.
                   animate={{ scale: pressed && !reduce ? ARMED_SCALE : 1 }}
                   transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                  className="relative block h-16 w-16 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-line-strong sm:h-22 sm:w-22 sm:focus-visible:ring-surface-2"
+                  className="relative block h-14 w-14 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-line-strong sm:h-22 sm:w-22 sm:focus-visible:ring-surface-2"
                   style={{ WebkitTouchCallout: "none" }}
                 >
-                  {/* Phone: always the solid black disc of the tab bar, lifted off it by a soft shadow. */}
+                  {/* Phone: always the solid black disc in the middle of the tab bar, with a soft shadow. */}
                   <span
                     className={cx(
-                      "absolute inset-0 flex items-center justify-center rounded-full border transition-colors max-sm:border-ink max-sm:bg-ink max-sm:text-bg max-sm:shadow-[0_10px_24px_-8px_rgb(0_0_0_/_0.45)]",
+                      "absolute inset-0 flex items-center justify-center rounded-full border transition-colors max-sm:border-ink max-sm:bg-ink max-sm:text-bg max-sm:shadow-[0_6px_16px_-6px_rgb(0_0_0_/_0.4)]",
                       recording ? "border-ink bg-ink text-bg" : "border-line bg-bg text-ink",
                     )}
                   >
                     {/* A tap shakes the icon: the button felt the tap and is asking for a hold. */}
                     <motion.span key={shake} className="flex" animate={shake && !reduce ? { x: [0, -7, 7, -5, 5, -2, 0] } : undefined} transition={{ duration: 0.4, ease: "easeOut" }}>
-                      <HugeiconsIcon icon={Mic01Icon} size={32} strokeWidth={1.6} className="max-sm:size-7" />
+                      <HugeiconsIcon icon={Mic01Icon} size={32} strokeWidth={1.6} className="max-sm:size-6" />
                     </motion.span>
                   </span>
                 </motion.button>
@@ -391,7 +397,7 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
 
           <button
             type="button"
-            onClick={() => setTyping((v) => !v)}
+            onClick={() => (gate.locked ? gate.ask() : setTyping((v) => !v))}
             aria-label={typing ? "Back to voice" : "Type instead"}
             title={typing ? "Back to voice" : "Type instead"}
             // On a phone, beside the mic it is a small badge on its shoulder, clear of the tab bar's items; beside the

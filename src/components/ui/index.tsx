@@ -126,6 +126,19 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="surface-muted flex items-center justify-center px-6 py-10 text-center text-sm text-ink-3">{children}</div>;
 }
 
+/**
+ * A list with nothing in it yet, said plainly: "Nothing here yet", and under it what fills it (a hint or a link).
+ * Visitors see every page this way; so does a new member before their first app or entry.
+ */
+export function NothingYet({ children }: { children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-1.5 rounded-[var(--radius-lg)] border border-dashed border-line px-6 py-14 text-center">
+      <p className="text-base font-medium tracking-tight text-ink-2">Nothing here yet</p>
+      {children && <p className="max-w-xs text-sm text-ink-3">{children}</p>}
+    </div>
+  );
+}
+
 /** A headline number. Label at the top, number anchored at the bottom: in a bento tile stretched to its row's height it reads as a deliberate tile, not a short card with a gap under it. */
 export function Stat({ label, value, sub }: { label: ReactNode; value: ReactNode; sub?: ReactNode }) {
   return (

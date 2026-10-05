@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BubbleChatIcon } from "@hugeicons/core-free-icons";
-import { Empty } from "@/components/ui";
-import { requirePageAccess } from "@/lib/access";
+import { NothingYet } from "@/components/ui";
+import { pageMember } from "@/lib/access";
 import { listConversations } from "@/lib/conversations";
 import { currentTenantId } from "@/lib/db/tenant";
 import { BackButton } from "../logs/BackButton";
@@ -15,9 +15,9 @@ export const dynamic = "force-dynamic";
  * Build page. The phone's tab bar links here (there is no sidebar on a phone); the sidebar's collapsed chat icon too.
  */
 export default async function ChatsPage() {
-  const access = await requirePageAccess();
-  const tenantId = await currentTenantId();
-  const conversations = await listConversations(tenantId, access.userId, 100);
+  // A visitor has no workspace: the list shows empty.
+  const member = await pageMember();
+  const conversations = member ? await listConversations(await currentTenantId(), member.userId, 100) : [];
   const today = new Date();
 
   return (
@@ -29,11 +29,12 @@ export default async function ChatsPage() {
         <h1 className="text-2xl font-normal tracking-tight text-ink sm:text-4xl">Chats</h1>
       </div>
       {conversations.length === 0 ? (
-        <Empty>
-          <Link href="/" className="text-ink underline">
-            Start a conversation with the builder
+        <NothingYet>
+          Your chats with the builder will be listed here.{" "}
+          <Link href="/" className="text-ink underline underline-offset-2">
+            Start one
           </Link>
-        </Empty>
+        </NothingYet>
       ) : (
         <div className="space-y-6">
           {groupByDay(conversations, (c) => c.updatedAt).map((g) => (
