@@ -8,14 +8,16 @@ import type { CollectionWithFields } from "@/lib/apps";
 import { formatValue } from "@/lib/format";
 import type { PreviewRow } from "@/lib/records";
 import { APP_THEMES } from "@/lib/themes";
+import { AppIcon } from "@/components/AppIcon";
 import { cx } from "@/components/ui";
+import { appIconOf } from "@/lib/app-icons";
 
 const ROWS = 6;
 
 /** The card width, in px, at which the window is drawn at full size. Narrower cards scale the whole drawing down. */
 const DESIGN_WIDTH = 304;
 
-/** An app shown as a small desktop browser window with its first table inside, titled underneath. */
+/** An app shown as a small desktop browser window with its first table inside, its 3D icon on the top-right corner, titled underneath. */
 export function AppCard({ app, collections, records, fresh }: { app: App; collections: CollectionWithFields[]; records: PreviewRow[]; fresh?: boolean }) {
   const router = useRouter();
   const [color, setColor] = useState<AppColor | null>(app.color);
@@ -71,7 +73,7 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
         font sizes and the few fixed lengths are written in --u directly. The container sits one
         level up so the window itself can use the unit.
       */}
-      <div className="@container pointer-events-none">
+      <div className="@container pointer-events-none relative">
       <div
         className={cx(
           "aspect-[16/10] overflow-hidden rounded-[calc(var(--u)*14)] border bg-bg transition duration-300 group-hover:-translate-y-1",
@@ -147,6 +149,12 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
           </div>
         </div>
       </div>
+      {/* Overlaps the window's corner and lifts with it; sized from the card so it keeps its proportion two across on a phone. */}
+      <AppIcon
+        icon={appIconOf(app).icon}
+        size="24cqw"
+        className="absolute -right-[5cqw] -top-[7cqw] drop-shadow-[0_6px_10px_rgb(0_0_0/0.12)] transition duration-300 group-hover:-translate-y-1"
+      />
       </div>
       {/* Inline, so on a narrow card the dot stays beside the first word when the name wraps. */}
       <p className="pointer-events-none text-center text-xs leading-tight font-medium text-ink sm:text-sm">

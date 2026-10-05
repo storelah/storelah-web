@@ -9,8 +9,9 @@
  * "Read" is per browser: the moment of the previous visit is kept in localStorage. It moves forward when the person
  * leaves the page (so what is new stays marked while they look) or at once with "Mark all read".
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import { Drawer } from "vaul";
 import { Alert02Icon, ArrowDown01Icon, Cancel01Icon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
 import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
@@ -58,13 +59,123 @@ function Lead({ c }: { c: CaptureLogRow }) {
  * An opened entry, kept to what the row does not already say: how sure the model was, and the recording. The time is
  * in the row's meta line and the day in its group header, so neither is repeated here.
  */
-function EntryDetails({ c }: { c: CaptureLogRow }) {
+function EntryDetails({ c, player = true }: { c: CaptureLogRow; player?: boolean }) {
+  const d = (c.decision ?? {}) as {
+    app?: { name: string } | null;
+    appProbabilities?: Record<string, number>;
+    target?: { label: string } | null;
+    targetProbabilities?: Record<string, number>;
+  };
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <p className="text-xs">
         <span className="text-ink-3">Confidence</span> <span className="font-medium text-ink-2">{Math.round(c.confidence * 100)}%</span>
       </p>
-      {c.kind === "voice" && c.mediaKey ? <MiniPlayer src={`/api/captures/${c.id}/audio`} /> : null}
+      <Distribution title="Which app" probabilities={d.appProbabilities} chosen={d.app?.name ?? null} />
+      <Distribution title="Which table" probabilities={d.targetProbabilities} chosen={d.target?.label ?? null} />
+      {player && hasRecording(c) ? <MiniPlayer src={`/api/captures/${c.id}/audio`} /> : null}
+    </div>
+  );
+}
+
+const hasRecording = (c: CaptureLogRow) => c.kind === "voice" && !!c.mediaKey;
+
+/** Below `sm` an entry opens in a bottom sheet instead of expanding in the list. */
+const PHONE = "(max-width: 639px)";
+function subscribePhone(onChange: () => void) {
+  const q = window.matchMedia(PHONE);
+  q.addEventListener("change", onChange);
+  return () => q.removeEventListener("change", onChange);
+}
+const usePhone = () => useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE).matches, () => false);
+
+/**
+ * An entry on a phone, as a bottom sheet (Vaul, like the app editor): what was heard and where it went, then the
+ * distributions scrolling in the middle, and the player pinned at the foot within thumb reach.
+ */
+function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome: string; onClose: () => void }) {
+  return (
+    <Drawer.Root open={!!c} onOpenChange={(o) => !o && onClose()}>
+      <Drawer.Portal>
+        {/* Above the record button (z-50). */}
+        <Drawer.Overlay className="fixed inset-0 z-[80] bg-ink/25 backdrop-blur-[2px]" />
+        <Drawer.Content
+          aria-describedby={undefined}
+          className="fixed inset-x-0 bottom-0 z-[80] mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-[var(--radius-xl)] border border-b-0 border-line bg-bg outline-none"
+        >
+          <Drawer.Handle className="mt-3 shrink-0 bg-surface-2!" />
+          {c && (
+            <>
+              <div className="flex shrink-0 items-start gap-3 px-5 pb-4 pt-4">
+                <Lead c={c} />
+                <div className="min-w-0 flex-1">
+                  <Drawer.Title className="text-[15px] leading-snug text-ink">{c.transcript ? `“${c.transcript}”` : <em className="text-ink-3">Nothing heard</em>}</Drawer.Title>
+                  <p className="mt-1 text-xs text-ink-3">{`${timeOfDay(c.createdAt)} · ${outcome}`}</p>
+                </div>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 py-4">
+                <EntryDetails c={c} player={false} />
+              </div>
+              {hasRecording(c) && (
+                <div className="shrink-0 px-5 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  <MiniPlayer src={`/api/captures/${c.id}/audio`} />
+                </div>
+              )}
+            </>
+          )}
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}
+
+/** Where an entry ended up, as its row and its sheet say it. */
+function outcomeOf(c: CaptureLogRow) {
+  const filed = c.appName ? `${c.appName}${c.collectionLabel ? ` › ${c.collectionLabel}` : ""}` : null;
+  const status = STATUS[c.status] ?? STATUS.failed;
+  return c.status === "saved" || c.status === "confirmed" ? (filed ? `Saved to ${filed}` : "Saved") : status.text;
+}
+
+const NONE_LABEL = "none of these";
+
+/** Options below this share, or past the first MAX_SEGMENTS, are merged into "other" so every segment stays legible. */
+const MIN_SHARE = 0.05;
+const MAX_SEGMENTS = 4;
+
+/**
+ * How likely the decision model thought each option was, as the distribution it returned (sums to ~1): one bar split
+ * into a segment per app or table, largest first, all grey except the chosen one in green. Small or surplus options
+ * are merged into "other" (the chosen one never is). Shows why an entry went where it went, or why it went nowhere
+ * (a wide "none of these"). Hidden when the level was not asked (one app in play).
+ */
+function Distribution({ title, probabilities, chosen }: { title: string; probabilities?: Record<string, number>; chosen: string | null }) {
+  const all = Object.entries(probabilities ?? {})
+    .filter(([, p]) => Number.isFinite(p) && p > 0)
+    .sort(([, pa], [, pb]) => pb - pa);
+  if (all.length < 2) return null;
+  const isChosen = (label: string) => label === chosen || (label === NONE_LABEL && chosen === null);
+  const kept = all.filter(([label, p], i) => isChosen(label) || (p >= MIN_SHARE && i < MAX_SEGMENTS));
+  const rest = all.filter((e) => !kept.includes(e)).reduce((sum, [, p]) => sum + p, 0);
+  const segments = [...kept.map(([label, p]) => ({ label, p, picked: isChosen(label) })), ...(rest > 0 ? [{ label: "other", p: rest, picked: false }] : [])];
+  const total = segments.reduce((sum, x) => sum + x.p, 0);
+  const pct = (p: number) => `${Math.round((p / total) * 100)}%`;
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-ink-3">{title}</p>
+      <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={segments.map((x) => `${x.label} ${pct(x.p)}`).join(", ")}>
+        {segments.map((x) => (
+          <span key={x.label} className={cx("h-full min-w-1 first:rounded-l-full last:rounded-r-full", x.picked ? "bg-ok" : "bg-line-strong")} style={{ flexGrow: x.p, flexBasis: 0 }} />
+        ))}
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {segments.map((x) => (
+          <li key={x.label} className="flex min-w-0 items-center gap-1.5">
+            <span className={cx("h-2 w-2 shrink-0 rounded-full", x.picked ? "bg-ok" : "bg-line-strong")} aria-hidden />
+            <span className={cx("max-w-[10rem] truncate pr-0.5", x.picked ? "font-medium text-ink" : "text-ink-2", (x.label === NONE_LABEL || x.label === "other") && "italic")}>{x.label}</span>
+            <span className={cx("tabular-nums", x.picked ? "font-medium text-ink" : "text-ink-3")}>{pct(x.p)}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -137,6 +248,8 @@ export function LogsFeed({ initial, now }: { initial: CaptureLogPage; now: strin
     setOpened((s) => new Set(s).add(id));
   }
 
+  const phone = usePhone();
+  const sheet = phone ? (rows.find((c) => c.id === open) ?? null) : null;
   const waiting = rows.filter((c) => c.status === "needs_confirmation").length;
   const today = new Date(now);
 
@@ -161,10 +274,8 @@ export function LogsFeed({ initial, now }: { initial: CaptureLogPage; now: strin
       {groupByDay(rows, (c) => c.createdAt).map((g) => (
         <Group key={g.key} label={dayLabel(g.key, today)}>
           {g.items.map((c) => {
-            const expanded = open === c.id;
-            const filed = c.appName ? `${c.appName}${c.collectionLabel ? ` › ${c.collectionLabel}` : ""}` : null;
-            const status = STATUS[c.status] ?? STATUS.failed;
-            const outcome = c.status === "saved" || c.status === "confirmed" ? (filed ? `Saved to ${filed}` : "Saved") : status.text;
+            const expanded = !phone && open === c.id;
+            const outcome = outcomeOf(c);
             return (
               <li key={c.id}>
                 <Row
@@ -187,6 +298,8 @@ export function LogsFeed({ initial, now }: { initial: CaptureLogPage; now: strin
           })}
         </Group>
       ))}
+
+      <EntrySheet c={sheet} outcome={sheet ? outcomeOf(sheet) : ""} onClose={() => setOpen(null)} />
 
       {(cursor || error) && (
         <div className="flex items-center justify-center gap-3">

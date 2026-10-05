@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * A minimal player for an entry's recording: one round play/pause button, a thin track that fills as it plays (tap
+ * A minimal player for an entry's recording: one soft grey play/pause button (not black, so it does not read as the page's action), a thin track that fills as it plays (tap
  * or drag it to seek), and the time. Replaces the browser's own audio controls, which look different on every
  * platform. The file is fetched only on the first press (preload="none").
  */
@@ -71,7 +71,7 @@ export function MiniPlayer({ src }: { src: string }) {
         type="button"
         onClick={toggle}
         aria-label={playing ? "Pause recording" : "Play recording"}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-bg outline-none transition active:scale-95 focus-visible:ring-4 focus-visible:ring-surface-2"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink outline-none transition hover:bg-line active:scale-95 focus-visible:ring-4 focus-visible:ring-surface-2"
       >
         <HugeiconsIcon icon={playing ? PauseIcon : PlayIcon} size={16} strokeWidth={2} />
       </button>
@@ -97,9 +97,9 @@ export function MiniPlayer({ src }: { src: string }) {
         className="group relative h-6 flex-1 cursor-pointer touch-none outline-none"
       >
         <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-surface-2" />
-        <span className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-ink" style={{ width: `${share * 100}%` }} />
+        <span className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-ink-2" style={{ width: `${share * 100}%` }} />
         <span
-          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
           style={{ left: `${share * 100}%` }}
         />
       </div>

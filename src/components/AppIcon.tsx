@@ -11,10 +11,12 @@ import { cx } from "@/components/ui";
  * (AppTile). Each icon is a separate file, so the browser loads only those on screen.
  * `color` is accepted for older callers and ignored: the icon carries its own colours.
  */
-export function AppIcon({ icon, size = 60, className }: { icon: AppIconKey; color?: IconColorKey; size?: number; className?: string }) {
+/** `size` in px, or any CSS length (e.g. container units) for an icon that scales with its card. */
+export function AppIcon({ icon, size = 60, className }: { icon: AppIconKey; color?: IconColorKey; size?: number | string; className?: string }) {
+  const px = typeof size === "number" ? size : undefined;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a static image from /public, at a fixed size: nothing for next/image to optimise.
-    <img src={`/app-icons/${icon}.webp`} alt="" aria-hidden width={size} height={size} draggable={false} decoding="async" className={cx("shrink-0 select-none", className)} style={{ width: size, height: size }} />
+    <img src={`/app-icons/${icon}.webp`} alt="" aria-hidden width={px} height={px} draggable={false} decoding="async" className={cx("shrink-0 select-none", className)} style={{ width: size, height: size }} />
   );
 }
 

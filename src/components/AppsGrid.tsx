@@ -13,19 +13,16 @@
  * grid shakes and the options are right there. Moving the finger after the hold closes the menu and drags
  * the app instead. In edit mode a plain tap on an app opens its editor (AppIdentityEditor) directly.
  *
- * On a phone the grid is a home screen: four app icons to a row, each name under its icon (HomeIcon).
- * From `sm` up each app is its window card (AppCard).
+ * Each app is its window card (AppCard) with its 3D icon on the top-right corner: two across on a phone and
+ * from `sm`, three from `lg`.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { AnimatePresence, animate, motion, useMotionValue } from "motion/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, Delete02Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
-import Link from "next/link";
 import { AppCard } from "@/components/AppCard";
-import { AppTile } from "@/components/AppIcon";
 import { AppIdentityEditor } from "@/components/AppIdentityEditor";
-import { appIconOf } from "@/lib/app-icons";
 import { Button, cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import type { CollectionWithFields } from "@/lib/apps";
@@ -224,8 +221,7 @@ export function AppsGrid({ apps, collections, records, fresh }: { apps: App[]; c
 
   return (
     <>
-      {/* Phone: four icons to a row, centred in their columns, as on a home screen. sm and up: window cards. */}
-      <div className="grid grid-cols-3 gap-3 sm:grid-cols-2 sm:gap-x-8 sm:gap-y-10 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-x-5 gap-y-7 sm:gap-x-8 sm:gap-y-10 lg:grid-cols-3">
         {shown.map((a, i) => {
           const isDragged = dragging === a.slug;
           const onTrash = isDragged && (overTrash || confirm?.slug === a.slug);
@@ -266,10 +262,7 @@ export function AppsGrid({ apps, collections, records, fresh }: { apps: App[]; c
                     : { duration: 0.15 }
                 }
               >
-                <HomeIcon app={a} fresh={a.slug === fresh} />
-                <div className="hidden sm:block">
-                  <AppCard app={a} collections={collections.filter((c) => c.appId === a.id)} records={records} fresh={a.slug === fresh} />
-                </div>
+                <AppCard app={a} collections={collections.filter((c) => c.appId === a.id)} records={records} fresh={a.slug === fresh} />
               </motion.div>
               <AnimatePresence>
                 {editing && !isDragged && (
@@ -285,8 +278,8 @@ export function AppsGrid({ apps, collections, records, fresh }: { apps: App[]; c
                       e.stopPropagation();
                       setConfirm(a);
                     }}
-                    // On a phone it sits on the icon's top-left corner, as on iOS; on a card, on the card's corner.
-                    className="absolute -left-2 -top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-ink text-bg shadow-[0_0_0_3px_var(--color-bg)] max-sm:left-0.5 max-sm:-top-2.5 max-sm:h-6 max-sm:w-6"
+                    // On the card's top-left corner, clear of the app icon on the top-right.
+                    className="absolute -left-2 -top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-ink text-bg shadow-[0_0_0_3px_var(--color-bg)] max-sm:h-6 max-sm:w-6"
                   >
                     <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={2.4} />
                   </motion.button>
@@ -382,27 +375,6 @@ function AppMenu({ menu, onEdit, onDelete }: { menu: Menu; onEdit: () => void; o
         <HugeiconsIcon icon={Delete02Icon} size={18} strokeWidth={1.8} />
       </button>
     </motion.div>
-  );
-}
-
-/**
- * An app on the phone home screen: its 3D icon on a square tile with its name under it (AppTile). A new app gets a
- * blue dot beside its name, as iOS marks a just-installed app.
- */
-function HomeIcon({ app, fresh }: { app: App; fresh: boolean }) {
-  const { icon } = appIconOf(app);
-  return (
-    <Link href={`/apps/${app.slug}`} draggable={false} className="block w-full rounded-[11%] outline-none sm:hidden">
-      <AppTile
-        icon={icon}
-        label={
-          <span className="inline-flex max-w-full items-center justify-center gap-1">
-            {fresh && <span aria-label="New" className="h-[5px] w-[5px] shrink-0 rounded-full bg-[#0a84ff]" />}
-            <span className="truncate">{app.name}</span>
-          </span>
-        }
-      />
-    </Link>
   );
 }
 
