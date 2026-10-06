@@ -73,6 +73,8 @@ export type WriteRecordInput = {
    * record attached, instead of writing a second capture row for the same entry.
    */
   answersTurnId?: string | null;
+  /** The held web capture that clarification was about (PendingRecord.captureId): that row is the one confirmed. */
+  heldCaptureId?: string | null;
 };
 
 export type WriteRecordResult = WriteResult & { data: Record<string, unknown> };
@@ -100,7 +102,7 @@ export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordR
     if (inserted.length === 0) return { recordId, created: false, captureId: null, data };
 
     if (input.answersTurnId) {
-      const clarifyId = clarifyCaptureIdFor(input.sessionId, input.answersTurnId);
+      const clarifyId = input.heldCaptureId ?? clarifyCaptureIdFor(input.sessionId, input.answersTurnId);
       const updated = await tx
         .update(t.captures)
         .set({ status: "confirmed", entries: [data], recordIds: [recordId], collectionId: table.collectionId, confidence: input.confidence, error: null })

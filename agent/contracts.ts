@@ -49,6 +49,13 @@ export type PendingRecord = {
   /** What the agent asked, verbatim (also the last agent line in history). */
   question: string;
   createdAt: number;
+  /**
+   * A web capture the pipeline held (needs_confirmation) that this session was opened to settle (DispatchMetadata
+   * `captureId`): the write confirms that capture instead of adding a new one.
+   */
+  captureId?: string;
+  /** The entry as the pipeline already built it for each offered table (table key -> data); a reply fills in around it. */
+  seeded?: Record<string, Record<string, unknown>>;
 };
 
 export type TurnState = {
@@ -97,7 +104,7 @@ export type RouterCall = {
 
 // ---------- Routing ----------
 
-export type Alternative = { table: string; tableKey: string; probability: number };
+export type Alternative = { table: string; tableKey: string; collectionId: string; app: string; probability: number };
 
 export type ProposedRecord = {
   table: TableCtx;
@@ -129,6 +136,9 @@ export type WriteResult = { recordId: string; created: boolean; captureId: strin
 
 export type IngestEventStatus = "saved" | "needs_clarification" | "undone" | "updated" | "moved" | "confirmed";
 
+/** A column of the event's table, enough for the page to draw an editable field for it. */
+export type IngestColumn = Pick<Field, "key" | "label" | "type" | "options">;
+
 /** Published on the "ingest.events" text stream topic. Field names are the wire format (snake_case). */
 export type IngestEvent = {
   record_id: string | null;
@@ -136,9 +146,14 @@ export type IngestEvent = {
   status: IngestEventStatus;
   table: string | null;
   table_key: string | null;
+  collection_id: string | null;
+  /** The app the table belongs to. */
+  app: string | null;
   fields: Record<string, unknown>;
+  /** The table's columns, in order: the page draws the entry's editable fields from them. */
+  columns: IngestColumn[];
   confidence: number | null;
-  alternatives: { table: string; table_key: string; probability: number }[];
+  alternatives: { table: string; table_key: string; collection_id: string; app: string; probability: number }[];
   /** What the agent said, for the transcript pane. */
   said: string | null;
   at: string;
@@ -155,6 +170,7 @@ export const RPC = {
   undo: "ingest.undo",
   reassignTable: "ingest.reassign_table",
   submitText: "ingest.submit_text",
+  revise: "ingest.revise",
 } as const;
 
 /** RPC request payloads (JSON strings on the wire). Responses are `{ok: true, ...} | {ok: false, error}`. */
@@ -162,10 +178,18 @@ export type RpcConfirm = { turn_id: string };
 export type RpcUndo = { record_id: string };
 export type RpcReassign = { record_id: string; table: string };
 export type RpcSubmitText = { text: string };
+/** The person picked the table (`collection_id`) and/or edited values of the entry waiting on `turn_id`. */
+export type RpcRevise = { turn_id: string; collection_id?: string; data?: Record<string, unknown> };
 export type RpcResponse = { ok: true; event?: IngestEvent } | { ok: false; error: string };
 
-/** Job metadata the token route puts on the agent dispatch. */
-export type DispatchMetadata = { tenantId: string; userId: string };
+/** The turn id a held capture's entry goes by in its session (agent/session/held.ts); the page matches events on it. */
+export const heldTurnId = (captureId: string) => `held:${captureId}`;
+
+/**
+ * Job metadata the token route puts on the agent dispatch. `captureId`: a held web capture (needs_confirmation) the
+ * session opens on, asking where it goes (the record button's drawer, src/components/HeldCaptureDrawer.tsx).
+ */
+export type DispatchMetadata = { tenantId: string; userId: string; captureId?: string };
 
 // ---------- Observability ----------
 

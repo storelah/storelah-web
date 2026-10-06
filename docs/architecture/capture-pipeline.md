@@ -41,12 +41,13 @@ Required: `tenantId`, `kind`, `text` or `audio { buffer, mimeType, mediaKey }`. 
 6. **Outcome.**
    - A table was chosen and rows validate: **saved** (no confirmation step), records and capture in one transaction.
    - "None of these" won but the entry is probably real: the best real table (P(app) × P(table)) got ≥ `CAPTURE_RESCUE_TABLE` (0.2), or the utterance looks like an entry (an amount, a quantity, a date or a number, and not a question) and the best table got ≥ `CAPTURE_RESCUE_FLOOR` (0.05): **needs_confirmation**, with `collectionId` and `entries` set for the top table and `decision.suggestions` holding the top two tables (see below).
+   - A table won, but the decision's confidence (the lower of the app's and the table's) is under `CAPTURE_HOLD_BELOW` (0.6): **needs_confirmation** the same way, with `decision.rescued.lowConfidence` set, instead of saving a guess.
    - Otherwise **failed**: nothing heard, chit-chat, no app yet, nothing usable.
 
 ## The capture card
 
 - **GET `/api/captures/:id`** returns `stage` and `stageDetail` (see [Current step](#current-step)) and `transcript` (what was heard, as soon as speech-to-text returned it; null before) next to `capture` (status, transcript), `collection` and, for a held capture, `suggestionFields`.
-- The record button's card for a capture on its way names the job's real step in words (`stepLabel` in `src/lib/audio/capture-stage.ts`) in its status row (LatticeLoader): "Uploading" / "Sending" (the browser's own step), "Working out what you said", "Understanding what you want", "Filing in Expenses", "Filling in the details", "Saving to Expenses"; then "Saved to Expenses" (ticked, it flies into its app) or "Not saved" with the reason. A held capture shows as not saved with "confirm it in Logs".
+- The record button's card for a capture on its way names the job's real step in words (`stepLabel` in `src/lib/audio/capture-stage.ts`) in its status row (LatticeLoader): "Uploading" / "Sending" (the browser's own step), "Working out what you said", "Understanding what you want", "Filing in Expenses", "Filling in the details", "Saving to Expenses"; then "Saved to Expenses" (ticked, it flies into its app) or "Not saved" with the reason. A held capture opens a drawer that settles it by voice (`HeldCaptureDrawer`: a LiveKit session whose agent opens on that capture, asks which table, re-ranks the tables live and confirms it); once confirmed its card is ticked and flies into its app. Swiped away, it shows as not saved with "confirm it in Logs".
 - The dock polls a just-recorded capture every 450 ms for its first 6 s (then 700 ms →, see below) so the card keeps up with the steps.
 - Dev only: `?dock-demo=uploading|transcribing|understanding|filing|saving` renders one card in that state.
 
@@ -132,7 +133,7 @@ record / type
 
 ## Tunables (env)
 
-`STT_ROUTE` (auto), `CAPTURE_SCHEMA_CACHE_MS` (45000, 0 = off), `CAPTURE_T_LABEL` (0.5), `CAPTURE_T_PICK` (0.6), `CAPTURE_RESCUE_TABLE` (0.2), `CAPTURE_RESCUE_FLOOR` (0.05), `CAPTURE_SPAN_WORDS` (8), `CAPTURE_NOTE_WORDS` (40), `CAPTURE_TIME_ZONE` (Asia/Kuala_Lumpur). Defined in `src/lib/ingest/config.ts`.
+`STT_ROUTE` (auto), `CAPTURE_SCHEMA_CACHE_MS` (45000, 0 = off), `CAPTURE_T_LABEL` (0.5), `CAPTURE_T_PICK` (0.6), `CAPTURE_RESCUE_TABLE` (0.2), `CAPTURE_RESCUE_FLOOR` (0.05), `CAPTURE_HOLD_BELOW` (0.6, 0 = off), `CAPTURE_SPAN_WORDS` (8), `CAPTURE_NOTE_WORDS` (40), `CAPTURE_TIME_ZONE` (Asia/Kuala_Lumpur). Defined in `src/lib/ingest/config.ts`.
 
 ## Expected latency (warm process, after the audio arrives)
 

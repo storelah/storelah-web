@@ -153,6 +153,7 @@ export async function processTurn(state: SessionState, input: TurnInput): Promis
             confidence: record.confidence,
             timings: timings(),
             answersTurnId: answering?.turnId ?? null,
+            heldCaptureId: answering?.captureId ?? null,
           }),
           DB_TIMEOUT_MS,
           "saving",
@@ -182,13 +183,18 @@ export async function processTurn(state: SessionState, input: TurnInput): Promis
 
     case "clarify": {
       const previous = state.pending;
+      // Asking again about the same entry keeps what ties it to a held web capture.
+      if (previous?.captureId && previous.turnId === route.pending.turnId) {
+        route.pending.captureId = previous.captureId;
+        route.pending.seeded ??= previous.seeded;
+      }
       state.pending = route.pending;
       if (previous && previous.turnId !== route.pending.turnId) {
         discardClarification(state.tenantId, state.sessionId, previous.turnId).catch((e: Error) => console.warn(`[agent] discard clarification failed: ${e.message}`));
       }
       const table = route.pending.tableKey ? (schema.tables.find((t) => t.key === route.pending.tableKey) ?? null) : null;
-      // Audit row off the hot path: the question is spoken without waiting for it.
-      recordClarification({ tenantId: state.tenantId, sessionId: state.sessionId, source, pending: route.pending, table, routeInfo: info, confidence: route.alternatives[0]?.probability ?? 0, timings: timings() }).catch((e: Error) =>
+      // Audit row off the hot path: the question is spoken without waiting for it. A held web capture already has its row.
+      if (!route.pending.captureId) recordClarification({ tenantId: state.tenantId, sessionId: state.sessionId, source, pending: route.pending, table, routeInfo: info, confidence: route.alternatives[0]?.probability ?? 0, timings: timings() }).catch((e: Error) =>
         console.warn(`[agent] clarification capture failed on turn ${turnId}: ${e.message}`),
       );
       publishIngestEvent(

@@ -27,9 +27,12 @@ export function ingestEvent(input: {
     status: input.status,
     table: input.table?.label ?? null,
     table_key: input.table?.key ?? null,
+    collection_id: input.table?.collectionId ?? null,
+    app: input.table?.app.name ?? null,
     fields: input.fields ?? {},
+    columns: (input.table?.fields ?? []).map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options })),
     confidence: input.confidence ?? null,
-    alternatives: (input.alternatives ?? []).map((a) => ({ table: a.table, table_key: a.tableKey, probability: a.probability })),
+    alternatives: (input.alternatives ?? []).map((a) => ({ table: a.table, table_key: a.tableKey, collection_id: a.collectionId, app: a.app, probability: a.probability })),
     said: input.said ?? null,
     at: new Date().toISOString(),
   };

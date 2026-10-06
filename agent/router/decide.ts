@@ -38,7 +38,10 @@ function rankTables(a: JevAnswer | undefined, schema: SchemaSnapshot, withNone =
 export function alternativesOf(a: JevAnswer | undefined, schema: SchemaSnapshot): Alternative[] {
   return rankTables(a, schema, false)
     .slice(0, 3)
-    .map(({ key, p }) => ({ table: schema.tables.find((t) => t.key === key)!.label, tableKey: key, probability: p }));
+    .map(({ key, p }) => {
+      const t = schema.tables.find((x) => x.key === key)!;
+      return { table: t.label, tableKey: key, collectionId: t.collectionId, app: t.app.name, probability: p };
+    });
 }
 
 const tableOf = (schema: SchemaSnapshot, key: string | null | undefined): TableCtx | undefined => (key ? schema.tables.find((t) => t.key === key) : undefined);
@@ -127,7 +130,8 @@ function completePending(input: DecideInput, pending: PendingRecord, table: Tabl
   const fromOriginal = buildRecord(table, pending.transcript, original, call.answers, thresholds, clock);
   const fromReply = buildRecord(table, turn.transcript, call.parsed, call.answers, thresholds, clock);
   const data: Record<string, unknown> = { ...fromOriginal.data };
-  const keep = pending.tableKey === table.key ? pending.data : {};
+  // What is already known for this table: the pending entry's own data, or what the web pipeline built for it.
+  const keep = pending.tableKey === table.key ? pending.data : (pending.seeded?.[table.key] ?? {});
   for (const f of table.fields) {
     const had = keep[f.key];
     if (had !== null && had !== undefined) data[f.key] = had;

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button, Chip, cx } from "@/components/ui";
+import { Distribution, tableChoices } from "@/components/Distribution";
 import type { Capture, Field } from "@/lib/db/schema";
 import type { CaptureStep, StageDetail } from "@/lib/audio/capture-stage";
 
@@ -115,46 +116,52 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
     );
   }
 
+  // A held entry reads like the Logs details around it: the "Which app" distribution (tap an app to pick it) and where
+  // it would be saved, in the same greys, no badge. The header (what was heard, "Needs confirming") is the sheet's.
+  const choices = tableChoices(suggestions.map((sg) => ({ collectionId: sg.collectionId, app: sg.appName, table: sg.label, p: sg.probability })));
   return (
     <div className={cx(!embedded && "surface p-6")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip tone={status.tone}>{status.text}</Chip>
-          {collection && (
-            <span className="text-sm text-ink-2">
-              → {collection.appName} › <span className="text-ink">{collection.label}</span>
-            </span>
-          )}
+      {editable ? (
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-4">
+            {suggestions.length > 1 && (
+              <Distribution
+                title="Which app"
+                probabilities={choices.probabilities}
+                chosen={choices.label(suggestions[picked]?.collectionId)}
+                disabled={busy}
+                onPick={(label) => {
+                  const i = suggestions.findIndex((sg) => sg.collectionId === choices.idOf(label));
+                  if (i >= 0) pick(i);
+                }}
+              />
+            )}
+            {collection && (
+              <p className="text-xs text-ink-3">
+                Saving to {collection.appName} › <span className="text-ink-2">{collection.label}</span>
+              </p>
+            )}
+          </div>
+          {close}
         </div>
-        {close}
-      </div>
-      <p className="mt-3 text-sm text-ink-2">
-        Heard: <span className="text-ink">“{capture.transcript}”</span>
-      </p>
-      {capture.error && <p className="mt-1 text-sm text-warn">{capture.error}</p>}
-      {editable && suggestions.length > 1 && (
-        // Which table: the best guess is selected; one tap moves the entry to the runner-up.
-        <div role="radiogroup" aria-label="Which table" className="mt-4 flex flex-wrap gap-2">
-          {suggestions.map((sg, i) => (
-            <button
-              key={sg.collectionId}
-              type="button"
-              role="radio"
-              aria-checked={picked === i}
-              disabled={busy}
-              onClick={() => pick(i)}
-              className={cx(
-                "flex min-w-0 items-center gap-2 rounded-[var(--radius-pill)] border px-4 py-2 text-sm transition",
-                picked === i ? "border-ink bg-ink text-bg" : "border-line bg-bg text-ink-2 hover:border-line-strong hover:text-ink",
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Chip tone={status.tone}>{status.text}</Chip>
+              {collection && (
+                <span className="text-sm text-ink-2">
+                  → {collection.appName} › <span className="text-ink">{collection.label}</span>
+                </span>
               )}
-            >
-              <span className="truncate">
-                {sg.appName} › {sg.label}
-              </span>
-              <span className={cx("tabular-nums text-xs", picked === i ? "text-bg/70" : "text-ink-3")}>{Math.round(sg.probability * 100)}%</span>
-            </button>
-          ))}
-        </div>
+            </div>
+            {close}
+          </div>
+          <p className="mt-3 text-sm text-ink-2">
+            Heard: <span className="text-ink">“{capture.transcript}”</span>
+          </p>
+          {capture.error && <p className="mt-1 text-sm text-ink-2">{capture.error}</p>}
+        </>
       )}
       {collection && capture.status !== "failed" && (
         <div className="mt-5 space-y-6">
@@ -190,13 +197,14 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
   );
 }
 
-function EntryFields({
+/** One entry's values as a form: a select for choices and yes/no, a typed input otherwise. Also the held-capture drawer's. */
+export function EntryFields({
   fields,
   value,
   editable,
   onChange,
 }: {
-  fields: Field[];
+  fields: Pick<Field, "key" | "label" | "type" | "options">[];
   value: Record<string, unknown>;
   editable: boolean;
   onChange: (v: Record<string, unknown>) => void;

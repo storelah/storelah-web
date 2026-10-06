@@ -25,6 +25,11 @@ export type CaptureConfig = {
    * when the best real table got at least this much (CAPTURE_RESCUE_FLOOR). Below it, or for chit-chat, "failed".
    */
   rescueFloor: number;
+  /**
+   * A table won, but the decision's confidence (the lower of the app's and the table's) is under this: held for
+   * confirmation with the top two tables instead of saved, so the person settles it (CAPTURE_HOLD_BELOW; 0 = never).
+   */
+  holdBelow: number;
   /** Longest cleaned transcript span (in words) the fast path puts into a short text field such as an item or title (CAPTURE_SPAN_WORDS). */
   spanWords: number;
   /** Longest span (in words) for a note-like text field (notes, description, details) (CAPTURE_NOTE_WORDS). */
@@ -41,6 +46,7 @@ export function captureConfig(): CaptureConfig {
     pick: num("CAPTURE_T_PICK", 0.6),
     rescueTable: num("CAPTURE_RESCUE_TABLE", 0.2),
     rescueFloor: num("CAPTURE_RESCUE_FLOOR", 0.05),
+    holdBelow: num("CAPTURE_HOLD_BELOW", 0.6),
     spanWords: num("CAPTURE_SPAN_WORDS", 8),
     noteWords: num("CAPTURE_NOTE_WORDS", 40),
     schemaCacheMs: num("CAPTURE_SCHEMA_CACHE_MS", 45_000),

@@ -1,6 +1,7 @@
 /**
  * RPC methods the /voice page calls on the agent participant: confirm a held entry, undo, move to another table, and
- * type an entry instead of saying it.
+ * type an entry instead of saying it. The record button's drawer for a held capture also revises the waiting entry
+ * (another table, edited values) before it is confirmed.
  *
  * Trust: only the dispatching user's participant may call (identity check against the identities allowed for this job);
  * the tenant comes from the server-signed dispatch metadata, never from a payload. Payloads are size-checked and
@@ -9,10 +10,12 @@
  */
 import { RpcError, type Room, type RpcInvocationData } from "@livekit/rtc-node";
 import { z } from "zod";
-import { RPC, type IngestEvent, type RpcResponse, type TableCtx } from "../contracts";
+import { RPC, type IngestEvent, type PendingRecord, type RpcResponse, type TableCtx } from "../contracts";
 import { moveRecord, undoRecord, writeRecord } from "../db/write";
 import { UUID_RE } from "../db/uuid";
+import { parseValues } from "../extract/parse";
 import { buildRecord } from "../extract/record";
+import { askTable } from "../router/templates";
 import type { IngestAgent } from "../session/ingest-agent";
 import { say } from "../session/process";
 import type { SessionState } from "../session/state";
@@ -27,6 +30,11 @@ const Confirm = z.object({ turn_id: z.string().min(1).max(64) });
 const Undo = z.object({ record_id: z.string().regex(UUID_RE) });
 const Reassign = z.object({ record_id: z.string().regex(UUID_RE), table: z.string().min(1).max(200) });
 const SubmitText = z.object({ text: z.string().trim().min(1).max(MAX_TEXT_CHARS) });
+const Revise = z.object({
+  turn_id: z.string().min(1).max(64),
+  collection_id: z.string().regex(UUID_RE).optional(),
+  data: z.record(z.string(), z.union([z.string().max(MAX_TEXT_CHARS), z.number(), z.boolean(), z.null()])).optional(),
+});
 
 const ok = (event?: IngestEvent): RpcResponse => (event ? { ok: true, event } : { ok: true });
 const fail = (error: string): RpcResponse => ({ ok: false, error });
@@ -42,6 +50,27 @@ function respond(res: RpcResponse): string {
 function findTable(tables: TableCtx[], name: string): TableCtx | null {
   const n = name.trim().toLowerCase();
   return tables.find((t) => t.key === name) ?? tables.find((t) => t.collectionKey.toLowerCase() === n || t.label.toLowerCase() === n) ?? null;
+}
+
+/** A table by collection id, reloading the schema once when it is not known yet (created mid-session). */
+async function tableById(state: SessionState, collectionId: string): Promise<TableCtx | null> {
+  const find = (tables: TableCtx[]) => tables.find((t) => t.collectionId === collectionId) ?? null;
+  return find(state.schema.current().tables) ?? find((await state.schema.refresh()).tables);
+}
+
+/**
+ * The waiting entry's values for `table`: its own when that is its table, else what the web pipeline built for it
+ * (a held capture's `seeded`), else built now from the turn's parsed values and Jev answers.
+ */
+function entryFor(state: SessionState, p: PendingRecord, table: TableCtx): Record<string, unknown> {
+  if (p.tableKey === table.key) return p.data;
+  const seeded = p.seeded?.[table.key];
+  if (seeded) return seeded;
+  const turn = state.turnState(p.turnId, p.transcript, "voice");
+  const clock = { today: turn.today, now: turn.now };
+  const call = state.calls.get(p.turnId);
+  const built = buildRecord(table, p.transcript, call?.parsed ?? parseValues(p.transcript, { ...clock, timeZone: "" }), call?.answers ?? null, state.cfg.thresholds, clock);
+  return { ...built.data, ...Object.fromEntries(Object.entries(p.data).filter(([k, v]) => v != null && k in built.data)) };
 }
 
 type Handler<T> = (args: T, inv: RpcInvocationData) => Promise<RpcResponse>;
@@ -100,14 +129,8 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
         }
         if (!table) return fail("That table no longer exists.");
         // A held entry whose table was the open question has no values yet (the router only builds a record for a
-        // chosen table): build it now for the table confirmed, from that turn's parsed values and Jev answers.
-        let data = p.data;
-        const call = state.calls.get(p.turnId);
-        if (p.tableKey !== table.key && call) {
-          const turn = state.turnState(p.turnId, p.transcript, "voice");
-          const built = buildRecord(table, p.transcript, call.parsed, call.answers, state.cfg.thresholds, { today: turn.today, now: turn.now });
-          data = { ...built.data, ...Object.fromEntries(Object.entries(p.data).filter(([k, v]) => v != null && k in built.data)) };
-        }
+        // chosen table): build it now for the table confirmed.
+        const data = entryFor(state, p, table);
         const res = await writeRecord({
           tenantId: state.tenantId,
           sessionId: state.sessionId,
@@ -120,6 +143,7 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
           confidence: 1,
           timings: {},
           answersTurnId: p.turnId,
+          heldCaptureId: p.captureId ?? null,
         });
         state.pending = null;
         state.last = { recordId: res.recordId, tableKey: table.key, data: res.data, turnId: p.turnId };
@@ -170,6 +194,35 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
         publishIngestEvent(room, event);
         state.pushHistory("agent", said);
         agent.speak(said);
+        return ok(event);
+      }),
+    ),
+  );
+
+  lp.registerRpcMethod(
+    RPC.revise,
+    method(state, allowed, Revise, ({ turn_id, collection_id, data }) =>
+      state.exclusive(async () => {
+        const p = state.pending;
+        if (!p || p.turnId !== turn_id) return fail("Nothing is waiting on that entry.");
+        const tables = state.schema.current().tables;
+        const id = collection_id ?? tables.find((t) => t.key === (p.tableKey ?? p.candidateKeys[0]))?.collectionId;
+        const table = id ? await tableById(state, id) : null;
+        if (!table) return fail("That table no longer exists.");
+        const values = { ...entryFor(state, p, table), ...(data ?? {}) };
+        // A table picked by hand is settled: the open question becomes a yes/no about it, asked silently (the page shows
+        // it), so a spoken "yes" or a tap on Save files it.
+        const question = p.tableKey === table.key ? p.question : askTable([table]);
+        state.pending = {
+          ...p,
+          tableKey: table.key,
+          candidateKeys: [table.key],
+          data: values,
+          missing: table.requiredFieldKeys.filter((k) => values[k] == null || values[k] === ""),
+          question,
+        };
+        const event = ingestEvent({ status: "needs_clarification", turnId: p.turnId, table, fields: values, said: null });
+        publishIngestEvent(room, event);
         return ok(event);
       }),
     ),

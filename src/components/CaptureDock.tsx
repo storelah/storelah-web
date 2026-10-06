@@ -9,6 +9,7 @@ import { rowName } from "@/components/CaptureResult";
 import LatticeLoader from "@/components/reactbits/LatticeLoader";
 import { cx } from "@/components/ui";
 import { useGate } from "@/components/auth/AccessGate";
+import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { captureQueue, type CaptureCard } from "@/lib/audio/capture-queue";
 import { stepLabel } from "@/lib/audio/capture-stage";
 import { releaseMicrophone, startRecording, warmMicrophone, type Recorder } from "@/lib/audio/recorder";
@@ -20,6 +21,11 @@ import { releaseMicrophone, startRecording, warmMicrophone, type Recorder } from
  * that a hold never feels gated.
  */
 const TAP_MS = 250;
+/**
+ * How long the recording veil takes to fade in (s). It starts on the press itself, and the waveform and "Release to
+ * send" wait this long before fading in on top, so the words never show over the unblurred page.
+ */
+const VEIL_IN_S = 0.12;
 /** How much the button grows while it is held. */
 const ARMED_SCALE = 1.25;
 /** Bars in the waveform; one level sample per animation frame, so ~0.8 s of voice at 60 fps. */
@@ -30,7 +36,8 @@ const FAILED_STAY_MS = 8000;
 
 /**
  * One capture on its way (src/lib/audio/capture-queue.ts): sending -> thinking -> filed (ticked, then binned into its
- * app), or -> failed. A capture held for confirmation shows as not saved, pointing to Logs, where it is confirmed.
+ * app), or -> failed. A capture held for confirmation (not sure which app) opens a drawer that settles it by voice
+ * (HeldCaptureDrawer); once settled its card is filed and bins like any other. Swiped away, it points to Logs.
  */
 type Job = CaptureCard;
 
@@ -213,6 +220,16 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
   // Nothing in it is positioned on its own, so nothing can cover anything else.
   const cards = dockDemo?.cards ?? jobs;
 
+  // A capture held because the app was unclear opens the drawer, once, while the person is here (not one reported later).
+  // The card is kept here as it was when the drawer opened: the drawer must not depend on the card staying in the queue.
+  const [settling, setSettling] = useState<Job | null>(null);
+  const [offered, setOffered] = useState<string[]>([]);
+  const unsettled = jobs.find((j) => j.held && !j.late && !offered.includes(j.key));
+  if (unsettled && !settling) {
+    setOffered([...offered, unsettled.key]);
+    setSettling(unsettled);
+  }
+
   return (
     <>
     <div
@@ -255,6 +272,8 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
                     router.refresh(); // cards, charts and tables pick up the new entry
                   }}
                   onDismiss={() => captureQueue.dismiss(job.key)}
+                  // Being settled in the drawer: it stays until that ends.
+                  settling={job.key === settling?.key}
                 />
               </motion.div>
             ))}
@@ -265,7 +284,14 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
           {recording && (
             // The voice as it is heard: a waveform from the microphone level. No words are shown here, because the
             // only transcript that counts is the one the speech-to-text model returns after release.
-            <motion.div key="wave" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="flex shrink-0 flex-col items-center gap-4 pb-2">
+            // It follows the veil in (VEIL_IN_S), so the words never sit on the unblurred page.
+            <motion.div
+              key="wave"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.18, delay: VEIL_IN_S } }}
+              exit={{ opacity: 0, y: 8, transition: { duration: 0.1 } }}
+              className="flex shrink-0 flex-col items-center gap-4 pb-2"
+            >
               <Waveform levels={levels} reduce={!!reduce} />
               <p className="text-sm text-ink-2">Release to send</p>
             </motion.div>
@@ -285,12 +311,22 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
         </AnimatePresence>
       </div>
     </div>
+    <HeldCaptureDrawer
+      card={settling}
+      onClose={() => setSettling(null)}
+      onSettled={() => {
+        const key = settling?.key;
+        setSettling(null);
+        // The card turns filed and flies into its app (JobCard), which refreshes the page.
+        if (key) void captureQueue.recheck(key);
+      }}
+    />
     {/* display: contents, so a parent's spacing utilities (space-y-*) cannot put margins on the fixed layers below.
         Not asked for on a computer screen: display none from sm up hides every layer, while the phone keeps its button. */}
     <div className={cx("contents", !desktop && "sm:hidden")}>
 
       <AnimatePresence>
-        {/* While recording: the page blurs and steps back. */}
+        {/* While recording: the page blurs and steps back, at once, so the waveform and its words always land on it. */}
         {recording && (
           <motion.div
             key="veil"
@@ -299,8 +335,7 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: { duration: 0.15, delay: 0 } }}
-            // Appears a beat after the press, so a tap never flashes it.
-            transition={{ duration: 0.2, delay: TAP_MS / 1000 }}
+            transition={{ duration: VEIL_IN_S, ease: "easeOut" }}
           >
             <div className="absolute inset-0 bg-bg/70 backdrop-blur-xl" />
           </motion.div>
@@ -449,7 +484,7 @@ function useDockDemo(): DockDemo | null {
  * the step being worked on, then resolves into a tick. Once ticked it flies into its app and
  * calls `onBinned`.
  */
-function JobCard({ job, reduce, onBinned, onDismiss }: { job: Job; reduce: boolean; onBinned: () => void; onDismiss: () => void }) {
+function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; reduce: boolean; onBinned: () => void; onDismiss: () => void; settling: boolean }) {
   const card = useRef<HTMLDivElement>(null);
   // The step the server is really on, in words ("Understanding what you want", "Filing in Expenses").
   const step = stepLabel(job.stage, job.stageDetail);
@@ -496,12 +531,13 @@ function JobCard({ job, reduce, onBinned, onDismiss }: { job: Job; reduce: boole
     return () => clearTimeout(timer);
   }, [filed, slug, reduce]);
 
-  // Failures stay long enough to read, then clear themselves.
+  // Failures stay long enough to read, then clear themselves; not while the drawer is settling it (the clock restarts
+  // when the drawer closes without settling it).
   useEffect(() => {
-    if (!failed) return;
+    if (!failed || settling) return;
     const timer = setTimeout(() => latest.current.onDismiss(), FAILED_STAY_MS);
     return () => clearTimeout(timer);
-  }, [failed]);
+  }, [failed, settling]);
 
   const fields = job.result?.collection?.fields ?? [];
   const names = (job.result?.capture.entries ?? []).map((e) => rowName(fields, e));
