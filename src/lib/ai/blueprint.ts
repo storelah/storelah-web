@@ -14,6 +14,7 @@ import { DESIGN_SYSTEM_PROMPT } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/system"
 import { designUserPrompt } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/user";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { pickDateFieldKey } from "@/lib/registry/fields";
+import { invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { generateModel, DESIGN_TIMEOUT_MS, generateValidatedJson } from "./qwen";
 import { traced } from "./tracing";
 import { withUsageStep } from "@/lib/usage/context";
@@ -269,5 +270,5 @@ export async function applyBlueprint(tenantId: string, prompt: string, bp: Bluep
       })),
     );
     return { appId: app.id, slug };
-  });
+  }).finally(() => invalidateTenantSchema(tenantId));
 }

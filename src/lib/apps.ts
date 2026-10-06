@@ -10,6 +10,8 @@ import { migrateConfig, type ComponentType, type TableConfig } from "@/lib/regis
 import { lintCode, type CodeConfig } from "@/lib/registry/code";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
+import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
+import { captureConfig } from "@/lib/ingest/config";
 
 /** The component types a person designs one at a time and can remove from the Overview. */
 export const VIEW_TYPES = ["custom", "code"] as const;
@@ -25,6 +27,16 @@ export type AppBundle = {
 
 export async function listApps(tenantId: string) {
   return withTenant(tenantId, (tx) => tx.select().from(t.apps).orderBy(desc(t.apps.createdAt)));
+}
+
+/**
+ * `listCollections` for the capture pipeline, from a short per-tenant cache (src/lib/ingest/schema-cache.ts) that the
+ * write paths of apps, tables and fields invalidate. The whole tenant is cached; `appId` filters it in memory, keeping
+ * the same order as `listCollections(tenantId, appId)`.
+ */
+export async function listCollectionsCached(tenantId: string, appId?: string): Promise<{ collections: Awaited<ReturnType<typeof listCollections>>; hit: boolean }> {
+  const { value, hit } = await cachedSchema(tenantId, captureConfig().schemaCacheMs, () => listCollections(tenantId));
+  return { collections: appId ? value.filter((c) => c.appId === appId) : value, hit };
 }
 
 /** All collections (with fields) across the tenant's apps, for the capture pipeline's routing question. */
@@ -184,6 +196,7 @@ export async function getCollectionContext(tenantId: string, collectionId: strin
 /** Deletes an app with everything under it (collections, fields, records, components) through the FK cascades. */
 export async function deleteApp(tenantId: string, slug: string): Promise<boolean> {
   const rows = await withTenant(tenantId, (tx) => tx.delete(t.apps).where(eq(t.apps.slug, slug)).returning({ id: t.apps.id }));
+  invalidateTenantSchema(tenantId);
   return rows.length > 0;
 }
 
@@ -192,7 +205,10 @@ export async function updateAppAppearance(
   slug: string,
   patch: { color?: t.AppColor | null; themed?: boolean; name?: string; icon?: string; iconColor?: string },
 ) {
-  return withTenant(tenantId, (tx) => tx.update(t.apps).set(patch).where(eq(t.apps.slug, slug)).returning({ slug: t.apps.slug }));
+  // The app's name is part of the speech-to-text vocabulary and of the routing question.
+  return withTenant(tenantId, (tx) => tx.update(t.apps).set(patch).where(eq(t.apps.slug, slug)).returning({ slug: t.apps.slug })).finally(() =>
+    invalidateTenantSchema(tenantId),
+  );
 }
 
 /**

@@ -1,0 +1,1378 @@
+{
+ "description": "Ground truth for the web-microphone capture replay benchmark (scripts/capture-bench.ts). One label per stored voice capture with audio (captures.kind='voice', media_key set). Rules: docs/research/capture-benchmark.md.",
+ "sourceTenantId": "00000000-0000-4000-8000-000000000001",
+ "labelledAt": "2026-10-06",
+ "amountKeys": {
+  "spending/expenses": "amount",
+  "daily-spending-tracker/expenses": "amount",
+  "daily-spending-income-log/expenses": "amount",
+  "daily-spending-income-log/income": "amount",
+  "daily-spending-income-log/daily_summary": "total_spent",
+  "freelance-invoice-tracker/invoices": "amount",
+  "savings-jars/savings_goals": "current_saved",
+  "savings-goals-tracker/savings_goals": "amount_saved",
+  "savings-goals-tracker/deposits": "deposit_amount",
+  "car-maintenance-log/maintenance_logs": "cost"
+ },
+ "labels": [
+  {
+   "id": "ad9b0a5a-85db-4ee4-bb4a-ee0461a0c368",
+   "createdAt": "2026-09-30T17:33:28.322216+00:00",
+   "originalStatus": "confirmed",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "Five ringgit nasi lemak today.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    5
+   ],
+   "confidence": "high",
+   "why": "user confirmed: nasi lemak RM5",
+   "entries": 1
+  },
+  {
+   "id": "5e08bff0-393f-48b6-aefe-d051d15b17df",
+   "createdAt": "2026-10-01T05:24:45.971579+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "low",
+   "why": "Nothing was heard by the original STT; the audio cannot be listened to here, so whether it holds speech is unknown."
+  },
+  {
+   "id": "c1a0768d-7a4b-451c-833f-e53b2a7f604c",
+   "createdAt": "2026-10-01T05:39:11.147457+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "spending/expenses",
+   "originalStt": null,
+   "transcript": "Ten ringgit nasi lemak, and five ringgit coffee. Coffee.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    5
+   ],
+   "confidence": "high",
+   "why": "two priced items; the stored row kept only the first (extraction miss)",
+   "entries": 2
+  },
+  {
+   "id": "1191c074-c382-4f2e-93dc-91193d5ceb89",
+   "createdAt": "2026-10-01T05:45:58.360103+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "spending/expenses",
+   "originalStt": null,
+   "transcript": "Nasi lemak, fried rice, and chicken curry mee. Each of them is ten ringgit.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    10,
+    10
+   ],
+   "confidence": "medium",
+   "why": "three items at RM10 each; stored as one RM30 row",
+   "amountsAlt": [
+    [
+     30
+    ]
+   ],
+   "entries": 3
+  },
+  {
+   "id": "4d57c8d7-c250-4a38-91c3-d6da3f972215",
+   "createdAt": "2026-10-01T05:51:31.706523+00:00",
+   "originalStatus": "confirmed",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "Uh, nasi lemak. Uh, about ten ringgit and a stationary, uh, eraser. Another three ringgit $0.62 . Notebook ten ringgit, and coffee 16 ringgit from Lisette's cafe.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    3.62,
+    10,
+    16
+   ],
+   "confidence": "high",
+   "why": "user confirmed four rows (the 3.62 is as confirmed; transcript reads 'three ringgit $0.62')",
+   "amountsAlt": [
+    [
+     10,
+     3,
+     10,
+     16
+    ]
+   ],
+   "entries": 4
+  },
+  {
+   "id": "9f1f7580-06ee-408c-b878-d93cf44de119",
+   "createdAt": "2026-10-01T13:47:45.401991+00:00",
+   "originalStatus": "confirmed",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "Nasi lemak, five ringgit. Cheesecake, 15 .",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    5,
+    15
+   ],
+   "confidence": "high",
+   "why": "user confirmed",
+   "entries": 2
+  },
+  {
+   "id": "a0eb8eb8-04b7-4503-accd-4a671028c074",
+   "createdAt": "2026-10-01T20:40:21.819877+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "Hello, can you hear me?",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "mic check"
+  },
+  {
+   "id": "520901e7-0bf7-442e-a01e-97468b75c01f",
+   "createdAt": "2026-10-01T20:41:12.718702+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "Uh, 22 , ringgit. Uh, coffee, five ringgit, and uh, chicken rice, ten.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    5,
+    10
+   ],
+   "confidence": "medium",
+   "why": "coffee 5 + chicken rice 10; the leading '22 ringgit' is unclear (a total or a false start)",
+   "amountsAlt": [
+    [
+     22,
+     5,
+     10
+    ]
+   ],
+   "entries": 2
+  },
+  {
+   "id": "bffb4210-72b4-4874-b033-d0d319bc20f8",
+   "createdAt": "2026-10-01T20:41:35.403327+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "嗯。",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "filler sound only"
+  },
+  {
+   "id": "125899f9-3379-485b-9d41-08a1b7a1e475",
+   "createdAt": "2026-10-02T05:33:29.197752+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "Hello there.",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "greeting"
+  },
+  {
+   "id": "043d9b22-dd79-4b8c-8aa4-f70fdaba10da",
+   "createdAt": "2026-10-02T05:33:48.922639+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "What's up? Hello there, what's up?",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "greeting"
+  },
+  {
+   "id": "ce490512-55a4-4ca2-b1fb-a7a6f4e342a0",
+   "createdAt": "2026-10-02T05:34:08.263567+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "What's uh What's up? Can you hear me?",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "mic check"
+  },
+  {
+   "id": "09087f19-4e18-43b3-b2b1-e03f1e01ad33",
+   "createdAt": "2026-10-02T06:04:20.755573+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "low",
+   "why": "Nothing was heard by the original STT; the audio cannot be listened to here, so whether it holds speech is unknown."
+  },
+  {
+   "id": "5ac13750-1da9-4697-b062-934b719472a2",
+   "createdAt": "2026-10-02T06:40:42.339169+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "直播呢？",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "Chinese small talk"
+  },
+  {
+   "id": "64db29ba-65a9-4e16-8137-1c0a827dc063",
+   "createdAt": "2026-10-02T06:41:04.440483+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "spending/expenses",
+   "originalStt": null,
+   "transcript": "Uh, chendol. Uh, chendol. Ten. I want to catch up with catch up with you and Gigi on like.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10
+   ],
+   "confidence": "medium",
+   "why": "chendol RM10 followed by unrelated chatter; saved and kept",
+   "entries": 1
+  },
+  {
+   "id": "fd5fc659-1e04-404f-8ffe-8031a84f0284",
+   "createdAt": "2026-10-02T06:41:27.923603+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "Coffee five five planning of the modules, like get like a good view of the entire system because I feel like it's quite convoluted.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    5
+   ],
+   "confidence": "low",
+   "why": "'Coffee five' then a long unrelated sentence about planning modules: could be a stray entry or background talk",
+   "entries": 1
+  },
+  {
+   "id": "41a7b7cd-e04d-4120-a4cd-904a93a71204",
+   "createdAt": "2026-10-02T07:12:05.150828+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "Five ringgit, uh, nasi lemak. Five ringgit and then, uh, ten ringgit coffee. Um.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    5,
+    10
+   ],
+   "confidence": "high",
+   "why": "nasi lemak 5, coffee 10; saved and kept",
+   "entries": 2
+  },
+  {
+   "id": "b1ce5a88-2f01-49af-bb16-3611c429452c",
+   "createdAt": "2026-10-02T07:26:42.254356+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "Yo, what's up?",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "greeting"
+  },
+  {
+   "id": "49d7e4d9-e2b5-49c5-81c6-05cf90f557ed",
+   "createdAt": "2026-10-02T07:26:57.989963+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "So about 50 ringgit and ten ringgit coffee.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    50,
+    10
+   ],
+   "confidence": "medium",
+   "why": "'about 50 ringgit and ten ringgit coffee': the 50 has no item; saved and kept",
+   "entries": 2
+  },
+  {
+   "id": "f7409a87-3601-43e3-87f9-8e80754d883a",
+   "createdAt": "2026-10-02T07:27:32.772899+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "And uh. Nasi lemak, 18 ringgit $0.89 , and uh. Nasi lemak, god damn it, bro.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    18.89
+   ],
+   "confidence": "medium",
+   "why": "nasi lemak 'RM18 $0.89' = 18.89 most likely; stored as 18. A qwen3-asr-flash replay also hears 'Eighty $0.09' at the start",
+   "amountsAlt": [
+    [
+     18
+    ]
+   ],
+   "entries": 1
+  },
+  {
+   "id": "f328d450-9cfd-45c9-ba61-6f13257ce853",
+   "createdAt": "2026-10-02T09:52:59.745114+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "We just keep this in.",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "chatter"
+  },
+  {
+   "id": "4134fbdf-cc50-4120-bd09-de74d32d6499",
+   "createdAt": "2026-10-02T09:53:32.001976+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "要幸福，就是觉得好平凡。",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "Chinese small talk / lyric"
+  },
+  {
+   "id": "26000816-e685-4b83-a2b5-a9051ff83249",
+   "createdAt": "2026-10-02T09:53:46.760894+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "low",
+   "why": "Nothing was heard by the original STT; the audio cannot be listened to here, so whether it holds speech is unknown."
+  },
+  {
+   "id": "e28f2ff3-210b-4cc6-ab20-c0b6361942eb",
+   "createdAt": "2026-10-02T10:10:23.991716+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "对。",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "single word 'yes' in Chinese"
+  },
+  {
+   "id": "bff297bc-514b-4e90-9ea1-c679b5d961e5",
+   "createdAt": "2026-10-02T10:43:31.155305+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "If a chicken and I want to, I go to firing coffee.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": null,
+   "confidence": "low",
+   "why": "garbled ('If a chicken... firing coffee'): probably a spoken purchase with no amount, misheard",
+   "entries": null
+  },
+  {
+   "id": "86c92d20-dd3d-4c89-aefd-02c6d55bc0e4",
+   "createdAt": "2026-10-02T10:43:40.974214+00:00",
+   "originalStatus": "needs_confirmation",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "And firing a coffee.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": null,
+   "confidence": "low",
+   "why": "garbled 'And firing a coffee': probably a purchase, no amount heard",
+   "entries": null
+  },
+  {
+   "id": "ab966322-d208-4ccd-b523-9c146f9154db",
+   "createdAt": "2026-10-02T11:24:56.429621+00:00",
+   "originalStatus": "confirmed",
+   "originalSavedTo": "freelance-invoice-tracker/invoices",
+   "originalStt": null,
+   "transcript": "Um. Ali owes me like 15000 uh for the invoice. Please add it.",
+   "expect": "entry",
+   "tables": [
+    "freelance-invoice-tracker/invoices"
+   ],
+   "amounts": [
+    15000
+   ],
+   "confidence": "high",
+   "why": "user confirmed invoice: Ali RM15000",
+   "entries": 1
+  },
+  {
+   "id": "133d3db0-bf44-426b-90bd-a84c1f98b0dc",
+   "createdAt": "2026-10-02T11:25:24.207361+00:00",
+   "originalStatus": "confirmed",
+   "originalSavedTo": "freelance-invoice-tracker/invoices",
+   "originalStt": null,
+   "transcript": "Owes me like 20000 , I think. Uh, John, John, John owes me 20000 . Uh, for that invoice quotation, please add it now. Uh, dated for last yesterday yesterday.",
+   "expect": "entry",
+   "tables": [
+    "freelance-invoice-tracker/invoices"
+   ],
+   "amounts": [
+    20000
+   ],
+   "confidence": "high",
+   "why": "user confirmed invoice: John RM20000, dated yesterday",
+   "dateOffsetDays": -1,
+   "entries": 1
+  },
+  {
+   "id": "dd34c544-375b-4c14-b180-fe4d0a82f636",
+   "createdAt": "2026-10-02T14:42:11.102608+00:00",
+   "originalStatus": "confirmed",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "Ten ringgit nasi lemak and five ringgit coffee.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    5
+   ],
+   "confidence": "high",
+   "why": "user confirmed",
+   "entries": 2
+  },
+  {
+   "id": "53ecb524-3382-4b96-9039-c33e24c37f65",
+   "createdAt": "2026-10-02T14:42:37.683312+00:00",
+   "originalStatus": "needs_confirmation",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "Since yesterday, for my watch.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": null,
+   "confidence": "low",
+   "why": "garbled 'Since yesterday, for my watch'; was held at 9% confidence; probably a purchase or invoice retry, amount not heard",
+   "entries": null
+  },
+  {
+   "id": "5cb6b42b-dcf1-4621-a50a-15486dd47bf1",
+   "createdAt": "2026-10-02T14:42:56.40852+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "Owes me ten ringgit.",
+   "expect": "entry",
+   "tables": [
+    "freelance-invoice-tracker/invoices"
+   ],
+   "amounts": [
+    10
+   ],
+   "confidence": "medium",
+   "why": "'Owes me ten ringgit' during the invoice test session (22:42-22:43)",
+   "entries": 1
+  },
+  {
+   "id": "a2cbaaed-77da-448f-a671-0959a8540dfc",
+   "createdAt": "2026-10-02T14:43:06.370232+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "Post me the ringgit invoice since yesterday.",
+   "expect": "entry",
+   "tables": [
+    "freelance-invoice-tracker/invoices"
+   ],
+   "amounts": null,
+   "confidence": "medium",
+   "why": "'... ringgit invoice since yesterday' during the invoice test session; amount not heard",
+   "dateOffsetDays": -1,
+   "entries": null
+  },
+  {
+   "id": "eacf84e6-8c9e-4727-b248-0a814c978f21",
+   "createdAt": "2026-10-02T14:43:49.626158+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "It from the invoice due yesterday.",
+   "expect": "entry",
+   "tables": [
+    "freelance-invoice-tracker/invoices"
+   ],
+   "amounts": null,
+   "confidence": "low",
+   "why": "'It from the invoice due yesterday': invoice retry, too garbled to be sure",
+   "entries": null
+  },
+  {
+   "id": "ac4622d2-1183-4f13-8718-87f2ea67aa6c",
+   "createdAt": "2026-10-02T14:51:18.886597+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "I just bought nasi lemak, ten ringgit, and ten ringgit drink.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    10
+   ],
+   "confidence": "high",
+   "why": "nasi lemak 10, drink 10; saved and kept",
+   "entries": 2
+  },
+  {
+   "id": "d8d7586f-8b9e-48d0-802c-4e810c569f4b",
+   "createdAt": "2026-10-02T14:51:50.82494+00:00",
+   "originalStatus": "confirmed",
+   "originalSavedTo": "daily-spending-tracker/expenses",
+   "originalStt": null,
+   "transcript": "Ordered ayam kampuh, RM 1569 and RM eight 90 for my matcha tea.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": null,
+   "confidence": "medium",
+   "why": "two priced items (ayam kampung, matcha 8.90); the first amount is unknowable: the user confirmed 1569, a replay of qwen3-asr-flash hears '50 ringgit $0.69'; amounts not scored",
+   "entries": 2
+  },
+  {
+   "id": "382588e6-1089-4f2d-96a7-3fa86f0e4ae8",
+   "createdAt": "2026-10-02T14:56:31.749035+00:00",
+   "originalStatus": "confirmed",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": null,
+   "transcript": "I have income of 1500 ringgit, and I just spend 30 ringgit on rice.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses",
+    "daily-spending-income-log/income"
+   ],
+   "amounts": [
+    30
+   ],
+   "confidence": "medium",
+   "why": "two facts in one clip (income 1500, spent 30 on rice); user confirmed the expense; income table also accepted",
+   "amountsAlt": [
+    [
+     1500
+    ],
+    [
+     1500,
+     30
+    ]
+   ],
+   "entries": 1
+  },
+  {
+   "id": "8cb8ac79-9e96-4061-95b0-73122bf766fa",
+   "createdAt": "2026-10-02T17:33:10.216692+00:00",
+   "originalStatus": "confirmed",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": null,
+   "transcript": "I spent ten ringgit on nasi lemak, five ringgit on a coffee today.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    5
+   ],
+   "confidence": "high",
+   "why": "user confirmed",
+   "entries": 2
+  },
+  {
+   "id": "02766e42-054d-440d-b459-2d18dfeab1f4",
+   "createdAt": "2026-10-02T18:04:09.301157+00:00",
+   "originalStatus": "confirmed",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Ten, uh, nasi lemak ten and uh, coffee five. Nasi lemak ten.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    5
+   ],
+   "confidence": "high",
+   "why": "user confirmed",
+   "entries": 2
+  },
+  {
+   "id": "f96b11cc-f730-48ca-a401-39f037694576",
+   "createdAt": "2026-10-02T18:09:37.779989+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Nasi Lemak. 5 ringgit. Paid cash.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    5
+   ],
+   "confidence": "high",
+   "why": "nasi lemak RM5 paid cash; saved and kept",
+   "entries": 1
+  },
+  {
+   "id": "73c13615-c7ac-40ea-9425-9ab76f7ea611",
+   "createdAt": "2026-10-02T18:10:28.541285+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "low",
+   "why": "Nothing was heard by the original STT; the audio cannot be listened to here, so whether it holds speech is unknown."
+  },
+  {
+   "id": "c42bd161-8004-4cb1-8dc1-cc5bf5f77e65",
+   "createdAt": "2026-10-02T18:10:33.695017+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Thank you.",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "medium",
+   "why": "'Thank you.' (qwen3-asr-flash); may be a hallucination over a real but quiet clip: the next clip, 'RM10. Selamat RM10', came seconds later"
+  },
+  {
+   "id": "7dbcac36-2d6d-4d1f-b6c7-b6fce1b3a5d0",
+   "createdAt": "2026-10-02T18:10:57.62834+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "RM10. Selamat RM10. Yep.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10
+   ],
+   "confidence": "medium",
+   "why": "'RM10. Selamat RM10': a RM10 entry with the item misheard; saved and kept",
+   "entries": 1
+  },
+  {
+   "id": "2bcdbd69-9b42-41df-b6d3-fa33a5d1ad53",
+   "createdAt": "2026-10-02T18:11:25.280726+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Thank you.",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "medium",
+   "why": "'Thank you.' (qwen3-asr-flash); same caveat as c42bd161"
+  },
+  {
+   "id": "e0744145-9d86-431a-bb49-d6cfe9bdedc5",
+   "createdAt": "2026-10-02T18:12:28.613951+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Um nasi lemak, ten ringgit, and um, milo, five ringgit.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    5
+   ],
+   "confidence": "high",
+   "why": "nasi lemak 10, milo 5; saved and kept",
+   "entries": 2
+  },
+  {
+   "id": "bac1dd2f-9eca-45f0-87d9-f59bcbc556c5",
+   "createdAt": "2026-10-02T18:12:56.235983+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "savings-goals-tracker/savings_goals",
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Um, wanna save, uh. One thousand ringgit. Um. Jeff owes me 1000 ringgit via the U O I made yesterday.",
+   "expect": "entry",
+   "tables": [
+    "freelance-invoice-tracker/invoices"
+   ],
+   "amounts": [
+    1000
+   ],
+   "confidence": "medium",
+   "why": "'wanna save 1000... Jeff owes me 1000 via the IOU made yesterday': the following four retries are 'Jeff owes me 1000', so the intent is the invoice; routed to Savings Goals at the time",
+   "dateOffsetDays": -1,
+   "entries": 1
+  },
+  {
+   "id": "9c7ffcd5-eff9-4998-9edf-107bf3c546d0",
+   "createdAt": "2026-10-02T18:13:14.746859+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Uh, Jeff owes me 1000 ringgit. Uh, in a pill yesterday.",
+   "expect": "entry",
+   "tables": [
+    "freelance-invoice-tracker/invoices"
+   ],
+   "amounts": [
+    1000
+   ],
+   "confidence": "high",
+   "why": "'Jeff owes me 1000 ringgit ... yesterday' (a retry of the Jeff invoice); failed at the time",
+   "dateOffsetDays": -1,
+   "entries": 1
+  },
+  {
+   "id": "94de27c3-90dc-4ae9-b698-7c46442ebfa7",
+   "createdAt": "2026-10-02T18:13:25.942767+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Jeff owes me 1000 bucks. Invoice the P O.",
+   "expect": "entry",
+   "tables": [
+    "freelance-invoice-tracker/invoices"
+   ],
+   "amounts": [
+    1000
+   ],
+   "confidence": "high",
+   "why": "'Jeff owes me 1000 bucks. Invoice the PO.'; failed at the time",
+   "entries": 1
+  },
+  {
+   "id": "6610297e-ee32-4b52-97bb-ea6cd7ba75d3",
+   "createdAt": "2026-10-02T18:13:40.797923+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Jeff owes me 1000 ringgit. Uh, by the invoice P.O.",
+   "expect": "entry",
+   "tables": [
+    "freelance-invoice-tracker/invoices"
+   ],
+   "amounts": [
+    1000
+   ],
+   "confidence": "high",
+   "why": "'Jeff owes me 1000 ringgit by the invoice PO'; failed at the time",
+   "entries": 1
+  },
+  {
+   "id": "316e3340-cdb6-4bab-9d72-0287ad210343",
+   "createdAt": "2026-10-02T18:13:59.565455+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "freelance-invoice-tracker/invoices",
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "One thousand ringgit uh via PO uh is invoice tracker.",
+   "expect": "entry",
+   "tables": [
+    "freelance-invoice-tracker/invoices"
+   ],
+   "amounts": [
+    1000
+   ],
+   "confidence": "high",
+   "why": "'One thousand ringgit via PO, invoice tracker'; saved and kept",
+   "entries": 1
+  },
+  {
+   "id": "5e4bec6d-1c5e-4304-8c4a-e43bff23404a",
+   "createdAt": "2026-10-02T18:15:08.194367+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "You see ah?\nWhich more tax ah?\nUm, na- nasi lemak 10 ringgit, uh, cendol 5 ringgit, uh, 7 ringgit coffee, and then just now also I had a like a another 7 ringgit banana. Yeah.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    5,
+    7,
+    7
+   ],
+   "confidence": "high",
+   "why": "four priced food items; saved and kept",
+   "entries": 4
+  },
+  {
+   "id": "5e6dca7c-66fe-46b3-8800-c3a93fa22503",
+   "createdAt": "2026-10-02T19:19:45.135262+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "savings-jars/savings_goals",
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "My goal name is a bicycle, and I'm saving one ringgit today for it.",
+   "expect": "entry",
+   "tables": [
+    "savings-jars/savings_goals",
+    "savings-goals-tracker/savings_goals",
+    "savings-goals-tracker/deposits"
+   ],
+   "amounts": [
+    1
+   ],
+   "confidence": "high",
+   "why": "saving RM1 toward the bicycle goal",
+   "entries": 1
+  },
+  {
+   "id": "bc7aabe5-6cac-4e37-8a60-22a27fb121c5",
+   "createdAt": "2026-10-02T19:19:56.84368+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Um, curing it bicycle and I'm saving it also today for it.",
+   "expect": "entry",
+   "tables": [
+    "savings-jars/savings_goals",
+    "savings-goals-tracker/savings_goals",
+    "savings-goals-tracker/deposits"
+   ],
+   "amounts": null,
+   "confidence": "medium",
+   "why": "retry of the bicycle saving with the amount misheard ('curing it bicycle and I'm saving it also today')",
+   "entries": null
+  },
+  {
+   "id": "a938f29f-2d53-4118-882c-4ffdee63ea49",
+   "createdAt": "2026-10-02T19:20:06.933254+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "savings-jars/savings_goals",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Uh, 3 ringgit for the bicycle. I'm saving it for it.",
+   "expect": "entry",
+   "tables": [
+    "savings-jars/savings_goals",
+    "savings-goals-tracker/savings_goals",
+    "savings-goals-tracker/deposits"
+   ],
+   "amounts": null,
+   "confidence": "high",
+   "why": "saving toward the bicycle; amount not scored: mai-transcribe-2 hears RM3, qwen3-asr-flash hears RM2",
+   "entries": 1
+  },
+  {
+   "id": "3eea0242-47a8-48c5-b74d-006d74221171",
+   "createdAt": "2026-10-02T19:20:34.803729+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "savings-jars/savings_goals",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Um, I want to add 5 ringgit to the same bicycle. Yeah.",
+   "expect": "entry",
+   "tables": [
+    "savings-jars/savings_goals",
+    "savings-goals-tracker/savings_goals",
+    "savings-goals-tracker/deposits"
+   ],
+   "amounts": [
+    5
+   ],
+   "confidence": "high",
+   "why": "add RM5 to the bicycle",
+   "entries": 1
+  },
+  {
+   "id": "20ec950a-9994-40d1-a678-998ae6c6f2e2",
+   "createdAt": "2026-10-02T19:20:46.779547+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "30 ringgit for a new chest lawn.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses",
+    "savings-jars/savings_goals",
+    "savings-goals-tracker/savings_goals",
+    "savings-goals-tracker/deposits"
+   ],
+   "amounts": [
+    30
+   ],
+   "confidence": "medium",
+   "why": "'30 ringgit for a new chest lawn': a priced item (word misheard), said during the savings-jar session; expense or savings accepted; failed at the time",
+   "entries": 1
+  },
+  {
+   "id": "cd1924eb-4e05-4ca2-8571-1fd189d0b4b4",
+   "createdAt": "2026-10-02T19:51:54.916442+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "car-maintenance-log/maintenance_logs",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "uh, 50 ringgit on petrol today. I also did servicing, uh, about 1,250 ringgit for, uh, annual service of my car.",
+   "expect": "entry",
+   "tables": [
+    "car-maintenance-log/maintenance_logs",
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    50,
+    1250
+   ],
+   "confidence": "high",
+   "why": "petrol 50 and annual service 1250; saved to Car Maintenance Log",
+   "entries": 2
+  },
+  {
+   "id": "070effb3-d7f3-4941-b7e5-39dbc2919624",
+   "createdAt": "2026-10-02T20:43:22.283686+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Um. I want to add nasi lemak, uh, five. Five ringgit and mee hoon is 1785 . And the last one is the ayam buk, is about three ringgit.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    5,
+    17.85,
+    3
+   ],
+   "confidence": "medium",
+   "why": "nasi lemak 5, mee hoon '1785' (surely 17.85), ayam 3; stored as 1785",
+   "amountsAlt": [
+    [
+     5,
+     1785,
+     3
+    ]
+   ],
+   "entries": 3
+  },
+  {
+   "id": "6bc8d6ce-4013-48cb-8098-1951aa4f41d0",
+   "createdAt": "2026-10-02T20:52:01.436579+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/daily_summary",
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Based on my daily spending, ah, income log, I spent 5000 ringgit ah at this date last month. Exactly last month.",
+   "expect": "entry",
+   "tables": [
+    "daily-spending-income-log/daily_summary",
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    5000
+   ],
+   "confidence": "medium",
+   "why": "'I spent 5000 ringgit at this date last month': a daily summary or an expense; saved to Daily Summary",
+   "entries": 1
+  },
+  {
+   "id": "38fc06b6-9544-422d-b4f5-a7069091d5cb",
+   "createdAt": "2026-10-02T20:53:31.398742+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/income",
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "Um, I have a 5000 ringgit income, not today. So I did my salary.",
+   "expect": "entry",
+   "tables": [
+    "daily-spending-income-log/income"
+   ],
+   "amounts": [
+    5000
+   ],
+   "confidence": "high",
+   "why": "salary income 5000",
+   "entries": 1
+  },
+  {
+   "id": "febf15e3-2591-454d-b695-4848d3064ca4",
+   "createdAt": "2026-10-02T20:53:51.364065+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/income",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Uh, 5,000 just came in my bank account, UOB, uh, so log that in my salary today.",
+   "expect": "entry",
+   "tables": [
+    "daily-spending-income-log/income"
+   ],
+   "amounts": [
+    5000
+   ],
+   "confidence": "high",
+   "why": "salary 5000 came in",
+   "entries": 1
+  },
+  {
+   "id": "e6050e71-4025-4173-90c6-6fe718f400b2",
+   "createdAt": "2026-10-03T08:49:56.873155+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Uh, nasi lemak 20 ringgit and fried rice 5 ringgit.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    20,
+    5
+   ],
+   "confidence": "high",
+   "why": "two priced items; saved and kept",
+   "entries": 2
+  },
+  {
+   "id": "3d255c61-92fd-4cac-a0e3-bd54b5ff3eb4",
+   "createdAt": "2026-10-03T11:44:00.723322+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Uh, can you store my meal, 10 ringgit on nasi lemak today and 5 ringgit on coffee?",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    5
+   ],
+   "confidence": "high",
+   "why": "two priced items; saved and kept",
+   "entries": 2
+  },
+  {
+   "id": "c5c749b7-6ea1-49f0-b966-f977d275b000",
+   "createdAt": "2026-10-03T12:07:00.479764+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "gym/workouts",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Uh, I did tricep, uh, today, tricep extension, 3 sets. Uh, yeah, and the weight was like, uh, 30 kilos.",
+   "expect": "entry",
+   "tables": [
+    "gym/workouts"
+   ],
+   "amounts": null,
+   "confidence": "high",
+   "why": "tricep extension 3 sets 30 kg (no money amount)",
+   "entries": 1
+  },
+  {
+   "id": "0add7297-a94d-4fdf-a72f-4b6294ca8770",
+   "createdAt": "2026-10-03T13:06:19.139766+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": "qwen3-asr-flash",
+   "transcript": "I spent 55 ringgit on KBBQ.",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    55
+   ],
+   "confidence": "high",
+   "why": "KBBQ RM55",
+   "entries": 1
+  },
+  {
+   "id": "38045d5a-aeb5-4178-b65a-44affa32e904",
+   "createdAt": "2026-10-04T18:59:34.517792+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "daily-spending-income-log/expenses",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Um, can you add a nasi lemak 10 ringgit, uh, teh tarik 5 ringgit?",
+   "expect": "entry",
+   "tables": [
+    "spending/expenses",
+    "daily-spending-tracker/expenses",
+    "daily-spending-income-log/expenses",
+    "smoke-finance/expenses"
+   ],
+   "amounts": [
+    10,
+    5
+   ],
+   "confidence": "high",
+   "why": "nasi lemak 10, teh tarik 5",
+   "entries": 2
+  },
+  {
+   "id": "ecf97040-42ff-429e-b6ac-2213f186fb2f",
+   "createdAt": "2026-10-04T19:00:17.037598+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "low",
+   "why": "Nothing was heard by the original STT; the audio cannot be listened to here, so whether it holds speech is unknown."
+  },
+  {
+   "id": "f3688972-22d0-4415-899e-dd0e45a268b3",
+   "createdAt": "2026-10-04T19:00:18.758844+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": null,
+   "transcript": "",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "low",
+   "why": "Nothing was heard by the original STT; the audio cannot be listened to here, so whether it holds speech is unknown."
+  },
+  {
+   "id": "94091329-699c-4d6a-8fc3-9b2cb5a2b2ef",
+   "createdAt": "2026-10-04T19:01:06.18332+00:00",
+   "originalStatus": "failed",
+   "originalSavedTo": null,
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Can you create me a notes app that can keep the notes?",
+   "expect": "not_an_entry",
+   "tables": [],
+   "amounts": null,
+   "entries": 0,
+   "confidence": "high",
+   "why": "a request to build a notes app, not an entry"
+  },
+  {
+   "id": "e761ce43-cb1e-4181-b6ca-357405f713fc",
+   "createdAt": "2026-10-05T16:52:01.436238+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "gym/workouts",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Today I hit back and biceps in jam- in gym. Uh, can you lock that down for me?",
+   "expect": "entry",
+   "tables": [
+    "gym/workouts"
+   ],
+   "amounts": null,
+   "confidence": "high",
+   "why": "back and biceps workout (no amount)",
+   "entries": 1
+  },
+  {
+   "id": "fff71ea8-76f5-4bb3-a500-217dc4ffe782",
+   "createdAt": "2026-10-05T16:53:54.029601+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "gym/workouts",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Today I did, uh, two tricep extensions and also two, uh, incline leg press. And then on top of that, I also did, um, full bicep curl extensions and, uh, one lat pull down. Uh, yeah.",
+   "expect": "entry",
+   "tables": [
+    "gym/workouts"
+   ],
+   "amounts": null,
+   "confidence": "high",
+   "why": "four exercises, no weights (no amount)",
+   "entries": 4
+  },
+  {
+   "id": "a8350bff-3281-4ba9-b045-edcd1455bb6e",
+   "createdAt": "2026-10-05T17:02:37.034244+00:00",
+   "originalStatus": "saved",
+   "originalSavedTo": "car-maintenance-log/maintenance_logs",
+   "originalStt": "microsoft/mai-transcribe-2",
+   "transcript": "Uh, for my car maintenance log, I serviced my, uh, my car radiator and the axle bush, uh, 1,500 ringgit.",
+   "expect": "entry",
+   "tables": [
+    "car-maintenance-log/maintenance_logs"
+   ],
+   "amounts": [
+    1500
+   ],
+   "confidence": "high",
+   "why": "radiator and axle bush service RM1500",
+   "entries": 1
+  }
+ ]
+}

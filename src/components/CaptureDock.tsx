@@ -1,14 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
-import { rowName, type CaptureResponse } from "@/components/CaptureResult";
+import { rowName } from "@/components/CaptureResult";
 import LatticeLoader from "@/components/reactbits/LatticeLoader";
 import { cx } from "@/components/ui";
 import { useGate } from "@/components/auth/AccessGate";
+import { captureQueue, type CaptureCard } from "@/lib/audio/capture-queue";
+import { stepLabel } from "@/lib/audio/capture-stage";
 import { releaseMicrophone, startRecording, warmMicrophone, type Recorder } from "@/lib/audio/recorder";
 
 /**
@@ -27,18 +29,10 @@ const FILED_REST_MS = 900;
 const FAILED_STAY_MS = 8000;
 
 /**
- * One capture on its way: thinking -> filed (ticked, then binned into its app), or -> failed.
- * Nothing is ever held for confirmation.
+ * One capture on its way (src/lib/audio/capture-queue.ts): sending -> thinking -> filed (ticked, then binned into its
+ * app), or -> failed. A capture held for confirmation shows as not saved, pointing to Logs, where it is confirmed.
  */
-type Job = {
-  id: number;
-  kind: "voice" | "text";
-  /** What was said, as the speech-to-text model heard it (empty until the server sends it). */
-  heard: string;
-  state: "thinking" | "filed" | "failed";
-  result?: CaptureResponse;
-  error?: string;
-};
+type Job = CaptureCard;
 
 type Phase = "idle" | "recording";
 
@@ -51,22 +45,26 @@ type Phase = "idle" | "recording";
  * It is a large round microphone that has to be HELD. Recording starts on press; a press
  * released within a quarter of a second is a tap: its recording is discarded unsent and
  * the icon shakes. Past that the page blurs and a waveform shows the voice; no words are shown until the
- * speech-to-text model has returned them. Releasing hands the audio to the backend and the
- * page comes back at once, so the user can carry on or record the next entry. Each
- * capture shows a small status card (LatticeLoader) stacked at the right of the screen,
- * out of the way; when it is filed the card is ticked and flies
- * into its app (any element with a matching `data-bin-target="<app slug>"`), and the
- * page data is refreshed.
+ * speech-to-text model has returned them. Releasing puts the audio in the outbox (IndexedDB) and hands it to the
+ * capture queue, and the page comes back at once, so the user can carry on or record the next entry. The server
+ * acknowledges as soon as it has stored the entry and processes it in the background, so closing the tab does not
+ * lose it; unsent entries are sent again on the next open (or by the service worker's Background Sync), and entries
+ * that finished while the person was away get their card on the next open. Each
+ * capture shows a small status card stacked just above the button, out of the way. Its status row (LatticeLoader)
+ * names the capture job's real step in words, as the server reports it (captures.stage: "Working out what you said",
+ * "Understanding what you want", "Filing in Expenses", "Filling in the details", "Saving to Expenses"); when it is
+ * filed the card is ticked and flies into its app (any element with a matching `data-bin-target="<app slug>"`), and
+ * the page data is refreshed.
  *
  * It is rendered once, by the layout (DockHost in DockSlot.tsx). On a phone it is the raised button in the middle of
  * the tab bar on every page; from sm up it floats at the bottom centre of the content, and only when `desktop` is set
  * (a page asked for it with <DockSlot />).
  */
-export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: boolean }) {
+export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop?: boolean }) {
   const router = useRouter();
   const reduce = useReducedMotion();
   const [phase, setPhaseState] = useState<Phase>("idle");
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const jobs = useSyncExternalStore(captureQueue.subscribe, captureQueue.snapshot, captureQueue.serverSnapshot);
   const [note, setNote] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   // A visitor sees the button but is asked to sign in (and for the pre-release code) instead of recording (AccessGate).
@@ -83,7 +81,6 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
   const held = useRef(false);
   const startedAt = useRef(0);
   const frame = useRef(0);
-  const nextId = useRef(0);
 
   // The button swells a little with the voice; set straight from the audio loop, no re-renders.
   const pulse = useMotionValue(1);
@@ -122,49 +119,14 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
     };
   }, []);
 
-  const patch = (id: number, next: Partial<Job>) => setJobs((all) => all.map((j) => (j.id === id ? { ...j, ...next } : j)));
-  const drop = (id: number) => setJobs((all) => all.filter((j) => j.id !== id));
+  // Unsent entries from an earlier visit go out now; captures that finished while away get their card.
+  useEffect(() => {
+    void captureQueue.resume();
+  }, []);
 
-  /** Fire-and-forget upload: the UI never waits on it. The reply is a stream: the transcript first, then the result. */
-  function submit(body: FormData | string, kind: Job["kind"], heard: string) {
-    const id = ++nextId.current;
-    setJobs((all) => [...all, { id, kind, heard, state: "thinking" }]);
-    const finish = (json: CaptureResponse, said: string) => {
-      if (json.capture.status === "saved") patch(id, { state: "filed", result: json, heard: said });
-      else patch(id, { state: "failed", heard: said, error: json.capture.error ?? "This was not saved." });
-    };
-    (async () => {
-      const res = await fetch("/api/capture", { method: "POST", headers: typeof body === "string" ? { "content-type": "application/json" } : undefined, body });
-      if (!res.ok || !res.body) {
-        const json = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(json.error ?? "Something went wrong.");
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffered = "";
-      let said = heard;
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffered += decoder.decode(value, { stream: true });
-        let nl: number;
-        while ((nl = buffered.indexOf("\n")) >= 0) {
-          const line = buffered.slice(0, nl).trim();
-          buffered = buffered.slice(nl + 1);
-          if (!line) continue;
-          const event = JSON.parse(line) as { type: string; text?: string; error?: string } & Partial<CaptureResponse>;
-          if (event.type === "transcript") {
-            said = event.text ?? "";
-            patch(id, { heard: said });
-          } else if (event.type === "result" && event.capture) {
-            finish(event as CaptureResponse, event.capture.transcript || said);
-          } else if (event.type === "error") {
-            throw new Error(event.error ?? "Something went wrong.");
-          }
-        }
-      }
-    })().catch((e: Error) => patch(id, { state: "failed", error: e.message }));
-  }
+  const dockDemo = useDockDemo();
+  // The dev demo shows the button on a computer screen too, on any page.
+  const desktop = asked || dockDemo != null;
 
   /** Press: recording starts at once. Whether it is kept is decided on release. */
   async function press() {
@@ -227,18 +189,15 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
       setNote(`Not saved: ${(e as Error).message}`);
       return;
     }
-    const form = new FormData();
-    form.append("audio", blob, "capture.wav");
-    if (appId) form.append("appId", appId);
-    submit(form, "voice", "");
+    void captureQueue.submit({ kind: "voice", audio: blob, appId });
   }
 
   function sendText(e: FormEvent) {
     e.preventDefault();
     if (gate.locked) return gate.ask();
-    const said = text.trim();
-    if (!said) return;
-    submit(JSON.stringify({ text: said, appId }), "text", said);
+    const typed = text.trim();
+    if (!typed) return;
+    void captureQueue.submit({ kind: "text", text: typed, appId });
     setText("");
   }
 
@@ -249,13 +208,89 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
     return () => clearTimeout(timer);
   }, [note]);
 
+  // ----- The stack above the button -----
+  // One column, owned here, anchored just above the button: the capture cards, and while recording the waveform.
+  // Nothing in it is positioned on its own, so nothing can cover anything else.
+  const cards = dockDemo?.cards ?? jobs;
+
   return (
-    // display: contents, so a parent's spacing utilities (space-y-*) cannot put margins on the fixed layers below.
-    // Not asked for on a computer screen: display none from sm up hides every layer, while the phone keeps its button.
+    <>
+    <div
+      className={cx(
+        "pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 transition-[left] duration-300 ease-out sm:left-[var(--sidebar-w,0px)]",
+        // Phone: just above the tab bar (4rem tall, lifted by the home-indicator inset or 12px) and its raised button.
+        "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.75rem)]",
+        desktop ? "sm:bottom-[calc(10rem+env(safe-area-inset-bottom))]" : "sm:bottom-10",
+      )}
+    >
+      <div
+        className={cx(
+          "flex w-[min(22rem,100%)] flex-col justify-end gap-3",
+          // Never taller than the screen above it.
+          "max-h-[calc(100dvh-max(0.75rem,env(safe-area-inset-bottom))-5.75rem-env(safe-area-inset-top))]",
+          desktop ? "sm:max-h-[calc(100dvh-11rem-env(safe-area-inset-bottom))]" : "sm:max-h-[calc(100dvh-3.5rem)]",
+        )}
+      >
+        {/* Captures being worked on, newest nearest the button. Not asked for on a computer screen without a DockSlot. */}
+        <div
+          className={cx(
+            "hidden shrink-0 flex-col gap-3",
+            !recording && (desktop ? "has-[[data-capture-card]]:flex" : "max-sm:has-[[data-capture-card]]:flex"),
+          )}
+        >
+          <AnimatePresence mode="popLayout">
+            {cards.map((job) => (
+              <motion.div
+                key={job.key}
+                layout={!reduce}
+                initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, transition: { duration: 0.12 } }}
+              >
+                <JobCard
+                  job={job}
+                  reduce={!!reduce}
+                  onBinned={() => {
+                    captureQueue.dismiss(job.key);
+                    router.refresh(); // cards, charts and tables pick up the new entry
+                  }}
+                  onDismiss={() => captureQueue.dismiss(job.key)}
+                />
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+
+        <AnimatePresence mode="popLayout">
+          {recording && (
+            // The voice as it is heard: a waveform from the microphone level. No words are shown here, because the
+            // only transcript that counts is the one the speech-to-text model returns after release.
+            <motion.div key="wave" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="flex shrink-0 flex-col items-center gap-4 pb-2">
+              <Waveform levels={levels} reduce={!!reduce} />
+              <p className="text-sm text-ink-2">Release to send</p>
+            </motion.div>
+          )}
+          {!pressed && note && (
+            <motion.div
+              key="note"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              className="shrink-0 self-center rounded-pill border border-line bg-bg px-4 py-2 text-sm text-ink-2"
+              aria-live="polite"
+            >
+              {note}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+    {/* display: contents, so a parent's spacing utilities (space-y-*) cannot put margins on the fixed layers below.
+        Not asked for on a computer screen: display none from sm up hides every layer, while the phone keeps its button. */}
     <div className={cx("contents", !desktop && "sm:hidden")}>
 
       <AnimatePresence>
-        {/* While recording: the page blurs and steps back. Plain CSS, so it appears at once. */}
+        {/* While recording: the page blurs and steps back. */}
         {recording && (
           <motion.div
             key="veil"
@@ -272,54 +307,11 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
         )}
       </AnimatePresence>
 
-      {/* Captures being worked on: stacked at the right, out of the way, so the page stays usable. */}
-      {/* On a phone everything sits above the tab bar and its raised button (MobileTabBar). */}
-      <div className="pointer-events-none fixed bottom-[calc(7.5rem+env(safe-area-inset-bottom))] right-4 z-50 flex flex-col items-end gap-3 sm:bottom-10 sm:right-6">
-        <AnimatePresence mode="popLayout">
-          {jobs.map((job) => (
-              <motion.div key={job.id} layout initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
-                <JobCard
-                  job={job}
-                  scope={appId ? "table" : "app"}
-                  reduce={!!reduce}
-                  onBinned={() => {
-                    drop(job.id);
-                    router.refresh(); // cards, charts and tables pick up the new entry
-                  }}
-                  onDismiss={() => drop(job.id)}
-                />
-              </motion.div>
-            ))}
-        </AnimatePresence>
-      </div>
-
       {/* Phone: the button sits in the middle slot of the floating tab bar (MobileTabBar: 4rem tall, lifted by the
           home-indicator inset or 12px), 4px above its bottom edge so it is centred in it. From sm up it centres on the
-          content beside the sidebar (--sidebar-w, set by AppShell) and slides along when the sidebar opens or closes. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4px)] z-50 flex flex-col items-center gap-4 px-4 transition-[left] duration-300 ease-out sm:bottom-10 sm:left-[var(--sidebar-w,0px)] sm:pb-[env(safe-area-inset-bottom)]">
-        <AnimatePresence mode="popLayout">
-          {recording && (
-            // The voice as it is heard: a waveform from the microphone level. No words are shown here, because the
-            // only transcript that counts is the one the speech-to-text model returns after release.
-            <motion.div key="wave" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="flex flex-col items-center gap-4 pb-6">
-              <Waveform levels={levels} reduce={!!reduce} />
-              <p className="text-sm text-ink-2">Release to send</p>
-            </motion.div>
-          )}
-          {!pressed && note && (
-            <motion.div
-              key="note"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-              className="rounded-[var(--radius-pill)] border border-line bg-bg px-4 py-2 text-sm text-ink-2"
-              aria-live="polite"
-            >
-              {note}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
+          content beside the sidebar (--sidebar-w, set by AppShell) and slides along when the sidebar opens or closes.
+          Everything that belongs above it is in the stack above. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4px)] z-50 flex flex-col items-center px-4 transition-[left] duration-300 ease-out sm:bottom-10 sm:left-[var(--sidebar-w,0px)] sm:pb-[env(safe-area-inset-bottom)]">
         {/* The button stays centred; the type/voice toggle hangs off its right edge. */}
         <div className="pointer-events-auto relative flex items-center">
           <AnimatePresence initial={false} mode="popLayout">
@@ -413,28 +405,43 @@ export function CaptureDock({ appId, desktop }: { appId?: string; desktop?: bool
         </div>
       </div>
     </div>
+    </>
   );
 }
 
-/** The steps shown while a capture is being worked on, revealed on a rough schedule (it is a single request). */
-function useThoughtSteps(job: Job, scope: "app" | "table") {
-  const all = [
-    ...(job.kind === "voice" ? [{ at: 0, text: "Listening back to what you said" }] : []),
-    { at: job.kind === "voice" ? 700 : 0, text: scope === "app" ? "Deciding which app it belongs to" : "Deciding which table it belongs to" },
-    { at: job.kind === "voice" ? 3000 : 2300, text: "Filling in the details" },
-    { at: job.kind === "voice" ? 4600 : 3900, text: "Checking it" },
-  ];
-  const [shown, setShown] = useState(1);
-  const count = all.length;
-  const thinking = job.state === "thinking";
-  useEffect(() => {
-    if (!thinking) return;
-    const timers = all.slice(1).map((s, i) => setTimeout(() => setShown((n) => Math.max(n, i + 2)), s.at));
-    return () => timers.forEach(clearTimeout);
-    // The schedule depends only on the kind of capture, fixed for the life of the job.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [thinking, count]);
-  return all.slice(0, shown).map((s) => s.text);
+const noSubscribe = () => () => {};
+const DEMO_ENTRY = "Nasi lemak, five ringgit, cash";
+
+type DockDemo = { cards: Job[] };
+
+/**
+ * Development only: `?dock-demo=<state>` renders the dock with one capture card in that state, with no capture, for
+ * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`.
+ */
+function useDockDemo(): DockDemo | null {
+  const search = useSyncExternalStore(
+    noSubscribe,
+    () => (process.env.NODE_ENV === "development" ? window.location.search : ""),
+    () => "",
+  );
+  const mode = new URLSearchParams(search).get("dock-demo");
+  if (!mode) return null;
+  const detail = { table: "Expenses", app: "Money" };
+  const card = (c: Partial<Job>): DockDemo => ({ cards: [{ key: "demo-c", kind: "voice", heard: DEMO_ENTRY, state: "thinking", createdAt: 0, ...c }] });
+  switch (mode) {
+    case "uploading":
+      return card({ state: "sending", heard: "" });
+    case "transcribing":
+      return card({ stage: "transcribing", heard: "" });
+    case "understanding":
+      return card({ stage: "understanding" });
+    case "filing":
+      return card({ stage: "filing", stageDetail: detail });
+    case "saving":
+      return card({ stage: "saving", stageDetail: detail });
+    default:
+      return null;
+  }
 }
 
 /**
@@ -442,9 +449,10 @@ function useThoughtSteps(job: Job, scope: "app" | "table") {
  * the step being worked on, then resolves into a tick. Once ticked it flies into its app and
  * calls `onBinned`.
  */
-function JobCard({ job, scope, reduce, onBinned, onDismiss }: { job: Job; scope: "app" | "table"; reduce: boolean; onBinned: () => void; onDismiss: () => void }) {
+function JobCard({ job, reduce, onBinned, onDismiss }: { job: Job; reduce: boolean; onBinned: () => void; onDismiss: () => void }) {
   const card = useRef<HTMLDivElement>(null);
-  const steps = useThoughtSteps(job, scope);
+  // The step the server is really on, in words ("Understanding what you want", "Filing in Expenses").
+  const step = stepLabel(job.stage, job.stageDetail);
   const latest = useRef({ onBinned, onDismiss });
   useEffect(() => {
     latest.current = { onBinned, onDismiss };
@@ -453,6 +461,8 @@ function JobCard({ job, scope, reduce, onBinned, onDismiss }: { job: Job; scope:
   const filed = job.state === "filed";
   const failed = job.state === "failed";
   const slug = job.result?.collection?.appSlug;
+  // Still on its way to the server: kept in the outbox, so it is safe to close the tab.
+  const sendingLabel = job.waiting === "offline" ? "Waiting for a connection" : job.waiting === "signed-out" ? "Sign in to send it" : job.kind === "voice" ? "Uploading" : "Sending";
 
   // Filed: rest a moment so the tick can be read, then fly to the app and shrink into it.
   useEffect(() => {
@@ -495,18 +505,18 @@ function JobCard({ job, scope, reduce, onBinned, onDismiss }: { job: Job; scope:
 
   const fields = job.result?.collection?.fields ?? [];
   const names = (job.result?.capture.entries ?? []).map((e) => rowName(fields, e));
-  const home = job.result?.collection ? `${job.result.collection.appName} › ${job.result.collection.label}` : null;
+  const home = job.result?.collection?.label ?? null;
   const title = filed ? (names.length > 1 ? `${names.length} entries: ${names.join(", ")}` : (names[0] ?? "Saved")) : job.heard ? `“${job.heard}”` : null;
 
   return (
-    <div ref={card} data-capture-card className="pointer-events-auto flex w-[min(20rem,calc(100vw-2rem))] items-start gap-3 rounded-[var(--radius-lg)] border border-line bg-bg px-5 py-4">
+    <div ref={card} data-capture-card className="pointer-events-auto flex w-full items-start gap-3 rounded-lg border border-line bg-bg px-5 py-4 shadow-[0_12px_32px_-20px_rgb(0_0_0/0.25)]">
       <div className="min-w-0 flex-1 space-y-2.5">
         {title && <p className="truncate text-sm text-ink">{title}</p>}
         <div className="overflow-hidden text-ink-2">
           <LatticeLoader
             status={filed ? "done" : failed ? "error" : "working"}
-            label={steps[steps.length - 1]}
-            doneLabel={home ? `Filed in ${home}` : "Saved"}
+            label={job.state === "sending" ? sendingLabel : step}
+            doneLabel={home ? `Saved to ${home}` : "Saved"}
             errorLabel="Not saved"
             showTimer={!filed && !failed}
             pattern="orbit"
@@ -520,8 +530,10 @@ function JobCard({ job, scope, reduce, onBinned, onDismiss }: { job: Job; scope:
           />
         </div>
         {failed && job.error && <p className="text-xs leading-relaxed text-ink-2">{job.error}</p>}
+        {job.late && (filed || failed) && <p className="text-xs text-ink-3">While you were away</p>}
+        {job.waiting && <p className="text-xs leading-relaxed text-ink-3">Kept on this device; it is sent as soon as it can be.</p>}
       </div>
-      {failed && (
+      {(failed || job.waiting) && (
         <button type="button" onClick={onDismiss} aria-label="Dismiss" className="-mr-1.5 -mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink-3 transition hover:bg-surface hover:text-ink">
           <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={2} />
         </button>

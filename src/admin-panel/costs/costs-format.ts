@@ -72,6 +72,7 @@ export const REQUEST_LABEL: Record<string, string> = {
   "ingest.voice_turn.save": "Ingestion · voice turn, saved",
   "ingest.voice_turn.clarify": "Ingestion · voice turn, asked back",
   "ingest.voice_turn.correct": "Ingestion · voice turn, correction",
+  "ack.web_capture": "Capture · stored and acknowledged (web)",
   "voice.answer": "Voice · LLM answer",
   "build.app": "App build",
   "build.view.blocks": "View design · blocks",
@@ -83,8 +84,12 @@ export const REQUEST_LABEL: Record<string, string> = {
 /** Plain names for the stage timings; model-call steps are shown as "step · model". */
 export const STEP_LABEL: Record<string, string> = {
   "capture.transcribe": "Capture · transcribe",
-  "capture.decide": "Capture · decide (Jev)",
+  "capture.decide": "Capture · understand (Jev)",
   "capture.extract": "Capture · extract",
+  "capture.list_collections": "Capture · load tables",
+  "capture.storage": "Capture · store audio",
+  "capture.parse": "Capture · parse values",
+  "capture.extract_wait": "Capture · wait for extraction",
   "asr.final": "Voice ASR · end of speech → final",
   "tts.first_audio": "TTS · first audio",
   "tts.first_audio.cached": "TTS · first audio (cached)",

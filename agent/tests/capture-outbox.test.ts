@@ -1,0 +1,122 @@
+/**
+ * The browser capture outbox's rules (src/lib/audio/outbox-core.ts): how an upload's answer moves an item, retry
+ * backoff, which items are due (leases, delays), keepalive eligibility, idempotency keys, and the polling schedule.
+ * Pure functions: no IndexedDB, no network.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import {
+  afterUpload,
+  canKeepalive,
+  classify,
+  due,
+  expired,
+  isFinal,
+  KEEPALIVE_MAX_BYTES,
+  MAX_AGE_MS,
+  newItem,
+  newKey,
+  pollDelay,
+  retryDelay,
+  type OutboxItem,
+} from "@/lib/audio/outbox-core";
+
+const T0 = 1_700_000_000_000;
+const voice = (bytes: number, key = "k1", at = T0): OutboxItem => newItem({ kind: "voice", audio: new ArrayBuffer(bytes), mime: "audio/wav" }, key, at);
+const text = (s: string, key = "t1", at = T0): OutboxItem => newItem({ kind: "text", text: s }, key, at);
+
+test("idempotency keys are random and match the server's pattern", () => {
+  const a = newKey((n) => new Uint8Array(randomBytes(n)));
+  const b = newKey((n) => new Uint8Array(randomBytes(n)));
+  assert.match(a, /^[A-Za-z0-9_-]{8,64}$/);
+  assert.notEqual(a, b);
+});
+
+test("answers are classified: accepted, retried, rejected, signed out", () => {
+  assert.deepEqual(classify(202, { captureId: "c1" }), { kind: "accepted", captureId: "c1" });
+  assert.deepEqual(classify(200, { captureId: "c1" }), { kind: "accepted", captureId: "c1" }); // a duplicate upload
+  for (const s of [0, 408, 429, 500, 502, 503]) assert.equal(classify(s, null).kind, "retry", String(s));
+  assert.equal(classify(202, {}).kind, "retry"); // no id: try again rather than lose it
+  for (const s of [400, 404, 413, 415]) assert.equal(classify(s, { error: "bad" }).kind, "rejected", String(s));
+  for (const s of [401, 403]) assert.equal(classify(s, null).kind, "signed-out", String(s));
+  assert.deepEqual(classify(400, { error: "text missing" }), { kind: "rejected", reason: "text missing" });
+  assert.deepEqual(classify(0, null), { kind: "retry", reason: "No connection." });
+});
+
+test("an accepted item keeps its capture id and drops the audio", () => {
+  const next = afterUpload({ ...voice(32_000), leaseUntil: T0 + 30_000 }, { kind: "accepted", captureId: "c9" }, T0 + 1);
+  assert.equal(next.state, "uploaded");
+  assert.equal(next.captureId, "c9");
+  assert.equal(next.audio, undefined);
+  assert.equal(next.leaseUntil, 0);
+});
+
+test("a failed upload backs off 1 s, 2 s, 4 s … up to a minute", () => {
+  assert.deepEqual([1, 2, 3, 4, 7, 20].map(retryDelay), [1_000, 2_000, 4_000, 8_000, 60_000, 60_000]);
+  let item = voice(1000);
+  item = afterUpload(item, { kind: "retry", reason: "No connection." }, T0);
+  assert.equal(item.state, "pending");
+  assert.equal(item.attempts, 1);
+  assert.equal(item.nextAttemptAt, T0 + 1_000);
+  item = afterUpload(item, { kind: "retry", reason: "No connection." }, T0 + 1_000);
+  assert.equal(item.nextAttemptAt, T0 + 1_000 + 2_000);
+  assert.equal(item.error, "No connection.");
+});
+
+test("a rejected item is not retried; a signed-out one stays pending", () => {
+  const rejected = afterUpload(voice(10), { kind: "rejected", reason: "audio file missing" }, T0);
+  assert.equal(rejected.state, "rejected");
+  assert.equal(rejected.audio, undefined);
+  const out = afterUpload(voice(10), { kind: "signed-out", reason: "Sign in to continue." }, T0);
+  assert.equal(out.state, "pending");
+  assert.ok(out.audio);
+});
+
+test("due: pending, unleased, past its retry delay, oldest first", () => {
+  const a = { ...text("a", "a", T0 + 2) };
+  const b = { ...text("b", "b", T0 + 1) };
+  const leased = { ...text("c", "c"), leaseUntil: T0 + 10_000 }; // a page is uploading it
+  const waiting = { ...text("d", "d"), nextAttemptAt: T0 + 5_000 };
+  const sent = { ...text("e", "e"), state: "uploaded" as const, captureId: "x" };
+  const items = [a, b, leased, waiting, sent];
+  assert.deepEqual(
+    due(items, T0 + 100).map((i) => i.key),
+    ["b", "a"],
+  );
+  // On the next open every unsent entry goes at once, retry delay or not; leases still count.
+  assert.deepEqual(
+    due(items, T0 + 100, true).map((i) => i.key),
+    ["d", "b", "a"],
+  );
+  assert.deepEqual(
+    due(items, T0 + 20_000).map((i) => i.key),
+    ["c", "d", "b", "a"],
+  );
+});
+
+test("keepalive only for bodies under the 64 KiB in-flight limit", () => {
+  assert.equal(canKeepalive(text("nasi lemak five ringgit")), true);
+  assert.equal(canKeepalive(voice(32_000)), true); // ~1 s of 16 kHz 16-bit mono
+  assert.equal(canKeepalive(voice(KEEPALIVE_MAX_BYTES)), false);
+  assert.equal(canKeepalive(voice(160_000)), false); // 5 s
+});
+
+test("items expire after a week", () => {
+  assert.equal(expired(text("x"), T0 + MAX_AGE_MS), false);
+  assert.equal(expired(text("x"), T0 + MAX_AGE_MS + 1), true);
+});
+
+test("polling is quick at first and eases off; only processing keeps it going", () => {
+  assert.deepEqual(
+    [0, 9_999, 10_000, 29_999, 30_000, 119_999, 120_000, 3_600_000].map((ms) => pollDelay(ms)),
+    [700, 700, 1_500, 1_500, 3_000, 3_000, 10_000, 10_000],
+  );
+  // A capture just recorded (its card follows its steps): faster for the first seconds only.
+  assert.deepEqual(
+    [0, 5_999, 6_000, 10_000].map((ms) => pollDelay(ms, true)),
+    [450, 450, 700, 1_500],
+  );
+  assert.equal(isFinal("processing"), false);
+  for (const s of ["saved", "failed", "needs_confirmation", "confirmed", "discarded"]) assert.equal(isFinal(s), true);
+});

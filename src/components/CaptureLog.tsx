@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { Alert02Icon, ArrowDown01Icon, Cancel01Icon, Mic01Icon, MinusSignIcon, TextFontIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Alert02Icon, ArrowDown01Icon, Cancel01Icon, Loading03Icon, Mic01Icon, MinusSignIcon, TextFontIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import type { CaptureLogPage, CaptureLogRow } from "@/lib/apps";
+import { useLiveCaptures } from "@/lib/audio/use-live-captures";
 import { formatDateTime } from "@/lib/format";
 import { Button, Empty, cx } from "@/components/ui";
 
 /** Each outcome as a small coloured mark: a green tick for saved, a red cross for not saved. The words are kept for screen readers, the tooltip and the opened row. */
 export const STATUS: Record<string, { text: string; icon: IconSvgElement; tone: string }> = {
+  processing: { text: "Working on it", icon: Loading03Icon, tone: "bg-surface text-ink-3" },
   saved: { text: "Saved", icon: Tick02Icon, tone: "bg-ok/10 text-ok" },
   confirmed: { text: "Saved", icon: Tick02Icon, tone: "bg-ok/10 text-ok" },
   failed: { text: "Not saved", icon: Cancel01Icon, tone: "bg-bad/10 text-bad" },
@@ -17,7 +19,7 @@ export const STATUS: Record<string, { text: string; icon: IconSvgElement; tone: 
 };
 
 function StatusMark({ status }: { status: string }) {
-  const s = STATUS[status];
+  const s = STATUS[status] ?? STATUS.failed;
   return (
     <span role="img" aria-label={s.text} title={s.text} className={cx("flex h-6 w-6 items-center justify-center rounded-full", s.tone)}>
       <HugeiconsIcon icon={s.icon} size={14} strokeWidth={2.4} />
@@ -49,6 +51,8 @@ export function CaptureLog({ initial, appId }: { initial: CaptureLogPage; appId?
   // A refresh hands in a new first page; pages fetched on top of the old one are dropped.
   const { more, cursor } = loaded.base === initial ? loaded : { more: [], cursor: initial.nextCursor };
   const rows = [...initial.rows, ...more];
+  // Background processing: rows still "processing" turn into their outcome without a reload.
+  useLiveCaptures(rows.some((c) => c.status === "processing"));
 
   async function loadMore() {
     if (!cursor) return;
@@ -107,7 +111,7 @@ export function CaptureLog({ initial, appId }: { initial: CaptureLogPage; appId?
                   <span className="shrink-0 text-ink-3" title={c.kind === "voice" ? "Spoken" : "Typed"}>
                     <HugeiconsIcon icon={c.kind === "voice" ? Mic01Icon : TextFontIcon} size={15} strokeWidth={1.8} />
                   </span>
-                  <span className="min-w-0 flex-1 truncate">{c.transcript || <em className="text-ink-3">Nothing heard</em>}</span>
+                  <span className="min-w-0 flex-1 truncate">{c.transcript || <em className="text-ink-3">{c.status === "processing" ? "Listening back…" : "Nothing heard"}</em>}</span>
                 </span>
                 {!appId && (
                   <span role="cell" className="truncate text-ink-2 max-md:hidden">
@@ -149,7 +153,7 @@ export function CaptureLog({ initial, appId }: { initial: CaptureLogPage; appId?
 export function Details({ capture: c, filed }: { capture: CaptureLogRow; filed: string | null }) {
   const d = c.decision as { model?: string; language?: string };
   const meta: [string, string][] = [
-    ["Status", STATUS[c.status].text],
+    ["Status", (STATUS[c.status] ?? STATUS.failed).text],
     ["When", when(c.createdAt)],
     ...(filed ? [["Filed under", filed] as [string, string]] : []),
     ["Confidence", `${(c.confidence * 100).toFixed(0)}%`],

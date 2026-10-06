@@ -1,0 +1,42 @@
+/**
+ * Shapes shared by the deterministic extraction (parse.ts, record.ts) and its two callers: the web capture pipeline
+ * (src/lib/ai/pipeline.ts) and the voice agent (agent/, which re-exports these from agent/contracts.ts).
+ * Types and two constants only: no runtime code here.
+ */
+import type { Field } from "@/lib/db/schema";
+
+export type ValueRole = "amount" | "number" | "quantity" | "date" | "datetime";
+
+export type Candidate = {
+  /** Option key used when Jev has to pick among several (c0, c1, …). */
+  key: string;
+  role: ValueRole;
+  /** number for amount/number/quantity; YYYY-MM-DD for date; ISO string for datetime. */
+  value: number | string;
+  /** The words it came from, as said. */
+  text: string;
+  span: [number, number];
+  /** Currency or unit when said ("RM", "ringgit", "kg", "km"). */
+  unit?: string;
+};
+
+export type ParsedValues = {
+  candidates: Candidate[];
+  /** True when the text looks like an entry even without Jev (an amount, a quantity with unit, a date word). */
+  looksLikeIngest: boolean;
+};
+
+/** One answered Jev Choice question: the chosen option, its distribution (sums to ~1) and a confidence. */
+export type JevAnswer = { choice: string; probabilities: Record<string, number>; confidence: number };
+
+/** Option key meaning the entry says nothing about a select field. Same key on the web and in the voice agent. */
+export const NOT_MENTIONED = "not_mentioned";
+
+/**
+ * The part of a table the record builder reads. `key` is the short option key the label questions were asked with
+ * (`label:<key>:<field>`); `requiredFieldKeys` are fields that must be filled before saving.
+ */
+export type RecordTable = { key: string; fields: Field[]; requiredFieldKeys: string[] };
+
+/** Minimum probabilities for using a select-field label and for a pick among several parsed candidates. */
+export type RecordThresholds = { label: number; pick: number };
