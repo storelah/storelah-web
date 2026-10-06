@@ -53,6 +53,17 @@ export type AgentConfig = {
    * so audio is sent only while the local VAD hears speech, with a pre-roll before it and a hangover after it.
    */
   sttGate: { enabled: boolean; prerollMs: number; hangoverMs: number };
+  /**
+   * Silero VAD, shared by the session (turns, interruptions) and the STT gate. Stricter than Silero's defaults (0.5,
+   * 50 ms) so speaker echo and room noise are less often speech.
+   */
+  vad: { activationThreshold: number; minSpeechMs: number };
+  /** What it takes to interrupt the agent (AgentSession turnHandling.interruption); see buildTurnHandling in main.ts. */
+  interruption: { minDurationMs: number; minWords: number; falseInterruptionTimeoutMs: number };
+  /** The echo and noise filter (agent/session/turn-filter.ts). */
+  turnFilter: { enabled: boolean; windowMs: number; minOverlap: number };
+  /** Cap on the vocabulary hint sent to the realtime ASR (`corpus.text`), in characters. */
+  sttVocabularyMaxChars: number;
   /** Kokoro-82M on DeepInfra (OpenAI-compatible speech endpoint). */
   kokoro: () => { apiKey: string; baseUrl: string; model: string; voice: string };
   /** Self-hosted Chatterbox Multilingual server (infra/chatterbox). */
@@ -83,6 +94,21 @@ export function agentConfig(): AgentConfig {
       prerollMs: num("AGENT_STT_PREROLL_MS", 500),
       hangoverMs: num("AGENT_STT_HANGOVER_MS", 800),
     },
+    vad: {
+      activationThreshold: num("AGENT_VAD_ACTIVATION", 0.6),
+      minSpeechMs: num("AGENT_VAD_MIN_SPEECH_MS", 250),
+    },
+    interruption: {
+      minDurationMs: num("AGENT_INTERRUPT_MIN_MS", 700),
+      minWords: num("AGENT_INTERRUPT_MIN_WORDS", 2),
+      falseInterruptionTimeoutMs: num("AGENT_FALSE_INTERRUPTION_MS", 2000),
+    },
+    turnFilter: {
+      enabled: bool("AGENT_TURN_FILTER", true),
+      windowMs: num("AGENT_ECHO_WINDOW_MS", 800),
+      minOverlap: num("AGENT_ECHO_MIN_OVERLAP", 0.6),
+    },
+    sttVocabularyMaxChars: num("AGENT_STT_VOCAB_MAX_CHARS", 400),
     kokoro: () => {
       const apiKey = process.env.DEEPINFRA_API_KEY;
       if (!apiKey) throw new Error("Missing DEEPINFRA_API_KEY (needed for AGENT_TTS=kokoro).");
@@ -123,4 +149,29 @@ function ttsProvider(): TtsProvider {
   const raw = (process.env.AGENT_TTS || "qwen").trim().toLowerCase();
   if (!(TTS_PROVIDERS as readonly string[]).includes(raw)) throw new Error(`AGENT_TTS must be one of ${TTS_PROVIDERS.join(", ")}, got "${raw}".`);
   return raw as TtsProvider;
+}
+
+/** Silero options from the config: shared by the session's VAD and the STT gate (one instance). */
+export function vadOptions(cfg: Pick<AgentConfig, "vad">) {
+  return { activationThreshold: cfg.vad.activationThreshold, minSpeechDuration: cfg.vad.minSpeechMs };
+}
+
+/**
+ * The session's interruption policy (agents-js 1.9.1 `turnHandling.interruption`, voice/turn_config/interruption.ts).
+ * On a loudspeaker the agent's own voice and room noise reach the microphone; with the SDK's defaults (500 ms, 0 words)
+ * a half-second of that paused the agent. Now it takes `minDuration` ms of speech (Silero) AND `minWords` words in the
+ * transcript so far (AgentActivity.interruptByAudioActivityOnce counts audioRecognition.currentTranscript), and a turn
+ * with fewer words than minWords while the agent is speaking is skipped altogether (userTurnCompletedImpl). An
+ * interruption that turns out to have no transcript (falseInterruptionTimeout ms of silence) is resumed
+ * (resumeFalseInterruption: the paused audio continues instead of being cut).
+ * "adaptive" mode calls LiveKit Cloud's inference gateway, which a self-hosted server does not have, so mode is "vad".
+ */
+export function buildInterruption(cfg: Pick<AgentConfig, "interruption">) {
+  return {
+    mode: "vad" as const,
+    minDuration: cfg.interruption.minDurationMs,
+    minWords: cfg.interruption.minWords,
+    falseInterruptionTimeout: cfg.interruption.falseInterruptionTimeoutMs,
+    resumeFalseInterruption: true,
+  };
 }

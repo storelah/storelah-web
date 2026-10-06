@@ -12,15 +12,8 @@ import { useGate } from "@/components/auth/AccessGate";
 import { Button, Chip, NothingYet, cx } from "@/components/ui";
 import { BrowserVoicePanel } from "./BrowserVoicePanel";
 import { IngestEventCard, type TableOption } from "./IngestEventCard";
-import { useVoiceRoom, type AgentState } from "./useVoiceRoom";
+import { AGENT_STATE, useVoiceRoom, type AgentState } from "./useVoiceRoom";
 
-const AGENT_STATE: Record<AgentState, string> = {
-  initializing: "Starting",
-  idle: "Ready",
-  listening: "Listening",
-  thinking: "Thinking",
-  speaking: "Speaking",
-};
 
 export function VoiceSession({ readOnly }: { readOnly: boolean }) {
   const gate = useGate();
@@ -185,7 +178,7 @@ export function VoiceSession({ readOnly }: { readOnly: boolean }) {
 }
 
 /** Five bars that rise with the mic level, so the person sees they are being heard. */
-function Level({ value }: { value: number }) {
+export function Level({ value }: { value: number }) {
   const v = Math.min(1, value * 4);
   return (
     <div role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={1} aria-valuenow={Number(v.toFixed(2))} className="flex h-6 items-center gap-1">

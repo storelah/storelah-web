@@ -17,7 +17,14 @@
  *
  * Language: not set, so Malay/English code-switching is auto-detected; each final carries the detected language.
  *
- * Vocabulary: `corpus.text` biases recognition toward the user's own app and table names. A session cannot be
+ * Vocabulary: `corpus.text` biases recognition toward the user's own app and table names, written as one sentence
+ * ("Names the speaker may say: A, B, C.", the web path's wording) and capped at `vocabularyMaxChars` (400 by default:
+ * Model Studio's context guidance for its newer ASR models allows 400 characters a turn; the 10,000-token corpus limit
+ * is not a recommended size). On noise or echo the model sometimes returns this hint as the transcript (2026-10-06:
+ * "Car Maintenance Log, Maintenance Logs, Daily Spending Tracker, …"), so every transcript goes through
+ * stripVocabularyEcho (src/lib/ingest/vocab-echo.ts) before it is emitted, and one that was nothing but the hint is not
+ * emitted at all. `transcriptFilter` (the session's echo and noise filter) then decides whether the rest is emitted:
+ * a dropped final never reaches the framework, so it neither interrupts the agent nor becomes a turn. A session cannot be
  * reconfigured once audio has flowed (a second `session.update` is answered "session already started" and the socket
  * is closed), so a vocabulary change opens a new session at the next pause in speech and retires the old one with
  * `session.finish`; no audio is lost in between.
@@ -58,6 +65,7 @@ import {
 import { AudioFrame, AudioResampler } from "@livekit/rtc-node";
 import { ReadableStream, type ReadableStreamDefaultController } from "node:stream/web";
 import type { WebSocket } from "ws";
+import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { configureSession, connectRealtime, EventReader, safeClose, sendEvent, type ServerEvent } from "./dashscope-ws";
 
 export type QwenSTTOptions = {
@@ -68,6 +76,8 @@ export type QwenSTTOptions = {
   model: string;
   /** Words the speaker is likely to say that a general model mishears (app and table names). Sent as `corpus.text`. */
   vocabulary?: string[];
+  /** Cap on `corpus.text`, in characters; names past it are left out (earlier names first). Default 400. */
+  vocabularyMaxChars?: number;
   /** 16000 (default) or 8000; the API accepts no other rate, and LiveKit resamples incoming audio to it. */
   sampleRate?: 16000 | 8000;
   /** Leave unset for auto-detect (Malay/English code-switching). Otherwise one of the documented codes, e.g. "ms". */
@@ -105,8 +115,10 @@ const REPORT_EVERY_SEC = 60;
 
 /** The documented "low latency" preset: quick finals, a breath may split an utterance (the session re-joins them). */
 const DEFAULT_VAD = { threshold: 0.0, silenceDurationMs: 400 };
-/** corpus.text allows 10,000 tokens; a few thousand characters of names is far below that and keeps setup fast. */
-const MAX_CORPUS_CHARS = 6_000;
+/** Default cap on corpus.text (see "Vocabulary" above). */
+const MAX_CORPUS_CHARS = 400;
+/** The corpus sentence's lead-in; stripVocabularyEcho also removes it when it leaks. */
+const CORPUS_PREFIX = "Names the speaker may say: ";
 /** Audio held while (re)connecting. Beyond this the oldest is dropped: stale speech is worse than none. */
 const MAX_PENDING_SECONDS = 10;
 /** Quiet needed before a vocabulary change moves the stream to a new session. */
@@ -254,6 +266,13 @@ export class QwenRealtimeSTT extends stt.STT {
    * VAD's silence window (400 ms by default). The voice meter records it as the "asr.final" step.
    */
   onFinalLatency: ((ms: number) => void) | null = null;
+  /**
+   * Decides, for each transcript after the vocabulary echo is stripped, what is emitted: the text (possibly changed),
+   * or null to drop it (the session's echo and noise filter, agent/session/turn-filter.ts). Unset: everything passes.
+   */
+  transcriptFilter: ((text: string, final: boolean) => string | null) | null = null;
+  /** Called with each final whose text was (partly) the leaked vocabulary hint: what came back, and what was kept. */
+  onVocabularyEcho: ((heard: string, kept: string) => void) | null = null;
 
   constructor(opts: QwenSTTOptions) {
     super({ streaming: true, interimResults: true, alignedTranscript: false, keyterms: true });
@@ -265,6 +284,7 @@ export class QwenRealtimeSTT extends stt.STT {
       sampleRate: opts.sampleRate ?? 16_000,
       language: opts.language,
       vad: opts.vad === null ? null : { ...DEFAULT_VAD, ...opts.vad },
+      vocabularyMaxChars: opts.vocabularyMaxChars ?? MAX_CORPUS_CHARS,
     };
     this.userVocabulary = dedupe(opts.vocabulary ?? []);
     this._gate = opts.gate ?? null;
@@ -315,11 +335,14 @@ export class QwenRealtimeSTT extends stt.STT {
 
   /** @internal The `corpus.text` for a new session, or undefined when there is no vocabulary. */
   _corpusText(): string | undefined {
-    const words = this.vocabulary;
-    if (words.length === 0) return undefined;
-    let text = words.join(", ");
-    if (text.length > MAX_CORPUS_CHARS) text = text.slice(0, text.lastIndexOf(",", MAX_CORPUS_CHARS));
-    return text;
+    const max = this.opts.vocabularyMaxChars;
+    let text = "";
+    for (const w of this.vocabulary) {
+      const next = text ? `${text}, ${w}` : `${CORPUS_PREFIX}${w}`;
+      if (next.length + 1 > max) break;
+      text = next;
+    }
+    return text ? `${text}.` : undefined;
   }
 
   /** @internal The session.update body shared by streaming and one-shot recognition. */
@@ -425,7 +448,7 @@ type Session = {
   done: Promise<void>;
 };
 
-type Item = { session: Session; text: string; language?: string; startMs?: number; endMs?: number; stopped: boolean; stoppedAt?: number };
+type Item = { session: Session; text: string; language?: string; startMs?: number; endMs?: number; stopped: boolean; stoppedAt?: number; shown?: boolean };
 
 export class QwenSpeechStream extends stt.SpeechStream {
   label = "qwen.RealtimeSTT.SpeechStream";
@@ -882,7 +905,39 @@ export class QwenSpeechStream extends stt.SpeechStream {
     }
   }
 
-  private emitTranscript(type: stt.SpeechEventType, id: string, item: Item, text: string, emotion?: unknown) {
+  /**
+   * The text actually emitted for a transcript: the leaked vocabulary hint stripped, then the owner's filter. null when
+   * nothing is left. A final that is dropped after interims of it were shown clears them with an empty interim, so the
+   * framework's pending interim text (which it would otherwise append to the turn) is not left behind.
+   */
+  private screen(type: stt.SpeechEventType, id: string, item: Item, text: string): string | null {
+    const final = type === stt.SpeechEventType.FINAL_TRANSCRIPT;
+    let out: string | null = stripVocabularyEcho(text, this.owner.vocabulary);
+    if (final && out !== text) {
+      try {
+        this.owner.onVocabularyEcho?.(text, out);
+      } catch {}
+      if (!out) log().info({ heard: text.slice(0, 300) }, "qwen STT returned its vocabulary hint; dropped");
+    }
+    if (out && this.owner.transcriptFilter) {
+      try {
+        out = this.owner.transcriptFilter(out, final);
+      } catch (e) {
+        log().warn({ error: (e as Error).message }, "qwen STT transcript filter failed; keeping the transcript");
+      }
+    }
+    if (out) return out;
+    if (final && item.shown) {
+      item.shown = false;
+      this.put({ type: stt.SpeechEventType.INTERIM_TRANSCRIPT, requestId: id, alternatives: [{ text: "", language: normalizeLanguage(item.language ?? ""), startTime: 0, endTime: 0, confidence: 1 }] });
+    }
+    return null;
+  }
+
+  private emitTranscript(type: stt.SpeechEventType, id: string, item: Item, heard: string, emotion?: unknown) {
+    const text = this.screen(type, id, item, heard);
+    if (text === null) return;
+    if (type === stt.SpeechEventType.INTERIM_TRANSCRIPT) item.shown = true;
     const s = item.session;
     this.put({
       type,

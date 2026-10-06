@@ -12,7 +12,14 @@ import "dotenv/config";
 import { readFile } from "node:fs/promises";
 import type { TurnLog } from "../contracts";
 
-const ROUTE_NAMES: Record<string, string> = { save: "A save", clarify: "B clarify", correct: "D correct", llm: "C llm" };
+const ROUTE_NAMES: Record<string, string> = { save: "A save", clarify: "B clarify", correct: "D correct", llm: "C llm", ignored: "ignored" };
+
+/** Dropped echo / filler / noise / vocabulary turns, by reason (route "ignored", agent/session/turn-filter.ts). */
+export function ignoredByReason(logs: Pick<TurnLog, "route" | "route_detail">[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const l of logs) if (l.route === "ignored") out[l.route_detail || "unknown"] = (out[l.route_detail || "unknown"] ?? 0) + 1;
+  return out;
+}
 
 function pct(values: number[], p: number): number | null {
   if (values.length === 0) return null;
@@ -60,14 +67,17 @@ async function main() {
         return [];
       }
     });
+  const ignored = ignoredByReason(logs);
+  const real = logs.filter((l) => l.route !== "ignored");
   const groups = new Map<string, TurnLog[]>();
-  for (const l of logs) {
+  for (const l of real) {
     const key = `${ROUTE_NAMES[l.route] ?? l.route}${l.route === "save" && l.route_detail === "save+answer" ? "+answer" : ""}`;
     groups.set(key, [...(groups.get(key) ?? []), l]);
   }
-  console.log(`${logs.length} turns from ${path}\n`);
+  const dropped = logs.length - real.length;
+  console.log(`${real.length} turns from ${path}; ${dropped} heard texts ignored by the echo and noise filter${dropped ? ` (${Object.entries(ignored).map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}\n`);
   console.log(`${"route".padEnd(16)} ${"n".padStart(5)} | eos→audio p50    p95 | jev p50    p95 | timeouts errors | no audio`);
-  const rows = [...groups.entries(), ["ALL", logs] as [string, TurnLog[]]];
+  const rows = [...groups.entries(), ["ALL", real] as [string, TurnLog[]]];
   for (const [name, ls] of rows) {
     const audio = ls.map((l) => l.t.first_tts_audio).filter((v): v is number => v !== null);
     const jev = ls.map((l) => l.jev_ms).filter((v): v is number => v !== null);
@@ -87,7 +97,7 @@ async function main() {
       `${name.padEnd(16)} ${String(r.n).padStart(5)} |     ${fmt(r.p50)} ${fmt(r.mean)} | ${String(r.billed).padStart(7)} ${String(r.cached).padStart(7)} ${(r.hitRate === null ? "-" : `${Math.round(r.hitRate * 100)}`).padStart(5)} | ${r.usd.toFixed(4).padStart(8)}`,
     );
   }
-  if (ttsRow(logs).n === 0) console.log("(no turns with TTS counts yet)");
+  if (ttsRow(real).n === 0) console.log("(no turns with TTS counts yet)");
 }
 
 if (process.argv[1] && /latency-report\.ts$/.test(process.argv[1])) {

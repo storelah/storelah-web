@@ -22,6 +22,8 @@ import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
 import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
 import { CAPTURE_CHANGED } from "@/lib/audio/capture-queue";
+import { INTENT_LABEL } from "@/lib/audio/handoff";
+import type { Intent } from "@/lib/ingest/intent";
 import { appIconOf } from "@/lib/app-icons";
 import { Button, NothingYet, cx } from "@/components/ui";
 import { useLiveCaptures } from "@/lib/audio/use-live-captures";
@@ -53,6 +55,7 @@ function Lead({ c }: { c: CaptureLogRow }) {
   if (c.status === "failed") return <Mark icon={Cancel01Icon} tone="text-bad" label="Not saved" />;
   if (c.status === "needs_confirmation") return <Mark icon={Alert02Icon} tone="text-warn" label="Needs confirming" />;
   if (c.status === "processing") return <Tile tone={TONE.processing} icon={status.icon} label="Working on it" />;
+  if (c.status === "handed_off") return <Tile tone={TONE.handed_off} icon={status.icon} label={status.text} />;
   if ((c.status === "saved" || c.status === "confirmed") && c.appSlug && c.appName) {
     const { icon } = appIconOf({ slug: c.appSlug, name: c.appName, icon: c.appIcon, iconColor: c.appIconColor });
     return (
@@ -74,13 +77,18 @@ function EntryDetails({ c, player = true }: { c: CaptureLogRow; player?: boolean
     appProbabilities?: Record<string, number>;
     target?: { label: string } | null;
     targetProbabilities?: Record<string, number>;
+    intent?: { choice: Intent; probabilities: Partial<Record<Intent, number>> } | null;
   };
+  // What the person seemed to be doing, as the intent model weighed it (shown for an entry answered by voice).
+  const intent = c.status === "handed_off" && d.intent ? d.intent : null;
+  const intentProbabilities = intent ? Object.fromEntries(Object.entries(intent.probabilities).map(([k, p]) => [INTENT_LABEL[k as Intent] ?? k, p ?? 0])) : undefined;
   return (
     <div className="space-y-4">
       {c.status === "needs_confirmation" && <HeldEntry id={c.id} />}
       <p className="text-xs">
         <span className="text-ink-3">Confidence</span> <span className="font-medium text-ink-2">{Math.round(c.confidence * 100)}%</span>
       </p>
+      {intent && <Distribution title="What it sounded like" probabilities={intentProbabilities} chosen={INTENT_LABEL[intent.choice]} />}
       <Distribution title="Which app" probabilities={d.appProbabilities} chosen={d.app?.name ?? null} />
       <Distribution title="Which table" probabilities={d.targetProbabilities} chosen={d.target?.label ?? null} />
       {player && hasRecording(c) ? <MiniPlayer src={`/api/captures/${c.id}/audio`} /> : null}
@@ -235,6 +243,7 @@ const TONE: Record<string, string> = {
   needs_confirmation: "bg-warn/14 text-warn",
   failed: "bg-bad/10 text-bad",
   discarded: "bg-surface-2 text-ink-3",
+  handed_off: "bg-data/10 text-data",
 };
 
 /**

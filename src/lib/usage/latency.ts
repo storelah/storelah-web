@@ -135,8 +135,13 @@ export { LATENCY_SCOPES, type LatencyScope } from "@/lib/db/schema";
  *   ack.web_capture                       POST /api/capture handler entry → 202 (entry stored, audio in S3): how long the
  *                                         person waits before they can carry on. Not under ingest.*, so it does not
  *                                         dilute the ingestion figure
+ *   handoff.web                           a web capture handed off to the voice agent (decision.intent.handoff):
+ *                                         POST /api/capture handler entry → the intent written to the row, which is what
+ *                                         the dock polls before it opens the voice reply. Not under ingest.*
  *   ingest.voice_turn.save|clarify|correct the voice agent: end of the user's turn → first audio of the reply
  *   voice.answer                          the same, for a turn the LLM answered (route "llm")
+ *   voice.capture_reply                   the voice agent replying to a handed-off web capture: ingest.submit_text RPC
+ *                                         with capture_id received → first audio (the spoken acknowledgement)
  *   build.app                             one app build: blueprint → checks → rows saved (generate route or chat tool)
  *   build.view.blocks / build.view.code   one designed view (design route or the chat's design_view tool)
  *   build.view.repair                     one coded view fixed after it threw in the preview
@@ -149,7 +154,9 @@ export const REQUEST_KINDS = [
   "ingest.voice_turn.clarify",
   "ingest.voice_turn.correct",
   "ack.web_capture",
+  "handoff.web",
   "voice.answer",
+  "voice.capture_reply",
   "build.app",
   "build.view.blocks",
   "build.view.code",
@@ -170,6 +177,9 @@ export type RequestKind = (typeof REQUEST_KINDS)[number];
  *   llm.first_token      voice agent: LLM request → first streamed token
  *   voice.jev_wait       voice agent: end of turn → the router's (Jev) answer was in hand
  *   voice.db_save        voice agent: the record write of a "save" turn
+ *   voice.agent_ready    voice agent: joined the room → session started and RPCs answered (schema, models, session)
+ *   voice.capture_first_audio  voice agent: joined the room → first audio of the session's first handed-off capture
+ *                        (the record button's channel opening to the acknowledgement being heard, agent side)
  */
 export const STEP_NAMES = [
   "capture.transcribe",
@@ -185,5 +195,7 @@ export const STEP_NAMES = [
   "llm.first_token",
   "voice.jev_wait",
   "voice.db_save",
+  "voice.agent_ready",
+  "voice.capture_first_audio",
 ] as const;
 export type StepName = (typeof STEP_NAMES)[number];

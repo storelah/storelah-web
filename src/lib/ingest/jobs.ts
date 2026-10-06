@@ -209,3 +209,38 @@ export function createCaptureJobs<X = undefined>(opts: JobsOptions<X>) {
 }
 
 export type CaptureJobs<X> = ReturnType<typeof createCaptureJobs<X>>;
+
+// ---------- "Save as entry" on a handed-off capture ----------
+
+/** The row operations behind `forceIngest` (Postgres in ./capture-jobs.ts, in memory in the tests). */
+export interface ForceIngestStore {
+  /** The row's status, or null when this tenant has no such capture. */
+  status(tenantId: string, id: string): Promise<string | null>;
+  /** handed_off → processing iff the row is still handed_off; the claimed row, else null (someone else got it, or it is not handed off). */
+  claimHandedOff(tenantId: string, id: string): Promise<JobRow | null>;
+  /** processing → handed_off again, after a run that threw, so the person can tap again. */
+  releaseHandedOff(tenantId: string, id: string): Promise<void>;
+}
+
+export type ForceIngestOutcome = "ingested" | "unchanged" | "not_found";
+
+/**
+ * Ingests a capture that was handed off to the voice agent (the person tapped "Save as entry"): the pipeline runs again
+ * on its transcript with the intent ignored and writes into the same row. Idempotent: only a `handed_off` row is run,
+ * and the claim (handed_off → processing) lets one of two simultaneous taps run it; the other, and any later tap, is
+ * "unchanged" (the caller returns the row as it is). A run that throws puts the row back to handed_off and rethrows.
+ */
+export async function forceIngest(store: ForceIngestStore, tenantId: string, id: string, run: (row: JobRow) => Promise<void>): Promise<ForceIngestOutcome> {
+  const status = await store.status(tenantId, id);
+  if (status === null) return "not_found";
+  if (status !== "handed_off") return "unchanged";
+  const row = await store.claimHandedOff(tenantId, id);
+  if (!row) return "unchanged";
+  try {
+    await run(row);
+  } catch (e) {
+    await store.releaseHandedOff(tenantId, id);
+    throw e;
+  }
+  return "ingested";
+}

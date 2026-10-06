@@ -97,6 +97,49 @@ export class TurnLogger {
     o.log.table = route.kind === "save" ? route.record.table.label : route.kind === "clarify" ? route.pending.tableKey : (route.kind === "correct" ? route.tableKey : null) ?? null;
   }
 
+  /**
+   * The turn replies to a web capture handed off to the agent: its intent was decided on the web, and the first audio
+   * (the acknowledgement, spoken before any route) counts, so the turn is armed at once.
+   */
+  captureReply(turnId: string, captureId: string, intent: string | null, sinceJoinMs: number | null = null): void {
+    const o = this.#open;
+    if (!o || o.log.turn_id !== turnId) return;
+    o.armed = true;
+    o.log.capture_id = captureId;
+    if (sinceJoinMs !== null) o.log.since_join_ms = sinceJoinMs;
+    o.log.intent = intent;
+    o.log.intent_p = intent ? 1 : null;
+    o.log.route_detail = `capture:${intent ?? "unknown"}`;
+  }
+
+  /**
+   * Something heard that the echo and noise filter dropped (agent/session/turn-filter.ts): written at once as its own
+   * line, route "ignored" with the reason as the detail, so dropped turns are counted next to real ones. No Jev, no
+   * reply, so every timing is null. An open turn is left as it is.
+   */
+  ignored(turnId: string, source: TurnSource, schemaVersion: string, reason: string, words: number): void {
+    const l: TurnLog = {
+      turn_id: turnId,
+      session_id: this.sessionId,
+      source,
+      route: "ignored",
+      route_detail: reason,
+      intent: null,
+      intent_p: null,
+      table: null,
+      table_probabilities: {},
+      jev_error: null,
+      t: { end_of_speech: 0, jev_done: null, db_done: null, first_tts_audio: null },
+      jev_ms: null,
+      tts_chars: null,
+      tts_cached_chars: null,
+      schema_version: schemaVersion,
+      at: new Date().toISOString(),
+    };
+    console.log(`[turn] ${turnId} ${source} route=ignored/${reason} words=${words}`);
+    this.#write(l);
+  }
+
   /** Overrides the route detail (e.g. a save that failed in the DB and fell back to clarifying). */
   detail(turnId: string, detail: string): void {
     if (this.#open?.log.turn_id === turnId) this.#open.log.route_detail = detail;
@@ -143,6 +186,10 @@ export class TurnLogger {
     console.log(
       `[turn] ${l.turn_id} ${l.source} route=${l.route}/${l.route_detail} intent=${l.intent ?? "-"}${l.intent_p != null ? `@${l.intent_p.toFixed(2)}` : ""} table=${l.table ?? "-"} jev=${l.jev_ms ?? "-"}ms${l.jev_error ? `(${l.jev_error})` : ""} db=${l.t.db_done ?? "-"} audio=${l.t.first_tts_audio ?? "-"}ms tts=${l.tts_chars ?? "-"}+${l.tts_cached_chars ?? "-"}cached chars`,
     );
+    this.#write(l);
+  }
+
+  #write(l: TurnLog): void {
     try {
       this.onWrite?.(l);
     } catch (e) {

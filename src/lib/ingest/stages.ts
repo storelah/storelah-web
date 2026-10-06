@@ -3,10 +3,11 @@
  * shared by the pipeline (src/lib/ai/pipeline.ts) and its tests (agent/tests/capture-stages.test.ts). Each step is
  * written when it STARTS, so the card always names what the server is doing now, never a guess ahead of it:
  *
- *   voice:  transcribing ─▶ understanding ─▶ filing {table, app} ─▶ [extracting] ─▶ saving
- *   text:                   understanding ─┘        (extracting only when the LLM fills the entry in)
+ *   voice:  transcribing ─▶ understanding ─┬─▶ filing {table, app} ─▶ [extracting] ─▶ saving
+ *   text:                   understanding ─┤        (extracting only when the LLM fills the entry in)
+ *                                          └─▶ handing_off            (not an entry: the voice agent replies)
  *
- * "understanding" is the single Jev call that answers the table and the labels together. A capture that
+ * "understanding" is the single Jev call that answers the intent, the table and the labels together. A capture that
  * ends without saving (nothing heard, no match, held for confirmation) stops where it was; its final status says the
  * rest. ("uploading" is the browser's own step, before the job exists.)
  */
@@ -15,8 +16,8 @@ import type { CaptureStage, CaptureStageDetail } from "@/lib/db/schema";
 export type StageStep = { stage: CaptureStage; detail: CaptureStageDetail | null };
 
 /** The names older jobs wrote (captures.stage has no check constraint), read as today's. */
-const LEGACY: Record<string, CaptureStage> = { deciding: "understanding" };
-const KNOWN = new Set<string>(["transcribing", "understanding", "filing", "extracting", "saving"]);
+const LEGACY: Record<string, CaptureStage> = { deciding: "understanding", handed_off: "handing_off" };
+const KNOWN = new Set<string>(["transcribing", "understanding", "filing", "extracting", "saving", "handing_off"]);
 
 /** A stored stage as the view reports it: today's names only, null for anything unknown. */
 export function readStage(raw: string | null | undefined): CaptureStage | null {
@@ -43,7 +44,7 @@ export function stageReporter(emit: ((step: StageStep) => void) | undefined) {
   let detail: CaptureStageDetail | null = null;
   let last = "";
   return (stage: CaptureStage, next?: CaptureStageDetail | null) => {
-    if (stage === "transcribing" || stage === "understanding") detail = null;
+    if (stage === "transcribing" || stage === "understanding" || stage === "handing_off") detail = null;
     if (next) detail = next;
     const key = `${stage}|${detail?.table ?? ""}|${detail?.app ?? ""}`;
     if (key === last) return;
@@ -56,6 +57,8 @@ export function stageReporter(emit: ((step: StageStep) => void) | undefined) {
 export type CapturePath = {
   /** A voice capture transcribed now (not a forced re-run of a stored transcript). */
   transcribed: boolean;
+  /** Jev's answer: the intent is not plain ingestion and the voice agent replies. */
+  handoff: boolean;
   /** The table it is filed in (the chosen one, or the top suggestion of a held capture); null: nothing fits. */
   table: { label: string; appName: string } | null;
   /** The LLM extraction ran (the fast path was not enough). */
@@ -73,6 +76,10 @@ export function stagePlan(p: CapturePath): StageStep[] {
   if (p.transcribed) report("transcribing");
   if (p.empty) return out;
   report("understanding");
+  if (p.handoff) {
+    report("handing_off");
+    return out;
+  }
   if (!p.table) return out;
   report("filing", { table: p.table.label, app: p.table.appName });
   if (p.llm) report("extracting");

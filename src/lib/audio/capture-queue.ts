@@ -4,11 +4,15 @@
  *
  *   submit ─▶ outbox (IndexedDB) ─▶ card "sending" at once ─▶ POST /api/capture (retried; keepalive when small)
  *          ─▶ 202 { captureId } ─▶ card "thinking" ─▶ poll GET /api/captures/:id (quick, then easing off; paused while
- *             the tab is hidden) ─▶ "filed" | "failed" ─▶ removed from the outbox
+ *             the tab is hidden) ─▶ "filed" | "failed" | "handed_off" ─▶ removed from the outbox
  *
- * Each poll also carries the job's current step (`stage`: transcribing, understanding, filing, extracting, saving) and
- * what it names (`stageDetail`: the table), which the card shows in words (src/lib/audio/capture-stage.ts), and the
- * transcript as soon as speech-to-text has returned it.
+ * Each poll also carries the job's current step (`stage`: transcribing, understanding, filing, extracting, saving,
+ * handing_off) and what it names (`stageDetail`: the table), which the card and the activity ring show in words
+ * (src/lib/audio/activity.ts), and the transcript as soon as speech-to-text has returned it.
+ *
+ * Hand-off (src/lib/audio/handoff.ts): as soon as a poll carries `intent` (the intent model's answer, often while the
+ * capture is still processing), the card gets it; when `intent.handoff` is true the record button opens the voice
+ * channel at once and marks the card (`markVoiced`), so it is handed over once per capture.
  *
  * Nothing waits on the network before the person can record again. `resume()` (on load, when the connection returns,
  * when the tab becomes visible) picks up whatever the outbox still holds: entries never sent (the tab closed during
@@ -19,7 +23,8 @@
  * to so its list refreshes.
  */
 import type { CaptureResponse } from "@/components/CaptureResult";
-import type { CaptureStep, StageDetail } from "./capture-stage";
+import type { CaptureStep, StageDetail } from "./activity";
+import type { CaptureIntent } from "./handoff";
 import { afterUpload, canKeepalive, classify, due, expired, isFinal, LEASE_MS, newItem, newKey, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
 import { allItems, deleteItem, putItem, registerOutboxWorker, requestBackgroundSync, updateItem } from "./outbox";
 
@@ -28,13 +33,17 @@ export type CaptureCard = {
   kind: "voice" | "text";
   /** What was said, as the speech-to-text model heard it (empty until the server has it), or what was typed. */
   heard: string;
-  state: "sending" | "thinking" | "filed" | "failed";
+  state: "sending" | "thinking" | "filed" | "failed" | "handed_off";
   /** The server's id once accepted. */
   captureId?: string;
+  /** The intent model's answer (GET /api/captures/:id), once known. */
+  intent?: CaptureIntent | null;
   /** The step the server is on while it is "thinking" (GET /api/captures/:id `stage`); null before the first one. */
   stage?: CaptureStep | null;
   /** The table and app that step is filing in or saving to (GET /api/captures/:id `stageDetail`), when it names one. */
   stageDetail?: StageDetail | null;
+  /** Handed to the voice channel (the record button did it as soon as the intent asked for a hand-off). */
+  voiced?: boolean;
   /** Why a "sending" card is waiting: no connection (retrying), or signed out (sent when the app is next opened). */
   waiting?: "offline" | "signed-out";
   result?: CaptureResponse;
@@ -73,6 +82,13 @@ export const captureQueue = {
   dismiss(key: string) {
     cards = cards.filter((c) => c.key !== key);
     emit();
+  },
+
+  /** Records that a capture was handed to the voice channel, so it is handed over only once. */
+  markVoiced(key: string) {
+    const card = cards.find((c) => c.key === key);
+    if (!card || card.voiced) return;
+    setCard(key, { kind: card.kind, createdAt: card.createdAt, voiced: true });
   },
 
   /** Records an entry in the outbox and starts sending it. Returns at once; the card appears immediately. */
@@ -232,7 +248,7 @@ async function poll(key: string, captureId: string, kind: CaptureCard["kind"], c
         const stage = view.stage ?? null;
         const stageDetail = view.stageDetail ?? null;
         const changed = stage !== (card?.stage ?? null) || placeKey(stageDetail) !== placeKey(card?.stageDetail);
-        if (heard || changed) setCard(key, { kind, createdAt, heard, captureId, stage, stageDetail });
+        if (heard || view.intent || changed) setCard(key, { kind, createdAt, heard, captureId, stage, stageDetail, intent: view.intent ?? null });
       }
       await waitFor(pollDelay(Date.now() - begun, !cards.find((c) => c.key === key)?.late));
     }
@@ -247,10 +263,16 @@ const placeKey = (d: StageDetail | null | undefined) => `${d?.app ?? ""}|${d?.ta
 function settle(key: string, kind: CaptureCard["kind"], createdAt: number, captureId: string, view: CaptureResponse) {
   const status = view.capture.status as string;
   const heard = view.capture.transcript;
+  const intent = { intent: view.intent ?? null, stage: null, stageDetail: null };
+  if (status === "handed_off") {
+    setCard(key, { kind, createdAt, heard, captureId, ...intent, state: "handed_off", result: view, error: undefined });
+    announce();
+    return;
+  }
   const filed = status === "saved" || status === "confirmed";
   // Held (the pipeline was not sure where it goes): not saved yet, and the Logs page is where it is confirmed.
   const held = status === "needs_confirmation" ? "Not sure where this goes: confirm it in Logs." : null;
-  setCard(key, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", result: view, error: filed ? undefined : (held ?? view.capture.error ?? "This was not saved.") });
+  setCard(key, { kind, createdAt, heard, captureId, ...intent, state: filed ? "filed" : "failed", result: view, error: filed ? undefined : (held ?? view.capture.error ?? "This was not saved.") });
   announce();
 }
 

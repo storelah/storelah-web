@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { Alert02Icon, ArrowDown01Icon, Cancel01Icon, Loading03Icon, Mic01Icon, MinusSignIcon, TextFontIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { AiVoiceIcon, Alert02Icon, ArrowDown01Icon, Cancel01Icon, Loading03Icon, Mic01Icon, MinusSignIcon, TextFontIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import type { CaptureLogPage, CaptureLogRow } from "@/lib/apps";
 import { useLiveCaptures } from "@/lib/audio/use-live-captures";
 import { formatDateTime } from "@/lib/format";
@@ -16,6 +16,8 @@ export const STATUS: Record<string, { text: string; icon: IconSvgElement; tone: 
   failed: { text: "Not saved", icon: Cancel01Icon, tone: "bg-bad/10 text-bad" },
   needs_confirmation: { text: "Needs confirming", icon: Alert02Icon, tone: "bg-warn/10 text-warn" },
   discarded: { text: "Discarded", icon: MinusSignIcon, tone: "bg-surface text-ink-3" },
+  // A question, a correction or a chat: nothing to save, the voice agent replied (src/lib/audio/handoff.ts).
+  handed_off: { text: "Answered by voice", icon: AiVoiceIcon, tone: "bg-data/10 text-data" },
 };
 
 function StatusMark({ status }: { status: string }) {

@@ -123,3 +123,14 @@ export function confirmMoved(table: Pick<TableCtx, "label">): string {
 export function wordCount(s: string): number {
   return s.trim().split(/\s+/).filter(Boolean).length;
 }
+
+/**
+ * The first thing said when a web capture is handed off to the agent (ingest.submit_text with capture_id), before
+ * anything else runs, so a reply is heard as soon as the channel is up. At most 6 words, fixed (served from the phrase
+ * cache after the first time; they are among its startup phrases).
+ */
+export const ACK_QUERY = "Let me check.";
+export const ACK_CORRECTION = "Fixing that.";
+export const ACK_SAVED_QUESTION = "Saved. Now, your question.";
+export const ACK_OTHER = "Okay.";
+export const HANDOFF_ACKS = [ACK_QUERY, ACK_CORRECTION, ACK_SAVED_QUESTION, ACK_OTHER] as const;

@@ -15,6 +15,10 @@
  *
  * A "none of these" decision for something that still looks like an entry is held for confirmation with the top two
  * tables as suggestions, never silently dropped; "failed" is for chit-chat, silence and nothing usable.
+ *
+ * The same Jev request asks the voice agent's intent question (src/lib/ingest/intent.ts). A question, a correction or
+ * chit-chat that Jev is sure about is "handed_off" (nothing written, no extraction) and the voice agent replies to it; an
+ * entry plus a question is saved as usual and handed off too (docs/architecture/capture-pipeline.md, "Intent & handoff").
  */
 import { Type } from "@sinclair/typebox";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
@@ -24,6 +28,7 @@ import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { captureConfig } from "@/lib/ingest/config";
+import { captureIntent, handoffAction, type CaptureIntent } from "@/lib/ingest/intent";
 import { localDate as zonedDate, localIso as zonedIso } from "@/lib/ingest/clock";
 import { parseValues } from "@/lib/ingest/parse";
 import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
@@ -104,12 +109,27 @@ export type CaptureInput = {
   onStage?: (name: string, ms: number) => void;
   /**
    * Called when a step STARTS, in the order of src/lib/ingest/stages.ts: transcribing, understanding, then filing (with
-   * the table and app), extracting (only when the LLM runs) and saving. The job shows it on the row
-   * (captures.stage, captures.stage_detail) for the capture card. Never awaited.
+   * the table and app), extracting (only when the LLM runs) and saving, or handing_off. The job shows it on the row
+   * (captures.stage, captures.stage_detail) for the capture card and the record button's activity ring. Never awaited.
    */
   onStageStart?: (stage: t.CaptureStage, detail: t.CaptureStageDetail | null) => void;
   /** Speech-to-text route for this capture; default STT_ROUTE, else auto (see asr.ts). */
   sttRoute?: SttRoute;
+  /**
+   * Called as soon as Jev has answered, before building or extracting, with the capture's intent and whether the voice
+   * agent should reply to it (src/lib/ingest/intent.ts). The job writes it to the row so a poll sees it at once.
+   */
+  onIntent?: (intent: CaptureIntent) => void;
+  /**
+   * Ingest whatever the intent: the person tapped "Save as entry" on a handed-off capture. The intent is still asked and
+   * stored, with handoff false and `forced: true`.
+   */
+  ignoreIntent?: boolean;
+  /**
+   * The capture's stored audio, when re-running a voice capture from its transcript (`text` given, no `audio`): kept on
+   * the row instead of being cleared.
+   */
+  mediaKey?: string | null;
 };
 
 export type CaptureResult = {
@@ -298,7 +318,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
 
   // The audio is stored in parallel with transcription; the capture row waits for it (storage timing = upload time
   // when the pipeline uploads, else the time spent waiting for the caller's upload).
-  let mediaKey: string | null = input.audio?.mediaKey ?? null;
+  let mediaKey: string | null = input.audio?.mediaKey ?? input.mediaKey ?? null;
   let storageError: string | undefined;
   const storing: Promise<void> | null = (() => {
     const audio = input.audio;
@@ -324,7 +344,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     if (!input.audio?.upload) stage("storage", Date.now() - w);
   };
 
-  if (input.kind === "voice") {
+  // A voice capture re-run from its stored transcript (a forced ingest) is not transcribed again.
+  if (input.kind === "voice" && !transcript) {
     if (!input.audio) throw new Error("voice capture needs audio");
     const audio = input.audio;
     const names = vocabularyNames(collections);
@@ -368,9 +389,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     }
   }
 
-  // DECIDE ("understanding"): the one Jev request answers the table and the labels together. Jev when a route is
-  // configured; if that call fails (no credits, outage, timeout) the capture still completes on the Qwen fallback and
-  // the decision records why.
+  // DECIDE: Jev when a route is configured; if that call fails (no credits, outage, timeout) the capture still
+  // completes on the Qwen fallback and the decision records why.
+  // UNDERSTAND: the one Jev request answers the intent, the table and the labels together.
   report("understanding");
   const decision = await withUsageStep("decide", () =>
     jevAvailable()
@@ -400,6 +421,24 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     parsed: parsed.candidates.map(({ role, value, text, unit }) => ({ role, value, text, ...(unit ? { unit } : {}) })),
     ...(storageError ? { storageError } : {}),
   };
+
+  // INTENT, from the same Jev request: reported at once (the job writes it to the row, so the dock can open the voice
+  // reply before the entry is filed), then acted on below.
+  const answered = captureIntent(decision.answers.intent, cfg.handoff);
+  const intent: CaptureIntent | null = answered && input.ignoreIntent ? { ...answered, handoff: false, forced: true } : answered;
+  if (intent) {
+    decisionJson.intent = intent;
+    input.onIntent?.(intent);
+  }
+  if (handoffAction(intent) === "handoff") {
+    // A question, a correction or chit-chat, and Jev is sure: the voice agent replies (and performs a correction
+    // itself). Nothing is written and nothing is extracted; a speculative extraction already running is discarded.
+    if (speculative) timings.extractDiscarded = 1;
+    report("handing_off");
+    return {
+      capture: await finish(draft, { ...base(), status: "handed_off", decision: decisionJson, confidence: intent!.probabilities[intent!.choice] || intent!.confidence, error: null }),
+    };
+  }
 
   // An entry from here on: filed in its table (filing), its values filled in (the fast path, or the LLM: extracting),
   // then saved (finish: saving).

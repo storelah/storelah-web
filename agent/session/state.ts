@@ -10,6 +10,7 @@ import type { HistoryLine, PendingRecord, RouterCall, TurnSource, TurnState } fr
 import type { SchemaCache } from "../db/schema";
 import { TurnLogger } from "../observability/turn-log";
 import type { ConversationMeter } from "../usage/meter";
+import type { ActivityTracker } from "@/lib/audio/activity";
 import { localDate, localIso } from "./clock";
 
 export type LastRecord = NonNullable<TurnState["last"]> & {
@@ -30,6 +31,12 @@ export class SessionState {
   readonly turnLog: TurnLogger;
   /** The conversation's consumption meter (agent/usage/meter.ts); null in tests and scripts, which log nothing. */
   meter: ConversationMeter | null = null;
+  /** What the agent is doing, published on `agent.activity` (agent/livekit/activity.ts); null in tests and scripts. */
+  activity: ActivityTracker | null = null;
+  /** When the agent joined the room (Date.now()); null in tests and scripts. */
+  joinedAt: number | null = null;
+  /** Capture replies started in this session (the first is timed from joinedAt: voice.capture_first_audio). */
+  captureReplies = 0;
   #seq = 0;
   #queue: Promise<unknown> = Promise.resolve();
 

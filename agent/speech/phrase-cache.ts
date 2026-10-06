@@ -30,7 +30,7 @@ import { AudioFrame } from "@livekit/rtc-node";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { ASK_MOVE_TABLE, ASK_NEW_VALUE, UNDONE, askField, askTable } from "../router/templates";
+import { ASK_MOVE_TABLE, ASK_NEW_VALUE, HANDOFF_ACKS, UNDONE, askField, askTable } from "../router/templates";
 
 /** The greeting main.ts says at the start of every session. */
 export const GREETING = "Ready.";
@@ -44,6 +44,8 @@ export const STARTUP_PHRASES: readonly string[] = [
   askField({ type: "currency", label: "" }),
   askField({ type: "date", label: "" }),
   askTable([]),
+  // The acknowledgements of a handed-off web capture: the first audio the person hears after opening the voice reply.
+  ...HANDOFF_ACKS,
 ];
 
 export type PhraseCacheOptions = {

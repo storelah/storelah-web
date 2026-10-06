@@ -14,36 +14,14 @@
  * lesson that "none" must be defined narrowly or it absorbs every to-do phrased as a wish.
  */
 import type { ChoiceQuestion } from "@/lib/ai/jev";
-import { CORRECTION_KINDS, INTENTS, NONE_FITS, NOT_MENTIONED, type Candidate, type Intent, type ParsedValues, type SchemaSnapshot, type TableCtx, type TurnState } from "../contracts";
+import { intentQuestion } from "@/lib/ingest/intent";
+import { CORRECTION_KINDS, NONE_FITS, NOT_MENTIONED, type Candidate, type ParsedValues, type SchemaSnapshot, type TableCtx, type TurnState } from "../contracts";
 
 /** Jev's Choice limit is 255 options. */
 const MAX_OPTIONS = 255;
 
 const LOOSE =
   "People dictate entries loosely, in English, Malay or a mix of both (Manglish), with fillers (uh, um, lah) and slang (\"bucks\" and \"hinggit\" mean ringgit, \"makan\" is eating, \"grab\" is a ride, \"barang dapur\" is groceries). A wish, plan, request or to-do (\"I want to…\", \"I need to…\", \"add…\", \"remind me to…\") is still an entry for the table it is about. When the entry names an app, a table or its subject (\"for my work tasks\", \"in notes\", \"for the gym\"), follow it, even if the name is misheard or approximate.";
-
-const INTENT_CRITERIA: Record<Intent, ChoiceQuestion["criteria"][string]> = {
-  ingest: {
-    what: "Adds a new entry to keep: money spent or received, a workout, a task or to-do, a note, an item to buy, a book read. Also a short reply that only gives a detail the agent just asked for (\"40\", \"the first one\", \"expenses\").",
-    examples: ["lunch twelve ringgit", "grab ke office RM15", "lari 5km pagi tadi", "remind me to call mum", "add eggs to the grocery list"],
-  },
-  query: {
-    what: "Asks about entries already saved (totals, lists, when, how much, how many) or asks the assistant a question, without adding anything.",
-    examples: ["how much did I spend on food this week", "berapa belanja semalam", "what's on my to-do list"],
-  },
-  ingest_and_query: {
-    what: "Adds a new entry AND asks a question in the same breath.",
-    examples: ["lunch 12 ringgit, how much have I spent today?", "log a 5k run, how many runs this month?"],
-  },
-  correction: {
-    what: "Fixes or undoes the entry the agent saved just before: a different value, removing it, or putting it in another table. Only when an entry was saved before in this conversation.",
-    examples: ["no, it was 50", "undo that", "padam", "salah, 15 ringgit", "that should be groceries", "move it to income"],
-  },
-  other: {
-    what: "Anything else: greetings, thanks, small talk, talking to someone else, an unfinished or unintelligible fragment.",
-    examples: ["hello", "thanks", "okay", "can you hear me"],
-  },
-};
 
 const CORRECTION_CRITERIA: Record<(typeof CORRECTION_KINDS)[number], string> = {
   undo: "Remove the last saved entry entirely (undo, delete, cancel, never mind, padam, buang, tak jadi).",
@@ -102,11 +80,8 @@ export function routerState(schema: SchemaSnapshot, turn: TurnState, parsed: Par
 export function buildRouterQuestions(schema: SchemaSnapshot, turn: TurnState, parsed: ParsedValues): Record<string, ChoiceQuestion> {
   const q: Record<string, ChoiceQuestion> = {};
 
-  q.intent = {
-    type: "choice",
-    instructions: `What is the person doing with the new utterance? ${LOOSE}`,
-    criteria: Object.fromEntries(INTENTS.map((i) => [i, INTENT_CRITERIA[i]])),
-  };
+  // Shared with the web capture (src/lib/ingest/intent.ts), so both paths judge intent alike.
+  q.intent = intentQuestion(LOOSE);
 
   const tables: ChoiceQuestion["criteria"] = {};
   for (const t of schema.tables.slice(0, MAX_OPTIONS - 1)) tables[t.key] = describeTable(t);

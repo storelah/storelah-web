@@ -7,6 +7,7 @@
 import type { listCollections } from "@/lib/apps";
 import type { ChoiceQuestion } from "@/lib/ai/jev";
 import type { App } from "@/lib/db/schema";
+import { intentQuestion } from "@/lib/ingest/intent";
 import type { Candidate, ParsedValues } from "@/lib/ingest/types";
 
 type CollectionCtx = Awaited<ReturnType<typeof listCollections>>[number];
@@ -47,15 +48,19 @@ const noneFor = (appName: string) => ({
  *   app              which app, from each app's name, description and tables (only when several apps are in play)
  *   table:<app>      which table within that app, or none (always; with one table it is a yes/no gate)
  *   label:<t>:<f>    the value of every choice field of every table, or "not mentioned"
- *   pick:<role>      which parsed amount / date is THE one, only when the parsers found several (see `parsed`)
  * Only the answers on the chosen path are used; all are stored.
  *
  * "None of these" is defined narrowly on purpose: offered as "not a data entry at all", it absorbed every to-do phrased
  * as a wish ("I want to add…"), which is how people dictate tasks and notes (2026-10-05, 94% none for a work task), and
  * plain money statements ("Jeff owes me 1000 ringgit… invoice": Invoices 0.42 vs none 0.58, 2026-10-06).
+ *   pick:<role>      which parsed amount / date is THE one, only when the parsers found several (see `parsed`)
+ *   intent           ingest | query | ingest_and_query | correction | other, the voice agent's own question
+ *                    (src/lib/ingest/intent.ts): anything but adding data, when Jev is sure, is handed off to the agent
  */
 export function buildQuestions(apps: AppCtx[], parsed?: ParsedValues): Record<string, ChoiceQuestion> {
   const q: Record<string, ChoiceQuestion> = {};
+  // Same request, answered in parallel with routing: no extra latency (docs/architecture/capture-pipeline.md, "Intent & handoff").
+  q.intent = intentQuestion(LOOSE);
   if (apps.length > 1) {
     const criteria: ChoiceQuestion["criteria"] = {};
     for (const a of apps) {

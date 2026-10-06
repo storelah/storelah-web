@@ -118,7 +118,7 @@ export const isFinal = (status: string) => status !== "processing";
 
 /**
  * How long to wait before polling a processing capture again: quick at first (most finish in a few seconds), then easing
- * off. `live`: the capture was just recorded and its card follows its steps, so the first seconds are polled
+ * off. `live`: the capture was just recorded and the activity ring follows its steps, so the first seconds are polled
  * a little faster (a step lasts ~0.5–2 s).
  */
 export const LIVE_POLL_MS = 450;

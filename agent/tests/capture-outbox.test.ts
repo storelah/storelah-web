@@ -112,7 +112,7 @@ test("polling is quick at first and eases off; only processing keeps it going", 
     [0, 9_999, 10_000, 29_999, 30_000, 119_999, 120_000, 3_600_000].map((ms) => pollDelay(ms)),
     [700, 700, 1_500, 1_500, 3_000, 3_000, 10_000, 10_000],
   );
-  // A capture just recorded (its card follows its steps): faster for the first seconds only.
+  // A capture just recorded (the activity ring follows its steps): faster for the first seconds only.
   assert.deepEqual(
     [0, 5_999, 6_000, 10_000].map((ms) => pollDelay(ms, true)),
     [450, 450, 700, 1_500],

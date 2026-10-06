@@ -3,10 +3,13 @@
 import { useState } from "react";
 import { Button, Chip, cx } from "@/components/ui";
 import type { Capture, Field } from "@/lib/db/schema";
-import type { CaptureStep, StageDetail } from "@/lib/audio/capture-stage";
+import type { CaptureStep, StageDetail } from "@/lib/audio/activity";
+import type { CaptureIntent } from "@/lib/audio/handoff";
 
 export type CaptureResponse = {
   capture: Capture;
+  /** The intent model's answer (null until it has answered); `handoff` sends the capture to the voice agent. */
+  intent?: CaptureIntent | null;
   /** The step a "processing" capture is on now (captures.stage), null before the first step and once it is final. */
   stage?: CaptureStep | null;
   /** What that step names (the table and app it is filing in or saving to), when it names one. */
@@ -28,6 +31,7 @@ const STATUS: Record<string, { text: string; tone: "ok" | "warn" | "neutral" }> 
   confirmed: { text: "Saved", tone: "ok" },
   discarded: { text: "Discarded", tone: "neutral" },
   failed: { text: "Not saved", tone: "neutral" },
+  handed_off: { text: "Answered by voice", tone: "neutral" },
 };
 
 /**

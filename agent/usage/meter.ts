@@ -32,10 +32,13 @@
  * Latency (src/lib/usage/latency.ts), as timing samples with no cost (logTiming → latency_daily), never as calls:
  *   request  ingest.voice_turn.save|clarify|correct, voice.answer   one per turn: end of the user's turn → first audio
  *            of the reply (the turn log's first_tts_audio; a turn whose reply was never heard is an untimed error)
+ *            voice.capture_reply   a reply to a handed-off web capture: submit_text RPC received → first audio
  *   step     asr.final        end of speech → ASR final (QwenRealtimeSTT.onFinalLatency)
  *            tts.first_audio[.cached]  text handed over → first audio frame (TtsUsage.onFirstAudio)
  *            llm.first_token  LLM request → first chunk (QwenLLM's usage report)
  *            voice.jev_wait   end of turn → Jev's answer in hand; voice.db_save  the save turn's record write
+ *            voice.agent_ready  joined the room → session started (agent/main.ts)
+ *            voice.capture_first_audio  joined the room → first audio of the session's first capture reply
  * The turn latencies are also kept per conversation (count, sum, max, histogram) on the summary row.
  */
 import type { TtsProvider } from "../config";
@@ -103,6 +106,8 @@ export class ConversationMeter {
   readonly context: UsageContext;
   readonly startedAt: Date;
   #turns = 0;
+  /** Heard texts the echo and noise filter dropped (route "ignored" in the turn log). */
+  #ignored = 0;
   /** Characters the agent said, counted by the session (used for the browser voice, which has no TTS counters). */
   #spoken = 0;
   #last: Sample = { sentSec: 0, heardSec: 0, ttsChars: 0, ttsCached: 0, ttsAudioMs: 0, spoken: 0 };
@@ -214,13 +219,19 @@ export class ConversationMeter {
     this.#turns += 1;
   }
 
+  /** How many heard texts the echo and noise filter dropped in this conversation. */
+  get ignoredTurns(): number {
+    return this.#ignored;
+  }
+
   /** One stage timing of this conversation (no cost), into latency_daily. */
   step(name: StepName, ms: number | null): void {
     this.#timing({ scope: "step", name, durationMs: ms, context: this.context });
   }
 
-  /** The request kind of a turn, by its route. */
-  static turnKind(route: TurnLog["route"]): RequestKind {
+  /** The request kind of a turn, by its route; a reply to a handed-off web capture is voice.capture_reply whatever its route. */
+  static turnKind(route: Exclude<TurnLog["route"], "ignored">, captureReply = false): RequestKind {
+    if (captureReply) return "voice.capture_reply";
     return route === "save" ? "ingest.voice_turn.save" : route === "clarify" ? "ingest.voice_turn.clarify" : route === "correct" ? "ingest.voice_turn.correct" : "voice.answer";
   }
 
@@ -229,11 +240,18 @@ export class ConversationMeter {
    * the Jev wait and the DB save as steps, and the turn latency into the conversation's own figures.
    */
   turnTimed(l: TurnLog): void {
+    // A dropped echo or noise fragment is not a turn: nothing was billed after the ASR and no reply was due.
+    if (l.route === "ignored") {
+      this.#ignored += 1;
+      return;
+    }
     const heard = l.t.first_tts_audio;
-    this.#timing({ scope: "request", name: ConversationMeter.turnKind(l.route), durationMs: heard, error: heard === null, context: this.context });
+    this.#timing({ scope: "request", name: ConversationMeter.turnKind(l.route, !!l.capture_id), durationMs: heard, error: heard === null, context: this.context });
     if (heard !== null) addSample(this.#turnLatency, heard);
     if (l.t.jev_done !== null) this.step("voice.jev_wait", l.t.jev_done);
     if (l.route === "save" && l.t.db_done !== null && l.t.jev_done !== null) this.step("voice.db_save", Math.max(0, l.t.db_done - l.t.jev_done));
+    // The session's first capture reply: from the agent joining the room to the acknowledgement's first audio.
+    if (l.capture_id && l.since_join_ms != null && heard !== null) this.step("voice.capture_first_audio", l.since_join_ms + heard);
   }
 
   /** The conversation's turn latency figures so far. */

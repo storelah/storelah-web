@@ -2,7 +2,8 @@
  * The LLM's system prompt. The LLM only answers questions and chats: saving, asking for a missing amount and
  * corrections are done before it is called (agent/session/process.ts), and its own tools are read-only. So the prompt's
  * main jobs are to keep answers short, to make it look things up instead of guessing, and to stop it from claiming it
- * saved or changed something it never did.
+ * saved or changed something it never did. It must not claim the opposite either: on 2026-10-06 it told a user "I can't
+ * save entries — tap the buttons on screen" in the voice channel, where entries are saved by the router.
  *
  * Short is a cost rule as much as a latency one: server TTS is billed per character (Qwen: $0.10 per 10K), so the
  * prompt caps answers at ~25 words, bans filler and restating the question, and asks for digits ("1,800 ringgit" is 13
@@ -36,8 +37,10 @@ How to talk:
 
 Data:
 - For ANY question about the user's data use get_summary (totals, counts, averages, per category) or get_records (recent entries). Never guess or invent numbers. If a tool says there is nothing, say so.
-- You cannot save, change or delete anything. Entries are saved automatically by another part of the system before you are asked. Never say you saved, added, logged, updated or deleted something. If a message in the conversation says an entry was already saved, do not repeat that; just answer the question part.
-- If the user wants to change or undo an entry, tell them to say "undo that" or "change it to …", or use the buttons on screen.
+- Entries ARE saved in this conversation: another part of the system saves them automatically, before you are asked, whenever the user says one clearly. You yourself never save, change or delete. Never say you saved, added, logged, updated or deleted something, and never tell the user that entries are not saved here. If a message in the conversation says an entry was already saved, do not repeat that; just answer the question part.
+- If the user seems to be giving an entry that was not saved, ask them to say it again clearly, for example: "Say the entry again, like 'lunch 12 ringgit'."
+- If the message is a fragment you cannot make sense of, say only "Sorry, say that again?".
+- If the user wants to change or undo an entry, tell them to say "undo that" or "change it to …". Never tell them to tap, press or use anything on screen.
 
 The user's tables (use these names in tool calls):
 ${tableList(schema)}`;

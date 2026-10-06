@@ -8,13 +8,18 @@
  * inside `withTenant`, so RLS applies. Results are short plain text: they are read aloud.
  *
  * Saving and changing data is NOT a tool: that happens on the deterministic path before the LLM is involved.
+ *
+ * Each tool call runs as "reading" on the session's activity tracker (`deps.activity`), named after the table, so the
+ * record button's activity ring lights Reading (alongside Thinking) while the data is read.
  */
 import { llm } from "@livekit/agents";
 import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/lib/db/client";
 import type { Field } from "@/lib/db/schema";
+import type { ActivityTracker } from "@/lib/audio/activity";
 import type { SchemaSnapshot, TableCtx } from "../contracts";
+import { during } from "../livekit/activity";
 import { addDays, localDate } from "../session/clock";
 
 export const PERIODS = ["today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_year", "last_n_days", "all"] as const;
@@ -26,7 +31,7 @@ const DATE_BUCKETS = ["day", "week", "month"] as const;
 const MAX_ROWS = 10;
 const MAX_GROUPS = 12;
 
-export type ToolDeps = { tenantId: string; schema: () => SchemaSnapshot; timeZone: string };
+export type ToolDeps = { tenantId: string; schema: () => SchemaSnapshot; timeZone: string; activity?: ActivityTracker | null };
 
 // ---- resolution against the schema -------------------------------------------------------------
 
@@ -227,6 +232,12 @@ async function safe(name: string, fn: () => Promise<string>): Promise<string> {
   }
 }
 
+/** A tool call as "reading" on the activity ring, named after the table it reads when that resolves. */
+function reading(deps: ToolDeps, table: string, fn: () => Promise<string>): Promise<string> {
+  const label = resolveTable(deps.schema(), table)?.label;
+  return during(deps.activity, "reading", fn, label);
+}
+
 export function buildTools(deps: ToolDeps) {
   return {
     get_records: llm.tool({
@@ -239,7 +250,7 @@ export function buildTools(deps: ToolDeps) {
         n_days: z.number().optional().describe("Only with period last_n_days"),
         limit: z.number().optional().describe("How many entries, 1-10, default 5"),
       }),
-      execute: async (args) => safe("get_records", () => getRecords(deps, args)),
+      execute: async (args) => reading(deps, args.table, () => safe("get_records", () => getRecords(deps, args))),
     }),
     get_summary: llm.tool({
       description:
@@ -253,7 +264,7 @@ export function buildTools(deps: ToolDeps) {
         group_by: z.string().optional().describe("A choice/text field key, or day, week, month"),
         filters: z.array(FilterSchema).optional(),
       }),
-      execute: async (args) => safe("get_summary", () => getSummary(deps, args)),
+      execute: async (args) => reading(deps, args.table, () => safe("get_summary", () => getSummary(deps, args))),
     }),
   };
 }

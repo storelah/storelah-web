@@ -69,7 +69,14 @@ export class TurnStore {
   #finals: string[] = [];
   #inflight: FiredCall | null = null;
 
-  constructor(private readonly state: SessionState) {
+  /**
+   * `shouldFire`: whether the turn's text so far is worth a router call. The echo and noise filter says no to filler,
+   * echo and noise (agent/session/turn-filter.ts), so a dropped turn never costs a Jev call.
+   */
+  constructor(
+    private readonly state: SessionState,
+    private readonly shouldFire: (text: string) => boolean = () => true,
+  ) {
     this.#turnId = state.nextTurnId("voice");
   }
 
@@ -83,7 +90,9 @@ export class TurnStore {
     if (!s) return;
     this.#finals.push(s);
     this.#inflight?.controller.abort();
-    this.#inflight = fireRouter(this.state, this.#turnId, this.#finals.join(" "), "voice");
+    this.#inflight = null;
+    const text = this.#finals.join(" ");
+    if (this.shouldFire(text)) this.#inflight = fireRouter(this.state, this.#turnId, text, "voice");
   }
 
   /**

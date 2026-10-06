@@ -13,10 +13,15 @@
  * generation, a user interruption). A stream closed early never receives the usage chunk although the provider has
  * read the prompt, so its input is estimated from the chat context's size (≈ 4 characters per token, tools excluded:
  * a lower bound) and flagged `estimated`. Watching adds one comparison per chunk; the report itself is synchronous.
+ *
+ * Activity: with an `activity` tracker each request is "thinking" on the record button's activity ring from the request
+ * until its first streamed content (or tool call), its end, or its early close (watchThinking).
  */
 import type { llm } from "@livekit/agents";
+import type { ActivityTracker } from "@/lib/audio/activity";
 import * as openai from "@livekit/agents-plugin-openai";
 import type { AgentConfig } from "../config";
+import { ACTIVITY_LINE } from "../livekit/activity";
 
 export type LlmStep = "llm.answer" | "llm.tool" | "llm.preemptive";
 
@@ -46,22 +51,48 @@ function estimateTokens(chatCtx: llm.ChatContext | undefined): number {
 
 export class QwenLLM extends openai.LLM {
   readonly #onUsage: ((u: LlmCallUsage) => void) | undefined;
+  readonly #activity: ActivityTracker | null;
 
-  constructor(q: ReturnType<AgentConfig["qwen"]>, opts: { onUsage?: (u: LlmCallUsage) => void } = {}) {
+  constructor(q: ReturnType<AgentConfig["qwen"]>, opts: { onUsage?: (u: LlmCallUsage) => void; activity?: ActivityTracker | null } = {}) {
     super({ model: q.llmModel, baseURL: `${q.baseUrl}/compatible-mode/v1`, apiKey: q.apiKey, temperature: 0.3 });
     this.#onUsage = opts.onUsage;
+    this.#activity = opts.activity ?? null;
   }
 
   override chat(opts: Parameters<openai.LLM["chat"]>[0]): ReturnType<openai.LLM["chat"]> {
     const stream = super.chat({ ...opts, extraKwargs: { enable_thinking: false, ...opts.extraKwargs } });
     const report = this.#onUsage;
     if (report) watchUsage(stream, this.model, opts.chatCtx, report);
+    if (this.#activity) watchThinking(stream, this.#activity.begin("thinking", ACTIVITY_LINE.thinking));
     return stream;
   }
 
   override label(): string {
     return "qwen.LLM";
   }
+}
+
+/**
+ * Ends `end` (the request's "thinking") at the stream's first content or tool-call chunk, its end, an error, or close.
+ * Chained over `next` / `close` like watchUsage, so both can watch one stream. Exported for tests.
+ */
+export function watchThinking(stream: llm.LLMStream, end: () => void): void {
+  const next = stream.next.bind(stream);
+  stream.next = async () => {
+    try {
+      const r = await next();
+      if (r.done || r.value.delta?.content || r.value.delta?.toolCalls?.length) end();
+      return r;
+    } catch (e) {
+      end();
+      throw e;
+    }
+  };
+  const close = stream.close.bind(stream);
+  stream.close = () => {
+    end();
+    close();
+  };
 }
 
 /** Wraps one stream's `next` and `close` so it reports its usage exactly once (see the file comment). Exported for tests. */

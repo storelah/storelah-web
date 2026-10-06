@@ -33,6 +33,11 @@ export type CaptureConfig = {
   schemaCacheMs: number;
   /** Time zone of "today", "now" and relative dates (CAPTURE_TIME_ZONE). */
   timeZone: string;
+  /**
+   * Minimum P(intent) for handing a capture whose intent is not "ingest" (a question, a correction, chit-chat, an entry
+   * plus a question) off to the voice agent (CAPTURE_T_HANDOFF). Below it the capture is ingested as before.
+   */
+  handoff: number;
 };
 
 export function captureConfig(): CaptureConfig {
@@ -45,5 +50,6 @@ export function captureConfig(): CaptureConfig {
     noteWords: num("CAPTURE_NOTE_WORDS", 40),
     schemaCacheMs: num("CAPTURE_SCHEMA_CACHE_MS", 45_000),
     timeZone: process.env.CAPTURE_TIME_ZONE || "Asia/Kuala_Lumpur",
+    handoff: num("CAPTURE_T_HANDOFF", 0.6),
   };
 }

@@ -73,7 +73,9 @@ export const REQUEST_LABEL: Record<string, string> = {
   "ingest.voice_turn.clarify": "Ingestion · voice turn, asked back",
   "ingest.voice_turn.correct": "Ingestion · voice turn, correction",
   "ack.web_capture": "Capture · stored and acknowledged (web)",
+  "handoff.web": "Capture · handed off to voice (web)",
   "voice.answer": "Voice · LLM answer",
+  "voice.capture_reply": "Voice · reply to a handed-off capture",
   "build.app": "App build",
   "build.view.blocks": "View design · blocks",
   "build.view.code": "View design · bespoke code",
@@ -96,4 +98,6 @@ export const STEP_LABEL: Record<string, string> = {
   "llm.first_token": "Voice LLM · first token",
   "voice.jev_wait": "Voice · Jev decision ready",
   "voice.db_save": "Voice · DB save",
+  "voice.agent_ready": "Voice · agent joined → ready",
+  "voice.capture_first_audio": "Voice · agent joined → capture acknowledged",
 };
