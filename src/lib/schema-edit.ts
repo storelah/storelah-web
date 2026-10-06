@@ -17,6 +17,7 @@ import { migrateConfig, type ComponentType } from "@/lib/registry/components";
 import { planFieldAddition, planFieldRemoval, type ComponentRef, type FieldRemovalPlan } from "@/lib/registry/dependents";
 import { pickDateFieldKey } from "@/lib/registry/fields";
 import { validateComponentConfig } from "@/lib/registry/validate";
+import { invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 
 export const MAX_FIELDS = 30;
 
@@ -111,7 +112,8 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
   if (!(t.FIELD_TYPES as readonly string[]).includes(input.type)) return { ok: false, error: "Unknown column type." };
   const type = input.type as t.FieldType;
 
-  return withTenant(tenantId, async (tx) => {
+  // A new field changes what a capture can fill: the capture pipeline's cached schema is dropped once this commits.
+  return withTenant(tenantId, async (tx): Promise<Result<{ field: t.Field }>> => {
     const [collection] = await tx.select().from(t.collections).where(eq(t.collections.id, collectionId)).limit(1);
     if (!collection) return { ok: false, error: "Table not found." };
     const existing = await tx.select().from(t.fields).where(eq(t.fields.collectionId, collectionId));
@@ -142,7 +144,7 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
     const components = await appComponents(tx, collection.appId);
     await applyUpdates(tx, planFieldAddition(components, collection.key, key), new Map(components.map((c) => [c.id, c.version])));
     return { ok: true, field };
-  });
+  }).finally(() => invalidateTenantSchema(tenantId));
 }
 
 export async function removeField(
@@ -150,7 +152,7 @@ export async function removeField(
   collectionId: string,
   fieldId: string,
 ): Promise<Result<{ key: string; removedComponents: string[]; clearedRecords: number }>> {
-  return withTenant(tenantId, async (tx) => {
+  return withTenant(tenantId, async (tx): Promise<Result<{ key: string; removedComponents: string[]; clearedRecords: number }>> => {
     const [collection] = await tx.select().from(t.collections).where(eq(t.collections.id, collectionId)).limit(1);
     if (!collection) return { ok: false, error: "Table not found." };
     const fields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, collectionId)).orderBy(t.fields.position);
@@ -176,5 +178,5 @@ export async function removeField(
         : sql`update records set data = data - ${field.key}::text, updated_at = now() where collection_id = ${collectionId}::uuid and data ? ${field.key}::text`,
     );
     return { ok: true, key: field.key, removedComponents: plan.remove.map((c) => c.title), clearedRecords: stripped.rowCount ?? 0 };
-  });
+  }).finally(() => invalidateTenantSchema(tenantId));
 }

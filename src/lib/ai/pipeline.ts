@@ -1,26 +1,39 @@
 /**
  * The capture pipeline.
  *
- *   raw input ─▶ transcript ─▶ DECIDE (Jev) ─▶ EXTRACT (Qwen) ─▶ VALIDATE (Ajv) ─▶ save | ask
+ *   raw input ─▶ transcript ─▶ PARSE ─▶ DECIDE (Jev) ─▶ BUILD (fast path) ──────────────▶ VALIDATE ─▶ save | hold | fail
+ *                                                  └─▶ EXTRACT (Qwen, only when needed) ─┘
  *
- * DECIDE answers the questions that have a closed set of answers: which
- * collection ("bin") the entry belongs to, and the value of every select
- * field ("labels"), each with a probability distribution and a confidence.
- * EXTRACT splits the entry into one row per item and fills each row's fields
- * (amounts, names, dates, and per-item choices). VALIDATE applies the
- * collection's record schema to every row. No field is mandatory: whatever the
- * entry did not mention is stored as null. The entry is saved automatically when
- * the decision confidence clears the threshold and validation passes; otherwise
- * it is held for a one-tap confirmation.
+ * PARSE reads amounts, numbers, quantities and dates out of the transcript deterministically (src/lib/ingest/parse.ts,
+ * shared with the voice agent). DECIDE answers the questions that have a closed set of answers in ONE Jev request:
+ * which collection ("bin") the entry belongs to, the value of every select field ("labels"), and which parsed amount
+ * or date is THE one when several were said, each with a probability distribution. BUILD fills one record from those
+ * (src/lib/ingest/record.ts); EXTRACT, the Qwen LLM, is called only when the fast path is not good enough: several
+ * items in one utterance, text the span cannot fill sensibly, or a value it cannot place (src/lib/ingest/plan.ts).
+ * When it is needed it starts speculatively, in parallel with Jev, on the most likely table. VALIDATE applies the
+ * collection's record schema. No field is mandatory: whatever the entry did not mention is stored as null.
+ *
+ * A "none of these" decision for something that still looks like an entry is held for confirmation with the top two
+ * tables as suggestions, never silently dropped; "failed" is for chit-chat, silence and nothing usable.
  */
 import { Type } from "@sinclair/typebox";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
-import { listCollections } from "@/lib/apps";
+import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
-import { transcribe } from "./asr";
+import { captureConfig } from "@/lib/ingest/config";
+import { localDate as zonedDate, localIso as zonedIso } from "@/lib/ingest/clock";
+import { parseValues } from "@/lib/ingest/parse";
+import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
+import { buildRecord, type Clock } from "@/lib/ingest/record";
+import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
+import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
+import { putObject } from "@/lib/storage/s3";
+import { transcribe, type SttRoute } from "./asr";
+import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
+import { stageReporter } from "@/lib/ingest/stages";
 import { askJev, jevAvailable } from "./jev";
 import { traced } from "./tracing";
 import { withUsageStep } from "@/lib/usage/context";
@@ -30,7 +43,7 @@ import { buildQuestions, NONE, UNKNOWN, type AppCtx } from "@/prompts/PROMPTS-IN
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
 import { extractUserPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/user";
 
-type CollectionCtx = Awaited<ReturnType<typeof listCollections>>[number];
+type CollectionCtx = Awaited<ReturnType<typeof listCollectionsCached>>["collections"][number];
 
 export type LabelDecision = { value: string; confidence: number; probabilities: Record<string, number> };
 
@@ -61,16 +74,61 @@ export type CaptureInput = {
   tenantId: string;
   kind: "voice" | "text";
   text?: string;
-  audio?: { buffer: Buffer; mimeType: "audio/wav" | "audio/mpeg"; mediaKey: string };
+  audio?: {
+    buffer: Buffer;
+    mimeType: "audio/wav" | "audio/mpeg";
+    mediaKey: string;
+    /**
+     * The caller started storing the audio and did not wait: the pipeline transcribes at once and awaits this only
+     * before it writes the capture row. A failed upload is logged and the capture is saved without its media key.
+     */
+    uploaded?: Promise<unknown>;
+    /** Store the audio at `mediaKey` from here, in parallel with transcription (instead of the caller doing it first). */
+    upload?: boolean;
+  };
   /** Restrict routing to one app (when capturing from inside an app page). */
   appId?: string;
   /** Called as soon as the transcript is known, before deciding and extracting, so the UI can show it. */
   onTranscript?: (transcript: string, language?: string) => void;
+  /**
+   * An existing captures row (status "processing", created when the entry was accepted) to write the outcome into,
+   * instead of inserting a new row. Records are inserted as usual.
+   */
+  captureId?: string;
+  /**
+   * false: run every model step but write nothing (no records, no capture row, no upload) and return the capture that
+   * would have been saved, with a placeholder id. For the benchmark and evals. Default true.
+   */
+  persist?: boolean;
+  /** Called with each stage's duration as it is measured (the keys of captures.timings). */
+  onStage?: (name: string, ms: number) => void;
+  /**
+   * Called when a step STARTS, in the order of src/lib/ingest/stages.ts: transcribing, understanding, then filing (with
+   * the table and app), extracting (only when the LLM runs) and saving. The job shows it on the row
+   * (captures.stage, captures.stage_detail) for the capture card. Never awaited.
+   */
+  onStageStart?: (stage: t.CaptureStage, detail: t.CaptureStageDetail | null) => void;
+  /** Speech-to-text route for this capture; default STT_ROUTE, else auto (see asr.ts). */
+  sttRoute?: SttRoute;
 };
 
 export type CaptureResult = {
   capture: t.Capture;
   collection?: { id: string; key: string; label: string; appSlug: string; appName: string; fields: t.Field[] };
+};
+
+/** A table offered when the capture is held because no table clearly fit: stored as `decision.suggestions`. */
+export type CaptureSuggestion = {
+  collectionId: string;
+  key: string;
+  label: string;
+  appId: string;
+  appName: string;
+  appSlug: string;
+  /** P(app) × P(table) from Jev's answers. */
+  probability: number;
+  /** The entry as it would be saved into this table (fast path, or the LLM for the first suggestion when needed). */
+  entries: Record<string, unknown>[];
 };
 
 /** Groups the candidate tables under their apps; keys are short so the decision model reads descriptions, not ids. */
@@ -85,6 +143,12 @@ function groupByApp(collections: CollectionCtx[]): AppCtx[] {
     entry.tables.push({ key: `c${i}`, col });
   });
   return apps;
+}
+
+/** The table as the record builder sees it: its option key (c0, c1, …) is the key its label questions were asked with. */
+function recordTable(apps: AppCtx[], col: CollectionCtx): RecordTable {
+  const key = apps.flatMap((a) => a.tables).find((x) => x.col.id === col.id)!.key;
+  return { key, fields: col.fields, requiredFieldKeys: col.fields.filter((f) => f.required).map((f) => f.key) };
 }
 
 /** Walks the answered questions down the chosen path: app -> table -> labels. */
@@ -137,9 +201,8 @@ function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number): D
   };
 }
 
-async function decideWithJev(transcript: string, collections: CollectionCtx[]): Promise<Decision> {
-  const apps = groupByApp(collections);
-  const res = await askJev(transcript, buildQuestions(apps));
+async function decideWithJev(transcript: string, apps: AppCtx[], parsed: ParsedValues): Promise<Decision> {
+  const res = await askJev(transcript, buildQuestions(apps, parsed));
   const answers: Answers = Object.fromEntries(Object.entries(res.answers).map(([k, a]) => [k, { choice: a.choice, probabilities: a.probabilities, confidence: a.confidence }]));
   return resolve(answers, apps, res.model, res.ms);
 }
@@ -152,10 +215,9 @@ const FallbackSchema = Type.Object(
 );
 
 /** The same questions answered by Qwen when no Jev route is configured. Self-reported confidence: less calibrated, no distribution. */
-async function decideWithQwen(transcript: string, collections: CollectionCtx[]): Promise<Decision> {
+async function decideWithQwen(transcript: string, apps: AppCtx[], parsed: ParsedValues): Promise<Decision> {
   const started = Date.now();
-  const apps = groupByApp(collections);
-  const questions = buildQuestions(apps);
+  const questions = buildQuestions(apps, parsed);
   const { value } = await generateValidatedJson<{ answers: Record<string, { choice: string; confidence: number }> }>({
     model: extractModel(),
     system: FALLBACK_SYSTEM_PROMPT,
@@ -168,12 +230,14 @@ async function decideWithQwen(transcript: string, collections: CollectionCtx[]):
   return resolve(answers, apps, `qwen-fallback:${env.dashscope().extractModel}`, Date.now() - started);
 }
 
+type Extracted = { entries: Record<string, unknown>[]; ms: number; attempts: number };
+
 /**
  * Splits the transcript into one entry per row it describes and fills every
  * field of each. Select fields are included so items in one sentence can
  * differ ("nasi lemak and a Grab ride" = food + transport).
  */
-async function extractEntries(transcript: string, collection: CollectionCtx): Promise<{ entries: Record<string, unknown>[]; ms: number; attempts: number }> {
+async function extractEntries(transcript: string, collection: CollectionCtx, now: string): Promise<Extracted> {
   const started = Date.now();
   const props: Record<string, unknown> = {};
   for (const f of collection.fields) {
@@ -190,7 +254,6 @@ async function extractEntries(transcript: string, collection: CollectionCtx): Pr
   }
   const entry = { type: "object", properties: props, required: collection.fields.map((f) => f.key), additionalProperties: false };
   const schema = { type: "object", properties: { entries: { type: "array", minItems: 1, items: entry } }, required: ["entries"], additionalProperties: false };
-  const now = localIso(new Date());
   const { value, attempts } = await withUsageStep("extract", () => generateValidatedJson<{ entries: Record<string, unknown>[] }>({
     model: extractModel(),
     system: extractSystemPrompt(now),
@@ -204,63 +267,124 @@ async function extractEntries(transcript: string, collection: CollectionCtx): Pr
 /** One capture, end to end, as one LangSmith run in STORELAH-INGEST-DATA-AND-BIN. */
 export const runCapture = traced("ingest-capture", runCaptureInner, { project: "ingest" });
 
+/** Why the LLM extracted (or would have) when the pre-Jev guess is used: only reasons Jev's labels cannot fix. */
+const SPECULATE_ON = new Set(["a value went into no field", "several text fields", "long text"]);
+
 async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
+  const cfg = captureConfig();
+  const persist = input.persist !== false;
   const timings: Record<string, number> = {};
+  const stage = (name: string, ms: number) => {
+    timings[name] = ms;
+    input.onStage?.(name, ms);
+  };
   const total = Date.now();
+  const onStageStart = input.onStageStart;
+  const report = stageReporter(onStageStart ? (s) => onStageStart(s.stage, s.detail) : undefined);
   let transcript = input.text?.trim() ?? "";
   let language: string | undefined;
   let sttInfo: { route: string; model: string; fallbackReason?: string } | undefined;
 
+  // The table this tenant saved into last: the guess a speculative extraction starts on. Read once per process.
+  const recent = lastTable(input.tenantId) ? Promise.resolve(lastTable(input.tenantId)) : loadLastTable(input.tenantId).catch(() => null);
+
   // Loaded before transcribing: the apps' and tables' names are the speaker's own vocabulary, and the speech model
-  // mishears them without a hint ("For Work Tasks…" came back as "For WorkPass…").
-  const collections = await listCollections(input.tenantId, input.appId);
+  // mishears them without a hint ("For Work Tasks…" came back as "For WorkPass…"). Cached per tenant for
+  // CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm process.
+  const lc = Date.now();
+  const { collections, hit } = await listCollectionsCached(input.tenantId, input.appId);
+  stage("listCollections", Date.now() - lc);
+  timings.listCollectionsCached = hit ? 1 : 0;
+
+  // The audio is stored in parallel with transcription; the capture row waits for it (storage timing = upload time
+  // when the pipeline uploads, else the time spent waiting for the caller's upload).
+  let mediaKey: string | null = input.audio?.mediaKey ?? null;
+  let storageError: string | undefined;
+  const storing: Promise<void> | null = (() => {
+    const audio = input.audio;
+    if (!audio || !persist) return null;
+    const began = Date.now();
+    const pending = audio.upload ? putObject(audio.mediaKey, audio.buffer, audio.mimeType) : audio.uploaded;
+    if (!pending) return null;
+    return Promise.resolve(pending).then(
+      () => {
+        if (audio.upload) stage("storage", Date.now() - began);
+      },
+      (e: Error) => {
+        console.warn(`capture audio not stored (${audio.mediaKey}): ${e.message}`);
+        storageError = e.message.slice(0, 160);
+        mediaKey = null;
+      },
+    );
+  })();
+  const stored = async () => {
+    if (!storing) return;
+    const w = Date.now();
+    await storing;
+    if (!input.audio?.upload) stage("storage", Date.now() - w);
+  };
 
   if (input.kind === "voice") {
     if (!input.audio) throw new Error("voice capture needs audio");
     const audio = input.audio;
-    const context = vocabulary(collections);
-    const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, context), "ingest");
-    transcript = tr.text;
+    const names = vocabularyNames(collections);
+    const context = names.length ? `Names the speaker may say: ${names.join(", ")}.` : undefined;
+    report("transcribing");
+    const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, context, input.sttRoute), "ingest");
+    // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
+    // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
+    transcript = stripVocabularyEcho(tr.text, names);
+    if (transcript !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${transcript ? "stripped it" : "nothing else was heard"}`);
     language = tr.language;
-    timings.transcribe = tr.ms;
+    stage("transcribe", tr.ms);
     input.onTranscript?.(transcript, language);
     sttInfo = { route: tr.route, model: tr.model, fallbackReason: tr.fallbackReason };
   }
 
-  const base = {
-    tenantId: input.tenantId,
-    kind: input.kind,
-    mediaKey: input.audio?.mediaKey ?? null,
-    transcript,
-  };
+  const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report };
+  const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript });
 
-  if (!transcript) {
-    return { capture: await saveCapture({ ...base, status: "failed", error: "Nothing was heard.", timings }) };
+  if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", error: "Nothing was heard." }) };
+  if (collections.length === 0) return { capture: await finish(draft, { ...base(), status: "failed", error: "No app to save into yet." }) };
+
+  // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.
+  const p0 = Date.now();
+  const clock: Clock = { today: zonedDate(cfg.timeZone), now: zonedIso(cfg.timeZone) };
+  const parsed = parseValues(transcript, { ...clock, timeZone: cfg.timeZone });
+  const several = severalItems(transcript, parsed);
+  const apps = groupByApp(collections);
+  stage("parse", Date.now() - p0);
+
+  // Speculative extraction: when the LLM will be needed whatever Jev says about labels, start it now on the most
+  // likely table (the only one, else the one this tenant saved into last) so it overlaps the decision. A different
+  // decision discards it (its cost is logged; its latency is not on the critical path).
+  const guessId = collections.length === 1 ? collections[0].id : await recent;
+  const guess = collections.find((c) => c.id === guessId) ?? null;
+  let speculative: { table: CollectionCtx; result: Promise<Extracted | Error>; reason: string } | null = null;
+  if (guess) {
+    const pre = several ?? llmReason(recordTable(apps, guess), transcript, parsed, buildRecord(recordTable(apps, guess), transcript, parsed, null, cfg, clock), cfg);
+    if (pre && (pre === several || SPECULATE_ON.has(pre))) {
+      speculative = { table: guess, reason: pre, result: extractEntries(transcript, guess, clock.now).catch((e: Error) => e) };
+    }
   }
 
-  if (collections.length === 0) {
-    return { capture: await saveCapture({ ...base, status: "failed", error: "No app to save into yet.", timings }) };
-  }
-
-  // Deciding and extracting are independent calls. With one candidate table (inside a single-table
-  // app) extraction starts at once and overlaps the decision, which on the Qwen fallback is the
-  // slowest step; measured captures went from ~7 s to ~4 s. A "none of these" decision discards it.
-  // Jev when a route is configured; if that call fails (no credits, outage, timeout) the capture still
-  // completes on the Qwen fallback and the decision records why.
-  const deciding = withUsageStep("decide", () =>
+  // DECIDE ("understanding"): the one Jev request answers the table and the labels together. Jev when a route is
+  // configured; if that call fails (no credits, outage, timeout) the capture still completes on the Qwen fallback and
+  // the decision records why.
+  report("understanding");
+  const decision = await withUsageStep("decide", () =>
     jevAvailable()
-      ? decideWithJev(transcript, collections).catch(async (e: Error) => {
+      ? decideWithJev(transcript, apps, parsed).catch(async (e: Error) => {
           console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
-          const d = await decideWithQwen(transcript, collections);
+          const d = await decideWithQwen(transcript, apps, parsed);
           return { ...d, model: `${d.model} (jev failed: ${e.message.slice(0, 120)})` };
         })
-      : decideWithQwen(transcript, collections),
+      : decideWithQwen(transcript, apps, parsed),
   "ingest");
-  const earlyExtract = collections.length === 1 ? extractEntries(transcript, collections[0]).catch((e: Error) => e) : null;
-  const decision = await deciding;
-  timings.decide = decision.ms;
+  stage("decide", decision.ms);
+  const decided = Date.now();
   // Stored with the capture: the chosen path and every distribution Jev returned (each sums to ~1).
-  const decisionJson = {
+  const decisionJson: Record<string, unknown> = {
     model: decision.model,
     language,
     stt: sttInfo,
@@ -273,187 +397,312 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     targetConfidence: decision.targetConfidence,
     labels: decision.labels,
     answers: decision.answers,
+    parsed: parsed.candidates.map(({ role, value, text, unit }) => ({ role, value, text, ...(unit ? { unit } : {}) })),
+    ...(storageError ? { storageError } : {}),
+  };
+
+  // An entry from here on: filed in its table (filing), its values filled in (the fast path, or the LLM: extracting),
+  // then saved (finish: saving).
+  const filing = (col: CollectionCtx) => report("filing", { table: col.label, app: col.app.name });
+
+  /** The rows for one table: the fast path, or the LLM (speculative when it ran on this table) when it is needed. */
+  const rowsFor = async (col: CollectionCtx, labels: Record<string, LabelDecision>) => {
+    const e0 = Date.now();
+    const table = recordTable(apps, col);
+    const built = buildRecord(table, transcript, parsed, decision.answers, cfg, clock);
+    const reason = several ?? llmReason(table, transcript, parsed, built, cfg) ?? (built.missing.length ? "missing required" : null);
+    if (!reason) return { rows: [built.data], built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0 };
+    report("extracting");
+    const spec = speculative?.table.id === col.id ? await speculative.result : null;
+    const extracted: Extracted | Error = spec && !(spec instanceof Error) ? spec : await extractEntries(transcript, col, clock.now).catch((e: Error) => e);
+    const path = spec && !(spec instanceof Error) ? ("llm-speculative" as const) : ("llm" as const);
+    const wait = Date.now() - e0;
+    if (extracted instanceof Error) {
+      // The LLM failed: the fast-path record is still better than nothing when it has anything in it.
+      console.warn(`extraction failed, keeping the fast-path record: ${extracted.message}`);
+      if (isBlankRecord(built.data)) throw extracted;
+      return { rows: [built.data], built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0 };
+    }
+    return { rows: mergeLabels(extracted.entries, labels), built, path, reason, extracted, ms: extracted.ms, wait, attempts: extracted.attempts };
   };
 
   if (!decision.target) {
+    // "None of these" won. Hold it for a one-tap confirmation when it is probably an entry anyway.
+    const scores = tableScores(apps, decision.answers);
+    const best = scores[0];
+    if (best && best.p > 0 && rescue(best.p, parsed, cfg)) {
+      const tableOf = (key: string) => apps.flatMap((a) => a.tables).find((x) => x.key === key)!.col;
+      const top = scores.slice(0, 2).filter((s) => s.p > 0);
+      filing(tableOf(top[0].tableKey));
+      const first = await rowsFor(tableOf(top[0].tableKey), labelsOf(decision.answers, apps, tableOf(top[0].tableKey)));
+      stage("extract", first.ms);
+      timings.extractWait = Date.now() - decided;
+      timings.extractLlm = first.path === "fast" ? 0 : 1;
+      const suggestions: CaptureSuggestion[] = top.map((s, i) => {
+        const col = tableOf(s.tableKey);
+        const rows = i === 0 ? first.rows.map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable) : [buildRecord(recordTable(apps, col), transcript, parsed, decision.answers, cfg, clock).data].filter(usable);
+        return { collectionId: col.id, key: col.key, label: col.label, appId: col.app.id, appName: col.app.name, appSlug: col.app.slug, probability: s.p, entries: rows };
+      });
+      const target = tableOf(top[0].tableKey);
+      decisionJson.suggestions = suggestions;
+      decisionJson.rescued = { best: best.p, looksLikeEntry: parsed.looksLikeIngest, extractPath: first.path, ...(first.reason ? { extractReason: first.reason } : {}) };
+      const capture = await finish(draft, {
+        ...base(),
+        status: "needs_confirmation",
+        decision: decisionJson,
+        extraction: first.extracted ? { entries: first.extracted.entries } : { fast: first.built.data },
+        entries: suggestions[0].entries.length ? suggestions[0].entries : [first.built.data],
+        confidence: best.p,
+        collectionId: target.id,
+        error: `Not sure where this goes: ${target.label} looks closest (${Math.round(best.p * 100)}%). Check it and save, or pick another table.`,
+      });
+      return { capture, collection: ctxOf(target) };
+    }
     return {
-      capture: await saveCapture({
-        ...base,
+      capture: await finish(draft, {
+        ...base(),
         status: "failed",
         decision: decisionJson,
         confidence: decision.targetConfidence,
         error: "This did not match any of your apps.",
-        timings,
       }),
     };
   }
 
   const target = decision.target;
-  const early = earlyExtract ? await earlyExtract : null;
-  const extracted = early && !(early instanceof Error) ? early : await extractEntries(transcript, target);
-  timings.extract = extracted.ms;
-  if (early && !(early instanceof Error)) timings.extractOverlapped = 1;
-  timings.extractAttempts = extracted.attempts;
+  filing(target);
+  const out = await rowsFor(target, decision.labels);
+  stage("extract", out.ms);
+  // The extraction's share of the critical path: from the decision to the rows (≈0 when speculation finished first).
+  timings.extractWait = Date.now() - decided;
+  timings.extractLlm = out.path === "fast" || out.path === "fast-fallback" ? 0 : 1;
+  if (out.path === "llm-speculative") timings.extractOverlapped = 1;
+  if (speculative && out.path !== "llm-speculative") timings.extractDiscarded = 1;
+  timings.extractAttempts = out.attempts;
+  decisionJson.extractPath = out.path;
+  if (out.reason) decisionJson.extractReason = out.reason;
+  const extraction = out.extracted ? { entries: out.extracted.entries } : { fast: out.built.data };
 
-  // Merge per entry. One entry: the decision model's labels win for select fields (calibrated).
-  // Several: each entry keeps its own select values, and the decision labels only fill gaps,
-  // which covers details said once for all items ("paid cash").
-  const single = extracted.entries.length === 1;
-  const usedLabels = new Set<string>();
-  const merged = extracted.entries.map((e) => {
-    const row: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(e)) if (v !== null && v !== "") row[k] = v;
-    for (const [k, l] of Object.entries(decision.labels)) {
-      if (single || row[k] == null) {
-        row[k] = l.value;
-        usedLabels.add(k);
-      }
-    }
-    return row;
-  });
   // With no mandatory fields a row can come back with nothing in it; that is noise, not an entry.
-  const filled = merged.filter((row) => !isBlankRecord(row));
+  const filled = out.rows.filter((row) => !isBlankRecord(row));
   if (filled.length === 0) {
-    timings.total = Date.now() - total;
     return {
-      capture: await saveCapture({
-        ...base,
+      capture: await finish(draft, {
+        ...base(),
         status: "failed",
         decision: decisionJson,
-        extraction: { entries: extracted.entries },
+        extraction,
         confidence: decision.targetConfidence,
         collectionId: target.id,
         error: "Nothing to save was found in that entry.",
-        timings,
       }),
     };
   }
-  const proposed = filled.map((row) => {
-    for (const f of target.fields) {
-      if ((f.type === "date" || f.type === "datetime") && row[f.key] == null && f.options.defaultNow) {
-        row[f.key] = f.type === "date" ? localDate() : new Date().toISOString();
-      }
-    }
-    return row;
-  });
 
   // No confirmation step: whatever validates is saved. A value that fails its field's rule is dropped
   // (the row keeps its other values) rather than held for a human; a row with nothing left is skipped.
-  const lenient = (row: Record<string, unknown>) => {
-    const first = validateRecord(target.fields, row);
-    if (first.ok) return first.value;
-    const bad = new Set(first.errors.map((e) => e.replace(/^\/([^ ]*).*/, "$1")).filter(Boolean));
-    const trimmed = Object.fromEntries(Object.entries(row).filter(([k]) => !bad.has(k)));
-    const second = validateRecord(target.fields, trimmed);
-    return second.ok ? second.value : null;
-  };
-  const kept = proposed.map(lenient).filter((row): row is Record<string, unknown> => row !== null && !isBlankRecord(row));
-  const invalid: string[] = kept.length === 0 ? ["no usable values were found in the entry"] : [];
-  const labelConfidences = [...usedLabels].map((k) => decision.labels[k].confidence);
-  const confidence = Math.min(decision.targetConfidence, ...labelConfidences);
-  const autosave = invalid.length === 0;
-  const entries = kept;
+  const entries = filled.map((row) => lenient(target.fields, withDefaults(target.fields, row, clock))).filter(usable);
+  const usedLabels = Object.keys(decision.labels).filter((k) => entries.some((e) => e[k] === decision.labels[k].value));
+  const confidence = Math.min(decision.targetConfidence, out.path === "fast" ? out.built.confidence : 1, ...usedLabels.map((k) => decision.labels[k].confidence));
 
-  const ctx = {
-    id: target.id,
-    key: target.key,
-    label: target.label,
-    appSlug: target.app.slug,
-    appName: target.app.name,
-    fields: target.fields,
-  };
-
-  if (autosave) {
-    const capture = await withTenant(input.tenantId, async (tx) => {
-      const recs = await tx
-        .insert(t.records)
-        .values(entries.map((data) => ({ tenantId: input.tenantId, collectionId: target.id, data, source: input.kind })))
-        .returning({ id: t.records.id });
-      timings.total = Date.now() - total;
-      const [cap] = await tx
-        .insert(t.captures)
-        .values({
-          ...base,
-          status: "saved",
-          decision: decisionJson,
-          extraction: { entries: extracted.entries },
-          entries,
-          confidence,
-          collectionId: target.id,
-          recordIds: recs.map((r) => r.id),
-          timings,
-        })
-        .returning();
-      return cap;
+  if (entries.length === 0) {
+    const capture = await finish(draft, {
+      ...base(),
+      status: "failed",
+      decision: decisionJson,
+      extraction,
+      entries,
+      confidence,
+      collectionId: target.id,
+      error: "Not saved: no usable values were found in the entry.",
     });
-    return { capture, collection: ctx };
+    return { capture, collection: ctxOf(target) };
   }
 
-  timings.total = Date.now() - total;
-  const capture = await saveCapture({
-    ...base,
-    status: "failed",
-    decision: decisionJson,
-    extraction: { entries: extracted.entries },
-    entries,
-    confidence,
-    collectionId: target.id,
-    error: `Not saved: ${invalid.join("; ")}.`,
-    timings,
-  });
-  return { capture, collection: ctx };
+  const capture = await finish(draft, { ...base(), status: "saved", decision: decisionJson, extraction, entries, confidence, collectionId: target.id }, entries);
+  return { capture, collection: ctxOf(target) };
 }
 
-/** User confirmed (possibly edited) a held capture: validate every entry again and save them together. */
-export async function confirmCapture(tenantId: string, captureId: string, entries: Record<string, unknown>[]) {
-  return withTenant(tenantId, async (tx) => {
+/** Select labels of a table that was not the decision's target (a suggestion), from the speculative label answers. */
+function labelsOf(answers: Answers, apps: AppCtx[], col: CollectionCtx): Record<string, LabelDecision> {
+  const key = recordTable(apps, col).key;
+  const out: Record<string, LabelDecision> = {};
+  for (const f of col.fields) {
+    const a = answers[`label:${key}:${f.key}`];
+    if (a && a.choice !== UNKNOWN && (f.options.choices ?? []).some((c) => c.value === a.choice)) out[f.key] = { value: a.choice, confidence: a.confidence, probabilities: a.probabilities };
+  }
+  return out;
+}
+
+/**
+ * Merge per entry. One entry: the decision model's labels win for select fields (calibrated). Several: each entry
+ * keeps its own select values, and the decision labels only fill gaps, which covers details said once for all items
+ * ("paid cash").
+ */
+function mergeLabels(extracted: Record<string, unknown>[], labels: Record<string, LabelDecision>): Record<string, unknown>[] {
+  const single = extracted.length === 1;
+  return extracted.map((e) => {
+    const row: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(e)) if (v !== null && v !== "") row[k] = v;
+    for (const [k, l] of Object.entries(labels)) if (single || row[k] == null) row[k] = l.value;
+    return row;
+  });
+}
+
+/** Date fields that default to now are filled when the entry did not say when. */
+function withDefaults(fields: t.Field[], row: Record<string, unknown>, clock: Clock): Record<string, unknown> {
+  const out = { ...row };
+  for (const f of fields) {
+    if ((f.type === "date" || f.type === "datetime") && out[f.key] == null && f.options.defaultNow) out[f.key] = f.type === "date" ? clock.today : clock.now;
+  }
+  return out;
+}
+
+/** validateRecord, dropping the values their field rejects instead of the whole row; null when nothing validates. */
+function lenient(fields: t.Field[], row: Record<string, unknown>): Record<string, unknown> | null {
+  const first = validateRecord(fields, row);
+  if (first.ok) return first.value;
+  const bad = new Set(first.errors.map((e) => e.replace(/^\/([^ ]*).*/, "$1")).filter(Boolean));
+  const trimmed = Object.fromEntries(Object.entries(row).filter(([k]) => !bad.has(k)));
+  const second = validateRecord(fields, trimmed);
+  return second.ok ? second.value : null;
+}
+
+const usable = (row: Record<string, unknown> | null): row is Record<string, unknown> => row !== null && !isBlankRecord(row);
+
+function ctxOf(col: CollectionCtx): NonNullable<CaptureResult["collection"]> {
+  return { id: col.id, key: col.key, label: col.label, appSlug: col.app.slug, appName: col.app.name, fields: col.fields };
+}
+
+type Draft = {
+  input: CaptureInput;
+  persist: boolean;
+  stored: () => Promise<void>;
+  timings: Record<string, number>;
+  total: number;
+  media: () => string | null;
+  report: ReturnType<typeof stageReporter>;
+};
+
+/**
+ * Writes the outcome: the records (when `records` is given) and the capture row, in one transaction, into the accepted
+ * row when `captureId` was given, else a new row. With persist: false nothing is written and the would-be capture is
+ * returned with a placeholder id.
+ */
+async function finish(d: Draft, values: Omit<typeof t.captures.$inferInsert, "timings">, records?: Record<string, unknown>[]): Promise<t.Capture> {
+  if (records?.length) d.report("saving");
+  await d.stored();
+  // A final row has no current step (its status says the rest).
+  const row = { ...values, stage: null, stageDetail: null, mediaKey: d.media(), timings: { ...d.timings, total: Date.now() - d.total } };
+  d.input.onStage?.("total", row.timings.total);
+  if (!d.persist) return dryRun(d.input, row);
+  const capture = await withTenant(d.input.tenantId, async (tx) => {
+    const recordIds = records?.length
+      ? (
+          await tx
+            .insert(t.records)
+            .values(records.map((data) => ({ tenantId: d.input.tenantId, collectionId: values.collectionId!, data, source: d.input.kind })))
+            .returning({ id: t.records.id })
+        ).map((r) => r.id)
+      : [];
+    if (d.input.captureId) {
+      const [cap] = await tx
+        .update(t.captures)
+        .set({ ...row, recordIds, updatedAt: sql`now()` })
+        .where(eq(t.captures.id, d.input.captureId))
+        .returning();
+      if (cap) return cap;
+    }
+    const [cap] = await tx.insert(t.captures).values({ ...row, recordIds }).returning();
+    return cap;
+  });
+  if (records?.length && values.collectionId) rememberLastTable(d.input.tenantId, values.collectionId);
+  return capture;
+}
+
+/** The capture that would have been saved, for persist: false. */
+function dryRun(input: CaptureInput, v: typeof t.captures.$inferInsert): t.Capture {
+  const now = new Date();
+  return {
+    id: input.captureId ?? `dry-run-${crypto.randomUUID()}`,
+    tenantId: v.tenantId,
+    kind: v.kind,
+    mediaKey: v.mediaKey ?? null,
+    transcript: v.transcript ?? "",
+    decision: v.decision ?? {},
+    extraction: v.extraction ?? {},
+    entries: v.entries ?? [],
+    confidence: v.confidence ?? 0,
+    status: v.status,
+    stage: v.stage ?? null,
+    stageDetail: v.stageDetail ?? null,
+    collectionId: v.collectionId ?? null,
+    recordIds: [],
+    error: v.error ?? null,
+    timings: v.timings ?? {},
+    clientKey: null,
+    appId: input.appId ?? null,
+    userId: null,
+    attempts: 0,
+    updatedAt: now,
+    createdAt: now,
+  };
+}
+
+/** The table this tenant last saved a capture into, from the database (once per process; then kept in memory). */
+async function loadLastTable(tenantId: string): Promise<string | null> {
+  const [row] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ collectionId: t.captures.collectionId })
+      .from(t.captures)
+      .where(and(inArray(t.captures.status, ["saved", "confirmed"]), isNotNull(t.captures.collectionId)))
+      .orderBy(desc(t.captures.createdAt))
+      .limit(1),
+  );
+  if (row?.collectionId) rememberLastTable(tenantId, row.collectionId);
+  return row?.collectionId ?? null;
+}
+
+/**
+ * User confirmed (possibly edited) a held capture: validate every entry again and save them together. `collectionId`
+ * picks another table than the one the capture was held under; it must be one of the capture's `decision.suggestions`.
+ */
+export async function confirmCapture(tenantId: string, captureId: string, entries: Record<string, unknown>[], collectionId?: string) {
+  const result = await withTenant(tenantId, async (tx) => {
     const [cap] = await tx.select().from(t.captures).where(eq(t.captures.id, captureId)).limit(1);
     if (!cap || cap.status !== "needs_confirmation" || !cap.collectionId) throw new Error("Capture is not awaiting confirmation");
+    let target = cap.collectionId;
+    if (collectionId && collectionId !== cap.collectionId) {
+      const offered = ((cap.decision as { suggestions?: CaptureSuggestion[] }).suggestions ?? []).some((s) => s.collectionId === collectionId);
+      if (!offered) return { ok: false as const, errors: ["That table was not one of the suggestions"] };
+      target = collectionId;
+    }
     if (entries.length === 0 || entries.every(isBlankRecord)) return { ok: false as const, errors: ["Nothing to save"] };
-    const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, cap.collectionId));
+    const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, target));
     const results = entries.map((data) => validateRecord(fieldRows, data));
     const errors = results.flatMap((v, n) => (v.ok ? [] : v.errors.map((e) => (entries.length > 1 ? `row ${n + 1}: ${e}` : e))));
     if (errors.length > 0) return { ok: false as const, errors };
     const values = results.map((v) => (v.ok ? v.value : {}));
     const recs = await tx
       .insert(t.records)
-      .values(values.map((data) => ({ tenantId, collectionId: cap.collectionId!, data, source: cap.kind })))
+      .values(values.map((data) => ({ tenantId, collectionId: target, data, source: cap.kind })))
       .returning({ id: t.records.id });
     const recordIds = recs.map((r) => r.id);
-    await tx.update(t.captures).set({ status: "confirmed", entries: values, recordIds, error: null }).where(eq(t.captures.id, captureId));
-    return { ok: true as const, recordIds };
+    await tx.update(t.captures).set({ status: "confirmed", entries: values, recordIds, collectionId: target, error: null }).where(eq(t.captures.id, captureId));
+    return { ok: true as const, recordIds, collectionId: target };
   });
+  if (result.ok) rememberLastTable(tenantId, result.collectionId);
+  return result;
 }
 
 export async function discardCapture(tenantId: string, captureId: string) {
   return withTenant(tenantId, (tx) => tx.update(t.captures).set({ status: "discarded" }).where(eq(t.captures.id, captureId)));
 }
 
-async function saveCapture(values: typeof t.captures.$inferInsert) {
-  return withTenant(values.tenantId, async (tx) => {
-    const [cap] = await tx.insert(t.captures).values(values).returning();
-    return cap;
-  });
-}
-
-/** The names a speaker uses for their own apps and tables, as a hint for speech-to-text. Empty when there are none. */
-function vocabulary(collections: CollectionCtx[]): string | undefined {
+/** The names a speaker uses for their own apps and tables (the speech-to-text hint). Empty when there are none. */
+function vocabularyNames(collections: CollectionCtx[]): string[] {
   const apps = [...new Set(collections.map((c) => c.app.name))];
   const tables = [...new Set(collections.map((c) => c.label))].filter((t) => !apps.includes(t));
-  if (apps.length === 0) return undefined;
-  return `Names the speaker may say: ${[...apps, ...tables].join(", ")}.`;
+  return [...apps, ...tables];
 }
 
-function localDate() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date());
-}
-
-/** ISO 8601 with the Kuala Lumpur offset, e.g. 2026-10-01T01:38:00+08:00, so the model never converts time zones. */
-function localIso(d: Date) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kuala_Lumpur", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
-      .formatToParts(d)
-      .map((p) => [p.type, p.value]),
-  );
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}+08:00`;
-}

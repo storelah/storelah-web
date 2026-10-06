@@ -1,15 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Chip } from "@/components/ui";
+import { Button, Chip, cx } from "@/components/ui";
 import type { Capture, Field } from "@/lib/db/schema";
+import type { CaptureStep, StageDetail } from "@/lib/audio/capture-stage";
 
 export type CaptureResponse = {
   capture: Capture;
+  /** The step a "processing" capture is on now (captures.stage), null before the first step and once it is final. */
+  stage?: CaptureStep | null;
+  /** What that step names (the table and app it is filing in or saving to), when it names one. */
+  stageDetail?: StageDetail | null;
   collection?: { id: string; key: string; label: string; appSlug: string; appName: string; fields: Field[] };
+  /** For a held capture: collectionId -> fields of each suggested table (GET /api/captures/:id). */
+  suggestionFields?: Record<string, Field[]>;
 };
 
+/** A table the pipeline offered for a held capture (`decision.suggestions`, best first; see src/lib/ai/pipeline.ts). */
+type Suggestion = { collectionId: string; label: string; appName: string; probability: number; entries: Record<string, unknown>[] };
+
+const suggestionsOf = (c: Capture): Suggestion[] => ((c.decision as { suggestions?: Suggestion[] }).suggestions ?? []).slice(0, 2);
+
 const STATUS: Record<string, { text: string; tone: "ok" | "warn" | "neutral" }> = {
+  processing: { text: "Working on it", tone: "neutral" },
   saved: { text: "Saved automatically", tone: "ok" },
   needs_confirmation: { text: "Please confirm", tone: "warn" },
   confirmed: { text: "Saved", tone: "ok" },
@@ -17,12 +30,32 @@ const STATUS: Record<string, { text: string; tone: "ok" | "warn" | "neutral" }> 
   failed: { text: "Not saved", tone: "neutral" },
 };
 
-export function CaptureResult({ result, onChange, onClose }: { result: CaptureResponse; onChange: (r: CaptureResponse) => void; onClose: () => void }) {
-  const { capture, collection } = result;
+/**
+ * A capture's outcome, and for a held one (needs_confirmation) the confirm card: its rows, editable, with Save and
+ * Discard. When the pipeline was unsure between tables it offers up to two (`decision.suggestions`); the first is
+ * pre-selected (it is the capture's own collection and rows), and one tap switches to the second, whose rows are the
+ * entry as it would be saved there. `embedded` drops the card's own surface and close button (the Logs entry card).
+ */
+export function CaptureResult({ result, onChange, onClose, embedded }: { result: CaptureResponse; onChange: (r: CaptureResponse) => void; onClose?: () => void; embedded?: boolean }) {
+  const { capture } = result;
+  const suggestions = suggestionsOf(capture);
+  const [picked, setPicked] = useState(0);
   const [edit, setEdit] = useState<Record<string, unknown>[]>(capture.entries ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const status = STATUS[capture.status];
+  const status = STATUS[capture.status] ?? STATUS.failed;
+  const choice = picked > 0 ? suggestions[picked] : undefined;
+  // The first suggestion is the capture's own collection; another one brings its own fields from suggestionFields.
+  const collection = choice
+    ? { id: choice.collectionId, key: "", label: choice.label, appSlug: "", appName: choice.appName, fields: result.suggestionFields?.[choice.collectionId] ?? [] }
+    : result.collection;
+
+  function pick(i: number) {
+    if (i === picked) return;
+    setPicked(i);
+    setError(null);
+    setEdit(i === 0 ? (capture.entries ?? []) : suggestions[i].entries);
+  }
 
   async function decide(action: "confirm" | "discard") {
     setBusy(true);
@@ -31,11 +64,20 @@ export function CaptureResult({ result, onChange, onClose }: { result: CaptureRe
       const res = await fetch(`/api/captures/${capture.id}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action, entries: edit }),
+        body: JSON.stringify({ action, entries: edit, ...(suggestions.length > 0 ? { collectionId: suggestions[picked].collectionId } : {}) }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? (json.errors ?? []).join("; ") ?? "failed");
-      onChange({ ...result, capture: { ...capture, status: action === "confirm" ? "confirmed" : "discarded", entries: action === "confirm" ? edit : capture.entries } });
+      onChange({
+        ...result,
+        collection: action === "confirm" && collection ? collection : result.collection,
+        capture: {
+          ...capture,
+          status: action === "confirm" ? "confirmed" : "discarded",
+          entries: action === "confirm" ? edit : capture.entries,
+          collectionId: action === "confirm" && collection ? collection.id : capture.collectionId,
+        },
+      });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -44,7 +86,7 @@ export function CaptureResult({ result, onChange, onClose }: { result: CaptureRe
   }
 
   const editable = capture.status === "needs_confirmation";
-  const close = (
+  const close = embedded || !onClose ? null : (
     <button
       onClick={onClose}
       className="flex h-8 w-8 items-center justify-center rounded-full text-ink-3 transition hover:bg-surface hover:text-ink"
@@ -57,7 +99,7 @@ export function CaptureResult({ result, onChange, onClose }: { result: CaptureRe
   if (capture.status === "saved" || capture.status === "confirmed") {
     const names = (capture.entries ?? []).map((e) => rowName(collection?.fields ?? [], e));
     return (
-      <div className="surface flex items-start justify-between gap-4 p-6">
+      <div className={cx("flex items-start justify-between gap-4", !embedded && "surface p-6")}>
         <div className="space-y-2">
           <p className="text-base tracking-tight text-ink">
             {names.length} {names.length === 1 ? "entry" : "entries"} saved
@@ -74,7 +116,7 @@ export function CaptureResult({ result, onChange, onClose }: { result: CaptureRe
   }
 
   return (
-    <div className="surface p-6">
+    <div className={cx(!embedded && "surface p-6")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={status.tone}>{status.text}</Chip>
@@ -90,6 +132,30 @@ export function CaptureResult({ result, onChange, onClose }: { result: CaptureRe
         Heard: <span className="text-ink">“{capture.transcript}”</span>
       </p>
       {capture.error && <p className="mt-1 text-sm text-warn">{capture.error}</p>}
+      {editable && suggestions.length > 1 && (
+        // Which table: the best guess is selected; one tap moves the entry to the runner-up.
+        <div role="radiogroup" aria-label="Which table" className="mt-4 flex flex-wrap gap-2">
+          {suggestions.map((sg, i) => (
+            <button
+              key={sg.collectionId}
+              type="button"
+              role="radio"
+              aria-checked={picked === i}
+              disabled={busy}
+              onClick={() => pick(i)}
+              className={cx(
+                "flex min-w-0 items-center gap-2 rounded-[var(--radius-pill)] border px-4 py-2 text-sm transition",
+                picked === i ? "border-ink bg-ink text-bg" : "border-line bg-bg text-ink-2 hover:border-line-strong hover:text-ink",
+              )}
+            >
+              <span className="truncate">
+                {sg.appName} › {sg.label}
+              </span>
+              <span className={cx("tabular-nums text-xs", picked === i ? "text-bg/70" : "text-ink-3")}>{Math.round(sg.probability * 100)}%</span>
+            </button>
+          ))}
+        </div>
+      )}
       {collection && capture.status !== "failed" && (
         <div className="mt-5 space-y-6">
           {edit.map((row, n) => (

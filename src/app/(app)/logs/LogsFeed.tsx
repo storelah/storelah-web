@@ -8,6 +8,11 @@
  *
  * "Read" is per browser: the moment of the previous visit is kept in localStorage. It moves forward when the person
  * leaves the page (so what is new stays marked while they look) or at once with "Mark all read".
+ *
+ * Entries are processed in the background (src/lib/ingest/jobs.ts), so a row can still be "processing". The list
+ * refreshes itself while any row is, when the record button reports a capture accepted or finished
+ * (`capture:changed`), and when the tab comes back into view, so entries that finished while the person was away
+ * show their outcome without a reload.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
@@ -15,8 +20,11 @@ import { Drawer } from "vaul";
 import { Alert02Icon, ArrowDown01Icon, Cancel01Icon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
 import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
+import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
+import { CAPTURE_CHANGED } from "@/lib/audio/capture-queue";
 import { appIconOf } from "@/lib/app-icons";
 import { Button, NothingYet, cx } from "@/components/ui";
+import { useLiveCaptures } from "@/lib/audio/use-live-captures";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import type { CaptureLogPage, CaptureLogRow } from "@/lib/apps";
 import { dayLabel, groupByDay, timeOfDay } from "./days";
@@ -44,6 +52,7 @@ function Lead({ c }: { c: CaptureLogRow }) {
   const status = STATUS[c.status] ?? STATUS.failed;
   if (c.status === "failed") return <Mark icon={Cancel01Icon} tone="text-bad" label="Not saved" />;
   if (c.status === "needs_confirmation") return <Mark icon={Alert02Icon} tone="text-warn" label="Needs confirming" />;
+  if (c.status === "processing") return <Tile tone={TONE.processing} icon={status.icon} label="Working on it" />;
   if ((c.status === "saved" || c.status === "confirmed") && c.appSlug && c.appName) {
     const { icon } = appIconOf({ slug: c.appSlug, name: c.appName, icon: c.appIcon, iconColor: c.appIconColor });
     return (
@@ -68,6 +77,7 @@ function EntryDetails({ c, player = true }: { c: CaptureLogRow; player?: boolean
   };
   return (
     <div className="space-y-4">
+      {c.status === "needs_confirmation" && <HeldEntry id={c.id} />}
       <p className="text-xs">
         <span className="text-ink-3">Confidence</span> <span className="font-medium text-ink-2">{Math.round(c.confidence * 100)}%</span>
       </p>
@@ -75,6 +85,41 @@ function EntryDetails({ c, player = true }: { c: CaptureLogRow; player?: boolean
       <Distribution title="Which table" probabilities={d.targetProbabilities} chosen={d.target?.label ?? null} />
       {player && hasRecording(c) ? <MiniPlayer src={`/api/captures/${c.id}/audio`} /> : null}
     </div>
+  );
+}
+
+/**
+ * A held entry's confirm card (CaptureResult): its rows, editable, Save / Discard, and when the pipeline offered two
+ * tables a one-tap switch between them. Loaded on open from GET /api/captures/:id, which also carries the suggested
+ * tables' fields. Saving or discarding refreshes the list.
+ */
+function HeldEntry({ id }: { id: string }) {
+  const [view, setView] = useState<CaptureResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/captures/${id}`, { cache: "no-store" })
+      .then(async (res) => {
+        const json = (await res.json()) as CaptureResponse & { error?: string };
+        if (!res.ok) throw new Error(json.error ?? "Could not load this entry.");
+        if (live) setView(json);
+      })
+      .catch((e: Error) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  if (error) return <p className="text-xs text-bad">{error}</p>;
+  if (!view) return <p className="text-xs text-ink-3">Loading…</p>;
+  return (
+    <CaptureResult
+      embedded
+      result={view}
+      onChange={(next) => {
+        setView(next);
+        window.dispatchEvent(new Event(CAPTURE_CHANGED));
+      }}
+    />
   );
 }
 
@@ -109,7 +154,7 @@ function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome:
               <div className="flex shrink-0 items-start gap-3 px-5 pb-4 pt-4">
                 <Lead c={c} />
                 <div className="min-w-0 flex-1">
-                  <Drawer.Title className="text-[15px] leading-snug text-ink">{c.transcript ? `“${c.transcript}”` : <em className="text-ink-3">Nothing heard</em>}</Drawer.Title>
+                  <Drawer.Title className="text-[15px] leading-snug text-ink">{c.transcript ? `“${c.transcript}”` : <em className="text-ink-3">{c.status === "processing" ? "Listening back…" : "Nothing heard"}</em>}</Drawer.Title>
                   <p className="mt-1 text-xs text-ink-3">{`${timeOfDay(c.createdAt)} · ${outcome}`}</p>
                 </div>
               </div>
@@ -184,6 +229,7 @@ const SEEN_KEY = "logs:seen-at";
 
 /** Tile colours by outcome: green saved, amber waiting on the person, red not saved, grey set aside. */
 const TONE: Record<string, string> = {
+  processing: "bg-surface-2 text-ink-3 [&_svg]:animate-spin",
   saved: "bg-ok/12 text-ok",
   confirmed: "bg-ok/12 text-ok",
   needs_confirmation: "bg-warn/14 text-warn",
@@ -226,6 +272,7 @@ export function LogsFeed({ initial, now }: { initial: CaptureLogPage; now: strin
   const unread = (c: CaptureLogRow) => new Date(c.createdAt).getTime() > seenAt && !opened.has(c.id);
   const anyUnread = rows.some(unread);
   useMarkSeenOnLeave();
+  useLiveCaptures(rows.some((c) => c.status === "processing"));
 
   async function loadMore() {
     if (!cursor) return;
@@ -284,7 +331,7 @@ export function LogsFeed({ initial, now }: { initial: CaptureLogPage; now: strin
                   expanded={expanded}
                   unread={unread(c)}
                   tile={<Lead c={c} />}
-                  title={c.transcript ? `“${c.transcript}”` : <em className="text-ink-3">Nothing heard</em>}
+                  title={c.transcript ? `“${c.transcript}”` : <em className="text-ink-3">{c.status === "processing" ? "Listening back…" : "Nothing heard"}</em>}
                   meta={`${timeOfDay(c.createdAt)} · ${outcome}`}
                   trailing={<HugeiconsIcon icon={ArrowDown01Icon} size={16} strokeWidth={1.8} className={cx("text-ink-3 transition-transform", expanded && "rotate-180")} />}
                 />

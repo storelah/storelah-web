@@ -128,7 +128,7 @@ The per-call debug log follows the agent process's own `USAGE_CALL_LOG` / `USAGE
 | `config.ts` | Every threshold, timeout and model name, from the environment |
 | `main.ts` | Worker entrypoint (`dev`, `start`, `download-files`) |
 | `router/` | Jev question builder, the Jev call with timeout, pure `decideRoute`, spoken templates |
-| `extract/` | Deterministic parsers and the record builder |
+| `extract/` | Deterministic parsers and the record builder (re-exported from `src/lib/ingest/`, shared with the web capture pipeline) |
 | `session/` | The `IngestAgent` and the hot path in `onUserTurnCompleted` |
 | `db/` | Schema snapshot, `writeRecord`, undo / update / move (record id = UUIDv5(session, turn, table), insert on conflict do nothing) |
 | `llm/` | Read-only tools for questions (parameterised SQL, aggregation in SQL) |

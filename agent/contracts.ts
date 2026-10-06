@@ -5,6 +5,7 @@
  */
 import type { App, Field } from "@/lib/db/schema";
 import type { RouterThresholds } from "./config";
+import type { JevAnswer, ParsedValues } from "@/lib/ingest/types";
 
 // ---------- Schema, cached per session ----------
 
@@ -66,26 +67,9 @@ export type TurnState = {
 
 // ---------- Deterministic parsing ----------
 
-export type ValueRole = "amount" | "number" | "quantity" | "date" | "datetime";
-
-export type Candidate = {
-  /** Option key used when Jev has to pick among several (c0, c1, …). */
-  key: string;
-  role: ValueRole;
-  /** number for amount/number/quantity; YYYY-MM-DD for date; ISO string for datetime. */
-  value: number | string;
-  /** The words it came from, as said. */
-  text: string;
-  span: [number, number];
-  /** Currency or unit when said ("RM", "ringgit", "kg", "km"). */
-  unit?: string;
-};
-
-export type ParsedValues = {
-  candidates: Candidate[];
-  /** True when the text looks like an entry even without Jev (an amount, a quantity with unit, a date word). */
-  looksLikeIngest: boolean;
-};
+// Shared with the web capture pipeline (src/lib/ingest): the parsers and the record builder live there.
+export type { ValueRole, Candidate, ParsedValues, JevAnswer } from "@/lib/ingest/types";
+export { NOT_MENTIONED } from "@/lib/ingest/types";
 
 // ---------- Jev ----------
 
@@ -97,10 +81,6 @@ export type CorrectionKind = (typeof CORRECTION_KINDS)[number];
 
 /** Option key meaning no table fits. */
 export const NONE_FITS = "none_fits";
-/** Option key meaning the entry says nothing about a select field. */
-export const NOT_MENTIONED = "not_mentioned";
-
-export type JevAnswer = { choice: string; probabilities: Record<string, number>; confidence: number };
 
 export type RouterCall = {
   turnId: string;

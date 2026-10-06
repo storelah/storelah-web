@@ -1,83 +1,85 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { guardApi, requireAccess } from "@/lib/access";
-import { runCapture, type CaptureInput } from "@/lib/ai/pipeline";
 import { currentTenantId } from "@/lib/db/tenant";
+import { captureJobs, pgCaptureStore } from "@/lib/ingest/capture-jobs";
+import type { NewJob } from "@/lib/ingest/jobs";
 import { captureKey, putObject } from "@/lib/storage/s3";
 import { currentUsage, withUsageRequest } from "@/lib/usage/context";
-import { recordRequest, recordStep } from "@/lib/usage/queue";
+import { recordRequest } from "@/lib/usage/queue";
 
+/** The request itself only stores the entry; processing runs in the background job (src/lib/ingest/jobs.ts). */
 export const maxDuration = 60;
 
+/** The browser's idempotency key: one per outbox item (src/lib/audio/outbox-core.ts). */
+const KEY = /^[A-Za-z0-9_-]{8,64}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * POST multipart/form-data: audio=<wav blob> [appId]
- * POST application/json: { text, appId? }
- * -> NDJSON lines: { type: "transcript", text } as soon as it is known, then { type: "result", capture, collection } (or { type: "error" })
+ * POST multipart/form-data: audio=<wav blob> [appId] [key]
+ * POST application/json: { text, appId?, key? }
+ * -> 202 { captureId, status: "processing" } as soon as the entry is stored (audio in object storage, a `captures`
+ *    row); 200 with the existing capture when `key` was accepted before (a retried upload). The result is read with
+ *    GET /api/captures/:id; nothing here waits for transcription or filing, and closing the tab cannot stop it.
  */
 export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
-  // Every model call of this capture (speech-to-text, decide, extract) is logged as data ingestion for this user,
-  // including the ones still running in the response stream after this handler has returned.
-  return withUsageRequest({ flow: "ingest", userId, tenantId }, () => capture(req, tenantId));
+  // Every model call of this capture (speech-to-text, decide, extract) is logged as data ingestion for this user;
+  // the background job runs inside this same usage context (captured below and handed to it).
+  return withUsageRequest({ flow: "ingest", userId, tenantId }, () => capture(req, tenantId, userId));
 }
 
-/** A capture's stage timings (captures.timings) as latency steps, so the dashboard shows where one ingestion's time goes. */
-const STAGES = [
-  ["transcribe", "capture.transcribe"],
-  ["decide", "capture.decide"],
-  ["extract", "capture.extract"],
-] as const;
-
-async function capture(req: Request, tenantId: string): Promise<Response> {
-  // One ingestion request, timed from here (upload and transcription included) to the result line being sent.
+async function capture(req: Request, tenantId: string, userId: string): Promise<Response> {
+  // Time to acknowledgement: handler entry (the upload has started arriving) to the 202.
   const started = Date.now();
   const usage = currentUsage();
+  const jobs = captureJobs();
+  const ack = (error: boolean) => recordRequest("ack.web_capture", Date.now() - started, { error, context: usage });
   try {
     const contentType = req.headers.get("content-type") ?? "";
-    let input: Omit<CaptureInput, "onTranscript">;
+    let job: NewJob;
+    let audio: Buffer | undefined;
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
       const file = form.get("audio");
-      const appId = (form.get("appId") as string | null) || undefined;
-      if (!(file instanceof Blob)) return NextResponse.json({ error: "audio file missing" }, { status: 400 });
-      const buffer = Buffer.from(await file.arrayBuffer());
+      const clientKey = keyOf(form.get("key"));
+      if (!(file instanceof Blob) || file.size === 0) return NextResponse.json({ error: "audio file missing" }, { status: 400 });
+      // A retried upload of an entry already stored: acknowledge it again, store nothing.
+      const seen = clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null;
+      if (seen) return accepted(seen, false, ack);
+      audio = Buffer.from(await file.arrayBuffer());
       const isMp3 = file.type === "audio/mpeg";
       const mediaKey = captureKey(tenantId, isMp3 ? "mp3" : "wav");
-      // Store the raw audio first so a failed transcription can be retried and the entry audited.
-      await putObject(mediaKey, buffer, isMp3 ? "audio/mpeg" : "audio/wav");
-      input = { tenantId, kind: "voice", appId, audio: { buffer, mimeType: isMp3 ? "audio/mpeg" : "audio/wav", mediaKey } };
+      // Stored before acknowledging: once the browser hears 202 it may drop its copy, so the audio must be durable.
+      await putObject(mediaKey, audio, isMp3 ? "audio/mpeg" : "audio/wav");
+      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey };
     } else {
-      const { text, appId } = (await req.json()) as { text?: string; appId?: string };
-      if (!text?.trim()) return NextResponse.json({ error: "text missing" }, { status: 400 });
-      input = { tenantId, kind: "text", text, appId };
+      const body = (await req.json().catch(() => ({}))) as { text?: unknown; appId?: unknown; key?: unknown };
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text) return NextResponse.json({ error: "text missing" }, { status: 400 });
+      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body.appId), clientKey: keyOf(body.key) };
     }
-    // Newline-delimited JSON: the transcript is sent as soon as speech-to-text returns, the result at the end.
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream({
-      async start(controller) {
-        const send = (event: Record<string, unknown>) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
-        const kind = input.kind === "voice" ? "ingest.web_voice" : "ingest.web_text";
-        try {
-          const result = await runCapture({ ...input, onTranscript: (text, language) => send({ type: "transcript", text, language }) });
-          send({ type: "result", ...result });
-          // A capture that saved nothing ("failed": nothing heard, no match, nothing valid) counts as an error.
-          recordRequest(kind, Date.now() - started, { error: result.capture.status === "failed", context: usage });
-          const timings = (result.capture.timings ?? {}) as Record<string, number>;
-          for (const [key, name] of STAGES) if (typeof timings[key] === "number") recordStep(name, timings[key], { context: usage });
-        } catch (e) {
-          console.error(e);
-          send({ type: "error", error: (e as Error).message });
-          recordRequest(kind, Date.now() - started, { error: true, context: usage });
-        }
-        controller.close();
-      },
-    });
-    return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-cache" } });
+
+    const { row, created } = await jobs.accept(job);
+    if (created) {
+      // Processing is the job queue's, not this request's: after() only lets a graceful shutdown (SIGTERM on a deploy)
+      // wait for it. A crash instead leaves the row "processing", and the resume sweep picks it up.
+      const work = jobs.schedule(row, { audio, usage, startedAt: started });
+      after(() => work);
+    }
+    return accepted(row, created, ack);
   } catch (e) {
     console.error(e);
-    const voice = (req.headers.get("content-type") ?? "").includes("multipart/form-data");
-    recordRequest(voice ? "ingest.web_voice" : "ingest.web_text", Date.now() - started, { error: true, context: usage });
+    ack(true);
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
 }
+
+function accepted(row: { id: string; status: string }, created: boolean, ack: (error: boolean) => void) {
+  ack(false);
+  return NextResponse.json({ captureId: row.id, status: row.status, duplicate: !created }, { status: created ? 202 : 200 });
+}
+
+const keyOf = (v: unknown) => (typeof v === "string" && KEY.test(v) ? v : null);
+const appIdOf = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : null);

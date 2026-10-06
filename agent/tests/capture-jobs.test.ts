@@ -1,0 +1,252 @@
+/**
+ * Background capture jobs (src/lib/ingest/jobs.ts): the keyed queue's concurrency and de-duplication, idempotent
+ * accept, claiming, retries up to the maximum, and the resume of captures abandoned by a crash. An in-memory store
+ * stands in for Postgres; nothing here touches a database or the network.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createCaptureJobs, createQueue, giveUpReason, type CaptureStore, type JobRow, type NewJob } from "@/lib/ingest/jobs";
+
+/** The same rules as the Postgres store: unique (tenant, clientKey), guarded claim, guarded fail. */
+function memoryStore(clock: () => number) {
+  const rows = new Map<string, JobRow & { error?: string }>();
+  let seq = 0;
+  const store: CaptureStore = {
+    async findByClientKey(tenantId, clientKey) {
+      return [...rows.values()].find((r) => r.tenantId === tenantId && r.clientKey === clientKey) ?? null;
+    },
+    async insert(job: NewJob) {
+      const existing = job.clientKey ? await store.findByClientKey(job.tenantId, job.clientKey) : null;
+      if (existing) return { row: existing, created: false };
+      const row: JobRow = { ...job, id: `c${++seq}`, status: "processing", attempts: 0, updatedAt: new Date(clock()) };
+      rows.set(row.id, row);
+      return { row: { ...row }, created: true };
+    },
+    async claim(id, expected) {
+      const r = rows.get(id);
+      if (!r || r.status !== "processing" || r.attempts !== expected) return null;
+      r.attempts++;
+      r.updatedAt = new Date(clock());
+      return { ...r };
+    },
+    async findStale(before, limit) {
+      return [...rows.values()]
+        .filter((r) => r.status === "processing" && r.updatedAt < before)
+        .sort((a, b) => +a.updatedAt - +b.updatedAt)
+        .slice(0, limit)
+        .map((r) => ({ ...r }));
+    },
+    async fail(id, attempts, reason) {
+      const r = rows.get(id);
+      if (r && r.status === "processing" && r.attempts === attempts) Object.assign(r, { status: "failed", error: reason });
+    },
+  };
+  return { store, rows };
+}
+
+const job = (over: Partial<NewJob> = {}): NewJob => ({
+  tenantId: "t1",
+  kind: "text",
+  mediaKey: null,
+  transcript: "nasi lemak five ringgit",
+  appId: null,
+  userId: "u1",
+  clientKey: null,
+  ...over,
+});
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+test("the queue runs at most `concurrency` tasks at once, in order", async () => {
+  const q = createQueue(2);
+  let live = 0;
+  let peak = 0;
+  const order: number[] = [];
+  const task = (n: number) => async () => {
+    live++;
+    peak = Math.max(peak, live);
+    await tick();
+    await tick();
+    order.push(n);
+    live--;
+  };
+  await Promise.all([1, 2, 3, 4, 5].map((n) => q.enqueue(`k${n}`, task(n))));
+  assert.equal(peak, 2);
+  assert.deepEqual(order, [1, 2, 3, 4, 5]);
+  assert.equal(q.running, 0);
+});
+
+test("the queue runs a key once while it is queued or running", async () => {
+  const q = createQueue(1);
+  let runs = 0;
+  const a = q.enqueue("same", async () => {
+    runs++;
+    await tick();
+  });
+  const b = q.enqueue("same", async () => {
+    runs++;
+  });
+  assert.equal(a, b);
+  await a;
+  assert.equal(runs, 1);
+  // Done: the key can run again (a later resume of the same capture).
+  await q.enqueue("same", async () => {
+    runs++;
+  });
+  assert.equal(runs, 2);
+});
+
+test("a failing task does not stop the queue", async () => {
+  const q = createQueue(1);
+  const done: string[] = [];
+  await Promise.all([
+    q.enqueue("bad", async () => {
+      throw new Error("boom");
+    }),
+    q.enqueue("good", async () => {
+      done.push("good");
+    }),
+  ]);
+  assert.deepEqual(done, ["good"]);
+});
+
+test("accept is idempotent per (tenant, client key)", async () => {
+  const { store, rows } = memoryStore(() => 0);
+  const jobs = createCaptureJobs({ store, process: async () => {} });
+  const first = await jobs.accept(job({ clientKey: "key-00000001" }));
+  const again = await jobs.accept(job({ clientKey: "key-00000001" }));
+  assert.equal(first.created, true);
+  assert.equal(again.created, false);
+  assert.equal(again.row.id, first.row.id);
+  // Another tenant may use the same key; no key at all never de-duplicates.
+  assert.equal((await jobs.accept(job({ tenantId: "t2", clientKey: "key-00000001" }))).created, true);
+  assert.equal((await jobs.accept(job())).created, true);
+  assert.equal((await jobs.accept(job())).created, true);
+  assert.equal(rows.size, 4);
+});
+
+test("a scheduled capture is claimed and processed once, with the extra the route passed", async () => {
+  const { store, rows } = memoryStore(() => 0);
+  const seen: { attempts: number; extra: string | undefined }[] = [];
+  const jobs = createCaptureJobs<string>({
+    store,
+    process: async (row, extra) => {
+      seen.push({ attempts: row.attempts, extra });
+      rows.get(row.id)!.status = "saved";
+    },
+  });
+  const { row } = await jobs.accept(job());
+  await Promise.all([jobs.schedule(row, "audio-bytes"), jobs.schedule(row, "audio-bytes")]);
+  assert.deepEqual(seen, [{ attempts: 1, extra: "audio-bytes" }]);
+  assert.equal(rows.get(row.id)!.status, "saved");
+});
+
+test("a throwing attempt is retried with backoff, then the capture is failed with the reason", async () => {
+  const { store, rows } = memoryStore(() => 0);
+  const sleeps: number[] = [];
+  let calls = 0;
+  const jobs = createCaptureJobs({
+    store,
+    maxAttempts: 3,
+    retryDelayMs: 100,
+    sleep: async (ms) => void sleeps.push(ms),
+    log: () => {},
+    process: async () => {
+      calls++;
+      throw new Error("speech-to-text timed out");
+    },
+  });
+  const { row } = await jobs.accept(job());
+  await jobs.schedule(row);
+  assert.equal(calls, 3);
+  assert.deepEqual(sleeps, [100, 200]);
+  const r = rows.get(row.id)!;
+  assert.equal(r.status, "failed");
+  assert.equal(r.attempts, 3);
+  assert.equal(r.error, giveUpReason(3, "speech-to-text timed out"));
+});
+
+test("a retry that succeeds leaves the capture to the pipeline's outcome", async () => {
+  const { store, rows } = memoryStore(() => 0);
+  let calls = 0;
+  const jobs = createCaptureJobs({
+    store,
+    sleep: async () => {},
+    log: () => {},
+    process: async (r) => {
+      if (++calls === 1) throw new Error("network");
+      rows.get(r.id)!.status = "saved";
+    },
+  });
+  const { row } = await jobs.accept(job());
+  await jobs.schedule(row);
+  assert.equal(calls, 2);
+  assert.equal(rows.get(row.id)!.status, "saved");
+  assert.equal(rows.get(row.id)!.attempts, 2);
+});
+
+test("resume picks up only captures abandoned for longer than staleMs", async () => {
+  let now = 1_000_000;
+  const { store, rows } = memoryStore(() => now);
+  const processed: string[] = [];
+  const jobs = createCaptureJobs({
+    store,
+    now: () => now,
+    staleMs: 60_000,
+    process: async (r) => {
+      processed.push(r.id);
+      rows.get(r.id)!.status = "saved";
+    },
+  });
+  // Accepted before a crash: rows exist, nothing was scheduled in this (new) process.
+  const old = (await jobs.accept(job({ kind: "voice", mediaKey: "t1/captures/a.wav", transcript: "" }))).row;
+  now += 30_000;
+  const recent = (await jobs.accept(job())).row;
+  now += 40_000; // old: 70 s untouched, recent: 40 s
+  assert.equal(await jobs.resume(), 1);
+  await jobs.queue.idle();
+  assert.deepEqual(processed, [old.id]);
+  assert.equal(rows.get(recent.id)!.status, "processing");
+  now += 60_000;
+  assert.equal(await jobs.resume(), 1);
+  await jobs.queue.idle();
+  assert.deepEqual(processed, [old.id, recent.id]);
+});
+
+test("resume fails a capture that has used every attempt, and skips one this process is already running", async () => {
+  let now = 0;
+  const { store, rows } = memoryStore(() => now);
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const jobs = createCaptureJobs({ store, now: () => now, staleMs: 10, maxAttempts: 2, process: () => gate });
+  const spent = (await jobs.accept(job())).row;
+  rows.get(spent.id)!.attempts = 2; // two attempts claimed, then the server died
+  const live = (await jobs.accept(job())).row;
+  void jobs.schedule(live);
+  await tick();
+  now += 1_000;
+  assert.equal(await jobs.resume(), 0);
+  assert.equal(rows.get(spent.id)!.status, "failed");
+  assert.match(rows.get(spent.id)!.error!, /could not be processed after 2 tries.*interrupted/);
+  assert.equal(rows.get(live.id)!.attempts, 1);
+  release();
+  await jobs.queue.idle();
+});
+
+test("two sweeps (two instances) never start the same attempt twice", async () => {
+  let now = 0;
+  const { store, rows } = memoryStore(() => now);
+  let calls = 0;
+  const process = async (r: JobRow) => {
+    calls++;
+    await tick();
+    rows.get(r.id)!.status = "saved";
+  };
+  const a = createCaptureJobs({ store, now: () => now, staleMs: 10, process });
+  const b = createCaptureJobs({ store, now: () => now, staleMs: 10, process });
+  await a.accept(job());
+  now += 1_000;
+  await Promise.all([a.resume(), b.resume()]);
+  await Promise.all([a.queue.idle(), b.queue.idle()]);
+  assert.equal(calls, 1);
+});

@@ -129,7 +129,12 @@ export { LATENCY_SCOPES, type LatencyScope } from "@/lib/db/schema";
 
 /**
  * End-to-end request kinds. The dashboard's "ingestion" figure is every `ingest.*` kind, "app build" is `build.app`.
- *   ingest.web_text / ingest.web_voice    POST /api/capture, handler entry → result sent (voice includes upload + ASR)
+ *   ingest.web_text / ingest.web_voice    a web capture end to end: POST /api/capture handler entry → its background job
+ *                                         finished (voice includes upload + ASR); a job resumed after a restart is timed
+ *                                         from that attempt's start
+ *   ack.web_capture                       POST /api/capture handler entry → 202 (entry stored, audio in S3): how long the
+ *                                         person waits before they can carry on. Not under ingest.*, so it does not
+ *                                         dilute the ingestion figure
  *   ingest.voice_turn.save|clarify|correct the voice agent: end of the user's turn → first audio of the reply
  *   voice.answer                          the same, for a turn the LLM answered (route "llm")
  *   build.app                             one app build: blueprint → checks → rows saved (generate route or chat tool)
@@ -143,6 +148,7 @@ export const REQUEST_KINDS = [
   "ingest.voice_turn.save",
   "ingest.voice_turn.clarify",
   "ingest.voice_turn.correct",
+  "ack.web_capture",
   "voice.answer",
   "build.app",
   "build.view.blocks",
@@ -155,6 +161,9 @@ export type RequestKind = (typeof REQUEST_KINDS)[number];
 /**
  * Stage timings that are not billed calls (scope "step").
  *   capture.transcribe / capture.decide / capture.extract   a web capture's stages (captures.timings)
+ *   capture.list_collections / capture.storage / capture.parse / capture.extract_wait   the same capture's smaller
+ *                        stages: loading the tables (cached), storing the audio (or waiting for it), the deterministic
+ *                        parse, and waiting for a speculative extraction after Jev answered
  *   asr.final            voice agent: the user stopped speaking (audio clock) → the ASR's final transcript arrived
  *   tts.first_audio      voice agent: text handed to the TTS provider → its first audio frame (a cache miss)
  *   tts.first_audio.cached  the same, served from the phrase cache
@@ -166,6 +175,10 @@ export const STEP_NAMES = [
   "capture.transcribe",
   "capture.decide",
   "capture.extract",
+  "capture.list_collections",
+  "capture.storage",
+  "capture.parse",
+  "capture.extract_wait",
   "asr.final",
   "tts.first_audio",
   "tts.first_audio.cached",

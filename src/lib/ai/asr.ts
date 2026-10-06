@@ -5,6 +5,7 @@
  *  - Qwen3-ASR on Model Studio (Malay `ms` and English among ~30 languages; WAV/MP3 up to 10 MB).
  * No language hint is sent on either route so mixed Malay/English is auto-detected. If the OpenRouter
  * call fails the Qwen route is tried and the result says so, so a capture never dies on one vendor.
+ * STT_ROUTE=qwen|openrouter|auto (or a per-call route) overrides the choice; see sttRoute().
  */
 import { env } from "@/lib/env";
 import { traced } from "./tracing";
@@ -47,13 +48,33 @@ function logAsr(model: string, provider: string, audio: Buffer, mimeType: Mime, 
   });
 }
 
+/** Which speech-to-text route a capture takes: `auto` = OpenRouter when configured (falling back to Qwen3-ASR), else Qwen3-ASR. */
+export type SttRoute = "auto" | "qwen" | "openrouter";
+
+/**
+ * STT_ROUTE (env) picks the route for every capture: `qwen` forces Qwen3-ASR, `openrouter` forces OpenRouter (still
+ * falling back to Qwen3-ASR on failure, with the reason recorded), `auto` (default) is the configured behaviour above.
+ * A per-call `route` (the benchmark's comparison) wins over the env.
+ */
+export function sttRoute(override?: SttRoute): SttRoute {
+  const raw = (override ?? process.env.STT_ROUTE ?? "auto").trim().toLowerCase();
+  return raw === "qwen" || raw === "openrouter" ? raw : "auto";
+}
+
 /**
  * `context`: words the speaker is likely to say that a general model mishears, such as the names of their own apps
  * and tables ("For Work Tasks…" came back as "For WorkPass…", 2026-10-05). Sent as the vocabulary hint each route
  * supports: OpenRouter's `prompt`, Qwen3-ASR's system message.
  */
-async function transcribeInner(audio: Buffer, mimeType: Mime, context?: string): Promise<Transcription> {
+async function transcribeInner(audio: Buffer, mimeType: Mime, context?: string, route?: SttRoute): Promise<Transcription> {
+  const chosen = sttRoute(route);
   const cfg = env.stt();
+  if (chosen === "qwen") return transcribeQwen(audio, mimeType, context);
+  if (chosen === "openrouter" && cfg.route !== "openrouter") {
+    // Forced but not configured: say so on the result instead of failing the capture.
+    const r = await transcribeQwen(audio, mimeType, context);
+    return { ...r, fallbackReason: "STT_ROUTE=openrouter but OPENROUTER_API_KEY / OPENROUTER_STT_MODEL are not set" };
+  }
   if (cfg.route === "openrouter") {
     try {
       return await transcribeOpenRouter(audio, mimeType, cfg.apiKey, cfg.model, context);

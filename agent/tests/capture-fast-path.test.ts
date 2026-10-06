@@ -1,0 +1,277 @@
+/**
+ * The web capture pipeline's model-free decisions (src/lib/ingest): the fast-path record for typical utterances in
+ * English, Malay and Manglish, when the LLM must extract instead, the "none of these" rescue rule, the routing
+ * scores, Jev's pick questions, and the per-tenant schema cache. No network, no database.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
+import { parseValues } from "@/lib/ingest/parse";
+import { buildRecord, type Clock } from "@/lib/ingest/record";
+import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
+import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
+import type { JevAnswer, RecordTable } from "@/lib/ingest/types";
+import { buildQuestions, NONE, type AppCtx } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
+import { COLLECTIONS } from "./fixtures/schema";
+
+const clock: Clock = { today: "2026-10-06", now: "2026-10-06T12:00:00+08:00" };
+const ctx = { ...clock, timeZone: "Asia/Kuala_Lumpur" };
+const cfg = { label: 0.5, pick: 0.6, spanWords: 8, noteWords: 40, rescueTable: 0.2, rescueFloor: 0.05 };
+
+let n = 0;
+function field(key: string, label: string, type: FieldType, options: FieldOptions = {}): Field {
+  return { id: `f${++n}`, tenantId: "t", collectionId: "c", key, label, type, required: false, options, description: "", position: n };
+}
+const choices = (...xs: string[]) => ({ choices: xs.map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })) });
+
+/** Tables shaped like the real ones in the database (2026-10-06). */
+const EXPENSES: RecordTable = {
+  key: "c0",
+  requiredFieldKeys: [],
+  fields: [
+    field("item", "Item", "text"),
+    field("amount", "Amount", "currency"),
+    field("category", "Category", "select", choices("food", "transport", "other")),
+    field("payment", "Payment", "select", choices("cash", "card", "ewallet")),
+    field("date", "Date", "date", { defaultNow: true }),
+  ],
+};
+const INVOICES: RecordTable = {
+  key: "c1",
+  requiredFieldKeys: [],
+  fields: [field("client", "Client", "text"), field("project", "Project", "text"), field("amount", "Amount", "currency"), field("date_sent", "Date sent", "date"), field("status", "Status", "select", choices("draft", "sent", "paid"))],
+};
+const WORKOUTS: RecordTable = {
+  key: "c2",
+  requiredFieldKeys: [],
+  fields: [field("date", "Date", "date", { defaultNow: true }), field("exercise", "Exercise", "text"), field("weight", "Weight", "number", { unit: "kg" }), field("sets", "Sets", "number"), field("reps", "Reps", "number")],
+};
+const INCOME: RecordTable = {
+  key: "c3",
+  requiredFieldKeys: [],
+  fields: [field("entry_date", "Date", "date", { defaultNow: true }), field("amount", "Amount", "currency"), field("source", "Source", "select", choices("salary", "freelance")), field("notes", "Notes", "text")],
+};
+
+const label = (choice: string, p = 0.9): JevAnswer => ({ choice, probabilities: { [choice]: p, not_mentioned: 1 - p }, confidence: p });
+
+function fast(table: RecordTable, text: string, answers: Record<string, JevAnswer> = {}) {
+  const parsed = parseValues(text, ctx);
+  const built = buildRecord(table, text, parsed, answers, cfg, clock);
+  return { parsed, built, several: severalItems(text, parsed), reason: llmReason(table, text, parsed, built, cfg) };
+}
+
+// ---------- Fast path: one item, no LLM ----------
+
+test("fast path: 'I spent 55 ringgit on KBBQ' fills amount, item, label and today's date", () => {
+  const r = fast(EXPENSES, "I spent 55 ringgit on KBBQ.", { "label:c0:category": label("food") });
+  assert.equal(r.several, null);
+  assert.equal(r.reason, null);
+  assert.deepEqual(r.built.data, { item: "KBBQ", amount: 55, category: "food", payment: null, date: "2026-10-06" });
+});
+
+test("fast path (Malay): 'beli barang dapur 45 hinggit semalam' → 45, yesterday", () => {
+  const r = fast(EXPENSES, "beli barang dapur 45 hinggit semalam");
+  assert.equal(r.several, null);
+  assert.equal(r.reason, null);
+  assert.equal(r.built.data.amount, 45);
+  assert.equal(r.built.data.date, "2026-10-05");
+  assert.equal(r.built.data.item, "barang dapur");
+});
+
+test("fast path (Manglish): 'nasi lemak lima ringgit, bayar cash' → the payment label is not left in the item", () => {
+  const r = fast(EXPENSES, "nasi lemak lima ringgit, bayar cash", { "label:c0:payment": label("cash"), "label:c0:category": label("food") });
+  assert.equal(r.reason, null);
+  assert.deepEqual(r.built.data, { item: "nasi lemak", amount: 5, category: "food", payment: "cash", date: "2026-10-06" });
+});
+
+test("fast path (Manglish): 'Nasi Lemak. 5 ringgit. Paid cash.' and 'teh tarik dua ringgit lah'", () => {
+  const a = fast(EXPENSES, "Nasi Lemak. 5 ringgit. Paid cash.", { "label:c0:payment": label("cash") });
+  assert.equal(a.reason, null);
+  assert.equal(a.built.data.item, "Nasi Lemak");
+  assert.equal(a.built.data.amount, 5);
+  const b = fast(EXPENSES, "uh teh tarik dua ringgit lah");
+  assert.equal(b.reason, null);
+  assert.equal(b.built.data.item, "teh tarik");
+  assert.equal(b.built.data.amount, 2);
+});
+
+test("fast path: salary into a note-like field, 'gaji 3500 masuk hari ni'", () => {
+  const r = fast(INCOME, "gaji 3500 masuk hari ni", { "label:c3:source": label("salary") });
+  assert.equal(r.reason, null);
+  assert.equal(r.built.data.amount, 3500);
+  assert.equal(r.built.data.source, "salary");
+  assert.equal(r.built.data.entry_date, "2026-10-06");
+});
+
+test("fast path: workout fields named after units take their quantities ('3 sets of 12 reps', '60kg')", () => {
+  const r = fast(WORKOUTS, "bench press 3 sets 12 reps 60kg");
+  assert.equal(r.several, null);
+  assert.equal(r.reason, null);
+  assert.deepEqual(r.built.data, { date: "2026-10-06", exercise: "bench press", weight: 60, sets: 3, reps: 12 });
+});
+
+test("fast path: several amounts resolved by Jev's confident pick are not ambiguous", () => {
+  const text = "parking RM3 for the RM40 dinner";
+  const parsed = parseValues(text, ctx);
+  const amounts = parsed.candidates.filter((c) => c.role === "amount");
+  assert.equal(amounts.length, 2);
+  const built = buildRecord(EXPENSES, text, parsed, { "pick:amount": label(amounts[0].key, 0.8) }, cfg, clock);
+  assert.equal(built.data.amount, 3);
+  assert.deepEqual(built.ambiguous, []);
+});
+
+// ---------- When the LLM extracts instead ----------
+
+test("several items → LLM: two amounts, or a list ('and', 'dan', 'each')", () => {
+  assert.equal(fast(EXPENSES, "Ten ringgit nasi lemak and five ringgit coffee.").several, "several amounts");
+  assert.equal(fast(EXPENSES, "nasi lemak 10 ringgit, teh tarik 5 ringgit").several, "several amounts");
+  assert.equal(fast(EXPENSES, "Nasi lemak, fried rice, and chicken curry mee. Each of them is ten ringgit.").several, "list words");
+  assert.equal(fast(EXPENSES, "roti canai dan teh tarik 8 ringgit").several, "list words");
+  assert.equal(fast(WORKOUTS, "squat 3 sets, deadlift 4 sets").several, "several quantities in one unit");
+});
+
+test("one and a half is a number, not a list", () => {
+  assert.equal(fast(WORKOUTS, "ran one and a half hours").several, null);
+});
+
+test("LLM when the table has two text fields and more than a name is left ('Jeff owes me … invoice')", () => {
+  const r = fast(INVOICES, "Jeff owes me 1000 ringgit for the logo invoice");
+  assert.equal(r.several, null);
+  assert.equal(r.reason, "several text fields");
+});
+
+test("LLM when the leftover words are a rambling sentence, not an item name", () => {
+  const r = fast(EXPENSES, "so basically I went to the mall with my sister and we bought a new watch for her birthday 300 ringgit");
+  assert.ok(r.several || r.reason === "long text", `got several=${r.several} reason=${r.reason}`);
+  const s = fast(EXPENSES, "I bought a really nice new leather watch strap for my old watch at the mall 300 ringgit");
+  assert.equal(s.several, null);
+  assert.equal(s.reason, "long text");
+});
+
+test("LLM when the table has two money fields and an amount was said (target vs saved)", () => {
+  const goals: RecordTable = { key: "c4", requiredFieldKeys: [], fields: [field("goal_name", "Goal", "text"), field("target_amount", "Target", "currency"), field("current_saved", "Saved", "currency")] };
+  assert.equal(fast(goals, "bicycle 30 ringgit").reason, "several money fields");
+});
+
+test("LLM when two dates were said and Jev did not pick one", () => {
+  const r = fast(INVOICES, "sent yesterday, due tomorrow, 500");
+  assert.equal(r.reason, "ambiguous date");
+});
+
+test("LLM when nothing at all was filled (only a defaulted date)", () => {
+  const r = fast(WORKOUTS, "");
+  assert.equal(r.reason, "nothing parsed");
+});
+
+// ---------- "None of these" rescue ----------
+
+test("rescue: a real table at 0.42 against none 0.58 is held for confirmation, not failed", () => {
+  const parsed = parseValues("Jeff owes me 1000 ringgit. Uh, by the invoice P.O.", ctx);
+  assert.equal(rescue(0.42, parsed, cfg), true);
+});
+
+test("rescue: an utterance with an amount is held even when the best table is low (≥ floor)", () => {
+  const parsed = parseValues("30 ringgit for a new chest lawn.", ctx);
+  assert.equal(parsed.looksLikeIngest, true);
+  assert.equal(rescue(0.08, parsed, cfg), true);
+  assert.equal(rescue(0.01, parsed, cfg), false);
+});
+
+test("rescue: chit-chat and questions still fail", () => {
+  for (const text of ["Thank you.", "Hello, can you hear me?", "What's up?"]) assert.equal(rescue(0.05, parseValues(text, ctx), cfg), false, text);
+  assert.equal(rescue(0.1, parseValues("how much did I spend on food this week", ctx), cfg), false);
+});
+
+test("tableScores: P(app) × P(table | app), best first", () => {
+  const apps = [
+    { key: "a0", tables: [{ key: "c0" }, { key: "c1" }] },
+    { key: "a1", tables: [{ key: "c2" }] },
+  ];
+  const ans = (probabilities: Record<string, number>): JevAnswer => ({ choice: Object.keys(probabilities)[0], probabilities, confidence: 0.5 });
+  const scores = tableScores(apps, {
+    app: ans({ [NONE]: 0.5, a0: 0.4, a1: 0.1 }),
+    "table:a0": ans({ c1: 0.75, c0: 0.25, [NONE]: 0 }),
+    "table:a1": ans({ c2: 0.9, [NONE]: 0.1 }),
+  });
+  assert.deepEqual(scores.map((s) => [s.tableKey, s.p]), [["c1", 0.3], ["c0", 0.1], ["c2", 0.09]]);
+  assert.deepEqual(tableScores([{ key: "a0", tables: [{ key: "c0" }] }], { "table:a0": ans({ [NONE]: 0.58, c0: 0.42 }) })[0], { appKey: "a0", tableKey: "c0", p: 0.42 });
+});
+
+// ---------- Jev questions ----------
+
+function appsOf(): AppCtx[] {
+  const apps: AppCtx[] = [];
+  COLLECTIONS.forEach((col, i) => {
+    let a = apps.find((x) => x.app.id === col.app.id);
+    if (!a) apps.push((a = { key: `a${apps.length}`, app: col.app, tables: [] }));
+    a.tables.push({ key: `c${i}`, col });
+  });
+  return apps;
+}
+
+test("questions: pick:amount is asked in the same request when several amounts were said, never otherwise", () => {
+  const two = buildQuestions(appsOf(), parseValues("parking RM3 for the RM40 dinner", ctx));
+  assert.deepEqual(Object.keys(two["pick:amount"].criteria).sort(), ["c0", "c1"]);
+  assert.ok(two.app && Object.keys(two).some((k) => k.startsWith("label:")));
+  const one = buildQuestions(appsOf(), parseValues("lunch 12 ringgit", ctx));
+  assert.equal(one["pick:amount"], undefined);
+  assert.equal(buildQuestions(appsOf())["pick:amount"], undefined);
+});
+
+test("questions: 'none of these' on a table question refuses money statements like 'X owes me 1000'", () => {
+  const q = buildQuestions(appsOf());
+  const none = q["table:a0"].criteria[NONE] as { not?: string };
+  assert.match(none.not ?? "", /owes me/);
+  assert.match(q["table:a0"].instructions, /owed or billed/);
+});
+
+// ---------- Schema cache ----------
+
+test("schema cache: reused within the TTL, reloaded after it, shared by concurrent callers", async () => {
+  let loads = 0;
+  let clockMs = 1_000;
+  const load = async () => ++loads;
+  const now = () => clockMs;
+  const tenant = "tenant-cache-1";
+  const [a, b] = await Promise.all([cachedSchema(tenant, 30_000, load, now), cachedSchema(tenant, 30_000, load, now)]);
+  assert.equal(loads, 1);
+  assert.equal(a.value, 1);
+  assert.equal(b.hit, true);
+  clockMs += 29_000;
+  assert.deepEqual(await cachedSchema(tenant, 30_000, load, now), { value: 1, hit: true });
+  clockMs += 2_000;
+  assert.deepEqual(await cachedSchema(tenant, 30_000, load, now), { value: 2, hit: false });
+});
+
+test("schema cache: a write invalidates at once, also a load that was in flight", async () => {
+  let loads = 0;
+  const tenant = "tenant-cache-2";
+  await cachedSchema(tenant, 60_000, async () => ++loads);
+  invalidateTenantSchema(tenant);
+  assert.deepEqual(await cachedSchema(tenant, 60_000, async () => ++loads), { value: 2, hit: false });
+  // A load started before a write must not be kept: the next read loads again.
+  let release!: () => void;
+  const slow = cachedSchema(tenant, 60_000, () => new Promise<number>((r) => (release = () => r(++loads))), () => Date.now() + 10_000_000);
+  invalidateTenantSchema(tenant);
+  release();
+  assert.equal((await slow).value, 3);
+  assert.deepEqual(await cachedSchema(tenant, 60_000, async () => ++loads), { value: 4, hit: false });
+  // Other tenants are untouched; TTL 0 turns the cache off.
+  assert.equal((await cachedSchema("tenant-cache-3", 0, async () => "x")).hit, false);
+  assert.equal((await cachedSchema("tenant-cache-3", 0, async () => "y")).value, "y");
+});
+
+test("schema cache: a failed load is not cached", async () => {
+  const tenant = "tenant-cache-4";
+  await assert.rejects(cachedSchema(tenant, 60_000, async () => Promise.reject(new Error("db down"))));
+  assert.deepEqual(await cachedSchema(tenant, 60_000, async () => "ok"), { value: "ok", hit: false });
+});
+
+test("items said one sentence each are several items even when only the first price has a currency word", () => {
+  const ctx = { today: "2026-10-06", now: "2026-10-06T12:00:00+08:00", timeZone: "Asia/Kuala_Lumpur" };
+  const text = "Nasi lemak, five ringgit. Cheesecake, 15.";
+  assert.equal(severalItems(text, parseValues(text, ctx)), "values in several sentences");
+  // One item with its price and a quantity in the same sentence stays a single item.
+  const one = "Lunch 12 ringgit, 2 plates.";
+  assert.equal(severalItems(one, parseValues(one, ctx)), null);
+});

@@ -134,6 +134,27 @@
       "when": 1791257766917,
       "tag": "0018_latency_rollup",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1791272844618,
+      "tag": "0019_capture_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1791280359964,
+      "tag": "0020_capture_stage",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1791286093426,
+      "tag": "0021_capture_stage_detail",
+      "breakpoints": true
     }
   ]
 }

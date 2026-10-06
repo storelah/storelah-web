@@ -243,8 +243,25 @@ export const components = pgTable(
   (t) => [index("components_app_position").on(t.appId, t.position), tenantPolicy("components")],
 ).enableRLS();
 
-export const CAPTURE_STATUSES = ["saved", "needs_confirmation", "confirmed", "discarded", "failed"] as const;
+/**
+ * "processing": accepted and stored (audio in S3), being worked on in the background (src/lib/ingest/jobs.ts); the
+ * job moves it to saved / needs_confirmation / failed. A row stuck in it after a crash is picked up again on boot.
+ * The column has no check constraint, so a new status needs no migration.
+ */
+export const CAPTURE_STATUSES = ["processing", "saved", "needs_confirmation", "confirmed", "discarded", "failed"] as const;
 export type CaptureStatus = (typeof CAPTURE_STATUSES)[number];
+/**
+ * What a "processing" capture is doing now (captures.stage), written by the capture job when each step STARTS so the
+ * capture card can show the real step. Null before the first step; a final status says the rest. The order
+ * (src/lib/ingest/stages.ts): transcribing (speech-to-text, voice only) → understanding (the one Jev call: table and
+ * labels together) → filing (the table is known; stage_detail names it) → extracting (only when the LLM fills the entry
+ * in) → saving. "deciding" is what older jobs wrote (no check constraint: rows may hold it); the view reads it as
+ * understanding.
+ */
+export const CAPTURE_STAGES = ["transcribing", "understanding", "filing", "extracting", "saving"] as const;
+export type CaptureStage = (typeof CAPTURE_STAGES)[number];
+/** What the current step is working on (captures.stage_detail): the table and app an entry is filed in. */
+export type CaptureStageDetail = { table?: string; app?: string };
 
 /**
  * Audit trail of the capture pipeline: raw input, transcript, what the
@@ -271,6 +288,10 @@ export const captures = pgTable(
     entries: jsonb("entries").$type<Record<string, unknown>[]>().notNull().default([]),
     confidence: real("confidence").notNull().default(0),
     status: text("status", { enum: CAPTURE_STATUSES }).notNull(),
+    /** The step a "processing" capture is on (CAPTURE_STAGES); null before the first step and once it is final. */
+    stage: text("stage", { enum: CAPTURE_STAGES }),
+    /** What that step is working on (filing, extracting, saving: the table and app); null with no stage. */
+    stageDetail: jsonb("stage_detail").$type<CaptureStageDetail>(),
     collectionId: uuid("collection_id").references(() => collections.id, { onDelete: "set null" }),
     /** Records saved from `entries`, in the same order. */
     recordIds: uuid("record_ids")
@@ -280,9 +301,28 @@ export const captures = pgTable(
     error: text("error"),
     /** Per-stage timings in ms so latency can be inspected per capture. */
     timings: jsonb("timings").$type<Record<string, number>>().notNull().default({}),
+    /**
+     * The browser's idempotency key for this recording or typed entry (one per outbox item): a retried upload of the
+     * same entry finds this row instead of creating a second capture. Null for captures that did not come from the web.
+     */
+    clientKey: text("client_key"),
+    /** The app the entry was restricted to (captured from inside an app page), kept so a resumed job routes the same way. */
+    appId: uuid("app_id"),
+    /** Who sent it (auth_users.id), so a job resumed after a restart is still billed to them. */
+    userId: text("user_id"),
+    /** Background processing attempts started (src/lib/ingest/jobs.ts); a capture past the maximum is failed. */
+    attempts: integer("attempts").notNull().default(0),
+    /** Last time a job claimed the row; a "processing" row not touched for a while is considered abandoned. */
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("captures_tenant_created").on(t.tenantId, t.createdAt), tenantPolicy("captures")],
+  (t) => [
+    index("captures_tenant_created").on(t.tenantId, t.createdAt),
+    uniqueIndex("captures_tenant_client_key").on(t.tenantId, t.clientKey),
+    // The resume sweep reads only unfinished rows; partial, so it stays tiny.
+    index("captures_processing").on(t.updatedAt).where(sql`status = 'processing'`),
+    tenantPolicy("captures"),
+  ],
 ).enableRLS();
 
 /**
