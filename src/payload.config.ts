@@ -27,12 +27,15 @@ export default buildConfig({
     meta: { titleSuffix: " · storelah admin" },
     importMap: { baseDir: dirname },
     components: {
-      afterNavLinks: ["/payload/components/NavLinks#NavLinks"],
+      // The sidebar's top: "Back to app" and the app's pages, above Payload's collections (restyled to match).
+      beforeNavLinks: ["/payload/components/AdminNav#AdminNav"],
       views: {
         dashboard: { Component: "/payload/views/UsersView#UsersView" },
         user: { Component: "/payload/views/UserView#UserView", path: "/users/:id" },
         usage: { Component: "/payload/views/UsageView#UsageView", path: "/usage", exact: true },
         call: { Component: "/payload/views/CallView#CallView", path: "/usage/:id" },
+        costs: { Component: "/payload/views/CostsView#CostsView", path: "/costs", exact: true },
+        conversation: { Component: "/payload/views/ConversationView#ConversationView", path: "/costs/conversations/:id" },
       },
     },
   },

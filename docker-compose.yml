@@ -1,4 +1,4 @@
-# Local infrastructure for the demo: Postgres + MinIO (S3-compatible).
+# Local infrastructure for the demo: Postgres + MinIO (S3-compatible) + LiveKit (voice agent).
 # Railway never reads this file: there, Postgres is the Railway Postgres service and
 # MinIO is replaced by a Railway Bucket. See docs/setup/railway.md.
 services:
@@ -46,6 +46,18 @@ services:
       mc alias set local http://minio:9000 minioadmin minioadmin &&
       mc mb --ignore-existing local/captures &&
       echo bucket ready"
+
+  # Self-hosted LiveKit server for the voice agent (agent/README.md). Dev keys devkey / secret, set in
+  # infra/livekit.yaml. 7880 = HTTP + WebSocket signalling, 7881 = ICE over TCP, 7882/udp = WebRTC media (one muxed port).
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --config /etc/livekit.yaml
+    volumes:
+      - ./infra/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
 
 volumes:
   pgdata:

@@ -21,6 +21,7 @@ import { markExhausted } from "./usage";
 import { currentUsage, withUsageStep, type UsageContext } from "@/lib/usage/context";
 import { contentText, promptPayload, responsePayload, type ToolCallSummary } from "@/lib/usage/payload";
 import { logModelCall } from "@/lib/usage/queue";
+import { currentDefaultBuildModel, currentDefaultCoder } from "./build-models";
 
 function provider() {
   const cfg = env.dashscope();
@@ -50,8 +51,9 @@ function isQuotaExhausted(e: unknown): boolean {
 }
 
 /**
- * Logs every call to the consumption log (src/lib/usage: tokens, duration, errors, a trimmed payload, costed at flush,
- * which also keeps the per-model totals of the free-quota picker), and marks a model used up when Model Studio refuses
+ * Logs every call to the usage queue (src/lib/usage: tokens, duration, errors, costed at flush into the daily rollup,
+ * which also keeps the per-model totals of the free-quota picker; the trimmed payload is built only for calls the debug
+ * log keeps, hence the thunks), and marks a model used up when Model Studio refuses
  * it for that. Never changes or fails the call itself: logging is a synchronous push onto an in-memory buffer.
  *
  * `created` is the usage context at the moment the model was created (inside the request). A stream is pulled by
@@ -70,12 +72,12 @@ function usageMiddleware(created: UsageContext | undefined): LanguageModelMiddle
           inputTokens: result.usage.inputTokens.total,
           outputTokens: result.usage.outputTokens.total,
           durationMs: Date.now() - started,
-          payload: { ...promptPayload(params), ...responsePayload(text, toolCalls, result.finishReason.unified) },
+          payload: () => ({ ...promptPayload(params), ...responsePayload(text, toolCalls, result.finishReason.unified) }),
         });
         return result;
       } catch (e) {
         if (isQuotaExhausted(e)) void markExhausted(model.modelId).catch(() => {});
-        logModelCall({ model: model.modelId, context: created, durationMs: Date.now() - started, error: e, payload: promptPayload(params) });
+        logModelCall({ model: model.modelId, context: created, durationMs: Date.now() - started, error: e, payload: () => promptPayload(params) });
         throw e;
       }
     },
@@ -86,7 +88,7 @@ function usageMiddleware(created: UsageContext | undefined): LanguageModelMiddle
         result = await doStream();
       } catch (e) {
         if (isQuotaExhausted(e)) void markExhausted(model.modelId).catch(() => {});
-        logModelCall({ model: model.modelId, context: created, durationMs: Date.now() - started, error: e, payload: promptPayload(params) });
+        logModelCall({ model: model.modelId, context: created, durationMs: Date.now() - started, error: e, payload: () => promptPayload(params) });
         throw e;
       }
       // The reply is collected as it passes (text up to a cap, tool calls by name) and logged once, when the stream ends.
@@ -106,7 +108,7 @@ function usageMiddleware(created: UsageContext | undefined): LanguageModelMiddle
           outputTokens: usage?.outputTokens.total,
           durationMs: Date.now() - started,
           error: error ?? (usage ? undefined : fallbackError),
-          payload: { ...promptPayload(params), ...responsePayload(text, toolCalls, finishReason) },
+          payload: () => ({ ...promptPayload(params), ...responsePayload(text, toolCalls, finishReason) }),
         });
       };
       type Part = (typeof result.stream) extends ReadableStream<infer P> ? P : never;
@@ -140,7 +142,8 @@ function chatModel(id: string) {
 
 /**
  * The model the person picked for this build turn (next to the prompt bar). Set by /api/build around the whole
- * turn, so the chat and every tool it runs (blueprint, designed views) use it without passing it along.
+ * turn, so the chat and every tool it runs (blueprint, designed views) use it without passing it along. Only a
+ * model chosen by src/lib/ai/build-models.ts (switched on by an admin) is ever set here; unset means the env defaults.
  */
 const buildModel = new AsyncLocalStorage<BuildModelId>();
 
@@ -149,17 +152,22 @@ export function withBuildModel<T>(model: BuildModelId | undefined, fn: () => T):
 }
 
 export function generateModel() {
-  return chatModel(buildModel.getStore() ?? env.dashscope().generateModel);
+  return chatModel(buildModel.getStore() ?? currentDefaultBuildModel() ?? env.dashscope().generateModel);
 }
 
 export function extractModel() {
   return chatModel(env.dashscope().extractModel);
 }
 
-/** The coder writing a coded view's file. A coder model the person picked is used for it too. */
+/**
+ * The coder writing a coded view's file. A coder model picked for the build (and so switched on for the builder,
+ * see withBuildModel) is used for it too; otherwise the env code model (QWEN_MODEL_CODE), or the first switched-on coder
+ * when an admin switched that one off for the builder.
+ */
 export function codeModel() {
   const picked = buildModel.getStore();
-  return chatModel(picked && isCoder(picked) ? picked : env.dashscope().codeModel);
+  const envCode = env.dashscope().codeModel;
+  return chatModel(picked && isCoder(picked) ? picked : (currentDefaultCoder(envCode, isCoder) ?? envCode));
 }
 
 export type JsonCall<T> = {

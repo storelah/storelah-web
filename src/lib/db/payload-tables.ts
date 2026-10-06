@@ -19,11 +19,15 @@ export const aiModels = payloadSchema.table("ai_models", {
   modelId: text("model_id").notNull().unique(),
   provider: text("provider").notNull().default("dashscope"),
   label: text("label"),
-  /** Prices per million tokens, in `currency`. Zero until an admin sets them; calls are then logged at no cost. */
+  /** What the prices are per million of (a pg enum Payload owns; read as text). See USAGE_UNITS in schema.ts. */
+  unit: text("unit", { enum: ["tokens", "seconds", "chars"] }).notNull().default("tokens"),
+  /** Prices per million units (tokens, seconds or characters, per `unit`), in `currency`. Zero until an admin sets them; calls are then logged at no cost. */
   inputPricePerMTok: numeric("input_price_per_m_tok", { mode: "number" }).notNull().default(0),
   outputPricePerMTok: numeric("output_price_per_m_tok", { mode: "number" }).notNull().default(0),
   currency: text("currency").notNull().default("USD"),
   active: boolean("active").default(true),
+  /** Offered in the app builder's model picker ("Show in app builder"); only BUILD_MODELS ids can be on. See src/lib/ai/build-models.ts. */
+  buildEnabled: boolean("build_enabled").default(false),
   createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
 });

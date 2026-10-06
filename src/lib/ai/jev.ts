@@ -35,9 +35,14 @@ export function jevAvailable(): boolean {
   return env.jev() !== null;
 }
 
-function model() {
-  const cfg = env.jev();
-  if (!cfg) throw new Error("No Jev route: set TYPESAFE_AI_API_KEY or AI_GATEWAY_API_KEY");
+/**
+ * `modelId` overrides the env model on the "typesafe" route only (e.g. the voice agent pins `jev-1.13.0`): the gateway
+ * knows Jev by its own id and none of TypeSafe's aliases, so there the override is ignored.
+ */
+function model(modelId?: string) {
+  const base = env.jev();
+  if (!base) throw new Error("No Jev route: set TYPESAFE_AI_API_KEY or AI_GATEWAY_API_KEY");
+  const cfg = base.route === "typesafe" && modelId ? { ...base, model: modelId } : base;
   if (cfg.route === "typesafe") return { cfg, model: createTypeSafeAi({ apiKey: cfg.apiKey }).evaluationModel(cfg.model) };
   return { cfg, model: createGateway(cfg.apiKey ? { apiKey: cfg.apiKey } : {}).evaluationModel(cfg.model) };
 }
@@ -54,10 +59,18 @@ function concentration(probabilities: Record<string, number>): number {
   return Math.max(0, Math.min(1, (n * Math.max(...ps) - 1) / (n - 1)));
 }
 
+/**
+ * Per-call options. Defaults are the capture pipeline's: env model, 15 s, one retry. The voice agent's hot path passes a
+ * pinned model, a sub-second timeout, its own abort signal (a newer turn supersedes the call) and no retries, since a
+ * retry cannot land inside its budget.
+ */
+export type AskJevOptions = { model?: string; timeoutMs?: number; signal?: AbortSignal; maxRetries?: number };
+
 export const askJev = traced(
   "jev.evaluate",
-  async (state: string, questions: Record<string, ChoiceQuestion>): Promise<JevResult> => {
-    const { cfg, model: evaluationModel } = model();
+  async (state: string, questions: Record<string, ChoiceQuestion>, opts: AskJevOptions = {}): Promise<JevResult> => {
+    const { cfg, model: evaluationModel } = model(opts.model);
+    const timeout = AbortSignal.timeout(opts.timeoutMs ?? 15_000);
     const started = Date.now();
     // Jev is not a chat model, so it bypasses the Qwen middleware: its call is logged here, success or failure.
     const request = { state: clip(state), questions: Object.fromEntries(Object.entries(questions).map(([k, q]) => [k, { instructions: clip(q.instructions, 300), options: Object.keys(q.criteria) }])) };
@@ -67,8 +80,8 @@ export const askJev = traced(
         model: evaluationModel,
         state,
         questions: questions as Record<string, Experimental_EvaluationQuestion>,
-        maxRetries: 1,
-        abortSignal: AbortSignal.timeout(15_000),
+        maxRetries: opts.maxRetries ?? 1,
+        abortSignal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
       });
     } catch (e) {
       logModelCall({ model: cfg.model, provider: cfg.route, durationMs: Date.now() - started, error: e, payload: request });

@@ -29,7 +29,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { BuildChat } from "@/components/BuildChat";
 import { ModelPicker } from "@/components/ModelPicker";
-import { BUILD_MODELS, isBuildModel, type BuildModelId } from "@/lib/ai/models";
+import type { BuildModelId, BuildModelOffer } from "@/lib/ai/models";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { PrereleaseCard } from "@/components/auth/PrereleaseCard";
 import ParticleText from "@/components/reactbits/ParticleText";
@@ -144,13 +144,23 @@ const DRAFT_KEY = "storelah:draft";
 /** The model last picked in the prompt bar, remembered in this browser. */
 const MODEL_KEY = "storelah:build-model";
 
-function pickedModel(): BuildModelId | null {
+function storedModel(): string | null {
   try {
-    const id = window.localStorage.getItem(MODEL_KEY);
-    return isBuildModel(id) ? id : null;
+    return window.localStorage.getItem(MODEL_KEY);
   } catch {
     return null;
   }
+}
+
+/**
+ * The model the picker shows: the one last picked while an admin still offers it, else the server's default (what a
+ * request without a model builds on), else the first offered; null when none is offered (the server then builds on
+ * its env default and the picker is hidden).
+ */
+function modelFor(stored: string | null | undefined, offer: BuildModelOffer): BuildModelId | null {
+  const { models, default: fallback } = offer;
+  const picked = models.find((id) => id === stored);
+  return picked ?? (fallback && models.includes(fallback) ? fallback : (models[0] ?? null));
 }
 
 export type SavedConversation = { id: string; messages: BuildChatMessage[] };
@@ -163,13 +173,14 @@ export type RecentConversation = { id: string; title: string; updatedAt: Date | 
  * is saved by the server after each reply and its id is put in the URL (/?c=<id>), so it can be reopened.
  */
 export function BuildPrompt({
-  model,
+  models: initialModels,
   signedIn,
   admitted,
   conversation,
   recent = [],
 }: {
-  model: string;
+  /** The models the picker offers, as the page was rendered; refreshed whenever the picker loads its quotas. */
+  models: BuildModelOffer;
   signedIn: boolean;
   admitted: boolean;
   /** A saved conversation to continue (from /?c=<id>). */
@@ -195,13 +206,18 @@ export function BuildPrompt({
   const [chatId, setChatId] = useState(() => conversation?.id ?? crypto.randomUUID());
   // The model picked next to the prompt bar (else the server's default). Sent with every request of the turn,
   // including the ones sent by themselves after a tapped answer, so the transport reads it at send time.
+  // A pick an admin has since switched off is forgotten without a word: the picker shows the default, and requests
+  // carry no model, so the server builds on that same default.
   const stored = useStoredValue("local", MODEL_KEY);
-  const fallback: BuildModelId = isBuildModel(model) ? model : BUILD_MODELS[0].id;
-  const buildModel: BuildModelId = isBuildModel(stored) ? stored : fallback;
+  const [offer, setOffer] = useState(initialModels);
+  const buildModel = modelFor(stored, offer);
+  useEffect(() => {
+    if (stored && !offer.models.some((id) => id === stored)) writeStored("local", MODEL_KEY, null);
+  }, [stored, offer]);
   const { messages, sendMessage, addToolOutput, status, error } = useChat<BuildChatMessage>({
     id: chatId,
     messages: chatId === conversation?.id ? conversation.messages : undefined,
-    transport: new DefaultChatTransport({ api: "/api/build", body: () => ({ model: pickedModel() ?? fallback }) }),
+    transport: new DefaultChatTransport({ api: "/api/build", body: () => ({ model: storedModel() ?? undefined }) }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
   });
   const busy = status === "submitted" || status === "streaming";
@@ -327,8 +343,17 @@ export function BuildPrompt({
           <HugeiconsIcon icon={PlusSignIcon} size={20} strokeWidth={1.8} className={cx("transition-transform duration-300", tableOpen && "rotate-45")} />
         </button>
         <div className={cx("min-w-0 flex-1", chatting && "pl-1")}>
-          {/* Refreshes the quota after each turn: the turn has just spent tokens. */}
-          <ModelPicker value={buildModel} onChange={(id) => writeStored("local", MODEL_KEY, id)} refreshKey={status === "ready" ? messages.length : -1} />
+          {/* Refreshes the quota (and the offered models) after each turn: the turn has just spent tokens. Hidden when
+              no model is offered: the server builds on its env default. */}
+          {buildModel && (
+            <ModelPicker
+              models={offer.models}
+              value={buildModel}
+              onChange={(id) => writeStored("local", MODEL_KEY, id)}
+              onOffer={setOffer}
+              refreshKey={status === "ready" ? messages.length : -1}
+            />
+          )}
         </div>
         <button
           type="submit"

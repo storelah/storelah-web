@@ -17,6 +17,8 @@ import { getAppBundle } from "@/lib/apps";
 import { applyBlueprint, generateBlueprint } from "./blueprint";
 import { designCodeView } from "./design-code-view";
 import { designView } from "./design-view";
+import { withUsageStep } from "@/lib/usage/context";
+import { timeRequest } from "@/lib/usage/queue";
 
 export type ProgressData = { steps: string[]; state: "working" | "done" | "error" };
 
@@ -52,9 +54,14 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
           report("working");
         };
         try {
-          const { blueprint, need } = await generateBlueprint(brief, step);
-          step("Saving tables and components");
-          const { slug } = await applyBlueprint(tenantId, brief, blueprint);
+          // Re-filed from build_chat to build_app: the cost report counts this as building an app, not chatting.
+          // Timed as one app build (build.app) from the blueprint to the saved rows, like the generate route.
+          const { blueprint, need, slug } = await timeRequest("build.app", async () => {
+            const { blueprint, need } = await withUsageStep((s) => s ?? "chat", () => generateBlueprint(brief, step), "build_app");
+            step("Saving tables and components");
+            const { slug } = await applyBlueprint(tenantId, brief, blueprint);
+            return { blueprint, need, slug };
+          });
           steps.push(`Built ${blueprint.app.name}`);
           report("done");
           return {
@@ -98,20 +105,24 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
       execute: async ({ slug, request, style }) => {
         const bundle = await getAppBundle(tenantId, slug);
         if (!bundle) throw new Error(`No app with slug ${slug}`);
-        const design = () => (style === "bespoke" ? designCodeView(tenantId, bundle, request) : designView(tenantId, bundle, request));
+        // Logged as design_view, as the same request from the app page is.
+        const design = () =>
+          withUsageStep((s) => s ?? "chat", () => (style === "bespoke" ? designCodeView(tenantId, bundle, request) : designView(tenantId, bundle, request)), "design_view");
         // A draft that still fails its checks after the repair round usually passes on a fresh attempt.
-        let view;
-        try {
-          view = await design();
-        } catch (first) {
-          console.warn("design_view: first design failed, trying once more:", (first as Error).message);
+        // Timed as one designed view (build.view.code / build.view.blocks), the retry included.
+        const view = await timeRequest(style === "bespoke" ? "build.view.code" : "build.view.blocks", async () => {
           try {
-            view = await design();
-          } catch (second) {
-            console.error("design_view failed twice:", (second as Error).message);
-            throw new Error("The design kept referring to things this app doesn't track. Try describing the view differently.");
+            return await design();
+          } catch (first) {
+            console.warn("design_view: first design failed, trying once more:", (first as Error).message);
+            try {
+              return await design();
+            } catch (second) {
+              console.error("design_view failed twice:", (second as Error).message);
+              throw new Error("The design kept referring to things this app doesn't track. Try describing the view differently.");
+            }
           }
-        }
+        });
         return { slug, appName: bundle.app.name, request, ...view };
       },
       // The model learns only what was actually drawn, so its summary cannot promise more than the preview shows.

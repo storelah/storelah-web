@@ -14,7 +14,7 @@
  * role `app_user`, which cannot bypass RLS.
  */
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, date, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** Non-superuser role the app runs queries as. Created by drizzle-kit (entities.roles). */
 export const appUser = pgRole("app_user");
@@ -418,9 +418,101 @@ export const USAGE_FLOWS = ["build_chat", "build_app", "design_view", "ingest", 
 export type UsageFlow = (typeof USAGE_FLOWS)[number];
 
 /**
- * One row per model call. `request_id` groups the calls one user request made (a build, a capture), so a request's
- * total is a GROUP BY. Costs are computed from ai_models at write time and stored, so a later price change never
- * rewrites history. Rows are appended in batches by an in-process queue and never block or fail the call they log.
+ * What a call is billed by. Chat and decision models bill tokens (input_tokens / output_tokens); realtime speech-to-text
+ * bills seconds of audio sent and text-to-speech bills characters, both in `quantity`. A model's price in
+ * payload.ai_models is always "per 1M units" of the row's unit.
+ */
+export const USAGE_UNITS = ["tokens", "seconds", "chars"] as const;
+export type UsageUnit = (typeof USAGE_UNITS)[number];
+
+/** latency_daily scopes: one user request end to end, or a stage inside one (src/lib/usage/latency.ts). */
+export const LATENCY_SCOPES = ["request", "step"] as const;
+export type LatencyScope = (typeof LATENCY_SCOPES)[number];
+
+/** A zeroed latency histogram (src/lib/usage/latency.ts: 12 buckets), the default of every latency_hist column. */
+const EMPTY_HIST = sql`'{0,0,0,0,0,0,0,0,0,0,0,0}'::bigint[]`;
+
+/**
+ * Model usage per Kuala Lumpur calendar day, user, flow, step, model and unit: the source of every money and usage
+ * figure (/admin/usage, /admin/costs, the users dashboard). The usage queue (src/lib/usage/queue.ts) groups each batch
+ * in memory by this key and adds it with ONE `INSERT ... ON CONFLICT DO UPDATE SET x = x + excluded.x`, in the same
+ * transaction as model_usage and the debug log rows, so a retried batch is never counted twice. Its size grows with
+ * days × active users × distinct (flow, step, model), not with calls. Costs are computed from ai_models at write time.
+ *
+ * `user_id` is null for calls nobody opened a request for (scripts, background work): the key is a NULLS NOT DISTINCT
+ * unique constraint, so those calls share one row per day like any user's. No foreign key on purpose: deleting a user
+ * must neither drop spend already billed (cascade) nor merge it into the no-user row (set null would collide with
+ * it). `tenant_id` is informational (the tenant of the latest call), not part of the key.
+ * Not tenant-scoped and not under RLS: written through the owner connection, read only by admins.
+ */
+export const aiUsageDaily = pgTable(
+  "ai_usage_daily",
+  {
+    day: date("day", { mode: "string" }).notNull(),
+    userId: text("user_id"),
+    tenantId: uuid("tenant_id"),
+    flow: text("flow", { enum: USAGE_FLOWS }).notNull(),
+    step: text("step").notNull(),
+    model: text("model").notNull(),
+    unit: text("unit", { enum: USAGE_UNITS }).notNull().default("tokens"),
+    calls: integer("calls").notNull().default(0),
+    errors: integer("errors").notNull().default(0),
+    inputTokens: bigint("input_tokens", { mode: "number" }).notNull().default(0),
+    outputTokens: bigint("output_tokens", { mode: "number" }).notNull().default(0),
+    /** Seconds of audio ("seconds") or characters ("chars"); 0 on a tokens row, as in ai_usage_log. */
+    quantity: numeric("quantity", { precision: 20, scale: 4, mode: "number" }).notNull().default(0),
+    cost: numeric("cost", { precision: 16, scale: 8, mode: "number" }).notNull().default(0),
+    currency: text("currency").notNull().default("USD"),
+    /**
+     * Latency of the calls that measured one (src/lib/usage/latency.ts): how many, their summed and largest duration,
+     * and the count per fixed bucket. A call logged without a duration (the voice agent's per-minute speech billing)
+     * counts in `calls` but not here, so timed_calls <= calls.
+     */
+    timedCalls: integer("timed_calls").notNull().default(0),
+    durationMsSum: bigint("duration_ms_sum", { mode: "number" }).notNull().default(0),
+    durationMsMax: integer("duration_ms_max").notNull().default(0),
+    latencyHist: bigint("latency_hist", { mode: "number" }).array().notNull().default(EMPTY_HIST),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("ai_usage_daily_key").on(t.day, t.userId, t.flow, t.step, t.model, t.unit).nullsNotDistinct(),
+    index("ai_usage_daily_user_day").on(t.userId, t.day),
+  ],
+);
+
+/**
+ * Latency per Kuala Lumpur day, user, scope and name, for timings that are not billed calls (src/lib/usage/latency.ts):
+ * scope "request" is one user request end to end (an ingestion, an app build, a voice turn), named by its kind; scope
+ * "step" is a stage inside one (a capture's transcribe / decide / extract, the voice agent's ASR final, TTS first
+ * audio, LLM first token, DB save). Written by the usage queue in the same flush and transaction as ai_usage_daily, with
+ * the same additive upsert, so it grows with days × users × names, never with requests. `samples` counts every
+ * request (errors included), `timed` those with a duration; the histogram, sum and max cover the timed ones.
+ * Not tenant-scoped and not under RLS, like the other usage tables; no foreign key on user_id for the same reasons.
+ */
+export const latencyDaily = pgTable(
+  "latency_daily",
+  {
+    day: date("day", { mode: "string" }).notNull(),
+    userId: text("user_id"),
+    scope: text("scope", { enum: LATENCY_SCOPES }).notNull(),
+    name: text("name").notNull(),
+    samples: integer("samples").notNull().default(0),
+    errors: integer("errors").notNull().default(0),
+    timed: integer("timed").notNull().default(0),
+    durationMsSum: bigint("duration_ms_sum", { mode: "number" }).notNull().default(0),
+    durationMsMax: integer("duration_ms_max").notNull().default(0),
+    latencyHist: bigint("latency_hist", { mode: "number" }).array().notNull().default(EMPTY_HIST),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("latency_daily_key").on(t.day, t.userId, t.scope, t.name).nullsNotDistinct(), index("latency_daily_user_day").on(t.userId, t.day)],
+);
+
+/**
+ * The per-call DEBUG log: a bounded sample of calls with their trimmed payload, for the admin's payload view. Money and
+ * usage figures never come from here (they come from ai_usage_daily). Which calls are kept is set by USAGE_CALL_LOG
+ * (off | errors | sample, the default: errors plus USAGE_CALL_LOG_SAMPLE of requests | all) and rows older than
+ * USAGE_CALL_LOG_DAYS are purged by the queue; see src/lib/usage/queue.ts. `request_id` groups the calls one user
+ * request made (a build, a capture, a voice conversation). Costs are computed from ai_models at write time.
  */
 export const aiUsageLog = pgTable(
   "ai_usage_log",
@@ -436,6 +528,13 @@ export const aiUsageLog = pgTable(
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
+    unit: text("unit", { enum: USAGE_UNITS }).notNull().default("tokens"),
+    /**
+     * Billed units of a "seconds" or "chars" row (audio seconds sent to ASR, characters sent to TTS), costed as
+     * quantity × input price / 1M. Always 0 on a "tokens" row: its units are the two token columns, and keeping
+     * quantity out of them means no sum ever counts a token twice.
+     */
+    quantity: numeric("quantity", { precision: 16, scale: 4, mode: "number" }).notNull().default(0),
     inputCost: numeric("input_cost", { precision: 16, scale: 8, mode: "number" }).notNull().default(0),
     outputCost: numeric("output_cost", { precision: 16, scale: 8, mode: "number" }).notNull().default(0),
     currency: text("currency").notNull().default("USD"),
@@ -451,6 +550,91 @@ export const aiUsageLog = pgTable(
     index("ai_usage_log_flow_at").on(t.flow, t.at),
     index("ai_usage_log_request").on(t.requestId),
   ],
+);
+
+/**
+ * USD per component, as stored in voice_conversations.breakdown. LLM is split by flow: llmBuild = build_chat +
+ * build_app + design_view, llmIngest = ingest (web capture and voice). Jev is its own bucket.
+ */
+export type CostBreakdownJson = { asr: number; tts: number; llmBuild: number; llmIngest: number; jev: number; other: number };
+
+/** One billed line of a voice conversation: its calls per (step, model, unit), costed by the agent's meter. */
+export type ConversationLineJson = {
+  step: string;
+  model: string;
+  unit: UsageUnit;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  quantity: number;
+  costUsd: number;
+};
+
+/**
+ * One row per voice conversation (one LiveKit agent session), for "a 7 minute conversation cost USD 0.014". The id is
+ * the request_id of every usage call the conversation made (uuidv5 of the agent's session id). Upserted by the agent
+ * every minute and once more at session end, so a crashed worker loses at most a minute. Every figure is the agent
+ * meter's own (agent/usage/meter.ts): it sees each call logged under the conversation id and costs it from the same
+ * price list as the usage queue, so billed figures (asr_seconds_sent, tts_chars, tokens, cost, breakdown, lines) need
+ * no per-call rows; the same calls also go to ai_usage_daily. Not tenant-scoped and not under RLS, like the usage
+ * tables: written through the owner connection, read only by admins.
+ */
+export const voiceConversations = pgTable(
+  "voice_conversations",
+  {
+    id: uuid("id").primaryKey(),
+    userId: text("user_id").references(() => authUsers.id, { onDelete: "set null" }),
+    tenantId: uuid("tenant_id"),
+    room: text("room"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    /** Null until the session ended cleanly; a crashed session keeps the last periodic snapshot. */
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    durationMs: integer("duration_ms").notNull().default(0),
+    turns: integer("turns").notNull().default(0),
+    /** Seconds of audio sent to the ASR (billed) and seconds the session received from the microphone. */
+    asrSecondsSent: numeric("asr_seconds_sent", { precision: 12, scale: 3, mode: "number" }).notNull().default(0),
+    asrSecondsHeard: numeric("asr_seconds_heard", { precision: 12, scale: 3, mode: "number" }).notNull().default(0),
+    /** Characters sent to the TTS provider (billed), served from the phrase cache (free), and audio produced. */
+    ttsChars: integer("tts_chars").notNull().default(0),
+    ttsCachedChars: integer("tts_cached_chars").notNull().default(0),
+    ttsAudioMs: integer("tts_audio_ms").notNull().default(0),
+    ttsProvider: text("tts_provider").notNull().default(""),
+    llmInputTokens: integer("llm_input_tokens").notNull().default(0),
+    llmOutputTokens: integer("llm_output_tokens").notNull().default(0),
+    jevInputTokens: integer("jev_input_tokens").notNull().default(0),
+    costUsd: numeric("cost_usd", { precision: 16, scale: 8, mode: "number" }).notNull().default(0),
+    breakdown: jsonb("breakdown").$type<CostBreakdownJson>().notNull().default({ asr: 0, tts: 0, llmBuild: 0, llmIngest: 0, jev: 0, other: 0 }),
+    /** Per (step, model, unit): calls, tokens, quantity and USD, so the conversation page needs no per-call rows. */
+    lines: jsonb("lines").$type<ConversationLineJson[]>().notNull().default([]),
+    /**
+     * Turn latency (end of the user's turn → first audio of the reply), from the turn log: turns with a reply heard,
+     * their summed duration and the fixed-bucket histogram (src/lib/usage/latency.ts), for the conversation's avg / p95.
+     */
+    timedTurns: integer("timed_turns").notNull().default(0),
+    turnLatencyMsSum: bigint("turn_latency_ms_sum", { mode: "number" }).notNull().default(0),
+    turnLatencyMsMax: integer("turn_latency_ms_max").notNull().default(0),
+    turnLatencyHist: bigint("turn_latency_hist", { mode: "number" }).array().notNull().default(EMPTY_HIST),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("voice_conversations_user_started").on(t.userId, t.startedAt), index("voice_conversations_started").on(t.startedAt)],
+);
+
+/**
+ * Seconds of active app use per user per calendar day in Kuala Lumpur, added to by the browser's heartbeat
+ * (POST /api/activity, at most 75 s per call). One row per user and day, so a month of use is 30 rows, not 40K
+ * heartbeats. Not tenant-scoped and not under RLS: written through the owner connection, read only by admins.
+ */
+export const userActivityDaily = pgTable(
+  "user_activity_daily",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    activeSeconds: integer("active_seconds").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] }), index("user_activity_daily_day").on(t.day)],
 );
 
 /** Every privileged admin action (simulating an account, changing a role), with who, whom, when and from where. */

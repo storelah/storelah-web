@@ -3,7 +3,9 @@
 /**
  * The model the app builder runs on, picked in the prompt bar, with how much of each model's free quota is left.
  * The quota is this app's own count of tokens spent (src/lib/ai/usage.ts): Model Studio has no API for it.
- * Refreshed when the picker opens and after each build turn (`refreshKey`).
+ * Lists only the models an admin has switched on for the builder (`models`, from /api/models); each load passes the
+ * current list up (`onOffer`), so a model switched off meanwhile drops out. Refreshed when the picker opens and after
+ * each build turn (`refreshKey`).
  *
  * The list is portalled to <body> with fixed positioning, so no parent (the prompt bar, the sticky chat footer, the
  * header) can clip it or cover it:
@@ -16,7 +18,7 @@ import { createPortal } from "react-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { cx } from "@/components/ui";
-import { BUILD_MODELS, FREE_QUOTA_TOKENS, type BuildModelId, type ModelQuota } from "@/lib/ai/models";
+import { BUILD_MODELS, FREE_QUOTA_TOKENS, type BuildModelId, type BuildModelOffer, type ModelQuota } from "@/lib/ai/models";
 
 /** Width of the dropdown, and the margin it keeps from the window's edges, in px. */
 const MENU_W = 320;
@@ -33,11 +35,13 @@ function tone(left: number) {
 const pct = (left: number) => (left >= 1 ? "100%" : left <= 0 ? "0%" : `${(Math.floor(left * 1000 + 1e-6) / 10).toFixed(1)}%`);
 const tokens = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
-async function fetchQuotas(): Promise<Record<string, ModelQuota> | null> {
+type Loaded = { offer: BuildModelOffer; quotas: Record<string, ModelQuota> };
+
+async function fetchModels(): Promise<Loaded | null> {
   const res = await fetch("/api/models", { cache: "no-store" }).catch(() => null);
   if (!res?.ok) return null;
-  const { quotas } = (await res.json()) as { quotas: ModelQuota[] };
-  return Object.fromEntries(quotas.map((q) => [q.id, q]));
+  const { models, default: fallback, quotas } = (await res.json()) as BuildModelOffer & { quotas: ModelQuota[] };
+  return { offer: { models, default: fallback }, quotas: Object.fromEntries(quotas.map((q) => [q.id, q])) };
 }
 
 /** A bottom sheet on phones, narrow windows, and any touch-first screen. */
@@ -57,7 +61,19 @@ function place(button: HTMLElement): CSSProperties {
     : { left, width, bottom: vh - r.top + 8, maxHeight: Math.min(480, above) };
 }
 
-export function ModelPicker({ value, onChange, refreshKey }: { value: BuildModelId; onChange: (id: BuildModelId) => void; refreshKey?: unknown }) {
+export function ModelPicker({
+  models,
+  value,
+  onChange,
+  onOffer,
+  refreshKey,
+}: {
+  models: readonly BuildModelId[];
+  value: BuildModelId;
+  onChange: (id: BuildModelId) => void;
+  onOffer?: (offer: BuildModelOffer) => void;
+  refreshKey?: unknown;
+}) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [pos, setPos] = useState<CSSProperties>({});
@@ -65,15 +81,23 @@ export function ModelPicker({ value, onChange, refreshKey }: { value: BuildModel
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(() => fetchQuotas().then((q) => q && setQuotas(q)), []);
+  const apply = useCallback(
+    (loaded: Loaded | null) => {
+      if (!loaded) return;
+      setQuotas(loaded.quotas);
+      onOffer?.(loaded.offer);
+    },
+    [onOffer],
+  );
+  const load = useCallback(() => fetchModels().then(apply), [apply]);
 
   useEffect(() => {
     let live = true;
-    void fetchQuotas().then((q) => live && q && setQuotas(q));
+    void fetchModels().then((loaded) => live && apply(loaded));
     return () => {
       live = false;
     };
-  }, [refreshKey]);
+  }, [refreshKey, apply]);
 
   // Closes on a press outside the button and the list, or Escape. A resize can change sheet vs dropdown: it closes too.
   // The dropdown follows the button while the page (or the chat) scrolls.
@@ -100,12 +124,13 @@ export function ModelPicker({ value, onChange, refreshKey }: { value: BuildModel
     };
   }, [open, sheet]);
 
-  const current = BUILD_MODELS.find((m) => m.id === value) ?? BUILD_MODELS[0];
+  const offered = BUILD_MODELS.filter((m) => models.includes(m.id));
+  const current = offered.find((m) => m.id === value) ?? offered[0] ?? BUILD_MODELS.find((m) => m.id === value) ?? BUILD_MODELS[0];
   const q = quotas[current.id];
 
-  const rows = BUILD_MODELS.map((m, i) => {
+  const rows = offered.map((m, i) => {
     const mq = quotas[m.id];
-    const heading = i === 0 || BUILD_MODELS[i - 1].provider !== m.provider;
+    const heading = i === 0 || offered[i - 1].provider !== m.provider;
     const on = m.id === value;
     return (
       <Fragment key={m.id}>

@@ -3,7 +3,8 @@ import { guardApi, requireAccess } from "@/lib/access";
 import { runCapture, type CaptureInput } from "@/lib/ai/pipeline";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureKey, putObject } from "@/lib/storage/s3";
-import { withUsageRequest } from "@/lib/usage/context";
+import { currentUsage, withUsageRequest } from "@/lib/usage/context";
+import { recordRequest, recordStep } from "@/lib/usage/queue";
 
 export const maxDuration = 60;
 
@@ -21,7 +22,17 @@ export async function POST(req: Request) {
   return withUsageRequest({ flow: "ingest", userId, tenantId }, () => capture(req, tenantId));
 }
 
+/** A capture's stage timings (captures.timings) as latency steps, so the dashboard shows where one ingestion's time goes. */
+const STAGES = [
+  ["transcribe", "capture.transcribe"],
+  ["decide", "capture.decide"],
+  ["extract", "capture.extract"],
+] as const;
+
 async function capture(req: Request, tenantId: string): Promise<Response> {
+  // One ingestion request, timed from here (upload and transcription included) to the result line being sent.
+  const started = Date.now();
+  const usage = currentUsage();
   try {
     const contentType = req.headers.get("content-type") ?? "";
     let input: Omit<CaptureInput, "onTranscript">;
@@ -46,12 +57,18 @@ async function capture(req: Request, tenantId: string): Promise<Response> {
     const stream = new ReadableStream({
       async start(controller) {
         const send = (event: Record<string, unknown>) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        const kind = input.kind === "voice" ? "ingest.web_voice" : "ingest.web_text";
         try {
           const result = await runCapture({ ...input, onTranscript: (text, language) => send({ type: "transcript", text, language }) });
           send({ type: "result", ...result });
+          // A capture that saved nothing ("failed": nothing heard, no match, nothing valid) counts as an error.
+          recordRequest(kind, Date.now() - started, { error: result.capture.status === "failed", context: usage });
+          const timings = (result.capture.timings ?? {}) as Record<string, number>;
+          for (const [key, name] of STAGES) if (typeof timings[key] === "number") recordStep(name, timings[key], { context: usage });
         } catch (e) {
           console.error(e);
           send({ type: "error", error: (e as Error).message });
+          recordRequest(kind, Date.now() - started, { error: true, context: usage });
         }
         controller.close();
       },
@@ -59,6 +76,8 @@ async function capture(req: Request, tenantId: string): Promise<Response> {
     return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-cache" } });
   } catch (e) {
     console.error(e);
+    const voice = (req.headers.get("content-type") ?? "").includes("multipart/form-data");
+    recordRequest(voice ? "ingest.web_voice" : "ingest.web_text", Date.now() - started, { error: true, context: usage });
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
 }

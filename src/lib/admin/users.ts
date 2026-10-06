@@ -46,16 +46,17 @@ function userRowsQuery() {
     .from(t.authSessions)
     .groupBy(t.authSessions.userId)
     .as("sessions_per");
+  // From the daily rollup: the per-call log is a bounded debug log, not a complete record.
   const usagePer = db
     .select({
-      userId: t.aiUsageLog.userId,
-      cost: sql<string>`sum(${t.aiUsageLog.inputCost} + ${t.aiUsageLog.outputCost})`.as("cost"),
-      tokens: sql<string>`sum(${t.aiUsageLog.inputTokens} + ${t.aiUsageLog.outputTokens})`.as("tokens"),
-      calls: count().as("calls"),
-      lastAt: max(t.aiUsageLog.at).as("usage_last"),
+      userId: t.aiUsageDaily.userId,
+      cost: sql<string>`sum(${t.aiUsageDaily.cost})`.as("cost"),
+      tokens: sql<string>`sum(${t.aiUsageDaily.inputTokens} + ${t.aiUsageDaily.outputTokens})`.as("tokens"),
+      calls: sql<string>`sum(${t.aiUsageDaily.calls})`.as("calls"),
+      lastAt: max(t.aiUsageDaily.updatedAt).as("usage_last"),
     })
-    .from(t.aiUsageLog)
-    .groupBy(t.aiUsageLog.userId)
+    .from(t.aiUsageDaily)
+    .groupBy(t.aiUsageDaily.userId)
     .as("usage_per");
 
   return db
@@ -125,15 +126,15 @@ export async function getAdminUser(id: string): Promise<AdminUserRow | null> {
 export async function spendByModel(userId: string) {
   const rows = await db
     .select({
-      model: t.aiUsageLog.model,
-      cost: sql<string>`sum(${t.aiUsageLog.inputCost} + ${t.aiUsageLog.outputCost})`,
-      tokens: sql<string>`sum(${t.aiUsageLog.inputTokens} + ${t.aiUsageLog.outputTokens})`,
-      calls: count(),
-      currency: max(t.aiUsageLog.currency),
+      model: t.aiUsageDaily.model,
+      cost: sql<string>`sum(${t.aiUsageDaily.cost})`,
+      tokens: sql<string>`sum(${t.aiUsageDaily.inputTokens} + ${t.aiUsageDaily.outputTokens})`,
+      calls: sql<string>`sum(${t.aiUsageDaily.calls})`,
+      currency: max(t.aiUsageDaily.currency),
     })
-    .from(t.aiUsageLog)
-    .where(eq(t.aiUsageLog.userId, userId))
-    .groupBy(t.aiUsageLog.model)
-    .orderBy(desc(sql`sum(${t.aiUsageLog.inputCost} + ${t.aiUsageLog.outputCost})`));
+    .from(t.aiUsageDaily)
+    .where(eq(t.aiUsageDaily.userId, userId))
+    .groupBy(t.aiUsageDaily.model)
+    .orderBy(desc(sql`sum(${t.aiUsageDaily.cost})`));
   return rows.map((r) => ({ model: r.model, cost: n(r.cost), tokens: n(r.tokens), calls: n(r.calls), currency: r.currency ?? "USD" }));
 }

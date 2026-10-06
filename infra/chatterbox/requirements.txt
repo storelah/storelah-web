@@ -1,0 +1,20 @@
+# Chatterbox Multilingual TTS server (infra/chatterbox/server.py). Python 3.11, macOS arm64 (CPU/MPS torch wheels).
+# chatterbox-tts itself is installed with --no-deps (see README) so its demo-only `gradio` dependency is skipped;
+# these are its runtime dependencies, pinned as in its pyproject.
+chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox@5de7a54aa4e5e2baadb0182dde554908b48b85c2  # master 2026-07-21: Multilingual V3 (PyPI 0.1.7 only has V2)
+numpy>=1.24.0,<2.0.0
+librosa==0.11.0
+s3tokenizer
+torch==2.6.0
+torchaudio==2.6.0
+transformers==5.2.0
+diffusers==0.29.0
+resemble-perth>=1.0.0
+conformer==0.3.2
+safetensors==0.5.3
+spacy-pkuseg
+pykakasi==2.3.0
+pyloudnorm
+omegaconf
+# resemble-perth (the watermarker) still imports pkg_resources, which setuptools 81 removed.
+setuptools<81

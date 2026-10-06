@@ -35,6 +35,12 @@ export function isBuildModel(id: unknown): id is BuildModelId {
   return BUILD_MODELS.some((m) => m.id === id);
 }
 
+/**
+ * The builder models an admin has switched on ("Show in app builder"), in this list's order, and the one a build
+ * without a model uses; null when none is on. Which are on lives in the database: src/lib/ai/build-models.ts.
+ */
+export type BuildModelOffer = { models: BuildModelId[]; default: BuildModelId | null };
+
 type Flags = { thinking?: boolean; coder?: boolean; fixedTemperature?: boolean };
 const byId = new Map<string, Flags>(
   BUILD_MODELS.map((m): [string, Flags] => [

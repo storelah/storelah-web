@@ -19,8 +19,9 @@ function Field({ label, children, mono }: { label: string; children: ReactNode; 
 }
 
 /**
- * Admin > Usage > one call: who and what it was for, the other calls the same request made (with the request's total),
- * and its payload in readable sections.
+ * Admin > Usage > one call from the debug log: who and what it was for, the other calls of the same request the log
+ * kept (a sampled request keeps all of them; an error alone may be the only one), and its payload in readable sections.
+ * A call the log never kept, or has purged (USAGE_CALL_LOG_DAYS), is a 404.
  */
 export async function CallPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage();
@@ -76,8 +77,8 @@ export async function CallPage({ params }: { params: Promise<{ id: string }> }) 
       </Card>
 
       <Card>
-        <CardTitle hint={`${siblings.length} call${siblings.length === 1 ? "" : "s"}, ${tokens(requestTokens)} tokens`}>
-          This request: {cost(requestCost, call.currency)}
+        <CardTitle hint={`${siblings.length} logged call${siblings.length === 1 ? "" : "s"}, ${tokens(requestTokens)} tokens`}>
+          This request (logged calls): {cost(requestCost, call.currency)}
         </CardTitle>
         <CallsTable rows={siblings} current={call.id} showUser={false} />
       </Card>

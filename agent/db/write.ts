@@ -1,0 +1,286 @@
+/**
+ * The voice agent's ONLY write path to the database.
+ *
+ * Every function runs inside one `withTenant` transaction (RLS on, tenant from the server-signed dispatch metadata) and
+ * uses drizzle's parameterised builders; nothing here splices user text into SQL.
+ *
+ * Idempotency: a record's id is UUIDv5(`${sessionId}:${turnId}:${collectionId}`) and the insert is
+ * `on conflict do nothing`, so processing the same turn twice (a retried RPC, a double confirm) saves one row. The
+ * capture row that goes with it has a derived id too and is only written when the record was actually created.
+ *
+ * Values are validated with the collection's record schema exactly like the capture pipeline's `lenient` step: a value
+ * that breaks its field's rule is dropped and the rest is kept; a row with nothing left is not saved.
+ */
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { withTenant } from "@/lib/db/client";
+import * as t from "@/lib/db/schema";
+import { restoreRecords, trashRecords } from "@/lib/record-trash";
+import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
+import { agentConfig } from "../config";
+import type { PendingRecord, TableCtx, TurnSource, WriteResult } from "../contracts";
+import { localDate } from "../session/clock";
+import { uuidv5 } from "./uuid";
+
+type FieldRow = Pick<t.Field, "key" | "type" | "options" | "required">;
+
+/** Validates, dropping values that break their field's rule (pipeline.ts `lenient`). Null when nothing usable is left. */
+export function lenient(fields: FieldRow[], row: Record<string, unknown>): Record<string, unknown> | null {
+  const first = validateRecord(fields, row);
+  if (first.ok) return isBlankRecord(first.value) ? null : first.value;
+  const bad = new Set(first.errors.map((e) => e.replace(/^\/([^ ]*).*/, "$1")).filter(Boolean));
+  const trimmed = Object.fromEntries(Object.entries(row).filter(([k]) => !bad.has(k)));
+  const second = validateRecord(fields, trimmed);
+  return second.ok && !isBlankRecord(second.value) ? second.value : null;
+}
+
+/** Date fields marked "prefill with now" get today / now when the entry did not say when (as the pipeline does). */
+function fillDefaultNow(fields: t.Field[], row: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...row };
+  const tz = agentConfig().timeZone;
+  for (const f of fields) {
+    if ((f.type === "date" || f.type === "datetime") && out[f.key] == null && f.options.defaultNow) {
+      out[f.key] = f.type === "date" ? localDate(tz) : new Date().toISOString();
+    }
+  }
+  return out;
+}
+
+export const recordIdFor = (sessionId: string, turnId: string, collectionId: string) => uuidv5(`${sessionId}:${turnId}:${collectionId}`);
+export const clarifyCaptureIdFor = (sessionId: string, turnId: string) => uuidv5(`${sessionId}:${turnId}:clarify`);
+const captureIdFor = (recordId: string) => uuidv5(`${recordId}:capture`);
+
+export class NothingToSaveError extends Error {
+  constructor() {
+    super("No usable values were found in the entry.");
+  }
+}
+
+export type WriteRecordInput = {
+  tenantId: string;
+  sessionId: string;
+  turnId: string;
+  table: TableCtx;
+  data: Record<string, unknown>;
+  source: TurnSource;
+  transcript: string;
+  /** Router answers, probabilities, intent, model, …: stored as the capture's decision JSON (plus `agent: true`). */
+  routeInfo: Record<string, unknown>;
+  confidence: number;
+  /** ms per stage; stored on the capture so the Logs page can show latency. */
+  timings: Record<string, number>;
+  /**
+   * The turn whose clarification this save answers. Its needs_confirmation capture is flipped to confirmed with the
+   * record attached, instead of writing a second capture row for the same entry.
+   */
+  answersTurnId?: string | null;
+};
+
+export type WriteRecordResult = WriteResult & { data: Record<string, unknown> };
+
+export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordResult> {
+  const { table } = input;
+  const data = lenient(table.fields, fillDefaultNow(table.fields, input.data));
+  if (!data) throw new NothingToSaveError();
+  const recordId = recordIdFor(input.sessionId, input.turnId, table.collectionId);
+  const decision = {
+    ...input.routeInfo,
+    agent: true,
+    sessionId: input.sessionId,
+    turnId: input.turnId,
+    target: { collectionId: table.collectionId, key: table.collectionKey, label: table.label },
+    app: { id: table.app.id, name: table.app.name },
+  };
+
+  return withTenant(input.tenantId, async (tx) => {
+    const inserted = await tx
+      .insert(t.records)
+      .values({ id: recordId, tenantId: input.tenantId, collectionId: table.collectionId, data, source: input.source })
+      .onConflictDoNothing({ target: t.records.id })
+      .returning({ id: t.records.id });
+    if (inserted.length === 0) return { recordId, created: false, captureId: null, data };
+
+    if (input.answersTurnId) {
+      const clarifyId = clarifyCaptureIdFor(input.sessionId, input.answersTurnId);
+      const updated = await tx
+        .update(t.captures)
+        .set({ status: "confirmed", entries: [data], recordIds: [recordId], collectionId: table.collectionId, confidence: input.confidence, error: null })
+        .where(and(eq(t.captures.id, clarifyId), eq(t.captures.status, "needs_confirmation")))
+        .returning({ id: t.captures.id });
+      if (updated.length > 0) return { recordId, created: true, captureId: updated[0].id, data };
+    }
+
+    const [cap] = await tx
+      .insert(t.captures)
+      .values({
+        id: captureIdFor(recordId),
+        tenantId: input.tenantId,
+        kind: input.source,
+        transcript: input.transcript,
+        decision,
+        extraction: { data: input.data },
+        entries: [data],
+        confidence: input.confidence,
+        status: "saved",
+        collectionId: table.collectionId,
+        recordIds: [recordId],
+        timings: input.timings,
+      })
+      .onConflictDoNothing({ target: t.captures.id })
+      .returning({ id: t.captures.id });
+    return { recordId, created: true, captureId: cap?.id ?? null, data };
+  });
+}
+
+/** The audit row for a turn the agent asked about. Shows on the Logs page as "needs confirming". Idempotent per turn. */
+export async function recordClarification(input: {
+  tenantId: string;
+  sessionId: string;
+  source: TurnSource;
+  pending: PendingRecord;
+  table: TableCtx | null;
+  routeInfo: Record<string, unknown>;
+  confidence: number;
+  timings: Record<string, number>;
+}): Promise<string | null> {
+  const id = clarifyCaptureIdFor(input.sessionId, input.pending.turnId);
+  const rows = await withTenant(input.tenantId, (tx) =>
+    tx
+      .insert(t.captures)
+      .values({
+        id,
+        tenantId: input.tenantId,
+        kind: input.source,
+        transcript: input.pending.transcript,
+        decision: { ...input.routeInfo, agent: true, sessionId: input.sessionId, turnId: input.pending.turnId, question: input.pending.question, missing: input.pending.missing, candidateKeys: input.pending.candidateKeys },
+        extraction: { data: input.pending.data },
+        entries: [input.pending.data],
+        confidence: input.confidence,
+        status: "needs_confirmation",
+        collectionId: input.table?.collectionId ?? null,
+        timings: input.timings,
+      })
+      .onConflictDoNothing({ target: t.captures.id })
+      .returning({ id: t.captures.id }),
+  );
+  return rows[0]?.id ?? null;
+}
+
+/** Marks a held clarification as dropped (the user moved on or said never mind). */
+export async function discardClarification(tenantId: string, sessionId: string, turnId: string): Promise<void> {
+  const id = clarifyCaptureIdFor(sessionId, turnId);
+  await withTenant(tenantId, (tx) => tx.update(t.captures).set({ status: "discarded" }).where(and(eq(t.captures.id, id), eq(t.captures.status, "needs_confirmation"))));
+}
+
+async function recordRow(tenantId: string, recordId: string) {
+  const [row] = await withTenant(tenantId, (tx) => tx.select().from(t.records).where(eq(t.records.id, recordId)).limit(1));
+  return row ?? null;
+}
+
+export type UndoResult = { recordId: string; collectionId: string; batchId: string; data: Record<string, unknown> };
+
+/**
+ * Moves the record to the trash (src/lib/record-trash.ts), the same Undo the "My data" page uses, so it can be put back
+ * for a day with `redoRecord(batchId)`. Null when the record is already gone.
+ */
+export async function undoRecord(tenantId: string, recordId: string): Promise<UndoResult | null> {
+  const row = await recordRow(tenantId, recordId);
+  if (!row) return null;
+  const res = await trashRecords(tenantId, row.collectionId, [recordId]);
+  if (!res) return null;
+  // The capture that saved it would still read "saved" on the Logs page; it is discarded now, and saved again on redo.
+  await setCaptureStatus(tenantId, recordId, "discarded");
+  return { recordId, collectionId: row.collectionId, batchId: res.batchId, data: row.data };
+}
+
+/** Puts an undone record back (same id, number and timestamps). */
+export async function redoRecord(tenantId: string, batchId: string, recordId?: string): Promise<boolean> {
+  const restored = (await restoreRecords(tenantId, batchId)) > 0;
+  if (restored && recordId) await setCaptureStatus(tenantId, recordId, "saved");
+  return restored;
+}
+
+/** Status of the agent capture that saved `recordId` (its record_ids contain it). */
+async function setCaptureStatus(tenantId: string, recordId: string, status: t.CaptureStatus) {
+  await withTenant(tenantId, (tx) => tx.update(t.captures).set({ status }).where(sql`${t.captures.recordIds} @> array[${recordId}]::uuid[]`));
+}
+
+export type UpdateResult = { recordId: string; collectionId: string; data: Record<string, unknown>; dropped: string[] };
+
+/** Merges `patch` into the record's values, re-validated against the collection's current fields. */
+export async function updateRecord(tenantId: string, recordId: string, patch: Record<string, unknown>): Promise<UpdateResult | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select().from(t.records).where(eq(t.records.id, recordId)).limit(1);
+    if (!row) return null;
+    const fields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, row.collectionId));
+    const known = new Set(fields.map((f) => f.key));
+    const merged = { ...row.data, ...Object.fromEntries(Object.entries(patch).filter(([k]) => known.has(k))) };
+    const data = lenient(fields, merged);
+    if (!data) return null;
+    const dropped = Object.keys(patch).filter((k) => !known.has(k) || data[k] == null);
+    await tx.update(t.records).set({ data, updatedAt: sql`now()` }).where(eq(t.records.id, recordId));
+    return { recordId, collectionId: row.collectionId, data, dropped };
+  });
+}
+
+const NUMERIC = new Set<t.FieldType>(["number", "currency"]);
+const DATED = new Set<t.FieldType>(["date", "datetime"]);
+const compatible = (a: t.FieldType, b: t.FieldType) => a === b || (NUMERIC.has(a) && NUMERIC.has(b)) || (DATED.has(a) && DATED.has(b));
+
+/**
+ * Re-maps values from one table's fields onto another's: same key and compatible type first, then the first unused
+ * source field of a compatible type (an amount stays an amount, a date a date). Select values survive only when the
+ * target offers that choice. Everything else is reported as dropped.
+ */
+export function remapData(from: t.Field[], to: t.Field[], data: Record<string, unknown>): { data: Record<string, unknown>; dropped: string[] } {
+  const out: Record<string, unknown> = {};
+  const used = new Set<string>();
+  const fits = (src: t.Field, dst: t.Field) => {
+    const v = data[src.key];
+    if (v == null || v === "" || !compatible(src.type, dst.type)) return false;
+    if (dst.type === "select") return (dst.options.choices ?? []).some((c) => c.value === v);
+    return true;
+  };
+  for (const dst of to) {
+    const src = from.find((f) => f.key === dst.key);
+    if (src && fits(src, dst)) {
+      out[dst.key] = data[src.key];
+      used.add(src.key);
+    }
+  }
+  for (const dst of to) {
+    if (dst.key in out) continue;
+    const src = from.find((f) => !used.has(f.key) && f.type !== "select" && fits(f, dst));
+    if (src) {
+      out[dst.key] = data[src.key];
+      used.add(src.key);
+    }
+  }
+  const dropped = from.filter((f) => !used.has(f.key) && data[f.key] != null && data[f.key] !== "").map((f) => f.key);
+  return { data: out, dropped };
+}
+
+export type MoveResult = { recordId: string; fromCollectionId: string; data: Record<string, unknown>; dropped: string[] };
+
+/**
+ * Moves a record to another table, keeping its id (so the web page's row and later corrections still find it).
+ * Delete + insert in one transaction: the new collection numbers it (records_assign_seq) and recomputes occurred_at.
+ */
+export async function moveRecord(tenantId: string, recordId: string, toCollectionId: string, table: TableCtx): Promise<MoveResult | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select().from(t.records).where(eq(t.records.id, recordId)).limit(1);
+    if (!row) return null;
+    if (row.collectionId === toCollectionId) return { recordId, fromCollectionId: row.collectionId, data: row.data, dropped: [] };
+    const fromFields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, row.collectionId));
+    const mapped = remapData(fromFields, table.fields, row.data);
+    const data = lenient(table.fields, fillDefaultNow(table.fields, mapped.data));
+    if (!data) return null;
+    await tx.delete(t.records).where(eq(t.records.id, recordId));
+    await tx.insert(t.records).values({ id: recordId, tenantId, collectionId: toCollectionId, data, source: row.source, createdAt: row.createdAt });
+    // Keep the Logs page truthful: the capture that saved it now points at the new table.
+    await tx
+      .update(t.captures)
+      .set({ collectionId: toCollectionId, entries: [data] })
+      .where(and(sql`${recordId}::uuid = any(${t.captures.recordIds})`, inArray(t.captures.status, ["saved", "confirmed"])));
+    return { recordId, fromCollectionId: row.collectionId, data, dropped: mapped.dropped };
+  });
+}

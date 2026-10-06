@@ -1,0 +1,26 @@
+# Local LiveKit server for the voice agent (docker compose service `livekit`). Development only: the key pair
+# below is public. Production keys come from the environment of the hosting provider, never from this file.
+# Keys follow livekit/livekit config-sample.yaml.
+
+# HTTP API + WebSocket signalling (LIVEKIT_URL=ws://localhost:7880).
+port: 7880
+
+rtc:
+  # ICE over TCP, used when UDP is blocked.
+  tcp_port: 7881
+  # All WebRTC UDP traffic multiplexed through one port, so docker needs a single UDP mapping.
+  # (port_range_start/port_range_end must stay unset for udp_port to take effect.)
+  udp_port: 7882
+  # Do not look up a public IP through STUN: the browser and the agent run on this machine.
+  use_external_ip: false
+  # Advertise 127.0.0.1 in ICE candidates. Inside docker the server only knows its container IP, which the host
+  # browser cannot reach; the ports above are published on the host's loopback, so 127.0.0.1 works for both the
+  # browser and the agent worker.
+  node_ip: 127.0.0.1
+
+# API key: secret. LiveKit logs "secret is too short" for this dev pair and starts anyway. Must match LIVEKIT_API_KEY / LIVEKIT_API_SECRET in .env.local (the token route and the agent).
+keys:
+  devkey: secret
+
+logging:
+  level: info

@@ -131,7 +131,7 @@ export interface Admin {
   collection: 'admins';
 }
 /**
- * Prices per 1M tokens. A call is costed with the price in force when it is logged; changing a price never rewrites past costs.
+ * Prices per 1M units: tokens, seconds of audio sent (speech-to-text) or characters (text-to-speech). A call is costed with the price in force when it is logged; changing a price never rewrites past costs.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "ai-models".
@@ -144,10 +144,18 @@ export interface AiModel {
   modelId: string;
   provider: string;
   label?: string | null;
+  /**
+   * What the prices are per million of. Seconds and characters use the input price only.
+   */
+  unit: 'tokens' | 'seconds' | 'chars';
   inputPricePerMTok: number;
   outputPricePerMTok: number;
   currency: string;
   active?: boolean | null;
+  /**
+   * Shown in the app builder's model picker; turning it off hides it and refuses new builds with it. Only the models the builder knows how to run can be on.
+   */
+  buildEnabled?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -244,10 +252,12 @@ export interface AiModelsSelect<T extends boolean = true> {
   modelId?: T;
   provider?: T;
   label?: T;
+  unit?: T;
   inputPricePerMTok?: T;
   outputPricePerMTok?: T;
   currency?: T;
   active?: T;
+  buildEnabled?: T;
   updatedAt?: T;
   createdAt?: T;
 }

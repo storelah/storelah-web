@@ -5,7 +5,7 @@ This folder is the shared memory of the project. Every agent working here should
 | Folder | What is in it |
 | --- | --- |
 | `agents/` | Working notes for AI agents: conventions, what is verified, what is not, how to test |
-| `architecture/` | Data model (schema as data), component registry, capture pipeline, tenancy and RLS |
+| `architecture/` | Data model (schema as data), component registry, capture pipeline, voice agent (`voice-agent.md`: LiveKit worker, token route, /voice page), tenancy and RLS |
 | `AI-ENGINEERING/` | Prompt structure (where every prompt lives) and future plans (the LangChain/LangGraph decision and what to improve first) |
 | `ai/` | The AI providers actually used (Qwen on DashScope, Jev), request shapes, prompting and validation rules |
 | `decisions/` | Architecture decision records: what was decided, why, and what it overrides |

@@ -1,15 +1,18 @@
 /**
- * The admin's reads of the consumption log: totals, splits by flow, model and user, the recent calls, one call with
- * its request's other calls, and the model catalogue with what each model has cost so far.
+ * The admin's usage reads: totals, splits by flow, model and user, and the model catalogue with what each model has
+ * cost so far, all from the daily rollup (ai_usage_daily); and, from the per-call debug log (ai_usage_log), the recent
+ * errors and samples, one call with its payload, and the other logged calls of its request.
  *
- * Every figure is a SQL aggregate (GROUP BY over the indexed `at` column), so a page never loads log rows into
- * memory to add them up; only the recent-calls page (without payloads) and a single call's payload are read as rows.
- * Read through the owner connection: the log is not tenant-scoped, and only admin pages call this.
+ * Every figure is a SQL aggregate over the rollup's (day, ...) key, so a page never loads per-call rows to add them up
+ * and its cost grows with days × users × models, not with calls. The debug log holds only the calls USAGE_CALL_LOG
+ * keeps, for USAGE_CALL_LOG_DAYS (queue.ts), so its reads are a page of rows by the `at` / request index.
+ * Read through the read-only owner pool: none of these tables is tenant-scoped, and only admin pages call this.
  */
-import { and, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { readDb as db } from "@/lib/db/read";
 import * as t from "@/lib/db/schema";
 import { aiModels } from "@/lib/db/payload-tables";
+import { addDays, klDayOf, klMidnight } from "./day";
 
 export const PERIODS = ["today", "7d", "30d", "all"] as const;
 export type Period = (typeof PERIODS)[number];
@@ -18,63 +21,72 @@ export function isPeriod(v: unknown): v is Period {
   return PERIODS.includes(v as Period);
 }
 
-/** The start of a period. "today" is the calendar day in Kuala Lumpur, where the app's people are. */
-export function periodStart(period: Period, now = new Date()): Date | null {
+/**
+ * The first Kuala Lumpur calendar day of a period (YYYY-MM-DD), or null for all time. Periods are whole days, as the
+ * rollup is: "today" is the current KL day, "7d" and "30d" the last 7 and 30 KL days including today.
+ */
+export function periodStartDay(period: Period, now = new Date()): string | null {
   if (period === "all") return null;
-  if (period === "today") {
-    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(now);
-    return new Date(`${day}T00:00:00+08:00`);
-  }
-  return new Date(now.getTime() - (period === "7d" ? 7 : 30) * 86_400_000);
+  return addDays(klDayOf(now), period === "today" ? 0 : period === "7d" ? -6 : -29);
 }
 
+/** The instant a period starts (midnight in Kuala Lumpur of its first day), for timestamped tables. */
+export function periodStart(period: Period, now = new Date()): Date | null {
+  const day = periodStartDay(period, now);
+  return day ? klMidnight(day) : null;
+}
+
+const d = t.aiUsageDaily;
 const l = t.aiUsageLog;
-const since = (from: Date | null): SQL | undefined => (from ? gte(l.at, from) : undefined);
+const sinceDay = (period: Period) => {
+  const day = periodStartDay(period);
+  return day ? gte(d.day, day) : undefined;
+};
 
 /** The aggregate columns every split shares. Sums come back from Postgres as text; mapWith turns them into numbers. */
 const sums = {
-  calls: sql<number>`count(*)`.mapWith(Number),
-  errors: sql<number>`count(*) filter (where ${l.status} = 'error')`.mapWith(Number),
-  inputTokens: sql<number>`coalesce(sum(${l.inputTokens}), 0)`.mapWith(Number),
-  outputTokens: sql<number>`coalesce(sum(${l.outputTokens}), 0)`.mapWith(Number),
-  cost: sql<number>`coalesce(sum(${l.inputCost} + ${l.outputCost}), 0)`.mapWith(Number),
+  calls: sql<number>`coalesce(sum(${d.calls}), 0)`.mapWith(Number),
+  errors: sql<number>`coalesce(sum(${d.errors}), 0)`.mapWith(Number),
+  inputTokens: sql<number>`coalesce(sum(${d.inputTokens}), 0)`.mapWith(Number),
+  outputTokens: sql<number>`coalesce(sum(${d.outputTokens}), 0)`.mapWith(Number),
+  cost: sql<number>`coalesce(sum(${d.cost}), 0)`.mapWith(Number),
   /** One currency per split in practice (every seeded price is USD); the most frequent one is shown. */
-  currency: sql<string>`coalesce(mode() within group (order by ${l.currency}), 'USD')`,
+  currency: sql<string>`coalesce(mode() within group (order by ${d.currency}), 'USD')`,
 };
 
 export type Sums = { calls: number; errors: number; inputTokens: number; outputTokens: number; cost: number; currency: string };
 
-export async function usageTotals(from: Date | null): Promise<Sums> {
-  const [row] = await db.select(sums).from(l).where(since(from));
+export async function usageTotals(period: Period): Promise<Sums> {
+  const [row] = await db.select(sums).from(d).where(sinceDay(period));
   return row ?? { calls: 0, errors: 0, inputTokens: 0, outputTokens: 0, cost: 0, currency: "USD" };
 }
 
-export async function usageByFlow(from: Date | null): Promise<(Sums & { flow: t.UsageFlow })[]> {
-  return db.select({ flow: l.flow, ...sums }).from(l).where(since(from)).groupBy(l.flow);
+export async function usageByFlow(period: Period): Promise<(Sums & { flow: t.UsageFlow })[]> {
+  return db.select({ flow: d.flow, ...sums }).from(d).where(sinceDay(period)).groupBy(d.flow);
 }
 
-export async function usageByModel(from: Date | null) {
+export async function usageByModel(period: Period) {
   return db
-    .select({ model: l.model, label: aiModels.label, ...sums })
-    .from(l)
-    .leftJoin(aiModels, eq(aiModels.modelId, l.model))
-    .where(since(from))
-    .groupBy(l.model, aiModels.label)
+    .select({ model: d.model, label: aiModels.label, ...sums })
+    .from(d)
+    .leftJoin(aiModels, eq(aiModels.modelId, d.model))
+    .where(sinceDay(period))
+    .groupBy(d.model, aiModels.label)
     .orderBy(desc(sums.cost), desc(sums.calls));
 }
 
-export async function usageByUser(from: Date | null, limit = 25) {
+export async function usageByUser(period: Period, limit = 25) {
   return db
-    .select({ userId: l.userId, name: t.authUsers.name, email: t.authUsers.email, ...sums })
-    .from(l)
-    .leftJoin(t.authUsers, eq(t.authUsers.id, l.userId))
-    .where(since(from))
-    .groupBy(l.userId, t.authUsers.name, t.authUsers.email)
+    .select({ userId: d.userId, name: t.authUsers.name, email: t.authUsers.email, ...sums })
+    .from(d)
+    .leftJoin(t.authUsers, eq(t.authUsers.id, d.userId))
+    .where(sinceDay(period))
+    .groupBy(d.userId, t.authUsers.name, t.authUsers.email)
     .orderBy(desc(sums.cost), desc(sums.calls))
     .limit(limit);
 }
 
-/** One call as the tables list it: everything but the payload. */
+/** One logged call as the tables list it: everything but the payload. */
 const callColumns = {
   id: l.id,
   at: l.at,
@@ -98,19 +110,23 @@ const callColumns = {
 
 export type CallRow = Awaited<ReturnType<typeof recentCalls>>["rows"][number];
 
-/** The newest calls of a period, a page at a time: `before` is the last id of the previous page (ids only grow). */
-export async function recentCalls(from: Date | null, before: number | null, limit = 50) {
+/**
+ * The newest calls the debug log kept in a period (errors and sampled requests, per USAGE_CALL_LOG), a page at a
+ * time: `before` is the last id of the previous page (ids only grow).
+ */
+export async function recentCalls(period: Period, before: number | null, limit = 50) {
+  const from = periodStart(period);
   const rows = await db
     .select(callColumns)
     .from(l)
     .leftJoin(t.authUsers, eq(t.authUsers.id, l.userId))
-    .where(and(since(from), before ? lt(l.id, before) : undefined))
+    .where(and(from ? gte(l.at, from) : undefined, before ? lt(l.id, before) : undefined))
     .orderBy(desc(l.id))
     .limit(limit + 1);
   return { rows: rows.slice(0, limit), next: rows.length > limit ? rows[limit - 1].id : null };
 }
 
-/** One call with its payload, for the payload view. */
+/** One logged call with its payload, for the payload view; null when it was never kept or has been purged. */
 export async function usageCall(id: number) {
   const [row] = await db
     .select({ ...callColumns, payload: l.payload, provider: aiModels.provider, modelLabel: aiModels.label })
@@ -122,17 +138,17 @@ export async function usageCall(id: number) {
   return row ?? null;
 }
 
-/** Every call one request made, in order, without payloads. */
+/** The logged calls of one request, in order, without payloads (a sampled request has all of them). */
 export async function requestCalls(requestId: string) {
   return db.select(callColumns).from(l).leftJoin(t.authUsers, eq(t.authUsers.id, l.userId)).where(eq(l.requestId, requestId)).orderBy(l.id).limit(200);
 }
 
-/** The catalogue with each model's spend so far, summed in one grouped subquery. */
+/** The catalogue with each model's spend so far, summed from the rollup in one grouped subquery. */
 export async function modelsWithUsage() {
   const used = db
-    .select({ model: l.model, calls: sums.calls.as("calls"), inputTokens: sums.inputTokens.as("input_tokens"), outputTokens: sums.outputTokens.as("output_tokens"), cost: sums.cost.as("cost") })
-    .from(l)
-    .groupBy(l.model)
+    .select({ model: d.model, calls: sums.calls.as("calls"), inputTokens: sums.inputTokens.as("input_tokens"), outputTokens: sums.outputTokens.as("output_tokens"), cost: sums.cost.as("cost") })
+    .from(d)
+    .groupBy(d.model)
     .as("used");
   return db
     .select({

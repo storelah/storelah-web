@@ -1,0 +1,149 @@
+/*
+  Payload's sidebar as buttons: the app's pages (AdminNav, rendered as beforeNavLinks) and Payload's own collection
+  links (its .nav-group / .nav__link markup) share one look. Payload's styles live in @layer payload-default, so these
+  unlayered rules win without !important. Only Payload's theme variables are used, so light and dark both follow
+  Payload's theme switch.
+*/
+
+.admin-nav {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--base) * 0.75);
+  margin-bottom: calc(var(--base) * 1.25);
+}
+
+.admin-nav__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The shared button: the app's pages and Payload's collection links. */
+.admin-nav__item,
+.nav .nav-group .nav__link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--style-radius-l);
+  color: var(--theme-elevation-650);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.admin-nav__item svg {
+  flex-shrink: 0;
+  color: var(--theme-elevation-500);
+}
+
+.admin-nav__item:hover,
+.nav a.nav__link:hover {
+  background: var(--theme-elevation-50);
+  color: var(--theme-text);
+  text-decoration: none;
+}
+
+.admin-nav__item:focus-visible,
+.admin-nav__back:focus-visible,
+.nav a.nav__link:focus-visible {
+  outline: var(--accessibility-outline);
+  outline-offset: 1px;
+  text-decoration: none;
+}
+
+/* The current page: a filled button, darker text and icon. Payload marks its current link with an indicator child. */
+.admin-nav__item[aria-current="page"],
+.nav .nav-group .nav__link:has(.nav__link-indicator) {
+  background: var(--theme-elevation-100);
+  color: var(--theme-text);
+  font-weight: 600;
+}
+.admin-nav__item[aria-current="page"] svg {
+  color: var(--theme-text);
+}
+
+/* Payload's collection links: its side indicator gives way to the filled state; the icon is a mask set by AdminNav. */
+.nav .nav-group .nav__link-indicator {
+  display: none;
+}
+.nav .nav-group .nav__link::before {
+  content: "";
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  background-color: var(--theme-elevation-500);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+.nav .nav-group .nav__link:has(.nav__link-indicator)::before {
+  background-color: var(--theme-text);
+}
+.nav .nav-group .nav-group__content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The group heading ("Collections"): a small label, still Payload's toggle, so it folds and remembers as before. */
+.nav .nav-group__toggle {
+  align-items: center;
+  padding: 0 10px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--theme-elevation-500);
+}
+
+/* Back to the app: an outlined button set apart from the pages under it. */
+.admin-nav__back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-l);
+  background: var(--theme-elevation-0);
+  color: var(--theme-text);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.admin-nav__back:hover {
+  background: var(--theme-elevation-50);
+  border-color: var(--theme-elevation-250);
+  text-decoration: none;
+}
+
+/* Phones: Payload's drawer is full width and its links are larger; the buttons get a bigger touch target. */
+@media (max-width: 768px) {
+  .admin-nav__item,
+  .nav .nav-group .nav__link {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .admin-nav__back {
+    min-height: 44px;
+  }
+}

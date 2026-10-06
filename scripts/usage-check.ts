@@ -1,11 +1,13 @@
 /**
  * Checks the consumption log end to end: real model calls (one JSON, one streamed, one failing) inside a usage
- * request land in ai_usage_log with tokens, cost, step and payload; a database outage during the flush never reaches
+ * request land in ai_usage_log (forced to USAGE_CALL_LOG=all here) with tokens, cost, step and payload; a database outage during the flush never reaches
  * the caller; the buffer stays capped. Makes two short calls on the extract model (a few hundred tokens).
  * Usage: pnpm usage:check
  */
 import "dotenv/config";
 import { eq, inArray } from "drizzle-orm";
+// The check reads its calls back from the per-call log, which by default keeps only errors and a sample.
+process.env.USAGE_CALL_LOG = "all";
 import { streamText } from "ai";
 import { extractModel, generateValidatedJson } from "@/lib/ai/qwen";
 import { db, pool } from "@/lib/db/client";
@@ -81,6 +83,7 @@ async function realCalls() {
   await db.update(t.aiUsageLog).set({ flow: "other" }).where(eq(t.aiUsageLog.requestId, requestId));
   // Leave no trace of the bogus model in the catalogue the admin prices from.
   await db.delete(t.aiUsageLog).where(eq(t.aiUsageLog.model, BOGUS));
+  await db.delete(t.aiUsageDaily).where(eq(t.aiUsageDaily.model, BOGUS));
   await db.delete(aiModels).where(eq(aiModels.modelId, BOGUS));
   await db.delete(t.modelUsage).where(eq(t.modelUsage.model, BOGUS));
 }

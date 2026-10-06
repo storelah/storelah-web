@@ -113,6 +113,27 @@
       "when": 1791184848767,
       "tag": "0015_record_trash",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1791229841318,
+      "tag": "0016_usage_units_conversations_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1791255767837,
+      "tag": "0017_usage_daily_rollup",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1791257766917,
+      "tag": "0018_latency_rollup",
+      "breakpoints": true
     }
   ]
 }

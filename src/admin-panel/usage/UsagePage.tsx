@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Card, CardTitle, Empty, Stat, cx, segmented } from "@/components/ui";
 import { requireAdminPage } from "@/lib/access";
 import type { UsageFlow } from "@/lib/db/schema";
-import { isPeriod, periodStart, recentCalls, usageByFlow, usageByModel, usageByUser, usageTotals, type Period, type Sums } from "@/lib/usage/report";
+import { callLogSettings, type CallLogSettings } from "@/lib/usage/queue";
+import { isPeriod, recentCalls, usageByFlow, usageByModel, usageByUser, usageTotals, type Period, type Sums } from "@/lib/usage/report";
 import { CallsTable, TableScroll, td, th } from "./CallsTable";
 import { APP_BUILDING, cost, FLOW_LABEL, tokens } from "./usage-format";
 
@@ -20,17 +21,30 @@ const add = (a: Sums, b: Sums): Sums => ({
 });
 const ZERO: Sums = { calls: 0, errors: 0, inputTokens: 0, outputTokens: 0, cost: 0, currency: "USD" };
 
+/** One line on what the per-call debug log keeps, so an admin knows why most calls are not listed. */
+function callLogNote(s: CallLogSettings): string {
+  const kept =
+    s.mode === "off"
+      ? "No calls are logged (USAGE_CALL_LOG=off)"
+      : s.mode === "errors"
+        ? "Only failed calls are logged"
+        : s.mode === "all"
+          ? "Every call is logged"
+          : `Failed calls and ${Math.round(s.sampleRate * 1000) / 10}% of requests (all their calls) are logged`;
+  return `${kept}, kept ${s.days} day${s.days === 1 ? "" : "s"}. Totals above count every call.`;
+}
+
 /**
- * Admin > Usage: what model calls cost over a period, split into app building and data ingestion, by model and by
- * user, and every call newest first (a page at a time); a call opens its payload view. All figures are SQL aggregates.
+ * Admin > Usage: what model calls cost over a period (whole Kuala Lumpur days), split into app building and data
+ * ingestion, by model and by user, all from the daily rollup; then the calls the debug log kept (errors and sampled
+ * requests), newest first a page at a time, each opening its payload view.
  */
 export async function UsagePage({ searchParams }: { searchParams: SearchParams }) {
   await requireAdminPage();
   const sp = await searchParams;
   const period: Period = isPeriod(sp.period) ? sp.period : "7d";
   const before = Number(sp.before) > 0 ? Number(sp.before) : null;
-  const from = periodStart(period);
-  const [totals, flows, models, users, recent] = await Promise.all([usageTotals(from), usageByFlow(from), usageByModel(from), usageByUser(from), recentCalls(from, before)]);
+  const [totals, flows, models, users, recent] = await Promise.all([usageTotals(period), usageByFlow(period), usageByModel(period), usageByUser(period), recentCalls(period, before)]);
 
   const flowSums = new Map(flows.map((f) => [f.flow, f]));
   const sumOf = (list: UsageFlow[]) => list.reduce((acc, f) => add(acc, flowSums.get(f) ?? ZERO), ZERO);
@@ -158,9 +172,10 @@ export async function UsagePage({ searchParams }: { searchParams: SearchParams }
       </div>
 
       <Card>
-        <CardTitle hint="Open a call to see what was sent and returned">Recent calls</CardTitle>
+        <CardTitle hint="Open a call to see what was sent and returned">Recent errors &amp; samples</CardTitle>
+        <p className="-mt-2 mb-3 text-xs text-ink-3">{callLogNote(callLogSettings())}</p>
         {recent.rows.length === 0 ? (
-          <Empty>{before ? "No older calls in this period." : "No model calls in this period."}</Empty>
+          <Empty>{before ? "No older logged calls in this period." : "No logged calls in this period."}</Empty>
         ) : (
           <CallsTable rows={recent.rows} />
         )}

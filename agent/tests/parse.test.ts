@@ -1,0 +1,140 @@
+/** Deterministic parsers: amounts (EN, Malay, slang), numbers, quantities, dates and times relative to Monday 2026-10-05. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseValues } from "../extract/parse";
+import { cleanTextSpan } from "../extract/record";
+import { CLOCK } from "./fixtures/schema";
+
+const p = (text: string) => parseValues(text, CLOCK);
+const vals = (text: string, role?: string) => p(text).candidates.filter((c) => !role || c.role === role).map((c) => c.value);
+
+test("amounts with currency words and symbols", () => {
+  assert.deepEqual(vals("grab ke office RM15", "amount"), [15]);
+  assert.deepEqual(vals("rm 40", "amount"), [40]);
+  assert.deepEqual(vals("$12.50 coffee", "amount"), [12.5]);
+  assert.deepEqual(vals("makan tengah hari 12 ringgit", "amount"), [12]);
+  assert.deepEqual(vals("beli barang dapur 45 hinggit semalam", "amount"), [45]);
+  assert.deepEqual(vals("lunch twelve bucks lah", "amount"), [12]);
+  assert.deepEqual(vals("50 sen", "amount"), [0.5]);
+  assert.deepEqual(vals("12 ringgit 50 sen", "amount"), [12.5]);
+  assert.deepEqual(vals("twelve fifty ringgit", "amount"), [12.5]);
+  assert.deepEqual(vals("RM12 50", "amount"), [12.5]);
+  assert.deepEqual(vals("1,500 ringgit rent", "amount"), [1500]);
+  assert.deepEqual(vals("1.5k ringgit", "amount"), [1500]);
+  assert.deepEqual(vals("five hundred ringgit", "amount"), [500]);
+});
+
+test("a money verb makes a bare number an amount", () => {
+  assert.deepEqual(vals("spent 30 on grab", "amount"), [30]);
+  assert.deepEqual(vals("salary 4.5k", "amount"), [4500]);
+  assert.deepEqual(vals("lunch 12", "number"), [12]);
+});
+
+test("English number words", () => {
+  assert.deepEqual(vals("twenty five"), [25]);
+  assert.deepEqual(vals("one hundred and five"), [105]);
+  assert.deepEqual(vals("two thousand three hundred"), [2300]);
+  assert.deepEqual(vals("a dozen eggs"), [12]);
+  assert.deepEqual(vals("ninety-nine"), [99]);
+  assert.deepEqual(vals("the first one"), []);
+});
+
+test("Malay number words", () => {
+  assert.deepEqual(vals("dua puluh lima ringgit", "amount"), [25]);
+  assert.deepEqual(vals("lima belas"), [15]);
+  assert.deepEqual(vals("sebelas"), [11]);
+  assert.deepEqual(vals("sepuluh"), [10]);
+  assert.deepEqual(vals("seratus lima puluh"), [150]);
+  assert.deepEqual(vals("tiga ratus"), [300]);
+  assert.deepEqual(vals("seribu dua ratus"), [1200]);
+  assert.deepEqual(vals("teh tarik satu ringgit lima puluh sen", "amount"), [1.5]);
+  assert.deepEqual(vals("lapan"), [8]);
+});
+
+test("quantities with units", () => {
+  const run = p("lari 5km pagi tadi").candidates;
+  assert.equal(run[0].role, "quantity");
+  assert.equal(run[0].value, 5);
+  assert.equal(run[0].unit, "km");
+  assert.deepEqual(vals("3 sets of 10 reps", "quantity"), [3, 10]);
+  assert.deepEqual(vals("swim 30 minit", "quantity"), [30]);
+  assert.deepEqual(vals("gym leg day sejam", "quantity"), [1]);
+  assert.deepEqual(vals("satu setengah jam", "quantity"), [1.5]);
+  assert.deepEqual(vals("half an hour", "quantity"), [0.5]);
+  assert.deepEqual(vals("2 kg chicken", "quantity"), [2]);
+  assert.deepEqual(vals("ran a 10k", "quantity"), [10]);
+});
+
+test("relative dates", () => {
+  assert.deepEqual(vals("today", "date"), ["2026-10-05"]);
+  assert.deepEqual(vals("hari ini", "date"), ["2026-10-05"]);
+  assert.deepEqual(vals("yesterday", "date"), ["2026-10-04"]);
+  assert.deepEqual(vals("semalam", "date"), ["2026-10-04"]);
+  assert.deepEqual(vals("kelmarin", "date"), ["2026-10-03"]);
+  assert.deepEqual(vals("tomorrow", "date"), ["2026-10-06"]);
+  assert.deepEqual(vals("esok", "date"), ["2026-10-06"]);
+  assert.deepEqual(vals("2 days ago", "date"), ["2026-10-03"]);
+  assert.deepEqual(vals("pagi tadi", "date"), ["2026-10-05"]);
+});
+
+test("weekdays, EN and Malay (today is Monday)", () => {
+  assert.deepEqual(vals("last monday", "date"), ["2026-09-28"]);
+  assert.deepEqual(vals("isnin lepas", "date"), ["2026-09-28"]);
+  assert.deepEqual(vals("on saturday", "date"), ["2026-10-03"]);
+  assert.deepEqual(vals("hari rabu", "date"), ["2026-09-30"]);
+  assert.deepEqual(vals("next friday", "date"), ["2026-10-09"]);
+  assert.deepEqual(vals("jumaat depan", "date"), ["2026-10-09"]);
+  assert.deepEqual(vals("due friday", "date"), ["2026-10-09"]);
+  assert.deepEqual(vals("ahad", "date"), ["2026-10-04"]);
+});
+
+test("absolute dates", () => {
+  assert.deepEqual(vals("3 Oct", "date"), ["2026-10-03"]);
+  assert.deepEqual(vals("october 3rd", "date"), ["2026-10-03"]);
+  assert.deepEqual(vals("3 oktober 2025", "date"), ["2025-10-03"]);
+  assert.deepEqual(vals("2026-09-30", "date"), ["2026-09-30"]);
+  assert.deepEqual(vals("3/10", "date"), ["2026-10-03"]);
+  assert.deepEqual(vals("I may go", "date"), []);
+});
+
+test("times become datetimes on the date said", () => {
+  assert.deepEqual(vals("meeting at 3pm tomorrow", "datetime"), ["2026-10-06T15:00:00+08:00"]);
+  assert.deepEqual(vals("pukul 3 petang", "datetime"), ["2026-10-05T15:00:00+08:00"]);
+  assert.deepEqual(vals("at 7.45am", "datetime"), ["2026-10-05T07:45:00+08:00"]);
+  assert.deepEqual(vals("15:30", "datetime"), ["2026-10-05T15:30:00+08:00"]);
+  assert.deepEqual(vals("at 40 ringgit", "datetime"), []);
+});
+
+test("looksLikeIngest", () => {
+  assert.equal(p("40").looksLikeIngest, true);
+  assert.equal(p("lunch 12 ringgit").looksLikeIngest, true);
+  assert.equal(p("lunch 15 ringgit, how much have I spent today?").looksLikeIngest, true);
+  assert.equal(p("how much did I spend on food this week").looksLikeIngest, false);
+  assert.equal(p("berapa belanja semalam").looksLikeIngest, false);
+  assert.equal(p("hello can you hear me").looksLikeIngest, false);
+  assert.equal(p("").looksLikeIngest, false);
+});
+
+test("candidate keys and spans", () => {
+  const { candidates } = p("12 ringgit and 40 ringgit yesterday");
+  assert.deepEqual(candidates.map((c) => c.key), ["c0", "c1", "c2"]);
+  assert.deepEqual(candidates.map((c) => c.text), ["12 ringgit", "40 ringgit", "yesterday"]);
+});
+
+test("fast: a typical sentence parses in well under a millisecond", () => {
+  const text = "uhh so um, yesterday I, like, paid the water bill, 28 ringgit and grab ke office RM15 pukul 3 petang";
+  for (let i = 0; i < 200; i++) p(text); // warm up
+  const n = 2000;
+  const t0 = performance.now();
+  for (let i = 0; i < n; i++) p(text);
+  assert.ok((performance.now() - t0) / n < 1, "average parse time should be below 1 ms");
+});
+
+test("cleanTextSpan strips values, fillers and the leading command", () => {
+  const t = (s: string) => cleanTextSpan(s, p(s));
+  assert.equal(t("uh I spent 12 ringgit on nasi lemak yesterday lah"), "nasi lemak");
+  assert.equal(t("beli barang dapur 45 hinggit semalam"), "barang dapur");
+  assert.equal(t("add eggs and milk to the grocery list"), "eggs and milk");
+  assert.equal(t("remind me to call mum tomorrow"), "call mum");
+  assert.equal(t("need to buy 2 kg chicken"), "chicken");
+});

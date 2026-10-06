@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { ActivityHeartbeat } from "@/components/ActivityHeartbeat";
 import { AppShell } from "@/components/AppShell";
 import { DockHost, DockProvider } from "@/components/DockSlot";
 import { MobileTabBar } from "@/components/MobileTabBar";
@@ -48,6 +49,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
       <body className="flex min-h-full flex-col">
         <SimulationBanner />
+        {/* Active app time for the admin's cost report; not while an admin views someone else's account. */}
+        <ActivityHeartbeat enabled={!!member && !member.simulation} />
         <GateProvider status={gate}>
           <DockProvider>
             <AppShell collapsed={jar?.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED} user={user} conversations={conversations}>

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The computer's navigation (sm and up), down the left edge: the brand (back to Build), New app, Apps, Logs, Blocks (the docs), then the
+ * The computer's navigation (sm and up), down the left edge: the brand (back to Build), New app, Apps, Logs, Voice (the live voice agent), Blocks (the docs), then the
  * person's conversations with the builder, newest first, and their account at the foot. Collapsed it keeps a column
  * of icons; the conversations fold into one icon that opens them on the Logs page. Phones use MobileTabBar instead.
  *
@@ -12,7 +12,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { BookOpen01Icon, BubbleChatIcon, DashboardSquare01Icon, Notification01Icon, PlusSignIcon, Shield01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { BookOpen01Icon, BubbleChatIcon, DashboardSquare01Icon, Notification01Icon, PlusSignIcon, Shield01Icon, SidebarLeftIcon, VoiceIcon } from "@hugeicons/core-free-icons";
 import type { RecentConversation } from "@/components/BuildPrompt";
 import { LogInButton } from "@/components/Nav";
 import { SettingsMenu } from "@/components/SettingsMenu";
@@ -86,6 +86,7 @@ export function Sidebar({
         </Suspense>
         <Item href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} collapsed={collapsed} />
         <Item href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} collapsed={collapsed} />
+        <Item href="/voice" label="Voice" icon={VoiceIcon} active={path.startsWith("/voice")} collapsed={collapsed} />
         <Item href="/docs" label="Blocks" icon={BookOpen01Icon} active={path.startsWith("/docs")} collapsed={collapsed} />
         {user?.admin && <Item href="/admin" label="Admin" icon={Shield01Icon} active={path.startsWith("/admin")} collapsed={collapsed} />}
       </nav>

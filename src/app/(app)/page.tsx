@@ -3,7 +3,7 @@ import { BuildPrompt } from "@/components/BuildPrompt";
 import { getAccess } from "@/lib/access";
 import { getConversation, listConversations } from "@/lib/conversations";
 import { currentTenantId } from "@/lib/db/tenant";
-import { env } from "@/lib/env";
+import { buildModelOptions } from "@/lib/ai/build-models";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * person; without it, a new one starts and their recent conversations are listed.
  */
 export default async function BuildPage({ searchParams }: { searchParams: Promise<{ c?: string | string[] }> }) {
-  const [access, { c }] = await Promise.all([getAccess(), searchParams]);
+  const [access, { c }, models] = await Promise.all([getAccess(), searchParams, buildModelOptions()]);
   const member = access.signedIn && access.admitted ? access : null;
   const id = typeof c === "string" ? c : undefined;
   const tenantId = member ? await currentTenantId() : null;
@@ -27,7 +27,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
         key={conversation?.id ?? "new"}
         signedIn={access.signedIn}
         admitted={!!member}
-        model={env.generateModelName()}
+        models={models}
         conversation={conversation}
         recent={recent}
       />

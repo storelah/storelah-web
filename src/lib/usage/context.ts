@@ -47,3 +47,12 @@ export function withUsageStep<T>(step: string | ((current: string | undefined) =
   const base: UsageContext = parent ?? { requestId: randomUUID(), userId: null, tenantId: null, flow: flow ?? "other" };
   return storage.run({ ...base, step: next, flow: flow ?? base.flow }, fn);
 }
+
+/**
+ * Runs `fn` inside a context the caller built, with a fixed request id: the voice agent's conversation id, so every
+ * call of one conversation (a Jev call inside askJev, which reads currentUsage()) is grouped under it. LiveKit's event
+ * callbacks do not run inside any context the agent opened, so the agent wraps each call it starts with this.
+ */
+export function withUsageContext<T>(ctx: UsageContext, fn: () => T): T {
+  return storage.run({ ...ctx }, fn);
+}
