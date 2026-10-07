@@ -50,3 +50,6 @@ next-env.d.ts
 # Self-hosted Chatterbox TTS (infra/chatterbox): Python venv and model cache
 /infra/chatterbox/.venv/
 /infra/chatterbox/.cache/
+
+# Launch-video screenshots (local reference only)
+/video/

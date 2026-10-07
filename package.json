@@ -26,6 +26,8 @@
     "usage:set": "tsx --tsconfig tsconfig.json scripts/usage-set.ts",
     "app-icons": "tsx --tsconfig tsconfig.json scripts/build-app-icons.ts",
     "admin:grant": "tsx --tsconfig tsconfig.json scripts/admin-grant.ts",
+    "admin:ensure": "tsx --tsconfig tsconfig.json scripts/admin-ensure.ts",
+    "release": "pnpm db:migrate && pnpm payload:migrate && pnpm db:seed && pnpm models:seed && pnpm admin:ensure",
     "models:seed": "tsx --tsconfig tsconfig.json scripts/models-seed.ts",
     "usage:check": "tsx --tsconfig tsconfig.json scripts/usage-check.ts",
     "payload": "payload",
