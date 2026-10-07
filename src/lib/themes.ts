@@ -23,8 +23,8 @@ export type AppTheme = {
   accentHover: string;
   /** Series colours for charts. The first is the accent, so a single-series chart matches the buttons and tabs. */
   chart: string[];
-  /** The tint of the app's window on the apps grid (AppCard). */
-  card: { bar: string };
+  /** The frame of the app's window on the apps grid: title bar and border. */
+  card: { bar: string; border: string };
 };
 
 export const APP_THEMES: Record<AppColor, AppTheme> = {
@@ -34,7 +34,7 @@ export const APP_THEMES: Record<AppColor, AppTheme> = {
     accent: "#b91c1c",
     accentHover: "#991b1b",
     chart: ["#b91c1c", "#ef4444", "#f87171", "#fca5a5", "#fecaca", "#7f1d1d"],
-    card: { bar: "#fee2e2" },
+    card: { bar: "#fee2e2", border: "#fca5a5" },
   },
   yellow: {
     label: "Orange",
@@ -42,7 +42,7 @@ export const APP_THEMES: Record<AppColor, AppTheme> = {
     accent: "#a8480a",
     accentHover: "#8c3a0a",
     chart: ["#a8480a", "#f59e0b", "#fbbf24", "#fcd34d", "#fde68a", "#78350f"],
-    card: { bar: "#fef3c7" },
+    card: { bar: "#fef3c7", border: "#fcd34d" },
   },
   green: {
     label: "Green",
@@ -50,7 +50,7 @@ export const APP_THEMES: Record<AppColor, AppTheme> = {
     accent: "#047857",
     accentHover: "#065f46",
     chart: ["#047857", "#10b981", "#34d399", "#6ee7b7", "#a7f3d0", "#064e3b"],
-    card: { bar: "#d1fae5" },
+    card: { bar: "#d1fae5", border: "#6ee7b7" },
   },
   blue: {
     label: "Blue",
@@ -58,7 +58,7 @@ export const APP_THEMES: Record<AppColor, AppTheme> = {
     accent: "#0369a1",
     accentHover: "#075985",
     chart: ["#0369a1", "#0ea5e9", "#38bdf8", "#7dd3fc", "#bae6fd", "#0c4a6e"],
-    card: { bar: "#e0f2fe" },
+    card: { bar: "#e0f2fe", border: "#7dd3fc" },
   },
   purple: {
     label: "Purple",
@@ -66,7 +66,7 @@ export const APP_THEMES: Record<AppColor, AppTheme> = {
     accent: "#6d28d9",
     accentHover: "#5b21b6",
     chart: ["#6d28d9", "#8b5cf6", "#a78bfa", "#c4b5fd", "#ddd6fe", "#4c1d95"],
-    card: { bar: "#ede9fe" },
+    card: { bar: "#ede9fe", border: "#c4b5fd" },
   },
 };
 
