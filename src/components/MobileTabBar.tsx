@@ -4,9 +4,9 @@
  * The phone's navigation, as a floating pill like Instagram's: inset from the screen's edges and lifted clear of the
  * home indicator, fully rounded so it sits inside an iPhone's rounded screen corners instead of running square into
  * them. Icons only (each named for screen readers); the current one sits on a soft grey capsule. Apps and Logs on the
- * left, Blocks (the docs) and Chats on the right. The record button is not drawn here: it is the one CaptureDock the
- * layout renders (DockHost), a glass lens floating just above the bar's middle, so it keeps its hold-to-talk behaviour
- * and its captures in flight. Build is reached from the Apps page and the wordmark in the phone header.
+ * left, Blocks (the docs) and Chats on the right, and in the middle the record button. The button is not drawn here: it
+ * is the one CaptureDock the layout renders (DockHost), positioned over the middle slot, so it keeps its hold-to-talk
+ * behaviour and its captures in flight. Build is reached from the Apps page and the wordmark in the phone header.
  *
  * Phones only; from sm up the sidebar carries the same items. Steps aside while a build chat is open on the home page,
  * whose prompt bar is pinned to the bottom then (BuildPrompt sets data-chatting on <body>; globals.css hides
@@ -45,13 +45,15 @@ export function MobileTabBar() {
       data-tabbar
       aria-label="Main"
       // Under the recording veil (z-40) and the record button (z-50), so recording blurs the bar like the rest of the page.
-      // Lifted by the home-indicator inset (at least 12px where a phone has none); CaptureDock floats the record lens
-      // 12px above it.
+      // Lifted by the home-indicator inset (at least 12px where a phone has none); CaptureDock centres the record button
+      // on the same line.
       className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 sm:hidden"
     >
-      <div className="mx-auto grid h-16 max-w-md grid-cols-4 items-center rounded-full border border-line/80 bg-bg/85 px-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.22)] backdrop-blur-xl">
+      <div className="mx-auto grid h-16 max-w-md grid-cols-[1fr_1fr_4.5rem_1fr_1fr] items-center rounded-full border border-line/80 bg-bg/85 px-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.22)] backdrop-blur-xl">
         <Tab href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} />
         <Tab href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} />
+        {/* The middle slot, left empty for the record button. */}
+        <span aria-hidden />
         <Tab href="/docs" label="Blocks" icon={BookOpen01Icon} active={path.startsWith("/docs")} />
         <Tab href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} />
       </div>

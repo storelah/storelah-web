@@ -59,8 +59,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   user ? <SettingsMenu variant="avatar" admitted={user.admitted} admin={user.admin} name={user.name} email={user.email} /> : <LogInButton variant="avatar" />
                 }
               />
-              {/* The page ends clear of the floating record button, and on a phone of the tab bar and the lens above it. */}
-              <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+10rem)] pt-8 sm:px-6 sm:pb-32">{children}</main>
+              {/* pb-32: the page ends clear of the floating record button, and on a phone of the tab bar. */}
+              <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-32 pt-8 sm:px-6">{children}</main>
               <MobileTabBar />
               <DockHost />
             </AppShell>
