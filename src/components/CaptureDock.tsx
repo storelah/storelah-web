@@ -8,6 +8,7 @@ import { Cancel01Icon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icon
 import { rowName } from "@/components/CaptureResult";
 import LatticeLoader from "@/components/reactbits/LatticeLoader";
 import { cx } from "@/components/ui";
+import { GlassLens } from "@/components/GlassLens";
 import { useGate } from "@/components/auth/AccessGate";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { captureQueue, type CaptureCard } from "@/lib/audio/capture-queue";
@@ -63,8 +64,10 @@ type Phase = "idle" | "recording";
  * filed the card is ticked and flies into its app (any element with a matching `data-bin-target="<app slug>"`), and
  * the page data is refreshed.
  *
- * It is rendered once, by the layout (DockHost in DockSlot.tsx). On a phone it is the raised button in the middle of
- * the tab bar on every page; from sm up it floats at the bottom centre of the content, and only when `desktop` is set
+ * It is drawn as a glass loupe (GlassLens) that magnifies the page under it, like iOS's text magnifier.
+ *
+ * It is rendered once, by the layout (DockHost in DockSlot.tsx). On a phone it floats just above the tab bar on every
+ * page; from sm up it floats at the bottom centre of the content, and only when `desktop` is set
  * (a page asked for it with <DockSlot />).
  */
 export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop?: boolean }) {
@@ -235,8 +238,8 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
     <div
       className={cx(
         "pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 transition-[left] duration-300 ease-out sm:left-[var(--sidebar-w,0px)]",
-        // Phone: just above the tab bar (4rem tall, lifted by the home-indicator inset or 12px) and its raised button.
-        "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.75rem)]",
+        // Phone: above the record lens, which floats over the tab bar (4rem tall, lifted by the home-indicator inset or 12px).
+        "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+9.25rem)]",
         desktop ? "sm:bottom-[calc(10rem+env(safe-area-inset-bottom))]" : "sm:bottom-10",
       )}
     >
@@ -244,7 +247,7 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
         className={cx(
           "flex w-[min(22rem,100%)] flex-col justify-end gap-3",
           // Never taller than the screen above it.
-          "max-h-[calc(100dvh-max(0.75rem,env(safe-area-inset-bottom))-5.75rem-env(safe-area-inset-top))]",
+          "max-h-[calc(100dvh-max(0.75rem,env(safe-area-inset-bottom))-10.25rem-env(safe-area-inset-top))]",
           desktop ? "sm:max-h-[calc(100dvh-11rem-env(safe-area-inset-bottom))]" : "sm:max-h-[calc(100dvh-3.5rem)]",
         )}
       >
@@ -342,11 +345,11 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
         )}
       </AnimatePresence>
 
-      {/* Phone: the button sits in the middle slot of the floating tab bar (MobileTabBar: 4rem tall, lifted by the
-          home-indicator inset or 12px), 4px above its bottom edge so it is centred in it. From sm up it centres on the
+      {/* Phone: the lens floats 12px above the tab bar (MobileTabBar: 4rem tall, lifted by the home-indicator inset or
+          12px), over the page, so there is content under it to magnify. From sm up it centres on the
           content beside the sidebar (--sidebar-w, set by AppShell) and slides along when the sidebar opens or closes.
           Everything that belongs above it is in the stack above. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4px)] z-50 flex flex-col items-center px-4 transition-[left] duration-300 ease-out sm:bottom-10 sm:left-[var(--sidebar-w,0px)] sm:pb-[env(safe-area-inset-bottom)]">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.75rem)] z-50 flex flex-col items-center px-4 transition-[left] duration-300 ease-out sm:bottom-10 sm:left-[var(--sidebar-w,0px)] sm:pb-[env(safe-area-inset-bottom)]">
         {/* The button stays centred; the type/voice toggle hangs off its right edge. */}
         <div className="pointer-events-auto relative flex items-center">
           <AnimatePresence initial={false} mode="popLayout">
@@ -402,21 +405,16 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
                   // Held: springs up at once. Let go: springs back.
                   animate={{ scale: pressed && !reduce ? ARMED_SCALE : 1 }}
                   transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                  className="relative block h-14 w-14 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-line-strong sm:h-22 sm:w-22 sm:focus-visible:ring-surface-2"
+                  className="relative block h-15 w-22 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-line-strong sm:h-22 sm:w-32 sm:focus-visible:ring-surface-2"
                   style={{ WebkitTouchCallout: "none" }}
                 >
-                  {/* Phone: always the solid black disc in the middle of the tab bar, with a soft shadow. */}
-                  <span
-                    className={cx(
-                      "absolute inset-0 flex items-center justify-center rounded-full border transition-colors max-sm:border-ink max-sm:bg-ink max-sm:text-bg max-sm:shadow-[0_6px_16px_-6px_rgb(0_0_0_/_0.4)]",
-                      recording ? "border-ink bg-ink text-bg" : "border-line bg-bg text-ink",
-                    )}
-                  >
+                  {/* Clear glass at rest; smoked while recording, so the live state reads at a glance. */}
+                  <GlassLens dark={recording} className={cx("absolute inset-0 transition-colors", recording ? "text-bg" : "text-ink")}>
                     {/* A tap shakes the icon: the button felt the tap and is asking for a hold. */}
                     <motion.span key={shake} className="flex" animate={shake && !reduce ? { x: [0, -7, 7, -5, 5, -2, 0] } : undefined} transition={{ duration: 0.4, ease: "easeOut" }}>
                       <HugeiconsIcon icon={Mic01Icon} size={32} strokeWidth={1.6} className="max-sm:size-6" />
                     </motion.span>
-                  </span>
+                  </GlassLens>
                 </motion.button>
               </motion.div>
             )}
@@ -430,7 +428,7 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
             // On a phone, beside the mic it is a small badge on its shoulder, clear of the tab bar's items; beside the
             // text field it sits at the field's right edge as on a computer.
             className={cx(
-              "absolute left-full flex h-12 w-12 items-center justify-center rounded-full border border-line bg-bg text-ink-2 transition hover:text-ink max-sm:h-9 max-sm:w-9",
+              "absolute left-full flex h-12 w-12 items-center justify-center rounded-full border border-line/70 bg-bg/80 text-ink-2 shadow-[0_6px_14px_-6px_rgb(0_0_0/0.25)] backdrop-blur-md transition hover:text-ink max-sm:h-9 max-sm:w-9",
               typing ? "top-1/2 ml-4 -translate-y-1/2 max-sm:ml-2" : "top-1/2 ml-4 -translate-y-1/2 max-sm:-top-2 max-sm:-ml-5 max-sm:translate-y-0",
               pressed && "pointer-events-none opacity-0",
             )}

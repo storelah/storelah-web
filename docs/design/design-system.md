@@ -47,7 +47,7 @@ One reusable component, used on the apps grid and inside every app. `appId` limi
 
 | Moment | What the user sees |
 | --- | --- |
-| Idle | A large round microphone (88 px, white with a hairline border) and an "Aa" button for typing. No glass, shader or decorative background: those were tried and removed |
+| Idle | A glass loupe like iOS's text magnifier (GlassLens): a capsule (88 × 60 px on a phone, floating 12 px above the tab bar; 128 × 88 px from sm up) that magnifies the page under it 1.4×, with a bright rim, a soft refracted edge, a top highlight and a floating shadow; a dark microphone in the middle. An "Aa" button for typing on its shoulder. Recording turns it to smoked glass with a white microphone |
 | Tap | Nothing is recorded and the microphone is never opened. The button springs back and a "Hold to talk" hint appears |
 | Pressed | The button grows steadily for 0.5 s (`ARM_MS`) to 1.45x. Reaching full size and starting to record are the same moment, so the growth itself teaches that it must be held |
 | Recording | The page blurs and fades back (plain CSS, so it appears at once). The words appear large above the button, with "Release to save". The button swells slightly with the voice |

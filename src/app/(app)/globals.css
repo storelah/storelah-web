@@ -62,3 +62,59 @@ body {
 body[data-chatting] [data-tabbar] {
   display: none;
 }
+
+/*
+  The record button's glass loupe (GlassLens.tsx), modelled on iOS's text magnifier. The magnified page is a DOM copy
+  inside the lens; these layers are the material on top of it, all plain compositing, so Safari, Chrome and Firefox
+  draw the same thing. Light is white whatever the page tokens say: it is the glass catching light, not a surface.
+*/
+.glass-lens {
+  box-shadow:
+    0 14px 28px -10px rgb(0 0 0 / 0.3),
+    0 3px 8px -2px rgb(0 0 0 / 0.12),
+    0 0 0 0.5px rgb(0 0 0 / 0.1);
+  transform: translateZ(0);
+}
+/* Toward the rim the glass bends light: the magnified page softens and brightens there, sharp in the middle. */
+.glass-lens-edge {
+  -webkit-backdrop-filter: blur(2.5px) saturate(1.5) brightness(1.04);
+  backdrop-filter: blur(2.5px) saturate(1.5) brightness(1.04);
+  -webkit-mask-image: radial-gradient(closest-side, transparent 66%, #000 98%);
+  mask-image: radial-gradient(closest-side, transparent 66%, #000 98%);
+}
+.glass-lens-tint {
+  background: radial-gradient(closest-side, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.06) 70%, rgb(255 255 255 / 0));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.7),
+    inset 0 1.5px 1px -0.5px rgb(255 255 255 / 1),
+    inset 0 -1.5px 2px -1px rgb(0 0 0 / 0.14),
+    inset 0 0 8px 1px rgb(0 0 0 / 0.08),
+    inset 0 6px 10px -8px rgb(255 255 255 / 0.8);
+}
+.glass-lens-shine {
+  background:
+    radial-gradient(ellipse 56% 22% at 50% 4%, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 100%),
+    radial-gradient(ellipse 40% 16% at 50% 100%, rgb(255 255 255 / 0.25), rgb(255 255 255 / 0) 100%);
+  mix-blend-mode: screen;
+}
+/* Recording: smoked glass, so the live state reads at a glance; the page still shows faintly through it. */
+.glass-lens-dark .glass-lens-tint {
+  background: rgb(10 10 10 / 0.84);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.22),
+    inset 0 1.5px 1px -0.5px rgb(255 255 255 / 0.5),
+    inset 0 0 10px 1px rgb(0 0 0 / 0.4);
+}
+.glass-lens-dark .glass-lens-shine {
+  opacity: 0.35;
+}
+/* People who ask for less transparency get a solid button: no page behind it. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass-lens-view,
+  .glass-lens-edge {
+    display: none;
+  }
+  .glass-lens-tint {
+    background: var(--color-bg);
+  }
+}
