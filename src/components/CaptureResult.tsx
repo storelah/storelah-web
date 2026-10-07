@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Button, Chip, cx } from "@/components/ui";
+import { Distribution, tableChoices } from "@/components/Distribution";
+import { EntryTable } from "@/components/EntryTable";
 import type { Capture, Field } from "@/lib/db/schema";
 import type { CaptureStep, StageDetail } from "@/lib/audio/capture-stage";
 
@@ -31,7 +33,7 @@ const STATUS: Record<string, { text: string; tone: "ok" | "warn" | "neutral" }> 
 };
 
 /**
- * A capture's outcome, and for a held one (needs_confirmation) the confirm card: its rows, editable, with Save and
+ * A capture's outcome, and for a held one (needs_confirmation) the confirm card: its rows as a table, editable, with Save and
  * Discard. When the pipeline was unsure between tables it offers up to two (`decision.suggestions`); the first is
  * pre-selected (it is the capture's own collection and rows), and one tap switches to the second, whose rows are the
  * entry as it would be saved there. `embedded` drops the card's own surface and close button (the Logs entry card).
@@ -115,64 +117,51 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
     );
   }
 
+  // A held entry reads like the Logs details around it: the "Which app" distribution (tap an app to pick it) and where
+  // it would be saved, in the same greys, no badge. The header (what was heard, "Needs confirming") is the sheet's.
+  const choices = tableChoices(suggestions.map((sg) => ({ collectionId: sg.collectionId, app: sg.appName, table: sg.label, p: sg.probability })));
   return (
     <div className={cx(!embedded && "surface p-6")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip tone={status.tone}>{status.text}</Chip>
-          {collection && (
-            <span className="text-sm text-ink-2">
-              → {collection.appName} › <span className="text-ink">{collection.label}</span>
-            </span>
-          )}
+      {editable ? (
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-4">
+            {suggestions.length > 1 && (
+              <Distribution
+                title="Which app"
+                probabilities={choices.probabilities}
+                chosen={choices.label(suggestions[picked]?.collectionId)}
+                disabled={busy}
+                onPick={(label) => {
+                  const i = suggestions.findIndex((sg) => sg.collectionId === choices.idOf(label));
+                  if (i >= 0) pick(i);
+                }}
+              />
+            )}
+          </div>
+          {close}
         </div>
-        {close}
-      </div>
-      <p className="mt-3 text-sm text-ink-2">
-        Heard: <span className="text-ink">“{capture.transcript}”</span>
-      </p>
-      {capture.error && <p className="mt-1 text-sm text-warn">{capture.error}</p>}
-      {editable && suggestions.length > 1 && (
-        // Which table: the best guess is selected; one tap moves the entry to the runner-up.
-        <div role="radiogroup" aria-label="Which table" className="mt-4 flex flex-wrap gap-2">
-          {suggestions.map((sg, i) => (
-            <button
-              key={sg.collectionId}
-              type="button"
-              role="radio"
-              aria-checked={picked === i}
-              disabled={busy}
-              onClick={() => pick(i)}
-              className={cx(
-                "flex min-w-0 items-center gap-2 rounded-[var(--radius-pill)] border px-4 py-2 text-sm transition",
-                picked === i ? "border-ink bg-ink text-bg" : "border-line bg-bg text-ink-2 hover:border-line-strong hover:text-ink",
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Chip tone={status.tone}>{status.text}</Chip>
+              {collection && (
+                <span className="text-sm text-ink-2">
+                  → {collection.appName} › <span className="text-ink">{collection.label}</span>
+                </span>
               )}
-            >
-              <span className="truncate">
-                {sg.appName} › {sg.label}
-              </span>
-              <span className={cx("tabular-nums text-xs", picked === i ? "text-bg/70" : "text-ink-3")}>{Math.round(sg.probability * 100)}%</span>
-            </button>
-          ))}
-        </div>
+            </div>
+            {close}
+          </div>
+          <p className="mt-3 text-sm text-ink-2">
+            Heard: <span className="text-ink">“{capture.transcript}”</span>
+          </p>
+          {capture.error && <p className="mt-1 text-sm text-ink-2">{capture.error}</p>}
+        </>
       )}
       {collection && capture.status !== "failed" && (
-        <div className="mt-5 space-y-6">
-          {edit.map((row, n) => (
-            <div key={n} className="space-y-3">
-              {edit.length > 1 && (
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-ink-2">Row {n + 1}</p>
-                  {editable && (
-                    <Button size="sm" variant="ghost" onClick={() => setEdit(edit.filter((_, i) => i !== n))}>
-                      Remove
-                    </Button>
-                  )}
-                </div>
-              )}
-              <EntryFields fields={collection.fields} value={row} editable={editable} onChange={(next) => setEdit(edit.map((r, i) => (i === n ? next : r)))} />
-            </div>
-          ))}
+        <div className="mt-5">
+          <EntryTable fields={collection.fields} rows={edit} editable={editable} onChange={setEdit} />
         </div>
       )}
       {error && <p className="mt-3 text-sm text-bad">{error}</p>}
@@ -186,61 +175,6 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
           </Button>
         </div>
       )}
-    </div>
-  );
-}
-
-function EntryFields({
-  fields,
-  value,
-  editable,
-  onChange,
-}: {
-  fields: Field[];
-  value: Record<string, unknown>;
-  editable: boolean;
-  onChange: (v: Record<string, unknown>) => void;
-}) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {fields.map((f) => {
-        const v = value[f.key];
-        return (
-          <div key={f.key}>
-            <label className="label">{f.label}</label>
-            {f.type === "select" ? (
-              <select className="input" disabled={!editable} value={String(v ?? "")} onChange={(e) => onChange({ ...value, [f.key]: e.target.value })}>
-                <option value="">Choose…</option>
-                {(f.options.choices ?? []).map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            ) : f.type === "boolean" ? (
-              <select
-                className="input"
-                disabled={!editable}
-                value={v == null ? "" : String(v)}
-                onChange={(e) => onChange({ ...value, [f.key]: e.target.value === "true" })}
-              >
-                <option value="">Choose…</option>
-                <option value="true">Yes</option>
-                <option value="false">No</option>
-              </select>
-            ) : (
-              <input
-                className="input"
-                readOnly={!editable}
-                type={f.type === "number" || f.type === "currency" ? "number" : f.type === "date" ? "date" : "text"}
-                step="any"
-                value={v == null ? "" : String(v)}
-                onChange={(e) => onChange({ ...value, [f.key]: e.target.value })}
-              />
-            )}
-          </div>
-        );
-      })}
     </div>
   );
 }

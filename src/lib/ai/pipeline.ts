@@ -426,11 +426,13 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     return { rows: mergeLabels(extracted.entries, labels), built, path, reason, extracted, ms: extracted.ms, wait, attempts: extracted.attempts };
   };
 
-  if (!decision.target) {
-    // "None of these" won. Hold it for a one-tap confirmation when it is probably an entry anyway.
-    const scores = tableScores(apps, decision.answers);
-    const best = scores[0];
-    if (best && best.p > 0 && rescue(best.p, parsed, cfg)) {
+  // Held for confirmation (the record button opens a drawer to settle it by voice): "none of these" won but it is
+  // probably an entry anyway, or a table won without enough confidence (under CAPTURE_HOLD_BELOW).
+  const scores = tableScores(apps, decision.answers);
+  const best = scores[0];
+  const unsure = !!decision.target && decision.targetConfidence < cfg.holdBelow && !!best && best.p > 0;
+  if (!decision.target || unsure) {
+    if (best && best.p > 0 && (unsure || rescue(best.p, parsed, cfg))) {
       const tableOf = (key: string) => apps.flatMap((a) => a.tables).find((x) => x.key === key)!.col;
       const top = scores.slice(0, 2).filter((s) => s.p > 0);
       filing(tableOf(top[0].tableKey));
@@ -445,7 +447,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       });
       const target = tableOf(top[0].tableKey);
       decisionJson.suggestions = suggestions;
-      decisionJson.rescued = { best: best.p, looksLikeEntry: parsed.looksLikeIngest, extractPath: first.path, ...(first.reason ? { extractReason: first.reason } : {}) };
+      decisionJson.rescued = { best: best.p, looksLikeEntry: parsed.looksLikeIngest, extractPath: first.path, ...(first.reason ? { extractReason: first.reason } : {}), ...(unsure ? { lowConfidence: decision.targetConfidence } : {}) };
       const capture = await finish(draft, {
         ...base(),
         status: "needs_confirmation",

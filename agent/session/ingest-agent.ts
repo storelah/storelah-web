@@ -18,6 +18,7 @@
 import { llm, voice } from "@livekit/agents";
 import { ttsUsageOf } from "../speech/phrase-cache";
 import type { SessionState } from "./state";
+import { redirectLine } from "./focus";
 import { processTurn, type Outcome } from "./process";
 import { TurnStore } from "./turns";
 
@@ -70,9 +71,11 @@ export class IngestAgent extends voice.Agent {
     try {
       outcome = await this.state.exclusive(() => processTurn(this.state, { turnId, text, source: "voice", t0, fired }));
     } catch (e) {
-      // Anything unexpected: the LLM answers as if this were chat. Never leave the user in silence.
-      console.warn(`[agent] turn ${turnId} failed, handing to the LLM: ${(e as Error).message}`);
-      return;
+      // Anything unexpected: the LLM answers as if this were chat (a focused session asks its question again). Never
+      // leave the user in silence.
+      console.warn(`[agent] turn ${turnId} failed${this.state.focus ? "" : ", handing to the LLM"}: ${(e as Error).message}`);
+      if (!this.state.focus) return;
+      outcome = { kind: "stop", say: redirectLine(this.state), route: "llm" };
     }
 
     if (outcome.kind === "stop") {

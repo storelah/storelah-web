@@ -21,6 +21,7 @@ import { Alert02Icon, ArrowDown01Icon, Cancel01Icon, Mic01Icon, TextFontIcon } f
 import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
 import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
+import { Distribution } from "@/components/Distribution";
 import { CAPTURE_CHANGED } from "@/lib/audio/capture-queue";
 import { appIconOf } from "@/lib/app-icons";
 import { Button, NothingYet, cx } from "@/components/ui";
@@ -81,8 +82,9 @@ function EntryDetails({ c, player = true }: { c: CaptureLogRow; player?: boolean
       <p className="text-xs">
         <span className="text-ink-3">Confidence</span> <span className="font-medium text-ink-2">{Math.round(c.confidence * 100)}%</span>
       </p>
-      <Distribution title="Which app" probabilities={d.appProbabilities} chosen={d.app?.name ?? null} />
-      <Distribution title="Which table" probabilities={d.targetProbabilities} chosen={d.target?.label ?? null} />
+      {/* A held entry's confirm card already shows "Which app", as the picker. */}
+      {c.status !== "needs_confirmation" && <Distribution title="Which app" probabilities={d.appProbabilities} chosen={d.app?.name ?? null} />}
+      {c.status !== "needs_confirmation" && <Distribution title="Which table" probabilities={d.targetProbabilities} chosen={d.target?.label ?? null} />}
       {player && hasRecording(c) ? <MiniPlayer src={`/api/captures/${c.id}/audio`} /> : null}
     </div>
   );
@@ -179,50 +181,6 @@ function outcomeOf(c: CaptureLogRow) {
   const filed = c.appName ? `${c.appName}${c.collectionLabel ? ` › ${c.collectionLabel}` : ""}` : null;
   const status = STATUS[c.status] ?? STATUS.failed;
   return c.status === "saved" || c.status === "confirmed" ? (filed ? `Saved to ${filed}` : "Saved") : status.text;
-}
-
-const NONE_LABEL = "none of these";
-
-/** Options below this share, or past the first MAX_SEGMENTS, are merged into "other" so every segment stays legible. */
-const MIN_SHARE = 0.05;
-const MAX_SEGMENTS = 4;
-
-/**
- * How likely the decision model thought each option was, as the distribution it returned (sums to ~1): one bar split
- * into a segment per app or table, largest first, all grey except the chosen one in green. Small or surplus options
- * are merged into "other" (the chosen one never is). Shows why an entry went where it went, or why it went nowhere
- * (a wide "none of these"). Hidden when the level was not asked (one app in play).
- */
-function Distribution({ title, probabilities, chosen }: { title: string; probabilities?: Record<string, number>; chosen: string | null }) {
-  const all = Object.entries(probabilities ?? {})
-    .filter(([, p]) => Number.isFinite(p) && p > 0)
-    .sort(([, pa], [, pb]) => pb - pa);
-  if (all.length < 2) return null;
-  const isChosen = (label: string) => label === chosen || (label === NONE_LABEL && chosen === null);
-  const kept = all.filter(([label, p], i) => isChosen(label) || (p >= MIN_SHARE && i < MAX_SEGMENTS));
-  const rest = all.filter((e) => !kept.includes(e)).reduce((sum, [, p]) => sum + p, 0);
-  const segments = [...kept.map(([label, p]) => ({ label, p, picked: isChosen(label) })), ...(rest > 0 ? [{ label: "other", p: rest, picked: false }] : [])];
-  const total = segments.reduce((sum, x) => sum + x.p, 0);
-  const pct = (p: number) => `${Math.round((p / total) * 100)}%`;
-  return (
-    <div className="space-y-2">
-      <p className="text-xs text-ink-3">{title}</p>
-      <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={segments.map((x) => `${x.label} ${pct(x.p)}`).join(", ")}>
-        {segments.map((x) => (
-          <span key={x.label} className={cx("h-full min-w-1 first:rounded-l-full last:rounded-r-full", x.picked ? "bg-ok" : "bg-line-strong")} style={{ flexGrow: x.p, flexBasis: 0 }} />
-        ))}
-      </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-        {segments.map((x) => (
-          <li key={x.label} className="flex min-w-0 items-center gap-1.5">
-            <span className={cx("h-2 w-2 shrink-0 rounded-full", x.picked ? "bg-ok" : "bg-line-strong")} aria-hidden />
-            <span className={cx("max-w-[10rem] truncate pr-0.5", x.picked ? "font-medium text-ink" : "text-ink-2", (x.label === NONE_LABEL || x.label === "other") && "italic")}>{x.label}</span>
-            <span className={cx("tabular-nums", x.picked ? "font-medium text-ink" : "text-ink-3")}>{pct(x.p)}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 const SEEN_KEY = "logs:seen-at";

@@ -39,6 +39,11 @@ export type CaptureCard = {
   waiting?: "offline" | "signed-out";
   result?: CaptureResponse;
   error?: string;
+  /**
+   * The pipeline was not sure where it goes (needs_confirmation): not saved yet. The record button opens a drawer to
+   * settle it with the voice agent (HeldCaptureDrawer); `recheck` then shows how it ended.
+   */
+  held?: boolean;
   /** When it was recorded (ms); a card for an entry that finished while away says so. */
   createdAt: number;
   /** Reported on a later visit rather than live. */
@@ -73,6 +78,16 @@ export const captureQueue = {
   dismiss(key: string) {
     cards = cards.filter((c) => c.key !== key);
     emit();
+  },
+
+  /** Reads a card's capture again and shows its outcome: a held capture settled in the drawer becomes filed. */
+  async recheck(key: string) {
+    const card = cards.find((c) => c.key === key);
+    if (!card?.captureId) return;
+    const res = await fetch(`/api/captures/${card.captureId}`, { cache: "no-store" }).catch(() => null);
+    if (!res?.ok) return;
+    const view = (await res.json()) as CaptureResponse;
+    if (isFinal(view.capture.status)) settle(key, card.kind, card.createdAt, card.captureId, view);
   },
 
   /** Records an entry in the outbox and starts sending it. Returns at once; the card appears immediately. */
@@ -250,7 +265,7 @@ function settle(key: string, kind: CaptureCard["kind"], createdAt: number, captu
   const filed = status === "saved" || status === "confirmed";
   // Held (the pipeline was not sure where it goes): not saved yet, and the Logs page is where it is confirmed.
   const held = status === "needs_confirmation" ? "Not sure where this goes: confirm it in Logs." : null;
-  setCard(key, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", result: view, error: filed ? undefined : (held ?? view.capture.error ?? "This was not saved.") });
+  setCard(key, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: !!held, result: view, error: filed ? undefined : (held ?? view.capture.error ?? "This was not saved.") });
   announce();
 }
 

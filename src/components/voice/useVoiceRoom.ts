@@ -28,8 +28,8 @@ import {
   type RemoteParticipant,
 } from "livekit-client";
 import { BrowserSpeaker, type BrowserSpeechSettings, type SpeechLang, type SpeechSample, type VoiceOption } from "./browser-speech";
-import { INGEST_EVENTS_TOPIC, RPC, TTS_MODE_ATTRIBUTE, type IngestEvent, type RpcConfirm, type RpcReassign, type RpcResponse, type RpcSubmitText, type RpcUndo } from "../../../agent/contracts";
-import type { VoiceTokenResponse } from "@/app/api/livekit/token/route";
+import { INGEST_EVENTS_TOPIC, RPC, TTS_MODE_ATTRIBUTE, type IngestEvent, type RpcConfirm, type RpcReassign, type RpcResponse, type RpcRevise, type RpcSubmitText, type RpcUndo } from "../../../agent/contracts";
+import type { VoiceTokenRequest, VoiceTokenResponse } from "@/app/api/livekit/token/route";
 
 /** Published by @livekit/agents (constants ATTRIBUTE_AGENT_STATE, TOPIC_TRANSCRIPTION, ATTRIBUTE_TRANSCRIPTION_*). */
 const AGENT_STATE_ATTRIBUTE = "lk.agent.state";
@@ -78,6 +78,8 @@ export function useVoiceRoom() {
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [events, setEvents] = useState<IngestEvent[]>([]);
   const [speechOn, setSpeechOn] = useState(false);
+  /** The browser refused to play the agent's audio (no recent tap, as when a session opens by itself): a tap fixes it. */
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const [samples, setSamples] = useState<SpeechSample[]>([]);
   const [voices, setVoices] = useState<VoiceOption[]>([]);
   const [speechSettings, setSpeechSettings] = useState<BrowserSpeechSettings | null>(null);
@@ -186,7 +188,8 @@ export function useVoiceRoom() {
     });
   }
 
-  async function connect() {
+  /** `opts.captureId`: open the session on a held capture; the agent asks where it goes (HeldCaptureDrawer). */
+  async function connect(opts: VoiceTokenRequest = {}) {
     if (roomRef.current) return;
     // Synchronously inside the click, before any await: unlocks speechSynthesis on Safari / iOS.
     speaker().prime();
@@ -196,9 +199,16 @@ export function useVoiceRoom() {
     setPhase("connecting");
     const room = new Room({ adaptiveStream: true, dynacast: true });
     roomRef.current = room;
+    // Disconnected or unmounted while this was still connecting (React's development double-mount does exactly that):
+    // this room is abandoned, and must not go on to join, or its agent keeps talking with nothing on screen.
+    class Superseded extends Error {}
+    const current = () => {
+      if (roomRef.current !== room) throw new Superseded();
+    };
     try {
-      const res = await fetch("/api/livekit/token", { method: "POST" });
+      const res = await fetch("/api/livekit/token", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(opts) });
       const body = (await res.json().catch(() => ({}))) as Partial<VoiceTokenResponse> & { error?: string };
+      current();
       if (!res.ok || !body.url || !body.token) throw new Error(body.error ?? `Could not start a session (${res.status}).`);
 
       room
@@ -212,6 +222,7 @@ export function useVoiceRoom() {
           const el = track.attach();
           audioRef.current?.appendChild(el);
         })
+        .on(RoomEvent.AudioPlaybackStatusChanged, () => setAudioBlocked(!room.canPlaybackAudio))
         .on(RoomEvent.TrackUnsubscribed, (track) => {
           track.detach().forEach((el) => el.remove());
         })
@@ -255,15 +266,23 @@ export function useVoiceRoom() {
       });
 
       await room.connect(body.url, body.token);
-      // Called from the Connect click, so the browser lets the agent's audio play.
-      await room.startAudio();
+      current();
+      // From a click the browser lets the agent's audio play; a session opened without one may be refused (audioBlocked).
+      await room.startAudio().catch(() => undefined);
+      setAudioBlocked(!room.canPlaybackAudio);
       await room.localParticipant.setMicrophoneEnabled(true);
+      current();
       setMicOn(true);
       micOnRef.current = true;
       startMeter(room);
       syncAgent(room);
       setPhase("connected");
     } catch (e) {
+      if (e instanceof Superseded || roomRef.current !== room) {
+        // Whoever replaced it owns the state now: just leave the room.
+        await room.disconnect();
+        return;
+      }
       roomRef.current = null;
       stopMeter();
       await room.disconnect();
@@ -301,7 +320,7 @@ export function useVoiceRoom() {
   }
 
   /** One RPC to the agent. Throws with the agent's own message when it answers `{ok: false}`. */
-  async function call(method: RpcMethod, payload: RpcConfirm | RpcUndo | RpcReassign | RpcSubmitText): Promise<void> {
+  async function call(method: RpcMethod, payload: RpcConfirm | RpcUndo | RpcReassign | RpcSubmitText | RpcRevise): Promise<void> {
     const room = roomRef.current;
     const target = room && findAgent(room);
     if (!room || !target) throw new Error("The agent has not joined yet.");
@@ -335,6 +354,13 @@ export function useVoiceRoom() {
     lines,
     events,
     audioRef,
+    audioBlocked,
+    /** Call from a tap: lets the agent's audio play after the browser blocked it. */
+    unblockAudio: async () => {
+      speaker().prime();
+      await roomRef.current?.startAudio();
+      setAudioBlocked(!(roomRef.current?.canPlaybackAudio ?? true));
+    },
     connect,
     disconnect,
     toggleMic,
@@ -342,6 +368,7 @@ export function useVoiceRoom() {
     undo: (recordId: string) => call(RPC.undo, { record_id: recordId }),
     reassign: (recordId: string, table: string) => call(RPC.reassignTable, { record_id: recordId, table }),
     submitText: (text: string) => call(RPC.submitText, { text }),
+    revise: (payload: RpcRevise) => call(RPC.revise, payload),
     speech: {
       /** The agent speaks through this page (AGENT_TTS=browser) and the browser can. */
       active: agent?.tts === "browser" && BrowserSpeaker.supported(),

@@ -32,7 +32,9 @@ import { QwenLLM } from "./llm/qwen-llm";
 import { buildTools } from "./llm/tools";
 import { qwenSTT } from "./speech";
 import { createTTS } from "./speech/select";
+import { loadHeldCapture } from "./session/held";
 import { IngestAgent } from "./session/ingest-agent";
+import { ingestEvent, publishIngestEvent } from "./livekit/events";
 import { SessionState } from "./session/state";
 import { ttsUsageOf } from "./speech/phrase-cache";
 import { ConversationMeter } from "./usage/meter";
@@ -43,7 +45,8 @@ function parseMetadata(raw: string | undefined): DispatchMetadata | null {
   try {
     const m = JSON.parse(raw || "") as Partial<DispatchMetadata>;
     if (typeof m.tenantId === "string" && UUID_RE.test(m.tenantId) && typeof m.userId === "string" && m.userId.length > 0 && m.userId.length <= 200) {
-      return { tenantId: m.tenantId, userId: m.userId };
+      const captureId = typeof m.captureId === "string" && UUID_RE.test(m.captureId) ? m.captureId : undefined;
+      return { tenantId: m.tenantId, userId: m.userId, ...(captureId ? { captureId } : {}) };
     }
   } catch {}
   return null;
@@ -147,8 +150,19 @@ export default defineAgent<ProcData>({
       stt.updateVocabulary(vocabularyOf(next));
       agent.updateInstructions(buildInstructions(next, cfg.timeZone)).catch((e: Error) => console.warn(`[agent] instructions update failed: ${e.message}`));
     });
-    meter.spoken("Ready.");
-    session.say("Ready.", { allowInterruptions: true, addToChatCtx: false });
+    // Opened on a held capture (the record button's drawer): it is the open question, and the first line asks it.
+    const held = meta.captureId ? await loadHeldCapture(meta.tenantId, meta.captureId, schema.current()).catch((e: Error) => (console.warn(`[agent] held capture ${meta.captureId}: ${e.message}`), null)) : null;
+    if (held) {
+      state.pending = held.pending;
+      state.focus = meta.captureId!;
+      state.pushHistory("user", held.pending.transcript);
+      state.pushHistory("agent", held.pending.question);
+      const { pending, table, data, alternatives } = held;
+      publishIngestEvent(ctx.room, ingestEvent({ status: "needs_clarification", turnId: pending.turnId, table, fields: data, confidence: alternatives[0]?.probability ?? null, alternatives, said: pending.question }));
+    }
+    const first = held?.pending.question ?? "Ready.";
+    meter.spoken(first);
+    session.say(first, { allowInterruptions: true, addToChatCtx: false });
   },
 });
 
