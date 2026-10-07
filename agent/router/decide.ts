@@ -251,8 +251,11 @@ export function decideRoute(input: DecideInput): Route {
   const intent = intentA?.choice;
   const intentP = pOf(intentA);
 
-  // 2. Answering the pending question.
-  if (pending && A.answers_pending?.choice === "yes" && pOf(A.answers_pending) >= ANSWERS_PENDING_MIN) {
+  // 2. Answering the pending question. In a session settling one held entry, anything that is not plainly a question or
+  // chat is about that entry ("can you add a category?" must not start a second one).
+  const offTopic = !!intentA && (intent === "query" || intent === "other") && intentP >= thresholds.intent;
+  const answering = A.answers_pending?.choice === "yes" && pOf(A.answers_pending) >= ANSWERS_PENDING_MIN;
+  if (pending && (answering || (turn.focused && !offTopic))) {
     const target = pendingTable(input, pending);
     if (!target) return repeatPending(input, pending, pending.tableKey ? "missing_fields" : "low_confidence");
     return completePending(input, pending, target.table, target.p);

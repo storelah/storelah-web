@@ -154,6 +154,7 @@ export default defineAgent<ProcData>({
     const held = meta.captureId ? await loadHeldCapture(meta.tenantId, meta.captureId, schema.current()).catch((e: Error) => (console.warn(`[agent] held capture ${meta.captureId}: ${e.message}`), null)) : null;
     if (held) {
       state.pending = held.pending;
+      state.focus = meta.captureId!;
       state.pushHistory("user", held.pending.transcript);
       state.pushHistory("agent", held.pending.question);
       const { pending, table, data, alternatives } = held;

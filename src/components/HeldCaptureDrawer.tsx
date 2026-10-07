@@ -7,7 +7,7 @@
  *
  *  - where it would go: the decision model's distribution over the candidate apps (the Logs "Which app" bar),
  *    redrawn on every reply; a tap on an app in its legend picks it;
- *  - the entry as it would be saved there, editable;
+ *  - the entry as the row it would be saved as (EntryTable), a tap on a value edits it;
  *  - at the foot, the live microphone and what was last said, with Save.
  *
  * As soon as the agent is confident (a clear reply, or a tap on Save) it files the entry and confirms the capture; the
@@ -19,7 +19,8 @@ import { useEffect, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Mic01Icon, MicOff01Icon } from "@hugeicons/core-free-icons";
-import { CaptureResult, EntryFields, type CaptureResponse } from "@/components/CaptureResult";
+import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
+import { EntryTable } from "@/components/EntryTable";
 import { Distribution, tableChoices } from "@/components/Distribution";
 import { Button, cx } from "@/components/ui";
 import { useVoiceRoom, type AgentState } from "@/components/voice/useVoiceRoom";
@@ -191,7 +192,6 @@ function Settle({ captureId, heard, result, onSettled }: { captureId: string; he
       {/* Laid out like the Logs entry sheet: what was heard, then the distribution and the entry, then the controls. */}
       <div className="shrink-0 px-5 pt-4 pb-4">
         <Drawer.Title className="text-[15px] leading-snug text-ink">{heard ? `“${heard}”` : "Where does this go?"}</Drawer.Title>
-        <p className="mt-1 text-xs text-ink-3">Not sure which app. Say it, or tap one.</p>
       </div>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto border-t border-line px-5 py-4">
@@ -206,15 +206,7 @@ function Settle({ captureId, heard, result, onSettled }: { captureId: string; he
           }}
         />
 
-        {place && place.columns.length > 0 && (
-          <div className="space-y-3">
-            <p className="text-xs text-ink-3">
-              Saving to {place.app ? `${place.app} › ` : ""}
-              <span className="text-ink-2">{place.table}</span>
-            </p>
-            <EntryFields fields={place.columns} value={draft} editable={ready && !saving} onChange={edit} />
-          </div>
-        )}
+        {place && place.columns.length > 0 && <EntryTable fields={place.columns} rows={[draft]} editable={ready && !saving} onChange={([row]) => edit(row)} />}
       </div>
 
       {/* The live conversation, in thumb reach: the microphone, what was last said, and Save. */}

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RouterThresholds } from "../config";
-import { NONE_FITS, type JevAnswer, type Route, type RouterCall, type TurnState } from "../contracts";
+import { NONE_FITS, type JevAnswer, type PendingRecord, type Route, type RouterCall, type TurnState } from "../contracts";
 import { parseValues } from "../extract/parse";
 import { timedOutCall } from "../router/timeout";
 import { decideRoute } from "../router/decide";
@@ -214,4 +214,32 @@ test("thresholds come from the input, not constants", () => {
   expectKind(decide(turn("petrol 80 ringgit"), a), "save");
   expectKind(decide(turn("petrol 80 ringgit"), a, { ...T, table: 0.95 }), "clarify");
   expectKind(decide(turn("petrol 80 ringgit"), { ...a, intent: intent("ingest", 0.7) }, { ...T, intent: 0.8 }), "clarify");
+});
+
+// A session settling one held entry (the record button's drawer): every on-topic reply is about that entry.
+const HELD: PendingRecord = { turnId: "held:x", transcript: "Three hundred. Pay now.", tableKey: null, candidateKeys: [EXP, GRO], data: {}, missing: [], question: "Expenses or Grocery list?", createdAt: 0, captureId: "x" };
+
+test("focused: a reply Jev does not read as an answer still stays on the held entry", () => {
+  const t = turn("can you also add category?", { turnId: "v2", pending: HELD, focused: true });
+  const r = decide(t, { intent: intent("ingest", 0.66), answers_pending: ans({ no: 0.7, yes: 0.3 }), table: tables({ expenses: 0.34, [NONE_FITS]: 0.29, grocery_list: 0.27 }) });
+  assert.ok(r.kind === "clarify" || r.kind === "save", `expected the held entry to be asked about or saved, got ${r.kind}`);
+  if (r.kind === "clarify") assert.equal(r.pending.turnId, "held:x");
+});
+
+test("focused: naming the table saves the held entry", () => {
+  const t = turn("expenses", { turnId: "v3", pending: HELD, focused: true });
+  const r = expectKind(decide(t, { intent: intent("ingest"), answers_pending: ans({ no: 0.6, yes: 0.4 }), table: tables({ expenses: 0.93, [NONE_FITS]: 0.07 }) }), "save");
+  assert.equal(r.record.table.collectionKey, "expenses");
+  assert.equal(r.record.data.amount, 300);
+});
+
+test("focused: a plain question is left to the guard rail (never a new entry)", () => {
+  const t = turn("what's the weather like?", { turnId: "v4", pending: HELD, focused: true });
+  expectKind(decide(t, { intent: intent("query"), answers_pending: ans({ no: 0.9, yes: 0.1 }), table: tables({ [NONE_FITS]: 0.95, expenses: 0.05 }) }), "llm");
+});
+
+test("not focused: the same off-question reply is a new entry, as before", () => {
+  const t = turn("can you also add category?", { turnId: "v2", pending: HELD });
+  const r = decide(t, { intent: intent("ingest", 0.66), answers_pending: ans({ no: 0.7, yes: 0.3 }), table: tables({ expenses: 0.34, [NONE_FITS]: 0.29, grocery_list: 0.27 }) });
+  if (r.kind === "clarify") assert.notEqual(r.pending.turnId, "held:x");
 });

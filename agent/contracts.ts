@@ -67,6 +67,11 @@ export type TurnState = {
   pending: PendingRecord | null;
   /** The record this session saved most recently: the target of a correction ("no, 50", "undo that"). */
   last: { recordId: string; tableKey: string; data: Record<string, unknown> } | null;
+  /**
+   * The session was opened to settle one held entry (SessionState.focus): every reply that is not plainly a question
+   * or chat is an answer about that entry, never a new one.
+   */
+  focused?: boolean;
   /** Local date YYYY-MM-DD and ISO time with offset, in AgentConfig.timeZone. */
   today: string;
   now: string;

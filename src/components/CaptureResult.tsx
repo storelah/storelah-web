@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button, Chip, cx } from "@/components/ui";
 import { Distribution, tableChoices } from "@/components/Distribution";
+import { EntryTable } from "@/components/EntryTable";
 import type { Capture, Field } from "@/lib/db/schema";
 import type { CaptureStep, StageDetail } from "@/lib/audio/capture-stage";
 
@@ -32,7 +33,7 @@ const STATUS: Record<string, { text: string; tone: "ok" | "warn" | "neutral" }> 
 };
 
 /**
- * A capture's outcome, and for a held one (needs_confirmation) the confirm card: its rows, editable, with Save and
+ * A capture's outcome, and for a held one (needs_confirmation) the confirm card: its rows as a table, editable, with Save and
  * Discard. When the pipeline was unsure between tables it offers up to two (`decision.suggestions`); the first is
  * pre-selected (it is the capture's own collection and rows), and one tap switches to the second, whose rows are the
  * entry as it would be saved there. `embedded` drops the card's own surface and close button (the Logs entry card).
@@ -136,11 +137,6 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
                 }}
               />
             )}
-            {collection && (
-              <p className="text-xs text-ink-3">
-                Saving to {collection.appName} › <span className="text-ink-2">{collection.label}</span>
-              </p>
-            )}
           </div>
           {close}
         </div>
@@ -164,22 +160,8 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
         </>
       )}
       {collection && capture.status !== "failed" && (
-        <div className="mt-5 space-y-6">
-          {edit.map((row, n) => (
-            <div key={n} className="space-y-3">
-              {edit.length > 1 && (
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-ink-2">Row {n + 1}</p>
-                  {editable && (
-                    <Button size="sm" variant="ghost" onClick={() => setEdit(edit.filter((_, i) => i !== n))}>
-                      Remove
-                    </Button>
-                  )}
-                </div>
-              )}
-              <EntryFields fields={collection.fields} value={row} editable={editable} onChange={(next) => setEdit(edit.map((r, i) => (i === n ? next : r)))} />
-            </div>
-          ))}
+        <div className="mt-5">
+          <EntryTable fields={collection.fields} rows={edit} editable={editable} onChange={setEdit} />
         </div>
       )}
       {error && <p className="mt-3 text-sm text-bad">{error}</p>}
@@ -193,62 +175,6 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
           </Button>
         </div>
       )}
-    </div>
-  );
-}
-
-/** One entry's values as a form: a select for choices and yes/no, a typed input otherwise. Also the held-capture drawer's. */
-export function EntryFields({
-  fields,
-  value,
-  editable,
-  onChange,
-}: {
-  fields: Pick<Field, "key" | "label" | "type" | "options">[];
-  value: Record<string, unknown>;
-  editable: boolean;
-  onChange: (v: Record<string, unknown>) => void;
-}) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {fields.map((f) => {
-        const v = value[f.key];
-        return (
-          <div key={f.key}>
-            <label className="label">{f.label}</label>
-            {f.type === "select" ? (
-              <select className="input" disabled={!editable} value={String(v ?? "")} onChange={(e) => onChange({ ...value, [f.key]: e.target.value })}>
-                <option value="">Choose…</option>
-                {(f.options.choices ?? []).map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            ) : f.type === "boolean" ? (
-              <select
-                className="input"
-                disabled={!editable}
-                value={v == null ? "" : String(v)}
-                onChange={(e) => onChange({ ...value, [f.key]: e.target.value === "true" })}
-              >
-                <option value="">Choose…</option>
-                <option value="true">Yes</option>
-                <option value="false">No</option>
-              </select>
-            ) : (
-              <input
-                className="input"
-                readOnly={!editable}
-                type={f.type === "number" || f.type === "currency" ? "number" : f.type === "date" ? "date" : "text"}
-                step="any"
-                value={v == null ? "" : String(v)}
-                onChange={(e) => onChange({ ...value, [f.key]: e.target.value })}
-              />
-            )}
-          </div>
-        );
-      })}
     </div>
   );
 }

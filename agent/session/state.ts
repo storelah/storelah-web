@@ -20,6 +20,11 @@ export type LastRecord = NonNullable<TurnState["last"]> & {
 export class SessionState {
   history: HistoryLine[] = [];
   pending: PendingRecord | null = null;
+  /**
+   * The held web capture this session was opened to settle (the record button's drawer), or null. While set, the
+   * session answers nothing but that entry: questions and chat get the open question again (processTurn).
+   */
+  focus: string | null = null;
   last: LastRecord | null = null;
   /** The last undo, so "bring it back" / a redo can restore it from the trash. */
   lastUndo: { recordId: string; batchId: string; turnId: string } | null = null;
@@ -68,6 +73,7 @@ export class SessionState {
       source,
       history: [...this.history],
       pending: this.pending,
+      focused: this.focus !== null,
       last: this.last ? { recordId: this.last.recordId, tableKey: this.last.tableKey, data: this.last.data } : null,
       today: localDate(tz, now),
       now: localIso(tz, now),

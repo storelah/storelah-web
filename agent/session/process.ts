@@ -14,6 +14,7 @@ import { ingestEvent, publishIngestEvent } from "../livekit/events";
 import { ANSWERS_PENDING_MIN, decideRoute } from "../router/decide";
 import { timedOutCall } from "../router/timeout";
 import { UNDONE, confirmChanged, confirmMoved, confirmSaved } from "../router/templates";
+import { keepToEntry } from "./focus";
 import type { SessionState } from "./state";
 import { fireRouter, normaliseText, type FiredCall } from "./turns";
 
@@ -100,6 +101,11 @@ export type TurnInput = {
 };
 
 export async function processTurn(state: SessionState, input: TurnInput): Promise<Outcome> {
+  const outcome = await routeTurn(state, input);
+  return state.focus ? keepToEntry(state, outcome) : outcome;
+}
+
+async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome> {
   const { turnId, text, source, t0 } = input;
   const log = state.turnLog;
   const schema = state.schema.current();
@@ -136,7 +142,8 @@ export async function processTurn(state: SessionState, input: TurnInput): Promis
   switch (route.kind) {
     case "save": {
       const { record } = route;
-      const answering = state.pending && answersPending(call) ? state.pending : null;
+      // A session settling one held entry has no other entry to save: the save is always that one.
+      const answering = state.pending && (state.focus || answersPending(call)) ? state.pending : null;
       // The entry keeps the turn it started in: a clarified entry's events and record id come from the pending turn.
       const entryTurnId = answering?.turnId ?? turnId;
       try {
@@ -183,8 +190,11 @@ export async function processTurn(state: SessionState, input: TurnInput): Promis
 
     case "clarify": {
       const previous = state.pending;
-      // Asking again about the same entry keeps what ties it to a held web capture.
-      if (previous?.captureId && previous.turnId === route.pending.turnId) {
+      // Asking again about the same entry keeps what ties it to a held web capture. In a session settling that entry
+      // every question is about it, so it also keeps its turn id (the page follows the entry by it).
+      if (previous?.captureId && (previous.turnId === route.pending.turnId || state.focus)) {
+        route.pending.turnId = previous.turnId;
+        route.pending.transcript = previous.transcript;
         route.pending.captureId = previous.captureId;
         route.pending.seeded ??= previous.seeded;
       }

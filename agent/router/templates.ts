@@ -103,6 +103,10 @@ export function speakable(text: string): string {
 }
 
 export const UNDONE = "Undone.";
+/** A session settling one held entry, asked about something else: said before the open question again. */
+export const ONLY_THIS_ENTRY = "I can only help with this entry.";
+/** The same, once the entry is filed and the drawer is closing. */
+export const ENTRY_FILED = "That's filed.";
 export const ASK_MOVE_TABLE = "Which table should it go to?";
 export const ASK_NEW_VALUE = "What should I change it to?";
 
