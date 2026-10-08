@@ -47,7 +47,7 @@ One reusable component, used on the apps grid and inside every app. `appId` limi
 
 | Moment | What the user sees |
 | --- | --- |
-| Idle | A large round microphone (88 px, white with a hairline border) and an "Aa" button for typing. No glass, shader or decorative background: those were tried and removed |
+| Idle | A luminous blue glass orb (GlassOrb; 60 px in the middle of the phone tab bar, 88 px from sm up): bright blue body lighter toward the bottom left, cyan light bands drifting slowly through it, a glow inside a bright cyan rim with a soft outer glow, and four glowing white voice bars. An "Aa" button for typing on its shoulder. Recording speeds the light up and the bars follow the voice |
 | Tap | Nothing is recorded and the microphone is never opened. The button springs back and a "Hold to talk" hint appears |
 | Pressed | The button grows steadily for 0.5 s (`ARM_MS`) to 1.45x. Reaching full size and starting to record are the same moment, so the growth itself teaches that it must be held |
 | Recording | The page blurs and fades back (plain CSS, so it appears at once). The words appear large above the button, with "Release to save". The button swells slightly with the voice |

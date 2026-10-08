@@ -5,8 +5,6 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { APP_COLORS, type App, type AppColor } from "@/lib/db/schema";
 import type { CollectionWithFields } from "@/lib/apps";
-import { formatValue } from "@/lib/format";
-import type { PreviewRow } from "@/lib/records";
 import { APP_THEMES } from "@/lib/themes";
 import { AppIcon } from "@/components/AppIcon";
 import { cx } from "@/components/ui";
@@ -17,8 +15,8 @@ const ROWS = 6;
 /** The card width, in px, at which the window is drawn at full size. Narrower cards scale the whole drawing down. */
 const DESIGN_WIDTH = 304;
 
-/** An app shown as a small desktop browser window with its first table inside, its 3D icon on the top-right corner, titled underneath. */
-export function AppCard({ app, collections, records, fresh }: { app: App; collections: CollectionWithFields[]; records: PreviewRow[]; fresh?: boolean }) {
+/** An app shown as a small desktop browser window with its first table inside (its columns over skeleton rows; no entries are loaded), its 3D icon on the top-right corner, titled underneath. */
+export function AppCard({ app, collections, fresh }: { app: App; collections: CollectionWithFields[]; fresh?: boolean }) {
   const router = useRouter();
   const [color, setColor] = useState<AppColor | null>(app.color);
   const [picking, setPicking] = useState(false);
@@ -28,7 +26,6 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
 
   const table = collections[0];
   const cols = table?.fields.slice(0, 4) ?? [];
-  const rows = table ? records.filter((r) => r.collectionId === table.id).slice(0, ROWS) : [];
   const grid = { gridTemplateColumns: `repeat(${Math.max(cols.length, 1)}, minmax(0, 1fr))` };
 
   useEffect(() => {
@@ -141,7 +138,7 @@ export function AppCard({ app, collections, records, fresh }: { app: App; collec
               <div key={i} className="grid border-t border-line text-[length:calc(var(--u)*9)] text-ink-2" style={grid}>
                 {cols.map((f) => (
                   <span key={f.id} className="flex h-[calc(var(--u)*22)] items-center truncate px-2">
-                    {rows[i] ? formatValue(rows[i].data[f.key], f) : <span className="h-1.5 w-2/3 rounded-full bg-surface" />}
+                    <span className="h-1.5 w-2/3 rounded-full bg-surface" />
                   </span>
                 ))}
               </div>

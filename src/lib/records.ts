@@ -286,24 +286,3 @@ export async function customData(tenantId: string, col: Col, queries: CustomQuer
     return out;
   });
 }
-
-// ---- apps grid preview -------------------------------------------------------
-
-export type PreviewRow = { id: string; collectionId: string; data: Record<string, unknown> };
-
-/** The newest `perCollection` rows of each given collection, in one query (a lateral index scan per collection). */
-export async function previewRows(tenantId: string, collectionIds: string[], perCollection = 6): Promise<PreviewRow[]> {
-  if (collectionIds.length === 0) return [];
-  const ids = sql.join(
-    collectionIds.map((id) => sql`(${id}::uuid)`),
-    sql`, `,
-  );
-  const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<PreviewRow>(sql`
-      select r.id, r.collection_id as "collectionId", r.data
-      from (values ${ids}) c(id)
-      cross join lateral (select id, collection_id, data, seq from records where collection_id = c.id order by seq desc limit ${perCollection}) r
-      order by r.collection_id, r.seq desc`),
-  );
-  return rows;
-}

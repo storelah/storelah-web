@@ -62,3 +62,35 @@ body {
 body[data-chatting] [data-tabbar] {
   display: none;
 }
+
+
+/* The record button's glass orb (GlassOrb.tsx): its liquid drifts slowly at rest and quickens while recording. */
+.glass-orb {
+  box-shadow:
+    0 0 0 1px rgb(150 220 255 / 0.55),
+    0 0 16px 1px rgb(70 150 255 / 0.55),
+    0 10px 22px -8px rgb(30 80 220 / 0.55);
+}
+@keyframes glass-orb-drift {
+  to {
+    transform: translateX(-100px);
+  }
+}
+.glass-orb-drift-a {
+  animation: glass-orb-drift 7s linear infinite;
+}
+.glass-orb-drift-b {
+  animation: glass-orb-drift 11s linear infinite reverse;
+}
+.glass-orb-live .glass-orb-drift-a {
+  animation-duration: 2.2s;
+}
+.glass-orb-live .glass-orb-drift-b {
+  animation-duration: 3.4s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-orb-drift-a,
+  .glass-orb-drift-b {
+    animation: none;
+  }
+}

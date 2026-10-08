@@ -27,7 +27,6 @@ import { Button, cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import type { CollectionWithFields } from "@/lib/apps";
 import type { App } from "@/lib/db/schema";
-import type { PreviewRow } from "@/lib/records";
 
 /** How long a press must last to start edit mode, in ms. */
 const HOLD_MS = 450;
@@ -39,7 +38,7 @@ type Press = { slug: string; pointerId: number; x: number; y: number; el: HTMLEl
 /** The long-press menu: which app, and where its tile is on screen. */
 type Menu = { app: App; rect: DOMRect };
 
-export function AppsGrid({ apps, collections, records, fresh }: { apps: App[]; collections: CollectionWithFields[]; records: PreviewRow[]; fresh?: string }) {
+export function AppsGrid({ apps, collections, fresh }: { apps: App[]; collections: CollectionWithFields[]; fresh?: string }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -262,7 +261,7 @@ export function AppsGrid({ apps, collections, records, fresh }: { apps: App[]; c
                     : { duration: 0.15 }
                 }
               >
-                <AppCard app={a} collections={collections.filter((c) => c.appId === a.id)} records={records} fresh={a.slug === fresh} />
+                <AppCard app={a} collections={collections.filter((c) => c.appId === a.id)} fresh={a.slug === fresh} />
               </motion.div>
               <AnimatePresence>
                 {editing && !isDragged && (
