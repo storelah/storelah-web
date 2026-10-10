@@ -80,10 +80,10 @@ export async function requireAccess() {
   return admitted(false);
 }
 
-/** For pages only a member can see (an app, the profile): sends anyone not admitted back to the home page. */
+/** For pages only a member can see (an app, the profile): sends anyone not admitted to the Build page. */
 export async function requirePageAccess(): Promise<Extract<Access, { signedIn: true }>> {
   const access = await getAccess();
-  if (!access.signedIn || !access.admitted) redirect("/");
+  if (!access.signedIn || !access.admitted) redirect("/build");
   return access;
 }
 

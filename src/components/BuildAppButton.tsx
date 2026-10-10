@@ -22,7 +22,7 @@ export function BuildAppButton({ className }: { className?: string }) {
   }, []);
   return (
     <Link
-      href="/"
+      href="/build"
       aria-label="Build an app"
       className={cx(
         "flex h-11 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-pill)] bg-surface-2 text-sm font-medium text-ink outline-none transition-[padding] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] focus-visible:ring-4 focus-visible:ring-surface-2",

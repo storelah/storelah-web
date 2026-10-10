@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="512" height="512" role="img" aria-label="storelah sphere">
+  <title>storelah sphere mark</title>
+  <defs>
+    <linearGradient id="sph-body" gradientUnits="userSpaceOnUse" x1="0.6364" y1="-0.1100" x2="0.3636" y2="1.1300" gradientTransform="translate(0.00 0.00) scale(1000)">
+      <stop offset="0.0000" stop-color="#010314"/>
+      <stop offset="0.2692" stop-color="#010314"/>
+      <stop offset="0.3154" stop-color="#010419"/>
+      <stop offset="0.3615" stop-color="#010726"/>
+      <stop offset="0.4077" stop-color="#000A34"/>
+      <stop offset="0.4385" stop-color="#000C3E"/>
+      <stop offset="0.4538" stop-color="#01114A"/>
+      <stop offset="0.4654" stop-color="#041B63"/>
+      <stop offset="0.4731" stop-color="#082782"/>
+      <stop offset="0.4808" stop-color="#0D37AA"/>
+      <stop offset="0.4885" stop-color="#1247D0"/>
+      <stop offset="0.4946" stop-color="#1550E6"/>
+      <stop offset="0.5000" stop-color="#185AFF"/>
+      <stop offset="0.5077" stop-color="#185AFE"/>
+      <stop offset="0.5192" stop-color="#1658FB"/>
+      <stop offset="0.5346" stop-color="#1353F3"/>
+      <stop offset="0.5538" stop-color="#0E4CE6"/>
+      <stop offset="0.5769" stop-color="#0844D8"/>
+      <stop offset="0.6077" stop-color="#043ECE"/>
+      <stop offset="0.6538" stop-color="#043ECD"/>
+      <stop offset="0.7308" stop-color="#043BC5"/>
+      <stop offset="0.8077" stop-color="#0437B9"/>
+      <stop offset="0.8846" stop-color="#0434AF"/>
+      <stop offset="0.9615" stop-color="#0432AA"/>
+      <stop offset="1.0000" stop-color="#0432AA"/>
+    </linearGradient>
+    <radialGradient id="sph-shade" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.5" r="0.5" gradientTransform="translate(0.00 0.00) scale(1000)">
+      <stop offset="0" stop-color="#010314" stop-opacity="0.000"/>
+      <stop offset="0.75" stop-color="#010314" stop-opacity="0.000"/>
+      <stop offset="0.8125" stop-color="#010314" stop-opacity="0.039"/>
+      <stop offset="0.875" stop-color="#010314" stop-opacity="0.125"/>
+      <stop offset="0.9375" stop-color="#010314" stop-opacity="0.211"/>
+      <stop offset="1" stop-color="#010314" stop-opacity="0.250"/>
+    </radialGradient>
+  </defs>
+  <g id="sph">
+    <circle cx="500.00" cy="500.00" r="500.00" fill="url(#sph-body)"/>
+    <circle cx="500.00" cy="500.00" r="500.00" fill="url(#sph-shade)"/>
+  </g>
+</svg>

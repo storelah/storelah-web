@@ -170,7 +170,7 @@ export type RecentConversation = { id: string; title: string; updatedAt: Date | 
  * The home page. Before the first message: heading, prompt bar, "Create your table", example prompts and
  * recent conversations. Once a message is sent it becomes a chat: the heading says what is happening,
  * the conversation fills the page, and the prompt bar sticks to the bottom of the screen. The conversation
- * is saved by the server after each reply and its id is put in the URL (/?c=<id>), so it can be reopened.
+ * is saved by the server after each reply and its id is put in the URL (/build?c=<id>), so it can be reopened.
  */
 export function BuildPrompt({
   models: initialModels,
@@ -183,7 +183,7 @@ export function BuildPrompt({
   models: BuildModelOffer;
   signedIn: boolean;
   admitted: boolean;
-  /** A saved conversation to continue (from /?c=<id>). */
+  /** A saved conversation to continue (from /build?c=<id>). */
   conversation?: SavedConversation | null;
   recent?: RecentConversation[];
 }) {
@@ -246,7 +246,7 @@ export function BuildPrompt({
       setGate("code");
       return;
     }
-    if (!chatting) window.history.replaceState(null, "", `/?c=${chatId}`);
+    if (!chatting) window.history.replaceState(null, "", `/build?c=${chatId}`);
     // The sidebar lists it (or moves it to the top) at once, without reloading the page under the chat.
     announceConversation(chatId, chatting ? undefined : conversationTitle(prompt));
     stick.current = true;
@@ -257,7 +257,7 @@ export function BuildPrompt({
   }
 
   function newChat() {
-    window.history.replaceState(null, "", "/");
+    window.history.replaceState(null, "", "/build");
     setChatId(crypto.randomUUID());
     setText("");
     input.current?.focus();
@@ -519,7 +519,7 @@ export function BuildPrompt({
               <div className="space-y-1 pt-8">
                 <p className="px-2 pb-1 text-xs font-medium text-ink-3">Recent conversations</p>
                 {recent.map((c) => (
-                  <Link key={c.id} href={`/?c=${c.id}`} className="flex items-baseline justify-between gap-4 rounded-[var(--radius-md)] px-2 py-2.5 transition hover:bg-surface">
+                  <Link key={c.id} href={`/build?c=${c.id}`} className="flex items-baseline justify-between gap-4 rounded-[var(--radius-md)] px-2 py-2.5 transition hover:bg-surface">
                     <span className="min-w-0 truncate text-sm text-ink">{c.title || "Untitled"}</span>
                     <span className="shrink-0 text-xs text-ink-3">{formatDateTime(c.updatedAt, false)}</span>
                   </Link>
@@ -535,7 +535,7 @@ export function BuildPrompt({
             <h2 className="text-2xl tracking-tight text-ink">Sign in to build</h2>
             <p className="text-sm text-ink-2">Your prompt stays here while you sign in.</p>
           </div>
-          <GoogleButton callbackURL="/" />
+          <GoogleButton callbackURL="/build" />
         </div>
       </Modal>
       <Modal

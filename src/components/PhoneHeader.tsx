@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { Wordmark } from "@/components/Brand";
 import { cx } from "@/components/ui";
 
 export function PhoneHeader({ account }: { account: ReactNode }) {
@@ -34,11 +35,11 @@ export function PhoneHeader({ account }: { account: ReactNode }) {
       <div className="grid h-14 grid-cols-[6.5rem_1fr_6.5rem] items-center px-3">
         <span aria-hidden />
         <Link
-          href="/"
+          href="/build"
           aria-label="Storelah, back to Build"
-          className="mx-auto rounded-[var(--radius-md)] px-2 py-1 text-[17px] font-semibold tracking-tight text-ink outline-none focus-visible:ring-4 focus-visible:ring-surface-2"
+          className="mx-auto rounded-[var(--radius-md)] px-2 py-1.5 outline-none focus-visible:ring-4 focus-visible:ring-surface-2"
         >
-          Storelah
+          <Wordmark height={20} priority />
         </Link>
         <div className="flex justify-end">{account}</div>
       </div>

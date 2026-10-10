@@ -8,7 +8,7 @@ import { buildModelOptions } from "@/lib/ai/build-models";
 export const dynamic = "force-dynamic";
 
 /**
- * Home: build an app by talking to the builder. `?c=<id>` reopens a saved conversation of the signed-in
+ * The Build page (/build): build an app by talking to the builder. `?c=<id>` reopens a saved conversation of the signed-in
  * person; without it, a new one starts and their recent conversations are listed.
  */
 export default async function BuildPage({ searchParams }: { searchParams: Promise<{ c?: string | string[] }> }) {

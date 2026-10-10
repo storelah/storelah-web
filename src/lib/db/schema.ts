@@ -695,3 +695,17 @@ export const adminAudit = pgTable(
   (t) => [index("admin_audit_at").on(t.at), index("admin_audit_admin").on(t.adminId, t.at)],
 );
 
+/**
+ * Emails left on the public landing page (POST /api/waitlist) by people who want to hear when Storelah launches.
+ * One row per address, stored trimmed and lower-cased, so joining twice is a no-op. Global, not tenant data: no RLS,
+ * and the migration revokes it from app_user and payload_cms, so only the owner connection (the route and admin
+ * scripts) can read it. `ip_hash` is a salted SHA-256 of the caller's IP, kept only to spot abuse; never the raw IP.
+ */
+export const waitlist = pgTable("waitlist", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  email: text("email").notNull().unique(),
+  source: text("source"),
+  userAgent: text("user_agent"),
+  ipHash: text("ip_hash"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

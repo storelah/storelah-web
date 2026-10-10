@@ -45,7 +45,7 @@ export async function POST(req: Request) {
   // Audit first: if the trail cannot be written, the simulation does not start.
   await writeAudit({ adminId: me.userId, action: "simulate_start", targetUserId: target.id, detail: { reason } });
   const expiresAt = await setSimulationCookie({ adminId: me.userId, targetId: target.id, sessionId: me.sessionId });
-  return NextResponse.json({ ok: true, expiresAt: expiresAt.toISOString(), redirect: "/" });
+  return NextResponse.json({ ok: true, expiresAt: expiresAt.toISOString(), redirect: "/build" });
 }
 
 /**

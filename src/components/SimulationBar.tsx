@@ -51,7 +51,7 @@ export function SimulationBar(props: Props) {
     return (
       <div role="status" className="flex items-center justify-center gap-3 bg-warn/15 px-4 py-2 text-xs text-ink">
         <span>A simulated view ended on this browser; changes stay blocked until it is cleared.</span>
-        {button("Clear", "/")}
+        {button("Clear", "/build")}
       </div>
     );
   }

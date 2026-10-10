@@ -155,6 +155,13 @@
       "when": 1791286093426,
       "tag": "0021_capture_stage_detail",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1791617266735,
+      "tag": "0022_waitlist",
+      "breakpoints": true
     }
   ]
 }

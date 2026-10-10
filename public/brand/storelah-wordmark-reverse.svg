@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 -1470 7908 1561" width="790.8" height="156.1" role="img" aria-label="storelah">
+  <title>storelah (reverse, for dark backgrounds)</title>
+  <!-- Manrope SemiBold (600) outlines, tracking -0.02em, units = 1/2000 em. "o" replaced by the sphere mark. -->
+  <defs>
+    <linearGradient id="sph-body" gradientUnits="userSpaceOnUse" x1="0.6364" y1="-0.1100" x2="0.3636" y2="1.1300" gradientTransform="translate(1951.00 -1321.00) scale(1412)">
+      <stop offset="0.0000" stop-color="#010314"/>
+      <stop offset="0.2692" stop-color="#010314"/>
+      <stop offset="0.3154" stop-color="#010419"/>
+      <stop offset="0.3615" stop-color="#010726"/>
+      <stop offset="0.4077" stop-color="#000A34"/>
+      <stop offset="0.4385" stop-color="#000C3E"/>
+      <stop offset="0.4538" stop-color="#01114A"/>
+      <stop offset="0.4654" stop-color="#041B63"/>
+      <stop offset="0.4731" stop-color="#082782"/>
+      <stop offset="0.4808" stop-color="#0D37AA"/>
+      <stop offset="0.4885" stop-color="#1247D0"/>
+      <stop offset="0.4946" stop-color="#1550E6"/>
+      <stop offset="0.5000" stop-color="#185AFF"/>
+      <stop offset="0.5077" stop-color="#185AFE"/>
+      <stop offset="0.5192" stop-color="#1658FB"/>
+      <stop offset="0.5346" stop-color="#1353F3"/>
+      <stop offset="0.5538" stop-color="#0E4CE6"/>
+      <stop offset="0.5769" stop-color="#0844D8"/>
+      <stop offset="0.6077" stop-color="#043ECE"/>
+      <stop offset="0.6538" stop-color="#043ECD"/>
+      <stop offset="0.7308" stop-color="#043BC5"/>
+      <stop offset="0.8077" stop-color="#0437B9"/>
+      <stop offset="0.8846" stop-color="#0434AF"/>
+      <stop offset="0.9615" stop-color="#0432AA"/>
+      <stop offset="1.0000" stop-color="#0432AA"/>
+    </linearGradient>
+    <radialGradient id="sph-shade" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.5" r="0.5" gradientTransform="translate(1951.00 -1321.00) scale(1412)">
+      <stop offset="0" stop-color="#010314" stop-opacity="0.000"/>
+      <stop offset="0.75" stop-color="#010314" stop-opacity="0.000"/>
+      <stop offset="0.8125" stop-color="#010314" stop-opacity="0.039"/>
+      <stop offset="0.875" stop-color="#010314" stop-opacity="0.125"/>
+      <stop offset="0.9375" stop-color="#010314" stop-opacity="0.211"/>
+      <stop offset="1" stop-color="#010314" stop-opacity="0.250"/>
+    </radialGradient>
+    <linearGradient id="sph-rim" gradientUnits="userSpaceOnUse" x1="2657" y1="-1321" x2="2657" y2="91">
+      <stop offset="0" stop-color="#C9D6FF" stop-opacity="0.75"/>
+      <stop offset="0.45" stop-color="#8FA8FF" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#5B7CFF" stop-opacity="0.15"/>
+    </linearGradient>
+    <radialGradient id="sph-lift" gradientUnits="userSpaceOnUse" cx="2657" cy="-1150" r="620">
+      <stop offset="0" stop-color="#3B5BD9" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#3B5BD9" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path fill="#FCFAF6" d="M553 29Q356 29 232.0 -58.0Q108 -145 80 -303L294 -336Q314 -252 386.5 -203.5Q459 -155 567 -155Q665 -155 720.5 -195.0Q776 -235 776 -305Q776 -346 756.5 -371.5Q737 -397 675.0 -420.0Q613 -443 486 -477Q347 -513 265.5 -554.5Q184 -596 149.5 -651.5Q115 -707 115 -786Q115 -884 167.0 -957.0Q219 -1030 313.5 -1070.0Q408 -1110 535 -1110Q659 -1110 756.0 -1071.0Q853 -1032 913.0 -960.5Q973 -889 985 -793L771 -754Q760 -832 698.0 -877.0Q636 -922 537 -926Q442 -930 383.0 -894.5Q324 -859 324 -797Q324 -761 346.5 -736.0Q369 -711 434.0 -688.0Q499 -665 626 -633Q762 -598 842.0 -555.5Q922 -513 956.5 -454.5Q991 -396 991 -313Q991 -153 874.5 -62.0Q758 29 553 29Z M1790 0Q1688 20 1590.0 17.0Q1492 14 1415.0 -21.0Q1338 -56 1299 -131Q1264 -198 1261.5 -267.5Q1259 -337 1259 -425V-1380H1469V-435Q1469 -370 1470.5 -322.0Q1472 -274 1491 -241Q1527 -179 1605.5 -170.5Q1684 -162 1790 -177ZM1052 -912V-1080H1790V-912Z"/>
+  <g id="sph">
+    <circle cx="2657.00" cy="-615.00" r="706.00" fill="url(#sph-body)"/>
+    <circle cx="2657.00" cy="-615.00" r="706.00" fill="url(#sph-shade)"/>
+    <!-- On dark backgrounds only: lift the night-navy top and add a thin glass rim so the sphere keeps its round silhouette. -->
+    <circle cx="2657.00" cy="-615.00" r="706.00" fill="url(#sph-lift)"/>
+    <circle cx="2657.00" cy="-615.00" r="694.00" fill="none" stroke="url(#sph-rim)" stroke-width="24"/>
+  </g>
+  <path fill="#FCFAF6" d="M3584 0V-1080H3770V-818L3744 -852Q3764 -904 3796.0 -947.5Q3828 -991 3870 -1019Q3911 -1049 3961.5 -1065.5Q4012 -1082 4065.0 -1085.5Q4118 -1089 4167 -1080V-884Q4114 -898 4049.5 -892.0Q3985 -886 3931 -851Q3880 -818 3850.5 -771.0Q3821 -724 3808.0 -666.5Q3795 -609 3795 -545V0Z M4776 30Q4615 30 4493.5 -40.5Q4372 -111 4304.5 -237.5Q4237 -364 4237 -531Q4237 -708 4303.5 -838.0Q4370 -968 4489.0 -1039.0Q4608 -1110 4766 -1110Q4931 -1110 5047.0 -1033.5Q5163 -957 5220.5 -816.0Q5278 -675 5266 -481H5057V-557Q5055 -745 4985.5 -835.0Q4916 -925 4774 -925Q4617 -925 4538.0 -826.0Q4459 -727 4459 -540Q4459 -362 4538.0 -264.5Q4617 -167 4766 -167Q4864 -167 4935.5 -211.5Q5007 -256 5047 -339L5252 -274Q5189 -129 5061.0 -49.5Q4933 30 4776 30ZM4391 -481V-644H5162V-481Z M5470 0V-1470H5679V0Z M6244 30Q6124 30 6043.0 -14.5Q5962 -59 5920.5 -132.5Q5879 -206 5879 -294Q5879 -376 5908.0 -438.0Q5937 -500 5994.0 -543.5Q6051 -587 6134 -614Q6206 -635 6297.0 -651.0Q6388 -667 6488.5 -681.0Q6589 -695 6688 -709L6612 -667Q6614 -794 6558.5 -855.5Q6503 -917 6368 -917Q6283 -917 6212.0 -877.5Q6141 -838 6113 -747L5918 -807Q5958 -946 6070.5 -1028.0Q6183 -1110 6370 -1110Q6515 -1110 6622.5 -1060.5Q6730 -1011 6780 -904Q6806 -851 6812.0 -792.0Q6818 -733 6818 -665V0H6633V-247L6669 -215Q6602 -91 6498.5 -30.5Q6395 30 6244 30ZM6281 -141Q6370 -141 6434.0 -172.5Q6498 -204 6537.0 -253.0Q6576 -302 6588 -355Q6605 -403 6607.5 -463.0Q6610 -523 6610 -559L6678 -534Q6579 -519 6498.0 -507.0Q6417 -495 6351.5 -483.5Q6286 -472 6235 -456Q6192 -441 6158.5 -420.0Q6125 -399 6105.5 -369.0Q6086 -339 6086 -296Q6086 -254 6107.0 -218.5Q6128 -183 6171.0 -162.0Q6214 -141 6281 -141Z M7796 0V-531Q7796 -594 7785.5 -660.5Q7775 -727 7745.5 -784.0Q7716 -841 7662.5 -876.0Q7609 -911 7523 -911Q7467 -911 7417.0 -892.5Q7367 -874 7329.5 -833.0Q7292 -792 7270.5 -725.0Q7249 -658 7249 -562L7119 -611Q7119 -758 7174.0 -870.5Q7229 -983 7332.0 -1046.0Q7435 -1109 7581 -1109Q7693 -1109 7769.0 -1073.0Q7845 -1037 7892.5 -978.5Q7940 -920 7965.0 -851.0Q7990 -782 7999.0 -716.0Q8008 -650 8008 -600V0ZM7037 0V-1440H7224V-663H7249V0Z"/>
+</svg>
