@@ -72,7 +72,7 @@ export const APP_THEMES: Record<AppColor, AppTheme> = {
 
 /**
  * What app components fill with when the app has no colour (or has it switched off): a blue scale. Mirrors
- * --color-data in globals.css; charts and sandboxed views need the values themselves.
+ * --color-data in globals.css; charts need the values themselves.
  */
 export const DEFAULT_DATA_THEME = {
   accent: "#2563eb",
@@ -113,8 +113,17 @@ export function activeTheme(app: { color: AppColor | null; themed: boolean }): A
  * the app's pages. Page tokens (bg, surface, line, ink...) are deliberately left alone.
  */
 export function themeCss(theme: AppTheme): string {
+  const vars = themeVars(theme);
+  // Scoped to <main>: the header (Build / Apps / Logs, Settings) belongs to the product, not to
+  // the app being viewed, so it keeps the default look. So does anything portalled to <body>,
+  // such as the Logs drawer.
+  return `main{${vars.map(([k, v]) => `${k}:${v}`).join(";")}}`;
+}
+
+/** The solid tokens a palette re-declares (themeCss), as [custom property, value]: for an inline style on a box. */
+export function themeVars(theme: AppTheme): [string, string][] {
   const { ink, dark } = readableOn(theme.accent);
-  const vars: [string, string][] = [
+  return [
     ["--color-accent", theme.accent],
     ["--color-accent-hover", theme.accentHover],
     ["--color-accent-ink", ink],
@@ -126,8 +135,4 @@ export function themeCss(theme: AppTheme): string {
     ["--color-data", theme.accent],
     ["--color-data-ink", ink],
   ];
-  // Scoped to <main>: the header (Build / Apps / Logs, Settings) belongs to the product, not to
-  // the app being viewed, so it keeps the default look. So does anything portalled to <body>,
-  // such as the Logs drawer.
-  return `main{${vars.map(([k, v]) => `${k}:${v}`).join(";")}}`;
 }

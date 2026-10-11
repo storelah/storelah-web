@@ -1,59 +1,73 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import type { GroupedSeries } from "@/lib/records";
+import type { ChartSeriesOptions } from "@/lib/registry/charts";
 import type { ChartConfig } from "@/lib/registry/components";
-import { Card, CardTitle } from "@/components/ui";
-import { DEFAULT_DATA_THEME } from "@/lib/themes";
-import { shortNumber } from "@/lib/format";
-
-/** A tooltip's value: the exact figure. */
-const full = (v: unknown) => (typeof v === "number" ? shortNumber(v).full : String(v ?? ""));
-
-const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
-
-const DEFAULT_SERIES = [...DEFAULT_DATA_THEME.chart];
-
-/** Series on a coloured view: white at falling strengths, so they read on any fill without a colour of their own. */
-export const ON_COLOR_SERIES = ["rgba(255,255,255,0.95)", "rgba(255,255,255,0.72)", "rgba(255,255,255,0.52)", "rgba(255,255,255,0.36)", "rgba(255,255,255,0.24)", "rgba(255,255,255,0.14)"];
-
-/**
- * The two colour schemes of a chart (design-system.md, "Charts"). Guides are faint dashed horizontals with a soft
- * column track behind each bar: enough to trace a value across, never a ruled grid.
- */
-const SCHEME = {
-  light: { label: "#8b8b94", legend: "#52525b", guide: "rgba(10,10,10,0.08)", track: "rgba(10,10,10,0.035)" },
-  onColor: { label: "rgba(255,255,255,0.72)", legend: "rgba(255,255,255,0.86)", guide: "rgba(255,255,255,0.18)", track: "rgba(255,255,255,0.08)" },
-};
+import { CardTitle } from "@/components/ui";
+import { cardFill, ColorCard, GlassWell } from "./color-card";
+import { dayLabels } from "@/lib/format";
+import { EChart } from "./EChart";
+import {
+  axisTooltip,
+  BAR_MAX_WIDTH,
+  BAR_RADIUS,
+  barTrack,
+  baseOption,
+  CHART_GRID,
+  CHART_HEIGHT,
+  categoryAxis,
+  chartInk,
+  itemTooltip,
+  legendBottom,
+  lineArea,
+  seriesColors,
+  valueAxis,
+} from "./echarts-base";
 
 /**
  * `colors`: the series colours. Blue by default; a coloured app passes its own; on colour, ON_COLOR_SERIES.
  * `onColor`: drawn on a coloured view's glass well (CustomComponent's onWell): white labels and guides.
+ * `config.card: "color"`: the card is filled with the first of `colors` (a colour card) and the chart drawn on colour.
  * `bare`: no card around it, for a chart inside another card (a custom view).
+ * `grouped`: with `config.series`, the buckets split into up to six series (groupedSeries): a bar chart stacks them
+ * (or sets them side by side with `stack: "grouped"`), a line chart draws one line each; a legend names them.
  */
 export function ChartComponent({
   title,
   config,
   series,
-  colors = DEFAULT_SERIES,
+  grouped,
+  colors: given,
   bare,
-  onColor,
+  onColor: onWell,
 }: {
   title: string;
-  config: ChartConfig;
+  config: ChartConfig & ChartSeriesOptions;
   series: { label: string; value: number }[];
+  grouped?: GroupedSeries;
   colors?: string[];
   bare?: boolean;
   onColor?: boolean;
 }) {
-  const ink = onColor ? SCHEME.onColor : SCHEME.light;
-  const option =
-    config.kind === "pie"
+  const fill = bare ? undefined : cardFill(config.card, given);
+  const onColor = onWell || !!fill;
+  const colors = seriesColors(given, onColor);
+  const ink = chartInk(onColor);
+  // Date categories read as days: the full day names each point (tooltip, legend), the axis shows the short one.
+  const split = grouped && config.kind !== "pie" ? grouped : undefined;
+  const raw = split ? split.labels : series.map((s) => s.label);
+  const days = dayLabels(raw);
+  const labels = days ? days.map((d) => d.full) : raw;
+  const shortOf = new Map(days?.map((d) => [d.full, d.short]));
+  const empty = split ? split.labels.length === 0 || split.series.length === 0 : series.length === 0;
+  const option = split
+    ? groupedOption(config, split, labels, { colors, onColor, rotate: labels.length > 6 && !days ? 30 : 0, short: (v) => shortOf.get(v) ?? v })
+    : config.kind === "pie"
       ? {
-          color: colors,
-          animationDuration: 300,
-          tooltip: { trigger: "item", valueFormatter: full },
+          ...baseOption(colors),
+          tooltip: itemTooltip,
           // A legend under the ring instead of labels around it: outside labels are cut off on a narrow card.
-          legend: { bottom: 0, icon: "circle", itemWidth: 8, itemHeight: 8, itemGap: 12, textStyle: { color: ink.legend, fontSize: 12 } },
+          legend: legendBottom(ink),
           series: [
             {
               type: "pie",
@@ -63,43 +77,28 @@ export function ChartComponent({
               padAngle: 2,
               itemStyle: { borderRadius: 6 },
               label: { show: false },
-              data: series.map((s) => ({ name: s.label, value: s.value })),
+              data: series.map((s, i) => ({ name: labels[i], value: s.value })),
             },
           ],
         }
       : {
-          color: colors,
-          animationDuration: 300,
-          tooltip: { trigger: "axis", valueFormatter: full },
-          grid: { left: 40, right: 12, top: 12, bottom: 36 },
-          xAxis: {
-            type: "category",
-            data: series.map((s) => s.label),
-            axisLine: { show: false },
-            axisTick: { show: false },
-            // Every category labelled (ECharts otherwise skips some when narrow); long ones are cut short instead.
-            axisLabel: { color: ink.label, interval: 0, rotate: series.length > 6 ? 30 : 0, width: 72, overflow: "truncate" },
-          },
-          yAxis: {
-            type: "value",
-            splitNumber: 4,
-            splitLine: { show: true, lineStyle: { color: ink.guide, type: [4, 4], width: 1 } },
-            axisLine: { show: false },
-            axisTick: { show: false },
-            // The scale is shortened (1.2K, 3M); hovering a bar or point shows its exact value (tooltip).
-            axisLabel: { color: ink.label, formatter: (v: number) => shortNumber(v).short },
-          },
+          ...baseOption(colors),
+          tooltip: axisTooltip,
+          grid: CHART_GRID,
+          xAxis: categoryAxis(ink, labels, { rotate: series.length > 6 && !days ? 30 : 0, formatter: (v: string) => shortOf.get(v) ?? v }),
+          // The scale is shortened (1.2K, 3M); hovering a bar or point shows its exact value (tooltip).
+          yAxis: valueAxis(ink),
           series: [
             {
               type: config.kind,
               data: series.map((s) => s.value),
               smooth: true,
-              barMaxWidth: 28,
-              itemStyle: { borderRadius: [8, 8, 0, 0] },
+              barMaxWidth: BAR_MAX_WIDTH,
+              itemStyle: { borderRadius: BAR_RADIUS },
               // bar: a soft full-height track behind each bar, so its height reads against the whole scale.
-              ...(config.kind === "bar" ? { showBackground: true, backgroundStyle: { color: ink.track, borderRadius: [8, 8, 0, 0] } } : {}),
+              ...(config.kind === "bar" ? barTrack(ink) : {}),
               // line: a faint fill under the line, in the series colour.
-              ...(config.kind === "line" ? { areaStyle: { opacity: onColor ? 0.12 : 0.08 }, symbolSize: 6 } : {}),
+              ...(config.kind === "line" ? lineArea(onColor) : {}),
             },
           ],
         };
@@ -107,22 +106,59 @@ export function ChartComponent({
     return (
       <div>
         <p className="mb-1 text-xs font-medium text-ink-3">{title}</p>
-        {series.length === 0 ? <p className="py-8 text-center text-sm text-ink-3">No data yet.</p> : <ReactECharts option={option} style={{ height: 220 }} notMerge lazyUpdate />}
+        {empty ? <p className="py-8 text-center text-sm text-ink-3">No data yet.</p> : <EChart option={option} height={CHART_HEIGHT.bare} />}
       </div>
     );
   }
   return (
-    <Card>
+    <ColorCard fill={fill}>
       <CardTitle
-        hint={`${config.y.aggregate}${config.y.field ? ` of ${config.y.field}` : ""} by ${config.x.field}${config.x.bucket !== "value" ? ` (${config.x.bucket})` : ""}`}
+        hint={`${config.y.aggregate}${config.y.field ? ` of ${config.y.field}` : ""} by ${config.x.field}${config.x.bucket !== "value" ? ` (${config.x.bucket})` : ""}${split ? ` and ${config.series}` : ""}`}
       >
         {title}
       </CardTitle>
-      {series.length === 0 ? (
+      {empty ? (
         <p className="py-10 text-center text-sm text-ink-3">No data yet.</p>
       ) : (
-        <ReactECharts option={option} style={{ height: 240 }} notMerge lazyUpdate />
+        <GlassWell on={onColor}>
+          <EChart option={option} height={CHART_HEIGHT.card} />
+        </GlassWell>
       )}
-    </Card>
+    </ColorCard>
   );
+}
+
+/**
+ * Several series along one axis. Stacked bars share one column (rounded on the top segment only, with the soft track
+ * behind the whole column); grouped bars stand side by side; lines are drawn one per series, without the fill, which
+ * would muddy where they cross. A legend under the chart names the series, so the grid leaves room for it.
+ */
+function groupedOption(
+  config: ChartConfig & ChartSeriesOptions,
+  data: GroupedSeries,
+  labels: string[],
+  opts: { colors: string[]; onColor?: boolean; rotate: number; short: (v: string) => string },
+) {
+  const ink = chartInk(opts.onColor);
+  const bar = config.kind === "bar";
+  const stacked = bar && config.stack !== "grouped";
+  // The top segment of each stacked column: the last series with a value there.
+  const top = labels.map((_, i) => data.series.reduce((t, s, k) => (s.values[i] !== 0 ? k : t), -1));
+  return {
+    ...baseOption(opts.colors),
+    tooltip: { ...axisTooltip, ...(bar ? { axisPointer: { type: "shadow", shadowStyle: { color: ink.track } } } : {}) },
+    grid: { ...CHART_GRID, bottom: CHART_GRID.bottom + 28 },
+    legend: legendBottom(ink),
+    xAxis: categoryAxis(ink, labels, { rotate: opts.rotate, formatter: opts.short }),
+    yAxis: valueAxis(ink),
+    series: data.series.map((s, k) => ({
+      name: s.label,
+      type: config.kind,
+      ...(stacked ? { stack: "total" } : {}),
+      barMaxWidth: stacked ? BAR_MAX_WIDTH : Math.max(8, Math.round(BAR_MAX_WIDTH / Math.min(data.series.length, 3))),
+      ...(bar && (!stacked || k === 0) ? barTrack(ink) : {}),
+      ...(bar ? {} : { smooth: true, symbolSize: 6 }),
+      data: s.values.map((v, i) => (stacked ? { value: v, itemStyle: { borderRadius: top[i] === k ? BAR_RADIUS : 0 } } : bar ? { value: v, itemStyle: { borderRadius: BAR_RADIUS } } : v)),
+    })),
+  };
 }

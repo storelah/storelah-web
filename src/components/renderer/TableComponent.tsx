@@ -39,7 +39,7 @@ export function TableComponent({
   deleteUrl,
 }: {
   componentId?: string;
-  /** Where the next pages come from; defaults to the table component's own rows endpoint. */
+  /** Where the next pages come from; defaults to the table component's own rows endpoint. May carry a query (page filters). */
   rowsUrl?: string;
   title: string;
   config: TableConfig;
@@ -75,7 +75,9 @@ export function TableComponent({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`${rowsUrl ?? `/api/components/${componentId}/rows`}?cursor=${encodeURIComponent(cursor)}`);
+      const base = rowsUrl ?? `/api/components/${componentId}/rows`;
+      // rowsUrl may already carry a query (the page filters): add the cursor to it.
+      const res = await fetch(`${base}${base.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}`);
       const json = (await res.json()) as TablePage & { error?: string };
       if (!res.ok) throw new Error(json.error ?? "Could not load more entries.");
       setLoaded({ base: initial, more: [...more, ...json.rows], cursor: json.nextCursor });

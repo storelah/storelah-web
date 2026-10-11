@@ -32,7 +32,9 @@
   left: 0;
   width: 2px;
   border-radius: 1px;
-  background: linear-gradient(to bottom, var(--bm-line) 0%, var(--bm-line) 55%, transparent 100%);
+  /* A fixed-length fade: a percentage (upstream's 55%) faded the rail out halfway down a long section, so the
+     entries below it looked cut off from the tree. */
+  background: linear-gradient(to bottom, var(--bm-line) calc(100% - 40px), transparent 100%);
 }
 
 .branched-menu__marker {

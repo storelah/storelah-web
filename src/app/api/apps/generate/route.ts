@@ -12,7 +12,7 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
-  // Loads the admin's builder toggles, so this request's default model (generateModel / codeModel) follows them.
+  // Loads the admin's builder toggles, so this request's default model (generateModel) follows them.
   await enabledBuildModels();
   const { prompt } = (await req.json()) as { prompt?: string };
   if (!prompt || prompt.trim().length < 5) return NextResponse.json({ error: "Describe the app you want in a sentence or two." }, { status: 400 });

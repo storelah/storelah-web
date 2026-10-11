@@ -88,15 +88,12 @@ test("a failed read keeps the last list, and throws when there is none", async (
   }
 });
 
-test("routes without a picked model follow the toggle: default and coded-view coder", async () => {
-  const { currentDefaultBuildModel, currentDefaultCoder, enabledBuildModels, setBuildModelsLoader } = await import("../../src/lib/ai/build-models");
-  const { isCoder } = await import("../../src/lib/ai/models");
+test("routes without a picked model follow the toggle", async () => {
+  const { currentDefaultBuildModel, enabledBuildModels, setBuildModelsLoader } = await import("../../src/lib/ai/build-models");
   setBuildModelsLoader(async () => ["qwen3.8-flash", "qwen3-coder-flash"]);
   assert.equal(currentDefaultBuildModel(), undefined, "before the first read: env defaults");
   await enabledBuildModels();
   // QWEN_MODEL_GENERATE (default qwen3.8-max) is off here, so the first switched-on model is the default.
   if (!process.env.QWEN_MODEL_GENERATE || process.env.QWEN_MODEL_GENERATE === "qwen3.8-max") assert.equal(currentDefaultBuildModel(), "qwen3.8-flash");
-  assert.equal(currentDefaultCoder("qwen3-coder-plus", isCoder), "qwen3-coder-flash", "env coder off: first switched-on coder");
-  assert.equal(currentDefaultCoder("qwen3-coder-flash", isCoder), undefined, "env coder on: keep it");
   setBuildModelsLoader(null);
 });

@@ -4,8 +4,10 @@
  * the server applies exactly the same plan.
  */
 import type { CalendarConfig, ChartConfig, FormConfig, SummaryCardConfig, TableConfig } from "./components";
-import { codeFieldKeys, type CodeConfig } from "./code";
+import { burndownFieldKeys, funnelFieldKeys, heatmapFieldKeys, type BurndownConfig, type FunnelConfig, type HeatmapConfig } from "./charts";
 import { customFieldKeys, type CustomConfig } from "./custom";
+import { listFieldRemoval } from "./lists";
+import { metricFieldKeys } from "./metrics";
 
 export type ComponentRef = { id: string; type: string; title: string; config: Record<string, unknown> };
 
@@ -47,6 +49,33 @@ export function planFieldRemoval(components: ComponentRef[], collectionKey: stri
       case "chart": {
         const cfg = component.config as ChartConfig;
         if (cfg.x.field === fieldKey || cfg.y.field === fieldKey) plan.remove.push(component);
+        else if (cfg.series === fieldKey) {
+          // Split by the removed field: the chart keeps working as a single series.
+          const rest = Object.fromEntries(Object.entries(cfg).filter(([k]) => k !== "series" && k !== "stack"));
+          plan.update.push({ component, config: rest });
+        }
+        break;
+      }
+      case "funnel":
+        if (funnelFieldKeys(component.config as FunnelConfig).includes(fieldKey)) plan.remove.push(component);
+        break;
+      case "heatmap":
+        if (heatmapFieldKeys(component.config as HeatmapConfig).includes(fieldKey)) plan.remove.push(component);
+        break;
+      case "burndown":
+        if (burndownFieldKeys(component.config as BurndownConfig).includes(fieldKey)) plan.remove.push(component);
+        break;
+      case "goal":
+      case "streak":
+      case "leaderboard":
+        if (metricFieldKeys(component.type, component.config).includes(fieldKey)) plan.remove.push(component);
+        break;
+      case "upcoming":
+      case "kanban":
+      case "filter_chips": {
+        const r = listFieldRemoval(component.type, component.config, fieldKey);
+        if (r === "remove") plan.remove.push(component);
+        else if (r !== "keep") plan.update.push({ component, config: r });
         break;
       }
       case "summary_card":
@@ -60,10 +89,6 @@ export function planFieldRemoval(components: ComponentRef[], collectionKey: stri
       case "custom":
         // A designed view reads the field in its queries or blocks: it cannot be patched safely, so it goes.
         if (customFieldKeys(component.config as CustomConfig).has(fieldKey)) plan.remove.push(component);
-        break;
-      case "code":
-        // Same for a coded view: its queries or its source read the field.
-        if (codeFieldKeys(component.config as CodeConfig, [fieldKey]).has(fieldKey)) plan.remove.push(component);
         break;
     }
   }

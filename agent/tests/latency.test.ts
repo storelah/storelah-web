@@ -157,7 +157,7 @@ test("request timing: recordRequest / timeRequest take the user from the context
   await withUsageRequest({ flow: "build_app", userId: "u7", tenantId: null }, async () => {
     assert.equal(await timeRequest("build.app", async () => "ok"), "ok");
     await assert.rejects(timeRequest("build.app", async () => Promise.reject(new Error("no"))), /no/);
-    await timeRequest("build.view.code", async () => ({ status: "failed" }), (r) => r.status === "failed");
+    await timeRequest("build.view.blocks", async () => ({ status: "failed" }), (r) => r.status === "failed");
     recordStep("capture.decide", 300);
   });
   recordRequest("ingest.web_text", 1_200); // outside any request: no user
@@ -166,7 +166,7 @@ test("request timing: recordRequest / timeRequest take the user from the context
   const lat = cap.latency();
   const app = lat.find((r) => r.name === "build.app")!;
   assert.deepEqual([app.userId, app.scope, app.samples, app.errors, app.timed], ["u7", "request", 2, 1, 2]);
-  assert.equal(lat.find((r) => r.name === "build.view.code")!.errors, 1);
+  assert.equal(lat.find((r) => r.name === "build.view.blocks")!.errors, 1);
   assert.deepEqual(lat.find((r) => r.name === "capture.decide")!.scope, "step");
   assert.equal(lat.find((r) => r.name === "ingest.web_text")!.userId, null);
   assert.equal(cap.daily().length, 1, "timing samples never reach ai_usage_daily");

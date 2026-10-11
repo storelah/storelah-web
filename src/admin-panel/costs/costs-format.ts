@@ -76,6 +76,7 @@ export const REQUEST_LABEL: Record<string, string> = {
   "voice.answer": "Voice · LLM answer",
   "build.app": "App build",
   "build.view.blocks": "View design · blocks",
+  // Retired with coded views; kept so older samples still read plainly.
   "build.view.code": "View design · bespoke code",
   "build.view.repair": "View repair",
   "build.chat_reply": "Build chat reply",

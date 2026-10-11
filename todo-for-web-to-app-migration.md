@@ -8,7 +8,7 @@ before acting on it.
 
 - **Generated UI is JSON only.** The model picks prebuilt components (registry: form, table, chart, summary card,
   calendar) and custom blocks (`src/lib/registry/custom.ts`) and fills their config. It never writes code.
-  Coded views (`src/lib/registry/code.ts`, the sandboxed iframe in `src/view-runtime`) are retired.
+  Coded views (the old `code` component run in a sandboxed iframe) are removed from the code base.
 - **One description, two renderers.** The same component JSON is drawn by the web renderer and by a native one.
   The generation side (prompts, query vocabulary, validation, RLS) does not change.
 - **Start as a native shell, grow into native screens.** Expo app with native navigation and capture, web screens
@@ -29,13 +29,13 @@ Gesture Handler, a native icon set.
 
 ## Phase 0: retire coded views
 
-- [ ] Stop offering the "code" component to the model.
-- [ ] Decide what happens to coded views already stored: redesign them as block views, or keep them read-only on
-      the web.
+- [x] Stop offering the "code" component to the model.
+- [x] Coded views already stored: their rows stay in the database but are skipped on read (`getAppBundle`), so
+      they no longer show. Redesign them as block views if anyone misses one.
 - [ ] Track which requests the blocks cannot express, and turn repeated ones into new block types.
 - [ ] Add layout blocks (row, column, grid, tabs) with `id` + `parent` references, since the model's structured
       output does not accept recursive schemas.
-- [ ] Later: delete `src/view-runtime`, `src/lib/view-frame.ts`, `scripts/build-view-runtime.ts` and the
+- [x] Delete `src/view-runtime`, `src/lib/view-frame.ts`, `scripts/build-view-runtime.ts` and the
       `view-runtime` step in `dev` / `build`.
 
 ## Phase 1: Expo shell with a WebView

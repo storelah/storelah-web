@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The docs sidebar: a BranchedMenu over DOC_SECTIONS that follows the scroll position. The entry whose
+ * The docs sidebar: a BranchedMenu over the page's sections (docSections) that follows the scroll position. The entry whose
  * section has passed the line under the header is active; its section unfolds and the one left behind folds.
  * Picking an entry scrolls to it, and the spy pauses until that scroll ends so the highlight does not
  * flick through every section on the way.
@@ -9,12 +9,12 @@
  * Below lg the menu would sit above the page and scroll away, so it is pinned under the header instead, showing just
  * where the reader is (the section and the entry, in the same branched style); tapping it unfolds the whole menu.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { cx } from "@/components/ui";
 import BranchedMenu from "@/components/reactbits/BranchedMenu";
-import { DOC_IDS, DOC_SECTIONS } from "./catalog";
+import { docIds, type DocSection } from "./catalog";
 
 /** Distance from the top of the window, in px, that a section must pass to become active: the header plus a margin. */
 const LINE = 120;
@@ -25,13 +25,15 @@ const LINE = 120;
  * height (still folding back just after a pick from the full list) would do.
  */
 function lineFor(pinned: HTMLElement | null, folded: number) {
-  const bar = pinned?.closest("aside") ?? pinned;
-  if (!bar?.offsetParent) return LINE;
+  // The pinned menu itself is hidden from lg; the aside around it never is, so test the menu, then measure the aside.
+  if (!pinned?.offsetParent) return LINE;
+  const bar = pinned.closest("aside") ?? pinned;
   return (parseFloat(getComputedStyle(bar).top) || 0) + (folded || bar.offsetHeight) + 16;
 }
 
-export function DocsNav() {
-  const [active, setActive] = useState(DOC_IDS[0]);
+export function DocsNav({ sections }: { sections: DocSection[] }) {
+  const ids = useMemo(() => docIds(sections), [sections]);
+  const [active, setActive] = useState(ids[0]);
   const [open, setOpen] = useState(false);
   const locked = useRef(false);
   const pinned = useRef<HTMLDivElement>(null);
@@ -44,12 +46,12 @@ export function DocsNav() {
       if (locked.current) return;
       const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
       const line = lineFor(pinned.current, folded.current);
-      let current = DOC_IDS[0];
-      for (const id of DOC_IDS) {
+      let current = ids[0];
+      for (const id of ids) {
         const el = document.getElementById(id);
         if (el && el.getBoundingClientRect().top <= line) current = id;
       }
-      setActive(atBottom ? DOC_IDS[DOC_IDS.length - 1] : current);
+      setActive(atBottom ? ids[ids.length - 1] : current);
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -57,7 +59,7 @@ export function DocsNav() {
     frame = requestAnimationFrame(update);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
-    // Demos (charts, sandboxed views) settle their height after loading and move the sections without a scroll event.
+    // Demos (charts) settle their height after loading and move the sections without a scroll event.
     const ro = new ResizeObserver(onScroll);
     ro.observe(document.body);
     return () => {
@@ -66,7 +68,7 @@ export function DocsNav() {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, []);
+  }, [ids]);
 
   function go(value: string) {
     const el = document.getElementById(value);
@@ -101,15 +103,15 @@ export function DocsNav() {
     return () => ro.disconnect();
   }, [open]);
 
-  const section = DOC_SECTIONS.find((sec) => sec.children.some((c) => c.value === active)) ?? DOC_SECTIONS[0];
-  const here = [{ ...section, children: section.children.filter((c) => c.value === active) }];
+  const section = sections.find((sec) => (sec.children ? sec.children.some((c) => c.value === active) : sec.value === active)) ?? sections[0];
+  const here = [section.children ? { ...section, children: section.children.filter((c) => c.value === active) } : section];
 
   return (
     <>
       <div ref={pinned} className="lg:hidden">
         <div className="flex items-start justify-between gap-3">
           {/* Keyed by the entry, so the trimmed menu redraws its branch for each new place rather than folding. */}
-          {open ? <BranchedMenu {...menu} items={DOC_SECTIONS} active={active} defaultOpen={DOC_SECTIONS.indexOf(section)} width={260} /> : <BranchedMenu key={active} {...menu} items={here} active={active} defaultOpen={0} width={260} />}
+          {open ? <BranchedMenu {...menu} items={sections} active={active} defaultOpen={sections.indexOf(section)} width={260} /> : <BranchedMenu key={active} {...menu} items={here} active={active} defaultOpen={0} width={260} />}
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
@@ -122,7 +124,7 @@ export function DocsNav() {
         </div>
       </div>
       <div className="max-lg:hidden">
-        <BranchedMenu {...menu} items={DOC_SECTIONS} active={active} defaultOpen={0} width={220} />
+        <BranchedMenu {...menu} items={sections} active={active} defaultOpen={0} width={220} />
       </div>
     </>
   );

@@ -4,7 +4,7 @@
  * no shadows, black ink on white, light grey surfaces for grouping.
  */
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 
 function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -140,9 +140,9 @@ export function NothingYet({ children }: { children?: ReactNode }) {
 }
 
 /** A headline number. Label at the top, number anchored at the bottom: in a bento tile stretched to its row's height it reads as a deliberate tile, not a short card with a gap under it. */
-export function Stat({ label, value, sub }: { label: ReactNode; value: ReactNode; sub?: ReactNode }) {
+export function Stat({ label, value, sub, className, style }: { label: ReactNode; value: ReactNode; sub?: ReactNode; className?: string; style?: CSSProperties }) {
   return (
-    <div className="surface flex flex-col p-6">
+    <div className={cx("surface flex flex-col p-6", className)} style={style}>
       <Eyebrow>{label}</Eyebrow>
       <div className="mt-auto pt-2">
         <p className="text-3xl font-normal tracking-tight text-ink">{value}</p>

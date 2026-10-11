@@ -1,7 +1,6 @@
 /**
- * The Hugeicons behind each icon name a designed view may use (VIEW_ICONS in custom.ts). Shared by the
- * block renderer (CustomComponent.tsx) and the sandbox runtime of coded views (src/view-runtime), so
- * both draw the same set.
+ * The Hugeicons behind each icon name a designed view may use (VIEW_ICONS in custom.ts), drawn by the
+ * block renderer (CustomComponent.tsx).
  */
 import type { IconSvgElement } from "@hugeicons/react";
 import {

@@ -6,16 +6,17 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import { pickDateFieldKey } from "@/lib/registry/fields";
 import * as t from "@/lib/db/schema";
-import { migrateConfig, type ComponentType, type TableConfig } from "@/lib/registry/components";
-import { lintCode, type CodeConfig } from "@/lib/registry/code";
+import { migrateConfig, REGISTRY, type ComponentType, type TableConfig } from "@/lib/registry/components";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { captureConfig } from "@/lib/ingest/config";
 
-/** The component types a person designs one at a time and can remove from the Overview. */
-export const VIEW_TYPES = ["custom", "code"] as const;
-export type ViewType = (typeof VIEW_TYPES)[number];
+/**
+ * Types that once existed and are no longer in the registry (the retired "code" view) may still sit in
+ * old rows. They are skipped on read rather than shown as broken; the rows themselves are left alone.
+ */
+const KNOWN_TYPES = new Set<string>(REGISTRY.map((r) => r.type));
 
 export type CollectionWithFields = t.Collection & { fields: t.Field[] };
 
@@ -80,7 +81,7 @@ export async function getAppBundle(tenantId: string, slug: string): Promise<AppB
       app,
       collections: cols.map((c) => ({ ...c, fields: fieldRows.filter((f) => f.collectionId === c.id) })),
       // Before render: bring old configs up to the latest schema version, then validate.
-      components: comps.map((comp) => {
+      components: comps.filter((comp) => KNOWN_TYPES.has(comp.type)).map((comp) => {
         try {
           const migrated = migrateConfig(comp.type as ComponentType, comp.version, comp.config);
           const v = validateComponentConfig(comp.type, migrated.version, migrated.config);
@@ -212,20 +213,13 @@ export async function updateAppAppearance(
 }
 
 /**
- * Saves a designed view at the end of the app's page: a "custom" component (blocks) or a "code"
- * component (a sandboxed React file). The config is checked again here (schema, references and, for
- * code, the compile and import allowlist), whoever sent it. Returns errors instead of saving a broken view.
+ * Saves a designed view (a "custom" component) at the end of the app's page. The config is checked
+ * again here (schema and references), whoever sent it. Returns errors instead of saving a broken view.
  */
-export async function saveView(
-  tenantId: string,
-  slug: string,
-  title: string,
-  config: unknown,
-  type: ViewType = "custom",
-): Promise<{ ok: true; id: string } | { ok: false; errors: string[] }> {
-  const valid = validateComponentConfig(type, 1, config);
+export async function saveView(tenantId: string, slug: string, title: string, config: unknown): Promise<{ ok: true; id: string } | { ok: false; errors: string[] }> {
+  const valid = validateComponentConfig("custom", 1, config);
   if (!valid.ok) return valid;
-  const cfg = valid.value as CustomConfig | CodeConfig;
+  const cfg = valid.value as CustomConfig;
   return withTenant(tenantId, async (tx) => {
     const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(eq(t.apps.slug, slug)).limit(1);
     if (!app) return { ok: false as const, errors: ["App not found"] };
@@ -236,7 +230,7 @@ export async function saveView(
       .limit(1);
     if (!col) return { ok: false as const, errors: [`Unknown collection ${cfg.collection}`] };
     const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, col.id));
-    const errors = type === "code" ? lintCode(cfg as CodeConfig, fieldRows) : lintCustom(cfg as CustomConfig, fieldRows);
+    const errors = lintCustom(cfg, fieldRows);
     if (errors.length) return { ok: false as const, errors };
     const [{ next }] = await tx
       .select({ next: sql<number>`coalesce(max(${t.components.position}), -1) + 1` })
@@ -244,7 +238,7 @@ export async function saveView(
       .where(eq(t.components.appId, app.id));
     const [row] = await tx
       .insert(t.components)
-      .values({ tenantId, appId: app.id, type, version: 1, title: title.trim().slice(0, 60) || "My view", config: cfg, position: next })
+      .values({ tenantId, appId: app.id, type: "custom", version: 1, title: title.trim().slice(0, 60) || "My view", config: cfg, position: next })
       .returning({ id: t.components.id });
     return { ok: true as const, id: row.id };
   });

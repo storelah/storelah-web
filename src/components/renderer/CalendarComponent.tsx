@@ -4,12 +4,11 @@ import { formatValue, shortNumber, shortValue } from "@/lib/format";
 import type { CalendarDay } from "@/lib/records";
 import type { CalendarConfig } from "@/lib/registry/components";
 import { HEAT_SHADES } from "@/lib/registry/vocab";
-import { Card, CardTitle, cx } from "@/components/ui";
+import { CardTitle, cx } from "@/components/ui";
+import { cardFill, ColorCard } from "./color-card";
+import { heatLevel, heatMix, heatStyle } from "./heat-scale";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-
-/** How much of the data colour each heat shade mixes into the surface, lightest first. Five levels with the empty one. */
-const SHADE_MIX = [22, 45, 70, 100] as const;
 
 /**
  * The current month, in one of two styles (config.style):
@@ -24,15 +23,19 @@ export function CalendarComponent({
   titleField,
   config,
   heatField,
+  colors,
 }: {
   title: string;
   today: string;
   days: CalendarDay[];
   titleField?: Field;
-  config?: Pick<CalendarConfig, "style" | "heat">;
+  config?: Pick<CalendarConfig, "style" | "heat" | "card">;
   /** The field a heatmap sums, to format its values (money, units). */
   heatField?: Field;
+  /** The app palette's series colours; the first fills a colour card (`card: "color"`). */
+  colors?: string[];
 }) {
+  const fill = cardFill(config?.card, colors);
   const [y, m] = today.split("-").map(Number);
   const first = new Date(Date.UTC(y, m - 1, 1));
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -50,7 +53,7 @@ export function CalendarComponent({
     const fmtShort = (v: number) => (sum && heatField ? shortValue(round(v), heatField).short : shortNumber(round(v)).short);
     const steps = thresholds(config.heat?.thresholds, Math.max(0, ...days.map((d) => d.value)), !sum);
     return (
-      <Card>
+      <ColorCard fill={fill}>
         <CardTitle hint={month}>{title}</CardTitle>
         <div className="grid grid-cols-7 gap-1.5 text-xs">
           {WEEKDAYS.map((d, i) => (
@@ -62,7 +65,7 @@ export function CalendarComponent({
             if (day === null) return <div key={`e${i}`} />;
             const key = keyOf(day);
             const entry = byDay.get(key);
-            const level = entry ? levelOf(entry.value, steps) : 0;
+            const level = entry ? heatLevel(entry.value, steps) : 0;
             const label = entry ? `${day} ${month}: ${sum ? fmt(entry.value) : `${entry.count} ${entry.count === 1 ? "entry" : "entries"}`}` : `${day} ${month}: nothing`;
             return (
               <div
@@ -70,11 +73,11 @@ export function CalendarComponent({
                 title={label}
                 aria-label={label}
                 className={cx("flex aspect-square min-h-9 items-start rounded-[10px] p-1", level === 0 && "bg-surface")}
-                style={level ? shadeStyle(level, steps.length) : undefined}
+                style={level ? heatStyle(level, steps.length) : undefined}
               >
                 {key === today ? (
                   // On the darker shades a blue circle would vanish, so today is drawn in white there.
-                  <Today day={day} inverse={level > 0 && shadeMix(level, steps.length) >= 70} />
+                  <Today day={day} inverse={level > 0 && heatMix(level, steps.length) >= 70} />
                 ) : (
                   <span className={cx("px-1 py-0.5 text-[11px]", level === 0 && "text-ink-3")}>{day}</span>
                 )}
@@ -83,12 +86,12 @@ export function CalendarComponent({
           })}
         </div>
         <Legend steps={steps} fmt={fmtShort} />
-      </Card>
+      </ColorCard>
     );
   }
 
   return (
-    <Card>
+    <ColorCard fill={fill}>
       <CardTitle hint={month}>{title}</CardTitle>
       <div className="grid grid-cols-7 gap-1 text-xs">
         {WEEKDAYS.map((d, i) => (
@@ -113,7 +116,7 @@ export function CalendarComponent({
           );
         })}
       </div>
-    </Card>
+    </ColorCard>
   );
 }
 
@@ -127,24 +130,6 @@ function thresholds(given: number[] | undefined, max: number, whole: boolean): n
   const raw = Array.from({ length: HEAT_SHADES }, (_, k) => (k === 0 ? (whole ? 1 : 0.01) : (max * k) / HEAT_SHADES));
   const steps = raw.map((t) => (whole ? Math.max(1, Math.ceil(t)) : Math.round(t * 100) / 100));
   return steps.filter((t, i) => i === 0 || t > steps[i - 1]);
-}
-
-/** 0 when below the first threshold, else how many thresholds the value reaches. */
-function levelOf(value: number, steps: number[]): number {
-  return steps.filter((t) => value >= t).length;
-}
-
-/** Fewer thresholds than shades spread over the scale, so the darkest level is always the full data colour. */
-function shadeMix(level: number, count: number): number {
-  return SHADE_MIX[Math.round((level * SHADE_MIX.length) / count) - 1];
-}
-
-function shadeStyle(level: number, count: number): CSSProperties {
-  const mix = shadeMix(level, count);
-  return {
-    background: `color-mix(in srgb, var(--color-data) ${mix}%, var(--color-surface))`,
-    color: mix >= 70 ? "var(--color-data-ink)" : "var(--color-ink-2)",
-  };
 }
 
 /** Today's date in a filled circle: the data colour with white text, or white with coloured text on a dark heat shade. */
@@ -168,7 +153,7 @@ function Legend({ steps, fmt }: { steps: number[]; fmt: (v: number) => string })
       <span className="pb-0.5 pr-1">Less</span>
       <Swatch label="0" />
       {steps.map((t, i) => (
-        <Swatch key={i} label={`${fmt(t)}+`} style={shadeStyle(i + 1, steps.length)} />
+        <Swatch key={i} label={`${fmt(t)}+`} style={heatStyle(i + 1, steps.length)} />
       ))}
       <span className="pb-0.5 pl-1">More</span>
     </div>

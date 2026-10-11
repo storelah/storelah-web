@@ -67,7 +67,6 @@ function catalogue(): Seed[] {
   // The models env.ts defaults to, and any override set in this environment.
   add(process.env.QWEN_MODEL_GENERATE || "qwen3.8-max", "dashscope", "Generate (default)");
   add(process.env.QWEN_MODEL_EXTRACT || "qwen3.8-flash", "dashscope", "Extract (default)");
-  add(process.env.QWEN_MODEL_CODE || "qwen3-coder-plus", "dashscope", "Code (default)");
   add(process.env.QWEN_ASR_MODEL || "qwen3-asr-flash", "dashscope", "Qwen3-ASR Flash");
   // Jev by TypeSafe AI, by either route (env.jev()); price unknown, set it in /admin/models.
   add("jev-latest", "typesafe", "Jev (TypeSafe)");

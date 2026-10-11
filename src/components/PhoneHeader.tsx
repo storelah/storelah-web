@@ -22,7 +22,7 @@ export function PhoneHeader({ account }: { account: ReactNode }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  if (path.startsWith("/docs")) return null;
+  if (path === "/docs") return null;
 
   return (
     <header

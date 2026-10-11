@@ -138,8 +138,7 @@ export { LATENCY_SCOPES, type LatencyScope } from "@/lib/db/schema";
  *   ingest.voice_turn.save|clarify|correct the voice agent: end of the user's turn → first audio of the reply
  *   voice.answer                          the same, for a turn the LLM answered (route "llm")
  *   build.app                             one app build: blueprint → checks → rows saved (generate route or chat tool)
- *   build.view.blocks / build.view.code   one designed view (design route or the chat's design_view tool)
- *   build.view.repair                     one coded view fixed after it threw in the preview
+ *   build.view.blocks                     one designed view (design route or the chat's design_view tool)
  *   build.chat_reply                      one build-chat turn: request → the reply stream ended (tools included)
  */
 export const REQUEST_KINDS = [
@@ -152,8 +151,6 @@ export const REQUEST_KINDS = [
   "voice.answer",
   "build.app",
   "build.view.blocks",
-  "build.view.code",
-  "build.view.repair",
   "build.chat_reply",
 ] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];

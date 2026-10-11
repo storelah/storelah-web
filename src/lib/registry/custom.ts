@@ -251,7 +251,7 @@ function fieldCheck(byKey: Map<string, Pick<Field, "key" | "type">>, errors: str
   };
 }
 
-/** The checks on a view's queries alone, shared by the block view (custom) and the coded view (src/lib/registry/code.ts). */
+/** The checks on a view's queries alone. */
 export function lintQueries(list: CustomQuery[], fields: Pick<Field, "key" | "type">[]): string[] {
   const errors: string[] = [];
   const fieldMust = fieldCheck(new Map(fields.map((f) => [f.key, f])), errors);

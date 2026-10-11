@@ -2,7 +2,7 @@
  * Which builder models an admin has switched on ("Show in app builder" in /admin/collections/ai-models), and the
  * rules that turn a requested model into the one a build runs on. Server only.
  *
- * BUILD_MODELS (models.ts) stays the source of what each model can do (thinking, coder, temperature, labels); the
+ * BUILD_MODELS (models.ts) stays the source of what each model can do (thinking, temperature, labels); the
  * `build_enabled` flag on payload.ai_models only says whether people may build with it. Only ids in BUILD_MODELS can
  * be switched on (the collection refuses the rest), and a row switched on for an id no longer in BUILD_MODELS is
  * ignored here.
@@ -59,7 +59,7 @@ export async function enabledBuildModels(): Promise<BuildModelId[]> {
 }
 
 /**
- * The default model for model calls made outside a picked build (one-click generate, view design and repair): the same
+ * The default model for model calls made outside a picked build (one-click generate, view design): the same
  * rule as a request without a model, read synchronously from the cached list. A stale list is used and refreshed in the
  * background; before the first read it is undefined (the env defaults), which routes avoid by awaiting
  * enabledBuildModels() first.
@@ -68,15 +68,6 @@ export function currentDefaultBuildModel(): BuildModelId | undefined {
   if (!state.ids) return undefined;
   if (Date.now() - state.at > ENABLED_TTL_MS) void enabledBuildModels().catch(() => {});
   return defaultBuildModel(state.ids, env.generateModelName());
-}
-
-/**
- * The coder for coded views when none was picked: the env code model (QWEN_MODEL_CODE) unless an admin switched it off
- * for the builder, then the first switched-on coder; undefined (the env model) when the list is not loaded or no coder is on.
- */
-export function currentDefaultCoder(envCode: string, isCoder: (id: string) => boolean): BuildModelId | undefined {
-  if (!state.ids || !isBuildModel(envCode) || state.ids.includes(envCode)) return undefined;
-  return state.ids.find(isCoder);
 }
 
 /** Forgets the cached list, so an admin's toggle applies to the next request. */

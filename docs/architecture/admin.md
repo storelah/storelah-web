@@ -77,8 +77,7 @@ How long things take, kept as aggregates like the money (`src/lib/usage/latency.
 | `ingest.web_text`, `ingest.web_voice` | `src/app/api/capture/route.ts` | handler entry (upload included) → result line sent; error = threw, or the capture saved nothing (`failed`) |
 | `ingest.voice_turn.save` / `.clarify` / `.correct`, `voice.answer` | voice agent (`agent/usage/meter.ts`, from the turn log) | end of the user's turn → first audio of the reply; a reply never heard is an untimed error |
 | `build.app` | `src/app/api/apps/generate/route.ts`, the build chat's `build_app` tool (`src/lib/ai/build-chat.ts`) | blueprint → checks → rows saved |
-| `build.view.blocks`, `build.view.code` | `src/app/api/apps/[slug]/views/design/route.ts`, the chat's `design_view` tool (retry included) | one designed view |
-| `build.view.repair` | `.../views/design/repair/route.ts` | one coded view fixed |
+| `build.view.blocks` | `src/app/api/apps/[slug]/views/design/route.ts`, the chat's `design_view` tool (retry included) | one designed view |
 | `build.chat_reply` | `src/app/api/build/route.ts` (`onEnd`) | request → the reply stream ended, tools included; aborted replies are not counted |
 
   "Ingestion" on the dashboard is every `ingest.*` kind (web text, web voice, voice turns); "app build" is `build.app`.

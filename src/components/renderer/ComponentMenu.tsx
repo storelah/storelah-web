@@ -6,8 +6,7 @@
  * confirmation; the table and its entries are kept (removeComponent).
  *
  * The wrapper is `display: contents`, so it adds no box and the page grid lays out the component as before.
- * Inputs keep their own long-press and right-click. A coded view's iframe cannot bubble events out, so its
- * runtime posts the gesture and CodeView re-dispatches it here as a "component-menu" event.
+ * Inputs keep their own long-press and right-click.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -27,11 +26,10 @@ const EDITABLE = "input, textarea, select, [contenteditable=true]";
 
 const item = "flex w-full items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 text-left text-sm transition";
 
-export type MenuPoint = { x: number; y: number };
+type MenuPoint = { x: number; y: number };
 
 export function ComponentMenu({ id, title, kind, children }: { id: string; title: string; kind: string; children: ReactNode }) {
   const router = useRouter();
-  const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
@@ -39,18 +37,6 @@ export function ComponentMenu({ id, title, kind, children }: { id: string; title
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // From a coded view's iframe, through CodeView.
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const open = (e: Event) => {
-      e.stopPropagation();
-      setAt((e as CustomEvent<MenuPoint>).detail);
-    };
-    el.addEventListener("component-menu", open);
-    return () => el.removeEventListener("component-menu", open);
-  }, []);
 
   // A hold that turns into a drag (SortableBento) moves the tile instead: the menu it opened closes.
   useEffect(() => {
@@ -100,7 +86,6 @@ export function ComponentMenu({ id, title, kind, children }: { id: string; title
 
   return (
     <div
-      ref={root}
       className="contents [-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none"
       onContextMenu={(e) => {
         if ((e.target as Element).closest(EDITABLE)) return;

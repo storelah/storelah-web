@@ -40,8 +40,6 @@ export const env = {
     baseUrl: optional("DASHSCOPE_BASE_URL", "https://dashscope-intl.aliyuncs.com").replace(/\/$/, ""),
     generateModel: generateModelName(),
     extractModel: optional("QWEN_MODEL_EXTRACT", "qwen3.8-flash"),
-    /** Writes the React file of a coded view (src/lib/ai/design-code-view.ts). */
-    codeModel: optional("QWEN_MODEL_CODE", "qwen3-coder-plus"),
     asrModel: optional("QWEN_ASR_MODEL", "qwen3-asr-flash"),
   }),
 

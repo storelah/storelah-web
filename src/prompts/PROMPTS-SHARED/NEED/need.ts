@@ -1,8 +1,7 @@
 /**
  * SHARED · the person's need, thought through before anything technical.
  *
- * Every flow that designs something for a person (build chat, BUILD-APP blueprint, DESIGN-VIEW blocks and
- * bespoke plan) works in the same order: the pain point, the decision they make when they glance at it, their
+ * Every flow that designs something for a person (build chat, BUILD-APP blueprint, DESIGN-VIEW blocks) works in the same order: the pain point, the decision they make when they glance at it, their
  * rules and numbers, and only then tables, components and visuals. The JSON replies carry it as a `need` object
  * written FIRST (NeedSchema in src/lib/ai/need.ts): a model writes JSON in order, so it has to state the need
  * before it picks a single column. The playbook gives worked scenarios to reason from, not templates to copy.
@@ -39,6 +38,8 @@ export const NEED_PLAYBOOK = `Worked scenarios (reason from them; never copy the
 - Water. Ask: daily target (e.g. 2 litres). Show: today against target as one ring or fill; the week by day.
 - Car. Ask: service interval (every 10,000 km or 6 months). Rule: next service = last service + interval. Show: when the next service is due, cost per month.
 - Plants. Ask: which plants and how often each needs water. Rule: due when days since last watering >= its interval. Show: which plants are due today.
+- A trip budget. Ask: the total budget and the trip dates. Rule: even pace = budget / days of the trip. Show: what is left against
+  that pace with a warning before it overshoots, and spending by category (stay, food, transport).
 - A small business or stall. Ask: what they sell and their costs. Rule: profit = sales - costs. Show: today's sales and profit, best sellers.`;
 
 /** What the `need` object in a JSON reply holds. */

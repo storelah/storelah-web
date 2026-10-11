@@ -15,7 +15,6 @@ import { tool, type InferUITools, type UIMessage, type UIMessageStreamWriter } f
 import { z } from "zod";
 import { getAppBundle } from "@/lib/apps";
 import { applyBlueprint, generateBlueprint } from "./blueprint";
-import { designCodeView } from "./design-code-view";
 import { designView } from "./design-view";
 import { withUsageStep } from "@/lib/usage/context";
 import { timeRequest } from "@/lib/usage/queue";
@@ -88,9 +87,7 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
 
     design_view: tool({
       description:
-        "Design one custom Overview view for an app, tailored to the person's scenario. Returns a preview the person can add. " +
-        "style \"bespoke\" writes a one-off drawing as code (any shape, metaphor or conditional colouring: jars, gauges, heatmaps, timelines, warnings); " +
-        "style \"blocks\" composes the standard cards, rings and lists (faster, plainer).",
+        "Design one custom Overview view for an app, tailored to the person's scenario, composed from the standard cards, rings, bars, charts and lists. Returns a preview the person can add.",
       inputSchema: z.object({
         slug: z.string().describe("The app's slug."),
         request: z
@@ -98,19 +95,16 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
           .describe(
             "The decision the view must answer and the rules with their numbers and colours, in the person's words (e.g. today's spending against the RM38.71 daily ceiling, green within and red over). Keep their own wording for shapes and warnings.",
           ),
-        style: z
-          .enum(["bespoke", "blocks"])
-          .describe("bespoke when the person asks for a drawing, a visual metaphor, a specific shape, or conditional warnings; blocks for plain numbers, lists and progress."),
       }),
-      execute: async ({ slug, request, style }) => {
+      execute: async ({ slug, request }) => {
         const bundle = await getAppBundle(tenantId, slug);
         if (!bundle) throw new Error(`No app with slug ${slug}`);
         // Logged as design_view, as the same request from the app page is.
         const design = () =>
-          withUsageStep((s) => s ?? "chat", () => (style === "bespoke" ? designCodeView(tenantId, bundle, request) : designView(tenantId, bundle, request)), "design_view");
+          withUsageStep((s) => s ?? "chat", () => designView(tenantId, bundle, request), "design_view");
         // A draft that still fails its checks after the repair round usually passes on a fresh attempt.
-        // Timed as one designed view (build.view.code / build.view.blocks), the retry included.
-        const view = await timeRequest(style === "bespoke" ? "build.view.code" : "build.view.blocks", async () => {
+        // Timed as one designed view (build.view.blocks), the retry included.
+        const view = await timeRequest("build.view.blocks", async () => {
           try {
             return await design();
           } catch (first) {
@@ -128,10 +122,7 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
       // The model learns only what was actually drawn, so its summary cannot promise more than the preview shows.
       toModelOutput: ({ output }) => ({
         type: "text",
-        value:
-          output.kind === "code"
-            ? `Designed a bespoke view "${output.title}" for ${output.appName}. What it draws, from its brief: ${output.brief.slice(0, 500)}. The person sees it with an "Add to Overview" button. Describe only what this brief says.`
-            : `Designed a block view "${output.title}" for ${output.appName}, made of these standard blocks: ${output.config.blocks.map((b) => b.type).join(", ")}. It is composed from fixed cards, not a drawing; it cannot show custom shapes or conditional warnings. The person sees it with an "Add to Overview" button. Describe only these blocks.`,
+        value: `Designed a block view "${output.title}" for ${output.appName}, made of these standard blocks: ${output.config.blocks.map((b) => b.type).join(", ")}. It is composed from fixed cards, not a drawing; it cannot show custom shapes or conditional warnings. The person sees it with an "Add to Overview" button. Describe only these blocks.`,
       }),
     }),
   };
