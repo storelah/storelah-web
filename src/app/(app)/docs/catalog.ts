@@ -1,78 +1,65 @@
 /**
- * What the app builder can put on an app, split by how it is made:
- *  - non-generative: our own components; the model picks them and fills their config, the look never changes.
- *    The builder's components, then the blocks a block view is composed from, each block with its variants;
- *  - generative: a React file the model writes for one request (the "code" component), shown by examples.
- * The sidebar (DocsNav) draws this as a BranchedMenu and the page (page.tsx) renders an anchored section per
- * entry, in this order, so the two cannot drift apart.
+ * What the app builder can put on an app, and what a person can start from. Three sections: the templates (whole apps
+ * to adopt, from the database: Storelah's defaults, then the community's), the components (each tagged with the kind
+ * it belongs to, which the page shows as a small label where the kind changes) and the app icons (one entry, no
+ * branch). Nothing here repeats what an earlier entry already shows.
+ * The sidebar (DocsNav) draws docSections() as a BranchedMenu and the page (page.tsx) walks the same list, so the two
+ * cannot drift apart.
  */
+import type { ReactNode } from "react";
 import type { IconSvgElement } from "@hugeicons/react";
 import {
   Analytics01Icon,
-  ChartBarLineIcon,
-  Loading03Icon,
-  PaintBoardIcon,
-  SmileIcon,
-  StarIcon,
-  Tag01Icon,
-  TextIcon,
   Calendar03Icon,
+  CalendarCheckIn01Icon,
+  ChartDecreaseIcon,
   DashboardSquare01Icon,
+  FilterHorizontalIcon,
+  FilterIcon,
   FireIcon,
-  GridViewIcon,
-  Invoice01Icon,
-  Medicine02Icon,
+  GridIcon,
+  KanbanIcon,
+  RankingIcon,
+  Target02Icon,
   Note01Icon,
-  PiggyBankIcon,
-  ReceiptDollarIcon,
   TableIcon,
-  Timer02Icon,
 } from "@hugeicons/core-free-icons";
 
-export type DocEntry = { value: string; label: string; icon: IconSvgElement };
-export type DocSection = { label: string; children: DocEntry[] };
+export type DocEntry = { value: string; label: string; icon: IconSvgElement | ReactNode; kind?: string };
+/** A section with entries, or a single entry of its own (`value`, no children). */
+export type DocSection = { label: string; value?: string; children?: DocEntry[] };
 
-export const DOC_SECTIONS: DocSection[] = [
-  {
-    label: "Apps",
-    children: [{ value: "app-icons", label: "App icons", icon: GridViewIcon }],
-  },
-  {
-    label: "Non-generative",
-    children: [
-      { value: "form", label: "Form", icon: Note01Icon },
-      { value: "table", label: "Table", icon: TableIcon },
-      { value: "chart", label: "Chart", icon: Analytics01Icon },
-      { value: "summary-card", label: "Summary card", icon: DashboardSquare01Icon },
-      { value: "calendar", label: "Calendar", icon: Calendar03Icon },
-    ],
-  },
-  {
-    label: "Block views",
-    children: [
-      { value: "block-hero", label: "Hero", icon: StarIcon },
-      { value: "block-stat", label: "Stat", icon: DashboardSquare01Icon },
-      { value: "block-progress", label: "Progress", icon: Loading03Icon },
-      { value: "block-badge", label: "Badge", icon: Tag01Icon },
-      { value: "block-icon", label: "Icon", icon: SmileIcon },
-      { value: "block-bars", label: "Bars", icon: ChartBarLineIcon },
-      { value: "block-chart", label: "Chart", icon: Analytics01Icon },
-      { value: "block-text", label: "Text", icon: TextIcon },
-      { value: "block-repeat", label: "Repeat", icon: GridViewIcon },
-      { value: "block-look", label: "Look", icon: PaintBoardIcon },
-    ],
-  },
-  {
-    label: "Generative",
-    children: [
-      { value: "gen-budget-gauge", label: "Budget gauge", icon: Timer02Icon },
-      { value: "gen-savings-jars", label: "Savings jars", icon: PiggyBankIcon },
-      { value: "gen-workout-heatmap", label: "Workout heatmap", icon: FireIcon },
-      { value: "gen-invoice-timeline", label: "Invoice timeline", icon: Invoice01Icon },
-      { value: "gen-dose-clock", label: "Dose clock", icon: Medicine02Icon },
-      { value: "gen-receipt", label: "Monthly receipt", icon: ReceiptDollarIcon },
-    ],
-  },
-];
+const COMPONENTS: DocSection = {
+  label: "Components",
+  children: [
+    { value: "form", label: "Form", icon: Note01Icon, kind: "Inputs" },
+    { value: "table", label: "Table", icon: TableIcon, kind: "Inputs" },
+    { value: "filter-chips", label: "Filter chips", icon: FilterHorizontalIcon, kind: "Inputs" },
+    { value: "summary-card", label: "Summary card", icon: DashboardSquare01Icon, kind: "Numbers" },
+    { value: "goal", label: "Goal", icon: Target02Icon, kind: "Numbers" },
+    { value: "streak", label: "Streak", icon: FireIcon, kind: "Numbers" },
+    { value: "leaderboard", label: "Leaderboard", icon: RankingIcon, kind: "Numbers" },
+    { value: "chart", label: "Chart", icon: Analytics01Icon, kind: "Charts" },
+    { value: "funnel", label: "Funnel", icon: FilterIcon, kind: "Charts" },
+    { value: "heatmap", label: "Heatmap", icon: GridIcon, kind: "Charts" },
+    { value: "burndown", label: "Burndown", icon: ChartDecreaseIcon, kind: "Charts" },
+    { value: "calendar", label: "Calendar", icon: Calendar03Icon, kind: "Lists" },
+    { value: "upcoming", label: "Upcoming", icon: CalendarCheckIn01Icon, kind: "Lists" },
+    { value: "kanban", label: "Board", icon: KanbanIcon, kind: "Lists" },
+  ],
+};
 
-export const DOC_IDS = DOC_SECTIONS.flatMap((s) => s.children.map((c) => c.value));
+const APP_ICONS: DocSection = { label: "App icons", value: "app-icons" };
+
+export const TEMPLATES = "Templates";
+
+/** The sidebar and page anchor of a template's card. */
+export const templateAnchor = (slug: string) => `template-${slug}`;
+
+/** The sections in page order: the templates (left out while there are none), the components, the app icons. */
+export function docSections(templates: DocEntry[]): DocSection[] {
+  return [...(templates.length ? [{ label: TEMPLATES, children: templates }] : []), COMPONENTS, APP_ICONS];
+}
+
+/** Every anchored entry in page order: a section's children, or the section itself when it is a single entry. */
+export const docIds = (sections: DocSection[]) => sections.flatMap((s) => (s.children ? s.children.map((c) => c.value) : s.value ? [s.value] : []));

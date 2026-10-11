@@ -2,46 +2,40 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { CalendarComponent } from "@/components/renderer/CalendarComponent";
 import { ChartComponent } from "@/components/renderer/ChartComponent";
-import { CodeView } from "@/components/renderer/CodeView";
-import { CustomComponent } from "@/components/renderer/CustomComponent";
 import { FormComponent } from "@/components/renderer/FormComponent";
-import { SummaryCard } from "@/components/renderer/SummaryCard";
 import { TableComponent } from "@/components/renderer/TableComponent";
 import { Eyebrow, PageTitle } from "@/components/ui";
 import { localToday } from "@/lib/format";
-import { compileView } from "@/lib/registry/code";
-import { APP_THEMES } from "@/lib/themes";
-import { viewTheme } from "@/lib/view-frame";
-import { DOC_SECTIONS } from "./catalog";
-import { PromptedExample } from "./PromptedExample";
-import { AppTile } from "@/components/AppIcon";
-import { APP_ICON_KEYS, APP_ICON_LABELS } from "@/lib/app-icons";
+import { docSections, templateAnchor, TEMPLATES, type DocSection } from "./catalog";
+import { AppIcon, AppTile } from "@/components/AppIcon";
+import { TemplateCard } from "@/components/templates/TemplateCard";
+import { pageMember } from "@/lib/access";
+import { APP_ICON_KEYS, APP_ICON_LABELS, appIconOf } from "@/lib/app-icons";
+import { currentTenantId } from "@/lib/db/tenant";
+import { listPublishedDetails, type TemplateDetail } from "@/lib/templates/templates";
 import { DocsNav } from "./DocsNav";
-import { GENERATIVE_EXAMPLES } from "./generative-examples";
-import { BLOCKS, BY_CATEGORY, BY_WEEK, calendarDays, EXPENSES, heatDays, TABLE_ROWS, VIEW_DATA } from "./samples";
+import { burndownVariants, funnelVariants, heatmapVariants, stackedChartColorVariants, stackedChartVariants } from "./demos-charts";
+import { colored, colorSlide, type PaletteName } from "./palettes";
+import type { CalendarConfig, ChartConfig } from "@/lib/registry/components";
+import { filterChipsVariants, kanbanVariants, upcomingVariants } from "./demos-lists";
+import { goalVariants, leaderboardVariants, streakVariants, summaryCardVariants } from "./demos-metrics";
+import { VariantCarousel, type DocVariant } from "./VariantCarousel";
+import { BY_CATEGORY, BY_WEEK, calendarDays, EXPENSES, heatDays, TABLE_ROWS } from "./samples";
 
-export const metadata: Metadata = { title: "Components · storelah" };
+export const metadata: Metadata = { title: "Blocks · storelah" };
+export const dynamic = "force-dynamic";
 
 const amount = EXPENSES.fields.find((f) => f.key === "amount");
-const entries = new Map(DOC_SECTIONS.flatMap((s) => s.children.map((c) => [c.value, c.label] as const)));
 
-/** One component: anchored by the catalog id, its name and a live demo. No description: the demo explains itself. */
-function Entry({ id, children }: { id: string; children: ReactNode }) {
+/**
+ * One component: anchored by the catalog id, its name and one live demo. Several examples share that one stage as
+ * a carousel (VariantCarousel), never stacked copies. No description: the demo explains itself.
+ */
+function Entry({ id, title, variants }: { id: string; title: string; variants: DocVariant[] }) {
   return (
-    <section id={id} className="scroll-mt-24 space-y-4 border-t border-line pt-8">
-      <h3 className="text-xl font-normal tracking-tight text-ink">{entries.get(id)}</h3>
-      <div className="min-w-0">{children}</div>
+    <section id={id} className="scroll-mt-24 border-t border-line pt-8 first:border-t-0 first:pt-0">
+      <VariantCarousel title={title} variants={variants} />
     </section>
-  );
-}
-
-/** One named variant of a component: its name over the demo. */
-function Variant({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0 space-y-2">
-      <p className="px-1 text-sm font-medium text-ink">{name}</p>
-      {children}
-    </div>
   );
 }
 
@@ -54,152 +48,182 @@ function Inert({ children }: { children: ReactNode }) {
   );
 }
 
-function Group({ index, eyebrow, children }: { index: number; eyebrow: string; children: ReactNode }) {
-  const s = DOC_SECTIONS[index];
+/**
+ * One catalog section. A section with entries gets its title, then an entry per child, with a small label where the
+ * kind changes (Inputs, Numbers, Charts…), each kind's entries ruled apart but not from their label. A single-entry section is the entry itself, under the section's title.
+ */
+function Group({ section, byId }: { section: DocSection; byId: Record<string, DocVariant[]> }) {
+  if (!section.children) {
+    const id = section.value ?? section.label;
+    return (
+      <section id={id} className="scroll-mt-24">
+        <VariantCarousel title={section.label} variants={byId[id] ?? []} />
+      </section>
+    );
+  }
+  // Consecutive entries of one kind, in catalog order: [kind, entries][].
+  const kinds: [string | undefined, typeof section.children][] = [];
+  for (const c of section.children) {
+    const last = kinds.at(-1);
+    if (last && last[0] === c.kind) last[1].push(c);
+    else kinds.push([c.kind, [c]]);
+  }
   return (
-    <div className="space-y-8">
-      <div className="space-y-1">
-        <Eyebrow>{eyebrow}</Eyebrow>
-        <h2 className="text-2xl font-normal tracking-tight text-ink">{s.label}</h2>
-      </div>
-      {children}
+    <div className="space-y-10">
+      <h2 className="text-2xl font-normal tracking-tight text-ink">{section.label}</h2>
+      {kinds.map(([kind, items]) => (
+        <div key={kind ?? items[0].value} className="space-y-6">
+          {kind ? <Eyebrow>{kind}</Eyebrow> : null}
+          <div className="space-y-8">
+            {items.map((c) => (
+              <Entry key={c.value} id={c.value} title={c.label} variants={byId[c.value] ?? []} />
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
 
-export default function DocsPage() {
+/** A chart example; with a palette, its colour version (`card: "color"`). */
+const chart = (kind: "bar" | "line" | "pie", title: string, bucket: "value" | "week", look?: PaletteName) => {
+  const config: ChartConfig = { collection: "expenses", kind, x: { field: bucket === "week" ? "date" : "category", bucket }, y: { aggregate: "sum", field: "amount" } };
+  return <ChartComponent title={title} {...(look ? colored(config, look) : { config })} series={bucket === "week" ? BY_WEEK : BY_CATEGORY} />;
+};
+
+/** The calendar examples: agenda and heatmap; with a palette, their colour versions. */
+const agenda = (today: string, look?: PaletteName) => {
+  const config: CalendarConfig = { collection: "expenses", dateField: "date", titleField: "item" };
+  return <CalendarComponent title="This month" today={today} days={calendarDays(today)} titleField={EXPENSES.fields[0]} {...(look ? colored(config, look) : {})} />;
+};
+const heatCalendar = (today: string, look?: PaletteName) => {
+  const config: CalendarConfig = {
+    collection: "expenses",
+    dateField: "date",
+    titleField: "item",
+    style: "heatmap",
+    heat: { aggregate: "sum", field: "amount", thresholds: [1, 50, 100, 200] },
+  };
+  return <CalendarComponent title="Daily spending" today={today} days={heatDays(today, "sum")} heatField={amount} {...(look ? colored(config, look) : { config })} />;
+};
+
+/** Every catalog entry's examples, by id. The page walks docSections(), so the order is the catalog's, not this map's. */
+function demos(today: string): Record<string, DocVariant[]> {
+  return {
+    "app-icons": [
+      {
+        name: "All icons",
+        wide: true,
+        node: (
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+            {APP_ICON_KEYS.map((k) => (
+              <AppTile key={k} icon={k} label={APP_ICON_LABELS[k]} />
+            ))}
+          </div>
+        ),
+      },
+    ],
+    form: [
+      {
+        name: "Add an entry",
+        wide: true,
+        node: (
+          <Inert>
+            <FormComponent title="Add an expense" config={{ collection: "expenses" }} collection={EXPENSES} />
+          </Inert>
+        ),
+      },
+    ],
+    table: [
+      {
+        name: "Rows",
+        wide: true,
+        node: (
+          <Inert>
+            <TableComponent
+              componentId="demo-table"
+              title="Expenses"
+              config={{ collection: "expenses", columns: ["item", "amount", "category", "date"] }}
+              collection={EXPENSES}
+              initial={{ rows: TABLE_ROWS, nextCursor: null }}
+              total={TABLE_ROWS.length}
+            />
+          </Inert>
+        ),
+      },
+    ],
+    "filter-chips": filterChipsVariants(),
+    "summary-card": summaryCardVariants(),
+    goal: goalVariants(),
+    streak: streakVariants(),
+    leaderboard: leaderboardVariants(),
+    chart: [
+      { name: "Bar", node: chart("bar", "By category", "value") },
+      { name: "Line", node: chart("line", "By week", "week") },
+      { name: "Pie", node: chart("pie", "Share by category", "value") },
+      ...stackedChartVariants(),
+      { name: colorSlide("Bar", "blue"), node: chart("bar", "By category", "value", "blue") },
+      { name: colorSlide("Line", "green"), node: chart("line", "By week", "week", "green") },
+      { name: colorSlide("Pie", "purple"), node: chart("pie", "Share by category", "value", "purple") },
+      ...stackedChartColorVariants(),
+    ],
+    funnel: funnelVariants(),
+    heatmap: heatmapVariants(today),
+    burndown: burndownVariants(today),
+    calendar: [
+      { name: "Agenda", node: agenda(today) },
+      { name: "Heatmap", node: heatCalendar(today) },
+      { name: colorSlide("Agenda", "blue"), node: agenda(today, "blue") },
+      { name: colorSlide("Heatmap", "red"), node: heatCalendar(today, "red") },
+    ],
+    upcoming: upcomingVariants(today),
+    kanban: kanbanVariants(),
+  };
+}
+
+/** The Templates section: one card per published template, each opening the template's own page. */
+function Templates({ templates, today }: { templates: TemplateDetail[]; today: string }) {
+  return (
+    <div className="space-y-6">
+      <h2 className="text-2xl font-normal tracking-tight text-ink">{TEMPLATES}</h2>
+      <div className="space-y-4">
+        {templates.map((t) => (
+          <TemplateCard key={t.slug} id={templateAnchor(t.slug)} template={t} today={today} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The published templates, as the reader may see them (a visitor reads as no one). Never fails the page. */
+async function readTemplates(): Promise<TemplateDetail[]> {
+  try {
+    return (await pageMember()) ? await listPublishedDetails(await currentTenantId()) : await listPublishedDetails();
+  } catch {
+    return [];
+  }
+}
+
+export default async function DocsPage() {
   const today = localToday();
+  const byId = demos(today);
+  const templates = await readTemplates();
+  const sections = docSections(
+    templates.map((t) => ({ value: templateAnchor(t.slug), label: t.name, icon: <AppIcon icon={appIconOf({ slug: t.slug, name: t.name, icon: t.icon }).icon} size={18} /> })),
+  );
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-[220px_minmax(0,1fr)]">
       {/* Pinned on every size: at the top below lg (the phone header steps aside on this page), beside the page from lg. */}
       <aside className="sticky top-0 z-20 -mx-4 max-h-[calc(100dvh-1rem)] overflow-y-auto bg-bg/90 px-4 py-2 backdrop-blur-xl max-lg:shadow-[0_1px_0_var(--color-line)] sm:-mx-6 sm:px-6 lg:top-24 lg:mx-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
-        <DocsNav />
+        <DocsNav sections={sections} />
       </aside>
 
       <div className="min-w-0 space-y-16">
-        <PageTitle sub="Every component an app can have, with live examples.">Components docs</PageTitle>
+        <PageTitle sub="Templates to start an app from, and every component an app can have, with live examples.">Blocks</PageTitle>
 
-        <Group index={0} eyebrow="00 · Apps">
-          <Entry id="app-icons">
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-              {APP_ICON_KEYS.map((k) => (
-                <AppTile key={k} icon={k} label={APP_ICON_LABELS[k]} />
-              ))}
-            </div>
-          </Entry>
-        </Group>
-
-        <Group index={1} eyebrow="01 · Non-generative">
-          <Entry id="form">
-            <Inert>
-              <FormComponent title="Add an expense" config={{ collection: "expenses" }} collection={EXPENSES} />
-            </Inert>
-          </Entry>
-
-          <Entry id="table">
-            <Inert>
-              <TableComponent
-                componentId="demo-table"
-                title="Expenses"
-                config={{ collection: "expenses", columns: ["item", "amount", "category", "date"] }}
-                collection={EXPENSES}
-                initial={{ rows: TABLE_ROWS, nextCursor: null }}
-                total={TABLE_ROWS.length}
-              />
-            </Inert>
-          </Entry>
-
-          <Entry id="chart">
-            <div className="grid gap-4 md:grid-cols-2">
-              <Variant name="Bar">
-                <ChartComponent
-                title="By category"
-                config={{ collection: "expenses", kind: "bar", x: { field: "category", bucket: "value" }, y: { aggregate: "sum", field: "amount" } }}
-                series={BY_CATEGORY}
-              />
-              </Variant>
-              <Variant name="Line">
-                <ChartComponent
-                title="By week"
-                config={{ collection: "expenses", kind: "line", x: { field: "date", bucket: "week" }, y: { aggregate: "sum", field: "amount" } }}
-                series={BY_WEEK}
-              />
-              </Variant>
-              <Variant name="Pie">
-                <ChartComponent
-                title="Share by category"
-                config={{ collection: "expenses", kind: "pie", x: { field: "category", bucket: "value" }, y: { aggregate: "sum", field: "amount" } }}
-                series={BY_CATEGORY}
-              />
-              </Variant>
-            </div>
-          </Entry>
-
-          <Entry id="summary-card">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <SummaryCard title="Spent this month" config={{ collection: "expenses", label: "Spent", aggregate: "sum", field: "amount", period: "month" }} value={1240} field={amount} />
-              <SummaryCard title="Entries this week" config={{ collection: "expenses", label: "Entries", aggregate: "count", period: "week" }} value={12} />
-              <SummaryCard title="Average spend" config={{ collection: "expenses", label: "Average", aggregate: "avg", field: "amount", period: "all" }} value={32.6} field={amount} />
-            </div>
-          </Entry>
-
-          <Entry id="calendar">
-            <div className="grid max-w-xl gap-8">
-              <Variant name="Agenda">
-                <CalendarComponent title="This month" today={today} days={calendarDays(today)} titleField={EXPENSES.fields[0]} />
-              </Variant>
-              <Variant name="Heatmap">
-                <CalendarComponent
-                  title="Daily spending"
-                  today={today}
-                  days={heatDays(today, "sum")}
-                  config={{ style: "heatmap", heat: { aggregate: "sum", field: "amount", thresholds: [1, 50, 100, 200] } }}
-                  heatField={amount}
-                />
-              </Variant>
-            </div>
-          </Entry>
-
-        </Group>
-
-        <Group index={2} eyebrow="01 · Non-generative">
-          {BLOCKS.map((block) => (
-            <Entry key={block.id} id={block.id}>
-              <div className={block.cols === 2 ? "grid gap-6 md:grid-cols-2" : "grid max-w-xl gap-6"}>
-                {block.variants.map((v) => (
-                  <Variant key={v.name} name={v.name}>
-                    <CustomComponent title={entries.get(block.id) ?? ""} config={v.config} collection={v.collection ?? EXPENSES} data={VIEW_DATA} />
-                  </Variant>
-                ))}
-              </div>
-            </Entry>
-          ))}
-        </Group>
-
-        <Group index={3} eyebrow="02 · Generative">
-          {GENERATIVE_EXAMPLES.map((ex) => {
-            const compiled = compileView(ex.source);
-            return (
-              <Entry key={ex.id} id={ex.id}>
-                <PromptedExample prompt={ex.prompt}>
-                {compiled.ok ? (
-                  <CodeView
-                    title=""
-                    js={compiled.js}
-                    data={ex.data(today)}
-                    fields={ex.fields}
-                    theme={viewTheme(ex.color ? APP_THEMES[ex.color] : null)}
-                    today={today}
-                    example
-                  />
-                ) : (
-                  <p className="text-sm text-bad">{compiled.errors.join("; ")}</p>
-                )}
-                </PromptedExample>
-              </Entry>
-            );
-          })}
-        </Group>
+        {sections.map((section) =>
+          section.label === TEMPLATES ? <Templates key="templates" templates={templates} today={today} /> : <Group key={section.label} section={section} byId={byId} />,
+        )}
       </div>
     </div>
   );

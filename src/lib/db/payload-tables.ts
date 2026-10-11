@@ -3,7 +3,7 @@
  * purpose: drizzle.config.ts reads schema.ts, and these tables belong to Payload's own migrations
  * (src/payload/migrations), never to drizzle-kit's.
  */
-import { boolean, numeric, pgSchema, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, numeric, pgSchema, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
 
 /**
  * Every model the app may call, with its price, so each logged call can be costed when it is written. Owned by the
@@ -31,3 +31,34 @@ export const aiModels = payloadSchema.table("ai_models", {
   createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
 });
+
+/**
+ * Open roles for the landing page's "We're hiring" section (collection "positions", src/payload/collections/Positions.ts).
+ * Read by src/lib/positions.ts and seeded by scripts/positions-seed.ts. Each array field is its own table, as Payload
+ * stores them: one row per item, `_order` from 1, `_parent_id` the position, `id` a string Payload makes.
+ */
+export const positions = payloadSchema.table("positions", {
+  id: serial("id").primaryKey(),
+  title: varchar("title").notNull(),
+  slug: varchar("slug").notNull().unique(),
+  order: numeric("order", { mode: "number" }).default(0),
+  published: boolean("published").default(true),
+  summary: varchar("summary"),
+  createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+});
+
+const positionItems = (name: string) =>
+  payloadSchema.table(name, {
+    order: integer("_order").notNull(),
+    parentId: integer("_parent_id")
+      .notNull()
+      .references(() => positions.id, { onDelete: "cascade" }),
+    id: varchar("id").primaryKey(),
+    item: varchar("item").notNull(),
+  });
+
+/** "What we're looking for" bullets of a position. */
+export const positionRequirements = positionItems("positions_requirements");
+/** "Tools and things you understand" bullets of a position. */
+export const positionTools = positionItems("positions_tools");

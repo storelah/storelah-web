@@ -20,14 +20,14 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
       <div className="flex items-center justify-between gap-4">
         <PageTitle>Your apps</PageTitle>
         <BuildAppButton className="sm:hidden" />
-        <ButtonLink href="/" variant="secondary" className="max-sm:hidden">
+        <ButtonLink href="/build" variant="secondary" className="max-sm:hidden">
           + New app
         </ButtonLink>
       </div>
       {apps.length === 0 ? (
         <NothingYet>
           Your apps will show up here.{" "}
-          <Link href="/" className="text-ink underline underline-offset-2">
+          <Link href="/build" className="text-ink underline underline-offset-2">
             Build your first app
           </Link>
         </NothingYet>

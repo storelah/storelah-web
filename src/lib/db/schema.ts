@@ -563,7 +563,7 @@ export const aiUsageLog = pgTable(
     userId: text("user_id").references(() => authUsers.id, { onDelete: "set null" }),
     tenantId: uuid("tenant_id"),
     flow: text("flow", { enum: USAGE_FLOWS }).notNull(),
-    /** The step within the flow: "blueprint", "plan", "code", "chat", "decide", "extract", "asr"... */
+    /** The step within the flow: "blueprint", "plan", "chat", "decide", "extract", "asr"... */
     step: text("step").notNull(),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull().default(0),
@@ -695,3 +695,69 @@ export const adminAudit = pgTable(
   (t) => [index("admin_audit_at").on(t.at), index("admin_audit_admin").on(t.adminId, t.at)],
 );
 
+/**
+ * Emails left on the public landing page (POST /api/waitlist) by people who want to hear when Storelah launches.
+ * One row per address, stored trimmed and lower-cased, so joining twice is a no-op. Global, not tenant data: no RLS,
+ * and the migration revokes it from app_user and payload_cms, so only the owner connection (the route and admin
+ * scripts) can read it. `ip_hash` is a salted SHA-256 of the caller's IP, kept only to spot abuse; never the raw IP.
+ */
+export const waitlist = pgTable("waitlist", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  email: text("email").notNull().unique(),
+  source: text("source"),
+  userAgent: text("user_agent"),
+  ipHash: text("ip_hash"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A template is drafted by its author, then published for everyone (and can be taken back to draft). */
+export const TEMPLATE_STATUSES = ["draft", "published"] as const;
+export type TemplateStatus = (typeof TEMPLATE_STATUSES)[number];
+
+/** Who may read a template: anyone once it is published, its own tenant always. */
+const templateReadable = sql`status = 'published' OR tenant_id = current_setting('app.tenant_id', true)::uuid`;
+
+/**
+ * An app's structure, shareable (src/lib/templates): identity, tables with their typed columns, and components, never
+ * an entry. `tenant_id` null = a Storelah default, seeded by scripts/templates-seed.ts on the owner connection; RLS
+ * gives app_user no way to write one. A tenant writes only its own rows; published rows are readable by every tenant.
+ * The templates_guard trigger keeps app_user from setting adopt_count, slug or created_at itself; the count only moves
+ * through template_adopted(), a SECURITY DEFINER function (drizzle/0023_templates.sql).
+ */
+export const templates = pgTable(
+  "templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Global and stable: the template's URL. */
+    slug: text("slug").notNull().unique(),
+    /** The author's workspace; null = a Storelah default. */
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+    /** Shown on the template ("Storelah" for defaults), copied from the author's profile when drafted. */
+    authorName: text("author_name").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    /** The app's home-screen icon and its colour (src/lib/app-icons.ts keys). */
+    icon: text("icon"),
+    iconColor: text("icon_color"),
+    /** The app's colour palette (src/lib/themes.ts), or null for plain. */
+    color: text("color", { enum: APP_COLORS }),
+    /** The structure: a TemplateSpec (src/lib/templates/spec.ts). */
+    spec: jsonb("spec").$type<Record<string, unknown>>().notNull(),
+    status: text("status", { enum: TEMPLATE_STATUSES }).notNull().default("draft"),
+    /** Apps made from it by anyone. Moved only by template_adopted(). */
+    adoptCount: integer("adopt_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("templates_status_published").on(t.status, t.publishedAt),
+    index("templates_tenant").on(t.tenantId),
+    pgPolicy("templates_read", { as: "permissive", for: "select", to: appUser, using: templateReadable }),
+    pgPolicy("templates_insert", { as: "permissive", for: "insert", to: appUser, withCheck: tenantMatches }),
+    pgPolicy("templates_update", { as: "permissive", for: "update", to: appUser, using: tenantMatches, withCheck: tenantMatches }),
+    pgPolicy("templates_delete", { as: "permissive", for: "delete", to: appUser, using: tenantMatches }),
+  ],
+).enableRLS();
+
+export type Template = typeof templates.$inferSelect;

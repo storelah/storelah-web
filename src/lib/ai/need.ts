@@ -1,5 +1,5 @@
 /**
- * The `need` object every designing reply starts with (blueprint, block view, bespoke plan): the person's pain point,
+ * The `need` object every designing reply starts with (blueprint, block view): the person's pain point,
  * the decision they make at a glance, and their rules with numbers. Written first so the technical design follows
  * from it (src/prompts/PROMPTS-SHARED/NEED). It is reasoning, not configuration: nothing reads it to build rows,
  * and it is logged with the run so a bad design can be traced to a misunderstood need.

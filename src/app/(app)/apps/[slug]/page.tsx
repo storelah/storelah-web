@@ -5,10 +5,13 @@ import { AppView } from "@/components/AppView";
 import { CaptureLog } from "@/components/CaptureLog";
 import { DeleteAppSection } from "@/components/DeleteAppSection";
 import { DesignViewBox } from "@/components/DesignViewBox";
+import { PublishTemplateSection } from "@/components/PublishTemplateSection";
 import { SchemaEditor } from "@/components/SchemaEditor";
 import { DataTables } from "@/components/renderer/DataTables";
 import { Renderer } from "@/components/renderer/Renderer";
+import { OVERVIEW_TYPES } from "@/components/renderer/bento";
 import { captureLog, getAppBundle } from "@/lib/apps";
+import { parsePageFilters } from "@/lib/page-filters";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { activeTheme, themeCss } from "@/lib/themes";
@@ -24,14 +27,24 @@ async function Recordings({ tenantId, appId }: { tenantId: string; appId: string
  * Frame 3: the app's data, with the floating record button.
  * Only the structure (collections, fields, component configs) is loaded here. Record data is
  * fetched per component by the Renderer, and only for the view named in `?view=`.
+ *
+ * `?f=` (repeatable) holds the page filters, e.g. `?f=category:food&f=category:transport&f=paid:true`; the format is
+ * documented in src/lib/page-filters.ts. Invalid ones are dropped. Each card applies only its own collection's.
  */
-export default async function AppPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ view?: string | string[] }> }) {
-  const [{ slug }, { view: rawView }] = await Promise.all([params, searchParams]);
+export default async function AppPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ view?: string | string[]; f?: string | string[] }>;
+}) {
+  const [{ slug }, { view: rawView, f: rawFilters }] = await Promise.all([params, searchParams]);
   await requirePageAccess();
   const tenantId = await currentTenantId();
   const bundle = await getAppBundle(tenantId, slug);
   if (!bundle) notFound();
   const view: AppViewName = APP_VIEWS.find((v) => v === rawView) ?? "overview";
+  const filters = parsePageFilters(rawFilters, bundle.collections);
 
   const theme = activeTheme(bundle.app);
 
@@ -43,7 +56,7 @@ export default async function AppPage({ params, searchParams }: { params: Promis
       <AppView appId={bundle.app.id} view={view}>
         {view === "overview" && (
           <>
-            <Renderer tenantId={tenantId} bundle={bundle} types={["summary_card", "chart", "calendar", "custom", "code"]} />
+            <Renderer tenantId={tenantId} bundle={bundle} types={OVERVIEW_TYPES} filters={filters} />
             <DesignViewBox slug={bundle.app.slug} />
           </>
         )}
@@ -56,6 +69,7 @@ export default async function AppPage({ params, searchParams }: { params: Promis
         {view === "structure" && (
           <div className="space-y-6">
             <SchemaEditor bundle={bundle} />
+            <PublishTemplateSection app={bundle.app} />
             <DeleteAppSection app={bundle.app} />
           </div>
         )}

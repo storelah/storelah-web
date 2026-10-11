@@ -31,7 +31,7 @@ export default async function ChatsPage() {
       {conversations.length === 0 ? (
         <NothingYet>
           Your chats with the builder will be listed here.{" "}
-          <Link href="/" className="text-ink underline underline-offset-2">
+          <Link href="/build" className="text-ink underline underline-offset-2">
             Start one
           </Link>
         </NothingYet>
@@ -43,7 +43,7 @@ export default async function ChatsPage() {
                 <li key={c.id}>
                   <Row
                     as="link"
-                    href={`/?c=${c.id}`}
+                    href={`/build?c=${c.id}`}
                     tile={<Tile tone="bg-surface-2 text-ink-2" icon={BubbleChatIcon} />}
                     title={c.title || "Untitled"}
                     meta={`Updated ${timeOfDay(c.updatedAt)}`}

@@ -9,6 +9,13 @@ export function localToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: APP_TZ }).format(new Date());
 }
 
+/** A YYYY-MM-DD day moved by `n` days (negative goes back). Calendar arithmetic only, no time zone involved. */
+export function addLocalDays(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const clock = new Intl.DateTimeFormat("en-US", { timeZone: APP_TZ, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
 
@@ -24,6 +31,30 @@ export function formatDateTime(value: Date | string, withYear = true): string {
   const p = Object.fromEntries(clock.formatToParts(d).map((x) => [x.type, x.value]));
   const hour = Number(p.hour) % 24;
   return `${Number(p.day)} ${MONTHS[Number(p.month) - 1]}${withYear ? ` ${p.year}` : ""}, ${hour % 12 || 12}:${p.minute.padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Chart categories that are all calendar days (YYYY-MM-DD) as days: `short` for the axis, the weekday ("Mon") when they
+ * fall within one week and "5 Oct" otherwise (with the year when they cross one); `full` for the tooltip ("Sat, 10 Oct").
+ * Null when any label is not a day, so other categories stay as they are. Built from the date's own numbers, never
+ * Intl's text, so the server and every browser write the same words.
+ */
+export function dayLabels(labels: string[]): { short: string; full: string }[] | null {
+  if (labels.length === 0) return null;
+  const days = labels.map((l) => ISO_DAY.exec(l));
+  if (days.some((m) => !m)) return null;
+  const dates = days.map((m) => new Date(Date.UTC(Number(m![1]), Number(m![2]) - 1, Number(m![3]))));
+  const times = dates.map((d) => d.getTime());
+  const oneWeek = Math.max(...times) - Math.min(...times) <= 6 * 86_400_000;
+  const oneYear = new Set(dates.map((d) => d.getUTCFullYear())).size === 1;
+  return dates.map((d) => {
+    const day = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${oneYear ? "" : ` ${d.getUTCFullYear()}`}`;
+    const weekday = WEEKDAYS[d.getUTCDay()];
+    return { short: oneWeek ? weekday : day, full: `${weekday}, ${day}` };
+  });
 }
 
 export function formatValue(value: unknown, field?: Pick<Field, "type" | "options">): string {

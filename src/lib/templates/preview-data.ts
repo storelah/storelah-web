@@ -1,0 +1,586 @@
+/**
+ * The loaders of src/lib/records.ts, records-charts.ts, metrics-data.ts and records-lists.ts, run in memory over a
+ * template's sample entries (sample.ts) instead of in the database: a template preview draws the same components with
+ * the same props the real app hands them, with no database and no account. One function per component type, each
+ * returning exactly what that component's *Data wrapper passes on (ChartsData.tsx, MetricsData.tsx, ListsData.tsx,
+ * Renderer.tsx).
+ *
+ * Same semantics as the SQL: periods in the app time zone (the current period open-ended, a previous one bounded),
+ * buckets by local day / Monday of the week / month, select values labelled by their choice label and ordered by
+ * choice, the same caps (90 date buckets, 50 value buckets, MAX_SERIES with "Other", 20 upcoming, 12 columns of at
+ * most 10 cards, 24 custom rows), empty aggregates as 0, figures rounded to cents. A collection's date (occurred_at)
+ * is its date field's value, else the moment the preview is drawn.
+ *
+ * Pure and deterministic: (spec, records, today) in, props out. No clock, no I/O.
+ */
+import type { CollectionWithFields } from "@/lib/apps";
+import type { Field } from "@/lib/db/schema";
+import { addLocalDays } from "@/lib/format";
+import type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesPoint, Streak, TablePage, UpcomingRow, WeekdayHourBucket } from "@/lib/records";
+import {
+  MAX_CUSTOM_ROWS,
+  MAX_DATE_BUCKETS,
+  MAX_DAY_SPAN,
+  MAX_GROUPS,
+  MAX_PAGE_SIZE,
+  MAX_PER_GROUP,
+  MAX_SERIES,
+  MAX_UPCOMING,
+  MAX_VALUE_BUCKETS,
+  OTHER_SERIES,
+  PAGE_SIZE,
+  periodElapsed,
+  periodRange,
+  round2,
+  STREAK_STRIP_DAYS,
+  type DayRange,
+} from "@/lib/records-shape";
+import type { BurndownConfig, ChartSeriesOptions, FunnelConfig, HeatmapConfig } from "@/lib/registry/charts";
+import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
+import type { CustomFilter, CustomQuery } from "@/lib/registry/custom";
+import { pickDateFieldKey } from "@/lib/registry/fields";
+import { KANBAN_DEFAULTS, UPCOMING_DEFAULTS, type FilterChipsConfig, type KanbanConfig, type UpcomingConfig } from "@/lib/registry/lists";
+import type { GoalConfig, LeaderboardConfig, StreakConfig, SummaryCompareConfig } from "@/lib/registry/metrics";
+import type { Period } from "@/lib/registry/vocab";
+import type { SampleRow } from "./sample";
+import type { TemplateCollection, TemplateSpec } from "./spec";
+
+// ---- tables in memory ------------------------------------------------------------------------------------------------
+
+/** One sample entry as a record: `seq` in insertion order (the sample's oldest first), `at` its occurred_at (ms). */
+export type PreviewEntry = { id: string; seq: number; data: SampleRow; at: number };
+
+/** A template table, shaped like one loaded from the database, with its entries. */
+export type PreviewTable = { col: CollectionWithFields; entries: PreviewEntry[] };
+
+const CREATED = new Date("2026-01-01T00:00:00Z");
+
+/** A spec's collection as the CollectionWithFields the components take (ids are made up, stable per key). */
+export function previewCollection(c: TemplateCollection): CollectionWithFields {
+  const id = `preview-${c.key}`;
+  return {
+    id,
+    tenantId: "preview",
+    appId: "preview",
+    key: c.key,
+    label: c.label,
+    description: c.description ?? "",
+    dateFieldKey: pickDateFieldKey(c.fields),
+    position: 0,
+    createdAt: CREATED,
+    fields: c.fields.map((f, position) => ({
+      id: `${id}-${f.key}`,
+      tenantId: "preview",
+      collectionId: id,
+      key: f.key,
+      label: f.label,
+      type: f.type,
+      required: false,
+      options: f.options,
+      description: f.description ?? "",
+      position,
+    })),
+  };
+}
+
+/** Every table of the spec with its sample entries (sampleRecords(spec, today)), by collection key. */
+export function previewTables(spec: Pick<TemplateSpec, "collections">, records: Record<string, SampleRow[]>, today: string): Map<string, PreviewTable> {
+  // An entry without a date is filed when it was made: the preview's "now", midday of today.
+  const now = dayStart(today) + 12 * HOUR;
+  return new Map(
+    spec.collections.map((c) => {
+      const col = previewCollection(c);
+      const entries = (records[c.key] ?? []).map((data, i) => ({
+        id: `${c.key}-${i + 1}`,
+        seq: i + 1,
+        data,
+        at: (col.dateFieldKey ? recordTs(text(data[col.dateFieldKey])) : null) ?? now,
+      }));
+      return [c.key, { col, entries }];
+    }),
+  );
+}
+
+// ---- values, as the SQL reads them -----------------------------------------------------------------------------------
+
+const HOUR = 3_600_000;
+/** APP_TZ's offset (Asia/Kuala_Lumpur, no daylight saving), as records.ts assumes. */
+const TZ_OFFSET_MS = 8 * HOUR;
+
+/** The instant a local day starts. */
+const dayStart = (day: string) => Date.parse(`${day}T00:00:00+08:00`);
+
+/** data->>key: text, a number or boolean as its JSON text, null for none. */
+function text(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "string") return v;
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
+/** A field's value as a number, null when it is not a JSON number. */
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** record_ts(): a 'YYYY-MM-DD' is local midnight, anything longer an ISO datetime; unparseable is null. */
+function recordTs(raw: string | null): number | null {
+  if (!raw) return null;
+  const t = raw.length === 10 ? dayStart(raw) : Date.parse(raw);
+  return Number.isNaN(t) ? null : t;
+}
+
+/** An instant in the app time zone: local day, month, hour, minute and ISO weekday (1 Monday .. 7 Sunday). */
+function local(ms: number) {
+  const d = new Date(ms + TZ_OFFSET_MS);
+  const iso = d.toISOString();
+  return { day: iso.slice(0, 10), month: iso.slice(0, 7), hour: d.getUTCHours(), time: iso.slice(11, 16), weekday: ((d.getUTCDay() + 6) % 7) + 1 };
+}
+
+/** A date field's instant: the entry's occurred_at for the collection's own date field, else its value parsed. */
+const tsOf = (t: PreviewTable, e: PreviewEntry, key: string) => (key === t.col.dateFieldKey ? e.at : recordTs(text(e.data[key])));
+
+/** Byte-wise text order, as the database sorts its keys. */
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+const fieldOf = (t: PreviewTable, key: string | undefined): Field | undefined => (key ? t.col.fields.find((f) => f.key === key) : undefined);
+const choicesOf = (t: PreviewTable, key: string) => fieldOf(t, key)?.options.choices ?? [];
+const choiceLabels = (t: PreviewTable, key: string) => new Map(choicesOf(t, key).map((c) => [c.value, c.label]));
+
+/** Position of a value among a select field's choices (1-based), null when it is not a choice. */
+function choicePosition(t: PreviewTable, key: string, value: string | null): number | null {
+  const i = value === null ? -1 : choicesOf(t, key).findIndex((c) => c.value === value);
+  return i === -1 ? null : i + 1;
+}
+
+const inRange = (ms: number | null, range: DayRange) => ms !== null && ms >= dayStart(range.from) && ms < dayStart(range.to);
+
+/** periodSql: the current period open-ended (from its start on), any other bounded on both ends. */
+function inPeriod(e: PreviewEntry, period: Period | undefined, today: string, offset = 0): boolean {
+  const range = period ? periodRange(period, offset, today) : null;
+  if (!range) return true;
+  return offset === 0 ? e.at >= dayStart(range.from) : inRange(e.at, range);
+}
+
+type Aggregate = ChartConfig["y"]["aggregate"];
+
+/** count(*), or sum / avg / min / max of the field's numbers; 0 when there are none (coalesce). */
+function aggregate(entries: PreviewEntry[], agg: Aggregate, field?: string): number {
+  if (agg === "count") return entries.length;
+  const vs = field ? entries.map((e) => num(e.data[field])).filter((v): v is number => v !== null) : [];
+  if (vs.length === 0) return 0;
+  if (agg === "sum") return vs.reduce((a, b) => a + b, 0);
+  if (agg === "avg") return vs.reduce((a, b) => a + b, 0) / vs.length;
+  return agg === "min" ? Math.min(...vs) : Math.max(...vs);
+}
+
+// ---- series ----------------------------------------------------------------------------------------------------------
+
+type Bucket = ChartConfig["x"]["bucket"];
+type SeriesOrder = "label" | "value_desc" | "choice";
+type SeriesSpec = { x: { field: string; bucket: Bucket }; y: { aggregate: Aggregate; field?: string }; order?: SeriesOrder };
+
+/** bucketSql: the raw value ("(none)"), or the local day / Monday of the week / month of a date field ("(no date)"). */
+function bucketOf(t: PreviewTable, e: PreviewEntry, x: SeriesSpec["x"]): string {
+  if (x.bucket === "value") return text(e.data[x.field]) ?? "(none)";
+  const ms = tsOf(t, e, x.field);
+  if (ms === null) return "(no date)";
+  const l = local(ms);
+  if (x.bucket === "day") return l.day;
+  if (x.bucket === "week") return addLocalDays(l.day, 1 - l.weekday);
+  return l.month;
+}
+
+type Group = { x: string; value: number; entries: PreviewEntry[] };
+
+function groupBy(t: PreviewTable, entries: PreviewEntry[], spec: SeriesSpec): Group[] {
+  const groups = new Map<string, PreviewEntry[]>();
+  for (const e of entries) {
+    const x = bucketOf(t, e, spec.x);
+    groups.set(x, [...(groups.get(x) ?? []), e]);
+  }
+  return [...groups].map(([x, es]) => ({ x, value: aggregate(es, spec.y.aggregate, spec.y.field), entries: es }));
+}
+
+/** bucketOrder + the bucket cap of seriesSql: newest date buckets, or the first value buckets in `order`. */
+function orderBuckets(t: PreviewTable, spec: SeriesSpec, groups: Group[], limit?: number): Group[] {
+  const sorted = [...groups].sort((a, b) => {
+    if (spec.x.bucket !== "value") return cmp(b.x, a.x);
+    if (spec.order === "value_desc") return b.value - a.value || cmp(a.x, b.x);
+    if (spec.order === "choice") {
+      const pa = choicePosition(t, spec.x.field, a.x) ?? Infinity;
+      const pb = choicePosition(t, spec.x.field, b.x) ?? Infinity;
+      return pa - pb || cmp(a.x, b.x);
+    }
+    return cmp(a.x, b.x);
+  });
+  return sorted.slice(0, Math.min(limit ?? Infinity, spec.x.bucket !== "value" ? MAX_DATE_BUCKETS : MAX_VALUE_BUCKETS));
+}
+
+/** seriesPoints: oldest date bucket first, select values by their choice label. */
+function toPoints(t: PreviewTable, spec: SeriesSpec, groups: Group[]): SeriesPoint[] {
+  const rows = spec.x.bucket !== "value" ? [...groups].reverse() : groups;
+  const label = choiceLabels(t, spec.x.field);
+  return rows.map((g) => ({ label: label.get(g.x) ?? g.x, value: round2(g.value) }));
+}
+
+type SeriesQuery = SeriesSpec & { limit?: number; period?: Period };
+
+/** seriesData: the buckets of the entries in the period, ordered and capped. */
+function seriesData(t: PreviewTable, q: SeriesQuery, today: string, entries = t.entries): SeriesPoint[] {
+  const scoped = entries.filter((e) => inPeriod(e, q.period, today));
+  return toPoints(t, q, orderBuckets(t, q, groupBy(t, scoped, q), q.limit));
+}
+
+/** groupedSeries: the same buckets as seriesData, split by `series`; the largest MAX_SERIES - 1 kept, the rest "Other". */
+function groupedSeries(t: PreviewTable, q: SeriesQuery & { series: string; maxSeries?: number }, today: string): GroupedSeries {
+  const scoped = t.entries.filter((e) => inPeriod(e, q.period, today));
+  const xs = orderBuckets(t, q, groupBy(t, scoped, q), q.limit);
+  const keep = Math.max(1, Math.min(q.maxSeries ?? MAX_SERIES, MAX_SERIES) - 1);
+  const base = xs.flatMap((g) => g.entries.map((e) => ({ x: g.x, s: text(e.data[q.series]) ?? "(none)", e })));
+  // Rank the series by weight (the sum's size for a sum, else the entry count), then by key.
+  const weights = new Map<string, PreviewEntry[]>();
+  for (const b of base) weights.set(b.s, [...(weights.get(b.s) ?? []), b.e]);
+  const weightOf = (es: PreviewEntry[]) => (q.y.aggregate === "sum" ? Math.abs(aggregate(es, "sum", q.y.field)) : es.length);
+  const ranked = [...weights].map(([s, es]) => ({ s, w: weightOf(es) })).sort((a, b) => b.w - a.w || cmp(a.s, b.s));
+  const top = new Set(ranked.slice(0, ranked.length <= keep + 1 ? keep + 1 : keep).map((r) => r.s));
+
+  const labels = (q.x.bucket !== "value" ? [...xs].reverse() : xs).map((g) => g.x);
+  const index = new Map(labels.map((x, i) => [x, i]));
+  const cells = new Map<string, Map<string, PreviewEntry[]>>();
+  for (const b of base) {
+    const s = top.has(b.s) ? b.s : OTHER_SERIES;
+    if (!cells.has(s)) cells.set(s, new Map());
+    const row = cells.get(s)!;
+    row.set(b.x, [...(row.get(b.x) ?? []), b.e]);
+  }
+  const bySeries = new Map<string, number[]>();
+  const totals = new Map<string, number>();
+  for (const [s, row] of cells) {
+    const values = Array<number>(labels.length).fill(0);
+    for (const [x, es] of row) {
+      const v = aggregate(es, q.y.aggregate, q.y.field);
+      values[index.get(x)!] = round2(v);
+      totals.set(s, (totals.get(s) ?? 0) + Math.abs(v));
+    }
+    bySeries.set(s, values);
+  }
+  const xLabel = choiceLabels(t, q.x.field);
+  const sLabel = choiceLabels(t, q.series);
+  const choiceOrder = [...sLabel.keys()];
+  const rank = (k: string) => (k === OTHER_SERIES ? Infinity : choiceOrder.includes(k) ? choiceOrder.indexOf(k) : choiceOrder.length);
+  const keys = [...bySeries.keys()].sort((a, b) => rank(a) - rank(b) || (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || a.localeCompare(b));
+  return {
+    labels: labels.map((x) => xLabel.get(x) ?? x),
+    series: keys.map((k) => ({ key: k, label: k === OTHER_SERIES ? "Other" : (sLabel.get(k) ?? k), values: bySeries.get(k)! })),
+  };
+}
+
+// ---- days ------------------------------------------------------------------------------------------------------------
+
+/** dayBuckets: per local day of `dateField` within the range (at most MAX_DAY_SPAN days, keeping its end), only days with entries. */
+function dayBuckets(t: PreviewTable, opts: { dateField: string; range: DayRange; aggregate: "count" | "sum"; field?: string }): DayBucket[] {
+  const earliest = addLocalDays(opts.range.to, -MAX_DAY_SPAN);
+  const range = { from: opts.range.from < earliest ? earliest : opts.range.from, to: opts.range.to };
+  const byDay = new Map<string, PreviewEntry[]>();
+  for (const e of t.entries) {
+    const ms = tsOf(t, e, opts.dateField);
+    if (text(e.data[opts.dateField]) === null || !inRange(ms, range)) continue;
+    const day = local(ms!).day;
+    byDay.set(day, [...(byDay.get(day) ?? []), e]);
+  }
+  const sum = opts.aggregate === "sum" ? opts.field : undefined;
+  return [...byDay].map(([day, es]) => ({ day, count: es.length, value: round2(sum ? aggregate(es, "sum", sum) : es.length) }));
+}
+
+// ---- the components --------------------------------------------------------------------------------------------------
+
+/** summary_card: the figure over its period and, with compare "previous" (not over all), the previous period's. */
+export function previewSummary(t: PreviewTable, cfg: SummaryCardConfig & SummaryCompareConfig, today: string): { value: number; previous: number | null } {
+  const value = (offset: number) => round2(aggregate(t.entries.filter((e) => inPeriod(e, cfg.period, today, offset)), cfg.aggregate, cfg.field));
+  return { value: value(0), previous: cfg.compare === "previous" && cfg.period !== "all" ? value(-1) : null };
+}
+
+/** chart: plain buckets, or with `series` (bar and line) the buckets split into series. */
+export function previewChart(t: PreviewTable, cfg: ChartConfig & ChartSeriesOptions, today: string): { series: SeriesPoint[]; grouped?: GroupedSeries } {
+  if (!cfg.series || cfg.kind === "pie") return { series: seriesData(t, { x: cfg.x, y: cfg.y }, today) };
+  return { series: [], grouped: groupedSeries(t, { x: cfg.x, y: cfg.y, series: cfg.series }, today) };
+}
+
+/** funnel: every stage in choice order, 0 for a stage nobody reached. */
+export function previewFunnel(t: PreviewTable, cfg: FunnelConfig, today: string): SeriesPoint[] {
+  const points = seriesData(t, { x: { field: cfg.stage, bucket: "value" }, y: { aggregate: cfg.aggregate, field: cfg.field }, order: "choice", period: cfg.period }, today);
+  const byLabel = new Map(points.map((p) => [p.label, p.value]));
+  return choicesOf(t, cfg.stage).map((c) => ({ label: c.label, value: byLabel.get(c.label) ?? 0 }));
+}
+
+/** heatmap: the last 365 days by day (year), or weekday x hour over all time (weekday_hour). */
+export function previewHeatmap(t: PreviewTable, cfg: HeatmapConfig, today: string): { days: DayBucket[]; cells: WeekdayHourBucket[] } {
+  if (cfg.layout === "year") {
+    const range = { from: addLocalDays(today, -364), to: addLocalDays(today, 1) };
+    return { days: dayBuckets(t, { dateField: cfg.dateField, aggregate: cfg.aggregate, field: cfg.field, range }), cells: [] };
+  }
+  const cells = new Map<string, { weekday: number; hour: number; entries: PreviewEntry[] }>();
+  for (const e of t.entries) {
+    const ms = tsOf(t, e, cfg.dateField);
+    if (ms === null) continue;
+    const { weekday, hour } = local(ms);
+    const key = `${weekday}:${hour}`;
+    if (!cells.has(key)) cells.set(key, { weekday, hour, entries: [] });
+    cells.get(key)!.entries.push(e);
+  }
+  return {
+    days: [],
+    cells: [...cells.values()].map(({ weekday, hour, entries }) => ({
+      weekday,
+      hour,
+      count: entries.length,
+      value: round2(cfg.aggregate === "sum" && cfg.field ? aggregate(entries, "sum", cfg.field) : entries.length),
+    })),
+  };
+}
+
+/** burndown: the span (the current week or month, or from..to) and the total of the field per day in it. */
+export function previewBurndown(t: PreviewTable, cfg: BurndownConfig, today: string): { range: DayRange; days: DayBucket[] } {
+  const range = cfg.from && cfg.to ? { from: cfg.from, to: addLocalDays(cfg.to, 1) } : periodRange(cfg.period ?? "month", 0, today)!;
+  return { range, days: dayBuckets(t, { dateField: cfg.dateField, range, aggregate: "sum", field: cfg.field }) };
+}
+
+/** goal: the figure over its period, and how far through the period today is (unless `pace: false`). */
+export function previewGoal(t: PreviewTable, cfg: GoalConfig, today: string): { value: number; pace: number | null } {
+  const value = round2(aggregate(t.entries.filter((e) => inPeriod(e, cfg.period, today)), cfg.aggregate, cfg.field));
+  return { value, pace: cfg.pace === false ? null : periodElapsed(cfg.period, today) };
+}
+
+/** streak: runs of days with an entry (or a day's total reaching `min`) up to today, and the last 14 days' dots. */
+export function previewStreak(t: PreviewTable, cfg: StreakConfig, today: string): { streak: Streak; days: { day: string; met: boolean }[]; today: string } {
+  const threshold = cfg.field && cfg.min != null ? { field: cfg.field, min: cfg.min } : null;
+  // streakDays: the window of MAX_DAY_SPAN days up to today, by the collection's date.
+  const window = { from: addLocalDays(today, 1 - MAX_DAY_SPAN), to: addLocalDays(today, 1) };
+  const perDay = new Map<string, PreviewEntry[]>();
+  for (const e of t.entries) {
+    if (!inRange(e.at, window)) continue;
+    const day = local(e.at).day;
+    perDay.set(day, [...(perDay.get(day) ?? []), e]);
+  }
+  const counted = [...perDay]
+    .filter(([, es]) => !threshold || aggregate(es, "sum", threshold.field) >= threshold.min)
+    .map(([day]) => day)
+    .sort(cmp);
+  const runs: { stop: string; len: number }[] = [];
+  for (const day of counted) {
+    const last = runs[runs.length - 1];
+    if (last && addLocalDays(last.stop, 1) === day) {
+      last.stop = day;
+      last.len++;
+    } else runs.push({ stop: day, len: 1 });
+  }
+  const yesterday = addLocalDays(today, -1);
+  const streak: Streak = {
+    best: Math.max(0, ...runs.map((r) => r.len)),
+    current: Math.max(0, ...runs.filter((r) => r.stop >= yesterday).map((r) => r.len)),
+    lastDay: runs.length ? runs[runs.length - 1].stop : null,
+  };
+  const dateField = t.col.dateFieldKey;
+  const strip = { from: addLocalDays(today, 1 - STREAK_STRIP_DAYS), to: addLocalDays(today, 1) };
+  const buckets = dateField ? dayBuckets(t, { dateField, range: strip, aggregate: threshold ? "sum" : "count", field: threshold?.field }) : [];
+  const byDay = new Map(buckets.map((b) => [b.day, b]));
+  const days = Array.from({ length: STREAK_STRIP_DAYS }, (_, i) => {
+    const day = addLocalDays(today, i + 1 - STREAK_STRIP_DAYS);
+    const b = byDay.get(day);
+    return { day, met: !!b && (threshold ? b.value >= threshold.min : b.count > 0) };
+  });
+  return { streak, days, today };
+}
+
+/** leaderboard: the top groups of its period, largest first. */
+export function previewLeaderboard(t: PreviewTable, cfg: LeaderboardConfig, today: string): SeriesPoint[] {
+  return seriesData(
+    t,
+    {
+      x: { field: cfg.groupBy, bucket: "value" },
+      y: { aggregate: cfg.aggregate, field: cfg.aggregate === "count" ? undefined : cfg.field },
+      order: "value_desc",
+      limit: cfg.limit ?? 5,
+      period: cfg.period,
+    },
+    today,
+  );
+}
+
+/** calendar: today's month by day, each with its count, heat value and two newest titles. */
+export function previewCalendar(t: PreviewTable, cfg: CalendarConfig, today: string): CalendarDay[] {
+  const [y, m] = today.split("-").map(Number);
+  const month = today.slice(0, 7);
+  const range = { from: `${month}-01`, to: `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01` };
+  const heatSum = cfg.style === "heatmap" && cfg.heat?.aggregate === "sum" ? cfg.heat.field : undefined;
+  const byDay = new Map<string, PreviewEntry[]>();
+  for (const e of t.entries) {
+    const ms = tsOf(t, e, cfg.dateField);
+    if (text(e.data[cfg.dateField]) === null || !inRange(ms, range)) continue;
+    const day = local(ms!).day;
+    byDay.set(day, [...(byDay.get(day) ?? []), e]);
+  }
+  return [...byDay].map(([day, es]) => ({
+    day,
+    count: es.length,
+    value: heatSum ? round2(aggregate(es, "sum", heatSum)) : es.length,
+    titles: [...es]
+      .sort((a, b) => b.seq - a.seq)
+      .slice(0, 2)
+      .map((e) => e.data[cfg.titleField] ?? null),
+  }));
+}
+
+/** upcoming: entries from `overdueDays` ago on, soonest first, done ones left out, each with its second line. */
+export function previewUpcoming(t: PreviewTable, cfg: UpcomingConfig, today: string): (UpcomingRow & { subtitle?: unknown })[] {
+  const overdueDays = cfg.overdueDays ?? UPCOMING_DEFAULTS.overdueDays;
+  const limit = cfg.limit ?? UPCOMING_DEFAULTS.limit;
+  const from = dayStart(addLocalDays(today, -Math.max(0, Math.min(overdueDays, MAX_DAY_SPAN))));
+  const datetime = fieldOf(t, cfg.dateField)?.type === "datetime";
+  return t.entries
+    .map((e) => ({ e, ms: tsOf(t, e, cfg.dateField) }))
+    .filter(({ e, ms }) => ms !== null && ms >= from && !(cfg.statusField && cfg.doneValue != null && text(e.data[cfg.statusField]) === cfg.doneValue))
+    .sort((a, b) => a.ms! - b.ms! || a.e.seq - b.e.seq)
+    .slice(0, Math.max(1, Math.min(limit, MAX_UPCOMING)))
+    .map(({ e, ms }) => {
+      const l = local(ms!);
+      return {
+        id: e.id,
+        title: e.data[cfg.titleField] ?? null,
+        date: l.day,
+        time: datetime ? l.time : null,
+        status: cfg.statusField ? text(e.data[cfg.statusField]) : null,
+        overdue: l.day < today,
+        ...(cfg.subtitleField ? { subtitle: e.data[cfg.subtitleField] ?? null } : {}),
+      };
+    });
+}
+
+/** kanban: entries grouped by the select (every choice a column, in order), a few per column, and each column's sum. */
+export function previewKanban(t: PreviewTable, cfg: KanbanConfig): { groups: RowGroup[]; sums?: Record<string, number> } {
+  const per = Math.max(1, Math.min(cfg.perColumn ?? KANBAN_DEFAULTS.perColumn, MAX_PER_GROUP));
+  const field = fieldOf(t, cfg.groupField);
+  const byValue = new Map<string | null, PreviewEntry[]>();
+  for (const e of t.entries) {
+    const g = text(e.data[cfg.groupField]);
+    byValue.set(g, [...(byValue.get(g) ?? []), e]);
+  }
+  // Choice order, then other values, then no value; at most MAX_GROUPS.
+  const present = [...byValue.keys()]
+    .sort((a, b) => {
+      const pa = choicePosition(t, cfg.groupField, a) ?? Infinity;
+      const pb = choicePosition(t, cfg.groupField, b) ?? Infinity;
+      return pa - pb || (a === null ? 1 : b === null ? -1 : cmp(a, b));
+    })
+    .slice(0, MAX_GROUPS);
+  const groups = new Map<string | null, RowGroup>();
+  for (const c of choicesOf(t, cfg.groupField)) groups.set(c.value, { value: c.value, label: c.label, count: 0, rows: [] });
+  for (const g of present) {
+    const es = byValue.get(g)!;
+    if (!groups.has(g)) groups.set(g, { value: g, label: g === null ? "(none)" : field?.type === "boolean" ? (g === "true" ? "Yes" : "No") : g, count: 0, rows: [] });
+    const sorted = [...es].sort(cfg.order === "date_asc" ? (a, b) => a.at - b.at || a.seq - b.seq : (a, b) => b.seq - a.seq);
+    const group = groups.get(g)!;
+    group.count = es.length;
+    group.rows = sorted.slice(0, per).map((e) => ({ id: e.id, seq: e.seq, data: e.data }));
+  }
+  const sumField = fieldOf(t, cfg.sumField);
+  const sums = sumField ? Object.fromEntries([...byValue].map(([g, es]) => [g ?? "(none)", round2(aggregate(es, "sum", sumField.key))])) : undefined;
+  return { groups: [...groups.values()].slice(0, MAX_GROUPS), sums };
+}
+
+/** filter_chips: the field's choices (a boolean's Yes / Not …) and how many entries each would show. */
+export function previewFilterChips(t: PreviewTable, cfg: FilterChipsConfig): { choices: { value: string; label: string }[]; counts?: Record<string, number> } {
+  const field = fieldOf(t, cfg.field);
+  const choices = !field
+    ? []
+    : field.type === "boolean"
+      ? [
+          { value: "true", label: field.label },
+          { value: "false", label: `Not ${field.label.toLowerCase()}` },
+        ]
+      : choicesOf(t, cfg.field).map((c) => ({ value: c.value, label: c.label }));
+  if (cfg.counts === false) return { choices };
+  const counts: Record<string, number> = {};
+  for (const e of t.entries) {
+    let v = text(e.data[cfg.field]) ?? "(none)";
+    // A boolean filter's "false" also matches an entry where the box was never ticked.
+    if (field?.type === "boolean" && v === "(none)") v = "false";
+    counts[v] = (counts[v] ?? 0) + 1;
+  }
+  return { choices, counts };
+}
+
+/**
+ * table: the first page in the table's order and the total. `size`: rows on the page (default the table's own
+ * limit or 50); the preview never pages further, so nextCursor is null.
+ */
+export function previewTable(t: PreviewTable, cfg: TableConfig, size?: number): { initial: TablePage; total: number } {
+  const n = size ?? Math.min(cfg.limit ?? PAGE_SIZE, MAX_PAGE_SIZE);
+  const rows = sortEntries(t, t.entries, cfg.sort)
+    .slice(0, n)
+    .map((e) => ({ id: e.id, seq: e.seq, data: e.data, source: "voice" }));
+  return { initial: { rows, nextCursor: null }, total: t.entries.length };
+}
+
+/** A table's / a rows query's order: newest entry first; by the date field; or by a field's value, nulls last. */
+function sortEntries(t: PreviewTable, entries: PreviewEntry[], sort: { field: string; direction: "asc" | "desc" } | undefined, tieDesc = false): PreviewEntry[] {
+  if (!sort) return [...entries].sort((a, b) => b.seq - a.seq);
+  const sign = sort.direction === "asc" ? 1 : -1;
+  if (sort.field === t.col.dateFieldKey) return [...entries].sort((a, b) => sign * (a.at - b.at) || (tieDesc ? b.seq - a.seq : sign * (a.seq - b.seq)));
+  const field = fieldOf(t, sort.field);
+  const numeric = field?.type === "number" || field?.type === "currency";
+  const key = (e: PreviewEntry) => (numeric ? num(e.data[sort.field]) : text(e.data[sort.field]));
+  return [...entries].sort((a, b) => {
+    const ka = key(a);
+    const kb = key(b);
+    if (ka === null || kb === null) return ka === kb ? b.seq - a.seq : ka === null ? 1 : -1;
+    const c = typeof ka === "number" ? ka - (kb as number) : cmp(ka, kb as string);
+    return sign * c || b.seq - a.seq;
+  });
+}
+
+/** filterSql: numbers compare as numbers, dates as instants, booleans as JSON, everything else as text. */
+function matches(t: PreviewTable, e: PreviewEntry, f: CustomFilter): boolean {
+  const raw = text(e.data[f.field]);
+  if (f.op === "is_empty") return (raw ?? "") === "";
+  if (f.op === "not_empty") return (raw ?? "") !== "";
+  const v = f.value ?? "";
+  if (f.op === "contains") return raw !== null && raw.toLowerCase().includes(String(v).toLowerCase());
+  const compare = (a: number | string, b: number | string) => {
+    const c = typeof a === "number" ? a - (b as number) : cmp(a, b as string);
+    return { eq: c === 0, neq: c !== 0, gt: c > 0, gte: c >= 0, lt: c < 0, lte: c <= 0 }[f.op as "eq"];
+  };
+  const field = fieldOf(t, f.field);
+  if (field && (field.type === "number" || field.type === "currency")) {
+    const n = num(e.data[f.field]);
+    return n !== null && compare(n, Number(v));
+  }
+  if (field && (field.type === "date" || field.type === "datetime")) {
+    const a = tsOf(t, e, f.field);
+    const b = recordTs(String(v));
+    return a !== null && b !== null && compare(a, b);
+  }
+  if (typeof v === "boolean") {
+    const stored = e.data[f.field];
+    if (stored === null || stored === undefined) return false;
+    return (stored === v) === (f.op !== "neq");
+  }
+  if (f.op === "neq") return raw !== String(v);
+  return raw !== null && compare(raw, String(v));
+}
+
+/** custom: every named query of a block view, as customData runs them (value, series or rows; period and filters). */
+export function previewCustom(t: PreviewTable, queries: CustomQuery[], today: string): Record<string, CustomResult> {
+  const out: Record<string, CustomResult> = {};
+  for (const q of queries) {
+    const scoped = t.entries.filter((e) => inPeriod(e, q.period, today) && (q.filters ?? []).every((f) => matches(t, e, f)));
+    if (q.kind === "value") {
+      out[q.name] = { kind: "value", value: round2(aggregate(scoped, q.aggregate ?? "count", q.field)) };
+    } else if (q.kind === "series") {
+      const spec: SeriesSpec = { x: q.groupBy!, y: { aggregate: q.aggregate ?? "count", field: q.field } };
+      out[q.name] = { kind: "series", points: toPoints(t, spec, orderBuckets(t, spec, groupBy(t, scoped, spec), q.limit ?? MAX_CUSTOM_ROWS)) };
+    } else {
+      const rows = sortEntries(t, scoped, q.sort, true).slice(0, Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS));
+      out[q.name] = { kind: "rows", rows: rows.map((e) => e.data) };
+    }
+  }
+  return out;
+}

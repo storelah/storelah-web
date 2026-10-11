@@ -1,8 +1,7 @@
 /**
  * Qwen via Alibaba Cloud Model Studio, through its OpenAI-compatible endpoint
- * and the Vercel AI SDK. Three models: a strong one for turning a prompt into an
- * app, a fast one for per-capture extraction, and a coder that writes the React
- * file of a coded view.
+ * and the Vercel AI SDK. Two models: a strong one for turning a prompt into an
+ * app, and a fast one for per-capture extraction.
  *
  * Structured output: Model Studio's `json_schema` strict mode is not available
  * in the Singapore region, so we use JSON mode (`json_object`) and validate
@@ -16,12 +15,12 @@ import type { TSchema } from "@sinclair/typebox";
 import { env } from "@/lib/env";
 import { validateAgainst } from "@/lib/registry/validate";
 import { repairMessage, withSchema } from "@/prompts/PROMPTS-SHARED/JSON-REPAIR/repair";
-import { fixedTemperature, isCoder, needsThinking, type BuildModelId } from "./models";
+import { fixedTemperature, needsThinking, type BuildModelId } from "./models";
 import { markExhausted } from "./usage";
 import { currentUsage, withUsageStep, type UsageContext } from "@/lib/usage/context";
 import { contentText, promptPayload, responsePayload, type ToolCallSummary } from "@/lib/usage/payload";
 import { logModelCall } from "@/lib/usage/queue";
-import { currentDefaultBuildModel, currentDefaultCoder } from "./build-models";
+import { currentDefaultBuildModel } from "./build-models";
 
 function provider() {
   const cfg = env.dashscope();
@@ -157,17 +156,6 @@ export function generateModel() {
 
 export function extractModel() {
   return chatModel(env.dashscope().extractModel);
-}
-
-/**
- * The coder writing a coded view's file. A coder model picked for the build (and so switched on for the builder,
- * see withBuildModel) is used for it too; otherwise the env code model (QWEN_MODEL_CODE), or the first switched-on coder
- * when an admin switched that one off for the builder.
- */
-export function codeModel() {
-  const picked = buildModel.getStore();
-  const envCode = env.dashscope().codeModel;
-  return chatModel(picked && isCoder(picked) ? picked : (currentDefaultCoder(envCode, isCoder) ?? envCode));
 }
 
 export type JsonCall<T> = {

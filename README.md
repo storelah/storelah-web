@@ -32,7 +32,7 @@ Adding a field for a user is an `INSERT`. Renaming is a label change. Charts, ta
 
 ## The frames
 
-1. **Build** (`/`): a white prompt bar; a "thought line" shows the build steps while Qwen designs the app.
+1. **Build** (`/build`): a white prompt bar; a "thought line" shows the build steps while Qwen designs the app.
 2. **Apps** (`/apps`): one card per app; the newest is highlighted. The floating hold-to-talk button lives here too: speak and the entry is routed to the right app, then flies into its card.
 3. **Data** (`/apps/<slug>`): Overview / My data / Recordings / Structure views, and the same hold-to-talk button (`Aa` to type). Holding it blurs the page behind a mesh gradient and shows the words live.
 4. **Logs** (header tab): a drawer over any page with everything said or typed, with audio playback.

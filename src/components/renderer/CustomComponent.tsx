@@ -15,7 +15,9 @@ import { formatValue, shortNumber, shortValue } from "@/lib/format";
 import { Card, CardTitle, Chip, Eyebrow, cx } from "@/components/ui";
 import { Short } from "@/components/ui/Short";
 import { VIEW_ICON_SVGS as ICONS } from "@/lib/registry/view-icons";
-import { ChartComponent, ON_COLOR_SERIES } from "./ChartComponent";
+import { ChartComponent } from "./ChartComponent";
+import { ON_COLOR_SERIES } from "./echarts-base";
+import { GlassWell, onColorTokens } from "./color-card";
 
 type Row = Record<string, unknown>;
 
@@ -31,43 +33,12 @@ function IconChip({ icon, tone = "neutral", size = 36 }: { icon: CustomIcon; ton
   );
 }
 
-/**
- * A hero view re-declares the page tokens inside its own box: white text and translucent white surfaces
- * on a strong fill, so every block drawn inside (stats, bars, tiles, badges) reads correctly without
- * knowing it is on colour. Status colours become light tints that stay legible on the fill.
- */
-function heroStyle(color: HeroColor): CSSProperties {
-  const fill = color === "ink" ? "#0a0a0a" : APP_THEMES[color].accent;
-  return {
-    background: fill,
-    "--color-ink": "#ffffff",
-    "--color-ink-2": "rgb(255 255 255 / 0.82)",
-    "--color-ink-3": "rgb(255 255 255 / 0.66)",
-    "--color-surface": "rgb(255 255 255 / 0.12)",
-    "--color-surface-2": "rgb(255 255 255 / 0.2)",
-    "--color-line": "rgb(255 255 255 / 0.22)",
-    "--color-accent": "#ffffff",
-    "--color-accent-ink": fill,
-    "--color-data": "#ffffff",
-    "--color-data-ink": fill,
-    "--color-ok": "#bbf7d0",
-    "--color-warn": "#fde68a",
-    "--color-bad": "#fecaca",
-  } as CSSProperties;
-}
+/** A hero view is a colour card (./color-card.tsx): the page tokens re-declared for its fill, the palette's strong tone or black. */
+const heroFill = (color: HeroColor) => (color === "ink" ? "#0a0a0a" : APP_THEMES[color].accent);
 
-/**
- * Graphs on a coloured view sit on a glass well: a white tint of the fill with a hairline edge and a light blur.
- * Being translucent, it takes on whatever colour the view has (blue, green, red, ink...), stays legible on all of
- * them, and still marks the graph off from the rest of the card (design-system.md, "Charts").
- */
+/** Graphs on a coloured view sit on a glass well (GlassWell), so they stay marked off from the rest of the card. */
 function onWell(ctx: Ctx, graph: ReactNode): ReactNode {
-  if (!ctx.well) return graph;
-  return (
-    <div className="rounded-[var(--radius-md)] border border-white/20 bg-white/[0.12] p-4 backdrop-blur-md" style={{ boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.12)" }}>
-      {graph}
-    </div>
-  );
+  return <GlassWell on={ctx.well}>{graph}</GlassWell>;
 }
 
 /** Today's date as the person reads it, e.g. "Thursday, 2 October". */
@@ -412,7 +383,7 @@ export function CustomComponent({
   return (
     <Card
       className={cx("space-y-5", config.wide && "lg:col-span-2", hero && "border-transparent text-ink transition-colors duration-500")}
-      style={hero ? heroStyle(color) : undefined}
+      style={hero ? onColorTokens(heroFill(color)) : undefined}
     >
       <div className="-mb-2 flex items-center justify-between gap-3">
         <CardTitle>{title}</CardTitle>

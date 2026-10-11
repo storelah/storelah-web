@@ -10,6 +10,17 @@ import { FIELD_TYPES } from "@/lib/db/schema";
 import * as t from "@/lib/db/schema";
 import { withTenant } from "@/lib/db/client";
 import { BUILDER_TYPES, latestVersion, type CalendarConfig, type ComponentType } from "@/lib/registry/components";
+import { lintBurndown, lintChartSeries, lintFunnel, lintHeatmap, type BurndownConfig, type FunnelConfig, type HeatmapConfig } from "@/lib/registry/charts";
+import { lintFilterChips, lintKanban, lintUpcoming, type FilterChipsConfig, type KanbanConfig, type UpcomingConfig } from "@/lib/registry/lists";
+import {
+  lintGoal,
+  lintLeaderboard,
+  lintStreak,
+  lintSummaryCompare,
+  type GoalConfig,
+  type LeaderboardConfig,
+  type StreakConfig,
+} from "@/lib/registry/metrics";
 import { DESIGN_SYSTEM_PROMPT } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/system";
 import { designUserPrompt } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/user";
 import { validateComponentConfig } from "@/lib/registry/validate";
@@ -128,6 +139,16 @@ export function lintBlueprint(bp: Blueprint): string[] {
   }
 
   const formsFor = new Set<string>();
+  /** Overview cards per collection (not forms, tables or chips), for the filter_chips rule below. */
+  const cardsOn = new Map<string, number>();
+  for (const comp of bp.components) {
+    const key = (comp.config as { collection?: unknown }).collection;
+    if (typeof key === "string" && !["form", "table", "filter_chips"].includes(comp.type)) cardsOn.set(key, (cardsOn.get(key) ?? 0) + 1);
+  }
+  // A colour card marks the page's headline: on every card it would mark nothing.
+  const colored = bp.components.filter((c) => (c.config as { card?: unknown }).card === "color").length;
+  if (colored > 2) errors.push(`card "color" is on ${colored} components: at most 2 (the page's headline cards); leave card out on the rest`);
+  const chipsOn = new Set<string>();
   bp.components.forEach((comp, i) => {
     const where = `components[${i}] (${comp.type})`;
     if (comp.version !== latestVersion(comp.type as ComponentType)) {
@@ -149,6 +170,7 @@ export function lintBlueprint(bp: Blueprint): string[] {
     const needField = (key: string | undefined, label: string) => {
       if (key && !fieldByKey.has(key)) errors.push(`${where}: ${label} references unknown field ${key}`);
     };
+    const add = (problems: string[]) => errors.push(...problems.map((e) => `${where}: ${e}`));
     switch (comp.type) {
       case "form":
         formsFor.add(cfg.collection);
@@ -172,11 +194,13 @@ export function lintBlueprint(bp: Blueprint): string[] {
         if (yf && y.aggregate !== "count" && yf.type !== "number" && yf.type !== "currency") {
           errors.push(`${where}: y.field must be a number or currency field`);
         }
+        add(lintChartSeries(cfg as unknown as { kind: string; series?: string; stack?: string }, col));
         break;
       }
       case "summary_card": {
         needField(cfg.field as string | undefined, "field");
         if (cfg.aggregate !== "count" && !cfg.field) errors.push(`${where}: field is required unless aggregate is count`);
+        add(lintSummaryCompare(cfg as unknown as { period: string; compare?: "previous" }));
         break;
       }
       case "calendar": {
@@ -191,6 +215,40 @@ export function lintBlueprint(bp: Blueprint): string[] {
           if (hf && hf.type !== "number" && hf.type !== "currency") errors.push(`${where}: heat.field must be a number or currency field`);
         }
         if (heat?.thresholds?.some((t, i, all) => i > 0 && t <= all[i - 1])) errors.push(`${where}: heat.thresholds must be ascending`);
+        break;
+      }
+      case "funnel":
+        add(lintFunnel(cfg as unknown as FunnelConfig, col));
+        break;
+      case "heatmap":
+        add(lintHeatmap(cfg as unknown as HeatmapConfig, col));
+        break;
+      case "burndown":
+        add(lintBurndown(cfg as unknown as BurndownConfig, col));
+        break;
+      case "goal":
+        add(lintGoal(cfg as unknown as GoalConfig, col));
+        break;
+      case "streak":
+        add(lintStreak(cfg as unknown as StreakConfig, col));
+        break;
+      case "leaderboard":
+        add(lintLeaderboard(cfg as unknown as LeaderboardConfig, col));
+        break;
+      case "upcoming":
+        add(lintUpcoming(cfg as unknown as UpcomingConfig, col));
+        break;
+      case "kanban":
+        add(lintKanban(cfg as unknown as KanbanConfig, col));
+        break;
+      case "filter_chips": {
+        const chips = cfg as unknown as FilterChipsConfig;
+        add(lintFilterChips(chips, col));
+        const f = fieldByKey.get(chips.field);
+        if (f?.type === "select" && (f.options.choices?.length ?? 0) < 3) errors.push(`${where}: filter chips need a select with at least 3 choices`);
+        if ((cardsOn.get(cfg.collection) ?? 0) < 2) errors.push(`${where}: filter chips need at least 2 other cards on ${cfg.collection} to filter; remove them`);
+        if (chipsOn.has(cfg.collection)) errors.push(`${where}: at most one filter_chips per collection`);
+        chipsOn.add(cfg.collection);
         break;
       }
     }
@@ -225,8 +283,16 @@ async function generateBlueprintInner(prompt: string, onStep?: BuildStep): Promi
   return { blueprint, need, attempts };
 }
 
-/** Applies a validated blueprint as rows. Returns the new app's slug. */
-export async function applyBlueprint(tenantId: string, prompt: string, bp: Blueprint): Promise<{ appId: string; slug: string }> {
+/**
+ * Applies a validated blueprint as rows. Returns the new app's slug. `appearance` sets the palette at once; adopting a
+ * template (src/lib/templates) goes through here too, so an adopted app is built exactly like a generated one.
+ */
+export async function applyBlueprint(
+  tenantId: string,
+  prompt: string,
+  bp: Blueprint,
+  appearance: { color?: t.AppColor | null; themed?: boolean } = {},
+): Promise<{ appId: string; slug: string }> {
   return withTenant(tenantId, async (tx) => {
     // Keep slugs unique per tenant by suffixing.
     let slug = bp.app.slug;
@@ -237,7 +303,7 @@ export async function applyBlueprint(tenantId: string, prompt: string, bp: Bluep
     }
     const [app] = await tx
       .insert(t.apps)
-      .values({ tenantId, slug, name: bp.app.name, description: bp.app.description, prompt, icon: bp.app.icon ?? null, iconColor: bp.app.iconColor ?? null })
+      .values({ tenantId, slug, name: bp.app.name, description: bp.app.description, prompt, icon: bp.app.icon ?? null, iconColor: bp.app.iconColor ?? null, ...appearance })
       .returning({ id: t.apps.id });
 
     for (const [ci, c] of bp.collections.entries()) {

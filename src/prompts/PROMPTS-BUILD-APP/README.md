@@ -11,4 +11,4 @@ Flow: one sentence from the user becomes a validated blueprint (tables, fields, 
 
 One prompt per step, no multi-step reasoning inside the model.
 
-The reply starts with `need` (pain point, decision, rules; `../PROMPTS-SHARED/NEED`), validated with the blueprint and split off before the rows are written. Choices come from the person's own split or categories, summary cards match the rule's period and only show what they really aggregate, and a heatmap calendar's thresholds sit on the rule's numbers.
+The reply starts with `need` (pain point, decision, rules; `../PROMPTS-SHARED/NEED`), validated with the blueprint and split off before the rows are written. Choices come from the person's own split or categories, summary cards match the rule's period and only show what they really aggregate, and a heatmap calendar's thresholds sit on the rule's numbers. Each rule gets the card made for it (goal, streak, heatmap, burndown, leaderboard, upcoming, kanban, funnel, filter chips; a `USE_WHEN` line per type sits before its schema), within a budget of 3 to 6 overview cards. The user message carries today's date for a trip burndown's from / to.

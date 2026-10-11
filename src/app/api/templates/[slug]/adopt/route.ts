@@ -1,0 +1,18 @@
+import { NextResponse } from "next/server";
+import { guardApi } from "@/lib/access";
+import { currentTenantId } from "@/lib/db/tenant";
+import { badRequest, failure, SLUG } from "@/lib/templates/http";
+import { adoptTemplate } from "@/lib/templates/templates";
+
+/**
+ * POST -> 201 { slug, name }: a new app in the caller's account built from the template's structure (no entries),
+ * at /apps/<slug>. Slug and name get a number when the caller already has them. 404 if the template is not visible.
+ */
+export async function POST(_req: Request, ctx: RouteContext<"/api/templates/[slug]/adopt">) {
+  const denied = await guardApi();
+  if (denied) return denied;
+  const { slug } = await ctx.params;
+  if (!SLUG.test(slug)) return badRequest("Bad template slug");
+  const result = await adoptTemplate(await currentTenantId(), slug);
+  return result.ok ? NextResponse.json(result.value, { status: 201 }) : failure(result);
+}

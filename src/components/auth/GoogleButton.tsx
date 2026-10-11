@@ -4,7 +4,7 @@ import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
 /** Starts Google sign-in and comes back to `callbackURL`. */
-export function GoogleButton({ callbackURL = "/" }: { callbackURL?: string }) {
+export function GoogleButton({ callbackURL = "/build" }: { callbackURL?: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <button

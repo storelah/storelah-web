@@ -12,7 +12,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { METHOD_HEADER, SAFE_METHODS, SIMULATE_COOKIE, verifySimulationToken } from "@/lib/admin/simulation-token";
 
-const PUBLIC_API = ["/api/auth", "/api/health", "/api/prerelease"];
+const PUBLIC_API = ["/api/auth", "/api/health", "/api/prerelease", "/api/waitlist"];
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 /** The app's API and the Payload admin's (/cms-api): same sign-in gate, same read-only rule while simulating. */
@@ -62,6 +62,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except the home page and static assets.
+  // Everything except the landing page, the Build page and static assets.
   matcher: ["/apps/:path*", "/logs/:path*", "/chats/:path*", "/profile/:path*", "/docs/:path*", "/admin/:path*", "/api/:path*", "/cms-api/:path*"],
 };

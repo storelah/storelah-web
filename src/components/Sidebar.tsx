@@ -13,6 +13,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { BookOpen01Icon, BubbleChatIcon, DashboardSquare01Icon, Notification01Icon, PlusSignIcon, Shield01Icon, SidebarLeftIcon, VoiceIcon } from "@hugeicons/core-free-icons";
+import { BrandMark, Wordmark } from "@/components/Brand";
 import type { RecentConversation } from "@/components/BuildPrompt";
 import { LogInButton } from "@/components/Nav";
 import { SettingsMenu } from "@/components/SettingsMenu";
@@ -72,16 +73,15 @@ export function Sidebar({
       style={{ width: "var(--sidebar-w)" }}
     >
       <div className="flex h-18 shrink-0 items-center px-3">
-        <Link href="/" aria-label="storelah, build a new app" className={cx("flex h-11 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-base font-medium tracking-tight", focus)}>
-          <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-ink text-sm font-semibold leading-none text-bg">
-            s
-          </span>
-          <Label hidden={collapsed}>storelah</Label>
+        {/* Open: the wordmark. Collapsed: just its sphere, in the slot the item icons line up with. The two cross-fade. */}
+        <Link href="/build" aria-label="storelah, build a new app" className={cx("relative flex h-11 items-center rounded-[var(--radius-md)] px-2.5", focus)}>
+          <BrandMark size={28} className={cx("absolute left-2.5 transition-opacity duration-200", !collapsed && "opacity-0")} />
+          <Wordmark height={22} priority className={cx("transition-opacity duration-200", collapsed && "opacity-0")} />
         </Link>
       </div>
 
       <nav aria-label="Main" className="shrink-0 space-y-0.5 px-3">
-        <Suspense fallback={<Item href="/" label="New app" icon={PlusSignIcon} active={false} collapsed={collapsed} />}>
+        <Suspense fallback={<Item href="/build" label="New app" icon={PlusSignIcon} active={false} collapsed={collapsed} />}>
           <NewAppItem collapsed={collapsed} />
         </Suspense>
         <Item href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} collapsed={collapsed} />
@@ -126,11 +126,11 @@ export function Sidebar({
   );
 }
 
-/** "New app" is lit on the home page only while no saved conversation is open there (`?c=`). */
+/** "New app" is lit on the Build page only while no saved conversation is open there (`?c=`). */
 function NewAppItem({ collapsed }: { collapsed: boolean }) {
   const path = usePathname();
   const open = useSearchParams().get("c");
-  return <Item href="/" label="New app" icon={PlusSignIcon} active={path === "/" && !open} collapsed={collapsed} />;
+  return <Item href="/build" label="New app" icon={PlusSignIcon} active={path === "/build" && !open} collapsed={collapsed} />;
 }
 
 /**
@@ -147,7 +147,7 @@ function withTouches(conversations: RecentConversation[], touches: ConversationT
 function ActiveConversations({ list }: { list: { id: string; title: string }[] }) {
   const path = usePathname();
   const open = useSearchParams().get("c");
-  return <Conversations list={list} active={path === "/" ? open : null} />;
+  return <Conversations list={list} active={path === "/build" ? open : null} />;
 }
 
 function Conversations({ list, active }: { list: { id: string; title: string }[]; active: string | null }) {
@@ -165,7 +165,7 @@ function Conversations({ list, active }: { list: { id: string; title: string }[]
             return (
               <li key={c.id}>
                 <Link
-                  href={`/?c=${c.id}`}
+                  href={`/build?c=${c.id}`}
                   aria-current={current ? "page" : undefined}
                   title={c.title || "Untitled"}
                   className={cx(

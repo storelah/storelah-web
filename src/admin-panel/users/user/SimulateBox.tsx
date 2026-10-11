@@ -2,7 +2,7 @@
 
 /**
  * The "Simulate account" action: asks why (the reason goes in the audit trail), then starts a 30-minute read-only
- * view as this user and opens the app at "/" in this tab, where the amber banner marks it and offers Exit.
+ * view as this user and opens the app at "/build" in this tab, where the amber banner marks it and offers Exit.
  */
 import { useState } from "react";
 import { Button } from "@/components/ui";
@@ -27,7 +27,7 @@ export function SimulateBox({ userId, name, disabledReason }: { userId: string; 
       return;
     }
     // A full load, not a client navigation: every server component must render again as the simulated user.
-    window.location.assign(body?.redirect ?? "/");
+    window.location.assign(body?.redirect ?? "/build");
   }
 
   return (

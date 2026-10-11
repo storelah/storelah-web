@@ -22,7 +22,7 @@ export async function hasSimulationCookie(): Promise<boolean> {
  * Whether the current request could change something. A server action (next-action header) always counts. A route
  * handler is judged by the method the proxy stamped; with `strict`, a missing stamp also counts as a write, so a
  * request that somehow skipped the proxy fails closed. Page renders have no stamp outside the proxy's matcher
- * ("/"), hence non-strict for them.
+ * ("/", "/build"), hence non-strict for them.
  */
 export async function isWriteRequest(strict: boolean): Promise<boolean> {
   try {

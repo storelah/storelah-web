@@ -19,7 +19,7 @@ export function AdminNavLinks() {
   const pathname = usePathname() ?? "";
   return (
     <div className="admin-nav">
-      <Link href="/" className="admin-nav__back" prefetch={false}>
+      <Link href="/build" className="admin-nav__back" prefetch={false}>
         <HugeiconsIcon icon={ArrowLeft02Icon} size={18} strokeWidth={1.8} aria-hidden />
         <span>Back to app</span>
       </Link>

@@ -3,9 +3,9 @@
  * use. The LLM emits `{ type, version, config }` where
  * `config` must validate against the JSON Schema registered for that
  * type+version. The same schema drives validation on save, validation before
- * render, and the prompt that tells the LLM what it may generate. The one type
- * that carries model-written UI code is "code" (src/lib/registry/code.ts), and it
- * only ever runs inside a sandboxed iframe.
+ * render, and the prompt that tells the LLM what it may generate. No type carries
+ * model-written UI code: even a designed view ("custom") is a declarative block
+ * spec drawn by our own renderer.
  *
  * Versioning rules (see the research doc, section 3.2): never edit a published
  * schema; add `version + 1` with a `migrateUp` from the previous version.
@@ -13,8 +13,11 @@
 import { Type, type Static, type TSchema } from "@sinclair/typebox";
 
 import { AGGREGATES, BUCKETS, HEAT_SHADES, PERIODS } from "./vocab";
-import { CodeV1 } from "./code";
+import { CARD_PROPS } from "./card";
 import { CustomV1 } from "./custom";
+import { BurndownV1, ChartSeriesProps, FunnelV1, HeatmapV1 } from "./charts";
+import { GoalV1, LeaderboardV1, StreakV1, SUMMARY_COMPARE_PROPS } from "./metrics";
+import { FilterChipsV1, KanbanV1, UpcomingV1 } from "./lists";
 
 export { AGGREGATES, BUCKETS, HEAT_SHADES, PERIODS };
 
@@ -68,6 +71,10 @@ export const ChartV1 = Type.Object(
       },
       { additionalProperties: false },
     ),
+    /** Added within v1 (optional): split bars / lines by a select, stacked or grouped. */
+    ...ChartSeriesProps,
+    /** Added within v1 (optional): a white card (default) or one filled with the app's colour. */
+    ...CARD_PROPS,
   },
   { additionalProperties: false, description: "A chart aggregating records of a collection." },
 );
@@ -80,6 +87,10 @@ export const SummaryCardV1 = Type.Object(
     aggregate: Type.Union(AGGREGATES.map((a) => Type.Literal(a))),
     field: Type.Optional(Key),
     period: Type.Union(PERIODS.map((p) => Type.Literal(p))),
+    /** Added within v1 (optional): change against the previous period. */
+    ...SUMMARY_COMPARE_PROPS,
+    /** Added within v1 (optional): a white card (default) or one filled with the app's colour. */
+    ...CARD_PROPS,
   },
   { additionalProperties: false, description: "A single headline number (total, count, average) over a period." },
 );
@@ -110,14 +121,46 @@ export const CalendarV1 = Type.Object(
         { additionalProperties: false, description: "heatmap only: what shades a day." },
       ),
     ),
+    /** Added within v1 (optional): a white card (default) or one filled with the app's colour. */
+    ...CARD_PROPS,
   },
   { additionalProperties: false, description: "A month calendar placing records on the day of their date field." },
 );
 
-export type ComponentType = "form" | "table" | "chart" | "summary_card" | "calendar" | "custom" | "code";
+export type ComponentType =
+  | "form"
+  | "table"
+  | "chart"
+  | "summary_card"
+  | "calendar"
+  | "funnel"
+  | "heatmap"
+  | "burndown"
+  | "goal"
+  | "streak"
+  | "leaderboard"
+  | "upcoming"
+  | "kanban"
+  | "filter_chips"
+  | "custom";
 
-/** Types the app builder may put on a new app. "custom" and "code" are designed later, one view at a time (src/lib/ai/design-view.ts). */
-export const BUILDER_TYPES: ComponentType[] = ["form", "table", "chart", "summary_card", "calendar"];
+/** Types the app builder may put on a new app. "custom" is designed later, one view at a time (src/lib/ai/design-view.ts). */
+export const BUILDER_TYPES: ComponentType[] = [
+  "form",
+  "table",
+  "chart",
+  "summary_card",
+  "calendar",
+  "funnel",
+  "heatmap",
+  "burndown",
+  "goal",
+  "streak",
+  "leaderboard",
+  "upcoming",
+  "kanban",
+  "filter_chips",
+];
 
 export type RegistryEntry<T extends TSchema = TSchema> = {
   type: ComponentType;
@@ -134,8 +177,16 @@ export const REGISTRY: RegistryEntry[] = [
   { type: "chart", version: 1, schema: ChartV1 },
   { type: "summary_card", version: 1, schema: SummaryCardV1 },
   { type: "calendar", version: 1, schema: CalendarV1 },
+  { type: "funnel", version: 1, schema: FunnelV1 },
+  { type: "heatmap", version: 1, schema: HeatmapV1 },
+  { type: "burndown", version: 1, schema: BurndownV1 },
+  { type: "goal", version: 1, schema: GoalV1 },
+  { type: "streak", version: 1, schema: StreakV1 },
+  { type: "leaderboard", version: 1, schema: LeaderboardV1 },
+  { type: "upcoming", version: 1, schema: UpcomingV1 },
+  { type: "kanban", version: 1, schema: KanbanV1 },
+  { type: "filter_chips", version: 1, schema: FilterChipsV1 },
   { type: "custom", version: 1, schema: CustomV1 },
-  { type: "code", version: 1, schema: CodeV1 },
 ];
 
 export type FormConfig = Static<typeof FormV1>;

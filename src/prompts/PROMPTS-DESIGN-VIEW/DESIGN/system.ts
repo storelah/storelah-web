@@ -7,12 +7,12 @@
 import { HERO_COLORS, VIEW_ICONS } from "@/lib/registry/custom";
 import { NEED_FIELD, NEED_ORDER, NEED_PLAYBOOK } from "@/prompts/PROMPTS-SHARED/NEED/need";
 
-/** How queries are written; shared with the coded-view plan (PLAN/system.ts). */
-export const QUERIES_TEXT = `queries: named reads of ONE collection (the "collection" key). Each query is one of:
+/** How queries are written. */
+const QUERIES_TEXT = `queries: named reads of ONE collection (the "collection" key). Each query is one of:
    - kind "value": one number. aggregate (sum, count, avg, min, max) of a numeric field (no field for count).
    - kind "series": one number per group. groupBy {field, bucket}: bucket "value" groups by the field's value (good for select fields), "day" / "week" / "month" group a date field.
    - kind "rows": individual entries (newest first unless sort is given), up to 24.
-   Any query may add period (today, week, month, all) and up to 4 filters {field, op, value}.
+   Any query may add period (today, week, month, year, all) and up to 4 filters {field, op, value}.
    Filter ops: eq, neq, gt, gte, lt, lte, contains, is_empty, not_empty. Select fields compare by their choice value.`;
 
 export const DESIGN_VIEW_SYSTEM_PROMPT = `You design one custom view for a personal tracking app, made to answer this person's pain point at a glance.

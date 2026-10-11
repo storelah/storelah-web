@@ -4,7 +4,7 @@
  * Lays its content out at `width` px and, when its column is narrower (a half-width bento tile on a phone),
  * shrinks it as a whole with CSS zoom: text, spacing and layout keep their proportions instead of wrapping or
  * overflowing. Never enlarges. Zoom (unlike a transform) also shrinks the layout box, so the tile's height
- * follows. Not for charts or iframes, which size themselves to their box.
+ * follows. Not for charts, which size themselves to their box.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
