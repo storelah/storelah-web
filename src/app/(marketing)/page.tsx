@@ -1,26 +1,49 @@
 import Image from "next/image";
 import { Reveal } from "@/components/landing/Reveal";
+import { GridPattern } from "@/components/magicui/GridPattern";
 import { WaitlistForm } from "@/components/landing/WaitlistForm";
 import { HeroPhone } from "@/components/landing/HeroPhone";
 import { SpeakSequence } from "@/components/landing/SpeakSequence";
 import { DeviceScene } from "@/components/landing/DeviceScene";
+import { FooterHiring } from "@/components/landing/FooterHiring";
+import { getOpenPositions } from "@/lib/positions";
 import { AppWheel } from "@/components/landing/AppWheel";
+import { TravelOrb } from "@/components/landing/TravelOrb";
 
 /** Order in the hero's CSS entrance (`.enter` in marketing.css): each step starts 80 ms after the last. */
 const step = (i: number) => ({ "--i": i }) as React.CSSProperties;
+
+/** A few softly filled cells in the hero grid, around the middle of a wide screen (columns, rows of 56 px). */
+const GRID_SQUARES: [number, number][] = [
+  [16, 2],
+  [8, 8],
+  [17, 9],
+  [4, 5],
+  [5, 10],
+];
 
 /** Section headings: Manrope bold, tight. */
 const H2 = "text-balance text-[2.5rem] font-bold leading-[1.02] tracking-[-0.045em] sm:text-6xl";
 
 /**
- * The waitlist landing page: four scenes, each one screen tall (svh, so a phone's browser bars never cut one) and each
- * on its own background. Say it; you just speak; anything, on any device; join.
+ * The waitlist landing page: three scenes, each one screen tall (svh, so a phone's browser bars never cut one) and each
+ * on its own background. Say it; you just speak; the footer.
  */
-export default function LandingPage() {
+export default async function LandingPage() {
+  const positions = await getOpenPositions();
   return (
     <main>
+      {/* The record button that travels with the scroll from the hero to "You just speak.". */}
+      <TravelOrb />
       {/* 1. Hero (white): the line, the waitlist, and the app itself on a phone rising from the bottom of the screen. */}
-      <section className="relative flex h-svh min-h-160 flex-col items-center overflow-hidden bg-white px-4">
+      <section className="relative isolate flex h-svh min-h-160 snap-start snap-always flex-col items-center overflow-hidden bg-white px-4">
+        {/* A faint grid behind the headline and phone, fading out toward the edges (Magic UI Grid Pattern). */}
+        <GridPattern
+          width={56}
+          height={56}
+          squares={GRID_SQUARES}
+          className="-z-10 fill-[#f6f7f9] stroke-[#eceef2] [mask-image:radial-gradient(52%_60%_at_50%_45%,#000_15%,transparent_80%)]"
+        />
         <header className="absolute inset-x-0 top-0 mx-auto flex h-16 max-w-6xl items-center px-5 sm:h-20 sm:px-8">
           <Image src="/brand/storelah-wordmark.svg" alt="storelah" width={101} height={20} priority className="h-5 w-auto" />
         </header>
@@ -58,7 +81,7 @@ export default function LandingPage() {
       </section>
 
       {/* 2. You just speak. (dark navy fluted glass) */}
-      <Reveal as="section" className="fluted relative isolate flex h-svh min-h-136 items-center justify-center overflow-hidden px-4">
+      <Reveal as="section" className="fluted relative isolate flex h-svh snap-start snap-always min-h-136 items-center justify-center overflow-hidden px-4">
         <div aria-hidden className="absolute inset-0 -z-10">
           <div className="fluted-light" />
           <div className="fluted-ribs" />
@@ -85,10 +108,15 @@ export default function LandingPage() {
         }
       />
 
-      {/* 4. Footer (black, one screen): every kind of app people could build, turning slowly; the basics below. */}
-      <footer className="relative flex h-svh min-h-128 flex-col overflow-hidden bg-[#0a0a0a] px-5 sm:px-8">
-        <div className="flex flex-1 items-center">
-          <AppWheel />
+      {/* 4. Footer (black, one screen): the apps people could build, turning slowly; the co-founder line; the basics. */}
+      <footer className="relative flex h-svh min-h-128 snap-start snap-always flex-col overflow-hidden bg-[#0a0a0a] px-5 max-sm:h-auto max-sm:min-h-svh sm:px-8">
+        {/* The drum takes whatever height is left, so it gives way when the roles open below it. On a phone the roles
+            are too long for one screen, so the drum keeps its height and the footer grows to fit them. */}
+        <div className="flex min-h-0 flex-1 items-center max-sm:h-[58svh] max-sm:flex-none">
+          <AppWheel className="h-full max-h-[30rem]" />
+        </div>
+        <div className="shrink-0 pb-8 max-sm:mt-auto sm:pb-10">
+          <FooterHiring positions={positions} />
         </div>
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 border-t border-white/10 py-6 text-[12px] text-white/45 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -96,8 +124,8 @@ export default function LandingPage() {
             <p className="mt-2">Apps within an app.</p>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1">
-            <a href="mailto:hello@storelah.com" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-              hello@storelah.com
+            <a href="mailto:team@storelah.com" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              team@storelah.com
             </a>
             <span>Made in Malaysia</span>
             <span>© 2026 storelah</span>

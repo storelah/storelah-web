@@ -2,20 +2,23 @@
 
 /**
  * "You just speak." as one sequence (anime.js timeline, looping calmly):
- *  1. The record button (GlassOrb) sits in the middle.
- *  2. It slides left and a dark glass pill opens to its right, from behind it.
- *  3. What was said types in: a glowing blue caret sweeps across, casting a soft cone of light over the words.
- *  4. The words resolve into what was filed (Spending · RM 5.00 · Food · Cash) and a small "Saved to Spending" tick.
- *  5. The Spending app's table rises into view; the chips travel down along a short arc and land as a new row at the
+ *  1. The record button (GlassOrb) sits in the middle, rings pulsing out from it (Magic UI Ripple).
+ *  2. The rings settle and a dark glass pill grows out of it unevenly: the left end runs far left carrying the button,
+ *     the right end moves only a little (one 380 ms ease-out motion).
+ *  3. What was said types in (about 28 ms a character): a glowing blue caret sweeps across, casting a cone of light.
+ *  4. The words resolve into what was filed (Spending · RM 5.00 · Food · Cash, identical plain chips) and "Saved to
+ *     Spending".
+ *  5. The Spending app's table, there from the start but faded, comes to full strength as the chips travel down along
+ *     a short arc and land as a new row at the
  *     top (#187), the rows below make room, and the new row's light-blue tint fades.
  *  6. Everything folds back into the button, and it starts again.
  * Reduced motion: the finished state, still.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Image from "next/image";
 import { animate as animateMotion, useMotionValue } from "motion/react";
 import { createTimeline, stagger, utils } from "animejs";
 import { GlassOrb } from "@/components/GlassOrb";
+import { Ripple } from "@/components/magicui/Ripple";
 import { cx } from "@/components/ui";
 
 const SAID = "Nasi lemak, five ringgit, cash";
@@ -36,6 +39,10 @@ const ROWS: Row[] = [
 /** ID / Item / Amount / Category / Payment / Date; a phone shows Item / Amount / Category. */
 const GRID = "grid grid-cols-[1.4fr_1fr_1.1fr] items-center gap-3 px-3 sm:grid-cols-[2.75rem_1.5fr_1fr_1.2fr_1fr_1.1fr] sm:px-4";
 const TINT = "#e0e9ff";
+/** The table before anything is said: there, but faded and greyed. */
+const STALE = { opacity: 0.38, filter: "saturate(0.3)" };
+/** Every filed value looks the same: plain text on a quiet glass chip, no icons. */
+const CHIP = "shrink-0 whitespace-nowrap rounded-full bg-white/[0.09] px-2.5 py-1 text-[12px] font-medium text-white/90 sm:px-3 sm:text-[14px]";
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
 function subscribeReduced(onChange: () => void) {
@@ -74,6 +81,7 @@ export function SpeakSequence() {
     const transcript = q("transcript");
     const chips = [...root.querySelectorAll<HTMLElement>("[data-part='chip']")];
     const tick = q("tick");
+    const ripple = q("ripple");
     const table = q("table");
     const tag = q("tag");
     const newRow = q("newrow");
@@ -108,8 +116,8 @@ export function SpeakSequence() {
         };
       });
     };
-    const FLIGHT = 900;
-    const STAGGER = 90;
+    const FLIGHT = 480;
+    const STAGGER = 40;
     const flight = { p: 0 };
     const drawFlight = () => {
       const ms = flight.p * (FLIGHT + STAGGER * (chips.length - 1));
@@ -132,42 +140,97 @@ export function SpeakSequence() {
       utils.set(transcript, { opacity: 1, filter: "blur(0px)" });
     };
 
-    utils.set(orb, { x: centre() });
-    const OPEN = "inset(0% 0% 0% 0% round 999px)";
-    const SHUT = "inset(0% 100% 0% 0% round 999px)";
-    const tl = createTimeline({ loop: true, loopDelay: 900, defaults: { ease: "outCubic" } });
-    tl.add(orb, { x: [centre, 0], duration: 700, ease: "inOutCubic" }, 600)
-      .add(pill, { clipPath: [SHUT, OPEN], duration: 750, ease: "inOutCubic" }, 750)
-      // Once open, the pill stops clipping, so the chips can fly out of it later.
-      .call(() => (pill.style.clipPath = "none"), 1520)
-      .call(() => setLive(true), 1400)
-      .add([caret, cone], { opacity: [0, 1], duration: 250 }, 1400)
-      .add(sweep, { p: [0, 1], duration: 2100, ease: "linear", onUpdate: draw }, 1500)
-      .call(() => setLive(false), 3700)
-      .add([caret, cone], { opacity: 0, duration: 400 }, 3800)
-      // The words become what was filed.
-      .add(transcript, { opacity: [1, 0], filter: ["blur(0px)", "blur(6px)"], duration: 350 }, 4100)
-      .add(chips, { opacity: [0, 1], y: [8, 0], duration: 420, delay: stagger(90) }, 4350)
-      .add(tick, { opacity: [0, 1], y: [6, 0], duration: 420 }, 4800)
-      // The Spending table rises; the data flows into it.
-      .add(table, { opacity: [0, 1], y: [48, 0], duration: 650 }, 5000)
-      .call(prepare, 5850)
-      .add(newRow, { height: [0, () => refRow.offsetHeight], backgroundColor: TINT, duration: 520 }, 5900)
-      .add(flight, { p: [0, 1], duration: FLIGHT + STAGGER * 3, ease: "linear", onUpdate: drawFlight }, 5900)
-      .add(tag, { scale: [1, 1.08, 1], duration: 420, ease: "outQuad" }, 6760)
-      .add(newCells, { opacity: [0, 1], duration: 260, delay: stagger(60) }, 6780)
-      .add(newRow, { backgroundColor: [TINT, "#ffffff"], duration: 1500, ease: "outQuad" }, 7400)
-      // Fold back.
-      .add(tick, { opacity: 0, duration: 400, ease: "inCubic" }, 9000)
-      .add(table, { opacity: 0, y: 32, duration: 400, ease: "inCubic" }, 9000)
-      .add(pill, { clipPath: [OPEN, SHUT], duration: 650, ease: "inOutCubic" }, 9200)
-      .add(orb, { x: centre, duration: 700, ease: "inOutCubic" }, 9500)
-      .call(reset, 10300);
+    // The pill grows out of the orb unevenly: its left end runs far left carrying the orb, its right end moves a little.
+    // Both are one 380 ms ease-out motion. In the pill's own box (which spans from the orb's resting centre to the
+    // stage's right edge), the starting shape is a short pill around the centred orb.
+    const MOVE = 380;
+    const closed = () => {
+      const W = el.offsetWidth;
+      const box = pill.offsetWidth;
+      const orbCentre = W / 2 - (W - box); // the centred orb's middle, in the pill's box
+      const left = Math.max(0, orbCentre - 0.14 * W);
+      const right = Math.max(0, 0.16 * W);
+      return `inset(0px ${right}px 0px ${left}px round 999px)`;
+    };
+    const OPEN = "inset(0px 0px 0px 0px round 999px)";
 
-    const io = new IntersectionObserver(([e]) => (e.isIntersecting ? tl.play() : tl.pause()), { threshold: 0.3 });
-    io.observe(el);
+    // The very start of the scene: the orb centred and still, nothing said yet, the table there but stale.
+    const toStart = () => {
+      reset();
+      setLive(false);
+      utils.set(orb, { x: centre() });
+      utils.set(pill, { opacity: 0 });
+      utils.set([ripple, caret, cone, tick], { opacity: 0 });
+      utils.set(table, { opacity: STALE.opacity, filter: STALE.filter });
+    };
+    toStart();
+    // One run, start to the row settled, takes about 3.3 s; then it holds, folds back and loops.
+    const tl = createTimeline({ autoplay: false, loop: true, loopDelay: 300, defaults: { ease: "outCubic" } });
+    tl.add(ripple, { opacity: [0, 1], duration: 150 }, 0)
+      // The orb sits in its ripple, then the ripple settles and the pill opens.
+      .add(ripple, { opacity: 0, duration: 150 }, 500)
+      .call(() => utils.set(pill, { clipPath: closed() }), 600)
+      .add(pill, { opacity: [0, 1], duration: 100, ease: "linear" }, 600)
+      .add(pill, { clipPath: [closed, OPEN], duration: MOVE, ease: "outExpo" }, 600)
+      .add(orb, { x: [centre, 0], duration: MOVE, ease: "outExpo" }, 600)
+      // Once open, the pill stops clipping, so the chips can fly out of it later.
+      .call(() => (pill.style.clipPath = "none"), 990)
+      .call(() => setLive(true), 650)
+      .add([caret, cone], { opacity: [0, 1], duration: 120 }, 950)
+      // About 28 ms a character.
+      .add(sweep, { p: [0, 1], duration: SAID.length * 28, ease: "linear", onUpdate: draw }, 1000)
+      .call(() => setLive(false), 1850)
+      .add([caret, cone], { opacity: 0, duration: 150 }, 1850)
+      // The words become what was filed.
+      .add(transcript, { opacity: [1, 0], filter: ["blur(0px)", "blur(6px)"], duration: 180 }, 1880)
+      .add(chips, { opacity: [0, 1], y: [8, 0], duration: 250, delay: stagger(40) }, 1950)
+      .add(tick, { opacity: [0, 1], y: [6, 0], duration: 250 }, 2100)
+      // The data flows into the table, which comes to life as the new row lands.
+      .call(prepare, 2230)
+      .add(table, { opacity: [STALE.opacity, 1], filter: [STALE.filter, "saturate(1)"], duration: 300 }, 2250)
+      .add(newRow, { height: [0, () => refRow.offsetHeight], backgroundColor: TINT, duration: 400 }, 2250)
+      .add(flight, { p: [0, 1], duration: FLIGHT + STAGGER * 3, ease: "linear", onUpdate: drawFlight }, 2250)
+      .add(tag, { scale: [1, 1.08, 1], duration: 300, ease: "outQuad" }, 2700)
+      .add(newCells, { opacity: [0, 1], duration: 200, delay: stagger(40) }, 2700)
+      .add(newRow, { backgroundColor: [TINT, "#ffffff"], duration: 1200, ease: "outQuad" }, 2950)
+      // Hold, then fold back: the same uneven motion, reversed.
+      .add(tick, { opacity: 0, duration: 250, ease: "inCubic" }, 5200)
+      .add(table, { opacity: STALE.opacity, filter: STALE.filter, duration: 350, ease: "inOutQuad" }, 5200)
+      .add([...chips], { opacity: 0, duration: 200 }, 5200)
+      .add(newRow, { height: 0, duration: 300, ease: "inOutCubic" }, 5450)
+      .add(pill, { clipPath: [OPEN, closed], duration: MOVE, ease: "inOutCubic" }, 5450)
+      .add(orb, { x: [0, centre], duration: MOVE, ease: "inOutCubic" }, 5450)
+      .add(pill, { opacity: 0, duration: 120, ease: "linear" }, 5800)
+      .call(reset, 5950);
+
+    // Play while the scene is in place (and so the travelling orb has landed): start as soon as it is nearly there,
+    // start over on every return, and go back to the start the moment it scrolls away, so the orb is centred for the
+    // next arrival. Scrolling is never held: the page snaps to the scene, and the visitor can move on at any time.
+    const section = root.closest("section");
+    let active = false;
+    let visits = 0;
+    const check = () => {
+      if (!section) return;
+      const top = section.getBoundingClientRect().top;
+      const vh = window.innerHeight;
+      if (!active && Math.abs(top) < vh * 0.15) {
+        active = true;
+        visits += 1;
+        toStart();
+        tl.restart();
+        tl.speed = visits > 1 ? 1.5 : 1;
+      } else if (active && Math.abs(top) > vh * 0.5) {
+        active = false;
+        tl.pause();
+        toStart();
+      }
+    };
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
     return () => {
-      io.disconnect();
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
       tl.revert();
     };
   }, [reduced]);
@@ -181,11 +244,22 @@ export function SpeakSequence() {
       </p>
 
       <div ref={stage} aria-hidden className="relative z-10 h-16 w-[min(34rem,100%)] sm:h-[4.75rem]">
-        {/* The pill opens to the right of the button, from behind it. */}
+        {/* Rings pulse out from the centred button before anything is said (Magic UI Ripple). */}
+        <div
+          data-part="ripple"
+          className={cx(
+            "pointer-events-none absolute left-1/2 top-1/2 size-[26rem] -translate-x-1/2 -translate-y-1/2 [mask-image:radial-gradient(closest-side,#000_40%,transparent)]",
+            hidden,
+          )}
+        >
+          {!reduced && <Ripple mainCircleSize={104} mainCircleOpacity={0.26} numCircles={5} color="143 184 255" />}
+        </div>
+
+        {/* The pill grows out of the button: its left end runs far left with it, its right end moves a little. */}
         <div
           data-part="pill"
           className="absolute inset-y-0 left-8 right-0 rounded-full border border-white/10 bg-[#0c0f16]/90 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur sm:left-[2.375rem]"
-          style={reduced ? undefined : { clipPath: "inset(0% 100% 0% 0% round 999px)" }}
+          style={reduced ? undefined : { opacity: 0 }}
         >
           <div className="absolute inset-y-0 left-10 right-4 flex items-center sm:left-16 sm:right-5">
             {/* What was said: dim words, lit up to the caret. */}
@@ -199,12 +273,7 @@ export function SpeakSequence() {
             </div>
             {/* What was filed. */}
             <div className="absolute inset-0 flex items-center gap-1 sm:gap-2">
-              <span
-                data-part="chip"
-                data-to="app"
-                className={cx("flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-brand py-1 pl-1 pr-2.5 text-[12px] font-semibold text-white sm:text-[14px]", hidden)}
-              >
-                <Image src="/app-icons/wallet.webp" alt="" width={40} height={40} className="size-5 sm:size-6" />
+              <span data-part="chip" data-to="app" className={cx(CHIP, hidden)}>
                 Spending
               </span>
               {FILED.map((f) => (
@@ -212,7 +281,7 @@ export function SpeakSequence() {
                   key={f.label}
                   data-part="chip"
                   data-to={f.to}
-                  className={cx("shrink-0 whitespace-nowrap rounded-full bg-white/[0.08] px-2 py-1 text-[12px] font-medium text-white/85 sm:px-3 sm:text-[14px]", hidden)}
+                  className={cx(CHIP, hidden)}
                 >
                   {f.label}
                 </span>
@@ -230,17 +299,12 @@ export function SpeakSequence() {
         </div>
 
         {/* The record button. */}
-        <div data-part="orb" className="absolute left-0 top-0 z-10">
+        <div data-part="orb" data-orb-anchor="speak" className="absolute left-0 top-0 z-10">
           <GlassOrb level={level} live={live} className="size-16 sm:size-[4.75rem]" />
         </div>
       </div>
 
-      <p data-part="tick" aria-hidden className={cx("mt-5 flex items-center gap-2 text-[13px] font-medium text-white/70", hidden)}>
-        <span className="grid size-[18px] place-items-center rounded-full bg-brand text-white">
-          <svg viewBox="0 0 16 16" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m3.5 8.5 3 3 6-7" />
-          </svg>
-        </span>
+      <p data-part="tick" aria-hidden className={cx("mt-5 text-[13px] font-medium text-white/65", hidden)}>
         Saved to Spending
       </p>
 
@@ -249,12 +313,11 @@ export function SpeakSequence() {
         data-part="table"
         aria-hidden
         className="relative mt-7 w-[min(46rem,100%)] overflow-hidden rounded-[18px] bg-white text-left shadow-[0_24px_60px_-30px_rgb(0_0_0/0.55)] sm:mt-8"
-        style={reduced ? undefined : { opacity: 0 }}
+        style={reduced ? undefined : STALE}
       >
         <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5">
           <p className="text-[14px] font-medium text-ink sm:text-[15px]">Expenses</p>
-          <span data-part="tag" data-target="app" className="flex items-center gap-1.5 rounded-full bg-[#eef2ff] py-0.5 pl-0.5 pr-2.5 text-[12px] font-semibold text-brand">
-            <Image src="/app-icons/wallet.webp" alt="" width={40} height={40} className="size-5" />
+          <span data-part="tag" data-target="app" className="rounded-full bg-[#eef2ff] px-2.5 py-0.5 text-[12px] font-semibold text-brand">
             Spending
           </span>
         </div>

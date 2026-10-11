@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The waitlist, as one compact pill: an email field and a "Join the waitlist" button (an arrow on very narrow screens). Posts to /api/waitlist and answers in
+ * The waitlist, as one compact pill: an email field and a "Join waitlist" button (all caps) (an arrow on very narrow screens). Posts to /api/waitlist and answers in
  * place. One status line is always mounted (aria-live) and only its text changes, so screen readers hear the error or
  * the confirmation. New and already-joined addresses get the same answer. The button is locked while a request is in
  * flight, so a double tap sends once. `tone="dark"` for dark sections.
@@ -98,9 +98,9 @@ export function WaitlistForm({
             <button
               type="submit"
               disabled={busy}
-              aria-label={busy ? "Joining the waitlist" : "Join the waitlist"}
+              aria-label={busy ? "Joining the waitlist" : "Join waitlist"}
               className={cx(
-                "flex h-11 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-[14px] font-semibold tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait max-[359px]:w-11 max-[359px]:px-0",
+                "flex h-11 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-[13px] font-semibold uppercase tracking-[0.06em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait max-[359px]:w-11 max-[359px]:px-0",
                 dark
                   ? "bg-brand text-white hover:bg-brand-hover focus-visible:outline-white"
                   : "bg-brand text-white hover:bg-brand-hover focus-visible:outline-brand",
@@ -111,7 +111,7 @@ export function WaitlistForm({
               ) : (
                 <>
                   <span aria-hidden className="max-[359px]:hidden">
-                    Join the waitlist
+                    Join waitlist
                   </span>
                   <span aria-hidden className="hidden max-[359px]:block">
                     <Arrow />

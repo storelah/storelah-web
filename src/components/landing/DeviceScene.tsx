@@ -3,8 +3,8 @@
 /**
  * "Anything you track. On any device.", driven by scrolling. The scene is pinned (sticky, one screen tall) inside a
  * taller track; as the page scrolls through the track, the next thing people track becomes active: its word darkens and
- * the browser window shows its screen (Spending: that app's Overview; the others: the apps grid with that app's window
- * ringed), with a short anime.js transition. Then the page carries on to the next section. Clicking a word scrolls to
+ * the browser window crossfades to that app's Overview, as storelah's own template for it draws it (Personal finance,
+ * Gym dashboard, Shop sales, Trip budget, with their sample entries), with a short anime.js transition. Then the page carries on to the next section. Clicking a word scrolls to
  * its step. On a phone a readable crop of the same screen replaces the window. Reduced motion: no pin, no tweening; the
  * four screens are simply listed one after another.
  */
@@ -16,17 +16,38 @@ import { cx } from "@/components/ui";
 
 type Item = {
   name: string;
-  /** Where the app's window sits on the apps grid capture, in % of it: left, top, width, height. */
-  box?: [number, number, number, number];
+  /** The template's Overview at 1440 × 900 (the app's sidebar left out), for the browser window. */
+  screen: string;
+  /** A readable 1.2 : 1 crop of one of its components, for a phone. */
   crop: string;
   alt: string;
 };
 
 const ITEMS: Item[] = [
-  { name: "Spending", crop: "/landing/desktop-spending-crop.png", alt: "The Spending app: a calendar of daily spend and a seven-day trend" },
-  { name: "Workouts", box: [8.4, 11.6, 26.3, 26.4], crop: "/landing/crop-gym.png", alt: "The Gym app's window: workouts by date, muscle group, exercise and weight" },
-  { name: "Car care", box: [36.7, 11.6, 26.3, 26.4], crop: "/landing/crop-car.png", alt: "The Car Maintenance Log's window: entry date, service type, cost and mileage" },
-  { name: "Invoices", box: [64.9, 40.4, 26.3, 26.4], crop: "/landing/crop-invoices.png", alt: "The Freelance Invoice Tracker's window: client, project, amount and date sent" },
+  {
+    name: "Spending",
+    screen: "/landing/screen-finance.png",
+    crop: "/landing/crop-finance.png",
+    alt: "A Spending app: spent this month, a monthly budget burn-down, a spending limit gauge and where the money goes",
+  },
+  {
+    name: "Workouts",
+    screen: "/landing/screen-workouts.png",
+    crop: "/landing/crop-workouts.png",
+    alt: "A Gym app: workouts and calories this week, a streak, minutes per week by muscle and when you train",
+  },
+  {
+    name: "Sales",
+    screen: "/landing/screen-sales.png",
+    crop: "/landing/crop-sales.png",
+    alt: "A shop sales app: today's sales and orders, the monthly target, daily sales by payment and busy hours",
+  },
+  {
+    name: "Trips",
+    screen: "/landing/screen-trips.png",
+    crop: "/landing/crop-trips.png",
+    alt: "A trip budget app: budget left, spent per day, spent this week and spending by category",
+  },
 ];
 const N = ITEMS.length;
 /** Height of the scroll track, in screens: the pinned screen plus a little under one screen of scrolling per step. */
@@ -52,19 +73,10 @@ export function DeviceScene({ heading }: { heading: React.ReactNode }) {
     if (!el) return;
     const d = first.current ? 0 : 1;
     first.current = false;
-    const item = ITEMS[active];
-    const apps = !!item.box;
-    el.querySelectorAll<HTMLElement>("[data-layer='spending']").forEach((n) =>
-      animate(n, { opacity: apps ? 0 : 1, duration: 500 * d, ease: "outCubic" }),
-    );
-    el.querySelectorAll<HTMLElement>("[data-layer='apps']").forEach((n) =>
-      animate(n, { opacity: apps ? 1 : 0, scale: apps ? 1 : 1.03, duration: 500 * d, ease: "outCubic" }),
-    );
-    const ring = el.querySelector<HTMLElement>("[data-part='ring']");
-    if (ring && item.box) {
-      const [left, top, width, height] = item.box;
-      animate(ring, { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%`, opacity: 1, duration: 650 * d, ease: "inOutCubic" });
-    }
+    el.querySelectorAll<HTMLElement>("[data-screen]").forEach((n) => {
+      const on = Number(n.dataset.screen) === active;
+      animate(n, { opacity: on ? 1 : 0, scale: on ? 1 : 1.015, duration: 500 * d, ease: "outCubic" });
+    });
     el.querySelectorAll<HTMLElement>("[data-crop]").forEach((n) =>
       animate(n, { opacity: Number(n.dataset.crop) === active ? 1 : 0, duration: 450 * d, ease: "outCubic" }),
     );
@@ -144,6 +156,16 @@ export function DeviceScene({ heading }: { heading: React.ReactNode }) {
 
   return (
     <section ref={track} className="relative bg-paper" style={{ height: `${TRACK_SCREENS * 100}svh` }}>
+      {/* The page snaps section by section; inside this track it snaps once per step instead (the first at the top,
+          the rest in the middle of their stretch), so scrolling steps through the words rather than jumping past. */}
+      {ITEMS.map((it, i) => (
+        <div
+          key={it.name}
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 h-px snap-start snap-always"
+          style={{ top: `calc(${i === 0 ? 0 : (i + 0.5) / N} * ${TRACK_SCREENS - 1} * 100svh)` }}
+        />
+      ))}
       <div className="sticky top-0 flex h-svh flex-col justify-center overflow-hidden px-4 sm:px-8">
         <div className="mx-auto w-full max-w-6xl">
           <h2 className="text-balance text-center text-[2.5rem] font-bold leading-[1.02] tracking-[-0.045em] text-ink sm:text-6xl lg:text-left">{heading}</h2>
@@ -155,17 +177,13 @@ export function DeviceScene({ heading }: { heading: React.ReactNode }) {
       {/* Wide screens: the browser window. */}
       <div className="mx-auto w-full max-w-[min(100%,calc((100svh-19rem)*1.6))] max-sm:hidden">
         <Safari url="storelah.com/apps" className="drop-shadow-[0_18px_40px_rgb(10_10_10/0.08)]">
-          <div data-layer="spending" className="absolute inset-0">
-            <div className="relative aspect-[2368/1800] w-full">
-              <Image src="/landing/screen-spending.png" alt={ITEMS[0].alt} fill sizes="(min-width: 1024px) 1000px, 100vw" className="object-cover object-top" />
+          {ITEMS.map((it, i) => (
+            <div key={it.name} data-screen={i} className={cx("absolute inset-0", i !== 0 && "opacity-0")}>
+              <div className="relative aspect-[2368/1800] w-full">
+                <Image src={it.screen} alt={i === active ? it.alt : ""} fill sizes="(min-width: 1024px) 1000px, 100vw" className="object-cover object-top" />
+              </div>
             </div>
-          </div>
-          <div data-layer="apps" className="absolute inset-0 opacity-0">
-            <div className="relative aspect-[2369/1800] w-full">
-              <Image src="/landing/screen-apps.png" alt="Your apps: Gym, Car Maintenance Log, Savings Jars, Freelance Invoice Tracker and more, each a small window" fill sizes="(min-width: 1024px) 1000px, 100vw" className="object-cover object-top" />
-              <span data-part="ring" aria-hidden className="absolute rounded-[1.6%/2.2%] opacity-0 shadow-[0_0_0_2px_#2f5bea,0_0_0_8px_rgb(47_91_234/0.14)]" />
-            </div>
-          </div>
+          ))}
         </Safari>
       </div>
 

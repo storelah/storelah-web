@@ -69,6 +69,7 @@ export interface Config {
   collections: {
     admins: Admin;
     'ai-models': AiModel;
+    positions: Position;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -78,6 +79,7 @@ export interface Config {
   collectionsSelect: {
     admins: AdminsSelect<false> | AdminsSelect<true>;
     'ai-models': AiModelsSelect<false> | AiModelsSelect<true>;
+    positions: PositionsSelect<false> | PositionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -160,6 +162,43 @@ export interface AiModel {
   createdAt: string;
 }
 /**
+ * Roles shown in the landing page's "We're hiring" section, published ones only, lowest order first. Changes show within a few seconds.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "positions".
+ */
+export interface Position {
+  id: number;
+  title: string;
+  /**
+   * Stable id, e.g. ai-engineer. Lower case and dashes.
+   */
+  slug: string;
+  /**
+   * Lowest first.
+   */
+  order?: number | null;
+  published?: boolean | null;
+  /**
+   * One line under the title. Optional.
+   */
+  summary?: string | null;
+  requirements?:
+    | {
+        item: string;
+        id?: string | null;
+      }[]
+    | null;
+  tools?:
+    | {
+        item: string;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -190,6 +229,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'ai-models';
         value: number | AiModel;
+      } | null)
+    | ({
+        relationTo: 'positions';
+        value: number | Position;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -258,6 +301,31 @@ export interface AiModelsSelect<T extends boolean = true> {
   currency?: T;
   active?: T;
   buildEnabled?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "positions_select".
+ */
+export interface PositionsSelect<T extends boolean = true> {
+  title?: T;
+  slug?: T;
+  order?: T;
+  published?: T;
+  summary?: T;
+  requirements?:
+    | T
+    | {
+        item?: T;
+        id?: T;
+      };
+  tools?:
+    | T
+    | {
+        item?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }

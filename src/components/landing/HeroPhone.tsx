@@ -129,7 +129,7 @@ export function HeroPhone({ className }: { className?: string }) {
 
         {/* The record button, in the screen's empty corner (the capture's own tab bar is clipped off above). On a wide
             screen that corner is below the fold, so the button sits at the frame's edge instead (below). */}
-        <div className="absolute right-[13%] top-[63%] z-10 lg:hidden">
+        <div data-orb-anchor="hero" className="absolute right-[13%] top-[63%] z-10 lg:hidden">
           <GlassOrb level={level} live={live} className="size-[16cqw]" />
         </div>
 
@@ -153,7 +153,7 @@ export function HeroPhone({ className }: { className?: string }) {
           </div>
         </div>
       </Phone>
-      <div aria-hidden className="absolute left-[95%] top-[47%] z-10 hidden lg:block">
+      <div aria-hidden data-orb-anchor="hero" className="absolute left-[95%] top-[47%] z-10 hidden lg:block">
         <GlassOrb level={level} live={live} className="size-[76px]" />
       </div>
     </div>

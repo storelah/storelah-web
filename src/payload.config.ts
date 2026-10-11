@@ -13,6 +13,7 @@ import { buildConfig } from "payload";
 import { env } from "@/lib/env";
 import { Admins } from "./payload/collections/Admins";
 import { AiModels } from "./payload/collections/AiModels";
+import { Positions } from "./payload/collections/Positions";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -39,7 +40,7 @@ export default buildConfig({
       },
     },
   },
-  collections: [Admins, AiModels],
+  collections: [Admins, AiModels, Positions],
   db: postgresAdapter({
     // Every connection Payload opens runs as payload_cms: no rights on the app's tables (see the file comment).
     pool: { connectionString: env.databaseUrl(), options: "-c role=payload_cms", max: 5 },

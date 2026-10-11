@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { animate, utils } from "animejs";
+import { cx } from "@/components/ui";
 
 const APPS: { name: string; icon?: string }[] = [
   { name: "Spending", icon: "wallet" },
@@ -38,12 +39,16 @@ function subscribeReduced(onChange: () => void) {
   return () => mq.removeEventListener("change", onChange);
 }
 
-export function AppWheel() {
+export function AppWheel({ className }: { className?: string }) {
   const reduced = useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCE).matches, () => false);
   const [index, setIndex] = useState(N);
   const frame = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const placed = useRef(false);
+  const indexRef = useRef(index);
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
 
   // Turn the drum to `index`.
   useEffect(() => {
@@ -72,6 +77,19 @@ export function AppWheel() {
     return () => clearTimeout(t);
   }, [index, reduced]);
 
+  // Keep the active line centred when the drum's height changes (the footer's roles opening below it).
+  useEffect(() => {
+    const box = frame.current;
+    const col = column.current;
+    if (!box || !col) return;
+    const ro = new ResizeObserver(() => {
+      const rowH = (col.children[0] as HTMLElement | undefined)?.offsetHeight ?? 0;
+      utils.set(col, { y: box.offsetHeight / 2 - rowH / 2 - indexRef.current * rowH });
+    });
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, []);
+
   // Step while on screen.
   useEffect(() => {
     const box = frame.current;
@@ -90,7 +108,7 @@ export function AppWheel() {
   }, [reduced]);
 
   return (
-    <div ref={frame} className="relative h-[min(30rem,58svh)] w-full overflow-hidden [perspective:900px]">
+    <div ref={frame} className={cx("relative w-full overflow-hidden [perspective:900px]", className ?? "h-[min(30rem,58svh)]")}>
       <p className="sr-only">Apps you could build: {APPS.map((a) => a.name).join(", ")}.</p>
       <div ref={column} aria-hidden className="absolute inset-x-0 top-0 [transform-style:preserve-3d]">
         {LOOP.map((app, i) => (

@@ -18,6 +18,8 @@ html {
   background: #ffffff;
   color: var(--color-ink);
   scroll-behavior: smooth;
+  /* Every scene is one screen: scrolling settles on whole scenes (and on whole steps in the pinned one). */
+  scroll-snap-type: y mandatory;
 }
 body {
   font-family: var(--font-sans);
@@ -184,4 +186,23 @@ body {
   inset: 0;
   clip-path: polygon(0 44%, 100% 0, 100% 100%, 0 56%);
   background: radial-gradient(ellipse 100% 70% at 0% 50%, rgb(215 230 255 / 0.95), rgb(110 155 255 / 0.55) 34%, rgb(47 91 234 / 0.12) 62%, rgb(47 91 234 / 0) 80%);
+}
+
+/* Magic UI Ripple's keyframes (src/components/magicui/Ripple.tsx). */
+@keyframes ripple {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+}
+.animate-ripple {
+  animation: ripple var(--duration, 2s) ease calc(var(--i, 0) * 0.2s) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-ripple {
+    animation: none;
+  }
 }
