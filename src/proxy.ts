@@ -63,5 +63,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except the landing page, the Build page and static assets.
-  matcher: ["/apps/:path*", "/logs/:path*", "/chats/:path*", "/profile/:path*", "/docs/:path*", "/admin/:path*", "/api/:path*", "/cms-api/:path*"],
+  matcher: ["/apps/:path*", "/logs/:path*", "/chats/:path*", "/profile/:path*", "/templates/:path*", "/docs/:path*", "/admin/:path*", "/api/:path*", "/cms-api/:path*"],
 };

@@ -2,7 +2,7 @@
  * Seeds Storelah's default templates (src/lib/templates/defaults.ts) as published rows with no tenant, author
  * "Storelah". Usage: pnpm templates:seed. Runs in pnpm release.
  *
- * Idempotent, keyed by slug: a default that exists is rewritten from the file (name, description, icon, palette,
+ * Idempotent, keyed by slug: a default that exists is rewritten from the file (name, description, category, icon, palette,
  * spec) and stays published; its adoption count and creation time are kept. Runs on the owner connection, as app_user
  * can never write a row without a tenant. Refuses to seed a spec that fails its checks or draws any lint warning.
  */
@@ -24,6 +24,7 @@ async function main() {
     const values = {
       name: d.name,
       description: d.description,
+      category: d.category,
       icon: d.spec.app.icon ?? null,
       iconColor: d.spec.app.iconColor ?? null,
       color: d.spec.app.color ?? null,

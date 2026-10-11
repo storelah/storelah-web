@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  async redirects() {
+    // Template pages lived under the docs before the gallery got its own page.
+    return [{ source: "/docs/templates/:slug", destination: "/templates/:slug", permanent: true }];
+  },
 };
 
 // withPayload adds what the Payload admin (/admin) needs from the bundler; the app itself is unchanged.

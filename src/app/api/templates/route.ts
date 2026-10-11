@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { badRequest, failure, SLUG } from "@/lib/templates/http";
-import { createDraft, exportAppSpec, listMine, listPublished } from "@/lib/templates/templates";
+import { createDraft, exportAppSpec, isTemplateCategory, listMine, listPublished } from "@/lib/templates/templates";
+import { TEMPLATE_CATEGORIES } from "@/lib/db/schema";
 
 /**
  * GET -> { templates: TemplateSummary[], mine: TemplateSummary[] }
@@ -18,7 +19,7 @@ export async function GET() {
 }
 
 /**
- * POST { appSlug, name?, description? } -> 201 { template: TemplateDetail, warnings: string[], skipped: string[] }
+ * POST { appSlug, name?, description?, category? } -> 201 { template: TemplateDetail, warnings: string[], skipped: string[] }
  * Exports one of the caller's apps (structure only, never entries) as a draft template under their name. `warnings`
  * are build rules the app does not follow (it still works); `skipped` are components that could not be exported.
  * 400 { error, errors } when the app would not make a working template; 404 when there is no such app.
@@ -26,10 +27,11 @@ export async function GET() {
 export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
-  const body = (await req.json().catch(() => null)) as { appSlug?: unknown; name?: unknown; description?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { appSlug?: unknown; name?: unknown; description?: unknown; category?: unknown } | null;
   if (!body || typeof body.appSlug !== "string" || !SLUG.test(body.appSlug)) return badRequest("appSlug: the slug of one of your apps");
   if (body.name !== undefined && (typeof body.name !== "string" || body.name.trim().length < 1 || body.name.length > 60)) return badRequest("name: 1 to 60 characters");
   if (body.description !== undefined && (typeof body.description !== "string" || body.description.length > 300)) return badRequest("description: up to 300 characters");
+  if (body.category !== undefined && !isTemplateCategory(body.category)) return badRequest(`category: one of ${TEMPLATE_CATEGORIES.join(", ")}`);
   const [access, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
   const exported = await exportAppSpec(tenantId, body.appSlug);
   if (!exported) return NextResponse.json({ error: "App not found" }, { status: 404 });
@@ -37,6 +39,7 @@ export async function POST(req: Request) {
   const draft = await createDraft(tenantId, exported.spec, {
     name: body.name as string | undefined,
     description: body.description as string | undefined,
+    category: body.category,
     authorName: access.name,
   });
   if (!draft.ok) return failure(draft);

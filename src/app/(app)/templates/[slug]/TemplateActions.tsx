@@ -36,7 +36,7 @@ export function TemplateActions({ slug, name, draft, mine }: { slug: string; nam
     if (action === "adopt") return router.push(`/apps/${json.slug}`);
     if (action === "delete") {
       sessionStorage.removeItem(skippedKey(slug));
-      router.push("/profile");
+      router.push("/templates");
       router.refresh();
       return;
     }

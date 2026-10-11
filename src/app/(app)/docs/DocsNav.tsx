@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The docs sidebar: a BranchedMenu over the page's sections (docSections) that follows the scroll position. The entry whose
+ * The docs sidebar: a BranchedMenu over the page's sections (DOC_SECTIONS) that follows the scroll position. The entry whose
  * section has passed the line under the header is active; its section unfolds and the one left behind folds.
  * Picking an entry scrolls to it, and the spy pauses until that scroll ends so the highlight does not
  * flick through every section on the way.

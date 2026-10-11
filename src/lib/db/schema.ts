@@ -714,6 +714,10 @@ export const waitlist = pgTable("waitlist", {
 export const TEMPLATE_STATUSES = ["draft", "published"] as const;
 export type TemplateStatus = (typeof TEMPLATE_STATUSES)[number];
 
+/** What a template is for, picked by its author: the filter chips on /templates and /build. Labels in components/templates/links.ts. */
+export const TEMPLATE_CATEGORIES = ["health", "money", "business", "travel", "habits", "other"] as const;
+export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
+
 /** Who may read a template: anyone once it is published, its own tenant always. */
 const templateReadable = sql`status = 'published' OR tenant_id = current_setting('app.tenant_id', true)::uuid`;
 
@@ -736,6 +740,8 @@ export const templates = pgTable(
     authorName: text("author_name").notNull(),
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
+    /** One of TEMPLATE_CATEGORIES, picked when it is drafted. */
+    category: text("category", { enum: TEMPLATE_CATEGORIES }).notNull().default("other"),
     /** The app's home-screen icon and its colour (src/lib/app-icons.ts keys). */
     icon: text("icon"),
     iconColor: text("icon_color"),

@@ -16,6 +16,9 @@ import * as t from "@/lib/db/schema";
 import { NO_WORKSPACE_TENANT_ID } from "@/lib/db/tenant";
 import { checkTemplateSpec, toBlueprint, type TemplateField, type TemplateSpec } from "./spec";
 
+/** Whether `value` is one of the categories a template can be filed under. */
+export const isTemplateCategory = (value: unknown): value is t.TemplateCategory => (t.TEMPLATE_CATEGORIES as readonly unknown[]).includes(value);
+
 /** The author shown on the defaults. */
 export const STORELAH_AUTHOR = "Storelah";
 
@@ -24,6 +27,7 @@ export type TemplateSummary = {
   slug: string;
   name: string;
   description: string;
+  category: t.TemplateCategory;
   icon: string | null;
   iconColor: string | null;
   color: t.AppColor | null;
@@ -52,6 +56,7 @@ function summary(row: t.Template, tenantId: string): TemplateSummary {
     slug: row.slug,
     name: row.name,
     description: row.description,
+    category: row.category,
     icon: row.icon,
     iconColor: row.iconColor,
     color: row.color,
@@ -132,10 +137,18 @@ export async function exportAppSpec(
 
 // ---- drafts and publishing -------------------------------------------------------------------------------------------
 
+/**
+ * A user template's slug: its name plus a random suffix, so any number of people can publish a "Gym dashboard"
+ * (gym-dashboard-3fa9c1, gym-dashboard-b70e24…) and none can take a default's clean slug. The suffix is drawn again
+ * in the rare case it is already taken (createDraft).
+ */
 function templateSlug(name: string): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "template";
   return `${base}-${randomBytes(3).toString("hex")}`;
 }
+
+/** Tries for a free slug before giving up: with 16.7M suffixes per name, a second miss is already vanishingly rare. */
+const SLUG_TRIES = 5;
 
 /** The name the tenant's owner goes by (auth_users.name), for the author line. */
 async function ownerName(tx: Tx): Promise<string | null> {
@@ -149,36 +162,43 @@ async function ownerName(tx: Tx): Promise<string | null> {
 }
 
 /**
- * Saves a spec as the tenant's draft. Name and description default to the app's; the author to `authorName`, else the
- * workspace owner's display name. Refuses a spec with errors.
+ * Saves a spec as the tenant's draft. Name and description default to the app's; the category to "other"; the author
+ * to `authorName`, else the workspace owner's display name. Refuses a spec with errors or an unknown category.
  */
 export async function createDraft(
   tenantId: string,
   spec: unknown,
-  opts: { name?: string; description?: string; authorName?: string } = {},
+  opts: { name?: string; description?: string; category?: t.TemplateCategory; authorName?: string } = {},
 ): Promise<TemplateResult<TemplateDetail & { warnings: string[] }>> {
+  if (opts.category !== undefined && !isTemplateCategory(opts.category)) return { ok: false, status: 400, errors: [`category: one of ${t.TEMPLATE_CATEGORIES.join(", ")}`] };
   const check = checkTemplateSpec(spec);
   if (!check.ok) return { ok: false, status: 400, errors: check.errors };
   const s = check.spec;
   const name = clip(opts.name?.trim() || s.app.name, 60);
   return withTenant(tenantId, async (tx) => {
     const authorName = clip(opts.authorName?.trim() || (await ownerName(tx)) || "Someone", 60);
-    const [row] = await tx
-      .insert(t.templates)
-      .values({
-        slug: templateSlug(name),
-        tenantId,
-        authorName,
-        name,
-        description: clip(opts.description?.trim() ?? s.app.description, 300),
-        icon: s.app.icon ?? null,
-        iconColor: s.app.iconColor ?? null,
-        color: s.app.color ?? null,
-        spec: s,
-        status: "draft",
-      })
-      .returning();
-    return { ok: true as const, value: { ...detail(row, tenantId), warnings: check.warnings } };
+    const values = {
+      tenantId,
+      authorName,
+      name,
+      description: clip(opts.description?.trim() ?? s.app.description, 300),
+      category: opts.category ?? "other",
+      icon: s.app.icon ?? null,
+      iconColor: s.app.iconColor ?? null,
+      color: s.app.color ?? null,
+      spec: s,
+      status: "draft" as const,
+    };
+    // A taken slug skips the row (no error, so the transaction stays usable) and the next suffix is tried.
+    for (let i = 0; i < SLUG_TRIES; i++) {
+      const [row] = await tx
+        .insert(t.templates)
+        .values({ ...values, slug: templateSlug(name) })
+        .onConflictDoNothing({ target: t.templates.slug })
+        .returning();
+      if (row) return { ok: true as const, value: { ...detail(row, tenantId), warnings: check.warnings } };
+    }
+    throw new Error(`templates: no free slug for "${name}" after ${SLUG_TRIES} tries`);
   });
 }
 
@@ -228,7 +248,7 @@ export async function listPublished(tenantId: string = NO_WORKSPACE_TENANT_ID): 
   return (await publishedRows(tenantId)).map((r) => summary(r, tenantId));
 }
 
-/** listPublished with each spec, for a page that draws the templates (the docs gallery's thumbs). */
+/** listPublished with each spec, for a page that draws the templates (the gallery's thumbs). */
 export async function listPublishedDetails(tenantId: string = NO_WORKSPACE_TENANT_ID): Promise<TemplateDetail[]> {
   return (await publishedRows(tenantId)).map((r) => detail(r, tenantId));
 }
@@ -240,8 +260,17 @@ async function publishedRows(tenantId: string): Promise<t.Template[]> {
 
 /** The tenant's own templates, drafts and published, newest first. */
 export async function listMine(tenantId: string): Promise<TemplateSummary[]> {
+  return (await mineRows(tenantId)).map((r) => summary(r, tenantId));
+}
+
+/** listMine with each spec, for the gallery's "Yours" filter. */
+export async function listMineDetails(tenantId: string): Promise<TemplateDetail[]> {
+  return (await mineRows(tenantId)).map((r) => detail(r, tenantId));
+}
+
+async function mineRows(tenantId: string): Promise<t.Template[]> {
   const rows = await withTenant(tenantId, (tx) => tx.select().from(t.templates).where(eq(t.templates.tenantId, tenantId)));
-  return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).map((r) => summary(r, tenantId));
+  return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
 /** One template with its spec, if published or the tenant's own. */

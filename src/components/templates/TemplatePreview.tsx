@@ -223,7 +223,7 @@ export function TemplatePreview({ spec, today, variant = "full" }: { spec: Templ
   if (thumb) {
     return (
       <div inert aria-hidden style={style}>
-        <ScaledBox width={THUMB_WIDTH} className="aspect-[4/3] w-full">
+        <ScaledBox width={THUMB_WIDTH} className="aspect-[16/10] w-full">
           <div className="p-4">
             <StaticBento tiles={tiles} columns={4} scaled />
           </div>

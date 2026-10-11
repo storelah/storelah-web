@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls } from "ai";
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
@@ -167,8 +167,8 @@ export type SavedConversation = { id: string; messages: BuildChatMessage[] };
 export type RecentConversation = { id: string; title: string; updatedAt: Date | string };
 
 /**
- * The home page. Before the first message: heading, prompt bar, "Create your table", example prompts and
- * recent conversations. Once a message is sent it becomes a chat: the heading says what is happening,
+ * The home page. Before the first message: heading, prompt bar, "Create your table", example prompts,
+ * recent conversations and, wider and below them, `templates` (the "Start with a template" shelf). Once a message is sent it becomes a chat: the heading says what is happening,
  * the conversation fills the page, and the prompt bar sticks to the bottom of the screen. The conversation
  * is saved by the server after each reply and its id is put in the URL (/build?c=<id>), so it can be reopened.
  */
@@ -178,6 +178,7 @@ export function BuildPrompt({
   admitted,
   conversation,
   recent = [],
+  templates,
 }: {
   /** The models the picker offers, as the page was rendered; refreshed whenever the picker loads its quotas. */
   models: BuildModelOffer;
@@ -186,6 +187,8 @@ export function BuildPrompt({
   /** A saved conversation to continue (from /build?c=<id>). */
   conversation?: SavedConversation | null;
   recent?: RecentConversation[];
+  /** Shown below everything else until the first message, at the page's full width. */
+  templates?: ReactNode;
 }) {
   const router = useRouter();
   const ids = useId();
@@ -368,194 +371,197 @@ export function BuildPrompt({
   );
 
   return (
-    // While chatting it fills the screen below the shell: on a phone the slim header (3.5rem) and <main>'s top padding
-    // (2rem); from sm up there is no header (the sidebar is beside it), only the padding. -mb-32 takes back <main>'s
-    // bottom padding, which is there for the tab bar that steps aside during a chat.
-    <div className={cx("mx-auto w-full max-w-[760px] text-left", chatting && "-mb-32 flex min-h-[calc(100dvh-5.5rem)] flex-col sm:min-h-[calc(100dvh-2rem)]")}>
-      <div className={cx("relative text-center", chatting ? "pb-1" : "pb-6")}>
-        <div role="heading" aria-level={1}>
-          <ParticleText
-            text={heading}
-            fontSize={chatting ? "clamp(1.5rem, 4vw, 2rem)" : "clamp(2.25rem, 5.5vw, 3.25rem)"}
-            fontWeight={400}
-            color="#0a0a0a"
-            highlightColor="#8b8b94"
-            glow={false}
-            particleSize={chatting ? 1.6 : 2.2}
-            density={2}
-            scatter={120}
-            pointerRepel={24}
-            repelRadius={80}
-            // Important: the component's own h-full would otherwise win on phones and draw a 0px canvas.
-            className={chatting ? "h-12! min-h-0! sm:h-14!" : "h-20! min-h-0! sm:h-24!"}
-          />
+    <>
+      {/* While chatting it fills the screen below the shell: on a phone the slim header (3.5rem) and <main>'s top padding
+          (2rem); from sm up there is no header (the sidebar is beside it), only the padding. -mb-32 takes back <main>'s
+          bottom padding, which is there for the tab bar that steps aside during a chat. */}
+      <div className={cx("mx-auto w-full max-w-[760px] text-left", chatting && "-mb-32 flex min-h-[calc(100dvh-5.5rem)] flex-col sm:min-h-[calc(100dvh-2rem)]")}>
+        <div className={cx("relative text-center", chatting ? "pb-1" : "pb-6")}>
+          <div role="heading" aria-level={1}>
+            <ParticleText
+              text={heading}
+              fontSize={chatting ? "clamp(1.5rem, 4vw, 2rem)" : "clamp(2.25rem, 5.5vw, 3.25rem)"}
+              fontWeight={400}
+              color="#0a0a0a"
+              highlightColor="#8b8b94"
+              glow={false}
+              particleSize={chatting ? 1.6 : 2.2}
+              density={2}
+              scatter={120}
+              pointerRepel={24}
+              repelRadius={80}
+              // Important: the component's own h-full would otherwise win on phones and draw a 0px canvas.
+              className={chatting ? "h-12! min-h-0! sm:h-14!" : "h-20! min-h-0! sm:h-24!"}
+            />
+          </div>
+          {chatting && (
+            <button
+              type="button"
+              onClick={newChat}
+              disabled={busy}
+              className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center gap-1.5 rounded-[var(--radius-pill)] px-3 py-2 text-sm text-ink-2 transition hover:bg-surface hover:text-ink disabled:opacity-40 max-sm:static max-sm:mx-auto max-sm:translate-y-0"
+            >
+              <HugeiconsIcon icon={PencilEdit02Icon} size={16} strokeWidth={1.8} />
+              New chat
+            </button>
+          )}
         </div>
-        {chatting && (
-          <button
-            type="button"
-            onClick={newChat}
-            disabled={busy}
-            className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center gap-1.5 rounded-[var(--radius-pill)] px-3 py-2 text-sm text-ink-2 transition hover:bg-surface hover:text-ink disabled:opacity-40 max-sm:static max-sm:mx-auto max-sm:translate-y-0"
-          >
-            <HugeiconsIcon icon={PencilEdit02Icon} size={16} strokeWidth={1.8} />
-            New chat
-          </button>
-        )}
-      </div>
 
-      {chatting ? (
-        <>
-          <div className="flex-1">
-            <BuildChat messages={messages} addToolOutput={addToolOutput} busy={busy} error={error?.message} />
-          </div>
-          {/* The bar stays at the bottom of the screen while the conversation scrolls behind it. */}
-          <div className="sticky bottom-0 z-20 -mx-4 bg-gradient-to-t from-bg from-75% to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 sm:-mx-6 sm:px-6">
+        {chatting ? (
+          <>
+            <div className="flex-1">
+              <BuildChat messages={messages} addToolOutput={addToolOutput} busy={busy} error={error?.message} />
+            </div>
+            {/* The bar stays at the bottom of the screen while the conversation scrolls behind it. */}
+            <div className="sticky bottom-0 z-20 -mx-4 bg-gradient-to-t from-bg from-75% to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 sm:-mx-6 sm:px-6">
+              {form}
+            </div>
+            {/* Scrolled to as the conversation grows: below the bar, so the newest reply is never hidden behind it. */}
+            <div ref={end} />
+          </>
+        ) : (
+          <>
             {form}
-          </div>
-          {/* Scrolled to as the conversation grows: below the bar, so the newest reply is never hidden behind it. */}
-          <div ref={end} />
-        </>
-      ) : (
-        <>
-          {form}
-          <div className="space-y-3 pt-3">
-            <div className="space-y-1 pt-3">
-              <Row icon={Table01Icon} label="Create your table" active={tableOpen} onClick={() => setTableOpen((o) => !o)} onClose={() => setTableOpen(false)} />
+            <div className="space-y-3 pt-3">
+              <div className="space-y-1 pt-3">
+                <Row icon={Table01Icon} label="Create your table" active={tableOpen} onClick={() => setTableOpen((o) => !o)} onClose={() => setTableOpen(false)} />
 
-              <AnimatePresence initial={false}>
-                {tableOpen && (
-                  <motion.div
-                    key="table"
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ type: "spring", stiffness: 320, damping: 32 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="space-y-3 px-2 pb-4 pt-3">
-                      <input
-                        value={tableName}
-                        onChange={(e) => setTableName(e.target.value)}
-                        placeholder="Table name"
-                        aria-label="Table name"
-                        className="input"
-                        autoFocus
-                      />
-                      {fields.map((f, i) => (
-                        <div key={f.id} className="flex items-center gap-2">
-                          <input
-                            value={f.name}
-                            onChange={(e) => updateField(f.id, { name: e.target.value })}
-                            placeholder={`Field ${i + 1}`}
-                            aria-label={`Field ${i + 1} name`}
-                            className="input flex-1"
-                          />
-                          <label htmlFor={`${ids}-type-${f.id}`} className="sr-only">
-                            Field {i + 1} type
-                          </label>
-                          <div className="w-36 shrink-0">
-                            <select
-                              id={`${ids}-type-${f.id}`}
-                              value={f.type}
-                              onChange={(e) =>
-                                updateField(f.id, {
-                                  type: e.target.value as FieldType,
-                                })
-                              }
-                              className="input"
+                <AnimatePresence initial={false}>
+                  {tableOpen && (
+                    <motion.div
+                      key="table"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ type: "spring", stiffness: 320, damping: 32 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="space-y-3 px-2 pb-4 pt-3">
+                        <input
+                          value={tableName}
+                          onChange={(e) => setTableName(e.target.value)}
+                          placeholder="Table name"
+                          aria-label="Table name"
+                          className="input"
+                          autoFocus
+                        />
+                        {fields.map((f, i) => (
+                          <div key={f.id} className="flex items-center gap-2">
+                            <input
+                              value={f.name}
+                              onChange={(e) => updateField(f.id, { name: e.target.value })}
+                              placeholder={`Field ${i + 1}`}
+                              aria-label={`Field ${i + 1} name`}
+                              className="input flex-1"
+                            />
+                            <label htmlFor={`${ids}-type-${f.id}`} className="sr-only">
+                              Field {i + 1} type
+                            </label>
+                            <div className="w-36 shrink-0">
+                              <select
+                                id={`${ids}-type-${f.id}`}
+                                value={f.type}
+                                onChange={(e) =>
+                                  updateField(f.id, {
+                                    type: e.target.value as FieldType,
+                                  })
+                                }
+                                className="input"
+                              >
+                                {FIELD_TYPES.map((t) => (
+                                  <option key={t} value={t}>
+                                    {TYPE_LABEL[t]}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setFields((fs) => (fs.length > 1 ? fs.filter((x) => x.id !== f.id) : [{ ...f, name: "", type: "text" }]))}
+                              aria-label={`Remove field ${i + 1}`}
+                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition hover:bg-surface hover:text-ink"
                             >
-                              {FIELD_TYPES.map((t) => (
-                                <option key={t} value={t}>
-                                  {TYPE_LABEL[t]}
-                                </option>
-                              ))}
-                            </select>
+                              <HugeiconsIcon icon={Delete02Icon} size={18} strokeWidth={1.8} />
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setFields((fs) => (fs.length > 1 ? fs.filter((x) => x.id !== f.id) : [{ ...f, name: "", type: "text" }]))}
-                            aria-label={`Remove field ${i + 1}`}
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition hover:bg-surface hover:text-ink"
-                          >
-                            <HugeiconsIcon icon={Delete02Icon} size={18} strokeWidth={1.8} />
-                          </button>
-                        </div>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => setFields((fs) => [...fs, { id: nextId.current++, name: "", type: "text" }])}
-                        className="flex items-center gap-2 rounded-[var(--radius-pill)] px-4 py-2.5 text-sm text-ink-2 transition hover:bg-surface hover:text-ink"
-                      >
-                        <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={1.8} />
-                        Add field
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => setFields((fs) => [...fs, { id: nextId.current++, name: "", type: "text" }])}
+                          className="flex items-center gap-2 rounded-[var(--radius-pill)] px-4 py-2.5 text-sm text-ink-2 transition hover:bg-surface hover:text-ink"
+                        >
+                          <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={1.8} />
+                          Add field
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
 
-            <div className="grid gap-3 pt-3 sm:grid-cols-2 md:grid-cols-3">
-              {EXAMPLES.map((ex) => (
-                <button
-                  key={ex.label}
-                  type="button"
-                  onClick={() => {
-                    setText(ex.prompt);
-                    input.current?.focus();
-                  }}
-                  className="group flex flex-col gap-3 rounded-[var(--radius-lg)] bg-surface/60 p-5 text-left transition-colors duration-200 hover:bg-surface"
-                >
-                  <HugeiconsIcon icon={ex.icon} size={20} strokeWidth={1.6} className="text-ink-3 transition-colors group-hover:text-ink" />
-                  <span className="space-y-1">
-                    <span className="block text-sm text-ink">{ex.label}</span>
-                    <span className="line-clamp-2 text-xs leading-5 text-ink-3">{ex.prompt}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {recent.length > 0 && (
-              <div className="space-y-1 pt-8">
-                <p className="px-2 pb-1 text-xs font-medium text-ink-3">Recent conversations</p>
-                {recent.map((c) => (
-                  <Link key={c.id} href={`/build?c=${c.id}`} className="flex items-baseline justify-between gap-4 rounded-[var(--radius-md)] px-2 py-2.5 transition hover:bg-surface">
-                    <span className="min-w-0 truncate text-sm text-ink">{c.title || "Untitled"}</span>
-                    <span className="shrink-0 text-xs text-ink-3">{formatDateTime(c.updatedAt, false)}</span>
-                  </Link>
+              <div className="grid gap-3 pt-3 sm:grid-cols-2 md:grid-cols-3">
+                {EXAMPLES.map((ex) => (
+                  <button
+                    key={ex.label}
+                    type="button"
+                    onClick={() => {
+                      setText(ex.prompt);
+                      input.current?.focus();
+                    }}
+                    className="group flex flex-col gap-3 rounded-[var(--radius-lg)] bg-surface/60 p-5 text-left transition-colors duration-200 hover:bg-surface"
+                  >
+                    <HugeiconsIcon icon={ex.icon} size={20} strokeWidth={1.6} className="text-ink-3 transition-colors group-hover:text-ink" />
+                    <span className="space-y-1">
+                      <span className="block text-sm text-ink">{ex.label}</span>
+                      <span className="line-clamp-2 text-xs leading-5 text-ink-3">{ex.prompt}</span>
+                    </span>
+                  </button>
                 ))}
               </div>
-            )}
+
+              {recent.length > 0 && (
+                <div className="space-y-1 pt-8">
+                  <p className="px-2 pb-1 text-xs font-medium text-ink-3">Recent conversations</p>
+                  {recent.map((c) => (
+                    <Link key={c.id} href={`/build?c=${c.id}`} className="flex items-baseline justify-between gap-4 rounded-[var(--radius-md)] px-2 py-2.5 transition hover:bg-surface">
+                      <span className="min-w-0 truncate text-sm text-ink">{c.title || "Untitled"}</span>
+                      <span className="shrink-0 text-xs text-ink-3">{formatDateTime(c.updatedAt, false)}</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        <Modal open={gate === "login"} onClose={() => setGate(null)} label="Sign in">
+          <div className="space-y-6 text-center">
+            <div className="space-y-2">
+              <h2 className="text-2xl tracking-tight text-ink">Sign in to build</h2>
+              <p className="text-sm text-ink-2">Your prompt stays here while you sign in.</p>
+            </div>
+            <GoogleButton callbackURL="/build" />
           </div>
-        </>
-      )}
-      <Modal open={gate === "login"} onClose={() => setGate(null)} label="Sign in">
-        <div className="space-y-6 text-center">
-          <div className="space-y-2">
-            <h2 className="text-2xl tracking-tight text-ink">Sign in to build</h2>
-            <p className="text-sm text-ink-2">Your prompt stays here while you sign in.</p>
-          </div>
-          <GoogleButton callbackURL="/build" />
-        </div>
-      </Modal>
-      <Modal
-        open={codeOpen}
-        onClose={() => {
-          setGate(null);
-          setCodeDismissed(true);
-        }}
-        label="Pre-release app login"
-      >
-        <PrereleaseCard
-          onAdmitted={() => {
+        </Modal>
+        <Modal
+          open={codeOpen}
+          onClose={() => {
             setGate(null);
             setCodeDismissed(true);
-            router.refresh();
-            input.current?.focus();
           }}
-        />
-      </Modal>
-    </div>
+          label="Pre-release app login"
+        >
+          <PrereleaseCard
+            onAdmitted={() => {
+              setGate(null);
+              setCodeDismissed(true);
+              router.refresh();
+              input.current?.focus();
+            }}
+          />
+        </Modal>
+      </div>
+      {!chatting && templates ? <div className="pt-16 sm:pt-24">{templates}</div> : null}
+    </>
   );
 }
 

@@ -1,12 +1,10 @@
 /**
- * What the app builder can put on an app, and what a person can start from. Three sections: the templates (whole apps
- * to adopt, from the database: Storelah's defaults, then the community's), the components (each tagged with the kind
- * it belongs to, which the page shows as a small label where the kind changes) and the app icons (one entry, no
- * branch). Nothing here repeats what an earlier entry already shows.
+ * What the app builder can put on an app. Two sections: the components (each tagged with the kind it belongs to, which
+ * the page shows as a small label where the kind changes) and the app icons (one entry, no branch). Nothing here
+ * repeats what an earlier entry already shows. Whole apps to start from live on their own page, /templates.
  * The sidebar (DocsNav) draws docSections() as a BranchedMenu and the page (page.tsx) walks the same list, so the two
  * cannot drift apart.
  */
-import type { ReactNode } from "react";
 import type { IconSvgElement } from "@hugeicons/react";
 import {
   Analytics01Icon,
@@ -25,7 +23,7 @@ import {
   TableIcon,
 } from "@hugeicons/core-free-icons";
 
-export type DocEntry = { value: string; label: string; icon: IconSvgElement | ReactNode; kind?: string };
+export type DocEntry = { value: string; label: string; icon: IconSvgElement; kind?: string };
 /** A section with entries, or a single entry of its own (`value`, no children). */
 export type DocSection = { label: string; value?: string; children?: DocEntry[] };
 
@@ -51,15 +49,8 @@ const COMPONENTS: DocSection = {
 
 const APP_ICONS: DocSection = { label: "App icons", value: "app-icons" };
 
-export const TEMPLATES = "Templates";
-
-/** The sidebar and page anchor of a template's card. */
-export const templateAnchor = (slug: string) => `template-${slug}`;
-
-/** The sections in page order: the templates (left out while there are none), the components, the app icons. */
-export function docSections(templates: DocEntry[]): DocSection[] {
-  return [...(templates.length ? [{ label: TEMPLATES, children: templates }] : []), COMPONENTS, APP_ICONS];
-}
+/** The sections in page order: the components, then the app icons. */
+export const DOC_SECTIONS: DocSection[] = [COMPONENTS, APP_ICONS];
 
 /** Every anchored entry in page order: a section's children, or the section itself when it is a single entry. */
 export const docIds = (sections: DocSection[]) => sections.flatMap((s) => (s.children ? s.children.map((c) => c.value) : s.value ? [s.value] : []));

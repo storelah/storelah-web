@@ -4,7 +4,7 @@
  * The phone's navigation, as a floating pill like Instagram's: inset from the screen's edges and lifted clear of the
  * home indicator, fully rounded so it sits inside an iPhone's rounded screen corners instead of running square into
  * them. Icons only (each named for screen readers); the current one sits on a soft grey capsule. Apps and Logs on the
- * left, Blocks (the docs) and Chats on the right, and in the middle the record button. The button is not drawn here: it
+ * left, Templates and Chats on the right, and in the middle the record button. The button is not drawn here: it
  * is the one CaptureDock the layout renders (DockHost), positioned over the middle slot, so it keeps its hold-to-talk
  * behaviour and its captures in flight. Build is reached from the Apps page and the wordmark in the phone header.
  *
@@ -15,7 +15,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { BookOpen01Icon, BubbleChatIcon, DashboardSquare01Icon, Notification01Icon } from "@hugeicons/core-free-icons";
+import { BubbleChatIcon, DashboardSquare01Icon, Layers01Icon, Notification01Icon } from "@hugeicons/core-free-icons";
 import { cx } from "@/components/ui";
 
 function Tab({ href, label, icon, active }: { href: string; label: string; icon: IconSvgElement; active: boolean }) {
@@ -54,7 +54,7 @@ export function MobileTabBar() {
         <Tab href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} />
         {/* The middle slot, left empty for the record button. */}
         <span aria-hidden />
-        <Tab href="/docs" label="Blocks" icon={BookOpen01Icon} active={path.startsWith("/docs")} />
+        <Tab href="/templates" label="Templates" icon={Layers01Icon} active={path.startsWith("/templates") || path.startsWith("/docs")} />
         <Tab href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} />
       </div>
     </nav>

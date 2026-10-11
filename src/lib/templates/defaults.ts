@@ -4,10 +4,11 @@
  * (goal, streak, leaderboard, heatmap, burndown, funnel, upcoming, kanban, filter chips, charts with series, summary
  * cards with a comparison) plus one designed view where it adds something no component draws.
  */
+import type { TemplateCategory } from "@/lib/db/schema";
 import type { CustomConfig } from "@/lib/registry/custom";
 import type { TemplateCollection, TemplateComponent, TemplateField, TemplateSpec } from "./spec";
 
-export type DefaultTemplate = { slug: string; name: string; description: string; spec: TemplateSpec };
+export type DefaultTemplate = { slug: string; name: string; description: string; category: TemplateCategory; spec: TemplateSpec };
 
 // ---- builders --------------------------------------------------------------------------------------------------------
 
@@ -151,6 +152,7 @@ const gym: DefaultTemplate = {
   slug: "gym-dashboard",
   name: "Gym dashboard",
   description: "Log every set and weigh-in by voice: weekly goal, streak, busiest hours, volume by muscle group and your weight trend.",
+  category: "health",
   spec: {
     app: { name: "Gym", slug: "gym", description: "Workouts and weigh-ins, with a weekly goal and streak.", icon: "dumbbell", iconColor: "orange", color: "red", themed: true },
     collections: [
@@ -192,6 +194,7 @@ const finance: DefaultTemplate = {
   slug: "personal-finance",
   name: "Personal finance",
   description: "Spending against a monthly budget, where it goes, bills coming up and savings jars filling up.",
+  category: "money",
   spec: {
     app: { name: "Money", slug: "money", description: "Spending, bills and savings jars.", icon: "wallet", iconColor: "green", color: "green", themed: true },
     collections: [
@@ -239,6 +242,7 @@ const shop: DefaultTemplate = {
   slug: "shop-sales",
   name: "Shop sales",
   description: "A small shop or stall: today's takings, busy hours, best sellers and catering orders from enquiry to paid.",
+  category: "business",
   spec: {
     app: { name: "Kedai", slug: "kedai", description: "Daily sales and catering orders.", icon: "shopping", iconColor: "amber", color: "yellow", themed: true },
     collections: [
@@ -281,6 +285,7 @@ const trip: DefaultTemplate = {
   slug: "trip-budget",
   name: "Trip budget",
   description: "Keep a trip on budget: what is left, spending per day and per category, and the plan for each day.",
+  category: "travel",
   spec: {
     app: { name: "Trip", slug: "trip", description: "Trip spending against a RM 3,000 budget, and the itinerary.", icon: "sun", iconColor: "cyan", color: "blue", themed: true },
     collections: [
@@ -319,6 +324,7 @@ const habits: DefaultTemplate = {
   slug: "habits-meds",
   name: "Habits & meds",
   description: "Today's pills at a glance, missed doses flagged, and daily habits with a streak, a weekly goal and a year of check-ins.",
+  category: "habits",
   spec: {
     app: { name: "Habits", slug: "habits", description: "Medication doses and daily habits.", icon: "heart", iconColor: "purple", color: "purple", themed: true },
     collections: [

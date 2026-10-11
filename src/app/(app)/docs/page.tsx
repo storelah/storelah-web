@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import type { ReactNode } from "react";
 import { CalendarComponent } from "@/components/renderer/CalendarComponent";
 import { ChartComponent } from "@/components/renderer/ChartComponent";
@@ -6,13 +9,9 @@ import { FormComponent } from "@/components/renderer/FormComponent";
 import { TableComponent } from "@/components/renderer/TableComponent";
 import { Eyebrow, PageTitle } from "@/components/ui";
 import { localToday } from "@/lib/format";
-import { docSections, templateAnchor, TEMPLATES, type DocSection } from "./catalog";
-import { AppIcon, AppTile } from "@/components/AppIcon";
-import { TemplateCard } from "@/components/templates/TemplateCard";
-import { pageMember } from "@/lib/access";
-import { APP_ICON_KEYS, APP_ICON_LABELS, appIconOf } from "@/lib/app-icons";
-import { currentTenantId } from "@/lib/db/tenant";
-import { listPublishedDetails, type TemplateDetail } from "@/lib/templates/templates";
+import { DOC_SECTIONS, type DocSection } from "./catalog";
+import { AppTile } from "@/components/AppIcon";
+import { APP_ICON_KEYS, APP_ICON_LABELS } from "@/lib/app-icons";
 import { DocsNav } from "./DocsNav";
 import { burndownVariants, funnelVariants, heatmapVariants, stackedChartColorVariants, stackedChartVariants } from "./demos-charts";
 import { colored, colorSlide, type PaletteName } from "./palettes";
@@ -22,7 +21,7 @@ import { goalVariants, leaderboardVariants, streakVariants, summaryCardVariants 
 import { VariantCarousel, type DocVariant } from "./VariantCarousel";
 import { BY_CATEGORY, BY_WEEK, calendarDays, EXPENSES, heatDays, TABLE_ROWS } from "./samples";
 
-export const metadata: Metadata = { title: "Blocks · storelah" };
+export const metadata: Metadata = { title: "Docs · storelah" };
 export const dynamic = "force-dynamic";
 
 const amount = EXPENSES.fields.find((f) => f.key === "amount");
@@ -181,49 +180,31 @@ function demos(today: string): Record<string, DocVariant[]> {
   };
 }
 
-/** The Templates section: one card per published template, each opening the template's own page. */
-function Templates({ templates, today }: { templates: TemplateDetail[]; today: string }) {
-  return (
-    <div className="space-y-6">
-      <h2 className="text-2xl font-normal tracking-tight text-ink">{TEMPLATES}</h2>
-      <div className="space-y-4">
-        {templates.map((t) => (
-          <TemplateCard key={t.slug} id={templateAnchor(t.slug)} template={t} today={today} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** The published templates, as the reader may see them (a visitor reads as no one). Never fails the page. */
-async function readTemplates(): Promise<TemplateDetail[]> {
-  try {
-    return (await pageMember()) ? await listPublishedDetails(await currentTenantId()) : await listPublishedDetails();
-  } catch {
-    return [];
-  }
-}
-
-export default async function DocsPage() {
-  const today = localToday();
-  const byId = demos(today);
-  const templates = await readTemplates();
-  const sections = docSections(
-    templates.map((t) => ({ value: templateAnchor(t.slug), label: t.name, icon: <AppIcon icon={appIconOf({ slug: t.slug, name: t.name, icon: t.icon }).icon} size={18} /> })),
-  );
+/**
+ * The components docs (/docs): every component an app can have, with live examples, and the app icons. Reached from
+ * the Templates page, which it sits under (the back link); not in the main navigation.
+ */
+export default function DocsPage() {
+  const byId = demos(localToday());
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-[220px_minmax(0,1fr)]">
       {/* Pinned on every size: at the top below lg (the phone header steps aside on this page), beside the page from lg. */}
       <aside className="sticky top-0 z-20 -mx-4 max-h-[calc(100dvh-1rem)] overflow-y-auto bg-bg/90 px-4 py-2 backdrop-blur-xl max-lg:shadow-[0_1px_0_var(--color-line)] sm:-mx-6 sm:px-6 lg:top-24 lg:mx-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
-        <DocsNav sections={sections} />
+        <DocsNav sections={DOC_SECTIONS} />
       </aside>
 
       <div className="min-w-0 space-y-16">
-        <PageTitle sub="Templates to start an app from, and every component an app can have, with live examples.">Blocks</PageTitle>
+        <div className="space-y-3">
+          <Link href="/templates" className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] text-sm text-ink-3 transition-colors outline-none hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2">
+            <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={1.8} />
+            Templates
+          </Link>
+          <PageTitle sub="Every component an app can have, and the icons it can wear, with live examples.">Docs</PageTitle>
+        </div>
 
-        {sections.map((section) =>
-          section.label === TEMPLATES ? <Templates key="templates" templates={templates} today={today} /> : <Group key={section.label} section={section} byId={byId} />,
-        )}
+        {DOC_SECTIONS.map((section) => (
+          <Group key={section.label} section={section} byId={byId} />
+        ))}
       </div>
     </div>
   );

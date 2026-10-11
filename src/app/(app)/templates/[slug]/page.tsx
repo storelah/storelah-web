@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
 import { AppTile } from "@/components/AppIcon";
-import { templateByline } from "@/components/templates/links";
+import { TEMPLATE_CATEGORY_LABELS, templateByline, templatesHref } from "@/components/templates/links";
 import { TemplatePreview } from "@/components/templates/TemplatePreview";
 import { Eyebrow } from "@/components/ui";
 import { pageMember } from "@/lib/access";
@@ -13,7 +13,6 @@ import { currentTenantId } from "@/lib/db/tenant";
 import { localToday } from "@/lib/format";
 import { checkTemplateSpec } from "@/lib/templates/spec";
 import { getTemplate } from "@/lib/templates/templates";
-import { templateAnchor } from "../../catalog";
 import { DraftNote, TemplateActions } from "./TemplateActions";
 
 export const dynamic = "force-dynamic";
@@ -46,9 +45,9 @@ export default async function TemplatePage({ params }: { params: Promise<{ slug:
       <div className="space-y-4">
         <div className="flex items-start gap-1.5">
           <Link
-            href={draft ? "/profile" : `/docs#${templateAnchor(template.slug)}`}
-            aria-label={draft ? "Back to your templates" : "Back to templates"}
-            title={draft ? "Back to your templates" : "Back to templates"}
+            href={template.isMine ? templatesHref("yours") : templatesHref()}
+            aria-label={template.isMine ? "Back to your templates" : "Back to templates"}
+            title={template.isMine ? "Back to your templates" : "Back to templates"}
             className="-ml-1 mr-1 mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-ink-2 transition outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2 sm:mt-1"
           >
             <HugeiconsIcon icon={ArrowLeft02Icon} size={18} strokeWidth={1.8} />
@@ -59,7 +58,13 @@ export default async function TemplatePage({ params }: { params: Promise<{ slug:
           <h1 className="min-w-0 text-3xl font-normal tracking-tight text-ink sm:text-4xl">{template.name}</h1>
         </div>
         <div className="max-w-2xl space-y-1">
-          <p className="text-sm text-ink-3">{draft ? `Draft by ${template.authorName}` : templateByline(template)}</p>
+          <p className="text-sm text-ink-3">
+            {draft ? `Draft by ${template.authorName}` : templateByline(template)}
+            {" · "}
+            <Link href={templatesHref(template.category)} className="transition-colors hover:text-ink">
+              {TEMPLATE_CATEGORY_LABELS[template.category]}
+            </Link>
+          </p>
           {template.description && <p className="text-base leading-relaxed text-ink-2">{template.description}</p>}
         </div>
         <TemplateActions slug={template.slug} name={template.name} draft={draft} mine={template.isMine} />

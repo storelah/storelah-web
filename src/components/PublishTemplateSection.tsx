@@ -2,15 +2,15 @@
 
 /**
  * On the Structure tab, above Delete: share the app's structure as a template. A name and a description (the app's,
- * to start with) make a draft (POST /api/templates); the draft's own page is the preview, where it is published or
+ * to start with) and a category (the gallery's chips) make a draft (POST /api/templates); the draft's own page is the preview, where it is published or
  * discarded. Entries never leave the account: the export carries tables, columns and views only.
  */
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { skippedKey, templateHref } from "@/components/templates/links";
+import { categoryOptions, skippedKey, templateHref } from "@/components/templates/links";
 import { Button } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
-import type { App } from "@/lib/db/schema";
+import type { App, TemplateCategory } from "@/lib/db/schema";
 
 type SharedApp = Pick<App, "slug" | "name" | "description">;
 
@@ -34,9 +34,10 @@ function PublishDialog({ app, open, onClose }: { app: SharedApp; open: boolean; 
   const router = useRouter();
   const [name, setName] = useState(app.name.slice(0, 60));
   const [description, setDescription] = useState(app.description.slice(0, 300));
+  const [category, setCategory] = useState<TemplateCategory | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = name.trim().length > 0 && !busy;
+  const ready = name.trim().length > 0 && category !== "" && !busy;
 
   async function preview() {
     if (!ready) return;
@@ -45,7 +46,7 @@ function PublishDialog({ app, open, onClose }: { app: SharedApp; open: boolean; 
     const res = await fetch("/api/templates", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ appSlug: app.slug, name: name.trim(), description: description.trim() }),
+      body: JSON.stringify({ appSlug: app.slug, name: name.trim(), description: description.trim(), category }),
     });
     const json = (await res.json().catch(() => ({}))) as { error?: string; template?: { slug: string }; skipped?: string[] };
     if (!res.ok || !json.template) {
@@ -80,6 +81,28 @@ function PublishDialog({ app, open, onClose }: { app: SharedApp; open: boolean; 
               Name
             </label>
             <input id="template-name" className="input" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} disabled={busy} autoComplete="off" />
+          </div>
+          <div>
+            <label htmlFor="template-category" className="label">
+              Category
+            </label>
+            <select
+              id="template-category"
+              className="input"
+              value={category}
+              onChange={(e) => setCategory(e.target.value as TemplateCategory | "")}
+              disabled={busy}
+              required
+            >
+              <option value="" disabled>
+                Pick where it is listed
+              </option>
+              {categoryOptions.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label htmlFor="template-description" className="label">
