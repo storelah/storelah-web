@@ -5,7 +5,7 @@
  * taller track; as the page scrolls through the track, the next thing people track becomes active: its word darkens and
  * the browser window crossfades to that app's Overview, as storelah's own template for it draws it (Personal finance,
  * Gym dashboard, Shop sales, Trip budget, with their sample entries), with a short anime.js transition. Then the page carries on to the next section. Clicking a word scrolls to
- * its step. On a phone a readable crop of the same screen replaces the window. Reduced motion: no pin, no tweening; the
+ * its step. On a phone the same whole screen shows, scaled to the width. Reduced motion: no pin, no tweening; the
  * four screens are simply listed one after another.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -18,8 +18,6 @@ type Item = {
   name: string;
   /** The template's Overview at 1440 × 900 (the app's sidebar left out), for the browser window. */
   screen: string;
-  /** A readable 1.2 : 1 crop of one of its components, for a phone. */
-  crop: string;
   alt: string;
 };
 
@@ -27,25 +25,21 @@ const ITEMS: Item[] = [
   {
     name: "Spending",
     screen: "/landing/screen-finance.png",
-    crop: "/landing/crop-finance.png",
     alt: "A Spending app: spent this month, a monthly budget burn-down, a spending limit gauge and where the money goes",
   },
   {
     name: "Workouts",
     screen: "/landing/screen-workouts.png",
-    crop: "/landing/crop-workouts.png",
     alt: "A Gym app: workouts and calories this week, a streak, minutes per week by muscle and when you train",
   },
   {
     name: "Sales",
     screen: "/landing/screen-sales.png",
-    crop: "/landing/crop-sales.png",
     alt: "A shop sales app: today's sales and orders, the monthly target, daily sales by payment and busy hours",
   },
   {
     name: "Trips",
     screen: "/landing/screen-trips.png",
-    crop: "/landing/crop-trips.png",
     alt: "A trip budget app: budget left, spent per day, spent this week and spending by category",
   },
 ];
@@ -143,8 +137,8 @@ export function DeviceScene({ heading }: { heading: React.ReactNode }) {
             {ITEMS.map((it) => (
               <li key={it.name}>
                 <p className="text-[1.75rem] font-bold tracking-[-0.045em] text-ink">{it.name}</p>
-                <div className="relative mt-4 aspect-[1.2] w-full max-w-xl overflow-hidden rounded-[18px] border border-[#e6e6e9] bg-white">
-                  <Image src={it.crop} alt={it.alt} fill sizes="(min-width: 640px) 576px, 100vw" className="object-cover" />
+                <div className="relative mt-4 aspect-[2368/1800] w-full max-w-xl overflow-hidden rounded-[18px] border border-[#e6e6e9] bg-white">
+                  <Image src={it.screen} alt={it.alt} fill sizes="(min-width: 640px) 576px, 100vw" className="object-contain object-top" />
                 </div>
               </li>
             ))}
@@ -187,19 +181,17 @@ export function DeviceScene({ heading }: { heading: React.ReactNode }) {
         </Safari>
       </div>
 
-      {/* Phones: a readable crop of the same screen. */}
-      <div className="relative mx-auto aspect-[1.2] w-full overflow-hidden rounded-[18px] border border-[#e6e6e9] bg-white sm:hidden">
-        {ITEMS.map((it, i) => (
-          <Image
-            key={it.name}
-            data-crop={i}
-            src={it.crop}
-            alt={i === active ? it.alt : ""}
-            fill
-            sizes="100vw"
-            className={cx("object-cover", i !== 0 && "opacity-0")}
-          />
-        ))}
+      {/* Phones: the whole screen, scaled to the width, in the same window. */}
+      <div className="mx-auto w-full sm:hidden">
+        <Safari url="storelah.com/apps" className="drop-shadow-[0_12px_28px_rgb(10_10_10/0.08)]">
+          {ITEMS.map((it, i) => (
+            <div key={it.name} data-crop={i} className={cx("absolute inset-0", i !== 0 && "opacity-0")}>
+              <div className="relative aspect-[2368/1800] w-full">
+                <Image src={it.screen} alt={i === active ? it.alt : ""} fill sizes="100vw" className="object-contain object-top" />
+              </div>
+            </div>
+          ))}
+        </Safari>
       </div>
     </div>
         </div>

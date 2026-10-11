@@ -4,7 +4,7 @@
  * dark-mode fills are dropped (the landing page is light only), the mask ids are prefixed, and `children` can fill the
  * window instead of a screenshot.
  */
-import type { HTMLAttributes, ReactNode } from "react"
+import { useId, type HTMLAttributes, type ReactNode } from "react"
 import Image from "next/image"
 
 const SAFARI_WIDTH = 1203
@@ -44,6 +44,9 @@ export function Safari({
   style,
   ...props
 }: SafariProps) {
+  // Each window needs its own mask id: with two on a page (one hidden at some widths), a shared id would point at the
+  // hidden one's mask, which doesn't render, and the screen area would stay blank.
+  const maskId = `safari-punch-${useId().replace(/:/g, "")}`
   const hasVideo = !!videoSrc
   const hasMedia = hasVideo || !!imageSrc || !!children
 
@@ -122,7 +125,7 @@ export function Safari({
         style={{ transform: "translateZ(0)" }}
       >
         <defs>
-          <mask id="safari-punch" maskUnits="userSpaceOnUse">
+          <mask id={maskId} maskUnits="userSpaceOnUse">
             <rect
               x="0"
               y="0"
@@ -150,7 +153,7 @@ export function Safari({
 
         <g
           clipPath="url(#safari-clip)"
-          mask={hasMedia ? "url(#safari-punch)" : undefined}
+          mask={hasMedia ? `url(#${maskId})` : undefined}
         >
           <path
             d="M0 52H1202V741C1202 747.627 1196.63 753 1190 753H12C5.37258 753 0 747.627 0 741V52Z"
