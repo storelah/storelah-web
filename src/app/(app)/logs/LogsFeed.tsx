@@ -4,7 +4,7 @@
  * The Logs page's list of what was said or typed, laid out like a phone's notifications: grouped by day, one row per
  * entry with a tile tinted by its outcome, an unread dot for entries that arrived since the last visit, and
  * "Mark all read". A row opens in place to the recording and the details stored with it (the same Details as the
- * app's Recordings view); `entry` (a sidebar row) arrives with that one open and scrolled to.
+ * app's Recordings view); `entry` (from a link) arrives with that one open and scrolled to.
  *
  * "Read" is per browser: the moment of the previous visit is kept in localStorage. It moves forward when the person
  * leaves the page (so what is new stays marked while they look) or at once with "Mark all read".
@@ -223,7 +223,7 @@ function useMarkSeenOnLeave() {
 export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPage; now: string; entry?: string | null }) {
   const [open, setOpen] = useState<string | null>(entry);
   const [opened, setOpened] = useState<Set<string>>(() => new Set(entry ? [entry] : []));
-  // Another entry asked for (a sidebar row tapped while this page is open): open that one instead.
+  // Another entry asked for (a link followed while this page is open): open that one instead.
   const [asked, setAsked] = useState(entry);
   if (entry !== asked) {
     setAsked(entry);

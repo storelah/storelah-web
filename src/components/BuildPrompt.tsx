@@ -208,7 +208,7 @@ export function BuildPrompt({
     const words = text.trim();
     if (!words) return;
     if (!chatting) window.history.replaceState(null, "", `/build?c=${chatId}`);
-    // The sidebar lists it (or moves it to the top) at once, without reloading the page under the chat.
+    // The Chats page lists it (or moves it to the top) at once, without reloading the page under the chat.
     announceConversation(chatId, chatting ? undefined : conversationTitle(words));
     stick.current = true;
     setSentAt(messages.length);
@@ -380,10 +380,10 @@ export function BuildPrompt({
 
   return (
     <>
-      {/* While chatting it fills the screen below the shell: on a phone the slim header (3.5rem) and <main>'s top padding
-          (2rem); from sm up there is no header (the sidebar is beside it), only the padding. -mb-32 takes back <main>'s
-          bottom padding, which is there for the tab bar that steps aside during a chat. */}
-      <div className={cx("mx-auto w-full max-w-[760px] text-left", chatting && "-mb-32 flex min-h-[calc(100dvh-5.5rem)] flex-col sm:min-h-[calc(100dvh-2rem)]")}>
+      {/* While chatting it fills the screen below the header (3.5rem on a phone, 4rem from sm up) and <main>'s top
+          padding (2rem). -mb-32 takes back <main>'s bottom padding, which is there for the tab bar that steps aside
+          during a chat. */}
+      <div className={cx("mx-auto w-full max-w-[760px] text-left", chatting && "-mb-32 flex min-h-[calc(100dvh-5.5rem)] flex-col sm:min-h-[calc(100dvh-6rem)]")}>
         <div className={cx("relative text-center", active ? "pb-1" : "pb-6")}>
           <div role="heading" aria-level={1}>
             <ParticleText

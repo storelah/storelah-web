@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * The user's conversations with the builder, newest first, in the same rows as the Logs page; each one reopens on the
- * Build page. The phone's tab bar links here (there is no sidebar on a phone); the sidebar's collapsed chat icon too.
+ * Build page. Reached from the Profile page (the Profile tab in the bottom bar).
  */
 export default async function ChatsPage() {
   // A visitor has no workspace: the list shows empty.

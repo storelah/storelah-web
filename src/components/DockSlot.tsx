@@ -5,9 +5,8 @@
  * change. The layout renders the button once (DockHost); a page that wants it on a computer screen says so by
  * rendering <DockSlot />, inside an app with that app's id so entries are routed among its tables.
  *
- *  - Phones: the button always sits in the bottom tab bar, raised over its notch (MobileTabBar). On an app page it
- *    files into that app; anywhere else the decision model picks the app.
- *  - From sm up: it floats at the bottom centre, only on pages that render a DockSlot (the apps grid and every app).
+ * The button always sits in the middle of the floating tab bar (TabBar), on every screen size. On an app page (which
+ * renders a DockSlot with its id) it files into that app; anywhere else the decision model picks the app.
  */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { CaptureDock } from "@/components/CaptureDock";
@@ -33,8 +32,8 @@ export function DockSlot({ appId }: { appId?: string }) {
     setSlot({ appId });
     return () => setSlot(null);
   }, [setSlot, appId]);
-  // Keeps the end of the page clear of the floating button on a computer screen (phones pad <main> for the tab bar).
-  return <div aria-hidden className="h-40 max-sm:hidden" />;
+  // <main> is padded for the tab bar on every screen size, so nothing more is needed here.
+  return null;
 }
 
 /** The button itself, rendered once by the layout for admitted users. */
@@ -43,7 +42,7 @@ export function DockHost() {
   return (
     // data-tabbar: steps aside with the tab bar while a build chat has its prompt bar pinned to the bottom (globals.css).
     <div data-tabbar className="contents">
-      <CaptureDock appId={slot?.appId} desktop={slot !== null} />
+      <CaptureDock appId={slot?.appId} />
     </div>
   );
 }

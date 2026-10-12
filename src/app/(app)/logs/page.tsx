@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Everything the user has said or typed across all apps, as a notifications screen (LogsFeed). Conversations live on
- * /chats. `?entry=<capture id>` (the sidebar's recent logs) opens that entry.
+ * /chats. `?entry=<capture id>` opens that entry.
  */
 export default async function LogsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; entry?: string | string[] }> }) {
   const [member, { tab, entry }] = await Promise.all([pageMember(), searchParams]);

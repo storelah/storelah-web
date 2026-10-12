@@ -66,11 +66,10 @@ type Phase = "idle" | "recording";
  *
  * It is drawn as a luminous blue glass orb with voice bars that follow the voice (GlassOrb).
  *
- * It is rendered once, by the layout (DockHost in DockSlot.tsx). On a phone it sits in the middle of the tab bar on
- * every page; from sm up it floats at the bottom centre of the content, and only when `desktop` is set
- * (a page asked for it with <DockSlot />).
+ * It is rendered once, by the layout (DockHost in DockSlot.tsx), and sits in the middle of the floating tab bar
+ * (TabBar) on every page and every screen size.
  */
-export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop?: boolean }) {
+export function CaptureDock({ appId }: { appId?: string }) {
   const router = useRouter();
   const reduce = useReducedMotion();
   const [phase, setPhaseState] = useState<Phase>("idle");
@@ -135,8 +134,6 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
   }, []);
 
   const dockDemo = useDockDemo();
-  // The dev demo shows the button on a computer screen too, on any page.
-  const desktop = asked || dockDemo != null;
 
   /** Press: recording starts at once. Whether it is kept is decided on release. */
   async function press() {
@@ -237,10 +234,9 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
     <>
     <div
       className={cx(
-        "pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 transition-[left] duration-300 ease-out sm:left-[var(--sidebar-w,0px)]",
-        // Phone: just above the tab bar (4rem tall, lifted by the home-indicator inset or 12px) and its record orb.
+        "pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4",
+        // Just above the tab bar (4rem tall, lifted by the home-indicator inset or 12px) and its record orb.
         "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.75rem)]",
-        desktop ? "sm:bottom-[calc(10rem+env(safe-area-inset-bottom))]" : "sm:bottom-10",
       )}
     >
       <div
@@ -248,14 +244,13 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
           "flex w-[min(22rem,100%)] flex-col justify-end gap-3",
           // Never taller than the screen above it.
           "max-h-[calc(100dvh-max(0.75rem,env(safe-area-inset-bottom))-5.75rem-env(safe-area-inset-top))]",
-          desktop ? "sm:max-h-[calc(100dvh-11rem-env(safe-area-inset-bottom))]" : "sm:max-h-[calc(100dvh-3.5rem)]",
         )}
       >
         {/* Captures being worked on, newest nearest the button. Not asked for on a computer screen without a DockSlot. */}
         <div
           className={cx(
             "hidden shrink-0 flex-col gap-3",
-            !recording && (desktop ? "has-[[data-capture-card]]:flex" : "max-sm:has-[[data-capture-card]]:flex"),
+            !recording && "has-[[data-capture-card]]:flex",
           )}
         >
           <AnimatePresence mode="popLayout">
@@ -326,7 +321,7 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
     />
     {/* display: contents, so a parent's spacing utilities (space-y-*) cannot put margins on the fixed layers below.
         Not asked for on a computer screen: display none from sm up hides every layer, while the phone keeps its button. */}
-    <div className={cx("contents", !desktop && "sm:hidden")}>
+    <div className="contents">
 
       <AnimatePresence>
         {/* While recording: the page blurs and steps back, at once, so the waveform and its words always land on it. */}
@@ -345,11 +340,10 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
         )}
       </AnimatePresence>
 
-      {/* Phone: the orb sits in the middle slot of the floating tab bar (MobileTabBar: 4rem tall, lifted by the
-          home-indicator inset or 12px), 2px above its bottom edge so it is centred in it. From sm up it centres on the
-          content beside the sidebar (--sidebar-w, set by AppShell) and slides along when the sidebar opens or closes.
-          Everything that belongs above it is in the stack above. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+2px)] z-50 flex flex-col items-center px-4 transition-[left] duration-300 ease-out sm:bottom-10 sm:left-[var(--sidebar-w,0px)] sm:pb-[env(safe-area-inset-bottom)]">
+      {/* The orb sits in the middle slot of the floating tab bar (TabBar: 4rem tall, lifted by the home-indicator inset
+          or 12px), 2px above its bottom edge so it is centred in it. Everything that belongs above it is in the stack
+          above. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+2px)] z-50 flex flex-col items-center px-4">
         {/* The button stays centred; the type/voice toggle hangs off its right edge. */}
         <div className="pointer-events-auto relative flex items-center">
           <AnimatePresence initial={false} mode="popLayout">
@@ -405,7 +399,7 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
                   // Held: springs up at once. Let go: springs back.
                   animate={{ scale: pressed && !reduce ? ARMED_SCALE : 1 }}
                   transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                  className="relative block h-15 w-15 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-line-strong sm:h-22 sm:w-22 sm:focus-visible:ring-surface-2"
+                  className="relative block h-15 w-15 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-line-strong"
                   style={{ WebkitTouchCallout: "none" }}
                 >
                   {/* A tap shakes the orb: the button felt the tap and is asking for a hold. */}
@@ -425,12 +419,12 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
             // On a phone, beside the mic it is a small badge on its shoulder, clear of the tab bar's items; beside the
             // text field it sits at the field's right edge as on a computer.
             className={cx(
-              "absolute left-full flex h-12 w-12 items-center justify-center rounded-full border border-line/70 bg-bg/80 text-ink-2 shadow-[0_6px_14px_-6px_rgb(0_0_0/0.25)] backdrop-blur-md transition hover:text-ink max-sm:h-9 max-sm:w-9",
-              typing ? "top-1/2 ml-4 -translate-y-1/2 max-sm:ml-2" : "top-1/2 ml-4 -translate-y-1/2 max-sm:-top-3 max-sm:-ml-3 max-sm:translate-y-0",
+              "absolute left-full flex h-9 w-9 items-center justify-center rounded-full border border-line/70 bg-bg/80 text-ink-2 shadow-[0_6px_14px_-6px_rgb(0_0_0/0.25)] backdrop-blur-md transition hover:text-ink",
+              typing ? "top-1/2 ml-2 -translate-y-1/2" : "-top-3 -ml-3",
               pressed && "pointer-events-none opacity-0",
             )}
           >
-            <HugeiconsIcon icon={typing ? Cancel01Icon : TextFontIcon} size={20} strokeWidth={1.8} className="max-sm:size-4" />
+            <HugeiconsIcon icon={typing ? Cancel01Icon : TextFontIcon} size={20} strokeWidth={1.8} className="size-4" />
           </button>
         </div>
       </div>
