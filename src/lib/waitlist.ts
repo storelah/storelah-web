@@ -45,8 +45,8 @@ export async function waitlistMessage(to: string): Promise<WaitlistMessage> {
     to,
     replyTo: cfg.replyTo,
     subject: WAITLIST_SUBJECT,
-    html: await render(WaitlistJoinedEmail()),
-    text: waitlistJoinedText(),
+    html: await render(WaitlistJoinedEmail({ email: to })),
+    text: waitlistJoinedText(to),
     headers: {},
   };
 }
