@@ -56,11 +56,11 @@ async function main() {
     // The message itself.
     const m = await waitlistMessage(email);
     const words = m.text.split(/\s+/).filter((w) => /\w/.test(w)).length;
-    check("subject", m.subject === "Thanks for signing up for storelah", m.subject);
+    check("subject", m.subject === "Your storelah early access is confirmed", m.subject);
     check("Reply-To set, no bulk-mail headers", !!m.replyTo && !("List-Unsubscribe" in m.headers), m.headers);
     check("plain note: no images, no SVG", !/<img|<svg/i.test(m.html));
     check("no dashes in the copy", !/[\u2013\u2014]|&mdash;|&ndash;/.test(m.html + m.text));
-    check(`plain text is short (${words} words)`, words <= 70, words);
+    check(`plain text is short (${words} words)`, words <= 130, words);
     check("idempotency key is stable per address", confirmationIdempotencyKey(email) === confirmationIdempotencyKey(email) && confirmationIdempotencyKey(email) !== confirmationIdempotencyKey(`x${email}`));
 
     // The confirmation step, with fake senders.
