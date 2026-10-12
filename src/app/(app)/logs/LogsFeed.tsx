@@ -17,7 +17,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Drawer } from "vaul";
-import { Alert02Icon, ArrowDown01Icon, Cancel01Icon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
+import { Alert02Icon, ArrowDown01Icon, FloppyDiskIcon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
 import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
 import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
@@ -49,9 +49,24 @@ function Mark({ icon, tone, label, box = "h-10 w-10" }: { icon: IconSvgElement; 
   );
 }
 
+/**
+ * "Not saved", drawn quietly: the save icon struck through, in grey. Nothing went wrong that needs the person; the
+ * words just did not become an entry, so it does not get an alarming red cross.
+ */
+function NotSavedMark() {
+  return (
+    <span role="img" aria-label="Not saved" title="Not saved" className="relative flex h-10 w-10 shrink-0 items-center justify-center text-ink-3">
+      <HugeiconsIcon icon={FloppyDiskIcon} size={22} strokeWidth={1.8} />
+      <svg aria-hidden viewBox="0 0 24 24" className="absolute size-[22px]" fill="none" strokeLinecap="round">
+        <line x1="3.5" y1="3.5" x2="20.5" y2="20.5" stroke="currentColor" strokeWidth={1.8} />
+      </svg>
+    </span>
+  );
+}
+
 function Lead({ c }: { c: CaptureLogRow }) {
   const status = STATUS[c.status] ?? STATUS.failed;
-  if (c.status === "failed") return <Mark icon={Cancel01Icon} tone="text-bad" label="Not saved" />;
+  if (c.status === "failed") return <NotSavedMark />;
   if (c.status === "needs_confirmation") return <Mark icon={Alert02Icon} tone="text-warn" label="Needs confirming" />;
   if (c.status === "processing") return <Tile tone={TONE.processing} icon={status.icon} label="Working on it" />;
   if ((c.status === "saved" || c.status === "confirmed") && c.appSlug && c.appName) {
@@ -66,7 +81,7 @@ function Lead({ c }: { c: CaptureLogRow }) {
 }
 
 /**
- * An opened entry, kept to what the row does not already say: how sure the model was, and the recording. The time is
+ * An opened entry, kept to what the row does not already say: where the model leaned, and the recording. The time is
  * in the row's meta line and the day in its group header, so neither is repeated here.
  */
 function EntryDetails({ c, player = true }: { c: CaptureLogRow; player?: boolean }) {
@@ -79,9 +94,6 @@ function EntryDetails({ c, player = true }: { c: CaptureLogRow; player?: boolean
   return (
     <div className="space-y-4">
       {c.status === "needs_confirmation" && <HeldEntry id={c.id} />}
-      <p className="text-xs">
-        <span className="text-ink-3">Confidence</span> <span className="font-medium text-ink-2">{Math.round(c.confidence * 100)}%</span>
-      </p>
       {/* A held entry's confirm card already shows "Which app", as the picker. */}
       {c.status !== "needs_confirmation" && <Distribution title="Which app" probabilities={d.appProbabilities} chosen={d.app?.name ?? null} />}
       {c.status !== "needs_confirmation" && <Distribution title="Which table" probabilities={d.targetProbabilities} chosen={d.target?.label ?? null} />}
@@ -157,7 +169,7 @@ function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome:
                 <Lead c={c} />
                 <div className="min-w-0 flex-1">
                   <Drawer.Title className="text-[15px] leading-snug text-ink">{c.transcript ? `“${c.transcript}”` : <em className="text-ink-3">{c.status === "processing" ? "Listening back…" : "Nothing heard"}</em>}</Drawer.Title>
-                  <p className="mt-1 text-xs text-ink-3">{`${timeOfDay(c.createdAt)} · ${outcome}`}</p>
+                  <p className="mt-1 text-xs text-ink-3">{metaOf(c, outcome)}</p>
                 </div>
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 py-4">
@@ -176,12 +188,16 @@ function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome:
   );
 }
 
-/** Where an entry ended up, as its row and its sheet say it. */
+/** Where an entry ended up, as its row and its sheet say it. Nothing for one that was not saved: its icon says so. */
 function outcomeOf(c: CaptureLogRow) {
+  if (c.status === "failed") return "";
   const filed = c.appName ? `${c.appName}${c.collectionLabel ? ` › ${c.collectionLabel}` : ""}` : null;
   const status = STATUS[c.status] ?? STATUS.failed;
   return c.status === "saved" || c.status === "confirmed" ? (filed ? `Saved to ${filed}` : "Saved") : status.text;
 }
+
+/** The row's second line: the time, then the outcome when there is one. */
+const metaOf = (c: CaptureLogRow, outcome: string) => (outcome ? `${timeOfDay(c.createdAt)} · ${outcome}` : timeOfDay(c.createdAt));
 
 const SEEN_KEY = "logs:seen-at";
 
@@ -191,7 +207,7 @@ const TONE: Record<string, string> = {
   saved: "bg-ok/12 text-ok",
   confirmed: "bg-ok/12 text-ok",
   needs_confirmation: "bg-warn/14 text-warn",
-  failed: "bg-bad/10 text-bad",
+  failed: "bg-surface-2 text-ink-3",
   discarded: "bg-surface-2 text-ink-3",
 };
 
@@ -302,7 +318,7 @@ export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPa
                   unread={unread(c)}
                   tile={<Lead c={c} />}
                   title={c.transcript ? `“${c.transcript}”` : <em className="text-ink-3">{c.status === "processing" ? "Listening back…" : "Nothing heard"}</em>}
-                  meta={`${timeOfDay(c.createdAt)} · ${outcome}`}
+                  meta={metaOf(c, outcome)}
                   trailing={<HugeiconsIcon icon={ArrowDown01Icon} size={16} strokeWidth={1.8} className={cx("text-ink-3 transition-transform", expanded && "rotate-180")} />}
                 />
                 {expanded && (
