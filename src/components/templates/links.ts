@@ -4,6 +4,9 @@ import type { TemplateSummary } from "@/lib/templates/templates";
 
 export const templateHref = (slug: string) => `/templates/${slug}`;
 
+/** The gallery's line under its title (the page and its loading state). */
+export const TEMPLATES_INTRO = "Start an app from one of these. You get its tables and views; the entries are yours to add.";
+
 /** The gallery narrowed by a chip: a category, or the reader's own ("yours"); everything for none or "all". */
 export const templatesHref = (filter?: string | null) =>
   filter && filter !== "all" ? `/templates?category=${encodeURIComponent(filter)}` : "/templates";

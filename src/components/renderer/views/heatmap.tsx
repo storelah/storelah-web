@@ -9,7 +9,7 @@ export const heatmapView = defineView<"heatmap", { days: DayBucket[]; cells: Wee
   skeleton: () => ({ lines: 4 }),
   load: ({ tenantId, col, config, filters }) => heatmapData(tenantId, col, config, filters),
   preview: ({ table, config, today }) => previewHeatmap(table, config, today),
-  render: ({ days, cells }, { title, config, today, colors, field }) => (
-    <HeatmapComponent title={title} config={config} today={today} days={days} cells={cells} field={field(config.field)} colors={colors} />
+  render: ({ days, cells }, { mode, title, config, today, colors, field }) => (
+    <HeatmapComponent title={title} config={config} today={today} days={days} cells={cells} field={field(config.field)} colors={colors} labels={mode !== "thumb"} />
   ),
 });

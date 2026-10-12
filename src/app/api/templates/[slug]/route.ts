@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { guardApi } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
+import { templatesChanged } from "@/lib/templates/cache";
 import { badRequest, notFound, SLUG } from "@/lib/templates/http";
 import { deleteTemplate, getTemplate } from "@/lib/templates/templates";
 
@@ -20,5 +21,7 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/templates/[s
   if (denied) return denied;
   const { slug } = await ctx.params;
   if (!SLUG.test(slug)) return badRequest("Bad template slug");
-  return (await deleteTemplate(await currentTenantId(), slug)) ? NextResponse.json({ ok: true }) : notFound();
+  if (!(await deleteTemplate(await currentTenantId(), slug))) return notFound();
+  templatesChanged();
+  return NextResponse.json({ ok: true });
 }

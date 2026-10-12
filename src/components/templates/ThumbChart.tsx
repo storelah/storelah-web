@@ -12,6 +12,8 @@ import { chartInk, seriesColors } from "@/components/renderer/echarts-base";
 
 const W = 300;
 const H = 120;
+/** Coordinates to the hundredth: finer is invisible at a thumb's size, and every digit is sent with the page. */
+const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export function ThumbChart({
   title,
@@ -43,7 +45,7 @@ export function ThumbChart({
     shape = (
       <g transform={`translate(${W / 2} ${H / 2 + 4}) rotate(-90)`}>
         {lens.map((len, i) => (
-          <circle key={i} r={r} fill="none" stroke={colors[i % colors.length]} strokeWidth={18} strokeDasharray={`${Math.max(0, len - 3)} ${c}`} strokeDashoffset={-starts[i]} />
+          <circle key={i} r={r} fill="none" stroke={colors[i % colors.length]} strokeWidth={18} strokeDasharray={`${r2(Math.max(0, len - 3))} ${r2(c)}`} strokeDashoffset={r2(-starts[i])} />
         ))}
       </g>
     );
@@ -52,7 +54,7 @@ export function ThumbChart({
     const h = H / Math.max(1, series.length);
     shape = series.map((p, i) => {
       const w = Math.max(6, (p.value / max) * W);
-      return <rect key={i} x={(W - w) / 2} y={i * h + 2} width={w} height={h - 4} rx={6} fill={colors[0]} opacity={1 - i * 0.12} />;
+      return <rect key={i} x={r2((W - w) / 2)} y={r2(i * h + 2)} width={r2(w)} height={r2(h - 4)} rx={6} fill={colors[0]} opacity={r2(1 - i * 0.12)} />;
     });
   } else if (kind === "line") {
     const max = Math.max(1e-9, ...split.flatMap((s) => s.values));
@@ -60,7 +62,7 @@ export function ThumbChart({
     const y = (v: number) => H - 6 - ((v - min) / (max - min || 1)) * (H - 12);
     const x = (i: number) => (n === 1 ? W / 2 : (i / (n - 1)) * W);
     shape = split.map((s, k) => (
-      <polyline key={k} points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke={colors[k % colors.length]} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <polyline key={k} points={s.values.map((v, i) => `${r2(x(i))},${r2(y(v))}`).join(" ")} fill="none" stroke={colors[k % colors.length]} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     ));
   } else {
     const totals = Array.from({ length: n }, (_, i) => split.reduce((a, s) => a + Math.max(0, s.values[i] ?? 0), 0));
@@ -69,13 +71,16 @@ export function ThumbChart({
     const bw = Math.min(28, slot * 0.6);
     shape = Array.from({ length: n }, (_, i) => {
       let top = H;
+      const x = r2(i * slot + (slot - bw) / 2);
       return (
         <g key={i}>
-          <rect x={i * slot + (slot - bw) / 2} y={0} width={bw} height={H} rx={6} fill={ink.track} />
+          <rect x={x} y={0} width={r2(bw)} height={H} rx={6} fill={ink.track} />
           {split.map((s, k) => {
             const h = (Math.max(0, s.values[i] ?? 0) / max) * H;
             top -= h;
-            return <rect key={k} x={i * slot + (slot - bw) / 2} y={top} width={bw} height={h} rx={k === split.length - 1 ? 6 : 0} fill={colors[k % colors.length]} />;
+            // An empty segment draws nothing: leave it out rather than send it.
+            if (h <= 0) return null;
+            return <rect key={k} x={x} y={r2(top)} width={r2(bw)} height={r2(h)} rx={k === split.length - 1 ? 6 : 0} fill={colors[k % colors.length]} />;
           })}
         </g>
       );

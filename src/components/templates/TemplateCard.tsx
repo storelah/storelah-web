@@ -33,7 +33,7 @@ export function TemplateCard({ template, today }: { template: TemplateDetail; to
   return (
     <Link href={templateHref(template.slug)} className="group block min-w-0 space-y-3 rounded-[var(--radius-lg)] outline-none focus-visible:ring-4 focus-visible:ring-surface-2">
       <div className="overflow-hidden rounded-[var(--radius-lg)] border border-line bg-bg transition-colors duration-200 group-hover:border-line-strong">
-        <TemplatePreview spec={template.spec} today={today} variant="thumb" />
+        <TemplatePreview spec={template.spec} today={today} variant="thumb" memoKey={`${template.slug}@${template.updatedAt}`} />
       </div>
       <div className="flex items-start gap-3 px-0.5">
         <AuthorAvatar template={template} />

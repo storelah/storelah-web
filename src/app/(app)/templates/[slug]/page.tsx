@@ -87,7 +87,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ slug:
 
       <div className="space-y-3">
         {!draft && <Eyebrow>Shown with sample entries</Eyebrow>}
-        <TemplatePreview spec={template.spec} today={localToday()} />
+        <TemplatePreview spec={template.spec} today={localToday()} memoKey={`${template.slug}@${template.updatedAt}`} />
       </div>
     </div>
   );

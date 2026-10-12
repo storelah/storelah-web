@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { guardApi } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
+import { templatesChanged } from "@/lib/templates/cache";
 import { badRequest, failure, SLUG } from "@/lib/templates/http";
 import { adoptTemplate } from "@/lib/templates/templates";
 
@@ -14,5 +15,7 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/templates/[slu
   const { slug } = await ctx.params;
   if (!SLUG.test(slug)) return badRequest("Bad template slug");
   const result = await adoptTemplate(await currentTenantId(), slug);
+  // The adoption count on the gallery cards went up.
+  if (result.ok) templatesChanged();
   return result.ok ? NextResponse.json(result.value, { status: 201 }) : failure(result);
 }

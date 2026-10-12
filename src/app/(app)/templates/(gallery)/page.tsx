@@ -4,7 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { CategoryChips } from "@/components/templates/CategoryChips";
 import { ALL, galleryChips, readGallery, splitStarters, STARTERS, YOURS } from "@/components/templates/gallery";
-import { templatesHref } from "@/components/templates/links";
+import { TEMPLATES_INTRO, templatesHref } from "@/components/templates/links";
 import { StarterGrid } from "@/components/templates/StarterCard";
 import { TemplateCard } from "@/components/templates/TemplateCard";
 import { NothingYet, PageTitle } from "@/components/ui";
@@ -33,7 +33,7 @@ export default async function TemplatesPage({ searchParams }: PageProps<"/templa
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <PageTitle sub="Start an app from one of these. You get its tables and views; the entries are yours to add.">Templates</PageTitle>
+        <PageTitle sub={TEMPLATES_INTRO}>Templates</PageTitle>
         <Link href="/docs" className="flex items-center gap-1 rounded-[var(--radius-pill)] text-sm text-ink-3 transition-colors outline-none hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2">
           Components docs
           <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} />

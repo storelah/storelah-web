@@ -41,6 +41,7 @@ export function HeatmapComponent({
   cells = [],
   field,
   colors,
+  labels = true,
 }: {
   title: string;
   config: HeatmapConfig;
@@ -52,6 +53,8 @@ export function HeatmapComponent({
   field?: Field;
   /** The app palette's series colours; the first fills a colour card (`card: "color"`). */
   colors?: string[];
+  /** Each cell's label (tooltip and accessible name). Off for a template thumb: inert, hidden and too small to point at. */
+  labels?: boolean;
 }) {
   const fmt = formatter(config, field);
   const fill = cardFill(config.card, colors);
@@ -59,14 +62,14 @@ export function HeatmapComponent({
     return (
       <ColorCard fill={fill}>
         <CardTitle hint="By weekday and hour">{title}</CardTitle>
-        {cells.length === 0 ? <Empty>Nothing recorded yet.</Empty> : <WeekdayHour config={config} cells={cells} fmt={fmt} />}
+        {cells.length === 0 ? <Empty>Nothing recorded yet.</Empty> : <WeekdayHour config={config} cells={cells} fmt={fmt} labels={labels} />}
       </ColorCard>
     );
   }
   return (
     <ColorCard fill={fill}>
       <CardTitle hint="Last 12 months">{title}</CardTitle>
-      {days.length === 0 ? <Empty>Nothing in the last year yet.</Empty> : <Year config={config} today={today} days={days} fmt={fmt} />}
+      {days.length === 0 ? <Empty>Nothing in the last year yet.</Empty> : <Year config={config} today={today} days={days} fmt={fmt} labels={labels} />}
     </ColorCard>
   );
 }
@@ -76,7 +79,7 @@ export function HeatmapComponent({
 /** Day of the week of a YYYY-MM-DD, ISO-style: 0 Monday .. 6 Sunday. */
 const weekdayOf = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
 
-function Year({ config, today, days, fmt }: { config: HeatmapConfig; today: string; days: DayBucket[]; fmt: Fmt }) {
+function Year({ config, today, days, fmt, labels }: { config: HeatmapConfig; today: string; days: DayBucket[]; fmt: Fmt; labels: boolean }) {
   const first = addLocalDays(today, 1 - YEAR_DAYS);
   // The grid starts on the Monday of the first day's week, so every column is one whole week.
   const start = addLocalDays(first, -weekdayOf(first));
@@ -129,12 +132,11 @@ function Year({ config, today, days, fmt }: { config: HeatmapConfig; today: stri
                 if (day < first || day > today) return <span key={day} aria-hidden />;
                 const entry = byDay.get(day);
                 const level = entry ? heatLevel(entry.value, steps) : 0;
-                const label = `${dayName(day)}: ${entry ? fmt.full(entry.value) : "nothing"}`;
+                const label = labels ? `${dayName(day)}: ${entry ? fmt.full(entry.value) : "nothing"}` : undefined;
                 return (
                   <span
                     key={day}
-                    title={label}
-                    aria-label={label}
+                    {...(label && { title: label, "aria-label": label })}
                     className={cx("aspect-square rounded-[3px]", level === 0 && "bg-surface", day === today && "ring-1 ring-ink-3 ring-offset-1 ring-offset-bg")}
                     style={level ? heatStyle(level, steps.length) : undefined}
                   />
@@ -176,20 +178,20 @@ const spanLabel = (from: number, to: number) => {
  * Both resolutions are drawn and a container query shows one: hourly where the card is wide enough for 24 legible
  * columns, three-hour bins below that (a phone). Each has its own scale, since a bin holds three hours' worth.
  */
-function WeekdayHour({ config, cells, fmt }: { config: HeatmapConfig; cells: WeekdayHourBucket[]; fmt: Fmt }) {
+function WeekdayHour({ config, cells, fmt, labels }: { config: HeatmapConfig; cells: WeekdayHourBucket[]; fmt: Fmt; labels: boolean }) {
   return (
     <div className="@container">
       <div className="hidden @md:block">
-        <HourGrid config={config} cells={cells} fmt={fmt} bin={1} />
+        <HourGrid config={config} cells={cells} fmt={fmt} bin={1} labels={labels} />
       </div>
       <div className="@md:hidden">
-        <HourGrid config={config} cells={cells} fmt={fmt} bin={3} />
+        <HourGrid config={config} cells={cells} fmt={fmt} bin={3} labels={labels} />
       </div>
     </div>
   );
 }
 
-function HourGrid({ config, cells, fmt, bin }: { config: HeatmapConfig; cells: WeekdayHourBucket[]; fmt: Fmt; bin: 1 | 3 }) {
+function HourGrid({ config, cells, fmt, bin, labels }: { config: HeatmapConfig; cells: WeekdayHourBucket[]; fmt: Fmt; bin: 1 | 3; labels: boolean }) {
   const cols = 24 / bin;
   // Values per (weekday, bin). A bin's value is the sum of its hours: counts and totals both add up.
   const grid = Array.from({ length: 7 }, () => Array<number>(cols).fill(0));
@@ -215,12 +217,11 @@ function HourGrid({ config, cells, fmt, bin }: { config: HeatmapConfig; cells: W
           </span>,
           ...row.map((v, i) => {
             const level = heatLevel(v, steps);
-            const label = `${WEEKDAYS[d]} ${spanLabel(i * bin, i * bin + bin)}: ${v ? fmt.full(v) : "nothing"}`;
+            const label = labels ? `${WEEKDAYS[d]} ${spanLabel(i * bin, i * bin + bin)}: ${v ? fmt.full(v) : "nothing"}` : undefined;
             return (
               <span
                 key={`${d}-${i}`}
-                title={label}
-                aria-label={label}
+                {...(label && { title: label, "aria-label": label })}
                 className={cx("aspect-square", bin === 1 ? "rounded-[3px]" : "rounded-[6px]", level === 0 && "bg-surface")}
                 style={level ? heatStyle(level, steps.length) : undefined}
               />

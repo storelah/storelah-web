@@ -36,39 +36,82 @@ const THUMB_SKIPS = new Set(["filter_chips"]);
 
 type Comp = TemplateComponent & { id: string };
 
-export function TemplatePreview({ spec, today, variant = "full" }: { spec: TemplateSpec; today: string; variant?: "full" | "thumb" }) {
-  const thumb = variant === "thumb";
-  const tables = previewTables(spec, sampleRecords(spec, today), today);
-  const theme = activeTheme({ color: spec.app.color ?? null, themed: spec.app.themed ?? true });
-  const colors = theme?.chart;
-  const style = theme ? (Object.fromEntries(themeVars(theme)) as CSSProperties) : undefined;
+/**
+ * A card of the preview before it is drawn: the component, its tile, and the data its view computed from the sample
+ * entries (or why it cannot be drawn). Pure in (spec, today, variant).
+ */
+type Part = { comp: Comp; size: ReturnType<typeof tileOf>["size"]; fit: number | undefined } & (
+  | { table: PreviewTable; data: unknown }
+  | { problem: ReactNode }
+);
 
+/**
+ * Computed parts by `memoKey` + variant + day, kept for the process: a gallery draws the same thumbs on every request,
+ * and the samples and their figures (hundreds of rows per template) only change with the spec or the day. Holds today's
+ * entries only, and a bounded number of them.
+ */
+const MEMO = new Map<string, Part[]>();
+const MEMO_MAX = 200;
+let memoDay = "";
+
+function partsFor(spec: TemplateSpec, today: string, thumb: boolean, memoKey?: string): Part[] {
+  if (!memoKey) return computeParts(spec, today, thumb);
+  if (today !== memoDay) {
+    MEMO.clear();
+    memoDay = today;
+  }
+  const key = `${memoKey}|${thumb ? "thumb" : "full"}`;
+  let parts = MEMO.get(key);
+  if (!parts) {
+    parts = computeParts(spec, today, thumb);
+    if (MEMO.size >= MEMO_MAX) MEMO.delete(MEMO.keys().next().value!);
+    MEMO.set(key, parts);
+  }
+  return parts;
+}
+
+function computeParts(spec: TemplateSpec, today: string, thumb: boolean): Part[] {
+  const tables = previewTables(spec, sampleRecords(spec, today), today);
   // The Overview's components, as the app page shows them (OVERVIEW_TYPES: no forms or tables).
   const overview = spec.components.map((c, i): Comp => ({ ...c, id: `${i}-${c.type}` })).filter((c) => (OVERVIEW_TYPES as string[]).includes(c.type));
   const { shown } = arrangeOverview(overview);
   // A thumb is the top of the page: its first cards, leaving out the chips that only narrow them.
   const comps = thumb ? shown.filter((c) => !THUMB_SKIPS.has(c.type)).slice(0, THUMB_CARDS) : shown;
-
-  const tiles = comps.map((comp): BentoTile => {
+  return comps.map((comp): Part => {
     const { size, fit } = tileOf(comp);
     const key = collectionOf(comp.config);
     const table = key ? tables.get(key) : undefined;
-    const drawn = table ? draw(comp, table) : <Problem>Unknown table in {comp.title}</Problem>;
+    if (!table) return { comp, size, fit, problem: <>Unknown table in {comp.title}</> };
+    const view = viewFor(comp.type);
+    if (!view?.preview) return { comp, size, fit, problem: <>No preview for {comp.type}</> };
+    return { comp, size, fit, table, data: view.preview({ table, config: comp.config, today }) };
+  });
+}
+
+/**
+ * `memoKey`: names this spec for the process-wide memo (a template's slug and updatedAt: its spec never changes
+ * without the latter). Without one, the preview is computed afresh (a draft being published).
+ */
+export function TemplatePreview({ spec, today, variant = "full", memoKey }: { spec: TemplateSpec; today: string; variant?: "full" | "thumb"; memoKey?: string }) {
+  const thumb = variant === "thumb";
+  const theme = activeTheme({ color: spec.app.color ?? null, themed: spec.app.themed ?? true });
+  const colors = theme?.chart;
+  const style = theme ? (Object.fromEntries(themeVars(theme)) as CSSProperties) : undefined;
+
+  const tiles = partsFor(spec, today, thumb, memoKey).map((part): BentoTile => {
+    const drawn = "problem" in part ? <Problem>{part.problem}</Problem> : draw(part.comp, part.table, part.data);
     return {
-      id: comp.id,
-      size,
+      id: part.comp.id,
+      size: part.size,
       className: "flex min-w-0 flex-col [&>*]:grow",
-      node: fit ? <Fit width={fit}>{drawn}</Fit> : drawn,
+      node: part.fit ? <Fit width={part.fit}>{drawn}</Fit> : drawn,
     };
   });
 
-  /** The component through its type's view, with the data its preview computes from the sample entries. */
-  function draw(comp: Comp, t: PreviewTable): ReactNode {
+  /** The component through its type's view, with the data its preview computed from the sample entries. */
+  function draw(comp: Comp, t: PreviewTable, data: unknown): ReactNode {
     const { col } = t;
-    const view = viewFor(comp.type);
-    if (!view?.preview) return <Problem>No preview for {comp.type}</Problem>;
-    const data = view.preview({ table: t, config: comp.config, today });
-    return view.render(data, {
+    return viewFor(comp.type)!.render(data, {
       mode: thumb ? "thumb" : "preview",
       title: comp.title,
       config: comp.config,

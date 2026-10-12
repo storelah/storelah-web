@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { guardApi } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
+import { templatesChanged } from "@/lib/templates/cache";
 import { badRequest, failure, SLUG } from "@/lib/templates/http";
 import { publish } from "@/lib/templates/templates";
 
@@ -11,5 +12,6 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/templates/[slu
   const { slug } = await ctx.params;
   if (!SLUG.test(slug)) return badRequest("Bad template slug");
   const result = await publish(await currentTenantId(), slug);
+  if (result.ok) templatesChanged();
   return result.ok ? NextResponse.json({ template: result.value }) : failure(result);
 }
