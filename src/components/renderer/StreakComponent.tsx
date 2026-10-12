@@ -1,5 +1,5 @@
 /**
- * A streak (src/lib/registry/metrics.ts, streak@1): the current run of consecutive days with an entry (or with the
+ * A streak (src/lib/registry/types/streak.ts, streak@1): the current run of consecutive days with an entry (or with the
  * day's total reaching `min`), the best run, and the last 14 days as a strip of dots, today ringed. A streak still
  * counts while today is empty; the chip then nudges to log today. No server-only imports: the docs draw it too.
  */
@@ -7,7 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { FireIcon } from "@hugeicons/core-free-icons";
 import type { Field } from "@/lib/db/schema";
 import type { Streak } from "@/lib/records";
-import type { StreakConfig } from "@/lib/registry/metrics";
+import type { StreakConfig } from "@/lib/registry/components";
 import { CardTitle, Chip, cx } from "@/components/ui";
 import { cardFill, ColorCard } from "./color-card";
 import { formatValue } from "@/lib/format";

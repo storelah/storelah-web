@@ -1,5 +1,5 @@
 /**
- * Extra reads for the list components (src/lib/registry/lists.ts) that the shared loaders in records.ts do not
+ * Extra reads for the list components (src/lib/registry/types: upcoming, kanban, filter_chips) that the shared loaders in records.ts do not
  * cover yet. Same rules as records.ts: scoped to one collection, inside withTenant, field keys and values bound.
  */
 import { sql } from "drizzle-orm";

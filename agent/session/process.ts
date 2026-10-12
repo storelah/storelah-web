@@ -9,6 +9,7 @@
  * LLM. Every await here is bounded and every failure becomes a spoken fallback or an LLM turn; nothing can hang a turn.
  */
 import type { Route, RouterCall, TableCtx, TurnSource } from "../contracts";
+import { limitErrorMessage } from "@/lib/record-limits";
 import { NothingToSaveError, discardClarification, moveRecord, recordClarification, undoRecord, updateRecord, writeRecord } from "../db/write";
 import { ingestEvent, publishIngestEvent } from "../livekit/events";
 import { ANSWERS_PENDING_MIN, decideRoute } from "../router/decide";
@@ -181,9 +182,11 @@ async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome
       } catch (e) {
         log.db(turnId);
         const nothing = e instanceof NothingToSaveError;
+        // The table is at MAX_ROWS_PER_TABLE: the insert trigger refused it. Say so rather than "something went wrong".
+        const full = limitErrorMessage(e);
         log.detail(turnId, nothing ? "save_nothing" : "save_failed");
         console.warn(`[agent] save failed on turn ${turnId}: ${(e as Error).message}`);
-        const msg = nothing ? say.nothingToSave : say.saveFailed;
+        const msg = nothing ? say.nothingToSave : (full ?? say.saveFailed);
         return spoken(msg, { kind: "stop", say: msg, route: "save" });
       }
     }

@@ -23,7 +23,29 @@ function generateModelName() {
 export const env = {
   generateModelName,
 
+  /**
+   * The app's connection: through PgBouncer (transaction pooling) when one is in front of Postgres, else Postgres
+   * itself. Everything on it must keep session state inside a transaction (withTenant does: set_config(..., true),
+   * SET LOCAL ROLE).
+   */
   databaseUrl: () => required("DATABASE_URL"),
+
+  /**
+   * Straight to Postgres, bypassing PgBouncer, for what needs a real session: migrations (drizzle-kit, payload
+   * migrate), Payload (connects with `-c role=payload_cms`) and the admin read-only pool (`-c
+   * default_transaction_read_only=on`). Startup options like these do not survive transaction pooling. Unset: the same
+   * as DATABASE_URL (no pooler).
+   */
+  databaseDirectUrl: () => process.env.DATABASE_DIRECT_URL || required("DATABASE_URL"),
+
+  /**
+   * Connections per process in the app pool (DB_POOL_MAX, default 5). Behind PgBouncer keep it small (3 to 6 per web
+   * replica): PgBouncer queues the excess, and Postgres only sees its own default_pool_size.
+   */
+  dbPoolMax: () => {
+    const n = Number(process.env.DB_POOL_MAX);
+    return Number.isInteger(n) && n > 0 ? n : 5;
+  },
 
   s3: () => ({
     endpoint: required("S3_ENDPOINT"),

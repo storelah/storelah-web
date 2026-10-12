@@ -3,8 +3,7 @@
  * and their columns with a simple type hint ("What you'll store"), the overview cards with their kind ("What you'll
  * see"), and the short "Stores workouts, weigh-ins" line on a gallery card. Pure: server or client.
  */
-import { KIND } from "@/components/renderer/bento";
-import type { ComponentType } from "@/lib/registry/components";
+import { isComponentType, KIND } from "@/lib/registry/components";
 import type { TemplateField, TemplateSpec } from "@/lib/templates/spec";
 
 /** Components that are about entering or listing entries, not something to look at on the Overview. */
@@ -62,7 +61,7 @@ function kindOf(c: TemplateSpec["components"][number]): string {
   }
   if (c.type === "summary_card") return "Number";
   if (c.type === "custom") return "Designed view";
-  return KIND[c.type as ComponentType] ?? c.type;
+  return isComponentType(c.type) ? KIND[c.type] : c.type;
 }
 
 export type SeenCard = { title: string; kind: string };

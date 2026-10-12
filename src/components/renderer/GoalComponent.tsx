@@ -1,12 +1,12 @@
 /**
- * A goal (src/lib/registry/metrics.ts, goal@1): one aggregate over a period against a target, as a progress bar, a
+ * A goal (src/lib/registry/types/goal.ts, goal@1): one aggregate over a period against a target, as a progress bar, a
  * ring or a half-dial. Shows the figure over the target, how far along it is, what remains (or how far over a limit),
  * and a verdict chip. With a pace (week / month / year), a tick marks where an even pace would be by today and the
  * verdict compares against it. No server-only imports: the docs draw it with sample numbers.
  */
 import type { ReactNode } from "react";
 import type { Field } from "@/lib/db/schema";
-import type { GoalConfig } from "@/lib/registry/metrics";
+import type { GoalConfig } from "@/lib/registry/components";
 import { CardTitle, Chip, Eyebrow } from "@/components/ui";
 import { Short } from "@/components/ui/Short";
 import { shortNumber, shortValue } from "@/lib/format";

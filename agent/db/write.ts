@@ -196,7 +196,8 @@ export async function undoRecord(tenantId: string, recordId: string): Promise<Un
 
 /** Puts an undone record back (same id, number and timestamps). */
 export async function redoRecord(tenantId: string, batchId: string, recordId?: string): Promise<boolean> {
-  const restored = (await restoreRecords(tenantId, batchId)) > 0;
+  const n = await restoreRecords(tenantId, batchId);
+  const restored = typeof n === "number" && n > 0;
   if (restored && recordId) await setCaptureStatus(tenantId, recordId, "saved");
   return restored;
 }

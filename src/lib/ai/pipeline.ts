@@ -18,11 +18,12 @@
  */
 import { Type } from "@sinclair/typebox";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { withTenant } from "@/lib/db/client";
+import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
+import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { localDate as zonedDate, localIso as zonedIso } from "@/lib/ingest/clock";
 import { parseValues } from "@/lib/ingest/parse";
@@ -598,28 +599,49 @@ async function finish(d: Draft, values: Omit<typeof t.captures.$inferInsert, "ti
   const row = { ...values, stage: null, stageDetail: null, mediaKey: d.media(), timings: { ...d.timings, total: Date.now() - d.total } };
   d.input.onStage?.("total", row.timings.total);
   if (!d.persist) return dryRun(d.input, row);
-  const capture = await withTenant(d.input.tenantId, async (tx) => {
-    const recordIds = records?.length
-      ? (
-          await tx
-            .insert(t.records)
-            .values(records.map((data) => ({ tenantId: d.input.tenantId, collectionId: values.collectionId!, data, source: d.input.kind })))
-            .returning({ id: t.records.id })
-        ).map((r) => r.id)
-      : [];
-    if (d.input.captureId) {
-      const [cap] = await tx
-        .update(t.captures)
-        .set({ ...row, recordIds, updatedAt: sql`now()` })
-        .where(eq(t.captures.id, d.input.captureId))
-        .returning();
-      if (cap) return cap;
-    }
-    const [cap] = await tx.insert(t.captures).values({ ...row, recordIds }).returning();
-    return cap;
-  });
+  let capture: t.Capture;
+  try {
+    capture = await withTenant(d.input.tenantId, (tx) => writeOutcome(tx, d, values, row, records));
+  } catch (e) {
+    // The table is full (MAX_ROWS_PER_TABLE): nothing is saved, and the capture says why instead of being retried.
+    const full = records?.length ? limitErrorMessage(e) : null;
+    if (!full) throw e;
+    return finish(d, { ...values, status: "failed", error: full });
+  }
   if (records?.length && values.collectionId) rememberLastTable(d.input.tenantId, values.collectionId);
   return capture;
+}
+
+/** finish()'s transaction: the records, then the capture row (the accepted one when `captureId` was given). */
+async function writeOutcome(
+  tx: Tx,
+  d: Draft,
+  values: Omit<typeof t.captures.$inferInsert, "timings">,
+  row: typeof t.captures.$inferInsert,
+  records?: Record<string, unknown>[],
+): Promise<t.Capture> {
+  if (records?.length) {
+    const full = await tableRoomError(tx, values.collectionId!, records.length);
+    if (full) throw new TableFullError(full);
+  }
+  const recordIds = records?.length
+    ? (
+        await tx
+          .insert(t.records)
+          .values(records.map((data) => ({ tenantId: d.input.tenantId, collectionId: values.collectionId!, data, source: d.input.kind })))
+          .returning({ id: t.records.id })
+      ).map((r) => r.id)
+    : [];
+  if (d.input.captureId) {
+    const [cap] = await tx
+      .update(t.captures)
+      .set({ ...row, recordIds, updatedAt: sql`now()` })
+      .where(eq(t.captures.id, d.input.captureId))
+      .returning();
+    if (cap) return cap;
+  }
+  const [cap] = await tx.insert(t.captures).values({ ...row, recordIds }).returning();
+  return cap;
 }
 
 /** The capture that would have been saved, for persist: false. */
@@ -685,6 +707,8 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     const errors = results.flatMap((v, n) => (v.ok ? [] : v.errors.map((e) => (entries.length > 1 ? `row ${n + 1}: ${e}` : e))));
     if (errors.length > 0) return { ok: false as const, errors };
     const values = results.map((v) => (v.ok ? v.value : {}));
+    const full = await tableRoomError(tx, target, values.length);
+    if (full) return { ok: false as const, errors: [full] };
     const recs = await tx
       .insert(t.records)
       .values(values.map((data) => ({ tenantId, collectionId: target, data, source: cap.kind })))

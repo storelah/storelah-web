@@ -1,6 +1,9 @@
-# Local infrastructure for the demo: Postgres + MinIO (S3-compatible) + LiveKit (voice agent).
-# Railway never reads this file: there, Postgres is the Railway Postgres service and
+# Local infrastructure for the demo: Postgres + PgBouncer + MinIO (S3-compatible) + LiveKit (voice agent).
+# Railway never reads this file: there, Postgres is the Railway Postgres service, PgBouncer its own service and
 # MinIO is replaced by a Railway Bucket. See docs/setup/railway.md.
+#
+# Ports: 5434 = Postgres directly (DATABASE_DIRECT_URL: migrations, Payload, admin read pool),
+#        6434 = PgBouncer in transaction mode (DATABASE_URL: the app). docs/setup/local-dev.md has both URLs.
 services:
   postgres:
     image: postgres:17
@@ -17,6 +20,31 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Connection pooler in front of Postgres, as on Railway. TRANSACTION pooling: a server connection is lent to a
+  # client for one transaction only, so the app keeps session state inside transactions (src/lib/db/client.ts).
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.0-p0
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      # Client connections PgBouncer accepts (every replica's DB_POOL_MAX, summed, with room) ...
+      MAX_CLIENT_CONN: "200"
+      # ... and the Postgres connections it opens per database/user pair to serve them.
+      DEFAULT_POOL_SIZE: "20"
+      RESERVE_POOL_SIZE: "5"
+      # Protocol-level prepared statements are tracked per client (PgBouncer 1.21+); the app's are unnamed anyway.
+      MAX_PREPARED_STATEMENTS: "200"
+      ADMIN_USERS: postgres
+    ports:
+      - "6434:5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   minio:
     image: minio/minio:latest

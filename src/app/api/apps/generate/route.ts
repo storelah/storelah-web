@@ -3,6 +3,7 @@ import { guardApi, requireAccess } from "@/lib/access";
 import { enabledBuildModels } from "@/lib/ai/build-models";
 import { applyBlueprint, generateBlueprint } from "@/lib/ai/blueprint";
 import { currentTenantId } from "@/lib/db/tenant";
+import { limitErrorMessage } from "@/lib/record-limits";
 import { withUsageRequest } from "@/lib/usage/context";
 import { timeRequest } from "@/lib/usage/queue";
 
@@ -30,6 +31,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ slug, blueprint, attempts, ms: Date.now() - started });
   } catch (e) {
     console.error(e);
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    // A blueprint past the table/field limits (src/lib/limits.ts) that slipped the lint is refused by the database.
+    const limit = limitErrorMessage(e);
+    return NextResponse.json({ error: limit ?? (e as Error).message }, { status: limit ? 400 : 500 });
   }
 }

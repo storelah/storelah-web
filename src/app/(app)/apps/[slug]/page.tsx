@@ -9,7 +9,7 @@ import { PublishTemplateSection } from "@/components/PublishTemplateSection";
 import { SchemaEditor } from "@/components/SchemaEditor";
 import { DataTables } from "@/components/renderer/DataTables";
 import { Renderer } from "@/components/renderer/Renderer";
-import { OVERVIEW_TYPES } from "@/components/renderer/bento";
+import { OVERVIEW_TYPES } from "@/lib/registry/components";
 import { captureLog, getAppBundle } from "@/lib/apps";
 import { parsePageFilters } from "@/lib/page-filters";
 import { requirePageAccess } from "@/lib/access";

@@ -98,7 +98,7 @@ function upcomingRows(today: string): UpcomingItem[] {
   }));
 }
 
-/** The fill of a colour slide (`card: "color"`) in a palette, as ListsData works it out; none for the plain example. */
+/** The fill of a colour slide (`card: "color"`) in a palette, as its view works it out (src/components/renderer/views/upcoming.tsx); none for the plain example. */
 const fillOf = (look?: PaletteName) => (look ? cardFill("color", palette(look)) : undefined);
 
 export function upcomingVariants(today: string): DocVariant[] {

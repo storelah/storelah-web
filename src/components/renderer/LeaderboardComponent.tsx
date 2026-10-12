@@ -1,11 +1,11 @@
 /**
- * A leaderboard (src/lib/registry/metrics.ts, leaderboard@1): the top groups of a field by an aggregate, largest
+ * A leaderboard (src/lib/registry/types/leaderboard.ts, leaderboard@1): the top groups of a field by an aggregate, largest
  * first, each with its rank, its value (money or a unit when the aggregated field has one) and a bar proportional to
  * the leader, the same track as a block view's ranked bars. No server-only imports: the docs draw it too.
  */
 import type { Field } from "@/lib/db/schema";
 import type { SeriesPoint } from "@/lib/records";
-import type { LeaderboardConfig } from "@/lib/registry/metrics";
+import type { LeaderboardConfig } from "@/lib/registry/components";
 import { CardTitle, cx } from "@/components/ui";
 import { cardFill, ColorCard } from "./color-card";
 import { Short } from "@/components/ui/Short";

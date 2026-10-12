@@ -18,8 +18,8 @@ import { planFieldAddition, planFieldRemoval, type ComponentRef, type FieldRemov
 import { pickDateFieldKey } from "@/lib/registry/fields";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { invalidateTenantSchema } from "@/lib/ingest/schema-cache";
-
-export const MAX_FIELDS = 30;
+import { MAX_FIELDS_PER_TABLE } from "@/lib/limits";
+import { FIELDS_FULL_MESSAGE, limitErrorMessage } from "@/lib/record-limits";
 
 export type NewFieldInput = {
   label: string;
@@ -114,10 +114,12 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
 
   // A new field changes what a capture can fill: the capture pipeline's cached schema is dropped once this commits.
   return withTenant(tenantId, async (tx): Promise<Result<{ field: t.Field }>> => {
-    const [collection] = await tx.select().from(t.collections).where(eq(t.collections.id, collectionId)).limit(1);
+    // Locked, so two columns added at once cannot both slip under the limit.
+    const [collection] = await tx.select().from(t.collections).where(eq(t.collections.id, collectionId)).limit(1).for("update");
     if (!collection) return { ok: false, error: "Table not found." };
     const existing = await tx.select().from(t.fields).where(eq(t.fields.collectionId, collectionId));
-    if (existing.length >= MAX_FIELDS) return { ok: false, error: `A table can have at most ${MAX_FIELDS} columns.` };
+    // A table from before the limit keeps the columns it has; it just cannot get more.
+    if (existing.length >= MAX_FIELDS_PER_TABLE) return { ok: false, error: FIELDS_FULL_MESSAGE };
 
     const isDate = type === "date" || type === "datetime";
     const built = buildOptions(input, type, isDate && !collection.dateFieldKey);
@@ -144,7 +146,13 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
     const components = await appComponents(tx, collection.appId);
     await applyUpdates(tx, planFieldAddition(components, collection.key, key), new Map(components.map((c) => [c.id, c.version])));
     return { ok: true, field };
-  }).finally(() => invalidateTenantSchema(tenantId));
+  })
+    .catch((e): Result<{ field: t.Field }> => {
+      const limit = limitErrorMessage(e);
+      if (limit) return { ok: false, error: limit };
+      throw e;
+    })
+    .finally(() => invalidateTenantSchema(tenantId));
 }
 
 export async function removeField(

@@ -1,8 +1,7 @@
 "use client";
 
 import type { GroupedSeries } from "@/lib/records";
-import type { ChartSeriesOptions } from "@/lib/registry/charts";
-import type { ChartConfig } from "@/lib/registry/components";
+import type { ChartConfig, ChartSeriesOptions } from "@/lib/registry/components";
 import { CardTitle } from "@/components/ui";
 import { cardFill, ColorCard, GlassWell } from "./color-card";
 import { dayLabels } from "@/lib/format";

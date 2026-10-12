@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { Field } from "@/lib/db/schema";
 import { addLocalDays, shortNumber, shortValue } from "@/lib/format";
 import type { DayBucket, WeekdayHourBucket } from "@/lib/records";
-import type { HeatmapConfig } from "@/lib/registry/charts";
+import type { HeatmapConfig } from "@/lib/registry/components";
 import { CardTitle, cx, Empty } from "@/components/ui";
 import { cardFill, ColorCard } from "./color-card";
 import { heatLevel, heatStyle, heatThresholds } from "./heat-scale";

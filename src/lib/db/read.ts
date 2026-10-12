@@ -11,8 +11,14 @@ import * as schema from "./schema";
 
 const globalForRead = globalThis as unknown as { readPool?: Pool };
 
-/** Small: only admins read through it. Cached on globalThis so dev hot reload does not open a pool per reload. */
-const readPool = globalForRead.readPool ?? new Pool({ connectionString: env.databaseUrl(), options: "-c default_transaction_read_only=on", max: 3 });
+/**
+ * Small: only admins read through it. Cached on globalThis so dev hot reload does not open a pool per reload. On the
+ * DIRECT url: default_transaction_read_only is a session setting passed at connect, which PgBouncer's transaction
+ * pooling would refuse (or drop, handing the next transaction a writable connection).
+ */
+const readPool =
+  globalForRead.readPool ??
+  new Pool({ connectionString: env.databaseDirectUrl(), options: "-c default_transaction_read_only=on", max: 2, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 15_000 });
 globalForRead.readPool = readPool;
 
 export const readDb = drizzle(readPool, { schema });

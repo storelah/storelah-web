@@ -1,5 +1,5 @@
 /**
- * Demos of the chart components (src/lib/registry/charts.ts) for the components docs: the real renderers fed sample
+ * Demos of the chart components (src/lib/registry/types) for the components docs: the real renderers fed sample
  * results shaped exactly like their loaders return (src/lib/records-charts.ts). Each export lists one docs entry's
  * examples; page.tsx hands them to a VariantCarousel, which shows one at a time. Deterministic data, anchored on today,
  * so the page renders the same on every load of a day.
@@ -10,8 +10,7 @@ import { FunnelComponent } from "@/components/renderer/FunnelComponent";
 import { HeatmapComponent } from "@/components/renderer/HeatmapComponent";
 import { addLocalDays } from "@/lib/format";
 import type { DayBucket, GroupedSeries, WeekdayHourBucket } from "@/lib/records";
-import type { BurndownConfig, ChartSeriesOptions, FunnelConfig, HeatmapConfig } from "@/lib/registry/charts";
-import type { ChartConfig } from "@/lib/registry/components";
+import type { BurndownConfig, ChartConfig, ChartSeriesOptions, FunnelConfig, HeatmapConfig } from "@/lib/registry/components";
 import { colored, colorSlide, type PaletteName } from "./palettes";
 import { EXPENSES } from "./samples";
 import type { DocVariant } from "./VariantCarousel";

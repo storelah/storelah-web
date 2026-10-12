@@ -1,41 +1,19 @@
 /**
  * BUILD APP · step 1 · DESIGN · system prompt
  * Sent once per app build to QWEN_MODEL_GENERATE together with the user's sentence (see user.ts).
- * The component registry's JSON Schemas are appended verbatim so the model can only pick from them.
+ * The component registry's JSON Schemas are appended verbatim so the model can only pick from them, each after its
+ * module's `guidance` line (when to pick it; src/lib/registry/types/<type>.ts).
  * The reply starts with `need` (PROMPTS-SHARED/NEED): the pain point, decision and rules come before any table.
  */
 import { NEED_FIELD, NEED_ORDER, NEED_PLAYBOOK } from "@/prompts/PROMPTS-SHARED/NEED/need";
 import { APP_ICON_KEYS, ICON_COLOR_KEYS } from "@/lib/app-icons";
 import { FIELD_TYPES } from "@/lib/db/schema";
-import { BUILDER_TYPES, REGISTRY, type ComponentType } from "@/lib/registry/components";
+import { MAX_FIELDS_PER_TABLE, MAX_ROWS_PER_TABLE, MAX_TABLES_PER_APP } from "@/lib/limits";
+import { registryDescription } from "@/lib/registry/components";
 import { FIELD_TYPE_LABELS } from "@/lib/registry/fields";
 
-/** When each builder type is the right card, one line each, printed before its schema. */
-const USE_WHEN: Partial<Record<ComponentType, string>> = {
-  form: "one per collection, so entries can be added by hand",
-  table: "one per collection: every entry, in the Data tab",
-  summary_card: "the one number they check, optionally with its change against the previous period; card \"color\" when it is the page's headline",
-  chart: "a comparison or a trend; with series, a trend split by a select",
-  calendar: "a month of days: agenda for what is planned or done each day (meal plans, schedules), heatmap for this month's daily amounts against a ceiling",
-  goal: "a number to reach or stay under per day, week, month or year; card \"color\" when it is the page's headline",
-  streak: "showing up every day: the current and best run of days; card \"color\" when the habit is the point of the app",
-  heatmap: "consistency over a year (layout year), or when in the week things happen (layout weekday_hour)",
-  burndown: "a spending cap for this week, this month or a trip: what is left and whether the pace overshoots; card \"color\" when the cap is the headline",
-  leaderboard: "a ranking: where the money goes, the most trained group, the best sellers",
-  upcoming: "things due on a date: what is late, what is next",
-  kanban: "entries moving through the stages of a select, as a board",
-  funnel: "how many entries reach each stage of a select, in order",
-  filter_chips: "chips that narrow the other cards of a collection to some choices of one select",
-};
-
-function registryDescription(): string {
-  return REGISTRY.filter((r) => BUILDER_TYPES.includes(r.type))
-    .map((r) => `- type "${r.type}" version ${r.version}${USE_WHEN[r.type] ? ` (for ${USE_WHEN[r.type]})` : ""}: ${JSON.stringify(r.schema)}`)
-    .join("\n");
-}
-
 export const DESIGN_SYSTEM_PROMPT = `You design small personal tracking apps for a no-code platform, starting from what bothers the person.
-An app is: 1 to 4 collections (tables), each with fields (columns), plus a page of components from a fixed registry.
+An app is: 1 to ${MAX_TABLES_PER_APP} collections (tables), each with fields (columns), plus a page of components from a fixed registry.
 You never write code. You return JSON only.
 
 ${NEED_ORDER}
@@ -87,6 +65,8 @@ Rules:
   like a phone app ("Spending", "Gym", "Meals", "Savings", "Kuih Stall"). No "Tracker", "Planner", "Log" or "App" unless it is the only word that fits.
 - pick app.icon from: ${APP_ICON_KEYS.join(", ")}; and app.iconColor from: ${ICON_COLOR_KEYS.join(", ")}. Choose what fits the subject
   (green for money coming in or plants, red or orange for food, blue for water or calm, purple for sleep), so apps look different from each other.
+- limits: at most ${MAX_TABLES_PER_APP} collections per app and at most ${MAX_FIELDS_PER_TABLE} fields per collection (the date field included); a
+  collection holds up to ${MAX_ROWS_PER_TABLE.toLocaleString("en-US")} entries. Keep only the columns the need and its rules read; one collection is often enough.
 - keys are snake_case ascii; labels are human readable. Keys are permanent, labels are cosmetic.
 - no field is mandatory: fields have no "required" property, and an entry that leaves a field out stores null for it. Design every table so a row with only one value filled in still makes sense.
 - every collection has exactly one "date" or "datetime" field with options.defaultNow = true, so entries can be charted over time.

@@ -6,13 +6,15 @@
  *
  * Checks, in two strengths:
  *  - errors: the spec cannot become a working app (bad shape, a config the registry refuses, a custom view whose
- *    queries point at nothing). Nothing with errors is saved, published or adopted.
+ *    queries point at nothing, more tables or fields than src/lib/limits.ts allows). Nothing with errors is saved,
+ *    published or adopted.
  *  - warnings: what lintBlueprint would ask a fresh build to fix (a table without a form, say). An app someone has
  *    reshaped by hand may have these and still work, so they are reported, not enforced. Defaults have none.
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { BlueprintSchema, lintBlueprint, type Blueprint } from "@/lib/ai/blueprint";
 import { APP_COLORS } from "@/lib/db/schema";
+import { MAX_FIELDS_PER_TABLE, MAX_TABLES_PER_APP } from "@/lib/limits";
 import { BUILDER_TYPES, latestVersion, type ComponentType } from "@/lib/registry/components";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateAgainst, validateComponentConfig } from "@/lib/registry/validate";
@@ -79,6 +81,11 @@ export function checkTemplateSpec(value: unknown): SpecCheck {
   if (!shape.ok) return { ok: false, errors: shape.errors.map((e) => `spec${e}`), warnings: [] };
   const spec = shape.value;
   const errors: string[] = [];
+  // The product limits (src/lib/limits.ts) are errors, not warnings: the adopted app could not be built past them.
+  if (spec.collections.length > MAX_TABLES_PER_APP) errors.push(`an app can have at most ${MAX_TABLES_PER_APP} tables (this has ${spec.collections.length})`);
+  for (const c of spec.collections) {
+    if (c.fields.length > MAX_FIELDS_PER_TABLE) errors.push(`collection ${c.key}: a table can have at most ${MAX_FIELDS_PER_TABLE} fields (this has ${c.fields.length})`);
+  }
   const byKey = new Map(spec.collections.map((c) => [c.key, c]));
   spec.components.forEach((comp, i) => {
     const where = `components[${i}] (${comp.type})`;

@@ -16,7 +16,6 @@
  */
 import { Type, type Static, type TSchema } from "@sinclair/typebox";
 import { AGGREGATES, BUCKETS, PERIODS } from "./vocab";
-import type { Field } from "@/lib/db/schema";
 
 const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
 const Label = (max: number) => Type.String({ maxLength: max });
@@ -239,11 +238,14 @@ export type CustomDraftValue = Static<typeof CustomDraft>;
 
 // ---- checks beyond the schema -----------------------------------------------
 
+/** What the checks read of a field: a field row, a blueprint's or a template's all fit. */
+type CheckedField = { key: string; type: string };
+
 const NUMERIC = new Set(["number", "currency"]);
 const PLACEHOLDER = /\{([a-z][a-z0-9_]*)\}/g;
 
 /** Pushes an error when `key` is not a field of the collection (or, with `numeric`, not a number field). */
-function fieldCheck(byKey: Map<string, Pick<Field, "key" | "type">>, errors: string[]) {
+function fieldCheck(byKey: Map<string, CheckedField>, errors: string[]) {
   return (where: string, key: string, numeric = false) => {
     const f = byKey.get(key);
     if (!f) errors.push(`${where}: unknown field ${key}`);
@@ -252,7 +254,7 @@ function fieldCheck(byKey: Map<string, Pick<Field, "key" | "type">>, errors: str
 }
 
 /** The checks on a view's queries alone. */
-export function lintQueries(list: CustomQuery[], fields: Pick<Field, "key" | "type">[]): string[] {
+export function lintQueries(list: CustomQuery[], fields: CheckedField[]): string[] {
   const errors: string[] = [];
   const fieldMust = fieldCheck(new Map(fields.map((f) => [f.key, f])), errors);
   const queries = new Map<string, CustomQuery>();
@@ -286,7 +288,7 @@ export function lintQueries(list: CustomQuery[], fields: Pick<Field, "key" | "ty
  * blocks point at queries of the right kind, row fields appear only inside repeat items.
  * Returns readable errors (sent back to the model for one repair), empty when the spec is sound.
  */
-export function lintCustom(cfg: CustomConfig, fields: Pick<Field, "key" | "type">[]): string[] {
+export function lintCustom(cfg: CustomConfig, fields: CheckedField[]): string[] {
   const errors = lintQueries(cfg.queries, fields);
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const queries = new Map(cfg.queries.map((q) => [q.name, q]));

@@ -3,7 +3,7 @@
 import type { Field } from "@/lib/db/schema";
 import { shortNumber, shortValue } from "@/lib/format";
 import type { SeriesPoint } from "@/lib/records";
-import type { FunnelConfig } from "@/lib/registry/charts";
+import type { FunnelConfig } from "@/lib/registry/components";
 import { CardTitle, Empty } from "@/components/ui";
 import { cardFill, ColorCard, GlassWell } from "./color-card";
 import { EChart } from "./EChart";

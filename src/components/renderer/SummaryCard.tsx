@@ -1,6 +1,5 @@
 import type { Field } from "@/lib/db/schema";
-import type { SummaryCardConfig } from "@/lib/registry/components";
-import type { SummaryCompareConfig } from "@/lib/registry/metrics";
+import type { SummaryCardConfig, SummaryCompareConfig } from "@/lib/registry/components";
 import { Chip, Stat } from "@/components/ui";
 import { shortNumber, shortValue } from "@/lib/format";
 import { Short } from "@/components/ui/Short";

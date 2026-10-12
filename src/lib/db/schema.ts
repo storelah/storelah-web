@@ -105,6 +105,12 @@ export const collections = pgTable(
      */
     dateFieldKey: text("date_field_key"),
     position: integer("position").notNull().default(0),
+    /**
+     * How many entries (live records) the table holds. Kept by the records_count_* triggers (drizzle/0026), never
+     * written by the app: app_user's writes to it are ignored. Unfiltered counts read it instead of count(*), and the
+     * insert trigger refuses an entry past MAX_ROWS_PER_TABLE (src/lib/limits.ts).
+     */
+    recordCount: integer("record_count").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("collections_app_key").on(t.appId, t.key), tenantPolicy("collections")],

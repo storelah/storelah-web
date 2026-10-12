@@ -1,6 +1,6 @@
 # Component registry
 
-The registry (`src/lib/registry/components.ts`) is the only vocabulary a mini-app page can use. Every type is one of our own components: the LLM picks it and fills its config (`{ type, version, title, config }`), and `config` must validate against the JSON Schema registered for `(type, version)`. No type carries model-written UI code.
+The registry (`src/lib/registry/components.ts`, built from one module per type in `src/lib/registry/types/`) is the only vocabulary a mini-app page can use. Every type is one of our own components: the LLM picks it and fills its config (`{ type, version, title, config }`), and `config` must validate against the JSON Schema registered for `(type, version)`. No type carries model-written UI code.
 
 | Type | Config (v1) | Renders |
 | --- | --- | --- |
@@ -22,26 +22,26 @@ The registry (`src/lib/registry/components.ts`) is the only vocabulary a mini-ap
 
 Configs reference collections and fields by `key`, never by id, so a config is portable between environments and readable by the LLM.
 
-The schemas and lints of the newer types live beside `components.ts`, grouped: `charts.ts` (funnel, heatmap, burndown, chart `series`/`stack`), `metrics.ts` (goal, streak, leaderboard, summary_card `compare`/`goodDirection`) and `lists.ts` (upcoming, kanban, filter_chips). Each exports a `lint*(config, collection)` that `lintBlueprint` calls, and the field keys it reads for `dependents.ts` (removing a field a component is built on removes it; an optional one is dropped from its config; a chart split by a removed `series` loses the split).
+Each type is one **component module** (`src/lib/registry/types/<type>.ts`, interface in `src/lib/registry/module.ts`) holding its schema and version chain, its menu label, tile size, whether the builder may pick it and when (`guidance`), its lint, and what removing or adding a field does to it. A second file per type, its **view** (`src/components/renderer/views/<type>.tsx`), loads its data (SQL), computes the same data from sample entries for template previews, and renders it.
 
 ## Shared foundation
 
 - **Loaders**: every data component runs its own bounded, parameterised query through `src/lib/records.ts` (`seriesData`, `dayBuckets`, `periodRange`, `streakDays`, `upcomingRows`, `groupedRows`, …). `records-charts.ts`, `metrics-data.ts` and `records-lists.ts` are thin compositions of those loaders per group.
 - **Page filters** (`src/lib/page-filters.ts`): `?f=<field>:<value>` or `?f=<collection>.<field>:<value>`, repeatable (same field = OR, different fields = AND). Parsed once on the app page, narrowed per collection (`filtersFor`) and ANDed into every loader (`pageWhere`); invalid ones are dropped. A card's Suspense key includes its collection's filters, so it re-streams when they change, except `filter_chips`, keyed by its id because it updates optimistically. The Renderer moves chips to just before the first other card of their collection.
 - **Charts** (`src/components/renderer/echarts-base.ts`): the shared ECharts look (series colours, schemes, tooltip, grid, axes, `SHADE_MIX`), drawn by `<EChart>`. `heat-scale.ts` holds the shading steps shared by the CSS-grid heatmap and the calendar heatmap.
-- **Data wrappers**: `ChartsData.tsx`, `MetricsData.tsx`, `ListsData.tsx` hold each group's async Server Components; they use Renderer's exported `load` (a failed query becomes that card's error card).
-- **Where they show**: the app page's Overview passes every type but `form` and `table` to `<Renderer types>` (`OVERVIEW_TYPES` in `src/app/(app)/apps/[slug]/page.tsx`); a new type must be added there too.
+- **Views** (`src/components/renderer/views`): `Renderer` and `TemplatePreview` both dispatch through `viewFor(type)`; Renderer wraps each `load` in its own Suspense boundary and error card, and times it (`src/lib/usage/card-timing.ts`: a `card.<type>` latency sample per load, and a `slow_card` JSON log line at or above `SLOW_CARD_MS`, default 300 ms).
+- **Where they show**: the app page's Overview passes `OVERVIEW_TYPES` (every module with `onOverview`, so all but `form` and `table`) to `<Renderer types>`.
 
 ## The same schema in four places
 
 1. Shown to the LLM inside the blueprint prompt (`registryDescription()`).
 2. Enforced on save (`lintBlueprint` calls `validateComponentConfig`).
 3. Enforced before render (`getAppBundle` migrates then validates; an invalid config renders an error card). Rows of a type no longer in the registry (the retired `code` view) are skipped there, not shown as errors; the rows stay in the database.
-4. Used by the renderer switch `${type}@${version}`.
+4. Used by the renderer: `viewFor(type)` draws the latest version (older configs were migrated on read).
 
 ## Versioning rules
 
-- Never edit a published schema. Add `{ type, version: n+1, schema, migrateUp }`.
+- Never edit a published schema. In the module, move the old one into `history` and declare `version: n+1`, the new `schema` and `migrateUp`.
 - `migrateUp(previous)` is a pure function from version n to n+1. `migrateConfig` walks the chain lazily on read; a backfill job can rewrite rows eagerly later.
 - Evolution within a version is additive only: new optional keys with defaults, never a repurposed key.
 - Add a fixture config per version and assert that migrating it validates against the latest schema.
@@ -52,12 +52,20 @@ The display components (summary_card, chart, goal, streak, leaderboard, funnel, 
 
 ## Adding a component type
 
-1. Add the TypeBox schema and a `REGISTRY` entry.
-2. Add cross-reference checks in `lintBlueprint` (which fields it references, what types they must be).
-3. Add a renderer under `src/components/renderer/` and a case in `Renderer.tsx`.
-4. Add it to `OVERVIEW_TYPES`, `KIND` and `tileOf` in `src/components/renderer/bento.ts`, and `planFieldRemoval` in `dependents.ts`.
-5. Add it to `BUILDER_TYPES` and give it a `USE_WHEN` line plus a menu entry in the blueprint system prompt (`src/prompts/PROMPTS-BUILD-APP/DESIGN/system.ts`), so the builder knows when to pick it.
-6. Document it on `/docs` (`catalog.ts` + an `Entry` in `page.tsx`).
+Two files, then one line in each registry list. Everything else (ComponentType, BUILDER_TYPES, OVERVIEW_TYPES, REGISTRY, KIND, tile sizes, the build prompt's menu, `lintBlueprint`, `planFieldRemoval` / `planFieldAddition`, the Renderer and TemplatePreview dispatch) derives from them.
+
+1. **Module** `src/lib/registry/types/<type>.ts`: the TypeBox schema (flat, fields referenced by key, `...CARD_PROPS` for a display card) and `defineComponent({ type, schema, label, guidance, tile, lint, fieldKeys, onFieldRemoved?, onFieldAdded?, builder?, onOverview? })`.
+   - `lint(config, collection)` returns readable problems; use `lintKit(collection)`: `need(key, label, types?)` for every field reference, `aggregate(agg, field)`, `choices(field, label, min)`, and check numbers (targets above 0, spans within the loader caps). Problems go back to the model for a repair, so say how to fix it.
+   - `fieldKeys` lists every field the config reads; by default removing one removes the component. Override `onFieldRemoved` to return `{ update: config }` when it can keep working without an optional field.
+2. Add the module to `MODULES` in `src/lib/registry/components.ts` (its position is its place in the prompt) and re-export its config type there.
+3. **View** `src/components/renderer/views/<type>.tsx`: `defineView("<type>", { skeleton, load, preview, render })`. `load` composes the loaders of `src/lib/records*.ts`; `preview` the matching one in `src/lib/templates/preview-data.ts`; `render(data, ctx)` returns the renderer component (`ctx.mode` is live, preview or thumb). Add it to `VIEWS` in `views/index.ts`; the mapped type fails the build until you do.
+4. Rules that span components (colour cards, filter chips, the card budget, a form per collection) live in `src/lib/registry/rules.ts`, not in a module.
+5. Document it on `/docs` (`catalog.ts` + an `Entry` in `page.tsx`) and in the table above.
+6. Check: `pnpm typecheck`, `pnpm templates:seed` (refuses any default template or starter that fails the rules).
+
+## Rules (`src/lib/registry/rules.ts`)
+
+`lintBlueprint` = `lintCollections` (unique keys, select choices, one date field, at most `MAX_TABLES_PER_APP` collections and `MAX_FIELDS_PER_TABLE` fields each, from `src/lib/limits.ts`) + `lintComponent` per component (latest version, schema, known collection, the module's lint) + `lintPage` (at most 2 `card: "color"`, at most 3 summary cards and 2 charts per app, filter chips on a select of 3+ choices with 2+ other cards and one per collection, a form per collection).
 
 ## The `custom` component: designed views
 

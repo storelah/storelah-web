@@ -5,15 +5,17 @@
 | `docker-compose.yml` service | On Railway |
 | --- | --- |
 | `postgres` | Railway Postgres service, on a volume |
+| `pgbouncer` | `pgbouncer` service from the same Docker image (see [PgBouncer](#pgbouncer)) |
 | `minio` + `minio-init` | Railway Bucket (the bucket exists on creation; no init step) |
 
 ## Services
 
-One Railway project, Singapore region, three services:
+One Railway project, Singapore region, four services:
 
 | Service | What | Reached by the app at |
 | --- | --- | --- |
-| `Postgres` | Railway Postgres template | `postgres.railway.internal` (private network, `${{Postgres.DATABASE_URL}}`) |
+| `Postgres` | Railway Postgres template | `postgres.railway.internal` (private network, `${{Postgres.DATABASE_URL}}`): migrations, Payload, admin read pool |
+| `pgbouncer` | Docker image `edoburu/pgbouncer` | `pgbouncer.railway.internal:5432` (private network): every app query |
 | `sorted-pod` | Railway Bucket | the bucket's `ENDPOINT` (HTTPS, server-to-server; `${{sorted-pod.*}}`) |
 | `storelah` | this repo | public `*.up.railway.app` domain |
 
@@ -27,7 +29,9 @@ Only these differ from `.env.example`:
 
 | Variable | Local | Railway | Why |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | Postgres on `5434` | `${{Postgres.DATABASE_URL}}` | Private network URL. Keep it a reference so each environment uses its own database. |
+| `DATABASE_URL` | PgBouncer on `6434` | `postgres://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{pgbouncer.RAILWAY_PRIVATE_DOMAIN}}:5432/${{Postgres.PGDATABASE}}` | Through PgBouncer. References only, so each environment uses its own database. |
+| `DATABASE_DIRECT_URL` | Postgres on `5434` | `${{Postgres.DATABASE_URL}}` | Bypasses PgBouncer: migrations, Payload, admin read pool. |
+| `DB_POOL_MAX` | `5` | `5` | App connections per replica. 3 to 6 behind PgBouncer. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | MinIO | `${{sorted-pod.ENDPOINT}}`, `.REGION`, `.BUCKET` | Each environment writes to its own bucket. |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `minioadmin` | `${{sorted-pod.ACCESS_KEY_ID}}`, `.SECRET_ACCESS_KEY` | |
 | `S3_FORCE_PATH_STYLE` | `true` | `false` | MinIO speaks only path-style; Railway Buckets address the bucket by subdomain. |
@@ -38,12 +42,64 @@ Only these differ from `.env.example`:
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | dev OAuth client | production OAuth client | Google Cloud Console > Credentials. Add the redirect URI above for each origin. Without them the public page loads but sign-in fails. |
 | `PRERELEASE_CODE` | the code | the code | Checked server-side by `POST /api/prerelease` after Google sign-in. |
 
+## PgBouncer
+
+Every app query goes through PgBouncer in **transaction** mode: a Postgres connection is lent to a client for one
+transaction, then returned. Replicas can then grow without each one holding its own Postgres connections; PgBouncer
+queues the excess instead of Postgres refusing it.
+
+**Add the service:** canvas → **+ New → Docker Image** → `edoburu/pgbouncer:v1.26.0-p0`, name it `pgbouncer` (the name is
+what `${{pgbouncer.*}}` references; same caveat as the bucket above). No public domain. Variables:
+
+```
+DATABASE_URL=${{Postgres.DATABASE_URL}}
+AUTH_TYPE=scram-sha-256
+POOL_MODE=transaction
+LISTEN_ADDR=*
+LISTEN_PORT=5432
+MAX_CLIENT_CONN=500
+DEFAULT_POOL_SIZE=20
+RESERVE_POOL_SIZE=5
+MAX_PREPARED_STATEMENTS=200
+ADMIN_USERS=postgres
+```
+
+`LISTEN_ADDR=*` matters: Railway's private network is IPv6, and the image's default `0.0.0.0` listens on IPv4 only (the
+same trap as `next start -H ::` below). Then set the app's `DATABASE_URL`, `DATABASE_DIRECT_URL` and `DB_POOL_MAX` as in
+the table above, on the app service and on the voice agent service.
+
+**Numbers** (docs/architecture/railway-10k-user-scale-scenario.md):
+
+| Setting | Start at | Why |
+| --- | --- | --- |
+| `DB_POOL_MAX` (app, per replica) | 5 (3 to 6) | Client connections into PgBouncer. 4 to 8 web replicas × 5 = 20 to 40. |
+| `MAX_CLIENT_CONN` | 500 | Client connections PgBouncer accepts, all replicas and the agent together, with headroom. Cheap. |
+| `DEFAULT_POOL_SIZE` | 20 | Postgres connections PgBouncer opens. This, not the replica count, is what Postgres sees. |
+| `RESERVE_POOL_SIZE` | 5 | Extra connections for bursts once a client has waited 5 s. |
+| Postgres `max_connections` | 100 (Railway default) | Must exceed `DEFAULT_POOL_SIZE + RESERVE_POOL_SIZE` + the direct users: Payload (3 per replica), the admin read pool (2 per replica), migrations. |
+
+Raise `DEFAULT_POOL_SIZE` only while Postgres CPU has room; queueing in PgBouncer is cheaper than more backends.
+
+**What bypasses it (`DATABASE_DIRECT_URL`):** transaction pooling cannot carry session state, so anything that needs a
+session connects to Postgres directly:
+
+- Migrations: `drizzle.config.ts` (`pnpm db:migrate`) and Payload's `payload migrate` (DDL, migration locks).
+- Payload (`src/payload.config.ts`): it connects with `-c role=payload_cms`, a startup option PgBouncer refuses
+  ("unsupported startup parameter in options: role").
+- The admin read-only pool (`src/lib/db/read.ts`): `-c default_transaction_read_only=on`, same reason.
+
+The app itself is safe behind it: `withTenant` keeps the tenant (`set_config(..., true)`) and role (`SET LOCAL ROLE`)
+transaction-local, the records numbering trigger uses `pg_advisory_xact_lock` (released at commit), and nothing uses
+LISTEN/NOTIFY, session `SET`, session advisory locks, temp tables, cursors or named prepared statements. Keep it that
+way: new code that needs any of those must run inside one transaction or use the direct URL.
+
 ## Deploy settings
 
 Kept in `railway.json` (config as code), so nothing has to be set in the dashboard:
 
 - **Builder:** Railpack (detects pnpm from `packageManager`).
-- **Start:** `pnpm db:migrate && pnpm db:seed && pnpm start -H ::`. Drizzle skips migrations already applied, and the seed only inserts the demo tenant if it is missing, so both are safe on every boot. A failure stops the container before it serves traffic, so the health check keeps the previous deployment live. Migrating here rather than in `deploy.preDeployCommand`: the first production deploy recorded the pre-deploy command from this file but never ran it, leaving the database empty.
+- **Pre-deploy:** `pnpm release` (Drizzle and Payload migrations through `DATABASE_DIRECT_URL`, then the seeds: demo tenant, models, positions, templates and starters, admin). Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once from the service shell.
+- **Start:** `pnpm start -H ::`.
 - **Why `-H ::`:** Railway's private network and proxy are IPv6; `next start` binds `0.0.0.0` (IPv4 only) by default, which boots cleanly but answers every request with "Application failed to respond". `-H` is flag-only under `next start`; a `HOSTNAME` variable does not work.
 - **Health check:** `/api/health`, which answers without touching the database.
 

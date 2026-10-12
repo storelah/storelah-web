@@ -167,6 +167,8 @@ export type RequestKind = (typeof REQUEST_KINDS)[number];
  *   llm.first_token      voice agent: LLM request → first streamed token
  *   voice.jev_wait       voice agent: end of turn → the router's (Jev) answer was in hand
  *   voice.db_save        voice agent: the record write of a "save" turn
+ * Not listed here because the name carries the component type: `card.<type>`, one app-page card's query from start to
+ * data (src/lib/usage/card-timing.ts), e.g. card.chart, card.kanban.
  */
 export const STEP_NAMES = [
   "capture.transcribe",

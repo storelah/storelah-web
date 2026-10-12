@@ -7,8 +7,7 @@ import { addLocalDays, localToday } from "@/lib/format";
 import type { PageFilter } from "@/lib/page-filters";
 import { dayBuckets, seriesData, streakDays, summaryValue, type RecordCol, type SeriesPoint, type Streak } from "@/lib/records";
 import { periodElapsed, STREAK_STRIP_DAYS } from "@/lib/records-shape";
-import type { SummaryCardConfig } from "@/lib/registry/components";
-import type { GoalConfig, LeaderboardConfig, StreakConfig, SummaryCompareConfig } from "@/lib/registry/metrics";
+import type { GoalConfig, LeaderboardConfig, StreakConfig, SummaryCardConfig, SummaryCompareConfig } from "@/lib/registry/components";
 
 export { periodElapsed, STREAK_STRIP_DAYS };
 

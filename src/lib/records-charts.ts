@@ -1,5 +1,5 @@
 /**
- * Reads for the chart components of src/lib/registry/charts.ts (funnel, heatmap, burndown, and chart's stacked /
+ * Reads for the chart components (src/lib/registry/types: funnel, heatmap, burndown, and chart's stacked /
  * grouped series). Each one is a thin shape over the shared loaders of src/lib/records.ts, so the SQL, its bounds and
  * the page filters stay in one place; this file only picks the query and fills what SQL leaves out (empty stages).
  */
@@ -19,8 +19,7 @@ import {
   type SeriesPoint,
   type WeekdayHourBucket,
 } from "@/lib/records";
-import type { BurndownConfig, ChartSeriesOptions, FunnelConfig, HeatmapConfig } from "@/lib/registry/charts";
-import type { ChartConfig } from "@/lib/registry/components";
+import type { BurndownConfig, ChartConfig, ChartSeriesOptions, FunnelConfig, HeatmapConfig } from "@/lib/registry/components";
 
 type Col = RecordCol;
 

@@ -42,8 +42,10 @@ export default buildConfig({
   },
   collections: [Admins, AiModels, Positions],
   db: postgresAdapter({
-    // Every connection Payload opens runs as payload_cms: no rights on the app's tables (see the file comment).
-    pool: { connectionString: env.databaseUrl(), options: "-c role=payload_cms", max: 5 },
+    // Every connection Payload opens runs as payload_cms: no rights on the app's tables (see the file comment). The role
+    // is a session setting passed at connect, which PgBouncer's transaction pooling cannot carry, so Payload (and
+    // `payload migrate`) uses the DIRECT url. Admin-only traffic: a small pool.
+    pool: { connectionString: env.databaseDirectUrl(), options: "-c role=payload_cms", max: 3, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 15_000 },
     schemaName: "payload",
     // Migrations only, in development too: Payload never alters the database on its own.
     push: false,

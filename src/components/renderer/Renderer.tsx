@@ -1,41 +1,30 @@
 /**
- * The shell's renderer: maps component rows to React components by
- * (type, version). Config was validated (and migrated to the latest version)
- * in getAppBundle; an invalid config renders an error card, never a crash.
+ * The shell's renderer: draws component rows through their type's view (./views, one per type of the registry).
+ * Config was validated (and migrated to the latest version) in getAppBundle; an invalid config renders an error
+ * card, never a crash.
  *
- * This is a Server Component. Each data component is its own async component
- * behind its own Suspense boundary and runs its own query (src/lib/records.ts),
- * so the page shell appears at once and every card streams in when its query
- * returns. No component receives rows it does not draw.
+ * This is a Server Component. Each data component is its own async component behind its own Suspense boundary and
+ * runs its own query (its view's `load`, through src/lib/records*.ts), so the page shell appears at once and every
+ * card streams in when its query returns. No component receives rows it does not draw. Every load is timed
+ * (src/lib/usage/card-timing.ts): its latency per type, and a log line for a slow card.
  *
- * Page filters (`filters`, the chips' `?f=`, src/lib/page-filters.ts) reach every data component as `filters`,
- * already narrowed to its own collection; each loader ANDs them in (records.ts `pageWhere`). They are part of the
- * card's Suspense key, so a card re-streams when the filters on its collection change.
+ * Page filters (`filters`, the chips' `?f=`, src/lib/page-filters.ts) reach every data component's load narrowed to
+ * its own collection; each loader ANDs them in (records.ts `pageWhere`). They are part of the card's Suspense key, so
+ * a card re-streams when the filters on its collection change (filter chips excepted: views/filter_chips.tsx).
  */
-import { Suspense, type ReactNode } from "react";
+import { Fragment, Suspense, type ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
-import type { AppBundle, CollectionWithFields } from "@/lib/apps";
+import type { AppBundle } from "@/lib/apps";
 import { localToday } from "@/lib/format";
-import { filtersFor, pageFilterKey, pageFilterParams, PAGE_FILTER_PARAM, type PageFilter } from "@/lib/page-filters";
-import { calendarMonth, countRecords, customData, tablePage } from "@/lib/records";
-import type { CalendarConfig, ChartConfig, ComponentType, FormConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
-import type { BurndownConfig, FunnelConfig, HeatmapConfig } from "@/lib/registry/charts";
-import type { CustomConfig } from "@/lib/registry/custom";
-import type { FilterChipsConfig, KanbanConfig, UpcomingConfig } from "@/lib/registry/lists";
-import type { GoalConfig, LeaderboardConfig, StreakConfig } from "@/lib/registry/metrics";
+import { filtersFor, pageFilterKey, type PageFilter } from "@/lib/page-filters";
+import { collectionOf, isComponentType, KIND, latestVersion, typed, type ComponentType } from "@/lib/registry/components";
 import { activeTheme } from "@/lib/themes";
-import { CalendarComponent } from "./CalendarComponent";
+import { timeCard, type CardMeta } from "@/lib/usage/card-timing";
 import { ComponentMenu } from "./ComponentMenu";
 import { Fit } from "./Fit";
-import { BurndownData, FunnelData, HeatmapData, SeriesChartData } from "./ChartsData";
-import { CustomComponent } from "./CustomComponent";
-import { RemoveComponentButton } from "./RemoveComponentButton";
 import { SortableBento, type BentoTile } from "./SortableBento";
-import { arrangeOverview, KIND, tileOf } from "./bento";
-import { FormComponent } from "./FormComponent";
-import { FilterChipsData, KanbanData, UpcomingData } from "./ListsData";
-import { GoalData, LeaderboardData, StreakData, SummaryCardCompareData } from "./MetricsData";
-import { TableComponent } from "./TableComponent";
+import { arrangeOverview, tileOf } from "./bento";
+import { viewFor, type ComponentView, type LoadCtx, type RenderCtx } from "./views";
 
 type Comp = AppBundle["components"][number];
 
@@ -55,61 +44,21 @@ function Skeleton({ lines = 3, wide }: { lines?: number; wide?: boolean }) {
   );
 }
 
-/**
- * Runs one component's query; a failed query becomes an error card for that component only. Shared by the data
- * components here and in ChartsData / MetricsData / ListsData.
- */
-export async function load<T>(title: string, query: () => Promise<T>, render: (data: T) => ReactNode, wide?: boolean) {
-  let data: T;
+/** Runs one card's load (timed); a failed query becomes an error card for that component only. */
+async function Card({ view, load, ctx, meta, wide }: { view: ComponentView<unknown>; load: LoadCtx<unknown>; ctx: RenderCtx<unknown>; meta: CardMeta; wide?: boolean }) {
+  let data: unknown;
   try {
-    data = await query();
+    data = await timeCard(meta, () => view.load!(load));
   } catch (e) {
     unstable_rethrow(e);
     console.error(e);
     return (
       <Problem wide={wide}>
-        <strong>{title}</strong> could not be loaded.
+        <strong>{ctx.title}</strong> could not be loaded.
       </Problem>
     );
   }
-  return render(data);
-}
-
-/** What every data component receives. `filters`: the page filters on this component's collection only. */
-export type DataProps<C> = { tenantId: string; col: CollectionWithFields; comp: Comp; config: C; filters: PageFilter[] };
-
-function CalendarData({ tenantId, col, comp, config, filters, colors }: DataProps<CalendarConfig> & { colors?: string[] }) {
-  const today = localToday();
-  const titleField = col.fields.find((f) => f.key === config.titleField);
-  const heatField = config.heat?.field ? col.fields.find((f) => f.key === config.heat!.field) : undefined;
-  return load(
-    comp.title,
-    () => calendarMonth(tenantId, col, config, today.slice(0, 7), filters),
-    (days) => <CalendarComponent title={comp.title} today={today} days={days} titleField={titleField} config={config} heatField={heatField} colors={colors} />,
-  );
-}
-
-function TableData({ tenantId, col, comp, config, filters, addForm }: DataProps<TableConfig> & { addForm?: { title: string; config: FormConfig } }) {
-  // Later pages come from the rows endpoint, which applies the same filters when they ride along in its URL.
-  const query = new URLSearchParams(pageFilterParams(filters).map((v) => [PAGE_FILTER_PARAM, v])).toString();
-  const rowsUrl = query ? `/api/components/${comp.id}/rows?${query}` : undefined;
-  return load(
-    comp.title,
-    () => Promise.all([tablePage(tenantId, col, config, null, filters), countRecords(tenantId, col.id, filters)]),
-    ([page, total]) => (
-      <TableComponent componentId={comp.id} rowsUrl={rowsUrl} title={comp.title} config={config} collection={col} initial={page} total={total} addForm={addForm} />
-    ),
-    true,
-  );
-}
-
-function CustomData({ tenantId, col, comp, config, filters, colors }: DataProps<CustomConfig> & { colors?: string[] }) {
-  return load(
-    comp.title,
-    () => customData(tenantId, col, config.queries, filters),
-    (data) => <CustomComponent title={comp.title} actions={<RemoveComponentButton id={comp.id} title={comp.title} />} config={config} collection={col} data={data} colors={colors} />,
-    config.wide,
-  );
+  return view.render(data, ctx);
 }
 
 export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: string; bundle: AppBundle; types: ComponentType[]; filters?: PageFilter[] }) {
@@ -119,6 +68,7 @@ export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: 
   const theme = activeTheme(bundle.app);
   const colors = theme?.chart;
   const byKey = new Map(bundle.collections.map((c) => [c.key, c]));
+  const today = localToday();
 
   // A form whose collection also has a table in this view opens from that table instead of standing alone; filter
   // chips move up above the cards they narrow (bento.ts, shared with the template preview).
@@ -139,7 +89,7 @@ export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: 
       size,
       className: "flex min-w-0 flex-col [&>*>*]:grow",
       node: (
-        <ComponentMenu id={comp.id} title={comp.title} kind={KIND[comp.type as ComponentType] ?? comp.type}>
+        <ComponentMenu id={comp.id} title={comp.title} kind={isComponentType(comp.type) ? KIND[comp.type] : comp.type}>
           {fit ? <Fit width={fit}>{drawn}</Fit> : drawn}
         </ComponentMenu>
       ),
@@ -154,108 +104,35 @@ export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: 
         </Problem>
       );
     }
-    const cfg = comp.config as { collection: string };
-    const col = byKey.get(cfg.collection);
-    if (!col) return <Problem key={comp.id}>Unknown collection {cfg.collection}</Problem>;
-    const data = { tenantId, col, comp, filters: filtersFor(col.id, filters) };
+    const view = viewFor(comp.type);
+    if (!view || !isComponentType(comp.type) || comp.version !== latestVersion(comp.type)) return <Problem key={comp.id}>No renderer for {`${comp.type}@${comp.version}`}</Problem>;
+    const config = comp.config;
+    const key = collectionOf(config);
+    const col = key ? byKey.get(key) : undefined;
+    if (!col) return <Problem key={comp.id}>Unknown collection {key}</Problem>;
+    const own = filtersFor(col.id, filters);
+    // A table opens its collection's form (arrangeOverview folded it in).
+    const formRow = comp.type === "table" ? formFor.get(col.key) : undefined;
+    const form = formRow ? typed(formRow) : null;
+    const ctx: RenderCtx<unknown> = {
+      mode: "live",
+      title: comp.title,
+      config,
+      col,
+      today,
+      colors,
+      field: (k) => (k ? col.fields.find((f) => f.key === k) : undefined),
+      live: { componentId: comp.id, filters: own, addForm: form?.type === "form" ? { title: form.title, config: form.config } : undefined },
+    };
+    if (!view.load) return <Fragment key={comp.id}>{view.render(undefined, ctx)}</Fragment>;
+    const { lines, wide } = view.skeleton(config);
     // The Suspense key: a new key when this collection's filters change, so the card shows its skeleton and re-streams.
-    const sk = `${comp.id}?${pageFilterKey(col.id, filters)}`;
-    const key = `${comp.type}@${comp.version}`;
-    switch (key) {
-      case "summary_card@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={1} />}>
-            <SummaryCardCompareData {...data} config={comp.config as SummaryCardConfig} colors={colors} />
-          </Suspense>
-        );
-      case "form@1":
-        return <FormComponent key={comp.id} title={comp.title} config={comp.config as FormConfig} collection={col} />;
-      case "table@1": {
-        const form = formFor.get(col.key);
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={5} wide />}>
-            <TableData {...data} config={comp.config as TableConfig} addForm={form && { title: form.title, config: form.config as FormConfig }} />
-          </Suspense>
-        );
-      }
-      case "chart@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={4} />}>
-            <SeriesChartData {...data} config={comp.config as ChartConfig} colors={colors} />
-          </Suspense>
-        );
-      case "funnel@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={4} />}>
-            <FunnelData {...data} config={comp.config as FunnelConfig} colors={colors} />
-          </Suspense>
-        );
-      case "heatmap@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={4} />}>
-            <HeatmapData {...data} config={comp.config as HeatmapConfig} colors={colors} />
-          </Suspense>
-        );
-      case "burndown@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={4} />}>
-            <BurndownData {...data} config={comp.config as BurndownConfig} colors={colors} />
-          </Suspense>
-        );
-      case "goal@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={2} />}>
-            <GoalData {...data} config={comp.config as GoalConfig} colors={colors} />
-          </Suspense>
-        );
-      case "streak@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={2} />}>
-            <StreakData {...data} config={comp.config as StreakConfig} colors={colors} />
-          </Suspense>
-        );
-      case "leaderboard@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={5} />}>
-            <LeaderboardData {...data} config={comp.config as LeaderboardConfig} colors={colors} />
-          </Suspense>
-        );
-      case "upcoming@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={5} />}>
-            <UpcomingData {...data} config={comp.config as UpcomingConfig} colors={colors} />
-          </Suspense>
-        );
-      case "kanban@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={5} wide />}>
-            <KanbanData {...data} config={comp.config as KanbanConfig} colors={colors} />
-          </Suspense>
-        );
-      case "filter_chips@1":
-        // Keyed by the component alone: the chips update optimistically and must not fall back to a skeleton on every tap.
-        return (
-          <Suspense key={comp.id} fallback={<Skeleton lines={1} />}>
-            <FilterChipsData {...data} config={comp.config as FilterChipsConfig} />
-          </Suspense>
-        );
-      case "calendar@1":
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={4} />}>
-            <CalendarData {...data} config={comp.config as CalendarConfig} colors={colors} />
-          </Suspense>
-        );
-      case "custom@1": {
-        const config = comp.config as CustomConfig;
-        return (
-          <Suspense key={sk} fallback={<Skeleton lines={4} wide={config.wide} />}>
-            <CustomData {...data} config={config} colors={colors} />
-          </Suspense>
-        );
-      }
-      default:
-        return <Problem key={comp.id}>No renderer for {key}</Problem>;
-    }
+    const sk = view.streamKey === "component" ? comp.id : `${comp.id}?${pageFilterKey(col.id, filters)}`;
+    return (
+      <Suspense key={sk} fallback={<Skeleton lines={lines} wide={wide} />}>
+        <Card view={view} load={{ tenantId, col, config, filters: own, today }} ctx={ctx} meta={{ type: comp.type, componentId: comp.id, collectionId: col.id }} wide={wide} />
+      </Suspense>
+    );
   };
 
   if (components.length === 0) return <div className="surface-muted px-6 py-10 text-center text-sm text-ink-3">Nothing to show in this view.</div>;

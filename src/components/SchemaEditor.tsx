@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import type { AppBundle, CollectionWithFields } from "@/lib/apps";
 import { FIELD_TYPES, type Field, type FieldType } from "@/lib/db/schema";
+import { MAX_FIELDS_PER_TABLE } from "@/lib/limits";
 import { planFieldRemoval } from "@/lib/registry/dependents";
 import { Button, cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
@@ -70,6 +71,8 @@ function CollectionSchema({ collection, bundle }: { collection: CollectionWithFi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lastColumn = collection.fields.length <= 1;
+  // A table from before the limit may hold more; it keeps them but cannot get another.
+  const full = collection.fields.length >= MAX_FIELDS_PER_TABLE;
 
   // The same plan the server applies, computed here so the user sees it before confirming.
   const impact = removing
@@ -104,12 +107,15 @@ function CollectionSchema({ collection, bundle }: { collection: CollectionWithFi
           <h2 className="text-lg font-normal tracking-tight text-ink">{collection.label}</h2>
           {collection.description && <p className="mt-1 text-sm text-ink-2">{collection.description}</p>}
         </div>
-        <Button size="sm" variant={adding ? "ghost" : "secondary"} onClick={() => setAdding((a) => !a)} aria-expanded={adding}>
-          {adding ? "Cancel" : "+ Add column"}
-        </Button>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <Button size="sm" variant={adding ? "ghost" : "secondary"} onClick={() => setAdding((a) => !a)} aria-expanded={adding} disabled={full && !adding}>
+            {adding ? "Cancel" : "+ Add column"}
+          </Button>
+          {full && <span className="text-xs text-ink-3">{MAX_FIELDS_PER_TABLE} columns max</span>}
+        </div>
       </div>
 
-      {adding && <AddColumn collectionId={collection.id} onDone={() => setAdding(false)} />}
+      {adding && !full && <AddColumn collectionId={collection.id} onDone={() => setAdding(false)} />}
 
       <SchemaTable
         hideOnPhone={[1, 3]}

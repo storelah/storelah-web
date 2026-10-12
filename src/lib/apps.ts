@@ -6,19 +6,15 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import { pickDateFieldKey } from "@/lib/registry/fields";
 import * as t from "@/lib/db/schema";
-import { migrateConfig, REGISTRY, type ComponentType, type TableConfig } from "@/lib/registry/components";
+import { isComponentType, migrateConfig, type TableConfig } from "@/lib/registry/components";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { captureConfig } from "@/lib/ingest/config";
 
-/**
- * Types that once existed and are no longer in the registry (the retired "code" view) may still sit in
- * old rows. They are skipped on read rather than shown as broken; the rows themselves are left alone.
- */
-const KNOWN_TYPES = new Set<string>(REGISTRY.map((r) => r.type));
 
-export type CollectionWithFields = t.Collection & { fields: t.Field[] };
+/** `recordCount` is optional so hand-made collections (docs demos, template previews) need not invent one. */
+export type CollectionWithFields = Omit<t.Collection, "recordCount"> & { recordCount?: number; fields: t.Field[] };
 
 export type AppBundle = {
   app: t.App;
@@ -81,13 +77,17 @@ export async function getAppBundle(tenantId: string, slug: string): Promise<AppB
       app,
       collections: cols.map((c) => ({ ...c, fields: fieldRows.filter((f) => f.collectionId === c.id) })),
       // Before render: bring old configs up to the latest schema version, then validate.
-      components: comps.filter((comp) => KNOWN_TYPES.has(comp.type)).map((comp) => {
+      // Rows of a type no longer in the registry (the retired "code" view) are skipped on read rather than shown as
+      // broken; the rows themselves are left alone.
+      components: comps.flatMap((comp) => {
+        const type = comp.type;
+        if (!isComponentType(type)) return [];
         try {
-          const migrated = migrateConfig(comp.type as ComponentType, comp.version, comp.config);
-          const v = validateComponentConfig(comp.type, migrated.version, migrated.config);
-          return { ...comp, version: migrated.version, config: migrated.config, valid: v.ok, errors: v.ok ? [] : v.errors };
+          const migrated = migrateConfig(type, comp.version, comp.config);
+          const v = validateComponentConfig(type, migrated.version, migrated.config);
+          return [{ ...comp, version: migrated.version, config: migrated.config, valid: v.ok, errors: v.ok ? [] : v.errors }];
         } catch (e) {
-          return { ...comp, valid: false, errors: [(e as Error).message] };
+          return [{ ...comp, valid: false, errors: [(e as Error).message] }];
         }
       }),
     };

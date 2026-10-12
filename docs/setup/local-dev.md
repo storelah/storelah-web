@@ -4,7 +4,7 @@ Prerequisites: Node 22+, pnpm 10, Docker.
 
 ```bash
 cp .env.example .env      # fill DASHSCOPE_API_KEY; TYPESAFE_API_KEY optional
-docker compose up -d      # Postgres :5434, MinIO :9100 (console :9101, minioadmin/minioadmin), bucket "captures" auto-created
+docker compose up -d      # Postgres :5434, PgBouncer :6434, MinIO :9100 (console :9101, minioadmin/minioadmin), bucket "captures" auto-created
 pnpm install
 pnpm db:setup             # drizzle-kit migrate + demo tenant
 pnpm db:seed-sample       # optional sample "Spending" app
@@ -13,11 +13,19 @@ pnpm dev                  # http://localhost:3000
 
 Ports 5433/9000/9001 were taken by other projects on the original machine, hence 5434/9100/9101 in docker-compose.yml.
 
+The app reaches Postgres through PgBouncer in transaction mode (`:6434`), as it does on Railway, so anything that
+breaks under transaction pooling breaks locally first. Migrations, Payload and the admin read pool connect directly
+(`:5434`, `DATABASE_DIRECT_URL`); docs/setup/railway.md#pgbouncer says why. To skip PgBouncer, point `DATABASE_URL` at
+`:5434` and leave `DATABASE_DIRECT_URL` unset. `psql postgres://postgres:postgres@localhost:6434/pgbouncer -c "show pools"`
+shows its pools.
+
 ## Environment variables
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `DATABASE_URL` | Postgres | `postgres://postgres:postgres@localhost:5434/dataapp` |
+| `DATABASE_URL` | the app's queries, through PgBouncer | `postgres://postgres:postgres@localhost:6434/dataapp` |
+| `DATABASE_DIRECT_URL` | Postgres directly: migrations, Payload, admin read pool | `postgres://postgres:postgres@localhost:5434/dataapp` (unset = `DATABASE_URL`) |
+| `DB_POOL_MAX` | app connections per process | `5` |
 | `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT` | S3 API (server-side; browser-reachable) | `http://localhost:9100` |
 | `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE` | credentials and bucket | us-east-1, minioadmin, minioadmin, captures, true |
 | `DASHSCOPE_API_KEY` | Qwen chat + ASR | required |

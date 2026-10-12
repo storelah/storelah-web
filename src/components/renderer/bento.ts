@@ -1,20 +1,15 @@
 /**
  * The overview's layout rules, shared by the real page (Renderer, drawn into SortableBento) and the template preview
  * (src/components/templates/TemplatePreview.tsx, drawn into StaticBento): which components show, in what order, how
- * big each one's bento tile is, and how the tiles pack. Pure: no data, no hooks, no directive.
+ * big each one's bento tile is (its module's `tile`, src/lib/registry/types), and how the tiles pack. Pure: no data,
+ * no hooks, no directive. Which types the Overview shows (OVERVIEW_TYPES) and their names (KIND) come from the registry.
  */
-import type { ComponentType, FormConfig, TableConfig } from "@/lib/registry/components";
-import type { HeatmapConfig } from "@/lib/registry/charts";
-import type { CustomConfig } from "@/lib/registry/custom";
-import type { FilterChipsConfig } from "@/lib/registry/lists";
+import { collectionOf, tileFor, type Tile, type TileSize } from "@/lib/registry/components";
+
+export type { TileSize };
 
 /** What the layout reads of a component: an app's component row, or a template's spec entry. */
 export type LayoutComp = { type: string; config: unknown; valid?: boolean };
-
-/**
- * Bento tile sizes. s: half a phone, a quarter of a wide screen. m: a whole phone, half a wide screen. l: the whole width.
- */
-export type TileSize = "s" | "m" | "l";
 
 /**
  * How the bento packs, as masonry without holes. The grid's columns pair up into lanes (a phone: one lane of 2
@@ -160,80 +155,13 @@ function placeRun(run: number[], items: BentoItem[], height: number[], lanes: nu
   return bottom;
 }
 
-/** Blocks that need room: with any of them, a block view is at least a medium tile. */
-const ROOMY_BLOCKS = new Set(["hero", "chart", "bars", "repeat"]);
-
 /**
  * How big a component's tile is, and the width it is designed at (`fit`): narrower than that, it shrinks as a whole.
- * Charts get no fit; they size themselves to their box.
+ * Its module decides (charts get no fit; they size themselves to their box); an invalid config gets a medium tile.
  */
-export function tileOf(comp: LayoutComp): { size: TileSize; fit?: number } {
-  if (comp.valid === false) return { size: "m" };
-  switch (comp.type) {
-    case "summary_card":
-      return { size: "s", fit: 220 };
-    case "table":
-    case "kanban":
-    case "filter_chips":
-      return { size: "l" };
-    case "goal":
-      return { size: "s", fit: 240 };
-    case "streak":
-      return { size: "s", fit: 260 };
-    case "heatmap":
-      return { size: (comp.config as HeatmapConfig).layout === "year" ? "l" : "m" };
-    case "custom": {
-      const cfg = comp.config as CustomConfig;
-      if (cfg.wide) return { size: "l" };
-      const charts = cfg.blocks.some((b) => b.type === "chart");
-      const compact = cfg.blocks.length <= 4 && !cfg.blocks.some((b) => ROOMY_BLOCKS.has(b.type));
-      return compact ? { size: "s", fit: 240 } : { size: "m", fit: charts ? undefined : 360 };
-    }
-    default:
-      return { size: "m" };
-  }
+export function tileOf(comp: LayoutComp): Tile {
+  return comp.valid === false ? { size: "m" } : tileFor(comp.type, comp.config);
 }
-
-/**
- * What an app's Overview draws: every card but forms and tables, which live in the My data view (one plain table per
- * table, with Add entry). The app page and the template preview both show exactly these.
- */
-export const OVERVIEW_TYPES: ComponentType[] = [
-  "filter_chips",
-  "summary_card",
-  "goal",
-  "streak",
-  "chart",
-  "funnel",
-  "heatmap",
-  "burndown",
-  "leaderboard",
-  "upcoming",
-  "kanban",
-  "calendar",
-  "custom",
-];
-
-/** What each component is called in its menu. */
-export const KIND: Record<ComponentType, string> = {
-  form: "Form",
-  table: "Table",
-  chart: "Chart",
-  summary_card: "Summary card",
-  calendar: "Calendar",
-  funnel: "Funnel",
-  heatmap: "Heatmap",
-  burndown: "Budget burndown",
-  goal: "Goal",
-  streak: "Streak",
-  leaderboard: "Leaderboard",
-  upcoming: "Upcoming",
-  kanban: "Board",
-  filter_chips: "Filter chips",
-  custom: "Block view",
-};
-
-const collectionOf = (c: LayoutComp) => (c.config as { collection?: string }).collection;
 
 /** Moves each valid filter_chips component to just before the first other component on its collection. */
 export function withChipsFirst<C extends LayoutComp>(comps: C[]): C[] {
@@ -241,8 +169,8 @@ export function withChipsFirst<C extends LayoutComp>(comps: C[]): C[] {
   if (chips.length === 0) return comps;
   const rest = comps.filter((c) => !chips.includes(c));
   for (const chip of chips) {
-    const collection = (chip.config as FilterChipsConfig).collection;
-    const at = rest.findIndex((c) => c.valid !== false && collectionOf(c) === collection);
+    const collection = collectionOf(chip.config);
+    const at = rest.findIndex((c) => c.valid !== false && collectionOf(c.config) === collection);
     rest.splice(at === -1 ? rest.length : at, 0, chip);
   }
   return rest;
@@ -255,10 +183,13 @@ export function withChipsFirst<C extends LayoutComp>(comps: C[]): C[] {
  * just before the first other card of their collection, so they sit above the cards they narrow.
  */
 export function arrangeOverview<C extends LayoutComp>(components: C[]): { shown: C[]; formFor: Map<string, C> } {
-  const tabled = new Set(components.filter((c) => c.type === "table" && c.valid !== false).map((c) => (c.config as TableConfig).collection));
-  const formFor = new Map(
-    components.filter((c) => c.type === "form" && c.valid !== false && tabled.has((c.config as FormConfig).collection)).map((c) => [(c.config as FormConfig).collection, c]),
-  );
-  const shown = withChipsFirst(components.filter((c) => !(c.type === "form" && formFor.get((c.config as FormConfig).collection) === c)));
+  const valid = (type: string) => components.filter((c) => c.type === type && c.valid !== false);
+  const tabled = new Set(valid("table").map((c) => collectionOf(c.config)));
+  const formFor = new Map<string, C>();
+  for (const c of valid("form")) {
+    const key = collectionOf(c.config);
+    if (key && tabled.has(key)) formFor.set(key, c);
+  }
+  const shown = withChipsFirst(components.filter((c) => !(c.type === "form" && formFor.get(collectionOf(c.config) ?? "") === c)));
   return { shown, formFor };
 }

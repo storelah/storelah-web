@@ -67,6 +67,22 @@ Field keys are always bound as parameters (`data->>$1`), never spliced into SQL.
 
 Measured on 20,000 entries in one table (local Postgres 17, 2026-10-02): summary card 0.9 ms, table page 0.3 ms (0.6 ms deep in the data), calendar month 1.2 ms, all-time category chart 18 ms (it reads every row of that table). The Entries view sent 50 rows.
 
+## Limits
+
+`src/lib/limits.ts`: 3 tables per app, 10 fields per table, 10,000 entries per table. Each is checked twice: by the app
+first, for a friendly message (`src/lib/record-limits.ts`: form route, capture `finish`/`confirmCapture`, Undo of a
+delete, `addField`, the generate route, `checkTemplateSpec` for templates; the AI build's `lintBlueprint`), and by a
+trigger as the backstop for every path (`drizzle/0026_record_count.sql`: `records_count_insert`, `collections_limit`,
+`fields_limit`, raising `check_violation` with constraint names `records_per_table_limit`, `tables_per_app_limit`,
+`fields_per_table_limit`).
+
+`collections.record_count` is the live entry count, kept by triggers on `records` (+1 per inserted row, -1 per deleted
+row in one statement-level update, -1/+1 when a row changes table). An unfiltered table count reads it instead of
+`count(*)`; a filtered count stays exact, bounded at 10,000 rows scanned. `app_user` cannot write it (`collections_guard`).
+
+Apps and tables made before the limits keep everything they have and keep working: the checks only refuse growth (a
+new entry, column or table past the limit). Nothing is trimmed or deleted.
+
 ## Rendering
 
 `/apps/[slug]` loads only the structure (collections, fields, component configs). The view is in the URL (`?view=overview|entries|captures|schema`), so the server renders and queries only the view on screen. In `Renderer` each data component is an async Server Component behind its own Suspense boundary: the shell appears at once and each card streams in when its query returns. A failed query becomes an error card for that component only. After a capture or a form save, `router.refresh()` re-runs just those small queries. There is no cache layer to invalidate.

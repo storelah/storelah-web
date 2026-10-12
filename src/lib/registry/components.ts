@@ -1,202 +1,105 @@
 /**
- * The component registry: the fixed set of UI building blocks a mini-app may
- * use. The LLM emits `{ type, version, config }` where
- * `config` must validate against the JSON Schema registered for that
- * type+version. The same schema drives validation on save, validation before
- * render, and the prompt that tells the LLM what it may generate. No type carries
- * model-written UI code: even a designed view ("custom") is a declarative block
- * spec drawn by our own renderer.
+ * The component registry: the fixed set of UI building blocks a mini-app may use, built from one module per type
+ * (./types/<type>.ts, the interface in ./module.ts). The LLM emits `{ type, version, config }` where `config` must
+ * validate against the JSON Schema of that type+version. The same module drives validation on save, validation and
+ * migration before render, the lints, the field-removal plan, the layout and the prompt that tells the LLM what it may
+ * generate. No type carries model-written UI code: even a designed view ("custom") is a declarative block spec drawn
+ * by our own renderer.
  *
- * Versioning rules (see the research doc, section 3.2): never edit a published
- * schema; add `version + 1` with a `migrateUp` from the previous version.
+ * Everything below derives from MODULES: ComponentType, BUILDER_TYPES, OVERVIEW_TYPES, REGISTRY, KIND, the version
+ * chain. Adding a type = a module here + its view (src/components/renderer/views); see docs/architecture/component-registry.md.
+ *
+ * Versioning rules (see the research doc, section 3.2): never edit a published schema; add `version + 1` with a
+ * `migrateUp` from the previous version (defineComponent's `history` keeps the older ones).
  */
-import { Type, type Static, type TSchema } from "@sinclair/typebox";
+import type { Static, TSchema } from "@sinclair/typebox";
+import type { ComponentModule, LintCollection, Tile, VersionEntry } from "./module";
+import { burndown } from "./types/burndown";
+import { calendar } from "./types/calendar";
+import { chart } from "./types/chart";
+import { custom } from "./types/custom";
+import { filter_chips } from "./types/filter_chips";
+import { form } from "./types/form";
+import { funnel } from "./types/funnel";
+import { goal } from "./types/goal";
+import { heatmap } from "./types/heatmap";
+import { kanban } from "./types/kanban";
+import { leaderboard } from "./types/leaderboard";
+import { streak } from "./types/streak";
+import { summary_card } from "./types/summary_card";
+import { table } from "./types/table";
+import { upcoming } from "./types/upcoming";
 
-import { AGGREGATES, BUCKETS, HEAT_SHADES, PERIODS } from "./vocab";
-import { CARD_PROPS } from "./card";
-import { CustomV1 } from "./custom";
-import { BurndownV1, ChartSeriesProps, FunnelV1, HeatmapV1 } from "./charts";
-import { GoalV1, LeaderboardV1, StreakV1, SUMMARY_COMPARE_PROPS } from "./metrics";
-import { FilterChipsV1, KanbanV1, UpcomingV1 } from "./lists";
+export { AGGREGATES, BUCKETS, HEAT_SHADES, PERIODS } from "./vocab";
+export type { ComponentModule, FieldRemoval, LintCollection, Tile, TileSize } from "./module";
 
-export { AGGREGATES, BUCKETS, HEAT_SHADES, PERIODS };
+/** Every component type, in prompt order (the builder's schemas are listed in this order). */
+export const MODULES = [form, table, chart, summary_card, calendar, funnel, heatmap, burndown, goal, streak, leaderboard, upcoming, kanban, filter_chips, custom] as const;
 
-const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
+type AnyModule = (typeof MODULES)[number];
+export type ComponentType = AnyModule["type"];
+type ModuleOf<K extends ComponentType> = Extract<AnyModule, { type: K }>;
+/** The latest config of a type. */
+export type ConfigOf<K extends ComponentType> = Static<ModuleOf<K>["schema"]>;
+/** A component whose config is typed by its type: narrow with `switch (c.type)`. */
+export type TypedComponent = { [K in ComponentType]: { type: K; config: ConfigOf<K> } }[ComponentType];
 
-// ---- form v1 -----------------------------------------------------------------
-export const FormV1 = Type.Object(
-  {
-    collection: Key,
-    /** Subset and order of field keys to show; omitted = all fields in position order. */
-    fields: Type.Optional(Type.Array(Key, { maxItems: 50 })),
-    submitLabel: Type.Optional(Type.String({ maxLength: 40 })),
-  },
-  { additionalProperties: false, description: "A form that creates one record in a collection." },
-);
+const BY_TYPE = new Map<string, ComponentModule>(MODULES.map((m) => [m.type, m]));
 
-// ---- table v1 ----------------------------------------------------------------
-export const TableV1 = Type.Object(
-  {
-    collection: Key,
-    columns: Type.Array(Key, { minItems: 1, maxItems: 20 }),
-    sort: Type.Optional(
-      Type.Object(
-        { field: Key, direction: Type.Union([Type.Literal("asc"), Type.Literal("desc")]) },
-        { additionalProperties: false },
-      ),
-    ),
-    limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
-  },
-  { additionalProperties: false, description: "A table listing records of a collection." },
-);
+export function isComponentType(type: string): type is ComponentType {
+  return BY_TYPE.has(type);
+}
 
-// ---- chart v1 ----------------------------------------------------------------
-export const ChartV1 = Type.Object(
-  {
-    collection: Key,
-    kind: Type.Union([Type.Literal("bar"), Type.Literal("line"), Type.Literal("pie")]),
-    x: Type.Object(
-      {
-        field: Key,
-        /** How to group the x field: raw value, or a date bucket for date fields. */
-        bucket: Type.Union(BUCKETS.map((b) => Type.Literal(b))),
-      },
-      { additionalProperties: false },
-    ),
-    y: Type.Object(
-      {
-        aggregate: Type.Union(AGGREGATES.map((a) => Type.Literal(a))),
-        /** Required unless aggregate is count. */
-        field: Type.Optional(Key),
-      },
-      { additionalProperties: false },
-    ),
-    /** Added within v1 (optional): split bars / lines by a select, stacked or grouped. */
-    ...ChartSeriesProps,
-    /** Added within v1 (optional): a white card (default) or one filled with the app's colour. */
-    ...CARD_PROPS,
-  },
-  { additionalProperties: false, description: "A chart aggregating records of a collection." },
-);
+/**
+ * The module of a type, erased to plain configs, for the generic loops (lint, layout, field removal) over configs that
+ * were validated against its schema. Undefined for a type no longer in the registry.
+ */
+export function moduleFor(type: string): ComponentModule | undefined {
+  return BY_TYPE.get(type);
+}
 
-// ---- summary_card v1 ---------------------------------------------------------
-export const SummaryCardV1 = Type.Object(
-  {
-    collection: Key,
-    label: Type.String({ maxLength: 60 }),
-    aggregate: Type.Union(AGGREGATES.map((a) => Type.Literal(a))),
-    field: Type.Optional(Key),
-    period: Type.Union(PERIODS.map((p) => Type.Literal(p))),
-    /** Added within v1 (optional): change against the previous period. */
-    ...SUMMARY_COMPARE_PROPS,
-    /** Added within v1 (optional): a white card (default) or one filled with the app's colour. */
-    ...CARD_PROPS,
-  },
-  { additionalProperties: false, description: "A single headline number (total, count, average) over a period." },
-);
+/**
+ * Types a stored component by its module: the component itself, now narrowable by `type`, or null for an unknown
+ * type. Its config must already have been migrated and validated against the latest schema (getAppBundle, the
+ * template checks), which is what makes the cast sound; this is the one place it is made.
+ */
+export function typed<C extends { type: string; config: unknown }>(comp: C): (C & TypedComponent) | null {
+  return isComponentType(comp.type) ? (comp as C & TypedComponent) : null;
+}
 
-// ---- calendar v1 -------------------------------------------------------------
-export const CalendarV1 = Type.Object(
-  {
-    collection: Key,
-    dateField: Key,
-    titleField: Key,
-    /** Added within v1 (optional, default "agenda"), so older configs are unchanged. */
-    style: Type.Optional(
-      Type.Union([Type.Literal("agenda"), Type.Literal("heatmap")], {
-        description:
-          "agenda (default): each day shows its newest entries. heatmap: each day is shaded by how much happened, darker for more, with a legend; for habits, workouts or daily spending, where frequency or intensity matters more than what each entry was.",
-      }),
-    ),
-    heat: Type.Optional(
-      Type.Object(
-        {
-          /** count: entries per day. sum: the total of a numeric field per day. */
-          aggregate: Type.Union([Type.Literal("count"), Type.Literal("sum")]),
-          /** Required for sum: a number or currency field. */
-          field: Type.Optional(Key),
-          /** Lowest value of each shade, ascending, at most 4. Days below the first stay empty. Omitted: the month's highest day is split into quarters. */
-          thresholds: Type.Optional(Type.Array(Type.Number({ minimum: 0 }), { minItems: 1, maxItems: HEAT_SHADES })),
-        },
-        { additionalProperties: false, description: "heatmap only: what shades a day." },
-      ),
-    ),
-    /** Added within v1 (optional): a white card (default) or one filled with the app's colour. */
-    ...CARD_PROPS,
-  },
-  { additionalProperties: false, description: "A month calendar placing records on the day of their date field." },
-);
-
-export type ComponentType =
-  | "form"
-  | "table"
-  | "chart"
-  | "summary_card"
-  | "calendar"
-  | "funnel"
-  | "heatmap"
-  | "burndown"
-  | "goal"
-  | "streak"
-  | "leaderboard"
-  | "upcoming"
-  | "kanban"
-  | "filter_chips"
-  | "custom";
+/** The collection a config reads (every type has one), or undefined for a config that is not an object with one. */
+export function collectionOf(config: unknown): string | undefined {
+  const key = config && typeof config === "object" ? (config as { collection?: unknown }).collection : undefined;
+  return typeof key === "string" ? key : undefined;
+}
 
 /** Types the app builder may put on a new app. "custom" is designed later, one view at a time (src/lib/ai/design-view.ts). */
-export const BUILDER_TYPES: ComponentType[] = [
-  "form",
-  "table",
-  "chart",
-  "summary_card",
-  "calendar",
-  "funnel",
-  "heatmap",
-  "burndown",
-  "goal",
-  "streak",
-  "leaderboard",
-  "upcoming",
-  "kanban",
-  "filter_chips",
-];
+export const BUILDER_TYPES: ComponentType[] = MODULES.filter((m) => m.builder).map((m) => m.type);
 
-export type RegistryEntry<T extends TSchema = TSchema> = {
-  type: ComponentType;
-  version: number;
-  schema: T;
-  /** Transforms a config of version - 1 into this version. Absent on version 1. */
-  migrateUp?: (previous: Record<string, unknown>) => Record<string, unknown>;
-};
+/** What an app's Overview draws: every card but forms and tables, which live in the My data view. */
+export const OVERVIEW_TYPES: ComponentType[] = MODULES.filter((m) => m.onOverview).map((m) => m.type);
 
-/** Every published (type, version). Order within a type must be ascending. */
-export const REGISTRY: RegistryEntry[] = [
-  { type: "form", version: 1, schema: FormV1 },
-  { type: "table", version: 1, schema: TableV1 },
-  { type: "chart", version: 1, schema: ChartV1 },
-  { type: "summary_card", version: 1, schema: SummaryCardV1 },
-  { type: "calendar", version: 1, schema: CalendarV1 },
-  { type: "funnel", version: 1, schema: FunnelV1 },
-  { type: "heatmap", version: 1, schema: HeatmapV1 },
-  { type: "burndown", version: 1, schema: BurndownV1 },
-  { type: "goal", version: 1, schema: GoalV1 },
-  { type: "streak", version: 1, schema: StreakV1 },
-  { type: "leaderboard", version: 1, schema: LeaderboardV1 },
-  { type: "upcoming", version: 1, schema: UpcomingV1 },
-  { type: "kanban", version: 1, schema: KanbanV1 },
-  { type: "filter_chips", version: 1, schema: FilterChipsV1 },
-  { type: "custom", version: 1, schema: CustomV1 },
-];
+/** What each component is called in its menu and on template pages. */
+export const KIND = Object.fromEntries(MODULES.map((m) => [m.type, m.label])) as Record<ComponentType, string>;
 
-export type FormConfig = Static<typeof FormV1>;
-export type TableConfig = Static<typeof TableV1>;
-export type ChartConfig = Static<typeof ChartV1>;
-export type SummaryCardConfig = Static<typeof SummaryCardV1>;
-export type CalendarConfig = Static<typeof CalendarV1>;
+/** A component's bento tile (an unknown type or an invalid config gets a medium one). */
+export function tileFor(type: string, config: unknown): Tile {
+  return moduleFor(type)?.tile(config) ?? { size: "m" };
+}
+
+/** Problems of one validated config against its collection (the module's lint). */
+export function lintConfig(type: string, config: unknown, collection: LintCollection): string[] {
+  const m = moduleFor(type);
+  return m ? m.lint(config, collection) : [`Unknown component ${type}`];
+}
+
+export type RegistryEntry<T extends TSchema = TSchema> = VersionEntry & { type: ComponentType; schema: T };
+
+/** Every published (type, version). Order within a type is ascending. */
+export const REGISTRY: RegistryEntry[] = MODULES.flatMap((m) => m.versions.map((v) => ({ ...v, type: m.type })));
 
 export function latestVersion(type: ComponentType): number {
-  return Math.max(...REGISTRY.filter((r) => r.type === type).map((r) => r.version));
+  return BY_TYPE.get(type)?.version ?? 0;
 }
 
 export function registryEntry(type: string, version: number): RegistryEntry | undefined {
@@ -216,3 +119,30 @@ export function migrateConfig(type: ComponentType, fromVersion: number, config: 
   }
   return { version, config: current };
 }
+
+/**
+ * The builder's menu as the build prompt prints it: per builder type, when to pick it (the module's `guidance`) and
+ * its JSON Schema, verbatim, so the model can only pick from them.
+ */
+export function registryDescription(): string {
+  return MODULES.filter((m) => m.builder)
+    .flatMap((m) => m.versions.filter((v) => v.version === m.version).map((v) => `- type "${m.type}" version ${v.version}${m.guidance ? ` (for ${m.guidance})` : ""}: ${JSON.stringify(v.schema)}`))
+    .join("\n");
+}
+
+// The config types and the shared vocabulary of each type, for loaders and renderers.
+export type { FormConfig } from "./types/form";
+export { TABLE_MAX_COLUMNS, type TableConfig } from "./types/table";
+export type { ChartConfig, ChartSeriesOptions } from "./types/chart";
+export { DIRECTIONS, type SummaryCardConfig, type SummaryCompareConfig } from "./types/summary_card";
+export type { CalendarConfig } from "./types/calendar";
+export type { FunnelConfig } from "./types/funnel";
+export type { HeatmapConfig } from "./types/heatmap";
+export type { BurndownConfig } from "./types/burndown";
+export { GOAL_PERIODS, GOAL_STYLES, METRIC_AGGREGATES, type GoalConfig } from "./types/goal";
+export type { StreakConfig } from "./types/streak";
+export { LEADERBOARD_PERIODS, MAX_LEADERS, type LeaderboardConfig } from "./types/leaderboard";
+export { UPCOMING_DEFAULTS, type UpcomingConfig } from "./types/upcoming";
+export { KANBAN_DEFAULTS, type KanbanConfig } from "./types/kanban";
+export type { FilterChipsConfig } from "./types/filter_chips";
+export type { CustomConfig } from "./custom";

@@ -3,7 +3,7 @@
 import type { Field } from "@/lib/db/schema";
 import { addLocalDays, dayLabels, shortNumber, shortValue } from "@/lib/format";
 import type { DayBucket, DayRange } from "@/lib/records";
-import type { BurndownConfig } from "@/lib/registry/charts";
+import type { BurndownConfig } from "@/lib/registry/components";
 import { CardTitle, Chip, cx } from "@/components/ui";
 import { cardFill, ColorCard, GlassWell, ON_COLOR_STATUS } from "./color-card";
 import { EChart } from "./EChart";

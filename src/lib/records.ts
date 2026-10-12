@@ -15,6 +15,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { CollectionWithFields } from "@/lib/apps";
 import { withTenant } from "@/lib/db/client";
 import { addLocalDays, APP_TZ, localToday } from "@/lib/format";
+import { MAX_ROWS_PER_TABLE } from "@/lib/limits";
 import type { PageFilter } from "@/lib/page-filters";
 import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
 import type { CustomFilter, CustomQuery } from "@/lib/registry/custom";
@@ -384,9 +385,21 @@ export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cu
   return { rows: page.map(({ id, seq, data, source }) => ({ id, seq, data, source })), nextCursor };
 }
 
+/**
+ * How many entries a table shows. Unfiltered: the trigger-kept collections.record_count (one row read, no scan).
+ * Filtered: an exact count, bounded at MAX_ROWS_PER_TABLE rows scanned (only a table from before the limit can hold
+ * more, and its filtered count then reads as the cap).
+ */
 export async function countRecords(tenantId: string, collectionId: string, filters?: PageFilter[]): Promise<number> {
+  const active = (filters ?? []).some((f) => f.collectionId === collectionId && f.values.length > 0);
+  if (!active) {
+    const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ n: number }>(sql`select record_count as n from collections where id = ${collectionId}::uuid`));
+    return rows[0]?.n ?? 0;
+  }
   const where = pageWhere({ id: collectionId }, filters);
-  const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from records where collection_id = ${collectionId}::uuid ${where}`));
+  const { rows } = await withTenant(tenantId, (tx) =>
+    tx.execute<{ n: number }>(sql`select count(*)::int as n from (select 1 from records where collection_id = ${collectionId}::uuid ${where} limit ${MAX_ROWS_PER_TABLE}) s`),
+  );
   return rows[0]?.n ?? 0;
 }
 

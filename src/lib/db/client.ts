@@ -7,8 +7,21 @@ import * as schema from "./schema";
 
 const globalForDb = globalThis as unknown as { pool?: Pool };
 
-/** One pool per process; Next.js dev hot-reloads modules, so it is cached on globalThis. */
-export const pool = globalForDb.pool ?? new Pool({ connectionString: env.databaseUrl(), max: 10 });
+/**
+ * One pool per process; Next.js dev hot-reloads modules, so it is cached on globalThis. DATABASE_URL points at PgBouncer
+ * in transaction mode when one is deployed, so the pool is small (DB_POOL_MAX, default 5): PgBouncer, not this pool,
+ * absorbs the concurrency. Nothing here may rely on session state outside a transaction (see withTenant).
+ */
+export const pool =
+  globalForDb.pool ??
+  new Pool({
+    connectionString: env.databaseUrl(),
+    max: env.dbPoolMax(),
+    // Close idle connections after 30 s, so a quiet replica frees its PgBouncer client slots.
+    idleTimeoutMillis: 30_000,
+    // Waiting this long for a connection (a new one, or a free one from a busy pool) is an error, not a hang.
+    connectionTimeoutMillis: 15_000,
+  });
 globalForDb.pool = pool;
 
 export const db = drizzle(pool, { schema });
