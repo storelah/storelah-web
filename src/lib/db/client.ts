@@ -1,27 +1,21 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
-import { Pool } from "pg";
+import type { Pool } from "pg";
 import { hasSimulationCookie } from "@/lib/admin/simulation-request";
 import { env } from "@/lib/env";
+import { createPool } from "./pool";
 import * as schema from "./schema";
 
 const globalForDb = globalThis as unknown as { pool?: Pool };
 
 /**
- * One pool per process; Next.js dev hot-reloads modules, so it is cached on globalThis. DATABASE_URL points at PgBouncer
- * in transaction mode when one is deployed, so the pool is small (DB_POOL_MAX, default 5): PgBouncer, not this pool,
- * absorbs the concurrency. Nothing here may rely on session state outside a transaction (see withTenant).
+ * One pool per process; Next.js dev hot-reloads modules, so it is cached on globalThis (a reload reuses it instead of
+ * opening another, and a config change here needs a dev server restart). DATABASE_URL points at PgBouncer in transaction
+ * mode when one is deployed, so the pool is small (DB_POOL_MAX, default 5): PgBouncer, not this pool, absorbs the
+ * concurrency. Nothing here may rely on session state outside a transaction (see withTenant). Idle timeout, keepalive,
+ * the idle-error listener and the retry of reads on a dropped connection come from createPool (./pool.ts).
  */
-export const pool =
-  globalForDb.pool ??
-  new Pool({
-    connectionString: env.databaseUrl(),
-    max: env.dbPoolMax(),
-    // Close idle connections after 30 s, so a quiet replica frees its PgBouncer client slots.
-    idleTimeoutMillis: 30_000,
-    // Waiting this long for a connection (a new one, or a free one from a busy pool) is an error, not a hang.
-    connectionTimeoutMillis: 15_000,
-  });
+export const pool = globalForDb.pool ?? createPool("app", { connectionString: env.databaseUrl(), max: env.dbPoolMax() });
 globalForDb.pool = pool;
 
 export const db = drizzle(pool, { schema });
