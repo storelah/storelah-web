@@ -14,6 +14,7 @@ const SPHERE = { x: "32.6%", y: "54.8%" };
 const RING_R = 15;
 const RING_C = 2 * Math.PI * RING_R;
 const BRAND = "#2f5bea";
+const SLOT_GAP = 8;
 
 /**
  * The landing header's wordmark, with a hidden way past the waitlist for people who were given the pre-release code.
@@ -119,6 +120,14 @@ function UnlockDialog({ onClose }: { onClose: () => void }) {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const titleId = useId();
+  // Six slots must fit a 320px phone: the box is the screen less 16px gutters, less its own 20px padding.
+  const [slot, setSlot] = useState(44);
+  useEffect(() => {
+    const fit = () => setSlot(Math.max(32, Math.min(44, Math.floor((window.innerWidth - 32 - 40 - 5 * SLOT_GAP) / PRERELEASE_CODE_LENGTH))));
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
   const router = useRouter();
 
   useEffect(() => {
@@ -160,7 +169,7 @@ function UnlockDialog({ onClose }: { onClose: () => void }) {
       onClick={() => !busy && onClose()}
     >
       <div
-        className="enter w-full max-w-sm rounded-[28px] border border-[#e6e6e9] bg-white px-6 pb-7 pt-9 text-center shadow-[0_30px_80px_-30px_rgb(10_10_10/0.45)] sm:px-8"
+        className="enter w-full max-w-sm rounded-[28px] border border-[#e6e6e9] bg-white px-5 pb-7 pt-9 text-center shadow-[0_30px_80px_-30px_rgb(10_10_10/0.45)] sm:px-8"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id={titleId} className="text-[1.75rem] font-bold leading-[1.05] tracking-[-0.045em] text-ink">
@@ -179,12 +188,12 @@ function UnlockDialog({ onClose }: { onClose: () => void }) {
             status={status}
             disabled={busy}
             autoFocus
-            accentColor={BRAND}
+            accentColor="#f6f6f7"
             inkColor="#0a0a0a"
             slotColor="#f6f6f7"
             digitColor="#0a0a0a"
-            slotSize={44}
-            gap={8}
+            slotSize={slot}
+            gap={SLOT_GAP}
             radius={14}
             ariaLabel="Early access code"
           />
