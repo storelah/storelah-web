@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
 import { AppTile } from "@/components/AppIcon";
+import { STARTERS } from "@/components/templates/gallery";
 import { TEMPLATE_CATEGORY_LABELS, templateByline, templatesHref } from "@/components/templates/links";
+import { TemplateAbout } from "@/components/templates/TemplateAbout";
 import { TemplatePreview } from "@/components/templates/TemplatePreview";
 import { Eyebrow } from "@/components/ui";
 import { pageMember } from "@/lib/access";
@@ -29,9 +31,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 /**
- * One template: its name, author and description, the action that fits the reader (Adopt; the author also gets
- * Unpublish and Delete, or Publish while it is a draft), and the whole overview drawn from sample data, as an app
- * made from it would look once it has entries. A draft is the publish preview: only its author can open it.
+ * One template: its name, author and description, the action that fits the reader (Adopt, "Use as base" on a starter;
+ * the author also gets Unpublish and Delete, or Publish while it is a draft), what it is good for, stores and shows
+ * (TemplateAbout), and the whole overview drawn from sample data, as an app made from it would look once it has
+ * entries. A draft is the publish preview: only its author can open it. A starter's way back is the Build page, where
+ * starters are listed.
  */
 export default async function TemplatePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -39,15 +43,22 @@ export default async function TemplatePage({ params }: { params: Promise<{ slug:
   if (!template) notFound();
   const draft = template.status === "draft";
   const look = appIconOf({ slug: template.slug, name: template.name, icon: template.icon });
+  const back = template.starter
+    ? { href: "/build", label: "Back to New app" }
+    : template.isMine
+      ? { href: templatesHref("yours"), label: "Back to your templates" }
+      : { href: templatesHref(), label: "Back to templates" };
+  // A template without its own "Good for" line lets its description stand in there rather than say it twice.
+  const goodFor = template.goodFor || template.description;
 
   return (
     <div className="space-y-8">
       <div className="space-y-4">
         <div className="flex items-start gap-1.5">
           <Link
-            href={template.isMine ? templatesHref("yours") : templatesHref()}
-            aria-label={template.isMine ? "Back to your templates" : "Back to templates"}
-            title={template.isMine ? "Back to your templates" : "Back to templates"}
+            href={back.href}
+            aria-label={back.label}
+            title={back.label}
             className="-ml-1 mr-1 mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-ink-2 transition outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2 sm:mt-1"
           >
             <HugeiconsIcon icon={ArrowLeft02Icon} size={18} strokeWidth={1.8} />
@@ -61,14 +72,16 @@ export default async function TemplatePage({ params }: { params: Promise<{ slug:
           <p className="text-sm text-ink-3">
             {draft ? `Draft by ${template.authorName}` : templateByline(template)}
             {" · "}
-            <Link href={templatesHref(template.category)} className="transition-colors hover:text-ink">
-              {TEMPLATE_CATEGORY_LABELS[template.category]}
+            <Link href={templatesHref(template.starter ? STARTERS : template.category)} className="transition-colors hover:text-ink">
+              {template.starter ? "Starter" : TEMPLATE_CATEGORY_LABELS[template.category]}
             </Link>
           </p>
-          {template.description && <p className="text-base leading-relaxed text-ink-2">{template.description}</p>}
+          {template.goodFor && template.description && <p className="text-base leading-relaxed text-ink-2">{template.description}</p>}
         </div>
-        <TemplateActions slug={template.slug} name={template.name} draft={draft} mine={template.isMine} />
+        <TemplateActions slug={template.slug} name={template.name} draft={draft} mine={template.isMine} starter={template.starter} />
       </div>
+
+      <TemplateAbout goodFor={goodFor} spec={template.spec} />
 
       {draft && <DraftNote slug={template.slug} warnings={checkTemplateSpec(template.spec).warnings} />}
 

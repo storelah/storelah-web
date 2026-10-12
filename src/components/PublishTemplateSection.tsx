@@ -2,7 +2,7 @@
 
 /**
  * On the Structure tab, above Delete: share the app's structure as a template. A name and a description (the app's,
- * to start with) and a category (the gallery's chips) make a draft (POST /api/templates); the draft's own page is the preview, where it is published or
+ * to start with), a category (the gallery's chips) and, if the author likes, who it is for ("Good for" on its page) make a draft (POST /api/templates); the draft's own page is the preview, where it is published or
  * discarded. Entries never leave the account: the export carries tables, columns and views only.
  */
 import { useRouter } from "next/navigation";
@@ -10,7 +10,7 @@ import { useState } from "react";
 import { categoryOptions, skippedKey, templateHref } from "@/components/templates/links";
 import { Button } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
-import type { App, TemplateCategory } from "@/lib/db/schema";
+import { TEMPLATE_GOOD_FOR_MAX, type App, type TemplateCategory } from "@/lib/db/schema";
 
 type SharedApp = Pick<App, "slug" | "name" | "description">;
 
@@ -35,6 +35,7 @@ function PublishDialog({ app, open, onClose }: { app: SharedApp; open: boolean; 
   const [name, setName] = useState(app.name.slice(0, 60));
   const [description, setDescription] = useState(app.description.slice(0, 300));
   const [category, setCategory] = useState<TemplateCategory | "">("");
+  const [goodFor, setGoodFor] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ready = name.trim().length > 0 && category !== "" && !busy;
@@ -46,7 +47,7 @@ function PublishDialog({ app, open, onClose }: { app: SharedApp; open: boolean; 
     const res = await fetch("/api/templates", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ appSlug: app.slug, name: name.trim(), description: description.trim(), category }),
+      body: JSON.stringify({ appSlug: app.slug, name: name.trim(), description: description.trim(), goodFor: goodFor.trim(), category }),
     });
     const json = (await res.json().catch(() => ({}))) as { error?: string; template?: { slug: string }; skipped?: string[] };
     if (!res.ok || !json.template) {
@@ -115,7 +116,22 @@ function PublishDialog({ app, open, onClose }: { app: SharedApp; open: boolean; 
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               disabled={busy}
-              placeholder="What it tracks, and who it is for"
+              placeholder="What it tracks"
+            />
+          </div>
+          <div>
+            <label htmlFor="template-good-for" className="label">
+              Good for <span className="font-normal text-ink-3">(optional)</span>
+            </label>
+            <input
+              id="template-good-for"
+              className="input"
+              maxLength={TEMPLATE_GOOD_FOR_MAX}
+              value={goodFor}
+              onChange={(e) => setGoodFor(e.target.value)}
+              disabled={busy}
+              autoComplete="off"
+              placeholder="Who it suits, e.g. small cafés that take catering orders"
             />
           </div>
         </div>

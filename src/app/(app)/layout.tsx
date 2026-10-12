@@ -12,7 +12,7 @@ import { GateProvider, type GateStatus } from "@/components/auth/AccessGate";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { SimulationBanner } from "@/components/SimulationBanner";
 import { getAccess } from "@/lib/access";
-import { listConversations } from "@/lib/conversations";
+import { recentLogs } from "@/lib/apps";
 import { currentTenantId } from "@/lib/db/tenant";
 import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from "@/lib/sidebar";
 
@@ -27,22 +27,24 @@ export const metadata: Metadata = {
 /**
  * One shell for everyone: the sidebar from sm up, and on a phone a slim header with the bottom tab bar and its record
  * button. Visitors (signed out, or still without the pre-release code) see every page, empty, and are asked to sign in
- * and enter the code when they try to do something (GateProvider). Members' conversations are loaded for the sidebar.
+ * and enter the code when they try to do something (GateProvider). Members' latest logs are loaded for the sidebar.
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const access = await getAccess();
   const member = access.signedIn && access.admitted ? access : null;
-  const [conversations, jar] = await Promise.all([
+  const [logs, jar] = await Promise.all([
     // The sidebar is a convenience: if the list cannot be read, the page still renders, with an empty list.
     member
       ? currentTenantId()
-          .then((tenantId) => listConversations(tenantId, member.userId, 30))
+          .then((tenantId) => recentLogs(tenantId))
           .catch(() => [])
       : [],
     cookies(),
   ]);
 
   const user = access.signedIn ? { name: access.name, email: access.email, admin: !!member && member.role === "admin", admitted: !!member } : null;
+  // One clock for the render, so the sidebar's "5 min ago" is the same on the server and in the browser.
+  const now = new Date().getTime();
   const gate: GateStatus = member ? "member" : access.signedIn ? "no-code" : "signed-out";
 
   return (
@@ -53,7 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ActivityHeartbeat enabled={!!member && !member.simulation} />
         <GateProvider status={gate}>
           <DockProvider>
-            <AppShell collapsed={jar?.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED} user={user} conversations={conversations}>
+            <AppShell collapsed={jar?.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED} user={user} logs={logs} now={now}>
               <PhoneHeader
                 account={
                   user ? <SettingsMenu variant="avatar" admitted={user.admitted} admin={user.admin} name={user.name} email={user.email} /> : <LogInButton variant="avatar" />

@@ -27,7 +27,11 @@ export type TemplateSummary = {
   slug: string;
   name: string;
   description: string;
+  /** Who or what it is for, in a line or two; empty when the author gave none (the description stands in). */
+  goodFor: string;
   category: t.TemplateCategory;
+  /** One of Storelah's general bases (listed on the Build page), not a specific case. */
+  starter: boolean;
   icon: string | null;
   iconColor: string | null;
   color: t.AppColor | null;
@@ -56,7 +60,9 @@ function summary(row: t.Template, tenantId: string): TemplateSummary {
     slug: row.slug,
     name: row.name,
     description: row.description,
+    goodFor: row.goodFor,
     category: row.category,
+    starter: row.starter,
     icon: row.icon,
     iconColor: row.iconColor,
     color: row.color,
@@ -162,13 +168,14 @@ async function ownerName(tx: Tx): Promise<string | null> {
 }
 
 /**
- * Saves a spec as the tenant's draft. Name and description default to the app's; the category to "other"; the author
- * to `authorName`, else the workspace owner's display name. Refuses a spec with errors or an unknown category.
+ * Saves a spec as the tenant's draft. Name and description default to the app's; "good for" to none; the category to
+ * "other"; the author to `authorName`, else the workspace owner's display name. Refuses a spec with errors or an
+ * unknown category. Never a starter (only the seed makes those).
  */
 export async function createDraft(
   tenantId: string,
   spec: unknown,
-  opts: { name?: string; description?: string; category?: t.TemplateCategory; authorName?: string } = {},
+  opts: { name?: string; description?: string; goodFor?: string; category?: t.TemplateCategory; authorName?: string } = {},
 ): Promise<TemplateResult<TemplateDetail & { warnings: string[] }>> {
   if (opts.category !== undefined && !isTemplateCategory(opts.category)) return { ok: false, status: 400, errors: [`category: one of ${t.TEMPLATE_CATEGORIES.join(", ")}`] };
   const check = checkTemplateSpec(spec);
@@ -182,6 +189,7 @@ export async function createDraft(
       authorName,
       name,
       description: clip(opts.description?.trim() ?? s.app.description, 300),
+      goodFor: clip(opts.goodFor?.trim() ?? "", t.TEMPLATE_GOOD_FOR_MAX),
       category: opts.category ?? "other",
       icon: s.app.icon ?? null,
       iconColor: s.app.iconColor ?? null,

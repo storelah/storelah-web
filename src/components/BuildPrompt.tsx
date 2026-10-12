@@ -8,24 +8,12 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent,
 import { AnimatePresence, motion } from "motion/react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
-  Airplane01Icon,
   ArrowUp02Icon,
-  Book02Icon,
   Cancel01Icon,
-  Car01Icon,
-  CheckmarkSquare02Icon,
   Delete02Icon,
-  DropletIcon,
-  Dumbbell01Icon,
-  Medicine02Icon,
-  Moon02Icon,
   PencilEdit02Icon,
-  PiggyBankIcon,
-  Plant02Icon,
   PlusSignIcon,
-  Restaurant01Icon,
   Table01Icon,
-  Wallet01Icon,
 } from "@hugeicons/core-free-icons";
 import { BuildChat } from "@/components/BuildChat";
 import { ModelPicker } from "@/components/ModelPicker";
@@ -40,76 +28,6 @@ import { announceConversation, conversationTitle } from "@/lib/conversation-even
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
 import type { FieldType } from "@/lib/db/schema";
 import { formatDateTime } from "@/lib/format";
-
-/**
- * Ready-made starts, written as the person would say them: the pain point first, with their own numbers where a
- * rule depends on them (an income and a share, a target), and a gap where the chat should ask (a gym's training split).
- * The build chat reasons from the need (PROMPTS-SHARED/NEED) and asks only what is missing.
- */
-const EXAMPLES: { label: string; icon: IconSvgElement; prompt: string }[] = [
-  {
-    label: "Spending tracker",
-    icon: Wallet01Icon,
-    prompt:
-      "I keep running out of money before the month ends. I earn about RM4,000 and want to spend no more than 30% of it. Give me a daily limit that goes red when I go over and green when I'm within, and show where my money goes by category.",
-  },
-  {
-    label: "Gym log",
-    icon: Dumbbell01Icon,
-    prompt: "I want to see which muscle groups I've actually trained and how often I make it to the gym, so I stop skipping days and keep a streak going.",
-  },
-  {
-    label: "Meal planner",
-    icon: Restaurant01Icon,
-    prompt: "I want to plan my meals for the week and stay around 1,800 calories a day, without counting everything by hand.",
-  },
-  {
-    label: "Work to-dos",
-    icon: CheckmarkSquare02Icon,
-    prompt: "Things keep slipping past their due date at work. I want to see what's overdue and what's due this week at a glance, most urgent first.",
-  },
-  {
-    label: "Reading list",
-    icon: Book02Icon,
-    prompt:
-      "I want to read 20 books this year. Show me if I'm on pace, what I'm reading now and what's next on my list.",
-  },
-  {
-    label: "Savings goals",
-    icon: PiggyBankIcon,
-    prompt: "I'm saving for a few things at once and lose track of which goal is falling behind its target date.",
-  },
-  {
-    label: "Car upkeep",
-    icon: Car01Icon,
-    prompt: "I never remember when my car is due for its next service, and I don't know what the car really costs me each month.",
-  },
-  {
-    label: "Medication",
-    icon: Medicine02Icon,
-    prompt: "I sometimes miss my doses. I want to see today's doses in order, which ones I've taken, and the days I missed any.",
-  },
-  {
-    label: "Sleep",
-    icon: Moon02Icon,
-    prompt: "I feel tired most mornings. I want to know if I'm really getting 8 hours a night and spot my short nights.",
-  },
-  {
-    label: "Plant care",
-    icon: Plant02Icon,
-    prompt: "I forget which plants need water. Each plant needs it at a different interval, and I want to see which ones are due today.",
-  },
-  {
-    label: "Water intake",
-    icon: DropletIcon,
-    prompt: "I want to drink 2 litres of water a day and see how close I am today, plus how I did this week.",
-  },
-  {
-    label: "Trip planner",
-    icon: Airplane01Icon,
-    prompt: "I'm going on a trip with a RM3,000 budget. I want to see how much is left as I spend, what goes on stay, food and transport, and get warned before I overspend.",
-  },
-];
 
 const TYPE_LABEL: Record<FieldType, string> = {
   text: "Text",
@@ -167,8 +85,9 @@ export type SavedConversation = { id: string; messages: BuildChatMessage[] };
 export type RecentConversation = { id: string; title: string; updatedAt: Date | string };
 
 /**
- * The home page. Before the first message: heading, prompt bar, "Create your table", example prompts,
- * recent conversations and, wider and below them, `templates` (the "Start with a template" shelf). Once a message is sent it becomes a chat: the heading says what is happening,
+ * The home page. Before the first message: heading, prompt bar, "Create your table", `starters` (Storelah's general
+ * bases, each opening its template page), recent conversations and, wider and below them, `templates` (the "Start with
+ * a template" shelf). Once a message is sent it becomes a chat: the heading says what is happening,
  * the conversation fills the page, and the prompt bar sticks to the bottom of the screen. The conversation
  * is saved by the server after each reply and its id is put in the URL (/build?c=<id>), so it can be reopened.
  */
@@ -178,6 +97,7 @@ export function BuildPrompt({
   admitted,
   conversation,
   recent = [],
+  starters,
   templates,
 }: {
   /** The models the picker offers, as the page was rendered; refreshed whenever the picker loads its quotas. */
@@ -187,6 +107,8 @@ export function BuildPrompt({
   /** A saved conversation to continue (from /build?c=<id>). */
   conversation?: SavedConversation | null;
   recent?: RecentConversation[];
+  /** Shown under "Create your table" until the first message. */
+  starters?: ReactNode;
   /** Shown below everything else until the first message, at the page's full width. */
   templates?: ReactNode;
 }) {
@@ -499,25 +421,7 @@ export function BuildPrompt({
                 </AnimatePresence>
               </div>
 
-              <div className="grid gap-3 pt-3 sm:grid-cols-2 md:grid-cols-3">
-                {EXAMPLES.map((ex) => (
-                  <button
-                    key={ex.label}
-                    type="button"
-                    onClick={() => {
-                      setText(ex.prompt);
-                      input.current?.focus();
-                    }}
-                    className="group flex flex-col gap-3 rounded-[var(--radius-lg)] bg-surface/60 p-5 text-left transition-colors duration-200 hover:bg-surface"
-                  >
-                    <HugeiconsIcon icon={ex.icon} size={20} strokeWidth={1.6} className="text-ink-3 transition-colors group-hover:text-ink" />
-                    <span className="space-y-1">
-                      <span className="block text-sm text-ink">{ex.label}</span>
-                      <span className="line-clamp-2 text-xs leading-5 text-ink-3">{ex.prompt}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
+              {starters}
 
               {recent.length > 0 && (
                 <div className="space-y-1 pt-8">

@@ -168,6 +168,21 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
   };
 }
 
+export type RecentLog = { id: string; transcript: string; status: t.Capture["status"]; createdAt: Date; appName: string | null };
+
+/** The latest few things the user said or typed, newest first, for the sidebar: just what a one-line row shows. */
+export async function recentLogs(tenantId: string, limit = 8): Promise<RecentLog[]> {
+  return withTenant(tenantId, (tx) =>
+    tx
+      .select({ id: t.captures.id, transcript: t.captures.transcript, status: t.captures.status, createdAt: t.captures.createdAt, appName: t.apps.name })
+      .from(t.captures)
+      .leftJoin(t.collections, eq(t.captures.collectionId, t.collections.id))
+      .leftJoin(t.apps, eq(t.collections.appId, t.apps.id))
+      .orderBy(desc(t.captures.createdAt), desc(t.captures.id))
+      .limit(limit),
+  );
+}
+
 /** The S3 key of a capture's audio, if it has one and belongs to this tenant. */
 export async function captureMediaKey(tenantId: string, captureId: string): Promise<string | null> {
   const [row] = await withTenant(tenantId, (tx) => tx.select({ mediaKey: t.captures.mediaKey }).from(t.captures).where(eq(t.captures.id, captureId)).limit(1));

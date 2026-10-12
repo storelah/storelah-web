@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * What the reader can do with a template. Anyone: Adopt (a new app of their own, then straight to it). Its author:
+ * What the reader can do with a template. Anyone: Adopt, or "Use as base" on a starter (a new app of their own, then
+ * straight to it). Its author:
  * Publish while it is a draft, Unpublish once it is listed, and Delete either way. Visitors are asked to sign in first.
  */
 import { useRouter } from "next/navigation";
@@ -13,7 +14,7 @@ import { Modal } from "@/components/ui/Modal";
 
 type Action = "adopt" | "publish" | "unpublish" | "delete";
 
-export function TemplateActions({ slug, name, draft, mine }: { slug: string; name: string; draft: boolean; mine: boolean }) {
+export function TemplateActions({ slug, name, draft, mine, starter = false }: { slug: string; name: string; draft: boolean; mine: boolean; starter?: boolean }) {
   const router = useRouter();
   const gate = useGate();
   const [busy, setBusy] = useState<Action | null>(null);
@@ -54,7 +55,7 @@ export function TemplateActions({ slug, name, draft, mine }: { slug: string; nam
           </Button>
         ) : (
           <Button size="lg" onClick={() => void run("adopt")} disabled={!!busy}>
-            {busy === "adopt" ? "Making your app…" : "Adopt"}
+            {busy === "adopt" ? "Making your app…" : starter ? "Use as base" : "Adopt"}
           </Button>
         )}
         {mine && !draft && (

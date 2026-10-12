@@ -7,9 +7,12 @@ import { LogsFeed } from "./LogsFeed";
 
 export const dynamic = "force-dynamic";
 
-/** Everything the user has said or typed across all apps, as a notifications screen (LogsFeed). Conversations live on /chats. */
-export default async function LogsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
-  const [member, { tab }] = await Promise.all([pageMember(), searchParams]);
+/**
+ * Everything the user has said or typed across all apps, as a notifications screen (LogsFeed). Conversations live on
+ * /chats. `?entry=<capture id>` (the sidebar's recent logs) opens that entry.
+ */
+export default async function LogsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; entry?: string | string[] }> }) {
+  const [member, { tab, entry }] = await Promise.all([pageMember(), searchParams]);
   // Old links to the conversations tab now go to their own page.
   if (tab === "conversations") redirect("/chats");
   // A visitor has no workspace: the feed shows empty.
@@ -25,7 +28,7 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
         </span>
         <h1 className="text-2xl font-normal tracking-tight text-ink sm:text-4xl">Logs</h1>
       </div>
-      <LogsFeed initial={tenantId ? await captureLog(tenantId) : { rows: [], nextCursor: null }} now={now} />
+      <LogsFeed entry={typeof entry === "string" ? entry : null} initial={tenantId ? await captureLog(tenantId) : { rows: [], nextCursor: null }} now={now} />
     </div>
   );
 }

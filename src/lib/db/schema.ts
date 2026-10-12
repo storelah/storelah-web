@@ -718,6 +718,9 @@ export type TemplateStatus = (typeof TEMPLATE_STATUSES)[number];
 export const TEMPLATE_CATEGORIES = ["health", "money", "business", "travel", "habits", "other"] as const;
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 
+/** The most a template's "Good for" line may hold (the publish dialog and POST /api/templates). */
+export const TEMPLATE_GOOD_FOR_MAX = 160;
+
 /** Who may read a template: anyone once it is published, its own tenant always. */
 const templateReadable = sql`status = 'published' OR tenant_id = current_setting('app.tenant_id', true)::uuid`;
 
@@ -725,8 +728,8 @@ const templateReadable = sql`status = 'published' OR tenant_id = current_setting
  * An app's structure, shareable (src/lib/templates): identity, tables with their typed columns, and components, never
  * an entry. `tenant_id` null = a Storelah default, seeded by scripts/templates-seed.ts on the owner connection; RLS
  * gives app_user no way to write one. A tenant writes only its own rows; published rows are readable by every tenant.
- * The templates_guard trigger keeps app_user from setting adopt_count, slug or created_at itself; the count only moves
- * through template_adopted(), a SECURITY DEFINER function (drizzle/0023_templates.sql).
+ * The templates_guard trigger keeps app_user from setting adopt_count, slug, created_at or starter itself; the count only
+ * moves through template_adopted(), a SECURITY DEFINER function (drizzle/0023_templates.sql, 0025_template_starter.sql).
  */
 export const templates = pgTable(
   "templates",
@@ -742,6 +745,13 @@ export const templates = pgTable(
     description: text("description").notNull().default(""),
     /** One of TEMPLATE_CATEGORIES, picked when it is drafted. */
     category: text("category", { enum: TEMPLATE_CATEGORIES }).notNull().default("other"),
+    /**
+     * A starter: one of Storelah's general bases (an expense tracker, a to-do list), listed on the Build page and under
+     * the gallery's "Starters" chip rather than among the specific templates. Only the seed sets it (templates_guard).
+     */
+    starter: boolean("starter").notNull().default(false),
+    /** Who or what it is for, in a line or two ("Good for" on its page). Empty = the description stands in. */
+    goodFor: text("good_for").notNull().default(""),
     /** The app's home-screen icon and its colour (src/lib/app-icons.ts keys). */
     icon: text("icon"),
     iconColor: text("icon_color"),

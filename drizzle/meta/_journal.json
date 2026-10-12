@@ -176,6 +176,13 @@
       "when": 1791716863965,
       "tag": "0024_template_category",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1791729316461,
+      "tag": "0025_template_starter",
+      "breakpoints": true
     }
   ]
 }

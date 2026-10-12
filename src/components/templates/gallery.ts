@@ -12,6 +12,13 @@ import { TEMPLATE_CATEGORY_LABELS } from "./links";
 
 export const ALL = "all";
 export const YOURS = "yours";
+/** The gallery's chip for Storelah's general bases (the Build page lists them too). */
+export const STARTERS = "starters";
+
+/** Published templates split: the specific ones (the gallery's main content) and the starters. */
+export function splitStarters<T extends { starter: boolean }>(published: T[]): { specific: T[]; starters: T[] } {
+  return { specific: published.filter((t) => !t.starter), starters: published.filter((t) => t.starter) };
+}
 
 /** Never fails the page: a gallery that cannot be read is an empty one. */
 export async function readGallery({ mine: withMine = true } = {}): Promise<{ published: TemplateDetail[]; mine: TemplateDetail[] }> {
@@ -25,11 +32,15 @@ export async function readGallery({ mine: withMine = true } = {}): Promise<{ pub
   }
 }
 
-/** "All", the categories that have a published template (in their fixed order), then "Yours" when `mine` has any. */
-export function galleryChips(published: TemplateDetail[], mine: TemplateDetail[] = []): ChipItem[] {
-  const used = new Set(published.map((t) => t.category));
+/**
+ * "All", "Starters" when `starters` is set, the categories that have a specific template (in their fixed order), then
+ * "Yours" when `mine` has any. `specific` holds no starters (splitStarters).
+ */
+export function galleryChips(specific: TemplateDetail[], mine: TemplateDetail[] = [], { starters = false } = {}): ChipItem[] {
+  const used = new Set(specific.map((t) => t.category));
   return [
     { value: ALL, label: "All" },
+    ...(starters ? [{ value: STARTERS, label: "Starters" }] : []),
     ...TEMPLATE_CATEGORIES.filter((c) => used.has(c)).map((c) => ({ value: c, label: TEMPLATE_CATEGORY_LABELS[c] })),
     ...(mine.length ? [{ value: YOURS, label: "Yours" }] : []),
   ];

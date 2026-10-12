@@ -1,13 +1,14 @@
 /**
  * A template in a gallery (/templates and the Build page's "Start with a template"): a large picture of its overview
  * (the "thumb" preview, drawn from sample data) in a rounded frame, and under it the author's avatar, the template's
- * name, the author and how often it was adopted. The whole card opens the template's page.
+ * name, the author and how often it was adopted, and the tables it makes ("Stores workouts, weigh-ins"). The whole card opens the template's page.
  */
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Download04Icon } from "@hugeicons/core-free-icons";
 import { BrandMark } from "@/components/Brand";
 import type { TemplateDetail } from "@/lib/templates/templates";
+import { storesLine } from "./describe";
 import { adoptedLabel, templateHref } from "./links";
 import { TemplatePreview } from "./TemplatePreview";
 
@@ -51,6 +52,7 @@ export function TemplateCard({ template, today }: { template: TemplateDetail; to
               </span>
             )}
           </p>
+          <p className="truncate text-xs text-ink-3">Stores {storesLine(template.spec)}</p>
         </div>
       </div>
     </Link>

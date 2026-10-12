@@ -1,9 +1,9 @@
 /**
- * Seeds Storelah's default templates (src/lib/templates/defaults.ts) as published rows with no tenant, author
- * "Storelah". Usage: pnpm templates:seed. Runs in pnpm release.
+ * Seeds Storelah's default templates (src/lib/templates/defaults.ts), the specific ones and the starters, as published
+ * rows with no tenant, author "Storelah". Usage: pnpm templates:seed. Runs in pnpm release.
  *
- * Idempotent, keyed by slug: a default that exists is rewritten from the file (name, description, category, icon, palette,
- * spec) and stays published; its adoption count and creation time are kept. Runs on the owner connection, as app_user
+ * Idempotent, keyed by slug: a default that exists is rewritten from the file (name, description, "good for", category, starter, icon,
+ * palette, spec) and stays published; its adoption count and creation time are kept. Runs on the owner connection, as app_user
  * can never write a row without a tenant. Refuses to seed a spec that fails its checks or draws any lint warning.
  */
 import "dotenv/config";
@@ -24,7 +24,9 @@ async function main() {
     const values = {
       name: d.name,
       description: d.description,
+      goodFor: d.goodFor,
       category: d.category,
+      starter: d.starter ?? false,
       icon: d.spec.app.icon ?? null,
       iconColor: d.spec.app.iconColor ?? null,
       color: d.spec.app.color ?? null,
@@ -36,7 +38,7 @@ async function main() {
       .insert(t.templates)
       .values({ slug: d.slug, tenantId: null, publishedAt: new Date(), ...values })
       .onConflictDoUpdate({ target: t.templates.slug, set: { ...values, updatedAt: new Date() }, setWhere: sql`${t.templates.tenantId} is null` });
-    console.log(`template ${d.slug}: ${d.spec.components.length} components`);
+    console.log(`${d.starter ? "starter" : "template"} ${d.slug}: ${d.spec.components.length} components`);
   }
 }
 

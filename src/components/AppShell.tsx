@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { Sidebar } from "@/components/Sidebar";
-import type { RecentConversation } from "@/components/BuildPrompt";
+import type { RecentLog } from "@/lib/apps";
 import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE, SIDEBAR_WIDTH } from "@/lib/sidebar";
 
 /**
@@ -13,12 +13,15 @@ import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE, SIDEBAR_WIDTH } from "@/lib/sidebar"
 export function AppShell({
   collapsed: initial,
   user,
-  conversations,
+  logs,
+  now,
   children,
 }: {
   collapsed: boolean;
   user: { name: string; email: string; admin?: boolean; admitted: boolean } | null;
-  conversations: RecentConversation[];
+  logs: RecentLog[];
+  /** The server's clock for this render, so the sidebar's "5 min ago" matches on hydration. */
+  now: number;
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(initial);
@@ -32,7 +35,7 @@ export function AppShell({
 
   return (
     <div className="flex min-w-0 flex-1" style={{ "--sidebar-w": collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.open } as CSSProperties}>
-      <Sidebar collapsed={collapsed} onToggle={toggle} user={user} conversations={conversations} />
+      <Sidebar collapsed={collapsed} onToggle={toggle} user={user} logs={logs} now={now} />
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
     </div>
   );

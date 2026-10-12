@@ -1,25 +1,31 @@
 "use client";
 
 /**
- * The computer's navigation (sm and up), down the left edge: the brand (back to Build), New app, Apps, Logs, Voice (the live voice agent), Templates (with
- * the components docs under it), then the
- * person's conversations with the builder, newest first, and their account at the foot. Collapsed it keeps a column
- * of icons; the conversations fold into one icon that opens them on the Logs page. Phones use MobileTabBar instead.
+ * The computer's navigation (sm and up), down the left edge: the brand (back to Build), New app, Apps, Logs, Voice (the
+ * live voice agent), Chats (the conversations with the builder), Templates (with the components docs under it), then
+ * the person's recent logs (the last few things they said or typed, newest first, each opening its entry on the Logs
+ * page) and their account at the foot. Collapsed it keeps a column of icons and drops the recent logs (Logs is one
+ * icon above). Phones use MobileTabBar instead.
+ *
+ * The recent logs come from the layout; when the record button reports a capture accepted or finished
+ * (`capture:changed`) the page's server data is reloaded so the newest one appears.
  *
  * Every row keeps its icon at the same x in both states and the labels only fade, so the width animates without
  * anything inside reflowing.
  */
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { BubbleChatIcon, DashboardSquare01Icon, Notification01Icon, Layers01Icon, PlusSignIcon, Shield01Icon, SidebarLeftIcon, VoiceIcon } from "@hugeicons/core-free-icons";
 import { BrandMark, Wordmark } from "@/components/Brand";
-import type { RecentConversation } from "@/components/BuildPrompt";
+import { STATUS } from "@/components/CaptureLog";
 import { LogInButton } from "@/components/Nav";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { cx } from "@/components/ui";
-import { onConversation, type ConversationTouch } from "@/lib/conversation-events";
+import type { RecentLog } from "@/lib/apps";
+import { CAPTURE_CHANGED } from "@/lib/audio/capture-queue";
+import { ago } from "@/lib/format";
 
 const focus = "outline-none focus-visible:ring-2 focus-visible:ring-line-strong";
 
@@ -52,20 +58,26 @@ export function Sidebar({
   collapsed,
   onToggle,
   user,
-  conversations,
+  logs,
+  now,
 }: {
   collapsed: boolean;
   onToggle: () => void;
   /** null for a signed-out visitor (Log in at the foot); `admitted: false` for one still without the pre-release code. */
   user: { name: string; email: string; admin?: boolean; admitted: boolean } | null;
-  conversations: RecentConversation[];
+  logs: RecentLog[];
+  /** The server's clock for the render the logs came with. */
+  now: number;
 }) {
   const path = usePathname();
-  // Conversations the chat on this page has started or continued since the layout loaded the list (announced by
-  // BuildPrompt; see conversation-events.ts). Kept here so collapsing the sidebar does not forget them.
-  const [touches, setTouches] = useState<ConversationTouch[]>([]);
-  useEffect(() => onConversation((t) => setTouches((all) => [t, ...all.filter((x) => x.id !== t.id)])), []);
-  const list = withTouches(conversations, touches);
+  const router = useRouter();
+  // A new capture: reload the layout's data so it shows here. The Logs page refreshes itself (useLiveCaptures).
+  useEffect(() => {
+    if (path.startsWith("/logs")) return;
+    const refresh = () => router.refresh();
+    window.addEventListener(CAPTURE_CHANGED, refresh);
+    return () => window.removeEventListener(CAPTURE_CHANGED, refresh);
+  }, [path, router]);
 
   return (
     <aside
@@ -88,19 +100,15 @@ export function Sidebar({
         <Item href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} collapsed={collapsed} />
         <Item href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} collapsed={collapsed} />
         <Item href="/voice" label="Voice" icon={VoiceIcon} active={path.startsWith("/voice")} collapsed={collapsed} />
+        <Item href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} collapsed={collapsed} />
         <Item href="/templates" label="Templates" icon={Layers01Icon} active={path.startsWith("/templates") || path.startsWith("/docs")} collapsed={collapsed} />
         {user?.admin && <Item href="/admin" label="Admin" icon={Shield01Icon} active={path.startsWith("/admin")} collapsed={collapsed} />}
       </nav>
 
       <div className="mt-6 flex min-h-0 flex-1 flex-col">
-        {collapsed ? (
-          // Collapsed: one icon in place of the list, opening the conversations on the Logs page.
-          <div className="px-3">
-            <Item href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} collapsed />
-          </div>
-        ) : (
-          <Suspense fallback={<Conversations list={list} active={null} />}>
-            <ActiveConversations list={list} />
+        {!collapsed && (
+          <Suspense fallback={<RecentLogs logs={logs} now={now} active={null} />}>
+            <ActiveRecentLogs logs={logs} now={now} />
           </Suspense>
         )}
       </div>
@@ -134,48 +142,48 @@ function NewAppItem({ collapsed }: { collapsed: boolean }) {
   return <Item href="/build" label="New app" icon={PlusSignIcon} active={path === "/build" && !open} collapsed={collapsed} />;
 }
 
-/**
- * The list loaded by the layout with the touched conversations moved (or added) to the top, newest first. A touch
- * without a title (an existing chat continued) only moves a conversation already in the list.
- */
-function withTouches(conversations: RecentConversation[], touches: ConversationTouch[]): { id: string; title: string }[] {
-  const titles = new Map(conversations.map((c) => [c.id, c.title]));
-  for (const t of touches) if (t.title != null && !titles.has(t.id)) titles.set(t.id, t.title);
-  const fresh = touches.filter((t) => titles.has(t.id)).map((t) => ({ id: t.id, title: titles.get(t.id) ?? "" }));
-  return [...fresh, ...conversations.filter((c) => !fresh.some((f) => f.id === c.id))];
-}
-
-function ActiveConversations({ list }: { list: { id: string; title: string }[] }) {
+/** The entry open on the Logs page (`?entry=`), lit in the list. */
+function ActiveRecentLogs({ logs, now }: { logs: RecentLog[]; now: number }) {
   const path = usePathname();
-  const open = useSearchParams().get("c");
-  return <Conversations list={list} active={path === "/build" ? open : null} />;
+  const entry = useSearchParams().get("entry");
+  return <RecentLogs logs={logs} now={now} active={path.startsWith("/logs") ? entry : null} />;
 }
 
-function Conversations({ list, active }: { list: { id: string; title: string }[]; active: string | null }) {
+/** What a row says under the words: the app it went to, or how it ended when it went nowhere, and when. */
+function metaOf(log: RecentLog, now: number) {
+  const where = log.appName && (log.status === "saved" || log.status === "confirmed") ? log.appName : (STATUS[log.status] ?? STATUS.failed).text;
+  return `${where} · ${ago(new Date(log.createdAt).toISOString(), now).toLowerCase()}`;
+}
+
+function RecentLogs({ logs, now, active }: { logs: RecentLog[]; now: number; active: string | null }) {
   return (
-    <section aria-labelledby="sidebar-conversations" className="flex min-h-0 flex-1 flex-col">
-      <h2 id="sidebar-conversations" className="shrink-0 px-6 pb-1.5 text-xs font-medium whitespace-nowrap text-ink-3">
-        Conversations
+    <section aria-labelledby="sidebar-recent-logs" className="flex min-h-0 flex-1 flex-col">
+      <h2 id="sidebar-recent-logs" className="shrink-0 px-6 pb-1.5 text-xs font-medium whitespace-nowrap text-ink-3">
+        Recent logs
       </h2>
-      {list.length === 0 ? (
-        <p className="px-6 py-2 text-xs leading-5 text-ink-3">Your chats with the builder will be listed here.</p>
+      {logs.length === 0 ? (
+        <p className="px-6 py-2 text-xs leading-5 text-ink-3">Things you log will show here.</p>
       ) : (
         <ul className="scrollbar-none min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 pb-3">
-          {list.map((c) => {
-            const current = c.id === active;
+          {logs.map((log) => {
+            const current = log.id === active;
+            const said = log.transcript.trim();
             return (
-              <li key={c.id}>
+              <li key={log.id}>
                 <Link
-                  href={`/build?c=${c.id}`}
+                  href={`/logs?entry=${log.id}`}
                   aria-current={current ? "page" : undefined}
-                  title={c.title || "Untitled"}
+                  title={said || undefined}
                   className={cx(
-                    "block truncate whitespace-nowrap rounded-[var(--radius-md)] px-3.5 py-2 text-sm transition-colors",
+                    "block rounded-[var(--radius-md)] px-3.5 py-2 transition-colors",
                     focus,
-                    current ? "bg-surface-2 font-medium text-ink" : "text-ink-2 hover:bg-surface-2/60 hover:text-ink",
+                    current ? "bg-surface-2 text-ink" : "text-ink-2 hover:bg-surface-2/60 hover:text-ink",
                   )}
                 >
-                  {c.title || "Untitled"}
+                  <span className={cx("block truncate whitespace-nowrap text-sm", current && "font-medium", !said && "italic text-ink-3")}>
+                    {said || (log.status === "processing" ? "Listening back…" : "Nothing heard")}
+                  </span>
+                  <span className="mt-0.5 block truncate whitespace-nowrap text-xs text-ink-3">{metaOf(log, now)}</span>
                 </Link>
               </li>
             );

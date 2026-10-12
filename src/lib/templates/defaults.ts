@@ -1,5 +1,6 @@
 /**
- * Storelah's default templates, seeded by scripts/templates-seed.ts (tenant_id null, author "Storelah"). Each is a
+ * Storelah's default templates, seeded by scripts/templates-seed.ts (tenant_id null, author "Storelah"): the specific
+ * templates (a worked case each, the gallery's main content) and, at the end, the starters (general bases). Each is a
  * full TemplateSpec that passes lintBlueprint and the registry with no warnings, built to show the newer components
  * (goal, streak, leaderboard, heatmap, burndown, funnel, upcoming, kanban, filter chips, charts with series, summary
  * cards with a comparison) plus one designed view where it adds something no component draws.
@@ -8,7 +9,17 @@ import type { TemplateCategory } from "@/lib/db/schema";
 import type { CustomConfig } from "@/lib/registry/custom";
 import type { TemplateCollection, TemplateComponent, TemplateField, TemplateSpec } from "./spec";
 
-export type DefaultTemplate = { slug: string; name: string; description: string; category: TemplateCategory; spec: TemplateSpec };
+export type DefaultTemplate = {
+  slug: string;
+  name: string;
+  description: string;
+  /** Who or what it is for, in a line or two: "Good for" on its page. */
+  goodFor: string;
+  category: TemplateCategory;
+  /** A general base (STARTER_TEMPLATES), not a specific case. */
+  starter?: boolean;
+  spec: TemplateSpec;
+};
 
 // ---- builders --------------------------------------------------------------------------------------------------------
 
@@ -152,6 +163,7 @@ const gym: DefaultTemplate = {
   slug: "gym-dashboard",
   name: "Gym dashboard",
   description: "Log every set and weigh-in by voice: weekly goal, streak, busiest hours, volume by muscle group and your weight trend.",
+  goodFor: "People who lift at a gym a few times a week, want a weekly session target and keep an eye on their body weight.",
   category: "health",
   spec: {
     app: { name: "Gym", slug: "gym", description: "Workouts and weigh-ins, with a weekly goal and streak.", icon: "dumbbell", iconColor: "orange", color: "red", themed: true },
@@ -194,6 +206,7 @@ const finance: DefaultTemplate = {
   slug: "personal-finance",
   name: "Personal finance",
   description: "Spending against a monthly budget, where it goes, bills coming up and savings jars filling up.",
+  goodFor: "Anyone living on a monthly budget who also has bills to pay on time and a few things to save up for.",
   category: "money",
   spec: {
     app: { name: "Money", slug: "money", description: "Spending, bills and savings jars.", icon: "wallet", iconColor: "green", color: "green", themed: true },
@@ -242,6 +255,7 @@ const shop: DefaultTemplate = {
   slug: "shop-sales",
   name: "Shop sales",
   description: "A small shop or stall: today's takings, busy hours, best sellers and catering orders from enquiry to paid.",
+  goodFor: "A small shop, stall or home kitchen that takes walk-in and delivery sales, plus the odd catering order.",
   category: "business",
   spec: {
     app: { name: "Kedai", slug: "kedai", description: "Daily sales and catering orders.", icon: "shopping", iconColor: "amber", color: "yellow", themed: true },
@@ -285,6 +299,7 @@ const trip: DefaultTemplate = {
   slug: "trip-budget",
   name: "Trip budget",
   description: "Keep a trip on budget: what is left, spending per day and per category, and the plan for each day.",
+  goodFor: "One holiday with a fixed budget: what is left day by day, and the itinerary in the same place.",
   category: "travel",
   spec: {
     app: { name: "Trip", slug: "trip", description: "Trip spending against a RM 3,000 budget, and the itinerary.", icon: "sun", iconColor: "cyan", color: "blue", themed: true },
@@ -324,6 +339,7 @@ const habits: DefaultTemplate = {
   slug: "habits-meds",
   name: "Habits & meds",
   description: "Today's pills at a glance, missed doses flagged, and daily habits with a streak, a weekly goal and a year of check-ins.",
+  goodFor: "Someone on daily medication who also wants to keep a few habits going, with a streak to protect.",
   category: "habits",
   spec: {
     app: { name: "Habits", slug: "habits", description: "Medication doses and daily habits.", icon: "heart", iconColor: "purple", color: "purple", themed: true },
@@ -358,5 +374,368 @@ const habits: DefaultTemplate = {
   },
 };
 
-/** In listing order. */
-export const DEFAULT_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits];
+// ---- starters --------------------------------------------------------------------------------------------------------
+// General bases, listed on the Build page: one or two tables of a few plain fields, a form, a table and two to four
+// overview cards. Named for the kind of thing tracked, never for one person's numbers (a target is a round default
+// to change); the specific templates above are the worked examples.
+
+const app = (name: string, slug: string, description: string, icon: TemplateSpec["app"]["icon"], color: NonNullable<TemplateSpec["app"]["color"]>): TemplateSpec["app"] => ({
+  name,
+  slug,
+  description,
+  icon,
+  color,
+  themed: true,
+});
+const notes = (what = "Anything worth remembering") => f("note", "Note", "text", what);
+
+const expenseTracker: DefaultTemplate = {
+  slug: "expense-tracker",
+  name: "Expense tracker",
+  description: "Log what you spend and see where it goes.",
+  goodFor: "Anyone who wants to see where money goes: personal spending, a household, or a side business's costs.",
+  category: "money",
+  starter: true,
+  spec: {
+    app: app("Expenses", "expenses", "What was spent, on what, and where it goes.", "wallet", "green"),
+    collections: [
+      col("expenses", "Expenses", "Money spent on one thing: what, how much and which category.", [
+        f("date", "Date", "date", "Day of the spend", now),
+        f("item", "Item", "text", "What it was for"),
+        f("amount", "Amount", "currency", "How much was spent", myr),
+        f("category", "Category", "select", "Kind of spend", choices(["food", "Food"], ["transport", "Transport"], ["bills", "Bills"], ["shopping", "Shopping"], ["other", "Other"])),
+        notes(),
+      ]),
+    ],
+    components: [
+      c("summary_card", "Spent this month", { collection: "expenses", label: "Spent this month", aggregate: "sum", field: "amount", period: "month", compare: "previous", goodDirection: "down" }),
+      c("summary_card", "Spent this week", { collection: "expenses", label: "Spent this week", aggregate: "sum", field: "amount", period: "week", compare: "previous", goodDirection: "down" }),
+      c("chart", "Where it goes", { collection: "expenses", kind: "pie", x: { field: "category", bucket: "value" }, y: { aggregate: "sum", field: "amount" } }),
+      c("chart", "Spent per week", { collection: "expenses", kind: "bar", x: { field: "date", bucket: "week" }, y: { aggregate: "sum", field: "amount" } }),
+      c("form", "Add expense", { collection: "expenses", submitLabel: "Add expense" }),
+      c("table", "All expenses", { collection: "expenses", columns: ["date", "item", "amount", "category"], sort: { field: "date", direction: "desc" } }),
+    ],
+  },
+};
+
+const eventBudget: DefaultTemplate = {
+  slug: "event-budget",
+  name: "Budget",
+  description: "A fixed amount to spend and what is left of it.",
+  goodFor: "Anything with a set amount to spend: a trip, a wedding, a renovation, a party or a month's groceries.",
+  category: "money",
+  starter: true,
+  spec: {
+    app: app("Budget", "budget", "Spending against a budget of RM 5,000.", "target", "blue"),
+    collections: [
+      col("spending", "Spending", "Money spent from the budget: what, how much and which part of the plan.", [
+        f("date", "Date", "date", "Day of the spend", now),
+        f("item", "Item", "text", "What it was for"),
+        f("amount", "Amount", "currency", "How much was spent", myr),
+        f("category", "Category", "select", "Which part of the budget", choices(["bookings", "Bookings"], ["food", "Food"], ["transport", "Transport"], ["supplies", "Supplies"], ["other", "Other"])),
+      ]),
+    ],
+    components: [
+      c("burndown", "Budget left", { collection: "spending", field: "amount", dateField: "date", budget: 5000, period: "month", card: "color" }),
+      c("summary_card", "Spent so far", { collection: "spending", label: "Spent so far", aggregate: "sum", field: "amount", period: "all" }),
+      c("chart", "By category", { collection: "spending", kind: "pie", x: { field: "category", bucket: "value" }, y: { aggregate: "sum", field: "amount" } }),
+      c("form", "Add spend", { collection: "spending", submitLabel: "Add spend" }),
+      c("table", "All spending", { collection: "spending", columns: ["date", "item", "amount", "category"], sort: { field: "date", direction: "desc" } }),
+    ],
+  },
+};
+
+const savingsGoals: DefaultTemplate = {
+  slug: "savings-goals",
+  name: "Savings goals",
+  description: "Several goals, how far along each one is and which is due first.",
+  goodFor: "Saving for more than one thing at once: a holiday, a deposit, an emergency fund, a gift.",
+  category: "money",
+  starter: true,
+  spec: {
+    app: app("Savings", "savings", "Savings goals, what is saved and their deadlines.", "piggy_bank", "green"),
+    collections: [
+      col("goals", "Goals", "Something to save up for: the target, what is saved so far and when it is needed by.", [
+        f("goal", "Goal", "text", "What the money is for"),
+        f("target", "Target", "currency", "Amount to reach", myr),
+        f("saved", "Saved", "currency", "Saved so far", myr),
+        f("deadline", "Needed by", "date", "Day the money is needed"),
+      ]),
+    ],
+    components: [
+      c("summary_card", "Saved in total", { collection: "goals", label: "Saved across all goals", aggregate: "sum", field: "saved", period: "all" }),
+      c("leaderboard", "Saved per goal", { collection: "goals", groupBy: "goal", aggregate: "sum", field: "saved", limit: 6 }),
+      c("upcoming", "Next deadlines", { collection: "goals", dateField: "deadline", titleField: "goal", subtitleField: "target", overdueDays: 30, limit: 6 }),
+      c("form", "Add goal", { collection: "goals", submitLabel: "Save goal" }),
+      c("table", "All goals", { collection: "goals", columns: ["goal", "saved", "target", "deadline"], sort: { field: "deadline", direction: "asc" } }),
+    ],
+  },
+};
+
+const todoList: DefaultTemplate = {
+  slug: "todo-list",
+  name: "To-do list",
+  description: "Tasks by due date and status: what is overdue and what is next.",
+  goodFor: "Keeping on top of tasks at work, at home or for a project, so nothing slips past its due date.",
+  category: "other",
+  starter: true,
+  spec: {
+    app: app("To-dos", "todos", "Tasks by due date and status.", "check", "purple"),
+    collections: [
+      col("tasks", "Tasks", "Something to do: what, by when, how urgent and how far along.", [
+        f("task", "Task", "text", "What needs doing"),
+        f("due", "Due", "date", "Day it is due"),
+        f("priority", "Priority", "select", "How urgent", choices(["high", "High"], ["medium", "Medium"], ["low", "Low"])),
+        f("status", "Status", "select", "Where it is", choices(["todo", "To do"], ["doing", "Doing"], ["done", "Done"])),
+      ]),
+    ],
+    components: [
+      c("upcoming", "Due next", { collection: "tasks", dateField: "due", titleField: "task", subtitleField: "priority", statusField: "status", doneValue: "done", overdueDays: 30, limit: 8 }),
+      c("kanban", "Board", { collection: "tasks", groupField: "status", titleField: "task", subtitleField: "priority", dateField: "due", order: "date_asc", perColumn: 5 }),
+      c("summary_card", "Due this week", { collection: "tasks", label: "Due this week", aggregate: "count", period: "week" }),
+      c("form", "Add task", { collection: "tasks", submitLabel: "Add task" }),
+      c("table", "All tasks", { collection: "tasks", columns: ["due", "task", "priority", "status"], sort: { field: "due", direction: "asc" } }),
+    ],
+  },
+};
+
+const habitTracker: DefaultTemplate = {
+  slug: "habit-tracker",
+  name: "Habit tracker",
+  description: "Check in each time you keep a habit, with a streak and a weekly goal.",
+  goodFor: "Building any daily routine, such as exercise, reading, meditating or journaling, and keeping a streak going.",
+  category: "habits",
+  starter: true,
+  spec: {
+    app: app("Habits", "habits", "Habit check-ins with a streak and a weekly goal.", "fire", "yellow"),
+    collections: [
+      col("check_ins", "Check-ins", "One time a habit was kept: which habit, when and for how long.", [
+        f("done_at", "When", "datetime", "When it was done", now),
+        f("habit", "Habit", "select", "Which habit", choices(["exercise", "Exercise"], ["read", "Read"], ["meditate", "Meditate"], ["journal", "Journal"], ["other", "Other"])),
+        f("minutes", "Minutes", "number", "How long, in minutes", { unit: "min" }),
+        notes(),
+      ]),
+    ],
+    components: [
+      c("streak", "Streak", { collection: "check_ins", label: "day" }),
+      c("goal", "This week", { collection: "check_ins", aggregate: "count", period: "week", target: 14, style: "ring", label: "Check-ins" }),
+      c("heatmap", "A year of check-ins", { collection: "check_ins", layout: "year", dateField: "done_at", aggregate: "count" }),
+      c("leaderboard", "Most kept this month", { collection: "check_ins", groupBy: "habit", aggregate: "count", period: "month", limit: 5 }),
+      c("form", "Check in", { collection: "check_ins", submitLabel: "Check in" }),
+      c("table", "Recent check-ins", { collection: "check_ins", columns: ["done_at", "habit", "minutes", "note"], sort: { field: "done_at", direction: "desc" } }),
+    ],
+  },
+};
+
+const workoutLog: DefaultTemplate = {
+  slug: "workout-log",
+  name: "Workout log",
+  description: "Each workout and its length, against a weekly goal, with a streak.",
+  goodFor: "Any kind of exercise, from the gym to runs, sport or yoga, when you want to train regularly.",
+  category: "health",
+  starter: true,
+  spec: {
+    app: app("Workouts", "workouts", "Workouts with a weekly goal and streak.", "dumbbell", "red"),
+    collections: [
+      col("workouts", "Workouts", "One workout: when, what kind, what was done and for how long.", [
+        f("done_at", "When", "datetime", "When the workout was", now),
+        f("type", "Type", "select", "Kind of workout", choices(["strength", "Strength"], ["cardio", "Cardio"], ["sport", "Sport"], ["mobility", "Mobility"])),
+        f("exercise", "Exercise", "text", "What was done, e.g. squats or a 5 km run"),
+        f("duration", "Duration", "number", "Minutes spent", { unit: "min" }),
+        notes(),
+      ]),
+    ],
+    components: [
+      c("goal", "Workouts this week", { collection: "workouts", aggregate: "count", period: "week", target: 4, style: "ring", label: "Workouts" }),
+      c("streak", "Streak", { collection: "workouts", label: "workout day" }),
+      c("summary_card", "Minutes this week", { collection: "workouts", label: "Minutes this week", aggregate: "sum", field: "duration", period: "week", compare: "previous" }),
+      c("chart", "Minutes per week", { collection: "workouts", kind: "bar", x: { field: "done_at", bucket: "week" }, y: { aggregate: "sum", field: "duration" }, series: "type", stack: "stacked" }),
+      c("form", "Log workout", { collection: "workouts", submitLabel: "Log workout" }),
+      c("table", "Recent workouts", { collection: "workouts", columns: ["done_at", "type", "exercise", "duration"], sort: { field: "done_at", direction: "desc" } }),
+    ],
+  },
+};
+
+const foodLog: DefaultTemplate = {
+  slug: "food-log",
+  name: "Food log",
+  description: "Meals and their calories, against a daily limit.",
+  goodFor: "Watching what you eat, whether to stay under a calorie target, eat more regularly or plan meals.",
+  category: "health",
+  starter: true,
+  spec: {
+    app: app("Food", "food", "Meals and calories against a daily limit.", "coffee", "yellow"),
+    collections: [
+      col("meals", "Meals", "Something eaten: which meal, what it was and its calories.", [
+        f("eaten_at", "When", "datetime", "When it was eaten", now),
+        f("meal", "Meal", "select", "Which meal", choices(["breakfast", "Breakfast"], ["lunch", "Lunch"], ["dinner", "Dinner"], ["snack", "Snack"])),
+        f("food", "Food", "text", "What was eaten"),
+        f("calories", "Calories", "number", "Calories, roughly", { unit: "kcal" }),
+      ]),
+    ],
+    components: [
+      c("goal", "Calories today", { collection: "meals", aggregate: "sum", field: "calories", period: "today", target: 2000, direction: "down", style: "gauge", label: "Eaten" }),
+      c("chart", "Calories per day", { collection: "meals", kind: "bar", x: { field: "eaten_at", bucket: "day" }, y: { aggregate: "sum", field: "calories" }, series: "meal", stack: "stacked" }),
+      c("leaderboard", "Eaten most this month", { collection: "meals", groupBy: "food", aggregate: "count", period: "month", limit: 5 }),
+      c("form", "Log food", { collection: "meals", submitLabel: "Log food" }),
+      c("table", "Recent meals", { collection: "meals", columns: ["eaten_at", "meal", "food", "calories"], sort: { field: "eaten_at", direction: "desc" } }),
+    ],
+  },
+};
+
+const sleepLog: DefaultTemplate = {
+  slug: "sleep-log",
+  name: "Sleep log",
+  description: "Hours slept each night, your average and the short nights.",
+  goodFor: "Finding out whether you really get enough sleep, and spotting the nights you do not.",
+  category: "health",
+  starter: true,
+  spec: {
+    app: app("Sleep", "sleep", "Hours slept each night against a target.", "sleep", "purple"),
+    collections: [
+      col("nights", "Nights", "One night's sleep: the date, how many hours and how it felt.", [
+        f("date", "Night of", "date", "Day the night began", now),
+        f("hours", "Hours", "number", "Hours slept", { unit: "h" }),
+        f("quality", "Quality", "select", "How it felt", choices(["good", "Good"], ["okay", "Okay"], ["poor", "Poor"])),
+        notes(),
+      ]),
+    ],
+    components: [
+      c("goal", "Nightly average", { collection: "nights", aggregate: "avg", field: "hours", period: "week", target: 8, style: "ring", pace: false, label: "Hours" }),
+      c("summary_card", "Average this month", { collection: "nights", label: "Average a night this month", aggregate: "avg", field: "hours", period: "month", compare: "previous" }),
+      c("chart", "Hours per night", { collection: "nights", kind: "line", x: { field: "date", bucket: "day" }, y: { aggregate: "avg", field: "hours" } }),
+      c("form", "Log night", { collection: "nights", submitLabel: "Log night" }),
+      c("table", "Recent nights", { collection: "nights", columns: ["date", "hours", "quality", "note"], sort: { field: "date", direction: "desc" } }),
+    ],
+  },
+};
+
+const waterTracker: DefaultTemplate = {
+  slug: "water-tracker",
+  name: "Water tracker",
+  description: "Each drink as you have it, against a daily target.",
+  goodFor: "Drinking enough through the day. Works for anything counted daily against a target, like steps or pages.",
+  category: "health",
+  starter: true,
+  spec: {
+    app: app("Water", "water", "Drinks through the day against a 2 litre target.", "heart", "blue"),
+    collections: [
+      col("drinks", "Drinks", "One drink: when, and how much.", [
+        f("drank_at", "When", "datetime", "When it was drunk", now),
+        f("amount", "Amount", "number", "How much, in ml", { unit: "ml" }),
+      ]),
+    ],
+    components: [
+      c("goal", "Today", { collection: "drinks", aggregate: "sum", field: "amount", period: "today", target: 2000, style: "ring", label: "Drunk", card: "color" }),
+      c("streak", "Days at target", { collection: "drinks", label: "day at 2 L", field: "amount", min: 2000 }),
+      c("chart", "Per day", { collection: "drinks", kind: "bar", x: { field: "drank_at", bucket: "day" }, y: { aggregate: "sum", field: "amount" } }),
+      c("form", "Add drink", { collection: "drinks", submitLabel: "Add drink" }),
+      c("table", "Today's drinks", { collection: "drinks", columns: ["drank_at", "amount"], sort: { field: "drank_at", direction: "desc" } }),
+    ],
+  },
+};
+
+const medicationSchedule: DefaultTemplate = {
+  slug: "medication-schedule",
+  name: "Medication schedule",
+  description: "Each dose and whether it was taken: what is still due today.",
+  goodFor: "Anyone taking medicine or supplements on a schedule, or looking after someone who does.",
+  category: "health",
+  starter: true,
+  spec: {
+    app: app("Medication", "medication", "Doses by time, taken or missed.", "clock", "purple"),
+    collections: [
+      col("doses", "Doses", "One scheduled dose: which medicine, the day and time, and whether it was taken.", [
+        f("date", "Date", "date", "Day of the dose", now),
+        f("time", "Time", "text", "Scheduled time, e.g. 8:00"),
+        f("medicine", "Medicine", "text", "Name of the medicine"),
+        f("status", "Status", "select", "Taken, due or missed", choices(["taken", "Taken"], ["due", "Due"], ["missed", "Missed"])),
+      ]),
+    ],
+    components: [
+      c("upcoming", "Still to take", { collection: "doses", dateField: "date", titleField: "medicine", subtitleField: "time", statusField: "status", doneValue: "taken", overdueDays: 1, limit: 8 }),
+      c("summary_card", "Doses this week", { collection: "doses", label: "Doses this week", aggregate: "count", period: "week", compare: "previous" }),
+      c("chart", "Taken and missed", { collection: "doses", kind: "bar", x: { field: "date", bucket: "week" }, y: { aggregate: "count" }, series: "status", stack: "stacked" }),
+      c("form", "Log dose", { collection: "doses", submitLabel: "Log dose" }),
+      c("table", "Recent doses", { collection: "doses", columns: ["date", "time", "medicine", "status"], sort: { field: "date", direction: "desc" } }),
+    ],
+  },
+};
+
+const readingList: DefaultTemplate = {
+  slug: "reading-list",
+  name: "Reading list",
+  description: "Books to read, reading now and finished, on a board.",
+  goodFor: "Keeping a list of books to read and seeing how much you get through.",
+  category: "other",
+  starter: true,
+  spec: {
+    app: app("Reading", "reading", "Books by status and pages read.", "book", "blue"),
+    collections: [
+      col("books", "Books", "A book: its title and author, where you are with it and its length.", [
+        f("added", "Added", "date", "Day it was added", now),
+        f("book", "Title", "text", "Title of the book"),
+        f("author", "Author", "text", "Who wrote it"),
+        f("status", "Status", "select", "Where you are with it", choices(["to_read", "To read"], ["reading", "Reading"], ["finished", "Finished"])),
+        f("pages", "Pages", "number", "Number of pages", { unit: "pages" }),
+      ]),
+    ],
+    components: [
+      c("kanban", "Shelf", { collection: "books", groupField: "status", titleField: "book", subtitleField: "author", perColumn: 5 }),
+      c("summary_card", "Added this year", { collection: "books", label: "Books added this year", aggregate: "count", period: "year" }),
+      c("chart", "Pages per month", { collection: "books", kind: "bar", x: { field: "added", bucket: "month" }, y: { aggregate: "sum", field: "pages" } }),
+      c("form", "Add book", { collection: "books", submitLabel: "Add book" }),
+      c("table", "All books", { collection: "books", columns: ["book", "author", "status", "pages"], sort: { field: "added", direction: "desc" } }),
+    ],
+  },
+};
+
+const upkeepSchedule: DefaultTemplate = {
+  slug: "upkeep-schedule",
+  name: "Upkeep schedule",
+  description: "Recurring jobs, when each is next due and what upkeep costs.",
+  goodFor: "Looking after things that need regular care: a car, the aircon, plants, a water filter, a bike.",
+  category: "other",
+  starter: true,
+  spec: {
+    app: app("Upkeep", "upkeep", "Recurring jobs by due date, and their cost.", "tool", "yellow"),
+    collections: [
+      col("jobs", "Jobs", "One upkeep job: on what, what needs doing, when it is due, its cost and whether it is done.", [
+        f("thing", "What", "text", "The thing looked after, e.g. car"),
+        f("job", "Job", "text", "What needs doing, e.g. oil change"),
+        f("due", "Due", "date", "Day it is due"),
+        f("cost", "Cost", "currency", "What it cost", myr),
+        f("status", "Status", "select", "Due or done", choices(["due", "Due"], ["done", "Done"])),
+      ]),
+    ],
+    components: [
+      c("upcoming", "Coming up", { collection: "jobs", dateField: "due", titleField: "job", subtitleField: "thing", statusField: "status", doneValue: "done", overdueDays: 30, limit: 8 }),
+      c("summary_card", "Spent this year", { collection: "jobs", label: "Spent on upkeep this year", aggregate: "sum", field: "cost", period: "year" }),
+      c("leaderboard", "Cost by thing", { collection: "jobs", groupBy: "thing", aggregate: "sum", field: "cost", limit: 5 }),
+      c("form", "Add job", { collection: "jobs", submitLabel: "Add job" }),
+      c("table", "All jobs", { collection: "jobs", columns: ["due", "thing", "job", "cost", "status"], sort: { field: "due", direction: "desc" } }),
+    ],
+  },
+};
+
+/** The general bases, in the order the Build page lists them. */
+export const STARTER_TEMPLATES: DefaultTemplate[] = [
+  expenseTracker,
+  eventBudget,
+  savingsGoals,
+  todoList,
+  habitTracker,
+  workoutLog,
+  foodLog,
+  sleepLog,
+  waterTracker,
+  medicationSchedule,
+  readingList,
+  upkeepSchedule,
+];
+
+/** The specific templates (the gallery's own), in listing order. */
+export const SPECIFIC_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits];
+
+/** Everything the seed writes: the specific templates, then the starters. */
+export const DEFAULT_TEMPLATES: DefaultTemplate[] = [...SPECIFIC_TEMPLATES, ...STARTER_TEMPLATES];

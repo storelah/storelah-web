@@ -33,6 +33,17 @@ export function formatDateTime(value: Date | string, withYear = true): string {
   return `${Number(p.day)} ${MONTHS[Number(p.month) - 1]}${withYear ? ` ${p.year}` : ""}, ${hour % 12 || 12}:${p.minute.padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
 }
 
+/** "3 min ago", "5 h ago", "12 d ago", then the date. Computed from `now` so server and client agree when passed one. */
+export function ago(iso: string | null, now = Date.now()) {
+  if (!iso) return "Never";
+  const mins = Math.round((now - new Date(iso).getTime()) / 60_000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins} min ago`;
+  if (mins < 48 * 60) return `${Math.round(mins / 60)} h ago`;
+  if (mins < 30 * 24 * 60) return `${Math.round(mins / 1440)} d ago`;
+  return formatDateTime(iso).split(",")[0];
+}
+
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
