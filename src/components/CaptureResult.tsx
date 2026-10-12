@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Button, Chip, cx } from "@/components/ui";
-import { Distribution, tableChoices } from "@/components/Distribution";
 import { EntryTable } from "@/components/EntryTable";
 import type { Capture, Field } from "@/lib/db/schema";
 import type { CaptureStep, StageDetail } from "@/lib/audio/capture-stage";
@@ -117,25 +116,39 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
     );
   }
 
-  // A held entry reads like the Logs details around it: the "Which app" distribution (tap an app to pick it) and where
-  // it would be saved, in the same greys, no badge. The header (what was heard, "Needs confirming") is the sheet's.
-  const choices = tableChoices(suggestions.map((sg) => ({ collectionId: sg.collectionId, app: sg.appName, table: sg.label, p: sg.probability })));
+  // A held entry reads like the Logs details around it: where it would be saved, in the same greys, no badge. When the
+  // pipeline offered more than one table, each is a plain choice to tap ("Spending › Expenses"), with no percentages:
+  // the model's split read as a misleading progress bar. The header (what was heard, "Needs confirming") is the sheet's.
+  // One choice per place: suggestions can repeat an "App › Table" name (the same table offered twice), shown once.
+  const places = suggestions
+    .map((sg, i) => ({ sg, i }))
+    .filter(({ sg }, n, all) => all.findIndex((o) => o.sg.appName === sg.appName && o.sg.label === sg.label) === n);
   return (
     <div className={cx(!embedded && "surface p-6")}>
       {editable ? (
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-4">
-            {suggestions.length > 1 && (
-              <Distribution
-                title="Which app"
-                probabilities={choices.probabilities}
-                chosen={choices.label(suggestions[picked]?.collectionId)}
-                disabled={busy}
-                onPick={(label) => {
-                  const i = suggestions.findIndex((sg) => sg.collectionId === choices.idOf(label));
-                  if (i >= 0) pick(i);
-                }}
-              />
+            {places.length > 1 && (
+              <div className="space-y-2">
+                <p className="text-xs text-ink-3">Save to</p>
+                <div className="flex flex-wrap gap-2">
+                  {places.map(({ sg, i }) => (
+                    <button
+                      key={sg.collectionId}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={i === picked}
+                      onClick={() => pick(i)}
+                      className={cx(
+                        "rounded-[var(--radius-pill)] px-3.5 py-1.5 text-sm transition outline-none focus-visible:ring-4 focus-visible:ring-surface-2 disabled:opacity-60",
+                        i === picked ? "bg-ink text-bg" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
+                      )}
+                    >
+                      {sg.appName} › {sg.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
           {close}

@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * A minimal player for an entry's recording: one soft grey play/pause button (not black, so it does not read as the
- * page's action) and the time beside it. No seek track: these recordings are a few seconds long. Replaces the browser's own audio controls, which look different on every
+ * An entry's recording as one soft grey pill: "Play audio", and while it plays, pause with the time. Not black, so it
+ * does not read as the page's action. No seek track: these recordings are a few seconds long. Replaces the browser's own audio controls, which look different on every
  * platform. The file is fetched only on the first press (preload="none").
  */
 import { useEffect, useRef, useState } from "react";
@@ -53,19 +53,17 @@ export function MiniPlayer({ src }: { src: string }) {
   if (failed) return <p className="text-xs text-ink-3">The recording could not be played.</p>;
 
   return (
-    <div className="flex items-center gap-3">
+    <>
       <audio ref={audio} src={src} preload="none" />
       <button
         type="button"
         onClick={toggle}
         aria-label={playing ? "Pause recording" : "Play recording"}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink outline-none transition hover:bg-line active:scale-95 focus-visible:ring-4 focus-visible:ring-surface-2"
+        className="flex h-9 items-center gap-2 rounded-full bg-surface px-3.5 text-sm text-ink-2 outline-none transition hover:bg-surface-2 hover:text-ink active:scale-95 focus-visible:ring-4 focus-visible:ring-surface-2"
       >
-        <HugeiconsIcon icon={playing ? PauseIcon : PlayIcon} size={16} strokeWidth={2} />
+        <HugeiconsIcon icon={playing ? PauseIcon : PlayIcon} size={15} strokeWidth={2} />
+        {playing ? <span className="tabular-nums">{clock(time)} / {clock(duration)}</span> : "Play audio"}
       </button>
-      <span className="text-xs tabular-nums text-ink-3">
-        {clock(time)} / {clock(duration)}
-      </span>
-    </div>
+    </>
   );
 }

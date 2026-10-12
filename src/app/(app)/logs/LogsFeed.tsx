@@ -21,7 +21,6 @@ import { Alert02Icon, ArrowDown01Icon, FloppyDiskIcon, Mic01Icon, TextFontIcon }
 import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
 import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
-import { Distribution } from "@/components/Distribution";
 import { CAPTURE_CHANGED } from "@/lib/audio/capture-queue";
 import { appIconOf } from "@/lib/app-icons";
 import { Button, NothingYet, cx } from "@/components/ui";
@@ -81,23 +80,19 @@ function Lead({ c }: { c: CaptureLogRow }) {
 }
 
 /**
- * An opened entry, kept to what the row does not already say: where the model leaned, and the recording. The time is
- * in the row's meta line and the day in its group header, so neither is repeated here.
+ * An opened entry, kept to what the person can act on: a held entry's confirm card (Save / Discard), and the
+ * recording as one "Play audio" button at the right. The model's app and table split is not shown: as bars it read
+ * like progress and said nothing the row does not. The time and day are in the row and its group header.
  */
-function EntryDetails({ c, player = true }: { c: CaptureLogRow; player?: boolean }) {
-  const d = (c.decision ?? {}) as {
-    app?: { name: string } | null;
-    appProbabilities?: Record<string, number>;
-    target?: { label: string } | null;
-    targetProbabilities?: Record<string, number>;
-  };
+function EntryDetails({ c }: { c: CaptureLogRow }) {
   return (
     <div className="space-y-4">
       {c.status === "needs_confirmation" && <HeldEntry id={c.id} />}
-      {/* A held entry's confirm card already shows "Which app", as the picker. */}
-      {c.status !== "needs_confirmation" && <Distribution title="Which app" probabilities={d.appProbabilities} chosen={d.app?.name ?? null} />}
-      {c.status !== "needs_confirmation" && <Distribution title="Which table" probabilities={d.targetProbabilities} chosen={d.target?.label ?? null} />}
-      {player && hasRecording(c) ? <MiniPlayer src={`/api/captures/${c.id}/audio`} /> : null}
+      {hasRecording(c) && (
+        <div className="flex justify-end">
+          <MiniPlayer src={`/api/captures/${c.id}/audio`} />
+        </div>
+      )}
     </div>
   );
 }
@@ -150,7 +145,7 @@ const usePhone = () => useSyncExternalStore(subscribePhone, () => window.matchMe
 
 /**
  * An entry on a phone, as a bottom sheet (Vaul, like the app editor): what was heard and where it went, then the
- * distributions scrolling in the middle, and the player pinned at the foot within thumb reach.
+ * same details as on a computer (a held entry's confirm card, and "Play audio").
  */
 function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome: string; onClose: () => void }) {
   return (
@@ -172,14 +167,9 @@ function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome:
                   <p className="mt-1 text-xs text-ink-3">{metaOf(c, outcome)}</p>
                 </div>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 py-4">
-                <EntryDetails c={c} player={false} />
+              <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                <EntryDetails c={c} />
               </div>
-              {hasRecording(c) && (
-                <div className="shrink-0 px-5 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                  <MiniPlayer src={`/api/captures/${c.id}/audio`} />
-                </div>
-              )}
             </>
           )}
         </Drawer.Content>

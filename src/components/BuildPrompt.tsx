@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls } from "ai";
@@ -15,7 +14,7 @@ import type { BuildModelId, BuildModelOffer } from "@/lib/ai/models";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { PrereleaseCard } from "@/components/auth/PrereleaseCard";
 import ParticleText from "@/components/reactbits/ParticleText";
-import { Button, cx } from "@/components/ui";
+import { Button, ButtonLink, cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import { announceConversation, conversationTitle } from "@/lib/conversation-events";
@@ -484,13 +483,11 @@ export function BuildPrompt({
             <h2 id="pick-heading" className="text-xl font-normal tracking-tight text-ink sm:text-2xl">
               Pick a template
             </h2>
-            <Link
-              href="/templates"
-              className="flex shrink-0 items-center gap-0.5 rounded-[var(--radius-pill)] text-sm text-ink-2 transition-colors outline-none hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2"
-            >
+            {/* The way to the whole gallery (Templates is not in the navigation): a clear button, not a quiet link. */}
+            <ButtonLink href="/templates" variant="secondary" size="sm" className="shrink-0 gap-1">
               Browse all templates
               <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} />
-            </Link>
+            </ButtonLink>
           </div>
           <TemplatePickGrid items={templates} selected={picked?.slug ?? null} onSelect={(i) => pick({ slug: i.slug, name: i.name, icon: i.icon })} />
         </section>

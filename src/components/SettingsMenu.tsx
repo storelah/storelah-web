@@ -5,14 +5,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { Logout01Icon, Settings01Icon, Shield01Icon, UserIcon } from "@hugeicons/core-free-icons";
+import { BubbleChatIcon, Logout01Icon, Settings01Icon, Shield01Icon, UserIcon } from "@hugeicons/core-free-icons";
 import { cx } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
 
 const item = "flex w-full items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 text-left text-sm text-ink-2 transition hover:bg-surface hover:text-ink";
 
 /**
- * The account menu: who is signed in, Profile (only for admitted users, since that page needs access) and Log out.
+ * The account menu: who is signed in, Profile and Chats (the conversations with the builder; only for admitted users,
+ * since those pages need access) and Log out.
  * Drawn three ways, by where it sits:
  *  - "header": the Settings pill in the top bar, for visitors not yet admitted (menu drops down).
  *  - "avatar": the round initial at the right of the phone's slim header (menu drops down).
@@ -64,7 +65,7 @@ export function SettingsMenu({
   }
 
   const links: { href: string; label: string; icon: IconSvgElement }[] = admitted
-    ? [{ href: "/profile", label: "Profile", icon: UserIcon }, ...(admin ? [{ href: "/admin", label: "Admin", icon: Shield01Icon }] : [])]
+    ? [{ href: "/profile", label: "Profile", icon: UserIcon }, { href: "/chats", label: "Chats", icon: BubbleChatIcon }, ...(admin ? [{ href: "/admin", label: "Admin", icon: Shield01Icon }] : [])]
     : [];
   const up = variant === "sidebar";
   const initial = <Initial name={name} active={open} />;
