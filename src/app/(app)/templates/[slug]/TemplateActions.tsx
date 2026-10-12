@@ -1,20 +1,21 @@
 "use client";
 
 /**
- * What the reader can do with a template. Anyone: Adopt, or "Use as base" on a starter (a new app of their own, then
- * straight to it). Its author:
- * Publish while it is a draft, Unpublish once it is listed, and Delete either way. Visitors are asked to sign in first.
+ * What the reader can do with a template. Anyone: "Use as base" (the Build page with this template picked, where the
+ * builder fits it to how they work, or it is sent as it is) and Adopt (a new app of their own exactly like it, in one
+ * click, then straight to it). Its author: Publish while it is a draft, Unpublish once it is listed, and Delete either
+ * way. Visitors are asked to sign in first (on the Build page, when they send).
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useGate } from "@/components/auth/AccessGate";
 import { skippedKey } from "@/components/templates/links";
-import { Button } from "@/components/ui";
+import { Button, ButtonLink } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 
 type Action = "adopt" | "publish" | "unpublish" | "delete";
 
-export function TemplateActions({ slug, name, draft, mine, starter = false }: { slug: string; name: string; draft: boolean; mine: boolean; starter?: boolean }) {
+export function TemplateActions({ slug, name, draft, mine }: { slug: string; name: string; draft: boolean; mine: boolean }) {
   const router = useRouter();
   const gate = useGate();
   const [busy, setBusy] = useState<Action | null>(null);
@@ -54,9 +55,14 @@ export function TemplateActions({ slug, name, draft, mine, starter = false }: { 
             {busy === "publish" ? "Publishing…" : "Publish"}
           </Button>
         ) : (
-          <Button size="lg" onClick={() => void run("adopt")} disabled={!!busy}>
-            {busy === "adopt" ? "Making your app…" : starter ? "Use as base" : "Adopt"}
-          </Button>
+          <>
+            <ButtonLink size="lg" href={`/build?template=${encodeURIComponent(slug)}`}>
+              Use as base
+            </ButtonLink>
+            <Button variant="secondary" size="lg" onClick={() => void run("adopt")} disabled={!!busy}>
+              {busy === "adopt" ? "Making your app…" : "Adopt as is"}
+            </Button>
+          </>
         )}
         {mine && !draft && (
           <Button variant="secondary" size="lg" onClick={() => void run("unpublish")} disabled={!!busy}>

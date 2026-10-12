@@ -190,6 +190,13 @@
       "when": 1791776811162,
       "tag": "0026_record_count",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1791797756242,
+      "tag": "0027_conversation_template",
+      "breakpoints": true
     }
   ]
 }

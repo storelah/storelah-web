@@ -14,14 +14,14 @@ const CHOICES_SHOWN = 3;
 
 const CURRENCY_SIGN: Record<string, string> = { MYR: "RM", USD: "$", SGD: "S$", EUR: "€", GBP: "£" };
 
-/** "choice: chest, back, legs…", "amount in RM", "number, kg", "date": what goes in the column. */
-export function fieldHint(f: TemplateField): string {
+/** "choice: chest, back, legs…", "amount in RM", "number, kg", "date": what goes in the column. `choices`: how many to name. */
+export function fieldHint(f: TemplateField, choices = CHOICES_SHOWN): string {
   const o = f.options ?? {};
   switch (f.type) {
     case "select": {
       const labels = (o.choices ?? []).map((c) => c.label.toLowerCase());
-      const more = labels.length > CHOICES_SHOWN ? "…" : "";
-      return labels.length ? `choice: ${labels.slice(0, CHOICES_SHOWN).join(", ")}${more}` : "choice";
+      const more = labels.length > choices ? "…" : "";
+      return labels.length ? `choice: ${labels.slice(0, choices).join(", ")}${more}` : "choice";
     }
     case "currency":
       return o.currency ? `amount in ${CURRENCY_SIGN[o.currency] ?? o.currency}` : "amount";

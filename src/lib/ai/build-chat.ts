@@ -1,21 +1,30 @@
 /**
- * The home page chat: Qwen talks with the person and calls three tools.
+ * The Build page chat: Qwen talks with the person and calls four tools.
  *
+ *  - show_structure  the tables and columns it proposes, drawn in the browser as a plain table (src/components/StructurePreview.tsx).
+ *                    Nothing is built; its input is checked against the product limits (src/lib/ai/structure.ts) and kept
+ *                    as what the person agreed to, for build_app.
  *  - ask_preference  no `execute`: the question is drawn in the browser as a card (pick one, pick several,
  *                    or type your own) and the person's answer comes back as the tool's output (AI SDK client-side tool).
  *  - build_app       runs the existing BUILD-APP flow (blueprint -> checks -> rows) and reports each real
- *                    stage as a `data-progress` part while it runs.
+ *                    stage as a `data-progress` part while it runs. With a base template it adapts that template's
+ *                    blueprint to the agreed tables; the new app takes the template's palette and counts as adopted.
  *  - design_view     runs the DESIGN-VIEW flow for one app and returns a preview; the browser draws it with
  *                    the same renderer the Overview uses, and saves it only when the person adds it.
  *
- * This is the AI SDK's generative UI: every tool part is drawn by a React component we wrote
- * (src/components/BuildChat.tsx); the model chooses tools and fills their inputs, never UI code.
+ * Templates come first on /build: a conversation starts from one (the `base`, kept with the conversation). This is
+ * the AI SDK's generative UI: every tool part is drawn by a React component we wrote (src/components/BuildChat.tsx);
+ * the model chooses tools and fills their inputs, never UI code.
  */
 import { tool, type InferUITools, type UIMessage, type UIMessageStreamWriter } from "ai";
 import { z } from "zod";
 import { getAppBundle } from "@/lib/apps";
-import { applyBlueprint, generateBlueprint } from "./blueprint";
+import { templatesChanged } from "@/lib/templates/cache";
+import { toBlueprint } from "@/lib/templates/spec";
+import { countAdoption, freeAppName, type TemplateDetail } from "@/lib/templates/templates";
+import { applyBlueprint, generateBlueprint, type BlueprintBase } from "./blueprint";
 import { designView } from "./design-view";
+import { StructureSchema, structureLines, type Structure } from "./structure";
 import { withUsageStep } from "@/lib/usage/context";
 import { timeRequest } from "@/lib/usage/queue";
 
@@ -23,14 +32,56 @@ export type ProgressData = { steps: string[]; state: "working" | "done" | "error
 
 type DataParts = { progress: ProgressData };
 
-export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<BuildChatMessage>) {
+/** The tables shown last in the conversation (the latest show_structure), or null when none was shown yet. */
+export function lastStructure(messages: BuildChatMessage[]): Structure | null {
+  for (const m of [...messages].reverse()) {
+    for (const p of [...m.parts].reverse()) {
+      if (p.type === "tool-show_structure" && p.state === "output-available") return p.input;
+    }
+  }
+  return null;
+}
+
+/** The base template's blueprint for a build: designed views left out (a build cannot make those). */
+function baseOf(template: TemplateDetail, agreed: Structure | null): BlueprintBase {
+  const spec = { ...template.spec, components: template.spec.components.filter((c) => c.type !== "custom") };
+  return { name: template.name, blueprint: toBlueprint(spec), agreed };
+}
+
+/**
+ * The chat's tools for one turn. `base` is the template the conversation started from (null for one from before
+ * templates came first); `messages` the conversation so far, for the tables already agreed.
+ */
+export function buildChatTools(
+  tenantId: string,
+  writer: UIMessageStreamWriter<BuildChatMessage>,
+  { base = null, messages = [] }: { base?: TemplateDetail | null; messages?: BuildChatMessage[] } = {},
+) {
+  // What the person was shown last: updated by show_structure within this turn, read by build_app.
+  let agreed = lastStructure(messages);
   return {
+    show_structure: tool({
+      description:
+        "Show the person the tables and columns you propose, as a plain table. Nothing is built. Call it whenever you propose or change the tables.",
+      inputSchema: StructureSchema,
+      execute: async (structure) => {
+        agreed = structure;
+        return "shown" as const;
+      },
+      toModelOutput: ({ input }) => ({
+        type: "text",
+        value: `Shown to the person as a table (nothing is built yet):\n${structureLines(input)}`,
+      }),
+    }),
+
+
     ask_preference: tool({
       description:
         "Ask the person one short question as a card of options. They pick one (or several when `multiple` is true), or type their own answer. Their answer is returned as text.",
       inputSchema: z.object({
         question: z.string().describe("One short question in plain words."),
-        options: z.array(z.string()).min(2).max(5).describe("Two to five short answers."),
+        // Five asked for in the prompt; a sixth is tolerated rather than failing the turn over it.
+        options: z.array(z.string()).min(2).max(6).describe("Two to five short answers."),
         multiple: z.boolean().optional().describe("True when more than one answer can apply, e.g. which things to show. Default false: pick one."),
       }),
       outputSchema: z.string(),
@@ -56,9 +107,20 @@ export function buildChatTools(tenantId: string, writer: UIMessageStreamWriter<B
           // Re-filed from build_chat to build_app: the cost report counts this as building an app, not chatting.
           // Timed as one app build (build.app) from the blueprint to the saved rows, like the generate route.
           const { blueprint, need, slug } = await timeRequest("build.app", async () => {
-            const { blueprint, need } = await withUsageStep((s) => s ?? "chat", () => generateBlueprint(brief, step), "build_app");
+            const generated = await withUsageStep((s) => s ?? "chat", () => generateBlueprint(brief, step, base ? baseOf(base, agreed) : undefined), "build_app");
+            const { need } = generated;
             step("Saving tables and components");
-            const { slug } = await applyBlueprint(tenantId, brief, blueprint);
+            if (!base) return { blueprint: generated.blueprint, need, slug: (await applyBlueprint(tenantId, brief, generated.blueprint)).slug };
+            // From a template: a free name (as adopting gives), the template's palette, and one more adoption on its count.
+            const name = await freeAppName(tenantId, generated.blueprint.app.name);
+            const blueprint = { ...generated.blueprint, app: { ...generated.blueprint.app, name } };
+            const { slug } = await applyBlueprint(tenantId, brief, blueprint, { color: base.spec.app.color ?? null, themed: base.spec.app.themed ?? true });
+            await countAdoption(tenantId, base.slug).catch((e) => console.error("counting the adoption", e));
+            try {
+              templatesChanged();
+            } catch {
+              // Outside a request scope (the stream outlived it): the cached list refreshes on its own within a minute.
+            }
             return { blueprint, need, slug };
           });
           steps.push(`Built ${blueprint.app.name}`);

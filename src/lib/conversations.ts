@@ -23,16 +23,19 @@ export async function getConversation(tenantId: string, userId: string, id: stri
   const [row] = await withTenant(tenantId, (tx) =>
     tx.select().from(t.conversations).where(and(eq(t.conversations.id, id), eq(t.conversations.userId, userId))).limit(1),
   );
-  return row ? { id: row.id, title: row.title, messages: row.messages as BuildChatMessage[] } : null;
+  return row ? { id: row.id, title: row.title, templateSlug: row.templateSlug, messages: row.messages as BuildChatMessage[] } : null;
 }
 
-/** Saves the whole conversation after each reply. A conversation id owned by another user is never overwritten. */
-export async function saveConversation(tenantId: string, userId: string, id: string, messages: BuildChatMessage[]) {
+/**
+ * Saves the whole conversation after each reply. A conversation id owned by another user is never overwritten. The
+ * base template is written with the first save only: a conversation keeps the base it started from.
+ */
+export async function saveConversation(tenantId: string, userId: string, id: string, messages: BuildChatMessage[], templateSlug: string | null = null) {
   if (!isConversationId(id)) return;
   await withTenant(tenantId, (tx) =>
     tx
       .insert(t.conversations)
-      .values({ id, tenantId, userId, title: titleOf(messages), messages })
+      .values({ id, tenantId, userId, title: titleOf(messages), templateSlug, messages })
       .onConflictDoUpdate({
         target: t.conversations.id,
         set: { messages, title: titleOf(messages), updatedAt: sql`now()` },

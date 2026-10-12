@@ -6,7 +6,7 @@ import { StepArt } from "./StepArt";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 
 const KEY = "storelah:onboarded";
-const STEPS = ["Describe your app", "Select your built app", "Speak to your app", "Improve your app"];
+const STEPS = ["Pick a template, say how you use it", "Select your built app", "Speak to your app", "Improve your app"];
 
 /** Shown once per browser, on the first visit. Never rendered on the server. */
 export function Onboarding() {

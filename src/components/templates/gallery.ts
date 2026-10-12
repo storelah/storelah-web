@@ -16,7 +16,19 @@ export const YOURS = "yours";
 /** The gallery's chip for Storelah's general bases (the Build page lists them too). */
 export const STARTERS = "starters";
 
-/** Published templates split: the specific ones (the gallery's main content) and the starters. */
+/**
+ * Gallery order: Storelah's starters (general bases), then its specific templates, then the community's (each kept in
+ * list order). The Build page shows the first two groups, /templates all three.
+ */
+export function starterFirst<T extends { starter: boolean; isDefault: boolean }>(published: T[]): T[] {
+  const rank = (t: T) => (t.starter ? 0 : t.isDefault ? 1 : 2);
+  return [...published].sort((a, b) => rank(a) - rank(b));
+}
+
+/** Storelah's own templates, starters first: the Build page's grid. */
+export const builtIn = <T extends { starter: boolean; isDefault: boolean }>(published: T[]): T[] => starterFirst(published.filter((t) => t.isDefault));
+
+/** Published templates split: the specific ones and the starters. */
 export function splitStarters<T extends { starter: boolean }>(published: T[]): { specific: T[]; starters: T[] } {
   return { specific: published.filter((t) => !t.starter), starters: published.filter((t) => t.starter) };
 }
@@ -46,11 +58,11 @@ async function readMine(): Promise<TemplateDetail[]> {
 }
 
 /**
- * "All", "Starters" when `starters` is set, the categories that have a specific template (in their fixed order), then
- * "Yours" when `mine` has any. `specific` holds no starters (splitStarters).
+ * "All", "Starters" when `starters` is set, the categories that have a template in `listed` (in their fixed order),
+ * then "Yours" when `mine` has any.
  */
-export function galleryChips(specific: TemplateDetail[], mine: TemplateDetail[] = [], { starters = false } = {}): ChipItem[] {
-  const used = new Set(specific.map((t) => t.category));
+export function galleryChips(listed: TemplateDetail[], mine: TemplateDetail[] = [], { starters = false } = {}): ChipItem[] {
+  const used = new Set(listed.map((t) => t.category));
   return [
     { value: ALL, label: "All" },
     ...(starters ? [{ value: STARTERS, label: "Starters" }] : []),

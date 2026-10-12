@@ -290,7 +290,7 @@ export async function getTemplate(slug: string, tenantId: string = NO_WORKSPACE_
 // ---- adopting --------------------------------------------------------------------------------------------------------
 
 /** `name`, or "name 2", "name 3"… when the tenant already has an app called that. */
-async function freeAppName(tenantId: string, name: string): Promise<string> {
+export async function freeAppName(tenantId: string, name: string): Promise<string> {
   const taken = new Set(
     (await withTenant(tenantId, (tx) => tx.select({ name: t.apps.name }).from(t.apps))).map((a) => a.name.trim().toLowerCase()),
   );
@@ -317,6 +317,11 @@ export async function adoptTemplate(tenantId: string, slug: string): Promise<Tem
   const blueprint = toBlueprint({ ...spec, app: { ...spec.app, name } });
   const prompt = `Adopted from the template "${template.name}" by ${template.authorName}.${template.description ? ` ${template.description}` : ""}`;
   const app = await applyBlueprint(tenantId, prompt, blueprint, { color: spec.app.color ?? null, themed: spec.app.themed ?? true });
-  await withTenant(tenantId, (tx) => tx.execute(sql`select template_adopted(${slug})`));
+  await countAdoption(tenantId, slug);
   return { ok: true, value: { slug: app.slug, name } };
+}
+
+/** One more app made from a published template (the gallery's count): adopting, or a build chat that started from it. */
+export async function countAdoption(tenantId: string, slug: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.execute(sql`select template_adopted(${slug})`));
 }
