@@ -14,6 +14,7 @@ import { env } from "@/lib/env";
 import { Admins } from "./payload/collections/Admins";
 import { AiModels } from "./payload/collections/AiModels";
 import { Positions } from "./payload/collections/Positions";
+import { Waitlist } from "./payload/collections/Waitlist";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -40,7 +41,7 @@ export default buildConfig({
       },
     },
   },
-  collections: [Admins, AiModels, Positions],
+  collections: [Admins, AiModels, Positions, Waitlist],
   db: postgresAdapter({
     // Every connection Payload opens runs as payload_cms: no rights on the app's tables (see the file comment). The role
     // is a session setting passed at connect, which PgBouncer's transaction pooling cannot carry, so Payload (and

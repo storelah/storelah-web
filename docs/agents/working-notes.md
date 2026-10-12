@@ -46,6 +46,8 @@ Last updated 2026-10-02.
 | Design system primitives | `src/components/ui/*`, tokens in `src/app/globals.css` |
 | React Bits components (vendored) | `src/components/reactbits/*` |
 | Migrations (generated + custom grants) | `drizzle/` |
+| Waitlist: Payload collection "Waitlist" (`payload.waitlist`), signup + confirmation email | `src/payload/collections/Waitlist.ts`, `src/lib/waitlist.ts`, `POST /api/waitlist` |
+| Transactional email (React Email templates, sent with Resend) | `src/emails/*`; preview with `pnpm email:preview` |
 | Scripts: seed, seed-sample, smoke | `scripts/` |
 
 ## Conventions
@@ -72,6 +74,7 @@ Last updated 2026-10-02.
 - `next start` on this machine reads `.env.production`, which holds Railway reference variables, not real URLs. Verify locally with `pnpm dev`.
 - No Claude or Anthropic attribution in commits, PRs or issues (user rule).
 - Do not commit unless the user asks.
+- The waitlist lives only in Payload (`payload.waitlist`); the old `public.waitlist` was handed to payload_cms by `drizzle/0027` and moved and dropped by Payload migration `20261012_100311_waitlist`. Email goes out after the response (`after()`), never in the request path, and never in a check script: `pnpm waitlist:check` uses a fake sender, `--send-test` only targets `delivered@resend.dev`.
 
 ## What is verified and what is not
 

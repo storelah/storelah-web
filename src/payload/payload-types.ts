@@ -70,6 +70,7 @@ export interface Config {
     admins: Admin;
     'ai-models': AiModel;
     positions: Position;
+    waitlist: Waitlist;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -80,6 +81,7 @@ export interface Config {
     admins: AdminsSelect<false> | AdminsSelect<true>;
     'ai-models': AiModelsSelect<false> | AiModelsSelect<true>;
     positions: PositionsSelect<false> | PositionsSelect<true>;
+    waitlist: WaitlistSelect<false> | WaitlistSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -199,6 +201,33 @@ export interface Position {
   createdAt: string;
 }
 /**
+ * Everyone who joined the waitlist on the landing page, newest first. Sent = the confirmation email went out.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "waitlist".
+ */
+export interface Waitlist {
+  id: number;
+  email: string;
+  /**
+   * Where they joined, e.g. landing-hero.
+   */
+  source?: string | null;
+  joinedAt: string;
+  /**
+   * Empty until the confirmation email was accepted by Resend.
+   */
+  confirmationSentAt?: string | null;
+  confirmationError?: string | null;
+  userAgent?: string | null;
+  /**
+   * Salted hash, to spot abuse. The IP itself is never stored.
+   */
+  ipHash?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -233,6 +262,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'positions';
         value: number | Position;
+      } | null)
+    | ({
+        relationTo: 'waitlist';
+        value: number | Waitlist;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -326,6 +359,21 @@ export interface PositionsSelect<T extends boolean = true> {
         item?: T;
         id?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "waitlist_select".
+ */
+export interface WaitlistSelect<T extends boolean = true> {
+  email?: T;
+  source?: T;
+  joinedAt?: T;
+  confirmationSentAt?: T;
+  confirmationError?: T;
+  userAgent?: T;
+  ipHash?: T;
   updatedAt?: T;
   createdAt?: T;
 }

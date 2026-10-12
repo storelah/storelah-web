@@ -41,6 +41,8 @@ Only these differ from `.env.example`:
 | `BETTER_AUTH_URL` | `http://localhost:3000` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` | The app's own origin; Google redirects back to `<it>/api/auth/callback/google`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | dev OAuth client | production OAuth client | Google Cloud Console > Credentials. Add the redirect URI above for each origin. Without them the public page loads but sign-in fails. |
 | `PRERELEASE_CODE` | the code | the code | Checked server-side by `POST /api/prerelease` after Google sign-in. |
+| `RESEND_API_KEY` | unset (no email) | the Resend key | Sends the waitlist confirmation. Exactly this name (not `RESEND_API_KEYS`). Unset: signups work, nothing is sent. |
+| `WAITLIST_FROM_EMAIL`, `WAITLIST_REPLY_TO` | defaults | `storelah <team@storelah.com>`, `team@storelah.com` | The From domain must be verified in Resend, see below. |
 
 ## PgBouncer
 
@@ -104,6 +106,8 @@ Kept in `railway.json` (config as code), so nothing has to be set in the dashboa
 - **Health check:** `/api/health`, which answers without touching the database.
 
 ## Notes
+
+- **Waitlist email (Resend).** Before setting `RESEND_API_KEY`, add `storelah.com` under Resend > Domains and create the DNS records it lists (SPF `TXT`/`MX` on the `send` subdomain and the DKIM `TXT`; a DMARC `TXT` such as `v=DMARC1; p=none;` helps delivery). Until the domain shows Verified, Resend refuses `team@storelah.com` as a sender (only `onboarding@resend.dev`, to the account owner's own address). The failure is stored on the row (Waitlist > "Last send error") and the signup is unaffected. Check with `pnpm email:preview --send-test`, which sends only to Resend's test inbox `delivered@resend.dev`. The email shows the wordmark from `<BETTER_AUTH_URL>/brand/storelah-wordmark-email@2x.png`, so that origin must be public.
 
 - Audio is uploaded through the app's own API, so the bucket needs no CORS and stays private. When the mobile app uses presigned uploads, set bucket CORS for its origin.
 - Do not keep `.env.production` next to a local `pnpm build && pnpm start`: Next loads it in production mode and it overrides `.env` with unresolved `${{...}}` references. Rename it or point those variables at local services first.

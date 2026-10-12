@@ -124,4 +124,21 @@ export const env = {
   prereleaseGate: () => process.env.PRERELEASE_GATE?.trim().toLowerCase() !== "off",
 
   captureAutosaveThreshold: () => Number(optional("CAPTURE_AUTOSAVE_THRESHOLD", "0.8")),
+
+  /**
+   * The app's public origin, for absolute links in emails: BETTER_AUTH_URL, else Railway's public domain (as auth and
+   * the marketing layout derive it), else localhost. Never throws.
+   */
+  publicBaseUrl: () =>
+    (process.env.BETTER_AUTH_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "http://localhost:3000")).replace(/\/$/, ""),
+
+  /**
+   * The waitlist's confirmation email, sent through Resend. RESEND_API_KEY unset: nothing is sent (local dev), the
+   * signup still works. The From address must be on a domain verified in Resend.
+   */
+  waitlistEmail: () => ({
+    resendApiKey: process.env.RESEND_API_KEY || null,
+    from: optional("WAITLIST_FROM_EMAIL", "storelah <team@storelah.com>"),
+    replyTo: optional("WAITLIST_REPLY_TO", "team@storelah.com"),
+  }),
 };

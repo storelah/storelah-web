@@ -1,12 +1,13 @@
 /**
- * The landing page's waitlist: POST { email, source? } stores the address once (trimmed, lower-cased) so we can
- * write when Storelah launches. Public, no sign-in (listed in PUBLIC_API in src/proxy.ts). Answers only whether this
- * address was already on the list, never anything about other rows. No email is sent: there is no mail provider yet.
+ * The landing page's waitlist: POST { email, source? } stores the address once (trimmed, lower-cased) in the Payload
+ * "Waitlist" collection (src/lib/waitlist.ts) so we can write when Storelah launches. Public, no sign-in (listed in
+ * PUBLIC_API in src/proxy.ts). Answers only whether this address was already on the list, never anything about other
+ * rows. A new address gets one short confirmation email, sent after the response (Resend; skipped without
+ * RESEND_API_KEY), so the email can never slow down or fail the signup.
  */
 import { createHmac } from "node:crypto";
-import { NextResponse } from "next/server";
-import { db } from "@/lib/db/client";
-import { waitlist } from "@/lib/db/schema";
+import { after, NextResponse } from "next/server";
+import { addToWaitlist, maskEmail, sendWaitlistConfirmation, waitlistSender } from "@/lib/waitlist";
 
 const WINDOW_MS = 60 * 1000;
 const MAX_PER_WINDOW = 5;
@@ -45,9 +46,6 @@ function hashIp(ip: string) {
   return secret && ip !== "unknown" ? createHmac("sha256", secret).update(`storelah:waitlist:${ip}`).digest("hex") : null;
 }
 
-/** "jane.doe@example.com" -> "j***@example.com", for logs. */
-const mask = (email: string) => email.replace(/^(.).*@/, "$1***@");
-
 export async function POST(req: Request) {
   const ip = clientIp(req);
   if (rateLimited(ip, Date.now())) return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
@@ -70,14 +68,13 @@ export async function POST(req: Request) {
   const source = typeof body?.source === "string" && body.source.trim() ? body.source.trim().slice(0, MAX_SOURCE) : null;
 
   try {
-    const inserted = await db
-      .insert(waitlist)
-      .values({ email, source, userAgent: req.headers.get("user-agent")?.slice(0, 512) ?? null, ipHash: hashIp(ip) })
-      .onConflictDoNothing({ target: waitlist.email })
-      .returning({ id: waitlist.id });
-    return NextResponse.json({ ok: true, alreadyJoined: inserted.length === 0 });
+    const id = await addToWaitlist({ email, source, userAgent: req.headers.get("user-agent")?.slice(0, 512) ?? null, ipHash: hashIp(ip) });
+    // Only a new address gets the email; joining again answers the same and sends nothing. No RESEND_API_KEY: no sender.
+    const send = id !== null ? waitlistSender() : null;
+    if (id !== null && send) after(() => sendWaitlistConfirmation(id, email, send));
+    return NextResponse.json({ ok: true, alreadyJoined: id === null });
   } catch (error) {
-    console.error(`waitlist: could not store ${mask(email)}`, error);
+    console.error(`waitlist: could not store ${maskEmail(email)}`, error);
     return NextResponse.json({ ok: false, error: "server_error" }, { status: 500 });
   }
 }

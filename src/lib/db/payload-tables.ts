@@ -62,3 +62,22 @@ const positionItems = (name: string) =>
 export const positionRequirements = positionItems("positions_requirements");
 /** "Tools and things you understand" bullets of a position. */
 export const positionTools = positionItems("positions_tools");
+
+/**
+ * Everyone who joined the waitlist (collection "waitlist", src/payload/collections/Waitlist.ts): the one list of them,
+ * shown in the Payload admin. POST /api/waitlist adds rows and src/lib/waitlist.ts records whether the confirmation
+ * email went out. One row per address, trimmed and lower-cased.
+ */
+export const waitlist = payloadSchema.table("waitlist", {
+  id: serial("id").primaryKey(),
+  email: varchar("email").notNull().unique(),
+  source: varchar("source"),
+  /** No database default (Payload sets it in the app): filled here when a row is added without one. */
+  joinedAt: timestamp("joined_at", { withTimezone: true, precision: 3 }).notNull().$defaultFn(() => new Date()),
+  confirmationSentAt: timestamp("confirmation_sent_at", { withTimezone: true, precision: 3 }),
+  confirmationError: varchar("confirmation_error"),
+  userAgent: varchar("user_agent"),
+  ipHash: varchar("ip_hash"),
+  createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+});
