@@ -33,10 +33,12 @@ shows its pools.
 | `QWEN_MODEL_GENERATE`, `QWEN_MODEL_EXTRACT`, `QWEN_ASR_MODEL` | model ids | qwen3.8-max, qwen3.8-flash, qwen3-asr-flash |
 | `TYPESAFE_API_KEY`, `JEV_MODEL` | Jev | optional, jev-latest |
 | `CAPTURE_AUTOSAVE_THRESHOLD` | auto-save gate | 0.8 |
+| `RESEND_API_KEY` | Resend, for the waitlist confirmation email | unset = no email sent (signups still work) |
+| `WAITLIST_FROM_EMAIL`, `WAITLIST_REPLY_TO` | sender and reply address of that email | `storelah <team@storelah.com>`, `team@storelah.com` |
 
 ## Scripts
 
-`pnpm dev`, `pnpm build`, `pnpm start`, `pnpm lint`, `pnpm typecheck`, `pnpm db:generate` (after schema changes), `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:seed-sample`, `pnpm smoke`.
+`pnpm dev`, `pnpm build`, `pnpm start`, `pnpm lint`, `pnpm typecheck`, `pnpm db:generate` (after schema changes), `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:seed-sample`, `pnpm smoke`, `pnpm email:preview` (renders the waitlist email to `.email-preview/`), `pnpm waitlist:check` (the waitlist API and confirmation step, no email sent).
 
 ## Schema changes
 

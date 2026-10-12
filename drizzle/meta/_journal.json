@@ -197,6 +197,13 @@
       "when": 1791797756242,
       "tag": "0027_conversation_template",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1791804927123,
+      "tag": "0028_waitlist_to_payload",
+      "breakpoints": true
     }
   ]
 }

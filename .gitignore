@@ -51,3 +51,6 @@ next-env.d.ts
 
 # Launch-video screenshots (local reference only)
 /video/
+
+# pnpm email:preview output
+/.email-preview/
