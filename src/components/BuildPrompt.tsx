@@ -15,7 +15,7 @@ import type { BuildModelId, BuildModelOffer } from "@/lib/ai/models";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { PrereleaseCard } from "@/components/auth/PrereleaseCard";
 import ParticleText from "@/components/reactbits/ParticleText";
-import { cx } from "@/components/ui";
+import { Button, cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import { announceConversation, conversationTitle } from "@/lib/conversation-events";
@@ -66,7 +66,7 @@ export type RecentConversation = { id: string; title: string; updatedAt: Date | 
 /** A template the prompt bar can start from: a starter or a specific one. */
 export type TemplateChoice = { slug: string; name: string; icon: string | null };
 
-/** Using a template as it is (send with nothing typed): the adopt request, then the new app. */
+/** Using a template as it is ("Use template"): the adopt request, then into the new app. */
 type Adoption =
   | { state: "working"; template: TemplateChoice }
   | { state: "done"; template: TemplateChoice; app: { slug: string; name: string } }
@@ -74,10 +74,10 @@ type Adoption =
 
 /**
  * The Build page. Templates come first: until one is picked (a card in the grid under the prompt bar, the same cards
- * as /templates) the bar is inactive. The pick shows as a chip inside the bar and the send button turns blue.
- *  - Send with nothing typed: the template is used as it is (the same request as Adopt), and the page shows the app
- *    being made, then "Open app".
- *  - Send with words: a conversation with the builder that starts from the template (src/lib/ai/build-chat.ts). The
+ * as /templates) the bar is inactive. The pick shows as a chip inside the bar; clicking the bar offers two ways on:
+ *  - "Use template": the template is used as it is (the same request as "Use template" on its page), the page shows
+ *    the app being made, then goes straight into it.
+ *  - "Customise": the text box opens. Sending words starts a conversation with the builder that starts from the template (src/lib/ai/build-chat.ts). The
  *    heading says what is happening, the conversation fills the page, and the bar sticks to the bottom of the screen.
  *    It is saved by the server after each reply, with its template, and its id is put in the URL (/build?c=<id>).
  * `initialTemplate` is the pick the page opens with (/build?template=<slug>, from a template's "Use as base"), or the
@@ -121,6 +121,10 @@ export function BuildPrompt({
   // The transport reads the pick when it sends (also the requests sent by themselves after a tapped answer), from this tab's storage.
   useEffect(() => writeStored("session", TEMPLATE_KEY, picked?.slug ?? null), [picked]);
   const [adoption, setAdoption] = useState<Adoption | null>(null);
+  // With a template picked, the bar first offers two ways on: "Use template" (made at once, then straight into the app)
+  // or "Customise" (the text box, to say how they will use it). Clicking the bar shows the choice. Arriving from a
+  // template's "Customise template" (an initial pick) goes straight to the text box, as does a restored draft.
+  const [mode, setMode] = useState<"idle" | "choose" | "customise">(initialTemplate ? "customise" : "idle");
   // The conversation with the builder (src/lib/ai/build-chat.ts). A tapped answer to a question is sent on by itself.
   // Its id is made here so the URL can name it from the first message; the server saves it under that id.
   const [chatId, setChatId] = useState(() => conversation?.id ?? crypto.randomUUID());
@@ -156,7 +160,8 @@ export function BuildPrompt({
 
   // Before the first message a template must be picked, and then sending works with or without words; in the
   // conversation a reply needs at least a word.
-  const canSend = chatting ? text.trim().length > 0 && !busy : !!picked && adoption === null;
+  const customising = mode === "customise" || text.length > 0;
+  const canSend = chatting ? text.trim().length > 0 && !busy : !!picked && adoption === null && customising && text.trim().length > 0;
 
   function pick(t: TemplateChoice) {
     const next = picked?.slug === t.slug ? null : t;
@@ -170,19 +175,22 @@ export function BuildPrompt({
 
   function unpick() {
     setPicked(null);
+    setMode("idle");
     window.history.replaceState(null, "", "/build");
   }
 
-  /** The template as it is: the same request as Adopt on its page, shown here as the app being made, then "Open app". */
+  /** "Use template": the same request as "Use template" on its page; once made, straight into the new app. */
   async function adoptAsIs(template: TemplateChoice) {
+    // Gate first, as for sending: Google sign-in, then the pre-release code. The pick stays put.
+    if (!signedIn) return setGate("login");
+    if (!admitted) return setGate("code");
     setAdoption({ state: "working", template });
     try {
       const res = await fetch(`/api/templates/${encodeURIComponent(template.slug)}/adopt`, { method: "POST" });
       const json = (await res.json().catch(() => ({}))) as { error?: string; slug?: string; name?: string };
       if (!res.ok || !json.slug) throw new Error(json.error ?? "Could not make the app. Try again.");
       setAdoption({ state: "done", template, app: { slug: json.slug, name: json.name ?? template.name } });
-      // The sidebar and the Apps page list the new app.
-      router.refresh();
+      router.push(`/apps/${json.slug}`);
     } catch (e) {
       setAdoption({ state: "error", template, error: (e as Error).message });
     }
@@ -202,7 +210,7 @@ export function BuildPrompt({
       return;
     }
     const words = text.trim();
-    if (!chatting && picked && !words) return void adoptAsIs(picked);
+    if (!words) return;
     if (!chatting) window.history.replaceState(null, "", `/build?c=${chatId}`);
     // The sidebar lists it (or moves it to the top) at once, without reloading the page under the chat.
     announceConversation(chatId, chatting ? undefined : conversationTitle(words));
@@ -219,6 +227,7 @@ export function BuildPrompt({
     setSentAt(null);
     setAdoption(null);
     setPicked(null);
+    setMode("idle");
     setText("");
   }
 
@@ -263,7 +272,9 @@ export function BuildPrompt({
 
   // Inactive until a template is picked: nothing can be typed, and the bar says why.
   const locked = !chatting && !picked;
-  const placeholder = chatting ? "Reply, or ask for another view…" : picked ? "How will you use it? Or just send to use it as is" : "Pick a template to start";
+  const placeholder = chatting ? "Reply, or ask for another view…" : picked ? "How will you use it?" : "Pick a template to start";
+  // A picked template, before the person has chosen how to go on: the bar offers the two ways instead of the text box.
+  const choosing = !chatting && !!picked && !customising;
 
   const form = (
     <form
@@ -295,7 +306,32 @@ export function BuildPrompt({
           </span>
         </div>
       )}
-      <div className="relative">
+      {choosing && (
+        <div className="px-4 pb-1 pt-3">
+          {mode === "choose" ? (
+            <div className="flex flex-wrap items-center gap-2 px-2 py-1">
+              <Button type="button" onClick={() => picked && void adoptAsIs(picked)}>
+                Use template
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setMode("customise");
+                  requestAnimationFrame(() => input.current?.focus());
+                }}
+              >
+                Customise
+              </Button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setMode("choose")} className="block w-full px-2 py-1 text-left text-base leading-6 text-ink-3">
+              Use it as it is, or customise it
+            </button>
+          )}
+        </div>
+      )}
+      <div className={cx("relative", choosing && "hidden")}>
         <div
           ref={mirror}
           aria-hidden
@@ -338,7 +374,7 @@ export function BuildPrompt({
         <button
           type="submit"
           disabled={!canSend}
-          aria-label={!chatting && picked && !text.trim() ? `Use ${picked.name} as it is` : "Send"}
+          aria-label="Send"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-data text-data-ink transition hover:opacity-90 active:scale-95 disabled:bg-surface-2 disabled:text-ink-3 disabled:hover:opacity-100"
         >
           {busy ? <span className="h-3 w-3 rounded-[3px] bg-current" /> : <HugeiconsIcon icon={ArrowUp02Icon} size={20} strokeWidth={2} />}
