@@ -114,7 +114,10 @@ export const env = {
    */
   payloadSecret: () => process.env.PAYLOAD_SECRET || createHmac("sha256", required("BETTER_AUTH_SECRET")).update("storelah:payload:v1").digest("hex"),
 
-  /** Code a signed-in user must enter once before using the app during the pre-release. */
+  /**
+   * The pre-release code (6 digits, PRERELEASE_CODE_LENGTH in src/lib/prerelease.ts): entered once in the app after
+   * sign-in, or on the landing page by holding the wordmark (src/components/landing/HoldUnlock.tsx).
+   */
   prereleaseCode: () => required("PRERELEASE_CODE"),
 
   /**

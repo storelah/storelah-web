@@ -9,6 +9,7 @@ import { FooterHiring } from "@/components/landing/FooterHiring";
 import { getOpenPositions } from "@/lib/positions";
 import { AppWheel } from "@/components/landing/AppWheel";
 import { TravelOrb } from "@/components/landing/TravelOrb";
+import { HoldUnlock } from "@/components/landing/HoldUnlock";
 
 /** Order in the hero's CSS entrance (`.enter` in marketing.css): each step starts 80 ms after the last. */
 const step = (i: number) => ({ "--i": i }) as React.CSSProperties;
@@ -45,7 +46,8 @@ export default async function LandingPage() {
           className="-z-10 fill-[#f6f7f9] stroke-[#eceef2] [mask-image:radial-gradient(52%_60%_at_50%_45%,#000_15%,transparent_80%)]"
         />
         <header className="absolute inset-x-0 top-0 mx-auto flex h-16 max-w-6xl items-center px-5 sm:h-20 sm:px-8">
-          <Image src="/brand/storelah-wordmark.svg" alt="storelah" width={101} height={20} priority className="h-5 w-auto" />
+          {/* Hold for 3 s: the early-access code box, for people given the pre-release code. */}
+          <HoldUnlock />
         </header>
 
         <div className="flex w-full flex-col items-center pt-[max(5.5rem,12svh)] text-center">
