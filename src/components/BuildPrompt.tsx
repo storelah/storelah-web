@@ -74,11 +74,12 @@ type Adoption =
 
 /**
  * The Build page. Templates come first: until one is picked (a card in the grid under the prompt bar, the same cards
- * as /templates) the bar is inactive. The pick shows as a chip inside the bar; clicking the bar offers two ways on:
- *  - "Use template": the template is used as it is (the same request as "Use template" on its page), the page shows
+ * as /templates) the bar is inactive. The pick shows as a chip inside the bar, and the bar's corner offers two
+ * buttons instead of the send arrow:
+ *  - "Create app": the template is used as it is (the same request as "Use template" on its page), the page shows
  *    the app being made, then goes straight into it.
- *  - "Customise": the text box opens. Sending words starts a conversation with the builder that starts from the template (src/lib/ai/build-chat.ts). The
- *    heading says what is happening, the conversation fills the page, and the bar sticks to the bottom of the screen.
+ *  - "Customise": the text box opens and the send arrow comes back. Sending words starts a conversation with the
+ *    builder that starts from the template (src/lib/ai/build-chat.ts). The heading says what is happening, the conversation fills the page, and the bar sticks to the bottom of the screen.
  *    It is saved by the server after each reply, with its template, and its id is put in the URL (/build?c=<id>).
  * `initialTemplate` is the pick the page opens with (/build?template=<slug>, from a template's "Use as base"), or the
  * base of the reopened conversation.
@@ -121,10 +122,10 @@ export function BuildPrompt({
   // The transport reads the pick when it sends (also the requests sent by themselves after a tapped answer), from this tab's storage.
   useEffect(() => writeStored("session", TEMPLATE_KEY, picked?.slug ?? null), [picked]);
   const [adoption, setAdoption] = useState<Adoption | null>(null);
-  // With a template picked, the bar first offers two ways on: "Use template" (made at once, then straight into the app)
-  // or "Customise" (the text box, to say how they will use it). Clicking the bar shows the choice. Arriving from a
-  // template's "Customise template" (an initial pick) goes straight to the text box, as does a restored draft.
-  const [mode, setMode] = useState<"idle" | "choose" | "customise">(initialTemplate ? "customise" : "idle");
+  // With a template picked, the bar's corner offers two ways on instead of the send arrow: "Create app" (made at once,
+  // then straight into it) or "Customise" (the text box opens for how they will use it; the arrow comes back). A
+  // restored draft is already customising.
+  const [mode, setMode] = useState<"choose" | "customise">("choose");
   // The conversation with the builder (src/lib/ai/build-chat.ts). A tapped answer to a question is sent on by itself.
   // Its id is made here so the URL can name it from the first message; the server saves it under that id.
   const [chatId, setChatId] = useState(() => conversation?.id ?? crypto.randomUUID());
@@ -175,7 +176,7 @@ export function BuildPrompt({
 
   function unpick() {
     setPicked(null);
-    setMode("idle");
+    setMode("choose");
     window.history.replaceState(null, "", "/build");
   }
 
@@ -227,7 +228,7 @@ export function BuildPrompt({
     setSentAt(null);
     setAdoption(null);
     setPicked(null);
-    setMode("idle");
+    setMode("choose");
     setText("");
   }
 
@@ -272,9 +273,9 @@ export function BuildPrompt({
 
   // Inactive until a template is picked: nothing can be typed, and the bar says why.
   const locked = !chatting && !picked;
-  const placeholder = chatting ? "Reply, or ask for another view…" : picked ? "How will you use it?" : "Pick a template to start";
-  // A picked template, before the person has chosen how to go on: the bar offers the two ways instead of the text box.
+  // A picked template, before the person has chosen how to go on: the corner offers the two ways instead of the arrow.
   const choosing = !chatting && !!picked && !customising;
+  const placeholder = chatting ? "Reply, or ask for another view…" : picked ? (customising ? "How will you use it?" : "Create it as it is, or customise it first") : "Pick a template to start";
 
   const form = (
     <form
@@ -306,32 +307,7 @@ export function BuildPrompt({
           </span>
         </div>
       )}
-      {choosing && (
-        <div className="px-4 pb-1 pt-3">
-          {mode === "choose" ? (
-            <div className="flex flex-wrap items-center gap-2 px-2 py-1">
-              <Button type="button" onClick={() => picked && void adoptAsIs(picked)}>
-                Use template
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setMode("customise");
-                  requestAnimationFrame(() => input.current?.focus());
-                }}
-              >
-                Customise
-              </Button>
-            </div>
-          ) : (
-            <button type="button" onClick={() => setMode("choose")} className="block w-full px-2 py-1 text-left text-base leading-6 text-ink-3">
-              Use it as it is, or customise it
-            </button>
-          )}
-        </div>
-      )}
-      <div className={cx("relative", choosing && "hidden")}>
+      <div className="relative">
         <div
           ref={mirror}
           aria-hidden
@@ -346,6 +322,8 @@ export function BuildPrompt({
           onKeyDown={onKeyDown}
           rows={2}
           disabled={locked || adoption !== null}
+          readOnly={choosing}
+          onClick={() => choosing && setMode("customise")}
           placeholder={placeholder}
           aria-label={chatting ? "Reply to the builder" : "How you'll use the template"}
           style={{ height }}
@@ -371,6 +349,27 @@ export function BuildPrompt({
             />
           )}
         </div>
+        {choosing ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setMode("customise");
+                requestAnimationFrame(() => input.current?.focus());
+              }}
+            >
+              Customise
+            </Button>
+            <button
+              type="button"
+              onClick={() => picked && void adoptAsIs(picked)}
+              className="flex h-10 shrink-0 items-center rounded-full bg-data px-5 text-sm font-medium text-data-ink transition hover:opacity-90 active:scale-95"
+            >
+              Create app
+            </button>
+          </div>
+        ) : (
         <button
           type="submit"
           disabled={!canSend}
@@ -379,6 +378,7 @@ export function BuildPrompt({
         >
           {busy ? <span className="h-3 w-3 rounded-[3px] bg-current" /> : <HugeiconsIcon icon={ArrowUp02Icon} size={20} strokeWidth={2} />}
         </button>
+        )}
       </div>
     </form>
   );
