@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * What the reader can do with a template. Anyone: "Use as base" (the Build page with this template picked, where the
- * builder fits it to how they work, or it is sent as it is) and Adopt (a new app of their own exactly like it, in one
+ * What the reader can do with a template. Anyone: "Customise template" (the Build page with this template picked, where
+ * the builder fits it to how they work, or it is sent as it is) and "Use template" (a new app of their own exactly like it, in one
  * click, then straight to it). Its author: Publish while it is a draft, Unpublish once it is listed, and Delete either
  * way. Visitors are asked to sign in first (on the Build page, when they send).
  */
@@ -57,10 +57,10 @@ export function TemplateActions({ slug, name, draft, mine }: { slug: string; nam
         ) : (
           <>
             <ButtonLink size="lg" href={`/build?template=${encodeURIComponent(slug)}`}>
-              Use as base
+              Customise template
             </ButtonLink>
             <Button variant="secondary" size="lg" onClick={() => void run("adopt")} disabled={!!busy}>
-              {busy === "adopt" ? "Making your app…" : "Adopt as is"}
+              {busy === "adopt" ? "Making your app…" : "Use template"}
             </Button>
           </>
         )}

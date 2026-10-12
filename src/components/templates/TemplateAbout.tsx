@@ -17,13 +17,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
-const plural = (n: number, one: string, many: string) => (n === 1 ? `a ${one}` : `${n} ${many}`);
-
 export function TemplateAbout({ goodFor, spec }: { goodFor: string; spec: TemplateSpec }) {
   const tables = storedTables(spec);
-  const { cards, forms, tables: lists } = overviewCards(spec);
-  const extras = [forms ? plural(forms, "form to add entries", "forms to add entries") : null, lists ? plural(lists, "table to browse them", "tables to browse them") : null].filter(Boolean);
+  const { cards } = overviewCards(spec);
 
   return (
     <div className="grid gap-x-10 gap-y-8 border-y border-line py-7 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -63,7 +59,6 @@ export function TemplateAbout({ goodFor, spec }: { goodFor: string; spec: Templa
             ))}
           </ul>
         )}
-        {extras.length > 0 && <p className="text-xs leading-5 text-ink-3">{sentence(cards.length ? `Plus ${extras.join(" and ")}` : extras.join(" and "))}</p>}
       </Section>
     </div>
   );

@@ -20,7 +20,6 @@ import { Modal } from "@/components/ui/Modal";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import { announceConversation, conversationTitle } from "@/lib/conversation-events";
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
-import { formatDateTime } from "@/lib/format";
 
 /** Textarea grows from MIN_HEIGHT (two lines) to MAX_HEIGHT, then scrolls. */
 const MIN_HEIGHT = 76;
@@ -62,7 +61,6 @@ function modelFor(stored: string | null | undefined, offer: BuildModelOffer): Bu
 }
 
 export type SavedConversation = { id: string; messages: BuildChatMessage[] };
-export type RecentConversation = { id: string; title: string; updatedAt: Date | string };
 /** A template the prompt bar can start from: a starter or a specific one. */
 export type TemplateChoice = { slug: string; name: string; icon: string | null };
 
@@ -80,7 +78,7 @@ type Adoption =
  *  - Send with words: a conversation with the builder that starts from the template (src/lib/ai/build-chat.ts). The
  *    heading says what is happening, the conversation fills the page, and the bar sticks to the bottom of the screen.
  *    It is saved by the server after each reply, with its template, and its id is put in the URL (/build?c=<id>).
- * `initialTemplate` is the pick the page opens with (/build?template=<slug>, from a template's "Use as base"), or the
+ * `initialTemplate` is the pick the page opens with (/build?template=<slug>, from a template's "Customise template"), or the
  * base of the reopened conversation.
  */
 export function BuildPrompt({
@@ -88,7 +86,6 @@ export function BuildPrompt({
   signedIn,
   admitted,
   conversation,
-  recent = [],
   templates = [],
   initialTemplate = null,
 }: {
@@ -98,7 +95,6 @@ export function BuildPrompt({
   admitted: boolean;
   /** A saved conversation to continue (from /build?c=<id>). */
   conversation?: SavedConversation | null;
-  recent?: RecentConversation[];
   /** Storelah's templates, starters first, as choices below the prompt bar until the first message, at the page's full width. */
   templates?: PickItem[];
   initialTemplate?: TemplateChoice | null;
@@ -417,19 +413,6 @@ export function BuildPrompt({
         ) : (
           <>
             {form}
-            <div className="space-y-3 pt-3">
-              {recent.length > 0 && (
-                <div className="space-y-1 pt-8">
-                  <p className="px-2 pb-1 text-xs font-medium text-ink-3">Recent conversations</p>
-                  {recent.map((c) => (
-                    <Link key={c.id} href={`/build?c=${c.id}`} className="flex items-baseline justify-between gap-4 rounded-[var(--radius-md)] px-2 py-2.5 transition hover:bg-surface">
-                      <span className="min-w-0 truncate text-sm text-ink">{c.title || "Untitled"}</span>
-                      <span className="shrink-0 text-xs text-ink-3">{formatDateTime(c.updatedAt, false)}</span>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
           </>
         )}
         <Modal open={gate === "login"} onClose={() => setGate(null)} label="Sign in">

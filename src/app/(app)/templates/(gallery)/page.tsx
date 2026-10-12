@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
  * starters first (the same set, in the same order, as the Build page's grid), then its specific templates, then the
  * community's. Chips filter by category (`?category=`, "All" by default); "Starters" narrows to Storelah's general
  * bases; "Yours" lists the reader's own, drafts included, when they have any. Each card opens the template's page
- * (/templates/[slug]), with "Use as base" and "Adopt as is". The components docs (/docs) hang off here.
+ * (/templates/[slug]), with "Customise template" and "Use template". The components docs (/docs) hang off here.
  */
 export default async function TemplatesPage({ searchParams }: PageProps<"/templates">) {
   const [{ category }, { published, mine }] = await Promise.all([searchParams, readGallery()]);
