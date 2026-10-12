@@ -56,11 +56,13 @@ async function main() {
     // The message itself.
     const m = await waitlistMessage(email);
     const words = m.text.split(/\s+/).filter((w) => /\w/.test(w)).length;
-    check("subject", m.subject === "You're on the storelah waitlist", m.subject);
-    check("Reply-To and List-Unsubscribe", !!m.replyTo && /^<mailto:.+\?subject=unsubscribe>$/.test(m.headers["List-Unsubscribe"] ?? ""), m.headers);
-    check("wordmark is an absolute PNG with alt text", /<img[^>]+alt="storelah"[^>]+src="https?:\/\/[^"]+storelah-wordmark-email@2x\.png"|<img[^>]+src="https?:\/\/[^"]+storelah-wordmark-email@2x\.png"[^>]+alt="storelah"/.test(m.html));
+    check("subject", m.subject === "Your storelah early access is confirmed", m.subject);
+    check("Reply-To set, no bulk-mail headers", !!m.replyTo && !("List-Unsubscribe" in m.headers), m.headers);
+    check("wordmark is an absolute PNG with alt text", /<img[^>]+alt="storelah"[^>]+src="https:\/\/[^"]+storelah-wordmark-email@2x\.png"|<img[^>]+src="https:\/\/[^"]+storelah-wordmark-email@2x\.png"[^>]+alt="storelah"/.test(m.html));
     check("no SVG in the HTML", !/<svg|\.svg"/i.test(m.html));
-    check(`plain text is short (${words} words)`, words <= 70, words);
+    check("names the address it confirms", m.html.includes(email) && m.text.includes(email));
+    check("no dashes in the copy", !/[\u2013\u2014]|&mdash;|&ndash;/.test(m.html + m.text));
+    check(`plain text is short (${words} words)`, words <= 170, words);
     check("idempotency key is stable per address", confirmationIdempotencyKey(email) === confirmationIdempotencyKey(email) && confirmationIdempotencyKey(email) !== confirmationIdempotencyKey(`x${email}`));
 
     // The confirmation step, with fake senders.

@@ -34,18 +34,20 @@ export type WaitlistMessage = { from: string; to: string; replyTo: string; subje
 /** Hands one message to the mail provider. Resolves with an error message instead of throwing. */
 export type SendMail = (message: WaitlistMessage, idempotencyKey: string) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
 
-/** The confirmation email for `to`, rendered (HTML and plain text) with its headers. */
+/**
+ * The confirmation email for `to`, rendered (HTML and plain text). No List-Unsubscribe header: this is a single note
+ * the person asked for by signing up, not a mailing, and bulk-mail headers push it toward Gmail's Promotions tab.
+ */
 export async function waitlistMessage(to: string): Promise<WaitlistMessage> {
   const cfg = env.waitlistEmail();
-  const unsubscribe = `mailto:${cfg.replyTo}?subject=unsubscribe`;
   return {
     from: cfg.from,
     to,
     replyTo: cfg.replyTo,
     subject: WAITLIST_SUBJECT,
-    html: await render(WaitlistJoinedEmail({ baseUrl: env.publicBaseUrl() })),
-    text: waitlistJoinedText(),
-    headers: { "List-Unsubscribe": `<${unsubscribe}>` },
+    html: await render(WaitlistJoinedEmail({ email: to })),
+    text: waitlistJoinedText(to),
+    headers: {},
   };
 }
 

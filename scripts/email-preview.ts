@@ -2,8 +2,7 @@
  * Renders the waitlist confirmation email to an HTML file you can open in a browser, plus its plain-text part.
  * Usage: pnpm email:preview [out.html] [--send-test]
  *
- * Writes .email-preview/waitlist-joined.html (and .txt) by default. When the public base URL is localhost, the
- * wordmark is pointed at public/ on disk so the preview shows it without a running server.
+ * Writes .email-preview/waitlist-joined.html (and .txt) by default.
  *
  * --send-test sends one copy through Resend to Resend's test inbox (delivered@resend.dev, never a real person), to
  * check the API key and the From domain. Needs RESEND_API_KEY.
@@ -11,8 +10,6 @@
 import "dotenv/config";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { env } from "@/lib/env";
 import { confirmationIdempotencyKey, waitlistMessage, waitlistSender } from "@/lib/waitlist";
 
 const TEST_INBOX = "delivered@resend.dev";
@@ -23,14 +20,13 @@ async function main() {
   const out = path.resolve(args.find((a) => !a.startsWith("--")) ?? ".email-preview/waitlist-joined.html");
 
   const message = await waitlistMessage(TEST_INBOX);
-  const base = env.publicBaseUrl();
-  const html = /^http:\/\/(localhost|127\.0\.0\.1)/.test(base) ? message.html.replaceAll(`${base}/`, pathToFileURL(path.resolve("public")).href + "/") : message.html;
+  const html = message.html;
 
   mkdirSync(path.dirname(out), { recursive: true });
   writeFileSync(out, html);
   writeFileSync(out.replace(/\.html?$/, "") + ".txt", `Subject: ${message.subject}\nFrom: ${message.from}\nReply-To: ${message.replyTo}\n\n${message.text}\n`);
   console.log(`Wrote ${out} (${(html.length / 1024).toFixed(1)} KB) and its .txt`);
-  console.log(`Subject: ${message.subject}\nFrom: ${message.from}\nReply-To: ${message.replyTo}\nWordmark: ${base}/brand/storelah-wordmark-email@2x.png`);
+  console.log(`Subject: ${message.subject}\nFrom: ${message.from}\nReply-To: ${message.replyTo}`);
 
   if (!sendTest) return;
   const send = waitlistSender();

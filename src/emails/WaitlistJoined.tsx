@@ -1,86 +1,101 @@
 /**
- * "You're on the storelah waitlist": the one email someone gets when they join (src/lib/waitlist.ts sends it).
+ * The one email someone gets when they join the waitlist (src/lib/waitlist.ts sends it). A notification, not a
+ * campaign: it confirms the address and shows what storelah is, nothing to click.
  *
- * Built for email clients, not browsers: React Email renders tables with inline styles, a 560px column, no web fonts
- * (Manrope if the reader has it, else the system font), and the wordmark as a hosted PNG (no SVG: Gmail and Outlook
- * drop it). The PNG has a white background, so it stays readable when a client darkens the email. Light only
- * (color-scheme), one blue accent. Keep the copy short: it is a receipt with a human voice, not a newsletter.
+ * Its look is the landing page's, not a new one: white, the wordmark, Manrope bold set tight in ink (#0a0a0a) with
+ * ink-2/ink-3 for quieter lines, and the hero visual itself (public/email/waitlist-hero@2x.jpg, captured from the
+ * landing hero: the phone with the real apps, the "Nasi lemak" and "Bench press" cards, the grid, the record orb).
+ * The lines under it are the landing's own: "Say what you want to track." and "Apps within an app."
+ * Built for email clients: one 560px column of tables, inline styles, absolute image URLs with alt text, Manrope as a
+ * web font where the client allows it and the system font elsewhere. No dashes, no thanks.
  *
  * Preview: pnpm email:preview
  */
-import { Body, Container, Head, Heading, Html, Img, Link, Preview, Section, Text } from "react-email";
+import { Body, Container, Font, Head, Heading, Html, Img, Link, Preview, Section, Text } from "react-email";
 
-export const WAITLIST_SUBJECT = "You're on the storelah waitlist";
-const PREHEADER = "We'll email you when it's ready.";
+export const WAITLIST_SUBJECT = "Your storelah early access is confirmed";
+const PREHEADER = "Your invite will arrive at this address when storelah opens.";
+/** Images and links always point at the live site: a local or preview base URL would leave the images broken in the inbox. */
+const SITE_URL = "https://www.storelah.com";
 const SITE = "storelah.com";
 
-const INK = "#0B0D12";
-const BODY_TEXT = "#3A3F4B";
-const MUTED = "#8A8F99";
-const ACCENT = "#2F5BEA";
-const PAGE = "#F4F5F7";
-const CARD = "#FFFFFF";
+/** The landing page's tokens (src/tokens.css, src/app/(marketing)/marketing.css). */
+const C = { ink: "#0A0A0A", ink2: "#52525B", ink3: "#8B8B94" };
 const FONT = 'Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const p = { margin: "0", fontFamily: FONT, fontSize: "15px", lineHeight: "24px", color: C.ink2, textAlign: "center" as const };
 
-const text = { margin: "0 0 16px", fontFamily: FONT, fontSize: "16px", lineHeight: "26px", color: BODY_TEXT };
-
-/** `baseUrl`: the app's public origin, for the wordmark (an email cannot load a relative path). */
-export function WaitlistJoinedEmail({ baseUrl }: { baseUrl: string }) {
-  const logo = `${baseUrl.replace(/\/$/, "")}/brand/storelah-wordmark-email@2x.png`;
+export function WaitlistJoinedEmail({ email }: { email: string }) {
   return (
     <Html lang="en">
       <Head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="color-scheme" content="light" />
         <meta name="supported-color-schemes" content="light" />
+        <Font
+          fontFamily="Manrope"
+          fallbackFontFamily="Helvetica"
+          webFont={{ url: "https://fonts.gstatic.com/s/manrope/v20/xn7gYHE41ni1AdIRggexSvfedN4.woff2", format: "woff2" }}
+          fontWeight="200 800"
+          fontStyle="normal"
+        />
       </Head>
       <Preview>{PREHEADER}</Preview>
-      <Body style={{ margin: 0, padding: "32px 12px", backgroundColor: PAGE, fontFamily: FONT }}>
-        <Container style={{ maxWidth: "560px", width: "100%", margin: "0 auto", backgroundColor: CARD, borderRadius: "16px", border: "1px solid #E7E9EE" }}>
-          <Section style={{ padding: "40px 40px 32px" }}>
-            <Img src={logo} width="140" height="28" alt="storelah" style={{ display: "block", border: 0, outline: "none", height: "28px", width: "140px" }} />
-            {/* The one accent: a short blue rule. A table cell, because Outlook ignores the height of a div. */}
-            <table role="presentation" cellPadding={0} cellSpacing={0} border={0} style={{ margin: "32px 0 20px" }}>
-              <tbody>
-                <tr>
-                  <td style={{ height: "3px", width: "32px", backgroundColor: ACCENT, borderRadius: "2px", fontSize: 0, lineHeight: 0 }}>&nbsp;</td>
-                </tr>
-              </tbody>
-            </table>
-            <Heading as="h1" style={{ margin: "0 0 16px", fontFamily: FONT, fontSize: "26px", lineHeight: "32px", fontWeight: 600, letterSpacing: "-0.02em", color: INK }}>
-              You&rsquo;re in.
+      <Body style={{ margin: 0, padding: "0", backgroundColor: "#FFFFFF", fontFamily: FONT }}>
+        <Container style={{ width: "100%", maxWidth: "560px", backgroundColor: "#FFFFFF" }}>
+          <Section style={{ padding: "40px 24px 0", textAlign: "center" }}>
+            <Img src={`${SITE_URL}/brand/storelah-wordmark-email@2x.png`} width="120" height="24" alt="storelah" style={{ display: "block", margin: "0 auto", border: 0 }} />
+            <Heading
+              as="h1"
+              style={{ margin: "36px 0 12px", fontFamily: FONT, fontSize: "34px", lineHeight: "36px", fontWeight: 700, letterSpacing: "-0.045em", color: C.ink, textAlign: "center" }}
+            >
+              Your early access is confirmed.
             </Heading>
-            <Text style={text}>
-              Thanks for joining the storelah waitlist. We&rsquo;ll send one email when it&rsquo;s ready for you &mdash; the first 1,000 people get free credits.
+            <Text style={p}>
+              Your spot is held for <span style={{ color: C.ink, fontWeight: 600 }}>{email}</span>.
+              <br />
+              Your invite will arrive here when storelah opens.
             </Text>
-            <Text style={text}>Curious what you&rsquo;d track first? Just reply &mdash; we read every email.</Text>
-            <Text style={{ ...text, margin: "24px 0 0", color: INK }}>&mdash; the storelah team</Text>
           </Section>
-        </Container>
-        <Container style={{ maxWidth: "560px", width: "100%", margin: "0 auto" }}>
-          <Text style={{ margin: "20px 0 0", padding: "0 40px", fontFamily: FONT, fontSize: "12px", lineHeight: "18px", color: MUTED, textAlign: "center" }}>
-            You&rsquo;re getting this because you joined at{" "}
-            <Link href={`https://${SITE}`} style={{ color: ACCENT, textDecoration: "none" }}>
-              {SITE}
-            </Link>
-            .
-          </Text>
+
+          <Section style={{ padding: "32px 0 0" }}>
+            <Img
+              src={`${SITE_URL}/email/waitlist-hero@2x.jpg`}
+              width="560"
+              height="348"
+              alt="storelah on a phone: your apps for spending, gym, car maintenance and invoices, with Nasi lemak RM 5.00 saved to Spending and Bench press 3 × 8 at 60 kg saved to Gym"
+              style={{ display: "block", width: "100%", maxWidth: "560px", height: "auto", border: 0 }}
+            />
+          </Section>
+
+          <Section style={{ padding: "32px 24px 0", textAlign: "center" }}>
+            <Text style={{ ...p, fontSize: "22px", lineHeight: "26px", fontWeight: 700, letterSpacing: "-0.035em", color: C.ink }}>Say what you want to track.</Text>
+            <Text style={{ ...p, fontSize: "22px", lineHeight: "26px", fontWeight: 700, letterSpacing: "-0.035em", color: C.ink3 }}>Apps within an app.</Text>
+          </Section>
+
+          <Section style={{ padding: "48px 24px 40px" }}>
+            <Text style={{ ...p, fontSize: "12px", lineHeight: "18px", color: C.ink3 }}>
+              You received this because {email} was entered at{" "}
+              <Link href={SITE_URL} style={{ color: C.ink3, textDecoration: "underline" }}>
+                {SITE}
+              </Link>
+              .
+              <br />
+              If that was not you, ignore this email and you will not hear from us.
+              <br />
+              Made in Malaysia
+            </Text>
+          </Section>
         </Container>
       </Body>
     </Html>
   );
 }
 
-/** The plain-text part, written by hand so it reads like a note, not a stripped page. */
-export const waitlistJoinedText = () =>
+/** The plain-text part, the same message line for line. */
+export const waitlistJoinedText = (email: string) =>
   [
-    "You're in.",
-    "",
-    "Thanks for joining the storelah waitlist. We'll send one email when it's ready for you — the first 1,000 people get free credits.",
-    "",
-    "Curious what you'd track first? Just reply — we read every email.",
-    "",
-    "— the storelah team",
-    "",
-    "--",
-    `You're getting this because you joined at ${SITE}.`,
-  ].join("\n");
+    "Your early access is confirmed.",
+    `Your spot is held for ${email}. Your invite will arrive here when storelah opens.`,
+    "Say what you want to track.\nApps within an app.",
+    `You received this because ${email} was entered at ${SITE}. If that was not you, ignore this email and you will not hear from us.\nMade in Malaysia`,
+  ].join("\n\n");
