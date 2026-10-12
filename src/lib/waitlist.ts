@@ -7,10 +7,14 @@
  * mail provider never delays or fails a signup. It is sent once per address: only for a new row, with an idempotency
  * key per address so a retry within Resend's window cannot send it twice. The row records the outcome:
  * `confirmationSentAt` on success, `confirmationError` (short) on failure.
+ *
+ * Every email carries an unsubscribe link (PDPA: anyone can withdraw consent) and the one-click List-Unsubscribe
+ * headers (RFC 8058) for the mail client's own button. The link names the row by id with an HMAC signature, never the
+ * address. Unsubscribing sets `unsubscribedAt`; nothing is sent to that row again until the person joins again.
  */
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { render } from "@react-email/render";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { Resend } from "resend";
 import { WAITLIST_SUBJECT, WaitlistJoinedEmail, waitlistJoinedText } from "@/emails/WaitlistJoined";
 import { db } from "@/lib/db/client";
@@ -27,27 +31,59 @@ export async function addToWaitlist(entry: { email: string; source: string | nul
     .values({ ...entry, joinedAt: new Date() })
     .onConflictDoNothing({ target: waitlist.email })
     .returning({ id: waitlist.id });
-  return row?.id ?? null;
+  if (row) return row.id;
+  // Already on the list. Someone who had unsubscribed and joins again is back on it, as a new sign-up.
+  const [back] = await db
+    .update(waitlist)
+    .set({ unsubscribedAt: null, confirmationSentAt: null, confirmationError: null, joinedAt: new Date(), source: entry.source, updatedAt: new Date() })
+    .where(and(eq(waitlist.email, entry.email), isNotNull(waitlist.unsubscribedAt)))
+    .returning({ id: waitlist.id });
+  return back?.id ?? null;
+}
+
+/** The unsubscribe signature for a row: an HMAC of its id under a key of its own, derived from BETTER_AUTH_SECRET. */
+export function unsubscribeToken(id: number) {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) throw new Error("Missing environment variable BETTER_AUTH_SECRET.");
+  const key = createHmac("sha256", secret).update("storelah:waitlist-unsubscribe:v1").digest();
+  return createHmac("sha256", key).update(String(id)).digest("base64url").slice(0, 32);
+}
+
+/** True when `token` is the signature for row `id`. */
+export function validUnsubscribe(id: number, token: string) {
+  if (!Number.isSafeInteger(id) || id <= 0 || typeof token !== "string") return false;
+  const want = Buffer.from(unsubscribeToken(id));
+  const got = Buffer.from(token);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
+/** The page that asks to confirm (for the link in the email). */
+export const unsubscribePageUrl = (id: number) => `${env.publicBaseUrl()}/unsubscribe?id=${id}&t=${unsubscribeToken(id)}`;
+/** The endpoint that unsubscribes on POST (for the one-click header). */
+export const unsubscribeApiUrl = (id: number) => `${env.publicBaseUrl()}/api/waitlist/unsubscribe?id=${id}&t=${unsubscribeToken(id)}`;
+
+/** Marks the row unsubscribed (once; the first time is kept). False when there is no such row. */
+export async function unsubscribe(id: number): Promise<boolean> {
+  await db.update(waitlist).set({ unsubscribedAt: new Date(), updatedAt: new Date() }).where(and(eq(waitlist.id, id), isNull(waitlist.unsubscribedAt)));
+  const [row] = await db.select({ id: waitlist.id }).from(waitlist).where(eq(waitlist.id, id)).limit(1);
+  return !!row;
 }
 
 export type WaitlistMessage = { from: string; to: string; replyTo: string; subject: string; html: string; text: string; headers: Record<string, string> };
 /** Hands one message to the mail provider. Resolves with an error message instead of throwing. */
 export type SendMail = (message: WaitlistMessage, idempotencyKey: string) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
 
-/**
- * The confirmation email for `to`, rendered (HTML and plain text). No List-Unsubscribe header: this is a single note
- * the person asked for by signing up, not a mailing, and bulk-mail headers push it toward Gmail's Promotions tab.
- */
-export async function waitlistMessage(to: string): Promise<WaitlistMessage> {
+/** The confirmation email for `to` (row `id`), rendered (HTML and plain text) with its one-click unsubscribe headers. */
+export async function waitlistMessage(to: string, id: number): Promise<WaitlistMessage> {
   const cfg = env.waitlistEmail();
   return {
     from: cfg.from,
     to,
     replyTo: cfg.replyTo,
     subject: WAITLIST_SUBJECT,
-    html: await render(WaitlistJoinedEmail({ email: to })),
-    text: waitlistJoinedText(to),
-    headers: {},
+    html: await render(WaitlistJoinedEmail({ email: to, unsubscribeUrl: unsubscribePageUrl(id) })),
+    text: waitlistJoinedText(to, unsubscribePageUrl(id)),
+    headers: { "List-Unsubscribe": `<${unsubscribeApiUrl(id)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
   };
 }
 
@@ -82,9 +118,12 @@ export function waitlistSender(): SendMail | null {
  */
 export async function sendWaitlistConfirmation(id: number, email: string, send: SendMail | null = waitlistSender()): Promise<"sent" | "failed" | "skipped"> {
   if (!send) return "skipped";
+  // Never to someone who unsubscribed (they may have done so between joining and this send).
+  const [row] = await db.select({ unsubscribedAt: waitlist.unsubscribedAt }).from(waitlist).where(eq(waitlist.id, id)).limit(1);
+  if (row?.unsubscribedAt) return "skipped";
   let outcome: { ok: true; id: string } | { ok: false; error: string };
   try {
-    outcome = await send(await waitlistMessage(email), confirmationIdempotencyKey(email));
+    outcome = await send(await waitlistMessage(email, id), confirmationIdempotencyKey(email));
   } catch (e) {
     outcome = { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

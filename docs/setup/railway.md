@@ -40,7 +40,7 @@ Only these differ from `.env.example`:
 | `BETTER_AUTH_SECRET` | local value | fresh `openssl rand -hex 32` | Signs session cookies. Never shared between environments. |
 | `BETTER_AUTH_URL` | `http://localhost:3000` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` | The app's own origin; Google redirects back to `<it>/api/auth/callback/google`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | dev OAuth client | production OAuth client | Google Cloud Console > Credentials. Add the redirect URI above for each origin. Without them the public page loads but sign-in fails. |
-| `PRERELEASE_CODE` | the code | the code | Checked server-side by `POST /api/prerelease` after Google sign-in. |
+| `PRERELEASE_CODE` | 6 digits | 6 digits | Checked server-side by `POST /api/prerelease` (in the app, after Google sign-in) and `POST /api/prerelease/pass` (the landing page: hold the wordmark for 3 s). Must be exactly 6 digits. |
 | `RESEND_API_KEY` | unset (no email) | the Resend key | Sends the waitlist confirmation. Exactly this name (not `RESEND_API_KEYS`). Unset: signups work, nothing is sent. |
 | `WAITLIST_FROM_EMAIL`, `WAITLIST_REPLY_TO` | defaults | `storelah <team@storelah.com>`, `team@storelah.com` | The From domain must be verified in Resend, see below. |
 

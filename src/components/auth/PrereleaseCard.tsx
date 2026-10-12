@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import CodeSlots, { type CodeSlotsStatus } from "@/components/reactbits/CodeSlots";
+import { PRERELEASE_CODE_LENGTH } from "@/lib/prerelease";
 
-const LENGTH = 8;
+const LENGTH = PRERELEASE_CODE_LENGTH;
 
 /** The pre-release code step after Google sign-in. Calls onAdmitted once the server accepts the code. */
 export function PrereleaseCard({ onAdmitted }: { onAdmitted: () => void }) {

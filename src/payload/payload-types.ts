@@ -219,6 +219,10 @@ export interface Waitlist {
    */
   confirmationSentAt?: string | null;
   confirmationError?: string | null;
+  /**
+   * Set when they unsubscribed from the email. Do not email them again.
+   */
+  unsubscribedAt?: string | null;
   userAgent?: string | null;
   /**
    * Salted hash, to spot abuse. The IP itself is never stored.
@@ -372,6 +376,7 @@ export interface WaitlistSelect<T extends boolean = true> {
   joinedAt?: T;
   confirmationSentAt?: T;
   confirmationError?: T;
+  unsubscribedAt?: T;
   userAgent?: T;
   ipHash?: T;
   updatedAt?: T;
