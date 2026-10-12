@@ -56,10 +56,10 @@ async function main() {
     // The message itself.
     const m = await waitlistMessage(email);
     const words = m.text.split(/\s+/).filter((w) => /\w/.test(w)).length;
-    check("subject", m.subject === "You're on the storelah waitlist", m.subject);
-    check("Reply-To and List-Unsubscribe", !!m.replyTo && /^<mailto:.+\?subject=unsubscribe>$/.test(m.headers["List-Unsubscribe"] ?? ""), m.headers);
-    check("wordmark is an absolute PNG with alt text", /<img[^>]+alt="storelah"[^>]+src="https?:\/\/[^"]+storelah-wordmark-email@2x\.png"|<img[^>]+src="https?:\/\/[^"]+storelah-wordmark-email@2x\.png"[^>]+alt="storelah"/.test(m.html));
-    check("no SVG in the HTML", !/<svg|\.svg"/i.test(m.html));
+    check("subject", m.subject === "Thanks for signing up for storelah", m.subject);
+    check("Reply-To set, no bulk-mail headers", !!m.replyTo && !("List-Unsubscribe" in m.headers), m.headers);
+    check("plain note: no images, no SVG", !/<img|<svg/i.test(m.html));
+    check("no dashes in the copy", !/[\u2013\u2014]|&mdash;|&ndash;/.test(m.html + m.text));
     check(`plain text is short (${words} words)`, words <= 70, words);
     check("idempotency key is stable per address", confirmationIdempotencyKey(email) === confirmationIdempotencyKey(email) && confirmationIdempotencyKey(email) !== confirmationIdempotencyKey(`x${email}`));
 
