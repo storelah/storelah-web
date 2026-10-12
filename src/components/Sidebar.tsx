@@ -5,7 +5,8 @@
  * live voice agent), Chats (the conversations with the builder), Templates (with the components docs under it), then
  * the person's recent logs (the last few things they said or typed, newest first, each opening its entry on the Logs
  * page) and their account at the foot. Collapsed it keeps a column of icons and drops the recent logs (Logs is one
- * icon above). Phones use MobileTabBar instead.
+ * icon above). A signed-out visitor gets New app, Apps and Templates only, no recent logs, and Log in at the foot.
+ * Phones use MobileTabBar instead.
  *
  * The recent logs come from the layout; when the record button reports a capture accepted or finished
  * (`capture:changed`) the page's server data is reloaded so the newest one appears.
@@ -98,15 +99,20 @@ export function Sidebar({
           <NewAppItem collapsed={collapsed} />
         </Suspense>
         <Item href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} collapsed={collapsed} />
-        <Item href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} collapsed={collapsed} />
-        <Item href="/voice" label="Voice" icon={VoiceIcon} active={path.startsWith("/voice")} collapsed={collapsed} />
-        <Item href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} collapsed={collapsed} />
+        {/* A visitor has no logs, voice sessions or chats: only what they can browse before signing in. */}
+        {user && (
+          <>
+            <Item href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} collapsed={collapsed} />
+            <Item href="/voice" label="Voice" icon={VoiceIcon} active={path.startsWith("/voice")} collapsed={collapsed} />
+            <Item href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} collapsed={collapsed} />
+          </>
+        )}
         <Item href="/templates" label="Templates" icon={Layers01Icon} active={path.startsWith("/templates") || path.startsWith("/docs")} collapsed={collapsed} />
         {user?.admin && <Item href="/admin" label="Admin" icon={Shield01Icon} active={path.startsWith("/admin")} collapsed={collapsed} />}
       </nav>
 
       <div className="mt-6 flex min-h-0 flex-1 flex-col">
-        {!collapsed && (
+        {user && !collapsed && (
           <Suspense fallback={<RecentLogs logs={logs} now={now} active={null} />}>
             <ActiveRecentLogs logs={logs} now={now} />
           </Suspense>

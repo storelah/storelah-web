@@ -277,6 +277,7 @@ export function BuildPrompt({
               onChange={(id) => writeStored("local", MODEL_KEY, id)}
               onOffer={setOffer}
               refreshKey={status === "ready" ? messages.length : -1}
+              live={admitted}
             />
           )}
         </div>

@@ -20,14 +20,15 @@ export function splitStarters<T extends { starter: boolean }>(published: T[]): {
   return { specific: published.filter((t) => !t.starter), starters: published.filter((t) => t.starter) };
 }
 
-/** Never fails the page: a gallery that cannot be read is an empty one. */
+/** Never fails the page: a gallery that cannot be read is an empty one, and the reason goes to the server log. */
 export async function readGallery({ mine: withMine = true } = {}): Promise<{ published: TemplateDetail[]; mine: TemplateDetail[] }> {
   try {
     if (!(await pageMember())) return { published: await listPublishedDetails(), mine: [] };
     const tenantId = await currentTenantId();
     const [published, mine] = await Promise.all([listPublishedDetails(tenantId), withMine ? listMineDetails(tenantId) : []]);
     return { published, mine };
-  } catch {
+  } catch (e) {
+    console.error("Template gallery could not be read:", e);
     return { published: [], mine: [] };
   }
 }

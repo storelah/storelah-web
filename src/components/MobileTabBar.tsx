@@ -8,6 +8,9 @@
  * is the one CaptureDock the layout renders (DockHost), positioned over the middle slot, so it keeps its hold-to-talk
  * behaviour and its captures in flight. Build is reached from the Apps page and the wordmark in the phone header.
  *
+ * A signed-out visitor has no logs, chats or record button: the pill holds just Apps and Templates (Build stays on the
+ * Apps page's button and the header's wordmark, as for members).
+ *
  * Phones only; from sm up the sidebar carries the same items. Steps aside while a build chat is open on the home page,
  * whose prompt bar is pinned to the bottom then (BuildPrompt sets data-chatting on <body>; globals.css hides
  * [data-tabbar], the record button included).
@@ -38,8 +41,10 @@ function Tab({ href, label, icon, active }: { href: string; label: string; icon:
   );
 }
 
-export function MobileTabBar() {
+export function MobileTabBar({ signedIn }: { signedIn: boolean }) {
   const path = usePathname();
+  const apps = <Tab href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} />;
+  const templates = <Tab href="/templates" label="Templates" icon={Layers01Icon} active={path.startsWith("/templates") || path.startsWith("/docs")} />;
   return (
     <nav
       data-tabbar
@@ -49,13 +54,27 @@ export function MobileTabBar() {
       // on the same line.
       className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 sm:hidden"
     >
-      <div className="mx-auto grid h-16 max-w-md grid-cols-[1fr_1fr_4.5rem_1fr_1fr] items-center rounded-full border border-line/80 bg-bg/85 px-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.22)] backdrop-blur-xl">
-        <Tab href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} />
-        <Tab href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} />
-        {/* The middle slot, left empty for the record button. */}
-        <span aria-hidden />
-        <Tab href="/templates" label="Templates" icon={Layers01Icon} active={path.startsWith("/templates") || path.startsWith("/docs")} />
-        <Tab href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} />
+      <div
+        className={cx(
+          "mx-auto grid h-16 items-center rounded-full border border-line/80 bg-bg/85 px-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.22)] backdrop-blur-xl",
+          signedIn ? "max-w-md grid-cols-[1fr_1fr_4.5rem_1fr_1fr]" : "max-w-44 grid-cols-2",
+        )}
+      >
+        {signedIn ? (
+          <>
+            {apps}
+            <Tab href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} />
+            {/* The middle slot, left empty for the record button. */}
+            <span aria-hidden />
+            {templates}
+            <Tab href="/chats" label="Chats" icon={BubbleChatIcon} active={path.startsWith("/chats")} />
+          </>
+        ) : (
+          <>
+            {apps}
+            {templates}
+          </>
+        )}
       </div>
     </nav>
   );

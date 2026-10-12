@@ -5,7 +5,8 @@
  * The quota is this app's own count of tokens spent (src/lib/ai/usage.ts): Model Studio has no API for it.
  * Lists only the models an admin has switched on for the builder (`models`, from /api/models); each load passes the
  * current list up (`onOffer`), so a model switched off meanwhile drops out. Refreshed when the picker opens and after
- * each build turn (`refreshKey`).
+ * each build turn (`refreshKey`). A visitor without an account (`live` false) cannot read that list: the picker shows
+ * the models the page came with and asks for nothing.
  *
  * The list is portalled to <body> with fixed positioning, so no parent (the prompt bar, the sticky chat footer, the
  * header) can clip it or cover it:
@@ -67,12 +68,14 @@ export function ModelPicker({
   onChange,
   onOffer,
   refreshKey,
+  live = true,
 }: {
   models: readonly BuildModelId[];
   value: BuildModelId;
   onChange: (id: BuildModelId) => void;
   onOffer?: (offer: BuildModelOffer) => void;
   refreshKey?: unknown;
+  live?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -89,15 +92,16 @@ export function ModelPicker({
     },
     [onOffer],
   );
-  const load = useCallback(() => fetchModels().then(apply), [apply]);
+  const load = useCallback(() => (live ? fetchModels().then(apply) : Promise.resolve()), [live, apply]);
 
   useEffect(() => {
-    let live = true;
-    void fetchModels().then((loaded) => live && apply(loaded));
+    if (!live) return;
+    let current = true;
+    void fetchModels().then((loaded) => current && apply(loaded));
     return () => {
-      live = false;
+      current = false;
     };
-  }, [refreshKey, apply]);
+  }, [refreshKey, live, apply]);
 
   // Closes on a press outside the button and the list, or Escape. A resize can change sheet vs dropdown: it closes too.
   // The dropdown follows the button while the page (or the chat) scrolls.

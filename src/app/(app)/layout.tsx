@@ -63,8 +63,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               />
               {/* pb-32: the page ends clear of the floating record button, and on a phone of the tab bar. */}
               <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-32 pt-8 sm:px-6">{children}</main>
-              <MobileTabBar />
-              <DockHost />
+              <MobileTabBar signedIn={!!user} />
+              {/* The record button (voice orb and "Aa"): only for someone with an account to log into. */}
+              {user && <DockHost />}
             </AppShell>
           </DockProvider>
         </GateProvider>
