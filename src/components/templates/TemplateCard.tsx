@@ -1,7 +1,9 @@
 /**
  * A template in a gallery (/templates and the Build page's "Start with a template"): a large picture of its overview
  * (the "thumb" preview, drawn from sample data) in a rounded frame, and under it the author's avatar, the template's
- * name, the author and how often it was adopted, and the tables it makes ("Stores workouts, weigh-ins"). The whole card opens the template's page.
+ * name, the author and how often it was adopted, and the tables it makes ("Stores workouts, weigh-ins"). The whole card
+ * opens the template's page; with `link={false}` it is only the picture and the lines, for a gallery that wraps it in
+ * its own control (the Build page's shelf, where picking a card selects the template).
  */
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -28,10 +30,10 @@ function AuthorAvatar({ template }: { template: Pick<TemplateDetail, "isDefault"
   );
 }
 
-export function TemplateCard({ template, today }: { template: TemplateDetail; today: string }) {
+export function TemplateCard({ template, today, link = true }: { template: TemplateDetail; today: string; link?: boolean }) {
   const draft = template.status === "draft";
-  return (
-    <Link href={templateHref(template.slug)} className="group block min-w-0 space-y-3 rounded-[var(--radius-lg)] outline-none focus-visible:ring-4 focus-visible:ring-surface-2">
+  const content = (
+    <>
       <div className="overflow-hidden rounded-[var(--radius-lg)] border border-line bg-bg transition-colors duration-200 group-hover:border-line-strong">
         <TemplatePreview spec={template.spec} today={today} variant="thumb" memoKey={`${template.slug}@${template.updatedAt}`} />
       </div>
@@ -55,6 +57,12 @@ export function TemplateCard({ template, today }: { template: TemplateDetail; to
           <p className="truncate text-xs text-ink-3">Stores {storesLine(template.spec)}</p>
         </div>
       </div>
+    </>
+  );
+  if (!link) return <div className="block min-w-0 space-y-3">{content}</div>;
+  return (
+    <Link href={templateHref(template.slug)} className="group block min-w-0 space-y-3 rounded-[var(--radius-lg)] outline-none focus-visible:ring-4 focus-visible:ring-surface-2">
+      {content}
     </Link>
   );
 }

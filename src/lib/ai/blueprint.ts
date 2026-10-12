@@ -13,13 +13,14 @@ import { MAX_TABLES_PER_APP } from "@/lib/limits";
 import { BUILDER_TYPES } from "@/lib/registry/components";
 import { lintCollections, lintComponent, lintPage } from "@/lib/registry/rules";
 import { DESIGN_SYSTEM_PROMPT } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/system";
-import { designUserPrompt } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/user";
+import { designFromBaseUserPrompt, designUserPrompt } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/user";
 import { pickDateFieldKey } from "@/lib/registry/fields";
 import { invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { generateModel, DESIGN_TIMEOUT_MS, generateValidatedJson } from "./qwen";
 import { traced } from "./tracing";
 import { withUsageStep } from "@/lib/usage/context";
 import { NeedSchema, type Need } from "./need";
+import { structureLines, type Structure } from "./structure";
 
 const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
 
@@ -126,14 +127,20 @@ export const generateBlueprint = traced("build-app", generateBlueprintInner, { p
 /** Stages of a build as they really happen, for a progress display. */
 export type BuildStep = (label: string) => void;
 
-async function generateBlueprintInner(prompt: string, onStep?: BuildStep): Promise<{ blueprint: Blueprint; need: Need; attempts: number }> {
-  onStep?.("Working out what you need, then the tables and components");
+/**
+ * What a build starts from when the conversation began with a template: its name, its blueprint (designed views left
+ * out: a build cannot make those) and the tables the person agreed to in the chat, if any were shown.
+ */
+export type BlueprintBase = { name: string; blueprint: Blueprint; agreed: Structure | null };
+
+async function generateBlueprintInner(prompt: string, onStep?: BuildStep, base?: BlueprintBase): Promise<{ blueprint: Blueprint; need: Need; attempts: number }> {
+  onStep?.(base ? `Starting from ${base.name}, then fitting it to how you work` : "Working out what you need, then the tables and components");
   // Logged as app building, also when the build chat's build_app tool runs it inside a chat turn.
   const { value, attempts } = await withUsageStep("blueprint", () => generateValidatedJson<BlueprintReply>({
     timeoutMs: DESIGN_TIMEOUT_MS,
     model: generateModel(),
     system: DESIGN_SYSTEM_PROMPT,
-    prompt: designUserPrompt(prompt),
+    prompt: base ? designFromBaseUserPrompt(prompt, base, base.agreed ? structureLines(base.agreed) : null) : designUserPrompt(prompt),
     schema: BlueprintReplySchema,
     lint: (reply) => lintBlueprint(reply),
     temperature: 0.3,

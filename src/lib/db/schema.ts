@@ -349,6 +349,12 @@ export const conversations = pgTable(
       .references(() => authUsers.id, { onDelete: "cascade" }),
     /** The person's first message, shortened. */
     title: text("title").notNull().default(""),
+    /**
+     * The template the conversation builds on (templates.slug), picked before the first message. The builder treats its
+     * structure as the starting point; kept so a reopened conversation continues from the same base. Null only for
+     * conversations from before templates came first. No foreign key: a template deleted later leaves the chat readable.
+     */
+    templateSlug: text("template_slug"),
     messages: jsonb("messages").$type<unknown[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

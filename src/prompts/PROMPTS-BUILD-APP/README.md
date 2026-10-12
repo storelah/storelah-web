@@ -4,7 +4,7 @@ Flow: one sentence from the user becomes a validated blueprint (tables, fields, 
 
 | Step | Folder | Model | What is sent |
 | --- | --- | --- | --- |
-| 1 DESIGN | `DESIGN/system.ts`, `DESIGN/user.ts` | Qwen (`QWEN_MODEL_GENERATE`), JSON mode, thinking off, temperature 0.3 | system rules + registry schemas; user sentence |
+| 1 DESIGN | `DESIGN/system.ts`, `DESIGN/user.ts` | Qwen (`QWEN_MODEL_GENERATE`), JSON mode, thinking off, temperature 0.3 | system rules + registry schemas; user sentence, or from the build chat with a base template (`designFromBaseUserPrompt`): the brief, the tables the person agreed to and the template's blueprint to adapt |
 | 2 VALIDATE | (code, `lintBlueprint`) | none | Ajv against the blueprint schema, then cross-reference lint |
 | 3 REPAIR | `../PROMPTS-SHARED/JSON-REPAIR` | same model | the errors, once, asking for the corrected full object |
 | 4 APPLY | (code, `applyBlueprint`) | none | inserts into apps / collections / fields / components |

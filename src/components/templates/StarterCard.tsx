@@ -1,7 +1,8 @@
 /**
  * Starters (Storelah's general bases: an expense tracker, a to-do list…) as compact cards: a line glyph, the name and
- * one generic line. On the Build page under "Create your table", and under the gallery's "Starters" chip. Each card
- * opens the starter's page (/templates/[slug]), where "Use as base" makes the app. No state: renders on the server.
+ * one generic line, each opening `hrefOf(slug)` (default: its template page). The empty Apps page lists them, opening
+ * the Build page with the starter picked. `glyphOf` also marks the picked template in the Build page's prompt bar.
+ * No state: renders on the server.
  */
 import Link from "next/link";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
@@ -59,12 +60,14 @@ const BY_ICON: Record<string, IconSvgElement> = {
   tool: Wrench01Icon,
 };
 
-const glyphOf = (t: Pick<TemplateSummary, "slug" | "icon">) => BY_SLUG[t.slug] ?? (t.icon ? BY_ICON[t.icon] : undefined) ?? Table01Icon;
+export const glyphOf = (t: Pick<TemplateSummary, "slug" | "icon">) => BY_SLUG[t.slug] ?? (t.icon ? BY_ICON[t.icon] : undefined) ?? Table01Icon;
 
-export function StarterCard({ template }: { template: Pick<TemplateSummary, "slug" | "name" | "description" | "icon"> }) {
+type Starter = Pick<TemplateSummary, "slug" | "name" | "description" | "icon">;
+
+export function StarterCard({ template, href = templateHref(template.slug) }: { template: Starter; href?: string }) {
   return (
     <Link
-      href={templateHref(template.slug)}
+      href={href}
       className="group flex flex-col gap-3 rounded-[var(--radius-lg)] bg-surface/60 p-4 text-left sm:p-5 transition-colors duration-200 outline-none hover:bg-surface focus-visible:ring-4 focus-visible:ring-surface-2"
     >
       <HugeiconsIcon icon={glyphOf(template)} size={20} strokeWidth={1.6} className="text-ink-3 transition-colors group-hover:text-ink" />
@@ -76,12 +79,12 @@ export function StarterCard({ template }: { template: Pick<TemplateSummary, "slu
   );
 }
 
-/** The starters as a grid: two across on a phone (twelve stacked would bury the templates below), three from md. */
-export function StarterGrid({ starters, className }: { starters: Pick<TemplateSummary, "slug" | "name" | "description" | "icon">[]; className?: string }) {
+/** The starters as a grid: two across on a phone, three from md. Each links to `hrefOf(slug)` (default: the template page). */
+export function StarterGrid({ starters, className, hrefOf }: { starters: Starter[]; className?: string; hrefOf?: (slug: string) => string }) {
   return (
     <div className={cx("grid grid-cols-2 gap-3 md:grid-cols-3", className)}>
       {starters.map((t) => (
-        <StarterCard key={t.slug} template={t} />
+        <StarterCard key={t.slug} template={t} href={hrefOf?.(t.slug)} />
       ))}
     </div>
   );

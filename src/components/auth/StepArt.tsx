@@ -23,7 +23,7 @@ export function StepArt({ step }: { step: number }) {
   });
 
   const art: Record<number, ReactNode> = {
-    // Describe your app: a prompt bar being written into.
+    // Pick a template, say how you use it: a prompt bar being written into.
     1: (
       <>
         <motion.path {...draw(0, true)} d="M38 44 H202 A18 18 0 0 1 202 80 H38 A18 18 0 0 1 38 44 Z" />

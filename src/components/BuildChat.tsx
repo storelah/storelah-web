@@ -1,21 +1,22 @@
 "use client";
 
 /**
- * The conversation under the home page prompt bar. Each message part is drawn by a component of ours:
+ * The conversation under the Build page's prompt bar. Each message part is drawn by a component of ours:
  *  - text                 what the builder or the person said
+ *  - tool-show_structure  the proposed tables as a plain, read-only table (StructurePreview); nothing is built yet
  *  - tool-ask_preference  a question with tappable options; the tap is the tool's output
- *  - tool-build_app       the build's real stages (data-progress parts), then the new app
+ *  - tool-build_app       the build's real stages (data-progress parts), then the new app with "Open app" (AppReady)
  *  - tool-design_view     the designed view with example data and "Add to Overview"
  * This is AI SDK generative UI: the model picks tools and fills their inputs; we own every pixel.
  */
-import Link from "next/link";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { ChatAddToolOutputFunction } from "ai";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Tick02Icon } from "@hugeicons/core-free-icons";
 import ThoughtLine from "@/components/reactbits/ThoughtLine";
+import { StructurePreview } from "@/components/StructurePreview";
 import { ViewPreview } from "@/components/ViewPreview";
-import { cx } from "@/components/ui";
+import { ButtonLink, cx } from "@/components/ui";
 import type { BuildChatMessage, ProgressData } from "@/lib/ai/build-chat";
 
 type AddToolOutput = ChatAddToolOutputFunction<BuildChatMessage>;
@@ -26,7 +27,7 @@ function progressOf(message: BuildChatMessage, toolCallId: string): ProgressData
   return part?.type === "data-progress" ? part.data : undefined;
 }
 
-function Thinking({ label, steps, working = true, doneLabel }: { label: string; steps: string[]; working?: boolean; doneLabel?: string }) {
+export function Thinking({ label, steps, working = true, doneLabel }: { label: string; steps: string[]; working?: boolean; doneLabel?: string }) {
   return (
     <div className="text-sm text-ink-2">
       <ThoughtLine working={working} label={label} doneLabel={doneLabel ?? label} steps={steps} showTimer={working} color="#52525b" glyph="sparkle" />
@@ -39,8 +40,27 @@ function Said({ children }: { children: ReactNode }) {
   return <p className="whitespace-pre-wrap text-[15px] leading-7 text-ink">{children}</p>;
 }
 
+/**
+ * The finished app, the end of a build (from the chat, or a template used as it is): its name, its tables in one
+ * line, and "Open app", the only link into it. The card itself is not a link.
+ */
+export function AppReady({ name, slug, tables = [], note }: { name: string; slug: string; tables?: { label: string; fields: string[] }[]; note?: string }) {
+  const line = note ?? tables.map((t) => `${t.label}: ${t.fields.join(", ")}`).join(" · ");
+  return (
+    <div className="flex max-w-xl flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-[var(--radius-lg)] bg-surface px-5 py-4">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-sm text-ink">{name}</p>
+        {line && <p className="text-xs leading-5 text-ink-3">{line}</p>}
+      </div>
+      <ButtonLink href={`/apps/${slug}`} className="shrink-0">
+        Open app
+      </ButtonLink>
+    </div>
+  );
+}
+
 /** The builder's side of the conversation: its replies stacked, full width. */
-function BuilderTurn({ children }: { children: ReactNode }) {
+export function BuilderTurn({ children }: { children: ReactNode }) {
   return <div className="min-w-0 space-y-4">{children}</div>;
 }
 
@@ -159,9 +179,17 @@ function AssistantPart({ message, part, addToolOutput, last }: { message: BuildC
     case "text":
       return part.text.trim() ? <Said>{part.text}</Said> : null;
 
+    case "tool-show_structure": {
+      if (part.state === "input-streaming") return <Thinking label="Drafting the tables" steps={[]} />;
+      // A proposal past the limits is refused before it is shown; the builder sends a smaller one.
+      if (part.state === "output-error" || !part.input) return null;
+      return <StructurePreview structure={part.input} />;
+    }
+
     case "tool-ask_preference": {
       if (part.state === "input-streaming") return <Thinking label="Thinking of a question" steps={[]} />;
-      if (!part.input) return null;
+      // A question the model sent in the wrong shape is refused and asked again: nothing to answer here.
+      if (!part.input || part.state === "output-error") return null;
       return (
         <QuestionCard
           question={part.input.question ?? ""}
@@ -183,13 +211,7 @@ function AssistantPart({ message, part, addToolOutput, last }: { message: BuildC
       return (
         <div className="space-y-3">
           <Thinking label="Building your app" doneLabel={`Built ${app.name}`} steps={steps} working={false} />
-          <Link href={`/apps/${app.slug}`} className="group flex items-center justify-between gap-4 rounded-[var(--radius-lg)] bg-surface px-5 py-4 transition hover:bg-surface-2">
-            <span className="min-w-0 space-y-1">
-              <span className="block text-sm text-ink">{app.name}</span>
-              <span className="block truncate text-xs text-ink-3">{app.tables.map((t) => `${t.label}: ${t.fields.join(", ")}`).join(" · ")}</span>
-            </span>
-            <HugeiconsIcon icon={ArrowRight01Icon} size={18} strokeWidth={1.8} className="shrink-0 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-ink" />
-          </Link>
+          <AppReady name={app.name} slug={app.slug} tables={app.tables} />
         </div>
       );
     }
@@ -218,9 +240,27 @@ function waiting(message: BuildChatMessage): boolean {
   return last.type.startsWith("tool-") && "state" in last && (last.state === "output-available" || last.state === "output-error");
 }
 
-export function BuildChat({ messages, addToolOutput, busy, error }: { messages: BuildChatMessage[]; addToolOutput: AddToolOutput; busy: boolean; error?: string | null }) {
-  if (messages.length === 0) return null;
+/**
+ * The conversation. `pending` is true from the moment the person sends until the request is under way (the AI SDK
+ * adds the message and flips its status a tick later); together with `busy` it keeps one "Thinking" line on screen
+ * from the send until the builder's first visible part, so there is never a blank moment. The line sits after the
+ * messages in a fixed place, so it is not redrawn when the reply's (still empty) message appears.
+ */
+export function BuildChat({
+  messages,
+  addToolOutput,
+  busy,
+  pending = false,
+  error,
+}: {
+  messages: BuildChatMessage[];
+  addToolOutput: AddToolOutput;
+  busy: boolean;
+  pending?: boolean;
+  error?: string | null;
+}) {
   const last = messages[messages.length - 1];
+  const thinking = (pending || busy) && (!last || last.role === "user" || waiting(last));
   return (
     <div className="space-y-5 py-4">
       {messages.map((m) =>
@@ -235,12 +275,11 @@ export function BuildChat({ messages, addToolOutput, busy, error }: { messages: 
             {m.parts.map((p, i) => (
               <AssistantPart key={i} message={m} part={p} addToolOutput={addToolOutput} last={m === last} />
             ))}
-            {busy && m === last && waiting(m) && <Thinking label="Thinking" steps={[]} />}
           </BuilderTurn>
         ),
       )}
-      {busy && last.role === "user" && (
-        <BuilderTurn>
+      {thinking && (
+        <BuilderTurn key="thinking">
           <Thinking label="Thinking" steps={[]} />
         </BuilderTurn>
       )}

@@ -43,7 +43,7 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
 
 /**
  * No apps yet (a visitor, or a new account): Storelah's starters to begin from, the same ones the Build page lists,
- * each opening its template page, and a way on to the whole gallery.
+ * each opening the Build page with it picked, and a way on to the whole gallery.
  */
 async function NoAppsYet() {
   const { starters } = splitStarters((await readGallery({ mine: false })).published);
@@ -54,14 +54,10 @@ async function NoAppsYet() {
           Start with a starter
         </h2>
         <p className="max-w-xl text-sm leading-relaxed text-ink-2">
-          No apps yet. Pick a base to make your own, or{" "}
-          <Link href="/build" className="text-ink underline underline-offset-2">
-            describe one from scratch
-          </Link>
-          .
+          No apps yet. Pick a starter, then tell the builder how you&rsquo;ll use it, or send it as it is.
         </p>
       </div>
-      {starters.length > 0 && <StarterGrid starters={starters} />}
+      {starters.length > 0 && <StarterGrid starters={starters} hrefOf={(slug) => `/build?template=${encodeURIComponent(slug)}`} />}
       <Link
         href="/templates"
         className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] text-sm text-ink-3 transition-colors outline-none hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2"

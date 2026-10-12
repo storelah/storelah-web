@@ -1,11 +1,9 @@
 import { Onboarding } from "@/components/auth/Onboarding";
-import { BuildPrompt } from "@/components/BuildPrompt";
-import { galleryChips, readGallery, splitStarters } from "@/components/templates/gallery";
-import { StarterGrid } from "@/components/templates/StarterCard";
+import { BuildPrompt, type TemplateChoice } from "@/components/BuildPrompt";
+import { builtIn, readGallery } from "@/components/templates/gallery";
 import { TemplateCard } from "@/components/templates/TemplateCard";
-import { TemplateShelf } from "@/components/templates/TemplateShelf";
 import { localToday } from "@/lib/format";
-import type { TemplateDetail } from "@/lib/templates/templates";
+import { getTemplate, type TemplateDetail } from "@/lib/templates/templates";
 import { getAccess } from "@/lib/access";
 import { getConversation, listConversations } from "@/lib/conversations";
 import { currentTenantId } from "@/lib/db/tenant";
@@ -13,22 +11,29 @@ import { buildModelOptions } from "@/lib/ai/build-models";
 
 export const dynamic = "force-dynamic";
 
+const one = (v: string | string[] | undefined) => (typeof v === "string" && v ? v : undefined);
+const choiceOf = (t: Pick<TemplateDetail, "slug" | "name" | "icon">): TemplateChoice => ({ slug: t.slug, name: t.name, icon: t.icon });
+
 /**
- * The Build page (/build): build an app by talking to the builder. `?c=<id>` reopens a saved conversation of the signed-in
- * person; without it, a new one starts with Storelah's starters (general bases) under the prompt, their recent
- * conversations, and the specific templates to start from below.
+ * The Build page (/build): templates come first. A new app starts from a template picked here (Storelah's own, starters
+ * first, as the gallery's cards under the prompt bar) or handed in as `?template=<slug>` (a template page's "Use as
+ * base", which may be a community template); then either it is used as it is, or the builder fits it in a conversation. `?c=<id>` reopens
+ * a saved conversation of the signed-in person, with the template it started from.
  */
-export default async function BuildPage({ searchParams }: { searchParams: Promise<{ c?: string | string[] }> }) {
-  const [access, { c }, models] = await Promise.all([getAccess(), searchParams, buildModelOptions()]);
+export default async function BuildPage({ searchParams }: { searchParams: Promise<{ c?: string | string[]; template?: string | string[] }> }) {
+  const [access, params, models] = await Promise.all([getAccess(), searchParams, buildModelOptions()]);
   const member = access.signedIn && access.admitted ? access : null;
-  const id = typeof c === "string" ? c : undefined;
+  const id = one(params.c);
   const tenantId = member ? await currentTenantId() : null;
   const [conversation, recent, gallery] = await Promise.all([
     member && tenantId && id ? getConversation(tenantId, member.userId, id) : null,
     member && tenantId ? listConversations(tenantId, member.userId, 6) : [],
     readGallery({ mine: false }),
   ]);
-  const { specific, starters } = splitStarters(gallery.published);
+  // The pick to open with: the conversation's base, else ?template= (any template the reader may see, their drafts included).
+  const wanted = conversation ? (conversation.templateSlug ?? undefined) : one(params.template);
+  const known = wanted ? gallery.published.find((t) => t.slug === wanted) : undefined;
+  const initial = known ?? (wanted ? await getTemplate(wanted, tenantId ?? undefined).catch(() => null) : null);
   return (
     <div className="pt-2 sm:pt-4">
       <Onboarding />
@@ -40,26 +45,15 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
         models={models}
         conversation={conversation}
         recent={recent}
-        starters={!conversation && starters.length ? <StarterGrid starters={starters} className="pt-3" /> : null}
-        templates={!conversation && specific.length ? <Shelf published={specific} /> : null}
+        initialTemplate={initial ? choiceOf(initial) : null}
+        templates={conversation ? [] : pickItems(builtIn(gallery.published))}
       />
     </div>
   );
 }
 
-/** The shelf's cards (specific templates only): the first six overall and the first six of each category, so every chip has a full row. */
-function Shelf({ published }: { published: TemplateDetail[] }) {
+/** Storelah's templates as the gallery's cards (server-drawn thumbs, memoised per template version), each a choice. */
+function pickItems(templates: TemplateDetail[]) {
   const today = localToday();
-  const seen = new Map<string, number>();
-  const picked = published.filter((t, i) => {
-    const n = seen.get(t.category) ?? 0;
-    seen.set(t.category, n + 1);
-    return i < 6 || n < 6;
-  });
-  return (
-    <TemplateShelf
-      chips={galleryChips(published)}
-      items={picked.map((t) => ({ slug: t.slug, category: t.category, card: <TemplateCard template={t} today={today} /> }))}
-    />
-  );
+  return templates.map((t) => ({ ...choiceOf(t), card: <TemplateCard template={t} today={today} link={false} /> }));
 }
