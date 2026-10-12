@@ -7,7 +7,8 @@
  * landing hero: the phone with the real apps, the "Nasi lemak" and "Bench press" cards, the grid, the record orb).
  * The lines under it are the landing's own: "Say what you want to track." and "Apps within an app."
  * Built for email clients: one 560px column of tables, inline styles, absolute image URLs with alt text, Manrope as a
- * web font where the client allows it and the system font elsewhere. No dashes, no thanks.
+ * web font where the client allows it and the system font elsewhere. No dashes, no thanks. The footer's unsubscribe
+ * link (PDPA) goes to /unsubscribe, which asks once before it acts.
  *
  * Preview: pnpm email:preview
  */
@@ -24,7 +25,7 @@ const C = { ink: "#0A0A0A", ink2: "#52525B", ink3: "#8B8B94" };
 const FONT = 'Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const p = { margin: "0", fontFamily: FONT, fontSize: "15px", lineHeight: "24px", color: C.ink2, textAlign: "center" as const };
 
-export function WaitlistJoinedEmail({ email }: { email: string }) {
+export function WaitlistJoinedEmail({ email, unsubscribeUrl }: { email: string; unsubscribeUrl: string }) {
   return (
     <Html lang="en">
       <Head>
@@ -74,15 +75,15 @@ export function WaitlistJoinedEmail({ email }: { email: string }) {
 
           <Section style={{ padding: "48px 24px 40px" }}>
             <Text style={{ ...p, fontSize: "12px", lineHeight: "18px", color: C.ink3 }}>
-              You received this because {email} was entered at{" "}
+              You received this because {email} joined the waitlist at{" "}
               <Link href={SITE_URL} style={{ color: C.ink3, textDecoration: "underline" }}>
                 {SITE}
               </Link>
               .
               <br />
-              If that was not you, ignore this email and you will not hear from us.
-              <br />
-              Made in Malaysia
+              <Link href={unsubscribeUrl} style={{ color: C.ink3, textDecoration: "underline" }}>
+                Unsubscribe
+              </Link>
             </Text>
           </Section>
         </Container>
@@ -92,10 +93,10 @@ export function WaitlistJoinedEmail({ email }: { email: string }) {
 }
 
 /** The plain-text part, the same message line for line. */
-export const waitlistJoinedText = (email: string) =>
+export const waitlistJoinedText = (email: string, unsubscribeUrl: string) =>
   [
     "Your early access is confirmed.",
     `Your spot is held for ${email}. Your invite will arrive here when storelah opens.`,
     "Say what you want to track.\nApps within an app.",
-    `You received this because ${email} was entered at ${SITE}. If that was not you, ignore this email and you will not hear from us.\nMade in Malaysia`,
+    `You received this because ${email} joined the waitlist at ${SITE}.\nUnsubscribe: ${unsubscribeUrl}`,
   ].join("\n\n");

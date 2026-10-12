@@ -19,7 +19,7 @@ async function main() {
   const sendTest = args.includes("--send-test");
   const out = path.resolve(args.find((a) => !a.startsWith("--")) ?? ".email-preview/waitlist-joined.html");
 
-  const message = await waitlistMessage(TEST_INBOX);
+  const message = await waitlistMessage(TEST_INBOX, 1);
   const html = message.html;
 
   mkdirSync(path.dirname(out), { recursive: true });

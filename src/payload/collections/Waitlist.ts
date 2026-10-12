@@ -7,7 +7,8 @@ import type { CollectionConfig } from "payload";
  *
  * Admins only: there is no public read or write. An address is stored trimmed and lower-cased, once.
  * `confirmationSentAt` is set when the "You're on the waitlist" email went out (Resend); `confirmationError` keeps the
- * last failure. `ipHash` is a salted hash of the caller's IP (never the raw address), kept only to spot abuse.
+ * last failure. `unsubscribedAt` is set when they used the email's unsubscribe link (or Gmail's one-click button): they get
+ * no further email; joining again clears it. `ipHash` is a salted hash of the caller's IP (never the raw address), kept only to spot abuse.
  */
 export const Waitlist: CollectionConfig = {
   slug: "waitlist",
@@ -15,7 +16,7 @@ export const Waitlist: CollectionConfig = {
   defaultSort: "-joinedAt",
   admin: {
     useAsTitle: "email",
-    defaultColumns: ["email", "joinedAt", "confirmationSentAt", "source"],
+    defaultColumns: ["email", "joinedAt", "confirmationSentAt", "unsubscribedAt", "source"],
     listSearchableFields: ["email"],
     description: "Everyone who joined the waitlist on the landing page, newest first. Sent = the confirmation email went out.",
   },
@@ -51,6 +52,13 @@ export const Waitlist: CollectionConfig = {
       admin: { readOnly: true, date: { pickerAppearance: "dayAndTime" }, description: "Empty until the confirmation email was accepted by Resend." },
     },
     { name: "confirmationError", label: "Last send error", type: "text", admin: { readOnly: true } },
+    {
+      name: "unsubscribedAt",
+      label: "Unsubscribed",
+      type: "date",
+      index: true,
+      admin: { readOnly: true, date: { pickerAppearance: "dayAndTime" }, description: "Set when they unsubscribed from the email. Do not email them again." },
+    },
     { name: "userAgent", type: "text", admin: { readOnly: true, position: "sidebar" } },
     { name: "ipHash", label: "IP hash", type: "text", admin: { readOnly: true, position: "sidebar", description: "Salted hash, to spot abuse. The IP itself is never stored." } },
   ],

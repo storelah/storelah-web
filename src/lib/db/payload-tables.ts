@@ -76,6 +76,7 @@ export const waitlist = payloadSchema.table("waitlist", {
   joinedAt: timestamp("joined_at", { withTimezone: true, precision: 3 }).notNull().$defaultFn(() => new Date()),
   confirmationSentAt: timestamp("confirmation_sent_at", { withTimezone: true, precision: 3 }),
   confirmationError: varchar("confirmation_error"),
+  unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true, precision: 3 }),
   userAgent: varchar("user_agent"),
   ipHash: varchar("ip_hash"),
   createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),

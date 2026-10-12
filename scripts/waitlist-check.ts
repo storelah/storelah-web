@@ -22,7 +22,8 @@ async function main() {
   const { POST } = await import("@/app/api/waitlist/route");
   const { db, pool } = await import("@/lib/db/client");
   const { waitlist } = await import("@/lib/db/payload-tables");
-  const { confirmationIdempotencyKey, sendWaitlistConfirmation, waitlistMessage } = await import("@/lib/waitlist");
+  const { confirmationIdempotencyKey, sendWaitlistConfirmation, unsubscribeToken, validUnsubscribe, waitlistMessage } = await import("@/lib/waitlist");
+  const { POST: UNSUBSCRIBE } = await import("@/app/api/waitlist/unsubscribe/route");
 
   const tag = Date.now().toString(36);
   const email = `check-${tag}@waitlist-check.test`;
@@ -54,10 +55,16 @@ async function main() {
     check("same address again -> ok, alreadyJoined true (same message)", again.status === 200 && again.json.ok && again.json.alreadyJoined === true, again);
 
     // The message itself.
-    const m = await waitlistMessage(email);
+    const m = await waitlistMessage(email, r1!.id);
     const words = m.text.split(/\s+/).filter((w) => /\w/.test(w)).length;
     check("subject", m.subject === "Your storelah early access is confirmed", m.subject);
-    check("Reply-To set, no bulk-mail headers", !!m.replyTo && !("List-Unsubscribe" in m.headers), m.headers);
+    check("Reply-To set", !!m.replyTo, m.replyTo);
+    check(
+      "one-click unsubscribe headers (RFC 8058) with a signed https link",
+      /^<https?:\/\/[^>]+\/api\/waitlist\/unsubscribe\?id=\d+&t=[\w-]+>$/.test(m.headers["List-Unsubscribe"] ?? "") && m.headers["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click",
+      m.headers,
+    );
+    check("unsubscribe link in the HTML and the text, without the address", /\/unsubscribe\?id=\d+&amp;t=/.test(m.html) && /\/unsubscribe\?id=\d+&t=/.test(m.text) && !/unsubscribe[^"\s]*@/.test(m.html + m.text));
     check("wordmark is an absolute PNG with alt text", /<img[^>]+alt="storelah"[^>]+src="https:\/\/[^"]+storelah-wordmark-email@2x\.png"|<img[^>]+src="https:\/\/[^"]+storelah-wordmark-email@2x\.png"[^>]+alt="storelah"/.test(m.html));
     check("no SVG in the HTML", !/<svg|\.svg"/i.test(m.html));
     check("names the address it confirms", m.html.includes(email) && m.text.includes(email));
@@ -82,6 +89,20 @@ async function main() {
     const r3 = await row();
     check("success -> sent, confirmationSentAt set, error cleared", sent === "sent" && r3?.confirmationSentAt instanceof Date && r3?.confirmationError === null, r3);
     check("sent to the joiner with the idempotency key", seen !== null && (seen as { to: string }).to === email && (seen as { key: string }).key === confirmationIdempotencyKey(email), seen);
+
+    // Unsubscribing.
+    const id = r1!.id;
+    const unsub = (t: string, body?: string) =>
+      UNSUBSCRIBE(new Request(`http://localhost/api/waitlist/unsubscribe?id=${id}&t=${t}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body }));
+    check("signature checks", validUnsubscribe(id, unsubscribeToken(id)) && !validUnsubscribe(id + 1, unsubscribeToken(id)) && !validUnsubscribe(id, "x"));
+    check("bad signature -> 400, nothing changes", (await unsub("forged")).status === 400 && (await row())?.unsubscribedAt === null);
+    const one = await unsub(unsubscribeToken(id), "List-Unsubscribe=One-Click");
+    const r4 = await row();
+    check("one-click POST -> 200, unsubscribedAt set", one.status === 200 && r4?.unsubscribedAt instanceof Date, r4);
+    check("unsubscribed -> nothing sent", (await sendWaitlistConfirmation(id, email, async () => ({ ok: true, id: "should-not-send" }))) === "skipped");
+    const rejoin = await post({ email });
+    const r5 = await row();
+    check("joining again -> back on the list as new", rejoin.json.alreadyJoined === false && r5?.unsubscribedAt === null && r5?.confirmationSentAt === null, { rejoin, r5 });
   } finally {
     await db.delete(waitlist).where(like(waitlist.email, "%@waitlist-check.test"));
     await pool.end();
