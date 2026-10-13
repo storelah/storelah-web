@@ -13,21 +13,21 @@ import { useGate } from "@/components/auth/AccessGate";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { captureQueue, type CaptureCard } from "@/lib/audio/capture-queue";
 import { stepLabel } from "@/lib/audio/capture-stage";
-import { releaseMicrophone, startRecording, warmMicrophone, type Recorder } from "@/lib/audio/recorder";
+import { releaseMicrophone, startRecording, type Recorder } from "@/lib/audio/recorder";
 
 /**
- * Recording starts the moment the button is pressed, so nothing is lost and nothing feels late.
- * A press released within TAP_MS is a tap: the recording is thrown away unsent, the icon shakes.
- * 250 ms is past the length of a tap (under ~150 ms) and a scroll touch, yet short enough
- * that a hold never feels gated.
+ * A stop tap this soon after the start tap is ignored: it is a double tap or a bounce, not a finished entry.
+ * 300 ms is past a quick double tap, yet shorter than anyone takes to say something.
  */
-const TAP_MS = 250;
+const DOUBLE_TAP_MS = 300;
+/** A forgotten recording is sent on its own after this long, so the microphone cannot stay open for ever. */
+const MAX_RECORDING_MS = 120_000;
 /**
- * How long the recording veil takes to fade in (s). It starts on the press itself, and the waveform and "Release to
- * send" wait this long before fading in on top, so the words never show over the unblurred page.
+ * How long the recording veil takes to fade in (s). It starts on the tap itself, and the waveform and "Tap to send"
+ * wait this long before fading in on top, so the words never show over the unblurred page.
  */
 const VEIL_IN_S = 0.12;
-/** How much the button grows while it is held. */
+/** How much the button grows while it is recording. */
 const ARMED_SCALE = 1.25;
 /** Bars in the waveform; one level sample per animation frame, so ~0.8 s of voice at 60 fps. */
 const WAVE_BARS = 48;
@@ -50,10 +50,12 @@ type Phase = "idle" | "recording";
  *  - `appId` given: the entry is routed among that app's tables.
  *  - no `appId` (the apps grid): the decision model picks the app as well.
  *
- * It is a large round microphone that has to be HELD. Recording starts on press; a press
- * released within a quarter of a second is a tap: its recording is discarded unsent and
- * the icon shakes. Past that the page blurs and a waveform shows the voice; no words are shown until the
- * speech-to-text model has returned them. Releasing puts the audio in the outbox (IndexedDB) and hands it to the
+ * It is a large round microphone that is TAPPED: one tap starts recording, the next tap sends. The page blurs, the
+ * button grows and a waveform shows the voice on touch-down, before the microphone has even opened, so it feels
+ * instant; no words are shown until the speech-to-text model has returned them. A second tap within DOUBLE_TAP_MS is
+ * ignored; Escape throws the recording away; a recording is sent on its own after MAX_RECORDING_MS or when the page is
+ * hidden. Privacy: the microphone opens only on that explicit tap (or Space/Enter), never on hover or focus, and closes
+ * the moment the recording ends. Sending puts the audio in the outbox (IndexedDB) and hands it to the
  * capture queue, and the page comes back at once, so the user can carry on or record the next entry. The server
  * acknowledges as soon as it has stored the entry and processes it in the background, so closing the tab does not
  * lose it; unsent entries are sent again on the next open (or by the service worker's Background Sync), and entries
@@ -79,17 +81,17 @@ export function CaptureDock({ appId }: { appId?: string }) {
   // A visitor sees the button but is asked to sign in (and for the pre-release code) instead of recording (AccessGate).
   const gate = useGate();
   const [text, setText] = useState("");
-  /** Bumped on every tap, to replay the icon's shake. */
-  const [shake, setShake] = useState(0);
 
   const phaseRef = useRef<Phase>("idle");
   const recorder = useRef<Recorder | null>(null);
   const opening = useRef<Promise<Recorder> | null>(null);
   /** The last second or so of input levels, for the waveform. */
   const levels = useRef<number[]>([]);
-  const held = useRef(false);
+  /** A recording is in progress, from the start tap (the microphone may still be opening) to the end. */
+  const active = useRef(false);
   const startedAt = useRef(0);
   const frame = useRef(0);
+  const capTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // The button swells a little with the voice; set straight from the audio loop, no re-renders.
   const pulse = useMotionValue(1);
@@ -118,28 +120,11 @@ export function CaptureDock({ appId }: { appId?: string }) {
     levels.current = [];
   }
 
-  // The microphone is opened ahead of the press (hover, focus, after a recording) so recording starts at once.
-  useEffect(() => {
-    const onHide = () => document.visibilityState === "hidden" && releaseMicrophone();
-    document.addEventListener("visibilitychange", onHide);
-    return () => {
-      document.removeEventListener("visibilitychange", onHide);
-      releaseMicrophone();
-    };
-  }, []);
-
-  // Unsent entries from an earlier visit go out now; captures that finished while away get their card.
-  useEffect(() => {
-    void captureQueue.resume();
-  }, []);
-
-  const dockDemo = useDockDemo();
-
-  /** Press: recording starts at once. Whether it is kept is decided on release. */
-  async function press() {
+  /** Tap to start: the page flips into recording at once, and the microphone opens (only now). */
+  async function start() {
     if (gate.locked) return gate.ask();
-    if (held.current) return;
-    held.current = true;
+    if (active.current) return;
+    active.current = true;
     setPhase("recording");
     setNote(null);
     startedAt.current = performance.now();
@@ -150,38 +135,37 @@ export function CaptureDock({ appId }: { appId?: string }) {
       rec = await open;
     } catch (e) {
       if (opening.current === open) {
-        held.current = false;
+        active.current = false;
+        opening.current = null;
         setPhase("idle");
         setNote(`Microphone unavailable: ${(e as Error).message}`);
       }
       return;
     }
-    // Let go while the microphone was still opening: throw it away.
-    if (!held.current || opening.current !== open) {
+    // Stopped or thrown away while the microphone was still opening: close it again.
+    if (!active.current || opening.current !== open) {
       rec.cancel();
       return;
     }
     recorder.current = rec;
+    capTimer.current = setTimeout(() => void latest.current.finish(true), MAX_RECORDING_MS);
     navigator.vibrate?.(14);
     tick();
   }
 
-  async function release() {
-    if (!held.current) return;
-    held.current = false;
-    const heldFor = performance.now() - startedAt.current;
+  /** Ends the recording and closes the microphone: `send` puts it in the capture queue, otherwise it is thrown away. */
+  async function finish(send: boolean) {
+    if (!active.current) return;
+    active.current = false;
+    clearTimeout(capTimer.current);
     setPhase("idle");
     stopLoop();
     const rec = recorder.current;
     recorder.current = null;
-    opening.current = null; // press() discards a recorder that opens after this
+    opening.current = null; // start() closes a recorder that opens after this
 
-    // A tap: the recording is thrown away, nothing is sent. The icon shakes to ask for a hold.
-    if (heldFor < TAP_MS) {
+    if (!send) {
       rec?.cancel();
-      setShake((n) => n + 1);
-      navigator.vibrate?.(20);
-      setNote("Hold to talk");
       return;
     }
     if (!rec) {
@@ -198,6 +182,54 @@ export function CaptureDock({ appId }: { appId?: string }) {
     }
     void captureQueue.submit({ kind: "voice", audio: blob, appId });
   }
+
+  /** A tap (or Space/Enter): starts a recording, or stops and sends the one in progress. */
+  function toggle() {
+    if (!active.current) return void start();
+    if (performance.now() - startedAt.current < DOUBLE_TAP_MS) return;
+    void finish(true);
+  }
+
+  // Timers and window listeners call the current finish(), with the current appId.
+  const latest = useRef({ finish });
+  useEffect(() => {
+    latest.current = { finish };
+  });
+
+  // The microphone is open only while recording. Hiding the page sends what was said (which closes it); leaving closes it.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState !== "hidden") return;
+      if (phaseRef.current === "recording") void latest.current.finish(true);
+      else releaseMicrophone();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      // Gone mid-recording (or while the microphone was opening): throw it away, never send it.
+      void latest.current.finish(false);
+      releaseMicrophone();
+    };
+  }, []);
+
+  // Escape while recording throws the recording away; nothing is sent.
+  useEffect(() => {
+    if (!recording) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      void latest.current.finish(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [recording]);
+
+  // Unsent entries from an earlier visit go out now; captures that finished while away get their card.
+  useEffect(() => {
+    void captureQueue.resume();
+  }, []);
+
+  const dockDemo = useDockDemo();
 
   function sendText(e: FormEvent) {
     e.preventDefault();
@@ -281,7 +313,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
         <AnimatePresence mode="popLayout">
           {recording && (
             // The voice as it is heard: a waveform from the microphone level. No words are shown here, because the
-            // only transcript that counts is the one the speech-to-text model returns after release.
+            // only transcript that counts is the one the speech-to-text model returns after it is sent.
             // It follows the veil in (VEIL_IN_S), so the words never sit on the unblurred page.
             <motion.div
               key="wave"
@@ -291,7 +323,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
               className="flex shrink-0 flex-col items-center gap-4 pb-2"
             >
               <Waveform levels={levels} reduce={!!reduce} />
-              <p className="text-sm text-ink-2">Release to send</p>
+              <p className="text-sm text-ink-2">Tap to send</p>
             </motion.div>
           )}
           {!pressed && note && (
@@ -375,37 +407,28 @@ export function CaptureDock({ appId }: { appId?: string }) {
               <motion.div key="mic" className="relative" style={{ scale: pulse }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <motion.button
                   type="button"
-                  aria-label="Hold to record"
+                  aria-label={recording ? "Stop and send" : "Record"}
                   aria-pressed={recording}
-                  // Not for a visitor: warming asks for the microphone, which they cannot use yet.
-                  onPointerEnter={() => !gate.locked && void warmMicrophone().catch(() => undefined)}
-                  onFocus={() => !gate.locked && void warmMicrophone().catch(() => undefined)}
+                  // On touch-down, not on click, so the recording interface is up before the finger lifts.
                   onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    void press();
+                    if (e.button === 0) toggle();
                   }}
-                  onPointerUp={() => void release()}
-                  onPointerCancel={() => void release()}
                   onKeyDown={(e) => {
                     if ((e.key === " " || e.key === "Enter") && !e.repeat) {
                       e.preventDefault();
-                      void press();
+                      toggle();
                     }
                   }}
-                  onKeyUp={(e) => {
-                    if (e.key === " " || e.key === "Enter") void release();
-                  }}
                   onContextMenu={(e) => e.preventDefault()}
-                  // Held: springs up at once. Let go: springs back.
+                  // Recording: springs up at once. Sent: springs back.
                   animate={{ scale: pressed && !reduce ? ARMED_SCALE : 1 }}
                   transition={{ type: "spring", stiffness: 420, damping: 26 }}
                   className="relative block h-15 w-15 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-line-strong"
                   style={{ WebkitTouchCallout: "none" }}
                 >
-                  {/* A tap shakes the orb: the button felt the tap and is asking for a hold. */}
-                  <motion.span key={shake} className="absolute inset-0" animate={shake && !reduce ? { x: [0, -7, 7, -5, 5, -2, 0] } : undefined} transition={{ duration: 0.4, ease: "easeOut" }}>
+                  <span className="absolute inset-0">
                     <GlassOrb level={pulse} live={recording} className="h-full w-full" />
-                  </motion.span>
+                  </span>
                 </motion.button>
               </motion.div>
             )}

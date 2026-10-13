@@ -10,7 +10,7 @@
  *
  * A phone's bar holds three places and nothing more: Build is the Apps page's "+" button there, and Settings (the
  * account, Chats, templates, Admin, Log out) is the gear at the top right of Logs. The record button is not drawn here: it is the one CaptureDock the layout renders (DockHost), positioned over the
- * middle slot, so it keeps its hold-to-talk behaviour and its captures in flight. Profile holds the account (details,
+ * middle slot, so it keeps its tap-to-talk behaviour and its captures in flight. Profile holds the account (details,
  * Chats, the person's templates, Log out). An admin also gets a separate round Admin button beside the bar. A
  * signed-out visitor has no logs, profile or record button: the pill holds Apps, Build and Log in.
  *

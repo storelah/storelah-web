@@ -2,7 +2,7 @@
 
 /**
  * The pre-release gate for everything outside the build prompt (which has its own, keeping the prompt in place).
- * Visitors can open every page; the first time they try to do something (hold the record button, type an entry)
+ * Visitors can open every page; the first time they try to do something (tap the record button, type an entry)
  * they are asked to sign in with Google, then for the pre-release code. `useGate()` tells a control whether it is
  * locked and opens the right step.
  */

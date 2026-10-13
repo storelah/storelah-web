@@ -275,7 +275,7 @@ export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPa
   const waiting = rows.filter((c) => c.status === "needs_confirmation").length;
   const today = new Date(now);
 
-  if (rows.length === 0) return <NothingYet>Everything you say or type will be listed here. Hold the record button and talk.</NothingYet>;
+  if (rows.length === 0) return <NothingYet>Everything you say or type will be listed here. Tap the record button and talk.</NothingYet>;
 
   return (
     <div className="space-y-6">

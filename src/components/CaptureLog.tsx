@@ -70,7 +70,7 @@ export function CaptureLog({ initial, appId }: { initial: CaptureLogPage; appId?
     }
   }
 
-  if (rows.length === 0) return <Empty>Nothing said yet. Hold the button below and talk.</Empty>;
+  if (rows.length === 0) return <Empty>Nothing said yet. Tap the button below and talk.</Empty>;
   // One grid template for the header and every row. Columns that are hidden on small screens are
   // simply not grid items there, so the remaining ones always fill the width.
   const grid = cx(

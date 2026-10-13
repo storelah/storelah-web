@@ -50,15 +50,14 @@ One reusable component, used on the apps grid and inside every app. `appId` limi
 | Moment | What the user sees |
 | --- | --- |
 | Idle | A luminous blue glass orb (GlassOrb; 60 px in the middle of the phone tab bar, 88 px from sm up): bright blue body lighter toward the bottom left, cyan light bands drifting slowly through it, a glow inside a bright cyan rim with a soft outer glow, and four glowing white voice bars. An "Aa" button for typing on its shoulder. Recording speeds the light up and the bars follow the voice |
-| Tap | Nothing is recorded and the microphone is never opened. The button springs back and a "Hold to talk" hint appears |
-| Pressed | The button grows steadily for 0.5 s (`ARM_MS`) to 1.45x. Reaching full size and starting to record are the same moment, so the growth itself teaches that it must be held |
-| Recording | The page blurs and fades back (plain CSS, so it appears at once). The words appear large above the button, with "Release to save". The button swells slightly with the voice |
-| Released | The page returns at once. A card above the button shows what was heard and one status row (`LatticeLoader`) naming the current step, with a stopwatch |
+| Tap | Recording starts on touch-down: the page blurs and fades back at once and the button springs up to 1.25x (`ARMED_SCALE`). The microphone opens on this tap and never before (not on hover or focus) |
+| Recording | A waveform of the voice above the button, with "Tap to send". The button swells slightly with the voice. A second tap within 0.3 s (`DOUBLE_TAP_MS`) is ignored; Escape throws the recording away; after 2 minutes (`MAX_RECORDING_MS`), or when the page is hidden, it is sent on its own |
+| Tapped again | The recording is sent and the microphone closes. The page returns at once. A card above the button shows what was heard and one status row (`LatticeLoader`) naming the current step, with a stopwatch |
 | Filed | The lattice resolves into a tick and the row reads "Filed in App › Table". After about a second the card flies into the app and shrinks into it; the target pulses and the page data refreshes |
 | Needs a check | The page dims and the editable fields open in a sheet above the button (Save / Discard). Saving continues to the tick and the flight |
 | Not saved | The lattice resolves into a cross with the reason below; the card clears itself after a few seconds |
 
-The flight target is any element with `data-bin-target="<app slug>"`: the app's card on the grid, the header inside an app. With no target on the page the card lifts away. Several captures can be in flight at once; each has its own card. `prefers-reduced-motion` turns the flight into a fade and skips the growth (the 0.5 s hold still applies).
+The flight target is any element with `data-bin-target="<app slug>"`: the app's card on the grid, the header inside an app. With no target on the page the card lifts away. Several captures can be in flight at once; each has its own card. `prefers-reduced-motion` turns the flight into a fade and skips the growth.
 
 There is no browser-side transcription: the only transcript shown is the one the speech-to-text model returns, streamed into the status card.
 
