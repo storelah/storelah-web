@@ -13,6 +13,7 @@ import { useGate } from "@/components/auth/AccessGate";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { captureQueue, type CaptureCard } from "@/lib/audio/capture-queue";
 import { stepLabel } from "@/lib/audio/capture-stage";
+import type { Capture, Field } from "@/lib/db/schema";
 import { releaseMicrophone, startRecording, type Recorder } from "@/lib/audio/recorder";
 
 /**
@@ -256,6 +257,8 @@ export function CaptureDock({ appId }: { appId?: string }) {
   // The card is kept here as it was when the drawer opened: the drawer must not depend on the card staying in the queue.
   const [settling, setSettling] = useState<Job | null>(null);
   const [offered, setOffered] = useState<string[]>([]);
+  /** `?dock-demo=held`: swiped away, the demo drawer stays closed until the page reloads. */
+  const [demoHeldClosed, setDemoHeldClosed] = useState(false);
   const unsettled = jobs.find((j) => j.held && !j.late && !offered.includes(j.key));
   if (unsettled && !settling) {
     setOffered([...offered, unsettled.key]);
@@ -342,8 +345,8 @@ export function CaptureDock({ appId }: { appId?: string }) {
       </div>
     </div>
     <HeldCaptureDrawer
-      card={settling}
-      onClose={() => setSettling(null)}
+      card={dockDemo?.held && !demoHeldClosed ? dockDemo.held : settling}
+      onClose={() => (dockDemo?.held ? setDemoHeldClosed(true) : setSettling(null))}
       onSettled={() => {
         const key = settling?.key;
         setSettling(null);
@@ -459,11 +462,13 @@ export function CaptureDock({ appId }: { appId?: string }) {
 const noSubscribe = () => () => {};
 const DEMO_ENTRY = "Nasi lemak, five ringgit, cash";
 
-type DockDemo = { cards: Job[] };
+type DockDemo = { cards: Job[]; held?: Job };
 
 /**
  * Development only: `?dock-demo=<state>` renders the dock with one capture card in that state, with no capture, for
- * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`.
+ * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`. `held` opens the held-entry drawer
+ * (HeldCaptureDrawer) on a made-up entry, and `held-long` on one with two tables to pick from and enough columns to
+ * scroll; Save and Discard there fail (the capture does not exist), which is fine for looking at it.
  */
 function useDockDemo(): DockDemo | null {
   const search = useSyncExternalStore(
@@ -486,9 +491,89 @@ function useDockDemo(): DockDemo | null {
       return card({ stage: "filing", stageDetail: detail });
     case "saving":
       return card({ stage: "saving", stageDetail: detail });
+    case "held":
+    case "held-long":
+      return { cards: [], held: demoHeld(mode === "held-long") };
     default:
       return null;
   }
+}
+
+/** A held capture for `?dock-demo=held` / `held-long`, shaped like GET /api/captures/:id. */
+function demoHeld(long: boolean): Job {
+  const heard = "Saved firing it on nasi lemak today.";
+  const field = (key: string, label: string, type: Field["type"], options: Field["options"] = {}): Field => ({
+    id: `demo-${key}`,
+    tenantId: "demo",
+    collectionId: "demo-expenses",
+    key,
+    label,
+    type,
+    required: false,
+    options,
+    description: "",
+    position: 0,
+  });
+  const fields = [
+    field("item", "Item", "text"),
+    field("amount", "Amount", "currency", { currency: "MYR" }),
+    field("category", "Category", "select", { choices: ["Food", "Transport", "Bills"].map((c) => ({ value: c, label: c })) }),
+    field("note", "Note", "text"),
+    ...(long
+      ? [field("date", "Date", "date"), field("paid_with", "Paid with", "text"), field("shared", "Split with friends", "boolean"), field("place", "Place", "text"), field("tags", "Tags", "text")]
+      : []),
+  ];
+  const entry: Record<string, unknown> = {
+    item: "nasi lemak",
+    amount: null,
+    category: "Food",
+    note: long ? "Saved firing it, and the sambal was extra spicy today so I asked for a second packet to take home for dinner later" : "Saved firing it",
+    ...(long ? { date: "2026-10-13", paid_with: "cash", shared: false, place: "Kampung Baru stall", tags: null } : {}),
+  };
+  const suggestions = long
+    ? [
+        { collectionId: "demo-expenses", label: "Expenses", appName: "Money", probability: 0.55, entries: [entry] },
+        { collectionId: "demo-meals", label: "Meals", appName: "Food diary", probability: 0.45, entries: [{ item: "nasi lemak", note: "Saved firing it" }] },
+      ]
+    : [];
+  const capture: Capture = {
+    id: "demo-held",
+    tenantId: "demo",
+    kind: "voice",
+    mediaKey: null,
+    transcript: heard,
+    decision: { suggestions },
+    extraction: {},
+    entries: [entry],
+    confidence: 0.5,
+    status: "needs_confirmation",
+    stage: null,
+    stageDetail: null,
+    collectionId: "demo-expenses",
+    recordIds: [],
+    error: null,
+    timings: {},
+    clientKey: null,
+    appId: null,
+    userId: null,
+    attempts: 0,
+    updatedAt: new Date(0),
+    createdAt: new Date(0),
+  };
+  return {
+    key: "demo-held",
+    kind: "voice",
+    heard,
+    state: "thinking",
+    captureId: capture.id,
+    held: true,
+    createdAt: 0,
+    result: {
+      capture,
+      collection: { id: "demo-expenses", key: "expenses", label: "Expenses", appSlug: "money", appName: "Money", fields },
+      suggestionFields: { "demo-meals": [field("item", "Item", "text"), field("note", "Note", "text")] },
+    },
+  };
 }
 
 /**

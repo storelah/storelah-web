@@ -4,11 +4,13 @@
  * When the record button could not tell where an entry goes (the capture came back needs_confirmation), this bottom
  * sheet (Vaul, like the Logs drawer) settles it. It opens by itself, so it opens without the microphone: the Logs
  * confirm card (pick the table, Save or Discard, over HTTP). "Tap to talk" opens a voice session on that capture from
- * the tap: the agent asks "Expenses or Workouts?" and keeps listening, so the person just answers. The sheet then shows, live:
+ * the tap: the agent asks "Expenses or Workouts?" and keeps listening, so the person just answers. Both views lead with
+ * what to do ("Please confirm these details") and, under it in grey, what was heard; the heading and the actions stay
+ * put while the middle scrolls (the sheet is at most 85dvh). With the voice session open the sheet shows, live:
  *
  *  - where it would go: the decision model's distribution over the candidate apps (the Logs "Which app" bar),
  *    redrawn on every reply; a tap on an app in its legend picks it;
- *  - the entry as the row it would be saved as (EntryTable), a tap on a value edits it;
+ *  - the entry as it would be saved, one line per column (EntryFields), a tap on a value edits it;
  *  - at the foot, the live microphone and what was last said, with Save.
  *
  * As soon as the agent is confident (a clear reply, or a tap on Save) it files the entry and confirms the capture; the
@@ -16,12 +18,12 @@
  * stays waiting in Logs. Swiped away or settled, the voice session (and with it the microphone) closes; if it cannot
  * start (LiveKit not configured or unreachable) the sheet stays on the confirm card and says why.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Mic01Icon, MicOff01Icon } from "@hugeicons/core-free-icons";
 import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
-import { EntryTable } from "@/components/EntryTable";
+import { EntryFields } from "@/components/EntryFields";
 import { Distribution, tableChoices } from "@/components/Distribution";
 import { Button, cx } from "@/components/ui";
 import { useVoiceRoom, type AgentState } from "@/components/voice/useVoiceRoom";
@@ -53,11 +55,11 @@ export function HeldCaptureDrawer({ card, onSettled, onClose }: { card: CaptureC
         <Drawer.Overlay className="fixed inset-0 z-[80] bg-ink/25 backdrop-blur-[2px]" />
         <Drawer.Content
           aria-describedby={undefined}
-          className="fixed inset-x-0 bottom-0 z-[80] mx-auto flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-[var(--radius-xl)] border border-b-0 border-line bg-bg outline-none"
+          className="fixed inset-x-0 bottom-0 z-[80] mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-[var(--radius-xl)] border border-b-0 border-line bg-bg outline-none"
         >
           <Drawer.Handle className="mt-3 shrink-0 bg-surface-2!" />
           {/* Keyed, so each held capture gets its own voice session (if the person taps to talk), closed when the sheet unmounts it. */}
-          {open && <Settle key={card.key} captureId={card.captureId!} heard={card.heard} result={card.result!} onSettled={onSettled} />}
+          {open && <Settle key={card.key} captureId={card.captureId!} kind={card.kind} heard={card.heard} result={card.result!} onSettled={onSettled} />}
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
@@ -75,7 +77,30 @@ function fromCapture(result: CaptureResponse): { options: Option[]; place: Place
   };
 }
 
-function Settle({ captureId, heard, result, onSettled }: { captureId: string; heard: string; result: CaptureResponse; onSettled: () => void }) {
+/**
+ * The sheet's heading: what to do, and under it, smaller and grey, what was heard (or typed), so the transcript reads as
+ * the evidence rather than as a statement. `aside` sits on the heading's line (the "Tap to talk" pill).
+ */
+function Heading({ kind, heard, aside, children }: { kind: CaptureCard["kind"]; heard: string; aside?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="shrink-0 px-5 pt-4 pb-4">
+      <div className="flex items-center justify-between gap-3">
+        <Drawer.Title className="text-base leading-snug font-medium tracking-tight text-ink">Please confirm these details</Drawer.Title>
+        {aside}
+      </div>
+      {heard && (
+        <p className="mt-1 text-sm leading-snug text-ink-3">
+          {kind === "text" ? "You typed" : "You said"} “{heard}”
+        </p>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captureId: string; kind: CaptureCard["kind"]; heard: string; result: CaptureResponse; onSettled: () => void }) {
+  // The card's words, else the transcript the server kept (a card can reach here before it has the words).
+  const heard = heardNow || result.capture.transcript;
   const { audioRef, ...v } = useVoiceRoom();
   const turnId = heldTurnId(captureId);
   const [initial] = useState(() => fromCapture(result));
@@ -165,23 +190,26 @@ function Settle({ captureId, heard, result, onSettled }: { captureId: string; he
   // it when the sheet unmounts.
   if (v.phase === "idle") {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <div className="flex items-start justify-between gap-3">
-          <Drawer.Title className="text-[15px] leading-snug text-ink">{heard ? `“${heard}”` : "Where does this go?"}</Drawer.Title>
-          <button
-            type="button"
-            onClick={() => void v.connect({ captureId })}
-            className="flex shrink-0 items-center gap-1.5 rounded-[var(--radius-pill)] border border-line px-3 py-1.5 text-sm text-ink-2 transition hover:text-ink active:scale-[0.97]"
-          >
-            <HugeiconsIcon icon={Mic01Icon} size={16} strokeWidth={1.8} />
-            Tap to talk
-          </button>
-        </div>
-        {v.error && <p className="mt-1 text-xs text-ink-3">Voice is unavailable ({v.error}). Pick the table and save.</p>}
-        <div className="mt-4">
-          <CaptureResult result={result} embedded onChange={(r) => r.capture.status !== "needs_confirmation" && onSettled()} />
-        </div>
-      </div>
+      <>
+        <Heading
+          kind={kind}
+          heard={heard}
+          aside={
+            <button
+              type="button"
+              onClick={() => void v.connect({ captureId })}
+              className="flex shrink-0 items-center gap-1.5 rounded-[var(--radius-pill)] border border-line px-3 py-1.5 text-sm text-ink-2 transition hover:text-ink active:scale-[0.97]"
+            >
+              <HugeiconsIcon icon={Mic01Icon} size={16} strokeWidth={1.8} />
+              Tap to talk
+            </button>
+          }
+        >
+          {v.error && <p className="mt-2 text-xs text-ink-3">Voice is unavailable ({v.error}). Pick the table and save.</p>}
+        </Heading>
+        {/* Fills the rest of the sheet: the choices and fields scroll, Save / Discard stay at the foot. */}
+        <CaptureResult result={result} embedded sheet onChange={(r) => r.capture.status !== "needs_confirmation" && onSettled()} />
+      </>
     );
   }
 
@@ -194,12 +222,10 @@ function Settle({ captureId, heard, result, onSettled }: { captureId: string; he
   return (
     <>
       <div ref={audioRef} hidden />
-      {/* Laid out like the Logs entry sheet: what was heard, then the distribution and the entry, then the controls. */}
-      <div className="shrink-0 px-5 pt-4 pb-4">
-        <Drawer.Title className="text-[15px] leading-snug text-ink">{heard ? `“${heard}”` : "Where does this go?"}</Drawer.Title>
-      </div>
+      {/* Laid out like the confirm card: the heading, then the distribution and the entry (scrolling), then the controls. */}
+      <Heading kind={kind} heard={heard} />
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto border-t border-line px-5 py-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain border-t border-line px-5 py-4">
         <Distribution
           title="Which app"
           probabilities={choices.probabilities}
@@ -211,7 +237,7 @@ function Settle({ captureId, heard, result, onSettled }: { captureId: string; he
           }}
         />
 
-        {place && place.columns.length > 0 && <EntryTable fields={place.columns} rows={[draft]} editable={ready && !saving} onChange={([row]) => edit(row)} />}
+        {place && place.columns.length > 0 && <EntryFields fields={place.columns} rows={[draft]} editable={ready && !saving} onChange={([row]) => edit(row)} />}
       </div>
 
       {/* The live conversation, in thumb reach: the microphone, what was last said, and Save. */}

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button, Chip, cx } from "@/components/ui";
-import { EntryTable } from "@/components/EntryTable";
+import { EntryFields } from "@/components/EntryFields";
 import type { Capture, Field } from "@/lib/db/schema";
 import type { CaptureStep, StageDetail } from "@/lib/audio/capture-stage";
 
@@ -32,12 +32,26 @@ const STATUS: Record<string, { text: string; tone: "ok" | "warn" | "neutral" }> 
 };
 
 /**
- * A capture's outcome, and for a held one (needs_confirmation) the confirm card: its rows as a table, editable, with Save and
- * Discard. When the pipeline was unsure between tables it offers up to two (`decision.suggestions`); the first is
+ * A capture's outcome, and for a held one (needs_confirmation) the confirm card: its rows as a details list (EntryFields:
+ * column name, then value), editable, with Save and Discard. When the pipeline was unsure between tables it offers up to two (`decision.suggestions`); the first is
  * pre-selected (it is the capture's own collection and rows), and one tap switches to the second, whose rows are the
  * entry as it would be saved there. `embedded` drops the card's own surface and close button (the Logs entry card).
+ * `sheet` lays it out for a bottom sheet whose header is the sheet's own (HeldCaptureDrawer): it fills the sheet's
+ * remaining height, the choices and fields scroll, and Save / Discard stay pinned at the foot above the home indicator.
  */
-export function CaptureResult({ result, onChange, onClose, embedded }: { result: CaptureResponse; onChange: (r: CaptureResponse) => void; onClose?: () => void; embedded?: boolean }) {
+export function CaptureResult({
+  result,
+  onChange,
+  onClose,
+  embedded,
+  sheet,
+}: {
+  result: CaptureResponse;
+  onChange: (r: CaptureResponse) => void;
+  onClose?: () => void;
+  embedded?: boolean;
+  sheet?: boolean;
+}) {
   const { capture } = result;
   const suggestions = suggestionsOf(capture);
   const [picked, setPicked] = useState(0);
@@ -123,69 +137,71 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
   const places = suggestions
     .map((sg, i) => ({ sg, i }))
     .filter(({ sg }, n, all) => all.findIndex((o) => o.sg.appName === sg.appName && o.sg.label === sg.label) === n);
-  return (
-    <div className={cx(!embedded && "surface p-6")}>
-      {editable ? (
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1 space-y-4">
-            {places.length > 1 && (
-              <div className="space-y-2">
-                <p className="text-xs text-ink-3">Save to</p>
-                <div className="flex flex-wrap gap-2">
-                  {places.map(({ sg, i }) => (
-                    <button
-                      key={sg.collectionId}
-                      type="button"
-                      disabled={busy}
-                      aria-pressed={i === picked}
-                      onClick={() => pick(i)}
-                      className={cx(
-                        "rounded-[var(--radius-pill)] px-3.5 py-1.5 text-sm transition outline-none focus-visible:ring-4 focus-visible:ring-surface-2 disabled:opacity-60",
-                        i === picked ? "bg-ink text-bg" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
-                      )}
-                    >
-                      {sg.appName} › {sg.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+  const choose = editable && places.length > 1 && (
+    <div className="space-y-2">
+      <p className="text-xs text-ink-3">Save to</p>
+      <div className="flex flex-wrap gap-2">
+        {places.map(({ sg, i }) => (
+          <button
+            key={sg.collectionId}
+            type="button"
+            disabled={busy}
+            aria-pressed={i === picked}
+            onClick={() => pick(i)}
+            className={cx(
+              "rounded-[var(--radius-pill)] px-3.5 py-1.5 text-sm transition outline-none focus-visible:ring-4 focus-visible:ring-surface-2 disabled:opacity-60",
+              i === picked ? "bg-ink text-bg" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
             )}
-          </div>
-          {close}
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Chip tone={status.tone}>{status.text}</Chip>
-              {collection && (
-                <span className="text-sm text-ink-2">
-                  → {collection.appName} › <span className="text-ink">{collection.label}</span>
-                </span>
-              )}
+          >
+            {sg.appName} › {sg.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <div className={cx(!embedded && "surface p-6", sheet && "flex min-h-0 flex-1 flex-col")}>
+      {/* In a sheet this is the part that scrolls (Vaul drags the sheet only once it is scrolled back to the top). */}
+      <div className={cx("space-y-5", sheet && "min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line px-5 py-4")}>
+        {editable ? (
+          (choose || close) && (
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">{choose}</div>
+              {close}
             </div>
-            {close}
+          )
+        ) : (
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Chip tone={status.tone}>{status.text}</Chip>
+                {collection && (
+                  <span className="text-sm text-ink-2">
+                    → {collection.appName} › <span className="text-ink">{collection.label}</span>
+                  </span>
+                )}
+              </div>
+              {close}
+            </div>
+            <p className="mt-3 text-sm text-ink-2">
+              Heard: <span className="text-ink">“{capture.transcript}”</span>
+            </p>
+            {capture.error && <p className="mt-1 text-sm text-ink-2">{capture.error}</p>}
           </div>
-          <p className="mt-3 text-sm text-ink-2">
-            Heard: <span className="text-ink">“{capture.transcript}”</span>
-          </p>
-          {capture.error && <p className="mt-1 text-sm text-ink-2">{capture.error}</p>}
-        </>
-      )}
-      {collection && capture.status !== "failed" && (
-        <div className="mt-5">
-          <EntryTable fields={collection.fields} rows={edit} editable={editable} onChange={setEdit} />
-        </div>
-      )}
-      {error && <p className="mt-3 text-sm text-bad">{error}</p>}
+        )}
+        {collection && capture.status !== "failed" && <EntryFields fields={collection.fields} rows={edit} editable={editable} onChange={setEdit} />}
+      </div>
       {editable && (
-        <div className="mt-4 flex gap-2">
-          <Button onClick={() => decide("confirm")} disabled={busy}>
-            Save
-          </Button>
-          <Button variant="secondary" onClick={() => decide("discard")} disabled={busy}>
-            Discard
-          </Button>
+        <div className={cx(sheet ? "shrink-0 border-t border-line px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]" : "mt-4")}>
+          {error && <p className="mb-3 text-sm text-bad">{error}</p>}
+          <div className="flex gap-2">
+            <Button className={cx(sheet && "flex-1")} onClick={() => decide("confirm")} disabled={busy}>
+              Save
+            </Button>
+            <Button className={cx(sheet && "flex-1")} variant="secondary" onClick={() => decide("discard")} disabled={busy}>
+              Discard
+            </Button>
+          </div>
         </div>
       )}
     </div>
