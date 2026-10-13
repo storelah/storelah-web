@@ -105,6 +105,9 @@ export const env = {
    */
   sttKeyterms,
 
+  /** The capture speech-to-text model with the xAI-only rule applied (see stt above); readable without the API key. */
+  sttModel,
+
   /**
    * Jev (TypeSafe AI) reachable two ways, picked from whichever key is present:
    *  - "typesafe": a TypeSafe key (TYPESAFE_AI_API_KEY; the older TYPESAFE_API_KEY still works), model "jev-latest"

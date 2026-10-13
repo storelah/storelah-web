@@ -376,7 +376,8 @@ async function main() {
   if (args.ids) labels = labels.filter((l) => args.ids!.some((id) => l.id.startsWith(id)));
   if (args.limit) labels = labels.slice(0, args.limit);
   const routes: "openrouter"[] = [args.stt];
-  const orModel = process.env.OPENROUTER_STT_MODEL || "x-ai/grok-stt-1.0";
+  const { env } = await import("@/lib/env");
+  const orModel = env.sttModel();
   if (!process.env.OPENROUTER_API_KEY) throw new Error("capture speech-to-text needs OPENROUTER_API_KEY");
 
   const src = file.sourceTenantId;

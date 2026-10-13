@@ -22,6 +22,7 @@ import { sql } from "drizzle-orm";
 import { BUILD_MODELS, isBuildModel } from "@/lib/ai/models";
 import { db, pool } from "@/lib/db/client";
 import { aiModels } from "@/lib/db/payload-tables";
+import { env } from "@/lib/env";
 
 type Unit = "tokens" | "seconds" | "chars";
 type Seed = { id: string; provider: string; label: string; unit: Unit; input: number; output: number; was: { input: number; output: number }[]; build: boolean };
@@ -83,7 +84,7 @@ function catalogue(): Seed[] {
   add("chatterbox-multilingual-v3", "chatterbox", "Chatterbox TTS (self-hosted)");
   add("browser-tts", "browser", "Browser speech (Web Speech API)");
   add(process.env.AGENT_JEV_MODEL || "jev-1.13.0", "typesafe", "Jev (voice agent)");
-  add(process.env.OPENROUTER_STT_MODEL || "x-ai/grok-stt-1.0", "openrouter", "Speech-to-text (OpenRouter)");
+  add(env.sttModel(), "openrouter", "Speech-to-text (OpenRouter)");
   return [...seeds.values()];
 }
 

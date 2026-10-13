@@ -8,7 +8,7 @@ Last updated 2026-10-02.
 - Single shared Postgres; `tenant_id` on every table; row-level security enforced through the non-superuser role `app_user`.
 - Schema as data: user tables are `collections` rows, columns are `fields` rows, entries are `records` rows with a JSONB `data` column. Adding a field is an INSERT. Field keys are permanent, labels are cosmetic.
 - Fixed component registry with a JSON Schema and version per component type. The LLM only fills configs.
-- AI vendors: Qwen via Alibaba Cloud Model Studio (`DASHSCOPE_API_KEY`) for generation, extraction and speech-to-text; Jev by TypeSafe AI (`TYPESAFE_API_KEY`) for routing and labelling. Storage: MinIO (S3-compatible) on Railway. Not Vercel, not Cloudflare R2, not other LLM vendors. See `decisions/`.
+- AI vendors: Qwen via Alibaba Cloud Model Studio (`DASHSCOPE_API_KEY`) for generation, extraction and the voice agent's speech; capture speech-to-text is xAI `grok-stt-1.0` via OpenRouter (`OPENROUTER_API_KEY`), never Qwen3-ASR; Jev by TypeSafe AI (`TYPESAFE_API_KEY`) for routing and labelling. Storage: MinIO (S3-compatible) on Railway. Not Vercel, not Cloudflare R2, not other LLM vendors. See `decisions/`.
 
 ## Where things live
 

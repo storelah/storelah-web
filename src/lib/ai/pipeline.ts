@@ -87,8 +87,8 @@ export type CaptureInput = {
     /**
      * The caller started storing the audio and did not wait: the pipeline transcribes at once and awaits this only
      * before it writes the capture row. The caller owns that upload's durability (the capture route answers 500 when
-     * it fails, and the browser's retry stores the same bytes under the same key), so a failure is logged and recorded
-     * (decision.storageError) but the capture keeps its media key.
+     * it fails, and the browser's retry stores the same bytes under the same key), so a failure is logged (and recorded as
+     * decision.storageError on a capture that reaches a decision) but the capture keeps its media key.
      */
     uploaded?: Promise<unknown>;
     /** Store the audio at `mediaKey` from here, in parallel with transcription (instead of the caller doing it first). */
@@ -306,8 +306,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const recent = lastTable(input.tenantId) ? Promise.resolve(lastTable(input.tenantId)) : loadLastTable(input.tenantId).catch(() => null);
 
   // Speech-to-text starts at once unless it takes the apps' and tables' names as key terms (OPENROUTER_STT_KEYTERMS,
-  // off by default): then it waits for them below. Hedged and bounded (asr.ts): at most 3 paid requests, ~2.2 s each
-  // on a short clip. A clip that came back empty fails the capture below with a plain reason (decision.stt.failures
+  // off by default): then it waits for them below. Hedged and bounded (asr.ts): at most 3 paid requests per attempt,
+  // ~2.2 s each on a short clip. A clip that came back empty fails the capture below with a plain reason (decision.stt.failures
   // keeps internal codes only; the provider's text stays in the server log and the usage log). Any other failure is
   // thrown, so the job retries the capture with backoff (src/lib/ingest/jobs.ts).
   const fresh = input.kind === "voice" && !input.heard?.trim() ? input.audio : undefined;

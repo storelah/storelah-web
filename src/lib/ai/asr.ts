@@ -27,8 +27,9 @@
  *    empty one only when no other request is still out);
  *  - gives up after `maxEmpty` (2) empty transcripts: grok answers a clip it cannot hear with nothing, fast and every
  *    time (one clip: 6 of 6 requests empty), so a third request only adds cost and a second of waiting;
- *  - sends at most maxCalls (3) paid requests per capture. When all fail, transcribe() throws SttFailedError. When the
- *    clip itself came back empty (`unheard`) the pipeline fails the capture with the plain STT_FAILED_MESSAGE; any
+ *  - sends at most maxCalls (3) paid requests per transcribe() call (one per job attempt; a job retry that has no saved
+ *    transcript yet transcribes again). When all fail, transcribe() throws SttFailedError. When the clip itself came
+ *    back empty (`unheard`) the pipeline fails the capture with the plain STT_FAILED_MESSAGE; any
  *    other failure (a burst of 429s, an outage, timeouts) is thrown on, so the capture job retries it with backoff
  *    from the stored audio. SttFailedError.failures holds internal codes only (timeout, empty, empty_hint,
  *    http_<status>, network, error); the provider's own text stays in the server log and the usage log.
@@ -74,7 +75,7 @@ export type SttPolicy = {
   parallel?: number;
   /** When, from the first request, another identical request is fired while nothing has answered yet. Ascending. */
   hedgeAtMs: readonly number[];
-  /** Paid requests per capture, the parallel ones, hedges and replacements included. */
+  /** Paid requests per transcribe() call (one per job attempt), the parallel ones, hedges and replacements included. */
   maxCalls: number;
   /** Empty transcripts after which the capture fails without waiting for the requests still in flight (default: no limit). */
   maxEmpty?: number;

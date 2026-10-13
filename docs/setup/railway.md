@@ -23,7 +23,7 @@ The prefix in `${{sorted-pod.*}}` must be the bucket's name on the canvas, exact
 
 ## Variables
 
-Paste `.env.production.example` into the app service's **Variables → Raw Editor**, then replace `DASHSCOPE_API_KEY` (and `TYPESAFE_API_KEY` if used). Everything else is a reference variable or a fixed value. A filled-in local copy can live in `.env.production`, which is gitignored.
+Paste `.env.production.example` into the app service's **Variables → Raw Editor**, then fill in `DASHSCOPE_API_KEY` and `OPENROUTER_API_KEY` (required for voice captures, no fallback), and `TYPESAFE_API_KEY` if used. Everything else is a reference variable or a fixed value. A filled-in local copy can live in `.env.production`, which is gitignored.
 
 Only these differ from `.env.example`:
 
