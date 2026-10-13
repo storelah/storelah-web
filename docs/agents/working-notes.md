@@ -34,12 +34,12 @@ Last updated 2026-10-02.
 | Add / remove columns | `src/lib/schema-edit.ts`, impact plan in `src/lib/registry/dependents.ts` |
 | Display formatting, app time zone | `src/lib/format.ts` |
 | App page views (`?view=overview\|data\|recordings\|structure`) and their labels | `src/lib/views.ts` |
-| Capture dock: hold-to-talk overlay, thought cards, file-into-app flight | `src/components/CaptureDock.tsx` (flight target: `data-bin-target="<app slug>"`) |
+| Capture dock: record button (tap to start, tap to send), recording veil, thought cards, file-into-app flight | `src/components/CaptureDock.tsx` (flight target: `data-bin-target="<app slug>"`) |
 | Logs (all captures, paged) and audio playback | `captureLog` in `src/lib/apps.ts`, `src/components/CaptureLog.tsx`, `/logs`, `GET /api/captures`, `GET /api/captures/[id]/audio` |
 | Colour palettes (component colours only; text chosen by contrast) | `src/lib/themes.ts`; applied in `src/app/apps/[slug]/page.tsx`, `AppCard`, `Renderer` |
-| Logs tab and drawer (Vaul) | `src/components/LogsDrawer.tsx`, mounted in `Nav` |
+| Logs page (the bar's Logs tab; entries open in a Vaul drawer) | `src/app/(app)/logs/` (`LogsFeed.tsx`) |
 | App header: description accordion, app settings (colour, default background) | `src/components/AppHeader.tsx`, `PATCH /api/apps/[slug]` |
-| Settings menu, Profile | `src/components/SettingsMenu.tsx`, `/profile` |
+| Settings (the Logs gear on a phone, the Profile tab from sm up) | `src/app/(app)/profile/page.tsx` (`/profile`) |
 | Route handlers | `src/app/api/**` |
 | Pages | `src/app/page.tsx`, `src/app/apps/page.tsx`, `src/app/apps/[slug]/page.tsx` |
 | Renderer (config rows to React) | `src/components/renderer/*` |

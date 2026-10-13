@@ -4,8 +4,7 @@ import { notFound } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
 import { AppTile } from "@/components/AppIcon";
-import { STARTERS } from "@/components/templates/gallery";
-import { TEMPLATE_CATEGORY_LABELS, templateByline, templatesHref } from "@/components/templates/links";
+import { templatesHref } from "@/components/templates/links";
 import { TemplateAbout } from "@/components/templates/TemplateAbout";
 import { TemplatePreview } from "@/components/templates/TemplatePreview";
 import { Eyebrow } from "@/components/ui";
@@ -31,8 +30,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 /**
- * One template: its name, author and description, the actions that fit the reader ("Use as base", which opens the Build
- * page with it picked, and "Adopt as is"; the author also gets Unpublish and Delete, or Publish while it is a draft), what it is good for, stores and shows
+ * One template: its name, author and description, the actions that fit the reader ("Customise template", which opens the Build
+ * page with it picked, and "Use template"; the author also gets Unpublish and Delete, or Publish while it is a draft), what it is good for, stores and shows
  * (TemplateAbout), and the whole overview drawn from sample data, as an app made from it would look once it has
  * entries. A draft is the publish preview: only its author can open it. A starter's way back is the Build page, where
  * starters are listed.
@@ -70,11 +69,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ slug:
         </div>
         <div className="max-w-2xl space-y-1">
           <p className="text-sm text-ink-3">
-            {draft ? `Draft by ${template.authorName}` : templateByline(template)}
-            {" · "}
-            <Link href={templatesHref(template.starter ? STARTERS : template.category)} className="transition-colors hover:text-ink">
-              {template.starter ? "Starter" : TEMPLATE_CATEGORY_LABELS[template.category]}
-            </Link>
+            {draft ? `Draft by ${template.authorName}` : `by ${template.authorName}`}
           </p>
           {template.goodFor && template.description && <p className="text-base leading-relaxed text-ink-2">{template.description}</p>}
         </div>

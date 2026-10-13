@@ -3,11 +3,9 @@
  * MediaRecorder gives us webm/ogg, which the speech-to-text models do not accept, so the
  * recording is decoded with WebAudio, downsampled, and re-encoded as PCM WAV.
  *
- * Opening the microphone (getUserMedia) is the slow part, 100 to 500 ms, and it would eat the
- * first syllables. So the stream is kept warm: `warmMicrophone()` opens it ahead of the press
- * (on hover, focus, or right after a recording) and `startRecording()` reuses it, which makes the
- * start of a recording instant. The warm stream is released after WARM_IDLE_MS without use, so the
- * browser's "microphone in use" indicator does not stay on for long.
+ * Privacy: the microphone is opened only when the person taps to record, and closed the moment that recording ends
+ * (sent or thrown away), so the browser's "microphone in use" indicator is on exactly while they are recording. It is
+ * never opened ahead of time (on hover or focus) and never kept open between entries.
  */
 
 /**
@@ -16,72 +14,44 @@
  */
 export type Recorder = { stop: () => Promise<Blob>; cancel: () => void; level: () => number };
 
-const WARM_IDLE_MS = 90_000;
+/** The stream of the recording in progress, if any. */
+let open: MediaStream | null = null;
 
-let warm: MediaStream | null = null;
-let warming: Promise<MediaStream> | null = null;
-let idleTimer: ReturnType<typeof setTimeout> | undefined;
-
-function live(stream: MediaStream | null): stream is MediaStream {
-  return !!stream && stream.getAudioTracks().some((t) => t.readyState === "live");
-}
-
-function scheduleRelease() {
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(releaseMicrophone, WARM_IDLE_MS);
-}
-
-/** Opens the microphone ahead of time (idempotent). Resolves when it is ready. */
-export function warmMicrophone(): Promise<MediaStream> {
-  if (live(warm)) {
-    scheduleRelease();
-    return Promise.resolve(warm);
-  }
-  if (!warming) {
-    warming = navigator.mediaDevices
-      .getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
-      .then((s) => {
-        warm = s;
-        scheduleRelease();
-        return s;
-      })
-      .finally(() => {
-        warming = null;
-      });
-  }
-  return warming;
-}
-
-/** Closes the warm microphone now (idle timeout, page hidden, or the user is done). */
+/** Closes the microphone now (the recording ended, the page was hidden, or the button went away). */
 export function releaseMicrophone() {
-  clearTimeout(idleTimer);
-  warm?.getTracks().forEach((t) => t.stop());
-  warm = null;
-}
-
-/** True when a press would start recording with no wait. */
-export function microphoneReady(): boolean {
-  return live(warm);
+  open?.getTracks().forEach((t) => t.stop());
+  open = null;
 }
 
 export async function startRecording(): Promise<Recorder> {
-  const stream = await warmMicrophone();
-  clearTimeout(idleTimer); // never release while recording
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  open = stream;
   const chunks: BlobPart[] = [];
-  const rec = new MediaRecorder(stream);
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  rec.start();
-
-  const meter = new AudioContext();
-  const analyser = meter.createAnalyser();
-  analyser.fftSize = 512;
-  meter.createMediaStreamSource(stream).connect(analyser);
+  let rec: MediaRecorder;
+  let meter: AudioContext | undefined;
+  let analyser: AnalyserNode;
+  try {
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.start();
+    meter = new AudioContext();
+    analyser = meter.createAnalyser();
+    analyser.fftSize = 512;
+    meter.createMediaStreamSource(stream).connect(analyser);
+  } catch (e) {
+    // Could not record after all: the microphone closes again at once.
+    void meter?.close().catch(() => undefined);
+    stream.getTracks().forEach((t) => t.stop());
+    if (open === stream) open = null;
+    throw e;
+  }
   const samples = new Float32Array(analyser.fftSize);
 
-  // The stream stays warm for the next entry; only the meter is closed.
+  // The recording is over: the meter and the microphone both close.
   const done = () => {
     void meter.close().catch(() => undefined);
-    scheduleRelease();
+    stream.getTracks().forEach((t) => t.stop());
+    if (open === stream) open = null;
   };
 
   return {

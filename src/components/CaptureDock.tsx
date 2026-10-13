@@ -13,21 +13,22 @@ import { useGate } from "@/components/auth/AccessGate";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { captureQueue, type CaptureCard } from "@/lib/audio/capture-queue";
 import { stepLabel } from "@/lib/audio/capture-stage";
-import { releaseMicrophone, startRecording, warmMicrophone, type Recorder } from "@/lib/audio/recorder";
+import type { Capture, Field } from "@/lib/db/schema";
+import { releaseMicrophone, startRecording, type Recorder } from "@/lib/audio/recorder";
 
 /**
- * Recording starts the moment the button is pressed, so nothing is lost and nothing feels late.
- * A press released within TAP_MS is a tap: the recording is thrown away unsent, the icon shakes.
- * 250 ms is past the length of a tap (under ~150 ms) and a scroll touch, yet short enough
- * that a hold never feels gated.
+ * A stop tap this soon after the start tap is ignored: it is a double tap or a bounce, not a finished entry.
+ * 300 ms is past a quick double tap, yet shorter than anyone takes to say something.
  */
-const TAP_MS = 250;
+const DOUBLE_TAP_MS = 300;
+/** A forgotten recording is sent on its own after this long, so the microphone cannot stay open for ever. */
+const MAX_RECORDING_MS = 120_000;
 /**
- * How long the recording veil takes to fade in (s). It starts on the press itself, and the waveform and "Release to
- * send" wait this long before fading in on top, so the words never show over the unblurred page.
+ * How long the recording veil takes to fade in (s). It starts on the tap itself, and the waveform and "Tap to send"
+ * wait this long before fading in on top, so the words never show over the unblurred page.
  */
 const VEIL_IN_S = 0.12;
-/** How much the button grows while it is held. */
+/** How much the button grows while it is recording. */
 const ARMED_SCALE = 1.25;
 /** Bars in the waveform; one level sample per animation frame, so ~0.8 s of voice at 60 fps. */
 const WAVE_BARS = 48;
@@ -50,10 +51,12 @@ type Phase = "idle" | "recording";
  *  - `appId` given: the entry is routed among that app's tables.
  *  - no `appId` (the apps grid): the decision model picks the app as well.
  *
- * It is a large round microphone that has to be HELD. Recording starts on press; a press
- * released within a quarter of a second is a tap: its recording is discarded unsent and
- * the icon shakes. Past that the page blurs and a waveform shows the voice; no words are shown until the
- * speech-to-text model has returned them. Releasing puts the audio in the outbox (IndexedDB) and hands it to the
+ * It is a large round microphone that is TAPPED: one tap starts recording, the next tap sends. The page blurs, the
+ * button grows and a waveform shows the voice on touch-down, before the microphone has even opened, so it feels
+ * instant; no words are shown until the speech-to-text model has returned them. A second tap within DOUBLE_TAP_MS is
+ * ignored; Escape throws the recording away; a recording is sent on its own after MAX_RECORDING_MS or when the page is
+ * hidden. Privacy: the microphone opens only on that explicit tap (or Space/Enter), never on hover or focus, and closes
+ * the moment the recording ends. Sending puts the audio in the outbox (IndexedDB) and hands it to the
  * capture queue, and the page comes back at once, so the user can carry on or record the next entry. The server
  * acknowledges as soon as it has stored the entry and processes it in the background, so closing the tab does not
  * lose it; unsent entries are sent again on the next open (or by the service worker's Background Sync), and entries
@@ -66,11 +69,10 @@ type Phase = "idle" | "recording";
  *
  * It is drawn as a luminous blue glass orb with voice bars that follow the voice (GlassOrb).
  *
- * It is rendered once, by the layout (DockHost in DockSlot.tsx). On a phone it sits in the middle of the tab bar on
- * every page; from sm up it floats at the bottom centre of the content, and only when `desktop` is set
- * (a page asked for it with <DockSlot />).
+ * It is rendered once, by the layout (DockHost in DockSlot.tsx), and sits in the middle of the floating tab bar
+ * (TabBar) on every page and every screen size.
  */
-export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop?: boolean }) {
+export function CaptureDock({ appId }: { appId?: string }) {
   const router = useRouter();
   const reduce = useReducedMotion();
   const [phase, setPhaseState] = useState<Phase>("idle");
@@ -80,17 +82,17 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
   // A visitor sees the button but is asked to sign in (and for the pre-release code) instead of recording (AccessGate).
   const gate = useGate();
   const [text, setText] = useState("");
-  /** Bumped on every tap, to replay the icon's shake. */
-  const [shake, setShake] = useState(0);
 
   const phaseRef = useRef<Phase>("idle");
   const recorder = useRef<Recorder | null>(null);
   const opening = useRef<Promise<Recorder> | null>(null);
   /** The last second or so of input levels, for the waveform. */
   const levels = useRef<number[]>([]);
-  const held = useRef(false);
+  /** A recording is in progress, from the start tap (the microphone may still be opening) to the end. */
+  const active = useRef(false);
   const startedAt = useRef(0);
   const frame = useRef(0);
+  const capTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // The button swells a little with the voice; set straight from the audio loop, no re-renders.
   const pulse = useMotionValue(1);
@@ -119,30 +121,11 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
     levels.current = [];
   }
 
-  // The microphone is opened ahead of the press (hover, focus, after a recording) so recording starts at once.
-  useEffect(() => {
-    const onHide = () => document.visibilityState === "hidden" && releaseMicrophone();
-    document.addEventListener("visibilitychange", onHide);
-    return () => {
-      document.removeEventListener("visibilitychange", onHide);
-      releaseMicrophone();
-    };
-  }, []);
-
-  // Unsent entries from an earlier visit go out now; captures that finished while away get their card.
-  useEffect(() => {
-    void captureQueue.resume();
-  }, []);
-
-  const dockDemo = useDockDemo();
-  // The dev demo shows the button on a computer screen too, on any page.
-  const desktop = asked || dockDemo != null;
-
-  /** Press: recording starts at once. Whether it is kept is decided on release. */
-  async function press() {
+  /** Tap to start: the page flips into recording at once, and the microphone opens (only now). */
+  async function start() {
     if (gate.locked) return gate.ask();
-    if (held.current) return;
-    held.current = true;
+    if (active.current) return;
+    active.current = true;
     setPhase("recording");
     setNote(null);
     startedAt.current = performance.now();
@@ -153,38 +136,37 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
       rec = await open;
     } catch (e) {
       if (opening.current === open) {
-        held.current = false;
+        active.current = false;
+        opening.current = null;
         setPhase("idle");
         setNote(`Microphone unavailable: ${(e as Error).message}`);
       }
       return;
     }
-    // Let go while the microphone was still opening: throw it away.
-    if (!held.current || opening.current !== open) {
+    // Stopped or thrown away while the microphone was still opening: close it again.
+    if (!active.current || opening.current !== open) {
       rec.cancel();
       return;
     }
     recorder.current = rec;
+    capTimer.current = setTimeout(() => void latest.current.finish(true), MAX_RECORDING_MS);
     navigator.vibrate?.(14);
     tick();
   }
 
-  async function release() {
-    if (!held.current) return;
-    held.current = false;
-    const heldFor = performance.now() - startedAt.current;
+  /** Ends the recording and closes the microphone: `send` puts it in the capture queue, otherwise it is thrown away. */
+  async function finish(send: boolean) {
+    if (!active.current) return;
+    active.current = false;
+    clearTimeout(capTimer.current);
     setPhase("idle");
     stopLoop();
     const rec = recorder.current;
     recorder.current = null;
-    opening.current = null; // press() discards a recorder that opens after this
+    opening.current = null; // start() closes a recorder that opens after this
 
-    // A tap: the recording is thrown away, nothing is sent. The icon shakes to ask for a hold.
-    if (heldFor < TAP_MS) {
+    if (!send) {
       rec?.cancel();
-      setShake((n) => n + 1);
-      navigator.vibrate?.(20);
-      setNote("Hold to talk");
       return;
     }
     if (!rec) {
@@ -201,6 +183,54 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
     }
     void captureQueue.submit({ kind: "voice", audio: blob, appId });
   }
+
+  /** A tap (or Space/Enter): starts a recording, or stops and sends the one in progress. */
+  function toggle() {
+    if (!active.current) return void start();
+    if (performance.now() - startedAt.current < DOUBLE_TAP_MS) return;
+    void finish(true);
+  }
+
+  // Timers and window listeners call the current finish(), with the current appId.
+  const latest = useRef({ finish });
+  useEffect(() => {
+    latest.current = { finish };
+  });
+
+  // The microphone is open only while recording. Hiding the page sends what was said (which closes it); leaving closes it.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState !== "hidden") return;
+      if (phaseRef.current === "recording") void latest.current.finish(true);
+      else releaseMicrophone();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      // Gone mid-recording (or while the microphone was opening): throw it away, never send it.
+      void latest.current.finish(false);
+      releaseMicrophone();
+    };
+  }, []);
+
+  // Escape while recording throws the recording away; nothing is sent.
+  useEffect(() => {
+    if (!recording) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      void latest.current.finish(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [recording]);
+
+  // Unsent entries from an earlier visit go out now; captures that finished while away get their card.
+  useEffect(() => {
+    void captureQueue.resume();
+  }, []);
+
+  const dockDemo = useDockDemo();
 
   function sendText(e: FormEvent) {
     e.preventDefault();
@@ -227,6 +257,8 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
   // The card is kept here as it was when the drawer opened: the drawer must not depend on the card staying in the queue.
   const [settling, setSettling] = useState<Job | null>(null);
   const [offered, setOffered] = useState<string[]>([]);
+  /** `?dock-demo=held`: swiped away, the demo drawer stays closed until the page reloads. */
+  const [demoHeldClosed, setDemoHeldClosed] = useState(false);
   const unsettled = jobs.find((j) => j.held && !j.late && !offered.includes(j.key));
   if (unsettled && !settling) {
     setOffered([...offered, unsettled.key]);
@@ -237,10 +269,9 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
     <>
     <div
       className={cx(
-        "pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 transition-[left] duration-300 ease-out sm:left-[var(--sidebar-w,0px)]",
-        // Phone: just above the tab bar (4rem tall, lifted by the home-indicator inset or 12px) and its record orb.
+        "pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4",
+        // Just above the tab bar (4rem tall, lifted by the home-indicator inset or 12px) and its record orb.
         "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.75rem)]",
-        desktop ? "sm:bottom-[calc(10rem+env(safe-area-inset-bottom))]" : "sm:bottom-10",
       )}
     >
       <div
@@ -248,14 +279,13 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
           "flex w-[min(22rem,100%)] flex-col justify-end gap-3",
           // Never taller than the screen above it.
           "max-h-[calc(100dvh-max(0.75rem,env(safe-area-inset-bottom))-5.75rem-env(safe-area-inset-top))]",
-          desktop ? "sm:max-h-[calc(100dvh-11rem-env(safe-area-inset-bottom))]" : "sm:max-h-[calc(100dvh-3.5rem)]",
         )}
       >
-        {/* Captures being worked on, newest nearest the button. Not asked for on a computer screen without a DockSlot. */}
+        {/* Captures being worked on, newest nearest the button: shown while there is one, and not while recording. */}
         <div
           className={cx(
             "hidden shrink-0 flex-col gap-3",
-            !recording && (desktop ? "has-[[data-capture-card]]:flex" : "max-sm:has-[[data-capture-card]]:flex"),
+            !recording && "has-[[data-capture-card]]:flex",
           )}
         >
           <AnimatePresence mode="popLayout">
@@ -286,7 +316,7 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
         <AnimatePresence mode="popLayout">
           {recording && (
             // The voice as it is heard: a waveform from the microphone level. No words are shown here, because the
-            // only transcript that counts is the one the speech-to-text model returns after release.
+            // only transcript that counts is the one the speech-to-text model returns after it is sent.
             // It follows the veil in (VEIL_IN_S), so the words never sit on the unblurred page.
             <motion.div
               key="wave"
@@ -296,7 +326,7 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
               className="flex shrink-0 flex-col items-center gap-4 pb-2"
             >
               <Waveform levels={levels} reduce={!!reduce} />
-              <p className="text-sm text-ink-2">Release to send</p>
+              <p className="text-sm text-ink-2">Tap to send</p>
             </motion.div>
           )}
           {!pressed && note && (
@@ -315,8 +345,8 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
       </div>
     </div>
     <HeldCaptureDrawer
-      card={settling}
-      onClose={() => setSettling(null)}
+      card={dockDemo?.held && !demoHeldClosed ? dockDemo.held : settling}
+      onClose={() => (dockDemo?.held ? setDemoHeldClosed(true) : setSettling(null))}
       onSettled={() => {
         const key = settling?.key;
         setSettling(null);
@@ -324,9 +354,8 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
         if (key) void captureQueue.recheck(key);
       }}
     />
-    {/* display: contents, so a parent's spacing utilities (space-y-*) cannot put margins on the fixed layers below.
-        Not asked for on a computer screen: display none from sm up hides every layer, while the phone keeps its button. */}
-    <div className={cx("contents", !desktop && "sm:hidden")}>
+    {/* display: contents, so a parent's spacing utilities (space-y-*) cannot put margins on the fixed layers below. */}
+    <div className="contents">
 
       <AnimatePresence>
         {/* While recording: the page blurs and steps back, at once, so the waveform and its words always land on it. */}
@@ -345,11 +374,10 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
         )}
       </AnimatePresence>
 
-      {/* Phone: the orb sits in the middle slot of the floating tab bar (MobileTabBar: 4rem tall, lifted by the
-          home-indicator inset or 12px), 2px above its bottom edge so it is centred in it. From sm up it centres on the
-          content beside the sidebar (--sidebar-w, set by AppShell) and slides along when the sidebar opens or closes.
-          Everything that belongs above it is in the stack above. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+2px)] z-50 flex flex-col items-center px-4 transition-[left] duration-300 ease-out sm:bottom-10 sm:left-[var(--sidebar-w,0px)] sm:pb-[env(safe-area-inset-bottom)]">
+      {/* The orb sits in the middle slot of the floating tab bar (TabBar: 4rem tall, lifted by the home-indicator inset
+          or 12px), 2px above its bottom edge so it is centred in it. Everything that belongs above it is in the stack
+          above. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+2px)] z-50 flex flex-col items-center px-4">
         {/* The button stays centred; the type/voice toggle hangs off its right edge. */}
         <div className="pointer-events-auto relative flex items-center">
           <AnimatePresence initial={false} mode="popLayout">
@@ -381,37 +409,28 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
               <motion.div key="mic" className="relative" style={{ scale: pulse }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <motion.button
                   type="button"
-                  aria-label="Hold to record"
+                  aria-label={recording ? "Stop and send" : "Record"}
                   aria-pressed={recording}
-                  // Not for a visitor: warming asks for the microphone, which they cannot use yet.
-                  onPointerEnter={() => !gate.locked && void warmMicrophone().catch(() => undefined)}
-                  onFocus={() => !gate.locked && void warmMicrophone().catch(() => undefined)}
+                  // On touch-down, not on click, so the recording interface is up before the finger lifts.
                   onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    void press();
+                    if (e.button === 0) toggle();
                   }}
-                  onPointerUp={() => void release()}
-                  onPointerCancel={() => void release()}
                   onKeyDown={(e) => {
                     if ((e.key === " " || e.key === "Enter") && !e.repeat) {
                       e.preventDefault();
-                      void press();
+                      toggle();
                     }
                   }}
-                  onKeyUp={(e) => {
-                    if (e.key === " " || e.key === "Enter") void release();
-                  }}
                   onContextMenu={(e) => e.preventDefault()}
-                  // Held: springs up at once. Let go: springs back.
+                  // Recording: springs up at once. Sent: springs back.
                   animate={{ scale: pressed && !reduce ? ARMED_SCALE : 1 }}
                   transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                  className="relative block h-15 w-15 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-line-strong sm:h-22 sm:w-22 sm:focus-visible:ring-surface-2"
+                  className="relative block h-15 w-15 touch-none select-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-line-strong"
                   style={{ WebkitTouchCallout: "none" }}
                 >
-                  {/* A tap shakes the orb: the button felt the tap and is asking for a hold. */}
-                  <motion.span key={shake} className="absolute inset-0" animate={shake && !reduce ? { x: [0, -7, 7, -5, 5, -2, 0] } : undefined} transition={{ duration: 0.4, ease: "easeOut" }}>
+                  <span className="absolute inset-0">
                     <GlassOrb level={pulse} live={recording} className="h-full w-full" />
-                  </motion.span>
+                  </span>
                 </motion.button>
               </motion.div>
             )}
@@ -425,12 +444,12 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
             // On a phone, beside the mic it is a small badge on its shoulder, clear of the tab bar's items; beside the
             // text field it sits at the field's right edge as on a computer.
             className={cx(
-              "absolute left-full flex h-12 w-12 items-center justify-center rounded-full border border-line/70 bg-bg/80 text-ink-2 shadow-[0_6px_14px_-6px_rgb(0_0_0/0.25)] backdrop-blur-md transition hover:text-ink max-sm:h-9 max-sm:w-9",
-              typing ? "top-1/2 ml-4 -translate-y-1/2 max-sm:ml-2" : "top-1/2 ml-4 -translate-y-1/2 max-sm:-top-3 max-sm:-ml-3 max-sm:translate-y-0",
+              "absolute left-full flex h-9 w-9 items-center justify-center rounded-full border border-line/70 bg-bg/80 text-ink-2 shadow-[0_6px_14px_-6px_rgb(0_0_0/0.25)] backdrop-blur-md transition hover:text-ink",
+              typing ? "top-1/2 ml-2 -translate-y-1/2" : "-top-3 -ml-3",
               pressed && "pointer-events-none opacity-0",
             )}
           >
-            <HugeiconsIcon icon={typing ? Cancel01Icon : TextFontIcon} size={20} strokeWidth={1.8} className="max-sm:size-4" />
+            <HugeiconsIcon icon={typing ? Cancel01Icon : TextFontIcon} size={20} strokeWidth={1.8} className="size-4" />
           </button>
         </div>
       </div>
@@ -442,11 +461,14 @@ export function CaptureDock({ appId, desktop: asked }: { appId?: string; desktop
 const noSubscribe = () => () => {};
 const DEMO_ENTRY = "Nasi lemak, five ringgit, cash";
 
-type DockDemo = { cards: Job[] };
+type DockDemo = { cards: Job[]; held?: Job };
 
 /**
  * Development only: `?dock-demo=<state>` renders the dock with one capture card in that state, with no capture, for
- * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`.
+ * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`. `held` opens the held-entry drawer
+ * (HeldCaptureDrawer) on a made-up entry with one place offered, `held-long` on one with two places and enough
+ * columns to scroll, and `held-missing` on the voice agent's question about a missing amount; tapping an app, Save
+ * and Discard there fail (the capture does not exist), which is fine for looking at it.
  */
 function useDockDemo(): DockDemo | null {
   const search = useSyncExternalStore(
@@ -469,9 +491,108 @@ function useDockDemo(): DockDemo | null {
       return card({ stage: "filing", stageDetail: detail });
     case "saving":
       return card({ stage: "saving", stageDetail: detail });
+    case "held":
+    case "held-long":
+    case "held-missing":
+      return { cards: [], held: demoHeld(mode) };
     default:
       return null;
   }
+}
+
+/** A held capture for `?dock-demo=held` / `held-long` / `held-missing`, shaped like GET /api/captures/:id. */
+function demoHeld(mode: "held" | "held-long" | "held-missing"): Job {
+  const long = mode === "held-long";
+  const heard = "Saved firing it on nasi lemak today.";
+  const field = (key: string, label: string, type: Field["type"], options: Field["options"] = {}): Field => ({
+    id: `demo-${key}`,
+    tenantId: "demo",
+    collectionId: "demo-expenses",
+    key,
+    label,
+    type,
+    required: false,
+    options,
+    description: "",
+    position: 0,
+  });
+  const fields = [
+    field("item", "Item", "text"),
+    field("amount", "Amount", "currency", { currency: "MYR" }),
+    field("category", "Category", "select", { choices: ["Food", "Transport", "Bills"].map((c) => ({ value: c, label: c })) }),
+    field("note", "Note", "text"),
+    ...(long
+      ? [field("date", "Date", "date"), field("paid_with", "Paid with", "text"), field("shared", "Split with friends", "boolean"), field("place", "Place", "text"), field("tags", "Tags", "text")]
+      : []),
+  ];
+  const entry: Record<string, unknown> = {
+    item: "nasi lemak",
+    amount: null,
+    category: "Food",
+    note: long ? "Saved firing it, and the sambal was extra spicy today so I asked for a second packet to take home for dinner later" : "Saved firing it",
+    ...(long ? { date: "2026-10-13", paid_with: "cash", shared: false, place: "Kampung Baru stall", tags: null } : {}),
+  };
+  const suggestions = long
+    ? [
+        { collectionId: "demo-expenses", label: "Expenses", appName: "Money", probability: 0.55, entries: [entry] },
+        { collectionId: "demo-meals", label: "Meals", appName: "Food diary", probability: 0.45, entries: [{ item: "nasi lemak", note: "Saved firing it" }] },
+      ]
+    : // One place the pipeline was unsure of, as most real held captures are.
+      [{ collectionId: "demo-expenses", label: "Expenses", appName: "Money", probability: 0.4, entries: [entry] }];
+  // The voice agent's hold on a known table, waiting on the amount (agent/db/write.ts recordClarification).
+  const decision =
+    mode === "held-missing"
+      ? { agent: true, reason: "missing_fields", missing: ["amount"], question: "How much was it?", candidateKeys: ["t0"], alternatives: [{ collectionId: "demo-expenses", tableKey: "t0", table: "Expenses", app: "Money", probability: 0.92 }] }
+      : { suggestions };
+  // Every table of the person's apps ("Another app…"); Work has two, so they show under its name.
+  const place = (collectionId: string, label: string, appName: string, appSlug: string, appIcon: string | null = null) => ({ collectionId, label, appId: `demo-${appSlug}`, appName, appSlug, appIcon, appIconColor: null });
+  const places = [
+    place("demo-expenses", "Expenses", "Money", "money"),
+    place("demo-meals", "Meals", "Food diary", "food-diary"),
+    place("demo-workouts", "Workouts", "Fitness", "fitness"),
+    place("demo-tasks", "Tasks", "Work", "work"),
+    place("demo-meetings", "Meetings", "Work", "work"),
+    place("demo-reading", "Reading", "Reading", "reading"),
+  ];
+  const capture: Capture = {
+    id: "demo-held",
+    tenantId: "demo",
+    kind: "voice",
+    mediaKey: null,
+    transcript: heard,
+    decision,
+    extraction: {},
+    entries: [entry],
+    confidence: 0.5,
+    status: "needs_confirmation",
+    stage: null,
+    stageDetail: null,
+    collectionId: "demo-expenses",
+    recordIds: [],
+    error: null,
+    timings: {},
+    clientKey: null,
+    appId: null,
+    userId: null,
+    attempts: 0,
+    updatedAt: new Date(0),
+    createdAt: new Date(0),
+  };
+  return {
+    key: "demo-held",
+    kind: "voice",
+    heard,
+    state: "thinking",
+    captureId: capture.id,
+    held: true,
+    createdAt: 0,
+    result: {
+      capture,
+      collection: { id: "demo-expenses", key: "expenses", label: "Expenses", appSlug: "money", appName: "Money", fields },
+      suggestionFields: { "demo-meals": [field("item", "Item", "text"), field("note", "Note", "text")] },
+      places,
+    },
+  };
 }
 
 /**

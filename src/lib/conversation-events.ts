@@ -1,10 +1,9 @@
 "use client";
 
 /**
- * A browser-side note that a builder conversation was started or continued, so the sidebar's list can show it
- * straight away. The list itself is loaded on the server by the root layout, which a client navigation does not
- * re-render, and refreshing the home page mid-chat would remount the chat (it is keyed by conversation id). So the
- * chat announces the change instead, and the sidebar puts that conversation at the top until the next full load.
+ * A browser-side note that a builder conversation was started or continued, for a list of conversations on screen
+ * beside the chat to show it straight away (refreshing mid-chat would remount the chat, which is keyed by conversation
+ * id). Nothing listens at the moment: the conversations are on their own page (/chats), rendered fresh on each visit.
  */
 const EVENT = "storelah:conversation";
 

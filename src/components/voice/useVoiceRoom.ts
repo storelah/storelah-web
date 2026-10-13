@@ -12,6 +12,10 @@
  * "echo guard", so the agent does not transcribe its own voice from the speakers); the local level meter keeps
  * listening and cancels the speech when the person talks over it (barge-in), as does any transcript of theirs.
  *
+ * The microphone is opened only by connect() and the Unmute tap (toggleMic), both called from a tap. Mute and
+ * disconnect stop the capture track itself (`stopMicTrackOnMute`), so the browser's mic indicator goes off; the echo
+ * guard's brief mute is the one exception and keeps the track alive while the person still has the mic on.
+ *
  * Everything runs from event handlers (connect, disconnect, room events); the only effect tears the room down when
  * the page unmounts.
  */
@@ -78,7 +82,7 @@ export function useVoiceRoom() {
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [events, setEvents] = useState<IngestEvent[]>([]);
   const [speechOn, setSpeechOn] = useState(false);
-  /** The browser refused to play the agent's audio (no recent tap, as when a session opens by itself): a tap fixes it. */
+  /** The browser refused to play the agent's audio (the tap that started the session had expired by then): a tap fixes it. */
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [samples, setSamples] = useState<SpeechSample[]>([]);
   const [voices, setVoices] = useState<VoiceOption[]>([]);
@@ -101,6 +105,20 @@ export function useVoiceRoom() {
     return track instanceof LocalAudioTrack ? track : null;
   }
 
+  /**
+   * The echo guard's mute and unmute: the track is kept alive (the person still has the mic on, and the level meter
+   * keeps listening for barge-in), instead of being stopped and re-acquired around every utterance as Mute does.
+   */
+  async function guardMute(track: LocalAudioTrack, mute: boolean) {
+    const stop = track.stopOnMute;
+    track.stopOnMute = false;
+    try {
+      await (mute ? track.mute() : track.unmute());
+    } finally {
+      track.stopOnMute = stop;
+    }
+  }
+
   /** Echo guard: mute the published mic while the browser speaks, unmute shortly after (only if the person had it on). */
   function onSpeaking(on: boolean) {
     setSpeechOn(on);
@@ -112,13 +130,14 @@ export function useVoiceRoom() {
     if (on) {
       if (speakerRef.current?.settings.echoGuard && micOnRef.current && track && !track.isMuted) {
         g.muted = true;
-        void track.mute();
+        void guardMute(track, true);
       }
     } else if (g.muted) {
       g.timer = setTimeout(() => {
         g.muted = false;
         g.timer = null;
-        if (micOnRef.current) void micTrack(roomRef.current)?.unmute();
+        const t = micTrack(roomRef.current);
+        if (micOnRef.current && t) void guardMute(t, false);
       }, ECHO_TAIL_MS);
     }
   }
@@ -134,7 +153,8 @@ export function useVoiceRoom() {
     g.timer = null;
     if (g.muted) {
       g.muted = false;
-      if (micOnRef.current) void micTrack(roomRef.current)?.unmute();
+      const t = micTrack(roomRef.current);
+      if (micOnRef.current && t) void guardMute(t, false);
     }
   }
 
@@ -197,7 +217,8 @@ export function useVoiceRoom() {
     setSamples([]);
     setError(null);
     setPhase("connecting");
-    const room = new Room({ adaptiveStream: true, dynacast: true });
+    // stopMicTrackOnMute: Mute stops the capture track, so the browser's mic indicator goes off until Unmute.
+    const room = new Room({ adaptiveStream: true, dynacast: true, publishDefaults: { stopMicTrackOnMute: true } });
     roomRef.current = room;
     // Disconnected or unmounted while this was still connecting (React's development double-mount does exactly that):
     // this room is abandoned, and must not go on to join, or its agent keeps talking with nothing on screen.
@@ -267,7 +288,8 @@ export function useVoiceRoom() {
 
       await room.connect(body.url, body.token);
       current();
-      // From a click the browser lets the agent's audio play; a session opened without one may be refused (audioBlocked).
+      // connect() runs from a tap, but the awaits above can outlast the browser's grace period for it (slow token or
+      // join, iOS Safari): playback may still be refused, and audioBlocked offers a tap to allow it.
       await room.startAudio().catch(() => undefined);
       setAudioBlocked(!room.canPlaybackAudio);
       await room.localParticipant.setMicrophoneEnabled(true);
@@ -311,6 +333,15 @@ export function useVoiceRoom() {
       micOnRef.current = next;
       if (next) bargeIn("unmuted");
       await room.localParticipant.setMicrophoneEnabled(next);
+      if (!next) {
+        // Muted while the echo guard held the track muted but alive: Mute found it already muted and left it running.
+        const g = guardRef.current;
+        if (g.timer) clearTimeout(g.timer);
+        g.timer = null;
+        g.muted = false;
+        const track = micTrack(room);
+        if (track && track.mediaStreamTrack.readyState === "live") track.mediaStreamTrack.stop();
+      }
       setMicOn(next);
       if (next) startMeter(room);
       else stopMeter();

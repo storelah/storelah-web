@@ -2,27 +2,33 @@
 
 /**
  * When the record button could not tell where an entry goes (the capture came back needs_confirmation), this bottom
- * sheet (Vaul, like the Logs drawer) settles it by voice. It opens a voice session on that capture: the agent asks
- * "Expenses or Workouts?" and keeps listening, so the person just answers. The sheet shows, live:
+ * sheet (Vaul, like the Logs drawer) settles it. It opens by itself, so it opens without the microphone, on the one-tap
+ * picker (HeldConfirm): "Which app is this for?" over the apps it could go to, a tap saves it there. The small
+ * microphone beside the heading opens a voice session on that capture from the tap: the agent asks "Expenses or
+ * Workouts?" and keeps listening, so the person just answers. The heading (the question, then in grey what was heard)
+ * and the actions stay put while the middle scrolls (the sheet is at most 85dvh). With the voice session open the sheet
+ * shows, live:
  *
  *  - where it would go: the decision model's distribution over the candidate apps (the Logs "Which app" bar),
  *    redrawn on every reply; a tap on an app in its legend picks it;
- *  - the entry as the row it would be saved as (EntryTable), a tap on a value edits it;
+ *  - the entry as it would be saved, one line per column (EntryFields), a tap on a value edits it;
  *  - at the foot, the live microphone and what was last said, with Save.
  *
  * As soon as the agent is confident (a clear reply, or a tap on Save) it files the entry and confirms the capture; the
  * sheet closes and the dock's card flies into its app like any other capture. Swiped away, nothing changes: the entry
- * stays waiting in Logs. Without a voice session (LiveKit not configured or unreachable) the sheet falls back to the Logs
- * confirm card.
+ * stays waiting in Logs. Swiped away or settled, the voice session (and with it the microphone) closes; if it cannot
+ * start (LiveKit not configured or unreachable) the sheet stays on the picker and says why.
  */
 import { useEffect, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Mic01Icon, MicOff01Icon } from "@hugeicons/core-free-icons";
-import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
-import { EntryTable } from "@/components/EntryTable";
+import type { CaptureResponse } from "@/components/CaptureResult";
+import { EntryFields } from "@/components/EntryFields";
+import { HeldConfirm, HeldHeading } from "@/components/HeldConfirm";
 import { Distribution, tableChoices } from "@/components/Distribution";
 import { Button, cx } from "@/components/ui";
+import { heldMissing } from "@/lib/held-reason";
 import { useVoiceRoom, type AgentState } from "@/components/voice/useVoiceRoom";
 import type { CaptureCard } from "@/lib/audio/capture-queue";
 import { heldTurnId, type IngestColumn, type IngestEvent } from "../../agent/contracts";
@@ -52,11 +58,11 @@ export function HeldCaptureDrawer({ card, onSettled, onClose }: { card: CaptureC
         <Drawer.Overlay className="fixed inset-0 z-[80] bg-ink/25 backdrop-blur-[2px]" />
         <Drawer.Content
           aria-describedby={undefined}
-          className="fixed inset-x-0 bottom-0 z-[80] mx-auto flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-[var(--radius-xl)] border border-b-0 border-line bg-bg outline-none"
+          className="fixed inset-x-0 bottom-0 z-[80] mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-[var(--radius-xl)] border border-b-0 border-line bg-bg outline-none"
         >
           <Drawer.Handle className="mt-3 shrink-0 bg-surface-2!" />
-          {/* Keyed, so each held capture gets its own voice session, closed when the sheet unmounts it. */}
-          {open && <Settle key={card.key} captureId={card.captureId!} heard={card.heard} result={card.result!} onSettled={onSettled} />}
+          {/* Keyed, so each held capture gets its own voice session (if the person taps to talk), closed when the sheet unmounts it. */}
+          {open && <Settle key={card.key} captureId={card.captureId!} kind={card.kind} heard={card.heard} result={card.result!} onSettled={onSettled} />}
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
@@ -74,7 +80,10 @@ function fromCapture(result: CaptureResponse): { options: Option[]; place: Place
   };
 }
 
-function Settle({ captureId, heard, result, onSettled }: { captureId: string; heard: string; result: CaptureResponse; onSettled: () => void }) {
+function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captureId: string; kind: CaptureCard["kind"]; heard: string; result: CaptureResponse; onSettled: () => void }) {
+  // The card's words, else the transcript the server kept (a card can reach here before it has the words).
+  const heard = heardNow || result.capture.transcript;
+  const title = (result.collection && heldMissing(result.capture, result.collection.fields)?.question) || "Which app is this for?";
   const { audioRef, ...v } = useVoiceRoom();
   const turnId = heldTurnId(captureId);
   const [initial] = useState(() => fromCapture(result));
@@ -91,14 +100,6 @@ function Settle({ captureId, heard, result, onSettled }: { captureId: string; he
   useEffect(() => {
     latest.current = { onSettled, revise: v.revise };
   });
-
-  // The session opens with the sheet: the agent joins already asking about this entry.
-  const connect = v.connect;
-  useEffect(() => {
-    void connect({ captureId });
-    // Opened once per sheet; the hook closes the room when the sheet unmounts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [captureId]);
 
   // The agent's word on this entry (one event per turn id; each replaces the last).
   const event = v.events.find((e) => e.turn_id === turnId) ?? null;
@@ -167,16 +168,31 @@ function Settle({ captureId, heard, result, onSettled }: { captureId: string; he
     }
   }
 
-  // No voice session: the confirm card from Logs, which saves over HTTP.
-  if (v.error && !ready) {
+  // No voice session (the default; the microphone stays closed): the one-tap picker, which saves over HTTP. The
+  // microphone opens the session from the tap, and the agent joins already asking about this entry; the hook closes it
+  // when the sheet unmounts.
+  if (v.phase === "idle") {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <Drawer.Title className="text-[15px] text-ink">Where does this go?</Drawer.Title>
-        <p className="mt-1 text-xs text-ink-3">Voice is unavailable ({v.error}). Pick the table and save.</p>
-        <div className="mt-4">
-          <CaptureResult result={result} embedded onChange={(r) => r.capture.status !== "needs_confirmation" && onSettled()} />
-        </div>
-      </div>
+      <HeldConfirm
+        sheet
+        result={result}
+        heard={heard}
+        kind={kind}
+        title={Drawer.Title}
+        onChange={(r) => r.capture.status !== "needs_confirmation" && onSettled()}
+        aside={
+          <button
+            type="button"
+            onClick={() => void v.connect({ captureId })}
+            aria-label="Tap to talk"
+            title="Tap to talk"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line text-ink-2 transition hover:text-ink active:scale-[0.95]"
+          >
+            <HugeiconsIcon icon={Mic01Icon} size={18} strokeWidth={1.8} />
+          </button>
+        }
+        notice={v.error && <p className="mt-2 text-xs text-ink-3">Voice is unavailable ({v.error}). Pick the app instead.</p>}
+      />
     );
   }
 
@@ -189,14 +205,12 @@ function Settle({ captureId, heard, result, onSettled }: { captureId: string; he
   return (
     <>
       <div ref={audioRef} hidden />
-      {/* Laid out like the Logs entry sheet: what was heard, then the distribution and the entry, then the controls. */}
-      <div className="shrink-0 px-5 pt-4 pb-4">
-        <Drawer.Title className="text-[15px] leading-snug text-ink">{heard ? `“${heard}”` : "Where does this go?"}</Drawer.Title>
-      </div>
+      {/* Laid out like the picker: the heading, then the distribution and the entry (scrolling), then the controls. */}
+      <HeldHeading sheet title={Drawer.Title} text={title} heard={heard} kind={kind} />
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto border-t border-line px-5 py-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 pt-1 pb-4">
         <Distribution
-          title="Which app"
+          title="Which app should this go to?"
           probabilities={choices.probabilities}
           chosen={choices.label(place?.collectionId)}
           disabled={!ready || saving}
@@ -206,11 +220,11 @@ function Settle({ captureId, heard, result, onSettled }: { captureId: string; he
           }}
         />
 
-        {place && place.columns.length > 0 && <EntryTable fields={place.columns} rows={[draft]} editable={ready && !saving} onChange={([row]) => edit(row)} />}
+        {place && place.columns.length > 0 && <EntryFields fields={place.columns} rows={[draft]} editable={ready && !saving} onChange={([row]) => edit(row)} />}
       </div>
 
       {/* The live conversation, in thumb reach: the microphone, what was last said, and Save. */}
-      <div className="shrink-0 border-t border-line px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="shrink-0 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-3">
           <button
             type="button"

@@ -1,6 +1,5 @@
 /** Small helpers the template pages, cards and the publish flow share; free of the preview, so client code can import them. */
 import { TEMPLATE_CATEGORIES, type TemplateCategory } from "@/lib/db/schema";
-import type { TemplateSummary } from "@/lib/templates/templates";
 
 export const templateHref = (slug: string) => `/templates/${slug}`;
 
@@ -29,10 +28,4 @@ export const skippedKey = (slug: string) => `template-skipped:${slug}`;
 /** "Adopted 12 times", "Adopted once", or "New" before anyone has. */
 export function adoptedLabel(count: number) {
   return count === 1 ? "Adopted once" : count > 1 ? `Adopted ${count.toLocaleString("en")} times` : "New";
-}
-
-/** "by Storelah · adopted 12 times": who wrote it and how often it was taken. */
-export function templateByline(t: Pick<TemplateSummary, "authorName" | "adoptCount">) {
-  const adopted = t.adoptCount === 1 ? "adopted once" : t.adoptCount > 1 ? `adopted ${t.adoptCount.toLocaleString("en")} times` : null;
-  return [`by ${t.authorName}`, adopted].filter(Boolean).join(" · ");
 }

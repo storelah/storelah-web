@@ -33,10 +33,12 @@ Adding a field for a user is an `INSERT`. Renaming is a label change. Charts, ta
 ## The frames
 
 1. **Build** (`/build`): a white prompt bar; a "thought line" shows the build steps while Qwen designs the app.
-2. **Apps** (`/apps`): one card per app; the newest is highlighted. The floating hold-to-talk button lives here too: speak and the entry is routed to the right app, then flies into its card.
-3. **Data** (`/apps/<slug>`): Overview / My data / Recordings / Structure views, and the same hold-to-talk button (`Aa` to type). Holding it blurs the page behind a mesh gradient and shows the words live.
-4. **Logs** (header tab): a drawer over any page with everything said or typed, with audio playback.
-5. **Settings** (header): Profile and Log out.
+2. **Apps** (`/apps`): one card per app; the newest is highlighted. The record button sits in the middle of the bottom bar: tap to start, speak, tap to send, and the entry is routed to the right app, then flies into its card.
+3. **Data** (`/apps/<slug>`): Overview / My data / Recordings / Settings views, and the same record button (`Aa` to type). While it records, the page blurs behind a mesh gradient with the waveform and "Tap to send".
+4. **Logs** (bottom bar): everything said or typed, with audio playback; an entry opens in a drawer.
+5. **Settings** (`/profile`: the gear at the top right of Logs, or the Profile tab from `sm` up): the account, Chats, templates and Log out.
+
+The bottom bar holds Apps · record · Logs on a phone, and Apps · Build · record · Logs · Profile (plus a round Admin button for an admin) from `sm` up; on a phone, Build is the Apps page's "+" button.
 
 Design system: white, light grey, black; rounded and soft. Tokens in `src/app/globals.css`, primitives in `src/components/ui`, React Bits micro components vendored in `src/components/reactbits`. See `docs/design/design-system.md`.
 

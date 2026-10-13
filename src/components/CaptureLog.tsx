@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { Alert02Icon, ArrowDown01Icon, Cancel01Icon, Loading03Icon, Mic01Icon, MinusSignIcon, TextFontIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, Cancel01Icon, HelpCircleIcon, Loading03Icon, Mic01Icon, MinusSignIcon, TextFontIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import type { CaptureLogPage, CaptureLogRow } from "@/lib/apps";
 import { useLiveCaptures } from "@/lib/audio/use-live-captures";
 import { formatDateTime } from "@/lib/format";
@@ -14,7 +14,7 @@ export const STATUS: Record<string, { text: string; icon: IconSvgElement; tone: 
   saved: { text: "Saved", icon: Tick02Icon, tone: "bg-ok/10 text-ok" },
   confirmed: { text: "Saved", icon: Tick02Icon, tone: "bg-ok/10 text-ok" },
   failed: { text: "Not saved", icon: Cancel01Icon, tone: "bg-bad/10 text-bad" },
-  needs_confirmation: { text: "Needs confirming", icon: Alert02Icon, tone: "bg-warn/10 text-warn" },
+  needs_confirmation: { text: "Needs confirming", icon: HelpCircleIcon, tone: "bg-warn/10 text-warn" },
   discarded: { text: "Discarded", icon: MinusSignIcon, tone: "bg-surface text-ink-3" },
 };
 
@@ -70,7 +70,7 @@ export function CaptureLog({ initial, appId }: { initial: CaptureLogPage; appId?
     }
   }
 
-  if (rows.length === 0) return <Empty>Nothing said yet. Hold the button below and talk.</Empty>;
+  if (rows.length === 0) return <Empty>Nothing said yet. Tap the button below and talk.</Empty>;
   // One grid template for the header and every row. Columns that are hidden on small screens are
   // simply not grid items there, so the remaining ones always fill the width.
   const grid = cx(

@@ -7,13 +7,14 @@
  * outcome into that row (instead of inserting one), so the browser's capture id and the Logs page see one entry.
  */
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { runCapture, type CaptureInput, type CaptureResult, type CaptureSuggestion } from "@/lib/ai/pipeline";
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { getObjectBytes } from "@/lib/storage/s3";
 import { withUsageContext, type UsageContext } from "@/lib/usage/context";
 import { recordRequest, recordStep } from "@/lib/usage/queue";
+import type { HeldPlaceOption } from "@/lib/held-reason";
 import { readStage, readStageDetail } from "./stages";
 import { createCaptureJobs, DEFAULTS, type CaptureStore, type JobRow, type NewJob } from "./jobs";
 
@@ -206,8 +207,9 @@ export function startCaptureSweeper() {
 
 /**
  * A capture as the dock and the Logs entry card show it (GET /api/captures/:id): the row, where it was filed, and for a
- * held capture the field definitions of every suggested table (`decision.suggestions` does not carry them), so the
- * confirm card can switch tables in one tap. Null when not found.
+ * held capture the field definitions of every suggested table (`decision.suggestions` does not carry them, and "What
+ * will be saved" shows them) and every table of the person's apps (`places`), so the picker can save it into any of
+ * them. Null when not found.
  */
 export async function captureView(tenantId: string, id: string): Promise<CaptureView | null> {
   return withTenant(tenantId, async (tx) => {
@@ -221,22 +223,33 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
     const ids = [...new Set([...(cap.collectionId ? [cap.collectionId] : []), ...suggested])];
     const fieldRows = ids.length ? await tx.select().from(t.fields).where(inArray(t.fields.collectionId, ids)).orderBy(asc(t.fields.position)) : [];
     const fieldsOf = (collectionId: string) => fieldRows.filter((f) => f.collectionId === collectionId);
-    const suggestionFields = cap.status === "needs_confirmation" ? Object.fromEntries(suggested.map((c) => [c, fieldsOf(c)])) : undefined;
-    if (!cap.collectionId) return { capture: cap, suggestionFields, stage, stageDetail, transcript };
+    const held = cap.status === "needs_confirmation";
+    const suggestionFields = held ? Object.fromEntries(suggested.map((c) => [c, fieldsOf(c)])) : undefined;
+    // A held entry can be saved into any of the person's tables ("Another app…"), so it carries them all.
+    const places = held
+      ? await tx
+          .select({ collectionId: t.collections.id, label: t.collections.label, appId: t.apps.id, appName: t.apps.name, appSlug: t.apps.slug, appIcon: t.apps.icon, appIconColor: t.apps.iconColor })
+          .from(t.collections)
+          .innerJoin(t.apps, eq(t.collections.appId, t.apps.id))
+          .orderBy(desc(t.apps.createdAt), asc(t.collections.position))
+      : undefined;
+    if (!cap.collectionId) return { capture: cap, suggestionFields, places, stage, stageDetail, transcript };
     const [col] = await tx
-      .select({ id: t.collections.id, key: t.collections.key, label: t.collections.label, appSlug: t.apps.slug, appName: t.apps.name })
+      .select({ id: t.collections.id, key: t.collections.key, label: t.collections.label, appSlug: t.apps.slug, appName: t.apps.name, appIcon: t.apps.icon, appIconColor: t.apps.iconColor })
       .from(t.collections)
       .innerJoin(t.apps, eq(t.collections.appId, t.apps.id))
       .where(eq(t.collections.id, cap.collectionId))
       .limit(1);
-    if (!col) return { capture: cap, suggestionFields, stage, stageDetail, transcript };
-    return { capture: cap, collection: { ...col, fields: fieldsOf(col.id) }, suggestionFields, stage, stageDetail, transcript };
+    if (!col) return { capture: cap, suggestionFields, places, stage, stageDetail, transcript };
+    return { capture: cap, collection: { ...col, fields: fieldsOf(col.id) }, suggestionFields, places, stage, stageDetail, transcript };
   });
 }
 
 export type CaptureView = CaptureResult & {
   /** collectionId -> its fields, for each of a held capture's suggested tables. */
   suggestionFields?: Record<string, t.Field[]>;
+  /** For a held capture: every table of the person's apps, apps in the grid's order, to pick from. */
+  places?: HeldPlaceOption[];
   /**
    * The step a "processing" capture is on now (captures.stage, src/lib/ingest/stages.ts): transcribing, understanding,
    * filing, extracting or saving; null before the first step and once it is final.

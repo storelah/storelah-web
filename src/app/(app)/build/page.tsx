@@ -5,7 +5,7 @@ import { TemplateCard } from "@/components/templates/TemplateCard";
 import { localToday } from "@/lib/format";
 import { getTemplate, type TemplateDetail } from "@/lib/templates/templates";
 import { getAccess } from "@/lib/access";
-import { getConversation, listConversations } from "@/lib/conversations";
+import { getConversation } from "@/lib/conversations";
 import { currentTenantId } from "@/lib/db/tenant";
 import { buildModelOptions } from "@/lib/ai/build-models";
 
@@ -25,9 +25,8 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
   const member = access.signedIn && access.admitted ? access : null;
   const id = one(params.c);
   const tenantId = member ? await currentTenantId() : null;
-  const [conversation, recent, gallery] = await Promise.all([
+  const [conversation, gallery] = await Promise.all([
     member && tenantId && id ? getConversation(tenantId, member.userId, id) : null,
-    member && tenantId ? listConversations(tenantId, member.userId, 6) : [],
     readGallery({ mine: false }),
   ]);
   // The pick to open with: the conversation's base, else ?template= (any template the reader may see, their drafts included).
@@ -44,7 +43,6 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
         admitted={!!member}
         models={models}
         conversation={conversation}
-        recent={recent}
         initialTemplate={initial ? choiceOf(initial) : null}
         templates={conversation ? [] : pickItems(builtIn(gallery.published))}
       />

@@ -10,7 +10,7 @@
  */
 import type { Route, RouterCall, TableCtx, TurnSource } from "../contracts";
 import { limitErrorMessage } from "@/lib/record-limits";
-import { NothingToSaveError, discardClarification, moveRecord, recordClarification, undoRecord, updateRecord, writeRecord } from "../db/write";
+import { AlreadySettledError, NothingToSaveError, discardClarification, moveRecord, recordClarification, undoRecord, updateRecord, writeRecord } from "../db/write";
 import { ingestEvent, publishIngestEvent } from "../livekit/events";
 import { ANSWERS_PENDING_MIN, decideRoute } from "../router/decide";
 import { timedOutCall } from "../router/timeout";
@@ -47,6 +47,7 @@ export const say = {
   nothingToCorrect: "There's nothing to change yet.",
   saveFailed: "Sorry, I couldn't save that just now. Please try again.",
   nothingToSave: "I didn't catch anything to save. Could you say it again?",
+  alreadySettled: "That one's already been sorted.",
   correctFailed: "Sorry, I couldn't change that.",
 } as const;
 
@@ -182,6 +183,11 @@ async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome
       } catch (e) {
         log.db(turnId);
         const nothing = e instanceof NothingToSaveError;
+        // Settled on the web meanwhile: nothing was saved here, and nothing is waiting any more.
+        if (e instanceof AlreadySettledError) {
+          state.pending = null;
+          return spoken(say.alreadySettled, { kind: "stop", say: say.alreadySettled, route: "save" });
+        }
         // The table is at MAX_ROWS_PER_TABLE: the insert trigger refused it. Say so rather than "something went wrong".
         const full = limitErrorMessage(e);
         log.detail(turnId, nothing ? "save_nothing" : "save_failed");

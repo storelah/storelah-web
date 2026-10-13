@@ -1,23 +1,43 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowRight01Icon, BubbleChatIcon, Layers01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { templateHref } from "@/components/templates/links";
-import { ButtonLink, PageTitle } from "@/components/ui";
-import { requirePageAccess } from "@/lib/access";
+import { getAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { listMine } from "@/lib/templates/templates";
+import { BackButton } from "../logs/BackButton";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Who is signed in (the account itself lives with Google; this page only shows it), and the templates they have
- * made from their apps, drafts included, each opening its page to publish, unpublish or delete it.
+ * Settings: the Profile tab from sm up, and on a phone (whose bar has no Profile) the gear at the top right of Logs.
+ * Who is signed in (the account itself lives with Google; this page only shows it), the places that are not in the
+ * bottom bar (Chats, the template gallery, and Admin for an admin), the templates they have made from their apps
+ * (drafts included, each opening its page to publish, unpublish or delete it), and Log out. Open to anyone signed in,
+ * also before the pre-release code, so Log out is always reachable; the rest needs the code.
  */
 export default async function ProfilePage() {
-  const user = await requirePageAccess();
-  const templates = await listMine(await currentTenantId());
+  const access = await getAccess();
+  if (!access.signedIn) redirect("/build");
+  const user = access;
+  const templates = user.admitted ? await listMine(await currentTenantId()) : [];
+  const places = user.admitted
+    ? [
+        { href: "/chats", label: "Chats", sub: "Your conversations with the builder", icon: BubbleChatIcon },
+        { href: "/templates", label: "Templates", sub: "Browse every template", icon: Layers01Icon },
+        ...(user.role === "admin" && !user.simulation ? [{ href: "/admin", label: "Admin", sub: "The admin panel", icon: Shield01Icon }] : []),
+      ]
+    : [];
   return (
-    <div className="space-y-8">
-      <PageTitle sub="The Google account you are signed in with.">Profile</PageTitle>
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="flex items-center gap-1">
+        <span className="sm:hidden">
+          <BackButton />
+        </span>
+        <h1 className="text-2xl font-normal tracking-tight text-ink sm:text-4xl">Settings</h1>
+      </div>
       <div className="surface flex flex-wrap items-center gap-5 p-6">
         {user.image ? (
           // eslint-disable-next-line @next/next/no-img-element -- a remote Google avatar; not worth an image loader config
@@ -33,6 +53,22 @@ export default async function ProfilePage() {
         </div>
         <SignOutButton />
       </div>
+      {places.length > 0 && (
+        <ul className="surface divide-y divide-line">
+          {places.map((p) => (
+            <li key={p.href}>
+              <Link href={p.href} className="flex items-center gap-4 px-5 py-4 transition hover:bg-surface/60">
+                <HugeiconsIcon icon={p.icon} size={20} strokeWidth={1.8} className="shrink-0 text-ink-2" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base text-ink">{p.label}</span>
+                  <span className="block truncate text-sm text-ink-3">{p.sub}</span>
+                </span>
+                <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} className="shrink-0 text-ink-3" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
       {templates.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-xl font-normal tracking-tight text-ink">Your templates</h2>
@@ -48,14 +84,6 @@ export default async function ProfilePage() {
           </ul>
         </section>
       )}
-      <div className="flex flex-wrap gap-3">
-        <ButtonLink href="/logs" variant="secondary">
-          See everything you have said
-        </ButtonLink>
-        <Link href="/apps" className="flex h-11 items-center px-2 text-sm text-ink-2 hover:text-ink">
-          Back to your apps
-        </Link>
-      </div>
     </div>
   );
 }

@@ -9,7 +9,7 @@
  *  - tool-design_view     the designed view with example data and "Add to Overview"
  * This is AI SDK generative UI: the model picks tools and fills their inputs; we own every pixel.
  */
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import type { ChatAddToolOutputFunction } from "ai";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
@@ -18,6 +18,7 @@ import { StructurePreview } from "@/components/StructurePreview";
 import { ViewPreview } from "@/components/ViewPreview";
 import { ButtonLink, cx } from "@/components/ui";
 import type { BuildChatMessage, ProgressData } from "@/lib/ai/build-chat";
+import { newAppCard } from "@/app/(app)/build/actions";
 
 type AddToolOutput = ChatAddToolOutputFunction<BuildChatMessage>;
 type Part = BuildChatMessage["parts"][number];
@@ -41,10 +42,52 @@ function Said({ children }: { children: ReactNode }) {
 }
 
 /**
- * The finished app, the end of a build (from the chat, or a template used as it is): its name, its tables in one
- * line, and "Open app", the only link into it. The card itself is not a link.
+ * The finished app, the end of a build (from the chat, or a template used as it is), drawn like a template card: a
+ * picture of its Overview, its icon, name and what it stores, and "Open app", the only link into it (NewAppCard,
+ * rendered on the server by newAppCard). A soft placeholder holds its place while it loads; if it cannot be drawn,
+ * the plain card below stands in.
  */
 export function AppReady({ name, slug, tables = [], note }: { name: string; slug: string; tables?: { label: string; fields: string[] }[]; note?: string }) {
+  // undefined: loading; null: not available, so the plain card; "missing": the app no longer exists.
+  const [card, setCard] = useState<ReactNode | null | undefined | "missing">(undefined);
+  useEffect(() => {
+    let live = true;
+    newAppCard(slug).then(
+      (r) => live && setCard(r === null ? null : "missing" in r ? "missing" : r.card),
+      () => live && setCard(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [slug]);
+  if (card === "missing") {
+    return (
+      <div className="max-w-md rounded-[var(--radius-lg)] bg-surface px-5 py-4">
+        <p className="text-sm text-ink">{name}</p>
+        <p className="text-xs leading-5 text-ink-3">This app was deleted.</p>
+      </div>
+    );
+  }
+  if (card) return card;
+  if (card === undefined) {
+    return (
+      <div aria-busy className="max-w-md space-y-3">
+        <div className="aspect-[16/10] animate-pulse rounded-[var(--radius-lg)] bg-surface" />
+        <div className="flex items-center gap-3 px-0.5">
+          <div className="h-9 w-9 animate-pulse rounded-[10px] bg-surface" />
+          <div className="flex-1 space-y-1.5">
+            <p className="text-sm text-ink">{name}</p>
+            <div className="h-3 w-40 animate-pulse rounded-full bg-surface" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return <PlainAppReady name={name} slug={slug} tables={tables} note={note} />;
+}
+
+/** The plain finished-app card: name, tables in one line, "Open app". The fallback when the preview cannot be drawn. */
+function PlainAppReady({ name, slug, tables = [], note }: { name: string; slug: string; tables?: { label: string; fields: string[] }[]; note?: string }) {
   const line = note ?? tables.map((t) => `${t.label}: ${t.fields.join(", ")}`).join(" · ");
   return (
     <div className="flex max-w-xl flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-[var(--radius-lg)] bg-surface px-5 py-4">
@@ -174,20 +217,24 @@ function QuestionCard({
   );
 }
 
-function AssistantPart({ message, part, addToolOutput, last }: { message: BuildChatMessage; part: Part; addToolOutput: AddToolOutput; last: boolean }) {
+/**
+ * `live`: this message is the one streaming right now. A tool step without its result is "working" only then; in a
+ * reopened conversation (or after the stream broke off) it never will finish, so it shows as stopped, not spinning.
+ */
+function AssistantPart({ message, part, addToolOutput, last, live }: { message: BuildChatMessage; part: Part; addToolOutput: AddToolOutput; last: boolean; live: boolean }) {
   switch (part.type) {
     case "text":
       return part.text.trim() ? <Said>{part.text}</Said> : null;
 
     case "tool-show_structure": {
-      if (part.state === "input-streaming") return <Thinking label="Drafting the tables" steps={[]} />;
+      if (part.state === "input-streaming") return live ? <Thinking label="Drafting the tables" steps={[]} /> : null;
       // A proposal past the limits is refused before it is shown; the builder sends a smaller one.
       if (part.state === "output-error" || !part.input) return null;
       return <StructurePreview structure={part.input} />;
     }
 
     case "tool-ask_preference": {
-      if (part.state === "input-streaming") return <Thinking label="Thinking of a question" steps={[]} />;
+      if (part.state === "input-streaming") return live ? <Thinking label="Thinking of a question" steps={[]} /> : null;
       // A question the model sent in the wrong shape is refused and asked again: nothing to answer here.
       if (!part.input || part.state === "output-error") return null;
       return (
@@ -206,7 +253,7 @@ function AssistantPart({ message, part, addToolOutput, last }: { message: BuildC
       const progress = progressOf(message, part.toolCallId);
       const steps = progress?.steps.length ? progress.steps : ["Reading your request"];
       if (part.state === "output-error") return <Thinking label="Could not build the app" steps={steps} working={false} />;
-      if (part.state !== "output-available") return <Thinking label="Building your app" steps={steps} />;
+      if (part.state !== "output-available") return live ? <Thinking label="Building your app" steps={steps} /> : <Thinking label="The build stopped before it finished" steps={steps} working={false} />;
       const app = part.output;
       return (
         <div className="space-y-3">
@@ -219,7 +266,8 @@ function AssistantPart({ message, part, addToolOutput, last }: { message: BuildC
     case "tool-design_view": {
       if (part.state === "output-error") return <p className="text-sm text-bad">Could not design the view: {part.errorText}</p>;
       if (part.state !== "output-available") {
-        return <Thinking label="Designing a view for your situation" steps={["Reading the app's tables", "Composing the view", "Checking every field and number it uses"]} />;
+        const steps = ["Reading the app's tables", "Composing the view", "Checking every field and number it uses"];
+        return live ? <Thinking label="Designing a view for your situation" steps={steps} /> : <Thinking label="The view was not finished" steps={steps} working={false} />;
       }
       return <ViewPreview view={part.output} />;
     }
@@ -273,7 +321,7 @@ export function BuildChat({
         ) : (
           <BuilderTurn key={m.id}>
             {m.parts.map((p, i) => (
-              <AssistantPart key={i} message={m} part={p} addToolOutput={addToolOutput} last={m === last} />
+              <AssistantPart key={i} message={m} part={p} addToolOutput={addToolOutput} last={m === last} live={busy && m === last} />
             ))}
           </BuilderTurn>
         ),

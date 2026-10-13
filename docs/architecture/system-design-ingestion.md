@@ -3,7 +3,7 @@
 A short overview of the two ways data comes in. For the details, see [capture-pipeline.md](capture-pipeline.md) (the record
 button) and [voice-agent.md](voice-agent.md) (the live voice session).
 
-| | Record button (hold to talk) | Live voice session (drawer, `/voice`) |
+| | Record button (tap to talk) | Live voice session (drawer, `/voice`) |
 | --- | --- | --- |
 | Voice detection (VAD) | None: holding the button is the recording | Silero VAD on the **agent worker** (server), not the phone |
 | Audio stored in the bucket | Yes, **before** the server replies | No |

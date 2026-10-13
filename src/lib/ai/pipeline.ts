@@ -17,7 +17,7 @@
  * tables as suggestions, never silently dropped; "failed" is for chit-chat, silence and nothing usable.
  */
 import { Type } from "@sinclair/typebox";
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
@@ -115,7 +115,8 @@ export type CaptureInput = {
 
 export type CaptureResult = {
   capture: t.Capture;
-  collection?: { id: string; key: string; label: string; appSlug: string; appName: string; fields: t.Field[] };
+  /** `appIcon` / `appIconColor`: the app's home-screen icon, when the reader loaded it (GET /api/captures/:id does). */
+  collection?: { id: string; key: string; label: string; appSlug: string; appName: string; appIcon?: string | null; appIconColor?: string | null; fields: t.Field[] };
 };
 
 /** A table offered when the capture is held because no table clearly fit: stored as `decision.suggestions`. */
@@ -238,7 +239,7 @@ type Extracted = { entries: Record<string, unknown>[]; ms: number; attempts: num
  * field of each. Select fields are included so items in one sentence can
  * differ ("nasi lemak and a Grab ride" = food + transport).
  */
-async function extractEntries(transcript: string, collection: CollectionCtx, now: string): Promise<Extracted> {
+async function extractEntries(transcript: string, collection: Pick<CollectionCtx, "label" | "description" | "fields">, now: string): Promise<Extracted> {
   const started = Date.now();
   const props: Record<string, unknown> = {};
   for (const f of collection.fields) {
@@ -688,42 +689,96 @@ async function loadLastTable(tenantId: string): Promise<string | null> {
 }
 
 /**
- * User confirmed (possibly edited) a held capture: validate every entry again and save them together. `collectionId`
- * picks another table than the one the capture was held under; it must be one of the capture's `decision.suggestions`.
+ * The person settled a held capture: its entry is saved into `collectionId` (default: the table it was held under),
+ * which can be any of their tables, not only one the pipeline suggested ("Another app…"). Holds from the voice agent
+ * settle the same way, including one that never had a table (it asked "Expenses or Workouts?").
+ *
+ * The rows saved are, in order: `entries` as the person saw and edited them (validated strictly; errors are returned),
+ * else the rows already built for that table (its suggestion's, or the held rows when it is the table they were built
+ * for), else a fresh EXTRACT of the transcript for that table, dated from when it was said and validated leniently as
+ * the pipeline does. The capture then reads "confirmed" with its records and table, like any capture saved after a
+ * question. The extraction runs outside the transaction; the write re-checks the capture is still held, so a capture
+ * settled meanwhile (by the voice agent, or another tab) is not saved twice.
  */
 export async function confirmCapture(tenantId: string, captureId: string, entries: Record<string, unknown>[], collectionId?: string) {
-  const result = await withTenant(tenantId, async (tx) => {
+  const read = await withTenant(tenantId, async (tx) => {
     const [cap] = await tx.select().from(t.captures).where(eq(t.captures.id, captureId)).limit(1);
-    if (!cap || cap.status !== "needs_confirmation" || !cap.collectionId) throw new Error("Capture is not awaiting confirmation");
-    let target = cap.collectionId;
-    if (collectionId && collectionId !== cap.collectionId) {
-      const offered = ((cap.decision as { suggestions?: CaptureSuggestion[] }).suggestions ?? []).some((s) => s.collectionId === collectionId);
-      if (!offered) return { ok: false as const, errors: ["That table was not one of the suggestions"] };
-      target = collectionId;
-    }
-    if (entries.length === 0 || entries.every(isBlankRecord)) return { ok: false as const, errors: ["Nothing to save"] };
-    const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, target));
-    const results = entries.map((data) => validateRecord(fieldRows, data));
-    const errors = results.flatMap((v, n) => (v.ok ? [] : v.errors.map((e) => (entries.length > 1 ? `row ${n + 1}: ${e}` : e))));
+    if (!cap || cap.status !== "needs_confirmation") throw new Error(NOT_HELD);
+    const targetId = collectionId ?? cap.collectionId;
+    if (!targetId) return { cap, col: null };
+    // This lookup is what stops a write into another tenant's table: records' RLS only checks records.tenant_id and
+    // the foreign key ignores RLS, so the table must be found here, within the tenant, before anything is inserted.
+    // Read fresh (not the schema cache), so a table deleted or changed a moment ago is seen as it is now.
+    const [row] = await tx.select().from(t.collections).where(eq(t.collections.id, targetId)).limit(1);
+    if (!row) return { cap, col: undefined };
+    const fields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, row.id)).orderBy(asc(t.fields.position));
+    return { cap, col: { ...row, fields } };
+  });
+  const { cap, col } = read;
+  if (col === null) return { ok: false as const, errors: ["Pick an app to save it in"] };
+  if (!col) return { ok: false as const, errors: ["That table no longer exists"] };
+
+  let rows: Record<string, unknown>[];
+  let via: "edited" | "built" | "extracted";
+  const sent = entries.filter((e) => !isBlankRecord(e));
+  if (sent.length) {
+    const results = sent.map((data) => validateRecord(col.fields, data));
+    const errors = results.flatMap((v, n) => (v.ok ? [] : v.errors.map((e) => (sent.length > 1 ? `row ${n + 1}: ${e}` : e))));
     if (errors.length > 0) return { ok: false as const, errors };
-    const values = results.map((v) => (v.ok ? v.value : {}));
-    const full = await tableRoomError(tx, target, values.length);
+    rows = results.map((v) => (v.ok ? v.value : {}));
+    via = "edited";
+  } else {
+    const suggested = ((cap.decision as { suggestions?: CaptureSuggestion[] }).suggestions ?? []).find((sg) => sg.collectionId === col.id)?.entries ?? [];
+    const built = (suggested.length ? suggested : col.id === cap.collectionId ? (cap.entries ?? []) : []).filter((r) => !isBlankRecord(r));
+    if (built.length) {
+      rows = built.map((r) => lenient(col.fields, r)).filter(usable);
+      via = "built";
+    } else {
+      if (!cap.transcript.trim()) return { ok: false as const, errors: ["Nothing to save"] };
+      const tz = captureConfig().timeZone;
+      const clock: Clock = { today: zonedDate(tz, cap.createdAt), now: zonedIso(tz, cap.createdAt) };
+      const extracted = await extractEntries(cap.transcript, col, clock.now);
+      rows = mergeLabels(extracted.entries, {}).map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable);
+      via = "extracted";
+    }
+  }
+  if (rows.length === 0) return { ok: false as const, errors: [`Nothing in it fits ${col.label}`] };
+
+  const result = await withTenant(tenantId, async (tx) => {
+    const full = await tableRoomError(tx, col.id, rows.length);
     if (full) return { ok: false as const, errors: [full] };
     const recs = await tx
       .insert(t.records)
-      .values(values.map((data) => ({ tenantId, collectionId: target, data, source: cap.kind })))
+      .values(rows.map((data) => ({ tenantId, collectionId: col.id, data, source: cap.kind })))
       .returning({ id: t.records.id });
     const recordIds = recs.map((r) => r.id);
-    await tx.update(t.captures).set({ status: "confirmed", entries: values, recordIds, collectionId: target, error: null }).where(eq(t.captures.id, captureId));
-    return { ok: true as const, recordIds, collectionId: target };
+    const [done] = await tx
+      .update(t.captures)
+      .set({ status: "confirmed", entries: rows, recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via } }, updatedAt: sql`now()` })
+      .where(and(eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
+      .returning({ id: t.captures.id });
+    // Settled meanwhile: throwing rolls the records back.
+    if (!done) throw new Error(NOT_HELD);
+    return { ok: true as const, recordIds, collectionId: col.id, entries: rows, fields: col.fields };
   });
   if (result.ok) rememberLastTable(tenantId, result.collectionId);
   return result;
 }
 
+/** Sets a held capture aside. Only a held one: a capture saved meanwhile (in another tab) keeps its records. */
 export async function discardCapture(tenantId: string, captureId: string) {
-  return withTenant(tenantId, (tx) => tx.update(t.captures).set({ status: "discarded" }).where(eq(t.captures.id, captureId)));
+  const done = await withTenant(tenantId, (tx) =>
+    tx
+      .update(t.captures)
+      .set({ status: "discarded", updatedAt: sql`now()` })
+      .where(and(eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
+      .returning({ id: t.captures.id }),
+  );
+  if (done.length === 0) throw new Error(NOT_HELD);
 }
+
+/** The error for a capture that is no longer held (saved, discarded or never held): shown to the person as it is. */
+export const NOT_HELD = "Capture is not awaiting confirmation";
 
 /** The names a speaker uses for their own apps and tables (the speech-to-text hint). Empty when there are none. */
 function vocabularyNames(collections: CollectionCtx[]): string[] {

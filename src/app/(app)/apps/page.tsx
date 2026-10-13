@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { ButtonLink, PageTitle } from "@/components/ui";
@@ -54,17 +53,14 @@ async function NoAppsYet() {
           Start with a starter
         </h2>
         <p className="max-w-xl text-sm leading-relaxed text-ink-2">
-          No apps yet. Pick a starter, then tell the builder how you&rsquo;ll use it, or send it as it is.
+          No apps yet. Pick a starter, then create it as it is or customise it.
         </p>
       </div>
       {starters.length > 0 && <StarterGrid starters={starters} hrefOf={(slug) => `/build?template=${encodeURIComponent(slug)}`} />}
-      <Link
-        href="/templates"
-        className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] text-sm text-ink-3 transition-colors outline-none hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2"
-      >
+      <ButtonLink href="/templates" variant="secondary" size="sm" className="gap-1">
         Browse all templates
         <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} />
-      </Link>
+      </ButtonLink>
     </section>
   );
 }
