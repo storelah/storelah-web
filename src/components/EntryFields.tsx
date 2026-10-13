@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * An entry waiting to be saved, as a details list: one line per column, its name in grey on the left and the value in
- * ink beside it (like an iOS details screen), so a phone never scrolls sideways and a long value wraps instead of
- * hiding. Values read through formatValue, as in the app's tables; an empty one reads "Empty" in grey italics. A tap on a value edits it in
- * place. Used by a held entry's drawer (one entry) and its Logs confirm card (one list per entry, each removable when
- * there are several). The app's own tables (My data, Recordings) stay tables: this is only the confirm card.
+ * An entry waiting to be saved, as a two-column table: one row per column, its name in grey on a grey key column and
+ * the value in ink on white beside it, so a phone never scrolls sideways and a long value wraps instead of hiding.
+ * Values read through formatValue, as in the app's tables; an empty one reads "Empty" in grey italics. A tap on a value
+ * edits it in place. Used by a held entry's drawer (one entry) and its Logs confirm card (one list per entry, each
+ * removable when there are several). The app's own tables (My data, Recordings) stay tables: this is only the confirm card.
  */
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -52,9 +52,11 @@ export function EntryFields({
           )}
           <dl className="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line text-sm">
             {fields.map((f) => (
-              <div key={f.key} className="flex items-start gap-4 px-4 py-3">
-                <dt className="w-24 shrink-0 break-words text-ink-3">{f.label}</dt>
-                <dd className="min-w-0 flex-1 break-words whitespace-pre-wrap text-ink">
+              // A two-column table: the cells stretch to the row's height, so the grey key column and the divider beside
+              // it stay unbroken when a value wraps. The key column is 8rem: 6rem of text inside its padding.
+              <div key={f.key} className="grid grid-cols-[8rem_minmax(0,1fr)] items-stretch">
+                <dt className="border-r border-line bg-surface px-4 py-3 break-words text-ink-3">{f.label}</dt>
+                <dd className="min-w-0 bg-bg px-4 py-3 break-words whitespace-pre-wrap text-ink">
                   <Value field={f} value={row[f.key]} editable={editable} onChange={(v) => onChange(rows.map((r, i) => (i === n ? { ...r, [f.key]: v } : r)))} />
                 </dd>
               </div>
