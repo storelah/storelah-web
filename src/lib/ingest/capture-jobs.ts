@@ -224,7 +224,7 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
     const suggestionFields = cap.status === "needs_confirmation" ? Object.fromEntries(suggested.map((c) => [c, fieldsOf(c)])) : undefined;
     if (!cap.collectionId) return { capture: cap, suggestionFields, stage, stageDetail, transcript };
     const [col] = await tx
-      .select({ id: t.collections.id, key: t.collections.key, label: t.collections.label, appSlug: t.apps.slug, appName: t.apps.name })
+      .select({ id: t.collections.id, key: t.collections.key, label: t.collections.label, appSlug: t.apps.slug, appName: t.apps.name, appIcon: t.apps.icon, appIconColor: t.apps.iconColor })
       .from(t.collections)
       .innerJoin(t.apps, eq(t.collections.appId, t.apps.id))
       .where(eq(t.collections.id, cap.collectionId))

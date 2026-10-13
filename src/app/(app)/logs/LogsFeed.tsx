@@ -6,24 +6,27 @@
  * in place to the recording and the details stored with it (the same Details as the app's Recordings view); `entry`
  * (from a link) arrives with that one open and scrolled to.
  *
- * "Read" is per browser: the moment of the previous visit is kept in localStorage. It moves forward when the person
- * leaves the page (so what is new stays marked while they look), as a phone's notifications do: nothing to tick off.
+ * "Read" is per browser, as a phone's notifications screen: nothing to tick off, and no row has to be opened. The
+ * moment of the last visit is kept in localStorage; on arriving the page reads it (dots go on what arrived since), then
+ * records this visit at once, so the next visit or a refresh starts clean (useLastVisit). Entries that arrive while
+ * the page is open keep their dot for this visit only.
  *
  * Entries are processed in the background (src/lib/ingest/jobs.ts), so a row can still be "processing". The list
  * refreshes itself while any row is, when the record button reports a capture accepted or finished
  * (`capture:changed`), and when the tab comes back into view, so entries that finished while the person was away
  * show their outcome without a reload.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Drawer } from "vaul";
-import { Alert02Icon, ArrowDown01Icon, FloppyDiskIcon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, FloppyDiskIcon, HelpCircleIcon, InformationCircleIcon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
 import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
 import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
 import { CAPTURE_CHANGED } from "@/lib/audio/capture-queue";
 import { appIconOf } from "@/lib/app-icons";
 import { Button, NothingYet, cx } from "@/components/ui";
+import { heldReason } from "@/lib/held-reason";
 import { useLiveCaptures } from "@/lib/audio/use-live-captures";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import type { CaptureLogPage, CaptureLogRow } from "@/lib/apps";
@@ -33,12 +36,9 @@ import { Group, Row, Tile } from "./rows";
 
 
 /**
- * What a row leads with: the app the entry was filed into (its home-screen icon), a bare red cross when it failed,
- * otherwise the status tile (needs confirming, discarded) with a mic or keyboard glyph.
- */
-/**
- * A status drawn as a bare icon, no tile: the red cross of a failed entry, the amber warning of one that needs
- * confirming. One size and stroke for both, so they read as a set wherever they appear (rows, the banner).
+ * A status drawn as a bare icon, no tile: the amber question mark of an entry waiting on the person. A question, not a
+ * warning triangle: nothing went wrong, the entry just needs an answer (which app, or a missing detail; heldReason).
+ * Amber is the status colour for "waiting on you". One size and stroke wherever it appears (rows, the banner, the key).
  */
 function Mark({ icon, tone, label, box = "h-10 w-10" }: { icon: IconSvgElement; tone: string; label: string; box?: string }) {
   return (
@@ -63,10 +63,15 @@ function NotSavedMark() {
   );
 }
 
+/**
+ * What a row leads with: the app the entry was filed into (its home-screen icon), the grey struck-through save icon
+ * when it was not saved, the amber question mark when it waits on the person, otherwise the status tile (working on
+ * it, discarded) with a mic or keyboard glyph. LogsIconsHelp explains each; keep the two in step.
+ */
 function Lead({ c }: { c: CaptureLogRow }) {
   const status = STATUS[c.status] ?? STATUS.failed;
   if (c.status === "failed") return <NotSavedMark />;
-  if (c.status === "needs_confirmation") return <Mark icon={Alert02Icon} tone="text-warn" label="Needs confirming" />;
+  if (c.status === "needs_confirmation") return <Mark icon={HelpCircleIcon} tone="text-warn" label="Needs confirming" />;
   if (c.status === "processing") return <Tile tone={TONE.processing} icon={status.icon} label="Working on it" />;
   if ((c.status === "saved" || c.status === "confirmed") && c.appSlug && c.appName) {
     const { icon } = appIconOf({ slug: c.appSlug, name: c.appName, icon: c.appIcon, iconColor: c.appIconColor });
@@ -178,9 +183,13 @@ function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome:
   );
 }
 
-/** Where an entry ended up, as its row and its sheet say it. Nothing for one that was not saved: its icon says so. */
+/**
+ * Where an entry ended up, as its row and its sheet say it. Nothing for one that was not saved: its icon says so. A held
+ * one says what it waits on ("Pick an app", "Missing details"; heldReason).
+ */
 function outcomeOf(c: CaptureLogRow) {
   if (c.status === "failed") return "";
+  if (c.status === "needs_confirmation") return heldReason(c).short;
   const filed = c.appName ? `${c.appName}${c.collectionLabel ? ` › ${c.collectionLabel}` : ""}` : null;
   const status = STATUS[c.status] ?? STATUS.failed;
   return c.status === "saved" || c.status === "confirmed" ? (filed ? `Saved to ${filed}` : "Saved") : status.text;
@@ -202,35 +211,45 @@ const TONE: Record<string, string> = {
 };
 
 /**
- * The visit's start becomes "seen" when the page is left. React's development double-mount runs the cleanup at once,
- * so the write waits a tick and a remount cancels it; only a real unmount (or closing the tab) lands.
+ * The moment of the last visit, for this visit's dots: read once, as soon as the browser's storage can be read
+ * (Infinity before that and on the server: no dots rather than every dot), and kept for the whole visit. Right after
+ * that read the visit is recorded as seen, so it does not depend on how the page is left (a client-side navigation, a
+ * refresh, a closed tab). It is recorded again on leaving (unmount, hidden, pagehide), so entries that arrived while
+ * the page was open are not new next time. `newest`: the newest entry's time, recorded when later than the browser's
+ * clock (a clock running behind the server's would otherwise leave those entries new).
  */
-let pendingSeen: ReturnType<typeof setTimeout> | undefined;
-
-function useMarkSeenOnLeave() {
+function useLastVisit(newest: number): number {
+  const stored = useStoredValue("local", SEEN_KEY);
+  const [last, setLast] = useState<number | undefined>(undefined);
+  if (last === undefined && stored !== undefined) setLast(Number(stored ?? 0));
+  const newestRef = useRef(newest);
   useEffect(() => {
-    clearTimeout(pendingSeen);
-    const start = String(Date.now());
-    const onHide = () => writeStored("local", SEEN_KEY, start);
-    window.addEventListener("pagehide", onHide);
+    newestRef.current = newest;
+  });
+  const read = last !== undefined;
+  useEffect(() => {
+    if (!read) return;
+    const record = () => writeStored("local", SEEN_KEY, String(Math.max(Date.now(), newestRef.current)));
+    const onHidden = () => document.visibilityState === "hidden" && record();
+    record();
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", record);
     return () => {
-      window.removeEventListener("pagehide", onHide);
-      pendingSeen = setTimeout(onHide, 0);
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", record);
+      record();
     };
-  }, []);
+  }, [read]);
+  return last ?? Infinity;
 }
 
 export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPage; now: string; entry?: string | null }) {
   const [open, setOpen] = useState<string | null>(entry);
-  const [opened, setOpened] = useState<Set<string>>(() => new Set(entry ? [entry] : []));
   // Another entry asked for (a link followed while this page is open): open that one instead.
   const [asked, setAsked] = useState(entry);
   if (entry !== asked) {
     setAsked(entry);
-    if (entry) {
-      setOpen(entry);
-      setOpened((s) => new Set(s).add(entry));
-    }
+    if (entry) setOpen(entry);
   }
   useEffect(() => {
     if (entry) document.getElementById(`log-${entry}`)?.scrollIntoView({ block: "center" });
@@ -242,11 +261,8 @@ export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPa
   const { more, cursor } = loaded.base === initial ? loaded : { more: [], cursor: initial.nextCursor };
   const rows = [...initial.rows, ...more];
 
-  // undefined until the browser has been read (and on the server): no dots rather than every dot.
-  const stored = useStoredValue("local", SEEN_KEY);
-  const seenAt = stored === undefined ? Infinity : Number(stored ?? 0);
-  const unread = (c: CaptureLogRow) => new Date(c.createdAt).getTime() > seenAt && !opened.has(c.id);
-  useMarkSeenOnLeave();
+  const lastVisit = useLastVisit(rows.length ? new Date(rows[0].createdAt).getTime() : 0);
+  const unread = (c: CaptureLogRow) => new Date(c.createdAt).getTime() > lastVisit;
   useLiveCaptures(rows.some((c) => c.status === "processing"));
 
   async function loadMore() {
@@ -267,7 +283,6 @@ export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPa
 
   function toggle(id: string) {
     setOpen((cur) => (cur === id ? null : id));
-    setOpened((s) => new Set(s).add(id));
   }
 
   const phone = usePhone();
@@ -281,7 +296,7 @@ export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPa
     <div className="space-y-6">
       {waiting > 0 && (
         <div role="status" className="surface-muted flex items-center gap-3 px-4 py-3.5">
-          <Mark icon={Alert02Icon} tone="text-warn" label="Needs confirming" box="h-6 w-6" />
+          <Mark icon={HelpCircleIcon} tone="text-warn" label="Needs confirming" box="h-6 w-6" />
           <p className="min-w-0 text-sm font-medium text-ink">{waiting === 1 ? "1 entry needs confirming" : `${waiting} entries need confirming`}</p>
         </div>
       )}
@@ -327,5 +342,79 @@ export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPa
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The Logs header's "i": a key to the icons a row can lead with, drawn with the very marks Lead uses, in the order they
+ * matter, in a bottom sheet like an entry's. Kept next to Lead so the two stay in step.
+ */
+export function LogsIconsHelp() {
+  const [open, setOpen] = useState(false);
+  const saved = appIconOf({ slug: "money", name: "Money" }).icon;
+  const items: { mark: ReactNode; title: string; text: string }[] = [
+    {
+      mark: (
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center">
+          <AppIcon icon={saved} size={40} />
+        </span>
+      ),
+      title: "Saved",
+      text: "The icon is the app it went into. The line under it says where.",
+    },
+    {
+      mark: <Mark icon={HelpCircleIcon} tone="text-warn" label="Needs confirming" />,
+      title: "Needs you",
+      text: "Not saved yet: we weren't sure which app it goes in, or a detail is missing. Tap it to choose and save.",
+    },
+    { mark: <NotSavedMark />, title: "Not saved", text: "Nothing in it could become an entry, for example nothing was heard or it matched none of your apps." },
+    { mark: <Tile tone={TONE.processing} icon={STATUS.processing.icon} />, title: "Working on it", text: "Still being sorted. It updates by itself." },
+    { mark: <Tile tone={TONE.discarded} icon={Mic01Icon} />, title: "Discarded", text: "You chose not to save it. The mic means it was spoken, the T that it was typed." },
+    {
+      mark: (
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center">
+          <span className="h-2 w-2 rounded-full bg-data" />
+        </span>
+      ),
+      title: "Blue dot",
+      text: "New since your last visit.",
+    },
+  ];
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="What these icons mean"
+        title="What these icons mean"
+        className="flex h-10 w-10 items-center justify-center rounded-full text-ink-2 outline-none transition hover:bg-surface hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2"
+      >
+        <HugeiconsIcon icon={InformationCircleIcon} size={22} strokeWidth={1.8} />
+      </button>
+      {/* A bottom sheet like the entry sheet, above the record button (z-50). */}
+      <Drawer.Root open={open} onOpenChange={setOpen}>
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-[80] bg-ink/25 backdrop-blur-[2px]" />
+          <Drawer.Content
+            aria-describedby={undefined}
+            className="fixed inset-x-0 bottom-0 z-[80] mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-[var(--radius-xl)] border border-b-0 border-line bg-bg outline-none"
+          >
+            <Drawer.Handle className="mt-3 shrink-0 bg-surface-2!" />
+            <Drawer.Title className="shrink-0 px-5 pt-4 pb-2 text-base font-medium tracking-tight text-ink">What these icons mean</Drawer.Title>
+            <ul className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              {items.map((it) => (
+                <li key={it.title} className="flex items-start gap-3.5">
+                  {it.mark}
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-ink">{it.title}</p>
+                    <p className="text-sm text-ink-2">{it.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
+    </>
   );
 }

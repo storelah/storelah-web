@@ -115,7 +115,8 @@ export type CaptureInput = {
 
 export type CaptureResult = {
   capture: t.Capture;
-  collection?: { id: string; key: string; label: string; appSlug: string; appName: string; fields: t.Field[] };
+  /** `appIcon` / `appIconColor`: the app's home-screen icon, when the reader loaded it (GET /api/captures/:id does). */
+  collection?: { id: string; key: string; label: string; appSlug: string; appName: string; appIcon?: string | null; appIconColor?: string | null; fields: t.Field[] };
 };
 
 /** A table offered when the capture is held because no table clearly fit: stored as `decision.suggestions`. */

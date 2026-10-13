@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { Button, Chip, cx } from "@/components/ui";
+import { AppIcon } from "@/components/AppIcon";
 import { EntryFields } from "@/components/EntryFields";
+import { appIconOf } from "@/lib/app-icons";
+import { heldPlaces, heldReason, placeName } from "@/lib/held-reason";
 import type { Capture, Field } from "@/lib/db/schema";
 import type { CaptureStep, StageDetail } from "@/lib/audio/capture-stage";
 
@@ -12,7 +15,7 @@ export type CaptureResponse = {
   stage?: CaptureStep | null;
   /** What that step names (the table and app it is filing in or saving to), when it names one. */
   stageDetail?: StageDetail | null;
-  collection?: { id: string; key: string; label: string; appSlug: string; appName: string; fields: Field[] };
+  collection?: { id: string; key: string; label: string; appSlug: string; appName: string; appIcon?: string | null; appIconColor?: string | null; fields: Field[] };
   /** For a held capture: collectionId -> fields of each suggested table (GET /api/captures/:id). */
   suggestionFields?: Record<string, Field[]>;
 };
@@ -38,6 +41,11 @@ const STATUS: Record<string, { text: string; tone: "ok" | "warn" | "neutral" }> 
  * entry as it would be saved there. `embedded` drops the card's own surface and close button (the Logs entry card).
  * `sheet` lays it out for a bottom sheet whose header is the sheet's own (HeldCaptureDrawer): it fills the sheet's
  * remaining height, the choices and fields scroll, and Save / Discard stay pinned at the foot above the home indicator.
+ *
+ * A held entry leads with why it is held, in one plain line (heldReason: "Not sure which app this belongs to", "Some
+ * details are missing: Amount"), then where it would go: "Which app should this go to?" over the choices, or "Saving
+ * to" with the app's icon and "App › Table" when there is one place. `reason={false}` leaves the line to a header that
+ * shows it itself (HeldCaptureDrawer, under its heading).
  */
 export function CaptureResult({
   result,
@@ -45,12 +53,14 @@ export function CaptureResult({
   onClose,
   embedded,
   sheet,
+  reason = true,
 }: {
   result: CaptureResponse;
   onChange: (r: CaptureResponse) => void;
   onClose?: () => void;
   embedded?: boolean;
   sheet?: boolean;
+  reason?: boolean;
 }) {
   const { capture } = result;
   const suggestions = suggestionsOf(capture);
@@ -130,16 +140,19 @@ export function CaptureResult({
     );
   }
 
-  // A held entry reads like the Logs details around it: where it would be saved, in the same greys, no badge. When the
-  // pipeline offered more than one table, each is a plain choice to tap ("Spending › Expenses"), with no percentages:
-  // the model's split read as a misleading progress bar. The header (what was heard, "Needs confirming") is the sheet's.
-  // One choice per place: suggestions can repeat an "App › Table" name (the same table offered twice), shown once.
-  const places = suggestions
-    .map((sg, i) => ({ sg, i }))
-    .filter(({ sg }, n, all) => all.findIndex((o) => o.sg.appName === sg.appName && o.sg.label === sg.label) === n);
+  // A held entry reads like the Logs details around it: why it is held, then where it would be saved, in the same
+  // greys, no badge. When the pipeline offered more than one table, each is a plain choice to tap ("Spending ›
+  // Expenses"), with no percentages: the model's split read as a misleading progress bar. The header (what was heard)
+  // is the sheet's. One choice per place: suggestions can repeat an "App › Table" name (the same table offered twice).
+  const distinct = heldPlaces(capture);
+  const places = distinct.map((p) => {
+    const i = suggestions.findIndex((sg) => sg.appName === p.appName && sg.label === p.label);
+    return { sg: suggestions[i], i };
+  });
+  const why = editable && reason ? heldReason(capture, result.collection?.fields).line : null;
   const choose = editable && places.length > 1 && (
     <div className="space-y-2">
-      <p className="text-xs text-ink-3">Save to</p>
+      <p className="text-xs text-ink-3">Which app should this go to?</p>
       <div className="flex flex-wrap gap-2">
         {places.map(({ sg, i }) => (
           <button
@@ -153,10 +166,24 @@ export function CaptureResult({
               i === picked ? "bg-ink text-bg" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
             )}
           >
-            {sg.appName} › {sg.label}
+            {placeName(sg.appName, sg.label)}
           </button>
         ))}
       </div>
+    </div>
+  );
+  // One place (or none recorded, as on an agent's open question): where Save puts it, said outright.
+  const where = editable && places.length <= 1 && (
+    <div className="space-y-2">
+      <p className="text-xs text-ink-3">Saving to</p>
+      {collection ? (
+        <p className="flex items-center gap-2 text-sm text-ink">
+          <AppIcon icon={appIconOf({ slug: collection.appSlug, name: collection.appName, icon: collection.appIcon, iconColor: collection.appIconColor }).icon} size={24} />
+          <span className="min-w-0">{placeName(collection.appName, collection.label)}</span>
+        </p>
+      ) : (
+        <p className="text-sm text-ink-3">No app picked yet</p>
+      )}
     </div>
   );
   return (
@@ -164,12 +191,13 @@ export function CaptureResult({
       {/* In a sheet this is the part that scrolls (Vaul drags the sheet only once it is scrolled back to the top). */}
       <div className={cx("space-y-5", sheet && "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-4")}>
         {editable ? (
-          (choose || close) && (
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">{choose}</div>
-              {close}
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-4">
+              {why && <p className="text-sm text-ink-2">{why}</p>}
+              {choose || where}
             </div>
-          )
+            {close}
+          </div>
         ) : (
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">

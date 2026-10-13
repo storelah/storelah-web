@@ -535,7 +535,8 @@ function demoHeld(long: boolean): Job {
         { collectionId: "demo-expenses", label: "Expenses", appName: "Money", probability: 0.55, entries: [entry] },
         { collectionId: "demo-meals", label: "Meals", appName: "Food diary", probability: 0.45, entries: [{ item: "nasi lemak", note: "Saved firing it" }] },
       ]
-    : [];
+    : // One place the pipeline was unsure of, as most real held captures are.
+      [{ collectionId: "demo-expenses", label: "Expenses", appName: "Money", probability: 0.4, entries: [entry] }];
   const capture: Capture = {
     id: "demo-held",
     tenantId: "demo",
