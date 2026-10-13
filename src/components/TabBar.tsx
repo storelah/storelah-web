@@ -21,7 +21,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { DashboardSquare01Icon, Login01Icon, Notification01Icon, PlusSignIcon, Shield01Icon, UserIcon } from "@hugeicons/core-free-icons";
-import { authClient } from "@/lib/auth-client";
+import { authClient, currentPage } from "@/lib/auth-client";
 import { cx } from "@/components/ui";
 
 const pill = (active: boolean) =>
@@ -79,7 +79,7 @@ export function TabBar({ signedIn, admin }: { signedIn: boolean; admin: boolean 
                 type="button"
                 aria-label="Log in"
                 title="Log in"
-                onClick={() => void authClient.signIn.social({ provider: "google", callbackURL: "/apps" })}
+                onClick={() => void authClient.signIn.social({ provider: "google", callbackURL: currentPage() })}
                 className="flex items-center justify-center outline-none"
               >
                 <span className={pill(false)}>

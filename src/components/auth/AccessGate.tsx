@@ -32,7 +32,7 @@ export function GateProvider({ status, children }: { status: GateStatus; childre
             <h2 className="text-2xl tracking-tight text-ink">Sign in to start</h2>
             <p className="text-sm text-ink-2">You can look around freely. Recording and building need an account.</p>
           </div>
-          <GoogleButton callbackURL="/apps" />
+          <GoogleButton />
         </div>
       </Modal>
       <Modal open={open && status === "no-code"} onClose={() => setOpen(false)} label="Pre-release app login">

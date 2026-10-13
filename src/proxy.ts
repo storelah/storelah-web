@@ -10,6 +10,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { env } from "@/lib/env";
 import { METHOD_HEADER, SAFE_METHODS, SIMULATE_COOKIE, verifySimulationToken } from "@/lib/admin/simulation-token";
 
 const PUBLIC_API = ["/api/auth", "/api/health", "/api/prerelease", "/api/waitlist"];
@@ -57,7 +58,7 @@ export function proxy(request: NextRequest) {
   if (getSessionCookie(request)) return pass();
   if (isApi(pathname)) return finish(NextResponse.json({ error: "Sign in to continue." }, { status: 401 }));
   // The Payload admin stays out of sight for visitors, as before.
-  if (under(pathname, "/admin")) return finish(NextResponse.redirect(new URL("/", request.url)));
+  if (under(pathname, "/admin")) return finish(NextResponse.redirect(new URL("/", env.publicBaseUrl())));
   return pass();
 }
 

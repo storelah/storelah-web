@@ -1,8 +1,8 @@
 "use client";
 
-import { authClient } from "@/lib/auth-client";
+import { authClient, currentPage } from "@/lib/auth-client";
 
-const signIn = () => authClient.signIn.social({ provider: "google", callbackURL: "/apps" });
+const signIn = () => authClient.signIn.social({ provider: "google", callbackURL: currentPage() });
 
 /** Log in, for a visitor: a small pill on the right of the header. */
 export function LogInButton() {

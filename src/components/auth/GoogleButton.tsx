@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { authClient } from "@/lib/auth-client";
+import { authClient, currentPage } from "@/lib/auth-client";
 
-/** Starts Google sign-in and comes back to `callbackURL`. */
-export function GoogleButton({ callbackURL = "/build" }: { callbackURL?: string }) {
+/** Starts Google sign-in and comes back to `callbackURL`, by default the page it was tapped on. */
+export function GoogleButton({ callbackURL }: { callbackURL?: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -12,7 +12,7 @@ export function GoogleButton({ callbackURL = "/build" }: { callbackURL?: string 
       disabled={busy}
       onClick={async () => {
         setBusy(true);
-        await authClient.signIn.social({ provider: "google", callbackURL });
+        await authClient.signIn.social({ provider: "google", callbackURL: callbackURL ?? currentPage() });
       }}
       className="flex h-12 w-full items-center justify-center gap-3 rounded-[var(--radius-pill)] border border-line bg-bg text-sm font-medium text-ink transition hover:bg-surface disabled:opacity-60"
     >
