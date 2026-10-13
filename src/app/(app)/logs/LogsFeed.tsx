@@ -264,7 +264,7 @@ export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPa
 
   const lastVisit = useLastVisit(rows.length ? new Date(rows[0].createdAt).getTime() : 0);
   const unread = (c: CaptureLogRow) => new Date(c.createdAt).getTime() > lastVisit;
-  useLiveCaptures(rows.some((c) => c.status === "processing"));
+  useLiveCaptures(rows.filter((c) => c.status === "processing").map((c) => c.id));
 
   async function loadMore() {
     if (!cursor) return;

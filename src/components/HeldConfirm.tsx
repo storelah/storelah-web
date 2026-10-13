@@ -9,8 +9,9 @@
  * rows for a table it was not built for). What would be saved is folded away under "What will be saved", still
  * editable, for the first place (or the one picked there); its edits go with that place when it is tapped.
  *
- * The voice agent's other hold, a known table waiting on a detail (heldMissing), asks its question instead ("How much
- * was it?") with only those inputs, Save, and a small "Saving to" line.
+ * A known table waiting on a detail (heldMissing: the voice agent's question, or an entry routed to a table whose
+ * values could not be filled in) asks its question instead ("How much was it?", "What should be saved?") with only
+ * those inputs, Save, and a small "Saving to" line naming the app.
  *
  * Used by the record button's sheet (HeldCaptureDrawer: `sheet`, `title` its Drawer.Title, `heard`, `aside` the voice
  * button) and the Logs entry (through CaptureResult, without the heading's "You said": the row shows it). In a sheet the
@@ -149,7 +150,9 @@ export function HeldConfirm({
     const row = rows[0] ?? {};
     const fields = missing.keys.flatMap((k) => col.fields.find((f) => f.key === k) ?? []);
     const set = (next: Rows) => setEdits((cur) => ({ ...cur, [col.id]: next }));
-    const answered = fields.every((f) => row[f.key] != null && row[f.key] !== "");
+    const filledIn = (f: Field) => row[f.key] != null && row[f.key] !== "";
+    // A routed entry the pipeline could not fill in needs one value to be worth saving; the agent's question, all of them.
+    const answered = missing.any ? fields.some(filledIn) : fields.every(filledIn);
     const { icon } = appIconOf({ slug: col.appSlug, name: col.appName, icon: col.appIcon, iconColor: col.appIconColor });
     return wrap(
       <>

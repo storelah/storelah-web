@@ -161,6 +161,8 @@ export type RequestKind = (typeof REQUEST_KINDS)[number];
  *   capture.list_collections / capture.storage / capture.parse / capture.extract_wait   the same capture's smaller
  *                        stages: loading the tables (cached), storing the audio (or waiting for it), the deterministic
  *                        parse, and waiting for a speculative extraction after Jev answered
+ *   capture.queued / capture.recent   accepted → the job started (waiting for a queue slot), and waiting for the
+ *                        tenant's last table (the speculation's guess, read from the database once per process)
  *   asr.final            voice agent: the user stopped speaking (audio clock) → the ASR's final transcript arrived
  *   tts.first_audio      voice agent: text handed to the TTS provider → its first audio frame (a cache miss)
  *   tts.first_audio.cached  the same, served from the phrase cache
@@ -178,6 +180,8 @@ export const STEP_NAMES = [
   "capture.storage",
   "capture.parse",
   "capture.extract_wait",
+  "capture.queued",
+  "capture.recent",
   "asr.final",
   "tts.first_audio",
   "tts.first_audio.cached",

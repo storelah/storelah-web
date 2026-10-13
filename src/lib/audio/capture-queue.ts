@@ -3,12 +3,19 @@
  * page (module state), read by the record button (CaptureDock) through useSyncExternalStore.
  *
  *   submit ─▶ outbox (IndexedDB) ─▶ card "sending" at once ─▶ POST /api/capture (retried; keepalive when small)
- *          ─▶ 202 { captureId } ─▶ card "thinking" ─▶ poll GET /api/captures/:id (quick, then easing off; paused while
- *             the tab is hidden) ─▶ "filed" | "failed" ─▶ removed from the outbox
+ *          ─▶ 202 { captureId } ─▶ card "thinking" ─▶ follow it: pushed by GET /api/captures/:id/events (Server-Sent
+ *             Events), or polled at GET /api/captures/:id when the stream is unavailable or silent
+ *          ─▶ "routed": card "filed" at once (it flies into its app) while the server fills it in
+ *          ─▶ final: "filed" | "failed" ─▶ removed from the outbox, the page's data refreshed
  *
- * Each poll also carries the job's current step (`stage`: transcribing, understanding, filing, extracting, saving) and
- * what it names (`stageDetail`: the table), which the card shows in words (src/lib/audio/capture-stage.ts), and the
- * transcript as soon as speech-to-text has returned it.
+ * Each update carries the job's current step (`stage`: transcribing, understanding, filing, routed, extracting, saving)
+ * and what it names (`stageDetail`: the table, and from routed on the app's slug and the table's id), which the card
+ * shows in words (src/lib/audio/capture-stage.ts), and the transcript as soon as speech-to-text has returned it.
+ *
+ * "Routed" means a table won with confidence: the entry goes there whatever happens next, so the card says "Saved to
+ * <App>" and bins it straight away, and the app's table shows it as a muted "Filling in…" row (`pending`) until the
+ * real save lands. The capture is still followed to its end: the outbox item is deleted and the page refreshed only
+ * then, and should it end held or failed after all (its details could not be filled in) a quiet card says so.
  *
  * Nothing waits on the network before the person can record again. `resume()` (on load, when the connection returns,
  * when the tab becomes visible) picks up whatever the outbox still holds: entries never sent (the tab closed during
@@ -16,7 +23,7 @@
  * shows their result: that is how captures that finished while the person was away are reported.
  *
  * Every change of a capture's server state also fires a `capture:changed` window event, which the Logs page listens
- * to so its list refreshes.
+ * to so its list refreshes; on a final state its `detail.final` is true and the record button refreshes the page.
  */
 import type { CaptureResponse } from "@/components/CaptureResult";
 import type { CaptureStep, StageDetail } from "./capture-stage";
@@ -46,16 +53,46 @@ export type CaptureCard = {
   held?: boolean;
   /** When it was recorded (ms); a card for an entry that finished while away says so. */
   createdAt: number;
+  /** Shown as filed at "routed", before the save itself: the final state still decides how it ends. */
+  routed?: boolean;
   /** Reported on a later visit rather than live. */
   late?: boolean;
 };
 
 export const CAPTURE_CHANGED = "capture:changed";
+/** `capture:changed`'s detail: `final` when a capture reached its outcome (the page's data changed). */
+export type CaptureChangedDetail = { final: boolean };
+
+/** An entry routed into a table and not saved yet, shown there as a muted row being filled in (TableComponent). */
+export type PendingRow = { captureId: string; collectionId: string; heard: string };
+
+/** What a card says when an entry it had already shown as saved could not be filled in after all. */
+export const UNFILLED_NOTICE = "Couldn't fill in the details — check Logs.";
 
 let cards: CaptureCard[] = [];
+let pending: PendingRow[] = [];
 const listeners = new Set<() => void>();
 const uploading = new Set<string>();
-const polling = new Set<string>();
+/** Captures being followed (by key; and their capture ids): one follower per capture, whichever way it follows. */
+const following = new Set<string>();
+const followingIds = new Set<string>();
+/**
+ * Event streams open in this tab, the record button's and the lists' (useLiveCaptures) together; past MAX_STREAMS a
+ * capture is polled instead. Browsers allow ~6 connections per host on HTTP/1.1, across tabs, and page loads and
+ * uploads need some of them.
+ */
+let streams = 0;
+const MAX_STREAMS = 3;
+
+/** Takes one of this tab's event-stream slots; false when none is free (poll instead). Give it back with releaseStream. */
+export function takeStream(): boolean {
+  if (typeof EventSource === "undefined" || streams >= MAX_STREAMS) return false;
+  streams++;
+  return true;
+}
+export const releaseStream = () => void (streams = Math.max(0, streams - 1));
+/** A stream that has said nothing for this long (not even the state it sends on connect) is given up for polling. */
+const STREAM_SILENCE_MS = 3_000;
 let started = false;
 
 /** Every change replaces the array, so useSyncExternalStore sees a new snapshot and never a mutated old one. */
@@ -66,7 +103,12 @@ function setCard(key: string, next: Partial<CaptureCard> & Pick<CaptureCard, "ki
   cards = cards.some((c) => c.key === key) ? cards.map((c) => (c.key === key ? { ...c, ...next } : c)) : [...cards, { key, heard: "", state: "sending", ...next }];
   emit();
 }
-const announce = () => typeof window !== "undefined" && window.dispatchEvent(new Event(CAPTURE_CHANGED));
+const announce = (final = false) =>
+  typeof window !== "undefined" && window.dispatchEvent(new CustomEvent<CaptureChangedDetail>(CAPTURE_CHANGED, { detail: { final } }));
+function setPending(next: PendingRow[]) {
+  pending = next;
+  emit();
+}
 
 export const captureQueue = {
   subscribe(listener: () => void) {
@@ -75,6 +117,9 @@ export const captureQueue = {
   },
   snapshot: () => cards,
   serverSnapshot: () => EMPTY,
+  /** Entries routed into a table and still being filled in (same subscribe). */
+  pending: () => pending,
+  serverPending: () => NO_PENDING,
   dismiss(key: string) {
     cards = cards.filter((c) => c.key !== key);
     emit();
@@ -126,7 +171,7 @@ export const captureQueue = {
         await deleteItem(item.key);
       } else if (item.state === "uploaded" && item.captureId) {
         if (!shown) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "thinking", late: true, captureId: item.captureId });
-        void poll(item.key, item.captureId, item.kind, item.createdAt);
+        void follow(item.key, item.captureId, item.kind, item.createdAt);
       }
     }
     // Unsent entries go now, whatever retry delay they were waiting out: this is a fresh chance.
@@ -139,6 +184,7 @@ export const captureQueue = {
 };
 
 const EMPTY: CaptureCard[] = [];
+const NO_PENDING: PendingRow[] = [];
 
 /** Sends one outbox item until it is accepted or rejected (or the person is signed out). One sender per item per page. */
 async function upload(initial: OutboxItem) {
@@ -152,7 +198,7 @@ async function upload(initial: OutboxItem) {
       if (leased && leased.state !== "pending") {
         if (leased.state === "uploaded" && leased.captureId) {
           setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "thinking", waiting: undefined, captureId: leased.captureId });
-          void poll(item.key, leased.captureId, item.kind, item.createdAt);
+          void follow(item.key, leased.captureId, item.kind, item.createdAt);
         }
         return;
       }
@@ -165,7 +211,7 @@ async function upload(initial: OutboxItem) {
         await updateItem(item.key, (cur) => (cur.state === "pending" ? next : null));
         setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "thinking", waiting: undefined, captureId: outcome.captureId });
         announce();
-        void poll(item.key, outcome.captureId, item.kind, item.createdAt);
+        void follow(item.key, outcome.captureId, item.kind, item.createdAt);
         return;
       }
       if (outcome.kind === "rejected") {
@@ -214,59 +260,166 @@ async function send(item: OutboxItem) {
   }
 }
 
-/** Follows an accepted capture until it is no longer processing, then shows its result and forgets the outbox item. */
-async function poll(key: string, captureId: string, kind: CaptureCard["kind"], createdAt: number) {
-  if (polling.has(key)) return;
-  polling.add(key);
-  const begun = Date.now();
+/**
+ * Follows an accepted capture until it is no longer processing: pushed over Server-Sent Events while it can be, else
+ * polled. Then shows its result and forgets the outbox item. One follower per capture.
+ */
+async function follow(key: string, captureId: string, kind: CaptureCard["kind"], createdAt: number) {
+  if (following.has(key)) return;
+  following.add(key);
+  followingIds.add(captureId);
   try {
-    for (;;) {
-      await whenVisible();
-      let res: Response;
-      try {
-        res = await fetch(`/api/captures/${captureId}`, { cache: "no-store" });
-      } catch {
-        await waitFor(pollDelay(Date.now() - begun), "online");
-        continue;
-      }
-      if (res.status === 404) {
-        await deleteItem(key);
-        setCard(key, { kind, createdAt, state: "failed", error: "This entry is no longer there." });
-        return;
-      }
-      if (res.status === 401 || res.status === 403) return; // signed out: picked up again on the next open
-      if (res.ok) {
-        const view = (await res.json()) as CaptureResponse;
-        const heard = view.capture.transcript;
-        if (isFinal(view.capture.status)) {
-          await deleteItem(key);
-          settle(key, kind, createdAt, captureId, view);
-          return;
-        }
-        const card = cards.find((c) => c.key === key);
-        const stage = view.stage ?? null;
-        const stageDetail = view.stageDetail ?? null;
-        const changed = stage !== (card?.stage ?? null) || placeKey(stageDetail) !== placeKey(card?.stageDetail);
-        if (heard || changed) setCard(key, { kind, createdAt, heard, captureId, stage, stageDetail });
-      }
-      await waitFor(pollDelay(Date.now() - begun, !cards.find((c) => c.key === key)?.late));
-    }
+    if (await stream(key, captureId, kind, createdAt)) return;
+    await poll(key, captureId, kind, createdAt);
   } finally {
-    polling.delete(key);
+    following.delete(key);
+    followingIds.delete(captureId);
   }
 }
 
+/** This page's record button follows this capture (and announces its outcome): a list need not follow it too. */
+export const isFollowing = (captureId: string) => followingIds.has(captureId);
+
+/**
+ * Follows a capture over GET /api/captures/:id/events. Resolves true once it reached its outcome, false to fall back to
+ * polling: no EventSource, too many streams open, the stream failed (a 404 or a sign-out shows as that, and the poll
+ * then says what it was), or it said nothing for STREAM_SILENCE_MS (after connecting or after a dropped connection
+ * EventSource is retrying).
+ */
+function stream(key: string, captureId: string, kind: CaptureCard["kind"], createdAt: number): Promise<boolean> {
+  if (!takeStream()) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const es = new EventSource(`/api/captures/${captureId}/events`);
+    let done = false;
+    let busy = Promise.resolve();
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const end = (final: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(silence);
+      es.close();
+      releaseStream();
+      resolve(final);
+    };
+    const watch = () => {
+      clearTimeout(silence);
+      silence = setTimeout(() => end(false), STREAM_SILENCE_MS);
+    };
+    watch();
+    es.onmessage = (e) => {
+      clearTimeout(silence);
+      let view: CaptureResponse;
+      try {
+        view = JSON.parse(e.data as string) as CaptureResponse;
+      } catch {
+        return;
+      }
+      // Applied in order: a final view waits for the outbox write of the update before it.
+      // A failed apply (the outbox write, say) leaves it to the poll, which applies the state again.
+      busy = busy
+        .then(async () => {
+          if (!done && (await apply(key, captureId, kind, createdAt, view))) end(true);
+        })
+        .catch(() => end(false));
+    };
+    es.onerror = () => {
+      // Closed for good (an error status): poll instead. Otherwise it is reconnecting: give it a moment.
+      if (es.readyState === EventSource.CLOSED) end(false);
+      else watch();
+    };
+  });
+}
+
+/** Polls a capture until it is no longer processing (quick, then easing off; paused while the tab is hidden). */
+async function poll(key: string, captureId: string, kind: CaptureCard["kind"], createdAt: number) {
+  const begun = Date.now();
+  for (;;) {
+    await whenVisible();
+    let res: Response;
+    try {
+      res = await fetch(`/api/captures/${captureId}`, { cache: "no-store" });
+    } catch {
+      await waitFor(pollDelay(Date.now() - begun), "online");
+      continue;
+    }
+    if (res.status === 404) {
+      await deleteItem(key);
+      forgetPending(captureId);
+      setCard(key, { kind, createdAt, state: "failed", error: "This entry is no longer there." });
+      return;
+    }
+    if (res.status === 401 || res.status === 403) return; // signed out: picked up again on the next open
+    if (res.ok && (await apply(key, captureId, kind, createdAt, (await res.json()) as CaptureResponse))) return;
+    await waitFor(pollDelay(Date.now() - begun, !cards.find((c) => c.key === key)?.late));
+  }
+}
+
+/**
+ * One state of a followed capture on its card. Final: the outbox item is deleted and the card settled (true). Routed:
+ * the card turns filed at once, and the entry is listed as pending in its table. Otherwise the step and transcript.
+ */
+async function apply(key: string, captureId: string, kind: CaptureCard["kind"], createdAt: number, view: CaptureResponse): Promise<boolean> {
+  const heard = view.capture.transcript;
+  if (isFinal(view.capture.status)) {
+    await deleteItem(key);
+    settle(key, kind, createdAt, captureId, view);
+    return true;
+  }
+  const card = cards.find((c) => c.key === key);
+  const stage = view.stage ?? null;
+  const stageDetail = view.stageDetail ?? null;
+  const routedTo = isRouted(stage) ? (stageDetail?.collectionId ?? view.collection?.id ?? null) : null;
+  if (routedTo && !pending.some((p) => p.captureId === captureId)) setPending([...pending, { captureId, collectionId: routedTo, heard }]);
+  // Routed: shown as saved from now on (and binned), so the later steps change nothing on the card. Once it has flown
+  // away (dismissed) it is not brought back.
+  if (routedTo && card && !card.routed) {
+    setCard(key, { kind, createdAt, heard: heard || card.heard, captureId, stage, stageDetail: { ...stageDetail, appSlug: stageDetail?.appSlug ?? view.collection?.appSlug }, state: "filed", routed: true });
+    return false;
+  }
+  if (!card || card.routed) return false;
+  const changed = stage !== (card.stage ?? null) || placeKey(stageDetail) !== placeKey(card.stageDetail);
+  if (heard || changed) setCard(key, { kind, createdAt, heard, captureId, stage, stageDetail });
+  return false;
+}
+
+/** The steps from which an entry is in its table for good: routed, then the filling in and the save. */
+const isRouted = (stage: CaptureStep | null) => stage === "routed" || stage === "extracting" || stage === "saving";
+
 const placeKey = (d: StageDetail | null | undefined) => `${d?.app ?? ""}|${d?.table ?? ""}`;
 
-/** A capture's final state on its card. */
+function forgetPending(captureId: string) {
+  if (pending.some((p) => p.captureId === captureId)) setPending(pending.filter((p) => p.captureId !== captureId));
+}
+
+/**
+ * A capture's final state on its card. A routed card was already shown as saved: when it saved, nothing changes on it
+ * (it may have flown away already, and is not brought back). A routed entry held for its details (`decision.unfilled`)
+ * gets a quiet card of its own, under a new key, since the routed one may be mid-flight (it still flies and goes); any
+ * other outcome (a later attempt that ended unsure of the app, or failed) shows as usual, the held drawer included.
+ */
 function settle(key: string, kind: CaptureCard["kind"], createdAt: number, captureId: string, view: CaptureResponse) {
   const status = view.capture.status as string;
   const heard = view.capture.transcript;
   const filed = status === "saved" || status === "confirmed";
+  const card = cards.find((c) => c.key === key);
+  const wasRouted = pending.some((p) => p.captureId === captureId) || !!card?.routed;
+  forgetPending(captureId);
+  if (filed && wasRouted) {
+    if (card) setCard(key, { kind, createdAt, heard, captureId, result: view });
+    announce(true);
+    return;
+  }
+  if (status === "needs_confirmation" && (view.capture.decision as { unfilled?: string }).unfilled) {
+    setCard(`${key}:unfilled`, { kind, createdAt, heard, captureId, state: "failed", result: view, error: UNFILLED_NOTICE });
+    announce(true);
+    return;
+  }
+  // Shown as routed by an earlier attempt, now ending otherwise: a card of its own (the routed one flies and goes).
+  const at = card?.routed ? `${key}:final` : key;
   // Held (the pipeline was not sure where it goes): not saved yet, and the Logs page is where it is confirmed.
   const held = status === "needs_confirmation" ? "Not sure where this goes: confirm it in Logs." : null;
-  setCard(key, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: !!held, result: view, error: filed ? undefined : (held ?? view.capture.error ?? "This was not saved.") });
-  announce();
+  setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: !!held, result: view, error: filed ? undefined : (held ?? view.capture.error ?? "This was not saved.") });
+  announce(true);
 }
 
 /** Waits `ms`, or less if `event` fires on window first. */

@@ -11,7 +11,7 @@ const globalForDb = globalThis as unknown as { pool?: Pool };
 /**
  * One pool per process; Next.js dev hot-reloads modules, so it is cached on globalThis (a reload reuses it instead of
  * opening another, and a config change here needs a dev server restart). DATABASE_URL points at PgBouncer in transaction
- * mode when one is deployed, so the pool is small (DB_POOL_MAX, default 5): PgBouncer, not this pool, absorbs the
+ * mode when one is deployed, so the pool is modest (DB_POOL_MAX, default 10): PgBouncer, not this pool, absorbs the
  * concurrency. Nothing here may rely on session state outside a transaction (see withTenant). Idle timeout, keepalive,
  * the idle-error listener and the retry of reads on a dropped connection come from createPool (./pool.ts).
  */
@@ -25,10 +25,10 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /**
  * Runs `fn` inside a transaction scoped to one tenant.
  *
- * `SET LOCAL ROLE app_user` drops superuser privileges so RLS is enforced, and
- * `set_config('app.tenant_id', ..., true)` publishes the tenant to the policies
- * for the rest of this transaction only (the third argument = transaction-local,
- * which is what makes this safe behind a connection pooler).
+ * `set_config('role', 'app_user', true)` (= SET LOCAL ROLE app_user) drops superuser privileges so RLS is enforced,
+ * and `set_config('app.tenant_id', ..., true)` publishes the tenant to the policies for the rest of this transaction
+ * only (the third argument = transaction-local, which is what makes this safe behind a connection pooler). Both in one
+ * statement: one round trip fewer on every tenant transaction (begin, this, the work, commit).
  *
  * While the request carries a simulate-account cookie (an admin viewing someone else's account), the transaction
  * is opened READ ONLY first, so Postgres itself refuses any write: the last line of defence should a route miss
@@ -38,8 +38,7 @@ export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>
   const readOnly = await hasSimulationCookie();
   return db.transaction(async (tx) => {
     if (readOnly) await tx.execute(sql`set transaction read only`);
-    await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true)`);
-    await tx.execute(sql`set local role app_user`);
+    await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true), set_config('role', 'app_user', true)`);
     return fn(tx);
   });
 }
