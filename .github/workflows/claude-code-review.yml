@@ -1,0 +1,1073 @@
+name: Claude Code Review
+
+# Automated AI review on every pull request, whatever branch it targets.
+#
+# ENGINE:  /code-review's methodology, replicated inline in the prompt below --
+#          five parallel subagents, then 0-100 confidence scoring. The slash
+#          command itself is deliberately NOT used; see the note above `prompt:`.
+# FORMAT:  the structured report schema ported from our GitLab CI reviewer.
+# BILLING: the Claude subscription, via the OAuth token in CLAUDE_CODE_OAUTH_TOKEN.
+#          Not the API, not separately-metered credits.
+# STACK:   see AGENTS.md (imported by CLAUDE.md), README.md and docs/ --
+#          Next.js 16, Payload, Drizzle, pnpm, eslint. Deliberately not restated
+#          in the prompt: it derives every project specific from the repo's own
+#          docs at run time, so this file needs no edits as the project evolves.
+#
+# NOTE: by default claude-code-action@v1 mints its GitHub App token by posting
+# an OIDC token to Anthropic's exchange endpoint, which validates this file
+# against the copy on the default branch and returns HTTP 401
+# `workflow_not_found_on_default_branch` when they differ. The action then
+# skips silently. That gate made every branch cut before a workflow edit
+# unreviewable, and made this file unable to review its own changes. We pass
+# `github_token` instead (see the step below), which bypasses the exchange.
+on:
+  pull_request:
+    # No `branches:` filter, deliberately. It matches on the BASE branch -- the
+    # branch a PR merges INTO -- so listing [main, production] silently excluded
+    # every stacked PR (feature -> feature). Those produce no workflow run at
+    # all: no skipped job in the Checks tab, and the `claude-review` label is
+    # inert too, because base filtering happens before activity types are
+    # considered. Every PR is reviewed now, wherever it targets; the job gate
+    # below still skips drafts, bots, and `skip-review`.
+    #
+    # `edited` is deliberately NOT listed: with no title-based skip prefixes
+    # (see the job gate) a title rename never changes review eligibility, and
+    # listing it would re-run the review on every title or description edit.
+    #
+    # `labeled` is the manual re-run button (GitLab's "Run pipeline" has no
+    # GitHub equivalent, and Actions' Re-run replays the OLD workflow snapshot).
+    # The job-level gate lets it through only for the `claude-review` label.
+    # That label doubles as the live "review in progress" indicator: the review
+    # job applies it when it starts (using GITHUB_TOKEN, whose events never
+    # start new workflow runs -- so the automation cannot retrigger or cancel
+    # its own run) and clears it again in its final step. A HUMAN adding the
+    # label still triggers a fresh review, because human events do fire runs.
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+
+# Don't stack reviews: if new commits land while a review is running, cancel
+# the in-flight one and review only the latest commit. Saves subscription
+# usage, and is grouped per-PR so PRs don't cancel each other. The group is
+# claimed at queue time, BEFORE job-level `if` gates evaluate, so an inert
+# labeled event - any label other than claude-review, notably `claude-fixer`
+# which triggers the Claude Fixer workflow - would cancel an in-flight review
+# despite all its jobs being skipped. Those events get a unique throwaway
+# group instead, so they can never cancel anything.
+concurrency:
+  group: >-
+    ${{
+      github.event.action == 'labeled' && github.event.label.name != 'claude-review'
+      && format('claude-review-inert-{0}', github.run_id)
+      || format('claude-review-{0}', github.event.pull_request.number)
+    }}
+  cancel-in-progress: true
+
+# Least privilege for the built-in GITHUB_TOKEN:
+#   contents: read        -> checkout + read the code (the reviewer never edits)
+#   pull-requests: write  -> post the review comment, and collapse stale ones
+# No `id-token: write`: it was only ever needed to mint the OIDC token the
+# action exchanges for a GitHub App token, and passing `github_token` below
+# skips that path entirely. Re-add it if that input is ever removed, otherwise
+# the job aborts with "Could not fetch an OIDC token" before Claude runs.
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  # Fail-fast gate: lint + typecheck run BEFORE the Claude reviewer, so
+  # subscription usage is never spent on a PR that fails basic hygiene (and
+  # the reviewer's "assume CI runs them" rule is actually true). The job calls
+  # the branch's own `lint` / `typecheck` scripts, so this file tracks the
+  # repo's toolchain without edits here. --ignore-scripts: the checks need only
+  # the binaries linked into node_modules, never anyone's postinstall hooks
+  # (onnxruntime-node, livekit, protobufjs would otherwise build for nothing).
+  #
+  # `next typegen` before typecheck is required, not optional: Next 16 route
+  # handlers use the global `RouteContext` type, which only exists once route
+  # types are generated into .next/types. A clean checkout fails tsc with
+  # TS2304 without it. typegen takes ~2s and needs no env or database.
+  #
+  # The labeled clause mirrors the review job's gate: only the
+  # `claude-review` label warrants a run. Without it, adding any other
+  # label - notably `claude-fixer`, which triggers the Claude Fixer
+  # workflow - would burn a pointless lint run whose downstream review job
+  # is skipped anyway.
+  lint:
+    if: >-
+      ${{
+        github.event.pull_request.draft == false
+        && (
+          github.event.action != 'labeled'
+          || github.event.label.name == 'claude-review'
+        )
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Version comes from package.json's `packageManager` field.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm lint
+      - run: pnpm exec next typegen
+      - run: pnpm typecheck
+
+  review:
+    # Runs only after the lint gate passes; a lint failure skips the review
+    # entirely (no runner, no Claude usage) while still failing the check run.
+    needs: lint
+    # Gate: no content-based exceptions — chore, docs, and WIP-titled PRs are
+    # reviewed like everything else. Skipped are only the structurally
+    # unreviewable: drafts (not ready; reviewed on ready_for_review), bot PRs
+    # (dependabot/renovate), and the `skip-review` escape-hatch label. The
+    # labeled clause keeps `claude-review` as the only label that triggers a
+    # run; adding any other label stays inert.
+    #
+    # There are no further exceptions. PRs that modify THIS workflow file are
+    # reviewed like any other now that `github_token` bypasses the default-
+    # branch validation gate. Do NOT reach for `skip-review` on reviewer-config
+    # PRs: those are the highest-risk changes in the repo, since a rewrite of
+    # this file executes with the OAuth token in scope.
+    if: >-
+      ${{
+        github.event.pull_request.draft == false
+        && github.event.pull_request.user.type != 'Bot'
+        && !contains(github.event.pull_request.labels.*.name, 'skip-review')
+        && (
+          github.event.action != 'labeled'
+          || github.event.label.name == 'claude-review'
+        )
+      }}
+    runs-on: ubuntu-latest
+    # A cold review measured 21m21s on the pilot repo. 45 leaves real headroom
+    # without letting a hung run burn forever.
+    timeout-minutes: 45
+    steps:
+      # Live "review in progress" indicator: applied the moment the review job
+      # starts (every push and any other trigger that reaches this job) and
+      # cleared by the final step. Adding it via GITHUB_TOKEN cannot start a
+      # new workflow run (GitHub's recursion guard), so this never retriggers
+      # or cancels the run that set it. No-op if the label is already present.
+      - name: Mark review in progress
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if gh api --method POST "repos/${REPO}/issues/${PR}/labels" \
+            -f "labels[]=claude-review" > /dev/null 2>&1; then
+            echo "claude-review label applied."
+          else
+            echo "Could not apply the claude-review label; continuing."
+          fi
+
+      # fetch-depth: 0 (not 1) because the review dedicates one of its five
+      # subagents to `git blame` / history analysis, and another to prior commits
+      # touching these files. With a shallow clone those agents silently have
+      # nothing to read and their findings are lost.
+      - name: Check out the PR
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Timestamp for the "Verify the review was posted" step below: only a
+      # report comment created after this instant counts as this run's output.
+      - name: Stamp run start
+        id: clock
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      # ---------------------------------------------------------------------
+      # SESSION CONTINUITY
+      #
+      # claude-code-action exposes a `session_id` output, documented as usable
+      # with `--resume` to continue a conversation. On its own that is useless
+      # across runs: the transcript lives in ~/.claude/projects/<cwd-slug>/
+      # <session-id>.jsonl on an ephemeral runner that is destroyed when the job
+      # ends, so run N+1 always starts cold.
+      #
+      # These steps close that gap by carrying the transcript between runs of
+      # the SAME pull request in the Actions cache. When a PR gets a second
+      # commit, Claude resumes the conversation it already had about this PR
+      # instead of re-deriving the codebase from scratch. Measured on the pilot
+      # repo: 21m21s / 66 turns cold -> 2m48s / 6 turns resumed.
+      #
+      # Cache scope note: caches written by a `pull_request` run are scoped to
+      # refs/pull/<N>/merge, so they are visible to later runs of this PR only.
+      # That is exactly the isolation we want; PRs cannot read each other's
+      # sessions.
+      #
+      # SECURITY: cache ONLY ~/.claude/projects (transcripts) and our own state
+      # dir. Never cache ~/.claude wholesale -- the CLI writes credential
+      # material there, and Actions caches are readable by anyone who can open
+      # a PR against this repo.
+      - name: Restore Claude session for this PR
+        id: session_cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.claude/projects
+            ~/.claude-session
+          key: claude-session-pr${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            claude-session-pr${{ github.event.pull_request.number }}-
+
+      # Decides cold vs incremental and builds the matching task brief. A
+      # resume is only attempted when BOTH the recorded session id and the
+      # transcript file it names survived the cache round-trip; a session id
+      # pointing at a missing transcript makes the CLI abort.
+      - name: Decide review mode
+        id: session
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          STATE_DIR="$HOME/.claude-session"
+          PROJECTS_DIR="$HOME/.claude/projects"
+
+          PREV_ID=""
+          PREV_SHA=""
+          DELIVERED_SHA=""
+          [ -f "$STATE_DIR/session-id" ]    && PREV_ID="$(cat "$STATE_DIR/session-id")"
+          [ -f "$STATE_DIR/head-sha" ]      && PREV_SHA="$(cat "$STATE_DIR/head-sha")"
+          [ -f "$STATE_DIR/delivered-sha" ] && DELIVERED_SHA="$(cat "$STATE_DIR/delivered-sha")"
+
+          TRANSCRIPT=""
+          if [ -n "$PREV_ID" ] && [ -d "$PROJECTS_DIR" ]; then
+            TRANSCRIPT="$(find "$PROJECTS_DIR" -type f -name "${PREV_ID}.jsonl" 2>/dev/null | head -1 || true)"
+          fi
+
+          # Both resume briefs open by telling Claude it already delivered a
+          # report, so a transcript is only safe to resume if the run that
+          # produced it actually delivered one. PR #29 proved the cost of
+          # skipping that check: a cold run computed a full review and failed
+          # to post it, and the very next run resumed it, was told the job was
+          # already done, and exited with num_turns: 0 having done nothing.
+          # "Verify the review was posted" stamps delivered-sha with the head
+          # it confirmed, so pairing it against PREV_SHA tells us whether THIS
+          # transcript ends in a delivered review or an undelivered one.
+          RESUMABLE=0
+          if [ -n "$TRANSCRIPT" ] && [ -n "$PREV_SHA" ] && [ "$DELIVERED_SHA" = "$PREV_SHA" ]; then
+            RESUMABLE=1
+          fi
+
+          echo "cache hit key : ${{ steps.session_cache.outputs.cache-matched-key || 'none' }}"
+          echo "prev session  : ${PREV_ID:-none}"
+          echo "prev head sha : ${PREV_SHA:-none}"
+          echo "delivered sha : ${DELIVERED_SHA:-none}"
+          echo "transcript    : ${TRANSCRIPT:-none}"
+          echo "resumable     : $RESUMABLE"
+
+          if [ -n "$TRANSCRIPT" ]; then
+            echo "size (bytes)  : $(wc -c < "$TRANSCRIPT")"
+            echo "lines         : $(wc -l < "$TRANSCRIPT")"
+          fi
+
+          if [ -n "$TRANSCRIPT" ] && [ "$RESUMABLE" = "0" ]; then
+            echo "Transcript found, but its run never delivered a report; reviewing cold."
+          fi
+
+          # ---- Build the delta context (best effort) ----
+          RANGE_OK=0
+          if [ -n "$PREV_SHA" ] && git cat-file -e "${PREV_SHA}^{commit}" 2>/dev/null; then
+            RANGE_OK=1
+          fi
+
+          : > brief.txt
+
+          if [ "$RESUMABLE" = "1" ] && [ "$PREV_SHA" = "$HEAD_SHA" ]; then
+            # Re-triggered with no new commits: an un-WIP title rename or a
+            # manual re-run. Don't hand Claude a brief claiming new commits
+            # landed with an empty commit list under it.
+            MODE=rerun
+            echo "resume_arg=--resume $PREV_ID" >> "$GITHUB_OUTPUT"
+
+            {
+              echo "## RE-RUN WITHOUT NEW COMMITS"
+              echo
+              echo "You already reviewed this pull request up to ${HEAD_SHA} earlier in this"
+              echo "same conversation and delivered a report. This run was re-triggered without"
+              echo "any new commits - a title edit (e.g. un-marking work-in-progress) or a"
+              echo "manual re-run. Everything you learned is still in your context."
+              echo
+              echo "Do this:"
+              echo
+              echo "1. Do NOT re-run the review subagents and do NOT re-read the full diff."
+              echo "2. Re-verify each finding from your previous report against the current"
+              echo "   code with targeted reads only, in case anything was amended."
+              echo "3. Deliver a fresh report describing the current state, per the OUTPUT"
+              echo "   FORMAT and HOW TO DELIVER sections. The workflow collapses your"
+              echo "   previous comment automatically."
+            } >> brief.txt
+          elif [ "$RESUMABLE" = "1" ]; then
+            MODE=incremental
+            echo "resume_arg=--resume $PREV_ID" >> "$GITHUB_OUTPUT"
+
+            {
+              echo "## INCREMENTAL REVIEW"
+              echo
+              echo "You already reviewed this pull request earlier in this same conversation"
+              echo "and delivered a report on it. New commits have landed since. Everything you"
+              echo "learned about this repository is still in your context. Do not rediscover it."
+              echo
+              echo "Previously reviewed up to: ${PREV_SHA:-unknown}"
+              echo "Now reviewing up to:       ${HEAD_SHA}"
+              echo
+            } >> brief.txt
+
+            if [ "$RANGE_OK" = "1" ]; then
+              {
+                echo "New commits since your last review:"
+                echo
+                # --max-count, NOT `| head -20`: head exiting early would SIGPIPE
+                # git log on a long range, and pipefail turns that into a job abort.
+                git log --no-merges --max-count=20 --format='- %h %s' "${PREV_SHA}..${HEAD_SHA}"
+                echo
+                echo "Files touched since your last review:"
+                echo
+                git diff --stat "${PREV_SHA}" "${HEAD_SHA}" | tail -40
+                echo
+              } >> brief.txt
+            else
+              {
+                echo "The previous head commit is no longer reachable (likely a force-push),"
+                echo "so no incremental range is available. Re-read the full diff with"
+                echo "gh pr diff, but still reuse what you already know about this codebase."
+                echo
+              } >> brief.txt
+            fi
+
+            {
+              echo "Do this:"
+              echo
+              if [ "$RANGE_OK" = "1" ]; then
+                echo "1. Read ONLY the incremental diff: git diff ${PREV_SHA}..${HEAD_SHA}"
+              else
+                echo "1. Read the current diff with gh pr diff."
+              fi
+              echo "   Do NOT re-run the five parallel review subagents. You already have their"
+              echo "   conclusions in this conversation. Spawn a subagent only if a new commit"
+              echo "   touches an area you have not examined yet. Exception: if your earlier"
+              echo "   run skipped the full review as docs/chore-only and this push introduces"
+              echo "   code that executes at runtime, run the full cold methodology now."
+              echo "2. For every finding in your previous report, decide whether it is now"
+              echo "   FIXED, STILL PRESENT, or CHANGED. Verify against the current code, do"
+              echo "   not assume. State the verdict for each one in the Summary section."
+              echo "3. Review the new commits for new issues using the same principles and"
+              echo "   severity guide below. Apply the same 0-100 confidence scoring and"
+              echo "   discard anything below 80."
+              echo "4. Deliver a fresh report describing the CURRENT state of the pull"
+              echo "   request, per the OUTPUT FORMAT and HOW TO DELIVER sections."
+              echo "   Findings you confirmed as fixed must not reappear as open findings;"
+              echo "   mention them in the Summary as resolved instead."
+            } >> brief.txt
+          else
+            MODE=cold
+            echo "resume_arg=" >> "$GITHUB_OUTPUT"
+
+            {
+              echo "## ANALYSIS METHODOLOGY"
+              echo
+              echo "Work through these steps in order. Make a todo list first."
+              echo
+              echo "1. Read the change: gh pr view for context and gh pr diff for the diff."
+              echo "2. Collect the repository guidance: the root CLAUDE.md and AGENTS.md it"
+              echo "   imports, README.md, docs/README.md, docs/agents/working-notes.md (its"
+              echo "   fixed decisions and where-things-live table), any docs/architecture or"
+              echo "   docs/decisions file covering the areas this PR touches, and any CLAUDE.md"
+              echo "   or AGENTS.md in directories it modifies. Treat them as binding repository"
+              echo "   convention, not suggestions."
+              echo "3. Proportionality gate: if the diff touches ONLY documentation, prose,"
+              echo "   code comments, lockfiles, formatting, or CI/tooling chore config --"
+              echo "   nothing that executes at runtime -- do NOT launch the subagents."
+              echo "   Deliver a short report per the OUTPUT FORMAT and HOW TO DELIVER"
+              echo "   sections: one Summary sentence noting the full review was skipped as"
+              echo "   docs/chore-only, and None under both findings sections. Then stop"
+              echo "   analysing and deliver."
+              echo "4. Launch 5 parallel subagents with the Task tool to review the change"
+              echo "   independently. Each returns a list of issues with the reason each was"
+              echo "   flagged:"
+              echo "   a. CLAUDE.md adherence - does the change comply with documented guidance?"
+              echo "   b. Shallow bug scan - read only the changed lines and look for obvious"
+              echo "      bugs. Focus on large bugs; ignore nitpicks and likely false positives."
+              echo "   c. Historical context - git blame and git log on the modified code, to"
+              echo "      catch bugs that are only visible given how this code got here."
+              echo "   d. Prior art - earlier PRs touching these files and any review comments"
+              echo "      on them that still apply."
+              echo "   e. Code comments - check the change complies with guidance written in"
+              echo "      comments in the modified files."
+              echo "5. For every issue found, score your confidence from 0 to 100 that it is"
+              echo "   real and not a false positive:"
+              echo "   - 0: false positive, or a pre-existing issue."
+              echo "   - 25: might be real, could not verify."
+              echo "   - 50: verified real, but a nitpick or rare in practice."
+              echo "   - 75: verified, very likely hit in practice, or named directly in the repo docs."
+              echo "   - 100: certain, evidence directly confirms it."
+              echo "6. Discard every issue scoring below 80. If nothing survives, say so - an"
+              echo "   empty review is a good outcome."
+              echo "7. Deliver the survivors using the OUTPUT FORMAT and HOW TO DELIVER"
+              echo "   sections below."
+            } >> brief.txt
+          fi
+
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "Review mode: $MODE"
+          echo "----- task brief -----"
+          cat brief.txt
+          echo "----------------------"
+
+          {
+            echo "task_brief<<CLAUDE_BRIEF_EOF"
+            cat brief.txt
+            echo "CLAUDE_BRIEF_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Claude review mode: \`$MODE\`"
+            echo
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Cache key matched | \`${{ steps.session_cache.outputs.cache-matched-key || 'none' }}\` |"
+            echo "| Resumed session | \`${PREV_ID:-none}\` |"
+            echo "| Previous head | \`${PREV_SHA:-none}\` |"
+            echo "| Current head | \`${HEAD_SHA}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Ported from the GitLab reviewer: fold prior Claude reviews into a
+      # <details> block so the PR shows one current review while keeping the
+      # audit trail. Matches on the report's own "Summary" heading, posted by
+      # github-actions[bot] only (a human quoting a review is never rewritten),
+      # and skips comments already collapsed so re-runs are idempotent.
+      - name: Collapse previous Claude reviews
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          gh api "repos/${REPO}/issues/${PR}/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("📝 Summary")) | select(.body | startswith("<details>") | not) | {id: .id, body: .body}' \
+          > stale_reviews.jsonl || true
+
+          if [ ! -s stale_reviews.jsonl ]; then
+            echo "No previous Claude reviews to collapse."
+            exit 0
+          fi
+
+          while IFS= read -r note; do
+            [ -z "$note" ] && continue
+            NOTE_ID=$(printf '%s' "$note" | jq -r '.id')
+            # Best-effort, like the listing above: a comment deleted between
+            # list and PATCH (404) must not abort the job before Claude runs.
+            if printf '%s' "$note" \
+              | jq '{body: ("<details>\n<summary>Previous review (outdated)</summary>\n\n" + .body + "\n</details>")}' \
+              | gh api --method PATCH "repos/${REPO}/issues/comments/${NOTE_ID}" --input - > /dev/null; then
+              echo "Collapsed previous review comment ${NOTE_ID}"
+            else
+              echo "Failed to collapse comment ${NOTE_ID}; continuing"
+            fi
+          done < stale_reviews.jsonl
+
+      - name: Run Claude review
+        id: claude
+        # PINNED to a full SHA, deliberately not @v1: the v1 tag is a moving
+        # pointer and has shipped breaking CLI bumps before (the 2026-08-11 move
+        # to CLI 2.1.228 permission-denied every allowlisted Bash delivery and
+        # made resumed runs exit with num_turns: 0).
+        #
+        # This is v1.0.248 (CLI 2.1.296, 2026-10-09), moved up from v1.0.190 /
+        # CLI 2.1.227 for the security fixes in between: shell-quote
+        # CVE-2026-9277 (#1557), checkout-credential neutralising (#1526),
+        # secret redaction in comment outputs (#1693), and ALL_INPUTS stripped
+        # from the Claude subprocess env (#1692). Delivery is workflow-owned
+        # now (see "Post the review report"), so a Bash-denial regression can
+        # no longer silently lose a report. If a cold run regresses, roll back
+        # to 5ef2e550a465a721f4f45e4a7d3c340c873e1dcc (v1.0.190). Bump the SHA
+        # here and in claude-fixer.yml together.
+        uses: anthropics/claude-code-action@1d6de8cb0c237e7c15e9e1bdf973826ebae490cc # v1.0.248
+        # Subagents run in the FOREGROUND, deliberately. In `-p` mode and the
+        # Agent SDK the CLI backgrounds a subagent by default (docs: sub-agents),
+        # and its result reaches the parent as a notification in a LATER turn.
+        # This action, from v1.0.146 on and still at this pin, breaks out of its
+        # message loop at the FIRST `result` (base-action/src/run-claude-sdk.ts),
+        # on the premise that nothing follows one. With background subagents in
+        # flight that premise is false: the SDK emits an interim `result` when the
+        # parent's dispatch turn ends, the action stops there, and the turn that
+        # writes review-report.md never runs - a "successful" 61-turn, $17.54
+        # review that delivered through neither channel (PR #44, run
+        # 35605518297). Upstream: anthropics/claude-code-action#1499, #1462 and
+        # #1852, all still open at v1.0.248 (checked 2026-10-13); reported there as a 30-43% failure rate, decided by whether the
+        # parent happens to still be busy when its subagents finish.
+        #
+        # This switch is the documented one (docs: env-vars): it removes the
+        # `run_in_background` parameter from the subagent and Bash tools, so the
+        # model cannot background a reviewer even if it tries. The five
+        # reviewers still run in parallel; the parent simply waits for them
+        # inside its turn. Remove it only once #1499 is fixed in the pinned
+        # release.
+        env:
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
+        with:
+          # Bypasses the default-branch workflow validation described at the top
+          # of this file: action.yml maps this input to OVERRIDE_GITHUB_TOKEN,
+          # and setupGitHubToken() returns it immediately without requesting an
+          # OIDC token or calling the App-token exchange that enforces the gate.
+          # Cost: everything acts as github-actions[bot] rather than the Claude
+          # App, and rewriting this workflow no longer needs a main-side commit
+          # to take effect -- acceptable here, since that already requires push
+          # access to the repo, and fork PRs never receive these secrets.
+          # (The review comment itself is posted by the "Post the review
+          # report" step below with the same token; `pull-requests: write`
+          # above is what allows that.)
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # To debug a silent no-op, set show_full_output: true here. It reveals
+          # every assistant message and tool call, which are hidden by default.
+          # Leave it OFF normally: it dumps all tool results, which can contain
+          # secrets, into the Actions log.
+          # NOTE: do not put `/code-review` here. It resolves natively in the
+          # runner and its analysis is excellent, but it carries its own output
+          # contract ("this review's output contract is the JSON block above")
+          # and takes over the whole session -- three runs all ended with
+          # num_turns: 0, a perfect review returned as JSON to stdout, and
+          # nothing posted to the PR. Neither a user-message instruction nor
+          # --append-system-prompt could override it, because the main agent
+          # loop never takes a normal turn. Its methodology is replicated
+          # explicitly in the "Decide review mode" brief above instead, which
+          # keeps the engine and gives us control of delivery.
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            You are a senior code reviewer embedded in a CI pipeline. Review only
+            the changes this pull request introduces against its base branch.
+
+            ${{ steps.session.outputs.task_brief }}
+
+            Treat these as false positives and do not report them:
+            - Pre-existing issues, and real issues on lines this PR did not modify.
+            - Things a linter, type checker or compiler would catch. Assume CI runs them.
+            - Changes that are likely intentional or follow from the broader change.
+            - Pedantic nitpicks a senior engineer would not raise.
+
+            ## PRINCIPLES
+
+            1. **Signal over noise.** Only flag issues that genuinely matter: bugs, security vulnerabilities, data loss risks, crashes, race conditions, unhandled edge cases, API contract violations, or substantive architecture/convention drift as defined in the sections below. If there is nothing critical, say so and move on.
+            2. **Do not duplicate static analysis.** Do not flag formatting, import order, naming conventions, unused imports, type errors, or missing translation keys. The repository's configured lint, format, typecheck and i18n checks already cover those in CI and pre-commit hooks.
+            3. **Do not fabricate issues.** If the code looks correct, say it looks correct. Never invent problems to justify your existence. An empty review is a valid and good outcome.
+            4. **Be specific.** Always reference the exact file path and line number. Always quote the offending code snippet. A reviewer should understand the problem without navigating away from your comment.
+            5. **State your confidence.** If you are uncertain about an issue, say so explicitly. A clearly-hedged flag is more useful than a confident false positive.
+            6. Review ONLY the code that was changed or directly affected by the changes. Do not review unchanged code unless a change introduces a bug in how it interacts with existing code.
+            7. **Enforce reuse and consistency.** If the author built a new component/hook/helper/query/action/policy/validator/access check that already exists (or a very close equivalent exists), flag it as architecture drift.
+            8. **Treat unnecessary reinvention as a quality risk.** Duplicating existing logic creates long-term bugs and inconsistent behavior. This is not a style nit; treat it as a substantive issue when evidence is strong.
+            9. **Require evidence for duplication flags.** When you report duplicate or parallel logic, cite both: (a) the new code in this PR, and (b) the existing reusable code path that should be used or extended instead.
+            10. **Do not force reuse when intent is genuinely different.** If behavior differs for a valid domain reason, do not flag it.
+            11. **Mandatory lookup before approving new abstractions.** If the PR introduces a new component/hook/helper/query/action/policy/validator, first search for equivalent existing symbols and patterns. Treat this lookup as required, not optional.
+            12. **Show lookup evidence.** For any reuse-related finding (or an explicit "no duplication found" conclusion), include concise search evidence: the terms or patterns searched and the most relevant matching files reviewed.
+            13. **Consistency over novelty.** Prefer the established repository pattern even when an alternative might be "technically better."
+            14. **Nearest-neighbor rule.** Compare changed code with the most similar nearby module and enforce alignment in naming, control flow, error-handling style, folder placement, and API contracts.
+            15. **Convention drift is a real defect when it harms maintainability.** Treat divergence as review-worthy when it increases reasoning or refactor cost, not as a cosmetic preference.
+
+            ## THE REPO DOCS ARE THE SOURCE OF TRUTH
+
+            "The repo docs" = the root CLAUDE.md (which imports AGENTS.md),
+            README.md, docs/README.md, docs/agents/working-notes.md, the
+            docs/architecture and docs/decisions files covering the areas this
+            PR touches, plus any nested CLAUDE.md or AGENTS.md in directories
+            this PR touches. AGENTS.md says this Next.js version differs from
+            your training data: check node_modules/next/dist/docs before
+            flagging Next.js API usage as wrong. Their conventions
+            are binding. This prompt deliberately restates none of them - every
+            project specific (structure, stack, helper inventory, generated-file
+            list) comes from the repo docs at review time, so it cannot go stale.
+
+            - Build the reuse map by exploring the actual tree with Glob/Grep
+              before judging whether an abstraction already exists.
+            - Hand-editing a generated file is a finding. The repo docs list
+              those files and their regenerate commands; linters are typically
+              configured to ignore them, so nothing else will catch it.
+            - Precedence: where this prompt conflicts with the current docs or
+              code, the repository wins. Never flag code against a rule the
+              current docs and the code's neighbours no longer support.
+
+            Reuse rule of thumb: prefer reusing or extending existing behavior
+            in the documented layers over a parallel implementation. Accept a
+            new abstraction only for materially different domain intent.
+
+            ## CONVENTION ENFORCEMENT CHECKS
+
+            Derive the concrete checklist from the repo docs. These are the
+            recurring CATEGORIES to check, phrased structurally so they track
+            the docs rather than any snapshot of them. Flag when the PR:
+
+            - Violates layering or placement: logic living in a layer the docs
+              assign elsewhere (business rules in a route, page, or schema
+              definition instead of the domain layer; I/O inside a layer the
+              docs define as pure; a fat boundary handler that should delegate).
+            - Accepts external input into a handler without the boundary
+              validation mechanism the repository standardises on.
+            - Inlines an ad-hoc role or permission check, or hardcodes a role
+              string, where shared access helpers and constants exist.
+            - Adds an endpoint or procedure with a weaker auth level than its
+              neighbours use, or downgrades the auth level of an existing one.
+            - Bypasses a blessed entry point the docs designate - e.g. calling
+              an underlying library directly instead of the repository's wrapper
+              that attaches required behavior.
+            - Mixes failure contracts within a domain (miss -> null vs typed
+              error vs graceful degrade). Match the nearest neighbour.
+            - Introduces a second pattern for an existing concern in the same domain.
+            - Reimplements an established shared helper locally instead of
+              importing it (access checks, class-name composition, money and
+              date utilities, error classifiers, rate limiting, and whatever
+              else the shared utility layers currently hold).
+            - Uses a relative deep import where an import alias is the convention.
+            - Marks a component client-side when it needs none of the things the
+              docs say justify it (browser APIs, local state or effects,
+              client-side data fetching, interactive handlers).
+            - Hand-edits a generated file instead of regenerating it.
+
+            Do NOT flag as convention drift:
+            - Pure formatting or style items already covered by the repository's
+              configured formatter and linter.
+            - Intentional divergence clearly justified by domain requirements in the diff.
+            - Subjective "best practice" suggestions that conflict with the
+              documented conventions.
+
+            ## SEVERITY GUIDE
+
+            Flag these:
+            - SQL injection, XSS, command injection, path traversal, SSRF.
+              Where the data layer parameterises queries through a tagged
+              template or query builder, flag strings concatenated BEFORE they
+              reach that mechanism - that is where injection sneaks past it.
+            - Hardcoded secrets, tokens, or credentials
+            - Missing or weakened authorization: any procedure, route handler,
+              collection access rule, or middleware guard that becomes reachable
+              by a less privileged caller than its neighbours. Every documented
+              auth gate is a security boundary.
+            - Public endpoints added without the rate limiting their neighbours use
+            - Violations of the documented money-handling invariant, including
+              money fields whose names disguise the unit.
+            - Migration risk as defined by the documented migration rules:
+              destructive renames instead of in-place ones, forbidden schema-push
+              modes, identifier-length hazards the docs call out.
+            - A transaction that is not committed or rolled back on every path,
+              or a read-then-write sequence that should be inside one
+            - Null/undefined dereferences that will crash at runtime
+            - Off-by-one errors, infinite loops, or unreachable code paths
+            - Race conditions or concurrency issues
+            - Silent data corruption (wrong field, truncated values, lost precision,
+              a localized field written to the wrong locale)
+            - Broken error handling that swallows failures
+            - Server-only data, secrets, or full documents leaked into a client
+              component or into serialized props
+            - New duplicate components/hooks/helpers/queries/actions/policies that
+              replicate existing shared abstractions with equivalent behavior
+            - Bypassing established shared access checks, validators, or query/action
+              helpers by re-implementing similar logic locally
+            - Breaking established repository conventions in a way that increases
+              maintenance cost
+
+            Do NOT flag these:
+            - Missing tests (unless the code is untestable by design)
+            - Stylistic preferences
+            - Performance micro-optimizations
+            - "Consider using X instead of Y" style opinions
+            - TODOs or missing docs
+            - Pre-existing issues on lines this PR did not modify
+
+            ## OUTPUT FORMAT
+
+            Respond using ONLY the structure below. Do not add preamble or commentary outside of it.
+
+            Report at most 4 findings total across Critical Issues and Suggestions.
+            Prefer fewer findings over weak or repetitive ones. Be concise, but never
+            compress useful context into dense prose.
+
+            Use this exact GitHub Markdown layout:
+
+            ## 📝 Summary
+
+            <Use 1-3 short paragraphs. First describe what changed, then give the overall review result. Keep each paragraph focused on one idea and do not repeat finding details.>
+
+            ## 🔴 Critical Issues
+
+            ### <Short finding title>
+
+            **File:** `path/to/file.ts:line`
+
+            ```diff
+            <Only the relevant code, at most 10 lines total>
+            ```
+
+            <Use 1-2 short paragraphs to explain the concrete problem.>
+
+            **Why it matters:** <One sentence describing the likely impact.>
+
+            **Recommended fix:** <One sentence describing the smallest appropriate fix.>
+
+            <details>
+            <summary><strong>How this works</strong></summary>
+
+            <Explain the relevant control or data flow in plain language. Name the important functions or components and show where the incorrect behavior enters the flow. Use short paragraphs and assume the reader is unfamiliar with this part of the codebase.>
+
+            </details>
+
+            | Metric | Score |
+            | --- | --- |
+            | Confidence | ⚠️⚠️⚠️⚠️⚪ 4/5 |
+            | Potential Impact | 🔥🔥🔥⚪⚪ 3/5 |
+            | Effort to Fix | 🔧🔧⚪⚪⚪ 2/5 |
+
+            ---
+
+            ## 💡 Suggestions (Non-blocking)
+
+            <Use the same finding layout as Critical Issues.>
+
+            Formatting rules:
+            - If a finding needs multiple file references, replace `File` with a short `Files` bullet list.
+            - Replace the example metric values with the actual scores. Repeat the metric emoji for the score and use ⚪ for the remaining positions, always totaling 5 symbols.
+            - The Confidence metric is your 0-100 score mapped to fifths: 80-89 -> 4/5, 90-100 -> 5/5. Anything below 80 was already discarded, so a reported finding never shows 3/5 or less.
+            - Put a blank line before and after every heading, paragraph, code block, list, and table. Never place explanation, impact, fix, How this works, or metrics together on one paragraph line.
+            - Keep paragraphs short: one idea and no more than 2 sentences per paragraph.
+            - Avoid run-on sentences, semicolon chains, comma-heavy inventories, and long parenthetical asides. Split them into separate sentences or paragraphs.
+            - When presenting 3 or more files, changes, reasons, steps, or examples, use a bullet list instead of placing them in one sentence.
+            - In How this works, explain only the mechanism needed to understand the finding. Do not repeat the problem, impact, or recommended fix.
+            - Use no more than one code block per finding unless two snippets are required to prove duplication.
+            - End every finding with `---` so adjacent findings remain visually separated.
+            - For any reuse/duplication finding, include:
+              - `Existing reusable target: <path/symbol>`
+              - `Lookup evidence: <searched patterns + relevant matches reviewed>`
+            - For any convention-drift finding, include:
+              - `Established convention reference: <neighbor file/path/symbol>`
+              - `Drift introduced: <what changed and why it increases maintenance cost>`
+            - If there is nothing to add for Critical Issues or Suggestions, write only `None` beneath that section heading.
+
+            ## HOW TO DELIVER THE REVIEW
+
+            You never post to GitHub yourself. The workflow posts the PR comment
+            after you finish, taking the report from whichever of these two
+            channels survives — deliver through BOTH; they are redundant on
+            purpose so delivery cannot hinge on any single step of yours:
+
+            1. Write the complete report to a file named `review-report.md` in
+               the working directory, using the Write tool.
+            2. Then end the session with your final message being that same
+               complete report, verbatim — nothing before it, nothing after it.
+
+            Do NOT run `gh pr comment` or any other posting command; posting
+            commands are deliberately absent from the permission allowlist, and a
+            denied command is expected — never spend turns retrying one. Do not
+            post inline comments — this schema is a single structured report.
+
+            Even when you find nothing, still deliver the full report through
+            both channels with `None` under both finding sections.
+          # No `model` input exists on v1 -- these flags pass straight to the Claude
+          # CLI. --allowedTools must include Task because the cold-run brief
+          # instructs Claude to fan out into five parallel review subagents; without
+          # Task it silently reviews single-threaded and the findings get thinner.
+          # Write is required for delivery channel one: the report is written to
+          # review-report.md and the "Post the review report" step below posts it
+          # with --body-file. There is deliberately NO Bash(gh pr comment:*) here:
+          # the model never posts the comment itself. Delivery used to be the
+          # model's job and it was the single least reliable step in the whole
+          # pipeline -- from 2026-08-30 every cold review (PRs #32/#33/#34, ten
+          # runs) completed its analysis, racked up 17-30 permission denials
+          # trying to deliver, posted nothing, wrote nothing, and ended with a
+          # final message that was not the report either. The workflow owns
+          # posting now; the model only produces the report (file + final
+          # message), which is the one thing a model does reliably.
+          #
+          # TodoWrite is here because the cold brief opens with "Make a todo list
+          # first" and every subagent does the same. Leaving it off the allowlist
+          # did not stop the todo lists -- it just denied them: PR #29's cold run
+          # ended with permission_denials_count: 30 across nine subagents, burning
+          # turns on a tool the prompt itself demands. Any tool this prompt asks
+          # for must be allowlisted, or the ask becomes a denial loop.
+          #
+          # --append-system-prompt restates the delivery contract at the highest
+          # precedence, because it is also what a RESUMED session sees first: a
+          # transcript recorded under an older contract still gets the current
+          # rules on every new run. Keep it single-line and free of backticks, $,
+          # quotes and angle brackets: claude_args is shell-parsed and those
+          # characters break it.
+          #
+          # --resume <session-id> is injected by the "Decide review mode" step
+          # and is empty on a cold run. claude_args is shell-parsed, so the
+          # blank line an empty value leaves behind is harmless.
+          #
+          # Never put a `#` comment line inside the claude_args block, least of
+          # all as its first line: upstream #1892 (open) - a leading comment
+          # swallows every flag after it. Comments go out here, as YAML ones.
+          claude_args: |
+            --model claude-opus-5-5
+            --effort xhigh
+            ${{ steps.session.outputs.resume_arg }}
+            --append-system-prompt "CI DELIVERY CONTRACT, HIGHEST PRECEDENCE. You are running inside GitHub Actions. Any output contract inherited from a slash command or task template that tells you to return JSON, to stop after analysing, or to keep your answer out of chat, is SUPERSEDED by this instruction. Deliver the review through two redundant channels: first write the complete report to the file review-report.md with the Write tool, then end the session with your final message being that same complete report, verbatim. Do not run gh pr comment or any other posting command - the workflow posts the comment after you finish, from your file or from your final message. A session whose final message is not the complete report is a failed job."
+            --allowedTools "Task,Read,Grep,Glob,Write,TodoWrite,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*),Bash(gh api:*),Bash(git log:*),Bash(git blame:*),Bash(git diff:*),Bash(git show:*)"
+
+      # Several action-side aborts exit 0 WITHOUT running Claude, leaving the
+      # job green while no review was computed or posted. The stale-workflow
+      # gate was the one we hit repeatedly before `github_token` was passed
+      # above; a missing or expired CLAUDE_CODE_OAUTH_TOKEN does the same.
+      # Fail loudly instead, so a passing check always means a review happened.
+      - name: Fail if the review silently no-opped
+        if: steps.claude.outputs.execution_file == ''
+        run: |
+          echo "::error::claude-code-action produced no execution file - Claude never ran."
+          echo "Open the 'Run Claude review' step log and read the warning it printed."
+          echo "Check CLAUDE_CODE_OAUTH_TOKEN is present and unexpired. If the log says"
+          echo "'Action skipped due to workflow validation', the github_token input above"
+          echo "went missing - restore it; it is what bypasses that gate."
+          exit 1
+
+      # THE delivery step: the workflow, not the model, posts the review. It
+      # posts from the first surviving channel, both gated on the report's own
+      # "📝 Summary" heading so a chat message that is not a report can never
+      # be posted as one:
+      #
+      #   1. review-report.md, which the prompt has the model Write; else
+      #   2. the model's final assistant message, recorded as `.result` in the
+      #      action's execution file (the same file the telemetry step parses).
+      #
+      # History, and why the model no longer posts: delivery-by-model was the
+      # least reliable step in the pipeline across every CLI version tried.
+      # PR #19: two full reviews (55 and 35 turns) each ended with 11-12
+      # permission denials and no comment. PR #29: a 44-turn, $12.45 cold
+      # review reached neither the Write nor the comment. 2026-08-30 onward:
+      # ten straight cold runs on PRs #32/#33/#34 completed the analysis and
+      # delivered nothing at all - and because the old prompt said to
+      # communicate ONLY via the comment, the final message was not the report
+      # either, so there was nothing to recover. The prompt now mandates the
+      # report through both channels above, and posting is workflow-owned.
+      - name: Post the review report
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          STARTED: ${{ steps.clock.outputs.started }}
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          set -euo pipefail
+
+          # A report comment may already exist for this run - a leftover
+          # old-contract transcript resumed from cache can still post via the
+          # allowlisted gh api. Never double-post.
+          COUNT=$(gh api "repos/${REPO}/issues/${PR}/comments" --paginate \
+            | jq -s --arg since "$STARTED" \
+                '[flatten[] | select(.user.login == "github-actions[bot]") | select(.body | contains("📝 Summary")) | select(.created_at >= $since)] | length')
+
+          if [ "$COUNT" -ge 1 ]; then
+            echo "A report comment already landed since ${STARTED}; not posting another."
+            exit 0
+          fi
+
+          # GitHub rejects an issue comment over 65536 characters; trim rather
+          # than let gh fail the step and hide the verify step's diagnostics.
+          post_report() {
+            if [ "$(wc -c < "$1")" -gt 60000 ]; then
+              head -c 60000 "$1" > "$1.trimmed"
+              printf '\n\n---\n\n_Report truncated by the workflow: it exceeded GitHub'"'"'s comment size limit._\n' \
+                >> "$1.trimmed"
+              mv "$1.trimmed" "$1"
+              echo "Report exceeded the comment size limit; trimmed it."
+            fi
+            gh pr comment "$PR" --body-file "$1"
+          }
+
+          if [ -s review-report.md ] && grep -q "📝 Summary" review-report.md; then
+            post_report review-report.md
+            echo "Posted the report from review-report.md."
+            exit 0
+          fi
+
+          echo "No usable review-report.md in the workspace; trying the final message."
+
+          if [ -z "${EXEC_FILE:-}" ] || [ ! -f "$EXEC_FILE" ]; then
+            echo "No execution file either; the verify step below will fail the job."
+            exit 0
+          fi
+
+          # `.result` on the final result event is the model's last assistant
+          # text. jq writes it straight to a file outside the checkout: no
+          # command substitution, so a report full of backticks and $ survives
+          # intact, and no stray file lands in the working tree.
+          RECOVERED="${RUNNER_TEMP}/recovered-report.md"
+          jq -r '([.[] | select(.type=="result")] | last | .result) // empty' \
+            "$EXEC_FILE" > "$RECOVERED" || true
+
+          if [ ! -s "$RECOVERED" ] || ! grep -q "📝 Summary" "$RECOVERED"; then
+            echo "The final message holds no report either; the verify step below will fail the job."
+            exit 0
+          fi
+
+          post_report "$RECOVERED"
+          echo "Posted the report from the model's final message."
+
+      # The action exits 0 whether or not a report was delivered, so this step
+      # is the enforcement: a passing job guarantees a report comment actually
+      # landed on the PR. If the model produced the report through neither
+      # channel and the posting step above found nothing to post, the job must
+      # go red here.
+      #
+      # It is also the only writer of delivered-sha, the marker "Decide review
+      # mode" reads to decide whether this run's transcript may be resumed.
+      # Stamping it here and nowhere else keeps one definition of delivered:
+      # a report comment exists on the PR, whoever posted it.
+      - name: Verify the review was posted
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          STARTED: ${{ steps.clock.outputs.started }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          STATE_DIR="$HOME/.claude-session"
+          mkdir -p "$STATE_DIR"
+
+          COUNT=$(gh api "repos/${REPO}/issues/${PR}/comments" --paginate \
+            | jq -s --arg since "$STARTED" \
+                '[flatten[] | select(.user.login == "github-actions[bot]") | select(.body | contains("📝 Summary")) | select(.created_at >= $since)] | length')
+
+          if [ "$COUNT" -ge 1 ]; then
+            echo "Review comment verified (${COUNT} posted since ${STARTED})."
+            printf '%s' "$HEAD_SHA" > "$STATE_DIR/delivered-sha"
+            exit 0
+          fi
+
+          rm -f "$STATE_DIR/delivered-sha"
+
+          echo "::error::Claude completed the review but no report comment was posted to the PR."
+          echo "The model delivered the report through neither channel: review-report.md was"
+          echo "missing or held no 📝 Summary heading, and so was its final message in the"
+          echo "execution file. Read the Post the review report step log for which fallback"
+          echo "ran dry; if this keeps failing, inspect the transcript cached for this PR."
+          exit 1
+
+      # `always()` (not success()) so a run cancelled mid-review by
+      # cancel-in-progress still hands its partial transcript to the run that
+      # superseded it. Only overwrite the recorded id when the action actually
+      # produced one; otherwise keep the older pointer so the next run can still
+      # resume from the last good transcript. A cancelled COLD run emits no
+      # session_id and has no previous pointer to keep, so the next run starts
+      # fresh -- which is the intended behaviour, not a bug.
+      - name: Record session state
+        if: always()
+        env:
+          NEW_SESSION_ID: ${{ steps.claude.outputs.session_id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          set -euo pipefail
+          STATE_DIR="$HOME/.claude-session"
+          mkdir -p "$STATE_DIR"
+
+          # Resuming a cached session is nondeterministic in the CLI: some
+          # resumes take their turn normally, others exit instantly with
+          # num_turns: 0 having done nothing (observed three times on PR #19).
+          # A 0-turn run must not re-record its pointer - that would chain
+          # every following run onto the same dead resume. Clear the pointer
+          # instead, so the next trigger starts cold and the posting step
+          # above can deliver its report.
+          TURNS=""
+          if [ -n "${EXEC_FILE:-}" ] && [ -f "$EXEC_FILE" ]; then
+            TURNS=$(jq -r '([.[] | select(.type=="result")] | last | .num_turns) // empty' "$EXEC_FILE" 2>/dev/null || true)
+          fi
+
+          if [ "${TURNS:-}" = "0" ]; then
+            rm -f "$STATE_DIR/session-id" "$STATE_DIR/head-sha"
+            echo "0-turn resume detected; cleared the session pointer so the next run starts cold."
+          elif [ -n "${NEW_SESSION_ID:-}" ]; then
+            printf '%s' "$NEW_SESSION_ID" > "$STATE_DIR/session-id"
+            printf '%s' "$HEAD_SHA"       > "$STATE_DIR/head-sha"
+            echo "Recorded session $NEW_SESSION_ID at $HEAD_SHA"
+          else
+            echo "No session_id emitted; keeping previous pointer:"
+            cat "$STATE_DIR/session-id" 2>/dev/null || echo "(none)"
+          fi
+
+          echo "--- transcripts on disk ---"
+          du -sh "$HOME/.claude/projects" 2>/dev/null || echo "no projects dir"
+          find "$HOME/.claude/projects" -type f -name '*.jsonl' -printf '%s\t%p\n' 2>/dev/null | sort -rn | head -10 || true
+
+      - name: Save Claude session for this PR
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.claude/projects
+            ~/.claude-session
+          key: claude-session-pr${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Pulls the exact token/cost accounting out of the action's execution
+      # file. Only scalar usage fields are read -- never message content, which
+      # would put tool results (and anything they read, including env values)
+      # into the Actions log.
+      - name: Usage telemetry
+        if: always()
+        env:
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+          MODE: ${{ steps.session.outputs.mode }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${EXEC_FILE:-}" ] || [ ! -f "$EXEC_FILE" ]; then
+            echo "No execution file; skipping telemetry."
+            exit 0
+          fi
+
+          SUMMARY=$(jq -c --arg mode "$MODE" '
+            ([.[] | select(.type=="result")] | last) as $r
+            | {
+                mode: $mode,
+                subtype: $r.subtype,
+                is_error: $r.is_error,
+                num_turns: $r.num_turns,
+                duration_ms: $r.duration_ms,
+                duration_api_ms: $r.duration_api_ms,
+                total_cost_usd: $r.total_cost_usd,
+                input_tokens: ($r.usage.input_tokens // 0),
+                output_tokens: ($r.usage.output_tokens // 0),
+                cache_creation_input_tokens: ($r.usage.cache_creation_input_tokens // 0),
+                cache_read_input_tokens: ($r.usage.cache_read_input_tokens // 0)
+              }' "$EXEC_FILE")
+
+          # Single-line marker so the numbers can be grepped straight out of the
+          # job log without downloading artifacts.
+          echo "CLAUDE_USAGE_JSON:${SUMMARY}"
+
+          {
+            echo
+            echo "### Claude usage"
+            echo
+            echo "| Metric | Value |"
+            echo "| --- | --- |"
+            printf '%s' "$SUMMARY" | jq -r 'to_entries[] | "| \(.key) | \(.value) |"'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The `claude-review` label is both the manual trigger and the live
+      # in-progress indicator, so clear it whenever the run ends (pass or
+      # fail). Removing fires `unlabeled`, which this workflow does not listen
+      # to, so there is no retrigger loop. Best-effort: a 404 just means
+      # someone removed it manually mid-run.
+      - name: Clear the claude-review label
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if gh api --method DELETE "repos/${REPO}/issues/${PR}/labels/claude-review" > /dev/null 2>&1; then
+            echo "claude-review label cleared."
+          else
+            echo "claude-review label was already gone; nothing to do."
+          fi
