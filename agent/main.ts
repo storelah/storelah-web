@@ -186,6 +186,15 @@ export default defineAgent<ProcData>({
     });
     // Opened on a held capture (the record button's drawer): it is the open question, and the first line asks it.
     const held = meta.captureId ? await loadHeldCapture(meta.tenantId, meta.captureId, schema.current()).catch((e: Error) => (console.warn(`[agent] held capture ${meta.captureId}: ${e.message}`), null)) : null;
+    // The token route creates the room, and so dispatches this job, before the browser joins. The opening event and
+    // line reach only the participants already in the room, so they wait for the person. If nobody joins, the idle
+    // limit above deletes the room, which ends this wait.
+    try {
+      await ctx.waitForParticipant(meta.userId);
+    } catch (e) {
+      console.log(`[agent] session ${sessionId}: nobody joined (${(e as Error).message})`);
+      return;
+    }
     if (held) {
       state.pending = held.pending;
       state.focus = meta.captureId!;

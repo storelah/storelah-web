@@ -10,8 +10,3 @@ export class UserFacingError extends Error {
     this.name = "UserFacingError";
   }
 }
-
-/** The message to show the person for `e`: its own when it is a UserFacingError, else `fallback`. */
-export function userFacingMessage(e: unknown, fallback: string): string {
-  return e instanceof UserFacingError ? e.message : fallback;
-}
