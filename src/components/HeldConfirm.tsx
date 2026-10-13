@@ -20,7 +20,7 @@ import { useRef, useState, type ElementType, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon, ArrowRight01Icon, GridViewIcon, Loading03Icon } from "@hugeicons/core-free-icons";
 import { AppIcon } from "@/components/AppIcon";
-import { EntryFields } from "@/components/EntryFields";
+import { EntryFields, FieldInput } from "@/components/EntryFields";
 import type { CaptureResponse } from "@/components/CaptureResult";
 import { Button, cx } from "@/components/ui";
 import { appIconOf } from "@/lib/app-icons";
@@ -122,20 +122,7 @@ export function HeldConfirm({
     onChange({ ...result, capture: { ...capture, status: "discarded" } });
   }
 
-  const heading = (text: string) => (
-    <div className={cx("shrink-0", sheet && "px-5 pt-4 pb-4")}>
-      <div className="flex items-center justify-between gap-3">
-        <Title className="text-base leading-snug font-medium tracking-tight text-ink">{text}</Title>
-        {aside}
-      </div>
-      {heard && (
-        <p className="mt-1 text-sm leading-snug text-ink-3">
-          {kind === "text" ? "You typed" : "You said"} “{heard}”
-        </p>
-      )}
-      {notice}
-    </div>
-  );
+  const heading = (text: string) => <HeldHeading title={Title} text={text} heard={heard} kind={kind} aside={aside} notice={notice} sheet={sheet} />;
   const body = (children: ReactNode) => <div className={cx("space-y-4", sheet && "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-2")}>{children}</div>;
   const foot = (children: ReactNode) => (
     <div className={cx("shrink-0", sheet ? "px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]" : "pt-1")}>
@@ -173,7 +160,7 @@ export function HeldConfirm({
               {fields.map((f, n) => (
                 <label key={f.key} className="block">
                   <span className="label">{f.label}</span>
-                  <DetailInput field={f} value={row[f.key]} autoFocus={n === 0} onChange={(v) => set(rows.map((r, i) => (i === 0 ? { ...r, [f.key]: v } : r)))} />
+                  <FieldInput field={f} value={row[f.key]} autoFocus={n === 0} className="input" onChange={(v) => set(rows.map((r, i) => (i === 0 ? { ...r, [f.key]: v } : r)))} />
                 </label>
               ))}
             </div>
@@ -290,6 +277,43 @@ export function HeldConfirm({
   );
 }
 
+/**
+ * A held entry's heading: the question (`text`, rendered by `title`: Drawer.Title in a sheet), `aside` beside it, then
+ * smaller and grey what was heard or typed, and `notice`. Also the voice session's heading (HeldCaptureDrawer).
+ */
+export function HeldHeading({
+  title: Title = "p",
+  text,
+  heard,
+  kind = "voice",
+  aside,
+  notice,
+  sheet,
+}: {
+  title?: ElementType;
+  text: string;
+  heard?: string;
+  kind?: "voice" | "text";
+  aside?: ReactNode;
+  notice?: ReactNode;
+  sheet?: boolean;
+}) {
+  return (
+    <div className={cx("shrink-0", sheet && "px-5 pt-4 pb-4")}>
+      <div className="flex items-center justify-between gap-3">
+        <Title className="text-base leading-snug font-medium tracking-tight text-ink">{text}</Title>
+        {aside}
+      </div>
+      {heard && (
+        <p className="mt-1 text-sm leading-snug text-ink-3">
+          {kind === "text" ? "You typed" : "You said"} “{heard}”
+        </p>
+      )}
+      {notice}
+    </div>
+  );
+}
+
 /** A place to tap, at least 56px tall: its icon, its name and (muted) its table. While it saves, it says so. */
 function Choice({
   icon,
@@ -356,54 +380,6 @@ function Disclosure({ open, onToggle, children }: { open: boolean; onToggle: () 
       {open && children}
     </div>
   );
-}
-
-/** An input for one missing detail, by its column's type. Empty reads as null. */
-function DetailInput({ field, value, autoFocus, onChange }: { field: Field; value: unknown; autoFocus?: boolean; onChange: (v: unknown) => void }) {
-  if (field.type === "select" || field.type === "boolean") {
-    const choices = field.type === "boolean" ? [{ value: "true", label: "Yes" }, { value: "false", label: "No" }] : (field.options.choices ?? []);
-    return (
-      <select
-        autoFocus={autoFocus}
-        className="input"
-        value={value == null ? "" : String(value)}
-        onChange={(e) => onChange(e.target.value === "" ? null : field.type === "boolean" ? e.target.value === "true" : e.target.value)}
-      >
-        <option value="">Choose…</option>
-        {choices.map((c) => (
-          <option key={c.value} value={c.value}>
-            {c.label}
-          </option>
-        ))}
-      </select>
-    );
-  }
-  const numeric = field.type === "number" || field.type === "currency";
-  // A date-time is stored as an ISO instant and the input speaks local "YYYY-MM-DDTHH:mm": converted both ways.
-  const datetime = field.type === "datetime";
-  return (
-    <input
-      autoFocus={autoFocus}
-      className="input"
-      type={numeric ? "number" : field.type === "date" ? "date" : datetime ? "datetime-local" : "text"}
-      step="any"
-      inputMode={numeric ? "decimal" : undefined}
-      value={value == null ? "" : datetime ? toLocalInput(String(value)) : String(value)}
-      onChange={(e) => {
-        const v = e.target.value;
-        const at = datetime && v ? new Date(v) : null;
-        onChange(v === "" ? null : at ? (Number.isNaN(at.getTime()) ? null : at.toISOString()) : v);
-      }}
-    />
-  );
-}
-
-/** An ISO instant as a datetime-local input's value, in the browser's time zone; "" when it is not a date. */
-function toLocalInput(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 function groupByApp(places: HeldPlaceOption[]) {

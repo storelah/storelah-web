@@ -12,7 +12,8 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { cx } from "@/components/ui";
 import type { Field } from "@/lib/db/schema";
-import { formatValue } from "@/lib/format";
+import { APP_TZ, formatValue } from "@/lib/format";
+import { localIso, zonedInstant } from "@/lib/ingest/clock";
 
 type Column = Pick<Field, "key" | "label" | "type" | "options">;
 
@@ -85,19 +86,51 @@ function Value({ field, value, editable, onChange }: { field: Column; value: unk
       </button>
     );
   }
-  const input = "-mx-2 -my-1 block w-[calc(100%+1rem)] rounded-[var(--radius-sm)] bg-surface px-2 py-1 text-ink outline-none";
-  const done = () => setEditing(false);
+  return (
+    <FieldInput
+      field={field}
+      value={value}
+      autoFocus
+      className="-mx-2 -my-1 block w-[calc(100%+1rem)] rounded-[var(--radius-sm)] bg-surface px-2 py-1 text-ink outline-none"
+      onChange={onChange}
+      onDone={() => setEditing(false)}
+    />
+  );
+}
+
+/**
+ * The input for one value, by its column's type: a choice list for a select or a yes/no (its empty option "Empty"), a
+ * decimal number for a number or an amount, a date, a date and time (in the app's time zone: the value is an ISO
+ * instant, the input its wall-clock time in APP_TZ), else text. Empty reads as null. `onDone` (when set) runs once a
+ * choice is picked, on blur and on Enter: the list above uses it to fold the input back into its value. Also the held
+ * entry's missing details (HeldConfirm).
+ */
+export function FieldInput({
+  field,
+  value,
+  onChange,
+  onDone,
+  autoFocus,
+  className,
+}: {
+  field: Pick<Field, "type" | "options">;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  onDone?: () => void;
+  autoFocus?: boolean;
+  className?: string;
+}) {
   if (field.type === "select" || field.type === "boolean") {
     const choices = field.type === "boolean" ? [{ value: "true", label: "Yes" }, { value: "false", label: "No" }] : (field.options.choices ?? []);
     return (
       <select
-        autoFocus
-        className={cx(input, "appearance-none")}
+        autoFocus={autoFocus}
+        className={cx(className, "appearance-none")}
         value={value == null ? "" : String(value)}
-        onBlur={done}
+        onBlur={onDone}
         onChange={(e) => {
-          onChange(field.type === "boolean" ? (e.target.value === "" ? null : e.target.value === "true") : e.target.value);
-          done();
+          onChange(e.target.value === "" ? null : field.type === "boolean" ? e.target.value === "true" : e.target.value);
+          onDone?.();
         }}
       >
         <option value="">Empty</option>
@@ -109,17 +142,28 @@ function Value({ field, value, editable, onChange }: { field: Column; value: unk
       </select>
     );
   }
+  const numeric = field.type === "number" || field.type === "currency";
+  const datetime = field.type === "datetime";
   return (
     <input
-      autoFocus
-      className={input}
-      type={field.type === "number" || field.type === "currency" ? "number" : field.type === "date" ? "date" : "text"}
+      autoFocus={autoFocus}
+      className={className}
+      type={numeric ? "number" : field.type === "date" ? "date" : datetime ? "datetime-local" : "text"}
       step="any"
-      inputMode={field.type === "number" || field.type === "currency" ? "decimal" : undefined}
-      value={value == null ? "" : String(value)}
-      onChange={(e) => onChange(e.target.value)}
-      onBlur={done}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      inputMode={numeric ? "decimal" : undefined}
+      value={value == null ? "" : datetime ? localInput(value) : String(value)}
+      onChange={(e) => {
+        const v = e.target.value;
+        onChange(v === "" ? null : datetime ? zonedInstant(APP_TZ, v) : v);
+      }}
+      onBlur={onDone}
+      onKeyDown={onDone && ((e) => e.key === "Enter" && e.currentTarget.blur())}
     />
   );
+}
+
+/** A stored date-time as a datetime-local input's value ("YYYY-MM-DDTHH:mm" in APP_TZ); "" when it is not a date. */
+function localInput(value: unknown): string {
+  const d = new Date(String(value));
+  return Number.isNaN(d.getTime()) ? "" : localIso(APP_TZ, d).slice(0, 16);
 }

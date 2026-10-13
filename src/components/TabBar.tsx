@@ -9,10 +9,11 @@
  *   sm and up:     Apps · Build · [record button] · Logs · Profile   (+ a round Admin button for an admin)
  *
  * A phone's bar holds three places and nothing more: Build is the Apps page's "+" button there, and Settings (the
- * account, Chats, templates, Admin, Log out) is the gear at the top right of Logs. The record button is not drawn here: it is the one CaptureDock the layout renders (DockHost), positioned over the
- * middle slot, so it keeps its tap-to-talk behaviour and its captures in flight. Profile holds the account (details,
- * Chats, the person's templates, Log out). An admin also gets a separate round Admin button beside the bar. A
- * signed-out visitor has no logs, profile or record button: the pill holds Apps, Build and Log in.
+ * account, Chats, templates, Admin, Log out) is the gear at the top right of Logs, which shows for anyone signed in
+ * (also before the pre-release code); from sm up Settings is the Profile tab. The record button is not drawn here: it
+ * is the one CaptureDock the layout renders (DockHost), positioned over the middle slot, so it keeps its tap-to-talk
+ * behaviour and its captures in flight. An admin also gets a separate round Admin button beside the bar. A signed-out
+ * visitor has no logs, profile or record button: the pill holds Apps, Build and Log in.
  *
  * Steps aside while a build chat is open, whose prompt bar is pinned to the bottom then (BuildPrompt sets
  * data-chatting on <body>; globals.css hides [data-tabbar], the record button included).

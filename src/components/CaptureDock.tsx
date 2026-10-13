@@ -281,7 +281,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
           "max-h-[calc(100dvh-max(0.75rem,env(safe-area-inset-bottom))-5.75rem-env(safe-area-inset-top))]",
         )}
       >
-        {/* Captures being worked on, newest nearest the button. Not asked for on a computer screen without a DockSlot. */}
+        {/* Captures being worked on, newest nearest the button: shown while there is one, and not while recording. */}
         <div
           className={cx(
             "hidden shrink-0 flex-col gap-3",
@@ -354,8 +354,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
         if (key) void captureQueue.recheck(key);
       }}
     />
-    {/* display: contents, so a parent's spacing utilities (space-y-*) cannot put margins on the fixed layers below.
-        Not asked for on a computer screen: display none from sm up hides every layer, while the phone keeps its button. */}
+    {/* display: contents, so a parent's spacing utilities (space-y-*) cannot put margins on the fixed layers below. */}
     <div className="contents">
 
       <AnimatePresence>

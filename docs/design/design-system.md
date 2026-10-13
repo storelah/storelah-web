@@ -75,7 +75,7 @@ An app can be given one of five colours (red, orange, green, blue, purple; store
 
 Text on a coloured component is chosen by contrast, not by hand: `readableOn(fill)` returns white when white reaches 4.5:1 on the fill, otherwise the default dark ink. All five current tones are dark enough for white (5.4:1 to 7.1:1); a lighter tone added later would automatically get dark text.
 
-In the default palette these tokens are simply black and grey (`accent` = ink, `track` = surface), so uncoloured apps look as they always did, except data fills: `data` is blue by default, so charts, progress and calendars read as data rather than as more black ink. Today's date in a calendar is a filled `data` circle around the number, not a border on the cell. `themeCss()` re-declares the solid tokens (and `data`) on `<main>` from a `<style>` rendered by `src/app/apps/[slug]/page.tsx`; it is server-rendered, so there is no flash, and it goes away when the page is left. Because it is scoped to `<main>`, the header (Build / Apps / Logs, Settings) and anything portalled to `<body>`, such as the Logs drawer, always keep the default look: they belong to the product, not to the app being viewed.
+In the default palette these tokens are simply black and grey (`accent` = ink, `track` = surface), so uncoloured apps look as they always did, except data fills: `data` is blue by default, so charts, progress and calendars read as data rather than as more black ink. Today's date in a calendar is a filled `data` circle around the number, not a border on the cell. `themeCss()` re-declares the solid tokens (and `data`) on `<main>` from a `<style>` rendered by `src/app/apps/[slug]/page.tsx`; it is server-rendered, so there is no flash, and it goes away when the page is left. Because it is scoped to `<main>`, the header, the bottom tab bar (Apps / Build / Logs / Profile) and anything portalled to `<body>`, such as an entry's drawer, always keep the default look: they belong to the product, not to the app being viewed.
 
 ### Charts
 
@@ -97,9 +97,8 @@ Back link, the app's name, a chevron that folds the description out below the ti
 - A table inside an app drops its card frame below the `sm` breakpoint: the table spans the width and scrolls sideways by itself. Cells never wrap. The empty message sits outside the scrolling area so it stays centred.
 - Grids that hold cards use `grid-cols-1` (which is `minmax(0, 1fr)`) and `*:min-w-0`, so a wide child scrolls inside its own box and can never widen the page.
 - The view tabs span the width and share it equally (`Segmented stretch`).
-- The Structure tables hide the Key and Options columns; the Logs table hides App and When (both are in the opened row).
-- The Settings button shows only its icon.
-- The header drops the Build tab and shows only Apps and Logs; the logo already leads to Build.
+- The tables on an app's Settings tab (`?view=structure`) hide the Key and Options columns; the Logs table hides App and When (both are in the opened row).
+- The bottom bar holds only Apps, the record button and Logs. Build is the Apps page's "+" button, and Settings is the gear at the top right of Logs (from `sm` up both are tabs, Build and Profile).
 - The apps grid is two across on a phone (three felt crowded), two from `sm`, three from `lg`. The card's window is drawn in a unit (`--u`) that is 1px at the 304px design width and shrinks with the card, so it is the same drawing at any size. The colour dots are not a tap target on a phone; the colour is set from inside the app.
 
 

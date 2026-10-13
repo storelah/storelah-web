@@ -2,9 +2,9 @@
 
 /**
  * The top bar on every screen size, iOS-style: the wordmark in the middle (back to Build) and, for a visitor, Log in on
- * the right (a member's account is the Profile tab in the bottom bar). It sits flush with the page while at the top
- * and only gains a hairline and a frosted fill once the page scrolls under it, so a fresh screen reads as one clean
- * surface.
+ * the right (a signed-in account is Settings: the gear on Logs on a phone, the Profile tab from sm up). It sits flush
+ * with the page while at the top and only gains a hairline and a frosted fill once the page scrolls under it, so a
+ * fresh screen reads as one clean surface.
  * Not on the Docs page, which reads full screen on a phone with its own pinned contents (DocsNav).
  */
 import Link from "next/link";

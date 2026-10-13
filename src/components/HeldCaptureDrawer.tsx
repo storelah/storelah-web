@@ -25,7 +25,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Mic01Icon, MicOff01Icon } from "@hugeicons/core-free-icons";
 import type { CaptureResponse } from "@/components/CaptureResult";
 import { EntryFields } from "@/components/EntryFields";
-import { HeldConfirm } from "@/components/HeldConfirm";
+import { HeldConfirm, HeldHeading } from "@/components/HeldConfirm";
 import { Distribution, tableChoices } from "@/components/Distribution";
 import { Button, cx } from "@/components/ui";
 import { heldMissing } from "@/lib/held-reason";
@@ -78,20 +78,6 @@ function fromCapture(result: CaptureResponse): { options: Option[]; place: Place
     place: c ? { collectionId: c.id, table: c.label, app: c.appName, columns: c.fields } : null,
     data: result.capture.entries?.[0] ?? {},
   };
-}
-
-/** The voice session's heading: the question (`title`), then smaller and grey what was heard (or typed). */
-function Heading({ kind, heard, title }: { kind: CaptureCard["kind"]; heard: string; title: string }) {
-  return (
-    <div className="shrink-0 px-5 pt-4 pb-4">
-      <Drawer.Title className="text-base leading-snug font-medium tracking-tight text-ink">{title}</Drawer.Title>
-      {heard && (
-        <p className="mt-1 text-sm leading-snug text-ink-3">
-          {kind === "text" ? "You typed" : "You said"} “{heard}”
-        </p>
-      )}
-    </div>
-  );
 }
 
 function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captureId: string; kind: CaptureCard["kind"]; heard: string; result: CaptureResponse; onSettled: () => void }) {
@@ -220,7 +206,7 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
     <>
       <div ref={audioRef} hidden />
       {/* Laid out like the picker: the heading, then the distribution and the entry (scrolling), then the controls. */}
-      <Heading kind={kind} heard={heard} title={title} />
+      <HeldHeading sheet title={Drawer.Title} text={title} heard={heard} kind={kind} />
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 pt-1 pb-4">
         <Distribution

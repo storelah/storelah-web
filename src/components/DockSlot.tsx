@@ -2,8 +2,8 @@
 
 /**
  * One record button for the whole app, so there are never two on screen and captures in flight survive a page
- * change. The layout renders the button once (DockHost); a page that wants it on a computer screen says so by
- * rendering <DockSlot />, inside an app with that app's id so entries are routed among its tables.
+ * change. The layout renders the button once (DockHost), on every page; an app page renders <DockSlot /> with that
+ * app's id so entries are routed among its tables.
  *
  * The button always sits in the middle of the floating tab bar (TabBar), on every screen size. On an app page (which
  * renders a DockSlot with its id) it files into that app; anywhere else the decision model picks the app.
@@ -36,7 +36,7 @@ export function DockSlot({ appId }: { appId?: string }) {
   return null;
 }
 
-/** The button itself, rendered once by the layout for admitted users. */
+/** The button itself, rendered once by the layout for anyone signed in (it asks for the pre-release code when needed). */
 export function DockHost() {
   const slot = useContext(DockContext)?.slot ?? null;
   return (

@@ -208,7 +208,7 @@ export function BuildPrompt({
     const words = text.trim();
     if (!words) return;
     if (!chatting) window.history.replaceState(null, "", `/build?c=${chatId}`);
-    // The Chats page lists it (or moves it to the top) at once, without reloading the page under the chat.
+    // Announced for a list of conversations beside the chat (conversation-events); /chats loads its own on each visit.
     announceConversation(chatId, chatting ? undefined : conversationTitle(words));
     stick.current = true;
     setSentAt(messages.length);
