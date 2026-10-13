@@ -12,9 +12,9 @@ import { BackButton } from "../logs/BackButton";
 export const dynamic = "force-dynamic";
 
 /**
- * Settings, opened from the gear at the top right of Logs: who is signed in (the account itself lives with Google;
- * this page only shows it), the places that are not in the bottom bar (Chats, the template gallery, and Admin for an
- * admin), the templates they have made from their apps
+ * Settings: the Profile tab from sm up, and on a phone (whose bar has no Profile) the gear at the top right of Logs.
+ * Who is signed in (the account itself lives with Google; this page only shows it), the places that are not in the
+ * bottom bar (Chats, the template gallery, and Admin for an admin), the templates they have made from their apps
  * (drafts included, each opening its page to publish, unpublish or delete it), and Log out. Open to anyone signed in,
  * also before the pre-release code, so Log out is always reachable; the rest needs the code.
  */
@@ -33,7 +33,9 @@ export default async function ProfilePage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex items-center gap-1">
-        <BackButton />
+        <span className="sm:hidden">
+          <BackButton />
+        </span>
         <h1 className="text-2xl font-normal tracking-tight text-ink sm:text-4xl">Settings</h1>
       </div>
       <div className="surface flex flex-wrap items-center gap-5 p-6">
