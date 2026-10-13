@@ -19,6 +19,7 @@
 import { tool, type InferUITools, type UIMessage, type UIMessageStreamWriter } from "ai";
 import { z } from "zod";
 import { getAppBundle } from "@/lib/apps";
+import { limitErrorMessage } from "@/lib/record-limits";
 import { templatesChanged } from "@/lib/templates/cache";
 import { toBlueprint } from "@/lib/templates/spec";
 import { countAdoption, freeAppName, type TemplateDetail } from "@/lib/templates/templates";
@@ -138,6 +139,9 @@ export function buildChatTools(
           steps.push("Could not build it");
           report("error");
           if (e instanceof UserFacingError) throw e;
+          // Over the table or field limits: the person is told which limit, as /api/apps/generate does.
+          const limit = limitErrorMessage(e);
+          if (limit) throw new UserFacingError(limit, { cause: e });
           // A model output that failed validation, or a database error from saving: logged, never shown.
           console.error("build_app failed:", e);
           throw new UserFacingError("Could not build that app. Try again, or describe it a little differently.", { cause: e });

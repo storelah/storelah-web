@@ -14,6 +14,8 @@ export const maxDuration = 60;
 
 /** The browser's idempotency key: one per outbox item (src/lib/audio/outbox-core.ts). */
 const KEY = /^[A-Za-z0-9_-]{8,64}$/;
+/** The same key as a header, read before the rate limit (the body is read only after it). */
+const CAPTURE_KEY_HEADER = "x-capture-key";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -30,6 +32,11 @@ export async function POST(req: Request) {
   const denied = await guardApi(req);
   if (denied) return denied;
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
+  // A resend of an entry already stored (its 202 was lost) is answered before counting: it stores nothing and calls
+  // no model, so it must not use up the allowance. The outbox sends its key in this header as well as in the body.
+  const resent = keyOf(req.headers.get(CAPTURE_KEY_HEADER));
+  const seen = resent ? await pgCaptureStore.findByClientKey(tenantId, resent) : null;
+  if (seen) return accepted(seen, false, () => {});
   // Counted before the body is read (the proxy does not run here, so nothing has buffered it yet): a refused request
   // costs no upload buffering, storage or model call. The outbox keeps a refused entry and sends it again after
   // Retry-After (src/lib/audio/outbox-core.ts).

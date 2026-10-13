@@ -139,7 +139,11 @@ export default defineAgent<ProcData>({
     await session.start({
       agent,
       room: ctx.room,
-      inputOptions: { participantIdentity: meta.userId },
+      // The person leaving on purpose (closing the session, the tab) closes the session (closeOnDisconnect, the
+      // default) and, with deleteRoomOnClose, deletes the room, which ends this job at once and lets the token route
+      // (src/app/api/livekit/token/route.ts) start a new session. A network drop does not close it: the room stays for
+      // a reconnect, and the idle limit below ends it if nobody comes back.
+      inputOptions: { participantIdentity: meta.userId, deleteRoomOnClose: true },
       ...(tts ? {} : { outputOptions: { audioEnabled: false, transcriptionEnabled: true } }),
     });
     agent.attach(session);

@@ -213,7 +213,9 @@ async function send(item: OutboxItem) {
   try {
     const res = await fetch("/api/capture", {
       method: "POST",
-      headers: typeof body === "string" ? { "content-type": "application/json" } : undefined,
+      // The key also as a header: the server answers a resend of a stored entry before counting it against the
+      // rate limit (src/app/api/capture/route.ts).
+      headers: typeof body === "string" ? { "content-type": "application/json", "x-capture-key": item.key } : { "x-capture-key": item.key },
       body,
       // Small entries (every typed one, a second or two of audio) finish even if the page goes away mid-request.
       keepalive: canKeepalive(item),
