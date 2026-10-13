@@ -3,21 +3,31 @@
  * documented value x-ai/grok-stt-1.0), base64 WAV/MP3 in a JSON body. There is no second vendor: Qwen3-ASR is never
  * used for captures (it fails on broken English and Malay), and Microsoft MAI is no longer used either.
  *
- * Latency is bounded by staggered hedging instead of a long timeout. The target is tap-to-send to "Saved to <App>"
- * within 3 s at p95, and the rest of the path (upload, decide, SSE) takes ~0.75 s, so speech-to-text must answer
- * within ~2.2 s. Measured on the branch (2026-10-14, 26 runs on real Malay/English clips): a single grok request p50
- * 1.02 s, p95 1.81 s, max 1.97 s; with the old policy (one hedge at 1.5 s, 3 s timeout) one run took 3.06 s and one
- * clip came back EMPTY three times. sttPolicyFor() therefore:
- *  - fires a first hedge at ~1.1 s and a second one at ~2.0 s while nothing has answered (all requests stay in flight;
- *    the first non-empty answer wins and the others are aborted);
+ * Streaming is not available on this route: OpenRouter's transcription endpoint answers one JSON body, with no stream
+ * mode (checked 2026-10-14). Grok STT does stream over xAI's own wss://api.x.ai/v1/stt or Vercel AI Gateway, but both
+ * need a key this app does not have, so latency is cut on the batch request instead.
+ *
+ * Latency is bounded by parallel and hedged requests instead of a long timeout. The target is tap-to-send to "Saved to
+ * <App>" within 3 s at p95, and the rest of the path (upload, decide, SSE) takes ~0.75 s, so speech-to-text must answer
+ * within ~2 s. Measured on the branch (2026-10-14, 24 timed grok requests on real Malay/English clips): one request
+ * p50 1.02 s, p95 2.12 s, worst 3.4 s; the earlier policy (one request, hedges at 1.1 s and 2.0 s) gave speech-to-text
+ * p95 2.1 to 2.9 s, because a hedge fired at 1.1 s itself needs ~1 s more. Resampling those requests, two requests sent
+ * together with one hedge at 1.0 s give p50 ~0.93 s, p95 ~1.54 s, p99 ~1.7 s. A grok request costs USD 0.10 per hour of
+ * audio, so the second request of a 4 s clip costs about USD 0.0001. sttPolicyFor() therefore:
+ *  - sends `parallel` (2) identical requests at once, and a hedge at ~1.0 s while nothing has answered (all requests
+ *    stay in flight; the first non-empty answer wins and the others are aborted);
  *  - gives each attempt ~2.2 s;
- *  - scales all three with the clip's length (from the WAV header, or the byte length for MP3), so a long recording
- *    (the dock allows 120 s, ~3.8 MB of WAV) is not timed out on every attempt. The per-second terms are estimates:
- *    grok was only benchmarked on short clips;
- *  - treats an empty transcript, an error or a timeout as a failed attempt, replaced at once while calls remain;
+ *  - scales the timeout and the hedge with the clip's length (from the WAV header, or the byte length for MP3), so a
+ *    long recording (the dock allows 120 s, ~3.8 MB of WAV) is not timed out on every attempt. The per-second terms
+ *    are estimates: grok was only benchmarked on short clips;
+ *  - treats an empty transcript, an error or a timeout as a failed attempt, replaced at once while calls remain (an
+ *    empty one only when no other request is still out);
+ *  - gives up after `maxEmpty` (2) empty transcripts: grok answers a clip it cannot hear with nothing, fast and every
+ *    time (one clip: 6 of 6 requests empty), so a third request only adds cost and a second of waiting;
  *  - sends at most maxCalls (3) paid requests per capture. When all fail, transcribe() throws SttFailedError and the
  *    pipeline fails the capture with the plain STT_FAILED_MESSAGE. SttFailedError.failures holds internal codes only
- *    (timeout, empty, http_<status>, network, error); the provider's own text stays in the server log and the usage log.
+ *    (timeout, empty, empty_hint, http_<status>, network, error); the provider's own text stays in the server log and
+ *    the usage log.
  *
  * Vocabulary hint: OFF by default. OpenRouter does forward xAI's `keyterm` through `provider.options.xai` (verified
  * 2026-10-14: a 51+ character term is rejected with "Provider returned 400", and ["nasi lemak", "ringgit"] turned
@@ -56,16 +66,20 @@ export const STT_FAILED_MESSAGE = "Couldn't hear that — try again";
 export type SttPolicy = {
   /** How long one request may take before it counts as failed (and is replaced while calls remain). */
   attemptTimeoutMs: number;
+  /** Identical requests sent at once at the start (default 1); the first non-empty answer wins. */
+  parallel?: number;
   /** When, from the first request, another identical request is fired while nothing has answered yet. Ascending. */
   hedgeAtMs: readonly number[];
-  /** Paid requests per capture, hedges and replacements included. */
+  /** Paid requests per capture, the parallel ones, hedges and replacements included. */
   maxCalls: number;
+  /** Empty transcripts after which the capture fails without waiting for the requests still in flight (default: no limit). */
+  maxEmpty?: number;
 };
 
 /** A short clip (the usual capture, 2 to 5 s): the bases of sttPolicyFor(). */
-export const STT_POLICY: SttPolicy = { attemptTimeoutMs: 2_200, hedgeAtMs: [1_100, 2_000], maxCalls: 3 };
+export const STT_POLICY: SttPolicy = { attemptTimeoutMs: 2_200, parallel: 2, hedgeAtMs: [1_000], maxCalls: 3, maxEmpty: 2 };
 /** Extra time per second of audio (upload and transcription of a long clip). Estimates; capped at STT_MAX_TIMEOUT_MS. */
-const PER_AUDIO_SECOND = { attemptTimeoutMs: 60, hedgeAtMs: [30, 45] };
+const PER_AUDIO_SECOND = { attemptTimeoutMs: 60, hedgeAtMs: [30] };
 const STT_MAX_TIMEOUT_MS = 20_000;
 
 /**
@@ -86,9 +100,9 @@ export function sttPolicyFor(seconds: number): SttPolicy {
   const s = Math.max(0, Math.min(seconds, 600));
   const cap = (ms: number) => Math.round(Math.min(ms, STT_MAX_TIMEOUT_MS));
   return {
+    ...STT_POLICY,
     attemptTimeoutMs: cap(STT_POLICY.attemptTimeoutMs + PER_AUDIO_SECOND.attemptTimeoutMs * s),
     hedgeAtMs: STT_POLICY.hedgeAtMs.map((at, i) => cap(at + (PER_AUDIO_SECOND.hedgeAtMs[i] ?? 0) * s)),
-    maxCalls: STT_POLICY.maxCalls,
   };
 }
 
@@ -154,6 +168,7 @@ export function hedgedAttempts<T extends { text: string }>(
     let inFlight = 0;
     let done = false;
     let hedged = false;
+    let empty = 0;
     const failures: string[] = [];
     const live = new Set<AbortController>();
 
@@ -196,6 +211,15 @@ export function hedgedAttempts<T extends { text: string }>(
     const failed = (code: string, why: string) => {
       failures.push(code);
       console.warn(`[stt] attempt failed (${code}): ${why.slice(0, 200)}`);
+      if (code === "empty") empty++;
+      // Enough empty answers: this clip has nothing grok can hear, and the requests still in flight would say the same.
+      if (empty >= (policy.maxEmpty ?? Infinity)) {
+        stop();
+        return reject(new SttFailedError(started, hedged, failures));
+      }
+      // An empty answer while another request is still out is not replaced at once: the clip, not the request, is the
+      // likely cause, so the one in flight decides (and the hedge timer still fires if nothing has answered).
+      if (code === "empty" && inFlight > 0) return;
       if (started < policy.maxCalls) return launch();
       if (inFlight === 0) {
         stop();
@@ -212,11 +236,20 @@ export function hedgedAttempts<T extends { text: string }>(
       }, at),
     );
 
-    launch();
+    const first = Math.max(1, Math.min(policy.parallel ?? 1, policy.maxCalls));
+    for (let i = 0; i < first && !done; i++) launch();
   });
 }
 
 export const transcribe = traced("transcribe", transcribeInner, { runType: "llm" });
+
+/**
+ * Whether transcribe() uses its `vocabulary` (OPENROUTER_STT_KEYTERMS=true). When it does not (the default), the
+ * pipeline starts transcribing before it has loaded the app and table names.
+ */
+export function sttUsesVocabulary(): boolean {
+  return process.env.OPENROUTER_STT_KEYTERMS === "true";
+}
 
 /**
  * `vocabulary`: words the speaker is likely to say that a general model mishears, such as the names of their own apps
@@ -233,8 +266,12 @@ async function transcribeInner(audio: Buffer, mimeType: Mime, vocabulary?: reado
     const hint = useHint;
     try {
       const answer = await requestOpenRouter(audio, mimeType, apiKey, model, hint && provider ? { provider, terms } : null, signal);
-      // The hint can make grok return nothing at all: the next attempts go without it.
-      if (hint && !answer.text) useHint = false;
+      // The hint can make grok return nothing at all: the next attempts go without it, and this empty answer does not
+      // count toward maxEmpty (it says nothing about the clip).
+      if (hint && !answer.text) {
+        useHint = false;
+        throw new SttAttemptError("empty_hint", "empty transcript with the key-term hint");
+      }
       return answer;
     } catch (e) {
       // A rejected hint (a term xAI refuses) must not cost the capture: the next attempts go without it.

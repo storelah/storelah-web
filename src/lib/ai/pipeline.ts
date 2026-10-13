@@ -36,7 +36,7 @@ import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
 import { UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
-import { STT_FAILED_MESSAGE, SttFailedError, transcribe } from "./asr";
+import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { stageReporter } from "@/lib/ingest/stages";
 import { askJev, jevAvailable } from "./jev";
@@ -302,9 +302,23 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // The table this tenant saved into last: the guess a speculative extraction starts on. Read once per process.
   const recent = lastTable(input.tenantId) ? Promise.resolve(lastTable(input.tenantId)) : loadLastTable(input.tenantId).catch(() => null);
 
-  // Loaded before transcribing: the apps' and tables' names are the speaker's own vocabulary, and the speech model
-  // mishears them without a hint ("For Work Tasks…" came back as "For WorkPass…"). Cached per tenant for
-  // CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm process.
+  // Speech-to-text starts at once unless it takes the apps' and tables' names as key terms (OPENROUTER_STT_KEYTERMS,
+  // off by default): then it waits for them below. Hedged and bounded (asr.ts): at most 3 paid requests, ~2.2 s each
+  // on a short clip. When none produced a transcript the capture fails below with a plain reason; decision.stt.failures
+  // keeps internal codes only, and the provider's text stays in the server log and the usage log.
+  const fresh = input.kind === "voice" && !input.heard?.trim() ? input.audio : undefined;
+  if (input.kind === "voice" && !input.heard?.trim() && !input.audio) throw new Error("voice capture needs audio");
+  let t0 = Date.now();
+  const startStt = (audio: NonNullable<CaptureInput["audio"]>, names: string[]) => {
+    report("transcribing");
+    t0 = Date.now();
+    return withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, names), "ingest").catch((e: unknown) => e as Error);
+  };
+  let stt: Promise<Transcription | Error> | null = fresh && !sttUsesVocabulary() ? startStt(fresh, []) : null;
+
+  // The apps' and tables' names: the speaker's own vocabulary (the key-term hint, when on) and the tables to file
+  // into. Cached per tenant for CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm
+  // process; on a cold one it now overlaps speech-to-text.
   const lc = Date.now();
   const { collections, hit } = await listCollectionsCached(input.tenantId, input.appId);
   stage("listCollections", Date.now() - lc);
@@ -344,16 +358,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     transcript = input.heard.trim();
     input.onTranscript?.(transcript);
     sttInfo = { route: "reused", attempts: 0, hedged: false };
-  } else if (input.kind === "voice") {
-    if (!input.audio) throw new Error("voice capture needs audio");
-    const audio = input.audio;
+  } else if (fresh) {
     const names = vocabularyNames(collections);
-    report("transcribing");
-    const t0 = Date.now();
-    // Hedged and bounded (asr.ts): at most 3 paid requests, ~2.2 s each on a short clip. When none produced a
-    // transcript the capture fails below with a plain reason; decision.stt.failures keeps internal codes only (timeout,
-    // empty, http_<status>, network, error), and the provider's text stays in the server log and the usage log.
-    const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, names), "ingest").catch((e: unknown) => e as Error);
+    stt ??= startStt(fresh, names);
+    const tr = await stt;
     // The whole wait, from the first request to the winning answer (hedge and retries included).
     stage("transcribe", Date.now() - t0);
     if (tr instanceof Error) {

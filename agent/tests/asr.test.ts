@@ -110,14 +110,65 @@ test("a second hedge fires when neither request has answered; all stay in flight
   assert.ok(started[2] >= 55 && started[2] < 400, "the third request went at the second hedge time, not after a timeout");
 });
 
-test("sttPolicyFor: a short clip gets the base policy, a long one more time (capped)", () => {
+test("sttPolicyFor: a short clip gets the base policy (two requests at once, one hedge), a long one more time (capped)", () => {
   assert.deepEqual(sttPolicyFor(0), STT_POLICY);
   const short = sttPolicyFor(3);
-  assert.ok(short.attemptTimeoutMs <= 2_500 && short.hedgeAtMs[0] <= 1_200 && short.hedgeAtMs[1] <= 2_200);
+  assert.deepEqual([short.parallel, short.maxCalls, short.maxEmpty, short.hedgeAtMs.length], [2, 3, 2, 1]);
+  assert.ok(short.attemptTimeoutMs <= 2_500 && short.hedgeAtMs[0] <= 1_100);
   const long = sttPolicyFor(120);
   assert.ok(long.attemptTimeoutMs > 5_000 && long.attemptTimeoutMs <= 20_000);
-  assert.ok(long.hedgeAtMs[0] < long.hedgeAtMs[1] && long.hedgeAtMs[1] < long.attemptTimeoutMs);
+  assert.ok(long.hedgeAtMs[0] < long.attemptTimeoutMs);
   assert.equal(long.maxCalls, 3);
+});
+
+test("parallel: both requests go at once and the first answer wins; no hedge when one answers in time", async () => {
+  const started: number[] = [];
+  const signals: AbortSignal[] = [];
+  const t0 = Date.now();
+  const out = await hedgedAttempts(async (signal, i) => {
+    started.push(Date.now() - t0);
+    signals.push(signal);
+    await sleep(i === 0 ? 100 : 10, signal);
+    return { text: `answer ${i}` };
+  }, { ...policy, parallel: 2 });
+  assert.equal(out.value.text, "answer 1");
+  assert.deepEqual([out.attempts, out.hedged], [2, false]);
+  assert.ok(started[1] < 20, "the second request did not wait for a hedge time");
+  assert.equal(signals[0].aborted, true, "the slower request is aborted");
+});
+
+test("parallel: a hedge still fires when neither of the two has answered", async () => {
+  const out = await hedgedAttempts(async (signal, i) => {
+    await sleep(i === 2 ? 5 : 1_000, signal);
+    return { text: `answer ${i}` };
+  }, { attemptTimeoutMs: 500, parallel: 2, hedgeAtMs: [30], maxCalls: 3 });
+  assert.equal(out.value.text, "answer 2");
+  assert.deepEqual([out.attempts, out.hedged], [3, true]);
+});
+
+test("maxEmpty: two empty answers fail the capture at once, without a third paid request", async () => {
+  let calls = 0;
+  const t0 = Date.now();
+  const err = await hedgedAttempts(async (signal) => {
+    calls++;
+    await sleep(10, signal);
+    return { text: "" };
+  }, { attemptTimeoutMs: 500, parallel: 2, hedgeAtMs: [200], maxCalls: 3, maxEmpty: 2 }).catch((e: unknown) => e);
+  assert.ok(err instanceof SttFailedError);
+  assert.deepEqual(err.failures, ["empty", "empty"]);
+  assert.equal(calls, 2);
+  assert.ok(Date.now() - t0 < 150, "failed without waiting for the hedge or a timeout");
+});
+
+test("maxEmpty: one empty answer while the other request is out waits for that one", async () => {
+  let calls = 0;
+  const out = await hedgedAttempts(async (signal, i) => {
+    calls++;
+    await sleep(i === 0 ? 5 : 40, signal);
+    return { text: i === 0 ? "" : "nasi lemak five ringgit" };
+  }, { attemptTimeoutMs: 500, parallel: 2, hedgeAtMs: [200], maxCalls: 3, maxEmpty: 2 });
+  assert.equal(out.value.text, "nasi lemak five ringgit");
+  assert.equal(calls, 2, "the empty answer was not replaced while the other request was out");
 });
 
 test("audioSeconds: from the WAV header's byte rate, or the MP3 byte length", () => {
