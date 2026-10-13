@@ -60,7 +60,7 @@ export function SummaryCard({
       sub={
         <span className="flex flex-col gap-1.5">
           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            <Chip tone={delta.tone} className="px-[7px] py-px tabular-nums">
+            <Chip tone={delta.tone} className="tabular-nums">
               {delta.text}
             </Chip>
             <span>

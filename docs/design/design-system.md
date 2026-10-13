@@ -7,17 +7,17 @@ Minimal, modern, rounded and soft. Three colours: white background, light grey s
 | Token | Value | Use |
 | --- | --- | --- |
 | `--color-bg` | #ffffff | page and card background |
-| `--color-surface` / `--color-surface-2` | #f6f6f7 / #ededef | grouped areas, secondary buttons, chips, hover |
+| `--color-surface` / `--color-surface-2` | #f6f6f7 / #ededef | grouped areas, secondary buttons, filter chips, hover |
 | `--color-line` / `--color-line-strong` | #e5e5e8 / #d4d4d8 | borders, dividers, focus border |
 | `--color-ink` / `-2` / `-3` | #0a0a0a / #52525b / #8b8b94 | text: primary, secondary, tertiary |
-| `--color-ok` / `--color-warn` / `--color-bad` | green / amber / red | status only, as coloured text; badges are outlined (page background, 1px `line` border, coloured text), never tinted |
+| `--color-ok` / `--color-warn` / `--color-bad` | green / amber / red | status only; on a badge (`Chip`) as coloured text on an outline (page background, 1px `line` border), never a tinted fill |
 | `--radius-sm/md/lg/xl/pill` | 10 / 14 / 20 / 28 / 999 px | inputs md, cards lg, app cards xl, buttons and chips pill |
 
 Tailwind classes map directly: `bg-bg`, `bg-surface`, `text-ink-2`, `border-line`, `rounded-[var(--radius-lg)]`.
 
 ## Primitives (`src/components/ui/index.tsx`)
 
-`Button` (primary black pill, secondary grey, ghost, danger; sizes sm/md/lg), `ButtonLink`, `Card` (`muted` for grey), `CardTitle` (with a right-aligned hint), `Chip` (neutral/ok/warn/bad/ink; outlined on the page background with coloured text, no tinted fill), `Eyebrow` (small uppercase label), `PageTitle`, `Empty`, `Stat`. Utilities in CSS: `surface`, `surface-muted`, `input`, `label`, `scrollbar-none`.
+`Button` (primary black pill, secondary grey, ghost, danger; sizes sm/md/lg), `ButtonLink`, `Card` (`muted` for grey), `CardTitle` (with a right-aligned hint), `Chip` (neutral/ok/warn/bad/ink; sizes xs/sm/md; outlined on the page background with coloured text, no tinted fill), `Eyebrow` (small uppercase label), `PageTitle`, `Empty`, `Stat`. Utilities in CSS: `surface`, `surface-muted`, `input`, `label`, `scrollbar-none`.
 
 Rules: one accent (black, or the app's colour inside a coloured app; always through the `accent` tokens, never `bg-ink`); the page itself is never coloured; colour carries status only; every interactive element is a pill or rounded-md; no shadows: separate with a 1px `line` border or a `surface` fill; text sizes 11 / 12 / 14 / 16 / 24-30 px; motion is spring-based and short (motion/react).
 

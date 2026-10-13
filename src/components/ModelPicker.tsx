@@ -18,7 +18,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties 
 import { createPortal } from "react-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
-import { cx } from "@/components/ui";
+import { Chip, cx } from "@/components/ui";
 import { BUILD_MODELS, FREE_QUOTA_TOKENS, type BuildModelId, type BuildModelOffer, type ModelQuota } from "@/lib/ai/models";
 
 /** Width of the dropdown, and the margin it keeps from the window's edges, in px. */
@@ -27,9 +27,9 @@ const EDGE = 12;
 /** Below this much room the dropdown flips to the other side of the button. */
 const MIN_ROOM = 260;
 
-/** Green while most is left, amber below half, red below a fifth: coloured text on an outlined badge, as `Chip`. */
+/** Green while most is left, amber below half, red below a fifth. */
 function tone(left: number) {
-  return left >= 0.5 ? "text-ok" : left >= 0.2 ? "text-warn" : "text-bad";
+  return left >= 0.5 ? "ok" : left >= 0.2 ? "warn" : "bad";
 }
 
 /** One decimal, as Model Studio's console shows it (10.2%); 100% only while nothing is used, 0% only once used up. */
@@ -157,7 +157,11 @@ export function ModelPicker({
               {mq ? (mq.exhausted ? " · used up" : ` · ${tokens(mq.used)} of ${tokens(FREE_QUOTA_TOKENS)} used`) : ""}
             </span>
           </span>
-          {mq && <span className={cx("shrink-0 rounded-full border border-line bg-bg px-[7px] py-px text-xs font-medium tabular-nums", tone(mq.left))}>{pct(mq.left)}</span>}
+          {mq && (
+            <Chip tone={tone(mq.left)} size="sm" className="shrink-0 tabular-nums">
+              {pct(mq.left)}
+            </Chip>
+          )}
           <HugeiconsIcon icon={Tick02Icon} size={16} strokeWidth={2} className={cx("shrink-0 text-ink", !on && "invisible")} />
         </button>
       </Fragment>
@@ -183,7 +187,11 @@ export function ModelPicker({
         className="flex min-w-0 max-w-full items-center gap-2 rounded-full py-1.5 pl-3 pr-2 text-sm text-ink-2 transition hover:bg-surface hover:text-ink"
       >
         <span className="truncate">{current.label}</span>
-        {q && <span className={cx("shrink-0 rounded-full border border-line bg-bg px-[5px] py-px text-[11px] font-medium tabular-nums", tone(q.left))}>{pct(q.left)}</span>}
+        {q && (
+          <Chip tone={tone(q.left)} size="xs" className="shrink-0 tabular-nums">
+            {pct(q.left)}
+          </Chip>
+        )}
         <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={2} className={cx("shrink-0 transition-transform", open && "rotate-180")} />
       </button>
 
