@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AISDKError, convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream } from "ai";
+import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream } from "ai";
 import { guardApi, requireAccess } from "@/lib/access";
 import { listApps } from "@/lib/apps";
 import { buildChatTools, type BuildChatMessage } from "@/lib/ai/build-chat";
@@ -14,6 +14,7 @@ import { getTemplate, type TemplateDetail } from "@/lib/templates/templates";
 import { currentTenantId } from "@/lib/db/tenant";
 import { withUsageRequest } from "@/lib/usage/context";
 import { recordRequest } from "@/lib/usage/queue";
+import { UserFacingError } from "@/lib/user-facing-error";
 import { buildChatSystemPrompt, type ChatBase } from "@/prompts/PROMPTS-BUILD-CHAT/CHAT/system";
 
 export const maxDuration = 300;
@@ -24,12 +25,13 @@ function chatBase(t: TemplateDetail): ChatBase {
 }
 
 /**
- * The text a failed reply or tool shows in the chat. Tool errors are written for the person and go as they are; a
- * model provider's error (an AI SDK error: API call, retries, keys) is logged and replaced, so its details never reach
- * the browser.
+ * The text a failed reply or tool shows in the chat. Only an error written for the person (UserFacingError, thrown by
+ * the tools in src/lib/ai/build-chat.ts) goes as it is; anything else (a model provider's error, a model output that
+ * failed validation with its lint errors and reply, a database error from saving the app) is logged and replaced, so
+ * its details never reach the browser.
  */
 function chatErrorText(e: unknown): string {
-  if (e instanceof Error && !AISDKError.isInstance(e)) return e.message;
+  if (e instanceof UserFacingError) return e.message;
   console.error("[build] reply failed", e);
   return "Something went wrong. Try again.";
 }

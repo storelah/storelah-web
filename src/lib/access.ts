@@ -64,11 +64,11 @@ export class AccessDenied extends Error {
   }
 }
 
-async function admitted(strictWrites: boolean) {
+async function admitted(strictWrites: boolean, realMethod?: string) {
   const access = await getAccess();
   if (!access.signedIn) throw new AccessDenied(401);
   if (!access.admitted) throw new AccessDenied(403);
-  if (access.simulation && (await isWriteRequest(strictWrites))) throw new AccessDenied(403, READ_ONLY_MESSAGE);
+  if (access.simulation && (await isWriteRequest(strictWrites, realMethod))) throw new AccessDenied(403, READ_ONLY_MESSAGE);
   return access;
 }
 
@@ -96,11 +96,13 @@ export async function pageMember(): Promise<Extract<Access, { signedIn: true }> 
 /**
  * For route handlers: a 401/403 response to return, or null when the caller may proceed. Every API route calls it
  * first, so this is where a simulated session is made read-only for all of them: unless the proxy stamped a GET,
- * HEAD or OPTIONS method on the request, it is refused (a missing stamp counts as a write, failing closed).
+ * HEAD or OPTIONS method on the request, it is refused (a missing stamp counts as a write, failing closed). A route
+ * the proxy does not run on (POST /api/capture, see src/proxy.ts) passes its request instead: its real method is
+ * used, since nothing overwrote a stamp the browser may have sent.
  */
-export async function guardApi(): Promise<NextResponse | null> {
+export async function guardApi(req?: Request): Promise<NextResponse | null> {
   try {
-    await admitted(true);
+    await admitted(true, req?.method);
     return null;
   } catch (e) {
     if (e instanceof AccessDenied) return NextResponse.json({ error: e.message }, { status: e.status });

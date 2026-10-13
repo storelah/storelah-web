@@ -63,6 +63,10 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except the landing page, the Build page and static assets.
-  matcher: ["/apps/:path*", "/logs/:path*", "/chats/:path*", "/profile/:path*", "/templates/:path*", "/docs/:path*", "/admin/:path*", "/api/:path*", "/cms-api/:path*"],
+  // Everything except the landing page, the Build page, static assets and POST /api/capture. Next buffers a proxied
+  // request's whole body (up to experimental.proxyClientMaxBodySize, 10 MB) before the route runs, so the capture
+  // upload skips the proxy: its route then refuses a caller (guardApi(req): session, pre-release code, read-only
+  // while simulating, by the real method), rate-limits, and reads the body with its own 4 MB cap before any of it is
+  // buffered (src/lib/ingest/upload.ts). /api/captures/... still goes through here.
+  matcher: ["/apps/:path*", "/logs/:path*", "/chats/:path*", "/profile/:path*", "/templates/:path*", "/docs/:path*", "/admin/:path*", "/api/((?!capture/?$).*)", "/cms-api/:path*"],
 };

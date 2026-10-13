@@ -6,8 +6,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkAudio, MAX_AUDIO_SECONDS, MAX_UPLOAD_BYTES, mp3Seconds, readCapped, sniffAudio, wavSeconds } from "@/lib/ingest/upload";
 
-/** A PCM WAV like the recorder's (mono, 16-bit) of `seconds` at `rate` Hz; `dataSize` overrides the header's size. */
-function wav(seconds: number, rate = 16000, dataSize?: number): Uint8Array {
+/**
+ * A PCM WAV like the recorder's (mono, 16-bit) of `seconds` at `rate` Hz; `dataSize` overrides the header's size and
+ * `byteRate` the fmt chunk's byte rate.
+ */
+function wav(seconds: number, rate = 16000, dataSize?: number, byteRate = rate * 2): Uint8Array {
   const bytes = Math.round(seconds * rate) * 2;
   const b = new Uint8Array(44 + bytes);
   const v = new DataView(b.buffer);
@@ -20,7 +23,7 @@ function wav(seconds: number, rate = 16000, dataSize?: number): Uint8Array {
   v.setUint16(20, 1, true);
   v.setUint16(22, 1, true);
   v.setUint32(24, rate, true);
-  v.setUint32(28, rate * 2, true);
+  v.setUint32(28, byteRate, true);
   v.setUint16(32, 2, true);
   v.setUint16(34, 16, true);
   put(36, "data");
@@ -28,32 +31,38 @@ function wav(seconds: number, rate = 16000, dataSize?: number): Uint8Array {
   return b;
 }
 
-/** An MP3 of `bytes` bytes: an optional ID3v2 tag, then MPEG-1 Layer III frames at 128 kbit/s. */
-function mp3(bytes: number, id3 = true): Uint8Array {
-  const b = new Uint8Array(bytes);
-  let at = 0;
-  if (id3) {
-    b.set([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 20], 0); // "ID3" v2.4, a 20-byte tag
-    at = 30;
-  }
-  b.set([0xff, 0xfb, 0x90, 0x00], at);
+/** One MPEG-1 Layer III frame at 128 kbit/s, 44.1 kHz, no padding: 417 bytes, 1152 samples. */
+const FRAME_BYTES = 417;
+const FRAME_SECONDS = 1152 / 44100;
+
+/** An MP3 of `frames` frames, after an optional 20-byte ID3v2 tag; `tail` is appended after the last frame. */
+function mp3(frames: number, id3 = true, tail: Uint8Array = new Uint8Array(0)): Uint8Array {
+  const head = id3 ? 30 : 0;
+  const b = new Uint8Array(head + frames * FRAME_BYTES + tail.length);
+  if (id3) b.set([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 20], 0); // "ID3" v2.4, a 20-byte tag
+  for (let i = 0; i < frames; i++) b.set([0xff, 0xfb, 0x90, 0x00], head + i * FRAME_BYTES);
+  b.set(tail, head + frames * FRAME_BYTES);
   return b;
 }
 
+const near = (a: number | null, b: number) => a !== null && Math.abs(a - b) < 1e-9;
+
+/** Frames enough for `seconds` of MP3. */
+const framesFor = (seconds: number) => Math.ceil(seconds / FRAME_SECONDS);
+
 test("the format comes from the bytes", () => {
   assert.equal(sniffAudio(wav(1)), "wav");
-  assert.equal(sniffAudio(mp3(4096)), "mp3");
-  assert.equal(sniffAudio(mp3(4096, false)), "mp3");
+  assert.equal(sniffAudio(mp3(10)), "mp3");
+  assert.equal(sniffAudio(mp3(10, false)), "mp3");
   assert.equal(sniffAudio(new TextEncoder().encode("<html><script>alert(1)</script></html>")), null);
   assert.equal(sniffAudio(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), null); // PNG
   assert.equal(sniffAudio(new Uint8Array(0)), null);
 });
 
-test("a WAV's length is read from its header", () => {
+test("a WAV's length is the bytes present at the recorder's rate", () => {
   assert.equal(wavSeconds(wav(3)), 3);
   assert.equal(wavSeconds(wav(120)), 120);
-  assert.equal(wavSeconds(wav(10, 8000)), 10);
-  // A streaming encoder's placeholder size: what is really there counts.
+  // The header's data size is never trusted: what is really there counts.
   assert.equal(wavSeconds(wav(2, 16000, 0xffffffff)), 2);
   assert.equal(wavSeconds(wav(2, 16000, 0)), 2);
   // RIFF/WAVE with no fmt chunk: unreadable.
@@ -62,10 +71,51 @@ test("a WAV's length is read from its header", () => {
   assert.equal(wavSeconds(broken), null);
 });
 
-test("an MP3's length is estimated from its first frame", () => {
-  const s = mp3Seconds(mp3(160_000));
-  assert.ok(s !== null && Math.abs(s - 10) < 0.01, String(s));
+test("only the recorder's WAV format is taken", () => {
+  // A huge byte rate would make 4 MB look like no time at all.
+  assert.equal(wavSeconds(wav(60, 16000, undefined, 0xffffffff)), null);
+  assert.equal(wavSeconds(wav(1, 16000, undefined, 16000)), null);
+  // Another sample rate, channel count, sample size or encoding.
+  assert.equal(wavSeconds(wav(10, 8000)), null);
+  assert.equal(wavSeconds(wav(10, 44100)), null);
+  const stereo = wav(1);
+  new DataView(stereo.buffer).setUint16(22, 2, true);
+  assert.equal(wavSeconds(stereo), null);
+  const bits8 = wav(1);
+  new DataView(bits8.buffer).setUint16(34, 8, true);
+  assert.equal(wavSeconds(bits8), null);
+  const float = wav(1);
+  new DataView(float.buffer).setUint16(20, 3, true);
+  assert.equal(wavSeconds(float), null);
+  const align = wav(1);
+  new DataView(align.buffer).setUint16(32, 4, true);
+  assert.equal(wavSeconds(align), null);
+  assert.equal(checkAudio(wav(1, 8000)).ok, false);
+});
+
+test("an MP3's length is the sum of every frame", () => {
+  const s = mp3Seconds(mp3(framesFor(10)));
+  assert.ok(s !== null && Math.abs(s - 10) < 0.03, String(s));
+  assert.ok(near(mp3Seconds(mp3(100, false)), 100 * FRAME_SECONDS));
+  // An ID3v1 tag at the end is allowed.
+  const id3v1 = new Uint8Array(128);
+  id3v1.set([0x54, 0x41, 0x47], 0); // "TAG"
+  assert.ok(near(mp3Seconds(mp3(100, true, id3v1)), 100 * FRAME_SECONDS));
+  // A tag and no frames.
   assert.equal(mp3Seconds(new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0])), null);
+});
+
+test("an MP3 with anything but frames is refused", () => {
+  // One frame header in front of padding (the old first-frame estimate would read it as a short clip).
+  const lone = new Uint8Array(2_000_000);
+  lone.set([0xff, 0xfb, 0x90, 0x00], 0);
+  assert.equal(mp3Seconds(lone), null);
+  // Frames, then junk.
+  assert.equal(mp3Seconds(mp3(10, true, new TextEncoder().encode("not a frame at all"))), null);
+  // Junk between frames.
+  const gap = mp3(3, false);
+  gap[FRAME_BYTES] = 0x00;
+  assert.equal(mp3Seconds(gap), null);
 });
 
 test("the recorder's longest take is accepted", () => {
@@ -78,10 +128,8 @@ test("the recorder's longest take is accepted", () => {
 test("too long, too large, not audio or empty is refused with its status", () => {
   const long = checkAudio(wav(MAX_AUDIO_SECONDS + 1));
   assert.deepEqual(long.ok ? null : long.status, 413);
-  // Small but long: a low sample rate fits under the size cap and is still refused for its length.
-  const slow = checkAudio(wav(200, 8000));
-  assert.deepEqual(slow.ok ? null : slow.status, 413);
-  const longMp3 = checkAudio(mp3(2_500_000));
+  // Small but long: an MP3 can fit under the size cap and is still refused for its length.
+  const longMp3 = checkAudio(mp3(framesFor(MAX_AUDIO_SECONDS + 5)));
   assert.deepEqual(longMp3.ok ? null : longMp3.status, 413);
   const big = checkAudio(new Uint8Array(MAX_UPLOAD_BYTES + 1));
   assert.deepEqual(big.ok ? null : big.status, 413);
@@ -89,7 +137,7 @@ test("too long, too large, not audio or empty is refused with its status", () =>
   assert.deepEqual(html.ok ? null : html.status, 415);
   const empty = checkAudio(new Uint8Array(0));
   assert.deepEqual(empty.ok ? null : empty.status, 400);
-  assert.equal(checkAudio(mp3(160_000)).ok, true);
+  assert.equal(checkAudio(mp3(framesFor(10))).ok, true);
 });
 
 const streamOf = (chunks: number[]) =>

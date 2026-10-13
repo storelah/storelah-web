@@ -7,7 +7,7 @@
  *   pending ──upload 200/202──▶ uploaded (captureId; the audio is dropped) ──poll: not "processing"──▶ deleted
  *      │  └─ network error / 408 / 429 / 5xx: attempts+1, retried after retryDelay, or the server's Retry-After when
  *      │     longer (429: over the per-user rate limit), on page open, `online`, next open or the service worker's
- *      │     Background Sync
+ *      │     Background Sync; a Retry-After (limitedUntil) holds even on those fresh chances
  *      ├─ 400 / 413 / 415 / other 4xx: rejected (shown once, then deleted)
  *      └─ 401 / 403: kept as pending, not retried until the app is opened again (signed out, or no pre-release code)
  *
@@ -50,6 +50,11 @@ export type OutboxItem = {
   attempts: number;
   /** Not retried before this time (ms). */
   nextAttemptAt: number;
+  /**
+   * Not sent before this time (ms) on any chance, a fresh page open included: the server's Retry-After (over the rate
+   * limit, or the limiter down). Unlike the plain backoff in nextAttemptAt, nothing skips it.
+   */
+  limitedUntil?: number;
   /** The page is uploading it until this time (ms); the service worker leaves it alone until then. */
   leaseUntil: number;
   captureId?: string;
@@ -106,14 +111,29 @@ export function afterUpload(item: OutboxItem, outcome: UploadOutcome, now: numbe
       return { ...item, leaseUntil: 0, error: outcome.reason };
     case "retry": {
       const attempts = item.attempts + 1;
-      return { ...item, attempts, nextAttemptAt: now + Math.max(retryDelay(attempts), outcome.retryAfterMs ?? 0), leaseUntil: 0, error: outcome.reason };
+      const limitedUntil = outcome.retryAfterMs ? now + outcome.retryAfterMs : undefined;
+      return { ...item, attempts, nextAttemptAt: Math.max(now + retryDelay(attempts), limitedUntil ?? 0), limitedUntil, leaseUntil: 0, error: outcome.reason };
     }
   }
 }
 
-/** Pending items that may be sent now: not waiting out a retry delay, not leased by another sender. */
+/** Whether the server asked for this item to wait (Retry-After) and that time has not come yet. */
+export const isHeldBack = (item: OutboxItem, now: number) => (item.limitedUntil ?? 0) > now;
+
+/**
+ * Pending items that may be sent now: not waiting out a retry delay, not leased by another sender, and never inside
+ * the server's Retry-After. `ignoreDelay` (a fresh chance: the page opened, the connection came back) skips only the
+ * plain backoff.
+ */
 export function due(items: OutboxItem[], now: number, ignoreDelay = false): OutboxItem[] {
-  return items.filter((i) => i.state === "pending" && i.leaseUntil <= now && (ignoreDelay || i.nextAttemptAt <= now)).sort((a, b) => a.createdAt - b.createdAt);
+  return items
+    .filter((i) => i.state === "pending" && i.leaseUntil <= now && !isHeldBack(i, now) && (ignoreDelay || i.nextAttemptAt <= now))
+    .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/** Pending, unleased items still inside the server's Retry-After: sent once it has passed, oldest first. */
+export function heldBack(items: OutboxItem[], now: number): OutboxItem[] {
+  return items.filter((i) => i.state === "pending" && i.leaseUntil <= now && isHeldBack(i, now)).sort((a, b) => a.createdAt - b.createdAt);
 }
 
 export const expired = (item: OutboxItem, now: number) => now - item.createdAt > MAX_AGE_MS;

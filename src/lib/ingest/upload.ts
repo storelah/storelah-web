@@ -2,11 +2,16 @@
  * What POST /api/capture accepts, checked before anything is stored or sent to speech-to-text. Pure functions apart
  * from readCapped, so they are unit-tested (agent/tests/capture-upload.test.ts).
  *
- *  - size: the body is read with a byte cap (MAX_UPLOAD_BYTES; a Content-Length over it is refused before reading),
- *    so an oversized or never-ending upload is never buffered whole. The recorder's longest take (120 s of 16 kHz mono
- *    16-bit WAV, src/components/CaptureDock.tsx MAX_RECORDING_MS) is about 3.84 MB.
- *  - format: decided from the bytes (RIFF/WAVE, or an MP3's ID3 tag / MPEG frame), never from the browser's MIME type.
- *  - length: at most MAX_AUDIO_SECONDS, read from the WAV header (or estimated from the MP3's first frame bitrate).
+ *  - size: the route reads the body with a byte cap (MAX_UPLOAD_BYTES; a Content-Length over it is refused before
+ *    reading), so an oversized or never-ending upload is never buffered whole. That holds because /api/capture is left
+ *    out of the proxy's matcher (src/proxy.ts): a proxied request's body is buffered by Next before the route runs.
+ *    The recorder's longest take (120 s of 16 kHz mono 16-bit WAV, src/components/CaptureDock.tsx MAX_RECORDING_MS) is
+ *    about 3.84 MB.
+ *  - format: decided from the bytes, never from the browser's MIME type: a WAV exactly as the recorder writes it
+ *    (src/lib/audio/recorder.ts: PCM, 16 kHz, mono, 16-bit), or an MP3 made only of MPEG audio frames (an ID3v2 tag
+ *    in front and an ID3v1 tag at the end allowed). Anything else is refused.
+ *  - length: at most MAX_AUDIO_SECONDS. A WAV's comes from the bytes present at the fixed 32,000 bytes/s (its header's
+ *    sizes and rates are checked, never trusted); an MP3's is the sum of every frame's duration.
  *  - typed text: at most MAX_TEXT_CHARS.
  */
 
@@ -22,9 +27,14 @@ export const MAX_TEXT_CHARS = 2000;
 export type AudioFormat = "wav" | "mp3";
 export const AUDIO_MIME: Record<AudioFormat, "audio/wav" | "audio/mpeg"> = { wav: "audio/wav", mp3: "audio/mpeg" };
 
+/** The only WAV taken: what the recorder writes. */
+export const WAV_FORMAT = { audioFormat: 1, channels: 1, sampleRate: 16000, bitsPerSample: 16 } as const;
+const WAV_BLOCK_ALIGN = (WAV_FORMAT.channels * WAV_FORMAT.bitsPerSample) / 8;
+const WAV_BYTE_RATE = WAV_FORMAT.sampleRate * WAV_BLOCK_ALIGN;
+
 const ascii = (b: Uint8Array, at: number, s: string) => b.length >= at + s.length && [...s].every((ch, i) => b[at + i] === ch.charCodeAt(0));
 
-/** The audio format the bytes are, or null. */
+/** The audio format the bytes claim to be (by their first bytes), or null. checkAudio then parses them fully. */
 export function sniffAudio(b: Uint8Array): AudioFormat | null {
   if (ascii(b, 0, "RIFF") && ascii(b, 8, "WAVE")) return "wav";
   if (ascii(b, 0, "ID3")) return "mp3";
@@ -32,28 +42,36 @@ export function sniffAudio(b: Uint8Array): AudioFormat | null {
   return null;
 }
 
-/** Seconds of audio in a PCM WAV, from its "fmt " byte rate and "data" size; null when the header is unreadable. */
+/**
+ * Seconds of audio in a WAV in the recorder's format; null for any other WAV (another encoding, rate, channel count
+ * or sample size, or a byte rate / block align that does not match them) or an unreadable header. The length is the
+ * bytes after the "data" chunk header at the fixed byte rate, so a forged size or rate in the header cannot shorten it.
+ */
 export function wavSeconds(b: Uint8Array): number | null {
   if (!ascii(b, 0, "RIFF") || !ascii(b, 8, "WAVE")) return null;
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  let byteRate = 0;
+  let fmtOk = false;
   let at = 12;
   while (at + 8 <= b.length) {
     const size = view.getUint32(at + 4, true);
-    if (ascii(b, at, "fmt ") && at + 20 <= b.length) byteRate = view.getUint32(at + 16, true);
-    if (ascii(b, at, "data")) {
-      if (!byteRate) return null;
-      // The header's size can be a placeholder (0 or 0xFFFFFFFF from a streaming encoder): count what is really there.
-      const present = b.length - (at + 8);
-      const dataBytes = size === 0 || size > present ? present : size;
-      return dataBytes / byteRate;
+    if (ascii(b, at, "fmt ")) {
+      if (size < 16 || at + 24 > b.length) return null;
+      fmtOk =
+        view.getUint16(at + 8, true) === WAV_FORMAT.audioFormat &&
+        view.getUint16(at + 10, true) === WAV_FORMAT.channels &&
+        view.getUint32(at + 12, true) === WAV_FORMAT.sampleRate &&
+        view.getUint32(at + 16, true) === WAV_BYTE_RATE &&
+        view.getUint16(at + 20, true) === WAV_BLOCK_ALIGN &&
+        view.getUint16(at + 22, true) === WAV_FORMAT.bitsPerSample;
+      if (!fmtOk) return null;
     }
+    if (ascii(b, at, "data")) return fmtOk ? (b.length - (at + 8)) / WAV_BYTE_RATE : null;
     at += 8 + size + (size % 2);
   }
   return null;
 }
 
-// MPEG audio frame header (first frame): bitrate tables in kbit/s, by [version is MPEG-1][layer].
+// MPEG audio frame headers: bitrates in kbit/s by "<MPEG-1 ? 1 : 2>-<layer>", sample rates by version bits.
 const BITRATES: Record<string, number[]> = {
   "1-1": [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
   "1-2": [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
@@ -62,33 +80,49 @@ const BITRATES: Record<string, number[]> = {
   "2-2": [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
   "2-3": [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
 };
+const SAMPLE_RATES: Record<number, number[]> = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
 
-/** The bitrate (bit/s) of a valid MPEG audio frame header at `at`, else null. */
-function mpegFrameAt(b: Uint8Array, at: number): number | null {
+/** The MPEG audio frame whose header is at `at`: its length in bytes and its duration; null when there is none. */
+function mpegFrameAt(b: Uint8Array, at: number): { bytes: number; seconds: number } | null {
   if (at + 4 > b.length || b[at] !== 0xff || (b[at + 1] & 0xe0) !== 0xe0) return null;
   const version = (b[at + 1] >> 3) & 0b11; // 3 = MPEG-1, 2 = MPEG-2, 0 = MPEG-2.5, 1 reserved
-  const layer = (b[at + 1] >> 1) & 0b11; // 3 = Layer I, 2 = II, 1 = III, 0 reserved
+  const layer = 4 - ((b[at + 1] >> 1) & 0b11); // bits 3 = Layer I, 2 = II, 1 = III, 0 reserved (-> 4)
   const index = (b[at + 2] >> 4) & 0b1111;
   const rate = (b[at + 2] >> 2) & 0b11;
-  if (version === 1 || layer === 0 || index === 0 || index === 15 || rate === 3) return null;
-  const kbps = BITRATES[`${version === 3 ? 1 : 2}-${4 - layer}`][index];
-  return kbps ? kbps * 1000 : null;
+  const padding = (b[at + 2] >> 1) & 1;
+  if (version === 1 || layer === 4 || index === 0 || index === 15 || rate === 3) return null;
+  const bps = BITRATES[`${version === 3 ? 1 : 2}-${layer}`][index] * 1000;
+  const sr = SAMPLE_RATES[version][rate];
+  if (layer === 1) return { bytes: (Math.floor((12 * bps) / sr) + padding) * 4, seconds: 384 / sr };
+  if (layer === 2) return { bytes: Math.floor((144 * bps) / sr) + padding, seconds: 1152 / sr };
+  const mpeg1 = version === 3;
+  return { bytes: Math.floor(((mpeg1 ? 144 : 72) * bps) / sr) + padding, seconds: (mpeg1 ? 1152 : 576) / sr };
 }
 
-/** Estimated seconds of an MP3 (size / first frame's bitrate, after any ID3v2 tag); null when no frame is found. */
+/**
+ * Seconds of an MP3: the sum of the duration of every frame, walked header to header after any ID3v2 tag. Null when
+ * anything but frames follows (an ID3v1 tag, the last 128 bytes, is allowed) or there is no frame at all. A last frame
+ * cut short counts whole.
+ */
 export function mp3Seconds(b: Uint8Array): number | null {
   let at = 0;
-  if (ascii(b, 0, "ID3") && b.length >= 10) {
+  if (ascii(b, 0, "ID3")) {
+    if (b.length < 10) return null;
     // ID3v2 size: four 7-bit bytes, plus the 10-byte header (and a 10-byte footer when flagged).
     const size = ((b[6] & 0x7f) << 21) | ((b[7] & 0x7f) << 14) | ((b[8] & 0x7f) << 7) | (b[9] & 0x7f);
     at = 10 + size + (b[5] & 0x10 ? 10 : 0);
   }
-  // A few bytes of padding may sit before the first frame.
-  for (const end = Math.min(b.length, at + 4096); at < end; at++) {
-    const bps = mpegFrameAt(b, at);
-    if (bps) return ((b.length - at) * 8) / bps;
+  let seconds = 0;
+  let frames = 0;
+  while (at < b.length) {
+    if (b.length - at === 128 && ascii(b, at, "TAG")) break;
+    const frame = mpegFrameAt(b, at);
+    if (!frame || frame.bytes <= 4) return null;
+    seconds += frame.seconds;
+    frames++;
+    at += frame.bytes;
   }
-  return null;
+  return frames > 0 ? seconds : null;
 }
 
 export type AudioCheck = { ok: true; format: AudioFormat; mime: "audio/wav" | "audio/mpeg"; seconds: number } | { ok: false; status: 400 | 413 | 415; error: string };

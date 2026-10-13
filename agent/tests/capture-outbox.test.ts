@@ -12,7 +12,9 @@ import {
   classify,
   due,
   expired,
+  heldBack,
   isFinal,
+  isHeldBack,
   KEEPALIVE_MAX_BYTES,
   MAX_AGE_MS,
   newItem,
@@ -71,6 +73,9 @@ test("over the rate limit (429): kept, and not sent again before the server's Re
   assert.equal(item.state, "pending");
   assert.ok(item.audio, "the recording is kept");
   assert.equal(item.nextAttemptAt, T0 + 40_000);
+  assert.equal(item.limitedUntil, T0 + 40_000);
+  // A plain failure afterwards clears the hold (the server set no new one).
+  assert.equal(afterUpload(item, { kind: "retry", reason: "No connection." }, T0 + 41_000).limitedUntil, undefined);
   // No or a nonsense header: the usual backoff; a day's limit is honoured (hours), capped at a day.
   assert.equal(afterUpload(voice(1000), classify(429, null, "soon"), T0).nextAttemptAt, T0 + 1_000);
   assert.equal(afterUpload(voice(1000), classify(429, null, String(7 * 86_400)), T0).nextAttemptAt, T0 + 86_400_000);
@@ -107,6 +112,26 @@ test("due: pending, unleased, past its retry delay, oldest first", () => {
     due(items, T0 + 20_000).map((i) => i.key),
     ["c", "d", "b", "a"],
   );
+});
+
+test("a Retry-After holds even on a fresh chance (page open, back online)", () => {
+  const limited = afterUpload(text("l", "l"), classify(429, null, "40"), T0);
+  const backoff = afterUpload(text("b", "b"), { kind: "retry", reason: "No connection." }, T0);
+  const items = [limited, backoff];
+  assert.deepEqual(
+    due(items, T0 + 100, true).map((i) => i.key),
+    ["b"],
+  );
+  assert.deepEqual(
+    heldBack(items, T0 + 100).map((i) => i.key),
+    ["l"],
+  );
+  assert.equal(isHeldBack(limited, T0 + 39_999), true);
+  assert.deepEqual(
+    due(items, T0 + 40_000).map((i) => i.key),
+    ["l", "b"],
+  );
+  assert.deepEqual(heldBack(items, T0 + 40_000), []);
 });
 
 test("keepalive only for bodies under the 64 KiB in-flight limit", () => {

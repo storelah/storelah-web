@@ -26,11 +26,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  *    GET /api/captures/:id; nothing here waits for transcription or filing, and closing the tab cannot stop it.
  */
 export async function POST(req: Request) {
-  const denied = await guardApi();
+  // This route is outside the proxy's matcher (src/proxy.ts), so guardApi gets the request to judge its real method.
+  const denied = await guardApi(req);
   if (denied) return denied;
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
-  // Counted before the body is read: a refused request costs no upload buffering, storage or model call. The outbox
-  // keeps a refused entry and sends it again after Retry-After (src/lib/audio/outbox-core.ts).
+  // Counted before the body is read (the proxy does not run here, so nothing has buffered it yet): a refused request
+  // costs no upload buffering, storage or model call. The outbox keeps a refused entry and sends it again after
+  // Retry-After (src/lib/audio/outbox-core.ts).
   const limited = await rateLimit("capture", userId);
   if (limited) return limited;
   // Every model call of this capture (speech-to-text, decide, extract) is logged as data ingestion for this user;
@@ -61,7 +63,7 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
       const seen = clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null;
       if (seen) return accepted(seen, false, ack);
       audio = Buffer.from(await file.arrayBuffer());
-      // The format comes from the bytes, never from the browser's MIME type; the length from the header.
+      // The format comes from the bytes, never from the browser's MIME type; the length from parsing them whole.
       const check = checkAudio(audio);
       if (!check.ok) return refuse(check.status, check.error, ack);
       const mediaKey = captureKey(tenantId, check.format);

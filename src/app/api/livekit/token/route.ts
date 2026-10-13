@@ -28,6 +28,8 @@ async function hasOpenSession(lk: ReturnType<typeof livekitEnv>, userId: string)
   try {
     const rooms = new RoomServiceClient(lk.serverUrl, lk.apiKey, lk.apiSecret);
     const prefix = roomPrefix(userId);
+    // ListRooms filters only by exact room names (no prefix or participant filter in the LiveKit API), and a user's
+    // room names carry a random suffix, so the open rooms are listed and narrowed to this user's here.
     const mine = (await rooms.listRooms()).filter((r) => r.name.startsWith(prefix));
     let open = false;
     for (const room of mine) {
