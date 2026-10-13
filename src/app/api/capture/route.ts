@@ -40,6 +40,7 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
     const contentType = req.headers.get("content-type") ?? "";
     let job: NewJob;
     let audio: Buffer | undefined;
+    let uploaded: Promise<unknown> | undefined;
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
       const file = form.get("audio");
@@ -51,8 +52,12 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
       audio = Buffer.from(await file.arrayBuffer());
       const isMp3 = file.type === "audio/mpeg";
       const mediaKey = captureKey(tenantId, isMp3 ? "mp3" : "wav");
-      // Stored before acknowledging: once the browser hears 202 it may drop its copy, so the audio must be durable.
-      await putObject(mediaKey, audio, isMp3 ? "audio/mpeg" : "audio/wav");
+      // Stored before acknowledging (awaited below): once the browser hears 202 it may drop its copy, so the audio must
+      // be durable. The upload runs while the row is accepted and the job starts transcribing from these bytes, so
+      // speech-to-text does not wait for storage. A failed upload answers 500 (the browser retries with the same key);
+      // the job already running saves the capture without its media key (pipeline.ts).
+      uploaded = putObject(mediaKey, audio, isMp3 ? "audio/mpeg" : "audio/wav");
+      uploaded.catch(() => {});
       job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey };
     } else {
       const body = (await req.json().catch(() => ({}))) as { text?: unknown; appId?: unknown; key?: unknown };
@@ -65,9 +70,10 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
     if (created) {
       // Processing is the job queue's, not this request's: after() only lets a graceful shutdown (SIGTERM on a deploy)
       // wait for it. A crash instead leaves the row "processing", and the resume sweep picks it up.
-      const work = jobs.schedule(row, { audio, usage, startedAt: started, acceptedAt: Date.now() });
+      const work = jobs.schedule(row, { audio, uploaded, usage, startedAt: started, acceptedAt: Date.now() });
       after(() => work);
     }
+    if (uploaded) await uploaded;
     return accepted(row, created, ack);
   } catch (e) {
     console.error(e);

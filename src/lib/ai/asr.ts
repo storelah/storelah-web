@@ -3,15 +3,21 @@
  * documented value x-ai/grok-stt-1.0), base64 WAV/MP3 in a JSON body. There is no second vendor: Qwen3-ASR is never
  * used for captures (it fails on broken English and Malay), and Microsoft MAI is no longer used either.
  *
- * Latency is bounded by hedging instead of a long timeout (2026-10-14 benchmark, 80 calls on real Malay/English
- * clips: grok-stt-1.0 p50 1.02 s, p95 1.39 s, max 1.51 s, but one EMPTY transcript and one different answer on a
- * repeat):
- *  - each attempt gets STT_POLICY.attemptTimeoutMs (3 s);
- *  - when nothing has answered after hedgeAfterMs (1.5 s), ONE identical hedge request is fired and the first
- *    non-empty answer wins, the other is aborted;
- *  - an empty transcript, an error or a timeout is a failed attempt, replaced at once while calls remain;
- *  - at most maxCalls (3) paid calls per capture. When all fail, transcribe() throws SttFailedError and the pipeline
- *    fails the capture with the plain STT_FAILED_MESSAGE (never the provider's text).
+ * Latency is bounded by staggered hedging instead of a long timeout. The target is tap-to-send to "Saved to <App>"
+ * within 3 s at p95, and the rest of the path (upload, decide, SSE) takes ~0.75 s, so speech-to-text must answer
+ * within ~2.2 s. Measured on the branch (2026-10-14, 26 runs on real Malay/English clips): a single grok request p50
+ * 1.02 s, p95 1.81 s, max 1.97 s; with the old policy (one hedge at 1.5 s, 3 s timeout) one run took 3.06 s and one
+ * clip came back EMPTY three times. sttPolicyFor() therefore:
+ *  - fires a first hedge at ~1.1 s and a second one at ~2.0 s while nothing has answered (all requests stay in flight;
+ *    the first non-empty answer wins and the others are aborted);
+ *  - gives each attempt ~2.2 s;
+ *  - scales all three with the clip's length (from the WAV header, or the byte length for MP3), so a long recording
+ *    (the dock allows 120 s, ~3.8 MB of WAV) is not timed out on every attempt. The per-second terms are estimates:
+ *    grok was only benchmarked on short clips;
+ *  - treats an empty transcript, an error or a timeout as a failed attempt, replaced at once while calls remain;
+ *  - sends at most maxCalls (3) paid requests per capture. When all fail, transcribe() throws SttFailedError and the
+ *    pipeline fails the capture with the plain STT_FAILED_MESSAGE. SttFailedError.failures holds internal codes only
+ *    (timeout, empty, http_<status>, network, error); the provider's own text stays in the server log and the usage log.
  *
  * Vocabulary hint: OFF by default. OpenRouter does forward xAI's `keyterm` through `provider.options.xai` (verified
  * 2026-10-14: a 51+ character term is rejected with "Provider returned 400", and ["nasi lemak", "ringgit"] turned
@@ -36,9 +42,9 @@ export type Transcription = {
   ms: number;
   route: "openrouter";
   model: string;
-  /** Paid requests sent (1 to STT_POLICY.maxCalls), the hedge and any retries included. */
+  /** Paid requests sent (1 to STT_POLICY.maxCalls), the hedges and any replacements included. */
   attempts: number;
-  /** The hedge request was fired (nothing had answered after hedgeAfterMs). */
+  /** A hedge request was fired (nothing had answered by the first of hedgeAtMs). */
   hedged: boolean;
   /** How many key terms were sent with the winning request (0: none). */
   keyterms: number;
@@ -47,10 +53,59 @@ export type Transcription = {
 /** The capture's reason when no attempt produced a transcript. Plain on purpose: no provider text reaches the card. */
 export const STT_FAILED_MESSAGE = "Couldn't hear that — try again";
 
-export const STT_POLICY = { attemptTimeoutMs: 3_000, hedgeAfterMs: 1_500, maxCalls: 3 };
-export type SttPolicy = typeof STT_POLICY;
+export type SttPolicy = {
+  /** How long one request may take before it counts as failed (and is replaced while calls remain). */
+  attemptTimeoutMs: number;
+  /** When, from the first request, another identical request is fired while nothing has answered yet. Ascending. */
+  hedgeAtMs: readonly number[];
+  /** Paid requests per capture, hedges and replacements included. */
+  maxCalls: number;
+};
 
-/** Every attempt failed (error, timeout or empty transcript). `failures` are short internal reasons, one per attempt. */
+/** A short clip (the usual capture, 2 to 5 s): the bases of sttPolicyFor(). */
+export const STT_POLICY: SttPolicy = { attemptTimeoutMs: 2_200, hedgeAtMs: [1_100, 2_000], maxCalls: 3 };
+/** Extra time per second of audio (upload and transcription of a long clip). Estimates; capped at STT_MAX_TIMEOUT_MS. */
+const PER_AUDIO_SECOND = { attemptTimeoutMs: 60, hedgeAtMs: [30, 45] };
+const STT_MAX_TIMEOUT_MS = 20_000;
+
+/**
+ * Seconds of audio in a capture: from the WAV header's byte rate (the dock records 16 kHz 16-bit mono WAV), else the
+ * byte length at 128 kbit/s for MP3. 0 when it cannot be told.
+ */
+export function audioSeconds(audio: Buffer, mimeType: Mime): number {
+  if (mimeType === "audio/wav" && audio.length >= 44 && audio.toString("ascii", 0, 4) === "RIFF" && audio.toString("ascii", 8, 12) === "WAVE") {
+    const byteRate = audio.readUInt32LE(28);
+    if (byteRate > 0) return Math.max(0, audio.length - 44) / byteRate;
+  }
+  if (mimeType === "audio/mpeg") return audio.length / 16_000;
+  return 0;
+}
+
+/** The hedging policy for one clip: STT_POLICY plus a little per second of audio. */
+export function sttPolicyFor(seconds: number): SttPolicy {
+  const s = Math.max(0, Math.min(seconds, 600));
+  const cap = (ms: number) => Math.round(Math.min(ms, STT_MAX_TIMEOUT_MS));
+  return {
+    attemptTimeoutMs: cap(STT_POLICY.attemptTimeoutMs + PER_AUDIO_SECOND.attemptTimeoutMs * s),
+    hedgeAtMs: STT_POLICY.hedgeAtMs.map((at, i) => cap(at + (PER_AUDIO_SECOND.hedgeAtMs[i] ?? 0) * s)),
+    maxCalls: STT_POLICY.maxCalls,
+  };
+}
+
+/** A failed attempt with an internal code (what SttFailedError.failures keeps); the message is for the server log. */
+export class SttAttemptError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "SttAttemptError";
+  }
+}
+
+const failureCode = (e: unknown) => (e instanceof SttAttemptError ? e.code : "error");
+
+/** Every attempt failed (error, timeout or empty transcript). `failures` are internal codes, one per attempt. */
 export class SttFailedError extends Error {
   constructor(
     readonly attempts: number,
@@ -104,7 +159,7 @@ export function hedgedAttempts<T extends { text: string }>(
 
     const stop = () => {
       done = true;
-      clearTimeout(hedgeTimer);
+      for (const t of hedgeTimers) clearTimeout(t);
       for (const c of live) c.abort(new Error("another attempt answered first"));
       live.clear();
     };
@@ -114,7 +169,7 @@ export function hedgedAttempts<T extends { text: string }>(
       inFlight++;
       const ctl = new AbortController();
       live.add(ctl);
-      const timer = setTimeout(() => ctl.abort(new Error(`timed out after ${policy.attemptTimeoutMs} ms`)), policy.attemptTimeoutMs);
+      const timer = setTimeout(() => ctl.abort(new SttAttemptError("timeout", `timed out after ${policy.attemptTimeoutMs} ms`)), policy.attemptTimeoutMs);
       const settle = () => {
         clearTimeout(timer);
         live.delete(ctl);
@@ -126,20 +181,21 @@ export function hedgedAttempts<T extends { text: string }>(
         (value) => {
           settle();
           if (done) return;
-          if (!value.text.trim()) return failed("empty transcript");
+          if (!value.text.trim()) return failed("empty", "empty transcript");
           stop();
           resolve({ value, attempts: started, hedged });
         },
         (e: unknown) => {
           settle();
           if (done) return;
-          failed(e instanceof Error ? e.message : String(e));
+          failed(failureCode(e), e instanceof Error ? e.message : String(e));
         },
       );
     };
 
-    const failed = (why: string) => {
-      failures.push(why.slice(0, 120));
+    const failed = (code: string, why: string) => {
+      failures.push(code);
+      console.warn(`[stt] attempt failed (${code}): ${why.slice(0, 200)}`);
       if (started < policy.maxCalls) return launch();
       if (inFlight === 0) {
         stop();
@@ -147,11 +203,14 @@ export function hedgedAttempts<T extends { text: string }>(
       }
     };
 
-    const hedgeTimer = setTimeout(() => {
-      if (done || hedged || inFlight === 0 || started >= policy.maxCalls) return;
-      hedged = true;
-      launch();
-    }, policy.hedgeAfterMs);
+    // Each hedge fires only while nothing has answered and calls remain; an attempt replaced after a failure counts.
+    const hedgeTimers = policy.hedgeAtMs.map((at) =>
+      setTimeout(() => {
+        if (done || inFlight === 0 || started >= policy.maxCalls) return;
+        hedged = true;
+        launch();
+      }, at),
+    );
 
     launch();
   });
@@ -164,7 +223,7 @@ export const transcribe = traced("transcribe", transcribeInner, { runType: "llm"
  * and tables ("For Work Tasks…" came back as "For WorkPass…", 2026-10-05). Sent as xAI key terms only when
  * OPENROUTER_STT_KEYTERMS=true (see above).
  */
-async function transcribeInner(audio: Buffer, mimeType: Mime, vocabulary?: readonly string[], policy: SttPolicy = STT_POLICY): Promise<Transcription> {
+async function transcribeInner(audio: Buffer, mimeType: Mime, vocabulary?: readonly string[], policy: SttPolicy = sttPolicyFor(audioSeconds(audio, mimeType))): Promise<Transcription> {
   const { apiKey, model, keyterms: hintOn } = env.stt();
   const provider = hintOn ? hintProvider(model) : null;
   const terms = provider ? keyterms(vocabulary) : [];
@@ -186,12 +245,12 @@ async function transcribeInner(audio: Buffer, mimeType: Mime, vocabulary?: reado
   return { text: out.value.text, language: out.value.language, ms: Date.now() - started, route: "openrouter", model, attempts: out.attempts, hedged: out.hedged, keyterms: out.value.keyterms };
 }
 
-class SttHttpError extends Error {
+class SttHttpError extends SttAttemptError {
   constructor(
     readonly status: number,
     message: string,
   ) {
-    super(message);
+    super(`http_${status}`, message);
   }
 }
 
@@ -238,9 +297,15 @@ async function requestOpenRouter(audio: Buffer, mimeType: Mime, apiKey: string, 
     signal,
   }).catch((error: unknown) => {
     logAsr(model, audio, mimeType, started, { error: signal.aborted ? signal.reason : error, keyterms: sent });
-    throw signal.aborted && signal.reason instanceof Error ? signal.reason : error;
+    if (signal.aborted && signal.reason instanceof Error) throw signal.reason;
+    throw new SttAttemptError("network", error instanceof Error ? error.message : String(error));
   });
   const json = (await res.json().catch(() => ({}))) as { text?: string; language?: string; duration?: number; usage?: AsrUsage; error?: { message?: string } | string };
+  // Aborted while the body was read (a losing hedge, a timeout): logged as the error it is, not as an empty answer.
+  if (signal.aborted) {
+    logAsr(model, audio, mimeType, started, { error: signal.reason, keyterms: sent });
+    throw signal.reason instanceof Error ? signal.reason : new SttAttemptError("aborted", String(signal.reason));
+  }
   if (!res.ok || json.error) {
     const msg = typeof json.error === "string" ? json.error : json.error?.message;
     const error = new SttHttpError(res.status, `OpenRouter STT ${res.status}: ${msg ?? "unknown error"}`);
@@ -250,4 +315,30 @@ async function requestOpenRouter(audio: Buffer, mimeType: Mime, apiKey: string, 
   const text = (json.text ?? "").trim();
   logAsr(model, audio, mimeType, started, { text, usage: json.usage, seconds: json.duration, keyterms: sent });
   return { text, language: json.language, keyterms: sent };
+}
+
+/** Keep-warm: at most one per WARM_EVERY_MS per process. */
+const WARM_EVERY_MS = 2_500;
+let lastWarm = 0;
+
+/**
+ * Opens (or keeps open) this server's HTTPS connection to OpenRouter while the person is still speaking, so the
+ * transcription request that follows skips the TCP and TLS handshakes. Node's fetch keeps an idle connection for ~4 s,
+ * so the dock calls this when the microphone opens and every few seconds while it records
+ * (POST /api/capture/warm). The request is OpenRouter's free GET /api/v1/key; its answer is ignored and a failure is
+ * only logged. Never throws.
+ */
+export function warmStt(): void {
+  const now = Date.now();
+  if (now - lastWarm < WARM_EVERY_MS) return;
+  lastWarm = now;
+  let apiKey: string;
+  try {
+    apiKey = env.stt().apiKey;
+  } catch {
+    return;
+  }
+  void fetch("https://openrouter.ai/api/v1/key", { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(5_000) })
+    .then((res) => res.arrayBuffer())
+    .catch((e: Error) => console.warn(`[stt] keep-warm failed: ${e.message}`));
 }

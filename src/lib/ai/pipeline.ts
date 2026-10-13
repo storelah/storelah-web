@@ -93,6 +93,11 @@ export type CaptureInput = {
   };
   /** Restrict routing to one app (when capturing from inside an app page). */
   appId?: string;
+  /**
+   * A voice capture's transcript from an earlier attempt of the same job (saved on the row as soon as speech-to-text
+   * answered): used as is, so a retry after a later step failed does not pay for speech-to-text again.
+   */
+  heard?: string;
   /** Called as soon as the transcript is known, before deciding and extracting, so the UI can show it. */
   onTranscript?: (transcript: string, language?: string) => void;
   /**
@@ -333,21 +338,28 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     if (!input.audio?.upload) stage("storage", Date.now() - w);
   };
 
-  if (input.kind === "voice") {
+  if (input.kind === "voice" && input.heard?.trim()) {
+    // A retry: the transcript of the earlier attempt is reused (no paid request, and no transcribe timing, which would
+    // drag the speech-to-text latency figures toward 0).
+    transcript = input.heard.trim();
+    input.onTranscript?.(transcript);
+    sttInfo = { route: "reused", attempts: 0, hedged: false };
+  } else if (input.kind === "voice") {
     if (!input.audio) throw new Error("voice capture needs audio");
     const audio = input.audio;
     const names = vocabularyNames(collections);
     report("transcribing");
     const t0 = Date.now();
-    // Hedged and bounded (asr.ts): at most 3 paid requests, ~3 s each. When none produced a transcript the capture
-    // fails below with a plain reason; the provider's text stays in decision.stt.failures and the server log.
+    // Hedged and bounded (asr.ts): at most 3 paid requests, ~2.2 s each on a short clip. When none produced a
+    // transcript the capture fails below with a plain reason; decision.stt.failures keeps internal codes only (timeout,
+    // empty, http_<status>, network, error), and the provider's text stays in the server log and the usage log.
     const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, names), "ingest").catch((e: unknown) => e as Error);
     // The whole wait, from the first request to the winning answer (hedge and retries included).
     stage("transcribe", Date.now() - t0);
     if (tr instanceof Error) {
       console.warn(`[capture] speech-to-text failed: ${tr.message}`);
       sttFailed = true;
-      sttInfo = tr instanceof SttFailedError ? { route: "openrouter", attempts: tr.attempts, hedged: tr.hedged, failures: tr.failures } : { route: "openrouter", attempts: 0, hedged: false, failures: [tr.message.slice(0, 120)] };
+      sttInfo = tr instanceof SttFailedError ? { route: "openrouter", attempts: tr.attempts, hedged: tr.hedged, failures: tr.failures } : { route: "openrouter", attempts: 0, hedged: false, failures: ["error"] };
     } else {
       // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
       // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.

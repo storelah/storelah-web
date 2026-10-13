@@ -4,7 +4,7 @@ One web app in which a user describes a tracker in a sentence, gets a working mi
 
 ```
 prompt ──▶ Qwen (blueprint JSON) ──▶ Ajv + registry lint ──▶ rows: apps / collections / fields / components
-voice  ──▶ Qwen3-ASR ──▶ Jev (which table? which labels? + confidence) ──▶ Qwen (extract open fields) ──▶ Ajv ──▶ record row | ask user
+voice  ──▶ Grok STT (OpenRouter) ──▶ Jev (which table? which labels? + confidence) ──▶ Qwen (extract open fields) ──▶ Ajv ──▶ record row | ask user
 ```
 
 ## The foundation (read this first)
@@ -69,7 +69,7 @@ pnpm dev                      # http://localhost:3000
 | `S3_*` | Audio storage (MinIO locally, MinIO on Railway) | docker compose / Railway MinIO template |
 | `DATABASE_URL` | Postgres | docker compose / Railway Postgres plugin |
 
-Models default to `qwen3.8-max` (generation), `qwen3.8-flash` (extraction) and `qwen3-asr-flash` (speech). Model Studio's strict `json_schema` mode is not offered in the Singapore region, so the app uses JSON mode and validates every response with Ajv, retrying once with the errors.
+Models default to `qwen3.8-max` (generation), `qwen3.8-flash` (extraction) and `x-ai/grok-stt-1.0` on OpenRouter (capture speech-to-text, no fallback; `docs/ai/providers-and-keys.md`). Model Studio's strict `json_schema` mode is not offered in the Singapore region, so the app uses JSON mode and validates every response with Ajv, retrying once with the errors.
 
 ## Deploying on Railway
 
@@ -87,7 +87,7 @@ src/lib/db/            schema (tables + RLS), client (withTenant), tenant resolu
 src/lib/registry/      component schemas + versions, field types, Ajv validation, column add/remove impact
 src/lib/records.ts     record reads: one small SQL query per component (aggregate, GROUP BY, keyset page, month)
 src/lib/schema-edit.ts add / remove a column (row operations, no DDL)
-src/lib/ai/            qwen (validated JSON), asr (Qwen3-ASR), jev (decision model), blueprint (prompt -> app), pipeline (capture)
+src/lib/ai/            qwen (validated JSON), asr (grok-stt-1.0 via OpenRouter, hedged), jev (decision model), blueprint (prompt -> app), pipeline (capture)
 src/lib/storage/       S3 / MinIO
 src/app/               pages and route handlers
 src/components/        prompt form, capture bar, config-driven renderer
