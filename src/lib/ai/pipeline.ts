@@ -17,7 +17,8 @@
  * tables as suggestions, never silently dropped; "failed" is for chit-chat, silence and nothing usable. Once a table
  * has won with confidence the entry is "routed" there (the card bins it at once), and from then on it is never failed:
  * when its values cannot be filled in (nothing found, nothing valid, the LLM down, the table full) it is held in that
- * table with `decision.unfilled` so the person can add them.
+ * table with `decision.unfilled` so the person can add them. A job's retry runs this afresh (and may decide otherwise);
+ * should every attempt throw, the job's give-up holds the entry in the last table it was routed to.
  */
 import { Type } from "@sinclair/typebox";
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
@@ -392,7 +393,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   }
 
   const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report, routed: null };
-  const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript });
+  // collectionId: null unless the outcome names its table, so a table an earlier attempt routed to (kept on the row for
+  // the job's give-up) never sticks to an outcome without one.
+  const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript, collectionId: null });
 
   if (sttFailed) return { capture: await finish(draft, { ...base(), status: "failed", decision: { stt: sttInfo }, error: STT_FAILED_MESSAGE }) };
   if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", ...(sttInfo ? { decision: { stt: sttInfo } } : {}), error: "Nothing was heard." }) };

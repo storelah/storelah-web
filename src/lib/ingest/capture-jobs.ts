@@ -73,9 +73,9 @@ export const pgCaptureStore: CaptureStore = {
   async claim(id, expectedAttempts) {
     const [row] = await db
       .update(t.captures)
-      // A new attempt starts with no step and no routed table: a retry that fails before its first step write must
-      // not inherit the last attempt's (nor show its "Filling in…" row while it backs off).
-      .set({ attempts: sql`${t.captures.attempts} + 1`, updatedAt: sql`now()`, stage: null, stageDetail: null, collectionId: null })
+      // A new attempt starts with no step (so the table hides its "Filling in…" row while it backs off and starts over).
+      // collection_id stays: the table an earlier attempt routed the entry to, where giving up still holds it (fail).
+      .set({ attempts: sql`${t.captures.attempts} + 1`, updatedAt: sql`now()`, stage: null, stageDetail: null })
       .where(and(eq(t.captures.id, id), eq(t.captures.status, "processing"), eq(t.captures.attempts, expectedAttempts)))
       .returning(jobColumns);
     return row ? asJob(row) : null;
@@ -90,12 +90,13 @@ export const pgCaptureStore: CaptureStore = {
     return rows.map(asJob);
   },
   /**
-   * Gives up on a capture. One that was already routed to a table this attempt (collection_id written, at routed /
-   * extracting / saving) is not dropped: it is held in that table with `decision.unfilled`, so Logs shows it as
-   * "Missing details" and the person can fill it in. Anything else is failed with the reason.
+   * Gives up on a capture. One that any attempt routed to a table (collection_id is written only at "routed" while a
+   * capture is processing, and kept across attempts) is not dropped: it is held in that table, the latest routed one,
+   * with `decision.unfilled`, so Logs shows it as "Missing details" and the person can fill it in. Anything else is
+   * failed with the reason.
    */
   async fail(id, attempts, reason) {
-    const routed = sql`(${t.captures.collectionId} is not null and ${t.captures.stage} in ('routed', 'extracting', 'saving'))`;
+    const routed = sql`(${t.captures.collectionId} is not null)`;
     const [row] = await db
       .update(t.captures)
       .set({
@@ -156,8 +157,9 @@ function saveTranscript(row: JobRow, text: string) {
  * Shows the step a capture is starting on (captures.stage and stage_detail, src/lib/ingest/stages.ts: transcribing,
  * understanding, filing or routed {table, app, …}, extracting, saving): published at once to live followers (the
  * events route), and written to the row for everyone else. `routed` also writes collection_id, the table the entry now
- * belongs to whatever happens next (a later failure is held there, see pgCaptureStore.fail, and the app's table shows
- * it as a row being filled in); a new attempt clears it again at its first step. One UPDATE per step, fire-and-forget,
+ * belongs to whatever happens next (a later failure, in this attempt or a retry, is held there, see pgCaptureStore.fail,
+ * and the app's table shows it as a row being filled in); a retry that routes it again writes its own. The outcome's
+ * write sets it for good (null when that attempt ended without a table). One UPDATE per step, fire-and-forget,
  * never on the critical path; the writes of one capture are chained, so a step never lands before the one it follows
  * (routed and saving can be a few ms apart).
  */
@@ -165,12 +167,12 @@ function stageWriter(row: JobRow) {
   let chain: Promise<unknown> = Promise.resolve();
   return (stage: t.CaptureStage, stageDetail: t.CaptureStageDetail | null) => {
     publishCapture(row.id, { type: "stage", stage, stageDetail });
-    const collectionId = stage === "routed" ? (stageDetail?.collectionId ?? null) : stage === "transcribing" || stage === "understanding" ? null : undefined;
+    const routedTo = stage === "routed" ? stageDetail?.collectionId : undefined;
     chain = chain
       .then(() =>
         db
           .update(t.captures)
-          .set({ stage, stageDetail, ...(collectionId !== undefined ? { collectionId } : {}) })
+          .set({ stage, stageDetail, ...(routedTo ? { collectionId: routedTo } : {}) })
           .where(ownRow(row)),
       )
       .catch((e: Error) => console.warn(`capture ${row.id}: stage ${stage} not saved: ${e.message}`));

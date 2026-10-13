@@ -44,15 +44,14 @@ sequenceDiagram
     J->>J: Parse amounts and dates (rules)
     J->>J: Jev: which app? which table? (probabilities)
     J->>J: Fill the fields (rules; Qwen LLM only when needed)
+    B->>API: GET /api/captures/:id/events (each step pushed; polling GET /api/captures/:id as the fallback)
     alt Confident
-        J->>DB: Insert record, capture "saved"
+        J-->>B: Routed: the card says "Saved to Money" and flies into the app
+        J->>DB: Insert record, capture "saved" (values not fillable: "needs_confirmation", Missing details)
     else Unsure (confidence under CAPTURE_HOLD_BELOW, or "none of these" but it looks like an entry)
         J->>DB: Capture "needs_confirmation" with the top two tables
     end
-    loop Until it finishes
-        B->>API: GET /api/captures/:id (the card shows each step)
-    end
-    Note over B: Saved → the card flies into its app<br/>Held → the drawer opens (section 2)
+    Note over B: Routed → the card flies into its app before the save lands<br/>Held → the drawer opens (section 2)
 ```
 
 - **Typed entries** take the same path with no audio: nothing goes to the bucket.

@@ -146,7 +146,8 @@ export function HeldConfirm({
   // A known table waiting on a detail: the question, its inputs, and Save.
   if (missing && result.collection) {
     const col = result.collection;
-    const rows = edits[col.id] ?? capture.entries ?? [{}];
+    // One row to answer into, even when the hold stored none (an entry the job gave up on after routing it).
+    const rows = edits[col.id] ?? (capture.entries?.length ? capture.entries : [{}]);
     const row = rows[0] ?? {};
     const fields = missing.keys.flatMap((k) => col.fields.find((f) => f.key === k) ?? []);
     const set = (next: Rows) => setEdits((cur) => ({ ...cur, [col.id]: next }));

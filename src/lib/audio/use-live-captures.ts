@@ -2,13 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { CAPTURE_CHANGED, isFollowing, releaseStream, takeStream, type CaptureChangedDetail } from "./capture-queue";
+import { CAPTURE_CHANGED, isFollowing, openCaptureStream, type CaptureChangedDetail } from "./capture-queue";
 import { isFinal } from "./outbox-core";
 
 /** Without an event stream, each processing capture is looked at this often (only while the tab is visible). */
 const PROCESSING_CHECK_MS = 3_000;
-/** A stream that has said nothing for this long (not even the state it sends on connect) is given up for polling. */
-const STREAM_SILENCE_MS = 3_000;
 
 /**
  * Keeps a server-rendered list current while captures are processed in the background (the Logs page, an app's
@@ -54,26 +52,18 @@ type Seen = { capture: { status: string; transcript: string } };
 
 /**
  * Calls `onChange` when a processing capture's transcript arrives and when it reaches its outcome. Returns the stop.
- * Over an event stream when one of the tab's slots is free (takeStream, shared with the record button), else by
+ * Over an event stream when one of the tab's slots is free (openCaptureStream, shared with the record button), else by
  * polling; nothing at all while the record button follows it (checked again on every look).
  */
 function watchCapture(id: string, onChange: () => void): () => void {
   let stopped = false;
   let heard: string | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
-  let silence: ReturnType<typeof setTimeout> | undefined;
-  let es: EventSource | undefined;
-  const closeStream = () => {
-    clearTimeout(silence);
-    if (!es) return;
-    es.close();
-    es = undefined;
-    releaseStream();
-  };
+  let closeStream: (() => void) | null = null;
   const stop = () => {
     stopped = true;
     clearInterval(timer);
-    closeStream();
+    closeStream?.();
   };
   const finished = () => {
     if (stopped) return;
@@ -101,27 +91,22 @@ function watchCapture(id: string, onChange: () => void): () => void {
     }, PROCESSING_CHECK_MS);
   };
   const fallBack = () => {
-    closeStream();
+    closeStream?.();
+    closeStream = null;
     poll();
   };
-  const watch = () => {
-    clearTimeout(silence);
-    silence = setTimeout(fallBack, STREAM_SILENCE_MS);
-  };
-  if (!isFollowing(id) && takeStream()) {
-    const source = new EventSource(`/api/captures/${id}/events`);
-    es = source;
-    watch();
-    source.onmessage = (e) => {
-      clearTimeout(silence);
-      // The record button took it on meanwhile: one follower is enough (the poll below stays idle while it follows).
-      if (isFollowing(id)) return fallBack();
-      try {
-        seen(JSON.parse(e.data as string) as Seen);
-      } catch {}
-    };
-    // Closed for good (an error status): check by polling instead. Reconnecting: give it a moment.
-    source.onerror = () => (source.readyState === EventSource.CLOSED ? fallBack() : watch());
-  } else poll();
+  if (!isFollowing(id)) {
+    closeStream = openCaptureStream(id, {
+      message: (data) => {
+        // The record button took it on meanwhile: one follower is enough (the poll below stays idle while it follows).
+        if (isFollowing(id)) return fallBack();
+        try {
+          seen(JSON.parse(data) as Seen);
+        } catch {}
+      },
+      giveUp: fallBack,
+    });
+  }
+  if (!closeStream) poll();
   return stop;
 }
