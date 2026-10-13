@@ -7,7 +7,7 @@ button) and [voice-agent.md](voice-agent.md) (the live voice session).
 | --- | --- | --- |
 | Voice detection (VAD) | None: holding the button is the recording | Silero VAD on the **agent worker** (server), not the phone |
 | Audio stored in the bucket | Yes, **before** the server replies | No |
-| Speech-to-text | After upload, in a background job (`mai-transcribe-2`, falls back to Qwen ASR) | Live, Qwen realtime ASR, only while someone speaks |
+| Speech-to-text | After upload, in a background job (`x-ai/grok-stt-1.0` on OpenRouter, hedged, no other vendor) | Live, Qwen realtime ASR, only while someone speaks |
 | Where the decision is made | Next.js background job | Agent worker |
 
 Both paths use the same decision model (Jev) and write the same two tables in Postgres:

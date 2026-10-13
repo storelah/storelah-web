@@ -36,7 +36,7 @@ import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
 import { UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
-import { transcribe, type SttRoute } from "./asr";
+import { STT_FAILED_MESSAGE, SttFailedError, transcribe } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { stageReporter } from "@/lib/ingest/stages";
 import { askJev, jevAvailable } from "./jev";
@@ -114,8 +114,6 @@ export type CaptureInput = {
    * the capture card. Never awaited.
    */
   onStageStart?: (stage: t.CaptureStage, detail: t.CaptureStageDetail | null) => void;
-  /** Speech-to-text route for this capture; default STT_ROUTE, else auto (see asr.ts). */
-  sttRoute?: SttRoute;
   /** How long the job waited from being accepted to starting (timings.queued), when a job runs it. */
   queuedMs?: number;
 };
@@ -293,7 +291,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const report = stageReporter(onStageStart ? (s) => onStageStart(s.stage, s.detail) : undefined);
   let transcript = input.text?.trim() ?? "";
   let language: string | undefined;
-  let sttInfo: { route: string; model: string; fallbackReason?: string } | undefined;
+  let sttInfo: { route: string; model?: string; attempts: number; hedged: boolean; keyterms?: number; failures?: string[] } | undefined;
+  let sttFailed = false;
 
   // The table this tenant saved into last: the guess a speculative extraction starts on. Read once per process.
   const recent = lastTable(input.tenantId) ? Promise.resolve(lastTable(input.tenantId)) : loadLastTable(input.tenantId).catch(() => null);
@@ -338,28 +337,33 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     if (!input.audio) throw new Error("voice capture needs audio");
     const audio = input.audio;
     const names = vocabularyNames(collections);
-    const context = names.length ? `Names the speaker may say: ${names.join(", ")}.` : undefined;
     report("transcribing");
     const t0 = Date.now();
-    const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, context, input.sttRoute), "ingest");
-    const sttWall = Date.now() - t0;
-    // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
-    // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
-    transcript = stripVocabularyEcho(tr.text, names);
-    if (transcript !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${transcript ? "stripped it" : "nothing else was heard"}`);
-    language = tr.language;
-    // The whole wait, not only the route that answered: when OpenRouter failed (a 20 s timeout, say) and Qwen3-ASR
-    // answered, tr.ms is Qwen's alone, and the time lost on the first route showed up as an unexplained gap.
-    stage("transcribe", sttWall);
-    if (tr.fallbackReason) timings.transcribeFallback = Math.max(0, sttWall - tr.ms);
-    input.onTranscript?.(transcript, language);
-    sttInfo = { route: tr.route, model: tr.model, fallbackReason: tr.fallbackReason };
+    // Hedged and bounded (asr.ts): at most 3 paid requests, ~3 s each. When none produced a transcript the capture
+    // fails below with a plain reason; the provider's text stays in decision.stt.failures and the server log.
+    const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, names), "ingest").catch((e: unknown) => e as Error);
+    // The whole wait, from the first request to the winning answer (hedge and retries included).
+    stage("transcribe", Date.now() - t0);
+    if (tr instanceof Error) {
+      console.warn(`[capture] speech-to-text failed: ${tr.message}`);
+      sttFailed = true;
+      sttInfo = tr instanceof SttFailedError ? { route: "openrouter", attempts: tr.attempts, hedged: tr.hedged, failures: tr.failures } : { route: "openrouter", attempts: 0, hedged: false, failures: [tr.message.slice(0, 120)] };
+    } else {
+      // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
+      // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
+      transcript = stripVocabularyEcho(tr.text, names);
+      if (transcript !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${transcript ? "stripped it" : "nothing else was heard"}`);
+      language = tr.language;
+      input.onTranscript?.(transcript, language);
+      sttInfo = { route: tr.route, model: tr.model, attempts: tr.attempts, hedged: tr.hedged, keyterms: tr.keyterms };
+    }
   }
 
   const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report, routed: null };
   const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript });
 
-  if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", error: "Nothing was heard." }) };
+  if (sttFailed) return { capture: await finish(draft, { ...base(), status: "failed", decision: { stt: sttInfo }, error: STT_FAILED_MESSAGE }) };
+  if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", ...(sttInfo ? { decision: { stt: sttInfo } } : {}), error: "Nothing was heard." }) };
   if (collections.length === 0) return { capture: await finish(draft, { ...base(), status: "failed", error: "No app to save into yet." }) };
 
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.

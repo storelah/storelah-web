@@ -64,19 +64,19 @@ export const env = {
     baseUrl: optional("DASHSCOPE_BASE_URL", "https://dashscope-intl.aliyuncs.com").replace(/\/$/, ""),
     generateModel: generateModelName(),
     extractModel: optional("QWEN_MODEL_EXTRACT", "qwen3.8-flash"),
-    asrModel: optional("QWEN_ASR_MODEL", "qwen3-asr-flash"),
   }),
 
   /**
-   * Speech-to-text. OpenRouter (e.g. microsoft/mai-transcribe-2) when OPENROUTER_API_KEY and
-   * OPENROUTER_STT_MODEL are set, otherwise Qwen3-ASR on Model Studio. If the OpenRouter call fails
-   * the capture falls back to Qwen3-ASR and records why.
+   * Capture speech-to-text: OpenRouter's POST /api/v1/audio/transcriptions with OPENROUTER_STT_MODEL (default
+   * x-ai/grok-stt-1.0). There is no other route (Qwen3-ASR is never used for captures): without OPENROUTER_API_KEY
+   * a voice capture cannot be transcribed and fails as "Couldn't hear that". OPENROUTER_STT_KEYTERMS=true sends the
+   * app and table names as xAI key terms (off by default: they made grok return empty transcripts, src/lib/ai/asr.ts).
    */
-  stt: (): { route: "openrouter"; apiKey: string; model: string } | { route: "qwen" } => {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    const model = process.env.OPENROUTER_STT_MODEL;
-    return apiKey && model ? { route: "openrouter", apiKey, model } : { route: "qwen" };
-  },
+  stt: (): { apiKey: string; model: string; keyterms: boolean } => ({
+    apiKey: required("OPENROUTER_API_KEY"),
+    model: optional("OPENROUTER_STT_MODEL", "x-ai/grok-stt-1.0"),
+    keyterms: process.env.OPENROUTER_STT_KEYTERMS === "true",
+  }),
 
   /**
    * Jev (TypeSafe AI) reachable two ways, picked from whichever key is present:

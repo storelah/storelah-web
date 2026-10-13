@@ -24,7 +24,7 @@ Last updated 2026-10-02.
 | Prompt to app (blueprint schema, lint, apply) | `src/lib/ai/blueprint.ts` |
 | Capture pipeline (decide, extract, validate, save/hold) | `src/lib/ai/pipeline.ts` |
 | Qwen provider + validated JSON loop | `src/lib/ai/qwen.ts` |
-| Qwen3-ASR | `src/lib/ai/asr.ts` |
+| Capture STT (grok-stt-1.0 on OpenRouter) | `src/lib/ai/asr.ts` |
 | Jev client (AI SDK evaluate; TypeSafe or Vercel AI Gateway) | `src/lib/ai/jev.ts` |
 | LangSmith tracing (two projects) | `src/lib/ai/tracing.ts` |
 | S3 / MinIO | `src/lib/storage/s3.ts` |

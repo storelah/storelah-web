@@ -64,7 +64,7 @@ pnpm dev                      # http://localhost:3000
 
 | Variable | Used for | Where to get it |
 | --- | --- | --- |
-| `DASHSCOPE_API_KEY` | Qwen chat models (app generation, field extraction) and Qwen3-ASR speech-to-text | Alibaba Cloud Model Studio console. Singapore-region keys use the default `DASHSCOPE_BASE_URL`; China-region keys set it to `https://dashscope.aliyuncs.com` and pick China-region model names. |
+| `DASHSCOPE_API_KEY` | Qwen chat models (app generation, field extraction) and the voice agent's realtime speech | Alibaba Cloud Model Studio console. Singapore-region keys use the default `DASHSCOPE_BASE_URL`; China-region keys set it to `https://dashscope.aliyuncs.com` and pick China-region model names. |
 | `TYPESAFE_API_KEY` | Jev, the decision model that routes an entry to a table and assigns label values with calibrated probabilities | console.typesafe.ai (early access). Optional: without it the same questions are answered by Qwen with self-reported confidence. |
 | `S3_*` | Audio storage (MinIO locally, MinIO on Railway) | docker compose / Railway MinIO template |
 | `DATABASE_URL` | Postgres | docker compose / Railway Postgres plugin |

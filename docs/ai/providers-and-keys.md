@@ -28,13 +28,18 @@ Transcript at `output.choices[0].message.content[0].text`; detected language at 
 
 Thinking: Qwen3 hybrid models may reason before answering; the app sends `enable_thinking: false` on every chat call (an 83 s extraction was observed before this). Keep it off for JSON replies.
 
-Env: `DASHSCOPE_BASE_URL`, `QWEN_MODEL_GENERATE` (default qwen3.8-max), `QWEN_MODEL_EXTRACT` (qwen3.8-flash), `QWEN_ASR_MODEL` (qwen3-asr-flash).
+Env: `DASHSCOPE_BASE_URL`, `QWEN_MODEL_GENERATE` (default qwen3.8-max), `QWEN_MODEL_EXTRACT` (qwen3.8-flash).
 
-## Speech-to-text — OpenRouter `OPENROUTER_API_KEY` + `OPENROUTER_STT_MODEL` (preferred), else Qwen3-ASR
+## Speech-to-text — OpenRouter `OPENROUTER_API_KEY` (required for voice captures) + `OPENROUTER_STT_MODEL` (default `x-ai/grok-stt-1.0`)
 
-`src/lib/ai/asr.ts` picks the route from env: when both OpenRouter variables are set it posts base64 WAV to `https://openrouter.ai/api/v1/audio/transcriptions` with `{ model, input_audio: { data, format }, response_format: "verbose_json" }` and reads `text` and `language`; otherwise it calls Qwen3-ASR on Model Studio. If the OpenRouter call fails, that capture is transcribed by Qwen3-ASR and `captures.decision.stt.fallbackReason` says why. No language hint is sent on either route.
+`src/lib/ai/asr.ts` posts base64 WAV to `https://openrouter.ai/api/v1/audio/transcriptions` with `{ model, input_audio: { data, format }, response_format: "verbose_json" }` and reads `text` and `language`. There is no second vendor: Qwen3-ASR is never used for captures and Microsoft MAI no longer is. No language hint is sent, so Malay/English mixing is auto-detected.
 
-Current model: `microsoft/mai-transcribe-2` (Malay and English with automatic code-switching). Verified 2026-10-03 with `pnpm stt:check <wav>`: an English clip came back exactly ("Nasi Lemak. 5 ringgit. Paid cash.", 1.3 s); a Malay sentence spoken by an English synthetic voice came back with errors, so Malay accuracy must be judged on real speakers (see `docs/research/stt-test-set.md`). The `language` tag is unreliable (an English clip was tagged `sw`); do not branch on it.
+- **Model (decided 2026-10-14):** `x-ai/grok-stt-1.0`. Benchmark on 10 real Malay/broken-English clips, 80 calls: p50 1.02 s, p95 1.39 s, max 1.51 s, no errors, but one empty transcript and one different answer on a repeat; the best Malay accuracy ("nasi lemak five ringgit"). MAI via OpenRouter (Azure only) was p50 5.3 s with 5 of 13 calls failing. USD 0.10 per hour of audio.
+- **Hedging:** 3 s per request; when nothing has answered after 1.5 s one identical hedge request is sent and the first non-empty answer wins (the other is aborted); an empty transcript, error or timeout is a failed attempt and is replaced while requests remain; at most 3 paid requests per capture. When all fail the capture fails with "Couldn't hear that — try again" (the provider's text stays in `decision.stt.failures` and the server log). `decision.stt` records `model`, `attempts`, `hedged` and `keyterms`.
+- **Vocabulary hint: off by default** (`OPENROUTER_STT_KEYTERMS=true` turns it on). OpenRouter does forward xAI's `keyterm` (up to 100 terms of at most 50 characters) through `provider.options.xai`, the only place it forwards provider fields. Verified 2026-10-14 (6 paid calls): a 51+ character term is rejected ("Provider returned 400"), and `["nasi lemak", "ringgit"]` turned one clip from "Save fire and gun asalamu alaikum." into "Save five ringgit nasi lemak today.". But app/table names as key terms (`["Expenses", "Daily Spending"]`) made grok return an empty transcript for "Nasi lemak five ringgit." 4 times out of 4, and app names did not fix the misheard clip. So nothing is sent by default; with the flag on, a hinted request that comes back empty or is rejected with a 4xx makes the remaining attempts go without the hint. The old top-level `prompt` field is no longer sent (OpenRouter ignored it).
+- **Streaming:** not used. Grok STT streams over `wss://api.x.ai/v1/stt` (xAI key, USD 0.20 per hour) or through Vercel AI Gateway `experimental_streamTranscribe` with `spacexai/grok-stt` (AI Gateway key); OpenRouter's transcription endpoint has no streaming mode. Neither key is configured (2026-10-14).
+
+`pnpm stt:check <wav> [term,term]` transcribes one file the way a capture does. The `language` tag is unreliable; do not branch on it.
 
 ## Jev (TypeSafe AI) — `TYPESAFE_AI_API_KEY` or `AI_GATEWAY_API_KEY` (optional)
 

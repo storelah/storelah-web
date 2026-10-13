@@ -41,6 +41,9 @@ const PRICES: Record<string, Price> = {
   // Billed USD 0.000035 per second of audio; the log counts 25 audio tokens per second (src/lib/ai/asr.ts),
   // so 0.000035 / 25 * 1e6 = USD 1.40 per million input tokens. The transcript itself is not billed.
   "qwen3-asr-flash": { input: 1.4, output: 0 },
+  // Capture speech-to-text on OpenRouter: USD 0.10 per hour of audio, logged at the same 25 tokens per second
+  // (src/lib/ai/asr.ts), so 0.10 / 3600 / 25 * 1e6 = USD 1.11 per million input tokens.
+  "x-ai/grok-stt-1.0": { input: 1.11, output: 0 },
   // The voice agent's realtime speech: USD 0.00009 per second of audio sent = 90 per 1M seconds; USD 0.10 per 10K
   // characters = 10 per 1M characters.
   "qwen3-asr-flash-realtime": { input: 90, output: 0, unit: "seconds" },
@@ -79,7 +82,7 @@ function catalogue(): Seed[] {
   add("chatterbox-multilingual-v3", "chatterbox", "Chatterbox TTS (self-hosted)");
   add("browser-tts", "browser", "Browser speech (Web Speech API)");
   add(process.env.AGENT_JEV_MODEL || "jev-1.13.0", "typesafe", "Jev (voice agent)");
-  if (process.env.OPENROUTER_STT_MODEL) add(process.env.OPENROUTER_STT_MODEL, "openrouter", "Speech-to-text (OpenRouter)");
+  add(process.env.OPENROUTER_STT_MODEL || "x-ai/grok-stt-1.0", "openrouter", "Speech-to-text (OpenRouter)");
   return [...seeds.values()];
 }
 

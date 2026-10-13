@@ -9,7 +9,7 @@
  * rows are not written to the usage tables (pass --log-usage to keep them); calls are still observed in process to
  * cost the run.
  *
- * Usage: pnpm capture:bench [--stt qwen|openrouter|both] [--limit N] [--concurrency 3] [--label baseline|after]
+ * Usage: pnpm capture:bench [--stt openrouter] [--limit N] [--concurrency 3] [--label baseline|after]
  *                           [--out .agent-logs/capture-bench-<label>.json] [--labels <file>] [--ids id1,id2] [--log-usage] [--trace]
  *        pnpm capture:bench --rescore <result.json> [--labels <file>]   re-scores a finished run against edited labels, no model calls
  */
@@ -20,15 +20,16 @@ import { randomUUID } from "node:crypto";
 
 config({ quiet: true });
 
-type Args = { rescore?: string; stt: "qwen" | "openrouter" | "both"; limit?: number; concurrency: number; label: string; out?: string; labels: string; ids?: string[]; logUsage: boolean; trace: boolean };
+type Args = { rescore?: string; stt: "openrouter"; limit?: number; concurrency: number; label: string; out?: string; labels: string; ids?: string[]; logUsage: boolean; trace: boolean };
 
 function parseArgs(argv: string[]): Args {
   const get = (name: string) => {
     const i = argv.indexOf(`--${name}`);
     return i >= 0 ? argv[i + 1] : undefined;
   };
-  const stt = get("stt") ?? "both";
-  if (stt !== "qwen" && stt !== "openrouter" && stt !== "both") throw new Error("--stt must be qwen, openrouter or both");
+  // Captures transcribe on OpenRouter only (src/lib/ai/asr.ts); the Qwen3-ASR pass of older runs is gone.
+  const stt = get("stt") ?? "openrouter";
+  if (stt !== "openrouter") throw new Error("--stt must be openrouter: captures no longer use Qwen3-ASR");
   const limit = get("limit");
   return {
     rescore: get("rescore"),
@@ -69,7 +70,9 @@ type ClipResult = {
   audioSeconds: number;
   sttModel?: string;
   sttRoute?: string;
-  sttFallback?: string;
+  /** Paid speech-to-text requests for this clip (decision.stt.attempts) and whether the hedge fired. */
+  sttAttempts?: number;
+  sttHedged?: boolean;
   transcript?: string;
   status: string;
   error?: string;
@@ -91,13 +94,13 @@ type ClipResult = {
 };
 
 /**
- * USD per unit. Qwen3-ASR Flash bills USD 0.000035 per second of audio; mai-transcribe-2 is USD 0.10 per hour of audio
- * on OpenRouter (its /models "prompt": 0.1; a 9 s clip came back with usage.cost 0.00025), and the real OpenRouter spend
+ * USD per unit. Qwen3-ASR Flash bills USD 0.000035 per second of audio (older runs); grok-stt-1.0 and mai-transcribe-2 are
+ * USD 0.10 per hour of audio on OpenRouter (each hedge or retry is a request of its own), and the real OpenRouter spend
  * is read from the key's usage before and after. Jev USD 0.042 per 1M input tokens; qwen3.8-flash 0.15 in / 0.47 out per 1M.
  */
 const PRICE = {
   qwenAsrPerSecond: 0.000035,
-  maiPerHour: 0.1,
+  openrouterSttPerHour: 0.1,
   tokens: { "jev-latest": [0.042, 0], "jev-1.13.0": [0.042, 0], "typesafe-ai/jev": [0.042, 0], "qwen3.8-flash": [0.15, 0.47] } as Record<string, [number, number]>,
 };
 
@@ -121,14 +124,15 @@ function costOf(calls: Call[], audioSeconds: number, stt: string, sttModel?: str
     const p = PRICE.tokens[c.model];
     if (p && c.status === "ok") usd += (c.inputTokens * p[0] + c.outputTokens * p[1]) / 1e6;
   }
-  // A failed call (an OpenRouter 429 before the Qwen fallback) is not billed.
+  // A failed call (a 429, say) is not billed; an aborted hedge is counted as failed although it may be.
+  const onOpenRouter = (model?: string) => !!model && model.includes("/");
   const asrCalls = calls.filter((c) => c.step === "asr" && c.status === "ok");
   for (const c of asrCalls) {
-    if (c.model.startsWith("microsoft/")) usd += (audioSeconds / 3600) * PRICE.maiPerHour;
+    if (onOpenRouter(c.model)) usd += (audioSeconds / 3600) * PRICE.openrouterSttPerHour;
     else usd += audioSeconds * PRICE.qwenAsrPerSecond;
   }
   // No asr call observed (logging changed): cost the route that answered.
-  if (asrCalls.length === 0) usd += sttModel?.startsWith("microsoft/") || (!sttModel && stt === "openrouter") ? (audioSeconds / 3600) * PRICE.maiPerHour : audioSeconds * PRICE.qwenAsrPerSecond;
+  if (asrCalls.length === 0) usd += onOpenRouter(sttModel) || (!sttModel && stt === "openrouter") ? (audioSeconds / 3600) * PRICE.openrouterSttPerHour : audioSeconds * PRICE.qwenAsrPerSecond;
   return usd;
 }
 
@@ -290,7 +294,8 @@ function summarise(scored: Scored[]) {
     /** The same scores split by the speech model that actually answered (only meaningful on the OpenRouter pass). */
     byActualStt: Object.fromEntries(models.map((m) => [m, accuracy(scored.filter((s) => sttUsed(s) === m))])),
     uncertain: uncertain.map((s) => ({ id: s.id.slice(0, 8), expect: s.expect, status: s.status, table: s.table, transcript: s.transcript })),
-    sttFallbacks: scored.filter((s) => s.sttFallback).length,
+    sttHedged: scored.filter((s) => s.sttHedged).length,
+    sttAttempts: scored.reduce((a, s) => a + (s.sttAttempts ?? 0), 0),
     costUsd: Math.round(scored.reduce((a, s) => a + s.costUsd, 0) * 1e5) / 1e5,
   };
 }
@@ -322,7 +327,7 @@ function printReport(report: Report, out: string) {
   for (const [stt, s] of Object.entries(report.summary)) {
     console.log(`\n== ${stt} ==`);
     console.table(s.latency);
-    console.log(s.accuracy, `cost ~$${s.costUsd}`, `stt fallbacks ${s.sttFallbacks}`);
+    console.log(s.accuracy, `cost ~$${s.costUsd}`, `stt hedged ${s.sttHedged}, requests ${s.sttAttempts}`);
     if (Object.keys(s.byActualStt).length > 1) console.log("by the speech model that answered:", s.byActualStt);
   }
   const or = report.spend.openrouterKeyUsageDeltaUsd;
@@ -370,10 +375,9 @@ async function main() {
   let labels = file.labels;
   if (args.ids) labels = labels.filter((l) => args.ids!.some((id) => l.id.startsWith(id)));
   if (args.limit) labels = labels.slice(0, args.limit);
-  const routes: ("qwen" | "openrouter")[] = args.stt === "both" ? ["qwen", "openrouter"] : [args.stt];
-  const orKey = process.env.OPENROUTER_API_KEY;
-  const orModel = process.env.OPENROUTER_STT_MODEL;
-  if (routes.includes("openrouter") && !(orKey && orModel)) throw new Error("--stt openrouter needs OPENROUTER_API_KEY and OPENROUTER_STT_MODEL");
+  const routes: "openrouter"[] = [args.stt];
+  const orModel = process.env.OPENROUTER_STT_MODEL || "x-ai/grok-stt-1.0";
+  if (!process.env.OPENROUTER_API_KEY) throw new Error("capture speech-to-text needs OPENROUTER_API_KEY");
 
   const src = file.sourceTenantId;
   const { rows: caps } = await pg.query<{ id: string; media_key: string }>(`select id, media_key from captures where id = any($1::uuid[]) and media_key is not null`, [labels.map((l) => l.id)]);
@@ -404,9 +408,6 @@ async function main() {
     const results: ClipResult[] = [];
     const orBefore = routes.includes("openrouter") ? await openRouterUsage() : null;
     for (const stt of routes) {
-      // env.stt() reads these on every call, so the route switches between passes.
-      if (stt === "qwen") delete process.env.OPENROUTER_API_KEY;
-      else process.env.OPENROUTER_API_KEY = orKey;
       const pass = await pool(labels, args.concurrency, async (l, i) => {
         const buffer = audio.get(l.id)!;
         const mediaKey = keyOf.get(l.id)!;
@@ -423,8 +424,6 @@ async function main() {
               tenantId: bench,
               kind: "voice",
               audio: { buffer, mimeType: mediaKey.endsWith(".mp3") ? "audio/mpeg" : "audio/wav", mediaKey },
-              // Ignored by pipelines before per-capture routes existed; the env switch above covers those.
-              sttRoute: stt,
               onTranscript: () => {
                 toTranscriptMs ??= Date.now() - started;
               },
@@ -433,7 +432,7 @@ async function main() {
           const cap = out.capture;
           const d = (cap.decision ?? {}) as {
             model?: string;
-            stt?: { route?: string; model?: string; fallbackReason?: string };
+            stt?: { route?: string; model?: string; attempts?: number; hedged?: boolean };
             suggestions?: { appSlug: string; key: string }[];
             extractPath?: string;
             rescued?: { extractPath?: string };
@@ -445,7 +444,8 @@ async function main() {
             audioSeconds,
             sttModel: d.stt?.model,
             sttRoute: d.stt?.route,
-            sttFallback: d.stt?.fallbackReason,
+            sttAttempts: d.stt?.attempts,
+            sttHedged: d.stt?.hedged,
             transcript: cap.transcript,
             status: cap.status,
             error: cap.error ?? undefined,
@@ -488,7 +488,7 @@ async function main() {
       git: process.env.BENCH_GIT_REF ?? null,
       clips: labels.length,
       audioSeconds: Math.round(audioSeconds),
-      models: { openrouterStt: orModel ?? null, qwenAsr: process.env.QWEN_ASR_MODEL ?? "qwen3-asr-flash", extract: process.env.QWEN_MODEL_EXTRACT ?? "qwen3.8-flash" },
+      models: { openrouterStt: orModel, extract: process.env.QWEN_MODEL_EXTRACT ?? "qwen3.8-flash" },
       openrouterKeyUsageDeltaUsd: orSpend,
     });
     const out = args.out ?? `.agent-logs/capture-bench-${args.label}.json`;
