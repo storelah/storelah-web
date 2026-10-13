@@ -204,6 +204,13 @@
       "when": 1791804927123,
       "tag": "0028_waitlist_to_payload",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1791914235179,
+      "tag": "0029_rate_limits",
+      "breakpoints": true
     }
   ]
 }

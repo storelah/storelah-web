@@ -66,6 +66,15 @@ export function sttRoute(override?: SttRoute): SttRoute {
  * and tables ("For Work Tasks…" came back as "For WorkPass…", 2026-10-05). Sent as the vocabulary hint each route
  * supports: OpenRouter's `prompt`, Qwen3-ASR's system message.
  */
+/**
+ * Why a transcription fell back to Qwen3-ASR, as stored with the capture's decision (which Logs and the capture API
+ * return). Fixed phrases only: the provider's own error text is logged on the server and never stored.
+ */
+const FALLBACK = {
+  notConfigured: "The main speech-to-text service is not set up.",
+  failed: "The main speech-to-text service did not answer.",
+} as const;
+
 async function transcribeInner(audio: Buffer, mimeType: Mime, context?: string, route?: SttRoute): Promise<Transcription> {
   const chosen = sttRoute(route);
   const cfg = env.stt();
@@ -73,7 +82,8 @@ async function transcribeInner(audio: Buffer, mimeType: Mime, context?: string, 
   if (chosen === "openrouter" && cfg.route !== "openrouter") {
     // Forced but not configured: say so on the result instead of failing the capture.
     const r = await transcribeQwen(audio, mimeType, context);
-    return { ...r, fallbackReason: "STT_ROUTE=openrouter but OPENROUTER_API_KEY / OPENROUTER_STT_MODEL are not set" };
+    console.warn("STT_ROUTE=openrouter but OPENROUTER_API_KEY / OPENROUTER_STT_MODEL are not set; used Qwen3-ASR");
+    return { ...r, fallbackReason: FALLBACK.notConfigured };
   }
   if (cfg.route === "openrouter") {
     try {
@@ -81,7 +91,7 @@ async function transcribeInner(audio: Buffer, mimeType: Mime, context?: string, 
     } catch (e) {
       console.warn(`OpenRouter STT failed, falling back to Qwen3-ASR: ${(e as Error).message}`);
       const r = await transcribeQwen(audio, mimeType, context);
-      return { ...r, fallbackReason: (e as Error).message.slice(0, 160) };
+      return { ...r, fallbackReason: FALLBACK.failed };
     }
   }
   return transcribeQwen(audio, mimeType, context);

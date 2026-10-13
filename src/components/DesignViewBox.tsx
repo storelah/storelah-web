@@ -13,6 +13,7 @@ import { Add01Icon, ArrowUp02Icon } from "@hugeicons/core-free-icons";
 import ThoughtLine from "@/components/reactbits/ThoughtLine";
 import { ViewPreview, type DesignedViewData } from "@/components/ViewPreview";
 import { cx } from "@/components/ui";
+import { MAX_PROMPT_CHARS } from "@/lib/ai/prompt-limits";
 
 const STEPS = ["Reading your app's tables", "Composing the view", "Checking every field and number it uses"];
 
@@ -101,6 +102,7 @@ export function DesignViewBox({ slug }: { slug: string }) {
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="What do you want to see?"
+                  maxLength={MAX_PROMPT_CHARS}
                   aria-label="Describe the component"
                   disabled={busy}
                   className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none placeholder:text-ink-3"

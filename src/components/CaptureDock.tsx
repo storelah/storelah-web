@@ -13,6 +13,7 @@ import { useGate } from "@/components/auth/AccessGate";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { captureQueue, type CaptureCard } from "@/lib/audio/capture-queue";
 import { stepLabel } from "@/lib/audio/capture-stage";
+import { MAX_TEXT_CHARS } from "@/lib/ingest/upload";
 import type { Capture, Field } from "@/lib/db/schema";
 import { releaseMicrophone, startRecording, type Recorder } from "@/lib/audio/recorder";
 
@@ -394,6 +395,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
                   autoFocus
                   className="min-w-0 flex-1 bg-transparent px-4 py-2 text-sm text-ink outline-none placeholder:text-ink-3"
                   placeholder="nasi lemak, five ringgit, cash"
+                  maxLength={MAX_TEXT_CHARS}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                 />
@@ -613,7 +615,8 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
   const failed = job.state === "failed";
   const slug = job.result?.collection?.appSlug;
   // Still on its way to the server: kept in the outbox, so it is safe to close the tab.
-  const sendingLabel = job.waiting === "offline" ? "Waiting for a connection" : job.waiting === "signed-out" ? "Sign in to send it" : job.kind === "voice" ? "Uploading" : "Sending";
+  const sendingLabel =
+    job.waiting === "offline" ? "Waiting for a connection" : job.waiting === "limited" ? "Waiting to send" : job.waiting === "signed-out" ? "Sign in to send it" : job.kind === "voice" ? "Uploading" : "Sending";
 
   // Filed: rest a moment so the tick can be read, then fly to the app and shrink into it.
   useEffect(() => {
@@ -683,6 +686,8 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
         </div>
         {failed && job.error && <p className="text-xs leading-relaxed text-ink-2">{job.error}</p>}
         {job.late && (filed || failed) && <p className="text-xs text-ink-3">While you were away</p>}
+        {/* Over the rate limit: the server's own words say how long (src/lib/rate-limit-core.ts). */}
+        {job.waiting === "limited" && job.error && <p className="text-xs leading-relaxed text-ink-2">{job.error}</p>}
         {job.waiting && <p className="text-xs leading-relaxed text-ink-3">Kept on this device; it is sent as soon as it can be.</p>}
       </div>
       {(failed || job.waiting) && (

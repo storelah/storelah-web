@@ -163,7 +163,9 @@ test("a throwing attempt is retried with backoff, then the capture is failed wit
   const r = rows.get(row.id)!;
   assert.equal(r.status, "failed");
   assert.equal(r.attempts, 3);
-  assert.equal(r.error, giveUpReason(3, "speech-to-text timed out"));
+  assert.equal(r.error, giveUpReason(3));
+  // The raw error stays in the server log, never on the row the Logs page shows.
+  assert.doesNotMatch(r.error ?? "", /speech-to-text timed out/);
 });
 
 test("a retry that succeeds leaves the capture to the pipeline's outcome", async () => {

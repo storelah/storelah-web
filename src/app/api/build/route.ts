@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
-import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream } from "ai";
+import { AISDKError, convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream } from "ai";
 import { guardApi, requireAccess } from "@/lib/access";
 import { listApps } from "@/lib/apps";
 import { buildChatTools, type BuildChatMessage } from "@/lib/ai/build-chat";
+import { nextHistory } from "@/lib/ai/build-history";
 import { chooseBuildModel } from "@/lib/ai/build-models";
+import { rateLimit } from "@/lib/rate-limit";
 import { generateModel, withBuildModel } from "@/lib/ai/qwen";
 import { getConversation, isConversationId, saveConversation } from "@/lib/conversations";
 import { overviewCards } from "@/components/templates/describe";
@@ -22,7 +24,20 @@ function chatBase(t: TemplateDetail): ChatBase {
 }
 
 /**
- * POST { id, messages, model?, template } -> a UI message stream (AI SDK). The Build page chat; see src/lib/ai/build-chat.ts.
+ * The text a failed reply or tool shows in the chat. Tool errors are written for the person and go as they are; a
+ * model provider's error (an AI SDK error: API call, retries, keys) is logged and replaced, so its details never reach
+ * the browser.
+ */
+function chatErrorText(e: unknown): string {
+  if (e instanceof Error && !AISDKError.isInstance(e)) return e.message;
+  console.error("[build] reply failed", e);
+  return "Something went wrong. Try again.";
+}
+
+/**
+ * POST { id, message, model?, template } -> a UI message stream (AI SDK). The Build page chat; see src/lib/ai/build-chat.ts.
+ * `message` is the newest message only (the person's next one, or the last assistant message with a question card's
+ * answer); the history is the saved conversation (src/lib/ai/build-history.ts). 429 past the per-user limits.
  * `id` names the conversation; the whole conversation is saved when each reply ends, so it can be reopened.
  * `template` is the slug of the template the conversation starts from: required for a new conversation (templates come
  * first), saved with it on the first reply, and from then on the saved one wins, so a conversation keeps its base.
@@ -35,12 +50,22 @@ export async function POST(req: Request) {
   if (denied) return denied;
   // One build-chat reply (build.chat_reply), timed from here until its stream ends, tools included.
   const started = Date.now();
-  const { id, messages, model, template } = (await req.json()) as { id?: string; messages: BuildChatMessage[]; model?: unknown; template?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { id?: unknown; message?: unknown; messages?: unknown; model?: unknown; template?: unknown };
+  const { id, model, template } = body;
+  if (!isConversationId(id)) return NextResponse.json({ error: "Start a new conversation." }, { status: 400 });
   const choice = await chooseBuildModel(model);
   if (!choice.ok) return NextResponse.json({ error: choice.error }, { status: 400 });
   const { userId } = await requireAccess();
+  const limited = await rateLimit("build", userId);
+  if (limited) return limited;
   const tenantId = await currentTenantId();
-  const saved = isConversationId(id) ? await getConversation(tenantId, userId, id) : null;
+  const saved = await getConversation(tenantId, userId, id);
+  // The history is the saved conversation; only the newest message comes from the request (src/lib/ai/build-history.ts).
+  // `messages` (the whole history) is still read for a page loaded before this change, but only its last message is used.
+  const newest = body.message ?? (Array.isArray(body.messages) ? body.messages.at(-1) : undefined);
+  const next = nextHistory(saved?.messages ?? [], newest);
+  if (!next.ok) return NextResponse.json({ error: next.error }, { status: next.status });
+  const messages = next.messages;
   const templateSlug = saved ? saved.templateSlug : typeof template === "string" && template ? template : null;
   if (!saved && !templateSlug) return NextResponse.json({ error: "Pick a template to start." }, { status: 400 });
   const [apps, base] = await Promise.all([listApps(tenantId), templateSlug ? getTemplate(templateSlug, tenantId) : null]);
@@ -67,14 +92,14 @@ export async function POST(req: Request) {
         stopWhen: isStepCount(6),
       });
       // Tool errors reach the browser with their own message (they are written for the person), not a generic one.
-      writer.merge(toUIMessageStream({ stream: result.stream, onError: (e) => (e instanceof Error ? e.message : "Something went wrong.") }));
+      writer.merge(toUIMessageStream({ stream: result.stream, onError: chatErrorText }));
     },
-    onError: (e) => (e instanceof Error ? e.message : "Something went wrong."),
+    onError: chatErrorText,
     // Saved even when a tool failed, so the conversation reopens as the person saw it.
     onEnd: async ({ messages: all, outcome }) => {
       // Aborted / cancelled replies (the person stopped it or left) are not a latency; a failed one is an error.
       if (outcome.status === "completed" || outcome.status === "failed") {
-        recordRequest("build.chat_reply", Date.now() - started, { error: outcome.status === "failed", context: { requestId: id ?? "", userId, tenantId, flow: "build_chat" } });
+        recordRequest("build.chat_reply", Date.now() - started, { error: outcome.status === "failed", context: { requestId: id, userId, tenantId, flow: "build_chat" } });
       }
       if (!isConversationId(id)) return;
       await saveConversation(tenantId, userId, id, all as BuildChatMessage[], templateSlug).catch((e) => console.error("saving conversation", e));

@@ -35,8 +35,11 @@ export type CaptureCard = {
   stage?: CaptureStep | null;
   /** The table and app that step is filing in or saving to (GET /api/captures/:id `stageDetail`), when it names one. */
   stageDetail?: StageDetail | null;
-  /** Why a "sending" card is waiting: no connection (retrying), or signed out (sent when the app is next opened). */
-  waiting?: "offline" | "signed-out";
+  /**
+   * Why a "sending" card is waiting: no connection (retrying), over the per-user rate limit (sent again after the
+   * server's Retry-After; `error` says how long), or signed out (sent when the app is next opened).
+   */
+  waiting?: "offline" | "limited" | "signed-out";
   result?: CaptureResponse;
   error?: string;
   /**
@@ -178,7 +181,7 @@ async function upload(initial: OutboxItem) {
         setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: "signed-out", error: outcome.reason });
         return; // kept; sent on the next open once signed in
       }
-      setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: "offline", error: outcome.reason });
+      setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: outcome.limited ? "limited" : "offline", error: outcome.reason });
       void requestBackgroundSync();
       await waitFor(next.nextAttemptAt - Date.now(), "online");
       item = next;
@@ -208,7 +211,7 @@ async function send(item: OutboxItem) {
       keepalive: canKeepalive(item),
     });
     const json = (await res.json().catch(() => null)) as { captureId?: unknown; error?: unknown } | null;
-    return classify(res.status, json);
+    return classify(res.status, json, res.headers.get("retry-after"));
   } catch {
     return classify(0, null);
   }

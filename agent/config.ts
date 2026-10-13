@@ -53,6 +53,12 @@ export type AgentConfig = {
    * so audio is sent only while the local VAD hears speech, with a pre-roll before it and a hangover after it.
    */
   sttGate: { enabled: boolean; prerollMs: number; hangoverMs: number };
+  /**
+   * Cost guards (agent/session/limits.ts): a session ends after `maxSessionMs` in all, or `idleMs` without the person
+   * speaking or tapping. 0 switches either off.
+   */
+  maxSessionMs: number;
+  idleMs: number;
   /** Kokoro-82M on DeepInfra (OpenAI-compatible speech endpoint). */
   kokoro: () => { apiKey: string; baseUrl: string; model: string; voice: string };
   /** Self-hosted Chatterbox Multilingual server (infra/chatterbox). */
@@ -83,6 +89,8 @@ export function agentConfig(): AgentConfig {
       prerollMs: num("AGENT_STT_PREROLL_MS", 500),
       hangoverMs: num("AGENT_STT_HANGOVER_MS", 800),
     },
+    maxSessionMs: num("AGENT_MAX_SESSION_MS", 10 * 60_000),
+    idleMs: num("AGENT_IDLE_MS", 2 * 60_000),
     kokoro: () => {
       const apiKey = process.env.DEEPINFRA_API_KEY;
       if (!apiKey) throw new Error("Missing DEEPINFRA_API_KEY (needed for AGENT_TTS=kokoro).");

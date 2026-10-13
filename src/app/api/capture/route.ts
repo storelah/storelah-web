@@ -3,6 +3,8 @@ import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureJobs, pgCaptureStore } from "@/lib/ingest/capture-jobs";
 import type { NewJob } from "@/lib/ingest/jobs";
+import { checkAudio, MAX_JSON_BYTES, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES, readCapped, TEXT_TOO_LONG } from "@/lib/ingest/upload";
+import { rateLimit } from "@/lib/rate-limit";
 import { captureKey, putObject } from "@/lib/storage/s3";
 import { currentUsage, withUsageRequest } from "@/lib/usage/context";
 import { recordRequest } from "@/lib/usage/queue";
@@ -15,8 +17,10 @@ const KEY = /^[A-Za-z0-9_-]{8,64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * POST multipart/form-data: audio=<wav blob> [appId] [key]
- * POST application/json: { text, appId?, key? }
+ * POST multipart/form-data: audio=<wav or mp3, at most 4 MB and 125 s> [appId] [key]
+ * POST application/json: { text (at most 2,000 characters), appId?, key? }
+ * -> 413 / 415 / 400 for an entry it will never take (too large or long, not audio, empty); 429 with Retry-After past
+ *    the per-user limits (src/lib/rate-limit.ts). Limits and format checks: src/lib/ingest/upload.ts.
  * -> 202 { captureId, status: "processing" } as soon as the entry is stored (audio in object storage, a `captures`
  *    row); 200 with the existing capture when `key` was accepted before (a retried upload). The result is read with
  *    GET /api/captures/:id; nothing here waits for transcription or filing, and closing the tab cannot stop it.
@@ -25,6 +29,10 @@ export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
+  // Counted before the body is read: a refused request costs no upload buffering, storage or model call. The outbox
+  // keeps a refused entry and sends it again after Retry-After (src/lib/audio/outbox-core.ts).
+  const limited = await rateLimit("capture", userId);
+  if (limited) return limited;
   // Every model call of this capture (speech-to-text, decide, extract) is logged as data ingestion for this user;
   // the background job runs inside this same usage context (captured below and handed to it).
   return withUsageRequest({ flow: "ingest", userId, tenantId }, () => capture(req, tenantId, userId));
@@ -41,24 +49,33 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
     let job: NewJob;
     let audio: Buffer | undefined;
     if (contentType.includes("multipart/form-data")) {
-      const form = await req.formData();
-      const file = form.get("audio");
+      // Read with a byte cap before parsing, so an oversized upload is refused without being buffered whole.
+      const raw = await readCapped(req, MAX_UPLOAD_BYTES);
+      if (!raw) return refuse(413, TOO_LARGE, ack);
+      const form = await new Response(raw, { headers: { "content-type": contentType } }).formData().catch(() => null);
+      const file = form?.get("audio");
+      if (!form || !(file instanceof Blob) || file.size === 0) return refuse(400, "audio file missing", ack);
+      if (file.size > MAX_UPLOAD_BYTES) return refuse(413, TOO_LARGE, ack);
       const clientKey = keyOf(form.get("key"));
-      if (!(file instanceof Blob) || file.size === 0) return NextResponse.json({ error: "audio file missing" }, { status: 400 });
       // A retried upload of an entry already stored: acknowledge it again, store nothing.
       const seen = clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null;
       if (seen) return accepted(seen, false, ack);
       audio = Buffer.from(await file.arrayBuffer());
-      const isMp3 = file.type === "audio/mpeg";
-      const mediaKey = captureKey(tenantId, isMp3 ? "mp3" : "wav");
+      // The format comes from the bytes, never from the browser's MIME type; the length from the header.
+      const check = checkAudio(audio);
+      if (!check.ok) return refuse(check.status, check.error, ack);
+      const mediaKey = captureKey(tenantId, check.format);
       // Stored before acknowledging: once the browser hears 202 it may drop its copy, so the audio must be durable.
-      await putObject(mediaKey, audio, isMp3 ? "audio/mpeg" : "audio/wav");
+      await putObject(mediaKey, audio, check.mime);
       job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey };
     } else {
-      const body = (await req.json().catch(() => ({}))) as { text?: unknown; appId?: unknown; key?: unknown };
-      const text = typeof body.text === "string" ? body.text.trim() : "";
-      if (!text) return NextResponse.json({ error: "text missing" }, { status: 400 });
-      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body.appId), clientKey: keyOf(body.key) };
+      const raw = await readCapped(req, MAX_JSON_BYTES);
+      if (!raw) return refuse(413, TEXT_TOO_LONG, ack);
+      const body = parseJson(raw);
+      const text = typeof body?.text === "string" ? body.text.trim() : "";
+      if (!text) return refuse(400, "text missing", ack);
+      if (text.length > MAX_TEXT_CHARS) return refuse(413, TEXT_TOO_LONG, ack);
+      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), clientKey: keyOf(body?.key) };
     }
 
     const { row, created } = await jobs.accept(job);
@@ -70,9 +87,27 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
     }
     return accepted(row, created, ack);
   } catch (e) {
-    console.error(e);
+    console.error("[capture] could not accept an entry", e);
     ack(true);
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    // Never the raw error (it can name storage or database internals); the outbox sends the entry again.
+    return NextResponse.json({ error: "Could not take that entry yet. It will be sent again." }, { status: 500 });
+  }
+}
+
+const TOO_LARGE = "That recording is too large.";
+
+/** A refused entry, for the person's own reason (400 / 413 / 415): the outbox drops it (src/lib/audio/outbox-core.ts). */
+function refuse(status: 400 | 413 | 415, error: string, ack: (error: boolean) => void) {
+  ack(true);
+  return NextResponse.json({ error }, { status });
+}
+
+function parseJson(raw: Uint8Array): { text?: unknown; appId?: unknown; key?: unknown } | null {
+  try {
+    const v: unknown = JSON.parse(new TextDecoder().decode(raw));
+    return v && typeof v === "object" ? v : null;
+  } catch {
+    return null;
   }
 }
 

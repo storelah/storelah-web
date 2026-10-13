@@ -314,7 +314,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       },
       (e: Error) => {
         console.warn(`capture audio not stored (${audio.mediaKey}): ${e.message}`);
-        storageError = e.message.slice(0, 160);
+        // Stored with the decision, which Logs shows: a plain reason; the storage error itself only in the log above.
+        storageError = "The recording could not be stored.";
         mediaKey = null;
       },
     );
@@ -379,7 +380,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       ? decideWithJev(transcript, apps, parsed).catch(async (e: Error) => {
           console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
           const d = await decideWithQwen(transcript, apps, parsed);
-          return { ...d, model: `${d.model} (jev failed: ${e.message.slice(0, 120)})` };
+          // The decision is shown in Logs: it says that Jev failed, never the provider's message (logged above).
+          return { ...d, model: `${d.model} (Jev unavailable)` };
         })
       : decideWithQwen(transcript, apps, parsed),
   "ingest");

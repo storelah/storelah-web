@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { MAX_PROMPT_CHARS } from "@/lib/ai/prompt-limits";
 
 const EXAMPLES = [
   "Track my daily spending: what I bought, how much, category and whether I paid cash or card. Show this month's total and a chart by category.",
@@ -38,7 +39,7 @@ export function PromptForm() {
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <textarea className="input min-h-28" value={prompt} onChange={(e) => setPrompt(e.target.value)} disabled={busy} />
+      <textarea className="input min-h-28" value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={MAX_PROMPT_CHARS} disabled={busy} />
       <div className="flex flex-wrap gap-2">
         {EXAMPLES.map((ex, i) => (
           <button key={i} type="button" className="btn-secondary text-xs" onClick={() => setPrompt(ex)} disabled={busy}>

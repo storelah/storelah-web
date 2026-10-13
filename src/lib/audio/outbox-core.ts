@@ -5,8 +5,9 @@
  * before any network: closing the tab, losing the connection or killing the browser cannot lose it. Its life:
  *
  *   pending ──upload 200/202──▶ uploaded (captureId; the audio is dropped) ──poll: not "processing"──▶ deleted
- *      │  └─ network error / 408 / 429 / 5xx: attempts+1, retried after retryDelay (page open, `online`, next open,
- *      │     or the service worker's Background Sync)
+ *      │  └─ network error / 408 / 429 / 5xx: attempts+1, retried after retryDelay, or the server's Retry-After when
+ *      │     longer (429: over the per-user rate limit), on page open, `online`, next open or the service worker's
+ *      │     Background Sync
  *      ├─ 400 / 413 / 415 / other 4xx: rejected (shown once, then deleted)
  *      └─ 401 / 403: kept as pending, not retried until the app is opened again (signed out, or no pre-release code)
  *
@@ -30,6 +31,8 @@ export const LEASE_MS = 30_000;
 export const MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
+/** Longest Retry-After honoured (a day's limit answers with hours; the item is still kept and sent later). */
+const MAX_RETRY_AFTER_S = 24 * 60 * 60;
 
 export type OutboxState = "pending" | "uploaded" | "rejected";
 
@@ -71,16 +74,24 @@ export function retryDelay(attempts: number): number {
 
 export type UploadOutcome =
   | { kind: "accepted"; captureId: string }
-  | { kind: "retry"; reason: string }
+  | { kind: "retry"; reason: string; /** 429: over the rate limit, not a connection problem. */ limited?: boolean; /** The server's Retry-After, in ms. */ retryAfterMs?: number }
   | { kind: "rejected"; reason: string }
   | { kind: "signed-out"; reason: string };
 
-/** What an upload's answer means for the item. `status` 0 is a network error (no answer at all). */
-export function classify(status: number, body: { captureId?: unknown; error?: unknown } | null): UploadOutcome {
+/**
+ * What an upload's answer means for the item. `status` 0 is a network error (no answer at all). `retryAfter` is the
+ * answer's Retry-After header (seconds), honoured on a 429 or 503.
+ */
+export function classify(status: number, body: { captureId?: unknown; error?: unknown } | null, retryAfter?: string | null): UploadOutcome {
   const reason = typeof body?.error === "string" ? body.error : status === 0 ? "No connection." : `The server answered ${status}.`;
   if ((status === 200 || status === 202) && typeof body?.captureId === "string") return { kind: "accepted", captureId: body.captureId };
   if (status === 401 || status === 403) return { kind: "signed-out", reason };
-  if (status === 0 || status === 408 || status === 429 || status >= 500 || status === 200 || status === 202) return { kind: "retry", reason };
+  if (status === 429 || status === 503) {
+    const seconds = Number(retryAfter);
+    const retryAfterMs = Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_RETRY_AFTER_S) * 1000 : undefined;
+    return { kind: "retry", reason, ...(status === 429 ? { limited: true } : {}), ...(retryAfterMs ? { retryAfterMs } : {}) };
+  }
+  if (status === 0 || status === 408 || status >= 500 || status === 200 || status === 202) return { kind: "retry", reason };
   return { kind: "rejected", reason };
 }
 
@@ -95,7 +106,7 @@ export function afterUpload(item: OutboxItem, outcome: UploadOutcome, now: numbe
       return { ...item, leaseUntil: 0, error: outcome.reason };
     case "retry": {
       const attempts = item.attempts + 1;
-      return { ...item, attempts, nextAttemptAt: now + retryDelay(attempts), leaseUntil: 0, error: outcome.reason };
+      return { ...item, attempts, nextAttemptAt: now + Math.max(retryDelay(attempts), outcome.retryAfterMs ?? 0), leaseUntil: 0, error: outcome.reason };
     }
   }
 }

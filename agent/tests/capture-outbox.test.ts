@@ -64,6 +64,20 @@ test("a failed upload backs off 1 s, 2 s, 4 s … up to a minute", () => {
   assert.equal(item.error, "No connection.");
 });
 
+test("over the rate limit (429): kept, and not sent again before the server's Retry-After", () => {
+  const limited = classify(429, { error: "Too many entries in a short time. Try again in 40 seconds." }, "40");
+  assert.deepEqual(limited, { kind: "retry", reason: "Too many entries in a short time. Try again in 40 seconds.", limited: true, retryAfterMs: 40_000 });
+  const item = afterUpload(voice(1000), limited, T0);
+  assert.equal(item.state, "pending");
+  assert.ok(item.audio, "the recording is kept");
+  assert.equal(item.nextAttemptAt, T0 + 40_000);
+  // No or a nonsense header: the usual backoff; a day's limit is honoured (hours), capped at a day.
+  assert.equal(afterUpload(voice(1000), classify(429, null, "soon"), T0).nextAttemptAt, T0 + 1_000);
+  assert.equal(afterUpload(voice(1000), classify(429, null, String(7 * 86_400)), T0).nextAttemptAt, T0 + 86_400_000);
+  // 503 (the limiter could not count) waits out its Retry-After too, but is not "limited".
+  assert.deepEqual(classify(503, null, "5"), { kind: "retry", reason: "The server answered 503.", retryAfterMs: 5_000 });
+});
+
 test("a rejected item is not retried; a signed-out one stays pending", () => {
   const rejected = afterUpload(voice(10), { kind: "rejected", reason: "audio file missing" }, T0);
   assert.equal(rejected.state, "rejected");

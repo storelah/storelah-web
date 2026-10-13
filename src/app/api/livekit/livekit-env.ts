@@ -12,6 +12,8 @@ export function livekitEnv() {
   return {
     apiKey,
     apiSecret,
+    /** The server's own address, for its API (RoomServiceClient). */
+    serverUrl,
     /** What the browser connects to: LIVEKIT_PUBLIC_URL when the agent reaches the server by another address. */
     publicUrl: process.env.LIVEKIT_PUBLIC_URL || serverUrl,
     /** Must match the agent worker's AGENT_NAME (agent/config.ts), or the dispatch finds no worker. */
