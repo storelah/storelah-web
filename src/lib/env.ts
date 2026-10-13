@@ -33,6 +33,10 @@ function sttModel(): string {
   return STT_DEFAULT_MODEL;
 }
 
+function sttKeyterms(): boolean {
+  return process.env.OPENROUTER_STT_KEYTERMS === "true";
+}
+
 export const env = {
   generateModelName,
 
@@ -82,8 +86,8 @@ export const env = {
   /**
    * Capture speech-to-text: OpenRouter's POST /api/v1/audio/transcriptions with OPENROUTER_STT_MODEL (default
    * x-ai/grok-stt-1.0). There is no other route (Qwen3-ASR is never used for captures): without OPENROUTER_API_KEY
-   * a voice capture cannot be transcribed and fails as "Couldn't hear that". OPENROUTER_STT_KEYTERMS=true sends the
-   * app and table names as xAI key terms (off by default: they made grok return empty transcripts, src/lib/ai/asr.ts).
+   * a voice capture cannot be transcribed, and its job fails after its retries with the missing-variable error.
+   * OPENROUTER_STT_KEYTERMS=true sends the app and table names as xAI key terms (sttKeyterms below).
    * Only an xAI model (x-ai/...) is honoured: anything else, such as a leftover microsoft/mai-transcribe-2 from the old
    * .env.production.example, is replaced by the default with a warning (MAI's ~5 s answers would time out every
    * attempt under the capture's hedging policy).
@@ -91,8 +95,15 @@ export const env = {
   stt: (): { apiKey: string; model: string; keyterms: boolean } => ({
     apiKey: required("OPENROUTER_API_KEY"),
     model: sttModel(),
-    keyterms: process.env.OPENROUTER_STT_KEYTERMS === "true",
+    keyterms: sttKeyterms(),
   }),
+
+  /**
+   * OPENROUTER_STT_KEYTERMS=true: capture speech-to-text sends the app and table names as xAI key terms. Off by
+   * default (they made grok return empty transcripts, src/lib/ai/asr.ts). Readable without the API key, so the
+   * pipeline can decide whether to wait for the names before it transcribes.
+   */
+  sttKeyterms,
 
   /**
    * Jev (TypeSafe AI) reachable two ways, picked from whichever key is present:

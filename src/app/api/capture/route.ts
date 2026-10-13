@@ -46,17 +46,22 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
       const file = form.get("audio");
       const clientKey = keyOf(form.get("key"));
       if (!(file instanceof Blob) || file.size === 0) return NextResponse.json({ error: "audio file missing" }, { status: 400 });
-      // A retried upload of an entry already stored: acknowledge it again, store nothing.
-      const seen = clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null;
-      if (seen) return accepted(seen, false, ack);
       audio = Buffer.from(await file.arrayBuffer());
-      const isMp3 = file.type === "audio/mpeg";
-      const mediaKey = captureKey(tenantId, isMp3 ? "mp3" : "wav");
+      const mimeType = file.type === "audio/mpeg" ? "audio/mpeg" : "audio/wav";
+      // A retried upload of an entry already accepted: acknowledge it again. Its first upload may have failed (that
+      // request answered 500, which is why the browser retried), so the same bytes are stored again under the row's
+      // key first; the browser drops its copy once it hears 200.
+      const seen = clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null;
+      if (seen) {
+        if (seen.mediaKey) await putObject(seen.mediaKey, audio, mimeType);
+        return accepted(seen, false, ack);
+      }
+      const mediaKey = captureKey(tenantId, mimeType === "audio/mpeg" ? "mp3" : "wav");
       // Stored before acknowledging (awaited below): once the browser hears 202 it may drop its copy, so the audio must
       // be durable. The upload runs while the row is accepted and the job starts transcribing from these bytes, so
-      // speech-to-text does not wait for storage. A failed upload answers 500 (the browser retries with the same key);
-      // the job already running saves the capture without its media key (pipeline.ts).
-      uploaded = putObject(mediaKey, audio, isMp3 ? "audio/mpeg" : "audio/wav");
+      // speech-to-text does not wait for storage. A failed upload answers 500 and the browser retries with the same
+      // key (stored again above); the job already running keeps the media key (pipeline.ts, CaptureInput.audio).
+      uploaded = putObject(mediaKey, audio, mimeType);
       uploaded.catch(() => {});
       job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey };
     } else {

@@ -95,6 +95,7 @@ test("never more than maxCalls requests; all failing rejects with SttFailedError
   assert.equal(err.attempts, 3);
   assert.equal(err.failures.length, 3);
   assert.deepEqual([...err.failures].sort(), ["empty", "error", "timeout"], "internal codes only, never the provider's text");
+  assert.equal(err.unheard, false, "one empty answer among provider failures is not the clip's fault");
 });
 
 test("a second hedge fires when neither request has answered; all stay in flight and the first answer wins", async () => {
@@ -238,13 +239,13 @@ test("transcribe: a hint rejected with a 4xx is dropped for the next attempt", a
   assert.ok(bodies[0].provider && !bodies[1].provider);
 });
 
-test("transcribe: a non-xAI OPENROUTER_STT_MODEL (a leftover MAI) is replaced by grok; three empty answers fail", async () => {
+test("transcribe: a non-xAI OPENROUTER_STT_MODEL (a leftover MAI) is replaced by grok; maxEmpty (2) empty answers fail as unheard", async () => {
   process.env.OPENROUTER_STT_MODEL = "microsoft/mai-transcribe-2";
   const bodies = mockFetch(() => ({ status: 200, json: { text: "" } }));
-  const err = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Expenses"], policy).catch((e: unknown) => e);
+  const err = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Expenses"], { ...policy, maxEmpty: STT_POLICY.maxEmpty }).catch((e: unknown) => e);
   assert.ok(err instanceof SttFailedError);
-  assert.deepEqual(err.failures, ["empty", "empty", "empty"]);
-  assert.equal(bodies.length, 3);
+  assert.deepEqual([err.failures, err.unheard], [["empty", "empty"], true]);
+  assert.equal(bodies.length, 2);
   assert.ok(bodies.every((b) => b.model === "x-ai/grok-stt-1.0"));
 });
 
@@ -253,6 +254,7 @@ test("transcribe: a provider error is kept as http_<status>, never its message",
   const err = await transcribe(Buffer.from("RIFF"), "audio/wav", [], policy).catch((e: unknown) => e);
   assert.ok(err instanceof SttFailedError);
   assert.deepEqual(err.failures, ["http_400", "http_400", "http_400"]);
+  assert.equal(err.unheard, false, "a provider failure is retried by the capture job, not shown as unheard");
   assert.ok(!err.message.includes("secret detail"));
 });
 

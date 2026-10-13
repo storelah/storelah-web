@@ -9,8 +9,9 @@
  *
  * Latency is bounded by parallel and hedged requests instead of a long timeout. The target is tap-to-send to "Saved to
  * <App>" within 3 s at p95, and the rest of the path (upload, decide, SSE) takes ~0.75 s, so speech-to-text must answer
- * within ~2 s. Measured on the branch (2026-10-14, 24 timed grok requests on real Malay/English clips): one request
- * p50 1.02 s, p95 2.12 s, worst 3.4 s; the earlier policy (one request, hedges at 1.1 s and 2.0 s) gave speech-to-text
+ * within ~2 s. Two measurements of one grok request (2026-10-14, real Malay/English clips): the model benchmark, 80
+ * calls on 10 clips, p50 1.02 s, p95 1.39 s, worst 1.51 s; and 24 timed requests through this code on the branch, p50
+ * 1.02 s, p95 2.12 s, worst 3.4 s. The policy is tuned on the slower second set: the earlier policy (one request, hedges at 1.1 s and 2.0 s) gave speech-to-text
  * p95 2.1 to 2.9 s, because a hedge fired at 1.1 s itself needs ~1 s more. Resampling those requests, two requests sent
  * together with one hedge at 1.0 s give p50 ~0.93 s, p95 ~1.54 s, p99 ~1.7 s. A grok request costs USD 0.10 per hour of
  * audio, so the second request of a 4 s clip costs about USD 0.0001. sttPolicyFor() therefore:
@@ -18,16 +19,19 @@
  *    stay in flight; the first non-empty answer wins and the others are aborted);
  *  - gives each attempt ~2.2 s;
  *  - scales the timeout and the hedge with the clip's length (from the WAV header, or the byte length for MP3), so a
- *    long recording (the dock allows 120 s, ~3.8 MB of WAV) is not timed out on every attempt. The per-second terms
- *    are estimates: grok was only benchmarked on short clips;
+ *    long recording (the dock allows 120 s, ~3.8 MB of WAV) is not timed out on every attempt. Checked on long clips
+ *    (2026-10-14, two requests each from a dev machine): 30 s took 2.2 and 4.9 s, 60 s 2.6 and 8.4 s, 120 s 3.4 and
+ *    3.8 s. The usual answer fits the scaled timeout (4.0 s, 5.8 s, 9.4 s) and the slow tail is what the second
+ *    request and the hedge cover; a capture whose requests all time out is retried by its job (below);
  *  - treats an empty transcript, an error or a timeout as a failed attempt, replaced at once while calls remain (an
  *    empty one only when no other request is still out);
  *  - gives up after `maxEmpty` (2) empty transcripts: grok answers a clip it cannot hear with nothing, fast and every
  *    time (one clip: 6 of 6 requests empty), so a third request only adds cost and a second of waiting;
- *  - sends at most maxCalls (3) paid requests per capture. When all fail, transcribe() throws SttFailedError and the
- *    pipeline fails the capture with the plain STT_FAILED_MESSAGE. SttFailedError.failures holds internal codes only
- *    (timeout, empty, empty_hint, http_<status>, network, error); the provider's own text stays in the server log and
- *    the usage log.
+ *  - sends at most maxCalls (3) paid requests per capture. When all fail, transcribe() throws SttFailedError. When the
+ *    clip itself came back empty (`unheard`) the pipeline fails the capture with the plain STT_FAILED_MESSAGE; any
+ *    other failure (a burst of 429s, an outage, timeouts) is thrown on, so the capture job retries it with backoff
+ *    from the stored audio. SttFailedError.failures holds internal codes only (timeout, empty, empty_hint,
+ *    http_<status>, network, error); the provider's own text stays in the server log and the usage log.
  *
  * Vocabulary hint: OFF by default. OpenRouter does forward xAI's `keyterm` through `provider.options.xai` (verified
  * 2026-10-14: a 51+ character term is rejected with "Provider returned 400", and ["nasi lemak", "ringgit"] turned
@@ -119,12 +123,20 @@ export class SttAttemptError extends Error {
 
 const failureCode = (e: unknown) => (e instanceof SttAttemptError ? e.code : "error");
 
-/** Every attempt failed (error, timeout or empty transcript). `failures` are internal codes, one per attempt. */
+/** The failure codes of an answer that came back empty (with or without the key-term hint). */
+const EMPTY_CODES = new Set(["empty", "empty_hint"]);
+
+/**
+ * Every attempt failed (error, timeout or empty transcript). `failures` are internal codes, one per attempt.
+ * `unheard`: the clip itself came back empty (maxEmpty empty answers, or nothing but empty answers), so asking again
+ * would not help; otherwise the failure is the provider's (rate limit, outage, timeouts) and worth a later retry.
+ */
 export class SttFailedError extends Error {
   constructor(
     readonly attempts: number,
     readonly hedged: boolean,
     readonly failures: string[],
+    readonly unheard: boolean,
   ) {
     super(`speech-to-text failed after ${attempts} attempt(s): ${failures.join("; ")}`);
     this.name = "SttFailedError";
@@ -215,7 +227,7 @@ export function hedgedAttempts<T extends { text: string }>(
       // Enough empty answers: this clip has nothing grok can hear, and the requests still in flight would say the same.
       if (empty >= (policy.maxEmpty ?? Infinity)) {
         stop();
-        return reject(new SttFailedError(started, hedged, failures));
+        return reject(new SttFailedError(started, hedged, failures, true));
       }
       // An empty answer while another request is still out is not replaced at once: the clip, not the request, is the
       // likely cause, so the one in flight decides (and the hedge timer still fires if nothing has answered).
@@ -223,7 +235,7 @@ export function hedgedAttempts<T extends { text: string }>(
       if (started < policy.maxCalls) return launch();
       if (inFlight === 0) {
         stop();
-        reject(new SttFailedError(started, hedged, failures));
+        reject(new SttFailedError(started, hedged, failures, failures.every((c) => EMPTY_CODES.has(c))));
       }
     };
 
@@ -248,7 +260,7 @@ export const transcribe = traced("transcribe", transcribeInner, { runType: "llm"
  * pipeline starts transcribing before it has loaded the app and table names.
  */
 export function sttUsesVocabulary(): boolean {
-  return process.env.OPENROUTER_STT_KEYTERMS === "true";
+  return env.sttKeyterms();
 }
 
 /**

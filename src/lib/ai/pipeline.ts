@@ -85,7 +85,9 @@ export type CaptureInput = {
     mediaKey: string;
     /**
      * The caller started storing the audio and did not wait: the pipeline transcribes at once and awaits this only
-     * before it writes the capture row. A failed upload is logged and the capture is saved without its media key.
+     * before it writes the capture row. The caller owns that upload's durability (the capture route answers 500 when
+     * it fails, and the browser's retry stores the same bytes under the same key), so a failure is logged and recorded
+     * (decision.storageError) but the capture keeps its media key.
      */
     uploaded?: Promise<unknown>;
     /** Store the audio at `mediaKey` from here, in parallel with transcription (instead of the caller doing it first). */
@@ -304,8 +306,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
 
   // Speech-to-text starts at once unless it takes the apps' and tables' names as key terms (OPENROUTER_STT_KEYTERMS,
   // off by default): then it waits for them below. Hedged and bounded (asr.ts): at most 3 paid requests, ~2.2 s each
-  // on a short clip. When none produced a transcript the capture fails below with a plain reason; decision.stt.failures
-  // keeps internal codes only, and the provider's text stays in the server log and the usage log.
+  // on a short clip. A clip that came back empty fails the capture below with a plain reason (decision.stt.failures
+  // keeps internal codes only; the provider's text stays in the server log and the usage log). Any other failure is
+  // thrown, so the job retries the capture with backoff (src/lib/ingest/jobs.ts).
   const fresh = input.kind === "voice" && !input.heard?.trim() ? input.audio : undefined;
   if (input.kind === "voice" && !input.heard?.trim() && !input.audio) throw new Error("voice capture needs audio");
   let t0 = Date.now();
@@ -320,7 +323,13 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // into. Cached per tenant for CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm
   // process; on a cold one it now overlaps speech-to-text.
   const lc = Date.now();
-  const { collections, hit } = await listCollectionsCached(input.tenantId, input.appId);
+  const { collections, hit } = await listCollectionsCached(input.tenantId, input.appId).catch(async (e: unknown) => {
+    // Speech-to-text is not left running unobserved: its answer is saved on the row first (onTranscript), so the job's
+    // retry reuses it instead of paying for it again. It was started without names, so there is no echo to strip.
+    const tr = await stt;
+    if (tr && !(tr instanceof Error) && tr.text) input.onTranscript?.(tr.text, tr.language);
+    throw e;
+  });
   stage("listCollections", Date.now() - lc);
   timings.listCollectionsCached = hit ? 1 : 0;
 
@@ -341,7 +350,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       (e: Error) => {
         console.warn(`capture audio not stored (${audio.mediaKey}): ${e.message}`);
         storageError = e.message.slice(0, 160);
-        mediaKey = null;
+        // The caller's upload is retried by the caller under the same key (see CaptureInput.audio.uploaded).
+        if (audio.upload) mediaKey = null;
       },
     );
   })();
@@ -365,9 +375,11 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     // The whole wait, from the first request to the winning answer (hedge and retries included).
     stage("transcribe", Date.now() - t0);
     if (tr instanceof Error) {
-      console.warn(`[capture] speech-to-text failed: ${tr.message}`);
+      // A rate-limit burst, an outage, timeouts or a missing key: the job retries with backoff from the stored audio.
+      if (!(tr instanceof SttFailedError && tr.unheard)) throw tr;
+      console.warn(`[capture] speech-to-text heard nothing: ${tr.message}`);
       sttFailed = true;
-      sttInfo = tr instanceof SttFailedError ? { route: "openrouter", attempts: tr.attempts, hedged: tr.hedged, failures: tr.failures } : { route: "openrouter", attempts: 0, hedged: false, failures: ["error"] };
+      sttInfo = { route: "openrouter", attempts: tr.attempts, hedged: tr.hedged, failures: tr.failures };
     } else {
       // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
       // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
