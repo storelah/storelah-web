@@ -51,12 +51,9 @@ export function TabBar({ signedIn }: { signedIn: boolean }) {
       // record button on the same line.
       className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30"
     >
-      <div
-        className={cx(
-          "mx-auto grid h-16 max-w-60 items-center rounded-full border border-line/80 bg-bg/85 px-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.22)] backdrop-blur-xl",
-          signedIn ? "grid-cols-[1fr_4.5rem_1fr]" : "grid-cols-3",
-        )}
-      >
+      {/* Three equal columns across a wide pill, so the three places spread out with room around them rather than
+          bunching in the middle. */}
+      <div className="mx-auto grid h-16 max-w-sm grid-cols-3 items-center rounded-full border border-line/80 bg-bg/85 px-4 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.22)] backdrop-blur-xl">
         {signedIn ? (
           <>
             {apps}
