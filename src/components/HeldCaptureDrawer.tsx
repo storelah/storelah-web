@@ -225,7 +225,7 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
       {/* Laid out like the confirm card: the heading, then the distribution and the entry (scrolling), then the controls. */}
       <Heading kind={kind} heard={heard} />
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain border-t border-line px-5 py-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 pt-1 pb-4">
         <Distribution
           title="Which app"
           probabilities={choices.probabilities}
@@ -241,7 +241,7 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
       </div>
 
       {/* The live conversation, in thumb reach: the microphone, what was last said, and Save. */}
-      <div className="shrink-0 border-t border-line px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="shrink-0 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-3">
           <button
             type="button"

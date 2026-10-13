@@ -167,7 +167,7 @@ function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome:
                   <p className="mt-1 text-xs text-ink-3">{metaOf(c, outcome)}</p>
                 </div>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
                 <EntryDetails c={c} />
               </div>
             </>

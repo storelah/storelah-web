@@ -162,7 +162,7 @@ export function CaptureResult({
   return (
     <div className={cx(!embedded && "surface p-6", sheet && "flex min-h-0 flex-1 flex-col")}>
       {/* In a sheet this is the part that scrolls (Vaul drags the sheet only once it is scrolled back to the top). */}
-      <div className={cx("space-y-5", sheet && "min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line px-5 py-4")}>
+      <div className={cx("space-y-5", sheet && "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-4")}>
         {editable ? (
           (choose || close) && (
             <div className="flex items-start justify-between gap-2">
@@ -192,7 +192,7 @@ export function CaptureResult({
         {collection && capture.status !== "failed" && <EntryFields fields={collection.fields} rows={edit} editable={editable} onChange={setEdit} />}
       </div>
       {editable && (
-        <div className={cx(sheet ? "shrink-0 border-t border-line px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]" : "mt-4")}>
+        <div className={cx(sheet ? "shrink-0 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]" : "mt-4")}>
           {error && <p className="mb-3 text-sm text-bad">{error}</p>}
           <div className="flex gap-2">
             <Button className={cx(sheet && "flex-1")} onClick={() => decide("confirm")} disabled={busy}>
