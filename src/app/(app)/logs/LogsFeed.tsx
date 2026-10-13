@@ -85,7 +85,7 @@ function Lead({ c }: { c: CaptureLogRow }) {
 }
 
 /**
- * An opened entry, kept to what the person can act on: a held entry's confirm card (Save / Discard), and the
+ * An opened entry, kept to what the person can act on: a held entry's picker (one tap on an app saves it), and the
  * recording as one "Play audio" button at the right. The model's app and table split is not shown: as bars it read
  * like progress and said nothing the row does not. The time and day are in the row and its group header.
  */
@@ -103,9 +103,10 @@ function EntryDetails({ c }: { c: CaptureLogRow }) {
 }
 
 /**
- * A held entry's confirm card (CaptureResult): its rows, editable, Save / Discard, and when the pipeline offered two
- * tables a one-tap switch between them. Loaded on open from GET /api/captures/:id, which also carries the suggested
- * tables' fields. Saving or discarding refreshes the list.
+ * A held entry's picker (CaptureResult → HeldConfirm): "Which app is this for?", one tap on an app saves it there
+ * (or the voice agent's question about a missing detail). Loaded on open from GET /api/captures/:id, which also
+ * carries the suggested tables' fields and every table to pick from. Saving or discarding refreshes the list, and the
+ * row then reads "Saved to App › Table".
  */
 function HeldEntry({ id }: { id: string }) {
   const [view, setView] = useState<CaptureResponse | null>(null);
@@ -150,7 +151,7 @@ const usePhone = () => useSyncExternalStore(subscribePhone, () => window.matchMe
 
 /**
  * An entry on a phone, as a bottom sheet (Vaul, like the app editor): what was heard and where it went, then the
- * same details as on a computer (a held entry's confirm card, and "Play audio").
+ * same details as on a computer (a held entry's picker, and "Play audio").
  */
 function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome: string; onClose: () => void }) {
   return (
@@ -365,7 +366,7 @@ export function LogsIconsHelp() {
     {
       mark: <Mark icon={HelpCircleIcon} tone="text-warn" label="Needs confirming" />,
       title: "Needs you",
-      text: "Not saved yet: we weren't sure which app it goes in, or a detail is missing. Tap it to choose and save.",
+      text: "Not saved yet: we weren't sure which app it goes in. Tap it and pick one. A few ask for a missing detail instead.",
     },
     { mark: <NotSavedMark />, title: "Not saved", text: "Nothing in it could become an entry, for example nothing was heard or it matched none of your apps." },
     { mark: <Tile tone={TONE.processing} icon={STATUS.processing.icon} />, title: "Working on it", text: "Still being sorted. It updates by itself." },

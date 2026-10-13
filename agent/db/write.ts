@@ -55,6 +55,23 @@ export class NothingToSaveError extends Error {
   }
 }
 
+/** The held capture a save answers was already saved or discarded elsewhere; nothing was written. */
+export class AlreadySettledError extends Error {
+  constructor() {
+    super("That entry was already saved or discarded.");
+  }
+}
+
+/**
+ * After the guarded update of the held capture a save answers: `updated` rows it flipped, and the row's status when it
+ * flipped none (null: no such row yet, as when the clarification's audit row has not landed). Only a missing row lets
+ * the save go on to write its own capture; a row in any other state was settled elsewhere.
+ */
+export function heldSettle(updated: number, existing: string | null): "confirmed" | "settled-elsewhere" | "insert" {
+  if (updated > 0) return "confirmed";
+  return existing === null ? "insert" : "settled-elsewhere";
+}
+
 export type WriteRecordInput = {
   tenantId: string;
   sessionId: string;
@@ -108,7 +125,12 @@ export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordR
         .set({ status: "confirmed", entries: [data], recordIds: [recordId], collectionId: table.collectionId, confidence: input.confidence, error: null })
         .where(and(eq(t.captures.id, clarifyId), eq(t.captures.status, "needs_confirmation")))
         .returning({ id: t.captures.id });
-      if (updated.length > 0) return { recordId, created: true, captureId: updated[0].id, data };
+      const [held] = updated.length ? [] : await tx.select({ status: t.captures.status }).from(t.captures).where(eq(t.captures.id, clarifyId)).limit(1);
+      const settle = heldSettle(updated.length, held?.status ?? null);
+      if (settle === "confirmed") return { recordId, created: true, captureId: updated[0].id, data };
+      // Saved or discarded elsewhere meanwhile (the web picker, another tab): throwing rolls this record back, so the
+      // entry is never saved twice.
+      if (settle === "settled-elsewhere") throw new AlreadySettledError();
     }
 
     const [cap] = await tx

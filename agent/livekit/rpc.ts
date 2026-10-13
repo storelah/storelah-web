@@ -11,7 +11,7 @@
 import { RpcError, type Room, type RpcInvocationData } from "@livekit/rtc-node";
 import { z } from "zod";
 import { RPC, type IngestEvent, type PendingRecord, type RpcResponse, type TableCtx } from "../contracts";
-import { moveRecord, undoRecord, writeRecord } from "../db/write";
+import { AlreadySettledError, moveRecord, undoRecord, writeRecord } from "../db/write";
 import { UUID_RE } from "../db/uuid";
 import { parseValues } from "../extract/parse";
 import { buildRecord } from "../extract/record";
@@ -144,8 +144,13 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
           timings: {},
           answersTurnId: p.turnId,
           heldCaptureId: p.captureId ?? null,
+        }).catch((e: Error) => {
+          if (e instanceof AlreadySettledError) return null;
+          throw e;
         });
         state.pending = null;
+        // Saved or discarded on the web meanwhile: nothing was written, and nothing is waiting any more.
+        if (!res) return fail("That entry was already saved or discarded.");
         state.last = { recordId: res.recordId, tableKey: table.key, data: res.data, turnId: p.turnId };
         state.rememberRecord(res.recordId, p.turnId);
         const said = say.saved(table, res.data);

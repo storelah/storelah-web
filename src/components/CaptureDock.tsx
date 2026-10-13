@@ -467,8 +467,9 @@ type DockDemo = { cards: Job[]; held?: Job };
 /**
  * Development only: `?dock-demo=<state>` renders the dock with one capture card in that state, with no capture, for
  * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`. `held` opens the held-entry drawer
- * (HeldCaptureDrawer) on a made-up entry, and `held-long` on one with two tables to pick from and enough columns to
- * scroll; Save and Discard there fail (the capture does not exist), which is fine for looking at it.
+ * (HeldCaptureDrawer) on a made-up entry with one place offered, `held-long` on one with two places and enough
+ * columns to scroll, and `held-missing` on the voice agent's question about a missing amount; tapping an app, Save
+ * and Discard there fail (the capture does not exist), which is fine for looking at it.
  */
 function useDockDemo(): DockDemo | null {
   const search = useSyncExternalStore(
@@ -493,14 +494,16 @@ function useDockDemo(): DockDemo | null {
       return card({ stage: "saving", stageDetail: detail });
     case "held":
     case "held-long":
-      return { cards: [], held: demoHeld(mode === "held-long") };
+    case "held-missing":
+      return { cards: [], held: demoHeld(mode) };
     default:
       return null;
   }
 }
 
-/** A held capture for `?dock-demo=held` / `held-long`, shaped like GET /api/captures/:id. */
-function demoHeld(long: boolean): Job {
+/** A held capture for `?dock-demo=held` / `held-long` / `held-missing`, shaped like GET /api/captures/:id. */
+function demoHeld(mode: "held" | "held-long" | "held-missing"): Job {
+  const long = mode === "held-long";
   const heard = "Saved firing it on nasi lemak today.";
   const field = (key: string, label: string, type: Field["type"], options: Field["options"] = {}): Field => ({
     id: `demo-${key}`,
@@ -537,13 +540,28 @@ function demoHeld(long: boolean): Job {
       ]
     : // One place the pipeline was unsure of, as most real held captures are.
       [{ collectionId: "demo-expenses", label: "Expenses", appName: "Money", probability: 0.4, entries: [entry] }];
+  // The voice agent's hold on a known table, waiting on the amount (agent/db/write.ts recordClarification).
+  const decision =
+    mode === "held-missing"
+      ? { agent: true, reason: "missing_fields", missing: ["amount"], question: "How much was it?", candidateKeys: ["t0"], alternatives: [{ collectionId: "demo-expenses", tableKey: "t0", table: "Expenses", app: "Money", probability: 0.92 }] }
+      : { suggestions };
+  // Every table of the person's apps ("Another app…"); Work has two, so they show under its name.
+  const place = (collectionId: string, label: string, appName: string, appSlug: string, appIcon: string | null = null) => ({ collectionId, label, appId: `demo-${appSlug}`, appName, appSlug, appIcon, appIconColor: null });
+  const places = [
+    place("demo-expenses", "Expenses", "Money", "money"),
+    place("demo-meals", "Meals", "Food diary", "food-diary"),
+    place("demo-workouts", "Workouts", "Fitness", "fitness"),
+    place("demo-tasks", "Tasks", "Work", "work"),
+    place("demo-meetings", "Meetings", "Work", "work"),
+    place("demo-reading", "Reading", "Reading", "reading"),
+  ];
   const capture: Capture = {
     id: "demo-held",
     tenantId: "demo",
     kind: "voice",
     mediaKey: null,
     transcript: heard,
-    decision: { suggestions },
+    decision,
     extraction: {},
     entries: [entry],
     confidence: 0.5,
@@ -573,6 +591,7 @@ function demoHeld(long: boolean): Job {
       capture,
       collection: { id: "demo-expenses", key: "expenses", label: "Expenses", appSlug: "money", appName: "Money", fields },
       suggestionFields: { "demo-meals": [field("item", "Item", "text"), field("note", "Note", "text")] },
+      places,
     },
   };
 }

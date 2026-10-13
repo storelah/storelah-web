@@ -4,8 +4,8 @@
  * An entry waiting to be saved, as a two-column table: one row per column, its name in grey on a grey key column and
  * the value in ink on white beside it, so a phone never scrolls sideways and a long value wraps instead of hiding.
  * Values read through formatValue, as in the app's tables; an empty one reads "Empty" in grey italics. A tap on a value
- * edits it in place. Used by a held entry's drawer (one entry) and its Logs confirm card (one list per entry, each
- * removable when there are several). The app's own tables (My data, Recordings) stay tables: this is only the confirm card.
+ * edits it in place. Used under a held entry's "What will be saved" (HeldConfirm; one list per entry, each removable
+ * when there are several) and the voice session's sheet. The app's own tables (My data, Recordings) stay tables.
  */
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
