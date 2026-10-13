@@ -24,7 +24,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db/client";
 import { rateLimits } from "@/lib/db/schema";
 import { env } from "@/lib/env";
-import { checkRate, QUOTA_OF, QUOTAS, quotaKey, quotaUsage, WEEK, KL_WEEK_OFFSET, type ActionLimits, type HitStore, type QuotaUsage, type RateAction, type RateRule } from "./rate-limit-core";
+import { checkRate, QUOTA_OF, QUOTAS, quotaKey, quotaUsage, WEEK, weekRule, type ActionLimits, type HitStore, type QuotaUsage, type RateAction, type RateRule } from "./rate-limit-core";
 
 /** One in this many checks also deletes expired counters. */
 const CLEANUP_EVERY = 200;
@@ -84,9 +84,14 @@ export async function rateLimit(action: RateAction, userId: string, store: HitSt
   }
 }
 
-/** This week's use of each quota by `userId`, for the Settings page. Empty when it cannot be read (logged). */
+/**
+ * This week's use of each quota by `userId`, for the Settings page. Only quotas that are on: one set to 0 is never
+ * counted, so it has no number to show. Empty when it cannot be read (logged).
+ */
 export async function weeklyUsage(userId: string): Promise<QuotaUsage[]> {
   const limits = env.quotas();
+  const on = QUOTAS.filter((q) => limits[q] > 0);
+  if (on.length === 0) return [];
   try {
     const rows = await db
       .select({ bucket: rateLimits.bucket, hits: rateLimits.hits })
@@ -94,13 +99,13 @@ export async function weeklyUsage(userId: string): Promise<QuotaUsage[]> {
       .where(
         and(
           eq(rateLimits.subject, userId),
-          inArray(rateLimits.bucket, QUOTAS.map(quotaKey)),
+          inArray(rateLimits.bucket, on.map(quotaKey)),
           eq(rateLimits.windowSeconds, WEEK),
-          eq(rateLimits.windowStart, windowStartSql({ windowSeconds: WEEK, limit: 0, offsetSeconds: KL_WEEK_OFFSET })),
+          eq(rateLimits.windowStart, windowStartSql(weekRule(0))),
         ),
       );
     const now = Date.now();
-    return QUOTAS.map((q) => quotaUsage(q, rows.find((r) => r.bucket === quotaKey(q))?.hits ?? 0, limits[q], now));
+    return on.map((q) => quotaUsage(q, rows.find((r) => r.bucket === quotaKey(q))?.hits ?? 0, limits[q], now));
   } catch (e) {
     console.error("[rate-limit] could not read weekly usage", e);
     return [];

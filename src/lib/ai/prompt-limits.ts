@@ -30,7 +30,5 @@ export const MAX_CONTEXT_CHARS = 60_000;
 export const MAX_CHAT_OUTPUT_TOKENS = 8192;
 export const MAX_CHAT_STEPS = 6;
 
-/** The same message again within this long of the last one is refused as a double send. */
-export const DUPLICATE_WINDOW_MS = 30_000;
-export const CHAT_DUPLICATE = "You just sent that. Wait for the reply.";
+/** A message sent while the person's previous reply is still running (replyGate in build-history.ts). */
 export const CHAT_BUSY = "The builder is still answering your last message. Wait for it to finish.";

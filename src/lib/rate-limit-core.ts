@@ -12,7 +12,7 @@
  *
  * Fixed windows: a rule "30 per 60 s" counts hits in the window that `now` falls in and refuses the 31st until the next
  * one starts. A request refused by its burst limit does not use up the week. A limit of 0 switches that rule off.
- * Usage is a count of requests, not tokens: see rulesFor() in src/lib/rate-limit.ts for why.
+ * Usage is a count of requests, not tokens: the header of src/lib/rate-limit.ts says why.
  */
 
 /** The model-spending actions; each has its own burst limit. */

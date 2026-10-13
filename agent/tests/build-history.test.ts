@@ -1,14 +1,13 @@
 /**
  * The Build chat's history is the server's (src/lib/ai/build-history.ts): only the newest message is taken from the
  * request, a user message as plain text within its limits, a question card's answer only into a question still
- * waiting on the saved copy; the same message again right away is refused; the model is shown only the recent turns;
- * and one reply runs at a time per person.
+ * waiting on the saved copy; the model is shown only the recent turns; and one reply runs at a time per person.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
 import { modelWindow, nextHistory, replyGate } from "@/lib/ai/build-history";
-import { CHAT_DUPLICATE, DUPLICATE_WINDOW_MS, MAX_CHAT_ANSWER_CHARS, MAX_CHAT_MESSAGE_CHARS, MAX_CHAT_TURNS } from "@/lib/ai/prompt-limits";
+import { MAX_CHAT_ANSWER_CHARS, MAX_CHAT_MESSAGE_CHARS, MAX_CHAT_TURNS } from "@/lib/ai/prompt-limits";
 
 const user = (id: string, text: string): BuildChatMessage => ({ id, role: "user", parts: [{ type: "text", text }] });
 const asking: BuildChatMessage = {
@@ -88,13 +87,9 @@ test("a message and a conversation have a length limit", () => {
   assert.equal(full.ok ? null : full.status, 400);
 });
 
-test("the same message again right after the last one is refused; later, or different, it goes", () => {
-  const savedAt = new Date(1_000_000);
-  const again = { role: "user", parts: [{ type: "text", text: "  track my SPENDING " }] };
-  const r = nextHistory(saved, again, newId, { savedAt, now: savedAt.getTime() + 5_000 });
-  assert.deepEqual(r, { ok: false, status: 409, error: CHAT_DUPLICATE });
-  assert.ok(nextHistory(saved, again, newId, { savedAt, now: savedAt.getTime() + DUPLICATE_WINDOW_MS + 1 }).ok);
-  assert.ok(nextHistory(saved, { role: "user", parts: [{ type: "text", text: "and lunch" }] }, newId, { savedAt, now: savedAt.getTime() + 5_000 }).ok);
+test("the same words again are a new message (a second \"yes\", a retry after a failed reply)", () => {
+  const again = nextHistory(saved, { role: "user", parts: [{ type: "text", text: "Track my spending" }] }, newId);
+  assert.ok(again.ok && again.messages.at(-1)?.id === "server-id");
 });
 
 test("the model is shown only the recent turns, cut where a turn starts, the newest always", () => {

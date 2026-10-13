@@ -44,7 +44,7 @@ function chatErrorText(e: unknown): string {
  * POST { id, message, model?, template } -> a UI message stream (AI SDK). The Build page chat; see src/lib/ai/build-chat.ts.
  * `message` is the newest message only (the person's next one, or the last assistant message with a question card's
  * answer); the history is the saved conversation (src/lib/ai/build-history.ts). Guardrails, in order: 409 while the
- * person's previous reply is still running, or for the same message again right after it; 400 for an empty or too
+ * person's previous reply is still running; 400 for an empty or too
  * long message or conversation; then the turn counts against the Build quota (429 past it or the burst limit). The
  * model sees only the recent turns (modelWindow), writes at most MAX_CHAT_OUTPUT_TOKENS per step and takes at most
  * MAX_CHAT_STEPS steps (src/lib/ai/prompt-limits.ts).
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
     // The history is the saved conversation; only the newest message comes from the request (src/lib/ai/build-history.ts).
     // `messages` (the whole history) is still read for a page loaded before this change, but only its last message is used.
     const newest = body.message ?? (Array.isArray(body.messages) ? body.messages.at(-1) : undefined);
-    const next = nextHistory(saved?.messages ?? [], newest, undefined, { savedAt: saved?.updatedAt });
+    const next = nextHistory(saved?.messages ?? [], newest);
     if (!next.ok) return NextResponse.json({ error: next.error }, { status: next.status });
     const messages = next.messages;
     const templateSlug = saved ? saved.templateSlug : typeof template === "string" && template ? template : null;
@@ -91,10 +91,7 @@ export async function POST(req: Request) {
     // out, the tables agreed so far are restated so a build still follows them.
     const shown = modelWindow(messages);
     const agreed = shown.dropped > 0 ? lastStructure(messages) : null;
-    const trimmedNote =
-      shown.dropped > 0
-        ? `\n\nThis conversation is long: its earliest messages are not shown here.${agreed ? ` The tables shown to the person last were:\n${structureLines(agreed)}` : ""}`
-        : "";
+    const trimmed = shown.dropped > 0 ? { agreed: agreed ? structureLines(agreed) : null } : null;
 
     // The stream (and the tools it runs later) is created inside the override, so all of it sees the picked model,
     // and inside the usage request, so every call of the turn (chat steps, blueprint, designed views) is logged to this user.
@@ -106,11 +103,11 @@ export async function POST(req: Request) {
         const tools = buildChatTools(tenantId, writer, { base, messages });
         const result = streamText({
           model: generateModel(),
-          instructions:
-            buildChatSystemPrompt(
-              apps.map((a) => ({ name: a.name, slug: a.slug })),
-              base ? chatBase(base) : null,
-            ) + trimmedNote,
+          instructions: buildChatSystemPrompt(
+            apps.map((a) => ({ name: a.name, slug: a.slug })),
+            base ? chatBase(base) : null,
+            trimmed,
+          ),
           messages: await convertToModelMessages(shown.messages, { tools }),
           tools,
           temperature: 0.4,

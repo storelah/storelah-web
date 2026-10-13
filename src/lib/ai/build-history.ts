@@ -11,18 +11,17 @@
  *    with that tool call's output filled in. Only the output of a question still waiting for one is taken from it, as
  *    a string of at most MAX_CHAT_ANSWER_CHARS; everything else comes from the saved copy.
  *
- * The same message again within DUPLICATE_WINDOW_MS of the last save is refused (409). On top of that, per turn:
- * modelWindow() trims what the model is shown to the recent turns, and replyGate() lets one reply run at a time per
- * person. The route caps output tokens and steps (prompt-limits.ts) and counts the turn against the Build quota.
+ * On top of that, per turn: modelWindow() trims what the model is shown to the recent turns, and replyGate() lets one
+ * reply run at a time per person (so a double send is refused while the first reply runs, and a retry after a failed or
+ * stopped reply goes through). The route caps output tokens and steps (prompt-limits.ts) and counts the turn against
+ * the Build quota.
  */
 import { randomUUID } from "node:crypto";
 import type { BuildChatMessage } from "./build-chat";
 import {
   CHAT_BUSY,
-  CHAT_DUPLICATE,
   CHAT_MESSAGE_TOO_LONG,
   CHAT_TOO_LONG,
-  DUPLICATE_WINDOW_MS,
   MAX_CHAT_ANSWER_CHARS,
   MAX_CHAT_MESSAGE_CHARS,
   MAX_CHAT_TURNS,
@@ -32,30 +31,18 @@ import {
 
 export type NextHistory = { ok: true; messages: BuildChatMessage[] } | { ok: false; status: 400 | 409; error: string };
 
-/** When the saved conversation was last written, and the time now: to refuse a double send. */
-export type SavedAt = { savedAt?: Date | null; now?: number };
-
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The saved history plus the newest message, or why the request is refused. */
-export function nextHistory(saved: BuildChatMessage[], incoming: unknown, newId: () => string = randomUUID, at: SavedAt = {}): NextHistory {
+export function nextHistory(saved: BuildChatMessage[], incoming: unknown, newId: () => string = randomUUID): NextHistory {
   if (!isObject(incoming) || !Array.isArray(incoming.parts)) return { ok: false, status: 400, error: "Send a message." };
-  if (incoming.role === "user") return userMessage(saved, incoming, incoming.parts, newId, at);
+  if (incoming.role === "user") return userMessage(saved, incoming, incoming.parts, newId);
   if (incoming.role === "assistant") return answered(saved, incoming, incoming.parts);
   return { ok: false, status: 400, error: "Send a message." };
 }
 
-/** Text compared for a double send: case and runs of whitespace do not make it a different message. */
-const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").toLowerCase() === b.replace(/\s+/g, " ").toLowerCase();
-
-const textOf = (m: BuildChatMessage) =>
-  m.parts
-    .map((p) => (p.type === "text" ? p.text : ""))
-    .join("\n")
-    .trim();
-
-function userMessage(saved: BuildChatMessage[], incoming: Record<string, unknown>, parts: unknown[], newId: () => string, at: SavedAt): NextHistory {
+function userMessage(saved: BuildChatMessage[], incoming: Record<string, unknown>, parts: unknown[], newId: () => string): NextHistory {
   const text = parts
     .map((p) => (isObject(p) && p.type === "text" && typeof p.text === "string" ? p.text : ""))
     .join("\n")
@@ -63,10 +50,6 @@ function userMessage(saved: BuildChatMessage[], incoming: Record<string, unknown
   if (!text) return { ok: false, status: 400, error: "Send a message." };
   if (text.length > MAX_CHAT_MESSAGE_CHARS) return { ok: false, status: 400, error: CHAT_MESSAGE_TOO_LONG };
   if (saved.filter((m) => m.role === "user").length >= MAX_CHAT_TURNS) return { ok: false, status: 400, error: CHAT_TOO_LONG };
-  // The same words again a moment after the last ones (a double tap, a client firing in a loop): refused, not re-run.
-  const lastUser = saved.findLast((m) => m.role === "user");
-  const recent = at.savedAt != null && (at.now ?? Date.now()) - at.savedAt.getTime() < DUPLICATE_WINDOW_MS;
-  if (recent && lastUser && sameText(textOf(lastUser), text)) return { ok: false, status: 409, error: CHAT_DUPLICATE };
   // The browser's id is kept (the chat matches its own copy by it) unless it is malformed or already used.
   const id = typeof incoming.id === "string" && ID.test(incoming.id) && !saved.some((m) => m.id === incoming.id) ? incoming.id : newId();
   return { ok: true, messages: [...saved, { id, role: "user", parts: [{ type: "text", text }] }] };
