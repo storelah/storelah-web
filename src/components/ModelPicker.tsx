@@ -44,14 +44,19 @@ type Loaded = { offer: BuildModelOffer; quotas: Record<string, ModelQuota> };
 
 const byId = (quotas: readonly ModelQuota[]) => Object.fromEntries(quotas.map((q) => [q.id, q]));
 
-/** The request in flight, shared: two pickers, or a remount (StrictMode), wait on the same one. */
-let inflight: Promise<Loaded | null> | null = null;
+/** The request in flight and when it started, shared: two pickers, or a remount (StrictMode), wait on the same one. */
+let inflight: { at: number; promise: Promise<Loaded | null> } | null = null;
 
-function fetchModels(): Promise<Loaded | null> {
-  inflight ??= requestModels().finally(() => {
-    inflight = null;
-  });
-  return inflight;
+/** Joins the request in flight unless it started before `notBefore` (its figures would predate what is asked for). */
+function fetchModels(notBefore = 0): Promise<Loaded | null> {
+  if (!inflight || inflight.at < notBefore) {
+    const entry = { at: Date.now(), promise: requestModels() };
+    entry.promise = entry.promise.finally(() => {
+      if (inflight === entry) inflight = null;
+    });
+    inflight = entry;
+  }
+  return inflight.promise;
 }
 
 async function requestModels(): Promise<Loaded | null> {
@@ -93,7 +98,7 @@ export function ModelPicker({
   value: BuildModelId;
   onChange: (id: BuildModelId) => void;
   onOffer?: (offer: BuildModelOffer) => void;
-  /** A new value reloads the figures (after a build turn); null while a turn runs, which never reloads. */
+  /** A new value reloads the figures (a count of finished build turns); null while a turn runs, which never reloads. */
   refreshKey?: string | number | null;
   live?: boolean;
 }) {
@@ -124,12 +129,13 @@ export function ModelPicker({
     if (initialQuotas.length) loadedAt.current ||= Date.now();
   }, [initialQuotas.length]);
 
-  // A new key (a finished turn) reloads; the mount's key, and null (a turn running), do not. Not cancelled on cleanup:
-  // the key is marked as loaded at once, so StrictMode's second run asks for nothing and relies on this one's answer.
+  // A new key (a finished turn) reloads, with a request started after the turn ended; the mount's key, and null (a turn
+  // running), do not. Not cancelled on cleanup: the key is marked as loaded at once, so StrictMode's second run asks
+  // for nothing and relies on this one's answer.
   useEffect(() => {
     if (!live || refreshKey == null || refreshKey === loadedKey.current) return;
     loadedKey.current = refreshKey;
-    void fetchModels().then(apply);
+    void fetchModels(Date.now()).then(apply);
   }, [refreshKey, live, apply]);
 
   // Closes on a press outside the button and the list, or Escape. A resize can change sheet vs dropdown: it closes too.

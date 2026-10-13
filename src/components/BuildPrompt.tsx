@@ -133,6 +133,7 @@ export function BuildPrompt({
   // carry no model, so the server builds on that same default.
   const stored = useStoredValue("local", MODEL_KEY);
   const [offer, setOffer] = useState(initialModels);
+  const [turns, setTurns] = useState(0);
   const buildModel = modelFor(stored, offer);
   useEffect(() => {
     if (stored && !offer.models.some((id) => id === stored)) writeStored("local", MODEL_KEY, null);
@@ -145,6 +146,9 @@ export function BuildPrompt({
       body: () => ({ model: storedModel() ?? undefined, template: storedTemplate() ?? undefined }),
     }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+    // Each finished response spent tokens: the picker's quota refreshes on this count. Not the message count: an
+    // answered question continues the same assistant message, so the count of messages stays the same.
+    onFinish: () => setTurns((n) => n + 1),
   });
   const busy = status === "submitted" || status === "streaming";
   // How many messages there were when the person sent: until the AI SDK has added theirs and set off (a tick later),
@@ -343,7 +347,7 @@ export function BuildPrompt({
               value={buildModel}
               onChange={(id) => writeStored("local", MODEL_KEY, id)}
               onOffer={setOffer}
-              refreshKey={status === "ready" ? messages.length : null}
+              refreshKey={status === "ready" ? turns : null}
               live={admitted}
             />
           )}
