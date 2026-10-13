@@ -3,10 +3,11 @@
 /**
  * The model the app builder runs on, picked in the prompt bar, with how much of each model's free quota is left.
  * The quota is this app's own count of tokens spent (src/lib/ai/usage.ts): Model Studio has no API for it.
- * Lists only the models an admin has switched on for the builder (`models`, from /api/models); each load passes the
- * current list up (`onOffer`), so a model switched off meanwhile drops out. Refreshed when the picker opens and after
- * each build turn (`refreshKey`). A visitor without an account (`live` false) cannot read that list: the picker shows
- * the models the page came with and asks for nothing.
+ * Lists only the models an admin has switched on for the builder (`models`); the page renders with that list and the
+ * quotas (`quotas`), so opening the page asks for nothing. Reloaded from /api/models after each build turn (a new
+ * `refreshKey`) and when the picker opens on figures older than STALE_MS; each load passes the current list up
+ * (`onOffer`), so a model switched off meanwhile drops out. A visitor without an account (`live` false) cannot read
+ * that list: the picker shows the models the page came with and asks for nothing.
  *
  * The list is portalled to <body> with fixed positioning, so no parent (the prompt bar, the sticky chat footer, the
  * header) can clip it or cover it:
@@ -36,13 +37,28 @@ function tone(left: number) {
 const pct = (left: number) => (left >= 1 ? "100%" : left <= 0 ? "0%" : `${(Math.floor(left * 1000 + 1e-6) / 10).toFixed(1)}%`);
 const tokens = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
+/** Opening the picker reloads the figures once they are older than this, in ms. */
+const STALE_MS = 30_000;
+
 type Loaded = { offer: BuildModelOffer; quotas: Record<string, ModelQuota> };
 
-async function fetchModels(): Promise<Loaded | null> {
+const byId = (quotas: readonly ModelQuota[]) => Object.fromEntries(quotas.map((q) => [q.id, q]));
+
+/** The request in flight, shared: two pickers, or a remount (StrictMode), wait on the same one. */
+let inflight: Promise<Loaded | null> | null = null;
+
+function fetchModels(): Promise<Loaded | null> {
+  inflight ??= requestModels().finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
+async function requestModels(): Promise<Loaded | null> {
   const res = await fetch("/api/models", { cache: "no-store" }).catch(() => null);
   if (!res?.ok) return null;
   const { models, default: fallback, quotas } = (await res.json()) as BuildModelOffer & { quotas: ModelQuota[] };
-  return { offer: { models, default: fallback }, quotas: Object.fromEntries(quotas.map((q) => [q.id, q])) };
+  return { offer: { models, default: fallback }, quotas: byId(quotas) };
 }
 
 /** A bottom sheet on phones, narrow windows, and any touch-first screen. */
@@ -64,6 +80,7 @@ function place(button: HTMLElement): CSSProperties {
 
 export function ModelPicker({
   models,
+  quotas: initialQuotas = [],
   value,
   onChange,
   onOffer,
@@ -71,36 +88,48 @@ export function ModelPicker({
   live = true,
 }: {
   models: readonly BuildModelId[];
+  /** Each model's quota as the page was rendered (none for a visitor). */
+  quotas?: readonly ModelQuota[];
   value: BuildModelId;
   onChange: (id: BuildModelId) => void;
   onOffer?: (offer: BuildModelOffer) => void;
-  refreshKey?: unknown;
+  /** A new value reloads the figures (after a build turn); null while a turn runs, which never reloads. */
+  refreshKey?: string | number | null;
   live?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [pos, setPos] = useState<CSSProperties>({});
-  const [quotas, setQuotas] = useState<Record<string, ModelQuota>>({});
+  const [quotas, setQuotas] = useState<Record<string, ModelQuota>>(() => byId(initialQuotas));
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  // The key the figures were last loaded for (the page's, at mount), and when (0 until mounted).
+  const loadedKey = useRef(refreshKey);
+  const loadedAt = useRef(0);
 
   const apply = useCallback(
     (loaded: Loaded | null) => {
       if (!loaded) return;
+      loadedAt.current = Date.now();
       setQuotas(loaded.quotas);
       onOffer?.(loaded.offer);
     },
     [onOffer],
   );
-  const load = useCallback(() => (live ? fetchModels().then(apply) : Promise.resolve()), [live, apply]);
+  // On open: only when the figures are stale (the page's count from STALE_MS ago, or a reload's).
+  const load = useCallback(() => (live && Date.now() - loadedAt.current > STALE_MS ? fetchModels().then(apply) : Promise.resolve()), [live, apply]);
 
+  // The page's figures count as loaded when it mounts (when it had any).
   useEffect(() => {
-    if (!live) return;
-    let current = true;
-    void fetchModels().then((loaded) => current && apply(loaded));
-    return () => {
-      current = false;
-    };
+    if (initialQuotas.length) loadedAt.current ||= Date.now();
+  }, [initialQuotas.length]);
+
+  // A new key (a finished turn) reloads; the mount's key, and null (a turn running), do not. Not cancelled on cleanup:
+  // the key is marked as loaded at once, so StrictMode's second run asks for nothing and relies on this one's answer.
+  useEffect(() => {
+    if (!live || refreshKey == null || refreshKey === loadedKey.current) return;
+    loadedKey.current = refreshKey;
+    void fetchModels().then(apply);
   }, [refreshKey, live, apply]);
 
   // Closes on a press outside the button and the list, or Escape. A resize can change sheet vs dropdown: it closes too.

@@ -10,7 +10,7 @@ import { AppReady, BuildChat, BuilderTurn, Thinking } from "@/components/BuildCh
 import { glyphOf } from "@/components/templates/StarterCard";
 import { TemplatePickGrid, type PickItem } from "@/components/templates/TemplatePickGrid";
 import { ModelPicker } from "@/components/ModelPicker";
-import type { BuildModelId, BuildModelOffer } from "@/lib/ai/models";
+import type { BuildModelId, BuildModelOffer, ModelQuota } from "@/lib/ai/models";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { PrereleaseCard } from "@/components/auth/PrereleaseCard";
 import ParticleText from "@/components/reactbits/ParticleText";
@@ -83,6 +83,7 @@ type Adoption =
  */
 export function BuildPrompt({
   models: initialModels,
+  quotas,
   signedIn,
   admitted,
   conversation,
@@ -91,6 +92,8 @@ export function BuildPrompt({
 }: {
   /** The models the picker offers, as the page was rendered; refreshed whenever the picker loads its quotas. */
   models: BuildModelOffer;
+  /** Each offered model's free quota left, as the page was rendered (none for a visitor). */
+  quotas?: ModelQuota[];
   signedIn: boolean;
   admitted: boolean;
   /** A saved conversation to continue (from /build?c=<id>). */
@@ -331,15 +334,16 @@ export function BuildPrompt({
       </div>
       <div className="flex items-center gap-3 px-3 pb-3">
         <div className="min-w-0 flex-1 pl-1">
-          {/* Refreshes the quota (and the offered models) after each turn: the turn has just spent tokens. Hidden when
-              no model is offered: the server builds on its env default. */}
+          {/* Opens with the page's quota; refreshes it (and the offered models) after each turn: the turn has just spent
+              tokens. Hidden when no model is offered: the server builds on its env default. */}
           {buildModel && (
             <ModelPicker
               models={offer.models}
+              quotas={quotas}
               value={buildModel}
               onChange={(id) => writeStored("local", MODEL_KEY, id)}
               onOffer={setOffer}
-              refreshKey={status === "ready" ? messages.length : -1}
+              refreshKey={status === "ready" ? messages.length : null}
               live={admitted}
             />
           )}
