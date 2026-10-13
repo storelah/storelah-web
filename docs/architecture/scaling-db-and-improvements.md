@@ -95,7 +95,7 @@ The three hard limits live in `src/lib/limits.ts` and are enforced in the DB (tr
 | Exact `count(*)` | Counts can scan many matching rows (unfiltered table counts now read `record_count`; filtered counts are exact but capped at 10k) | Filtered views on large tables |
 | Many components | Each card may run its own query or transaction | Large dashboards or high concurrency |
 | Field removal | Removing a field strips JSON keys from records | Large collections |
-| Pool `DB_POOL_MAX` per process (default 5, through PgBouncer) | Concurrent dashboard cards can still queue for DB connections | Many users or many app replicas |
+| Pool `DB_POOL_MAX` per process (default 10, through PgBouncer) | Concurrent dashboard cards can still queue for DB connections | Many users or many app replicas |
 | Per-process schema cache | Other replicas may see stale schema until TTL expires | Multi-replica deployment |
 
 ## Current Improvements Engine
@@ -229,7 +229,7 @@ The next major product architecture should be:
 Completed:
 
 - PgBouncer (transaction mode) in `docker-compose.yml`, with `DATABASE_URL` through the pooler and `DATABASE_DIRECT_URL` for migrations, Payload and the admin read pool. Railway steps in `docs/setup/railway.md`; the Railway service is still to be added by the owner.
-- Pool tuning: `DB_POOL_MAX` (default 5) instead of a fixed `max: 10`.
+- Pool tuning: `DB_POOL_MAX` (default 10, shared by pages, API and capture jobs) instead of a fixed `max: 10`.
 - Slow query visibility: per-card timing (`src/lib/usage/card-timing.ts`), shown as `card.<type>` in `/admin/costs`, with a `slow_card` log line over `SLOW_CARD_MS` (default 300).
 - Cached counts: `collections.record_count`, kept by triggers (migration `0026_record_count`).
 - Product limits, now hard: 3 tables per app, 10 fields per table, 10,000 rows per table (`src/lib/limits.ts`), enforced in DB triggers, write paths, schema editing and AI build checks.

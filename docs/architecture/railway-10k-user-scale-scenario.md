@@ -44,7 +44,7 @@ Postgres can store 200 million records with the right instance size, indexes, ma
 | 200M total rows | Possible, but operationally serious | Conditional |
 | 500 concurrent users | Not safe on one default web container | Needs replicas |
 | Dashboard reads | Bounded but many component queries | Needs batching/rollups |
-| Database connections | App pool is `DB_POOL_MAX` (default 5) per process, through PgBouncer | Pooling in place; Railway service to add |
+| Database connections | App pool is `DB_POOL_MAX` (default 10) per process, through PgBouncer | Pooling in place; Railway service to add |
 | Capture/AI jobs | Long-running and provider-limited | Needs separate workers |
 | Railway | Supports horizontal scaling and service replicas | Good platform fit |
 
@@ -57,7 +57,7 @@ Final verdict: achievable, but only after infrastructure scaling and query harde
 | Web replicas | Start with 3 to 5, scale toward 8 to 12 if traffic requires | ⬜ Railway setting, owner |
 | Worker service | Separate capture, AI, imports and future rules from web | ⬜ capture still runs in the web process |
 | PgBouncer | Add before increasing many replicas | ✅ code/config + docs (docker-compose, `docs/setup/railway.md`); Railway service to be added by owner |
-| App DB pool | Lower per-replica pool when behind PgBouncer, usually 3 to 8 | ✅ `DB_POOL_MAX`, default 5 |
+| App DB pool | Modest per-replica pool when behind PgBouncer, enough for pages, API and capture jobs | ✅ `DB_POOL_MAX`, default 10 |
 | Postgres | Use a larger Railway Postgres instance with enough RAM and CPU | ⬜ Railway setting, owner |
 | Region | Keep web, Postgres, storage and workers in the same region | ⬜ Railway setting, owner |
 | Read replica | Add later when dashboard reads dominate | ⬜ |
@@ -69,7 +69,7 @@ Final verdict: achievable, but only after infrastructure scaling and query harde
 Current code (`src/lib/db/client.ts`) uses:
 
 ```ts
-new Pool({ connectionString: env.databaseUrl(), max: env.dbPoolMax() }) // DB_POOL_MAX, default 5
+new Pool({ connectionString: env.databaseUrl(), max: env.dbPoolMax() }) // DB_POOL_MAX, default 10
 ```
 
 `DATABASE_URL` points at PgBouncer (transaction mode); `DATABASE_DIRECT_URL` is kept for migrations, Payload and the read-only admin pool, which need session features PgBouncer rejects.
@@ -197,7 +197,7 @@ The required next work is:
 1. ✅ PgBouncer (code/config done; Railway service to be added by owner)
 2. ⬜ Multiple web replicas (Railway setting, owner)
 3. ⬜ Separate background workers
-4. ✅ Tuned database pool sizes (`DB_POOL_MAX`, default 5)
+4. ✅ Tuned database pool sizes (`DB_POOL_MAX`, default 10)
 5. ✅ Cached counts
 6. ⬜ Rollups for dashboards
 7. ⬜ Hot-field indexes
@@ -218,7 +218,7 @@ With those in place, expected normal interactions should land roughly around:
 Completed:
 
 - PgBouncer in transaction mode: `docker-compose.yml` service, `DATABASE_URL` (pooler) and `DATABASE_DIRECT_URL` (migrations, Payload, admin read pool), Railway steps in `docs/setup/railway.md`. The Railway service itself is still to be added by the owner.
-- App pool tuned: `DB_POOL_MAX` (default 5), idle timeout 30s, connect timeout 15s.
+- App pool tuned: `DB_POOL_MAX` (default 10), idle timeout 30s, connect timeout 15s.
 - Cached counts: `collections.record_count`, kept by triggers (migration `0026_record_count`).
 - Hard limits: 3 tables per app, 10 fields per table, 10,000 rows per table, enforced in DB triggers, the write paths (form, capture, restore, voice agent), schema editing and the AI build checks. Scale math updated to match.
 - Per-card timing: every dashboard card load is timed (`card.<type>` in `/admin/costs`) and loads over `SLOW_CARD_MS` (default 300) write a `slow_card` log line.
