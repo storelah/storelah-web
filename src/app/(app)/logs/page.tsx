@@ -1,15 +1,18 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Settings01Icon } from "@hugeicons/core-free-icons";
 import { pageMember } from "@/lib/access";
 import { captureLog } from "@/lib/apps";
 import { currentTenantId } from "@/lib/db/tenant";
-import { BackButton } from "./BackButton";
 import { LogsFeed } from "./LogsFeed";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Everything the user has said or typed across all apps, as a notifications screen (LogsFeed). Conversations live on
- * /chats. `?entry=<capture id>` opens that entry.
+ * /chats. `?entry=<capture id>` opens that entry. The gear at the top right opens Settings (/profile), which holds
+ * everything that is not one of the bar's three places.
  */
 export default async function LogsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; entry?: string | string[] }> }) {
   const [member, { tab, entry }] = await Promise.all([pageMember(), searchParams]);
@@ -22,11 +25,18 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center gap-1">
-        <span className="sm:hidden">
-          <BackButton />
-        </span>
+      <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-normal tracking-tight text-ink sm:text-4xl">Logs</h1>
+        {member && (
+          <Link
+            href="/profile"
+            aria-label="Settings"
+            title="Settings"
+            className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full text-ink-2 outline-none transition hover:bg-surface hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2"
+          >
+            <HugeiconsIcon icon={Settings01Icon} size={22} strokeWidth={1.8} />
+          </Link>
+        )}
       </div>
       <LogsFeed entry={typeof entry === "string" ? entry : null} initial={tenantId ? await captureLog(tenantId) : { rows: [], nextCursor: null }} now={now} />
     </div>

@@ -2,12 +2,12 @@
 
 /**
  * The Logs page's list of what was said or typed, laid out like a phone's notifications: grouped by day, one row per
- * entry with a tile tinted by its outcome, an unread dot for entries that arrived since the last visit, and
- * "Mark all read". A row opens in place to the recording and the details stored with it (the same Details as the
- * app's Recordings view); `entry` (from a link) arrives with that one open and scrolled to.
+ * entry with a tile tinted by its outcome and an unread dot for entries that arrived since the last visit. A row opens
+ * in place to the recording and the details stored with it (the same Details as the app's Recordings view); `entry`
+ * (from a link) arrives with that one open and scrolled to.
  *
  * "Read" is per browser: the moment of the previous visit is kept in localStorage. It moves forward when the person
- * leaves the page (so what is new stays marked while they look) or at once with "Mark all read".
+ * leaves the page (so what is new stays marked while they look), as a phone's notifications do: nothing to tick off.
  *
  * Entries are processed in the background (src/lib/ingest/jobs.ts), so a row can still be "processing". The list
  * refreshes itself while any row is, when the record button reports a capture accepted or finished
@@ -246,7 +246,6 @@ export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPa
   const stored = useStoredValue("local", SEEN_KEY);
   const seenAt = stored === undefined ? Infinity : Number(stored ?? 0);
   const unread = (c: CaptureLogRow) => new Date(c.createdAt).getTime() > seenAt && !opened.has(c.id);
-  const anyUnread = rows.some(unread);
   useMarkSeenOnLeave();
   useLiveCaptures(rows.some((c) => c.status === "processing"));
 
@@ -280,13 +279,6 @@ export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPa
 
   return (
     <div className="space-y-6">
-      <div className="flex min-h-9 items-center justify-between gap-3">
-        <p className="text-sm text-ink-3">{anyUnread ? "New since your last visit" : "All caught up"}</p>
-        <Button size="sm" variant="ghost" disabled={!anyUnread} onClick={() => writeStored("local", SEEN_KEY, String(Date.now()))}>
-          Mark all read
-        </Button>
-      </div>
-
       {waiting > 0 && (
         <div role="status" className="surface-muted flex items-center gap-3 px-4 py-3.5">
           <Mark icon={Alert02Icon} tone="text-warn" label="Needs confirming" box="h-6 w-6" />

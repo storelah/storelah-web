@@ -1,19 +1,20 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon, BubbleChatIcon, Layers01Icon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, BubbleChatIcon, Layers01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { templateHref } from "@/components/templates/links";
-import { PageTitle } from "@/components/ui";
 import { getAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { listMine } from "@/lib/templates/templates";
+import { BackButton } from "../logs/BackButton";
 
 export const dynamic = "force-dynamic";
 
 /**
- * The Profile tab: who is signed in (the account itself lives with Google; this page only shows it), the person's
- * places that are not in the bottom bar (Chats, and the template gallery), the templates they have made from their apps
+ * Settings, opened from the gear at the top right of Logs: who is signed in (the account itself lives with Google;
+ * this page only shows it), the places that are not in the bottom bar (Chats, the template gallery, and Admin for an
+ * admin), the templates they have made from their apps
  * (drafts included, each opening its page to publish, unpublish or delete it), and Log out. Open to anyone signed in,
  * also before the pre-release code, so Log out is always reachable; the rest needs the code.
  */
@@ -26,11 +27,15 @@ export default async function ProfilePage() {
     ? [
         { href: "/chats", label: "Chats", sub: "Your conversations with the builder", icon: BubbleChatIcon },
         { href: "/templates", label: "Templates", sub: "Browse every template", icon: Layers01Icon },
+        ...(user.role === "admin" && !user.simulation ? [{ href: "/admin", label: "Admin", sub: "The admin panel", icon: Shield01Icon }] : []),
       ]
     : [];
   return (
-    <div className="space-y-8">
-      <PageTitle sub="The Google account you are signed in with.">Profile</PageTitle>
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="flex items-center gap-1">
+        <BackButton />
+        <h1 className="text-2xl font-normal tracking-tight text-ink sm:text-4xl">Settings</h1>
+      </div>
       <div className="surface flex flex-wrap items-center gap-5 p-6">
         {user.image ? (
           // eslint-disable-next-line @next/next/no-img-element -- a remote Google avatar; not worth an image loader config

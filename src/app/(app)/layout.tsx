@@ -20,14 +20,13 @@ export const metadata: Metadata = {
 
 /**
  * One shell for everyone, on every screen size: a slim header (the wordmark, and Log in for a visitor) and the floating
- * tab bar at the bottom with the record button in its middle (TabBar: Apps, Build, record, Logs, Profile; Admin as a
- * round button beside it). Visitors (signed out, or still without the pre-release code) see every page, empty, and are
- * asked to sign in and enter the code when they try to do something (GateProvider).
+ * tab bar at the bottom with the record button in its middle (TabBar: Apps, record, Logs). Visitors (signed out, or
+ * still without the pre-release code) see every page, empty, and are asked to sign in and enter the code when they
+ * try to do something (GateProvider).
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const access = await getAccess();
   const member = access.signedIn && access.admitted ? access : null;
-  const admin = !!member && member.role === "admin" && !member.simulation;
   const gate: GateStatus = member ? "member" : access.signedIn ? "no-code" : "signed-out";
 
   return (
@@ -41,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <PhoneHeader account={access.signedIn ? null : <LogInButton />} />
             {/* pb-32: the page ends clear of the floating tab bar and its record button. */}
             <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-32 pt-8 sm:px-6">{children}</main>
-            <TabBar signedIn={access.signedIn} admin={admin} />
+            <TabBar signedIn={access.signedIn} />
             {/* The record button (voice orb and "Aa"): only for someone with an account to log into. */}
             {access.signedIn && <DockHost />}
           </DockProvider>
