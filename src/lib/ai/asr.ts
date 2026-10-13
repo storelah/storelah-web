@@ -62,11 +62,6 @@ export function sttRoute(override?: SttRoute): SttRoute {
 }
 
 /**
- * `context`: words the speaker is likely to say that a general model mishears, such as the names of their own apps
- * and tables ("For Work Tasks…" came back as "For WorkPass…", 2026-10-05). Sent as the vocabulary hint each route
- * supports: OpenRouter's `prompt`, Qwen3-ASR's system message.
- */
-/**
  * Why a transcription fell back to Qwen3-ASR, as stored with the capture's decision (which Logs and the capture API
  * return). Fixed phrases only: the provider's own error text is logged on the server and never stored.
  */
@@ -75,6 +70,11 @@ const FALLBACK = {
   failed: "The main speech-to-text service did not answer.",
 } as const;
 
+/**
+ * `context`: words the speaker is likely to say that a general model mishears, such as the names of their own apps
+ * and tables ("For Work Tasks…" came back as "For WorkPass…", 2026-10-05). Sent as the vocabulary hint each route
+ * supports: OpenRouter's `prompt`, Qwen3-ASR's system message.
+ */
 async function transcribeInner(audio: Buffer, mimeType: Mime, context?: string, route?: SttRoute): Promise<Transcription> {
   const chosen = sttRoute(route);
   const cfg = env.stt();

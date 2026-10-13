@@ -9,7 +9,7 @@ import { currentTenantId } from "@/lib/db/tenant";
 import { env } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { livekitEnv } from "../livekit-env";
-import { createdAtMs, DEFAULT_TTL_SECONDS, durationSeconds, roomPrefix, withinTokenLifetime } from "../voice-session";
+import { DEFAULT_TTL_SECONDS, durationSeconds, roomPrefix } from "../voice-session";
 
 export type VoiceTokenResponse = { url: string; token: string; room: string };
 /** Optional body: `captureId`, a held capture (needs_confirmation) the session opens on to settle where it goes. */
@@ -22,6 +22,9 @@ const SESSION_OPEN = "A voice session is already open in another tab or on anoth
 /** Seconds a room with nobody left in it stays open, so a person who dropped off can rejoin. */
 const DEPARTURE_TIMEOUT_SECONDS = 20;
 
+/** Longest one LiveKit API call may take here (the SDK's default is 10 s), while the request holds a pooled connection. */
+const LIVEKIT_REQUEST_TIMEOUT_S = 5;
+
 /** VOICE_TOKEN_TTL in seconds; an unreadable value falls back to 5 minutes (logged). */
 function tokenTtlSeconds(): number {
   const raw = env.voiceTokenTtl();
@@ -31,52 +34,58 @@ function tokenTtlSeconds(): number {
 }
 
 /**
- * One voice session per user (./voice-session.ts): true when one of the user's rooms has the user in it, or was created
- * less than a token lifetime ago (its token may still be joined). Rooms are left alone here: a person reconnecting
- * after a network blip is briefly not listed, and their room must survive that. LiveKit unreachable: logged and treated
- * as no session (the rate limit still applies, and creating the room fails the request).
+ * One voice session per user (./voice-session.ts): true when the user is in one of their rooms. Otherwise every room of
+ * theirs is deleted, since the session starting now supersedes it: a room whose token was never used (the connect
+ * failed, the page went away) neither blocks the person nor keeps its agent running, and a later join with that old
+ * token makes an empty room with no agent. LiveKit unreachable: logged and treated as no session (the rate limit still
+ * applies, and creating the room fails the request).
  */
-async function hasOpenSession(rooms: RoomServiceClient, userId: string, ttlSeconds: number): Promise<boolean> {
+async function sessionOpen(rooms: RoomServiceClient, userId: string): Promise<boolean> {
+  let mine: string[];
   try {
     const prefix = roomPrefix(userId);
     // ListRooms filters only by exact room names (no prefix or participant filter in the LiveKit API), and a user's
     // room names carry a random suffix, so the open rooms are listed and narrowed to this user's here.
-    const mine = (await rooms.listRooms()).filter((r) => r.name.startsWith(prefix));
-    const now = Date.now();
-    for (const room of mine) {
-      if (withinTokenLifetime(createdAtMs(room), now, ttlSeconds)) return true;
-      const people = await rooms.listParticipants(room.name);
+    mine = (await rooms.listRooms()).filter((r) => r.name.startsWith(prefix)).map((r) => r.name);
+    for (const name of mine) {
+      const people = await rooms.listParticipants(name);
       if (people.some((p) => p.identity === userId)) return true;
     }
-    return false;
   } catch (e) {
     console.error("[voice] could not list the user's rooms", e);
     return false;
   }
+  await Promise.all(mine.map((name) => rooms.deleteRoom(name).catch((e: Error) => console.warn(`[voice] superseded room not deleted: ${e.message}`))));
+  return false;
 }
 
 /**
  * Runs `fn` while holding a per-user Postgres advisory lock (transaction-scoped, so it works behind PgBouncer in
  * transaction mode), so two token requests of one user at the same moment cannot both pass the open-session check.
+ * The lock is only tried, never waited for: null when another request of this user holds it (it is starting a session
+ * right now), so a burst of requests never queues up pooled connections behind one that is talking to LiveKit. The
+ * holder's LiveKit calls are bounded by LIVEKIT_REQUEST_TIMEOUT_S.
  */
-async function oneAtATime<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+async function oneAtATime<T>(userId: string, fn: () => Promise<T>): Promise<T | null> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`storelah:voice-token:${userId}`}, 0))`);
-    return fn();
+    const { rows } = await tx.execute<{ locked: boolean }>(
+      sql`select pg_try_advisory_xact_lock(hashtextextended(${`storelah:voice-token:${userId}`}, 0)) as locked`,
+    );
+    return rows[0]?.locked ? fn() : null;
   });
 }
 
 /**
  * POST -> { url, token, room }: a fresh LiveKit room for one voice session of the signed-in user. The room is created
- * here, with the ingest agent dispatched into it, before the token is returned, so an issued token always has a room
- * that the one-session check sees, used or not. The dispatch metadata ({tenantId, userId, captureId?}) is set by this
+ * here, with the ingest agent dispatched into it, before the token is returned, and any earlier room of the user's that
+ * they are not in is deleted first, so at most one room with an agent exists per user. The dispatch metadata ({tenantId, userId, captureId?}) is set by this
  * server, so the agent can trust which workspace it writes to. The capture is read under that tenant (RLS), so another
  * workspace's id finds nothing. The token carries no room configuration: if its room is gone (the session ended), a
  * join makes an empty room with no agent, which costs nothing.
  *
  * Cost guards: per-user rate limits ("voice", src/lib/rate-limit.ts: 429), one open session per user (409 while the
- * user is in another room or another token is still unexpired), and a short token lifetime (VOICE_TOKEN_TTL, 5
- * minutes: the time to join, not the session's length). The agent ends a session itself after AGENT_MAX_SESSION_MS or
+ * user is in another room, or another request of theirs is starting one), and a short token lifetime (VOICE_TOKEN_TTL,
+ * 5 minutes: the time to join, not the session's length). The agent ends a session itself after AGENT_MAX_SESSION_MS or
  * AGENT_IDLE_MS (agent/session/limits.ts), and deletes its room when the person leaves.
  *
  * Same gate as /api/capture: guardApi() refuses visitors (401), users without the pre-release code (403) and, as a
@@ -96,9 +105,10 @@ export async function POST(req: Request) {
     const metadata: DispatchMetadata = { tenantId, userId, ...(captureId ? { captureId } : {}) };
     const room = `${roomPrefix(userId)}${randomBytes(4).toString("hex")}`;
 
-    const rooms = new RoomServiceClient(lk.serverUrl, lk.apiKey, lk.apiSecret);
+    const rooms = new RoomServiceClient(lk.serverUrl, lk.apiKey, lk.apiSecret, { requestTimeout: LIVEKIT_REQUEST_TIMEOUT_S });
+    // false: a session is open; null: another request of this user is starting one right now. Both are a 409.
     const created = await oneAtATime(userId, async () => {
-      if (await hasOpenSession(rooms, userId, ttl)) return false;
+      if (await sessionOpen(rooms, userId)) return false;
       await rooms.createRoom({
         name: room,
         // Kept until the token has expired even if nobody joins (the agent's idle limit usually closes it sooner).
