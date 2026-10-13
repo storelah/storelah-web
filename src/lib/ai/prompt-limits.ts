@@ -17,3 +17,20 @@ export const MAX_CHAT_ANSWER_CHARS = 1000;
 /** Messages from the person in one Build conversation; past it they start a new one. */
 export const MAX_CHAT_TURNS = 40;
 export const CHAT_TOO_LONG = "This conversation is long enough. Start a new one to keep going.";
+
+/**
+ * What one Build chat turn may send to and take from the model (src/app/api/build/route.ts), so a long conversation or
+ * a runaway reply cannot burn tokens: the saved history is trimmed to its most recent MAX_CONTEXT_TURNS turns and
+ * about MAX_CONTEXT_CHARS characters (roughly a quarter as many tokens) before it goes to the model
+ * (build-history.ts modelWindow); each model step writes at most MAX_CHAT_OUTPUT_TOKENS; a turn takes at most
+ * MAX_CHAT_STEPS steps (a step is one model call: a reply, or a tool call and what follows it).
+ */
+export const MAX_CONTEXT_TURNS = 12;
+export const MAX_CONTEXT_CHARS = 60_000;
+export const MAX_CHAT_OUTPUT_TOKENS = 8192;
+export const MAX_CHAT_STEPS = 6;
+
+/** The same message again within this long of the last one is refused as a double send. */
+export const DUPLICATE_WINDOW_MS = 30_000;
+export const CHAT_DUPLICATE = "You just sent that. Wait for the reply.";
+export const CHAT_BUSY = "The builder is still answering your last message. Wait for it to finish.";

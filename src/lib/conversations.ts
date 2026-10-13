@@ -23,7 +23,7 @@ export async function getConversation(tenantId: string, userId: string, id: stri
   const [row] = await withTenant(tenantId, (tx) =>
     tx.select().from(t.conversations).where(and(eq(t.conversations.id, id), eq(t.conversations.userId, userId))).limit(1),
   );
-  return row ? { id: row.id, title: row.title, templateSlug: row.templateSlug, messages: row.messages as BuildChatMessage[] } : null;
+  return row ? { id: row.id, title: row.title, templateSlug: row.templateSlug, messages: row.messages as BuildChatMessage[], updatedAt: row.updatedAt } : null;
 }
 
 /**
