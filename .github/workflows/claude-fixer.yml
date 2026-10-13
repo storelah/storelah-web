@@ -1,0 +1,624 @@
+name: Claude Fixer
+
+# Manual, label-triggered fixer downstream of "Claude Code Review". After a
+# review posts its report, a developer who wants the cheap, trustworthy
+# Critical Issues applied adds the `claude-fixer` label to the PR - that is
+# the whole trigger. The predecessor ("Claude Autofix") ran a deterministic
+# gate job on EVERY review completion to decide eligibility, burning 20-30s
+# of Actions time per review; with a human pressing the button, that gate is
+# gone. Scope is simple: EVERY finding under "🔴 Critical Issues" is fixed,
+# regardless of its effort/confidence/impact scores - the human read the
+# report and decided the fixes are wanted. Suggestions are never touched.
+#
+# LIFECYCLE:
+#
+#   review posted -> developer adds `claude-fixer` -> ONE fix commit pushed
+#   -> re-review of the fix commit fires; the label is removed as the run ends
+#
+# The re-review fires because the fix is pushed with a PAT; GITHUB_TOKEN
+# pushes never trigger workflows (GitHub's recursion guard). There is no
+# automatic loop to break: a fix run only ever starts from a human adding
+# the label, and this workflow only listens to `labeled` events - never to
+# pushes or review completions. Outcome and progress are checked in the
+# Actions/Checks UI, not via status labels - there are none.
+#
+# ISOLATION GUARANTEE: Claude only edits the working tree. The commit and
+# the push are deterministic workflow steps that run AFTER a validation
+# chain (scope fence, format, lint, typecheck) - if any check fails,
+# nothing is committed, nothing is pushed, and the PR stays byte-for-byte
+# at its previous state. The fix is always a single appended commit (never
+# amend, never force-push), so the worst case after a bad fix lands is one
+# clean `git revert`. The push credential exists only in the push step's
+# environment - never in the environment Claude executes in.
+#
+# TRIGGER CHOICE - pull_request/labeled: unlike the predecessor's
+# workflow_run trigger, this executes the PR branch's copy of this file.
+# That is the same tradeoff the review workflow already accepted when it
+# started passing `github_token`: rewriting this file on a branch requires
+# push access to the repo anyway, fork PRs never receive the secrets, the
+# job gate below refuses fork heads outright, and the vet step refuses
+# label senders below push access - so nobody can start a run who could
+# not already push their own commits. In exchange, the job shows up as a
+# normal PR check (workflow_run jobs never did), and edits to this file
+# take effect on the branch that makes them.
+#
+# SETUP (one-time):
+#   1. Create a fine-grained PAT: resource owner = storelah, repository
+#      access = storelah-web only, permissions = Contents: Read and write.
+#      (The storelah org must allow fine-grained PATs.)
+#   2. Save it as the Actions secret FIXER_PUSH_TOKEN.
+#   3. CLAUDE_CODE_OAUTH_TOKEN must exist too (shared with the reviewer;
+#      create it with `claude setup-token`).
+#
+# LABEL - there is exactly one, `claude-fixer`, and it is the manual
+# trigger, nothing else. GitHub lets anyone with triage access add labels,
+# and triage does NOT imply push - so the vet step independently requires
+# the label's sender to hold push (write) access and refuses the run
+# otherwise. The label stays on while the fix job runs (doubling as the
+# in-progress indicator) and is removed when the run ends, so re-adding it
+# later runs the fixer again. On fork PRs the job never starts and cannot
+# clear the label - the fixer is permanently out of scope there. There are
+# deliberately no status labels: the run itself, visible as a PR check, is
+# the status. All label operations use GITHUB_TOKEN, whose events never
+# start workflow runs, so they can never trigger anything.
+
+on:
+  pull_request:
+    types: [labeled]
+
+# One fixer at a time per PR, queued rather than cancelled so a run is never
+# killed between commit and push. Staleness is handled explicitly: the push
+# step verifies the PR head is still the SHA that was fixed, and the
+# non-force push is rejected by the server if the branch advanced.
+concurrency:
+  group: claude-fixer-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+# GITHUB_TOKEN stays read-mostly. The push uses the PAT; pull-requests:
+# write covers the PR comments and label operations; actions: read lets
+# the report-anchoring step below walk the review workflow's runs - an
+# explicit permissions block zeroes every unlisted scope and this repo is
+# private, so without it those API calls 403 and every run dies on its
+# first step. No id-token: write - `github_token` is passed to the claude
+# action below, which skips the OIDC exchange entirely (same approach,
+# and same reasoning, as the reviewer).
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  fix:
+    # Only the claude-fixer label starts a run; any other label is inert.
+    # Fork heads are excluded here permanently: the fixer cannot push to
+    # them, and fork events carry a read-only token that could not even
+    # clear the label or post a comment. Transient conditions (closed,
+    # draft, an under-privileged sender) are deliberately NOT gated here
+    # but in the vet step below: a skipped job cannot clear the trigger
+    # label, and a label that is already present fires no `labeled` event
+    # when "re-added" - gating them here would permanently disarm the
+    # fixer for that PR.
+    if: >-
+      ${{
+        github.event.label.name == 'claude-fixer'
+        && github.event.pull_request.head.repo.full_name == github.repository
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Cheap pre-spend rejections, kept in-job on purpose (see the job
+      # gate note): a few seconds of runner time on a mislabelled PR buys
+      # a visible red check, a cleared label, and a re-armable trigger.
+      # The permission check is the security half: GitHub lets anyone with
+      # triage access add labels, but a fixer run executes THIS branch's
+      # copy of this file with a repo-write PAT in scope, so the label's
+      # sender must hold push rights themselves. Fails closed if the
+      # permission lookup errors.
+      - name: Vet the trigger
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_STATE: ${{ github.event.pull_request.state }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          SENDER: ${{ github.event.sender.login }}
+        run: |
+          set -euo pipefail
+
+          if [ "$PR_STATE" != "open" ]; then
+            echo "::error::PR is ${PR_STATE}, not open - nothing to fix. Reopen it, then re-add the claude-fixer label."
+            exit 1
+          fi
+          if [ "$IS_DRAFT" = "true" ]; then
+            echo "::error::PR is a draft - mark it ready, let the review run, then re-add the claude-fixer label."
+            exit 1
+          fi
+
+          # The legacy permission endpoint reports effective access (teams
+          # and org roles included) and maps triage down to "read", which
+          # is exactly the distinction needed here.
+          PERM=$(gh api "repos/${REPO}/collaborators/${SENDER}/permission" --jq '.permission')
+          case "$PERM" in
+            admin|write)
+              echo "Trigger vetted: @${SENDER} has ${PERM} access."
+              ;;
+            *)
+              echo "::error::@${SENDER} added claude-fixer but has only '${PERM}' access. Starting the fixer requires push (write) access, because a run executes this branch's workflow copy with a repo-write credential in scope."
+              exit 1
+              ;;
+          esac
+
+      # The review report is the fixer's work order. Same detection the
+      # reviewer's own verify step uses (report marker, not collapsed) PLUS
+      # an author check: the reviewer posts as github-actions[bot], so
+      # requiring that exact login stops any human who can comment from
+      # forging a "review" with fake metric tables and steering the fixer -
+      # a prompt-injection channel into an agent whose output gets pushed.
+      # Newest match wins. No review yet is a hard, visible failure: this
+      # job runs as a PR check, so the developer sees exactly why.
+      - name: Locate the latest review report
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          # Tie the report to the CURRENT head deterministically: the newest
+          # report comment alone could describe an older commit (a push whose
+          # review failed at the lint gate, or was cancelled). Require a
+          # successful "Claude Code Review" run for this exact SHA, and only
+          # accept a report posted after that run started - the same
+          # freshness rule the old gate applied via workflow_run metadata.
+          #
+          # Not workflow_runs[0] blindly: labeled events - including the very
+          # claude-fixer add that triggered THIS job - spawn review-workflow
+          # runs whose jobs are ALL skipped, and an all-skipped run concludes
+          # `success` within seconds. Anchoring on one of those would place
+          # RUN_STARTED after the real report and wrongly reject it. So walk
+          # the newest successful runs and take the first whose `review` job
+          # actually ran and succeeded.
+          RUN_STARTED=""
+          RUNS=$(gh api \
+            "repos/${REPO}/actions/workflows/claude-code-review.yml/runs?head_sha=${HEAD_SHA}&status=success&per_page=10" \
+            --jq '.workflow_runs[] | "\(.id) \(.run_started_at)"')
+          while read -r RUN_ID STARTED; do
+            [ -n "$RUN_ID" ] || continue
+            REVIEWED=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs" \
+              --jq '[.jobs[] | select(.name == "review" and .conclusion == "success")] | length')
+            if [ "$REVIEWED" -gt 0 ]; then
+              RUN_STARTED="$STARTED"
+              break
+            fi
+          done <<< "$RUNS"
+          if [ -z "$RUN_STARTED" ]; then
+            echo "::error::No successful Claude Code Review run found for the current head ${HEAD_SHA}. Wait for the review of this commit to complete, then re-add the claude-fixer label."
+            exit 1
+          fi
+
+          COMMENT=$(gh api "repos/${REPO}/issues/${PR}/comments" --paginate \
+            | jq -s --arg since "$RUN_STARTED" \
+                '[flatten[]
+                  | select(.user.login == "github-actions[bot]")
+                  | select(.body | contains("📝 Summary"))
+                  | select(.body | startswith("<details>") | not)
+                  | select(.created_at >= $since)]
+                 | sort_by(.created_at) | last')
+          if [ -z "$COMMENT" ] || [ "$COMMENT" = "null" ]; then
+            echo "::error::No Claude review report found for the current head on PR #${PR}. Run the review first (it runs on every push, or add the claude-review label), then re-add claude-fixer."
+            exit 1
+          fi
+
+          mkdir -p "${RUNNER_TEMP}/fixer"
+          jq -r '.body' <<<"$COMMENT" > "${RUNNER_TEMP}/fixer/review-findings.md"
+          wc -c "${RUNNER_TEMP}/fixer/review-findings.md"
+
+      # Detached checkout of the exact current head (NOT the merge commit a
+      # pull_request checkout defaults to - the fix must land on the branch
+      # itself). If the branch advances while the fixer runs, the non-force
+      # push at the end is rejected and nothing changes.
+      # persist-credentials MUST stay false: Claude runs Bash below, and a
+      # token persisted into .git/config would be readable from inside that
+      # session. The push step injects its own credential for one command.
+      - name: Check out the PR head
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Claude self-verifies with lint/typecheck, so it needs a working
+      # toolchain. --ignore-scripts, same as the reviewer's lint gate: the
+      # linter binaries are needed, nobody's postinstall hooks are.
+      # `next typegen` writes the route types (global RouteContext) into the
+      # gitignored .next/types; without them a clean checkout fails tsc, and
+      # Claude would chase phantom TS2304 errors it cannot fix.
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec next typegen
+
+      # Everything the fixer reads and writes besides code lives OUTSIDE the
+      # repo (RUNNER_TEMP), so it can never leak into the diff or the commit.
+      # Belt and braces: the commit step stages tracked-file modifications
+      # only (git add -u), so an untracked stray could not ride along anyway.
+      - name: Run Claude fixer
+        id: claude
+        # PINNED to the same SHA as claude-code-review.yml - see the note
+        # there for why it is a SHA and not @v1. Bump the two together. The
+        # fixer is less exposed to a Bash-denial regression than it looks:
+        # the validate step below re-runs every gate itself, and Claude only
+        # edits files.
+        uses: anthropics/claude-code-action@1d6de8cb0c237e7c15e9e1bdf973826ebae490cc # v1.0.248
+        # Same switch, same reason as the reviewer: upstream #1499/#1462/#1852
+        # (open) - the action stops at the first `result`, so a backgrounded
+        # Bash or subagent can cost the turn that writes the deliverables.
+        env:
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
+        with:
+          # Skips the OIDC token exchange and its default-branch workflow
+          # validation, which would otherwise refuse to run the PR branch's
+          # copy of this file whenever it differs from main. Same bypass, and
+          # same tradeoff notes, as the review workflow.
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            You are an automated code fixer in a CI pipeline, manually
+            triggered by a developer after an automated review. The review
+            report for this pull request is at:
+
+                ${{ runner.temp }}/fixer/review-findings.md
+
+            Read it first. Your job is to apply ONLY the eligible findings
+            directly to the working tree. A later CI step validates, commits,
+            and pushes your edits - you never commit, and you never post
+            comments.
+
+            ## ELIGIBILITY
+
+            Every finding under the "🔴 Critical Issues" heading is
+            eligible: ALL of them, with no exceptions. Ignore the metric tables
+            entirely: effort, confidence, and impact scores do not matter.
+            The developer read the report and triggered you deliberately, so
+            attempt every Critical finding. Everything under
+            "💡 Suggestions" is out of scope regardless of scores.
+
+            If the report has no Critical Issues, make no edits and still
+            write the two deliverable files below saying so.
+
+            ## HOW TO FIX
+
+            1. Read the root CLAUDE.md and the AGENTS.md it imports first,
+               then docs/agents/working-notes.md - their conventions are
+               binding. This Next.js version differs from your training
+               data: check node_modules/next/dist/docs before changing any
+               Next.js API usage.
+            2. For each eligible finding: read the referenced code and its
+               surroundings, then apply the smallest correct fix. Start from
+               the report's "Recommended fix"; if the actual code shows that
+               recommendation is wrong, implement the correct minimal fix
+               instead and note the deviation in your report.
+            3. Stay strictly in scope:
+               - Touch only what the fix requires. No refactors, no drive-by
+                 cleanups, no formatting sweeps, no fixing ineligible findings.
+               - NEVER modify: anything under .github/ or .claude/,
+                 CLAUDE.md, AGENTS.md, package.json, pnpm-lock.yaml,
+                 pnpm-workspace.yaml, tsconfig.json, eslint.config.mjs,
+                 next.config.ts, next-env.d.ts, database migrations
+                 (drizzle/, src/payload/migrations/ - they may already have
+                 run in production; a schema fix needs a NEW migration,
+                 which is out of fixer scope), or generated files
+                 (src/payload/payload-types.ts,
+                 src/app/(payload)/admin/importMap.js). If a correct fix
+                 would require touching one of those, SKIP that finding and
+                 explain why. CI hard-rejects the whole commit if any of
+                 these change.
+               - Never create a new file. Only modifications to existing
+                 tracked files are ever committed; if a correct fix requires
+                 a new file, SKIP that finding and explain why.
+            4. Verify with: pnpm lint, then pnpm typecheck. Iterate
+               until green. If one finding's fix cannot be made green, undo
+               it with git restore and mark it skipped.
+            5. Skipping is a LAST resort, never a triage decision: complex
+               or low-confidence Critical findings must still be attempted.
+               Skip only when a fix is genuinely impossible within these
+               rules (it needs a forbidden file, a new file, or cannot be
+               made green), and say exactly why. Never ship a fix you know
+               is wrong just to avoid skipping - a broken "fix" is worse.
+
+            ## DELIVERABLES
+
+            Write BOTH files with the Write tool. They live outside the
+            repository on purpose - never write them into the working tree.
+
+            1. ${{ runner.temp }}/fixer/commit-msg.txt
+               The commit message for your fix. First line: a
+               conventional-commit subject (e.g. "fix: guard null session in
+               booking draft"). Then a blank line, then one short bullet per
+               finding fixed. No trailers and no Co-Authored-By or other
+               attribution line - CI appends the provenance trailers.
+
+            2. ${{ runner.temp }}/fixer/report.md
+               A PR-comment-ready summary: for each eligible finding, one
+               short paragraph on what you changed, or why you skipped it.
+               Plain GitHub Markdown, no top-level heading - CI wraps it.
+               Never include the phrase "📝 Summary" anywhere in it: that
+               exact string is how other automation recognizes REVIEW
+               comments, and this is not one.
+
+            Both files are required even when you fix nothing.
+          # No git write commands and no gh pr comment in this allowlist -
+          # that is the isolation model, not an oversight. git restore is the
+          # one mutating git command allowed, so a failed fix can be undone
+          # without inventing reverse edits.
+          claude_args: |
+            --model claude-opus-5-5
+            --effort high
+            --allowedTools "Read,Grep,Glob,Edit,Write,Bash(pnpm lint:*),Bash(pnpm typecheck:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git restore:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
+
+      # Same loud-fail guard as the reviewer: the action can decline to run
+      # (validation, token exchange) while still exiting 0. A green fixer job
+      # must mean the fixer actually executed.
+      - name: Fail if the fixer silently no-opped
+        if: steps.claude.outputs.execution_file == ''
+        run: |
+          echo "::error::claude-code-action produced no execution file - Claude never ran."
+          exit 1
+
+      # Deterministic validation chain - THE authority on whether anything
+      # gets committed. Claude's own lint/typecheck runs above are advisory;
+      # these run fresh on the final tree. Order: scope fence first (cheap,
+      # security-relevant), then the gates, then the fence again.
+      - name: Validate and commit the fix
+        id: commit
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          # Scope fence: workflows, agent config, docs-as-rules, toolchain
+          # config, migrations and generated files are off-limits. Toolchain
+          # config is fenced because lint/typecheck are the gates below - a
+          # fix must never be able to weaken the checks that validate it.
+          # Migrations are fenced because editing one that already ran in
+          # production silently diverges every database from the code.
+          # A function because it runs TWICE: on Claude's edits, and again
+          # after the gates, which execute the PR branch's package.json
+          # scripts, so their side effects need fencing just as much.
+          fence() {
+            BLOCKED=$(git diff --name-only HEAD | grep -E \
+              '^(\.github/|\.claude/|CLAUDE\.md$|AGENTS\.md$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|eslint\.config\.mjs$|next\.config\.ts$|next-env\.d\.ts$|drizzle/|src/payload/migrations/|src/payload/payload-types\.ts$|src/app/\(payload\)/admin/importMap\.js$)' \
+              || true)
+            if [ -n "$BLOCKED" ]; then
+              echo "::error::fixer touched forbidden files; refusing to commit:"
+              echo "$BLOCKED"
+              exit 1
+            fi
+          }
+
+          # -u, never -A: only modifications to tracked files are staged, so
+          # an agent scratch file (or any other untracked stray) can never
+          # ride along in the commit. The prompt forbids creating files; the
+          # check below makes that deterministic where it matters.
+          git add -u
+          if git diff --cached --quiet; then
+            echo "Claude made no edits; nothing to commit."
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          fence
+
+          # Untracked files are never committed, but one in a code dir could be
+          # load-bearing: lint/typecheck run on the WORKING TREE, so a fix
+          # importing a new file would pass the gates here and then push
+          # broken. Abort on those; merely log stray scratch elsewhere.
+          UNTRACKED=$(git ls-files --others --exclude-standard)
+          if [ -n "$UNTRACKED" ]; then
+            echo "Untracked files left by the fixer (never committed):"
+            echo "$UNTRACKED"
+            if echo "$UNTRACKED" | grep -E '^(src|agent|scripts)/' > /dev/null; then
+              echo "::error::fixer created new files under src/, agent/ or scripts/; they may be load-bearing and are never committed. Refusing."
+              exit 1
+            fi
+          fi
+
+          # No formatter step: this repo has none configured (eslint only),
+          # so there is nothing to normalize. Gates run fresh on the final
+          # tree; typegen is re-run in case a fix touched a route's params.
+          pnpm lint
+          pnpm exec next typegen
+          pnpm typecheck
+          git add -u
+          fence
+
+          # Claude authored the message; CI appends the machine-readable
+          # trailers. Fixer-Base names the reviewed parent SHA and Fixer-Run
+          # links the producing run - pure provenance, so a fixer commit is
+          # always identifiable in history. Nothing consumes them
+          # programmatically. Deliberately no Co-Authored-By line: the repo
+          # owner's rule is no AI attribution trailers in commits.
+          MSG_SRC="${RUNNER_TEMP}/fixer/commit-msg.txt"
+          MSG="${RUNNER_TEMP}/fixer/commit-msg-final.txt"
+          if [ -s "$MSG_SRC" ]; then
+            cp "$MSG_SRC" "$MSG"
+          else
+            printf 'fix: apply Claude review fixes\n' > "$MSG"
+          fi
+          {
+            printf '\nFixer-Base: %s\n' "$HEAD_SHA"
+            printf 'Fixer-Run: %s\n' "$RUN_URL"
+          } >> "$MSG"
+
+          # core.hooksPath=/dev/null: never execute .git/hooks. Hooks are
+          # invisible to the diff-based fence (they are not tracked files),
+          # and anything running inside this step or the push step runs in
+          # a credentialed environment. Same flag on the push below.
+          git -c core.hooksPath=/dev/null \
+              -c user.name='pr-fixer' \
+              -c user.email='pr-fixer@users.noreply.github.com' \
+              commit -F "$MSG"
+          git log -1 --stat
+          echo "has_changes=true" >> "$GITHUB_OUTPUT"
+
+      # The ONLY step that sees the push credential. Pushing with the PAT
+      # rather than GITHUB_TOKEN is what makes the post-fix review fire:
+      # exactly one `synchronize` event -> exactly one re-review of the fix
+      # commit, checked like any other run in the Checks tab.
+      - name: Push the fix
+        id: push
+        if: steps.commit.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FIXER_PUSH_TOKEN: ${{ secrets.FIXER_PUSH_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${FIXER_PUSH_TOKEN:-}" ]; then
+            echo "::error::FIXER_PUSH_TOKEN secret is not set. Create a fine-grained PAT (this repo only, Contents: Read and write) and save it under that name."
+            exit 1
+          fi
+
+          # Staleness guards. The non-force push below rejects an ADVANCED
+          # branch on its own, but two cases it cannot catch need explicit
+          # checks: a PR merged/closed mid-run (headRefOid is a stored PR
+          # property that survives merge, and pushing to a deleted branch
+          # ref is a ref CREATION the server always accepts - it would
+          # resurrect the branch with an unreviewed commit), and a rewind
+          # force-push to an ancestor (a valid fast-forward from there).
+          PR_NOW=$(gh pr view "$PR" --repo "$REPO" --json state,headRefOid)
+          PR_STATE=$(jq -r '.state' <<<"$PR_NOW")
+          CURRENT=$(jq -r '.headRefOid' <<<"$PR_NOW")
+          if [ "$PR_STATE" != "OPEN" ]; then
+            echo "PR #${PR} is ${PR_STATE} now; discarding the fix rather than pushing to a possibly deleted branch."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$CURRENT" != "$HEAD_SHA" ]; then
+            echo "Branch advanced while fixing (${HEAD_SHA} -> ${CURRENT}); discarding the fix. Re-add the claude-fixer label after the new head's review if you still want it."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # hooksPath=/dev/null: a planted pre-push hook would execute right
+          # here, in the ONLY environment that holds the push token.
+          git -c core.hooksPath=/dev/null \
+            push "https://x-access-token:${FIXER_PUSH_TOKEN}@github.com/${REPO}.git" \
+            "HEAD:refs/heads/${HEAD_BRANCH}"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Report on the PR
+        if: steps.push.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ steps.push.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          BODY="${RUNNER_TEMP}/fixer/comment.md"
+          {
+            echo "## 🤖 Claude Fixer"
+            echo
+            if [ -s "${RUNNER_TEMP}/fixer/report.md" ]; then
+              # Deterministic guard, not just a prompt rule: the report must
+              # never contain the review marker, or this comment would be
+              # collapsed/counted/gated as a REVIEW by the other automation.
+              sed 's/📝 Summary/[review marker removed]/g' \
+                "${RUNNER_TEMP}/fixer/report.md"
+            else
+              echo "_The fixer produced no report file; see the [run log](${RUN_URL})._"
+            fi
+            echo
+            echo "---"
+            echo
+            echo "Applied as ${SHA}. The reviewer re-runs on this commit - check that run's status in the Checks tab. Nothing runs again unless someone re-adds the \`claude-fixer\` label."
+            echo
+            echo "If the fix is wrong, revert the single commit: \`git revert ${SHA}\`."
+          } > "$BODY"
+          gh pr comment "$PR" --repo "$REPO" --body-file "$BODY"
+
+      # A fix was computed and validated but deliberately discarded (the
+      # branch advanced or the PR closed mid-run). The green exit is correct
+      # - the branch is untouched - but without this comment the outcome
+      # would be easy to misread as "fix landed".
+      - name: Report a discarded fix
+        if: steps.push.outputs.pushed == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          BODY="${RUNNER_TEMP}/fixer/comment.md"
+          {
+            echo "## 🤖 Claude Fixer"
+            echo
+            echo "A fix was computed and validated, but discarded before pushing: the branch advanced or the PR closed while the fixer was running. Nothing was pushed."
+            echo
+            echo "If the branch advanced, wait for the new head's review and re-add the \`claude-fixer\` label if you still want the fix. Details in the [run log](${RUN_URL})."
+          } > "$BODY"
+          gh pr comment "$PR" --repo "$REPO" --body-file "$BODY"
+
+      # Claude ran but chose (or managed) to change nothing - a legitimate
+      # outcome that still deserves a trace on the PR.
+      - name: Report a no-change outcome
+        if: steps.commit.outputs.has_changes == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          BODY="${RUNNER_TEMP}/fixer/comment.md"
+          {
+            echo "## 🤖 Claude Fixer"
+            echo
+            echo "The fixer ran but applied no changes - the branch is untouched."
+            echo
+            if [ -s "${RUNNER_TEMP}/fixer/report.md" ]; then
+              # Same review-marker guard as the success comment above.
+              sed 's/📝 Summary/[review marker removed]/g' \
+                "${RUNNER_TEMP}/fixer/report.md"
+            else
+              echo "_No report file was produced; see the [run log](${RUN_URL})._"
+            fi
+          } > "$BODY"
+          gh pr comment "$PR" --repo "$REPO" --body-file "$BODY"
+
+      # The trigger label doubles as the in-progress indicator, so it must
+      # not outlive the job, whatever the outcome. Removing it also re-arms
+      # the trigger: adding claude-fixer again fires a fresh `labeled` event.
+      # A failed run needs no extra PR comment - unlike the old workflow_run
+      # jobs, this one appears as a PR check, so a red run is already
+      # visible. The push is atomic, so any failure leaves the branch
+      # untouched.
+      - name: Clear the claude-fixer label
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if gh api --method DELETE "repos/${REPO}/issues/${PR}/labels/claude-fixer" > /dev/null 2>&1; then
+            echo "claude-fixer label cleared."
+          else
+            echo "claude-fixer label was already gone; nothing to do."
+          fi
