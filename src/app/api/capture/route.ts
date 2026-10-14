@@ -57,6 +57,8 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
     const contentType = req.headers.get("content-type") ?? "";
     let job: NewJob;
     let audio: Buffer | undefined;
+    let mimeType: "audio/wav" | "audio/mpeg" = "audio/wav";
+    let uploaded: Promise<unknown> | undefined;
     if (contentType.includes("multipart/form-data")) {
       // Read with a byte cap before parsing, so an oversized upload is refused without being buffered whole.
       const raw = await readCapped(req, MAX_UPLOAD_BYTES);
@@ -66,16 +68,29 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
       if (!form || !(file instanceof Blob) || file.size === 0) return refuse(400, "audio file missing", ack);
       if (file.size > MAX_UPLOAD_BYTES) return refuse(413, TOO_LARGE, ack);
       const clientKey = keyOf(form.get("key"));
-      // A retried upload of an entry already stored: acknowledge it again, store nothing.
-      const seen = clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null;
-      if (seen) return accepted(seen, false, ack);
       audio = Buffer.from(await file.arrayBuffer());
       // The format comes from the bytes, never from the browser's MIME type; the length from parsing them whole.
       const check = checkAudio(audio);
       if (!check.ok) return refuse(check.status, check.error, ack);
+      mimeType = check.mime;
+      // A retried upload of an entry already accepted: acknowledge it again. Its first upload may have failed (that
+      // request answered 500, which is why the browser retried), so the same bytes are stored again under the row's
+      // key first; the browser drops its copy once it hears 200.
+      const seen = clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null;
+      if (seen) {
+        if (seen.mediaKey) await putObject(seen.mediaKey, audio, mimeType);
+        return accepted(seen, false, ack);
+      }
       const mediaKey = captureKey(tenantId, check.format);
-      // Stored before acknowledging: once the browser hears 202 it may drop its copy, so the audio must be durable.
-      await putObject(mediaKey, audio, check.mime);
+      // Stored before acknowledging (awaited below): once the browser hears 202 it may drop its copy, so the audio must
+      // be durable. The upload runs while the row is accepted and the job starts transcribing from these bytes, so
+      // speech-to-text does not wait for storage. A failed upload answers 500 and the browser retries with the same
+      // key (stored again above); the job already running keeps the media key (pipeline.ts, CaptureInput.audio). A hard
+      // crash before the upload lands leaves the row pointing at a missing object; the browser heard no answer, so its
+      // retry (1 s, 2 s, 4 s … 60 s) stores the bytes again, normally long before the resume sweep reads them back
+      // (CAPTURE_JOB_STALE_MS, 3 min). Only a phone that stays offline past that loses the entry.
+      uploaded = putObject(mediaKey, audio, mimeType);
+      uploaded.catch(() => {});
       job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey };
     } else {
       const raw = await readCapped(req, MAX_JSON_BYTES);
@@ -91,9 +106,14 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
     if (created) {
       // Processing is the job queue's, not this request's: after() only lets a graceful shutdown (SIGTERM on a deploy)
       // wait for it. A crash instead leaves the row "processing", and the resume sweep picks it up.
-      const work = jobs.schedule(row, { audio, usage, startedAt: started, acceptedAt: Date.now() });
+      const work = jobs.schedule(row, { audio, uploaded, usage, startedAt: started, acceptedAt: Date.now() });
       after(() => work);
+    } else if (audio && row.mediaKey && row.mediaKey !== job.mediaKey) {
+      // Lost the insert race to another upload of the same entry (the retry above, arriving at the same time): the
+      // row's audio is that request's, whose upload may still fail, so these bytes are stored under the row's key too.
+      uploaded = putObject(row.mediaKey, audio, mimeType);
     }
+    if (uploaded) await uploaded;
     return accepted(row, created, ack);
   } catch (e) {
     console.error("[capture] could not accept an entry", e);

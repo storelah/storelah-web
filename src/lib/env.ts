@@ -26,6 +26,23 @@ function generateModelName() {
   return optional("QWEN_MODEL_GENERATE", "qwen3.8-max");
 }
 
+/** Capture speech-to-text is permanently xAI grok on OpenRouter (decision 2026-10-14). */
+const STT_DEFAULT_MODEL = "x-ai/grok-stt-1.0";
+let sttModelWarned = false;
+function sttModel(): string {
+  const model = optional("OPENROUTER_STT_MODEL", STT_DEFAULT_MODEL);
+  if (model.startsWith("x-ai/")) return model;
+  if (!sttModelWarned) {
+    sttModelWarned = true;
+    console.warn(`[env] OPENROUTER_STT_MODEL is not an xAI model; using ${STT_DEFAULT_MODEL}. Unset OPENROUTER_STT_MODEL (and STT_ROUTE, QWEN_ASR_MODEL).`);
+  }
+  return STT_DEFAULT_MODEL;
+}
+
+function sttKeyterms(): boolean {
+  return process.env.OPENROUTER_STT_KEYTERMS === "true";
+}
+
 export const env = {
   generateModelName,
 
@@ -70,19 +87,32 @@ export const env = {
     baseUrl: optional("DASHSCOPE_BASE_URL", "https://dashscope-intl.aliyuncs.com").replace(/\/$/, ""),
     generateModel: generateModelName(),
     extractModel: optional("QWEN_MODEL_EXTRACT", "qwen3.8-flash"),
-    asrModel: optional("QWEN_ASR_MODEL", "qwen3-asr-flash"),
   }),
 
   /**
-   * Speech-to-text. OpenRouter (e.g. microsoft/mai-transcribe-2) when OPENROUTER_API_KEY and
-   * OPENROUTER_STT_MODEL are set, otherwise Qwen3-ASR on Model Studio. If the OpenRouter call fails
-   * the capture falls back to Qwen3-ASR and records why.
+   * Capture speech-to-text: OpenRouter's POST /api/v1/audio/transcriptions with OPENROUTER_STT_MODEL (default
+   * x-ai/grok-stt-1.0). There is no other route (Qwen3-ASR is never used for captures): without OPENROUTER_API_KEY
+   * a voice capture cannot be transcribed, and its job fails after its retries with the missing-variable error.
+   * OPENROUTER_STT_KEYTERMS=true sends the app and table names as xAI key terms (sttKeyterms below).
+   * Only an xAI model (x-ai/...) is honoured: anything else, such as a leftover microsoft/mai-transcribe-2 from the old
+   * .env.production.example, is replaced by the default with a warning (MAI's ~5 s answers would time out every
+   * attempt under the capture's hedging policy).
    */
-  stt: (): { route: "openrouter"; apiKey: string; model: string } | { route: "qwen" } => {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    const model = process.env.OPENROUTER_STT_MODEL;
-    return apiKey && model ? { route: "openrouter", apiKey, model } : { route: "qwen" };
-  },
+  stt: (): { apiKey: string; model: string; keyterms: boolean } => ({
+    apiKey: required("OPENROUTER_API_KEY"),
+    model: sttModel(),
+    keyterms: sttKeyterms(),
+  }),
+
+  /**
+   * OPENROUTER_STT_KEYTERMS=true: capture speech-to-text sends the app and table names as xAI key terms. Off by
+   * default (they made grok return empty transcripts, src/lib/ai/asr.ts). Readable without the API key, so the
+   * pipeline can decide whether to wait for the names before it transcribes.
+   */
+  sttKeyterms,
+
+  /** The capture speech-to-text model with the xAI-only rule applied (see stt above); readable without the API key. */
+  sttModel,
 
   /**
    * Jev (TypeSafe AI) reachable two ways, picked from whichever key is present:

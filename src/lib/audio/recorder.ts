@@ -86,9 +86,37 @@ export async function startRecording(): Promise<Recorder> {
 
 const TARGET_RATE = 16000;
 
+/**
+ * The recording as 16 kHz mono WAV. This runs between the stop tap and the upload, so it is on the capture's critical
+ * path: decoding into a 16 kHz OfflineAudioContext resamples while it decodes (Web Audio decodes to its context's
+ * rate), with no realtime AudioContext to open and no render pass. A browser that refuses that falls back to the
+ * render path below.
+ */
 async function toWav(input: Blob): Promise<Blob> {
+  const data = await input.arrayBuffer();
+  try {
+    // decodeAudioData detaches the buffer it is given: the fallback keeps its own copy.
+    const decoded = await new OfflineAudioContext(1, 1, TARGET_RATE).decodeAudioData(data.slice(0));
+    if (decoded.sampleRate === TARGET_RATE) return encodeWav(mixToMono(decoded), TARGET_RATE);
+  } catch {
+    // Fall through to the render path.
+  }
+  return renderWav(data);
+}
+
+function mixToMono(buffer: AudioBuffer): Float32Array {
+  if (buffer.numberOfChannels === 1) return buffer.getChannelData(0);
+  const out = new Float32Array(buffer.length);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const ch = buffer.getChannelData(c);
+    for (let i = 0; i < out.length; i++) out[i] += ch[i] / buffer.numberOfChannels;
+  }
+  return out;
+}
+
+async function renderWav(data: ArrayBuffer): Promise<Blob> {
   const ctx = new AudioContext();
-  const decoded = await ctx.decodeAudioData(await input.arrayBuffer());
+  const decoded = await ctx.decodeAudioData(data);
   await ctx.close();
   const frames = Math.ceil(decoded.duration * TARGET_RATE);
   const offline = new OfflineAudioContext(1, frames, TARGET_RATE);

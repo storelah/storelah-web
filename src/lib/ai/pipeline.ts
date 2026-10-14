@@ -37,7 +37,7 @@ import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
 import { UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
-import { transcribe, type SttRoute } from "./asr";
+import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { stageReporter } from "@/lib/ingest/stages";
 import { askJev, jevAvailable } from "./jev";
@@ -86,7 +86,9 @@ export type CaptureInput = {
     mediaKey: string;
     /**
      * The caller started storing the audio and did not wait: the pipeline transcribes at once and awaits this only
-     * before it writes the capture row. A failed upload is logged and the capture is saved without its media key.
+     * before it writes the capture row. The caller owns that upload's durability (the capture route answers 500 when
+     * it fails, and the browser's retry stores the same bytes under the same key), so a failure is logged (and recorded as
+     * decision.storageError on a capture that reaches a decision) but the capture keeps its media key.
      */
     uploaded?: Promise<unknown>;
     /** Store the audio at `mediaKey` from here, in parallel with transcription (instead of the caller doing it first). */
@@ -94,6 +96,11 @@ export type CaptureInput = {
   };
   /** Restrict routing to one app (when capturing from inside an app page). */
   appId?: string;
+  /**
+   * A voice capture's transcript from an earlier attempt of the same job (saved on the row as soon as speech-to-text
+   * answered): used as is, so a retry after a later step failed does not pay for speech-to-text again.
+   */
+  heard?: string;
   /** Called as soon as the transcript is known, before deciding and extracting, so the UI can show it. */
   onTranscript?: (transcript: string, language?: string) => void;
   /**
@@ -115,8 +122,6 @@ export type CaptureInput = {
    * the capture card. Never awaited.
    */
   onStageStart?: (stage: t.CaptureStage, detail: t.CaptureStageDetail | null) => void;
-  /** Speech-to-text route for this capture; default STT_ROUTE, else auto (see asr.ts). */
-  sttRoute?: SttRoute;
   /** How long the job waited from being accepted to starting (timings.queued), when a job runs it. */
   queuedMs?: number;
 };
@@ -294,16 +299,38 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const report = stageReporter(onStageStart ? (s) => onStageStart(s.stage, s.detail) : undefined);
   let transcript = input.text?.trim() ?? "";
   let language: string | undefined;
-  let sttInfo: { route: string; model: string; fallbackReason?: string } | undefined;
+  let sttInfo: { route: string; model?: string; attempts: number; hedged: boolean; keyterms?: number; failures?: string[] } | undefined;
+  let sttFailed = false;
 
   // The table this tenant saved into last: the guess a speculative extraction starts on. Read once per process.
   const recent = lastTable(input.tenantId) ? Promise.resolve(lastTable(input.tenantId)) : loadLastTable(input.tenantId).catch(() => null);
 
-  // Loaded before transcribing: the apps' and tables' names are the speaker's own vocabulary, and the speech model
-  // mishears them without a hint ("For Work Tasks…" came back as "For WorkPass…"). Cached per tenant for
-  // CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm process.
+  // Speech-to-text starts at once unless it takes the apps' and tables' names as key terms (OPENROUTER_STT_KEYTERMS,
+  // off by default): then it waits for them below. Hedged and bounded (asr.ts): at most 3 paid requests per attempt,
+  // ~2.2 s each on a short clip. A clip that came back empty fails the capture below with a plain reason (decision.stt.failures
+  // keeps internal codes only; the provider's text stays in the server log and the usage log). Any other failure is
+  // thrown, so the job retries the capture with backoff (src/lib/ingest/jobs.ts).
+  const fresh = input.kind === "voice" && !input.heard?.trim() ? input.audio : undefined;
+  if (input.kind === "voice" && !input.heard?.trim() && !input.audio) throw new Error("voice capture needs audio");
+  let t0 = Date.now();
+  const startStt = (audio: NonNullable<CaptureInput["audio"]>, names: string[]) => {
+    report("transcribing");
+    t0 = Date.now();
+    return withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, names), "ingest").catch((e: unknown) => e as Error);
+  };
+  let stt: Promise<Transcription | Error> | null = fresh && !sttUsesVocabulary() ? startStt(fresh, []) : null;
+
+  // The apps' and tables' names: the speaker's own vocabulary (the key-term hint, when on) and the tables to file
+  // into. Cached per tenant for CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm
+  // process; on a cold one it now overlaps speech-to-text.
   const lc = Date.now();
-  const { collections, hit } = await listCollectionsCached(input.tenantId, input.appId);
+  const { collections, hit } = await listCollectionsCached(input.tenantId, input.appId).catch(async (e: unknown) => {
+    // Speech-to-text is not left running unobserved: its answer is saved on the row first (onTranscript), so the job's
+    // retry reuses it instead of paying for it again. It was started without names, so there is no echo to strip.
+    const tr = await stt;
+    if (tr && !(tr instanceof Error) && tr.text) input.onTranscript?.(tr.text, tr.language);
+    throw e;
+  });
   stage("listCollections", Date.now() - lc);
   timings.listCollectionsCached = hit ? 1 : 0;
 
@@ -325,7 +352,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
         console.warn(`capture audio not stored (${audio.mediaKey}): ${e.message}`);
         // Stored with the decision, which Logs shows: a plain reason; the storage error itself only in the log above.
         storageError = "The recording could not be stored.";
-        mediaKey = null;
+        // The caller's upload is retried by the caller under the same key (see CaptureInput.audio.uploaded).
+        if (audio.upload) mediaKey = null;
       },
     );
   })();
@@ -336,26 +364,33 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     if (!input.audio?.upload) stage("storage", Date.now() - w);
   };
 
-  if (input.kind === "voice") {
-    if (!input.audio) throw new Error("voice capture needs audio");
-    const audio = input.audio;
+  if (input.kind === "voice" && input.heard?.trim()) {
+    // A retry: the transcript of the earlier attempt is reused (no paid request, and no transcribe timing, which would
+    // drag the speech-to-text latency figures toward 0).
+    transcript = input.heard.trim();
+    input.onTranscript?.(transcript);
+    sttInfo = { route: "reused", attempts: 0, hedged: false };
+  } else if (fresh) {
     const names = vocabularyNames(collections);
-    const context = names.length ? `Names the speaker may say: ${names.join(", ")}.` : undefined;
-    report("transcribing");
-    const t0 = Date.now();
-    const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, context, input.sttRoute), "ingest");
-    const sttWall = Date.now() - t0;
-    // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
-    // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
-    transcript = stripVocabularyEcho(tr.text, names);
-    if (transcript !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${transcript ? "stripped it" : "nothing else was heard"}`);
-    language = tr.language;
-    // The whole wait, not only the route that answered: when OpenRouter failed (a 20 s timeout, say) and Qwen3-ASR
-    // answered, tr.ms is Qwen's alone, and the time lost on the first route showed up as an unexplained gap.
-    stage("transcribe", sttWall);
-    if (tr.fallbackReason) timings.transcribeFallback = Math.max(0, sttWall - tr.ms);
-    input.onTranscript?.(transcript, language);
-    sttInfo = { route: tr.route, model: tr.model, fallbackReason: tr.fallbackReason };
+    stt ??= startStt(fresh, names);
+    const tr = await stt;
+    // The whole wait, from the first request to the winning answer (hedge and retries included).
+    stage("transcribe", Date.now() - t0);
+    if (tr instanceof Error) {
+      // A rate-limit burst, an outage, timeouts or a missing key: the job retries with backoff from the stored audio.
+      if (!(tr instanceof SttFailedError && tr.unheard)) throw tr;
+      console.warn(`[capture] speech-to-text heard nothing: ${tr.message}`);
+      sttFailed = true;
+      sttInfo = { route: "openrouter", attempts: tr.attempts, hedged: tr.hedged, failures: tr.failures };
+    } else {
+      // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
+      // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
+      transcript = stripVocabularyEcho(tr.text, names);
+      if (transcript !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${transcript ? "stripped it" : "nothing else was heard"}`);
+      language = tr.language;
+      input.onTranscript?.(transcript, language);
+      sttInfo = { route: tr.route, model: tr.model, attempts: tr.attempts, hedged: tr.hedged, keyterms: tr.keyterms };
+    }
   }
 
   const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report, routed: null };
@@ -363,7 +398,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // the job's give-up) never sticks to an outcome without one.
   const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript, collectionId: null });
 
-  if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", error: "Nothing was heard." }) };
+  if (sttFailed) return { capture: await finish(draft, { ...base(), status: "failed", decision: { stt: sttInfo }, error: STT_FAILED_MESSAGE }) };
+  if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", ...(sttInfo ? { decision: { stt: sttInfo } } : {}), error: "Nothing was heard." }) };
   if (collections.length === 0) return { capture: await finish(draft, { ...base(), status: "failed", error: "No app to save into yet." }) };
 
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.

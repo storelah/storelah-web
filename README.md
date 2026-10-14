@@ -4,7 +4,7 @@ One web app in which a user describes a tracker in a sentence, gets a working mi
 
 ```
 prompt ──▶ Qwen (blueprint JSON) ──▶ Ajv + registry lint ──▶ rows: apps / collections / fields / components
-voice  ──▶ Qwen3-ASR ──▶ Jev (which table? which labels? + confidence) ──▶ Qwen (extract open fields) ──▶ Ajv ──▶ record row | ask user
+voice  ──▶ Grok STT (OpenRouter) ──▶ Jev (which table? which labels? + confidence) ──▶ Qwen (extract open fields) ──▶ Ajv ──▶ record row | ask user
 ```
 
 ## The foundation (read this first)
@@ -64,18 +64,19 @@ pnpm dev                      # http://localhost:3000
 
 | Variable | Used for | Where to get it |
 | --- | --- | --- |
-| `DASHSCOPE_API_KEY` | Qwen chat models (app generation, field extraction) and Qwen3-ASR speech-to-text | Alibaba Cloud Model Studio console. Singapore-region keys use the default `DASHSCOPE_BASE_URL`; China-region keys set it to `https://dashscope.aliyuncs.com` and pick China-region model names. |
+| `DASHSCOPE_API_KEY` | Qwen chat models (app generation, field extraction) and the voice agent's realtime speech | Alibaba Cloud Model Studio console. Singapore-region keys use the default `DASHSCOPE_BASE_URL`; China-region keys set it to `https://dashscope.aliyuncs.com` and pick China-region model names. |
+| `OPENROUTER_API_KEY` | Voice-capture speech-to-text (`x-ai/grok-stt-1.0`). Required for voice captures: there is no fallback, so without it every voice entry fails after its job's retries | openrouter.ai/keys |
 | `TYPESAFE_API_KEY` | Jev, the decision model that routes an entry to a table and assigns label values with calibrated probabilities | console.typesafe.ai (early access). Optional: without it the same questions are answered by Qwen with self-reported confidence. |
 | `S3_*` | Audio storage (MinIO locally, MinIO on Railway) | docker compose / Railway MinIO template |
 | `DATABASE_URL` | Postgres | docker compose / Railway Postgres plugin |
 
-Models default to `qwen3.8-max` (generation), `qwen3.8-flash` (extraction) and `qwen3-asr-flash` (speech). Model Studio's strict `json_schema` mode is not offered in the Singapore region, so the app uses JSON mode and validates every response with Ajv, retrying once with the errors.
+Models default to `qwen3.8-max` (generation), `qwen3.8-flash` (extraction) and `x-ai/grok-stt-1.0` on OpenRouter (capture speech-to-text, no fallback; `docs/ai/providers-and-keys.md`). Model Studio's strict `json_schema` mode is not offered in the Singapore region, so the app uses JSON mode and validates every response with Ajv, retrying once with the errors.
 
 ## Deploying on Railway
 
 1. Create a project with three services: **Postgres** (plugin), **MinIO** (template), and this repo.
 2. MinIO: set `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`, expose port 9000 with a public domain, create a bucket named `captures` from the console (port 9001).
-3. App service variables: `DATABASE_URL` from the Postgres plugin, `S3_ENDPOINT` = the MinIO internal URL (`http://minio.railway.internal:9000`), `S3_PUBLIC_ENDPOINT` = its public domain, `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` = the MinIO root credentials, `S3_BUCKET=captures`, `S3_FORCE_PATH_STYLE=true`, plus `DASHSCOPE_API_KEY`, `TYPESAFE_API_KEY`.
+3. App service variables: `DATABASE_URL` from the Postgres plugin, `S3_ENDPOINT` = the MinIO internal URL (`http://minio.railway.internal:9000`), `S3_PUBLIC_ENDPOINT` = its public domain, `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` = the MinIO root credentials, `S3_BUCKET=captures`, `S3_FORCE_PATH_STYLE=true`, plus `DASHSCOPE_API_KEY`, `OPENROUTER_API_KEY` (voice captures), `TYPESAFE_API_KEY`.
 4. Build command `pnpm build`; start command `pnpm db:migrate && pnpm db:seed && pnpm start`.
 
 Railway's Singapore region keeps the app, database and bucket within a few milliseconds of each other and of Malaysian users.
@@ -87,7 +88,7 @@ src/lib/db/            schema (tables + RLS), client (withTenant), tenant resolu
 src/lib/registry/      component schemas + versions, field types, Ajv validation, column add/remove impact
 src/lib/records.ts     record reads: one small SQL query per component (aggregate, GROUP BY, keyset page, month)
 src/lib/schema-edit.ts add / remove a column (row operations, no DDL)
-src/lib/ai/            qwen (validated JSON), asr (Qwen3-ASR), jev (decision model), blueprint (prompt -> app), pipeline (capture)
+src/lib/ai/            qwen (validated JSON), asr (grok-stt-1.0 via OpenRouter, hedged), jev (decision model), blueprint (prompt -> app), pipeline (capture)
 src/lib/storage/       S3 / MinIO
 src/app/               pages and route handlers
 src/components/        prompt form, capture bar, config-driven renderer

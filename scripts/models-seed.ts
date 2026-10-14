@@ -22,6 +22,7 @@ import { sql } from "drizzle-orm";
 import { BUILD_MODELS, isBuildModel } from "@/lib/ai/models";
 import { db, pool } from "@/lib/db/client";
 import { aiModels } from "@/lib/db/payload-tables";
+import { env } from "@/lib/env";
 
 type Unit = "tokens" | "seconds" | "chars";
 type Seed = { id: string; provider: string; label: string; unit: Unit; input: number; output: number; was: { input: number; output: number }[]; build: boolean };
@@ -41,6 +42,9 @@ const PRICES: Record<string, Price> = {
   // Billed USD 0.000035 per second of audio; the log counts 25 audio tokens per second (src/lib/ai/asr.ts),
   // so 0.000035 / 25 * 1e6 = USD 1.40 per million input tokens. The transcript itself is not billed.
   "qwen3-asr-flash": { input: 1.4, output: 0 },
+  // Capture speech-to-text on OpenRouter: USD 0.10 per hour of audio, logged at the same 25 tokens per second
+  // (src/lib/ai/asr.ts), so 0.10 / 3600 / 25 * 1e6 = USD 1.11 per million input tokens.
+  "x-ai/grok-stt-1.0": { input: 1.11, output: 0 },
   // The voice agent's realtime speech: USD 0.00009 per second of audio sent = 90 per 1M seconds; USD 0.10 per 10K
   // characters = 10 per 1M characters.
   "qwen3-asr-flash-realtime": { input: 90, output: 0, unit: "seconds" },
@@ -67,7 +71,8 @@ function catalogue(): Seed[] {
   // The models env.ts defaults to, and any override set in this environment.
   add(process.env.QWEN_MODEL_GENERATE || "qwen3.8-max", "dashscope", "Generate (default)");
   add(process.env.QWEN_MODEL_EXTRACT || "qwen3.8-flash", "dashscope", "Extract (default)");
-  add(process.env.QWEN_ASR_MODEL || "qwen3-asr-flash", "dashscope", "Qwen3-ASR Flash");
+  // Historical: captures no longer use Qwen3-ASR (2026-10-14); kept so older usage rows stay priced.
+  add("qwen3-asr-flash", "dashscope", "Qwen3-ASR Flash (historical)");
   // Jev by TypeSafe AI, by either route (env.jev()); price unknown, set it in /admin/models.
   add("jev-latest", "typesafe", "Jev (TypeSafe)");
   add("typesafe-ai/jev", "gateway", "Jev (AI Gateway)");
@@ -79,7 +84,7 @@ function catalogue(): Seed[] {
   add("chatterbox-multilingual-v3", "chatterbox", "Chatterbox TTS (self-hosted)");
   add("browser-tts", "browser", "Browser speech (Web Speech API)");
   add(process.env.AGENT_JEV_MODEL || "jev-1.13.0", "typesafe", "Jev (voice agent)");
-  if (process.env.OPENROUTER_STT_MODEL) add(process.env.OPENROUTER_STT_MODEL, "openrouter", "Speech-to-text (OpenRouter)");
+  add(env.sttModel(), "openrouter", "Speech-to-text (OpenRouter)");
   return [...seeds.values()];
 }
 
