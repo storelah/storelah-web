@@ -13,7 +13,7 @@
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { BlueprintSchema, lintBlueprint, type Blueprint } from "@/lib/ai/blueprint";
-import { APP_COLORS } from "@/lib/db/schema";
+import { APP_COLORS } from "@storelah/shared/domain/enums";
 import { MAX_FIELDS_PER_TABLE, MAX_TABLES_PER_APP } from "@/lib/limits";
 import { BUILDER_TYPES, latestVersion, type ComponentType } from "@/lib/registry/components";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";

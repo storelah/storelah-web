@@ -5,7 +5,7 @@
  * so a proposal past them is refused before it is ever shown. Pure: server or client.
  */
 import { z } from "zod";
-import { FIELD_TYPES } from "@/lib/db/schema";
+import { FIELD_TYPES } from "@storelah/shared/domain/enums";
 import { MAX_FIELDS_PER_TABLE, MAX_TABLES_PER_APP } from "@/lib/limits";
 import type { TemplateField, TemplateSpec } from "@/lib/templates/spec";
 

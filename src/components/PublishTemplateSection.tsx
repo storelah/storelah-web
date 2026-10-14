@@ -10,7 +10,8 @@ import { useState } from "react";
 import { categoryOptions, skippedKey, templateHref } from "@/components/templates/links";
 import { Button } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
-import { TEMPLATE_GOOD_FOR_MAX, type App, type TemplateCategory } from "@/lib/db/schema";
+import type { App, TemplateCategory } from "@/lib/db/schema";
+import { TEMPLATE_GOOD_FOR_MAX } from "@storelah/shared/domain/enums";
 
 type SharedApp = Pick<App, "slug" | "name" | "description">;
 

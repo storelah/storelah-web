@@ -3,7 +3,7 @@
  * them (a visitor reads as no one), the reader's own (drafts included; none for a visitor), and the chips that filter
  * them. Server only (it reads the database).
  */
-import { TEMPLATE_CATEGORIES } from "@/lib/db/schema";
+import { TEMPLATE_CATEGORIES } from "@storelah/shared/domain/enums";
 import { pageMember } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { cachedPublished } from "@/lib/templates/cache";
