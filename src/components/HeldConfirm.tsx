@@ -23,7 +23,7 @@ import { ArrowDown01Icon, ArrowRight01Icon, GridViewIcon, Loading03Icon } from "
 import { AppIcon } from "@/components/AppIcon";
 import { EntryFields, FieldInput } from "@/components/EntryFields";
 import type { CaptureResponse } from "@/components/CaptureResult";
-import { Button, cx } from "@/components/ui";
+import { Button, Disclosure, cx } from "@/components/ui";
 import { appIconOf } from "@/lib/app-icons";
 import { heldMissing, heldPlaces, placeName, type HeldPlaceOption } from "@/lib/held-reason";
 import type { Field } from "@/lib/db/schema";
@@ -370,19 +370,6 @@ function Choice({
         />
       )}
     </button>
-  );
-}
-
-/** A grey label with a chevron that folds `children` out below it, folded by default ("What will be saved"; the Logs entry's "View stored data"). */
-export function Disclosure({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: ReactNode }) {
-  return (
-    <div className="space-y-3">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="-mx-1 flex items-center gap-1 rounded-[var(--radius-pill)] px-1 py-1 text-sm text-ink-3 transition hover:text-ink">
-        {label}
-        <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.8} className={cx("transition-transform", open && "rotate-180")} />
-      </button>
-      {open && children}
-    </div>
   );
 }
 

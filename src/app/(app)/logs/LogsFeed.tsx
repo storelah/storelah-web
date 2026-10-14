@@ -24,11 +24,10 @@ import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
 import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
 import { EntryFields } from "@/components/EntryFields";
-import { Disclosure } from "@/components/HeldConfirm";
 import { CAPTURE_CHANGED } from "@/lib/audio/capture-queue";
 import { appIconOf } from "@/lib/app-icons";
-import { Button, NothingYet, cx } from "@/components/ui";
-import { heldReason } from "@/lib/held-reason";
+import { Button, Disclosure, NothingYet, cx } from "@/components/ui";
+import { heldReason, placeName } from "@/lib/held-reason";
 import { useLiveCaptures } from "@/lib/audio/use-live-captures";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import type { CaptureLogPage, CaptureLogRow } from "@/lib/apps";
@@ -150,8 +149,9 @@ function StoredRows({ id }: { id: string }) {
   if (rows.length === 0) return <p className="text-xs text-ink-3">Nothing stored.</p>;
   return (
     <div className="space-y-3">
-      <p className="text-xs text-ink-3">
-        App <span className="text-ink">{collection.appName}</span> · Table <span className="text-ink">{collection.label}</span>
+      <p className="flex items-center gap-2 text-xs text-ink-3">
+        <AppIcon icon={appIconOf({ slug: collection.appSlug, name: collection.appName, icon: collection.appIcon, iconColor: collection.appIconColor }).icon} size={18} />
+        <span className="min-w-0 truncate text-ink-2">{placeName(collection.appName, collection.label)}</span>
       </p>
       <EntryFields fields={collection.fields} rows={rows} editable={false} onChange={() => {}} />
     </div>
@@ -227,12 +227,14 @@ function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome:
 }
 
 /**
- * What an entry's row and sheet say after the time. Nothing for one that was saved (its app's icon says where, and
- * "View stored data" shows it) or not saved (its icon says so). A held one says what it waits on ("Pick an app",
- * "Missing details"; heldReason); any other its status ("Working on it", "Discarded").
+ * What an entry's row and sheet say after the time. Nothing for one that was saved under its app's icon (Lead: the icon
+ * says where, and "View stored data" shows it), "Saved" for one whose app or table has since been deleted (no icon to
+ * say so), nothing for one not saved (its icon says so). A held one says what it waits on ("Pick an app", "Missing
+ * details"; heldReason); any other its status ("Working on it", "Discarded").
  */
 function outcomeOf(c: CaptureLogRow) {
-  if (c.status === "failed" || isSaved(c)) return "";
+  if (isSaved(c)) return c.appSlug && c.appName ? "" : "Saved";
+  if (c.status === "failed") return "";
   if (c.status === "needs_confirmation") return heldReason(c).short;
   return (STATUS[c.status] ?? STATUS.failed).text;
 }
