@@ -20,10 +20,17 @@ import { readStage, readStageDetail } from "./stages";
 import { createCaptureJobs, DEFAULTS, type CaptureStore, type JobRow, type NewJob } from "./jobs";
 
 /**
- * What the route hands a fresh job: the bytes it already has, who it is for, when the request started, and when the row
- * was accepted and queued (`acceptedAt`, for timings.queued).
+ * What the route hands a fresh job: the bytes it already has (and their upload, when still running), who it is for,
+ * when the request started, and when the row was accepted and queued (`acceptedAt`, for timings.queued).
  */
-export type CaptureJobExtra = { audio?: Buffer; usage?: UsageContext; startedAt?: number; acceptedAt?: number };
+export type CaptureJobExtra = {
+  audio?: Buffer;
+  /** The route's upload of `audio` to storage, still running: transcription starts without waiting for it. */
+  uploaded?: Promise<unknown>;
+  usage?: UsageContext;
+  startedAt?: number;
+  acceptedAt?: number;
+};
 
 const jobColumns = {
   id: t.captures.id,
@@ -182,16 +189,21 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
   const kind = row.kind === "voice" ? "ingest.web_voice" : "ingest.web_text";
   await withUsageContext(usage, async () => {
     let audio: CaptureInput["audio"];
+    // A retry of a voice capture whose speech-to-text already answered (the transcript is saved on the row at once):
+    // that transcript is reused, so a later step's failure does not cost the paid speech-to-text calls again.
+    const heard = row.kind === "voice" && row.attempts > 1 ? row.transcript?.trim() || undefined : undefined;
     if (row.kind === "voice") {
       if (!row.mediaKey) throw new Error("voice capture has no stored audio");
-      const buffer = extra?.audio ?? (await getObjectBytes(row.mediaKey));
-      audio = { buffer, mimeType: row.mediaKey.endsWith(".mp3") ? "audio/mpeg" : "audio/wav", mediaKey: row.mediaKey };
+      // A reused transcript needs no audio bytes (the pipeline only keeps the media key).
+      const buffer = extra?.audio ?? (heard ? Buffer.alloc(0) : await getObjectBytes(row.mediaKey));
+      audio = { buffer, mimeType: row.mediaKey.endsWith(".mp3") ? "audio/mpeg" : "audio/wav", mediaKey: row.mediaKey, uploaded: extra?.uploaded };
     }
     // `captureId`: the pipeline fills this row rather than inserting one.
     const input: CaptureInput = {
       tenantId: row.tenantId,
       kind: row.kind,
       text: row.kind === "text" ? row.transcript : undefined,
+      heard,
       audio,
       appId: row.appId ?? undefined,
       captureId: row.id,

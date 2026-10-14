@@ -23,6 +23,13 @@ import { releaseMicrophone, startRecording, type Recorder } from "@/lib/audio/re
 const DOUBLE_TAP_MS = 300;
 /** A forgotten recording is sent on its own after this long, so the microphone cannot stay open for ever. */
 const MAX_RECORDING_MS = 120_000;
+/** How often a recording keeps the connections to the server, and the server's to speech-to-text, warm. */
+const WARM_EVERY_MS = 3_000;
+
+/** Keeps the upload's and the transcription's connections open while someone speaks (POST /api/capture/warm). */
+function warmCapture() {
+  void fetch("/api/capture/warm", { method: "POST", keepalive: true }).catch(() => {});
+}
 /**
  * How long the recording veil takes to fade in (s). It starts on the tap itself, and the waveform and "Tap to send"
  * wait this long before fading in on top, so the words never show over the unblurred page.
@@ -96,6 +103,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
   const startedAt = useRef(0);
   const frame = useRef(0);
   const capTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const warmTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   // The button swells a little with the voice; set straight from the audio loop, no re-renders.
   const pulse = useMotionValue(1);
@@ -132,6 +140,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
     setPhase("recording");
     setNote(null);
     startedAt.current = performance.now();
+    warmCapture();
     const open = startRecording();
     opening.current = open;
     let rec: Recorder;
@@ -153,6 +162,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
     }
     recorder.current = rec;
     capTimer.current = setTimeout(() => void latest.current.finish(true), MAX_RECORDING_MS);
+    warmTimer.current = setInterval(warmCapture, WARM_EVERY_MS);
     navigator.vibrate?.(14);
     tick();
   }
@@ -162,6 +172,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
     if (!active.current) return;
     active.current = false;
     clearTimeout(capTimer.current);
+    clearInterval(warmTimer.current);
     setPhase("idle");
     stopLoop();
     const rec = recorder.current;

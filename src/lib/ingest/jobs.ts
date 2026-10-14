@@ -1,7 +1,7 @@
 /**
  * Background capture jobs: the part of "send an entry and walk away" that runs on the server.
  *
- *   POST /api/capture ─▶ accept(): one `captures` row, status "processing" (audio already in S3) ─▶ 202 to the browser
+ *   POST /api/capture ─▶ accept(): one `captures` row, status "processing" (audio stored meanwhile) ─▶ 202 to the browser
  *                        └▶ schedule(): an in-process queue, CONCURRENCY at a time ─▶ claim ─▶ process ─▶ saved | failed
  *   boot / every SWEEP_MS ─▶ resume(): "processing" rows nobody has touched for STALE_MS (a crash, a deploy) are claimed
  *                            again, or failed once they have used MAX_ATTEMPTS
