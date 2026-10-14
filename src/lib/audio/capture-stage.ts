@@ -3,17 +3,13 @@
  * (no React, no network), so it is tested alone (agent/tests/capture-stages.test.ts).
  */
 
+import type { CaptureStep, StageDetail } from "@storelah/shared/domain/dto";
+
 /**
- * A capture job's step as GET /api/captures/:id reports it (captures.stage, src/lib/ingest/stages.ts). The job writes
- * each step as it STARTS: transcribing → understanding → routed (a table won: the card counts it saved) or filing
- * (held: the closest table) → extracting → saving. "deciding" is the name an older job wrote; it is still read.
+ * A capture job's step (CaptureStep: a CAPTURE_STAGES value, or "deciding", the name an older job wrote) and what it is
+ * working on (StageDetail), as GET /api/captures/:id reports them. One definition, in the shared package.
  */
-export type CaptureStep = "transcribing" | "understanding" | "filing" | "routed" | "extracting" | "saving" | "deciding";
-/**
- * What a step is working on (GET /api/captures/:id `stageDetail`): the table and app it is filing in or saving to; from
- * `routed` on also the app's slug (where the card flies) and the table's id.
- */
-export type StageDetail = { table?: string | null; app?: string | null; appSlug?: string | null; collectionId?: string | null };
+export type { CaptureStep, StageDetail };
 
 /** "Expenses": the table a step names, else its app. */
 const placeOf = (d: StageDetail | null | undefined) => d?.table || d?.app || null;

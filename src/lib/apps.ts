@@ -12,6 +12,7 @@ import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { captureConfig } from "@/lib/ingest/config";
+import type { PendingEntry } from "@storelah/shared/domain/dto";
 
 
 /** `recordCount` is optional so hand-made collections (docs demos, template previews) need not invent one. */
@@ -170,8 +171,8 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
   };
 }
 
-/** An entry routed to a table and still being filled in (a "processing" capture at routed / extracting / saving). */
-export type PendingEntry = { captureId: string; transcript: string };
+/** An entry routed to a table and still being filled in: one definition, in the shared package. */
+export type { PendingEntry };
 
 /**
  * The entries on their way into a table, newest first: captures the job has routed there (collection_id written at

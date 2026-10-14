@@ -37,8 +37,8 @@ export type HeldReason = { kind: "place" | "missing"; short: string };
 /** A place a held capture offers, best first. `entries`: the entry as it would be saved there, when it was built. */
 export type HeldPlace = { collectionId: string; appName: string; label: string; probability: number; entries?: Record<string, unknown>[] };
 
-/** A table a held capture can be saved into, with its app's name and home-screen icon (GET /api/captures/:id `places`). */
-export type HeldPlaceOption = { collectionId: string; label: string; appId: string; appName: string; appSlug: string; appIcon: string | null; appIconColor: string | null };
+/** A table a held capture can be saved into (GET /api/captures/:id `places`): one definition, in the shared package. */
+export type { HeldPlaceOption } from "@storelah/shared/domain/dto";
 
 /** "Money › Expenses", or just "Expenses" when the table is named like its app. */
 export const placeName = (app: string, table: string) => (!app || app === table ? table : `${app} › ${table}`);

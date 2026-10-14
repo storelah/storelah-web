@@ -13,7 +13,8 @@ import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { CAPTURE_CHANGED, captureQueue, UNFILLED_NOTICE, type CaptureCard, type CaptureChangedDetail } from "@/lib/audio/capture-queue";
 import { routedApp, stepLabel } from "@/lib/audio/capture-stage";
 import { MAX_TEXT_CHARS } from "@/lib/ingest/upload";
-import type { Capture, Field } from "@/lib/db/schema";
+import type { Field } from "@/lib/db/schema";
+import type { CaptureDTO } from "@storelah/shared/domain/dto";
 import { releaseMicrophone, startRecording, type Recorder } from "@/lib/audio/recorder";
 
 /**
@@ -575,7 +576,7 @@ function demoHeld(mode: "held" | "held-long" | "held-missing"): Job {
     place("demo-meetings", "Meetings", "Work", "work"),
     place("demo-reading", "Reading", "Reading", "reading"),
   ];
-  const capture: Capture = {
+  const capture: CaptureDTO = {
     id: "demo-held",
     tenantId: "demo",
     kind: "voice",
@@ -596,8 +597,8 @@ function demoHeld(mode: "held" | "held-long" | "held-missing"): Job {
     appId: null,
     userId: null,
     attempts: 0,
-    updatedAt: new Date(0),
-    createdAt: new Date(0),
+    updatedAt: new Date(0).toISOString(),
+    createdAt: new Date(0).toISOString(),
   };
   return {
     key: "demo-held",
