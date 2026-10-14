@@ -114,7 +114,7 @@ record / type
 - Every entry is written to the outbox (IndexedDB `storelah-capture` / `outbox`, the WAV as an ArrayBuffer) before any network. Its random key is the idempotency key.
 - Upload answers: 200/202 → `uploaded` (audio dropped, `captureId` kept); network error, 408, 429, 5xx → retried after 1 s, 2 s, 4 s … 60 s, and at once when `online` fires; 401/403 → kept, sent on the next open once signed in; other 4xx → shown as not saved and dropped.
 - `resume()` runs when the dock mounts, when the connection returns and when the tab becomes visible: unsent items are sent, uploaded-but-unfinished items get their card back and are followed. That is how captures that finished while the person was away are reported (card marked "While you were away"). The Logs page and an app's Recordings view refresh on `capture:changed` (a final one is left to the record button, which refreshes the page), on becoming visible, and when a `processing` row on screen that the record button is not following gets its transcript or its outcome (`useLiveCaptures`: an event stream while one of the tab's 3 slots is free, given up after 3 s of silence, else a 3 s check of GET `/api/captures/:id` that refreshes only on such a change; no more refresh every 3 s).
-- Items older than 7 days are dropped from the outbox.
+- A 429 waits out the server's Retry-After (up to 8 days: a used-up weekly Ingest quota answers with the time until it resets) even on those fresh chances. Items older than 14 days are dropped from the outbox, so one held back for a week still has a week to be sent.
 
 **What survives what**
 

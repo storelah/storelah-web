@@ -27,12 +27,18 @@ export const SYNC_TAG = "capture-outbox";
 export const KEEPALIVE_MAX_BYTES = 60_000;
 /** How long the page's claim on an item it is uploading keeps the service worker off it. */
 export const LEASE_MS = 30_000;
-/** Items older than this are given up on (a capture accepted but never looked at again, or never sendable). */
-export const MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+/**
+ * Items older than this are given up on (a capture accepted but never looked at again, or never sendable). Two weeks:
+ * an entry made once the weekly Ingest quota is used up waits up to a week for it to reset, and still has a week after.
+ */
+export const MAX_AGE_MS = 14 * 24 * 60 * 60_000;
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
-/** Longest Retry-After honoured (a day's limit answers with hours; the item is still kept and sent later). */
-const MAX_RETRY_AFTER_S = 24 * 60 * 60;
+/**
+ * Longest Retry-After honoured: a week and a day (a used-up weekly quota answers with the time until it resets, up to
+ * a week; the item is kept and sent then).
+ */
+const MAX_RETRY_AFTER_S = 8 * 24 * 60 * 60;
 
 export type OutboxState = "pending" | "uploaded" | "rejected";
 

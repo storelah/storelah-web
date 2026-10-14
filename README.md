@@ -98,4 +98,4 @@ drizzle/               SQL migrations generated from the schema (+ grants for ap
 
 ## What is deliberately not here yet
 
-Auth (the demo uses one seeded tenant; `currentTenantId()` is the single place to change), mobile, offline sync, photo capture, config editing after creation, and per-user usage caps. The research report covers the choices for each.
+Auth (the demo uses one seeded tenant; `currentTenantId()` is the single place to change), mobile, offline sync, photo capture and config editing after creation. The research report covers the choices for each.

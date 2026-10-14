@@ -13,7 +13,7 @@ const TAG = "capture-outbox";
 /** Longest the worker waits for a page that is uploading (holding a lease) before giving the sync back to the browser. */
 const MAX_WAIT_MS = 45_000;
 /** Longest Retry-After honoured, in seconds (outbox-core MAX_RETRY_AFTER_S). */
-const MAX_RETRY_AFTER_S = 24 * 60 * 60;
+const MAX_RETRY_AFTER_S = 8 * 24 * 60 * 60;
 /** Inside the server's Retry-After (outbox-core isHeldBack): not sent until it has passed. */
 const heldBack = (item, now) => (item.limitedUntil || 0) > now;
 
