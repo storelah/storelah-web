@@ -61,6 +61,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-build-properties", { android: { usesCleartextTraffic: IS_DEV_VARIANT } }],
     "@livekit/react-native-expo-plugin",
     ["expo-splash-screen", { backgroundColor: "#ffffff", resizeMode: "contain" }],
+    // iOS 27 requires the UIScene life cycle; the SDK 57 template doesn't adopt it yet.
+    "./plugins/with-scene-lifecycle",
   ],
   experiments: {
     typedRoutes: true,
