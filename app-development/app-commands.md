@@ -1,6 +1,6 @@
 # App commands (iOS simulator)
 
-Run from the repo root. Xcode 27: the simulator window is **DeviceHub** (`npx expo run:ios` does not work yet).
+Canonical copy: the gates (`06-TESTING.md` G-SIM) and the runbook point here. Run from the repo root (`/Users/lijie/Desktop/PERSONAL-PROJECTS/data-app`). Xcode 27, iPhone 18 Pro (iOS 27): the simulator window is **DeviceHub**, not Simulator.app. `npx expo run:ios` does not work (it takes the simulator for a physical device and asks for code signing): build with `xcodebuild` as below.
 
 ## Start
 
@@ -8,7 +8,7 @@ Run from the repo root. Xcode 27: the simulator window is **DeviceHub** (`npx ex
 cd apps/mobile
 xcrun simctl boot "iPhone 18 Pro" 2>/dev/null
 open /Applications/Xcode.app/Contents/Applications/DeviceHub.app
-npx expo start --dev-client
+npx expo start --dev-client --port 8081
 ```
 
 In a second terminal tab, open the app:
@@ -19,11 +19,13 @@ xcrun simctl launch booted com.storelah.app --initialUrl http://localhost:8081
 
 Edit code and save: the app reloads. In the Metro tab, `r` reloads, `Ctrl+C` stops.
 
-## Rebuild (only after native changes: new native package, `app.config.ts`)
+Deep links: `xcrun simctl openurl booted storelah://…` shows an "Open in Storelah?" alert that `simctl` cannot tap; pass the URL with `--initialUrl` on `simctl launch` instead.
+
+## Rebuild (only after native changes: new native package, `app.config.ts`, `plugins/`)
 
 ```bash
 cd apps/mobile
-npx expo prebuild --platform ios --clean && (cd ios && pod install)
+CI=1 npx expo prebuild --platform ios --clean --no-install && (cd ios && pod install)
 xcodebuild -workspace ios/Storelah.xcworkspace -scheme Storelah -sdk iphonesimulator -destination "name=iPhone 18 Pro" -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build -quiet
 xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/Storelah.app
 xcrun simctl launch booted com.storelah.app --initialUrl http://localhost:8081

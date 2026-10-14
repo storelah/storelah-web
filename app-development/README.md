@@ -1,6 +1,6 @@
 # app-development: Storelah native companion app
 
-Plan and runbook for the Expo / React Native app (`apps/mobile`, iOS first, Android-ready) plus `packages/shared`, built by an overnight multi-agent loop against the existing backend. Facts checked 2026-10-14 against `main` at `6bec917`. Supersedes `todo-for-web-to-app-migration.md`.
+Plan and runbook for the Expo / React Native app (`apps/mobile`, iOS first, Android-ready) plus `packages/shared`, built by an overnight multi-agent loop against the existing backend. Facts checked 2026-10-14 against `main` at `6bec917`; machine and simulator facts 2026-10-15. Baseline: PR #30 (`feat/mobile-app-foundation`: workspace, shared skeleton, Expo scaffold, gates, these docs) stays open; M1 stacks on its branch head, a review lane takes #30 to two clean reviews, and its fixes merge down the stack (parent → child cascade). Supersedes `todo-for-web-to-app-migration.md`.
 
 ## Docs
 
@@ -16,7 +16,7 @@ Plan and runbook for the Expo / React Native app (`apps/mobile`, iOS first, Andr
 | `06-TESTING.md` | gates, per-task/per-milestone gates, pyramid, Maestro flows | before committing |
 | `07-TASKS.md` | task graph (ids, depends_on, files, acceptance, skill) | **the loop consumes this** |
 | `08-RUNBOOK-NEXT-DAY.md` | simulator / device / emulator / EAS testing, merge order, submission checklist | next morning |
-| `app-commands.md` | copy-paste commands to start, rebuild and shut down the iOS simulator | daily |
+| `app-commands.md` | canonical commands to build, start and shut down the iOS simulator (no `expo run:ios`) | daily; G-SIM |
 | `09-RISKS-AND-DECISIONS.md` | decisions, risks, open questions with defaults | before sleep; when blocked |
 
 ## Skills and when agents load them
@@ -41,24 +41,26 @@ Shared and backend implementers read `docs/agents/working-notes.md`, relevant `d
 | watchman | installed |
 | eas-cli 24 | installed, not logged in |
 | VS Code extensions: Expo Tools, React Native Tools | installed |
-| Xcode | **not installed** (Command Line Tools only) |
-| Maestro 2.11.0 + `openjdk@17` | install next day |
-| Docker | for `storelah-test-pg` on 5499 |
+| Xcode 27, iPhone 18 Pro (iOS 27) simulator, window app DeviceHub | installed; `npx expo run:ios` broken, use `app-commands.md` |
+| Maestro 2.11 (`~/.maestro/bin/maestro`) + `openjdk@17` (`JAVA_HOME=/opt/homebrew/opt/openjdk@17`) | installed |
+| Docker | running; for `storelah-test-pg` on 5499 |
+| gh | authenticated |
+| Disk | 102 GB free |
 
 ## Starting the overnight run
 
 Pre-sleep checklist (full version in `05-ORCHESTRATION.md` §1; preflight refuses to start on a failure, and only warns about `caffeinate`):
 
 1. AC power plugged in, lid open; run `caffeinate -dimsu &` in your own terminal (the loop may not start it).
-2. ≥25 GB free (`git worktree remove` the 17 stale `.claude/worktrees`, then `git worktree prune`).
+2. ≥25 GB free (102 GB at last check; removing the stale `.claude/worktrees` is optional).
 3. Add allow rules for the command classes in `05-ORCHESTRATION.md` §1 step 7 (at planning time `pnpm install`, `pnpm lint/typecheck/agent:test`, `npx expo` and `git worktree/merge/fetch` were denied). The preflight probes them and reports denials.
 4. Start the test DB: `docker run -d --name storelah-test-pg -p 5499:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=storelah_test postgres:17`, then `pnpm db:migrate` with both `DATABASE_URL` and `DATABASE_DIRECT_URL` pointed at 5499 (`scripts/migrate.ts:41` prefers the direct URL, which `.env` sets to the dev DB on 5434). Write `~/.storelah-mobile-loop/env.gates` and `mkdir -p ~/.storelah-mobile-loop/stash`.
-5. `echo .claude/ >> .git/info/exclude` (only until the foundation PR lands; its `.gitignore` ignores `/.claude/`).
+5. PR #30 open, pushed, `mobile` check green; no other worktree has `feat/mobile-app-foundation` checked out (`git worktree list`; the loop uses `~/wt/M0`). Main checkout (`/Users/lijie/Desktop/PERSONAL-PROJECTS/data-app`) on `main` and clean; `echo .claude/ >> .git/info/exclude` until #30 is on `main`.
 6. Confirm `git push` and `gh pr create --draft` work non-interactively; `gh auth status` green.
 7. Answer Q7 and Q8 in `09-RISKS-AND-DECISIONS.md` (defaults apply otherwise).
-8. Optional: `eas login`; start the Xcode download.
+8. Optional: `eas login`.
 
-Then, in a Claude Code session at the repo root on `main`, say `run the workflow at app-development/orchestrate-mobile-build.workflow.js` (Workflow tool, `scriptPath`; optional `args` in `05-ORCHESTRATION.md` §1). It keeps state in `app-development/progress.json`, stashes, `env.gates` and `report.md` in `~/.storelah-mobile-loop/`, works in `~/wt/` (never the main checkout), and stops at 07:30 or on `touch ~/.storelah-mobile-loop/STOP`. Resume the next night with the same sentence; it rebuilds from `progress.json` and git history.
+Then copy the script out of #30 (`app-development/` is not on `main` yet): `mkdir -p ~/.storelah-mobile-loop && git -C /Users/lijie/Desktop/PERSONAL-PROJECTS/data-app fetch origin && git -C /Users/lijie/Desktop/PERSONAL-PROJECTS/data-app show origin/feat/mobile-app-foundation:app-development/orchestrate-mobile-build.workflow.js > ~/.storelah-mobile-loop/orchestrate-mobile-build.workflow.js`. In a Claude Code session at the repo root on `main`, say `run the workflow at /Users/lijie/.storelah-mobile-loop/orchestrate-mobile-build.workflow.js` (Workflow tool, absolute `scriptPath`; optional `args`, e.g. a hard stop `"06:45"`, in `05-ORCHESTRATION.md` §1). Running from that copy means lane M0's fixes to #30 cannot change the script mid-run; the preflight snapshots `app-development/` into `~/.storelah-mobile-loop/plan/`. It keeps `progress.json`, the plan snapshot, stashes, `env.gates` and `report.md` in `~/.storelah-mobile-loop/`, works in `~/wt/` (never the main checkout), and stops at the hard stop (07:30 unless `hardStop` is given; no new Tier B 2 h before, no new task 1 h before) or on `touch ~/.storelah-mobile-loop/STOP`. Resume the next night by refreshing the copy and saying the same sentence; it rebuilds from `progress.json` and git history.
 
 House rules the loop enforces: no Claude/Anthropic attribution in commits or PRs; every pushed branch gets an open PR; the loop never merges; app AI stays on Qwen, no Claude API key or SDK.
 
@@ -66,6 +68,7 @@ House rules the loop enforces: no Claude/Anthropic attribution in commits or PRs
 
 1. Read `~/.storelah-mobile-loop/report.md`.
 2. Run one confirming `review.sh rerun` on any PR whose review lane ended with a clean streak of 1 (the loop aims for two clean reviews in a row).
-3. Follow `08-RUNBOOK-NEXT-DAY.md`: Path A (simulator, needs Xcode), Path B (physical iPhone via dev build + tunnel or dev session link), Path C (Android emulator), Path D (EAS).
-4. Record one real clip and commit it as `agent/tests/fixtures/ios-sim.wav`; `pnpm agent:test`.
-5. `maestro test apps/mobile/maestro/flows`.
+3. Morning merge order: #30 first, then M1 … M6 in order; retarget each child PR to `main` (`gh pr edit <n> --base main`) as soon as its parent merges and before merging it (a child merged into a dead base never reaches `main`).
+4. Follow `08-RUNBOOK-NEXT-DAY.md`: Path A (simulator, `app-commands.md`), Path B (physical iPhone via dev build + tunnel or dev session link), Path C (Android emulator), Path D (EAS).
+5. Record one real clip and commit it as `agent/tests/fixtures/ios-sim.wav`; `pnpm agent:test`.
+6. `JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test apps/mobile/maestro/flows`.

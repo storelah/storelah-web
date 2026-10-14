@@ -5,7 +5,7 @@
 1. Read `~/.storelah-mobile-loop/report.md` (also posted on PR-6 or the last open PR): PR URLs, clean streaks, parked tasks, paused lanes.
 2. On any PR whose lane ended with a clean streak of 1, run one confirming review: in that PR's worktree (`~/wt/Mn`) `~/.claude/skills/fix-review-loop/scripts/review.sh rerun`.
 3. Answer open questions in `09-RISKS-AND-DECISIONS.md`.
-4. `git worktree remove` the 17 stale `.claude/worktrees` (14 GB), then `git worktree prune`. Free ≥50 GB for Xcode.
+4. Optional: `git worktree remove` the stale `.claude/worktrees` (about 14 GB), then `git worktree prune`.
 
 ## Backend for local testing
 
@@ -16,23 +16,25 @@ pnpm dev
 pnpm smoke:mobile     # against the test DB on 5499 only
 ```
 
-## Path A: iOS simulator (needs Xcode)
+## Path A: iOS simulator
 
-1. Install Xcode, open once, install the iOS platform; `sudo xcode-select -s /Applications/Xcode.app`.
-2. `brew install cocoapods openjdk@17`; install Maestro 2.11.0.
-3. `cd apps/mobile && cp .env.example .env` (`EXPO_PUBLIC_API_URL=http://localhost:3000`).
-4. `npx expo run:ios`.
+Xcode 27, the iPhone 18 Pro (iOS 27) simulator, Maestro 2.11 (`~/.maestro/bin/maestro`) and `openjdk@17` are installed. Commands: `app-commands.md` (canonical). Never `npx expo run:ios`: it takes the simulator for a device and asks for signing.
+
+1. `cd apps/mobile && cp .env.example .env.local` (`EXPO_PUBLIC_API_URL=http://localhost:3000`).
+2. Build and install: the Rebuild block of `app-commands.md` (prebuild + `pod install`, `xcodebuild … CODE_SIGNING_ALLOWED=NO`, `xcrun simctl install booted …/Storelah.app`).
+3. Start: the Start block (Metro `npx expo start --dev-client --port 8081`, DeviceHub, `xcrun simctl launch booted com.storelah.app --initialUrl http://localhost:8081`).
+4. Deep links (`storelah://dev/session?cookie=…`): `simctl openurl` stops at an "Open in Storelah?" alert it cannot tap; use `--initialUrl` or the Maestro flow.
 5. Sign in with Google → enter invite code → accept consent → record one clip.
 6. Copy the WAV: `xcrun simctl get_app_container booted com.storelah.app data` → `Documents/outbox/` → `agent/tests/fixtures/ios-sim.wav`; run `pnpm agent:test`. A 415 means R2 (recorder header): apply the PCM16 16 kHz re-encode fallback.
-7. `maestro test apps/mobile/maestro/flows`.
+7. `JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test apps/mobile/maestro/flows`.
 8. Feel-check `apps/mobile/MOTION.md` later on a device with a release build.
 
-## Path B: physical iPhone (no Xcode)
+## Path B: physical iPhone
 
 - Google refuses private-IP redirect URIs. Either:
   - HTTPS tunnel: `cloudflared tunnel --url http://localhost:3000`; put that host in `BETTER_AUTH_URL`, `EXPO_PUBLIC_API_URL` and the Google Cloud console redirect list; or
   - dev session link: `pnpm tsx scripts/dev-session.ts` prints `storelah://dev/session?cookie=…` (dev client with `EXPO_PUBLIC_E2E=1` only).
-- Dev client needs a build: Path D (`eas build --profile development --platform ios`, device profile) and install via the EAS link.
+- Dev client needs a signed build: Xcode with your Apple developer team, or Path D (`eas build --profile development --platform ios`, device profile) and install via the EAS link.
 - Expo Go: unverified, best-effort. Embedded fonts, Skia, LiveKit and other native modules may be missing; voice is hidden there.
 
 ## Path C: Android emulator
@@ -50,11 +52,11 @@ cd apps/mobile && eas init
 eas build --profile development --platform ios   # ios.simulator: true → simulator .app
 ```
 
-Simulator.app still needs Xcode. Device builds need an Apple developer account (Q3).
+Install the simulator `.app` with `xcrun simctl install booted <path>/Storelah.app` (window: DeviceHub). Device builds need an Apple developer account (Q3).
 
 ## Merge order
 
-PR-1 → PR-2 → … → PR-6 on GitHub. The loop retargets children while running; afterwards `gh pr edit <n> --base main` by hand once the parent merges. Never call a child ready until it targets `main`.
+#30 (`feat/mobile-app-foundation`) first, then PR-1 → PR-2 → … → PR-6 on GitHub. PR-1 targets `feat/mobile-app-foundation`, each later PR its parent. As each parent merges, retarget the next child: `gh pr edit <n> --base main` (merge `main` into it first if GitHub shows a conflict), then merge it. A child merged into a dead base never reaches `main`; never call a child ready until it targets `main`.
 
 ## Submission checklist (also in `apps/mobile/README.md`, T49)
 

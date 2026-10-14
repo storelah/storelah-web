@@ -4,19 +4,20 @@
 
 - One conventional commit per task: `<type>(<scope>): <title>\n\n<what and why>\n\nTask: Txx`. No `Co-Authored-By`, no "Generated with", checked against `co-authored-by:.*(claude|anthropic)|generated with \[?claude|claude\.com/claude-code|noreply@anthropic\.com`.
 - ≤400 changed lines per task (planner splits otherwise). Gates before commit (`06-TESTING.md`).
-- `depends_on` must be `done`. Only T01 and T20a touch a lockfile; they run alone.
-- Milestone branches never amended, rebased or force-pushed. A child merges its parent (merge commit) only before its PR opens.
+- `depends_on` must be `done`. The lockfile is settled by #30; only T13 touches it (root `@better-auth/expo`, `@better-auth/core` 1.7.7) and runs alone. Never bump Expo versions in a task.
+- **Baseline:** PR #30 (`feat/mobile-app-foundation`: workspace, `packages/shared` skeleton, `apps/mobile` scaffold, gates, `mobile.yml`, these docs) stays open overnight; M1 stacks on its branch head, and a review lane takes #30 itself to two clean reviews. A title starting `**done in #30**` is satisfied by that branch: status `done`, commit = `origin/feat/mobile-app-foundation` head at plan-read time (#30's merge commit if it has merged), never run. A title starting `**narrowed by #30**` lists only the remainder and runs normally.
+- Milestone branches never amended, rebased or force-pushed. A child takes new parent commits only by merge commit (the parent → child cascade, `05-ORCHESTRATION.md` §4).
 - Lanes **S** shared, **B** backend, **Ma/Mb** mobile group work by area. The loop runs a milestone's tasks one at a time, in table order, in that milestone's worktree `~/wt/Mn`; parallelism comes from review lanes running beside the next milestone (`05-ORCHESTRATION.md` §3-4).
 - **Tier A** = overnight target; rest is Tier B in parking order. Every transitive dependency of a Tier A task is promoted to Tier A at run start (T08b today).
 - `Tnn-open` rows mark where the orchestrator opens the milestone PR; they are not run as tasks. `depends_on` is `—` (none) or a comma-separated id list.
 - Gates are named inside the acceptance cell (`G-*` from `06-TESTING.md`, plus any literal command there).
 - Skill keys: **V** `vercel-react-native-skills`, **A** `animate-expo`, **R** `react-native-best-practices`, **D** `apple-design` (verifier), **I** `ios-design-agent-skill` + `apple-design` (implementer, polish pass), **N** read `node_modules/next/dist/docs/` + `docs/agents/working-notes.md` + relevant `docs/architecture/*.md`, **SEC** security-review lens (verifier).
 
-## M1 shared: `feat/mobile-m1-shared` from `main` → PR-1 → `main`
+## M1 shared: `feat/mobile-m1-shared` from `feat/mobile-app-foundation` head → PR-1 → `feat/mobile-app-foundation`
 
 | id | lane | tier | title | depends_on | files | acceptance | skill |
 |---|---|---|---|---|---|---|---|
-| T01 | S | A | Workspace wiring, shared skeleton, root deps, ignores, `transpilePackages`, `.gitignore`, `mobile.yml` (shared gates), lockfile | — | `pnpm-workspace.yaml`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `eslint.config.mjs`, `next.config.ts`, `.gitignore`, `.github/workflows/mobile.yml`, `packages/shared/{package.json,tsconfig.json,src/index-smoke.ts,test/smoke.test.ts}` | G-ROOT; G-SHARED (one smoke test); `pnpm ls --depth 0` no `expo-*`; no `drizzle/` change | N |
+| T01 | S | A | **done in #30** Workspace wiring, shared skeleton, root deps, ignores, `transpilePackages`, `.gitignore`, `mobile.yml` (shared gates), lockfile | — | `pnpm-workspace.yaml`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `eslint.config.mjs`, `next.config.ts`, `.gitignore`, `.github/workflows/mobile.yml`, `packages/shared/{package.json,tsconfig.json,src/index.ts,test/smoke.test.ts}`, `railpack.json`, `.github/workflows/tests.yml` | G-ROOT; G-SHARED (one smoke test); `pnpm ls --depth 0` no `expo-*`; no `drizzle/` change | N |
 | T03 | S | A | Enums, limits, DTOs → shared; `CaptureResponse` moved from `CaptureResult.tsx:10-21` + re-export; `schema.ts` imports enums + `FieldOptions` | T01 | `packages/shared/src/domain/*`, `src/lib/db/schema.ts`, `src/lib/limits.ts`, `src/lib/record-limits.ts`, `src/components/CaptureResult.tsx` | G-ROOT; G-DRIZZLE; G-AGENT (fallback R9) | N |
 | T08a | S | A | Theme tokens, palettes, `resolveThemeTokens`; `themes.ts` wrapper; tokens-parity; `themeVars` snapshot ×5 | T03 | `packages/shared/src/theme/*`, `src/lib/themes.ts`, `packages/shared/test/tokens-parity.test.ts` | G-ROOT; G-SHARED | N |
 | T04 | S | A | Format, records shape, filters, views, app-icons → shared; `records/route.ts:26` uses `localToday()`; Intl tests | T03 | `packages/shared/src/{format.ts,records/{shape,filters}.ts,app/*}`, `src/lib/{format,records-shape,page-filters,views,app-icons}.ts`, `src/app/api/records/route.ts` | G-ROOT; G-SHARED; G-AGENT | N |
@@ -36,7 +37,7 @@
 
 | id | lane | tier | title | depends_on | files | acceptance | skill |
 |---|---|---|---|---|---|---|---|
-| T13 | B | A | Auth: `expo()`, `trustedOrigins`, Apple (env-gated, idToken), account linking, env, `.env.example`, `docs/setup/railway.md`, `auth-config.test.ts` | T01 | `src/lib/auth.ts`, `src/lib/env.ts`, `.env.example`, `docs/setup/railway.md`, `agent/tests/auth-config.test.ts` | G-ROOT; G-AGENT; curl `POST /api/auth/sign-in/social` + `expo-origin: storelah://` → `{url}` on 5499, free port | N, SEC |
+| T13 | B | A | Root deps `@better-auth/expo`/`@better-auth/core` 1.7.7 (lockfile, alone); auth: `expo()`, `trustedOrigins`, Apple (env-gated, idToken), account linking, env, `.env.example`, `docs/setup/railway.md`, `auth-config.test.ts` | T01 | `package.json`, `pnpm-lock.yaml`, `src/lib/auth.ts`, `src/lib/env.ts`, `.env.example`, `docs/setup/railway.md`, `agent/tests/auth-config.test.ts` | G-ROOT; G-AGENT; `pnpm ls --depth 0` no `expo-*`; curl `POST /api/auth/sign-in/social` + `expo-origin: storelah://` → `{url}` on 5499, free port | N, SEC |
 | T14 | B | A | `GET /api/me`; `user.deleteUser` + `beforeDelete`; `account-delete.ts`; `s3.deleteObjectsByPrefix`; tests | T13,T03 | `src/app/api/me/route.ts`, `src/lib/account-delete.ts`, `src/lib/storage/s3.ts`, `src/lib/auth.ts`, `agent/tests/account-delete.test.ts` | G-ROOT; G-AGENT; G-ISOLATION; `me` → `admitted:false` without `prereleaseAt` | N, SEC |
 | T15 | B | A | `GET /api/apps`, `GET /api/apps/[slug]`, `GET /api/apps/[slug]/spec` + lib functions | T13,T08a | `src/app/api/apps/route.ts`, `src/app/api/apps/[slug]/route.ts`, `src/app/api/apps/[slug]/spec/route.ts`, `src/lib/apps.ts` | G-ROOT; G-AGENT (shapes validate; theme tokens equal `themeVars`) | N, SEC |
 | T16 | B | A | `src/lib/component-data.ts`, batch + single data routes, `timeCard` | T15 | `src/lib/component-data.ts`, `src/app/api/apps/[slug]/data/route.ts`, `src/app/api/components/[id]/data/route.ts` | G-ROOT; G-AGENT (every seeded type equals `view.load`; Problem strings; `form` null) | N, SEC |
@@ -48,12 +49,12 @@
 | T13b | B | B | Reviewer login (env-gated) + `scripts/reviewer-ensure.ts` + `scripts/apple-secret.ts` (Apple client-secret JWT) + runbook note | T13 | `src/lib/auth.ts`, `src/lib/env.ts`, `scripts/reviewer-ensure.ts`, `scripts/apple-secret.ts`, `docs/setup/railway.md` | G-ROOT; G-AGENT | N, SEC |
 | T19-open | B | A | Merge M1 head, push, G-BUILD, open PR-2 | T19 | — | review lane R2 | — |
 
-## M3 mobile foundation: `feat/mobile-app-foundation` from M1 head (the existing branch has no `Task:` commits: reset to M1 head, old head tagged `backup/…`) → PR-3 → `feat/mobile-m2-backend`
+## M3 mobile foundation: `feat/mobile-m3-foundation` from M1 head → PR-3 → `feat/mobile-m2-backend`
 
 | id | lane | tier | title | depends_on | files | acceptance | skill |
 |---|---|---|---|---|---|---|---|
-| T20a | Ma | A | Expo scaffold with full §3 dep set, `app.config.ts`, `eas.json`, metro (default), babel, tsconfig, polyfills, `_layout`, `index`, `+not-found`; lockfile (alone) | T01 | `apps/mobile/{package.json,app.config.ts,eas.json,metro.config.js,babel.config.js,tsconfig.json,index.ts,src/polyfills.ts,app/_layout.tsx,app/index.tsx,app/+not-found.tsx}`, `pnpm-lock.yaml` | `tsc`; both exports produce `_expo/static/js`; `expo install --check` | V |
-| T20b | Ma | A | `expo lint` config + rules, jest config + mocks, `gates.sh`, expo-doctor advisory, G-PREBUILD, `mobile.yml` mobile gates, fonts, `sync-app-icons.mjs`, `.env.example`, README stub | T20a | `apps/mobile/{eslint.config.js,jest.config.js,jest.setup.ts,__mocks__/*,scripts/*,.env.example,README.md}`, `.github/workflows/mobile.yml` | G-MOBILE; G-PREBUILD | V, R |
+| T20a | Ma | A | **done in #30** Expo scaffold with full §3 dep set, `app.config.ts`, `eas.json`, metro (default), babel, tsconfig, polyfills, `_layout`, `index`, `+not-found`; lockfile (alone) | T01 | `apps/mobile/{package.json,app.config.ts,eas.json,metro.config.js,babel.config.js,tsconfig.json,index.ts,src/polyfills.ts,app/_layout.tsx,app/index.tsx,app/+not-found.tsx}`, `pnpm-lock.yaml` | `tsc`; both exports produce `_expo/static/js`; `expo install --check` | V |
+| T20b | Ma | A | **narrowed by #30** (lint config, jest config, `gates.sh`, expo-doctor advisory, `mobile.yml`, `.env.example`, README and the iOS 27 scene plugin are in #30): native-module jest mocks (§3 list in `03-ARCHITECTURE.md`), Geist fonts (`fetch-fonts.mjs`, `expo-font` plugin, runtime `useFonts` fallback), `sync-app-icons.mjs` | T20a | `apps/mobile/{__mocks__/*,jest.setup.ts,scripts/{fetch-fonts,sync-app-icons}.mjs,assets/{fonts,app-icons}/*,app.config.ts,app/_layout.tsx}` | G-MOBILE; G-PREBUILD; a jest test imports each mocked module; every `public/app-icons/*.webp` copied | V, R |
 | T21 | Mb | A | Design system: tokens binding, Text, primitives, motion, haptics, Icon map, Skeleton | T20a,T08a | `apps/mobile/src/ui/*` | G-MOBILE; roles on every pressable; no hex outside tokens | V, A, D |
 | T22 | Ma | A | Auth client, `apiFetch`, session gate, sign-in, invite (+waitlist), consent | T21,T10 | `apps/mobile/src/lib/{api/client.ts,auth/*,consent.ts,kv.ts}`, `apps/mobile/app/(auth)/*` | G-MOBILE; error-map tests; export bundles better-auth | V, D, SEC |
 | T23 | Mb | A | Tab shell, FloatingTabBar with static orb, headers, kv, heartbeat, onboarding | T22 | `apps/mobile/app/(tabs)/_layout.tsx`, `src/features/{shell,onboarding}/*`, `src/lib/activity.ts` | G-MOBILE; snapshots; opaque under Reduce Transparency | V, A, D |
@@ -65,7 +66,7 @@
 | T27 | Mb | A | Settings: usage, your templates, admin link, sign out (outbox warning), delete account with re-auth | T22 | `apps/mobile/app/settings/*`, `src/features/profile/*` | G-MOBILE | V, D, SEC |
 | T28-open | Ma | A | Merge M2 head, push, open PR-3 | T25,T26,T27 | — | review lane R3 | — |
 
-## M4 app page: `feat/mobile-m4-app-page` from M3 head → PR-4 → `feat/mobile-app-foundation`
+## M4 app page: `feat/mobile-m4-app-page` from M3 head → PR-4 → `feat/mobile-m3-foundation`
 
 | id | lane | tier | title | depends_on | files | acceptance | skill |
 |---|---|---|---|---|---|---|---|
@@ -107,7 +108,7 @@
 | T49 | — | B | Maestro flows, README runbook, `eas.json` schema check, query persister, iOS submission checklist | T41b,T45b | `apps/mobile/{maestro/flows/*,README.md,src/lib/api/persister.ts}` | G-MOBILE | V |
 | T50-open | — | B | Push, open PR-6 (the Finalize step writes the report) | T43,T44,T45a,T45b,T46,T47,T48,T49 (those done) | — | report posted | — |
 
-**Tier A critical path:** T01 → T03 → T08a/T04 → T05a → T06 → T10 → (T20a → T20b → T21 → T22 → T23 → T24a → T25 → T29 → T30a → T30b → T33), with T06b → T39 → T40a → T40b → T41a. Backend lane runs beside it.
+**Tier A critical path** (T01, T20a done in #30): T03 → T08a/T04 → T05a → T06 → T10 → (T20b → T21 → T22 → T23 → T24a → T25 → T29 → T30a → T30b → T33), with T06b → T39 → T40a → T40b → T41a. Backend lane runs beside it.
 
 **Parking order (last to first):** T49, T48, T47, T46, T45b, T45a, T44, T43, T38b, T36, T35, T34, T32, T31, T24b, T22b, T13b, T14b, T09, T07, T08b.
 

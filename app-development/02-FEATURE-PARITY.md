@@ -1,6 +1,6 @@
 # 02 · Feature parity matrix
 
-P0 = Tier A overnight. P1 = Tier B tonight if time allows. P2 = follow-up. **[sim]** = verified by Maestro only. Acceptance runs without Xcode unless marked [sim]. Web sources from `src/app/(app)` and `src/components`.
+P0 = Tier A overnight. P1 = Tier B tonight if time allows. P2 = follow-up. **[sim]** = verified by Maestro only. Acceptance runs without a simulator unless marked [sim]. Web sources from `src/app/(app)` and `src/components`.
 
 ## Auth and shell
 

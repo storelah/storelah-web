@@ -23,7 +23,7 @@
 | App Review access | env-gated reviewer login (P1) or `PRERELEASE_GATE=off` / code in Review Notes; "Invite code" label | Guidelines 2.1 / 2.2 |
 | AI consent | one-time consent step naming processors; kv P0, `auth_users.aiConsentAt` P1 | Guideline 5.1.2(i) |
 | Privacy policy | `(marketing)/privacy` page linked from sign-in + Settings, P0 | Guideline 5.1.1(i), Play Data safety |
-| Review loop | two clean reviews in a row per PR (a streak of 1 gets a confirming rerun in the morning); ≤2 lanes; `Tests` green; children never merge parents after PR opens until retarget | shared subscription; `cancel-in-progress` (`claude-code-review.yml:54-62`) |
+| Review loop | two clean reviews in a row per PR (a streak of 1 gets a confirming rerun in the morning); ≤2 lanes; `Tests` green; children take parent commits only by merge commit (parent → child cascade at prepare, PR open and each lane cycle) and retarget | shared subscription; `cancel-in-progress` (`claude-code-review.yml:54-62`) |
 | Overnight DB | throwaway Postgres 5499 (`storelah-test-pg`); every DB gate refuses other host:port | dev DB 5434 and another project's 5432 live |
 | Shared test runner | `node:test` via `tsx` | matches `agent/tests` (`agent:test`, `package.json:41`) |
 | Upload | `expo-file-system/legacy` `uploadAsync` MULTIPART (BACKGROUND on iOS; Android resumes on foreground) | verified export in 57.0.7 |
@@ -31,6 +31,9 @@
 | Styling | `StyleSheet` + typed tokens, no NativeWind | NativeWind 4 is Tailwind v3 line; web is Tailwind v4 |
 | Gesture handler | v2 builder API (~2.32.0) | SDK 57 pin |
 | RNTL | 13.3.3 | 14.x needs `test-renderer` |
+| Baseline | PR #30 (`feat/mobile-app-foundation`) stays open; M1 stacks on its head (PR-1 base = that branch); lane M0 reviews #30 overnight; M3 is a new branch `feat/mobile-m3-foundation`; fallback to `main` if #30 has merged | you approve every PR in the morning; the foundation branch is never reset or rebased |
+| iOS 27 launch | `apps/mobile/plugins/with-scene-lifecycle.js` adopts the UIScene life cycle (SceneDelegate) | iOS 27 asserts at launch without it; SDK 57 template predates it |
+| Simulator builds | prebuild + `xcodebuild` + `simctl install/launch --initialUrl` (`app-commands.md`), iPhone 18 Pro, DeviceHub | `npx expo run:ios` misdetects the simulator as a device on Xcode 27 |
 
 ## Not built
 
@@ -46,14 +49,14 @@ Bearer auth; client-side AI; client SQL; presigned S3 uploads; server m4a transc
 | R4 | Hermes: Ajv `new Function`, Intl gaps (`format.ts:9,20,31,76,100-103`), stream primitives | TypeBox seam + parity test; hoisted Intl with fallbacks; polyfills; first simulator run is the real check |
 | R5 | Duplicate React (root 19.2.8 vs SDK 19.2.3) or pnpm resolution in Metro | no React in shared; default Metro first; `expo export` gate; `.npmrc node-linker=hoisted` last resort |
 | R6 | Root `pnpm install` on Railway and `tests.yml` pulls Expo deps | done in T01: `railpack.json` and `tests.yml` install `--filter storelah` (not `storelah...`: shared's `eslint-config-expo` dev dep pulls Expo), and `pnpm-workspace.yaml` overrides stop the shared lockfile giving web deps Expo optional peers; `packageManager` stays pinned |
-| R7 | Root lint fails on `.claude/worktrees` today | `.claude/**` ignored in T01; `--ignore-pattern` until then; prune worktrees |
+| R7 | Root lint picks up `.claude/worktrees` | fixed in #30: `.claude/**` ignored by lint, tsconfig and `.gitignore` |
 | R8 | Reviewer timeout, cancel-on-push restarts, subscription usage | 6 PRs, batched pushes, ≤2 lanes, usage-limit errors sleep |
 | R9 | drizzle-kit cannot load shared TS from `schema.ts` | keep literal tuples + equality test |
 | R10 | SSE bus is in-process (`src/lib/ingest/capture-events.ts:8-11`) | polling fallback + 10 s re-read exist |
-| R11 | LiveKit needs a dev build; no Xcode tonight | lazy import, jest mock, export gate; Voice is Tier B |
+| R11 | LiveKit needs a dev build | lazy import, jest mock, export gate; G-SIM builds the dev client locally; Voice is Tier B |
 | R12 | Deletion scope and legal content | `account-delete.test.ts` asserts emptiness + payload nulling; privacy wording reviewed by user (Q13) |
-| R13 | Mac sleeps or drains (battery 47% discharging at planning time) | preflight requires AC; user starts `caffeinate` (preflight warns if missing); lid open |
-| R14 | Disk (36 GiB free; Xcode ~50 GB) | ≥25 GB preflight; worktrees removed after merge; exports in scratchpad; user frees space |
+| R13 | Mac sleeps or drains | preflight requires AC; user starts `caffeinate` (preflight warns if missing); lid open |
+| R14 | Disk (102 GB free; each G-SIM build adds a few GB of `ios/build`) | ≥25 GB preflight, stop below 8 GB; G-SIM and G-PREBUILD `rm -rf ios android` after; exports in scratchpad; stale worktree cleanup optional |
 | R15 | 10-minute shell cap, no `timeout` | `perl alarm`, background monitors, `wait` in 540 s slices |
 | R16 | Permission prompts block unattended work | pre-sleep probe + allow rules; denials pause, never fail |
 | R17 | Destructive tests hit dev DB (5434) or other project's (5432) | 5499 only; every DB gate and smoke aborts otherwise |
@@ -61,7 +64,8 @@ Bearer auth; client-side AI; client SQL; presigned S3 uploads; server m4a transc
 | R19 | Custom tab bar vs HIG; light-only | documented; `NativeTabs.BottomAccessory` experiment later |
 | R20 | Google OAuth from a device over LAN | tunnel or dev session link (runbook Path B) |
 | R21 | Fonts not fetched overnight | system fallback; Geist Tier B |
-| R22 | Nothing visual verified overnight | snapshots, HIG verifier, Maestro ready; simulator session is the first visual pass |
+| R22 | Little visual verification overnight | snapshots, HIG verifier, G-SIM launch screenshot per milestone, G-E2E once flows exist; morning simulator session is the first real visual pass |
+| R23 | Xcode 27 / iOS 27 tooling: `expo run:ios` broken, `simctl openurl storelah://` blocked by an untappable alert, scene life cycle mandatory | `app-commands.md` build path; `--initialUrl`; keep `with-scene-lifecycle.js`; G-SIM skips (never fails) when the simulator is unavailable |
 
 ## Open questions (defaults in brackets)
 
@@ -71,11 +75,11 @@ Bearer auth; client-side AI; client SQL; presigned S3 uploads; server m4a transc
 4. Android audio: PCM recorder library or server m4a? [library; revisit after iOS]
 5. Dark mode light-only v1? [yes]
 6. Account deletion keeps `ai_usage_daily` and nulled `ai_usage_log` rows for accounting? [yes]
-7. Overnight DB on 5499 and pruning the 17 stale worktrees? [yes to both]
-8. Reuse `feat/mobile-app-foundation` (reset to M1 head) and six stacked PRs merged in order? [yes]
+7. Overnight DB on 5499? [yes; pruning stale worktrees optional]
+8. Stack M1 on open #30, M3 on new `feat/mobile-m3-foundation`; morning merge #30 then PR-1 … PR-6, retargeting each to `main`? [yes]
 9. Capture: stop-and-send on background/interruptions, no background recording? [yes]
 10. Push notifications and widgets post-MVP? [yes]
-11. `.claude/` added to `.gitignore`? [yes]
+11. `.claude/` added to `.gitignore`? [in #30; `.git/info/exclude` until it merges]
 12. App follows `docs/design/design-system.md` (white, Geist), not `ui-libraries.md`? [yes]
 13. Privacy policy and AI-consent wording: agent drafts, you review before launch? [yes]
 14. Reviewer login for App Review via env-gated email/password? [yes, Tier B]

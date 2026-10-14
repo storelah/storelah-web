@@ -2,11 +2,11 @@
 
 ## Stack (pinned)
 
-Expo SDK 57 (`expo@57.0.28`; SDK 58 is only on `next`). T20a installs the whole set with `npx expo install` inside `apps/mobile` so no later task touches the lockfile. Gate: `npx expo install --check`. Pins come from `expo@57.0.28/bundledNativeModules.json`, not npm latest.
+Expo SDK 57 (`expo` 57.0.x, exact pin in `apps/mobile/package.json`; SDK 58 is only on `next`). #30 (T20a) installed the whole set with `npx expo install` inside `apps/mobile`, so no mobile task touches the lockfile. Gate: `npx expo install --check`. Pins come from the installed `expo`'s `bundledNativeModules.json`, not npm latest.
 
 | Concern | Package | Version / note |
 |---|---|---|
-| Core | `expo` / `react-native` / `react` | 57.0.28 / 0.86.3 / 19.2.3 (web is 19.2.8; React stays out of shared; never override globally) |
+| Core | `expo` / `react-native` / `react` | 57.0.x / 0.86.3 / 19.2.3 (web is 19.2.8; React stays out of shared; never override globally) |
 | Routing | `expo-router`, `react-native-screens`, `react-native-safe-area-context` | ~57.0.26, ~4.26.0, ~5.7.0 |
 | Motion | `react-native-reanimated`, `react-native-worklets`, `react-native-gesture-handler` | 4.5.1, 0.10.1, ~2.32.0 (v2 builder API) |
 | Keyboard | `react-native-keyboard-controller` | 1.21.9 |
@@ -24,7 +24,7 @@ Expo SDK 57 (`expo@57.0.28`; SDK 58 is only on `next`). T20a installs the whole 
 | Fonts | `expo-font` plugin + runtime `useFonts` fallback (Expo Go) | Geist / Geist Mono |
 | Background (P2) | `expo-background-task` ~57.0.21 | |
 | Dev | `expo-dev-client`, `expo-build-properties`, `eslint-config-expo` ~57.0.2, `jest` ~29.7, `jest-expo` ~57.0.6, `@testing-library/react-native` 13.3.3 (14.x needs `test-renderer`), `typescript` ~6.0.3 (root and shared stay on ^5) | |
-| E2E | Maestro 2.11.0 + `openjdk@17` | next day |
+| E2E | Maestro 2.11.0 + `openjdk@17` | installed: `~/.maestro/bin/maestro`, `JAVA_HOME=/opt/homebrew/opt/openjdk@17` |
 
 Shared: `@sinclair/typebox ^0.34.52`, `zod ^4.6.5`. Root: `@better-auth/expo@1.7.7`, `@better-auth/core@1.7.7`, `@storelah/shared: workspace:*`.
 
@@ -33,7 +33,7 @@ Shared: `@sinclair/typebox ^0.34.52`, `zod ^4.6.5`. Root: `@better-auth/expo@1.7
 | File | Change | Why |
 |---|---|---|
 | `pnpm-workspace.yaml` | `packages: [".", "apps/*", "packages/*"]`; `overrides` dropping `drizzle-orm>expo-sqlite` and `next>babel-plugin-macros`; `peerDependencyRules.ignoreMissing: ["expo-*"]`; `@shopify/react-native-skia` added to `onlyBuiltDependencies` | the web app stays at the root; the overrides keep Expo out of the web app's optional peers (shared lockfile) |
-| `package.json` | `@storelah/shared: workspace:*`; scripts `gate:web`, `shared:{typecheck,lint,test}`, `mobile:{dev,ios,android,lint,typecheck,test,format,export:ios}` | `@better-auth/expo`/`@better-auth/core` and `smoke:mobile` come with the backend tasks (01, T19) |
+| `package.json` | `@storelah/shared: workspace:*`; scripts `gate:web`, `shared:{typecheck,lint,test}`, `mobile:{dev,ios,android,lint,typecheck,test,format,export:ios}` | `@better-auth/expo`/`@better-auth/core` and `smoke:mobile` come with the backend tasks (T13, T19) |
 | `tsconfig.json` | `exclude` += `apps/**`, `packages/**`, `.claude/**` | root include globs everything |
 | `eslint.config.mjs` | `globalIgnores` += `apps/**`, `packages/**`, `.claude/**` | members lint with their own configs |
 | `next.config.ts` | `transpilePackages: ["@storelah/shared"]` | TS source exports |
@@ -51,7 +51,10 @@ app.config.ts      scheme "storelah"; bundleIdentifier/package "com.storelah.app
                    ios.usesAppleSignIn; infoPlist {CADisableMinimumFrameDurationOnPhone:true, ITSAppUsesNonExemptEncryption:false};
                    ios.privacyManifests; android.blockedPermissions; plugins: expo-router, expo-font, expo-audio (mic string),
                    expo-secure-store, expo-sqlite, expo-apple-authentication, expo-build-properties (android cleartext dev only),
-                   @livekit/react-native-expo-plugin, expo-splash-screen
+                   @livekit/react-native-expo-plugin, expo-splash-screen, ./plugins/with-scene-lifecycle
+plugins/with-scene-lifecycle.js   iOS 27 requires the UIScene life cycle: adds SceneDelegate (ExpoAppSceneDelegate) and
+                   the scene manifest at prebuild. Never remove it or move window creation back into AppDelegate;
+                   delete it only when Expo's template ships its own SceneDelegate.
 eas.json           development (ios.simulator true), preview, production; schema-validated, no login overnight
 metro.config.js    getDefaultConfig(__dirname) only; overrides only if `expo export` fails
 babel.config.js    babel-preset-expo
