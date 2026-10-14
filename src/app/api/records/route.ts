@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { guardApi } from "@/lib/access";
 import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
+import { localToday } from "@/lib/format";
 import * as t from "@/lib/db/schema";
 import { currentTenantId } from "@/lib/db/tenant";
 import { limitErrorMessage, tableRoomError } from "@/lib/record-limits";
@@ -23,7 +24,7 @@ export async function POST(req: Request) {
       if (Object.keys(cleaned).length === 0) return { ok: false as const, errors: ["Fill in at least one field."] };
       for (const f of fieldRows) {
         if ((f.type === "date" || f.type === "datetime") && cleaned[f.key] == null && f.options.defaultNow) {
-          cleaned[f.key] = f.type === "date" ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date()) : new Date().toISOString();
+          cleaned[f.key] = f.type === "date" ? localToday() : new Date().toISOString();
         }
       }
       const v = validateRecord(fieldRows, cleaned);
