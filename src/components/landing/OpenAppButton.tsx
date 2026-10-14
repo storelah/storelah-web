@@ -1,14 +1,19 @@
 import Link from "next/link";
 import { getAccess } from "@/lib/access";
+import { LandingLogIn, LandingLogOut } from "./LandingAccount";
 
 /**
- * The landing header's top-right "Open app" button, only for someone signed in who has entered the pre-release code
- * (in the app, or by holding the wordmark: HoldUnlock). Everyone else sees nothing here. If the session cannot be read
- * (the database is down), the landing page still renders, just without the button.
+ * The landing header's top right. A member (signed in, code entered in the code box that holding the wordmark opens,
+ * HoldUnlock) gets "Open app", straight to their apps. Someone signed in without the code gets "Log out": every app
+ * page sends them here, so this is their way out. A visitor gets "Log in", the way back for a member whose session
+ * ended (an account without the code then sees "Log out" and holds the wordmark for the code box). If the session
+ * cannot be read (the database is down), the landing page still renders, just without any of them.
  */
 export async function OpenAppButton() {
   const access = await getAccess().catch(() => null);
-  if (!access?.signedIn || !access.admitted) return null;
+  if (!access) return null;
+  if (!access.signedIn) return <LandingLogIn />;
+  if (!access.admitted) return <LandingLogOut />;
   return (
     <Link
       href="/apps"

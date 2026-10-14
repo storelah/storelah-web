@@ -22,7 +22,7 @@ export const auth = betterAuth({
   socialProviders: cfg.google ? { google: { ...cfg.google, prompt: "select_account" } } : {},
   user: {
     additionalFields: {
-      // Set only by POST /api/prerelease, never from client input.
+      // Set only by admit() (src/lib/prerelease-pass.ts: POST /api/prerelease/pass, GET /api/prerelease/claim), never from client input.
       prereleaseAt: { type: "date", required: false, input: false },
       // Set only by scripts/admin-grant.ts and the workspace setup (src/lib/db/tenant.ts), never from client input.
       role: { type: "string", required: false, input: false, defaultValue: "user" },

@@ -1,7 +1,8 @@
 /**
  * POST { code } from the landing page's hidden unlock (hold the wordmark). Public (under /api/prerelease in
- * PUBLIC_API, src/proxy.ts). Right code: a signed-in user is admitted at once ({ next: "/build" }); anyone else gets
- * the short-lived pass cookie and { next: "signin" }, and Google sign-in returns to /api/prerelease/claim.
+ * PUBLIC_API, src/proxy.ts). Right code: a signed-in user is admitted at once ({ next: "/build" }; the page goes on to
+ * its own `?next=` if it has one); anyone else gets the short-lived pass cookie and { next: "signin" }, and Google
+ * sign-in returns to /api/prerelease/claim.
  * Wrong codes are limited per IP (5 per 10 minutes), as the code is short.
  */
 import { headers } from "next/headers";

@@ -9,7 +9,6 @@ import { rowName } from "@/components/CaptureResult";
 import LatticeLoader from "@/components/reactbits/LatticeLoader";
 import { cx } from "@/components/ui";
 import { GlassOrb } from "@/components/GlassOrb";
-import { useGate } from "@/components/auth/AccessGate";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { CAPTURE_CHANGED, captureQueue, UNFILLED_NOTICE, type CaptureCard, type CaptureChangedDetail } from "@/lib/audio/capture-queue";
 import { routedApp, stepLabel } from "@/lib/audio/capture-stage";
@@ -90,8 +89,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
   const jobs = useSyncExternalStore(captureQueue.subscribe, captureQueue.snapshot, captureQueue.serverSnapshot);
   const [note, setNote] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
-  // A visitor sees the button but is asked to sign in (and for the pre-release code) instead of recording (AccessGate).
-  const gate = useGate();
   const [text, setText] = useState("");
 
   const phaseRef = useRef<Phase>("idle");
@@ -135,7 +132,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
 
   /** Tap to start: the page flips into recording at once, and the microphone opens (only now). */
   async function start() {
-    if (gate.locked) return gate.ask();
     if (active.current) return;
     active.current = true;
     setPhase("recording");
@@ -257,7 +253,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
 
   function sendText(e: FormEvent) {
     e.preventDefault();
-    if (gate.locked) return gate.ask();
     const typed = text.trim();
     if (!typed) return;
     void captureQueue.submit({ kind: "text", text: typed, appId });
@@ -459,7 +454,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
 
           <button
             type="button"
-            onClick={() => (gate.locked ? gate.ask() : setTyping((v) => !v))}
+            onClick={() => setTyping((v) => !v)}
             aria-label={typing ? "Back to voice" : "Type instead"}
             title={typing ? "Back to voice" : "Type instead"}
             // On a phone, beside the mic it is a small badge on its shoulder, clear of the tab bar's items; beside the

@@ -2,13 +2,11 @@
 
 /**
  * The /voice page body: start a live session with the ingest agent, talk (or type), and watch each entry land with
- * its table and how sure the agent was. Visitors are asked to sign in first (useGate); a simulated account is
- * read-only, so the session cannot start.
+ * its table and how sure the agent was. A simulated account is read-only, so the session cannot start.
  */
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, Mic01Icon, MicOff01Icon, SentIcon } from "@hugeicons/core-free-icons";
-import { useGate } from "@/components/auth/AccessGate";
 import { Button, Chip, NothingYet, cx } from "@/components/ui";
 import { BrowserVoicePanel } from "./BrowserVoicePanel";
 import { IngestEventCard, type TableOption } from "./IngestEventCard";
@@ -23,7 +21,6 @@ const AGENT_STATE: Record<AgentState, string> = {
 };
 
 export function VoiceSession({ readOnly }: { readOnly: boolean }) {
-  const gate = useGate();
   const { audioRef, ...v } = useVoiceRoom();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -48,7 +45,6 @@ export function VoiceSession({ readOnly }: { readOnly: boolean }) {
   };
 
   function start() {
-    if (gate.locked) return gate.ask();
     void v.connect();
   }
 

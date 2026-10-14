@@ -146,7 +146,7 @@ export function Empty({ children }: { children: ReactNode }) {
 
 /**
  * A list with nothing in it yet, said plainly: "Nothing here yet", and under it what fills it (a hint or a link).
- * Visitors see every page this way; so does a new member before their first app or entry.
+ * A new member sees their pages this way before their first app or entry.
  */
 export function NothingYet({ children }: { children?: ReactNode }) {
   return (
