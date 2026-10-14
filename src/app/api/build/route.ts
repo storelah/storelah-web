@@ -68,7 +68,8 @@ export async function POST(req: Request) {
   const { userId } = await requireAccess();
   // One reply at a time per person: held from here until the reply has ended and been saved (onEnd), or released
   // below when the request is refused before a reply starts.
-  if (!replies.enter(userId)) return NextResponse.json({ error: replies.message }, { status: 409 });
+  const hold = replies.enter(userId);
+  if (!hold) return NextResponse.json({ error: replies.message }, { status: 409 });
   let handedOver = false;
   try {
     const tenantId = await currentTenantId();
@@ -129,13 +130,13 @@ export async function POST(req: Request) {
           if (!isConversationId(id)) return;
           await saveConversation(tenantId, userId, id, all as BuildChatMessage[], templateSlug).catch((e) => console.error("saving conversation", e));
         } finally {
-          replies.leave(userId);
+          replies.leave(userId, hold);
         }
       },
     })));
     handedOver = true;
     return createUIMessageStreamResponse({ stream });
   } finally {
-    if (!handedOver) replies.leave(userId);
+    if (!handedOver) replies.leave(userId, hold);
   }
 }

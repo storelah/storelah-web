@@ -76,9 +76,10 @@ test("over the rate limit (429): kept, and not sent again before the server's Re
   assert.equal(item.limitedUntil, T0 + 40_000);
   // A plain failure afterwards clears the hold (the server set no new one).
   assert.equal(afterUpload(item, { kind: "retry", reason: "No connection." }, T0 + 41_000).limitedUntil, undefined);
-  // No or a nonsense header: the usual backoff; a day's limit is honoured (hours), capped at a day.
+  // No or a nonsense header: the usual backoff; a used-up weekly quota is honoured (up to a week), capped at 8 days.
   assert.equal(afterUpload(voice(1000), classify(429, null, "soon"), T0).nextAttemptAt, T0 + 1_000);
-  assert.equal(afterUpload(voice(1000), classify(429, null, String(7 * 86_400)), T0).nextAttemptAt, T0 + 86_400_000);
+  assert.equal(afterUpload(voice(1000), classify(429, null, String(7 * 86_400)), T0).nextAttemptAt, T0 + 7 * 86_400_000);
+  assert.equal(afterUpload(voice(1000), classify(429, null, String(30 * 86_400)), T0).nextAttemptAt, T0 + 8 * 86_400_000);
   // 503 (the limiter could not count) waits out its Retry-After too, but is not "limited".
   assert.deepEqual(classify(503, null, "5"), { kind: "retry", reason: "The server answered 503.", retryAfterMs: 5_000 });
 });
@@ -141,7 +142,7 @@ test("keepalive only for bodies under the 64 KiB in-flight limit", () => {
   assert.equal(canKeepalive(voice(160_000)), false); // 5 s
 });
 
-test("items expire after a week", () => {
+test("items expire after two weeks (a week's quota can hold one back for a week)", () => {
   assert.equal(expired(text("x"), T0 + MAX_AGE_MS), false);
   assert.equal(expired(text("x"), T0 + MAX_AGE_MS + 1), true);
 });

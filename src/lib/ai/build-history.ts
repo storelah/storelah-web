@@ -107,21 +107,25 @@ export function modelWindow(messages: BuildChatMessage[], maxTurns = MAX_CONTEXT
 /**
  * One Build chat reply at a time per person, in this process: a second message while a reply is still being written
  * (two tabs, a client firing in a loop) is refused instead of running a second turn on the same history. A reply that
- * never released (a crashed stream) stops counting after `staleMs`. Across replicas the burst limit
- * (src/lib/rate-limit.ts) still caps how fast turns can start.
+ * never released (a crashed stream) stops counting after `staleMs`; when it ends after that, its leave() does not free
+ * the newer reply that took its place. Across replicas the burst limit (src/lib/rate-limit.ts) still caps how fast
+ * turns can start.
  */
 export function replyGate(staleMs: number) {
-  const open = new Map<string, number>();
+  type Hold = { since: number };
+  const open = new Map<string, Hold>();
   return {
-    /** True when `key` may start a reply now (and it is then held until leave()); false while one is running. */
-    enter(key: string, now = Date.now()): boolean {
-      const since = open.get(key);
-      if (since !== undefined && now - since < staleMs) return false;
-      open.set(key, now);
-      return true;
+    /** A hold on `key` when it may start a reply now (pass it to leave() when the reply ends); null while one is running. */
+    enter(key: string, now = Date.now()): Hold | null {
+      const held = open.get(key);
+      if (held && now - held.since < staleMs) return null;
+      const hold = { since: now };
+      open.set(key, hold);
+      return hold;
     },
-    leave(key: string) {
-      open.delete(key);
+    /** Ends `hold`, unless it went stale and a newer reply holds `key` now. */
+    leave(key: string, hold: Hold) {
+      if (open.get(key) === hold) open.delete(key);
     },
     message: CHAT_BUSY,
   };

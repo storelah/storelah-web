@@ -120,10 +120,18 @@ test("the model is shown only the recent turns, cut where a turn starts, the new
 
 test("one reply at a time per person; a reply that never ended stops counting", () => {
   const gate = replyGate(300_000);
-  assert.equal(gate.enter("u1", 0), true);
-  assert.equal(gate.enter("u1", 1_000), false);
-  assert.equal(gate.enter("u2", 1_000), true);
-  gate.leave("u1");
-  assert.equal(gate.enter("u1", 2_000), true);
-  assert.equal(gate.enter("u1", 302_000), true);
+  const first = gate.enter("u1", 0);
+  assert.ok(first);
+  assert.equal(gate.enter("u1", 1_000), null);
+  assert.ok(gate.enter("u2", 1_000));
+  gate.leave("u1", first);
+  const second = gate.enter("u1", 2_000);
+  assert.ok(second);
+  // Stale after five minutes: a newer reply takes over, and the old one ending late does not free it.
+  const third = gate.enter("u1", 302_000);
+  assert.ok(third);
+  gate.leave("u1", second);
+  assert.equal(gate.enter("u1", 303_000), null);
+  gate.leave("u1", third);
+  assert.ok(gate.enter("u1", 304_000));
 });
