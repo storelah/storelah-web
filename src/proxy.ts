@@ -1,7 +1,9 @@
 /**
- * Optimistic gate for the API: calls without a session cookie are turned away here; the real check (session +
- * pre-release code) runs on the server in src/lib/access.ts. Pages are open to visitors, who see them empty and are
- * asked to sign in when they try to do something; the pages that are members-only check for themselves.
+ * Optimistic gate for the app's pages and API: without a session cookie an API call gets a 401 and an app page
+ * (/apps, /build, /logs, …) is sent to the landing page ("/?next=<the page>", src/lib/next-path.ts), where the
+ * pre-release code is entered. The real check (session + pre-release code) runs on the server in src/lib/access.ts:
+ * the (app) layout redirects the same way (requirePageAccess) and every API route calls guardApi(). The landing page
+ * and the marketing pages are not matched, so they stay public.
  *
  * It is also the first of three read-only layers for "Simulate account" (src/lib/admin/simulation.ts): while the
  * simulate cookie is present, any API call that is not GET/HEAD/OPTIONS is refused before it reaches a route,
@@ -12,6 +14,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { env } from "@/lib/env";
 import { METHOD_HEADER, SAFE_METHODS, SIMULATE_COOKIE, verifySimulationToken } from "@/lib/admin/simulation-token";
+import { gateHref, PATH_HEADER } from "@/lib/next-path";
 
 const PUBLIC_API = ["/api/auth", "/api/health", "/api/prerelease", "/api/waitlist"];
 
@@ -47,10 +50,14 @@ export function proxy(request: NextRequest) {
     if (dropSimulateCookie) response.cookies.set(SIMULATE_COOKIE, "", { path: "/", maxAge: 0, httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production" });
     return response;
   };
-  /** Passes the request on with the real method stamped over anything the browser sent in that header. */
+  /**
+   * Passes the request on with the real method, and the page it asked for, stamped over anything the browser sent in
+   * those headers (the (app) layout's gate names that page as the one to come back to).
+   */
   const pass = () => {
     const forwarded = new Headers(request.headers);
     forwarded.set(METHOD_HEADER, request.method);
+    forwarded.set(PATH_HEADER, pathname + request.nextUrl.search);
     return finish(NextResponse.next({ request: { headers: forwarded } }));
   };
 
@@ -59,14 +66,17 @@ export function proxy(request: NextRequest) {
   if (isApi(pathname)) return finish(NextResponse.json({ error: "Sign in to continue." }, { status: 401 }));
   // The Payload admin stays out of sight for visitors, as before.
   if (under(pathname, "/admin")) return finish(NextResponse.redirect(new URL("/", env.publicBaseUrl())));
-  return pass();
+  // Every other matched path is an app page: to the landing page, coming back here once signed in with the code.
+  return finish(NextResponse.redirect(new URL(gateHref(pathname + request.nextUrl.search), env.publicBaseUrl())));
 }
 
 export const config = {
-  // Everything except the landing page, the Build page, static assets and POST /api/capture. Next buffers a proxied
+  // The app's pages (the (app) route group; keep this list in step with it, though the (app) layout also turns away
+  // any page missed here), the Payload admin and the API, except POST /api/capture. Not the landing page, the
+  // marketing pages or static assets. Next buffers a proxied
   // request's whole body (up to experimental.proxyClientMaxBodySize, 10 MB) before the route runs, so the capture
   // upload skips the proxy: its route then refuses a caller (guardApi(req): session, pre-release code, read-only
   // while simulating, by the real method), rate-limits, and reads the body with its own 4 MB cap before any of it is
   // buffered (src/lib/ingest/upload.ts). /api/captures/... still goes through here.
-  matcher: ["/apps/:path*", "/logs/:path*", "/chats/:path*", "/profile/:path*", "/templates/:path*", "/docs/:path*", "/admin/:path*", "/api/((?!capture/?$).*)", "/cms-api/:path*"],
+  matcher: ["/apps/:path*", "/build/:path*", "/voice/:path*", "/logs/:path*", "/chats/:path*", "/profile/:path*", "/templates/:path*", "/docs/:path*", "/admin/:path*", "/api/((?!capture/?$).*)", "/cms-api/:path*"],
 };

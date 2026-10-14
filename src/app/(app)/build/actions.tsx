@@ -1,9 +1,26 @@
 "use server";
 
+import type { TemplateChoice } from "@/components/BuildPrompt";
 import { NewAppCard } from "@/components/templates/NewAppCard";
+import { TemplateOverview } from "@/components/templates/TemplateOverview";
 import { pageMember } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
-import { exportAppSpec } from "@/lib/templates/templates";
+import { SLUG } from "@/lib/templates/http";
+import { exportAppSpec, getTemplate } from "@/lib/templates/templates";
+
+/**
+ * A published template drawn for the Build page's preview sheet (TemplateOverview, as on its own page, rendered on the
+ * server where TemplatePreview runs), with the pick it would make. Null for a malformed slug, a template that does not
+ * exist, or a draft (only a published template can be used from Build), and for anyone not a member.
+ */
+export async function templatePreview(slug: string): Promise<{ choice: TemplateChoice; overview: React.ReactNode } | null> {
+  if (typeof slug !== "string" || !SLUG.test(slug)) return null;
+  const member = await pageMember();
+  if (!member) return null;
+  const template = await getTemplate(slug, await currentTenantId());
+  if (!template || template.status !== "published") return null;
+  return { choice: { slug: template.slug, name: template.name, icon: template.icon }, overview: <TemplateOverview template={template} heading="h2" /> };
+}
 
 /**
  * The finished-app card for one of the signed-in member's apps (by slug), rendered on the server, where

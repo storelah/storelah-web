@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import CodeSlots, { type CodeSlotsStatus } from "@/components/reactbits/CodeSlots";
 import { authClient } from "@/lib/auth-client";
+import { safeNext } from "@/lib/next-path";
 import { PRERELEASE_CODE_LENGTH } from "@/lib/prerelease";
 
 /** How long the wordmark must be held before the code box opens. */
@@ -19,7 +20,13 @@ const SLOT_GAP = 8;
 /**
  * The landing header's wordmark, with a hidden way past the waitlist for people who were given the pre-release code.
  * Press and hold it: a blue ring fills around the sphere and a glow blooms out of it; at 3 s the code box opens. Let go
- * earlier and it all settles back. Right code: Google sign-in, then straight into the app (src/lib/prerelease-pass.ts).
+ * earlier and it all settles back. Right code: Google sign-in, then straight into the app (src/lib/prerelease-pass.ts):
+ * to the page that sent them here (`?next=`, from the app's gate, src/lib/next-path.ts), else Build.
+ *
+ * It is a real button, not an image: a long press on iOS must not open the image callout, select the word or lift a
+ * drag preview, so the button has no touch callout, no text selection and no double-tap zoom (touch-action:
+ * manipulation), the image inside takes no pointer events and cannot be dragged, and the context menu is suppressed.
+ * Holding Enter or Space works the same from a keyboard.
  */
 export function HoldUnlock() {
   const [phase, setPhase] = useState<"idle" | "holding" | "open">("idle");
@@ -29,8 +36,7 @@ export function HoldUnlock() {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
   };
-  const start = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
+  const hold = () => {
     stop();
     setPhase("holding");
     timer.current = setTimeout(() => {
@@ -53,12 +59,27 @@ export function HoldUnlock() {
 
   return (
     <>
-      <div
-        className="relative isolate inline-block cursor-default touch-none select-none [-webkit-touch-callout:none]"
-        onPointerDown={start}
+      <button
+        type="button"
+        aria-label="storelah. Press and hold for early access"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className="relative isolate inline-block cursor-default touch-manipulation select-none rounded-md outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] [-webkit-user-select:none] focus-visible:ring-4 focus-visible:ring-[#2f5bea]/25"
+        onPointerDown={(e) => {
+          if (e.pointerType === "mouse" && e.button !== 0) return;
+          hold();
+        }}
         onPointerUp={cancel}
         onPointerLeave={cancel}
         onPointerCancel={cancel}
+        onKeyDown={(e) => {
+          if ((e.key === "Enter" || e.key === " ") && !e.repeat) {
+            e.preventDefault();
+            hold();
+          }
+        }}
+        onKeyUp={(e) => (e.key === "Enter" || e.key === " ") && cancel()}
+        onBlur={cancel}
         onContextMenu={(e) => e.preventDefault()}
         onDragStart={(e) => e.preventDefault()}
       >
@@ -97,17 +118,18 @@ export function HoldUnlock() {
             style={{ transition: `stroke-dashoffset ${holding ? `${HOLD_MS}ms linear` : back}` }}
           />
         </svg>
+        {/* Named by the button; inert to the touch so iOS never treats a long press as one on an image. */}
         <Image
           src="/brand/storelah-wordmark.svg"
-          alt="storelah"
+          alt=""
           width={101}
           height={20}
           priority
           draggable={false}
-          className="h-5 w-auto motion-reduce:!transform-none"
+          className="pointer-events-none h-5 w-auto select-none [-webkit-touch-callout:none] [-webkit-user-select:none] motion-reduce:!transform-none"
           style={{ transform: `scale(${holding ? 0.94 : 1})`, transformOrigin: `${SPHERE.x} ${SPHERE.y}`, transition: `transform ${holding ? slow : back}` }}
         />
-      </div>
+      </button>
       {open && <UnlockDialog onClose={() => setPhase("idle")} />}
     </>
   );
@@ -145,12 +167,14 @@ function UnlockDialog({ onClose }: { onClose: () => void }) {
       const json = (await res.json().catch(() => ({}))) as { next?: string; error?: string };
       if (!res.ok) throw new Error(json.error ?? "That code isn't right.");
       setStatus("success");
-      if (json.next === "/build") {
-        setMessage("Opening storelah");
-        router.push("/build");
-      } else {
+      // Back to the page the app's gate sent them from, else Build.
+      const to = safeNext(new URLSearchParams(window.location.search).get("next")) ?? "/build";
+      if (json.next === "signin") {
         setMessage("Opening Google");
-        await authClient.signIn.social({ provider: "google", callbackURL: "/api/prerelease/claim" });
+        await authClient.signIn.social({ provider: "google", callbackURL: `/api/prerelease/claim?next=${encodeURIComponent(to)}` });
+      } else {
+        setMessage("Opening storelah");
+        router.push(to);
       }
     } catch (e) {
       setStatus("error");

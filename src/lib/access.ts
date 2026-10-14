@@ -1,7 +1,8 @@
 /**
- * Who may use the app. Every page can be looked at by anyone (a visitor sees them empty: no workspace); doing
- * anything (building, recording, typing an entry, every API call) needs a Google sign-in plus the pre-release code
- * (see /api/prerelease) while the gate is on (env.prereleaseGate, PRERELEASE_GATE).
+ * Who may use the app: a Google sign-in plus the pre-release code (src/lib/prerelease-pass.ts) while the gate is on
+ * (env.prereleaseGate, PRERELEASE_GATE). The landing page and the marketing pages are public; every app page needs
+ * both (the (app) layout calls requirePageAccess(), which sends anyone else to the landing page to enter the code),
+ * and so does every API call (guardApi()).
  *
  * While an admin simulates another account (src/lib/admin/simulation.ts), getAccess() returns that TARGET user, so
  * every page and tenant lookup shows exactly what they would see, with `simulation` set. Such a request is
@@ -20,6 +21,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
+import { gateHref, PATH_HEADER } from "@/lib/next-path";
 
 export type { Simulation };
 
@@ -80,14 +82,21 @@ export async function requireAccess() {
   return admitted(false);
 }
 
-/** For pages only a member can see (an app, the profile): sends anyone not admitted to the Build page. */
+/**
+ * The gate on every app page (the (app) layout calls it; a page may too): the member, or a redirect to the landing
+ * page for anyone not signed in or without the pre-release code, carrying the page they asked for (stamped by the
+ * proxy) so they come back to it once in. An admin simulating an account passes: the target counts as admitted.
+ */
 export async function requirePageAccess(): Promise<Extract<Access, { signedIn: true }>> {
   const access = await getAccess();
-  if (!access.signedIn || !access.admitted) redirect("/build");
+  if (!access.signedIn || !access.admitted) redirect(gateHref((await headers()).get(PATH_HEADER)));
   return access;
 }
 
-/** For pages a visitor may look at: the member, or null for a visitor (who sees the page empty). */
+/**
+ * The member, or null. Behind the layout's gate a page always has one on its first render; a later client-side
+ * navigation does not run the layout again, so a session that ended meanwhile reads as null (the page shows empty).
+ */
 export async function pageMember(): Promise<Extract<Access, { signedIn: true }> | null> {
   const access = await getAccess();
   return access.signedIn && access.admitted ? access : null;

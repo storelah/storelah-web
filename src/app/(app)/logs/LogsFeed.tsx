@@ -16,7 +16,7 @@
  * (`capture:changed`), and when the tab comes back into view, so entries that finished while the person was away
  * show their outcome without a reload.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Drawer } from "vaul";
 import { ArrowDown01Icon, FloppyDiskIcon, HelpCircleIcon, InformationCircleIcon, Mic01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
@@ -29,6 +29,7 @@ import { Button, NothingYet, cx } from "@/components/ui";
 import { heldReason } from "@/lib/held-reason";
 import { useLiveCaptures } from "@/lib/audio/use-live-captures";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
+import { usePhone } from "@/lib/use-phone";
 import type { CaptureLogPage, CaptureLogRow } from "@/lib/apps";
 import { dayLabel, groupByDay, timeOfDay } from "./days";
 import { MiniPlayer } from "./MiniPlayer";
@@ -139,15 +140,6 @@ function HeldEntry({ id }: { id: string }) {
 }
 
 const hasRecording = (c: CaptureLogRow) => c.kind === "voice" && !!c.mediaKey;
-
-/** Below `sm` an entry opens in a bottom sheet instead of expanding in the list. */
-const PHONE = "(max-width: 639px)";
-function subscribePhone(onChange: () => void) {
-  const q = window.matchMedia(PHONE);
-  q.addEventListener("change", onChange);
-  return () => q.removeEventListener("change", onChange);
-}
-const usePhone = () => useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE).matches, () => false);
 
 /**
  * An entry on a phone, as a bottom sheet (Vaul, like the app editor): what was heard and where it went, then the
@@ -286,6 +278,7 @@ export function LogsFeed({ initial, now, entry = null }: { initial: CaptureLogPa
     setOpen((cur) => (cur === id ? null : id));
   }
 
+  // Below `sm` an entry opens in a bottom sheet instead of expanding in the list.
   const phone = usePhone();
   const sheet = phone ? (rows.find((c) => c.id === open) ?? null) : null;
   const waiting = rows.filter((c) => c.status === "needs_confirmation").length;

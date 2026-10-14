@@ -4,11 +4,10 @@
  * What the reader can do with a template. Anyone: "Customise template" (the Build page with this template picked, where
  * the builder fits it to how they work, or it is sent as it is) and "Use template" (a new app of their own exactly like it, in one
  * click, then straight to it). Its author: Publish while it is a draft, Unpublish once it is listed, and Delete either
- * way. Visitors are asked to sign in first (on the Build page, when they send).
+ * way.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useGate } from "@/components/auth/AccessGate";
 import { skippedKey } from "@/components/templates/links";
 import { Button, ButtonLink } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
@@ -17,13 +16,11 @@ type Action = "adopt" | "publish" | "unpublish" | "delete";
 
 export function TemplateActions({ slug, name, draft, mine }: { slug: string; name: string; draft: boolean; mine: boolean }) {
   const router = useRouter();
-  const gate = useGate();
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
   async function run(action: Action) {
-    if (gate.locked) return gate.ask();
     if (busy) return;
     setBusy(action);
     setError(null);
