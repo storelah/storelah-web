@@ -38,11 +38,11 @@ CREATE TABLE "ai_usage_daily" (
 	"quantity" numeric(20, 4) DEFAULT 0 NOT NULL,
 	"cost" numeric(16, 8) DEFAULT 0 NOT NULL,
 	"currency" text DEFAULT 'USD' NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"timed_calls" integer DEFAULT 0 NOT NULL,
 	"duration_ms_sum" bigint DEFAULT 0 NOT NULL,
 	"duration_ms_max" integer DEFAULT 0 NOT NULL,
 	"latency_hist" bigint[] DEFAULT '{0,0,0,0,0,0,0,0,0,0,0,0}'::bigint[] NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "ai_usage_daily_key" UNIQUE NULLS NOT DISTINCT("day","user_id","flow","step","model","unit")
 );
 --> statement-breakpoint
@@ -57,15 +57,15 @@ CREATE TABLE "ai_usage_log" (
 	"model" text NOT NULL,
 	"input_tokens" integer DEFAULT 0 NOT NULL,
 	"output_tokens" integer DEFAULT 0 NOT NULL,
-	"unit" text DEFAULT 'tokens' NOT NULL,
-	"quantity" numeric(16, 4) DEFAULT 0 NOT NULL,
 	"input_cost" numeric(16, 8) DEFAULT 0 NOT NULL,
 	"output_cost" numeric(16, 8) DEFAULT 0 NOT NULL,
 	"currency" text DEFAULT 'USD' NOT NULL,
 	"duration_ms" integer,
 	"status" text DEFAULT 'ok' NOT NULL,
 	"error" text,
-	"payload" jsonb
+	"payload" jsonb,
+	"unit" text DEFAULT 'tokens' NOT NULL,
+	"quantity" numeric(16, 4) DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "apps" (
@@ -75,11 +75,11 @@ CREATE TABLE "apps" (
 	"name" text NOT NULL,
 	"description" text DEFAULT '' NOT NULL,
 	"prompt" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"color" text,
 	"themed" boolean DEFAULT true NOT NULL,
 	"icon" text,
-	"icon_color" text,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"icon_color" text
 );
 --> statement-breakpoint
 ALTER TABLE "apps" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -118,10 +118,10 @@ CREATE TABLE "auth_users" (
 	"email_verified" boolean DEFAULT false NOT NULL,
 	"image" text,
 	"prerelease_at" timestamp with time zone,
-	"role" text DEFAULT 'user' NOT NULL,
-	"tenant_id" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"role" text DEFAULT 'user' NOT NULL,
+	"tenant_id" uuid,
 	CONSTRAINT "auth_users_email_unique" UNIQUE("email"),
 	CONSTRAINT "auth_users_tenant_id_unique" UNIQUE("tenant_id")
 );
@@ -143,21 +143,21 @@ CREATE TABLE "captures" (
 	"transcript" text DEFAULT '' NOT NULL,
 	"decision" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"extraction" jsonb DEFAULT '{}'::jsonb NOT NULL,
-	"entries" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"confidence" real DEFAULT 0 NOT NULL,
 	"status" text NOT NULL,
-	"stage" text,
-	"stage_detail" jsonb,
 	"collection_id" uuid,
-	"record_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
 	"error" text,
 	"timings" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"entries" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"record_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
 	"client_key" text,
 	"app_id" uuid,
 	"user_id" text,
 	"attempts" integer DEFAULT 0 NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"stage" text,
+	"stage_detail" jsonb
 );
 --> statement-breakpoint
 ALTER TABLE "captures" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -168,10 +168,10 @@ CREATE TABLE "collections" (
 	"key" text NOT NULL,
 	"label" text NOT NULL,
 	"description" text DEFAULT '' NOT NULL,
-	"date_field_key" text,
 	"position" integer DEFAULT 0 NOT NULL,
-	"record_count" integer DEFAULT 0 NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"date_field_key" text,
+	"record_count" integer DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "collections" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -193,10 +193,10 @@ CREATE TABLE "conversations" (
 	"tenant_id" uuid NOT NULL,
 	"user_id" text NOT NULL,
 	"title" text DEFAULT '' NOT NULL,
-	"template_slug" text,
 	"messages" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"template_slug" text
 );
 --> statement-breakpoint
 ALTER TABLE "conversations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -266,12 +266,12 @@ CREATE TABLE "records" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"tenant_id" uuid NOT NULL,
 	"collection_id" uuid NOT NULL,
-	"seq" integer DEFAULT 0 NOT NULL,
 	"data" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"source" text DEFAULT 'form' NOT NULL,
-	"occurred_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"seq" integer DEFAULT 0 NOT NULL,
+	"occurred_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "records" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -282,9 +282,6 @@ CREATE TABLE "templates" (
 	"author_name" text NOT NULL,
 	"name" text NOT NULL,
 	"description" text DEFAULT '' NOT NULL,
-	"category" text DEFAULT 'other' NOT NULL,
-	"starter" boolean DEFAULT false NOT NULL,
-	"good_for" text DEFAULT '' NOT NULL,
 	"icon" text,
 	"icon_color" text,
 	"color" text,
@@ -294,6 +291,9 @@ CREATE TABLE "templates" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"published_at" timestamp with time zone,
+	"category" text DEFAULT 'other' NOT NULL,
+	"starter" boolean DEFAULT false NOT NULL,
+	"good_for" text DEFAULT '' NOT NULL,
 	CONSTRAINT "templates_slug_unique" UNIQUE("slug")
 );
 --> statement-breakpoint
@@ -333,12 +333,12 @@ CREATE TABLE "voice_conversations" (
 	"jev_input_tokens" integer DEFAULT 0 NOT NULL,
 	"cost_usd" numeric(16, 8) DEFAULT 0 NOT NULL,
 	"breakdown" jsonb DEFAULT '{"asr":0,"tts":0,"llmBuild":0,"llmIngest":0,"jev":0,"other":0}'::jsonb NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"lines" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"timed_turns" integer DEFAULT 0 NOT NULL,
 	"turn_latency_ms_sum" bigint DEFAULT 0 NOT NULL,
 	"turn_latency_ms_max" integer DEFAULT 0 NOT NULL,
-	"turn_latency_hist" bigint[] DEFAULT '{0,0,0,0,0,0,0,0,0,0,0,0}'::bigint[] NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"turn_latency_hist" bigint[] DEFAULT '{0,0,0,0,0,0,0,0,0,0,0,0}'::bigint[] NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "admin_audit" ADD CONSTRAINT "admin_audit_admin_id_auth_users_id_fk" FOREIGN KEY ("admin_id") REFERENCES "public"."auth_users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -454,6 +454,25 @@ $$;--> statement-breakpoint
 -- as does templates (was 0023): the REVOKE ALL above covers payload_cms on every public table.
 REVOKE ALL ON "rate_limits" FROM "app_user";--> statement-breakpoint
 REVOKE ALL ON "rate_limits" FROM payload_cms;--> statement-breakpoint
+
+-- Old waitlist (was 0022_waitlist and 0028_waitlist_to_payload). Not in schema.ts: the waitlist now lives in the Payload
+-- admin (payload.waitlist). This table is only the bridge Payload's migration 20261012_100311_waitlist reads from: it
+-- copies every row into payload.waitlist and then drops it, so it must exist here and be owned by payload_cms, exactly as
+-- the old chain left it. After `pnpm release` (drizzle migrate, then payload migrate) it is gone.
+CREATE TABLE "waitlist" (
+	"id" bigserial PRIMARY KEY NOT NULL,
+	"email" text NOT NULL,
+	"source" text,
+	"user_agent" text,
+	"ip_hash" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "waitlist_email_unique" UNIQUE("email")
+);--> statement-breakpoint
+-- Owner-only: the default privileges above would hand it to app_user.
+REVOKE ALL ON "waitlist" FROM "app_user";--> statement-breakpoint
+REVOKE ALL ON "waitlist" FROM payload_cms;--> statement-breakpoint
+REVOKE ALL ON SEQUENCE "waitlist_id_seq" FROM "app_user", payload_cms;--> statement-breakpoint
+ALTER TABLE "waitlist" OWNER TO payload_cms;--> statement-breakpoint
 
 -- Entry numbers (was 0003_record_seq, body from 0015_record_trash). Every insert path (form, voice, text, scripts) gets
 -- the next number without passing it; the advisory lock serialises concurrent inserts into the same collection. A
