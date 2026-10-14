@@ -2,7 +2,7 @@
  * The Build page chat: Qwen talks with the person and calls four tools.
  *
  *  - show_structure  the tables and columns it proposes, drawn in the browser as a plain table (src/components/StructurePreview.tsx).
- *                    Nothing is built; its input is checked against the product limits (src/lib/ai/structure.ts) and kept
+ *                    Nothing is built; its input is checked against the product limits (packages/shared/src/build/structure.ts) and kept
  *                    as what the person agreed to, for build_app.
  *  - ask_preference  no `execute`: the question is drawn in the browser as a card (pick one, pick several,
  *                    or type your own) and the person's answer comes back as the tool's output (AI SDK client-side tool).
@@ -17,7 +17,19 @@
  * the model chooses tools and fills their inputs, never UI code.
  */
 import { tool, type InferUITools, type UIMessage, type UIMessageStreamWriter } from "ai";
-import { z } from "zod";
+import {
+  AskPreferenceInput,
+  AskPreferenceOutput,
+  BuildAppInput,
+  DesignViewInput,
+  ShowStructureInput,
+  type BuildAppOutput,
+  type BuildChatDataParts,
+  type DesignViewOutput,
+  type Equals,
+  type ProgressData,
+  type SharedBuildChatMessage,
+} from "@storelah/shared/build/tools";
 import { getAppBundle } from "@/lib/apps";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { templatesChanged } from "@/lib/templates/cache";
@@ -25,14 +37,13 @@ import { toBlueprint } from "@/lib/templates/spec";
 import { countAdoption, freeAppName, type TemplateDetail } from "@/lib/templates/templates";
 import { applyBlueprint, generateBlueprint, type BlueprintBase } from "./blueprint";
 import { designView } from "./design-view";
-import { StructureSchema, structureLines, type Structure } from "./structure";
+import { structureLines, type Structure } from "./structure";
 import { withUsageStep } from "@/lib/usage/context";
 import { timeRequest } from "@/lib/usage/queue";
 import { UserFacingError } from "@/lib/user-facing-error";
 
-export type ProgressData = { steps: string[]; state: "working" | "done" | "error" };
-
-type DataParts = { progress: ProgressData };
+// The tool schemas, outputs and data parts are the shared contract (the Expo app draws the same chat).
+export type { ProgressData };
 
 /** The tables shown last in the conversation (the latest show_structure), or null when none was shown yet. */
 export function lastStructure(messages: BuildChatMessage[]): Structure | null {
@@ -65,7 +76,7 @@ export function buildChatTools(
     show_structure: tool({
       description:
         "Show the person the tables and columns you propose, as a plain table. Nothing is built. Call it whenever you propose or change the tables.",
-      inputSchema: StructureSchema,
+      inputSchema: ShowStructureInput,
       execute: async (structure) => {
         agreed = structure;
         return "shown" as const;
@@ -80,25 +91,14 @@ export function buildChatTools(
     ask_preference: tool({
       description:
         "Ask the person one short question as a card of options. They pick one (or several when `multiple` is true), or type their own answer. Their answer is returned as text.",
-      inputSchema: z.object({
-        question: z.string().describe("One short question in plain words."),
-        // Five asked for in the prompt; a sixth is tolerated rather than failing the turn over it.
-        options: z.array(z.string()).min(2).max(6).describe("Two to five short answers."),
-        multiple: z.boolean().optional().describe("True when more than one answer can apply, e.g. which things to show. Default false: pick one."),
-      }),
-      outputSchema: z.string(),
+      inputSchema: AskPreferenceInput,
+      outputSchema: AskPreferenceOutput,
     }),
 
     build_app: tool({
       description: "Build a tracking app from a complete brief. Returns the new app's name and slug.",
-      inputSchema: z.object({
-        brief: z
-          .string()
-          .describe(
-            "In plain words, in this order: the pain point; what they decide at a glance; their rules with the numbers worked out; then what is tracked, the columns, the category choices exactly as they named them, and the currency.",
-          ),
-      }),
-      execute: async ({ brief }, { toolCallId }) => {
+      inputSchema: BuildAppInput,
+      execute: async ({ brief }, { toolCallId }): Promise<BuildAppOutput> => {
         const steps: string[] = [];
         const report = (state: ProgressData["state"]) => writer.write({ type: "data-progress", id: toolCallId, data: { steps: [...steps], state } });
         const step = (label: string) => {
@@ -158,15 +158,8 @@ export function buildChatTools(
     design_view: tool({
       description:
         "Design one custom Overview view for an app, tailored to the person's scenario, composed from the standard cards, rings, bars, charts and lists. Returns a preview the person can add.",
-      inputSchema: z.object({
-        slug: z.string().describe("The app's slug."),
-        request: z
-          .string()
-          .describe(
-            "The decision the view must answer and the rules with their numbers and colours, in the person's words (e.g. today's spending against the RM38.71 daily ceiling, green within and red over). Keep their own wording for shapes and warnings.",
-          ),
-      }),
-      execute: async ({ slug, request }) => {
+      inputSchema: DesignViewInput,
+      execute: async ({ slug, request }): Promise<DesignViewOutput> => {
         const bundle = await getAppBundle(tenantId, slug);
         if (!bundle) throw new UserFacingError(`No app with slug ${slug}.`);
         // Logged as design_view, as the same request from the app page is.
@@ -199,4 +192,8 @@ export function buildChatTools(
 }
 
 export type BuildChatTools = InferUITools<ReturnType<typeof buildChatTools>>;
-export type BuildChatMessage = UIMessage<never, DataParts, BuildChatTools>;
+export type BuildChatMessage = UIMessage<never, BuildChatDataParts, BuildChatTools>;
+
+// The web's chat message must be exactly the shared one: a tool whose input or output drifts fails the type-check here.
+const _sameMessage: Equals<BuildChatMessage, SharedBuildChatMessage> = true;
+void _sameMessage;
