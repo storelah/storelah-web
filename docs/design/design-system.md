@@ -7,17 +7,17 @@ Minimal, modern, rounded and soft. Three colours: white background, light grey s
 | Token | Value | Use |
 | --- | --- | --- |
 | `--color-bg` | #ffffff | page and card background |
-| `--color-surface` / `--color-surface-2` | #f6f6f7 / #ededef | grouped areas, secondary buttons, chips, hover |
+| `--color-surface` / `--color-surface-2` | #f6f6f7 / #ededef | grouped areas, secondary buttons, filter chips, hover |
 | `--color-line` / `--color-line-strong` | #e5e5e8 / #d4d4d8 | borders, dividers, focus border |
 | `--color-ink` / `-2` / `-3` | #0a0a0a / #52525b / #8b8b94 | text: primary, secondary, tertiary |
-| `--color-ok` / `--color-warn` / `--color-bad` | green / amber / red | status only, always at 10% tint behind text |
+| `--color-ok` / `--color-warn` / `--color-bad` | green / amber / red | status only; on a badge (`Chip`) as coloured text on an outline (page background, 1px `line` border), never a tinted fill |
 | `--radius-sm/md/lg/xl/pill` | 10 / 14 / 20 / 28 / 999 px | inputs md, cards lg, app cards xl, buttons and chips pill |
 
 Tailwind classes map directly: `bg-bg`, `bg-surface`, `text-ink-2`, `border-line`, `rounded-[var(--radius-lg)]`.
 
 ## Primitives (`src/components/ui/index.tsx`)
 
-`Button` (primary black pill, secondary grey, ghost, danger; sizes sm/md/lg), `ButtonLink`, `Card` (`muted` for grey), `CardTitle` (with a right-aligned hint), `Chip` (neutral/ok/warn/bad/ink), `Eyebrow` (small uppercase label), `PageTitle`, `Empty`, `Stat`. Utilities in CSS: `surface`, `surface-muted`, `input`, `label`, `scrollbar-none`.
+`Button` (primary black pill, secondary grey, ghost, danger; sizes sm/md/lg), `ButtonLink`, `Card` (`muted` for grey), `CardTitle` (with a right-aligned hint), `Chip` (neutral/ok/warn/bad/ink; sizes xs/sm/md; outlined on the page background with coloured text, no tinted fill), `Eyebrow` (small uppercase label), `PageTitle`, `Empty`, `Stat`. Utilities in CSS: `surface`, `surface-muted`, `input`, `label`, `scrollbar-none`.
 
 Rules: one accent (black, or the app's colour inside a coloured app; always through the `accent` tokens, never `bg-ink`); the page itself is never coloured; colour carries status only; every interactive element is a pill or rounded-md; no shadows: separate with a 1px `line` border or a `surface` fill; text sizes 11 / 12 / 14 / 16 / 24-30 px; motion is spring-based and short (motion/react).
 
@@ -67,7 +67,7 @@ An app can be given one of five colours (red, orange, green, blue, purple; store
 
 | What takes the colour | Tokens | In a coloured app |
 | --- | --- | --- |
-| Primary buttons, switches, the ink chip | `accent`, `accent-hover`, `accent-ink` | the colour's strong tone |
+| Primary buttons, switches | `accent`, `accent-hover`, `accent-ink` | the colour's strong tone |
 | Data fills in app components: progress bars and rings, ranked bars, calendar chips, heatmap shades, today's date | `data`, `data-ink` | the colour's strong tone (default blue `#2563eb`) |
 | The track of the app's view tabs and the labels resting on it | `track`, `track-ink`, `track-ink-hover` | the same strong tone; the active pill stays white with black text |
 | Chart series | passed to the chart as `colors` (default: the blue scale `DEFAULT_DATA_THEME`) | the palette's six steps, leading with the accent |
