@@ -28,6 +28,9 @@ export function safeNext(value: unknown): string | null {
   return path;
 }
 
+/** Where someone goes once let in: `next` when it is a safe place to come back to, else Build. */
+export const nextOrBuild = (next: unknown): string => safeNext(next) ?? "/build";
+
 /** The landing page, carrying `next` when it is a safe place to come back to. */
 export function gateHref(next: unknown): string {
   const path = safeNext(next);

@@ -161,6 +161,7 @@ export const env = {
   /**
    * The pre-release gate: on unless PRERELEASE_GATE=off. While on, only a signed-in user who entered PRERELEASE_CODE
    * sees any app page (the rest are sent to the landing page). Off, signing in is enough (Log in on the landing page).
+   * The code is asked once per account, not per sign-in.
    */
   prereleaseGate: () => process.env.PRERELEASE_GATE?.trim().toLowerCase() !== "off",
 

@@ -66,6 +66,9 @@ export function proxy(request: NextRequest) {
   if (isApi(pathname)) return finish(NextResponse.json({ error: "Sign in to continue." }, { status: 401 }));
   // The Payload admin stays out of sight for visitors, as before.
   if (under(pathname, "/admin")) return finish(NextResponse.redirect(new URL("/", env.publicBaseUrl())));
+  // A server action posted from an app page (its session ended meanwhile) goes on: a redirect here would carry the POST
+  // to the landing page, which has no such action. Each action checks access itself and redirects the way Next expects.
+  if (request.headers.has("next-action")) return pass();
   // Every other matched path is an app page: to the landing page, coming back here once signed in with the code.
   return finish(NextResponse.redirect(new URL(gateHref(pathname + request.nextUrl.search), env.publicBaseUrl())));
 }

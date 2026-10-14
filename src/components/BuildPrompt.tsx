@@ -177,7 +177,8 @@ export function BuildPrompt({
   const previewing = !active ? params.get(PREVIEW_PARAM) : null;
   // True while the open preview is the history entry this page pushed, so closing it is a step back.
   const pushedPreview = useRef(false);
-  // Each previewed template, drawn on the server (templatePreview), kept for the visit: undefined while it loads.
+  // Each previewed template, drawn on the server (templatePreview), kept for the visit: undefined while it loads. A
+  // failed load is kept as "error" (not retried by itself, so a lasting failure does not loop) until "Try again".
   const [previews, setPreviews] = useState<Record<string, SheetContent>>({});
   // Run once the sheet has closed, in place of Vaul returning focus to the card that opened it.
   const afterSheet = useRef<(() => void) | null>(null);
@@ -190,7 +191,7 @@ export function BuildPrompt({
     let live = true;
     templatePreview(previewing).then(
       (r) => live && setPreviews((p) => ({ ...p, [previewing]: r })),
-      () => live && setPreviews((p) => ({ ...p, [previewing]: null })),
+      () => live && setPreviews((p) => ({ ...p, [previewing]: "error" })),
     );
     return () => {
       live = false;
@@ -212,12 +213,20 @@ export function BuildPrompt({
     }
   }
 
-  /** Picks `t` from the sheet or the bar: the preview's history entry becomes the pick's (/build?template=<slug>). */
+  /**
+   * Picks `t` from the sheet or the bar; the URL names the pick (/build?template=<slug>). A preview this page pushed is
+   * stepped back over first, so its entry does not linger behind the pick and Back leaves Build as it did before.
+   */
   function choose(t: TemplateChoice, next: "choose" | "customise") {
     setPicked(t);
     setMode(next);
-    pushedPreview.current = false;
-    window.history.replaceState(null, "", templateUrl(t));
+    if (pushedPreview.current) {
+      pushedPreview.current = false;
+      window.addEventListener("popstate", () => window.history.replaceState(null, "", templateUrl(t)), { once: true });
+      window.history.back();
+    } else {
+      window.history.replaceState(null, "", templateUrl(t));
+    }
     if (next === "customise") {
       // The bar mounts with this render; a computer gets the cursor in it, a phone its keyboard (they asked to type).
       afterSheet.current = () => input.current?.focus({ preventScroll: true });
@@ -228,9 +237,9 @@ export function BuildPrompt({
     }
     // Chosen on the page itself (no sheet open), focus moves now.
     if (!previewing) {
-      const next = afterSheet.current;
+      const focus = afterSheet.current;
       afterSheet.current = null;
-      requestAnimationFrame(() => next?.());
+      requestAnimationFrame(() => focus?.());
     }
   }
 
@@ -362,7 +371,7 @@ export function BuildPrompt({
           aria-hidden
           className={cx("pointer-events-none invisible absolute inset-x-0 top-0 whitespace-pre-wrap break-words px-6 pb-2 text-base leading-6", picked ? "pt-3" : "pt-5")}
         >
-          {text + "​"}
+          {text + "\u200b"}
         </div>
         <textarea
           ref={input}
@@ -532,6 +541,13 @@ export function BuildPrompt({
         onClose={closePreview}
         onUse={(t) => choose(t, "choose")}
         onCustomise={(t) => choose(t, "customise")}
+        onRetry={() =>
+          setPreviews((p) => {
+            const rest = { ...p };
+            if (previewing) delete rest[previewing];
+            return rest;
+          })
+        }
         onCloseAutoFocus={(e) => {
           const next = afterSheet.current;
           if (!next) return;

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import CodeSlots, { type CodeSlotsStatus } from "@/components/reactbits/CodeSlots";
 import { authClient } from "@/lib/auth-client";
-import { safeNext } from "@/lib/next-path";
+import { nextOrBuild } from "@/lib/next-path";
 import { PRERELEASE_CODE_LENGTH } from "@/lib/prerelease";
 
 /** How long the wordmark must be held before the code box opens. */
@@ -168,10 +168,12 @@ function UnlockDialog({ onClose }: { onClose: () => void }) {
       if (!res.ok) throw new Error(json.error ?? "That code isn't right.");
       setStatus("success");
       // Back to the page the app's gate sent them from, else Build.
-      const to = safeNext(new URLSearchParams(window.location.search).get("next")) ?? "/build";
+      const to = nextOrBuild(new URLSearchParams(window.location.search).get("next"));
       if (json.next === "signin") {
         setMessage("Opening Google");
-        await authClient.signIn.social({ provider: "google", callbackURL: `/api/prerelease/claim?next=${encodeURIComponent(to)}` });
+        // Resolves with an error instead of throwing when sign-in cannot start: shown, and the box can be used again.
+        const { error } = await authClient.signIn.social({ provider: "google", callbackURL: `/api/prerelease/claim?next=${encodeURIComponent(to)}` });
+        if (error) throw new Error(error.message || "Google sign-in could not start. Try again.");
       } else {
         setMessage("Opening storelah");
         router.push(to);

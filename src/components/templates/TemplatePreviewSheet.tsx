@@ -16,8 +16,8 @@ import { Button, cx } from "@/components/ui";
 import type { TemplateChoice } from "@/components/BuildPrompt";
 import { usePhone } from "@/lib/use-phone";
 
-/** undefined: loading; null: not available (unknown, unpublished, or it failed to load). */
-export type SheetContent = { choice: TemplateChoice; overview: ReactNode } | null | undefined;
+/** undefined: loading; null: not available to this reader; "error": the load failed (it can be retried). */
+export type SheetContent = { choice: TemplateChoice; overview: ReactNode } | null | "error" | undefined;
 
 export function TemplatePreviewSheet({
   open,
@@ -26,6 +26,7 @@ export function TemplatePreviewSheet({
   onClose,
   onUse,
   onCustomise,
+  onRetry,
   onCloseAutoFocus,
 }: {
   open: boolean;
@@ -35,11 +36,13 @@ export function TemplatePreviewSheet({
   onClose: () => void;
   onUse: (choice: TemplateChoice) => void;
   onCustomise: (choice: TemplateChoice) => void;
+  /** Loads the overview again after a failed load. */
+  onRetry: () => void;
   /** Where focus goes once the sheet has closed (Vaul's default returns it to the card that opened it). */
   onCloseAutoFocus?: (e: Event) => void;
 }) {
   const phone = usePhone();
-  const ready = content ? content.choice : null;
+  const ready = content && content !== "error" ? content.choice : null;
   return (
     <Drawer.Root open={open} onOpenChange={(o) => !o && onClose()} direction={phone ? "bottom" : "right"}>
       <Drawer.Portal>
@@ -77,6 +80,13 @@ export function TemplatePreviewSheet({
               </div>
             ) : content === null ? (
               <p className="text-sm text-ink-2">This template is not available. Pick another one.</p>
+            ) : content === "error" ? (
+              <div className="space-y-3">
+                <p className="text-sm text-ink-2">This template could not be loaded.</p>
+                <Button variant="secondary" size="sm" onClick={onRetry}>
+                  Try again
+                </Button>
+              </div>
             ) : (
               content.overview
             )}

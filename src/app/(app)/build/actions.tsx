@@ -3,22 +3,24 @@
 import type { TemplateChoice } from "@/components/BuildPrompt";
 import { NewAppCard } from "@/components/templates/NewAppCard";
 import { TemplateOverview } from "@/components/templates/TemplateOverview";
-import { pageMember } from "@/lib/access";
+import { pageMember, requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { SLUG } from "@/lib/templates/http";
 import { exportAppSpec, getTemplate } from "@/lib/templates/templates";
 
 /**
  * A published template drawn for the Build page's preview sheet (TemplateOverview, as on its own page, rendered on the
- * server where TemplatePreview runs), with the pick it would make. Null for a malformed slug, a template that does not
- * exist, or a draft (only a published template can be used from Build), and for anyone not a member.
+ * server where TemplatePreview runs), with the pick it would make: a published template, or the reader's own draft (it
+ * can be picked by URL and used, like on its page). Null for a malformed slug or a template the reader cannot see.
+ * Someone no longer a member (their session ended since the page loaded) is sent to the landing page, as the page
+ * itself would be. While an admin simulates an account the read goes without a workspace: a server action counts as a
+ * write then (currentTenantId would refuse it), and published templates are all the simulated view can use anyway.
  */
 export async function templatePreview(slug: string): Promise<{ choice: TemplateChoice; overview: React.ReactNode } | null> {
   if (typeof slug !== "string" || !SLUG.test(slug)) return null;
-  const member = await pageMember();
-  if (!member) return null;
-  const template = await getTemplate(slug, await currentTenantId());
-  if (!template || template.status !== "published") return null;
+  const member = await requirePageAccess();
+  const template = await getTemplate(slug, member.simulation ? undefined : await currentTenantId());
+  if (!template || (template.status !== "published" && !template.isMine)) return null;
   return { choice: { slug: template.slug, name: template.name, icon: template.icon }, overview: <TemplateOverview template={template} heading="h2" /> };
 }
 

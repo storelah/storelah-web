@@ -8,14 +8,14 @@ import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { gateHref, safeNext } from "@/lib/next-path";
+import { gateHref, nextOrBuild } from "@/lib/next-path";
 import { admit, PASS_COOKIE, validPass } from "@/lib/prerelease-pass";
 
 export async function GET(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (session && validPass(req.cookies.get(PASS_COOKIE)?.value)) await admit(session.user.id);
   const next = req.nextUrl.searchParams.get("next");
-  const to = session ? (safeNext(next) ?? "/build") : gateHref(next);
+  const to = session ? nextOrBuild(next) : gateHref(next);
   // The public origin, not req.url: behind Railway that is the bind address (`next start -H ::`, PORT 8080), so it read https://[::]:8080.
   const res = NextResponse.redirect(new URL(to, env.publicBaseUrl()));
   res.cookies.set(PASS_COOKIE, "", { path: "/api/prerelease", maxAge: 0, httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
