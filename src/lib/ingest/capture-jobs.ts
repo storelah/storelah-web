@@ -14,12 +14,16 @@ import * as t from "@/lib/db/schema";
 import { getObjectBytes } from "@/lib/storage/s3";
 import { withUsageContext, type UsageContext } from "@/lib/usage/context";
 import { recordRequest, recordStep } from "@/lib/usage/queue";
-import type { HeldPlaceOption } from "@/lib/held-reason";
+import { UNFILLED_PREFIX, type HeldPlaceOption } from "@/lib/held-reason";
+import { hasCaptureFollowers, publishCapture } from "./capture-events";
 import { readStage, readStageDetail } from "./stages";
 import { createCaptureJobs, DEFAULTS, type CaptureStore, type JobRow, type NewJob } from "./jobs";
 
-/** What the route hands a fresh job: the bytes it already has, who it is for, and when the request started. */
-export type CaptureJobExtra = { audio?: Buffer; usage?: UsageContext; startedAt?: number };
+/**
+ * What the route hands a fresh job: the bytes it already has, who it is for, when the request started, and when the row
+ * was accepted and queued (`acceptedAt`, for timings.queued).
+ */
+export type CaptureJobExtra = { audio?: Buffer; usage?: UsageContext; startedAt?: number; acceptedAt?: number };
 
 const jobColumns = {
   id: t.captures.id,
@@ -62,7 +66,9 @@ export const pgCaptureStore: CaptureStore = {
   async claim(id, expectedAttempts) {
     const [row] = await db
       .update(t.captures)
-      .set({ attempts: sql`${t.captures.attempts} + 1`, updatedAt: sql`now()` })
+      // A new attempt starts with no step (so the table hides its "Filling in…" row while it backs off and starts over).
+      // collection_id stays: the table an earlier attempt routed the entry to, where giving up still holds it (fail).
+      .set({ attempts: sql`${t.captures.attempts} + 1`, updatedAt: sql`now()`, stage: null, stageDetail: null })
       .where(and(eq(t.captures.id, id), eq(t.captures.status, "processing"), eq(t.captures.attempts, expectedAttempts)))
       .returning(jobColumns);
     return row ? asJob(row) : null;
@@ -76,16 +82,43 @@ export const pgCaptureStore: CaptureStore = {
       .limit(limit);
     return rows.map(asJob);
   },
+  /**
+   * Gives up on a capture. One that any attempt routed to a table (collection_id is written only at "routed" while a
+   * capture is processing, and kept across attempts) is not dropped: it is held in that table, the latest routed one,
+   * with `decision.unfilled`, so Logs shows it as "Missing details" and the person can fill it in. Anything else is
+   * failed with the reason.
+   */
   async fail(id, attempts, reason) {
-    await db
+    const routed = sql`(${t.captures.collectionId} is not null)`;
+    const [row] = await db
       .update(t.captures)
-      .set({ status: "failed", error: reason, updatedAt: sql`now()` })
-      .where(and(eq(t.captures.id, id), eq(t.captures.status, "processing"), eq(t.captures.attempts, attempts)));
+      .set({
+        status: sql`case when ${routed} then 'needs_confirmation' else 'failed' end`,
+        error: sql`case when ${routed} then ${`${UNFILLED_PREFIX} ${reason}`} else ${reason} end`,
+        decision: sql`case when ${routed} then ${t.captures.decision} || ${JSON.stringify({ unfilled: "extract_failed" })}::jsonb else ${t.captures.decision} end`,
+        collectionId: sql`case when ${routed} then ${t.captures.collectionId} else null end`,
+        stage: null,
+        stageDetail: null,
+        updatedAt: sql`now()`,
+      })
+      .where(and(eq(t.captures.id, id), eq(t.captures.status, "processing"), eq(t.captures.attempts, attempts)))
+      .returning({ tenantId: t.captures.tenantId });
+    if (row) publishFinal(row.tenantId, id);
   },
 };
 
+/** The final view to whoever follows this capture live (GET /api/captures/:id/events); read only when someone does. */
+function publishFinal(tenantId: string, id: string) {
+  if (!hasCaptureFollowers(id)) return;
+  void captureView(tenantId, id)
+    .then((view) => view && publishCapture(id, { type: "final", view }))
+    .catch((e: Error) => console.warn(`capture ${id}: final view not published: ${e.message}`));
+}
+
 /** A capture's stage timings (captures.timings) as latency steps, so the dashboard shows where one ingestion's time goes. */
 const STAGES = [
+  ["queued", "capture.queued"],
+  ["recent", "capture.recent"],
   ["listCollections", "capture.list_collections"],
   ["transcribe", "capture.transcribe"],
   ["storage", "capture.storage"],
@@ -95,34 +128,45 @@ const STAGES = [
   ["extractWait", "capture.extract_wait"],
 ] as const;
 
-/** Shows the transcript on the row as soon as speech-to-text returns it, so a poll can show what was heard. */
+/**
+ * The early writes on a claimed row (transcript, step) are single UPDATEs on the owner connection, one round trip each
+ * instead of withTenant's transaction (begin, tenant, role, update, commit): they touch only this row, found by its
+ * primary key and its tenant, both taken from the row the job claimed (as the claim itself does), and never read
+ * anything. Guarded on "processing" so a late write never touches a finished row.
+ */
+const ownRow = (row: JobRow) => and(eq(t.captures.id, row.id), eq(t.captures.tenantId, row.tenantId), eq(t.captures.status, "processing"));
+
+/** Shows the transcript on the row as soon as speech-to-text returns it, so the card can show what was heard. */
 function saveTranscript(row: JobRow, text: string) {
-  void withTenant(row.tenantId, (tx) =>
-    tx
-      .update(t.captures)
-      .set({ transcript: text })
-      .where(and(eq(t.captures.id, row.id), eq(t.captures.status, "processing"))),
-  ).catch((e: Error) => console.warn(`capture ${row.id}: transcript not saved early: ${e.message}`));
+  publishCapture(row.id, { type: "transcript", transcript: text });
+  void db
+    .update(t.captures)
+    .set({ transcript: text })
+    .where(ownRow(row))
+    .catch((e: Error) => console.warn(`capture ${row.id}: transcript not saved early: ${e.message}`));
 }
 
 /**
- * Shows the step a capture is starting on the row (captures.stage and stage_detail, src/lib/ingest/stages.ts:
- * transcribing, understanding, filing {table, app}, extracting, saving), so a poll can show what is
- * happening now. One UPDATE by primary key per step, guarded on "processing" so a late write never touches a finished
- * row; fire-and-forget, never on the critical path. The writes of one capture are chained, so a step never lands
- * before the one it follows (filing and saving can be a few ms apart).
+ * Shows the step a capture is starting on (captures.stage and stage_detail, src/lib/ingest/stages.ts: transcribing,
+ * understanding, filing or routed {table, app, …}, extracting, saving): published at once to live followers (the
+ * events route), and written to the row for everyone else. `routed` also writes collection_id, the table the entry now
+ * belongs to whatever happens next (a later failure, in this attempt or a retry, is held there, see pgCaptureStore.fail,
+ * and the app's table shows it as a row being filled in); a retry that routes it again writes its own. The outcome's
+ * write sets it for good (null when that attempt ended without a table). One UPDATE per step, fire-and-forget,
+ * never on the critical path; the writes of one capture are chained, so a step never lands before the one it follows
+ * (routed and saving can be a few ms apart).
  */
 function stageWriter(row: JobRow) {
   let chain: Promise<unknown> = Promise.resolve();
   return (stage: t.CaptureStage, stageDetail: t.CaptureStageDetail | null) => {
+    publishCapture(row.id, { type: "stage", stage, stageDetail });
+    const routedTo = stage === "routed" ? stageDetail?.collectionId : undefined;
     chain = chain
       .then(() =>
-        withTenant(row.tenantId, (tx) =>
-          tx
-            .update(t.captures)
-            .set({ stage, stageDetail })
-            .where(and(eq(t.captures.id, row.id), eq(t.captures.status, "processing"))),
-        ),
+        db
+          .update(t.captures)
+          .set({ stage, stageDetail, ...(routedTo ? { collectionId: routedTo } : {}) })
+          .where(ownRow(row)),
       )
       .catch((e: Error) => console.warn(`capture ${row.id}: stage ${stage} not saved: ${e.message}`));
   };
@@ -133,6 +177,8 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
   const usage: UsageContext = extra?.usage ?? { requestId: randomUUID(), userId: row.userId, tenantId: row.tenantId, flow: "ingest" };
   // A resumed job has no request start; its end-to-end time is measured from this attempt.
   const started = extra?.startedAt ?? Date.now();
+  // Accepted → this job started (waiting for a free slot in the queue, and the claim): the first attempt only.
+  const queuedMs = extra?.acceptedAt && row.attempts === 1 ? Date.now() - extra.acceptedAt : undefined;
   const kind = row.kind === "voice" ? "ingest.web_voice" : "ingest.web_text";
   await withUsageContext(usage, async () => {
     let audio: CaptureInput["audio"];
@@ -149,6 +195,7 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
       audio,
       appId: row.appId ?? undefined,
       captureId: row.id,
+      queuedMs,
       onTranscript: (text) => saveTranscript(row, text),
       onStageStart: stageWriter(row),
     };
@@ -160,6 +207,7 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
       throw e;
     }
     const capture = result.capture;
+    publishFinal(row.tenantId, row.id);
     // A capture that saved nothing ("failed": nothing heard, no match, nothing valid) counts as an error.
     recordRequest(kind, Date.now() - started, { error: capture.status === "failed", context: usage });
     const timings = (capture.timings ?? {}) as Record<string, number>;

@@ -25,7 +25,7 @@ shows its pools.
 | --- | --- | --- |
 | `DATABASE_URL` | the app's queries, through PgBouncer | `postgres://postgres:postgres@localhost:6434/dataapp` |
 | `DATABASE_DIRECT_URL` | Postgres directly: migrations, Payload, admin read pool | `postgres://postgres:postgres@localhost:5434/dataapp` (unset = `DATABASE_URL`) |
-| `DB_POOL_MAX` | app connections per process | `5` |
+| `DB_POOL_MAX` | app connections per process (pages, API and capture jobs share it) | `10` |
 | `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT` | S3 API (server-side; browser-reachable) | `http://localhost:9100` |
 | `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE` | credentials and bucket | us-east-1, minioadmin, minioadmin, captures, true |
 | `DASHSCOPE_API_KEY` | Qwen chat + ASR | required |
