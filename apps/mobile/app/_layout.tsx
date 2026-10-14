@@ -1,11 +1,35 @@
+import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// Keyed by PostScript name, matching the fonts the expo-font plugin embeds (app.config.ts). In a dev or store build
+// they are already registered; in Expo Go this loads them. On error the app keeps the system fonts.
+const FONTS = {
+  "Geist-Regular": require("../assets/fonts/Geist-Regular.ttf"),
+  "Geist-Medium": require("../assets/fonts/Geist-Medium.ttf"),
+  "Geist-SemiBold": require("../assets/fonts/Geist-SemiBold.ttf"),
+  "GeistMono-Regular": require("../assets/fonts/GeistMono-Regular.ttf"),
+  "GeistMono-Medium": require("../assets/fonts/GeistMono-Medium.ttf"),
+};
+
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts(FONTS);
+  const ready = fontsLoaded || fontError != null;
+
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
+  if (!ready) return null;
+
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
