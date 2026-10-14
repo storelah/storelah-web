@@ -58,19 +58,39 @@ export default function PrivacyPage() {
 
         <section className="mt-10">
           <h2 className={sectionTitle}>What we collect</h2>
+          {/*
+            Keep this list in step with what the app stores per person (src/lib/db/schema.ts and the Payload collections):
+            auth_users / auth_sessions, the tenant's apps, records, captures and conversations, ai_usage_daily,
+            latency_daily, voice_conversations, user_activity_daily, rate_limits, ai_usage_log and payload.waitlist.
+          */}
           <ul className={list}>
             <li>Your account: the name, email address and profile image from your Google or Apple account.</li>
-            <li>What you put in: your apps, their entries, your voice recordings and their transcripts.</li>
             <li>
-              Waitlist: the email address you enter on our home page, even if you never sign in. Unsubscribing (there is a
-              link in every email) stops the emails, but we keep the address, marked as unsubscribed, so it is not emailed
+              Sign-in sessions: the IP address and browser (user agent) of each device you are signed in on, to keep your
+              account secure.
+            </li>
+            <li>
+              What you put in: your apps, their entries, your build chats, your voice recordings, their transcripts and what
+              we extracted from them.
+            </li>
+            <li>
+              Waitlist: the email address you enter on our home page, even if you never sign in, with your browser (user
+              agent) and a salted hash of your IP address (never the address itself) to spot abuse. Unsubscribing (there is
+              a link in every email) stops the emails, but we keep the address, marked as unsubscribed, so it is not emailed
               again. To have it removed, email{" "}
               <a href="mailto:team@storelah.com" className={link}>
                 team@storelah.com
               </a>
               .
             </li>
-            <li>Usage counts: how many captures, builds and AI requests you make, so we can apply fair-use limits.</li>
+            <li>
+              Usage: how many captures, builds, voice conversations and AI requests you make, how long they take, and how
+              many seconds a day you actively use the app, so we can apply fair-use limits and understand our costs.
+            </li>
+            <li>
+              AI request samples: for every AI request that fails and a small sample of the others, a shortened copy of
+              what was sent and returned (for example a transcript), so we can find and fix errors.
+            </li>
           </ul>
           <p className={body}>We do not sell your data and we do not use it for advertising.</p>
         </section>
@@ -90,9 +110,10 @@ export default function PrivacyPage() {
 
         <section className="mt-10">
           <h2 className={sectionTitle}>How long we keep it</h2>
+          {/* The 14 days is the debug log's purge age (USAGE_CALL_LOG_DAYS, src/lib/usage/queue.ts); change both together. */}
           <p className={body}>
-            We keep your account, apps, entries, recordings and transcripts for as long as your account exists. Usage
-            counts are kept as totals after the details are removed.
+            We keep your account, apps, entries, build chats, recordings and transcripts for as long as your account
+            exists. AI request samples are deleted after 14 days. Usage is kept as daily totals per person.
           </p>
         </section>
 
