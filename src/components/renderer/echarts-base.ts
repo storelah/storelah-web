@@ -6,36 +6,14 @@
  * Plain values and functions, no React and no directive: importable from server and client modules alike. The
  * chart itself is drawn by <EChart> (./EChart.tsx, client only).
  *
- * Charts are drawn on a canvas, which cannot read CSS tokens, so colours are literal here: the app palette's series
- * colours come in as `colors` (Renderer passes activeTheme(app)?.chart), the neutrals mirror src/app/tokens.css.
+ * The colours (series, the two schemes, heat shades) are @storelah/shared/theme/chart's, re-exported here: the app
+ * palette's series colours come in as `colors` (Renderer passes activeTheme(app)?.chart).
  */
-import { DEFAULT_DATA_THEME } from "@/lib/themes";
 import { shortNumber } from "@/lib/format";
-import { ON_COLOR_SHADE_ALPHA, SHADE_MIX } from "@storelah/shared/render/color-card";
+import type { ChartInk } from "@storelah/shared/theme/chart";
 
-/** Series colours of an uncoloured app: the blue data scale. */
-export const DEFAULT_SERIES: string[] = [...DEFAULT_DATA_THEME.chart];
-
-/** Series on a coloured view: white at falling strengths, so they read on any fill without a colour of their own. */
-export const ON_COLOR_SERIES = ["rgba(255,255,255,0.95)", "rgba(255,255,255,0.72)", "rgba(255,255,255,0.52)", "rgba(255,255,255,0.36)", "rgba(255,255,255,0.24)", "rgba(255,255,255,0.14)"];
-
-/** The ink of one scheme: axis labels, legend text, guide lines, the soft track behind bars, and an empty cell. */
-export type ChartInk = { label: string; legend: string; guide: string; track: string; empty: string };
-
-/**
- * The two colour schemes of a chart. Guides are faint dashed horizontals with a soft column track behind each bar:
- * enough to trace a value across, never a ruled grid. `empty` is a cell with no data (heatmaps), --color-surface.
- */
-export const CHART_SCHEME: { light: ChartInk; onColor: ChartInk } = {
-  light: { label: "#8b8b94", legend: "#52525b", guide: "rgba(10,10,10,0.08)", track: "rgba(10,10,10,0.035)", empty: "#f6f6f7" },
-  onColor: { label: "rgba(255,255,255,0.72)", legend: "rgba(255,255,255,0.86)", guide: "rgba(255,255,255,0.18)", track: "rgba(255,255,255,0.08)", empty: "rgba(255,255,255,0.08)" },
-};
-
-/** The scheme for a chart on white (default) or on a coloured view's glass well (`onColor`). */
-export const chartInk = (onColor?: boolean): ChartInk => (onColor ? CHART_SCHEME.onColor : CHART_SCHEME.light);
-
-/** The series colours to use: on colour always ON_COLOR_SERIES; otherwise the app's, or the default blue. */
-export const seriesColors = (colors?: string[], onColor?: boolean): string[] => (onColor ? ON_COLOR_SERIES : colors?.length ? colors : DEFAULT_SERIES);
+// The colours (series, schemes, heat shades) are shared with the Expo app.
+export * from "@storelah/shared/theme/chart";
 
 /** Chart heights: inside a card, and bare inside another card (a block view). */
 export const CHART_HEIGHT = { card: 240, bare: 220 } as const;
@@ -100,18 +78,3 @@ export const BAR_MAX_WIDTH = 28;
 export const barTrack = (ink: ChartInk) => ({ showBackground: true, backgroundStyle: { color: ink.track, borderRadius: BAR_RADIUS } });
 /** A faint fill under a line, in the series colour. */
 export const lineArea = (onColor?: boolean) => ({ areaStyle: { opacity: onColor ? 0.12 : 0.08 }, symbolSize: 6 });
-
-// The heat shade steps live with the colour card in the shared package (it re-declares them for its own fill).
-export { ON_COLOR_SHADE_ALPHA, SHADE_MIX } from "@storelah/shared/render/color-card";
-
-/**
- * The heat shades as literal colours for a canvas (CSS does this with color-mix): `base` (a #rrggbb data colour)
- * mixed into the empty cell at each SHADE_MIX step. On colour, white at rising strengths.
- */
-export function heatShades(base: string, onColor?: boolean): string[] {
-  if (onColor) return ON_COLOR_SHADE_ALPHA.map((a) => `rgba(255,255,255,${a})`);
-  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  if (!/^#[0-9a-f]{6}$/i.test(base)) return SHADE_MIX.map(() => base);
-  const [a, b] = [rgb(base), rgb(CHART_SCHEME.light.empty)];
-  return SHADE_MIX.map((m) => `#${a.map((c, i) => Math.round((c * m + b[i] * (100 - m)) / 100).toString(16).padStart(2, "0")).join("")}`);
-}
