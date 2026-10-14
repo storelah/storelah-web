@@ -8,6 +8,8 @@ import { getAccess } from "@/lib/access";
 import { getConversation } from "@/lib/conversations";
 import { currentTenantId } from "@/lib/db/tenant";
 import { buildModelOptions } from "@/lib/ai/build-models";
+import { buildModelQuotas } from "@/lib/ai/usage";
+import type { ModelQuota } from "@/lib/ai/models";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +27,10 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
   const member = access.signedIn && access.admitted ? access : null;
   const id = one(params.c);
   const tenantId = member ? await currentTenantId() : null;
-  const [conversation, gallery] = await Promise.all([
+  const [conversation, gallery, quotas] = await Promise.all([
     member && tenantId && id ? getConversation(tenantId, member.userId, id) : null,
     readGallery({ mine: false }),
+    member ? readQuotas(models.models) : [],
   ]);
   // The pick to open with: the conversation's base, else ?template= (any template the reader may see, their drafts included).
   const wanted = conversation ? (conversation.templateSlug ?? undefined) : one(params.template);
@@ -42,12 +45,26 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
         signedIn={access.signedIn}
         admitted={!!member}
         models={models}
+        quotas={quotas}
         conversation={conversation}
         initialTemplate={initial ? choiceOf(initial) : null}
         templates={conversation ? [] : pickItems(builtIn(gallery.published))}
       />
     </div>
   );
+}
+
+/**
+ * The picker's quotas, as /api/models reports them (a member only, like that route), so the picker asks for nothing
+ * when the page opens. Never fails the page: without them the picker shows no figures until it reloads.
+ */
+async function readQuotas(ids: Parameters<typeof buildModelQuotas>[0]): Promise<ModelQuota[]> {
+  try {
+    return await buildModelQuotas(ids);
+  } catch (e) {
+    console.error("Model quotas could not be read:", e);
+    return [];
+  }
 }
 
 /** Storelah's templates as the gallery's cards (server-drawn thumbs, memoised per template version), each a choice. */

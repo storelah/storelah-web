@@ -9,8 +9,8 @@ import { ArrowRight01Icon, ArrowUp02Icon, Cancel01Icon, PencilEdit02Icon } from 
 import { AppReady, BuildChat, BuilderTurn, Thinking } from "@/components/BuildChat";
 import { glyphOf } from "@/components/templates/StarterCard";
 import { TemplatePickGrid, type PickItem } from "@/components/templates/TemplatePickGrid";
-import { ModelPicker } from "@/components/ModelPicker";
-import type { BuildModelId, BuildModelOffer } from "@/lib/ai/models";
+import { ModelPicker, useBuildModels } from "@/components/ModelPicker";
+import type { BuildModelId, BuildModelOffer, ModelQuota } from "@/lib/ai/models";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { PrereleaseCard } from "@/components/auth/PrereleaseCard";
 import ParticleText from "@/components/reactbits/ParticleText";
@@ -83,14 +83,17 @@ type Adoption =
  */
 export function BuildPrompt({
   models: initialModels,
+  quotas,
   signedIn,
   admitted,
   conversation,
   templates = [],
   initialTemplate = null,
 }: {
-  /** The models the picker offers, as the page was rendered; refreshed whenever the picker loads its quotas. */
+  /** The models the picker offers, as the page was rendered; refreshed whenever the quotas reload (useBuildModels). */
   models: BuildModelOffer;
+  /** Each offered model's free quota left, as the page was rendered (none for a visitor). */
+  quotas: ModelQuota[];
   signedIn: boolean;
   admitted: boolean;
   /** A saved conversation to continue (from /build?c=<id>). */
@@ -129,11 +132,7 @@ export function BuildPrompt({
   // A pick an admin has since switched off is forgotten without a word: the picker shows the default, and requests
   // carry no model, so the server builds on that same default.
   const stored = useStoredValue("local", MODEL_KEY);
-  const [offer, setOffer] = useState(initialModels);
-  const buildModel = modelFor(stored, offer);
-  useEffect(() => {
-    if (stored && !offer.models.some((id) => id === stored)) writeStored("local", MODEL_KEY, null);
-  }, [stored, offer]);
+  const [turns, setTurns] = useState(0);
   const { messages, sendMessage, addToolOutput, status, error } = useChat<BuildChatMessage>({
     id: chatId,
     messages: chatId === conversation?.id ? conversation.messages : undefined,
@@ -142,8 +141,17 @@ export function BuildPrompt({
       body: () => ({ model: storedModel() ?? undefined, template: storedTemplate() ?? undefined }),
     }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+    // Each finished response spent tokens (one that failed too: it may have used up the model's quota), so the picker's
+    // quota refreshes on this count. Not the message count: an answered question continues the same assistant message.
+    onFinish: () => setTurns((n) => n + 1),
   });
   const busy = status === "submitted" || status === "streaming";
+  // The offered models and their quotas: the page's, reloaded once each response has finished, failed ones included.
+  const { offer, quotas: quotaOf, reload } = useBuildModels({ models: initialModels, quotas, live: admitted, refreshKey: busy ? null : turns });
+  const buildModel = modelFor(stored, offer);
+  useEffect(() => {
+    if (stored && !offer.models.some((id) => id === stored)) writeStored("local", MODEL_KEY, null);
+  }, [stored, offer]);
   // How many messages there were when the person sent: until the AI SDK has added theirs and set off (a tick later),
   // the send is pending, so the chat and its "Thinking" line are on screen from the very moment of sending.
   const [sentAt, setSentAt] = useState<number | null>(null);
@@ -331,17 +339,9 @@ export function BuildPrompt({
       </div>
       <div className="flex items-center gap-3 px-3 pb-3">
         <div className="min-w-0 flex-1 pl-1">
-          {/* Refreshes the quota (and the offered models) after each turn: the turn has just spent tokens. Hidden when
-              no model is offered: the server builds on its env default. */}
+          {/* Hidden when no model is offered: the server builds on its env default. */}
           {buildModel && (
-            <ModelPicker
-              models={offer.models}
-              value={buildModel}
-              onChange={(id) => writeStored("local", MODEL_KEY, id)}
-              onOffer={setOffer}
-              refreshKey={status === "ready" ? messages.length : -1}
-              live={admitted}
-            />
+            <ModelPicker models={offer.models} quotas={quotaOf} value={buildModel} onChange={(id) => writeStored("local", MODEL_KEY, id)} onOpen={reload} />
           )}
         </div>
         {choosing ? (
