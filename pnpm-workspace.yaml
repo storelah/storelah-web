@@ -10,6 +10,10 @@ packages:
 overrides:
   "drizzle-orm>expo-sqlite": "-"
   "next>babel-plugin-macros": "-"
+# The overrides do not cover optional peers resolved inside apps/mobile: its better-auth -> drizzle-orm legitimately sees
+# expo-sqlite, and pnpm's default peer dedupe then folds the web app's peer-less drizzle-orm into that variant on any
+# re-resolution. Turning the dedupe off keeps the root importer's drizzle-orm (and better-auth's adapter) without expo-sqlite.
+dedupePeerDependents: false
 # Expo packages declare optional peers on each other (expo-* modules); the app installs the ones it uses.
 peerDependencyRules:
   ignoreMissing:
