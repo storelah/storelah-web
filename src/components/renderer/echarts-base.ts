@@ -11,6 +11,7 @@
  */
 import { DEFAULT_DATA_THEME } from "@/lib/themes";
 import { shortNumber } from "@/lib/format";
+import { ON_COLOR_SHADE_ALPHA, SHADE_MIX } from "@storelah/shared/render/color-card";
 
 /** Series colours of an uncoloured app: the blue data scale. */
 export const DEFAULT_SERIES: string[] = [...DEFAULT_DATA_THEME.chart];
@@ -100,17 +101,8 @@ export const barTrack = (ink: ChartInk) => ({ showBackground: true, backgroundSt
 /** A faint fill under a line, in the series colour. */
 export const lineArea = (onColor?: boolean) => ({ areaStyle: { opacity: onColor ? 0.12 : 0.08 }, symbolSize: 6 });
 
-/**
- * How much of the data colour each heat shade mixes into the empty cell, lightest first: four shades, five levels
- * with the empty one. The same steps as the month heatmap (CalendarComponent), so every heatmap reads alike.
- */
-export const SHADE_MIX = [22, 45, 70, 100] as const;
-
-/**
- * On colour (a colour card), the shades are white at these strengths, one per SHADE_MIX step: two soft ones that
- * carry white text and two bright ones that carry the fill's own colour, so a cell's text reads at every level.
- */
-export const ON_COLOR_SHADE_ALPHA = [0.24, 0.36, 0.72, 1] as const;
+// The heat shade steps live with the colour card in the shared package (it re-declares them for its own fill).
+export { ON_COLOR_SHADE_ALPHA, SHADE_MIX } from "@storelah/shared/render/color-card";
 
 /**
  * The heat shades as literal colours for a canvas (CSS does this with color-mix): `base` (a #rrggbb data colour)

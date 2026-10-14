@@ -86,7 +86,8 @@ export function addLocalDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Short month names, January first. */
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
  * "2 Oct 2026, 4:41 am" in the app time zone, assembled by hand from numeric parts.
@@ -112,7 +113,8 @@ export function ago(iso: string | null, now = Date.now()) {
   return formatDateTime(iso).split(",")[0];
 }
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** Short weekday names, Sunday first (the order of `Date.getUTCDay`). */
+export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**

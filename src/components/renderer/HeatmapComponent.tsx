@@ -1,28 +1,21 @@
 import type { CSSProperties } from "react";
 import type { Field } from "@/lib/db/schema";
-import { addLocalDays, shortNumber, shortValue } from "@/lib/format";
+import { addLocalDays, shortNumber } from "@/lib/format";
 import type { DayBucket, WeekdayHourBucket } from "@/lib/records";
 import type { HeatmapConfig } from "@/lib/registry/components";
 import { CardTitle, cx, Empty } from "@/components/ui";
 import { cardFill, ColorCard } from "./color-card";
 import { heatLevel, heatStyle, heatThresholds } from "./heat-scale";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-/** Days a year heatmap shows, today included. */
-const YEAR_DAYS = 365;
-
-/** How a cell's value reads: the exact figure in its label, the shortened one in the legend and caption. */
-type Fmt = { full: (v: number) => string; short: (v: number) => string };
-
-function formatter(config: HeatmapConfig, field?: Field): Fmt {
-  const sum = config.aggregate === "sum";
-  const round = (v: number) => Math.round(v * 100) / 100;
-  return {
-    full: (v) => (sum && field ? shortValue(round(v), field).full : sum ? shortNumber(round(v)).full : `${v} ${v === 1 ? "entry" : "entries"}`),
-    short: (v) => (sum && field ? shortValue(round(v), field).short : shortNumber(round(v)).short),
-  };
-}
+import {
+  HEATMAP_WEEKDAYS as WEEKDAYS,
+  heatDayName as dayName,
+  heatmapFormat as formatter,
+  hourGrid,
+  hourLabel,
+  spanLabel,
+  yearGrid,
+  type HeatFmt as Fmt,
+} from "@storelah/shared/render/heatmap";
 
 /**
  * When things happen, as shaded cells (CSS grid, drawn on the server; no canvas), in one of two layouts:
@@ -76,32 +69,12 @@ export function HeatmapComponent({
 
 // ---- year ------------------------------------------------------------------------------------------------------------
 
-/** Day of the week of a YYYY-MM-DD, ISO-style: 0 Monday .. 6 Sunday. */
-const weekdayOf = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
-
 function Year({ config, today, days, fmt, labels }: { config: HeatmapConfig; today: string; days: DayBucket[]; fmt: Fmt; labels: boolean }) {
-  const first = addLocalDays(today, 1 - YEAR_DAYS);
-  // The grid starts on the Monday of the first day's week, so every column is one whole week.
-  const start = addLocalDays(first, -weekdayOf(first));
-  const weeks = Math.ceil((weekdayOf(first) + YEAR_DAYS) / 7);
+  const { first, start, weeks, months } = yearGrid(today);
   const byDay = new Map(days.map((d) => [d.day, d]));
   const shown = days.filter((d) => d.day >= first && d.day <= today);
   const steps = heatThresholds(config.thresholds, shown.map((d) => d.value), config.aggregate === "count");
   const total = shown.reduce((s, d) => s + d.value, 0);
-
-  // A month's name over the week holding its 1st, unless it would crowd the previous label (the year's first, cut-off month).
-  const months: { col: number; label: string }[] = [];
-  for (let w = 0; w < weeks; w++) {
-    const monday = addLocalDays(start, w * 7);
-    const firstOfMonth = Array.from({ length: 7 }, (_, i) => addLocalDays(monday, i)).find((d) => d.endsWith("-01") && d >= first && d <= today);
-    const label = firstOfMonth ? MONTHS[Number(firstOfMonth.slice(5, 7)) - 1] : w === 0 ? MONTHS[Number(first.slice(5, 7)) - 1] : null;
-    if (!label) continue;
-    if (months.length && w - months[months.length - 1].col < 3) {
-      if (months.length === 1 && months[0].col === 0) months.pop(); // the cut-off first month gives way
-      else continue;
-    }
-    months.push({ col: w, label });
-  }
 
   const columns: CSSProperties = { gridTemplateColumns: `repeat(${weeks}, minmax(11px, 1fr))`, minWidth: weeks * 14 };
   return (
@@ -157,22 +130,7 @@ function Year({ config, today, days, fmt, labels }: { config: HeatmapConfig; tod
   );
 }
 
-/** "Sat, 10 Oct 2026", from the date's own numbers (never Intl's text, which differs between server and browser). */
-function dayName(day: string): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  return `${WEEKDAYS[weekdayOf(day)]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-}
-
 // ---- weekday x hour --------------------------------------------------------------------------------------------------
-
-/** "12a", "3p": an hour as a short axis label. */
-const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? "a" : "p"}`;
-/** "9–10 am", "9 am–12 pm": an hour span for a cell's label. */
-const spanLabel = (from: number, to: number) => {
-  const ap = (h: number) => (h % 24 < 12 ? "am" : "pm");
-  const h12 = (h: number) => h % 12 || 12;
-  return ap(from) === ap(to) ? `${h12(from)}–${h12(to)} ${ap(to)}` : `${h12(from)} ${ap(from)}–${h12(to)} ${ap(to)}`;
-};
 
 /**
  * Both resolutions are drawn and a container query shows one: hourly where the card is wide enough for 24 legible
@@ -193,11 +151,7 @@ function WeekdayHour({ config, cells, fmt, labels }: { config: HeatmapConfig; ce
 
 function HourGrid({ config, cells, fmt, bin, labels }: { config: HeatmapConfig; cells: WeekdayHourBucket[]; fmt: Fmt; bin: 1 | 3; labels: boolean }) {
   const cols = 24 / bin;
-  // Values per (weekday, bin). A bin's value is the sum of its hours: counts and totals both add up.
-  const grid = Array.from({ length: 7 }, () => Array<number>(cols).fill(0));
-  for (const c of cells) {
-    if (c.weekday >= 1 && c.weekday <= 7 && c.hour >= 0 && c.hour < 24) grid[c.weekday - 1][Math.floor(c.hour / bin)] += c.value;
-  }
+  const grid = hourGrid(cells, bin);
   const steps = heatThresholds(config.thresholds?.map((t) => t * bin), grid.flat(), config.aggregate === "count");
   const columns: CSSProperties = { gridTemplateColumns: `32px repeat(${cols}, minmax(0, 1fr))` };
   return (
