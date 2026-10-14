@@ -16,6 +16,7 @@ Plan and runbook for the Expo / React Native app (`apps/mobile`, iOS first, Andr
 | `06-TESTING.md` | gates, per-task/per-milestone gates, pyramid, Maestro flows | before committing |
 | `07-TASKS.md` | task graph (ids, depends_on, files, acceptance, skill) | **the loop consumes this** |
 | `08-RUNBOOK-NEXT-DAY.md` | simulator / device / emulator / EAS testing, merge order, submission checklist | next morning |
+| `app-commands.md` | copy-paste commands to start, rebuild and shut down the iOS simulator | daily |
 | `09-RISKS-AND-DECISIONS.md` | decisions, risks, open questions with defaults | before sleep; when blocked |
 
 ## Skills and when agents load them
