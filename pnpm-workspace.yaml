@@ -1,3 +1,19 @@
+# The web app stays at the repo root; the Expo app (apps/mobile) and the pure TS package (packages/shared) sit beside it.
+packages:
+  - "."
+  - "apps/*"
+  - "packages/*"
+# With one shared lockfile, pnpm fills a web dependency's optional peer from any project that installs it, so without
+# these the web app's drizzle-orm took expo-sqlite (and with it expo and react-native, ~500 MB) and next took
+# babel-plugin-macros from apps/mobile. The web app uses neither. Root importer must differ from main only by
+# @storelah/shared.
+overrides:
+  "drizzle-orm>expo-sqlite": "-"
+  "next>babel-plugin-macros": "-"
+# Expo packages declare optional peers on each other (expo-* modules); the app installs the ones it uses.
+peerDependencyRules:
+  ignoreMissing:
+    - "expo-*"
 # Install scripts deliberately not run. @swc/core and esbuild ship their native binaries as optional dependencies, so tsx,
 # drizzle-kit and payload work without their postinstall (listed here so the deploy log has no "Ignored build scripts").
 ignoredBuiltDependencies:
@@ -7,5 +23,7 @@ ignoredBuiltDependencies:
   - unrs-resolver
 onlyBuiltDependencies:
   - "@livekit/local-inference"
+  # apps/mobile: copies the prebuilt Skia libraries out of its platform packages (no download); native builds need them.
+  - "@shopify/react-native-skia"
   - onnxruntime-node
   - protobufjs

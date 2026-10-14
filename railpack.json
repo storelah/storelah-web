@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "steps": {
+    "install": {
+      "commands": [
+        { "path": "/app/node_modules/.bin" },
+        { "cmd": "mkdir -p /app/node_modules/.cache" },
+        { "src": "apps/mobile/package.json", "dest": "apps/mobile/package.json" },
+        { "src": "package.json", "dest": "package.json" },
+        { "src": "packages/shared/package.json", "dest": "packages/shared/package.json" },
+        { "src": "pnpm-lock.yaml", "dest": "pnpm-lock.yaml" },
+        { "src": "pnpm-workspace.yaml", "dest": "pnpm-workspace.yaml" },
+        { "path": "/opt/pnpm" },
+        { "cmd": "pnpm add -g node-gyp" },
+        { "cmd": "pnpm install --frozen-lockfile --prefer-offline --filter storelah" }
+      ],
+      "deployOutputs": []
+    }
+  }
+}

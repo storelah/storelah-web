@@ -5,6 +5,8 @@ name: Tests
 #     (agent/tests/tenant-isolation.test.ts) is never skipped (it only runs when TEST_DATABASE_URL is set), then the
 #     pre-release isolation check (scripts/check-isolation.ts) the deploy runs after migrations.
 #   - checks: typecheck, lint and a production build, as Railpack builds it.
+# Every job installs only the web app (--filter storelah, as railpack.json does): the Expo app and packages/shared have
+# their own workflow (mobile.yml).
 #   - upgrade-path: the deploy's own pre-deploy command (pnpm release) on a database that ALREADY holds an older
 #     commit's migrations, the way production does. A fresh database alone hid that the squashed baseline could not be
 #     applied to production (#26), so every migration change must also apply on top of:
@@ -53,7 +55,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter storelah
       - name: Migrate
         run: pnpm db:migrate
       - name: Tests (including tenant isolation)
@@ -77,7 +79,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter storelah
       - name: Typecheck
         run: pnpm exec next typegen && pnpm typecheck
       - name: Lint
@@ -125,7 +127,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter storelah
       - name: Migrate with ${{ matrix.from }} (${{ env.FROM_REF }})'s drizzle/
         run: |
           mkdir -p "$RUNNER_TEMP/from"

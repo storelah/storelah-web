@@ -101,6 +101,7 @@ way: new code that needs any of those must run inside one transaction or use the
 Kept in `railway.json` (config as code), so nothing has to be set in the dashboard:
 
 - **Builder:** Railpack. Node from `engines` in `package.json` (24.x), pnpm from `packageManager` (an exact version Railpack can resolve).
+- **Install:** `railpack.json` replaces Railpack's install step with its own generated commands plus `--filter storelah`, so the image gets the web app's dependencies only, not the Expo app's (`apps/mobile`). It lists each workspace `package.json` Railpack copies before installing: add a new workspace package there too, and check with `railpack plan .` that the only difference from the generated plan is the filter.
 - **Pre-deploy:** `pnpm release`, in this order:
   1. `pnpm db:migrate` (`scripts/migrate.ts`, see [Migrations](#migrations)).
   2. `pnpm payload:migrate` (Payload's own schema, `src/payload/migrations`).

@@ -1,0 +1,68 @@
+import type { ConfigContext, ExpoConfig } from "expo/config";
+
+// APP_VARIANT is set per EAS profile (eas.json). Development builds may talk to a plain-http dev server on Android.
+const IS_DEV_VARIANT = process.env.APP_VARIANT === "development";
+
+const MIC_PURPOSE =
+  "Storelah records your voice only while you hold the record button, so it can turn what you say into entries in your apps.";
+
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
+  name: "Storelah",
+  slug: "storelah",
+  version: "0.1.0",
+  scheme: "storelah",
+  orientation: "portrait",
+  userInterfaceStyle: "light",
+  ios: {
+    bundleIdentifier: "com.storelah.app",
+    supportsTablet: false,
+    usesAppleSignIn: true,
+    infoPlist: {
+      CADisableMinimumFrameDurationOnPhone: true,
+      ITSAppUsesNonExemptEncryption: false,
+    },
+    privacyManifests: {
+      NSPrivacyAccessedAPITypes: [
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
+          NSPrivacyAccessedAPITypeReasons: ["CA92.1"],
+        },
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp",
+          NSPrivacyAccessedAPITypeReasons: ["C617.1"],
+        },
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategorySystemBootTime",
+          NSPrivacyAccessedAPITypeReasons: ["35F9.1"],
+        },
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryDiskSpace",
+          NSPrivacyAccessedAPITypeReasons: ["E174.1"],
+        },
+      ],
+    },
+  },
+  android: {
+    package: "com.storelah.app",
+    blockedPermissions: [
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+    ],
+  },
+  plugins: [
+    "expo-router",
+    "expo-font",
+    ["expo-audio", { microphonePermission: MIC_PURPOSE }],
+    "expo-secure-store",
+    "expo-sqlite",
+    "expo-apple-authentication",
+    ["expo-build-properties", { android: { usesCleartextTraffic: IS_DEV_VARIANT } }],
+    "@livekit/react-native-expo-plugin",
+    ["expo-splash-screen", { backgroundColor: "#ffffff", resizeMode: "contain" }],
+  ],
+  experiments: {
+    typedRoutes: true,
+  },
+});

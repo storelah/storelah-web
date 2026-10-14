@@ -45,7 +45,19 @@
     "agent:tts-bench": "tsx --tsconfig tsconfig.json agent/speech/bench.ts",
     "chatterbox:serve": "infra/chatterbox/.venv/bin/python infra/chatterbox/server.py",
     "email:preview": "tsx --tsconfig tsconfig.json scripts/email-preview.ts",
-    "waitlist:check": "tsx --tsconfig tsconfig.json scripts/waitlist-check.ts"
+    "waitlist:check": "tsx --tsconfig tsconfig.json scripts/waitlist-check.ts",
+    "gate:web": "pnpm lint && pnpm typecheck",
+    "shared:typecheck": "pnpm -F @storelah/shared typecheck",
+    "shared:lint": "pnpm -F @storelah/shared lint",
+    "shared:test": "pnpm -F @storelah/shared test",
+    "mobile:dev": "pnpm -F @storelah/mobile start",
+    "mobile:ios": "pnpm -F @storelah/mobile ios",
+    "mobile:android": "pnpm -F @storelah/mobile android",
+    "mobile:lint": "pnpm -F @storelah/mobile lint",
+    "mobile:typecheck": "pnpm -F @storelah/mobile typecheck",
+    "mobile:test": "pnpm -F @storelah/mobile test",
+    "mobile:format": "pnpm -F @storelah/mobile format && pnpm -F @storelah/shared format",
+    "mobile:export:ios": "pnpm -F @storelah/mobile export:ios"
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.103",
@@ -69,6 +81,7 @@
     "@payloadcms/ui": "3.90.2",
     "@react-email/render": "^2.1.0",
     "@sinclair/typebox": "^0.34.52",
+    "@storelah/shared": "workspace:*",
     "ai": "^7.0.127",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
