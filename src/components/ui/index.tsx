@@ -5,6 +5,8 @@
  */
 import Link from "next/link";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 
 function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -166,6 +168,19 @@ export function Stat({ label, value, sub, className, style }: { label: ReactNode
         <p className="text-3xl font-normal tracking-tight text-ink">{value}</p>
         {sub && <p className="mt-1 text-xs text-ink-3">{sub}</p>}
       </div>
+    </div>
+  );
+}
+
+/** A grey label with a chevron that folds `children` out below it, folded by default ("What will be saved"; the Logs entry's "View stored data"). */
+export function Disclosure({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <div className="space-y-3">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="-mx-1 flex items-center gap-1 rounded-[var(--radius-pill)] px-1 py-1 text-sm text-ink-3 transition hover:text-ink">
+        {label}
+        <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.8} className={cx("transition-transform", open && "rotate-180")} />
+      </button>
+      {open && children}
     </div>
   );
 }

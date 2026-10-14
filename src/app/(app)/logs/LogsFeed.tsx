@@ -23,10 +23,11 @@ import { ArrowDown01Icon, FloppyDiskIcon, HelpCircleIcon, InformationCircleIcon,
 import { AppIcon } from "@/components/AppIcon";
 import { STATUS } from "@/components/CaptureLog";
 import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
+import { EntryFields } from "@/components/EntryFields";
 import { CAPTURE_CHANGED } from "@/lib/audio/capture-queue";
 import { appIconOf } from "@/lib/app-icons";
-import { Button, NothingYet, cx } from "@/components/ui";
-import { heldReason } from "@/lib/held-reason";
+import { Button, Disclosure, NothingYet, cx } from "@/components/ui";
+import { heldReason, placeName } from "@/lib/held-reason";
 import { useLiveCaptures } from "@/lib/audio/use-live-captures";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import { usePhone } from "@/lib/use-phone";
@@ -86,14 +87,16 @@ function Lead({ c }: { c: CaptureLogRow }) {
 }
 
 /**
- * An opened entry, kept to what the person can act on: a held entry's picker (one tap on an app saves it), and the
- * recording as one "Play audio" button at the right. The model's app and table split is not shown: as bars it read
- * like progress and said nothing the row does not. The time and day are in the row and its group header.
+ * An opened entry, kept to what the person can act on: a held entry's picker (one tap on an app saves it), a saved
+ * entry's "View stored data" (folded), and the recording as one "Play audio" button at the right. The model's app and
+ * table split is not shown: as bars it read like progress and said nothing the row does not. The time and day are in
+ * the row and its group header.
  */
 function EntryDetails({ c }: { c: CaptureLogRow }) {
   return (
     <div className="space-y-4">
       {c.status === "needs_confirmation" && <HeldEntry id={c.id} />}
+      {isSaved(c) && <StoredData id={c.id} />}
       {hasRecording(c) && (
         <div className="flex justify-end">
           <MiniPlayer src={`/api/captures/${c.id}/audio`} />
@@ -103,13 +106,8 @@ function EntryDetails({ c }: { c: CaptureLogRow }) {
   );
 }
 
-/**
- * A held entry's picker (CaptureResult → HeldConfirm): "Which app is this for?", one tap on an app saves it there
- * (or the voice agent's question about a missing detail). Loaded on open from GET /api/captures/:id, which also
- * carries the suggested tables' fields and every table to pick from. Saving or discarding refreshes the list, and the
- * row then reads "Saved to App › Table".
- */
-function HeldEntry({ id }: { id: string }) {
+/** One capture as GET /api/captures/:id gives it: the entries, the table it was filed in and that table's fields. */
+function useCaptureView(id: string) {
   const [view, setView] = useState<CaptureResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -125,6 +123,50 @@ function HeldEntry({ id }: { id: string }) {
       live = false;
     };
   }, [id]);
+  return { view, setView, error };
+}
+
+/**
+ * "View stored data", folded by default: the app and table, and the row(s) this entry saved there, as they were saved
+ * (captures.entries, in the same order as captures.recordIds; later edits in the app are not reflected). Loaded on
+ * unfolding.
+ */
+function StoredData({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Disclosure label="View stored data" open={open} onToggle={() => setOpen((o) => !o)}>
+      <StoredRows id={id} />
+    </Disclosure>
+  );
+}
+
+function StoredRows({ id }: { id: string }) {
+  const { view, error } = useCaptureView(id);
+  if (error) return <p className="text-xs text-bad">{error}</p>;
+  if (!view) return <p className="text-xs text-ink-3">Loading…</p>;
+  const { collection } = view;
+  const rows = view.capture.entries ?? [];
+  if (!collection) return <p className="text-xs text-ink-3">Its table no longer exists.</p>;
+  if (rows.length === 0) return <p className="text-xs text-ink-3">Nothing stored.</p>;
+  return (
+    <div className="space-y-3">
+      <p className="flex items-center gap-2 text-xs text-ink-3">
+        <AppIcon icon={appIconOf({ slug: collection.appSlug, name: collection.appName, icon: collection.appIcon, iconColor: collection.appIconColor }).icon} size={18} />
+        <span className="min-w-0 truncate text-ink-2">{placeName(collection.appName, collection.label)}</span>
+      </p>
+      <EntryFields fields={collection.fields} rows={rows} editable={false} onChange={() => {}} />
+    </div>
+  );
+}
+
+/**
+ * A held entry's picker (CaptureResult → HeldConfirm): "Which app is this for?", one tap on an app saves it there
+ * (or the voice agent's question about a missing detail). Loaded on open from GET /api/captures/:id, which also
+ * carries the suggested tables' fields and every table to pick from. Saving or discarding refreshes the list, and the
+ * entry then opens to "View stored data".
+ */
+function HeldEntry({ id }: { id: string }) {
+  const { view, setView, error } = useCaptureView(id);
   if (error) return <p className="text-xs text-bad">{error}</p>;
   if (!view) return <p className="text-xs text-ink-3">Loading…</p>;
   return (
@@ -142,8 +184,8 @@ function HeldEntry({ id }: { id: string }) {
 const hasRecording = (c: CaptureLogRow) => c.kind === "voice" && !!c.mediaKey;
 
 /**
- * An entry on a phone, as a bottom sheet (Vaul, like the app editor): what was heard and where it went, then the
- * same details as on a computer (a held entry's picker, and "Play audio").
+ * An entry on a phone, as a bottom sheet (Vaul, like the app editor): what was heard and when, then the same details
+ * as on a computer (a held entry's picker or a saved one's "View stored data", and "Play audio").
  */
 function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome: string; onClose: () => void }) {
   return (
@@ -177,16 +219,19 @@ function EntrySheet({ c, outcome, onClose }: { c: CaptureLogRow | null; outcome:
 }
 
 /**
- * Where an entry ended up, as its row and its sheet say it. Nothing for one that was not saved: its icon says so. A held
- * one says what it waits on ("Pick an app", "Missing details"; heldReason).
+ * What an entry's row and sheet say after the time. Nothing for one that was saved under its app's icon (Lead: the icon
+ * says where, and "View stored data" shows it), "Saved" for one whose app or table has since been deleted (no icon to
+ * say so), nothing for one not saved (its icon says so). A held one says what it waits on ("Pick an app", "Missing
+ * details"; heldReason); any other its status ("Working on it", "Discarded").
  */
 function outcomeOf(c: CaptureLogRow) {
+  if (isSaved(c)) return c.appSlug && c.appName ? "" : "Saved";
   if (c.status === "failed") return "";
   if (c.status === "needs_confirmation") return heldReason(c).short;
-  const filed = c.appName ? `${c.appName}${c.collectionLabel ? ` › ${c.collectionLabel}` : ""}` : null;
-  const status = STATUS[c.status] ?? STATUS.failed;
-  return c.status === "saved" || c.status === "confirmed" ? (filed ? `Saved to ${filed}` : "Saved") : status.text;
+  return (STATUS[c.status] ?? STATUS.failed).text;
 }
+
+const isSaved = (c: CaptureLogRow) => c.status === "saved" || c.status === "confirmed";
 
 /** The row's second line: the time, then the outcome when there is one. */
 const metaOf = (c: CaptureLogRow, outcome: string) => (outcome ? `${timeOfDay(c.createdAt)} · ${outcome}` : timeOfDay(c.createdAt));
@@ -354,7 +399,7 @@ export function LogsIconsHelp() {
         </span>
       ),
       title: "Saved",
-      text: "The icon is the app it went into. The line under it says where.",
+      text: "The icon is the app it went into. Open it and tap View stored data to see what was saved.",
     },
     {
       mark: <Mark icon={HelpCircleIcon} tone="text-warn" label="Needs confirming" />,
