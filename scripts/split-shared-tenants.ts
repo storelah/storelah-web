@@ -12,7 +12,9 @@
  * makes the change in one transaction (rows locked, re-read, then updated) and re-counts afterwards. Idempotent: with
  * no shared tenant left it does nothing.
  *
- * Usage (from the Railway service shell, or locally with DATABASE_DIRECT_URL pointing at the database):
+ * Usage, from a local checkout with DATABASE_DIRECT_URL pointing at the database. Production's Postgres is private, so
+ * open a tunnel first with `railway connect Postgres --tunnel-only` (see docs/setup/railway.md, "Running the database
+ * scripts against production"); the running app image may predate this script, so do not rely on the service shell.
  *   pnpm db:split-shared-tenants                          # dry run
  *   pnpm db:split-shared-tenants --keep=<user id> ...     # dry run, choosing who stays
  *   pnpm db:split-shared-tenants --apply [--keep=...]     # do it

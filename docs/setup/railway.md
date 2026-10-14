@@ -85,7 +85,8 @@ Raise `DEFAULT_POOL_SIZE` only while Postgres CPU has room; queueing in PgBounce
 **What bypasses it (`DATABASE_DIRECT_URL`):** transaction pooling cannot carry session state, so anything that needs a
 session connects to Postgres directly:
 
-- Migrations: `drizzle.config.ts` (`pnpm db:migrate`) and Payload's `payload migrate` (DDL, migration locks).
+- Migrations: `scripts/migrate.ts` (`pnpm db:migrate`, reads `DATABASE_DIRECT_URL` itself) and Payload's `payload migrate`
+  (DDL, migration locks).
 - Payload (`src/payload.config.ts`): it connects with `-c role=payload_cms`, a startup option PgBouncer refuses
   ("unsupported startup parameter in options: role").
 - The admin read-only pool (`src/lib/db/read.ts`): `-c default_transaction_read_only=on`, same reason.
@@ -106,7 +107,8 @@ Kept in `railway.json` (config as code), so nothing has to be set in the dashboa
   3. The seeds: `models:seed`, `positions:seed`, `templates:seed` (templates and starters), `admin:ensure` (`ADMIN_EMAILS`).
   4. The [tenant isolation check](#tenant-isolation-check).
 
-  Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once from the service shell.
+  Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once against it from a local checkout (see
+  [Running the database scripts against production](#running-the-database-scripts-against-production)).
 - **Start:** `pnpm start -H ::`.
 - **Why `-H ::`:** Railway's private network and proxy are IPv6; `next start` binds `0.0.0.0` (IPv4 only) by default, which boots cleanly but answers every request with "Application failed to respond". `-H` is flag-only under `next start`; a `HOSTNAME` variable does not work.
 - **Health check:** `/api/health`, which answers without touching the database. Schema problems are caught earlier, by the pre-deploy: a deploy whose migrations or isolation check fail never takes traffic.
@@ -160,6 +162,39 @@ It keeps one user per shared tenant (the earliest created, or `--keep`) with all
 others (`tenant_id = null`); each detached user gets a new, empty workspace on their next request. Rows carry a tenant,
 not an owner, so the shared data cannot be split per user automatically: decide who keeps it first.
 
+### Running the database scripts against production
+
+Do not use the app's service shell for this. A failed pre-deploy never replaces the running image, so while a deploy is
+blocked the live container is the *previous* release, which may not have these scripts at all (the `0635279` image has
+no `scripts/migrate.ts`, `split-shared-tenants.ts` or `check-isolation.ts`). Production's Postgres has no public URL
+(`DATABASE_DIRECT_URL` is `postgres.railway.internal`), so run the scripts from a local checkout of the commit you are
+about to deploy, through an SSH tunnel:
+
+```bash
+railway connect Postgres --tunnel-only   # terminal 1: holds the tunnel open, prints the local host/port and credentials
+```
+
+```bash
+# terminal 2, in a checkout of the branch being deployed; build the URL from what terminal 1 printed, keep it out of
+# shell history and logs
+export DATABASE_DIRECT_URL='postgres://<user>:<password>@127.0.0.1:<port>/<database>'
+pnpm db:migrate --dry-run            # read-only (one advisory lock): legacy/current/fresh, what would run; stops if tenants are shared
+pnpm db:check-isolation              # read-only
+pnpm db:split-shared-tenants         # read-only dry run
+pnpm db:split-shared-tenants --apply # WRITES: only as a deliberate, reviewed step
+unset DATABASE_DIRECT_URL
+```
+
+Close the tunnel (Ctrl+C) when done. Only the read-only count, as SQL (for `railway connect Postgres`, which opens
+`psql` through the same tunnel):
+
+```sql
+select count(*) from (select tenant_id from auth_users where tenant_id is not null group by tenant_id having count(*) > 1) s;
+```
+
+Do this **before merging** a change that adds a migration: a non-zero count means the first deploy will stop at
+`db:migrate` until the shared tenants are split.
+
 **Upgrade path in CI.** `.github/workflows/tests.yml` (`upgrade-path`) migrates a database with the base commit's
 `drizzle/` (and with `0635279`, the last deploy before the squash), adds users, then runs this commit's `pnpm release`
 twice. A migration change that cannot apply to a database in production's state fails the pull request.
@@ -185,7 +220,8 @@ deliberately, or the deploy stops.
 
 **If it fails on a deploy:** read the `FAIL` lines in the pre-deploy log. A shared tenant needs each extra user moved
 to a workspace of their own (`pnpm db:split-shared-tenants`, see [Migrations](#migrations)) before the deploy can go
-through; the check never changes data itself. Run it by hand from the service shell with `pnpm db:check-isolation`.
+through; the check never changes data itself. Run it by hand with `pnpm db:check-isolation` from a local checkout, through the tunnel described in
+[Running the database scripts against production](#running-the-database-scripts-against-production).
 
 The same check, and the tenant isolation test (`agent/tests/tenant-isolation.test.ts`), run on every pull request in
 `.github/workflows/tests.yml`, against a fresh, migrated `postgres:17` and (as part of `pnpm release`) against one
