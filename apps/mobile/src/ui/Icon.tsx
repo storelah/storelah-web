@@ -1,0 +1,85 @@
+// Icons by name. Each one is imported from its own subpath: Metro does not tree-shake, and the package index pulls
+// in every icon.
+import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
+import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
+import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
+import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
+import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
+import Comment01Icon from "@hugeicons/core-free-icons/Comment01Icon";
+import DashboardSquare01Icon from "@hugeicons/core-free-icons/DashboardSquare01Icon";
+import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
+import DragDropVerticalIcon from "@hugeicons/core-free-icons/DragDropVerticalIcon";
+import Edit02Icon from "@hugeicons/core-free-icons/Edit02Icon";
+import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
+import Logout01Icon from "@hugeicons/core-free-icons/Logout01Icon";
+import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
+import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
+import Share01Icon from "@hugeicons/core-free-icons/Share01Icon";
+import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
+import UserIcon from "@hugeicons/core-free-icons/UserIcon";
+import { HugeiconsIcon } from "@hugeicons/react-native";
+
+import { toneColor, useAppTheme, type Tone } from "./tokens";
+
+export const ICONS = {
+  add: Add01Icon,
+  alert: Alert02Icon,
+  apps: DashboardSquare01Icon,
+  back: ArrowLeft01Icon,
+  check: Tick02Icon,
+  checkCircle: CheckmarkCircle02Icon,
+  chevronDown: ArrowDown01Icon,
+  chevronRight: ArrowRight01Icon,
+  chats: Comment01Icon,
+  close: Cancel01Icon,
+  delete: Delete02Icon,
+  drag: DragDropVerticalIcon,
+  edit: Edit02Icon,
+  error: CancelCircleIcon,
+  info: InformationCircleIcon,
+  logs: Clock01Icon,
+  mic: Mic01Icon,
+  more: MoreHorizontalIcon,
+  profile: UserIcon,
+  refresh: RefreshIcon,
+  search: Search01Icon,
+  settings: Settings01Icon,
+  share: Share01Icon,
+  signOut: Logout01Icon,
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export type IconProps = {
+  name: IconName;
+  size?: number;
+  tone?: Tone;
+  strokeWidth?: number;
+  /** Only for an icon that carries meaning on its own; icons beside a label stay hidden from assistive tech. */
+  accessibilityLabel?: string;
+};
+
+export function Icon({ name, size = 20, tone = "ink", strokeWidth = 1.5, accessibilityLabel }: IconProps) {
+  const theme = useAppTheme();
+  const labelled = accessibilityLabel != null;
+  return (
+    <HugeiconsIcon
+      icon={ICONS[name]}
+      size={size}
+      strokeWidth={strokeWidth}
+      color={toneColor(tone, theme)}
+      accessible={labelled}
+      accessibilityRole={labelled ? "image" : undefined}
+      accessibilityLabel={accessibilityLabel}
+      importantForAccessibility={labelled ? "yes" : "no-hide-descendants"}
+      accessibilityElementsHidden={!labelled}
+    />
+  );
+}

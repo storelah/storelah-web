@@ -3,6 +3,13 @@
 import "react-native-gesture-handler/jestSetup";
 
 jest.mock("react-native-keyboard-controller", () => require("react-native-keyboard-controller/jest"));
+// The worklets runtime is native; both libraries ship JS-only stand-ins (animations jump to their end value).
+jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock"));
+// The Reanimated mock leaves out useReducedMotion ("ADD ME IF NEEDED" in its source): motion is on in tests.
+jest.mock("react-native-reanimated", () => {
+  const mock = require("react-native-reanimated/mock");
+  return { ...mock, useReducedMotion: () => false, default: { ...mock.default, useReducedMotion: () => false } };
+});
 
 const MOCKED_MODULES = [
   "expo-audio",
