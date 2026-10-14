@@ -3,6 +3,10 @@
 -- from the old chain were dropped on purpose (a fresh database has no data), including 0012's, which moved every
 -- existing user onto the demo tenant and so let them see each other's data.
 --
+-- This file must stay schema-equal to the old chain at 0030_tenant_parent_checks: a database migrated with that chain
+-- (production) adopts it by recording it as applied (scripts/migrate.ts) instead of running it. Schema changes go in
+-- new migrations (0001 onwards), never in here. 0001 adds the one change the squash made, UNIQUE(auth_users.tenant_id).
+--
 -- app_user is cluster-wide, so it may already exist (another database on the same server): create it only if missing.
 -- drizzle-kit generates a plain CREATE ROLE "app_user" here (entities.roles in drizzle.config.ts).
 DO $$
@@ -122,8 +126,7 @@ CREATE TABLE "auth_users" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"role" text DEFAULT 'user' NOT NULL,
 	"tenant_id" uuid,
-	CONSTRAINT "auth_users_email_unique" UNIQUE("email"),
-	CONSTRAINT "auth_users_tenant_id_unique" UNIQUE("tenant_id")
+	CONSTRAINT "auth_users_email_unique" UNIQUE("email")
 );
 --> statement-breakpoint
 CREATE TABLE "auth_verifications" (

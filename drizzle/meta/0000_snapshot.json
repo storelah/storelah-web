@@ -975,13 +975,6 @@
           "columns": [
             "email"
           ]
-        },
-        "auth_users_tenant_id_unique": {
-          "name": "auth_users_tenant_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id"
-          ]
         }
       },
       "policies": {},

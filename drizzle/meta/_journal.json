@@ -8,6 +8,13 @@
       "when": 1791955647100,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1791962494511,
+      "tag": "0001_auth_users_tenant_unique",
+      "breakpoints": true
     }
   ]
 }
