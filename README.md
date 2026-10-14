@@ -48,10 +48,10 @@ Design system: white, light grey, black; rounded and soft. Tokens in `src/app/gl
 
 ## Running it
 
-Prerequisites: Node 22+, pnpm, Docker.
+Prerequisites: Node 24, pnpm 10, Docker.
 
 ```bash
-cp .env.example .env          # then fill in DASHSCOPE_API_KEY (and TYPESAFE_API_KEY if you have Jev access)
+cp .env.example .env          # then fill in DASHSCOPE_API_KEY (and TYPESAFE_AI_API_KEY if you have Jev access)
 docker compose up -d          # Postgres on :5434, MinIO on :9100 (console :9101, minioadmin/minioadmin)
 pnpm install
 pnpm db:setup                 # migrations (tables, RLS policies, app_user role) + demo tenant
@@ -66,18 +66,17 @@ pnpm dev                      # http://localhost:3000
 | --- | --- | --- |
 | `DASHSCOPE_API_KEY` | Qwen chat models (app generation, field extraction) and the voice agent's realtime speech | Alibaba Cloud Model Studio console. Singapore-region keys use the default `DASHSCOPE_BASE_URL`; China-region keys set it to `https://dashscope.aliyuncs.com` and pick China-region model names. |
 | `OPENROUTER_API_KEY` | Voice-capture speech-to-text (`x-ai/grok-stt-1.0`). Required for voice captures: there is no fallback, so without it every voice entry fails after its job's retries | openrouter.ai/keys |
-| `TYPESAFE_API_KEY` | Jev, the decision model that routes an entry to a table and assigns label values with calibrated probabilities | console.typesafe.ai (early access). Optional: without it the same questions are answered by Qwen with self-reported confidence. |
-| `S3_*` | Audio storage (MinIO locally, MinIO on Railway) | docker compose / Railway MinIO template |
-| `DATABASE_URL` | Postgres | docker compose / Railway Postgres plugin |
+| `TYPESAFE_AI_API_KEY` | Jev, the decision model that routes an entry to a table and assigns label values with calibrated probabilities | console.typesafe.ai (early access). Optional: without it the same questions are answered by Qwen with self-reported confidence. |
+| `S3_*` | Audio storage (MinIO locally, a Railway Bucket in production) | docker compose / the Railway Bucket's variables |
+| `DATABASE_URL`, `DATABASE_DIRECT_URL` | Postgres through PgBouncer, and Postgres directly (migrations, Payload) | docker compose / Railway Postgres and PgBouncer services |
 
 Models default to `qwen3.8-max` (generation), `qwen3.8-flash` (extraction) and `x-ai/grok-stt-1.0` on OpenRouter (capture speech-to-text, no fallback; `docs/ai/providers-and-keys.md`). Model Studio's strict `json_schema` mode is not offered in the Singapore region, so the app uses JSON mode and validates every response with Ajv, retrying once with the errors.
 
 ## Deploying on Railway
 
-1. Create a project with three services: **Postgres** (plugin), **MinIO** (template), and this repo.
-2. MinIO: set `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`, expose port 9000 with a public domain, create a bucket named `captures` from the console (port 9001).
-3. App service variables: `DATABASE_URL` from the Postgres plugin, `S3_ENDPOINT` = the MinIO internal URL (`http://minio.railway.internal:9000`), `S3_PUBLIC_ENDPOINT` = its public domain, `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` = the MinIO root credentials, `S3_BUCKET=captures`, `S3_FORCE_PATH_STYLE=true`, plus `DASHSCOPE_API_KEY`, `OPENROUTER_API_KEY` (voice captures), `TYPESAFE_API_KEY`.
-4. Build command `pnpm build`; start command `pnpm db:migrate && pnpm start` (`db:seed` makes the demo tenant and refuses to run off localhost unless `ALLOW_SEED=1`).
+The full setup is in [docs/setup/railway.md](docs/setup/railway.md): services (Postgres, PgBouncer, a Railway Bucket, this repo as `storelah-web`), variables, and the deploy settings in `railway.json`.
+
+In short: Railpack builds with `pnpm build` on Node 24 (`engines`) and pnpm from `packageManager`. Before traffic moves, the pre-deploy command `pnpm release` runs the Drizzle migrations (`scripts/migrate.ts`), Payload's migrations, the idempotent seeds and the tenant isolation check (`scripts/check-isolation.ts`); any failure keeps the previous deployment live. The app starts with `pnpm start -H ::`. CI (`.github/workflows/tests.yml`) runs that same `pnpm release` on a database already migrated by the base branch, so a migration that cannot apply to production fails the pull request.
 
 Railway's Singapore region keeps the app, database and bucket within a few milliseconds of each other and of Malaysian users.
 
@@ -92,7 +91,7 @@ src/lib/ai/            qwen (validated JSON), asr (grok-stt-1.0 via OpenRouter, 
 src/lib/storage/       S3 / MinIO
 src/app/               pages and route handlers
 src/components/        prompt form, capture bar, config-driven renderer
-scripts/               seed, seed-sample, smoke
+scripts/               migrate (the deploy's migration step), seed, seed-sample, smoke, check-isolation
 drizzle/               SQL migrations generated from the schema (+ grants for app_user)
 ```
 

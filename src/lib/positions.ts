@@ -4,7 +4,8 @@
  * landing page does not load Payload itself.
  *
  * Cached for REVALIDATE_S under POSITIONS_TAG; the collection's hooks drop the cache when an admin saves or deletes a
- * role. A failed read is not cached: it returns [] for that render, so the page simply hides the section.
+ * role. A failed read is not cached: it returns [] for that render, so the page simply hides the section. During
+ * `next build` it does not read at all (Railway builds have no database access), the same as src/instrumentation.ts.
  */
 import { asc, eq, inArray } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
@@ -43,6 +44,7 @@ const cachedOpenPositions = unstable_cache(readOpenPositions, ["open-positions",
 
 /** Published roles, lowest `order` first. Never throws: [] when the database cannot be read. */
 export async function getOpenPositions(): Promise<OpenPosition[]> {
+  if (process.env.NEXT_PHASE === "phase-production-build") return [];
   try {
     return await cachedOpenPositions();
   } catch (error) {

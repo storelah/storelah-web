@@ -17,13 +17,13 @@ One Railway project, Singapore region, four services:
 | `Postgres` | Railway Postgres template | `postgres.railway.internal` (private network, `${{Postgres.DATABASE_URL}}`): migrations, Payload, admin read pool |
 | `pgbouncer` | Docker image `edoburu/pgbouncer` | `pgbouncer.railway.internal:5432` (private network): every app query |
 | `sorted-pod` | Railway Bucket | the bucket's `ENDPOINT` (HTTPS, server-to-server; `${{sorted-pod.*}}`) |
-| `storelah` | this repo | public `*.up.railway.app` domain |
+| `storelah-web` | this repo (`railway.json`) | public domains `storelah.com`, `www.storelah.com` |
 
 The prefix in `${{sorted-pod.*}}` must be the bucket's name on the canvas, exactly. A reference to a name that does not exist resolves to an empty string without any error, so a renamed bucket shows up as empty `S3_*` values at runtime. Check with `railway variables` after any rename.
 
 ## Variables
 
-Paste `.env.production.example` into the app service's **Variables → Raw Editor**, then fill in `DASHSCOPE_API_KEY` and `OPENROUTER_API_KEY` (required for voice captures, no fallback), and `TYPESAFE_API_KEY` if used. Everything else is a reference variable or a fixed value. A filled-in local copy can live in `.env.production`, which is gitignored.
+Paste `.env.production.example` into the app service's **Variables → Raw Editor**, then fill in `DASHSCOPE_API_KEY` and `OPENROUTER_API_KEY` (required for voice captures, no fallback), and `TYPESAFE_AI_API_KEY` if used. Everything else is a reference variable or a fixed value. A filled-in local copy can live in `.env.production`, which is gitignored.
 
 Only these differ from `.env.example`:
 
@@ -85,7 +85,8 @@ Raise `DEFAULT_POOL_SIZE` only while Postgres CPU has room; queueing in PgBounce
 **What bypasses it (`DATABASE_DIRECT_URL`):** transaction pooling cannot carry session state, so anything that needs a
 session connects to Postgres directly:
 
-- Migrations: `drizzle.config.ts` (`pnpm db:migrate`) and Payload's `payload migrate` (DDL, migration locks).
+- Migrations: `scripts/migrate.ts` (`pnpm db:migrate`, reads `DATABASE_DIRECT_URL` itself) and Payload's `payload migrate`
+  (DDL, migration locks).
 - Payload (`src/payload.config.ts`): it connects with `-c role=payload_cms`, a startup option PgBouncer refuses
   ("unsupported startup parameter in options: role").
 - The admin read-only pool (`src/lib/db/read.ts`): `-c default_transaction_read_only=on`, same reason.
@@ -99,20 +100,104 @@ way: new code that needs any of those must run inside one transaction or use the
 
 Kept in `railway.json` (config as code), so nothing has to be set in the dashboard:
 
-- **Builder:** Railpack (detects pnpm from `packageManager`).
-- **Pre-deploy:** `pnpm release` (Drizzle and Payload migrations through `DATABASE_DIRECT_URL`, then the seeds: models, positions, templates and starters, admin, then the [tenant isolation check](#tenant-isolation-check)). Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once from the service shell.
+- **Builder:** Railpack. Node from `engines` in `package.json` (24.x), pnpm from `packageManager` (an exact version Railpack can resolve).
+- **Pre-deploy:** `pnpm release`, in this order:
+  1. `pnpm db:migrate` (`scripts/migrate.ts`, see [Migrations](#migrations)).
+  2. `pnpm payload:migrate` (Payload's own schema, `src/payload/migrations`).
+  3. The seeds: `models:seed`, `positions:seed`, `templates:seed` (templates and starters), `admin:ensure` (`ADMIN_EMAILS`).
+  4. The [tenant isolation check](#tenant-isolation-check).
+
+  Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once against it from a local checkout (see
+  [Running the database scripts against production](#running-the-database-scripts-against-production)).
 - **Start:** `pnpm start -H ::`.
 - **Why `-H ::`:** Railway's private network and proxy are IPv6; `next start` binds `0.0.0.0` (IPv4 only) by default, which boots cleanly but answers every request with "Application failed to respond". `-H` is flag-only under `next start`; a `HOSTNAME` variable does not work.
-- **Health check:** `/api/health`, which answers without touching the database.
+- **Health check:** `/api/health`, which answers without touching the database. Schema problems are caught earlier, by the pre-deploy: a deploy whose migrations or isolation check fail never takes traffic.
+- **Config as code is deprecated.** Every deploy log warns that `railway.json` keeps working until **2026-12-01** and should move to infrastructure as code (`.railway/railway.ts`). Before that date: `railway config migrate --variables=unmanaged` (dry run; it prints the start command, pre-deploy, health check and domains it read), then `--apply` (writes `.railway/railway.ts` only), commit it, and switch the service over with `railway config migrate cutover` (reversible with `railway config migrate undo`). Check that the result keeps `preDeploy: "pnpm release"`, `start: "pnpm start -H ::"` and `healthcheck: "/api/health"`, then update this section.
 
-### Baseline migration (2026-10-14)
+## Migrations
 
-The Drizzle chain `0000`-`0030` was squashed into one migration, `drizzle/0000_baseline.sql`: the generated DDL from
-`src/lib/db/schema.ts` (including the unique `auth_users.tenant_id`) plus the hand-written grants, roles, functions and
-triggers. The old data backfills were dropped, among them `0012`'s, which put every existing user on the demo tenant.
-A database migrated with the old chain cannot take the baseline: `drizzle-kit migrate` sees it as new and its first
-`CREATE TABLE` fails, which stops the pre-deploy before traffic moves. Reset such a database first (drop the `public`,
-`payload` and `drizzle` schemas, or create a new database) and let `pnpm release` build it from scratch.
+`pnpm db:migrate` is `scripts/migrate.ts`, not a bare `drizzle-kit migrate`: drizzle-kit hides the database error behind its
+spinner (a failed pre-deploy logged only `applying migrations... ELIFECYCLE Command failed with exit code 1`). The script
+runs the same migrator (`drizzle-orm`), under an advisory lock, and on failure prints the Postgres error code, message and
+object names (never row values). `pnpm db:migrate --dry-run` reports what it would do and writes nothing.
+
+**How Drizzle decides what to run.** It reads only the newest row of `drizzle.__drizzle_migrations` and runs every journal
+entry whose `when` is newer than that row's `created_at`. It never compares hashes or tags. So: never edit an applied
+migration (the change never reaches a database that has it) and never give a new migration an older timestamp.
+
+### Baseline (2026-10-14)
+
+The chain `0000`-`0030` was squashed into one migration, `drizzle/0000_baseline.sql`: the generated DDL from
+`src/lib/db/schema.ts` plus the hand-written grants, roles, functions and triggers. The old data backfills were dropped,
+among them `0012`'s, which put every existing user on the demo tenant. The baseline is schema-equal to the old chain at
+`0030_tenant_parent_checks` (checked with `pg_dump -s`, column order included); the one change the squash brought,
+`UNIQUE (auth_users.tenant_id)`, is its own migration, `0001_auth_users_tenant_unique`.
+
+A database migrated with the old chain (production) has `0030` as its newest row, older than the baseline, so Drizzle
+alone would run the baseline and fail on its first `CREATE TABLE` (this is what stopped deploy `090b42a6`).
+`scripts/migrate.ts` recognises that state and **adopts** the baseline: it records it as applied (one bookkeeping row,
+the baseline's hash and `when`) without running it, then lets Drizzle run what follows (`0001`). It recognises:
+
+| State | Recognised by | Action |
+| --- | --- | --- |
+| fresh | no bookkeeping rows, no `public.auth_users` | runs the baseline and everything after it |
+| current | newest row at or after the baseline's `when` | runs what is newer |
+| legacy | newest row is exactly `0030` (timestamp and hash) and `public.auth_users` exists | adopts the baseline, then runs what is newer |
+| anything else | an old chain short of `0030`, tables without bookkeeping, foreign rows | stops before writing anything, with the reason |
+
+Do **not** reset production to "make it take the baseline": the adoption needs no reset, and dropping the schemas
+deletes every user's data.
+
+**Shared tenants.** `0001` cannot be added while two users share a tenant (and they would see each other's data). The
+migration step checks for that first and stops with the counts. The remedy is a data change, so it is a deliberate,
+reviewed step, never part of a deploy:
+
+```bash
+pnpm db:split-shared-tenants                       # dry run: each shared tenant, its user ids, who stays
+pnpm db:split-shared-tenants --keep=<user id>      # dry run, choosing who stays on a tenant
+pnpm db:split-shared-tenants --apply [--keep=...]  # one transaction; re-counts before committing
+```
+
+It keeps one user per shared tenant (the earliest created, or `--keep`) with all of the tenant's data, and detaches the
+others (`tenant_id = null`); each detached user gets a new, empty workspace on their next request. Rows carry a tenant,
+not an owner, so the shared data cannot be split per user automatically: decide who keeps it first.
+
+### Running the database scripts against production
+
+Do not use the app's service shell for this. A failed pre-deploy never replaces the running image, so while a deploy is
+blocked the live container is the *previous* release, which may not have these scripts at all (the `0635279` image has
+no `scripts/migrate.ts`, `split-shared-tenants.ts` or `check-isolation.ts`). Production's Postgres has no public URL
+(`DATABASE_DIRECT_URL` is `postgres.railway.internal`), so run the scripts from a local checkout of the commit you are
+about to deploy, through an SSH tunnel:
+
+```bash
+railway connect Postgres --tunnel-only   # terminal 1: holds the tunnel open, prints the local host/port and credentials
+```
+
+```bash
+# terminal 2, in a checkout of the branch being deployed; build the URL from what terminal 1 printed, keep it out of
+# shell history and logs
+export DATABASE_DIRECT_URL='postgres://<user>:<password>@127.0.0.1:<port>/<database>'
+pnpm db:migrate --dry-run            # read-only (one advisory lock): legacy/current/fresh, what would run; stops if tenants are shared
+pnpm db:check-isolation              # read-only
+pnpm db:split-shared-tenants         # read-only dry run
+pnpm db:split-shared-tenants --apply # WRITES: only as a deliberate, reviewed step
+unset DATABASE_DIRECT_URL
+```
+
+Close the tunnel (Ctrl+C) when done. Only the read-only count, as SQL (for `railway connect Postgres`, which opens
+`psql` through the same tunnel):
+
+```sql
+select count(*) from (select tenant_id from auth_users where tenant_id is not null group by tenant_id having count(*) > 1) s;
+```
+
+Do this **before merging** a change that adds a migration: a non-zero count means the first deploy will stop at
+`db:migrate` until the shared tenants are split.
+
+**Upgrade path in CI.** `.github/workflows/tests.yml` (`upgrade-path`) migrates a database with the base commit's
+`drizzle/` (and with `0635279`, the last deploy before the squash), adds users, then runs this commit's `pnpm release`
+twice. A migration change that cannot apply to a database in production's state fails the pull request.
 
 ## Tenant isolation check
 
@@ -134,11 +219,24 @@ listed in `SYSTEM_TABLES` in the script. A new table with `tenant_id` must get a
 deliberately, or the deploy stops.
 
 **If it fails on a deploy:** read the `FAIL` lines in the pre-deploy log. A shared tenant needs each extra user moved
-to a workspace of their own (or the data reset) before the deploy can go through; the check never changes data itself.
-Run it by hand from the service shell with `pnpm db:check-isolation`.
+to a workspace of their own (`pnpm db:split-shared-tenants`, see [Migrations](#migrations)) before the deploy can go
+through; the check never changes data itself. Run it by hand with `pnpm db:check-isolation` from a local checkout, through the tunnel described in
+[Running the database scripts against production](#running-the-database-scripts-against-production).
 
 The same check, and the tenant isolation test (`agent/tests/tenant-isolation.test.ts`), run on every pull request in
-`.github/workflows/tests.yml` against a fresh, migrated `postgres:17`.
+`.github/workflows/tests.yml`, against a fresh, migrated `postgres:17` and (as part of `pnpm release`) against one
+upgraded from the base commit.
+
+## Voice agent
+
+There is no voice agent service yet, and no LiveKit server: `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`
+are unset on `storelah-web`, so `POST /api/livekit/token` answers 503 "Voice conversations are not available yet."
+(typed and voice captures do not use LiveKit and are unaffected).
+
+To add it, see `agent/README.md` (Deploying on Railway). The agent service must not use the root `railway.json`: Railway
+applies a repo's `railway.json` to every service built from the repo, which would give the worker the web app's
+pre-deploy (`pnpm release`) and start command. Set the agent service's **Settings → Config file** to
+`agent/railway.json` (build `pnpm agent:download-files`, start `pnpm agent:start`, no pre-deploy, no health check).
 
 ## Notes
 
