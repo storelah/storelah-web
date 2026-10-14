@@ -1,12 +1,12 @@
 /**
  * The Build chat's history is the server's (src/lib/ai/build-history.ts): only the newest message is taken from the
  * request, a user message as plain text within its limits, a question card's answer only into a question still
- * waiting on the saved copy.
+ * waiting on the saved copy; the model is shown only the recent turns; and one reply runs at a time per person.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
-import { nextHistory } from "@/lib/ai/build-history";
+import { modelWindow, nextHistory, replyGate } from "@/lib/ai/build-history";
 import { MAX_CHAT_ANSWER_CHARS, MAX_CHAT_MESSAGE_CHARS, MAX_CHAT_TURNS } from "@/lib/ai/prompt-limits";
 
 const user = (id: string, text: string): BuildChatMessage => ({ id, role: "user", parts: [{ type: "text", text }] });
@@ -85,4 +85,45 @@ test("a message and a conversation have a length limit", () => {
   const many = Array.from({ length: MAX_CHAT_TURNS }, (_, i) => user(`u${i}`, "more"));
   const full = nextHistory(many, { role: "user", parts: [{ type: "text", text: "one more" }] }, newId);
   assert.equal(full.ok ? null : full.status, 400);
+});
+
+test("the same words again are a new message (a second \"yes\", a retry after a failed reply)", () => {
+  const again = nextHistory(saved, { role: "user", parts: [{ type: "text", text: "Track my spending" }] }, newId);
+  assert.ok(again.ok && again.messages.at(-1)?.id === "server-id");
+});
+
+test("the model is shown only the recent turns, cut where a turn starts, the newest always", () => {
+  const reply = (id: string, text: string): BuildChatMessage => ({ id, role: "assistant", parts: [{ type: "text", text }] });
+  const history: BuildChatMessage[] = [];
+  for (let i = 0; i < 20; i++) history.push(user(`u${i}`, `message ${i}`), reply(`a${i}`, `answer ${i}`));
+  const byTurns = modelWindow(history, 5, 1_000_000);
+  assert.equal(byTurns.dropped, 30);
+  assert.equal(byTurns.messages[0].id, "u15");
+  assert.equal(byTurns.messages.at(-1)?.id, "a19");
+  // A size cap cuts sooner, still at a person's message.
+  const big = history.map((m) => (m.role === "assistant" ? reply(m.id, "x".repeat(1000)) : m));
+  const bySize = modelWindow(big, 50, 2_500);
+  assert.equal(bySize.messages[0].role, "user");
+  assert.equal(bySize.messages.length, 4);
+  // The newest turn is kept even when it alone is past the cap.
+  const one = modelWindow([user("u0", "hi"), reply("a0", "x".repeat(10_000))], 5, 100);
+  assert.deepEqual({ n: one.messages.length, dropped: one.dropped }, { n: 2, dropped: 0 });
+  // A question card's answer (the newest message is the assistant's) keeps the turn it belongs to.
+  const answered = modelWindow([...history, asking], 1, 1_000_000);
+  assert.deepEqual(
+    answered.messages.map((m) => m.id),
+    ["u19", "a19", "a1"],
+  );
+  // Short conversations are untouched.
+  assert.deepEqual(modelWindow(saved), { messages: saved, dropped: 0 });
+});
+
+test("one reply at a time per person; a reply that never ended stops counting", () => {
+  const gate = replyGate(300_000);
+  assert.equal(gate.enter("u1", 0), true);
+  assert.equal(gate.enter("u1", 1_000), false);
+  assert.equal(gate.enter("u2", 1_000), true);
+  gate.leave("u1");
+  assert.equal(gate.enter("u1", 2_000), true);
+  assert.equal(gate.enter("u1", 302_000), true);
 });

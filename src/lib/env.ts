@@ -167,17 +167,25 @@ export const env = {
   captureAutosaveThreshold: () => Number(optional("CAPTURE_AUTOSAVE_THRESHOLD", "0.8")),
 
   /**
-   * Per-user limits on the routes that spend money on models (src/lib/rate-limit.ts): how many requests one user may
-   * make per minute and per (UTC) day. Each is overridable, e.g. RATE_LIMIT_CAPTURE_PER_MINUTE=60; 0 switches that
-   * limit off. `capture` covers recordings, typed entries and confirming a held entry; `build` the Build chat;
-   * `generate` one-shot app builds; `design` designed views; `voice` voice-session tokens.
+   * Per-user limits on the routes that spend money on models (src/lib/rate-limit.ts). Two layers:
+   *  - burst, per action and minute (internal, against scripts and stuck clients): `capture` covers recordings, typed
+   *    entries and confirming a held entry; `build` the Build chat; `generate` one-shot app builds; `design` designed
+   *    views; `voice` voice-session tokens. RATE_LIMIT_<ACTION>_PER_MINUTE.
+   *  - the weekly quota the person sees on Settings, per kind of work, from Monday 00:00 Kuala Lumpur time: Build
+   *    (build chat turns, app builds, view designs) and Ingest (entries, confirmations, voice sessions).
+   *    QUOTA_BUILD_PER_WEEK, QUOTA_INGEST_PER_WEEK.
+   * 0 switches a limit off.
    */
   rateLimits: () => ({
-    capture: { perMinute: count("RATE_LIMIT_CAPTURE_PER_MINUTE", 30), perDay: count("RATE_LIMIT_CAPTURE_PER_DAY", 500) },
-    build: { perMinute: count("RATE_LIMIT_BUILD_PER_MINUTE", 10), perDay: count("RATE_LIMIT_BUILD_PER_DAY", 300) },
-    generate: { perMinute: count("RATE_LIMIT_GENERATE_PER_MINUTE", 10), perDay: count("RATE_LIMIT_GENERATE_PER_DAY", 100) },
-    design: { perMinute: count("RATE_LIMIT_DESIGN_PER_MINUTE", 10), perDay: count("RATE_LIMIT_DESIGN_PER_DAY", 100) },
-    voice: { perMinute: count("RATE_LIMIT_VOICE_PER_MINUTE", 3), perDay: count("RATE_LIMIT_VOICE_PER_DAY", 50) },
+    capture: count("RATE_LIMIT_CAPTURE_PER_MINUTE", 30),
+    build: count("RATE_LIMIT_BUILD_PER_MINUTE", 10),
+    generate: count("RATE_LIMIT_GENERATE_PER_MINUTE", 10),
+    design: count("RATE_LIMIT_DESIGN_PER_MINUTE", 10),
+    voice: count("RATE_LIMIT_VOICE_PER_MINUTE", 3),
+  }),
+  quotas: () => ({
+    build: count("QUOTA_BUILD_PER_WEEK", 200),
+    ingest: count("QUOTA_INGEST_PER_WEEK", 1000),
   }),
 
   /** Lifetime of a voice-session token (LiveKit): the time the browser has to join with it. VOICE_TOKEN_TTL, default 5m. */
