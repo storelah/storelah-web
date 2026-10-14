@@ -3,8 +3,10 @@ import { sql } from "drizzle-orm";
 import { db, pool } from "@/lib/db/client";
 import { tenants } from "@/lib/db/schema";
 import { DEMO_TENANT_ID } from "@/lib/db/tenant";
+import { assertLocalSeedTarget } from "./local-only";
 
 async function main() {
+  assertLocalSeedTarget("db:seed");
   await db
     .insert(tenants)
     .values({ id: DEMO_TENANT_ID, name: "Demo tenant" })

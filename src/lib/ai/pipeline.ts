@@ -694,7 +694,7 @@ async function writeOutcome(
   records?: Record<string, unknown>[],
 ): Promise<t.Capture> {
   if (records?.length) {
-    const full = await tableRoomError(tx, values.collectionId!, records.length);
+    const full = await tableRoomError(tx, d.input.tenantId, values.collectionId!, records.length);
     if (full) throw new TableFullError(full);
   }
   const recordIds = records?.length
@@ -711,10 +711,10 @@ async function writeOutcome(
     const [cap] = await tx
       .update(t.captures)
       .set({ ...row, recordIds, updatedAt: sql`now()` })
-      .where(and(eq(t.captures.id, d.input.captureId), eq(t.captures.status, "processing")))
+      .where(and(eq(t.captures.tenantId, d.input.tenantId), eq(t.captures.id, d.input.captureId), eq(t.captures.status, "processing")))
       .returning();
     if (cap) return cap;
-    const [current] = await tx.select().from(t.captures).where(eq(t.captures.id, d.input.captureId)).limit(1);
+    const [current] = await tx.select().from(t.captures).where(and(eq(t.captures.tenantId, d.input.tenantId), eq(t.captures.id, d.input.captureId))).limit(1);
     if (current) throw new NotProcessingError(current);
   }
   const [cap] = await tx.insert(t.captures).values({ ...row, recordIds }).returning();
@@ -763,7 +763,7 @@ async function loadLastTable(tenantId: string): Promise<string | null> {
     tx
       .select({ collectionId: t.captures.collectionId })
       .from(t.captures)
-      .where(and(inArray(t.captures.status, ["saved", "confirmed"]), isNotNull(t.captures.collectionId)))
+      .where(and(eq(t.captures.tenantId, tenantId), inArray(t.captures.status, ["saved", "confirmed"]), isNotNull(t.captures.collectionId)))
       .orderBy(desc(t.captures.createdAt))
       .limit(1),
   );
@@ -785,17 +785,17 @@ async function loadLastTable(tenantId: string): Promise<string | null> {
  */
 export async function confirmCapture(tenantId: string, captureId: string, entries: Record<string, unknown>[], collectionId?: string) {
   const read = await withTenant(tenantId, async (tx) => {
-    const [cap] = await tx.select().from(t.captures).where(eq(t.captures.id, captureId)).limit(1);
+    const [cap] = await tx.select().from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId))).limit(1);
     if (!cap || cap.status !== "needs_confirmation") throw new Error(NOT_HELD);
     const targetId = collectionId ?? cap.collectionId;
     if (!targetId) return { cap, col: null };
     // The table must be found here, within the tenant, before anything is inserted: the foreign key ignores RLS, and
-    // although records' policy now refuses a row under another tenant's table too (tenantPolicy parents, 0030), this
+    // although records' policy now refuses a row under another tenant's table too (tenantPolicy parents), this
     // says so in words ("That table no longer exists") instead of failing the insert.
     // Read fresh (not the schema cache), so a table deleted or changed a moment ago is seen as it is now.
-    const [row] = await tx.select().from(t.collections).where(eq(t.collections.id, targetId)).limit(1);
+    const [row] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, targetId))).limit(1);
     if (!row) return { cap, col: undefined };
-    const fields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, row.id)).orderBy(asc(t.fields.position));
+    const fields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.id))).orderBy(asc(t.fields.position));
     return { cap, col: { ...row, fields } };
   });
   const { cap, col } = read;
@@ -829,7 +829,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
   if (rows.length === 0) return { ok: false as const, errors: [`Nothing in it fits ${col.label}`] };
 
   const result = await withTenant(tenantId, async (tx) => {
-    const full = await tableRoomError(tx, col.id, rows.length);
+    const full = await tableRoomError(tx, tenantId, col.id, rows.length);
     if (full) return { ok: false as const, errors: [full] };
     const recs = await tx
       .insert(t.records)
@@ -839,7 +839,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     const [done] = await tx
       .update(t.captures)
       .set({ status: "confirmed", entries: rows, recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via } }, updatedAt: sql`now()` })
-      .where(and(eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
+      .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
       .returning({ id: t.captures.id });
     // Settled meanwhile: throwing rolls the records back.
     if (!done) throw new Error(NOT_HELD);
@@ -855,7 +855,7 @@ export async function discardCapture(tenantId: string, captureId: string) {
     tx
       .update(t.captures)
       .set({ status: "discarded", updatedAt: sql`now()` })
-      .where(and(eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
+      .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
       .returning({ id: t.captures.id }),
   );
   if (done.length === 0) throw new Error(NOT_HELD);

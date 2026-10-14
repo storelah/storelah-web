@@ -6,7 +6,7 @@
  * and >10000. A row stores the count per bucket (`latency_hist`, bigint[12]), the sum of durations (for the exact
  * average), the number of timed samples and the largest duration (the open last bucket's upper edge). Rows add up
  * element-wise: in SQL with `usage_hist_add(a, b)` (the upsert) and the aggregate `usage_hist_sum(hist)` (the reports),
- * both created in drizzle/0018.
+ * both created in drizzle/0000_baseline.sql.
  *
  * Percentiles are ESTIMATED from the summed histogram: the bucket holding the rank is found and the value interpolated
  * linearly inside it (from its lower to its upper bound; the last bucket's upper bound is the largest duration seen).

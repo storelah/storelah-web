@@ -3,7 +3,7 @@
  * everyone (under their name) and may unpublish it again; anyone adopts a published template into a new app of their
  * own. Storelah's defaults (tenant_id null) are seeded by scripts/templates-seed.ts.
  *
- * Every read and write runs inside withTenant, so RLS (drizzle/0023_templates.sql) decides: published rows are
+ * Every read and write runs inside withTenant, so RLS (drizzle/0000_baseline.sql) decides: published rows are
  * readable by all, a tenant writes only its own. Adopting builds the app through applyBlueprint, the same insert a
  * generated app goes through.
  */
@@ -220,7 +220,7 @@ export async function publish(tenantId: string, slug: string): Promise<TemplateR
     const [updated] = await tx
       .update(t.templates)
       .set({ status: "published", publishedAt: new Date(), updatedAt: new Date() })
-      .where(eq(t.templates.id, row.id))
+      .where(and(eq(t.templates.tenantId, tenantId), eq(t.templates.id, row.id)))
       .returning();
     return { ok: true as const, value: summary(updated, tenantId) };
   });
@@ -292,7 +292,7 @@ export async function getTemplate(slug: string, tenantId: string = NO_WORKSPACE_
 /** `name`, or "name 2", "name 3"… when the tenant already has an app called that. */
 export async function freeAppName(tenantId: string, name: string): Promise<string> {
   const taken = new Set(
-    (await withTenant(tenantId, (tx) => tx.select({ name: t.apps.name }).from(t.apps))).map((a) => a.name.trim().toLowerCase()),
+    (await withTenant(tenantId, (tx) => tx.select({ name: t.apps.name }).from(t.apps).where(eq(t.apps.tenantId, tenantId)))).map((a) => a.name.trim().toLowerCase()),
   );
   if (!taken.has(name.toLowerCase())) return name;
   for (let n = 2; ; n++) {

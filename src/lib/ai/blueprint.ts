@@ -4,7 +4,7 @@
  * registry, then applied as plain INSERTs. No DDL is ever generated.
  */
 import { Type, type Static } from "@sinclair/typebox";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { APP_ICON_KEYS, ICON_COLOR_KEYS } from "@/lib/app-icons";
 import { FIELD_TYPES } from "@/lib/db/schema";
 import * as t from "@/lib/db/schema";
@@ -165,7 +165,7 @@ export async function applyBlueprint(
     // Keep slugs unique per tenant by suffixing.
     let slug = bp.app.slug;
     for (let n = 2; ; n++) {
-      const clash = await tx.select({ id: t.apps.id }).from(t.apps).where(eq(t.apps.slug, slug)).limit(1);
+      const clash = await tx.select({ id: t.apps.id }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug))).limit(1);
       if (clash.length === 0) break;
       slug = `${bp.app.slug}-${n}`;
     }

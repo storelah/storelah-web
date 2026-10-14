@@ -1,1 +1,0 @@
-ALTER TABLE "captures" ADD COLUMN "stage" text;

@@ -87,7 +87,7 @@ async function main() {
       }
       const parentId = id!;
       for (const [table, items] of [[positionRequirements, role.requirements], [positionTools, role.tools]] as const) {
-        // The owner connection cannot delete Payload rows (drizzle/0013 grants it select, insert, update), so bullets are
+        // The owner connection cannot delete Payload rows (drizzle/0000_baseline.sql grants it select, insert, update), so bullets are
         // rewritten in place by position and missing ones added; bullets an admin added beyond this list stay.
         const current = await tx.select({ id: table.id, order: table.order }).from(table).where(eq(table.parentId, parentId));
         const byOrder = new Map(current.map((c) => [c.order, c.id]));
