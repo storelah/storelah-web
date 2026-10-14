@@ -1,7 +1,7 @@
 /**
  * Each person's data is their own: user A cannot read or change user B's apps, captures, records, fields or
  * conversations through the data layer (src/lib/*, all of it through withTenant, so Postgres row-level security
- * decides), nor hang a row of their own under B's table (the parent checks in the tenant policies, 0030). And the
+ * decides), nor hang a row of their own under B's table (the parent checks in the tenant policies). And the
  * boundary itself holds: no second user can be put in a workspace (unique auth_users.tenant_id, schema.ts),
  * ensureWorkspace makes exactly one workspace under concurrent first requests, and the data layer names the tenant
  * in every query, so even with RLS bypassed nothing of B's is reached.
@@ -11,7 +11,7 @@
  *   docker run -d --rm --name storelah-test-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=storelah_test -p 5499:5432 postgres:17
  *   DATABASE_DIRECT_URL=postgres://postgres:postgres@localhost:5499/storelah_test pnpm db:migrate
  *   TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5499/storelah_test pnpm agent:test
- * (A fresh server: the migrations create the app_user role, so a second database on the dev server does not migrate.)
+ * (The baseline migration creates the app_user and payload_cms roles only when missing, so any empty database works.)
  */
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";

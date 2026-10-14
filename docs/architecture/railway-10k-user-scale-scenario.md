@@ -219,7 +219,7 @@ Completed:
 
 - PgBouncer in transaction mode: `docker-compose.yml` service, `DATABASE_URL` (pooler) and `DATABASE_DIRECT_URL` (migrations, Payload, admin read pool), Railway steps in `docs/setup/railway.md`. The Railway service itself is still to be added by the owner.
 - App pool tuned: `DB_POOL_MAX` (default 10), idle timeout 30s, connect timeout 15s.
-- Cached counts: `collections.record_count`, kept by triggers (migration `0026_record_count`).
+- Cached counts: `collections.record_count`, kept by triggers (drizzle/0000_baseline.sql).
 - Hard limits: 3 tables per app, 10 fields per table, 10,000 rows per table, enforced in DB triggers, the write paths (form, capture, restore, voice agent), schema editing and the AI build checks. Scale math updated to match.
 - Per-card timing: every dashboard card load is timed (`card.<type>` in `/admin/costs`) and loads over `SLOW_CARD_MS` (default 300) write a `slow_card` log line.
 

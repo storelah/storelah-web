@@ -790,7 +790,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     const targetId = collectionId ?? cap.collectionId;
     if (!targetId) return { cap, col: null };
     // The table must be found here, within the tenant, before anything is inserted: the foreign key ignores RLS, and
-    // although records' policy now refuses a row under another tenant's table too (tenantPolicy parents, 0030), this
+    // although records' policy now refuses a row under another tenant's table too (tenantPolicy parents), this
     // says so in words ("That table no longer exists") instead of failing the insert.
     // Read fresh (not the schema cache), so a table deleted or changed a moment ago is seen as it is now.
     const [row] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, targetId))).limit(1);

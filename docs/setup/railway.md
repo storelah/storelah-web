@@ -105,6 +105,15 @@ Kept in `railway.json` (config as code), so nothing has to be set in the dashboa
 - **Why `-H ::`:** Railway's private network and proxy are IPv6; `next start` binds `0.0.0.0` (IPv4 only) by default, which boots cleanly but answers every request with "Application failed to respond". `-H` is flag-only under `next start`; a `HOSTNAME` variable does not work.
 - **Health check:** `/api/health`, which answers without touching the database.
 
+### Baseline migration (2026-10-14)
+
+The Drizzle chain `0000`-`0030` was squashed into one migration, `drizzle/0000_baseline.sql`: the generated DDL from
+`src/lib/db/schema.ts` (including the unique `auth_users.tenant_id`) plus the hand-written grants, roles, functions and
+triggers. The old data backfills were dropped, among them `0012`'s, which put every existing user on the demo tenant.
+A database migrated with the old chain cannot take the baseline: `drizzle-kit migrate` sees it as new and its first
+`CREATE TABLE` fails, which stops the pre-deploy before traffic moves. Reset such a database first (drop the `public`,
+`payload` and `drizzle` schemas, or create a new database) and let `pnpm release` build it from scratch.
+
 ## Tenant isolation check
 
 The last step of `pnpm release` is `pnpm db:check-isolation` (`scripts/check-isolation.ts`). It runs read-only through
@@ -113,7 +122,7 @@ deployment live, when any of these holds:
 
 | Check | Fails when |
 | --- | --- |
-| One user per tenant | any `auth_users.tenant_id` has more than one user. The tenant is the isolation boundary: users sharing one see each other's data. Migration `0012` once backfilled every existing user onto the demo tenant this way. |
+| One user per tenant | any `auth_users.tenant_id` has more than one user. The tenant is the isolation boundary: users sharing one see each other's data. The old migration `0012` (before the baseline) once backfilled every existing user onto the demo tenant this way. |
 | RLS enabled | a tenant-scoped table (every `public` table with a `tenant_id` column, plus any table with an `app.tenant_id` policy) has row-level security off. |
 | Tenant policy | a tenant-scoped table has no policy for `app_user` that compares against `current_setting('app.tenant_id')`. |
 | `app_user` role | `app_user` is missing, a superuser or `BYPASSRLS` (each ignores every policy). |

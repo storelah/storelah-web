@@ -3,7 +3,7 @@
  * everyone (under their name) and may unpublish it again; anyone adopts a published template into a new app of their
  * own. Storelah's defaults (tenant_id null) are seeded by scripts/templates-seed.ts.
  *
- * Every read and write runs inside withTenant, so RLS (drizzle/0023_templates.sql) decides: published rows are
+ * Every read and write runs inside withTenant, so RLS (drizzle/0000_baseline.sql) decides: published rows are
  * readable by all, a tenant writes only its own. Adopting builds the app through applyBlueprint, the same insert a
  * generated app goes through.
  */

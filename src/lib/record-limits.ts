@@ -1,6 +1,6 @@
 /**
  * The product limits (src/lib/limits.ts) as the write paths meet them: a friendly check before inserting entries, and a
- * translation of the database's own refusal (the triggers in drizzle/0026_record_count.sql) for the race the check
+ * translation of the database's own refusal (the triggers in drizzle/0000_baseline.sql) for the race the check
  * cannot see. Both answer with the same words, so a full table reads the same from a form, a capture or an undo.
  */
 import { and, eq } from "drizzle-orm";

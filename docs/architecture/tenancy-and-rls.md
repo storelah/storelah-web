@@ -15,7 +15,7 @@ not found. Covered: collections and components (`app_id` -> apps); fields, recor
 (`collection_id` -> collections). Only for parents with a foreign key, so a row can never point at a parent that is gone
 and fail its own updates.
 
-The policies are declared in `src/lib/db/schema.ts` with `pgPolicy` and emitted by drizzle-kit (`entities.roles: true`). `drizzle/0001_grants.sql` creates the grants and makes `app_user` `NOBYPASSRLS NOLOGIN`.
+The policies are declared in `src/lib/db/schema.ts` with `pgPolicy` and emitted by drizzle-kit (`entities.roles: true`). The hand-written part of `drizzle/0000_baseline.sql` creates the grants and makes `app_user` `NOBYPASSRLS NOLOGIN`.
 
 ## Request scoping
 

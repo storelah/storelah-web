@@ -114,7 +114,7 @@ export const collections = pgTable(
     dateFieldKey: text("date_field_key"),
     position: integer("position").notNull().default(0),
     /**
-     * How many entries (live records) the table holds. Kept by the records_count_* triggers (drizzle/0026), never
+     * How many entries (live records) the table holds. Kept by the records_count_* triggers (drizzle/0000_baseline.sql), never
      * written by the app: app_user's writes to it are ignored. Unfiltered counts read it instead of count(*), and the
      * insert trigger refuses an entry past MAX_ROWS_PER_TABLE (src/lib/limits.ts).
      */
@@ -763,7 +763,7 @@ const templateReadable = sql`status = 'published' OR tenant_id = current_setting
  * an entry. `tenant_id` null = a Storelah default, seeded by scripts/templates-seed.ts on the owner connection; RLS
  * gives app_user no way to write one. A tenant writes only its own rows; published rows are readable by every tenant.
  * The templates_guard trigger keeps app_user from setting adopt_count, slug, created_at or starter itself; the count only
- * moves through template_adopted(), a SECURITY DEFINER function (drizzle/0023_templates.sql, 0025_template_starter.sql).
+ * moves through template_adopted(), a SECURITY DEFINER function (drizzle/0000_baseline.sql).
  */
 export const templates = pgTable(
   "templates",
