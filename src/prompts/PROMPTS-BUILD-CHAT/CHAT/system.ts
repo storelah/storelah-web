@@ -18,8 +18,18 @@ import { NEED_ORDER, NEED_PLAYBOOK } from "@/prompts/PROMPTS-SHARED/NEED/need";
 /** The template a conversation starts from, in words: its tables one per line, its overview cards. */
 export type ChatBase = { name: string; description: string; tables: string; cards: string[] };
 
-export const buildChatSystemPrompt = (apps: { name: string; slug: string }[], base: ChatBase | null = null) =>
-  base ? templateChatPrompt(apps, base) : freeChatPrompt(apps);
+/**
+ * A long conversation whose earliest messages are left out of this turn (modelWindow in src/lib/ai/build-history.ts):
+ * `agreed` is the tables shown to the person last, one line per table, restated so a build still follows them (null
+ * when none were shown).
+ */
+export type TrimmedHistory = { agreed: string | null };
+
+export const buildChatSystemPrompt = (apps: { name: string; slug: string }[], base: ChatBase | null = null, trimmed: TrimmedHistory | null = null) =>
+  (base ? templateChatPrompt(apps, base) : freeChatPrompt(apps)) + (trimmed ? trimmedNote(trimmed) : "");
+
+const trimmedNote = ({ agreed }: TrimmedHistory) =>
+  `\n\nThis conversation is long: its earliest messages are not shown here.${agreed ? ` The tables shown to the person last were:\n${agreed}` : ""}`;
 
 const DESIGN_VIEW_TOOL = `- design_view: designs one view for an app's Overview tab. In "request", write the decision it must answer and the rules with their numbers
   and colours, in the person's words (e.g. "today's spending against the RM38.71 daily ceiling, green within and red over, what is left of

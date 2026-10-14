@@ -4,8 +4,10 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon, BubbleChatIcon, Layers01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { templateHref } from "@/components/templates/links";
+import { UsageQuotas } from "@/components/UsageQuotas";
 import { getAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
+import { weeklyUsage } from "@/lib/rate-limit";
 import { listMine } from "@/lib/templates/templates";
 import { BackButton } from "../logs/BackButton";
 
@@ -13,8 +15,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * Settings: the Profile tab from sm up, and on a phone (whose bar has no Profile) the gear at the top right of Logs.
- * Who is signed in (the account itself lives with Google; this page only shows it), the places that are not in the
- * bottom bar (Chats, the template gallery, and Admin for an admin), the templates they have made from their apps
+ * Who is signed in (the account itself lives with Google; this page only shows it), this week's Build and Ingest
+ * quotas (src/lib/rate-limit.ts), the places that are not in the bottom bar (Chats, the template gallery, and Admin for
+ * an admin), the templates they have made from their apps
  * (drafts included, each opening its page to publish, unpublish or delete it), and Log out. Open to anyone signed in,
  * also before the pre-release code, so Log out is always reachable; the rest needs the code.
  */
@@ -22,7 +25,7 @@ export default async function ProfilePage() {
   const access = await getAccess();
   if (!access.signedIn) redirect("/build");
   const user = access;
-  const templates = user.admitted ? await listMine(await currentTenantId()) : [];
+  const [templates, usage] = user.admitted ? await Promise.all([currentTenantId().then(listMine), weeklyUsage(user.userId)]) : [[], []];
   const places = user.admitted
     ? [
         { href: "/chats", label: "Chats", sub: "Your conversations with the builder", icon: BubbleChatIcon },
@@ -53,6 +56,7 @@ export default async function ProfilePage() {
         </div>
         <SignOutButton />
       </div>
+      <UsageQuotas usage={usage} />
       {places.length > 0 && (
         <ul className="surface divide-y divide-line">
           {places.map((p) => (

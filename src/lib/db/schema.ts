@@ -22,13 +22,21 @@ export const appUser = pgRole("app_user");
 /** Reusable RLS predicate: the row's tenant must equal the tenant set for this transaction. */
 const tenantMatches = sql`tenant_id = current_setting('app.tenant_id', true)::uuid`;
 
-function tenantPolicy(table: string) {
+/**
+ * The tenant isolation policy of a tenant-scoped table. `parents` names the row's references to other tenant-scoped
+ * tables ([column, parent table]): a written row must also point only at parents this tenant can see. A foreign key
+ * ignores RLS, so without this a crafted id could hang one tenant's row (a record, a field, a component) under another
+ * tenant's table or app. The parent is looked up under its own policy, so another tenant's id is simply not found.
+ */
+function tenantPolicy(table: string, parents: [column: string, parent: string][] = []) {
+  // Table and column names are constants of this file, never input.
+  const owned = parents.map(([column, parent]) => sql.raw(` and (${table}.${column} is null or exists (select 1 from ${parent} p where p.id = ${table}.${column}))`));
   return pgPolicy(`${table}_tenant_isolation`, {
     as: "permissive",
     for: "all",
     to: appUser,
     using: tenantMatches,
-    withCheck: tenantMatches,
+    withCheck: parents.length ? sql`${tenantMatches}${sql.join(owned)}` : tenantMatches,
   });
 }
 
@@ -113,7 +121,7 @@ export const collections = pgTable(
     recordCount: integer("record_count").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("collections_app_key").on(t.appId, t.key), tenantPolicy("collections")],
+  (t) => [uniqueIndex("collections_app_key").on(t.appId, t.key), tenantPolicy("collections", [["app_id", "apps"]])],
 ).enableRLS();
 
 /**
@@ -157,7 +165,7 @@ export const fields = pgTable(
     description: text("description").notNull().default(""),
     position: integer("position").notNull().default(0),
   },
-  (t) => [uniqueIndex("fields_collection_key").on(t.collectionId, t.key), tenantPolicy("fields")],
+  (t) => [uniqueIndex("fields_collection_key").on(t.collectionId, t.key), tenantPolicy("fields", [["collection_id", "collections"]])],
 ).enableRLS();
 
 /** One entry in a collection. Values keyed by field key. */
@@ -191,7 +199,7 @@ export const records = pgTable(
     uniqueIndex("records_collection_seq").on(t.collectionId, t.seq),
     // Lets containment filters such as `data @> '{"category":"food"}'` use an index.
     index("records_data_gin").using("gin", t.data.op("jsonb_path_ops")),
-    tenantPolicy("records"),
+    tenantPolicy("records", [["collection_id", "collections"]]),
   ],
 ).enableRLS();
 
@@ -221,7 +229,7 @@ export const deletedRecords = pgTable(
     batchId: uuid("batch_id").notNull(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("deleted_records_batch").on(t.batchId), index("deleted_records_tenant_deleted").on(t.tenantId, t.deletedAt), tenantPolicy("deleted_records")],
+  (t) => [index("deleted_records_batch").on(t.batchId), index("deleted_records_tenant_deleted").on(t.tenantId, t.deletedAt), tenantPolicy("deleted_records", [["collection_id", "collections"]])],
 ).enableRLS();
 
 /**
@@ -246,7 +254,7 @@ export const components = pgTable(
     position: integer("position").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("components_app_position").on(t.appId, t.position), tenantPolicy("components")],
+  (t) => [index("components_app_position").on(t.appId, t.position), tenantPolicy("components", [["app_id", "apps"]])],
 ).enableRLS();
 
 /**
@@ -331,7 +339,7 @@ export const captures = pgTable(
     uniqueIndex("captures_tenant_client_key").on(t.tenantId, t.clientKey),
     // The resume sweep reads only unfinished rows; partial, so it stays tiny.
     index("captures_processing").on(t.updatedAt).where(sql`status = 'processing'`),
-    tenantPolicy("captures"),
+    tenantPolicy("captures", [["collection_id", "collections"]]),
   ],
 ).enableRLS();
 
@@ -712,8 +720,9 @@ export const adminAudit = pgTable(
 );
 
 /**
- * Per-user request counters for the rate limits on the routes that call paid models (src/lib/rate-limit.ts): one row
- * per (bucket, user, window length, window start), counted up by ONE atomic `INSERT ... ON CONFLICT DO UPDATE ... WHERE
+ * Per-user request counters for the rate limits and weekly quotas on the routes that call paid models
+ * (src/lib/rate-limit.ts): one row per (bucket, user, window length, window start), where bucket is "burst:<action>"
+ * (per minute) or "quota:build" / "quota:ingest" (per week from Monday 00:00 Kuala Lumpur, shown on Settings), counted up by ONE atomic `INSERT ... ON CONFLICT DO UPDATE ... WHERE
  * hits < limit`, so every replica shares the count and it is safe behind PgBouncer in transaction mode. Rows past
  * `expires_at` are deleted now and then by the limiter. Not tenant-scoped and not under RLS: owner connection only.
  */

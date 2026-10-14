@@ -211,6 +211,13 @@
       "when": 1791914235179,
       "tag": "0029_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1791918645422,
+      "tag": "0030_tenant_parent_checks",
+      "breakpoints": true
     }
   ]
 }
