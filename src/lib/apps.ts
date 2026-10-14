@@ -1,6 +1,7 @@
 /**
  * Read-side queries for app structure (apps, collections, fields, components, captures).
- * Record reads live in records.ts. Every call runs inside a tenant-scoped transaction.
+ * Record reads live in records.ts. Every call runs inside a tenant-scoped transaction (RLS is the boundary), and
+ * every query also names its tenant (`eq(table.tenantId, tenantId)`) so a policy mistake alone cannot leak a row.
  */
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
@@ -23,7 +24,7 @@ export type AppBundle = {
 };
 
 export async function listApps(tenantId: string) {
-  return withTenant(tenantId, (tx) => tx.select().from(t.apps).orderBy(desc(t.apps.createdAt)));
+  return withTenant(tenantId, (tx) => tx.select().from(t.apps).where(eq(t.apps.tenantId, tenantId)).orderBy(desc(t.apps.createdAt)));
 }
 
 /**
@@ -39,12 +40,12 @@ export async function listCollectionsCached(tenantId: string, appId?: string): P
 /** All collections (with fields) across the tenant's apps, for the capture pipeline's routing question. */
 export async function listCollections(tenantId: string, appId?: string) {
   return withTenant(tenantId, async (tx) => {
-    const apps = await tx.select().from(t.apps).where(appId ? eq(t.apps.id, appId) : undefined);
+    const apps = await tx.select().from(t.apps).where(and(eq(t.apps.tenantId, tenantId), appId ? eq(t.apps.id, appId) : undefined));
     if (apps.length === 0) return [];
     const cols = await tx
       .select()
       .from(t.collections)
-      .where(inArray(t.collections.appId, apps.map((a) => a.id)))
+      .where(and(eq(t.collections.tenantId, tenantId), inArray(t.collections.appId, apps.map((a) => a.id))))
       .orderBy(asc(t.collections.position));
     const fieldRows =
       cols.length === 0
@@ -52,7 +53,7 @@ export async function listCollections(tenantId: string, appId?: string) {
         : await tx
             .select()
             .from(t.fields)
-            .where(inArray(t.fields.collectionId, cols.map((c) => c.id)))
+            .where(and(eq(t.fields.tenantId, tenantId), inArray(t.fields.collectionId, cols.map((c) => c.id))))
             .orderBy(asc(t.fields.position));
     const appById = new Map(apps.map((a) => [a.id, a]));
     return cols.map((c) => ({
@@ -65,14 +66,14 @@ export async function listCollections(tenantId: string, appId?: string) {
 
 export async function getAppBundle(tenantId: string, slug: string): Promise<AppBundle | null> {
   return withTenant(tenantId, async (tx) => {
-    const [app] = await tx.select().from(t.apps).where(eq(t.apps.slug, slug)).limit(1);
+    const [app] = await tx.select().from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug))).limit(1);
     if (!app) return null;
-    const cols = await tx.select().from(t.collections).where(eq(t.collections.appId, app.id)).orderBy(asc(t.collections.position));
+    const cols = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.appId, app.id))).orderBy(asc(t.collections.position));
     const fieldRows =
       cols.length === 0
         ? []
-        : await tx.select().from(t.fields).where(inArray(t.fields.collectionId, cols.map((c) => c.id))).orderBy(asc(t.fields.position));
-    const comps = await tx.select().from(t.components).where(eq(t.components.appId, app.id)).orderBy(asc(t.components.position));
+        : await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), inArray(t.fields.collectionId, cols.map((c) => c.id)))).orderBy(asc(t.fields.position));
+    const comps = await tx.select().from(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.appId, app.id))).orderBy(asc(t.components.position));
     return {
       app,
       collections: cols.map((c) => ({ ...c, fields: fieldRows.filter((f) => f.collectionId === c.id) })),
@@ -97,7 +98,7 @@ export async function getAppBundle(tenantId: string, slug: string): Promise<AppB
 /** What a table component needs to fetch a page: its (migrated, validated) config and its collection. */
 export async function getTableContext(tenantId: string, componentId: string): Promise<{ config: TableConfig; collection: CollectionWithFields } | null> {
   return withTenant(tenantId, async (tx) => {
-    const [comp] = await tx.select().from(t.components).where(eq(t.components.id, componentId)).limit(1);
+    const [comp] = await tx.select().from(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, componentId))).limit(1);
     if (!comp || comp.type !== "table") return null;
     const migrated = migrateConfig("table", comp.version, comp.config);
     if (!validateComponentConfig("table", migrated.version, migrated.config).ok) return null;
@@ -105,10 +106,10 @@ export async function getTableContext(tenantId: string, componentId: string): Pr
     const [col] = await tx
       .select()
       .from(t.collections)
-      .where(and(eq(t.collections.appId, comp.appId), eq(t.collections.key, config.collection)))
+      .where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.appId, comp.appId), eq(t.collections.key, config.collection)))
       .limit(1);
     if (!col) return null;
-    const fields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, col.id)).orderBy(asc(t.fields.position));
+    const fields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, col.id))).orderBy(asc(t.fields.position));
     return { config, collection: { ...col, fields } };
   });
 }
@@ -149,10 +150,11 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
         at: sql<string>`${t.captures.createdAt}::text`, // full precision, for the cursor
       })
       .from(t.captures)
-      .leftJoin(t.collections, eq(t.captures.collectionId, t.collections.id))
-      .leftJoin(t.apps, eq(t.collections.appId, t.apps.id))
+      .leftJoin(t.collections, and(eq(t.captures.collectionId, t.collections.id), eq(t.collections.tenantId, tenantId)))
+      .leftJoin(t.apps, and(eq(t.collections.appId, t.apps.id), eq(t.apps.tenantId, tenantId)))
       .where(
         and(
+          eq(t.captures.tenantId, tenantId),
           opts.appId ? eq(t.collections.appId, opts.appId) : undefined,
           after ? sql`(${t.captures.createdAt}, ${t.captures.id}) < (${after.at}::timestamptz, ${after.id}::uuid)` : undefined,
         ),
@@ -181,7 +183,7 @@ export async function pendingEntries(tenantId: string, collectionId: string): Pr
     tx
       .select({ captureId: t.captures.id, transcript: t.captures.transcript })
       .from(t.captures)
-      .where(and(eq(t.captures.collectionId, collectionId), eq(t.captures.status, "processing"), inArray(t.captures.stage, ["routed", "extracting", "saving"])))
+      .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.collectionId, collectionId), eq(t.captures.status, "processing"), inArray(t.captures.stage, ["routed", "extracting", "saving"])))
       .orderBy(desc(t.captures.createdAt))
       .limit(5),
   );
@@ -189,7 +191,7 @@ export async function pendingEntries(tenantId: string, collectionId: string): Pr
 
 /** The S3 key of a capture's audio, if it has one and belongs to this tenant. */
 export async function captureMediaKey(tenantId: string, captureId: string): Promise<string | null> {
-  const [row] = await withTenant(tenantId, (tx) => tx.select({ mediaKey: t.captures.mediaKey }).from(t.captures).where(eq(t.captures.id, captureId)).limit(1));
+  const [row] = await withTenant(tenantId, (tx) => tx.select({ mediaKey: t.captures.mediaKey }).from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId))).limit(1));
   return row?.mediaKey ?? null;
 }
 
@@ -206,16 +208,16 @@ export function fullTableConfig(col: CollectionWithFields): TableConfig {
 /** A collection with its fields, by id, for the "My data" rows endpoint. */
 export async function getCollectionContext(tenantId: string, collectionId: string): Promise<CollectionWithFields | null> {
   return withTenant(tenantId, async (tx) => {
-    const [col] = await tx.select().from(t.collections).where(eq(t.collections.id, collectionId)).limit(1);
+    const [col] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
     if (!col) return null;
-    const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, col.id)).orderBy(asc(t.fields.position));
+    const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, col.id))).orderBy(asc(t.fields.position));
     return { ...col, fields: fieldRows };
   });
 }
 
 /** Deletes an app with everything under it (collections, fields, records, components) through the FK cascades. */
 export async function deleteApp(tenantId: string, slug: string): Promise<boolean> {
-  const rows = await withTenant(tenantId, (tx) => tx.delete(t.apps).where(eq(t.apps.slug, slug)).returning({ id: t.apps.id }));
+  const rows = await withTenant(tenantId, (tx) => tx.delete(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug))).returning({ id: t.apps.id }));
   invalidateTenantSchema(tenantId);
   return rows.length > 0;
 }
@@ -226,7 +228,7 @@ export async function updateAppAppearance(
   patch: { color?: t.AppColor | null; themed?: boolean; name?: string; icon?: string; iconColor?: string },
 ) {
   // The app's name is part of the speech-to-text vocabulary and of the routing question.
-  return withTenant(tenantId, (tx) => tx.update(t.apps).set(patch).where(eq(t.apps.slug, slug)).returning({ slug: t.apps.slug })).finally(() =>
+  return withTenant(tenantId, (tx) => tx.update(t.apps).set(patch).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug))).returning({ slug: t.apps.slug })).finally(() =>
     invalidateTenantSchema(tenantId),
   );
 }
@@ -240,21 +242,21 @@ export async function saveView(tenantId: string, slug: string, title: string, co
   if (!valid.ok) return valid;
   const cfg = valid.value as CustomConfig;
   return withTenant(tenantId, async (tx) => {
-    const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(eq(t.apps.slug, slug)).limit(1);
+    const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug))).limit(1);
     if (!app) return { ok: false as const, errors: ["App not found"] };
     const [col] = await tx
       .select()
       .from(t.collections)
-      .where(and(eq(t.collections.appId, app.id), eq(t.collections.key, cfg.collection)))
+      .where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.appId, app.id), eq(t.collections.key, cfg.collection)))
       .limit(1);
     if (!col) return { ok: false as const, errors: [`Unknown collection ${cfg.collection}`] };
-    const fieldRows = await tx.select().from(t.fields).where(eq(t.fields.collectionId, col.id));
+    const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, col.id)));
     const errors = lintCustom(cfg, fieldRows);
     if (errors.length) return { ok: false as const, errors };
     const [{ next }] = await tx
       .select({ next: sql<number>`coalesce(max(${t.components.position}), -1) + 1` })
       .from(t.components)
-      .where(eq(t.components.appId, app.id));
+      .where(and(eq(t.components.tenantId, tenantId), eq(t.components.appId, app.id)));
     const [row] = await tx
       .insert(t.components)
       .values({ tenantId, appId: app.id, type: "custom", version: 1, title: title.trim().slice(0, 60) || "My view", config: cfg, position: next })
@@ -268,7 +270,7 @@ export async function saveView(tenantId: string, slug: string, title: string, co
  * component goes; its table, fields and entries are untouched, so a removed form or chart loses no data.
  */
 export async function removeComponent(tenantId: string, componentId: string): Promise<boolean> {
-  const rows = await withTenant(tenantId, (tx) => tx.delete(t.components).where(eq(t.components.id, componentId)).returning({ id: t.components.id }));
+  const rows = await withTenant(tenantId, (tx) => tx.delete(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, componentId))).returning({ id: t.components.id }));
   return rows.length > 0;
 }
 
@@ -279,10 +281,10 @@ export async function removeComponent(tenantId: string, componentId: string): Pr
  */
 export async function reorderComponents(tenantId: string, slug: string, ids: string[]): Promise<boolean> {
   return withTenant(tenantId, async (tx) => {
-    const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(eq(t.apps.slug, slug));
+    const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug)));
     if (!app) return false;
     for (const [position, id] of ids.entries()) {
-      await tx.update(t.components).set({ position }).where(and(eq(t.components.id, id), eq(t.components.appId, app.id)));
+      await tx.update(t.components).set({ position }).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, id), eq(t.components.appId, app.id)));
     }
     return true;
   });

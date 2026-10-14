@@ -54,7 +54,7 @@ const asJob = (r: Omit<JobRow, "kind"> & { kind: string }): JobRow => ({ ...r, k
  */
 export const pgCaptureStore: CaptureStore = {
   async findByClientKey(tenantId, clientKey) {
-    const [row] = await withTenant(tenantId, (tx) => tx.select(jobColumns).from(t.captures).where(eq(t.captures.clientKey, clientKey)).limit(1));
+    const [row] = await withTenant(tenantId, (tx) => tx.select(jobColumns).from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.clientKey, clientKey))).limit(1));
     return row ? asJob(row) : null;
   },
   async insert(job: NewJob) {
@@ -66,7 +66,7 @@ export const pgCaptureStore: CaptureStore = {
         .returning(jobColumns);
       if (row) return { row: asJob(row), created: true };
       // Two uploads of the same entry raced; the other one inserted it.
-      const [existing] = await tx.select(jobColumns).from(t.captures).where(eq(t.captures.clientKey, job.clientKey!)).limit(1);
+      const [existing] = await tx.select(jobColumns).from(t.captures).where(and(eq(t.captures.tenantId, job.tenantId), eq(t.captures.clientKey, job.clientKey!))).limit(1);
       return { row: asJob(existing), created: false };
     });
   },
@@ -273,7 +273,7 @@ export function startCaptureSweeper() {
  */
 export async function captureView(tenantId: string, id: string): Promise<CaptureView | null> {
   return withTenant(tenantId, async (tx) => {
-    const [cap] = await tx.select().from(t.captures).where(eq(t.captures.id, id)).limit(1);
+    const [cap] = await tx.select().from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, id))).limit(1);
     if (!cap) return null;
     const processing = cap.status === "processing";
     const stage = processing ? readStage(cap.stage) : null;
@@ -281,7 +281,7 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
     const transcript = cap.transcript || null;
     const suggested = ((cap.decision as { suggestions?: CaptureSuggestion[] }).suggestions ?? []).map((x) => x.collectionId);
     const ids = [...new Set([...(cap.collectionId ? [cap.collectionId] : []), ...suggested])];
-    const fieldRows = ids.length ? await tx.select().from(t.fields).where(inArray(t.fields.collectionId, ids)).orderBy(asc(t.fields.position)) : [];
+    const fieldRows = ids.length ? await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), inArray(t.fields.collectionId, ids))).orderBy(asc(t.fields.position)) : [];
     const fieldsOf = (collectionId: string) => fieldRows.filter((f) => f.collectionId === collectionId);
     const held = cap.status === "needs_confirmation";
     const suggestionFields = held ? Object.fromEntries(suggested.map((c) => [c, fieldsOf(c)])) : undefined;
@@ -290,15 +290,16 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
       ? await tx
           .select({ collectionId: t.collections.id, label: t.collections.label, appId: t.apps.id, appName: t.apps.name, appSlug: t.apps.slug, appIcon: t.apps.icon, appIconColor: t.apps.iconColor })
           .from(t.collections)
-          .innerJoin(t.apps, eq(t.collections.appId, t.apps.id))
+          .innerJoin(t.apps, and(eq(t.collections.appId, t.apps.id), eq(t.apps.tenantId, tenantId)))
+          .where(eq(t.collections.tenantId, tenantId))
           .orderBy(desc(t.apps.createdAt), asc(t.collections.position))
       : undefined;
     if (!cap.collectionId) return { capture: cap, suggestionFields, places, stage, stageDetail, transcript };
     const [col] = await tx
       .select({ id: t.collections.id, key: t.collections.key, label: t.collections.label, appSlug: t.apps.slug, appName: t.apps.name, appIcon: t.apps.icon, appIconColor: t.apps.iconColor })
       .from(t.collections)
-      .innerJoin(t.apps, eq(t.collections.appId, t.apps.id))
-      .where(eq(t.collections.id, cap.collectionId))
+      .innerJoin(t.apps, and(eq(t.collections.appId, t.apps.id), eq(t.apps.tenantId, tenantId)))
+      .where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, cap.collectionId)))
       .limit(1);
     if (!col) return { capture: cap, suggestionFields, places, stage, stageDetail, transcript };
     return { capture: cap, collection: { ...col, fields: fieldsOf(col.id) }, suggestionFields, places, stage, stageDetail, transcript };

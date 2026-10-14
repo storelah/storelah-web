@@ -220,7 +220,7 @@ export async function publish(tenantId: string, slug: string): Promise<TemplateR
     const [updated] = await tx
       .update(t.templates)
       .set({ status: "published", publishedAt: new Date(), updatedAt: new Date() })
-      .where(eq(t.templates.id, row.id))
+      .where(and(eq(t.templates.tenantId, tenantId), eq(t.templates.id, row.id)))
       .returning();
     return { ok: true as const, value: summary(updated, tenantId) };
   });
@@ -292,7 +292,7 @@ export async function getTemplate(slug: string, tenantId: string = NO_WORKSPACE_
 /** `name`, or "name 2", "name 3"… when the tenant already has an app called that. */
 export async function freeAppName(tenantId: string, name: string): Promise<string> {
   const taken = new Set(
-    (await withTenant(tenantId, (tx) => tx.select({ name: t.apps.name }).from(t.apps))).map((a) => a.name.trim().toLowerCase()),
+    (await withTenant(tenantId, (tx) => tx.select({ name: t.apps.name }).from(t.apps).where(eq(t.apps.tenantId, tenantId)))).map((a) => a.name.trim().toLowerCase()),
   );
   if (!taken.has(name.toLowerCase())) return name;
   for (let n = 2; ; n++) {

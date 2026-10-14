@@ -19,9 +19,9 @@ async function fingerprint(tenantId: string): Promise<string> {
   const { rows } = await withTenant(tenantId, (tx) =>
     tx.execute<{ v: string }>(sql`
       select md5(
-        coalesce((select string_agg(a.id::text || a.name || a.description, '|' order by a.id) from apps a), '') || '#' ||
-        coalesce((select string_agg(c.id::text || c.label || c.description || c.position::text, '|' order by c.id) from collections c), '') || '#' ||
-        coalesce((select string_agg(f.id::text || f.key || f.type || f.label || f.description || f.required::text || f.options::text || f.position::text, '|' order by f.id) from fields f), '')
+        coalesce((select string_agg(a.id::text || a.name || a.description, '|' order by a.id) from apps a where a.tenant_id = ${tenantId}::uuid), '') || '#' ||
+        coalesce((select string_agg(c.id::text || c.label || c.description || c.position::text, '|' order by c.id) from collections c where c.tenant_id = ${tenantId}::uuid), '') || '#' ||
+        coalesce((select string_agg(f.id::text || f.key || f.type || f.label || f.description || f.required::text || f.options::text || f.position::text, '|' order by f.id) from fields f where f.tenant_id = ${tenantId}::uuid), '')
       ) as v`),
   );
   return rows[0]?.v ?? "empty";

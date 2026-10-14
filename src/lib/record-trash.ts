@@ -22,7 +22,7 @@ export async function trashRecords(tenantId: string, collectionId: string, ids: 
     await tx.delete(t.deletedRecords).where(and(eq(t.deletedRecords.tenantId, tenantId), lt(t.deletedRecords.deletedAt, sql`now() - make_interval(hours => ${TRASH_HOURS})`)));
     const gone = await tx
       .delete(t.records)
-      .where(and(eq(t.records.collectionId, collectionId), inArray(t.records.id, ids)))
+      .where(and(eq(t.records.tenantId, tenantId), eq(t.records.collectionId, collectionId), inArray(t.records.id, ids)))
       .returning();
     if (gone.length === 0) return null;
     await tx.insert(t.deletedRecords).values(
@@ -39,10 +39,10 @@ export async function trashRecords(tenantId: string, collectionId: string, ids: 
 export async function restoreRecords(tenantId: string, batchId: string): Promise<number | { error: string }> {
   try {
     return await withTenant(tenantId, async (tx) => {
-      const rows = await tx.delete(t.deletedRecords).where(eq(t.deletedRecords.batchId, batchId)).returning();
+      const rows = await tx.delete(t.deletedRecords).where(and(eq(t.deletedRecords.tenantId, tenantId), eq(t.deletedRecords.batchId, batchId))).returning();
       if (rows.length === 0) return 0;
       // A batch is one table's entries (trashRecords takes one collection). Throwing rolls the delete back.
-      const full = await tableRoomError(tx, rows[0].collectionId, rows.length);
+      const full = await tableRoomError(tx, tenantId, rows[0].collectionId, rows.length);
       if (full) throw new TableFullError(full);
       // Highest number first: only an entry whose number was taken meanwhile is renumbered (records_assign_seq gives
       // it the next free one), and that new number can never land on one still waiting to come back.

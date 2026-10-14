@@ -84,8 +84,8 @@ function buildOptions(input: NewFieldInput, type: t.FieldType, firstDate: boolea
 }
 
 /** Component rows of an app, with configs brought up to the latest registry version. */
-async function appComponents(tx: Tx, appId: string): Promise<(ComponentRef & { version: number })[]> {
-  const rows = await tx.select().from(t.components).where(eq(t.components.appId, appId));
+async function appComponents(tx: Tx, tenantId: string, appId: string): Promise<(ComponentRef & { version: number })[]> {
+  const rows = await tx.select().from(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.appId, appId)));
   return rows.flatMap((c) => {
     try {
       const m = migrateConfig(c.type as ComponentType, c.version, c.config);
@@ -96,12 +96,12 @@ async function appComponents(tx: Tx, appId: string): Promise<(ComponentRef & { v
   });
 }
 
-async function applyUpdates(tx: Tx, updates: FieldRemovalPlan["update"], versions: Map<string, number>) {
+async function applyUpdates(tx: Tx, tenantId: string, updates: FieldRemovalPlan["update"], versions: Map<string, number>) {
   for (const u of updates) {
     const version = versions.get(u.component.id)!;
     const v = validateComponentConfig(u.component.type, version, u.config);
     if (!v.ok) throw new Error(`Could not update "${u.component.title}": ${v.errors.join("; ")}`);
-    await tx.update(t.components).set({ config: u.config, version }).where(eq(t.components.id, u.component.id));
+    await tx.update(t.components).set({ config: u.config, version }).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, u.component.id)));
   }
 }
 
@@ -115,9 +115,9 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
   // A new field changes what a capture can fill: the capture pipeline's cached schema is dropped once this commits.
   return withTenant(tenantId, async (tx): Promise<Result<{ field: t.Field }>> => {
     // Locked, so two columns added at once cannot both slip under the limit.
-    const [collection] = await tx.select().from(t.collections).where(eq(t.collections.id, collectionId)).limit(1).for("update");
+    const [collection] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1).for("update");
     if (!collection) return { ok: false, error: "Table not found." };
-    const existing = await tx.select().from(t.fields).where(eq(t.fields.collectionId, collectionId));
+    const existing = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId)));
     // A table from before the limit keeps the columns it has; it just cannot get more.
     if (existing.length >= MAX_FIELDS_PER_TABLE) return { ok: false, error: FIELDS_FULL_MESSAGE };
 
@@ -141,10 +141,10 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
       .returning();
 
     // No existing record has this key yet, so occurred_at needs no recompute.
-    if (isDate && !collection.dateFieldKey) await tx.update(t.collections).set({ dateFieldKey: key }).where(eq(t.collections.id, collectionId));
+    if (isDate && !collection.dateFieldKey) await tx.update(t.collections).set({ dateFieldKey: key }).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId)));
 
-    const components = await appComponents(tx, collection.appId);
-    await applyUpdates(tx, planFieldAddition(components, collection.key, key), new Map(components.map((c) => [c.id, c.version])));
+    const components = await appComponents(tx, tenantId, collection.appId);
+    await applyUpdates(tx, tenantId, planFieldAddition(components, collection.key, key), new Map(components.map((c) => [c.id, c.version])));
     return { ok: true, field };
   })
     .catch((e): Result<{ field: t.Field }> => {
@@ -161,29 +161,29 @@ export async function removeField(
   fieldId: string,
 ): Promise<Result<{ key: string; removedComponents: string[]; clearedRecords: number }>> {
   return withTenant(tenantId, async (tx): Promise<Result<{ key: string; removedComponents: string[]; clearedRecords: number }>> => {
-    const [collection] = await tx.select().from(t.collections).where(eq(t.collections.id, collectionId)).limit(1);
+    const [collection] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
     if (!collection) return { ok: false, error: "Table not found." };
-    const fields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, collectionId)).orderBy(t.fields.position);
+    const fields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId))).orderBy(t.fields.position);
     const field = fields.find((f) => f.id === fieldId);
     if (!field) return { ok: false, error: "Column not found." };
     const remaining = fields.filter((f) => f.id !== fieldId);
     if (remaining.length === 0) return { ok: false, error: "A table needs at least one column." };
 
-    const components = await appComponents(tx, collection.appId);
+    const components = await appComponents(tx, tenantId, collection.appId);
     const plan = planFieldRemoval(components, collection.key, field.key, remaining.map((f) => f.key));
-    for (const c of plan.remove) await tx.delete(t.components).where(eq(t.components.id, c.id));
-    await applyUpdates(tx, plan.update, new Map(components.map((c) => [c.id, c.version])));
+    for (const c of plan.remove) await tx.delete(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, c.id)));
+    await applyUpdates(tx, tenantId, plan.update, new Map(components.map((c) => [c.id, c.version])));
 
-    await tx.delete(t.fields).where(and(eq(t.fields.id, fieldId), eq(t.fields.collectionId, collectionId)));
+    await tx.delete(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.id, fieldId), eq(t.fields.collectionId, collectionId)));
 
     // Strip the values. If this was the table's date field, hand the role to the next date
     // column first and touch every row, so the trigger recomputes occurred_at for all of them.
     const wasDateField = collection.dateFieldKey === field.key;
-    if (wasDateField) await tx.update(t.collections).set({ dateFieldKey: pickDateFieldKey(remaining) }).where(eq(t.collections.id, collectionId));
+    if (wasDateField) await tx.update(t.collections).set({ dateFieldKey: pickDateFieldKey(remaining) }).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId)));
     const stripped = await tx.execute(
       wasDateField
-        ? sql`update records set data = data - ${field.key}::text, updated_at = now() where collection_id = ${collectionId}::uuid`
-        : sql`update records set data = data - ${field.key}::text, updated_at = now() where collection_id = ${collectionId}::uuid and data ? ${field.key}::text`,
+        ? sql`update records set data = data - ${field.key}::text, updated_at = now() where tenant_id = ${tenantId}::uuid and collection_id = ${collectionId}::uuid`
+        : sql`update records set data = data - ${field.key}::text, updated_at = now() where tenant_id = ${tenantId}::uuid and collection_id = ${collectionId}::uuid and data ? ${field.key}::text`,
     );
     return { ok: true, key: field.key, removedComponents: plan.remove.map((c) => c.title), clearedRecords: stripped.rowCount ?? 0 };
   }).finally(() => invalidateTenantSchema(tenantId));

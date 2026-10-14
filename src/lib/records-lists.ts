@@ -15,7 +15,7 @@ export async function fieldValuesById(tenantId: string, col: Pick<RecordCol, "id
   const { rows } = await withTenant(tenantId, (tx) =>
     tx.execute<{ id: string; v: unknown }>(sql`
       select id, data->${field}::text as v from records
-      where collection_id = ${col.id}::uuid and id in (${sql.join(
+      where tenant_id = ${tenantId}::uuid and collection_id = ${col.id}::uuid and id in (${sql.join(
         ids.slice(0, 50).map((id) => sql`${id}::uuid`),
         sql`, `,
       )})`),
