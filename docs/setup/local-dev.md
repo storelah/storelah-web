@@ -28,9 +28,10 @@ shows its pools.
 | `DB_POOL_MAX` | app connections per process (pages, API and capture jobs share it) | `10` |
 | `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT` | S3 API (server-side; browser-reachable) | `http://localhost:9100` |
 | `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE` | credentials and bucket | us-east-1, minioadmin, minioadmin, captures, true |
-| `DASHSCOPE_API_KEY` | Qwen chat + ASR | required |
+| `DASHSCOPE_API_KEY` | Qwen chat (and the voice agent's realtime ASR) | required |
 | `DASHSCOPE_BASE_URL` | region | `https://dashscope-intl.aliyuncs.com` |
-| `QWEN_MODEL_GENERATE`, `QWEN_MODEL_EXTRACT`, `QWEN_ASR_MODEL` | model ids | qwen3.8-max, qwen3.8-flash, qwen3-asr-flash |
+| `QWEN_MODEL_GENERATE`, `QWEN_MODEL_EXTRACT` | model ids | qwen3.8-max, qwen3.8-flash |
+| `OPENROUTER_API_KEY`, `OPENROUTER_STT_MODEL` | voice-capture speech-to-text | required for voice captures, x-ai/grok-stt-1.0 |
 | `TYPESAFE_API_KEY`, `JEV_MODEL` | Jev | optional, jev-latest |
 | `CAPTURE_AUTOSAVE_THRESHOLD` | auto-save gate | 0.8 |
 | `RESEND_API_KEY` | Resend, for the waitlist confirmation email | unset = no email sent (signups still work) |

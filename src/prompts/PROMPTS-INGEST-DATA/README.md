@@ -4,7 +4,7 @@ Flow: audio or text becomes a saved row (or a confirmation card). LangSmith proj
 
 | Step | Folder | Model | What is sent |
 | --- | --- | --- | --- |
-| 1 TRANSCRIBE | `TRANSCRIBE/qwen3-asr.ts` (Qwen options) | OpenRouter `OPENROUTER_STT_MODEL` (MAI-Transcribe-2) when set, else Qwen3-ASR | the WAV; no prompt |
+| 1 TRANSCRIBE | (code: `src/lib/ai/asr.ts`) | `x-ai/grok-stt-1.0` on OpenRouter, hedged, no fallback model | the WAV; no prompt, no key terms by default |
 | 2 DECIDE | `DECIDE/questions.ts` | Jev (TypeSafe or Vercel AI Gateway) | one request: which app, which table, each label value, as closed questions |
 | 2 DECIDE (fallback) | `DECIDE/fallback.ts` | Qwen (`QWEN_MODEL_EXTRACT`) | the same questions as JSON, when no Jev route is set |
 | 3 EXTRACT | `EXTRACT/system.ts`, `EXTRACT/user.ts` | Qwen (`QWEN_MODEL_EXTRACT`), JSON mode, temperature 0 | row-splitting and number/date rules; the table's fields; the transcript |
@@ -16,6 +16,6 @@ Steps 2 and 3 run concurrently when exactly one table is in play. Every Qwen cal
 
 - "None of these" is defined narrowly. Offered as "not a data entry at all", it absorbed to-dos dictated as wishes ("For work tasks, I want to add…": 98% none in production). The questions now say that wishes, requests and to-dos are entries, follow an app the person names, and keep "none" for speech not meant to be stored. On a replay of 30 production transcripts against the same apps, every work-task entry but a misheard one now files into Work Tasks (67–94%), spending entries are unchanged (94–100%), and the correct rejections stay rejected (no gym or notes app, chit-chat, garbled transcripts).
 - Apps are described to the decision model by what their tables record (description plus fields), not only by the app description, which after pain-point-first builds tends to describe the view.
-- The speech-to-text call gets the user's app and table names as a vocabulary hint (OpenRouter `prompt`, Qwen3-ASR system message), so a named app is not misheard ("Work Tasks" -> "WorkPass").
+- (Historical, 2026-10-05) The speech-to-text call got the user's app and table names as a vocabulary hint, so a named app was not misheard ("Work Tasks" -> "WorkPass"). Since 2026-10-14 captures use grok-stt-1.0, where app names as xAI key terms caused empty transcripts, so the hint is off unless `OPENROUTER_STT_KEYTERMS=true` (`docs/ai/providers-and-keys.md`).
 - Every capture stores the full distributions (app and table); the Logs page draws them when an entry is opened.
 
