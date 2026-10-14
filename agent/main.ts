@@ -17,7 +17,7 @@
  * argv[1] is the SDK's job runner) never starts a second CLI.
  */
 import "dotenv/config";
-import { AgentSession, ServerOptions, cli, defineAgent, type JobContext, type JobProcess, type VAD } from "@livekit/agents";
+import { AgentSession, ServerOptions, cli, defineAgent, voice, type JobContext, type JobProcess, type VAD } from "@livekit/agents";
 import * as livekit from "@livekit/agents-plugin-livekit";
 import * as silero from "@livekit/agents-plugin-silero";
 import { realpathSync } from "node:fs";
@@ -34,6 +34,7 @@ import { qwenSTT } from "./speech";
 import { createTTS } from "./speech/select";
 import { loadHeldCapture } from "./session/held";
 import { IngestAgent } from "./session/ingest-agent";
+import { endLine, SessionLimits } from "./session/limits";
 import { ingestEvent, publishIngestEvent } from "./livekit/events";
 import { SessionState } from "./session/state";
 import { ttsUsageOf } from "./speech/phrase-cache";
@@ -138,10 +139,43 @@ export default defineAgent<ProcData>({
     await session.start({
       agent,
       room: ctx.room,
-      inputOptions: { participantIdentity: meta.userId },
+      // The person leaving on purpose (closing the session, the tab) closes the session (closeOnDisconnect, the
+      // default) and, with deleteRoomOnClose, deletes the room, which ends this job at once and lets the token route
+      // (src/app/api/livekit/token/route.ts) start a new session. A network drop does not close it: the room stays for
+      // a reconnect, and the idle limit below ends it if nobody comes back.
+      inputOptions: { participantIdentity: meta.userId, deleteRoomOnClose: true },
       ...(tts ? {} : { outputOptions: { audioEnabled: false, transcriptionEnabled: true } }),
     });
     agent.attach(session);
+    // Cost guards: the session ends by itself after AGENT_MAX_SESSION_MS, or AGENT_IDLE_MS without the person speaking
+    // or tapping (agent/session/limits.ts). It says why, then deletes the room, which disconnects the page and ends
+    // this job (the shutdown callback above writes the meter's final summary).
+    const limits = new SessionLimits({
+      maxMs: cfg.maxSessionMs,
+      idleMs: cfg.idleMs,
+      onEnd: (reason) => {
+        void (async () => {
+          console.log(`[agent] session ${sessionId} ending: ${reason}`);
+          const line = endLine(reason);
+          meter.spoken(line);
+          try {
+            const said = session.say(line, { allowInterruptions: false, addToChatCtx: false });
+            await Promise.race([said.waitForPlayout(), new Promise((r) => setTimeout(r, 8_000))]);
+          } catch (e) {
+            console.warn(`[agent] closing line not said: ${(e as Error).message}`);
+          }
+          await ctx.deleteRoom().catch((e: Error) => console.warn(`[agent] room not deleted: ${e.message}`));
+          ctx.shutdown(reason);
+        })();
+      },
+    });
+    state.onActivity = () => limits.activity();
+    session.on(voice.AgentSessionEventTypes.UserStateChanged, (ev) => {
+      if (ev.newState === "speaking") limits.activity();
+    });
+    session.on(voice.AgentSessionEventTypes.UserInputTranscribed, () => limits.activity());
+    ctx.addShutdownCallback(async () => limits.stop());
+    limits.start();
     registerIngestRpc(ctx.room, state, agent, () => new Set([meta.userId]));
     tts?.prewarm();
     // A table created or renamed in the web app mid-session: new prompt table list and new STT vocabulary.
@@ -152,6 +186,15 @@ export default defineAgent<ProcData>({
     });
     // Opened on a held capture (the record button's drawer): it is the open question, and the first line asks it.
     const held = meta.captureId ? await loadHeldCapture(meta.tenantId, meta.captureId, schema.current()).catch((e: Error) => (console.warn(`[agent] held capture ${meta.captureId}: ${e.message}`), null)) : null;
+    // The token route creates the room, and so dispatches this job, before the browser joins. The opening event and
+    // line reach only the participants already in the room, so they wait for the person. If nobody joins, the idle
+    // limit above deletes the room, which ends this wait.
+    try {
+      await ctx.waitForParticipant(meta.userId);
+    } catch (e) {
+      console.log(`[agent] session ${sessionId}: nobody joined (${(e as Error).message})`);
+      return;
+    }
     if (held) {
       state.pending = held.pending;
       state.focus = meta.captureId!;

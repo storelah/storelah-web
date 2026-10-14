@@ -27,7 +27,7 @@
  */
 import type { CaptureResponse } from "@/components/CaptureResult";
 import type { CaptureStep, StageDetail } from "./capture-stage";
-import { afterUpload, canKeepalive, classify, due, expired, isFinal, LEASE_MS, newItem, newKey, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
+import { afterUpload, canKeepalive, classify, due, expired, heldBack, isFinal, isHeldBack, LEASE_MS, newItem, newKey, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
 import { allItems, deleteItem, putItem, registerOutboxWorker, requestBackgroundSync, updateItem } from "./outbox";
 
 export type CaptureCard = {
@@ -42,8 +42,11 @@ export type CaptureCard = {
   stage?: CaptureStep | null;
   /** The table and app that step is filing in or saving to (GET /api/captures/:id `stageDetail`), when it names one. */
   stageDetail?: StageDetail | null;
-  /** Why a "sending" card is waiting: no connection (retrying), or signed out (sent when the app is next opened). */
-  waiting?: "offline" | "signed-out";
+  /**
+   * Why a "sending" card is waiting: no connection (retrying), over the per-user rate limit (sent again after the
+   * server's Retry-After; `error` says how long), or signed out (sent when the app is next opened).
+   */
+  waiting?: "offline" | "limited" | "signed-out";
   result?: CaptureResponse;
   error?: string;
   /**
@@ -209,10 +212,16 @@ export const captureQueue = {
         void follow(item.key, item.captureId, item.kind, item.createdAt);
       }
     }
-    // Unsent entries go now, whatever retry delay they were waiting out: this is a fresh chance.
+    // Unsent entries go now, whatever retry delay they were waiting out: this is a fresh chance. Not those the server
+    // asked to wait (Retry-After on a 429): they go once that has passed (upload waits it out).
     for (const item of due(items, now, true)) {
       if (expired(item, now)) continue;
       if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", late: true });
+      void upload(item);
+    }
+    for (const item of heldBack(items, now)) {
+      if (expired(item, now) || uploading.has(item.key)) continue;
+      if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", waiting: "limited", error: item.error, late: true });
       void upload(item);
     }
   },
@@ -228,6 +237,8 @@ async function upload(initial: OutboxItem) {
   try {
     let item = initial;
     for (;;) {
+      // Inside the server's Retry-After: wait it out first (coming back online does not end it).
+      while (isHeldBack(item, Date.now())) await waitFor((item.limitedUntil ?? 0) - Date.now());
       // Claim it for a while so the service worker leaves it alone; give up if someone else finished it meanwhile.
       const leased = await updateItem(item.key, (cur) => (cur.state === "pending" ? { ...cur, leaseUntil: Date.now() + LEASE_MS } : null));
       if (leased && leased.state !== "pending") {
@@ -259,7 +270,7 @@ async function upload(initial: OutboxItem) {
         setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: "signed-out", error: outcome.reason });
         return; // kept; sent on the next open once signed in
       }
-      setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: "offline", error: outcome.reason });
+      setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: outcome.limited ? "limited" : "offline", error: outcome.reason });
       void requestBackgroundSync();
       await waitFor(next.nextAttemptAt - Date.now(), "online");
       item = next;
@@ -283,13 +294,15 @@ async function send(item: OutboxItem) {
   try {
     const res = await fetch("/api/capture", {
       method: "POST",
-      headers: typeof body === "string" ? { "content-type": "application/json" } : undefined,
+      // The key also as a header: the server answers a resend of a stored entry before counting it against the
+      // rate limit (src/app/api/capture/route.ts).
+      headers: typeof body === "string" ? { "content-type": "application/json", "x-capture-key": item.key } : { "x-capture-key": item.key },
       body,
       // Small entries (every typed one, a second or two of audio) finish even if the page goes away mid-request.
       keepalive: canKeepalive(item),
     });
     const json = (await res.json().catch(() => null)) as { captureId?: unknown; error?: unknown } | null;
-    return classify(res.status, json);
+    return classify(res.status, json, res.headers.get("retry-after"));
   } catch {
     return classify(0, null);
   }

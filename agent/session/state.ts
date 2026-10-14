@@ -35,6 +35,8 @@ export class SessionState {
   readonly turnLog: TurnLogger;
   /** The conversation's consumption meter (agent/usage/meter.ts); null in tests and scripts, which log nothing. */
   meter: ConversationMeter | null = null;
+  /** Called when the person speaks or taps (an RPC): restarts the session's idle clock (agent/session/limits.ts). */
+  onActivity: () => void = () => {};
   #seq = 0;
   #queue: Promise<unknown> = Promise.resolve();
 

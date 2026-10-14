@@ -19,6 +19,7 @@ import { Modal } from "@/components/ui/Modal";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import { announceConversation, conversationTitle } from "@/lib/conversation-events";
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
+import { MAX_CHAT_MESSAGE_CHARS } from "@/lib/ai/prompt-limits";
 
 /** Textarea grows from MIN_HEIGHT (two lines) to MAX_HEIGHT, then scrolls. */
 const MIN_HEIGHT = 76;
@@ -139,6 +140,8 @@ export function BuildPrompt({
     transport: new DefaultChatTransport({
       api: "/api/build",
       body: () => ({ model: storedModel() ?? undefined, template: storedTemplate() ?? undefined }),
+      // Only the newest message goes up: the server keeps the history (src/lib/ai/build-history.ts).
+      prepareSendMessagesRequest: ({ id, messages, body }) => ({ body: { ...body, id, message: messages.at(-1) } }),
     }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
     // Each finished response spent tokens (one that failed too: it may have used up the model's quota), so the picker's
@@ -328,6 +331,7 @@ export function BuildPrompt({
           readOnly={choosing}
           onClick={() => choosing && setMode("customise")}
           placeholder={placeholder}
+          maxLength={MAX_CHAT_MESSAGE_CHARS}
           aria-label={chatting ? "Reply to the builder" : "How you'll use the template"}
           style={{ height }}
           className={cx(
@@ -436,7 +440,7 @@ export function BuildPrompt({
         ) : chatting ? (
           <>
             <div className="flex-1">
-              <BuildChat messages={messages} addToolOutput={addToolOutput} busy={busy} pending={pending} error={error?.message} />
+              <BuildChat messages={messages} addToolOutput={addToolOutput} busy={busy} pending={pending} error={error ? chatError(error) : undefined} />
             </div>
             {/* The bar stays at the bottom of the screen while the conversation scrolls behind it. */}
             <div className="sticky bottom-0 z-20 -mx-4 bg-gradient-to-t from-bg from-75% to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 sm:-mx-6 sm:px-6">
@@ -494,4 +498,18 @@ export function BuildPrompt({
       ) : null}
     </>
   );
+}
+
+/**
+ * The chat's error in words. A refused request (400, 409, 429 past the limits) reaches useChat as an error whose
+ * message is the raw response body, {"error": "..."}: its `error` is the sentence to show.
+ */
+function chatError(error: Error): string {
+  try {
+    const body = JSON.parse(error.message) as { error?: unknown } | null;
+    if (typeof body?.error === "string" && body.error) return body.error;
+  } catch {
+    // Not JSON: an error from the stream itself, already in words.
+  }
+  return error.message || "Something went wrong. Try again.";
 }

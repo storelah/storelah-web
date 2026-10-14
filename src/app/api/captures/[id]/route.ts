@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { guardApi, requireAccess } from "@/lib/access";
 import { confirmCapture, discardCapture, NOT_HELD } from "@/lib/ai/pipeline";
+import { rateLimit } from "@/lib/rate-limit";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureView } from "@/lib/ingest/capture-jobs";
@@ -38,7 +39,13 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
   const { id } = await ctx.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
-  const body = (await req.json()) as { action: "confirm" | "discard"; entries?: Record<string, unknown>[]; collectionId?: string };
+  const body = (await req.json().catch(() => ({}))) as { action?: "confirm" | "discard"; entries?: Record<string, unknown>[]; collectionId?: string };
+  if (body.action !== "confirm" && body.action !== "discard") return NextResponse.json({ error: "Unknown action." }, { status: 400 });
+  // Confirming can run the extraction model, so it counts with the captures (src/lib/rate-limit.ts); discarding is free.
+  if (body.action === "confirm") {
+    const limited = await rateLimit("capture", userId);
+    if (limited) return limited;
+  }
   try {
     if (body.action === "discard") {
       await discardCapture(tenantId, id);

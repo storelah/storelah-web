@@ -15,6 +15,12 @@ function optional(name: string, fallback: string): string {
   return process.env[name] || fallback;
 }
 
+/** A whole number >= 0 from the environment, else `fallback` (unset, empty or not a whole number). */
+function count(name: string, fallback: number): number {
+  const n = Number(process.env[name]);
+  return process.env[name] && Number.isInteger(n) && n >= 0 ? n : fallback;
+}
+
 /** Readable without any secrets, so pages can show which model builds apps. */
 function generateModelName() {
   return optional("QWEN_MODEL_GENERATE", "qwen3.8-max");
@@ -159,6 +165,23 @@ export const env = {
   prereleaseGate: () => process.env.PRERELEASE_GATE?.trim().toLowerCase() !== "off",
 
   captureAutosaveThreshold: () => Number(optional("CAPTURE_AUTOSAVE_THRESHOLD", "0.8")),
+
+  /**
+   * Per-user limits on the routes that spend money on models (src/lib/rate-limit.ts): how many requests one user may
+   * make per minute and per (UTC) day. Each is overridable, e.g. RATE_LIMIT_CAPTURE_PER_MINUTE=60; 0 switches that
+   * limit off. `capture` covers recordings, typed entries and confirming a held entry; `build` the Build chat;
+   * `generate` one-shot app builds; `design` designed views; `voice` voice-session tokens.
+   */
+  rateLimits: () => ({
+    capture: { perMinute: count("RATE_LIMIT_CAPTURE_PER_MINUTE", 30), perDay: count("RATE_LIMIT_CAPTURE_PER_DAY", 500) },
+    build: { perMinute: count("RATE_LIMIT_BUILD_PER_MINUTE", 10), perDay: count("RATE_LIMIT_BUILD_PER_DAY", 300) },
+    generate: { perMinute: count("RATE_LIMIT_GENERATE_PER_MINUTE", 10), perDay: count("RATE_LIMIT_GENERATE_PER_DAY", 100) },
+    design: { perMinute: count("RATE_LIMIT_DESIGN_PER_MINUTE", 10), perDay: count("RATE_LIMIT_DESIGN_PER_DAY", 100) },
+    voice: { perMinute: count("RATE_LIMIT_VOICE_PER_MINUTE", 3), perDay: count("RATE_LIMIT_VOICE_PER_DAY", 50) },
+  }),
+
+  /** Lifetime of a voice-session token (LiveKit): the time the browser has to join with it. VOICE_TOKEN_TTL, default 5m. */
+  voiceTokenTtl: () => optional("VOICE_TOKEN_TTL", "5m"),
 
   /**
    * The app's public origin, for absolute links in emails: BETTER_AUTH_URL, else Railway's public domain (as auth and

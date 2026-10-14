@@ -19,6 +19,7 @@
 import { tool, type InferUITools, type UIMessage, type UIMessageStreamWriter } from "ai";
 import { z } from "zod";
 import { getAppBundle } from "@/lib/apps";
+import { limitErrorMessage } from "@/lib/record-limits";
 import { templatesChanged } from "@/lib/templates/cache";
 import { toBlueprint } from "@/lib/templates/spec";
 import { countAdoption, freeAppName, type TemplateDetail } from "@/lib/templates/templates";
@@ -27,6 +28,7 @@ import { designView } from "./design-view";
 import { StructureSchema, structureLines, type Structure } from "./structure";
 import { withUsageStep } from "@/lib/usage/context";
 import { timeRequest } from "@/lib/usage/queue";
+import { UserFacingError } from "@/lib/user-facing-error";
 
 export type ProgressData = { steps: string[]; state: "working" | "done" | "error" };
 
@@ -136,7 +138,13 @@ export function buildChatTools(
         } catch (e) {
           steps.push("Could not build it");
           report("error");
-          throw e;
+          if (e instanceof UserFacingError) throw e;
+          // Over the table or field limits: the person is told which limit, as /api/apps/generate does.
+          const limit = limitErrorMessage(e);
+          if (limit) throw new UserFacingError(limit, { cause: e });
+          // A model output that failed validation, or a database error from saving: logged, never shown.
+          console.error("build_app failed:", e);
+          throw new UserFacingError("Could not build that app. Try again, or describe it a little differently.", { cause: e });
         }
       },
       toModelOutput: ({ output }) => ({
@@ -160,7 +168,7 @@ export function buildChatTools(
       }),
       execute: async ({ slug, request }) => {
         const bundle = await getAppBundle(tenantId, slug);
-        if (!bundle) throw new Error(`No app with slug ${slug}`);
+        if (!bundle) throw new UserFacingError(`No app with slug ${slug}.`);
         // Logged as design_view, as the same request from the app page is.
         const design = () =>
           withUsageStep((s) => s ?? "chat", () => designView(tenantId, bundle, request), "design_view");
@@ -175,7 +183,7 @@ export function buildChatTools(
               return await design();
             } catch (second) {
               console.error("design_view failed twice:", (second as Error).message);
-              throw new Error("The design kept referring to things this app doesn't track. Try describing the view differently.");
+              throw new UserFacingError("The design kept referring to things this app doesn't track. Try describing the view differently.");
             }
           }
         });

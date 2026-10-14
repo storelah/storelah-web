@@ -711,6 +711,27 @@ export const adminAudit = pgTable(
   (t) => [index("admin_audit_at").on(t.at), index("admin_audit_admin").on(t.adminId, t.at)],
 );
 
+/**
+ * Per-user request counters for the rate limits on the routes that call paid models (src/lib/rate-limit.ts): one row
+ * per (bucket, user, window length, window start), counted up by ONE atomic `INSERT ... ON CONFLICT DO UPDATE ... WHERE
+ * hits < limit`, so every replica shares the count and it is safe behind PgBouncer in transaction mode. Rows past
+ * `expires_at` are deleted now and then by the limiter. Not tenant-scoped and not under RLS: owner connection only.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    bucket: text("bucket").notNull(),
+    /** Who is counted: the user id. */
+    subject: text("subject").notNull(),
+    windowSeconds: integer("window_seconds").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    hits: integer("hits").notNull().default(0),
+    /** The end of the window: the row can go once this has passed. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.bucket, t.subject, t.windowSeconds, t.windowStart] }), index("rate_limits_expires").on(t.expiresAt)],
+);
+
 /** A template is drafted by its author, then published for everyone (and can be taken back to draft). */
 export const TEMPLATE_STATUSES = ["draft", "published"] as const;
 export type TemplateStatus = (typeof TEMPLATE_STATUSES)[number];

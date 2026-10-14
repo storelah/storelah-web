@@ -12,6 +12,10 @@ const STORE = "outbox";
 const TAG = "capture-outbox";
 /** Longest the worker waits for a page that is uploading (holding a lease) before giving the sync back to the browser. */
 const MAX_WAIT_MS = 45_000;
+/** Longest Retry-After honoured, in seconds (outbox-core MAX_RETRY_AFTER_S). */
+const MAX_RETRY_AFTER_S = 24 * 60 * 60;
+/** Inside the server's Retry-After (outbox-core isHeldBack): not sent until it has passed. */
+const heldBack = (item, now) => (item.limitedUntil || 0) > now;
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -60,8 +64,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Sends every pending item that no page holds a lease on. Items a page is still sending are waited for (up to
- * MAX_WAIT_MS): if that page was closed mid-upload its lease runs out and the worker sends the item. A network or
- * server error rejects, so the browser schedules the sync again later.
+ * MAX_WAIT_MS): if that page was closed mid-upload its lease runs out and the worker sends the item. Items still
+ * inside the server's Retry-After (limitedUntil, after a 429) are not sent. A network or server error, or an item
+ * held back, rejects, so the browser schedules the sync again later.
  */
 async function flush() {
   const db = await openDb();
@@ -70,7 +75,9 @@ async function flush() {
   const tried = new Set();
   for (;;) {
     const now = Date.now();
-    const pending = (await all(db)).filter((i) => i.state === "pending" && !tried.has(i.key));
+    const unsent = (await all(db)).filter((i) => i.state === "pending" && !tried.has(i.key));
+    if (unsent.some((i) => heldBack(i, now))) failed = true;
+    const pending = unsent.filter((i) => !heldBack(i, now));
     const free = pending.filter((i) => (i.leaseUntil || 0) <= now);
     for (const item of free) {
       tried.add(item.key);
@@ -99,15 +106,18 @@ async function send(db, item) {
     body.append("audio", new Blob([item.audio || new ArrayBuffer(0)], { type: item.mime || "audio/wav" }), "capture.wav");
     if (item.appId) body.append("appId", item.appId);
     body.append("key", item.key);
+    headers = { "x-capture-key": item.key };
   } else {
     body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key });
-    headers = { "content-type": "application/json" };
+    headers = { "content-type": "application/json", "x-capture-key": item.key };
   }
   let status = 0;
   let json = null;
+  let retryAfter = null;
   try {
     const res = await fetch("/api/capture", { method: "POST", body, headers, credentials: "same-origin" });
     status = res.status;
+    retryAfter = res.headers.get("retry-after");
     json = await res.json().catch(() => null);
   } catch {
     status = 0;
@@ -123,7 +133,16 @@ async function send(db, item) {
     return true;
   }
   if (status === 0 || status === 408 || status === 429 || status >= 500 || status === 200 || status === 202) {
-    await update(db, item.key, (cur) => ({ ...cur, leaseUntil: 0, attempts: (cur.attempts || 0) + 1, error: reason }));
+    // A 429 or 503 with Retry-After: neither the worker nor the page sends it again before then (outbox-core afterUpload).
+    const seconds = Number(retryAfter);
+    const waitMs = (status === 429 || status === 503) && Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_RETRY_AFTER_S) * 1000 : 0;
+    const now = Date.now();
+    await update(db, item.key, (cur) => {
+      const attempts = (cur.attempts || 0) + 1;
+      const limitedUntil = waitMs ? now + waitMs : undefined;
+      const backoff = now + Math.min(60_000, 1_000 * 2 ** (attempts - 1));
+      return { ...cur, leaseUntil: 0, attempts, nextAttemptAt: Math.max(backoff, limitedUntil || 0), limitedUntil, error: reason };
+    });
     return false;
   }
   await update(db, item.key, (cur) => ({ ...cur, state: "rejected", audio: undefined, leaseUntil: 0, error: reason }));

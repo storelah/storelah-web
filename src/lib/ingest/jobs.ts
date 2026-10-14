@@ -74,10 +74,13 @@ export type JobsOptions<X> = {
 
 export const DEFAULTS = { concurrency: 4, maxAttempts: 3, staleMs: 3 * 60_000, retryDelayMs: 2_000 } as const;
 
-/** Why a capture was given up on, as the Logs page shows it. */
-export function giveUpReason(attempts: number, last?: string): string {
-  const tail = last ? ` Last error: ${last.slice(0, 200)}` : "";
-  return `This entry could not be processed after ${attempts} ${attempts === 1 ? "try" : "tries"}.${tail}`;
+/**
+ * Why a capture was given up on, as the Logs page shows it. Never the raw error: a provider's or the database's message
+ * can carry internals (hosts, model ids, request ids), so it stays in the server log (each failed attempt is logged).
+ */
+export function giveUpReason(attempts: number, interrupted = false): string {
+  const tail = interrupted ? " Processing was interrupted." : "";
+  return `This entry could not be processed after ${attempts} ${attempts === 1 ? "try" : "tries"}.${tail} Try recording or typing it again.`;
 }
 
 /**
@@ -152,7 +155,8 @@ export function createCaptureJobs<X = undefined>(opts: JobsOptions<X>) {
     let lastError: string | undefined;
     for (;;) {
       if (expected >= maxAttempts) {
-        await store.fail(row.id, expected, giveUpReason(expected, lastError));
+        if (lastError) log(`capture ${row.id} given up after ${expected} attempts; last error: ${lastError}`);
+        await store.fail(row.id, expected, giveUpReason(expected));
         return;
       }
       const claimed = await store.claim(row.id, expected);
@@ -197,7 +201,7 @@ export function createCaptureJobs<X = undefined>(opts: JobsOptions<X>) {
       for (const row of stale) {
         if (queue.has(row.id)) continue;
         if (row.attempts >= maxAttempts) {
-          await store.fail(row.id, row.attempts, giveUpReason(row.attempts, "processing was interrupted (server restart or crash)"));
+          await store.fail(row.id, row.attempts, giveUpReason(row.attempts, true));
           continue;
         }
         void schedule(row);
