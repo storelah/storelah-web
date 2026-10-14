@@ -12,85 +12,34 @@
  * Not React: useVoiceRoom owns one instance and mirrors its state through the callbacks.
  */
 
-export type SpeechLang = "en" | "ms";
-export type VoiceOption = { uri: string; name: string; lang: string; local: boolean };
-export type VoiceChoice = Record<SpeechLang, string | null>;
-export type BrowserSpeechSettings = { voices: VoiceChoice; echoGuard: boolean };
-export type SpeechSample = { id: number; text: string; lang: SpeechLang; voice: string; latencyMs: number | null; error?: string };
+import {
+  DEFAULT_SPEECH_SETTINGS as DEFAULT_SETTINGS,
+  guessLang,
+  pickVoice as pickVoiceIn,
+  readSpeechSettings,
+  regionOf,
+  splitSentences,
+  type BrowserSpeechSettings,
+  type SpeechLang,
+  type SpeechSample,
+  type VoiceOption,
+} from "@storelah/shared/capture/speech";
+
+// The pure half (types, language guess, sentence splitting, voice ranking) lives in the shared package; the panel and
+// useVoiceRoom import it from here.
+export { guessLang, splitSentences, voicesFor } from "@storelah/shared/capture/speech";
+export type { BrowserSpeechSettings, SpeechLang, SpeechSample, VoiceChoice, VoiceOption } from "@storelah/shared/capture/speech";
 
 const STORAGE_KEY = "voice.browserSpeech";
-const DEFAULT_SETTINGS: BrowserSpeechSettings = { voices: { en: null, ms: null }, echoGuard: true };
 
-/** Common Malay words that do not appear in English sentences; "ringgit" and app names are left out on purpose. */
-const MALAY_WORDS = new Set(
-  "saya aku awak anda kamu dia kami kita mereka yang dan untuk dengan dalam ke dari pada ini itu sudah dah belum tidak tak bukan ada tiada boleh nak mahu hendak akan sedang telah berapa apa siapa mana bila kenapa bagaimana macam mana hari minggu bulan tahun semalam esok pagi petang malam baik terima kasih sama tolong simpan disimpan dimasukkan rekod jadual makan minum beli belanja duit harga jumlah lagi juga sahaja saja atau tetapi tapi kalau jika sebab kerana sini situ sana".split(
-    " ",
-  ),
-);
-
-export function guessLang(text: string): SpeechLang | null {
-  const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
-  if (words.length === 0) return null;
-  const hits = words.filter((w) => MALAY_WORDS.has(w)).length;
-  if (hits === 0) return words.length >= 3 ? "en" : null;
-  return hits >= 2 || hits / words.length >= 0.25 ? "ms" : "en";
-}
-
-/** Complete sentences at the front of `buffer` (end punctuation followed by whitespace, or a newline) and the rest. */
-export function splitSentences(buffer: string): { done: string[]; rest: string } {
-  const done: string[] = [];
-  const re = /[.!?…]+["')\]]*\s+|\n+/g;
-  let start = 0;
-  for (let m = re.exec(buffer); m; m = re.exec(buffer)) {
-    const end = m.index + m[0].length;
-    const sentence = buffer.slice(start, end).trim();
-    if (sentence) done.push(sentence);
-    start = end;
-  }
-  return { done, rest: buffer.slice(start) };
-}
-
-/** macOS novelty and Eloquence voices: listed as en-US, but not what anyone wants reading their entries back. */
-const NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|fred|kathy)\b/i;
-const ELOQUENCE = /^(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i;
-
-function langOf(v: { lang: string }): string {
-  return v.lang.replace("_", "-").toLowerCase();
-}
-
-export function voicesFor(all: VoiceOption[], lang: SpeechLang): VoiceOption[] {
-  return all.filter((v) => langOf(v).startsWith(lang) && !NOVELTY.test(v.name));
-}
-
-/** Higher is better: enhanced/premium local voices, then Google's network voices, then any other local voice. */
-function score(v: VoiceOption, lang: SpeechLang, preferredRegion: string | null): number {
-  let s = 0;
-  if (/premium|enhanced|neural|natural|siri/i.test(v.name)) s += 4;
-  if (/google/i.test(v.name)) s += 2;
-  if (v.local) s += 1;
-  if (ELOQUENCE.test(v.name)) s -= 3;
-  const l = langOf(v);
-  if (lang === "ms" && l === "ms-my") s += 1;
-  if (preferredRegion && l.endsWith(`-${preferredRegion}`)) s += 1;
-  return s;
-}
-
+/** The voice for `lang`, preferring the browser locale's region on a tie. */
 export function pickVoice(all: VoiceOption[], lang: SpeechLang, chosen: string | null): VoiceOption | null {
-  const options = voicesFor(all, lang);
-  if (chosen) {
-    const v = options.find((o) => o.uri === chosen);
-    if (v) return v;
-  }
-  const region = typeof navigator !== "undefined" ? (navigator.language.split("-")[1]?.toLowerCase() ?? null) : null;
-  return options.slice().sort((a, b) => score(b, lang, region) - score(a, lang, region))[0] ?? null;
+  return pickVoiceIn(all, lang, chosen, typeof navigator !== "undefined" ? regionOf(navigator.language) : null);
 }
 
 export function loadSettings(): BrowserSpeechSettings {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    const s = JSON.parse(raw) as Partial<BrowserSpeechSettings>;
-    return { voices: { en: s.voices?.en ?? null, ms: s.voices?.ms ?? null }, echoGuard: s.echoGuard ?? true };
+    return readSpeechSettings(window.localStorage.getItem(STORAGE_KEY));
   } catch {
     return DEFAULT_SETTINGS;
   }
