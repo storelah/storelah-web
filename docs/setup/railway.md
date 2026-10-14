@@ -100,7 +100,7 @@ way: new code that needs any of those must run inside one transaction or use the
 Kept in `railway.json` (config as code), so nothing has to be set in the dashboard:
 
 - **Builder:** Railpack (detects pnpm from `packageManager`).
-- **Pre-deploy:** `pnpm release` (Drizzle and Payload migrations through `DATABASE_DIRECT_URL`, then the seeds: demo tenant, models, positions, templates and starters, admin). Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once from the service shell.
+- **Pre-deploy:** `pnpm release` (Drizzle and Payload migrations through `DATABASE_DIRECT_URL`, then the seeds: models, positions, templates and starters, admin). Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once from the service shell.
 - **Start:** `pnpm start -H ::`.
 - **Why `-H ::`:** Railway's private network and proxy are IPv6; `next start` binds `0.0.0.0` (IPv4 only) by default, which boots cleanly but answers every request with "Application failed to respond". `-H` is flag-only under `next start`; a `HOSTNAME` variable does not work.
 - **Health check:** `/api/health`, which answers without touching the database.

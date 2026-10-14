@@ -394,10 +394,13 @@ export const authUsers = pgTable("auth_users", {
   role: text("role", { enum: USER_ROLES }).notNull().default("user"),
   /**
    * The user's own workspace: everything they create lives in this tenant, so RLS shows each user only their own
-   * apps, entries and conversations. Created on first admitted access (src/lib/db/tenant.ts). Users that existed
-   * before per-user workspaces keep the shared tenant they used (migration 0012).
+   * apps, entries and conversations. Created on first admitted access (src/lib/db/tenant.ts), so null until then.
+   * One user, one tenant, enforced here: the tenant is the isolation boundary (RLS compares rows with it), so two users
+   * on one tenant would see each other's data. Unique (nulls distinct): any number of users may still have none.
    */
-  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  tenantId: uuid("tenant_id")
+    .references(() => tenants.id, { onDelete: "set null" })
+    .unique("auth_users_tenant_id_unique"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
