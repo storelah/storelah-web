@@ -37,6 +37,22 @@ import {
   round2,
   type DayRange,
 } from "@/lib/records-shape";
+// The result types live in the shared package (the Expo app reads the same bodies); re-exported for the web importers.
+import type {
+  CalendarDay,
+  CustomResult,
+  DayBucket,
+  GroupedSeries,
+  RowGroup,
+  SeriesOrder,
+  SeriesPoint,
+  Streak,
+  TablePage,
+  TableRow,
+  UpcomingRow,
+  WeekdayHourBucket,
+} from "@storelah/shared/records/component-data";
+export type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesOrder, SeriesPoint, Streak, TablePage, TableRow, UpcomingRow, WeekdayHourBucket };
 
 // The pure half (periods, bounds) lives in records-shape.ts, shared with the template preview; re-exported here so
 // the loaders' callers keep one import.
@@ -143,14 +159,6 @@ export async function summaryValue(
 
 // ---- chart -------------------------------------------------------------------
 
-/**
- * Order of value buckets (date buckets are always by date, newest kept):
- *  - "label" (default): alphabetical by the stored value;
- *  - "value_desc": largest first, so `limit` keeps the top N (a leaderboard);
- *  - "choice": the select field's choice order (a funnel's stages), values that are no longer a choice last.
- */
-export type SeriesOrder = "label" | "value_desc" | "choice";
-
 type SeriesSpec = {
   x: { field: string; bucket: ChartConfig["x"]["bucket"] };
   y: { aggregate: ChartConfig["y"]["aggregate"]; field?: string };
@@ -221,8 +229,6 @@ function seriesPoints(col: Col, spec: SeriesSpec, rows: { x: string; value: stri
   return rows.map((r) => ({ label: choiceLabel.get(r.x) ?? r.x, value: round2(r.value) }));
 }
 
-export type SeriesPoint = { label: string; value: number };
-
 /** GROUP BY in the database. Returns one point per bucket. */
 export async function chartSeries(tenantId: string, col: Col, cfg: ChartConfig, filters?: PageFilter[]): Promise<SeriesPoint[]> {
   const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ x: string; value: string }>(seriesSql(tenantId, col, cfg, pageWhere(col, filters))));
@@ -249,14 +255,6 @@ export type GroupedSeriesQuery = SeriesQuery & {
   series: string;
   /** At most MAX_SERIES (6), counting "Other". */
   maxSeries?: number;
-};
-
-export type GroupedSeries = {
-  /** The buckets along x, in drawing order (oldest date first; value buckets by `order`). */
-  labels: string[];
-  /** One entry per series, values aligned with `labels` (0 where a bucket has none). Choice order when the series
-   *  field has choices, else largest first; "Other" is always last. `key` is the stored value, `label` its choice label. */
-  series: { key: string; label: string; values: number[] }[];
 };
 
 /**
@@ -323,9 +321,6 @@ export async function groupedSeries(tenantId: string, col: Col, q: GroupedSeries
 }
 
 // ---- table -------------------------------------------------------------------
-
-export type TableRow = { id: string; seq: number; data: Record<string, unknown>; source: string };
-export type TablePage = { rows: TableRow[]; nextCursor: string | null };
 
 /** Opaque to the client. `s` = last seq, `o` = last occurred_at (full precision text), `n` = offset. */
 type Cursor = { s?: number; o?: string; n?: number };
@@ -411,9 +406,6 @@ export async function countRecords(tenantId: string, collectionId: string, filte
 
 // ---- calendar and day buckets ------------------------------------------------
 
-/** `value` is what a heatmap shades by: the count, or the day's total of the heat field. */
-export type CalendarDay = { day: string; count: number; value: number; titles: unknown[] };
-
 /** Clamps a DayRange to at most MAX_DAY_SPAN days, keeping its end. */
 function clampDays(range: DayRange): DayRange {
   const earliest = addLocalDays(range.to, -MAX_DAY_SPAN);
@@ -450,8 +442,6 @@ export async function calendarMonth(tenantId: string, col: Col, cfg: CalendarCon
   return rows;
 }
 
-export type DayBucket = { day: string; count: number; value: number };
-
 /**
  * Per local day count (or sum of `field`) of entries by `dateField`, over any range of up to MAX_DAY_SPAN (400)
  * days; a longer range keeps its last 400 days. Only days with entries come back, unordered: fill the gaps when
@@ -469,8 +459,6 @@ export async function dayBuckets(
   );
   return rows.map(({ day, count, value }) => ({ day, count, value: round2(value) }));
 }
-
-export type WeekdayHourBucket = { weekday: number; hour: number; count: number; value: number };
 
 /**
  * Entries by local weekday x hour of a datetime field: at most 168 rows, only the cells that have entries.
@@ -498,15 +486,6 @@ export async function weekdayHourBuckets(
   );
   return rows.map((r) => ({ weekday: r.weekday, hour: r.hour, count: r.count, value: round2(r.value) }));
 }
-
-export type Streak = {
-  /** Consecutive days up to today, or up to yesterday when today has nothing yet (the streak is still alive). */
-  current: number;
-  /** Longest run in the window. */
-  best: number;
-  /** Last day that counted (YYYY-MM-DD), or null. */
-  lastDay: string | null;
-};
 
 /**
  * Runs of consecutive local days with at least one entry (by `dateField`, default the collection's date), or,
@@ -549,19 +528,6 @@ export async function streakDays(
 
 // ---- lists: upcoming, kanban -------------------------------------------------
 
-export type UpcomingRow = {
-  id: string;
-  /** The title field's raw value (format with formatValue and the field). */
-  title: unknown;
-  /** Local day (YYYY-MM-DD) and, for a datetime field, local time (HH:MM). */
-  date: string;
-  time: string | null;
-  /** The status field's stored value (a choice value), or null. */
-  status: string | null;
-  /** Dated before today (local). */
-  overdue: boolean;
-};
-
 /**
  * Entries dated from `overdueDays` days ago onwards, soonest first: bills due, upcoming sessions, open tasks.
  * With `statusField` and `doneValue`, entries whose status equals doneValue are left out (so paid bills vanish,
@@ -592,15 +558,6 @@ export async function upcomingRows(
   );
   return rows;
 }
-
-export type RowGroup = {
-  /** The stored value (a choice value, "true"/"false" for a boolean), or null for entries without one. */
-  value: string | null;
-  label: string;
-  /** Every entry in the group, not just the ones returned. */
-  count: number;
-  rows: { id: string; seq: number; data: Record<string, unknown> }[];
-};
 
 /**
  * A kanban board: entries grouped by a select (or boolean) field, the first `perGroup` (at most MAX_PER_GROUP) of
@@ -647,8 +604,6 @@ export async function groupedRows(
 }
 
 // ---- custom component -------------------------------------------------------
-
-export type CustomResult = { kind: "value"; value: number } | { kind: "series"; points: { label: string; value: number }[] } | { kind: "rows"; rows: Record<string, unknown>[] };
 
 /** One filter as a WHERE fragment. Numbers compare as numbers, dates as timestamps, everything else as text; values are bound. */
 function filterSql(col: Col, f: CustomFilter): SQL {

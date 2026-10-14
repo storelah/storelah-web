@@ -1,0 +1,490 @@
+// Request and response schemas of every web API route the apps use (01-BACKEND-CONTRACT §4.1 and §4.2), with their
+// Static types. `response` is the success body; any failure is `ApiError` (./errors) or one of the validation shapes.
+// Objects allow extra properties: routes may add fields (§4.2 #9 is additive), never remove them. Timestamps are ISO
+// strings on the wire; local days are YYYY-MM-DD.
+/* eslint-disable @typescript-eslint/no-redeclare -- a TypeBox schema and its Static type share a name */
+import { Type, type Static, type TSchema } from "@sinclair/typebox";
+
+import { APP_VIEWS } from "../app/views";
+import {
+  APP_COLORS,
+  CAPTURE_STAGES,
+  CAPTURE_STATUSES,
+  FIELD_TYPES,
+  TEMPLATE_CATEGORIES,
+  TEMPLATE_STATUSES,
+  USER_ROLES,
+} from "../domain/enums";
+import { RecordsFailure } from "./errors";
+
+const literals = <T extends string>(values: readonly T[]) => Type.Union(values.map((v) => Type.Literal(v)));
+
+export const ISO_PATTERN = "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$";
+export const UUID_PATTERN = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
+const Iso = Type.String({ pattern: ISO_PATTERN });
+const Day = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
+const Uuid = Type.String({ pattern: UUID_PATTERN });
+const Json = Type.Record(Type.String(), Type.Unknown());
+const Nullable = <T extends TSchema>(t: T) => Type.Union([t, Type.Null()]);
+const Ok = Type.Object({ ok: Type.Literal(true) });
+/** No body: a request without one, or a 204. */
+const None = Type.Null();
+
+/** `x-client` on requests from the Expo app (§4.2 #11); anything else counts as web. */
+export const CLIENT_HEADER = "x-client";
+export const CLIENT_KINDS = ["web", "ios", "android"] as const;
+export type ClientKind = (typeof CLIENT_KINDS)[number];
+
+// ---- shared shapes (domain/dto.ts as schemas) ----------------------------------------------------------------------
+
+export const Field = Type.Object({
+  id: Type.String(),
+  key: Type.String(),
+  label: Type.String(),
+  type: literals(FIELD_TYPES),
+  options: Json,
+  required: Type.Boolean(),
+  description: Type.String(),
+  position: Type.Number(),
+});
+export const App = Type.Object({
+  id: Type.String(),
+  slug: Type.String(),
+  name: Type.String(),
+  description: Type.String(),
+  color: Nullable(literals(APP_COLORS)),
+  themed: Type.Boolean(),
+  icon: Nullable(Type.String()),
+  iconColor: Nullable(Type.String()),
+  createdAt: Iso,
+});
+export const Collection = Type.Object({
+  id: Type.String(),
+  appId: Type.String(),
+  key: Type.String(),
+  label: Type.String(),
+  description: Type.String(),
+  dateFieldKey: Nullable(Type.String()),
+  position: Type.Number(),
+  recordCount: Type.Optional(Type.Number()),
+  createdAt: Iso,
+  fields: Type.Array(Field),
+});
+export const Component = Type.Object({
+  id: Type.String(),
+  type: Type.String(),
+  version: Type.Number(),
+  title: Type.String(),
+  config: Json,
+  position: Type.Number(),
+  valid: Type.Optional(Type.Boolean()),
+  errors: Type.Optional(Type.Array(Type.String())),
+});
+export const Capture = Type.Object({
+  id: Type.String(),
+  kind: Type.String(),
+  transcript: Type.String(),
+  status: literals(CAPTURE_STATUSES),
+  stage: Nullable(literals([...CAPTURE_STAGES, "deciding"])),
+  collectionId: Nullable(Type.String()),
+  recordIds: Type.Array(Type.String()),
+  error: Nullable(Type.String()),
+  appId: Nullable(Type.String()),
+  updatedAt: Iso,
+  createdAt: Iso,
+});
+/** GET /api/captures/[id], each SSE `data:` of its events stream, POST discard aside. */
+export const CaptureView = Type.Object({
+  capture: Capture,
+  stage: Type.Optional(Nullable(Type.String())),
+  stageDetail: Type.Optional(Nullable(Json)),
+  collection: Type.Optional(Json),
+  suggestionFields: Type.Optional(Type.Record(Type.String(), Type.Array(Field))),
+  places: Type.Optional(Type.Array(Json)),
+  transcript: Type.Optional(Nullable(Type.String())),
+});
+export const TablePage = Type.Object({
+  rows: Type.Array(Type.Object({ id: Type.String(), seq: Type.Number(), data: Json, source: Type.String() })),
+  nextCursor: Nullable(Type.String()),
+});
+export const PageFilter = Type.Object({
+  collectionId: Type.String(),
+  collection: Type.String(),
+  field: Type.String(),
+  kind: literals(["select", "boolean"]),
+  values: Type.Array(Type.String()),
+});
+export const ComponentDataResult = Type.Union([
+  Type.Object({ ok: Type.Literal(true), data: Type.Unknown() }),
+  Type.Object({ ok: Type.Literal(false), error: Type.String() }),
+]);
+export const Template = Type.Object({
+  slug: Type.String(),
+  name: Type.String(),
+  description: Type.String(),
+  goodFor: Type.String(),
+  category: literals(TEMPLATE_CATEGORIES),
+  starter: Type.Boolean(),
+  color: Nullable(literals(APP_COLORS)),
+  icon: Nullable(Type.String()),
+  iconColor: Nullable(Type.String()),
+  authorName: Type.String(),
+  isDefault: Type.Boolean(),
+  isMine: Type.Boolean(),
+  status: literals(TEMPLATE_STATUSES),
+  adoptCount: Type.Number(),
+  /** How many tables and components the spec holds. */
+  collections: Type.Number(),
+  components: Type.Number(),
+  componentTypes: Type.Array(Type.String()),
+  createdAt: Iso,
+  updatedAt: Iso,
+  publishedAt: Nullable(Iso),
+  spec: Type.Optional(Json),
+});
+export const QuotaUsage = Type.Object({
+  quota: literals(["build", "ingest"]),
+  label: Type.String(),
+  used: Type.Number(),
+  limit: Type.Number(),
+  resetsAt: Iso,
+});
+
+// ---- requests and responses, per route ------------------------------------------------------------------------------
+
+export const AuthRequest = Type.Union([Json, None]);
+export const AuthResponse = Type.Union([Json, None]);
+export const PassRequest = Type.Object({ code: Type.String() });
+export const PassResponse = Type.Object({ ok: Type.Literal(true), next: Type.String() });
+export const WaitlistRequest = Type.Object({ email: Type.String(), source: Type.Optional(Type.String()) });
+export const WaitlistResponse = Type.Object({ ok: Type.Literal(true), alreadyJoined: Type.Boolean() });
+export const ActivityRequest = Type.Object({ seconds: Type.Number() });
+export const AppPatchRequest = Type.Object({
+  name: Type.Optional(Type.String({ minLength: 1, maxLength: 30 })),
+  icon: Type.Optional(Type.String()),
+  iconColor: Type.Optional(Type.String()),
+  color: Type.Optional(Nullable(literals(APP_COLORS))),
+  themed: Type.Optional(Type.Boolean()),
+});
+export const AppDeleteRequest = Type.Object({ name: Type.String() });
+/** §4.2 #10: the route's own check (a list of 1-200 component ids), message "ids must be a list of component ids". */
+export const ComponentOrderRequest = Type.Object({ ids: Type.Array(Uuid, { minItems: 1, maxItems: 200 }) });
+export const DesignViewRequest = Type.Object({ request: Type.String({ minLength: 4 }) });
+export const DesignViewResponse = Type.Object({
+  kind: Type.Literal("blocks"),
+  title: Type.String(),
+  config: Json,
+  preview: Json,
+  example: Type.Boolean(),
+  collection: Json,
+});
+export const SaveViewRequest = Type.Object({ title: Type.String(), config: Json });
+export const SaveViewResponse = Type.Object({ id: Type.String() });
+export const BuildRequest = Type.Object({
+  id: Uuid,
+  message: Json,
+  model: Type.Optional(Type.String()),
+  template: Type.Optional(Type.String()),
+});
+/** One chunk of the AI SDK UI message stream. */
+export const BuildChunk = Type.Object({ type: Type.String() });
+/** JSON `{text, appId?, key?}`, or multipart `audio` + `appId` + `key` (sent as FormData, not checked here). */
+export const CaptureRequest = Type.Object({
+  text: Type.String({ maxLength: 2000 }),
+  appId: Type.Optional(Type.String()),
+  key: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_-]{8,64}$" })),
+});
+export const CaptureAccepted = Type.Object({
+  captureId: Type.String(),
+  status: Type.String(),
+  duplicate: Type.Boolean(),
+});
+export const CapturesQuery = Type.Object({ cursor: Type.Optional(Type.String()), app: Type.Optional(Type.String()) });
+export const CaptureLogPage = Type.Object({
+  rows: Type.Array(
+    Type.Intersect([
+      Capture,
+      Type.Object({
+        appName: Nullable(Type.String()),
+        appSlug: Nullable(Type.String()),
+        appIcon: Nullable(Type.String()),
+        appIconColor: Nullable(Type.String()),
+        collectionLabel: Nullable(Type.String()),
+      }),
+    ]),
+  ),
+  nextCursor: Nullable(Type.String()),
+  now: Type.Optional(Iso),
+});
+/** §4.2 #10: `action` checked by this schema, message "Unknown action.". */
+export const CaptureActionRequest = Type.Union([
+  Type.Object({
+    action: Type.Literal("confirm"),
+    entries: Type.Optional(Type.Array(Json)),
+    collectionId: Type.Optional(Type.String()),
+  }),
+  Type.Object({ action: Type.Literal("discard") }),
+]);
+export const CaptureActionResponse = Type.Union([
+  Ok,
+  Type.Object({
+    ok: Type.Literal(true),
+    recordIds: Type.Array(Type.String()),
+    collectionId: Type.String(),
+    entries: Type.Array(Json),
+    fields: Type.Array(Field),
+  }),
+  RecordsFailure,
+]);
+export const Audio = Type.Uint8Array();
+export const RecordRequest = Type.Object({ collectionId: Type.String(), data: Json });
+export const RecordResponse = Type.Union([Type.Object({ ok: Type.Literal(true), id: Type.String() }), RecordsFailure]);
+export const RestoreRequest = Type.Object({ batchId: Uuid });
+export const RestoreResponse = Type.Object({ restored: Type.Number() });
+export const CursorQuery = Type.Object({ cursor: Type.Optional(Type.String()) });
+export const FilteredQuery = Type.Object({
+  cursor: Type.Optional(Type.String()),
+  f: Type.Optional(Type.Array(Type.String())),
+});
+/** The route's own check (a list of 1-500 entry ids), message "ids must be a list of entry ids". */
+export const RecordsDeleteRequest = Type.Object({ ids: Type.Array(Uuid, { minItems: 1, maxItems: 500 }) });
+export const RecordsDeleteResponse = Type.Object({ batchId: Type.String(), count: Type.Number() });
+export const AddFieldRequest = Type.Object({
+  label: Type.String(),
+  type: Type.String(),
+  choices: Type.Optional(Type.Array(Type.String())),
+  unit: Type.Optional(Type.String()),
+  currency: Type.Optional(Type.String()),
+  description: Type.Optional(Type.String()),
+});
+export const AddFieldResponse = Type.Object({ ok: Type.Literal(true), field: Field });
+export const RemoveFieldResponse = Type.Object({
+  ok: Type.Literal(true),
+  key: Type.String(),
+  removedComponents: Type.Array(Type.String()),
+  clearedRecords: Type.Number(),
+});
+export const TemplatesQuery = Type.Object({ detail: Type.Optional(Type.Literal("1")) });
+export const TemplatesResponse = Type.Object({ templates: Type.Array(Template), mine: Type.Array(Template) });
+export const NewTemplateRequest = Type.Object({
+  appSlug: Type.String(),
+  name: Type.Optional(Type.String()),
+  description: Type.Optional(Type.String()),
+  goodFor: Type.Optional(Type.String()),
+  category: Type.Optional(literals(TEMPLATE_CATEGORIES)),
+});
+export const SpecExport = Type.Object({ warnings: Type.Array(Type.String()), skipped: Type.Array(Type.String()) });
+export const NewTemplateResponse = Type.Intersect([Type.Object({ template: Template }), SpecExport]);
+export const TemplateResponse = Type.Object({ template: Template, warnings: Type.Optional(Type.Array(Type.String())) });
+export const AdoptResponse = Type.Object({ slug: Type.String(), name: Type.String() });
+export const ModelsResponse = Type.Object({
+  models: Type.Array(Type.String()),
+  default: Nullable(Type.String()),
+  quotas: Type.Array(
+    Type.Object({ id: Type.String(), used: Type.Number(), left: Type.Number(), exhausted: Type.Boolean() }),
+  ),
+});
+export const VoiceTokenRequest = Type.Object({ captureId: Type.Optional(Type.String()) });
+export const VoiceTokenResponse = Type.Object({ url: Type.String(), token: Type.String(), room: Type.String() });
+
+// §4.2 additions
+export const MeResponse = Type.Object({
+  signedIn: Type.Literal(true),
+  admitted: Type.Boolean(),
+  gate: Type.Boolean(),
+  user: Type.Object({
+    id: Type.String(),
+    name: Type.String(),
+    email: Type.String(),
+    image: Nullable(Type.String()),
+    role: literals(USER_ROLES),
+  }),
+  readOnly: Type.Boolean(),
+  usage: Type.Array(QuotaUsage),
+  aiConsentAt: Type.Optional(Nullable(Iso)),
+});
+export const DeleteUserRequest = Type.Object({ callbackURL: Type.Optional(Type.String()) });
+export const AppsResponse = Type.Object({
+  apps: Type.Array(Type.Intersect([App, Type.Object({ collections: Type.Array(Collection) })])),
+});
+export const AppBundleResponse = Type.Object({
+  app: App,
+  collections: Type.Array(Collection),
+  components: Type.Array(Component),
+  theme: Type.Object({
+    name: Nullable(Type.String()),
+    chart: Type.Array(Type.String()),
+    tokens: Type.Record(Type.String(), Type.String()),
+  }),
+  views: Type.Array(literals(APP_VIEWS)),
+  today: Day,
+});
+export const AppSpecResponse = Type.Intersect([Type.Object({ spec: Json }), SpecExport]);
+export const DataQuery = Type.Object({ f: Type.Optional(Type.Array(Type.String())) });
+export const OverviewDataResponse = Type.Object({
+  components: Type.Record(Type.String(), ComponentDataResult),
+  today: Day,
+  filters: Type.Array(PageFilter),
+});
+export const ComponentDataResponse = Type.Object({
+  type: Type.String(),
+  version: Type.Number(),
+  data: Type.Unknown(),
+  today: Day,
+  filters: Type.Array(PageFilter),
+});
+export const CollectionSummaryResponse = Type.Object({
+  total: Type.Number(),
+  pending: Type.Array(Type.Object({ captureId: Type.String(), transcript: Type.String() })),
+});
+export const ConversationsResponse = Type.Object({
+  conversations: Type.Array(Type.Object({ id: Type.String(), title: Type.String(), updatedAt: Iso })),
+});
+export const ConversationResponse = Type.Object({
+  id: Type.String(),
+  title: Type.String(),
+  templateSlug: Nullable(Type.String()),
+  messages: Type.Array(Json),
+});
+
+export type CaptureViewBody = Static<typeof CaptureView>;
+export type AuthRequest = Static<typeof AuthRequest>;
+export type AuthResponse = Static<typeof AuthResponse>;
+export type BuildChunk = Static<typeof BuildChunk>;
+export type CapturesQuery = Static<typeof CapturesQuery>;
+export type CursorQuery = Static<typeof CursorQuery>;
+export type FilteredQuery = Static<typeof FilteredQuery>;
+export type TemplatesQuery = Static<typeof TemplatesQuery>;
+export type DataQuery = Static<typeof DataQuery>;
+export type DeleteUserRequest = Static<typeof DeleteUserRequest>;
+export type PassRequest = Static<typeof PassRequest>;
+export type PassResponse = Static<typeof PassResponse>;
+export type WaitlistRequest = Static<typeof WaitlistRequest>;
+export type WaitlistResponse = Static<typeof WaitlistResponse>;
+export type ActivityRequest = Static<typeof ActivityRequest>;
+export type AppPatchRequest = Static<typeof AppPatchRequest>;
+export type AppDeleteRequest = Static<typeof AppDeleteRequest>;
+export type ComponentOrderRequest = Static<typeof ComponentOrderRequest>;
+export type DesignViewRequest = Static<typeof DesignViewRequest>;
+export type DesignViewResponse = Static<typeof DesignViewResponse>;
+export type SaveViewRequest = Static<typeof SaveViewRequest>;
+export type SaveViewResponse = Static<typeof SaveViewResponse>;
+export type BuildRequest = Static<typeof BuildRequest>;
+export type CaptureRequest = Static<typeof CaptureRequest>;
+export type CaptureAccepted = Static<typeof CaptureAccepted>;
+export type CaptureLogPage = Static<typeof CaptureLogPage>;
+export type CaptureActionRequest = Static<typeof CaptureActionRequest>;
+export type CaptureActionResponse = Static<typeof CaptureActionResponse>;
+export type RecordRequest = Static<typeof RecordRequest>;
+export type RecordResponse = Static<typeof RecordResponse>;
+export type RestoreRequest = Static<typeof RestoreRequest>;
+export type RestoreResponse = Static<typeof RestoreResponse>;
+export type TablePageBody = Static<typeof TablePage>;
+export type RecordsDeleteRequest = Static<typeof RecordsDeleteRequest>;
+export type RecordsDeleteResponse = Static<typeof RecordsDeleteResponse>;
+export type AddFieldRequest = Static<typeof AddFieldRequest>;
+export type AddFieldResponse = Static<typeof AddFieldResponse>;
+export type RemoveFieldResponse = Static<typeof RemoveFieldResponse>;
+export type TemplatesResponse = Static<typeof TemplatesResponse>;
+export type NewTemplateRequest = Static<typeof NewTemplateRequest>;
+export type NewTemplateResponse = Static<typeof NewTemplateResponse>;
+export type TemplateResponse = Static<typeof TemplateResponse>;
+export type AdoptResponse = Static<typeof AdoptResponse>;
+export type ModelsResponse = Static<typeof ModelsResponse>;
+export type VoiceTokenRequest = Static<typeof VoiceTokenRequest>;
+export type VoiceTokenResponse = Static<typeof VoiceTokenResponse>;
+export type MeResponse = Static<typeof MeResponse>;
+export type AppsResponse = Static<typeof AppsResponse>;
+export type AppBundleResponse = Static<typeof AppBundleResponse>;
+export type AppSpecResponse = Static<typeof AppSpecResponse>;
+export type OverviewDataResponse = Static<typeof OverviewDataResponse>;
+export type ComponentDataResponse = Static<typeof ComponentDataResponse>;
+export type CollectionSummaryResponse = Static<typeof CollectionSummaryResponse>;
+export type ConversationsResponse = Static<typeof ConversationsResponse>;
+export type ConversationResponse = Static<typeof ConversationResponse>;
+
+// ---- the table ------------------------------------------------------------------------------------------------------
+
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+export type Contract = {
+  method: Method;
+  /** The Next route path, `[param]` segments as in src/app/api. */
+  path: string;
+  /** The body schema, or null for a request without one (GET, a bodiless POST/DELETE). */
+  request: TSchema | null;
+  /** Query parameters, when the route reads any. */
+  query?: TSchema;
+  /** The success body: JSON, one `data:` event of an SSE stream, one chunk of a UI message stream, or bytes. */
+  response: TSchema;
+  stream?: "sse" | "ui-message" | "bytes";
+};
+
+const c = <Q extends TSchema | null, R extends TSchema, S extends TSchema | undefined = undefined>(
+  method: Method,
+  path: string,
+  request: Q,
+  response: R,
+  more: { query?: S; stream?: Contract["stream"] } = {},
+) => ({ method, path, request, response, query: more.query as NoInfer<S>, stream: more.stream });
+
+export const CONTRACTS = {
+  // §4.1, used as they are
+  authGet: c("GET", "/api/auth/[...all]", null, AuthResponse),
+  authPost: c("POST", "/api/auth/[...all]", AuthRequest, AuthResponse),
+  prereleasePass: c("POST", "/api/prerelease/pass", PassRequest, PassResponse),
+  waitlist: c("POST", "/api/waitlist", WaitlistRequest, WaitlistResponse),
+  activity: c("POST", "/api/activity", ActivityRequest, None),
+  appPatch: c("PATCH", "/api/apps/[slug]", AppPatchRequest, Ok),
+  appDelete: c("DELETE", "/api/apps/[slug]", AppDeleteRequest, Ok),
+  componentOrder: c("PUT", "/api/apps/[slug]/components/order", ComponentOrderRequest, Ok),
+  designView: c("POST", "/api/apps/[slug]/views/design", DesignViewRequest, DesignViewResponse),
+  saveView: c("POST", "/api/apps/[slug]/views", SaveViewRequest, SaveViewResponse),
+  build: c("POST", "/api/build", BuildRequest, BuildChunk, { stream: "ui-message" }),
+  capture: c("POST", "/api/capture", CaptureRequest, CaptureAccepted),
+  captureWarm: c("POST", "/api/capture/warm", null, None),
+  captureGet: c("GET", "/api/captures/[id]", null, CaptureView),
+  captureAction: c("POST", "/api/captures/[id]", CaptureActionRequest, CaptureActionResponse),
+  captureEvents: c("GET", "/api/captures/[id]/events", null, CaptureView, { stream: "sse" }),
+  captureAudio: c("GET", "/api/captures/[id]/audio", null, Audio, { stream: "bytes" }),
+  captures: c("GET", "/api/captures", null, CaptureLogPage, { query: CapturesQuery }),
+  records: c("POST", "/api/records", RecordRequest, RecordResponse),
+  recordsRestore: c("POST", "/api/records/restore", RestoreRequest, RestoreResponse),
+  collectionRows: c("GET", "/api/collections/[id]/rows", null, TablePage, { query: CursorQuery }),
+  recordsDelete: c("POST", "/api/collections/[id]/records/delete", RecordsDeleteRequest, RecordsDeleteResponse),
+  fieldAdd: c("POST", "/api/collections/[id]/fields", AddFieldRequest, AddFieldResponse),
+  fieldRemove: c("DELETE", "/api/collections/[id]/fields/[fieldId]", null, RemoveFieldResponse),
+  componentRows: c("GET", "/api/components/[id]/rows", null, TablePage, { query: FilteredQuery }),
+  componentDelete: c("DELETE", "/api/components/[id]", null, Ok),
+  templates: c("GET", "/api/templates", null, TemplatesResponse, { query: TemplatesQuery }),
+  templateCreate: c("POST", "/api/templates", NewTemplateRequest, NewTemplateResponse),
+  template: c("GET", "/api/templates/[slug]", null, TemplateResponse),
+  templateDelete: c("DELETE", "/api/templates/[slug]", null, Ok),
+  templateAdopt: c("POST", "/api/templates/[slug]/adopt", null, AdoptResponse),
+  templatePublish: c("POST", "/api/templates/[slug]/publish", null, TemplateResponse),
+  templateUnpublish: c("POST", "/api/templates/[slug]/unpublish", null, TemplateResponse),
+  models: c("GET", "/api/models", null, ModelsResponse),
+  livekitToken: c("POST", "/api/livekit/token", VoiceTokenRequest, VoiceTokenResponse),
+  // §4.2, added
+  me: c("GET", "/api/me", null, MeResponse),
+  meConsent: c("POST", "/api/me/consent", null, Ok),
+  deleteUser: c("POST", "/api/auth/delete-user", DeleteUserRequest, Json),
+  apps: c("GET", "/api/apps", null, AppsResponse),
+  app: c("GET", "/api/apps/[slug]", null, AppBundleResponse),
+  appSpec: c("GET", "/api/apps/[slug]/spec", null, AppSpecResponse),
+  appData: c("GET", "/api/apps/[slug]/data", null, OverviewDataResponse, { query: DataQuery }),
+  componentData: c("GET", "/api/components/[id]/data", null, ComponentDataResponse, { query: DataQuery }),
+  collectionSummary: c("GET", "/api/collections/[id]/summary", null, CollectionSummaryResponse),
+  conversations: c("GET", "/api/conversations", null, ConversationsResponse),
+  conversation: c("GET", "/api/conversations/[id]", null, ConversationResponse),
+} satisfies Record<string, Contract>;
+
+export type ContractName = keyof typeof CONTRACTS;
+// Read through each schema's `static` member (what Static<T> resolves to for a schema without parameters): going
+// through Static<T> over the whole table exceeds the compiler's instantiation depth.
+type StaticOf<T> = T extends TSchema ? T["static"] : undefined;
+/** The success body of a route, by contract name. */
+export type ResponseOf<K extends ContractName> = StaticOf<(typeof CONTRACTS)[K]["response"]>;
+/** The body a route takes, by contract name; `undefined` for a route without one. */
+export type RequestOf<K extends ContractName> = StaticOf<(typeof CONTRACTS)[K]["request"]>;
+/** The query parameters a route reads, by contract name; `undefined` for a route that reads none. */
+export type QueryOf<K extends ContractName> = StaticOf<(typeof CONTRACTS)[K]["query"]>;

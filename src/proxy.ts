@@ -12,6 +12,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { SIGN_IN_MESSAGE } from "@storelah/shared/api/errors";
 import { env } from "@/lib/env";
 import { METHOD_HEADER, SAFE_METHODS, SIMULATE_COOKIE, verifySimulationToken } from "@/lib/admin/simulation-token";
 import { gateHref, PATH_HEADER } from "@/lib/next-path";
@@ -63,7 +64,7 @@ export function proxy(request: NextRequest) {
 
   if (PUBLIC_API.some((p) => under(pathname, p))) return pass();
   if (getSessionCookie(request)) return pass();
-  if (isApi(pathname)) return finish(NextResponse.json({ error: "Sign in to continue." }, { status: 401 }));
+  if (isApi(pathname)) return finish(NextResponse.json({ error: SIGN_IN_MESSAGE }, { status: 401 }));
   // The Payload admin stays out of sight for visitors, as before.
   if (under(pathname, "/admin")) return finish(NextResponse.redirect(new URL("/", env.publicBaseUrl())));
   // A server action posted from an app page (its session ended meanwhile) goes on: a redirect here would carry the POST
