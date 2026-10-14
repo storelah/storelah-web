@@ -1,4 +1,8 @@
+# Install scripts deliberately not run. @swc/core and esbuild ship their native binaries as optional dependencies, so tsx,
+# drizzle-kit and payload work without their postinstall (listed here so the deploy log has no "Ignored build scripts").
 ignoredBuiltDependencies:
+  - "@swc/core"
+  - esbuild
   - sharp
   - unrs-resolver
 onlyBuiltDependencies:
