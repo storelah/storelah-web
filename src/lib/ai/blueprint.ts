@@ -1,17 +1,14 @@
 /**
  * Prompt -> app. The model returns a Blueprint (collections, fields, components)
- * that is validated against the schema below AND against the component
- * registry, then applied as plain INSERTs. No DDL is ever generated.
+ * that is validated against the schema (packages/shared/src/build/blueprint.ts)
+ * AND against the component registry, then applied as plain INSERTs. No DDL is ever generated.
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { and, eq } from "drizzle-orm";
-import { APP_ICON_KEYS, ICON_COLOR_KEYS } from "@/lib/app-icons";
-import { FIELD_TYPES } from "@/lib/db/schema";
+import { BlueprintSchema, lintBlueprint as lintShared, type Blueprint } from "@storelah/shared/build/blueprint";
 import * as t from "@/lib/db/schema";
 import { withTenant } from "@/lib/db/client";
-import { MAX_TABLES_PER_APP } from "@/lib/limits";
-import { BUILDER_TYPES } from "@/lib/registry/components";
-import { lintCollections, lintComponent, lintPage } from "@/lib/registry/rules";
+import { validateComponentConfig } from "@/lib/registry/validate";
 import { DESIGN_SYSTEM_PROMPT } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/system";
 import { designFromBaseUserPrompt, designUserPrompt } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/user";
 import { pickDateFieldKey } from "@/lib/registry/fields";
@@ -22,82 +19,12 @@ import { withUsageStep } from "@/lib/usage/context";
 import { NeedSchema, type Need } from "./need";
 import { structureLines, type Structure } from "./structure";
 
-const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
+// The schema and the lint are pure and live in the shared package (the Expo app reads them too); this file keeps
+// the LLM call and the INSERTs.
+export * from "@storelah/shared/build/blueprint";
 
-export const BlueprintSchema = Type.Object(
-  {
-    app: Type.Object(
-      {
-        /** Shown under the app's icon every day: one or two words. */
-        name: Type.String({ minLength: 1, maxLength: 24 }),
-        slug: Type.String({ minLength: 1, maxLength: 40, pattern: "^[a-z][a-z0-9-]*$" }),
-        description: Type.String({ maxLength: 300 }),
-        icon: Type.Optional(Type.Union(APP_ICON_KEYS.map((k) => Type.Literal(k)))),
-        iconColor: Type.Optional(Type.Union(ICON_COLOR_KEYS.map((k) => Type.Literal(k)))),
-      },
-      { additionalProperties: false },
-    ),
-    collections: Type.Array(
-      Type.Object(
-        {
-          key: Key,
-          label: Type.String({ minLength: 1, maxLength: 60 }),
-          description: Type.String({ minLength: 1, maxLength: 300 }),
-          fields: Type.Array(
-            Type.Object(
-              {
-                key: Key,
-                label: Type.String({ minLength: 1, maxLength: 60 }),
-                type: Type.Union(FIELD_TYPES.map((f) => Type.Literal(f))),
-                description: Type.String({ maxLength: 200 }),
-                options: Type.Object(
-                  {
-                    choices: Type.Optional(
-                      Type.Array(
-                        Type.Object(
-                          {
-                            value: Type.String({ minLength: 1, maxLength: 40, pattern: "^[a-z0-9_]+$" }),
-                            label: Type.String({ minLength: 1, maxLength: 60 }),
-                            description: Type.Optional(Type.String({ maxLength: 160 })),
-                          },
-                          { additionalProperties: false },
-                        ),
-                        { maxItems: 30 },
-                      ),
-                    ),
-                    unit: Type.Optional(Type.String({ maxLength: 20 })),
-                    currency: Type.Optional(Type.String({ minLength: 3, maxLength: 3 })),
-                    defaultNow: Type.Optional(Type.Boolean()),
-                  },
-                  { additionalProperties: false },
-                ),
-              },
-              { additionalProperties: false },
-            ),
-            { minItems: 1, maxItems: 30 },
-          ),
-        },
-        { additionalProperties: false },
-      ),
-      { minItems: 1, maxItems: MAX_TABLES_PER_APP },
-    ),
-    components: Type.Array(
-      Type.Object(
-        {
-          type: Type.Union(BUILDER_TYPES.map((t) => Type.Literal(t))),
-          version: Type.Integer({ minimum: 1 }),
-          title: Type.String({ minLength: 1, maxLength: 60 }),
-          config: Type.Object({}, { additionalProperties: true }),
-        },
-        { additionalProperties: false },
-      ),
-      { minItems: 1, maxItems: 20 },
-    ),
-  },
-  { additionalProperties: false },
-);
-
-export type Blueprint = Static<typeof BlueprintSchema>;
+/** lintBlueprint with the web's Ajv config check, as before the move. */
+export const lintBlueprint = (bp: Blueprint): string[] => lintShared(bp, validateComponentConfig);
 
 /**
  * What the model replies with: the person's need first (pain point, decision, rules; src/lib/ai/need.ts), then the
@@ -105,21 +32,6 @@ export type Blueprint = Static<typeof BlueprintSchema>;
  */
 const BlueprintReplySchema = Type.Object({ need: NeedSchema, ...BlueprintSchema.properties }, { additionalProperties: false });
 type BlueprintReply = Static<typeof BlueprintReplySchema>;
-
-/**
- * Semantic checks the JSON Schema cannot express, all from the registry's rules (src/lib/registry/rules.ts): the
- * collections (keys, choices, a date field, the product limits), each component (version, schema, collection, its
- * module's lint) and the page across components (colour cards, filter chips, the card budget, a form per collection).
- */
-export function lintBlueprint(bp: Blueprint): string[] {
-  const collections = new Map(bp.collections.map((c) => [c.key, c]));
-  const where = (i: number) => `components[${i}] (${bp.components[i].type})`;
-  return [
-    ...lintCollections(bp.collections),
-    ...bp.components.flatMap((comp, i) => lintComponent(comp, collections, where(i))),
-    ...lintPage(bp.components, collections, where),
-  ];
-}
 
 /** One app build, prompt to validated blueprint, as one LangSmith run in STORELAH-BUILD-APP. */
 export const generateBlueprint = traced("build-app", generateBlueprintInner, { project: "build" });
