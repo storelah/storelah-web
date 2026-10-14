@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 export CI=1
 
-OUT="${GATES_OUT:-$(mktemp -d)}"
+OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
 step() { printf '\n== %s\n' "$1"; }
