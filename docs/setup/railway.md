@@ -100,10 +100,36 @@ way: new code that needs any of those must run inside one transaction or use the
 Kept in `railway.json` (config as code), so nothing has to be set in the dashboard:
 
 - **Builder:** Railpack (detects pnpm from `packageManager`).
-- **Pre-deploy:** `pnpm release` (Drizzle and Payload migrations through `DATABASE_DIRECT_URL`, then the seeds: demo tenant, models, positions, templates and starters, admin). Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once from the service shell.
+- **Pre-deploy:** `pnpm release` (Drizzle and Payload migrations through `DATABASE_DIRECT_URL`, then the seeds: demo tenant, models, positions, templates and starters, admin, then the [tenant isolation check](#tenant-isolation-check)). Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once from the service shell.
 - **Start:** `pnpm start -H ::`.
 - **Why `-H ::`:** Railway's private network and proxy are IPv6; `next start` binds `0.0.0.0` (IPv4 only) by default, which boots cleanly but answers every request with "Application failed to respond". `-H` is flag-only under `next start`; a `HOSTNAME` variable does not work.
 - **Health check:** `/api/health`, which answers without touching the database.
+
+## Tenant isolation check
+
+The last step of `pnpm release` is `pnpm db:check-isolation` (`scripts/check-isolation.ts`). It runs read-only through
+`DATABASE_DIRECT_URL` (else `DATABASE_URL`) and exits non-zero, which fails the pre-deploy and keeps the previous
+deployment live, when any of these holds:
+
+| Check | Fails when |
+| --- | --- |
+| One user per tenant | any `auth_users.tenant_id` has more than one user. The tenant is the isolation boundary: users sharing one see each other's data. Migration `0012` once backfilled every existing user onto the demo tenant this way. |
+| RLS enabled | a tenant-scoped table (every `public` table with a `tenant_id` column, plus any table with an `app.tenant_id` policy) has row-level security off. |
+| Tenant policy | a tenant-scoped table has no policy for `app_user` that compares against `current_setting('app.tenant_id')`. |
+| `app_user` role | `app_user` is missing, a superuser or `BYPASSRLS` (each ignores every policy). |
+| Role switch | inside a transaction, `set_config('app.tenant_id', ..., true)` plus `set_config('role', 'app_user', true)` (what `withTenant` does) does not leave `current_user = app_user`. |
+
+It prints only counts, booleans and table names, never row data. `auth_users`, `ai_usage_log`, `ai_usage_daily` and
+`voice_conversations` carry `tenant_id` without RLS on purpose (owner connection only: auth, metering, admin); they are
+listed in `SYSTEM_TABLES` in the script. A new table with `tenant_id` must get a tenant policy or be added there
+deliberately, or the deploy stops.
+
+**If it fails on a deploy:** read the `FAIL` lines in the pre-deploy log. A shared tenant needs each extra user moved
+to a workspace of their own (or the data reset) before the deploy can go through; the check never changes data itself.
+Run it by hand from the service shell with `pnpm db:check-isolation`.
+
+The same check, and the tenant isolation test (`agent/tests/tenant-isolation.test.ts`), run on every pull request in
+`.github/workflows/tests.yml` against a fresh, migrated `postgres:17`.
 
 ## Notes
 

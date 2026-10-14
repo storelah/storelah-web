@@ -32,3 +32,8 @@ The policies are declared in `src/lib/db/schema.ts` with `pgPolicy` and emitted 
 `agent/tests/tenant-isolation.test.ts` goes through the data layer (`src/lib/*`) as two people: neither can read or
 change the other's apps, captures, records, fields or conversations, nor hang a row under the other's table. It needs a
 migrated throwaway Postgres (`TEST_DATABASE_URL`, see its header) and is skipped without one.
+
+CI (`.github/workflows/tests.yml`) runs it on every pull request against a migrated `postgres:17`, so it is never
+skipped there. Every deploy also runs `pnpm db:check-isolation` after the migrations (see `docs/setup/railway.md`): one
+user per tenant, RLS and an `app.tenant_id` policy on every tenant-scoped table, `app_user` neither superuser nor
+`BYPASSRLS`, and the `withTenant` role switch taking effect.

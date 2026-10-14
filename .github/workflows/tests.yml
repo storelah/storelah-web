@@ -1,0 +1,54 @@
+name: Tests
+
+# Runs the agent/data-layer tests on every pull request (and on main), against a real, migrated Postgres, so the
+# tenant isolation test (agent/tests/tenant-isolation.test.ts) is never skipped: it only runs when TEST_DATABASE_URL
+# is set. Then runs the pre-release isolation check (scripts/check-isolation.ts) the deploy runs after migrations.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  agent-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: storelah_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d storelah_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # A throwaway database in a fresh server: the migrations create the app_user role.
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/storelah_test
+      DATABASE_DIRECT_URL: postgres://postgres:postgres@localhost:5432/storelah_test
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/storelah_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate
+        run: pnpm db:migrate
+      - name: Tests (including tenant isolation)
+        run: pnpm agent:test
+      - name: Pre-release isolation check
+        run: pnpm db:check-isolation
