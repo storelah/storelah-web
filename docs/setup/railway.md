@@ -31,7 +31,7 @@ Only these differ from `.env.example`:
 | --- | --- | --- | --- |
 | `DATABASE_URL` | PgBouncer on `6434` | `postgres://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{pgbouncer.RAILWAY_PRIVATE_DOMAIN}}:5432/${{Postgres.PGDATABASE}}` | Through PgBouncer. References only, so each environment uses its own database. |
 | `DATABASE_DIRECT_URL` | Postgres on `5434` | `${{Postgres.DATABASE_URL}}` | Bypasses PgBouncer: migrations, Payload, admin read pool. |
-| `DB_POOL_MAX` | `5` | `5` | App connections per replica. 3 to 6 behind PgBouncer. |
+| `DB_POOL_MAX` | `10` | `10` | App connections per replica: pages, API and the capture jobs share them. PgBouncer queues the excess. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | MinIO | `${{sorted-pod.ENDPOINT}}`, `.REGION`, `.BUCKET` | Each environment writes to its own bucket. |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `minioadmin` | `${{sorted-pod.ACCESS_KEY_ID}}`, `.SECRET_ACCESS_KEY` | |
 | `S3_FORCE_PATH_STYLE` | `true` | `false` | MinIO speaks only path-style; Railway Buckets address the bucket by subdomain. |
@@ -74,7 +74,7 @@ the table above, on the app service and on the voice agent service.
 
 | Setting | Start at | Why |
 | --- | --- | --- |
-| `DB_POOL_MAX` (app, per replica) | 5 (3 to 6) | Client connections into PgBouncer. 4 to 8 web replicas × 5 = 20 to 40. |
+| `DB_POOL_MAX` (app, per replica) | 10 | Client connections into PgBouncer. 4 to 8 web replicas × 10 = 40 to 80. |
 | `MAX_CLIENT_CONN` | 500 | Client connections PgBouncer accepts, all replicas and the agent together, with headroom. Cheap. |
 | `DEFAULT_POOL_SIZE` | 20 | Postgres connections PgBouncer opens. This, not the replica count, is what Postgres sees. |
 | `RESERVE_POOL_SIZE` | 5 | Extra connections for bursts once a client has waited 5 s. |

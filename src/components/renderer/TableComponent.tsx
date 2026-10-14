@@ -1,13 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import FuseButton from "@/components/reactbits/FuseButton";
 import { UndoToast, type UndoToastState } from "@/components/ui/UndoToast";
-import type { CollectionWithFields } from "@/lib/apps";
+import type { CollectionWithFields, PendingEntry } from "@/lib/apps";
+import { captureQueue } from "@/lib/audio/capture-queue";
+import { useWatchCaptures } from "@/lib/audio/use-live-captures";
 import { formatValue } from "@/lib/format";
 import type { TablePage, TableRow } from "@/lib/records";
 import type { FormConfig, TableConfig } from "@/lib/registry/components";
@@ -26,6 +28,11 @@ type Pending = { ids: string[]; done: Promise<{ batchId: string } | null> };
  * With `deleteUrl` ("My data"), tapping rows selects them and a red Delete (React Bits' Fuse button) appears beside
  * "Add entry". The delete happens on the server the moment it is pressed (src/lib/record-trash.ts), so leaving
  * the page at once is safe; the button's fuse and a toast then offer Undo for a few seconds, which restores them.
+ *
+ * Entries on their way in (a capture routed to this table and still being filled in) are listed first as muted
+ * "Filling in…" rows with what was said: `filling` from the server, plus those this page's record button has just
+ * routed here (the capture queue), so the table does not look empty right after the card flew into the app. They turn
+ * into the real rows when the save lands (the page refreshes then).
  */
 export function TableComponent({
   componentId,
@@ -37,6 +44,7 @@ export function TableComponent({
   total,
   addForm,
   deleteUrl,
+  filling,
 }: {
   componentId?: string;
   /** Where the next pages come from; defaults to the table component's own rows endpoint. May carry a query (page filters). */
@@ -50,6 +58,11 @@ export function TableComponent({
   addForm?: { title: string; config: FormConfig };
   /** Where selected entries are deleted (POST { ids }). Without it, rows are not selectable. */
   deleteUrl?: string;
+  /**
+   * Entries routed to this table and still being filled in (pendingEntries), newest first. Without it (a filtered
+   * view, a preview) no "Filling in…" rows are shown, not even this page's own routed captures.
+   */
+  filling?: PendingEntry[];
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
@@ -69,6 +82,17 @@ export function TableComponent({
   const rows = [...initial.rows, ...more].filter((r) => !gone.has(r.id));
   const shownTotal = total - gone.size;
   const fields = config.columns.map((k) => collection.fields.find((f) => f.key === k)).filter((f): f is NonNullable<typeof f> => !!f);
+  const routedHere = useSyncExternalStore(captureQueue.subscribe, captureQueue.pending, captureQueue.serverPending);
+  // Only where the server lists them too (`filling` given): a view under page filters, which they cannot be checked
+  // against yet, shows none.
+  const ghosts = filling
+    ? [
+        ...routedHere.filter((p) => p.collectionId === collection.id).map((p) => ({ captureId: p.captureId, transcript: p.heard })),
+        ...filling.filter((p) => !routedHere.some((q) => q.captureId === p.captureId)),
+      ]
+    : [];
+  // The server's pending rows that this page did not route itself: refreshed when they are saved.
+  useWatchCaptures((filling ?? []).map((p) => p.captureId));
 
   async function loadMore() {
     if (!cursor) return;
@@ -207,6 +231,14 @@ export function TableComponent({
             </tr>
           </thead>
           <tbody>
+            {ghosts.map((g) => (
+              <tr key={`pending-${g.captureId}`} aria-busy className="border-t border-line text-ink-3">
+                <td className={`${cell} font-mono text-xs`}>…</td>
+                <td colSpan={fields.length + 1} className="px-4 py-3 align-top whitespace-normal break-words">
+                  Filling in…{g.transcript && ` “${g.transcript}”`}
+                </td>
+              </tr>
+            ))}
             {rows.map((r) => {
               const on = selected.has(r.id);
               return (
@@ -240,7 +272,7 @@ export function TableComponent({
         </table>
         </div>
         {/* Outside the scrolling area, so it stays centred on screen however wide the table is. */}
-        {rows.length === 0 && <p className="border-t border-line px-4 py-10 text-center text-sm text-ink-3">No entries yet.</p>}
+        {rows.length === 0 && ghosts.length === 0 && <p className="border-t border-line px-4 py-10 text-center text-sm text-ink-3">No entries yet.</p>}
       </div>
       <div className="mt-3 flex items-center justify-between gap-3">
         <p className="text-xs text-ink-3">

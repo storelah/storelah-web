@@ -14,7 +14,11 @@
  * collection's record schema. No field is mandatory: whatever the entry did not mention is stored as null.
  *
  * A "none of these" decision for something that still looks like an entry is held for confirmation with the top two
- * tables as suggestions, never silently dropped; "failed" is for chit-chat, silence and nothing usable.
+ * tables as suggestions, never silently dropped; "failed" is for chit-chat, silence and nothing usable. Once a table
+ * has won with confidence the entry is "routed" there (the card bins it at once), and from then on it is never failed:
+ * when its values cannot be filled in (nothing found, nothing valid, the LLM down, the table full) it is held in that
+ * table with `decision.unfilled` so the person can add them. A job's retry runs this afresh (and may decide otherwise);
+ * should every attempt throw, the job's give-up holds the entry in the last table it was routed to.
  */
 import { Type } from "@sinclair/typebox";
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
@@ -32,6 +36,7 @@ import { buildRecord, type Clock } from "@/lib/ingest/record";
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
+import { UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
 import { transcribe, type SttRoute } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { stageReporter } from "@/lib/ingest/stages";
@@ -104,13 +109,16 @@ export type CaptureInput = {
   /** Called with each stage's duration as it is measured (the keys of captures.timings). */
   onStage?: (name: string, ms: number) => void;
   /**
-   * Called when a step STARTS, in the order of src/lib/ingest/stages.ts: transcribing, understanding, then filing (with
-   * the table and app), extracting (only when the LLM runs) and saving. The job shows it on the row
-   * (captures.stage, captures.stage_detail) for the capture card. Never awaited.
+   * Called when a step STARTS, in the order of src/lib/ingest/stages.ts: transcribing, understanding, then routed (a
+   * confident table: table, app, app slug and table id) or filing (held: the closest table), extracting (only when the
+   * LLM runs) and saving. The job shows it on the row (captures.stage, captures.stage_detail) and to live followers for
+   * the capture card. Never awaited.
    */
   onStageStart?: (stage: t.CaptureStage, detail: t.CaptureStageDetail | null) => void;
   /** Speech-to-text route for this capture; default STT_ROUTE, else auto (see asr.ts). */
   sttRoute?: SttRoute;
+  /** How long the job waited from being accepted to starting (timings.queued), when a job runs it. */
+  queuedMs?: number;
 };
 
 export type CaptureResult = {
@@ -281,6 +289,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     input.onStage?.(name, ms);
   };
   const total = Date.now();
+  if (input.queuedMs != null) stage("queued", input.queuedMs);
   const onStageStart = input.onStageStart;
   const report = stageReporter(onStageStart ? (s) => onStageStart(s.stage, s.detail) : undefined);
   let transcript = input.text?.trim() ?? "";
@@ -333,19 +342,26 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     const names = vocabularyNames(collections);
     const context = names.length ? `Names the speaker may say: ${names.join(", ")}.` : undefined;
     report("transcribing");
+    const t0 = Date.now();
     const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, context, input.sttRoute), "ingest");
+    const sttWall = Date.now() - t0;
     // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
     // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
     transcript = stripVocabularyEcho(tr.text, names);
     if (transcript !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${transcript ? "stripped it" : "nothing else was heard"}`);
     language = tr.language;
-    stage("transcribe", tr.ms);
+    // The whole wait, not only the route that answered: when OpenRouter failed (a 20 s timeout, say) and Qwen3-ASR
+    // answered, tr.ms is Qwen's alone, and the time lost on the first route showed up as an unexplained gap.
+    stage("transcribe", sttWall);
+    if (tr.fallbackReason) timings.transcribeFallback = Math.max(0, sttWall - tr.ms);
     input.onTranscript?.(transcript, language);
     sttInfo = { route: tr.route, model: tr.model, fallbackReason: tr.fallbackReason };
   }
 
-  const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report };
-  const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript });
+  const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report, routed: null };
+  // collectionId: null unless the outcome names its table, so a table an earlier attempt routed to (kept on the row for
+  // the job's give-up) never sticks to an outcome without one.
+  const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript, collectionId: null });
 
   if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", error: "Nothing was heard." }) };
   if (collections.length === 0) return { capture: await finish(draft, { ...base(), status: "failed", error: "No app to save into yet." }) };
@@ -361,7 +377,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // Speculative extraction: when the LLM will be needed whatever Jev says about labels, start it now on the most
   // likely table (the only one, else the one this tenant saved into last) so it overlaps the decision. A different
   // decision discards it (its cost is logged; its latency is not on the critical path).
+  const r0 = Date.now();
   const guessId = collections.length === 1 ? collections[0].id : await recent;
+  stage("recent", Date.now() - r0);
   const guess = collections.find((c) => c.id === guessId) ?? null;
   let speculative: { table: CollectionCtx; result: Promise<Extracted | Error>; reason: string } | null = null;
   if (guess) {
@@ -405,8 +423,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     ...(storageError ? { storageError } : {}),
   };
 
-  // An entry from here on: filed in its table (filing), its values filled in (the fast path, or the LLM: extracting),
-  // then saved (finish: saving).
+  // A held entry from here on: filed in its closest table (filing), its values filled in (the fast path, or the LLM:
+  // extracting) for the question. A confident one is "routed" instead (below).
   const filing = (col: CollectionCtx) => report("filing", { table: col.label, app: col.app.name });
 
   /** The rows for one table: the fast path, or the LLM (speculative when it ran on this table) when it is needed. */
@@ -475,8 +493,12 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     };
   }
 
+  // Routed: a table won with confidence, so the entry belongs there whatever happens next. The card says it is saved
+  // and bins it now (the job writes collection_id with this step) while the values are filled in and saved; a failure
+  // from here on holds the entry in this table for its details (unfilled) instead of dropping it.
   const target = decision.target;
-  filing(target);
+  draft.routed = target;
+  report("routed", { table: target.label, app: target.app.name, appSlug: target.app.slug, collectionId: target.id });
   const out = await rowsFor(target, decision.labels);
   stage("extract", out.ms);
   // The extraction's share of the critical path: from the decision to the rows (≈0 when speculation finished first).
@@ -495,13 +517,13 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     return {
       capture: await finish(draft, {
         ...base(),
-        status: "failed",
-        decision: decisionJson,
+        ...unfilled(decisionJson, "nothing_found", "Nothing to save was found in that entry."),
         extraction,
+        entries: [out.built.data],
         confidence: decision.targetConfidence,
         collectionId: target.id,
-        error: "Nothing to save was found in that entry.",
       }),
+      collection: ctxOf(target),
     };
   }
 
@@ -514,19 +536,25 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   if (entries.length === 0) {
     const capture = await finish(draft, {
       ...base(),
-      status: "failed",
-      decision: decisionJson,
+      ...unfilled(decisionJson, "no_usable_values", "No usable values were found in the entry."),
       extraction,
-      entries,
+      entries: filled,
       confidence,
       collectionId: target.id,
-      error: "Not saved: no usable values were found in the entry.",
     });
     return { capture, collection: ctxOf(target) };
   }
 
   const capture = await finish(draft, { ...base(), status: "saved", decision: decisionJson, extraction, entries, confidence, collectionId: target.id }, entries);
   return { capture, collection: ctxOf(target) };
+}
+
+/**
+ * A routed entry whose values could not be filled in: held in its table (needs_confirmation, collection_id kept) with
+ * `decision.unfilled`, so Logs lists it as "Missing details" and its card asks for them (src/lib/held-reason.ts).
+ */
+function unfilled(decision: Record<string, unknown>, why: Unfilled, detail: string) {
+  return { status: "needs_confirmation" as const, decision: { ...decision, unfilled: why }, error: `${UNFILLED_PREFIX} ${detail}` };
 }
 
 /** Select labels of a table that was not the decision's target (a suggestion), from the speculative label answers. */
@@ -588,6 +616,8 @@ type Draft = {
   total: number;
   media: () => string | null;
   report: ReturnType<typeof stageReporter>;
+  /** The table the entry was routed to (a confident decision); a failure after that holds it there instead. */
+  routed: CollectionCtx | null;
 };
 
 /**
@@ -606,9 +636,13 @@ async function finish(d: Draft, values: Omit<typeof t.captures.$inferInsert, "ti
   try {
     capture = await withTenant(d.input.tenantId, (tx) => writeOutcome(tx, d, values, row, records));
   } catch (e) {
-    // The table is full (MAX_ROWS_PER_TABLE): nothing is saved, and the capture says why instead of being retried.
+    // Settled meanwhile (given up on by a sweep, say): nothing was written (the records rolled back); that outcome stands.
+    if (e instanceof NotProcessingError) return e.current;
+    // The table is full (MAX_ROWS_PER_TABLE): nothing is saved, and the capture says why instead of being retried. A
+    // routed entry is held in its table (with its rows) so it can be saved once there is room.
     const full = records?.length ? limitErrorMessage(e) : null;
     if (!full) throw e;
+    if (d.routed) return finish(d, { ...values, ...unfilled(values.decision ?? {}, "table_full", full) });
     return finish(d, { ...values, status: "failed", error: full });
   }
   if (records?.length && values.collectionId) rememberLastTable(d.input.tenantId, values.collectionId);
@@ -636,15 +670,26 @@ async function writeOutcome(
       ).map((r) => r.id)
     : [];
   if (d.input.captureId) {
+    // Only a row still being processed: one given up on or settled meanwhile keeps its outcome, and throwing rolls the
+    // records above back (as confirmCapture's guarded update does).
     const [cap] = await tx
       .update(t.captures)
       .set({ ...row, recordIds, updatedAt: sql`now()` })
-      .where(eq(t.captures.id, d.input.captureId))
+      .where(and(eq(t.captures.id, d.input.captureId), eq(t.captures.status, "processing")))
       .returning();
     if (cap) return cap;
+    const [current] = await tx.select().from(t.captures).where(eq(t.captures.id, d.input.captureId)).limit(1);
+    if (current) throw new NotProcessingError(current);
   }
   const [cap] = await tx.insert(t.captures).values({ ...row, recordIds }).returning();
   return cap;
+}
+
+/** finish()'s write found the accepted row no longer "processing"; `current` is that row as it is. */
+class NotProcessingError extends Error {
+  constructor(readonly current: t.Capture) {
+    super(`capture ${current.id} is ${current.status}, not processing`);
+  }
 }
 
 /** The capture that would have been saved, for persist: false. */

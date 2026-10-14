@@ -95,16 +95,34 @@ export function CardTitle({ children, hint }: { children: ReactNode; hint?: Reac
   );
 }
 
-export function Chip({ tone = "neutral", className, ...props }: ComponentProps<"span"> & { tone?: "neutral" | "ok" | "warn" | "bad" | "ink" }) {
+type ChipSize = "xs" | "sm" | "md";
+// The 1px border is taken out of the padding so an outlined chip keeps the size a filled one had. A size, not a
+// className override: `cx` only joins classes, so a padding passed in would not reliably beat the default one.
+const chipSize: Record<ChipSize, string> = {
+  xs: "px-[5px] py-px text-[11px]",
+  sm: "px-[7px] py-px text-xs",
+  md: "px-[9px] py-[3px] text-xs",
+};
+
+export function Chip({
+  tone = "neutral",
+  size = "md",
+  className,
+  ...props
+}: ComponentProps<"span"> & { tone?: "neutral" | "ok" | "warn" | "bad" | "ink"; size?: ChipSize }) {
+  // Outlined, never tinted: the page background, a light hairline, and the tone carried by the text alone.
   const tones = {
-    neutral: "bg-surface text-ink-2",
-    ok: "bg-ok/10 text-ok",
-    warn: "bg-warn/10 text-warn",
-    bad: "bg-bad/10 text-bad",
-    ink: "bg-accent text-accent-ink",
+    neutral: "text-ink-2",
+    ok: "text-ok",
+    warn: "text-warn",
+    bad: "text-bad",
+    ink: "text-ink",
   };
   return (
-    <span className={cx("inline-flex items-center gap-1 rounded-[var(--radius-pill)] px-2.5 py-1 text-xs font-medium", tones[tone], className)} {...props} />
+    <span
+      className={cx("inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-bg font-medium", chipSize[size], tones[tone], className)}
+      {...props}
+    />
   );
 }
 

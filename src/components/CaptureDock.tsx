@@ -11,8 +11,8 @@ import { cx } from "@/components/ui";
 import { GlassOrb } from "@/components/GlassOrb";
 import { useGate } from "@/components/auth/AccessGate";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
-import { captureQueue, type CaptureCard } from "@/lib/audio/capture-queue";
-import { stepLabel } from "@/lib/audio/capture-stage";
+import { CAPTURE_CHANGED, captureQueue, UNFILLED_NOTICE, type CaptureCard, type CaptureChangedDetail } from "@/lib/audio/capture-queue";
+import { routedApp, stepLabel } from "@/lib/audio/capture-stage";
 import { MAX_TEXT_CHARS } from "@/lib/ingest/upload";
 import type { Capture, Field } from "@/lib/db/schema";
 import { releaseMicrophone, startRecording, type Recorder } from "@/lib/audio/recorder";
@@ -33,8 +33,9 @@ const VEIL_IN_S = 0.12;
 const ARMED_SCALE = 1.25;
 /** Bars in the waveform; one level sample per animation frame, so ~0.8 s of voice at 60 fps. */
 const WAVE_BARS = 48;
-/** How long the ticked card rests before it flies to its app, and how long a failure stays up. */
-const FILED_REST_MS = 900;
+/** How long the ticked card rests before it flies to its app (FLY_S), and how long a failure stays up. */
+const FILED_REST_MS = 350;
+const FLY_S = 0.45;
 const FAILED_STAY_MS = 8000;
 
 /**
@@ -65,8 +66,10 @@ type Phase = "idle" | "recording";
  * capture shows a small status card stacked just above the button, out of the way. Its status row (LatticeLoader)
  * names the capture job's real step in words, as the server reports it (captures.stage: "Working out what you said",
  * "Understanding what you want", "Filing in Expenses", "Filling in the details", "Saving to Expenses"); when it is
- * filed the card is ticked and flies into its app (any element with a matching `data-bin-target="<app slug>"`), and
- * the page data is refreshed.
+ * filed the card is ticked and flies into its app (any element with a matching `data-bin-target="<app slug>"`). That
+ * happens as soon as the job has routed the entry to a confident table ("Saved to Money"), while its values are still
+ * being filled in; the page data is refreshed when the save itself lands (a `capture:changed` with `final`), and an
+ * entry that could not be filled in after all comes back as a quiet "check Logs" card.
  *
  * It is drawn as a luminous blue glass orb with voice bars that follow the voice (GlassOrb).
  *
@@ -231,6 +234,14 @@ export function CaptureDock({ appId }: { appId?: string }) {
     void captureQueue.resume();
   }, []);
 
+  // A capture reached its outcome (saved for real, held, failed): cards, charts and tables pick it up. Not at bin time:
+  // a routed card bins before the entry is written.
+  useEffect(() => {
+    const onChanged = (e: Event) => (e as CustomEvent<CaptureChangedDetail>).detail?.final && router.refresh();
+    window.addEventListener(CAPTURE_CHANGED, onChanged);
+    return () => window.removeEventListener(CAPTURE_CHANGED, onChanged);
+  }, [router]);
+
   const dockDemo = useDockDemo();
 
   function sendText(e: FormEvent) {
@@ -301,10 +312,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
                 <JobCard
                   job={job}
                   reduce={!!reduce}
-                  onBinned={() => {
-                    captureQueue.dismiss(job.key);
-                    router.refresh(); // cards, charts and tables pick up the new entry
-                  }}
+                  onBinned={() => captureQueue.dismiss(job.key)}
                   onDismiss={() => captureQueue.dismiss(job.key)}
                   // Being settled in the drawer: it stays until that ends.
                   settling={job.key === settling?.key}
@@ -467,7 +475,8 @@ type DockDemo = { cards: Job[]; held?: Job };
 
 /**
  * Development only: `?dock-demo=<state>` renders the dock with one capture card in that state, with no capture, for
- * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`. `held` opens the held-entry drawer
+ * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`, `routed` (ticked "Saved to Money",
+ * then it flies), `unfilled` (routed, then its details could not be filled in). `held` opens the held-entry drawer
  * (HeldCaptureDrawer) on a made-up entry with one place offered, `held-long` on one with two places and enough
  * columns to scroll, and `held-missing` on the voice agent's question about a missing amount; tapping an app, Save
  * and Discard there fail (the capture does not exist), which is fine for looking at it.
@@ -493,6 +502,10 @@ function useDockDemo(): DockDemo | null {
       return card({ stage: "filing", stageDetail: detail });
     case "saving":
       return card({ stage: "saving", stageDetail: detail });
+    case "routed":
+      return card({ state: "filed", routed: true, stage: "routed", stageDetail: { ...detail, appSlug: "money" } });
+    case "unfilled":
+      return card({ state: "failed", error: UNFILLED_NOTICE });
     case "held":
     case "held-long":
     case "held-missing":
@@ -613,7 +626,8 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
 
   const filed = job.state === "filed";
   const failed = job.state === "failed";
-  const slug = job.result?.collection?.appSlug;
+  // Routed: the app is known from the step before the entry is saved (and before the result exists).
+  const slug = job.result?.collection?.appSlug ?? job.stageDetail?.appSlug ?? undefined;
   // Still on its way to the server: kept in the outbox, so it is safe to close the tab.
   const sendingLabel =
     job.waiting === "offline" ? "Waiting for a connection" : job.waiting === "limited" ? "Waiting to send" : job.waiting === "signed-out" ? "Sign in to send it" : job.kind === "voice" ? "Uploading" : "Sending";
@@ -640,9 +654,9 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
         dy = clamp(to.top + to.height / 2, window.innerHeight) - (from.top + from.height / 2);
       }
       // Different easings on each axis bend the path into an arc.
-      void animate(el, { x: dx }, { duration: 0.7, ease: [0.45, 0, 0.55, 1] });
-      void animate(el, { y: dy }, { duration: 0.7, ease: [0.3, 0, 0.15, 1] });
-      void animate(el, { scale: 0.16, opacity: [1, 1, 0] }, { duration: 0.7, ease: [0.5, 0, 0.8, 0.6] }).then(() => {
+      void animate(el, { x: dx }, { duration: FLY_S, ease: [0.45, 0, 0.55, 1] });
+      void animate(el, { y: dy }, { duration: FLY_S, ease: [0.3, 0, 0.15, 1] });
+      void animate(el, { scale: 0.16, opacity: [1, 1, 0] }, { duration: FLY_S, ease: [0.5, 0, 0.8, 0.6] }).then(() => {
         target?.animate([{ transform: "scale(1)" }, { transform: "scale(1.035)" }, { transform: "scale(1)" }], { duration: 420, easing: "ease-out" });
         latest.current.onBinned();
       });
@@ -660,8 +674,9 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
 
   const fields = job.result?.collection?.fields ?? [];
   const names = (job.result?.capture.entries ?? []).map((e) => rowName(fields, e));
-  const home = job.result?.collection?.label ?? null;
-  const title = filed ? (names.length > 1 ? `${names.length} entries: ${names.join(", ")}` : (names[0] ?? "Saved")) : job.heard ? `“${job.heard}”` : null;
+  // Routed (still being filled in): "Saved to Money", the app it flew to; once saved, the table.
+  const home = job.routed ? routedApp(job.stageDetail) : (job.result?.collection?.label ?? null);
+  const title = filed && names.length ? (names.length > 1 ? `${names.length} entries: ${names.join(", ")}` : names[0]) : job.heard ? `“${job.heard}”` : filed ? "Saved" : null;
 
   return (
     <div ref={card} data-capture-card className="pointer-events-auto flex w-full items-start gap-3 rounded-lg border border-line bg-bg px-5 py-4 shadow-[0_12px_32px_-20px_rgb(0_0_0/0.25)]">
