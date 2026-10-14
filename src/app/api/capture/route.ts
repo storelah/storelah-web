@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureJobs, pgCaptureStore } from "@/lib/ingest/capture-jobs";
-import type { NewJob } from "@/lib/ingest/jobs";
+import type { JobRow, NewJob } from "@/lib/ingest/jobs";
 import { checkAudio, MAX_JSON_BYTES, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES, readCapped, TEXT_TOO_LONG } from "@/lib/ingest/upload";
 import { rateLimit } from "@/lib/rate-limit";
 import { captureKey, putObject } from "@/lib/storage/s3";
@@ -32,38 +32,45 @@ export async function POST(req: Request) {
   const denied = await guardApi(req);
   if (denied) return denied;
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
-  // A resend of an entry already stored (its 202 was lost) is answered before counting: it stores nothing and calls
-  // no model, so it must not use up the allowance. The outbox sends its key in this header as well as in the body.
-  const resent = keyOf(req.headers.get(CAPTURE_KEY_HEADER));
-  const seen = resent ? await pgCaptureStore.findByClientKey(tenantId, resent) : null;
-  if (seen) return accepted(seen, false, () => {});
-  // Counted before the body is read (the proxy does not run here, so nothing has buffered it yet): a refused request
-  // costs no upload buffering, storage or model call. The outbox keeps a refused entry and sends it again after
-  // Retry-After (src/lib/audio/outbox-core.ts).
-  const limited = await rateLimit("capture", userId);
-  if (limited) return limited;
+  // A resend of an entry already stored (its answer was lost, or it failed after the row was written) is not counted:
+  // it creates nothing and calls no model, so it must not use up the allowance. The outbox sends its key in this header
+  // as well as in the body. A typed entry is answered here; a recording goes on to capture(), which stores its bytes
+  // again under the row's key, since the first upload may be the reason the browser is resending.
+  const resentKey = keyOf(req.headers.get(CAPTURE_KEY_HEADER));
+  const resent = resentKey ? await pgCaptureStore.findByClientKey(tenantId, resentKey) : null;
+  if (resent && !(resent.mediaKey && isMultipart(req))) return accepted(resent, false, () => {});
+  if (!resent) {
+    // Counted before the body is read (the proxy does not run here, so nothing has buffered it yet): a refused request
+    // costs no upload buffering, storage or model call. The outbox keeps a refused entry and sends it again after
+    // Retry-After (src/lib/audio/outbox-core.ts).
+    const limited = await rateLimit("capture", userId);
+    if (limited) return limited;
+  }
   // Every model call of this capture (speech-to-text, decide, extract) is logged as data ingestion for this user;
   // the background job runs inside this same usage context (captured below and handed to it).
-  return withUsageRequest({ flow: "ingest", userId, tenantId }, () => capture(req, tenantId, userId));
+  return withUsageRequest({ flow: "ingest", userId, tenantId }, () => capture(req, tenantId, userId, resent));
 }
 
-async function capture(req: Request, tenantId: string, userId: string): Promise<Response> {
+/**
+ * Stores one entry. `resent` is the stored recording the request's x-capture-key header names: the request was not
+ * counted against the rate limit, so it may only store these bytes again under that row's key, never create an entry.
+ */
+async function capture(req: Request, tenantId: string, userId: string, resent: JobRow | null): Promise<Response> {
   // Time to acknowledgement: handler entry (the upload has started arriving) to the 202.
   const started = Date.now();
   const usage = currentUsage();
   const jobs = captureJobs();
   const ack = (error: boolean) => recordRequest("ack.web_capture", Date.now() - started, { error, context: usage });
   try {
-    const contentType = req.headers.get("content-type") ?? "";
     let job: NewJob;
     let audio: Buffer | undefined;
     let mimeType: "audio/wav" | "audio/mpeg" = "audio/wav";
     let uploaded: Promise<unknown> | undefined;
-    if (contentType.includes("multipart/form-data")) {
+    if (isMultipart(req)) {
       // Read with a byte cap before parsing, so an oversized upload is refused without being buffered whole.
       const raw = await readCapped(req, MAX_UPLOAD_BYTES);
       if (!raw) return refuse(413, TOO_LARGE, ack);
-      const form = await new Response(raw, { headers: { "content-type": contentType } }).formData().catch(() => null);
+      const form = await new Response(raw, { headers: { "content-type": req.headers.get("content-type") ?? "" } }).formData().catch(() => null);
       const file = form?.get("audio");
       if (!form || !(file instanceof Blob) || file.size === 0) return refuse(400, "audio file missing", ack);
       if (file.size > MAX_UPLOAD_BYTES) return refuse(413, TOO_LARGE, ack);
@@ -75,8 +82,8 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
       mimeType = check.mime;
       // A retried upload of an entry already accepted: acknowledge it again. Its first upload may have failed (that
       // request answered 500, which is why the browser retried), so the same bytes are stored again under the row's
-      // key first; the browser drops its copy once it hears 200.
-      const seen = clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null;
+      // key first; the browser drops its copy once it hears 200. An uncounted resend (`resent`) only ever lands here.
+      const seen = resent ?? (clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null);
       if (seen) {
         if (seen.mediaKey) await putObject(seen.mediaKey, audio, mimeType);
         return accepted(seen, false, ack);
@@ -145,5 +152,6 @@ function accepted(row: { id: string; status: string }, created: boolean, ack: (e
   return NextResponse.json({ captureId: row.id, status: row.status, duplicate: !created }, { status: created ? 202 : 200 });
 }
 
+const isMultipart = (req: Request) => (req.headers.get("content-type") ?? "").includes("multipart/form-data");
 const keyOf = (v: unknown) => (typeof v === "string" && KEY.test(v) ? v : null);
 const appIdOf = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : null);
