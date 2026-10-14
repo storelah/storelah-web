@@ -173,7 +173,7 @@ export function HeldConfirm({
               <AppIcon icon={icon} size={18} />
               <span className="min-w-0 truncate text-ink-2">{placeName(col.appName, col.label)}</span>
             </p>
-            <Disclosure open={showFields} onToggle={() => setShowFields((o) => !o)}>
+            <Disclosure label="What will be saved" open={showFields} onToggle={() => setShowFields((o) => !o)}>
               <EntryFields fields={col.fields} rows={rows} editable={!saving} onChange={set} />
             </Disclosure>
           </>,
@@ -247,7 +247,7 @@ export function HeldConfirm({
             )}
           </div>
           {preview && (
-            <Disclosure open={showFields} onToggle={() => setShowFields((o) => !o)}>
+            <Disclosure label="What will be saved" open={showFields} onToggle={() => setShowFields((o) => !o)}>
               {previewable.length > 1 && (
                 <div className="flex flex-wrap gap-1.5">
                   {previewable.map((p) => (
@@ -373,12 +373,12 @@ function Choice({
   );
 }
 
-/** "What will be saved", folded away by default. */
-function Disclosure({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: ReactNode }) {
+/** A grey label with a chevron that folds `children` out below it, folded by default ("What will be saved"; the Logs entry's "View stored data"). */
+export function Disclosure({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <div className="space-y-3">
       <button type="button" onClick={onToggle} aria-expanded={open} className="-mx-1 flex items-center gap-1 rounded-[var(--radius-pill)] px-1 py-1 text-sm text-ink-3 transition hover:text-ink">
-        What will be saved
+        {label}
         <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.8} className={cx("transition-transform", open && "rotate-180")} />
       </button>
       {open && children}
