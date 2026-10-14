@@ -77,7 +77,7 @@ Models default to `qwen3.8-max` (generation), `qwen3.8-flash` (extraction) and `
 1. Create a project with three services: **Postgres** (plugin), **MinIO** (template), and this repo.
 2. MinIO: set `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`, expose port 9000 with a public domain, create a bucket named `captures` from the console (port 9001).
 3. App service variables: `DATABASE_URL` from the Postgres plugin, `S3_ENDPOINT` = the MinIO internal URL (`http://minio.railway.internal:9000`), `S3_PUBLIC_ENDPOINT` = its public domain, `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` = the MinIO root credentials, `S3_BUCKET=captures`, `S3_FORCE_PATH_STYLE=true`, plus `DASHSCOPE_API_KEY`, `OPENROUTER_API_KEY` (voice captures), `TYPESAFE_API_KEY`.
-4. Build command `pnpm build`; start command `pnpm db:migrate && pnpm start` (`db:seed` makes the demo tenant and refuses to run off localhost unless `ALLOW_SEED=1`).
+4. Build, pre-deploy and start come from `railway.json`: pre-deploy `pnpm release` (migrations, seeds, then the tenant isolation check), start `pnpm start -H ::`. See [docs/setup/railway.md](docs/setup/railway.md). `db:seed` (the demo tenant) is for local databases only and refuses to run elsewhere unless `ALLOW_SEED=1`.
 
 Railway's Singapore region keeps the app, database and bucket within a few milliseconds of each other and of Malaysian users.
 

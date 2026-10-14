@@ -13,12 +13,15 @@ export function seedRefusal(env: Record<string, string | undefined>): string | n
   if (env.NODE_ENV === "production") return "NODE_ENV is production";
   const raw = env.DATABASE_URL;
   if (!raw) return "DATABASE_URL is not set";
-  let host: string;
+  let parsed: URL;
   try {
-    host = new URL(raw).hostname;
+    parsed = new URL(raw);
   } catch {
     return "DATABASE_URL is not a valid URL";
   }
+  // pg lets ?host= (or ?hostaddr=) override the URL's host, so a local-looking URL could still reach another server.
+  if (parsed.searchParams.has("host") || parsed.searchParams.has("hostaddr")) return "DATABASE_URL sets its host in a query parameter";
+  const host = parsed.hostname;
   // Only the host is ever printed, never the URL (it carries the password).
   if (!LOCAL_HOSTS.has(host)) return `DATABASE_URL points at ${host || "(no host)"}, not localhost or 127.0.0.1`;
   return null;

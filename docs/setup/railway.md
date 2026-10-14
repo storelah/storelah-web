@@ -111,8 +111,25 @@ The Drizzle chain `0000`-`0030` was squashed into one migration, `drizzle/0000_b
 `src/lib/db/schema.ts` (including the unique `auth_users.tenant_id`) plus the hand-written grants, roles, functions and
 triggers. The old data backfills were dropped, among them `0012`'s, which put every existing user on the demo tenant.
 A database migrated with the old chain cannot take the baseline: `drizzle-kit migrate` sees it as new and its first
-`CREATE TABLE` fails, which stops the pre-deploy before traffic moves. Reset such a database first (drop the `public`,
-`payload` and `drizzle` schemas, or create a new database) and let `pnpm release` build it from scratch.
+`CREATE TABLE` fails, which stops the pre-deploy before traffic moves. Reset the app's schemas first, then let
+`pnpm release` build them again. Drop Drizzle's migration log and the app's tables, and recreate an empty `public`
+(the baseline creates its tables there and does not create the schema itself):
+
+```sql
+DROP SCHEMA IF EXISTS drizzle CASCADE;
+DROP SCHEMA public CASCADE;
+CREATE SCHEMA public AUTHORIZATION pg_database_owner;
+GRANT USAGE ON SCHEMA public TO PUBLIC;
+```
+
+- The last two lines give `public` the owner and access a new Postgres 15+ database starts with.
+- Leave the `payload` schema alone. It holds the waitlist sign-ups, AI model prices, job positions and the admin accounts,
+  none of which is tenant data, and the baseline works with it in place. The `app_user` and `payload_cms` roles are
+  server-wide, so they survive too, and the baseline reuses them.
+- The baseline recreates an empty `public.waitlist` (the old chain's state before Payload took the table over).
+  Payload's waitlist migration already ran on this database, so it will not move it again. After the deploy, drop
+  that empty table (`DROP TABLE public.waitlist;`).
+- On a brand-new database none of this applies: `pnpm release` builds everything, `payload` included.
 
 ## Tenant isolation check
 
@@ -129,9 +146,11 @@ deployment live, when any of these holds:
 | Role switch | inside a transaction, `set_config('app.tenant_id', ..., true)` plus `set_config('role', 'app_user', true)` (what `withTenant` does) does not leave `current_user = app_user`. |
 
 It prints only counts, booleans and table names, never row data. `auth_users`, `ai_usage_log`, `ai_usage_daily` and
-`voice_conversations` carry `tenant_id` without RLS on purpose (owner connection only: auth, metering, admin); they are
-listed in `SYSTEM_TABLES` in the script. A new table with `tenant_id` must get a tenant policy or be added there
-deliberately, or the deploy stops.
+`voice_conversations` carry `tenant_id` without RLS on purpose: auth, metering and the admin use them on the owner
+connection, and the only read inside `withTenant` is the template author line, which selects the workspace user's own
+`auth_users.name`. They are listed in `SYSTEM_TABLES` in the script. A new table with `tenant_id` must get a tenant
+policy or be added there deliberately, or the deploy stops. The check does not inspect table privileges: `app_user`
+keeps its blanket grant on these tables, so for them the code's own filters are the boundary.
 
 **If it fails on a deploy:** read the `FAIL` lines in the pre-deploy log. A shared tenant needs each extra user moved
 to a workspace of their own (or the data reset) before the deploy can go through; the check never changes data itself.

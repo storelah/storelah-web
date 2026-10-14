@@ -74,7 +74,7 @@ Last updated 2026-10-02.
 - `next start` on this machine reads `.env.production`, which holds Railway reference variables, not real URLs. Verify locally with `pnpm dev`.
 - No Claude or Anthropic attribution in commits, PRs or issues (user rule).
 - Do not commit unless the user asks.
-- The waitlist lives only in Payload (`payload.waitlist`); the old `public.waitlist` was handed to payload_cms by `drizzle/0028` and moved and dropped by Payload migration `20261012_100311_waitlist`. Email goes out after the response (`after()`), never in the request path, and never in a check script: `pnpm waitlist:check` uses a fake sender, `--send-test` only targets `delivered@resend.dev`.
+- The waitlist lives only in Payload (`payload.waitlist`); the old `public.waitlist` (now created by `drizzle/0000_baseline.sql`, owned by payload_cms) is moved and dropped by Payload migration `20261012_100311_waitlist`. Email goes out after the response (`after()`), never in the request path, and never in a check script: `pnpm waitlist:check` uses a fake sender, `--send-test` only targets `delivered@resend.dev`.
 
 ## What is verified and what is not
 
