@@ -1,4 +1,4 @@
-// The rules live in the shared package; this path binds the web app's Ajv validator into lintComponent (T05b moves it).
+// The rules live in the shared package and default to its validator seam; this path still passes the web Ajv validator explicitly.
 import { lintComponent as lintWith, type RuleCollection, type RuleComponent } from "@storelah/shared/registry/rules";
 import { validateComponentConfig } from "./validate";
 

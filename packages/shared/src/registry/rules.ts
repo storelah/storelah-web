@@ -8,12 +8,13 @@
  * lintBlueprint (src/lib/ai/blueprint.ts) runs all three on a model's reply and sends the problems back for a repair;
  * the template checks run them too. Every problem is one readable line, prefixed with where it is.
  *
- * The JSON Schema check itself is a seam: the web app passes its Ajv validator (src/lib/registry/validate.ts, whose
- * shim at src/lib/registry/rules.ts binds it), so this file stays free of Ajv until the validator moves here (T05b).
+ * The JSON Schema check goes through the validator seam (./validate.ts): Ajv on the web, which binds it at load, and
+ * TypeBox elsewhere. A caller may still pass its own `validateConfig`.
  */
 import { MAX_FIELDS_PER_TABLE, MAX_TABLES_PER_APP } from "../domain/limits";
 import { isComponentType, latestVersion, moduleFor } from "./components";
 import { DATED } from "./module";
+import { validateComponentConfig } from "./validate";
 
 /** Checks a config against the registry's JSON Schema for its type + version; errors are `<instancePath> <message>`. */
 export type ConfigValidator = (type: string, version: number, config: unknown) => { ok: true } | { ok: false; errors: string[] };
@@ -64,13 +65,13 @@ export function lintCollections(collections: RuleCollection[]): string[] {
 
 /**
  * One component on its own: version, schema, collection, then its module's lint, each step only once the one before
- * passed. Problems are prefixed with `where`. `validateConfig` is the schema check (see the header).
+ * passed. Problems are prefixed with `where`. `validateConfig` is the schema check (default: the seam's strict validator).
  */
 export function lintComponent(
   comp: RuleComponent,
   collections: Map<string, RuleCollection>,
   where: string,
-  validateConfig: ConfigValidator,
+  validateConfig: ConfigValidator = (type, version, config) => validateComponentConfig(type, version, config),
 ): string[] {
   if (!isComponentType(comp.type)) return [`${where}: unknown component type ${comp.type}`];
   const latest = latestVersion(comp.type);
