@@ -168,6 +168,25 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
   };
 }
 
+/** An entry routed to a table and still being filled in (a "processing" capture at routed / extracting / saving). */
+export type PendingEntry = { captureId: string; transcript: string };
+
+/**
+ * The entries on their way into a table, newest first: captures the job has routed there (collection_id written at
+ * "routed") and is still filling in. The table shows each as a muted "Filling in…" row until it is saved, so an app
+ * the card just flew into does not look empty.
+ */
+export async function pendingEntries(tenantId: string, collectionId: string): Promise<PendingEntry[]> {
+  return withTenant(tenantId, (tx) =>
+    tx
+      .select({ captureId: t.captures.id, transcript: t.captures.transcript })
+      .from(t.captures)
+      .where(and(eq(t.captures.collectionId, collectionId), eq(t.captures.status, "processing"), inArray(t.captures.stage, ["routed", "extracting", "saving"])))
+      .orderBy(desc(t.captures.createdAt))
+      .limit(5),
+  );
+}
+
 /** The S3 key of a capture's audio, if it has one and belongs to this tenant. */
 export async function captureMediaKey(tenantId: string, captureId: string): Promise<string | null> {
   const [row] = await withTenant(tenantId, (tx) => tx.select({ mediaKey: t.captures.mediaKey }).from(t.captures).where(eq(t.captures.id, captureId)).limit(1));

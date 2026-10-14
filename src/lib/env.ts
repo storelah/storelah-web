@@ -39,12 +39,14 @@ export const env = {
   databaseDirectUrl: () => process.env.DATABASE_DIRECT_URL || required("DATABASE_URL"),
 
   /**
-   * Connections per process in the app pool (DB_POOL_MAX, default 5). Behind PgBouncer keep it small (3 to 6 per web
-   * replica): PgBouncer queues the excess, and Postgres only sees its own default_pool_size.
+   * Connections per process in the app pool (DB_POOL_MAX, default 10). One process serves the pages, the API and up to
+   * CAPTURE_JOB_CONCURRENCY capture jobs (each holding a connection per transaction), so 5 left a request queueing
+   * behind them. Behind PgBouncer the excess is queued there and Postgres only sees its own default_pool_size; straight
+   * to Postgres, keep replicas × this well under max_connections (100 by default).
    */
   dbPoolMax: () => {
     const n = Number(process.env.DB_POOL_MAX);
-    return Number.isInteger(n) && n > 0 ? n : 5;
+    return Number.isInteger(n) && n > 0 ? n : 10;
   },
 
   s3: () => ({

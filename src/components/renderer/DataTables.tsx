@@ -7,7 +7,7 @@
 import { Suspense } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { AppBundle, CollectionWithFields } from "@/lib/apps";
-import { fullTableConfig } from "@/lib/apps";
+import { fullTableConfig, pendingEntries } from "@/lib/apps";
 import { countRecords, tablePage } from "@/lib/records";
 import type { FormConfig } from "@/lib/registry/components";
 import { TableComponent } from "./TableComponent";
@@ -16,8 +16,8 @@ import { TableComponent } from "./TableComponent";
 async function loadTable(tenantId: string, col: CollectionWithFields) {
   const config = fullTableConfig(col);
   try {
-    const [page, total] = await Promise.all([tablePage(tenantId, col, config), countRecords(tenantId, col.id)]);
-    return { config, page, total };
+    const [page, total, pending] = await Promise.all([tablePage(tenantId, col, config), countRecords(tenantId, col.id), pendingEntries(tenantId, col.id)]);
+    return { config, page, total, pending };
   } catch (e) {
     unstable_rethrow(e);
     console.error(e);
@@ -34,7 +34,7 @@ async function CollectionTable({ tenantId, col, addForm }: { tenantId: string; c
       </div>
     );
   }
-  return <TableComponent rowsUrl={`/api/collections/${col.id}/rows`} deleteUrl={`/api/collections/${col.id}/records/delete`} title={col.label} config={loaded.config} collection={col} initial={loaded.page} total={loaded.total} addForm={addForm} />;
+  return <TableComponent rowsUrl={`/api/collections/${col.id}/rows`} deleteUrl={`/api/collections/${col.id}/records/delete`} title={col.label} config={loaded.config} collection={col} initial={loaded.page} total={loaded.total} filling={loaded.pending} addForm={addForm} />;
 }
 
 export function DataTables({ tenantId, bundle }: { tenantId: string; bundle: AppBundle }) {

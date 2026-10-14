@@ -65,7 +65,7 @@ async function capture(req: Request, tenantId: string, userId: string): Promise<
     if (created) {
       // Processing is the job queue's, not this request's: after() only lets a graceful shutdown (SIGTERM on a deploy)
       // wait for it. A crash instead leaves the row "processing", and the resume sweep picks it up.
-      const work = jobs.schedule(row, { audio, usage, startedAt: started });
+      const work = jobs.schedule(row, { audio, usage, startedAt: started, acceptedAt: Date.now() });
       after(() => work);
     }
     return accepted(row, created, ack);

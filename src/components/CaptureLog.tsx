@@ -52,7 +52,7 @@ export function CaptureLog({ initial, appId }: { initial: CaptureLogPage; appId?
   const { more, cursor } = loaded.base === initial ? loaded : { more: [], cursor: initial.nextCursor };
   const rows = [...initial.rows, ...more];
   // Background processing: rows still "processing" turn into their outcome without a reload.
-  useLiveCaptures(rows.some((c) => c.status === "processing"));
+  useLiveCaptures(rows.filter((c) => c.status === "processing").map((c) => c.id));
 
   async function loadMore() {
     if (!cursor) return;

@@ -260,14 +260,18 @@ export type CaptureStatus = (typeof CAPTURE_STATUSES)[number];
  * What a "processing" capture is doing now (captures.stage), written by the capture job when each step STARTS so the
  * capture card can show the real step. Null before the first step; a final status says the rest. The order
  * (src/lib/ingest/stages.ts): transcribing (speech-to-text, voice only) → understanding (the one Jev call: table and
- * labels together) → filing (the table is known; stage_detail names it) → extracting (only when the LLM fills the entry
- * in) → saving. "deciding" is what older jobs wrote (no check constraint: rows may hold it); the view reads it as
- * understanding.
+ * labels together) → routed (a table won with confidence: the entry goes there whatever happens next, collection_id is
+ * written, and the card bins it at once) or filing (held: the closest table, for the question) → extracting (only when
+ * the LLM fills the entry in) → saving. "deciding" is what older jobs wrote (no check constraint: rows may hold it); the
+ * view reads it as understanding.
  */
-export const CAPTURE_STAGES = ["transcribing", "understanding", "filing", "extracting", "saving"] as const;
+export const CAPTURE_STAGES = ["transcribing", "understanding", "filing", "routed", "extracting", "saving"] as const;
 export type CaptureStage = (typeof CAPTURE_STAGES)[number];
-/** What the current step is working on (captures.stage_detail): the table and app an entry is filed in. */
-export type CaptureStageDetail = { table?: string; app?: string };
+/**
+ * What the current step is working on (captures.stage_detail): the table and app an entry is filed in; from `routed`
+ * on also the app's slug (where the card flies) and the table's id.
+ */
+export type CaptureStageDetail = { table?: string; app?: string; appSlug?: string; collectionId?: string };
 
 /**
  * Audit trail of the capture pipeline: raw input, transcript, what the
