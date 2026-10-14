@@ -3,6 +3,11 @@
  * the voice agent reads the same variables in agent/config.ts). A missing key fails the request with a message
  * naming the variable.
  */
+/** True when the three LiveKit variables are set. Production runs without a LiveKit server until one is deployed. */
+export function livekitConfigured(): boolean {
+  return !!(process.env.LIVEKIT_URL && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET);
+}
+
 export function livekitEnv() {
   const apiKey = process.env.LIVEKIT_API_KEY;
   const apiSecret = process.env.LIVEKIT_API_SECRET;
