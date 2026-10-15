@@ -1,19 +1,19 @@
 /**
  * Display formatting shared by the web (server and client components) and the Expo app. Aggregation itself runs in
- * SQL (src/lib/records.ts). Every Intl formatter is built once, at module scope (Hermes allocates them slowly), by
- * makeFormat, which falls back to hand-written text where an engine lacks `formatToParts` or compact notation.
+ * SQL (src/lib/records.ts). Every Intl formatter is built once (Hermes allocates them slowly): number formats by
+ * makeFormat, which falls back to hand-written text where an engine lacks compact notation, and the APP_TZ date and
+ * time by the shared clock (clock.ts), which falls back to the zone's fixed offset where an engine lacks
+ * `formatToParts`.
  */
+import { addDays, APP_TZ, makeClock, type WallTime } from "./clock";
 import type { FieldLike } from "./domain/dto";
 
-/** The one time zone the product runs in for now. Also hard-coded in the SQL function record_ts(). */
-export const APP_TZ = "Asia/Kuala_Lumpur";
-/** APP_TZ's offset from UTC in minutes (no daylight saving since 1982): the fallback when Intl cannot apply the zone. */
-const APP_TZ_OFFSET_MIN = 8 * 60;
+/** The one time zone the product runs in for now (kept with the clock that reads it). */
+export { APP_TZ };
 
 /** The part of Intl this module uses; tests pass a stub. */
 export type IntlLike = Pick<typeof Intl, "DateTimeFormat" | "NumberFormat">;
 type NumberOpts = { currency?: string; compact?: boolean };
-type DateParts = { year: number; month: number; day: number; hour: number; minute: number };
 
 const attempt = <T>(make: () => T): T | null => {
   try {
@@ -35,22 +35,13 @@ function plainNumber(value: number, { currency, compact }: NumberOpts): string {
 
 /**
  * The two Intl jobs this module has, with their formatters built once for `intl`: a moment's date and time in APP_TZ as
- * numbers (from the fixed offset when `formatToParts` is missing), and number text (cached per currency and notation;
- * hand-written when NumberFormat throws or ignores compact notation). Exported so tests can inject a stub.
+ * numbers (the shared clock's, from the fixed offset when `formatToParts` is missing), and number text (cached per
+ * currency and notation; hand-written when NumberFormat throws or ignores compact notation). Exported so tests can
+ * inject a stub.
  */
 export function makeFormat(intl: IntlLike = Intl) {
-  const clock = attempt(() => {
-    const f = new intl.DateTimeFormat("en-US", { timeZone: APP_TZ, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
-    return typeof f.formatToParts === "function" && f.formatToParts(new Date(0)).length > 0 ? f : null;
-  });
-  const dateParts = (d: Date): DateParts => {
-    if (clock) {
-      const p = Object.fromEntries(clock.formatToParts(d).map((x) => [x.type, x.value]));
-      return { year: Number(p.year), month: Number(p.month), day: Number(p.day), hour: Number(p.hour) % 24, minute: Number(p.minute) };
-    }
-    const z = new Date(d.getTime() + APP_TZ_OFFSET_MIN * 60_000);
-    return { year: z.getUTCFullYear(), month: z.getUTCMonth() + 1, day: z.getUTCDate(), hour: z.getUTCHours(), minute: z.getUTCMinutes() };
-  };
+  const { wallTime } = makeClock(intl);
+  const dateParts = (d: Date): WallTime => wallTime(d, APP_TZ);
   const numbers = new Map<string, Intl.NumberFormat | null>();
   const number = (value: number, o: NumberOpts): string => {
     const key = `${o.currency ?? ""}|${o.compact ? 1 : 0}`;
@@ -80,11 +71,7 @@ export function localToday(): string {
 }
 
 /** A YYYY-MM-DD day moved by `n` days (negative goes back). Calendar arithmetic only, no time zone involved. */
-export function addLocalDays(day: string, n: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
+export const addLocalDays: (day: string, n: number) => string = addDays;
 
 /** Short month names, January first. */
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

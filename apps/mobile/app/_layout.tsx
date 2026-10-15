@@ -66,6 +66,7 @@ export default function RootLayout() {
                 <Stack.Screen name="apps/[slug]/design" options={sheet([0.6, 1])} />
                 <Stack.Screen name="apps/[slug]/identity" options={sheet([0.75, 1])} />
                 <Stack.Screen name="apps/[slug]/publish" options={sheet([1])} />
+                <Stack.Screen name="held/[id]" options={sheet([0.6, 1])} />
               </Stack>
             </SessionProvider>
           </QueryClientProvider>

@@ -1,0 +1,326 @@
+// An entry waiting to be saved, or one already saved (web EntryFields.tsx): a two-column list, one line per column,
+// its name in grey on a grey key column and the value in ink beside it, so a phone never scrolls sideways and a long
+// value wraps instead of hiding. Values read through the shared formatValue; an empty one reads "Empty" in grey
+// italics. With `editable`, a tap on a value turns it into its input (FieldValueInput) until it loses focus or a choice
+// is picked. Several entries from one sentence ("nasi lemak and a coffee") are numbered, each removable.
+//
+// Dates and times are read and written on the app's clock (APP_TZ, as on the web), through the shared clock: its
+// formatter is built once and it falls back to the zone's fixed offset on an engine without `formatToParts`.
+import { useState } from "react";
+import { StyleSheet, TextInput, View } from "react-native";
+
+import { APP_TZ, wallTime, zonedInstant } from "@storelah/shared/clock";
+import type { FieldLike } from "@storelah/shared/domain/dto";
+import { formatValue, localToday } from "@storelah/shared/format";
+
+import {
+  ChoiceChips,
+  QUICK_FILL,
+  QuickFill,
+  TYPED_FORMAT,
+  typingProps,
+  type ChipChoice,
+} from "@/renderer/field-controls";
+import { Icon } from "@/ui/Icon";
+import { PressableScale } from "@/ui/Pressable";
+import { Text } from "@/ui/Text";
+import { COLORS, FONTS, RADII, SPACE, TYPE } from "@/ui/tokens";
+
+export type Column = Pick<FieldLike, "key" | "label" | "type" | "options">;
+type Row = Record<string, unknown>;
+
+/** Key column width: about the web's 8rem, so labels wrap rather than squeeze the values. */
+const KEY_WIDTH = 112;
+
+export function EntryFields({
+  fields,
+  rows,
+  editable,
+  onChange,
+  testID = "entry-fields",
+}: {
+  fields: readonly Column[];
+  rows: readonly Row[];
+  editable: boolean;
+  onChange?: (rows: Row[]) => void;
+  testID?: string;
+}) {
+  const several = rows.length > 1;
+  const canEdit = editable && !!onChange;
+  return (
+    <View style={styles.entries} testID={testID}>
+      {rows.map((row, n) => (
+        <View key={n} style={styles.entry}>
+          {several ? (
+            <View style={styles.entryHead}>
+              <Text variant="caption" tone="ink3">
+                Entry {n + 1} of {rows.length}
+              </Text>
+              {canEdit ? (
+                <PressableScale
+                  onPress={() => onChange(rows.filter((_, i) => i !== n))}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove entry ${n + 1}`}
+                  testID={`${testID}-remove-${n}`}
+                  style={styles.remove}
+                >
+                  <Icon name="close" size={12} tone="ink3" strokeWidth={2} />
+                </PressableScale>
+              ) : null}
+            </View>
+          ) : null}
+          <View style={styles.table}>
+            {fields.map((f, i) => (
+              <View key={f.key} style={[styles.line, i > 0 && styles.divider]}>
+                <View style={styles.keyCell}>
+                  <Text variant="caption" tone="ink3" style={styles.keyText}>
+                    {f.label}
+                  </Text>
+                </View>
+                <View style={styles.valueCell}>
+                  <Value
+                    field={f}
+                    value={row[f.key]}
+                    editable={canEdit}
+                    testID={`${testID}-${n}-${f.key}`}
+                    onChange={(v) => onChange?.(rows.map((r, j) => (j === n ? { ...r, [f.key]: v } : r)))}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A value as the list shows it; tapped (when editable) it becomes its input until it is done. */
+function Value({
+  field,
+  value,
+  editable,
+  onChange,
+  testID,
+}: {
+  field: Column;
+  value: unknown;
+  editable: boolean;
+  onChange: (v: unknown) => void;
+  testID: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const text = formatValue(value, field);
+  const shown = text ? (
+    <Text variant="body" style={styles.valueText}>
+      {text}
+    </Text>
+  ) : (
+    <Text variant="body" tone="ink3" style={[styles.valueText, styles.empty]}>
+      Empty
+    </Text>
+  );
+  if (!editable) return shown;
+  if (!editing) {
+    return (
+      <PressableScale
+        onPress={() => setEditing(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${field.label}: ${text || "empty"}`}
+        accessibilityHint="Edits this value"
+        feedback="opacity"
+        testID={testID}
+        style={styles.tapValue}
+      >
+        {shown}
+      </PressableScale>
+    );
+  }
+  return (
+    <FieldValueInput
+      field={field}
+      value={value}
+      autoFocus
+      onChange={onChange}
+      onDone={() => setEditing(false)}
+      testID={testID}
+    />
+  );
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * A stored date and time in the standard form (an instant, as the server and zonedInstant write it), which every
+ * engine's Date reads alike. Anything else, such as half-typed "2026-10-05 14:0", is text for the input to keep.
+ */
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?$/;
+
+/**
+ * A date and time as the held input spells it: "YYYY-MM-DD HH:mm" on the app's clock (APP_TZ), not the phone's, so a
+ * stored instant reads back as the time typed for it. "" for none; text that is not a date and time stays as it is.
+ */
+export function appZoneStamp(value: unknown): string {
+  if (value == null || value === "") return "";
+  const d = value instanceof Date ? value : DATE_TIME.test(String(value)) ? new Date(String(value)) : null;
+  if (!d || Number.isNaN(d.getTime())) return String(value);
+  const p = wallTime(d, APP_TZ);
+  return `${p.year}-${pad2(p.month)}-${pad2(p.day)} ${pad2(p.hour)}:${pad2(p.minute)}`;
+}
+
+/**
+ * What a typed value is stored as (web FieldInput): empty is null; a date and time typed in the app's time zone is its
+ * ISO instant (kept as typed until it reads as one, so the server can say what is wrong with it); anything else is the
+ * text as typed (numbers too: the server coerces them, as it does the web's).
+ */
+export function storedValue(field: Pick<Column, "type">, text: string): unknown {
+  const t = text.trim();
+  if (t === "") return null;
+  if (field.type === "datetime") return zonedInstant(APP_TZ, t.replace(" ", "T")) ?? t;
+  return text;
+}
+
+/** The text a stored value is edited as. */
+function editText(field: Pick<Column, "type">, value: unknown): string {
+  if (value == null) return "";
+  return field.type === "datetime" ? appZoneStamp(value) : String(value);
+}
+
+const YES_NO: readonly ChipChoice<boolean>[] = [
+  { value: true, label: "Yes" },
+  { value: false, label: "No" },
+];
+
+/**
+ * The input for one value, by its column's type: choices (and Yes/No) as chips, a tap on the chosen one empties it;
+ * a decimal keypad for an amount; a date ("Today") and a date and time ("Now") on the app's clock; else text.
+ * `onDone` runs once a choice is picked or the text loses focus.
+ */
+export function FieldValueInput({
+  field,
+  value,
+  onChange,
+  onDone,
+  autoFocus,
+  testID,
+}: {
+  field: Column;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  onDone?: () => void;
+  autoFocus?: boolean;
+  testID?: string;
+}) {
+  // Controlled, unlike the form's uncontrolled input: one value can be edited in two places at once (a missing detail
+  // is also a row under "What will be saved"), and a quick fill writes into the text in place rather than remounting a
+  // focused input. `stored` is what this input last stored: a value from elsewhere replaces the text, the one it just
+  // stored leaves half-typed text be ("2026-10-05 14:0" is stored as typed). Typing parses once, in `write`.
+  const [draft, setDraft] = useState(() => ({ text: editText(field, value), stored: value }));
+  if (!Object.is(value, draft.stored)) setDraft({ text: editText(field, value), stored: value });
+
+  if (field.type === "select" || field.type === "boolean") {
+    const choices: readonly ChipChoice<string | boolean>[] =
+      field.type === "boolean" ? YES_NO : (field.options.choices ?? []);
+    return (
+      <ChoiceChips
+        label={field.label}
+        choices={choices}
+        value={value}
+        onPick={(next) => {
+          onChange(next);
+          onDone?.();
+        }}
+        style={styles.chips}
+        testID={testID}
+      />
+    );
+  }
+
+  const write = (text: string) => {
+    const stored = storedValue(field, text);
+    setDraft({ text, stored });
+    onChange(stored);
+  };
+  const quick = QUICK_FILL[field.type];
+  const typing = typingProps(field.type);
+  return (
+    <View style={styles.inputRow}>
+      <TextInput
+        value={draft.text}
+        onChangeText={write}
+        onBlur={onDone}
+        autoFocus={autoFocus}
+        placeholder={TYPED_FORMAT[field.type]}
+        placeholderTextColor={COLORS.ink3}
+        {...typing}
+        accessibilityLabel={field.label}
+        testID={testID ? `${testID}-input` : undefined}
+        style={[styles.input, typing.multiline && styles.multiline]}
+      />
+      {quick ? (
+        <QuickFill
+          label={quick}
+          field={field.label}
+          onPress={() => write(field.type === "date" ? localToday() : appZoneStamp(new Date()))}
+          testID={testID ? `${testID}-quick` : undefined}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  entries: { gap: SPACE.md },
+  entry: { gap: SPACE.sm },
+  entryHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: SPACE.xs,
+  },
+  remove: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
+  table: {
+    overflow: "hidden",
+    borderRadius: RADII.md,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.line,
+  },
+  line: { flexDirection: "row", alignItems: "stretch" },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
+  keyCell: {
+    width: KEY_WIDTH,
+    paddingHorizontal: SPACE.md - 4,
+    paddingVertical: SPACE.sm + 4,
+    backgroundColor: COLORS.surface,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: COLORS.line,
+  },
+  keyText: { fontSize: TYPE.md, lineHeight: 20 },
+  valueCell: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: SPACE.md - 4,
+    paddingVertical: SPACE.sm,
+    justifyContent: "center",
+    backgroundColor: COLORS.bg,
+  },
+  valueText: { fontSize: TYPE.md, lineHeight: 20 },
+  empty: { fontStyle: "italic" },
+  tapValue: { minHeight: 28, justifyContent: "center", paddingVertical: SPACE.xs },
+  inputRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  input: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: SPACE.sm + 2,
+    paddingVertical: SPACE.sm,
+    fontFamily: FONTS.regular,
+    fontSize: TYPE.lg,
+    color: COLORS.ink,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.sm,
+    borderCurve: "continuous",
+  },
+  multiline: { minHeight: 64, textAlignVertical: "top" },
+  chips: { paddingVertical: SPACE.xs },
+});
