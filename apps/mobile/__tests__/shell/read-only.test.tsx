@@ -7,6 +7,12 @@ import LogsScreen from "../../app/(tabs)/logs/index";
 import { useSession, type SessionState } from "@/lib/auth/session";
 
 jest.mock("@/lib/auth/session", () => ({ useSession: jest.fn() }));
+// Apps reads its list; it does not matter to the notice.
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock("@/lib/api/queries/templates", () => ({ useTemplates: jest.fn() }));
+jest.mock("@/lib/api/queries/apps", () => ({
+  useApps: () => ({ data: undefined, isPending: true, isError: false, refetch: jest.fn() }),
+}));
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };
 

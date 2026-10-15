@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 
-import { AddButton } from "@/features/shell/headers";
+import { BuildAppButton } from "@/features/apps/BuildAppButton";
 import { COLORS } from "@/ui/tokens";
 
 export default function AppsLayout() {
@@ -8,7 +8,7 @@ export default function AppsLayout() {
     <Stack screenOptions={{ contentStyle: { backgroundColor: COLORS.bg } }}>
       <Stack.Screen
         name="index"
-        options={{ title: "Apps", headerLargeTitleEnabled: true, headerRight: () => <AddButton /> }}
+        options={{ title: "Apps", headerLargeTitleEnabled: true, headerRight: () => <BuildAppButton /> }}
       />
     </Stack>
   );

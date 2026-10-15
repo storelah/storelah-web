@@ -1,4 +1,5 @@
-// Header buttons for the tab stacks: Build is the "+" on Apps, Settings the gear on Logs (03-ARCHITECTURE.md).
+// Header buttons for the tab stacks: Settings is the gear on Logs (03-ARCHITECTURE.md). Apps has its own folding
+// "Build App +" (features/apps/BuildAppButton.tsx).
 import { useRouter } from "expo-router";
 import { StyleSheet } from "react-native";
 
@@ -17,11 +18,6 @@ function HeaderButton({ icon, label, onPress }: { icon: IconName; label: string;
 export function SettingsButton() {
   const router = useRouter();
   return <HeaderButton icon="settings" label="Settings" onPress={() => router.push(LINKS.settings)} />;
-}
-
-export function AddButton() {
-  const router = useRouter();
-  return <HeaderButton icon="add" label="Build an App" onPress={() => router.push(LINKS.build)} />;
 }
 
 const styles = StyleSheet.create({
