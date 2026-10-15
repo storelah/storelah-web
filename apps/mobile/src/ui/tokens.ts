@@ -2,6 +2,7 @@
 // tokens.css mirror); this is the only file in the app allowed to hold colour literals.
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 
+import { onColorTokens } from "@storelah/shared/render/color-card";
 import { resolveThemeTokens, type AppTheme, type ThemeTokens } from "@storelah/shared/theme/palettes";
 import { COLORS, MOTION, RADII } from "@storelah/shared/theme/tokens";
 
@@ -26,6 +27,10 @@ export const FONTS = {
 
 /** The one elevation in the system: cards. */
 export const CARD_SHADOW = "0 1px 2px rgba(0, 0, 0, 0.08)";
+/** A recessed groove (a meter's track). */
+export const GROOVE_SHADOW = "inset 0 1px 2px rgba(0, 0, 0, 0.08)";
+/** A meter's knob, lifted off its track. */
+export const KNOB_SHADOW = "0 2px 6px rgba(0, 0, 0, 0.18)";
 
 /** Ink for text on a strong fill: the shared accent ink, so there is no second copy of white to drift. */
 export const ON_STRONG = COLORS.accentInk;
@@ -33,7 +38,26 @@ export const ON_STRONG = COLORS.accentInk;
 /** Text and icon tones. `accent` and `accentInk` follow the app palette; the rest never do. */
 export type Tone = "ink" | "ink2" | "ink3" | "ok" | "warn" | "bad" | "data" | "accent" | "accentInk" | "onStrong";
 
-export function toneColor(tone: Tone, theme: ThemeTokens): string {
+/** The neutral and status tokens a colour card re-declares for its own box (web `onColorTokens`). */
+const INK_TOKENS = [
+  "bg",
+  "surface",
+  "surface2",
+  "line",
+  "lineStrong",
+  "ink",
+  "ink2",
+  "ink3",
+  "ok",
+  "warn",
+  "bad",
+] as const;
+export type InkToken = (typeof INK_TOKENS)[number];
+export type Ink = Record<InkToken, string>;
+
+const BASE_INK: Ink = Object.fromEntries(INK_TOKENS.map((k) => [k, COLORS[k]])) as Ink;
+
+export function toneColor(tone: Tone, theme: ThemeTokens, ink: Ink = BASE_INK): string {
   switch (tone) {
     case "accent":
     case "accentInk":
@@ -42,12 +66,59 @@ export function toneColor(tone: Tone, theme: ThemeTokens): string {
     case "onStrong":
       return ON_STRONG;
     default:
-      return COLORS[tone];
+      return ink[tone];
   }
+}
+
+/** `surface2` → `--color-surface-2`, `lineStrong` → `--color-line-strong`: the web's custom property names. */
+const cssVar = (k: string) =>
+  `--color-${k
+    .replace(/([A-Z])/g, "-$1")
+    .replace(/(\d)/, "-$1")
+    .toLowerCase()}`;
+
+/**
+ * The tokens inside a box filled with `fill` (a colour card): white ink, translucent white surfaces and lines, white
+ * as the data and accent colour with the fill as their ink, light tints for the status colours. From the shared
+ * `onColorTokens`, so web and native colour cards read alike.
+ */
+export function onColorInk(fill: string, theme: ThemeTokens): { ink: Ink; theme: ThemeTokens } {
+  const vars = onColorTokens(fill);
+  const ink = Object.fromEntries(INK_TOKENS.map((k) => [k, vars[cssVar(k)] ?? BASE_INK[k]])) as Ink;
+  const white = vars["--color-accent"];
+  return {
+    ink,
+    theme: {
+      ...theme,
+      accent: white,
+      accentHover: white,
+      accentInk: vars["--color-accent-ink"],
+      data: vars["--color-data"],
+      dataInk: vars["--color-data-ink"],
+    },
+  };
 }
 
 const DEFAULT_THEME = resolveThemeTokens(null);
 const AppThemeContext = createContext<ThemeTokens>(DEFAULT_THEME);
+const InkContext = createContext<Ink>(BASE_INK);
+
+/** The neutral tokens where a component is drawn: the page's, or a colour card's re-declared ones. */
+export function useInk(): Ink {
+  return useContext(InkContext);
+}
+
+/** Re-declares the tokens below it for a box filled with `fill` (a colour card); without a fill, nothing changes. */
+export function OnColorProvider({ fill, children }: { fill: string | undefined; children: ReactNode }) {
+  const theme = useAppTheme();
+  const on = useMemo(() => (fill ? onColorInk(fill, theme) : null), [fill, theme]);
+  if (!on) return children;
+  return createElement(
+    InkContext.Provider,
+    { value: on.ink },
+    createElement(AppThemeContext.Provider, { value: on.theme }, children),
+  );
+}
 
 /** Palette tokens for components (buttons, tracks, data fills). The canvas stays white whatever the palette. */
 export function useAppTheme(): ThemeTokens {

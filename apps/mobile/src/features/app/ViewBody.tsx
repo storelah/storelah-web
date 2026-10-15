@@ -1,11 +1,12 @@
-// The bundle-only views of the app page, drawn from GET /api/apps/:slug alone: the overview's cards by title, each
-// table with its entry count (My data), and each table's columns (Settings). The overview renderer (T30a), the data
-// tables (T33) and the structure editor (T35) replace these in place; Recordings has its own feed (Recordings.tsx).
+// The views of the app page under its header: the Overview (the renderer, over the batch data query), each table
+// with its entry count (My data) and each table's columns (Settings), the last two drawn from the bundle alone. The
+// data tables (T33) and the structure editor (T35) replace those in place; Recordings has its own feed.
 import { StyleSheet, View } from "react-native";
 
 import type { AppViewName } from "@storelah/shared/app/views";
 
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { Renderer } from "@/renderer/Renderer";
 import { Card } from "@/ui/Card";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
@@ -17,20 +18,6 @@ function Empty({ children }: { children: string }) {
     <Text tone="ink2" style={styles.empty}>
       {children}
     </Text>
-  );
-}
-
-function Overview({ bundle }: { bundle: AppBundle }) {
-  const cards = bundle.components.filter((c) => c.valid !== false);
-  if (cards.length === 0) return <Empty>Nothing to show in this view.</Empty>;
-  return (
-    <View style={styles.list}>
-      {cards.map((c) => (
-        <Card key={c.id} testID={`app-card-${c.id}`}>
-          <Text variant="heading">{c.title}</Text>
-        </Card>
-      ))}
-    </View>
   );
 }
 
@@ -77,10 +64,19 @@ function Structure({ bundle }: { bundle: AppBundle }) {
   );
 }
 
-export function ViewBody({ view, bundle }: { view: Exclude<AppViewName, "recordings">; bundle: AppBundle }) {
+export function ViewBody({
+  view,
+  bundle,
+  f,
+}: {
+  view: Exclude<AppViewName, "recordings">;
+  bundle: AppBundle;
+  /** The page filters from the route (`?f=`), for the Overview. */
+  f?: readonly string[];
+}) {
   switch (view) {
     case "overview":
-      return <Overview bundle={bundle} />;
+      return <Renderer bundle={bundle} f={f} />;
     case "data":
       return <MyData bundle={bundle} />;
     case "structure":

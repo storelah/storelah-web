@@ -90,11 +90,29 @@ const bundle = (over: Record<string, unknown> = {}) => ({
       ],
     },
   ],
-  components: [{ id: "k1", type: "summary_card", version: 1, title: "This week", config: {}, position: 0 }],
+  components: [
+    {
+      id: "k1",
+      type: "summary_card",
+      version: 1,
+      title: "This week",
+      config: { collection: "sets", aggregate: "count", period: "week" },
+      position: 0,
+    },
+  ],
   theme: { name: null, chart: [], tokens: {} },
   views: ["overview", "data", "recordings", "structure"],
   today: "2026-10-16",
 });
+
+// GET /api/apps/gym/data: the Overview's batch, one summary figure.
+const OVERVIEW = {
+  components: { k1: { ok: true, data: { value: 12, previous: null } } },
+  today: "2026-10-16",
+  filters: [],
+};
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };
 
@@ -118,6 +136,10 @@ function show() {
 
 beforeEach(() => {
   fetchMock.mockReset();
+  // Once the queued answers run out, the Overview's batch query is answered with OVERVIEW.
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/data") ? json(200, OVERVIEW) : json(500, { error: "unexpected" }),
+  );
   mockSetParams.mockReset();
   mockNavigate.mockReset();
   mockParams = { slug: "gym" };
@@ -134,6 +156,9 @@ describe("app page frame", () => {
     expect(screen.getByTestId("app-loading")).toBeTruthy();
     await screen.findByText("This week");
     expect(call(0).path).toBe("/api/apps/gym");
+    // The Overview draws from one batch query, after the bundle.
+    expect(call(1).path).toBe("/api/apps/gym/data");
+    expect(screen.getByText("12")).toBeTruthy();
     expect(mockOptions.title).toBe("Gym");
     expect(screen.getByText("Sets and reps")).toBeTruthy();
     expect(screen.getByTestId("app-view-overview").props.accessibilityState).toMatchObject({ selected: true });
@@ -201,13 +226,12 @@ describe("app page frame", () => {
     let saved: Record<string, unknown> = {};
     let patch = 200;
     fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
-      const json = (status: number, body: unknown) =>
-        new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
       if (init.method === "PATCH") {
         if (patch !== 200) return json(patch, { error: "boom" });
         saved = { ...saved, ...(JSON.parse(String(init.body)) as Record<string, unknown>) };
         return json(200, { ok: true });
       }
+      if (url.includes("/api/apps/gym/data")) return json(200, OVERVIEW);
       return url.endsWith("/api/apps/gym") ? json(200, bundle(saved)) : json(200, { apps: [] });
     });
     const patches = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit).method === "PATCH");
@@ -217,7 +241,7 @@ describe("app page frame", () => {
     await waitFor(() => expect(client.getQueryData<{ app: { color: string } }>(qk.app("gym"))?.app.color).toBe("blue"));
     await waitFor(() => expect(patches()).toHaveLength(1));
     expect(patches()[0][1].body).toBe(JSON.stringify({ color: "blue" }));
-    expect(call(1).path).toBe("/api/apps/gym");
+    expect(call(2).path).toBe("/api/apps/gym");
     await waitFor(() =>
       expect(screen.getByTestId("app-colour-blue").props.accessibilityState).toMatchObject({ checked: true }),
     );

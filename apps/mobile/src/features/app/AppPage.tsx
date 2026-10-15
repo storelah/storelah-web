@@ -3,8 +3,9 @@
 // focused the capture dock files into this app. Recordings is a paged feed, so it owns the scroll and takes the header
 // as its list header; the other views scroll in a plain ScrollView under the same header.
 import { Stack, useRouter, type Href } from "expo-router";
-import { useMemo, useState, type ReactElement } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState, type ReactElement } from "react";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 
 import type { AppViewName } from "@storelah/shared/app/views";
 import { activeTheme } from "@storelah/shared/theme/palettes";
@@ -14,6 +15,7 @@ import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
+import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
@@ -39,15 +41,25 @@ export function AppPage({
   slug,
   view,
   onView,
+  f,
 }: {
   slug: string;
   view: AppViewName;
   onView: (view: AppViewName) => void;
+  /** The Overview's page filters from the route (`?f=`). */
+  f?: readonly string[];
 }) {
   const router = useRouter();
   const tabBarInset = useFloatingTabBarInset();
   const { state } = useSession();
   const { data: bundle, error, isPending, refetch } = useAppBundle(slug);
+  const qc = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+  // Pull to refresh: the bundle and everything cached under it (the Overview's data among it), spinner until both land.
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    void qc.invalidateQueries({ queryKey: qk.app(slug) }).finally(() => setRefreshing(false));
+  }, [qc, slug]);
   const app = bundle?.app;
   const [paletteOpen, setPaletteOpen] = useState(false);
   useDockTarget(app?.id);
@@ -113,9 +125,10 @@ export function AppPage({
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
           scrollIndicatorInsets={{ bottom: tabBarInset }}
+          refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
         >
           {top}
-          {bundle && view !== "recordings" ? <ViewBody view={view} bundle={bundle} /> : null}
+          {bundle && view !== "recordings" ? <ViewBody view={view} bundle={bundle} f={f} /> : null}
         </ScrollView>
       )}
     </AppThemeProvider>

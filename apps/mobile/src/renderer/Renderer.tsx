@@ -1,0 +1,168 @@
+// The Overview's renderer (web src/components/renderer/Renderer.tsx): draws each Overview component through its
+// type's view (./views) in the bento grid. Its data comes from one batch query, GET /api/apps/[slug]/data?f=, which
+// runs every card's load on the server and answers per card, so one failing card is a Problem card and the rest
+// still draw. Until a card's data is there it shows its view's skeleton; under new page filters (`f`) only the cards
+// on a collection whose filters changed fall back to it (filter chips never do: they update in place).
+import { useMemo } from "react";
+import { StyleSheet, useWindowDimensions } from "react-native";
+
+import type { ResponseOf } from "@storelah/shared/api/contracts";
+import { arrangeOverview, tileOf } from "@storelah/shared/layout/bento";
+import { filtersFor, pageFilterKey, parsePageFilters, type PageFilter } from "@storelah/shared/records/filters";
+import {
+  collectionOf,
+  isComponentType,
+  latestVersion,
+  OVERVIEW_TYPES,
+  typed,
+} from "@storelah/shared/registry/components";
+import { activeTheme } from "@storelah/shared/theme/palettes";
+
+import { useOverviewData } from "@/lib/api/queries/data";
+import type { AppBundle } from "@/lib/api/queries/apps";
+import { Banner } from "@/ui/Banner";
+import { Text } from "@/ui/Text";
+import { SPACE } from "@/ui/tokens";
+
+import { Bento, bentoColumns, type BentoTile } from "./Bento";
+import { Fit } from "./Fit";
+import { CardBoundary, Problem } from "./Problem";
+import { CardSkeleton } from "./Skeleton";
+import { viewFor, type Collection, type RenderCtx } from "./views";
+
+type Comp = AppBundle["components"][number];
+type Overview = ResponseOf<"appData">;
+
+/** The Overview's components, in the person's order: only the types the Overview draws (forms and tables live in My data). */
+export function overviewComponents(bundle: AppBundle): Comp[] {
+  return bundle.components.filter((c) => (OVERVIEW_TYPES as string[]).includes(c.type));
+}
+
+/** The skeleton's lines for a component: its view's, or three for a type or config this build cannot read. */
+function skeletonLines(comp: Comp): number {
+  try {
+    return viewFor(comp.type)?.skeleton(comp.config).lines ?? 3;
+  } catch {
+    return 3;
+  }
+}
+
+type Draw =
+  | { kind: "skeleton"; lines: number }
+  | { kind: "problem"; message: string }
+  | { kind: "view"; comp: Comp; col: Collection; data: unknown };
+
+/**
+ * What one card shows: its skeleton while its data is on the way (or is stale under changed filters), the server's
+ * Problem text, or its view with the data. The client re-checks what it needs to draw (a view, the collection) and
+ * says so in the server's words when the bundle and the data disagree.
+ */
+export function drawFor(
+  comp: Comp,
+  ctx: {
+    overview: Overview | undefined;
+    stale: boolean;
+    current: PageFilter[];
+    byKey: Map<string, Collection>;
+  },
+): Draw {
+  const { overview, stale, current, byKey } = ctx;
+  const key = collectionOf(comp.config);
+  const col = key ? byKey.get(key) : undefined;
+  const result = overview?.components?.[comp.id];
+  if (!overview || !result)
+    return stale || !overview
+      ? { kind: "skeleton", lines: skeletonLines(comp) }
+      : { kind: "problem", message: `${comp.title} could not be loaded.` };
+  // Data computed for other filters: a card whose collection's filters changed waits for its own (chips excepted).
+  if (
+    stale &&
+    col &&
+    comp.type !== "filter_chips" &&
+    pageFilterKey(col.id, current) !== pageFilterKey(col.id, overview.filters as PageFilter[])
+  ) {
+    return { kind: "skeleton", lines: skeletonLines(comp) };
+  }
+  if (!result.ok) return { kind: "problem", message: result.error };
+  if (!viewFor(comp.type) || !isComponentType(comp.type) || comp.version !== latestVersion(comp.type)) {
+    return { kind: "problem", message: `No renderer for ${comp.type}@${comp.version}` };
+  }
+  if (!col) return { kind: "problem", message: `Unknown collection ${key}` };
+  return { kind: "view", comp, col, data: result.data };
+}
+
+export function Renderer({ bundle, f = [] }: { bundle: AppBundle; f?: readonly string[] }) {
+  const { width } = useWindowDimensions();
+  const slug = bundle.app.slug;
+  const components = useMemo(() => overviewComponents(bundle), [bundle]);
+  // No Overview components, no query: there is nothing to ask for.
+  const query = useOverviewData(slug, f, { enabled: components.length > 0 });
+  const overview = query.data;
+  const byKey = useMemo(() => new Map(bundle.collections.map((c) => [c.key, c])), [bundle.collections]);
+  // The filters the route asks for, parsed as the server parses them, to tell which cards placeholder data still fits.
+  const current = useMemo(() => parsePageFilters([...f], bundle.collections), [f, bundle.collections]);
+  // Charts cannot read tokens: hand views the palette's series colours; the first also fills a colour card.
+  const colors = activeTheme(bundle.app)?.chart;
+
+  if (components.length === 0) {
+    return (
+      <Text tone="ink3" style={styles.empty}>
+        Nothing to show in this view.
+      </Text>
+    );
+  }
+  // Only a page with nothing to show says the batch failed; a failed refetch keeps the cards it has.
+  if (query.error && !overview) {
+    return (
+      <Banner
+        tone="bad"
+        testID="overview-error"
+        title="These cards did not load"
+        message="Check your connection, then try again."
+        action={{ label: "Try Again", onPress: () => void query.refetch() }}
+      />
+    );
+  }
+
+  const { shown, formFor } = arrangeOverview(components);
+  const stale = query.isPlaceholderData;
+
+  const tile = (comp: Comp): BentoTile => {
+    const { size, fit } = tileOf(comp);
+    const draw = drawFor(comp, { overview, stale, current, byKey });
+    let node;
+    if (draw.kind === "skeleton") node = <CardSkeleton lines={draw.lines} testID={`skeleton-${comp.id}`} />;
+    else if (draw.kind === "problem") node = <Problem message={draw.message} testID={`problem-${comp.id}`} />;
+    else {
+      const view = viewFor(comp.type)!;
+      const { col } = draw;
+      const formRow = comp.type === "table" ? formFor.get(col.key) : undefined;
+      const form = formRow ? typed(formRow) : null;
+      const ctx: RenderCtx<unknown> = {
+        componentId: comp.id,
+        slug,
+        title: comp.title,
+        config: comp.config,
+        col,
+        today: overview?.today ?? bundle.today,
+        colors,
+        field: (k) => (k ? col.fields.find((x) => x.key === k) : undefined),
+        filters: filtersFor(col.id, current),
+        f,
+        addForm: form?.type === "form" ? { title: formRow!.title, config: form.config } : undefined,
+      };
+      node = (
+        <CardBoundary title={comp.title}>
+          <view.Render data={draw.data} ctx={ctx} />
+        </CardBoundary>
+      );
+    }
+    return { id: comp.id, size, node: fit ? <Fit width={fit}>{node}</Fit> : node };
+  };
+
+  return <Bento tiles={shown.map(tile)} columns={bentoColumns(width)} />;
+}
+
+const styles = StyleSheet.create({
+  empty: { textAlign: "center", paddingVertical: SPACE.xl + SPACE.sm },
+});

@@ -29,7 +29,7 @@ import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 import UserIcon from "@hugeicons/core-free-icons/UserIcon";
 import { HugeiconsIcon } from "@hugeicons/react-native";
 
-import { toneColor, useAppTheme, type Tone } from "./tokens";
+import { toneColor, useAppTheme, useInk, type Tone } from "./tokens";
 
 export const ICONS = {
   add: Add01Icon,
@@ -76,13 +76,14 @@ export type IconProps = {
 
 export function Icon({ name, size = ICON_SIZE, tone = "ink", strokeWidth = 1.5, accessibilityLabel }: IconProps) {
   const theme = useAppTheme();
+  const ink = useInk();
   const labelled = accessibilityLabel != null;
   return (
     <HugeiconsIcon
       icon={ICONS[name]}
       size={size}
       strokeWidth={strokeWidth}
-      color={toneColor(tone, theme)}
+      color={toneColor(tone, theme, ink)}
       accessible={labelled}
       accessibilityRole={labelled ? "image" : undefined}
       accessibilityLabel={accessibilityLabel}
