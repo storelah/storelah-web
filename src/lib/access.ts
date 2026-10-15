@@ -22,6 +22,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
+import { isAdmitted } from "@/lib/me";
 import { gateHref, PATH_HEADER } from "@/lib/next-path";
 
 export type { Simulation };
@@ -53,7 +54,7 @@ export const getAccess = cache(async (): Promise<Access> => {
     const { target, simulation } = sim;
     return { signedIn: true, admitted: target.admitted, userId: target.id, name: target.name, email: target.email, image: target.image, role: "user", simulation };
   }
-  return { signedIn: true, admitted: u.prereleaseAt != null || !env.prereleaseGate(), userId: u.id, name: u.name, email: u.email, image: u.image ?? null, role: u.role === "admin" ? "admin" : "user" };
+  return { signedIn: true, admitted: isAdmitted(u.prereleaseAt, env.prereleaseGate()), userId: u.id, name: u.name, email: u.email, image: u.image ?? null, role: u.role === "admin" ? "admin" : "user" };
 });
 
 export const READ_ONLY_MESSAGE = "Read-only while simulating an account.";

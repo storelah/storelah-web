@@ -1,21 +1,32 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
+import { cachedPublished, markMine } from "@/lib/templates/cache";
 import { badRequest, failure, SLUG } from "@/lib/templates/http";
-import { createDraft, exportAppSpec, isTemplateCategory, listMine, listPublished } from "@/lib/templates/templates";
+import { createDraft, exportAppSpec, isTemplateCategory, listMine, listMineDetails, listPublished } from "@/lib/templates/templates";
 import { TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX as GOOD_FOR_MAX } from "@/lib/db/schema";
 
 /**
- * GET -> { templates: TemplateSummary[], mine: TemplateSummary[] }
+ * GET [?detail=1] -> { templates: TemplateSummary[], mine: TemplateSummary[] }
  * `templates`: every published one, Storelah's defaults first, then the community's, newest first.
  * `mine`: the caller's own, drafts included, newest first.
+ * `?detail=1` gives each with its spec (TemplateDetail), for a client that draws the templates itself (the Expo app).
+ * The detail list comes from the gallery's shared cache (cachedPublished, refreshed by templatesChanged()), with the
+ * caller's own marked `isMine`; `mine` is read per request.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   const denied = await guardApi();
   if (denied) return denied;
   const tenantId = await currentTenantId();
+  const detail = req.nextUrl.searchParams.get("detail") === "1";
+  if (detail) {
+    const [published, mine] = await Promise.all([cachedPublished(), listMineDetails(tenantId)]);
+    const body = { templates: markMine(published, mine), mine } satisfies ResponseOf<"templates">;
+    return NextResponse.json(body, { headers: { "cache-control": "no-store" } });
+  }
   const [templates, mine] = await Promise.all([listPublished(tenantId), listMine(tenantId)]);
-  return NextResponse.json({ templates, mine });
+  return NextResponse.json({ templates, mine } satisfies ResponseOf<"templates">, { headers: { "cache-control": "no-store" } });
 }
 
 /**

@@ -4,6 +4,7 @@ import { confirmCapture, discardCapture, NOT_HELD } from "@/lib/ai/pipeline";
 import { rateLimit } from "@/lib/rate-limit";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { currentTenantId } from "@/lib/db/tenant";
+import { captureAction } from "@/lib/route-checks";
 import { captureView } from "@/lib/ingest/capture-jobs";
 import { withUsageRequest } from "@/lib/usage/context";
 
@@ -39,15 +40,16 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
   const { id } = await ctx.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
-  const body = (await req.json().catch(() => ({}))) as { action?: "confirm" | "discard"; entries?: Record<string, unknown>[]; collectionId?: string };
-  if (body.action !== "confirm" && body.action !== "discard") return NextResponse.json({ error: "Unknown action." }, { status: 400 });
+  const body = ((await req.json().catch(() => ({}))) ?? {}) as { entries?: Record<string, unknown>[]; collectionId?: string };
+  const action = captureAction(body);
+  if (!action) return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   // Confirming can run the extraction model, so it counts with the captures (src/lib/rate-limit.ts); discarding is free.
-  if (body.action === "confirm") {
+  if (action === "confirm") {
     const limited = await rateLimit("capture", userId);
     if (limited) return limited;
   }
   try {
-    if (body.action === "discard") {
+    if (action === "discard") {
       await discardCapture(tenantId, id);
       return NextResponse.json({ ok: true });
     }
@@ -60,7 +62,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
     // and said plainly, never as the raw error.
     const known = (e as Error).message === NOT_HELD ? NOT_HELD : limitErrorMessage(e);
     if (known) return NextResponse.json({ error: known }, { status: 400 });
-    console.error(`[captures] ${body.action} failed for ${id}:`, e);
+    console.error(`[captures] ${action} failed for ${id}:`, e);
     return NextResponse.json({ error: "Could not save it. Try again." }, { status: 500 });
   }
 }

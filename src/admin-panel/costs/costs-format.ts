@@ -73,6 +73,8 @@ export const REQUEST_LABEL: Record<string, string> = {
   "ingest.voice_turn.clarify": "Ingestion · voice turn, asked back",
   "ingest.voice_turn.correct": "Ingestion · voice turn, correction",
   "ack.web_capture": "Capture · stored and acknowledged (web)",
+  "ack.ios_capture": "Capture · stored and acknowledged (iOS app)",
+  "ack.android_capture": "Capture · stored and acknowledged (Android app)",
   "voice.answer": "Voice · LLM answer",
   "build.app": "App build",
   "build.view.blocks": "View design · blocks",
