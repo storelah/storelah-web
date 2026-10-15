@@ -10,4 +10,5 @@ export const qk = {
   componentData: (id: string, f?: Filters) => ["components", id, "data", f ?? []] as const,
   captures: (o: { app?: string | null } = {}) => ["captures", o.app ?? null] as const,
   templates: ["templates"] as const,
+  conversations: ["conversations"] as const,
 };

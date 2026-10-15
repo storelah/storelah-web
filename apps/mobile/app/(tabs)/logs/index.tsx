@@ -1,25 +1,12 @@
-import { ScrollView, StyleSheet } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 
+import { LogsFeed } from "@/features/logs/LogsFeed";
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
-import { Text } from "@/ui/Text";
-import { SPACE } from "@/ui/tokens";
 
-// Placeholder until T26 builds the Logs screen. Keep the tab-bar inset and the read-only notice when replacing it.
+// storelah://logs?entry=<id> lands here with that entry scrolled to and highlighted.
 export default function LogsScreen() {
   const tabBarInset = useFloatingTabBarInset();
-  return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
-      scrollIndicatorInsets={{ bottom: tabBarInset }}
-    >
-      <ReadOnlyNotice />
-      <Text tone="ink2">Logs are on their way.</Text>
-    </ScrollView>
-  );
+  const { entry } = useLocalSearchParams<{ entry?: string }>();
+  return <LogsFeed entry={entry} bottomInset={tabBarInset} header={<ReadOnlyNotice />} />;
 }
-
-const styles = StyleSheet.create({
-  content: { padding: SPACE.md, gap: SPACE.md },
-});

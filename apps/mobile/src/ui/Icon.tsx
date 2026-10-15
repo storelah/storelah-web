@@ -14,9 +14,11 @@ import DashboardSquare01Icon from "@hugeicons/core-free-icons/DashboardSquare01I
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import DragDropVerticalIcon from "@hugeicons/core-free-icons/DragDropVerticalIcon";
 import Edit02Icon from "@hugeicons/core-free-icons/Edit02Icon";
+import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
 import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import Logout01Icon from "@hugeicons/core-free-icons/Logout01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
+import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
@@ -43,9 +45,11 @@ export const ICONS = {
   drag: DragDropVerticalIcon,
   edit: Edit02Icon,
   error: CancelCircleIcon,
+  help: HelpCircleIcon,
   info: InformationCircleIcon,
   logs: Clock01Icon,
   mic: Mic01Icon,
+  minus: MinusSignIcon,
   more: MoreHorizontalIcon,
   profile: UserIcon,
   refresh: RefreshIcon,

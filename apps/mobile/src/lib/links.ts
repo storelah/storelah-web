@@ -13,4 +13,6 @@ export const LINKS = {
   app: (slug: string) => unbuilt(`/apps/${encodeURIComponent(slug)}`),
   /** The Build screen with a starter picked. */
   buildFrom: (template: string) => unbuilt(`/build?template=${encodeURIComponent(template)}`),
+  /** The Build screen reopening a conversation. */
+  chat: (id: string) => unbuilt(`/build?c=${encodeURIComponent(id)}`),
 } as const;
