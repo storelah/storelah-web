@@ -11,7 +11,10 @@ import { JobCardStack, cardStatus, cardTitle } from "@/features/capture/JobCardS
 import { warmCapture } from "@/features/capture/transport";
 import { FAILED_STAY_MS, FILED_REST_MS, MAX_RECORDING_MS, WARM_EVERY_MS, useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
+import { haptic } from "@/ui/haptics";
 
+// The dock reaches the API client through the records invalidation; the session cookie is stubbed.
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("@/lib/auth/session", () => ({
   useSession: () => ({ state: "ready", me: { user: { id: "user-a" } } }),
 }));
@@ -249,6 +252,21 @@ describe("JobCardStack", () => {
     expect(onDismiss).toHaveBeenCalledWith("b");
     activate(screen.getByTestId("job-card-dismiss-d"));
     expect(onDismiss).toHaveBeenCalledWith("d");
+  });
+
+  it("buzzes an outcome once per card, not again when the stack mounts it anew", () => {
+    const error = jest.spyOn(haptic, "error");
+    const success = jest.spyOn(haptic, "success");
+    const cards = [card({ key: "felt-1", state: "failed", error: "No." }), card({ key: "felt-2", state: "filed" })];
+    const first = render(<JobCardStack cards={cards} onDismiss={() => {}} />);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(success).toHaveBeenCalledTimes(1);
+    first.unmount();
+    render(<JobCardStack cards={cards} onDismiss={() => {}} />);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(success).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+    success.mockRestore();
   });
 
   it("hides the cards while typing", () => {

@@ -9,13 +9,14 @@ import { hideRows, restoreRows } from "./rows";
 
 type Deleted = ResponseOf<"recordsDelete">;
 
-/** After entries change in a collection: its table and summary, the apps (record counts, overview cards) and every
- *  component (charts and tables read the same entries). Only mounted queries refetch; the rest go stale. */
-export function invalidateRecords(client: QueryClient, collectionId: string): Promise<void> {
+/** After entries change in a collection (or in one not known here, without `collectionId`: every collection): its
+ *  table and summary, the apps (record counts, overview cards) and every component (charts and tables read the same
+ *  entries). Only mounted queries refetch; the rest go stale. */
+export function invalidateRecords(client: QueryClient, collectionId?: string): Promise<void> {
   return Promise.all([
-    client.invalidateQueries({ queryKey: qk.collection(collectionId) }),
+    client.invalidateQueries({ queryKey: collectionId ? qk.collection(collectionId) : qk.collections }),
     client.invalidateQueries({ queryKey: qk.apps }),
-    client.invalidateQueries({ queryKey: ["components"] }),
+    client.invalidateQueries({ queryKey: qk.components }),
   ]).then(() => undefined);
 }
 

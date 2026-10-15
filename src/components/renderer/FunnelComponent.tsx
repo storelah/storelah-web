@@ -4,23 +4,11 @@ import type { Field } from "@/lib/db/schema";
 import { shortNumber, shortValue } from "@/lib/format";
 import type { SeriesPoint } from "@/lib/records";
 import type { FunnelConfig } from "@/lib/registry/components";
+import { FUNNEL_STAGE_HEIGHT as STAGE_HEIGHT, funnelBandColor, funnelConversion, funnelShare } from "@storelah/shared/render/funnel";
 import { CardTitle, Empty } from "@/components/ui";
 import { cardFill, ColorCard, GlassWell } from "./color-card";
 import { EChart } from "./EChart";
 import { baseOption, CHART_HEIGHT, chartInk, DEFAULT_SERIES, itemTooltip } from "./echarts-base";
-
-/**
- * A #rrggbb colour mixed with white, keeping `keep` (0..1) of it. A solid tint rather than opacity, which the band's
- * label would inherit. Any other colour notation is returned as it is.
- */
-function tint(color: string, keep: number): string {
-  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
-  const mix = (i: number) => Math.round(parseInt(color.slice(i, i + 2), 16) * keep + 255 * (1 - keep)).toString(16).padStart(2, "0");
-  return `#${mix(1)}${mix(3)}${mix(5)}`;
-}
-
-/** Room per stage: a funnel of many stages grows taller instead of squashing its labels. */
-const STAGE_HEIGHT = 44;
 
 /**
  * Stages of a select field in choice order (stages with nothing in them included, as 0), each a band as wide as its
@@ -46,13 +34,9 @@ export function FunnelComponent({
   const fill = cardFill(config.card, colors);
   const onColor = !!fill;
   const ink = chartInk(onColor);
-  const band = (i: number) => {
-    const keep = 1 - (0.6 * i) / Math.max(1, stages.length - 1);
-    return onColor ? `rgba(255,255,255,${(0.3 + 0.65 * keep).toFixed(2)})` : tint(colors[0], keep);
-  };
   const fmt = (v: number) => (config.aggregate === "sum" && field ? shortValue(v, field).short : shortNumber(v).short);
   const first = stages[0]?.value ?? 0;
-  const share = (v: number) => (first > 0 ? `${Math.round((v / first) * 100)}%` : "–");
+  const share = (v: number) => funnelShare(v, first);
   const max = Math.max(0, ...stages.map((s) => s.value));
   const option = {
     ...baseOption(colors),
@@ -88,11 +72,11 @@ export function FunnelComponent({
         labelLine: { show: true, length: 12, lineStyle: { color: ink.guide } },
         emphasis: { label: { fontSize: 12 } },
         // One data colour, fading stage by stage: the funnel reads as one flow, not as unrelated categories.
-        data: stages.map((s, i) => ({ name: s.label, value: s.value, itemStyle: { color: band(i) } })),
+        data: stages.map((s, i) => ({ name: s.label, value: s.value, itemStyle: { color: funnelBandColor(i, stages.length, colors[0], onColor) } })),
       },
     ],
   };
-  const conversion = stages.length > 1 && first > 0 ? `${share(stages[stages.length - 1].value)} reach ${stages[stages.length - 1].label}` : undefined;
+  const conversion = funnelConversion(stages);
   return (
     <ColorCard fill={fill}>
       <CardTitle hint={conversion}>{title}</CardTitle>
