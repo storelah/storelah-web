@@ -10,7 +10,7 @@ import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "r
 
 import { tileOf } from "@storelah/shared/layout/bento";
 import { activeTheme } from "@storelah/shared/theme/palettes";
-import type { PreviewCard } from "@storelah/shared/templates/preview-overview";
+import { previewOverview, wireCollection, type PreviewCard } from "@storelah/shared/templates/preview-overview";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
 import { Bento, bentoColumns, type BentoTile } from "@/renderer/Bento";
@@ -18,8 +18,6 @@ import { Fit } from "@/renderer/Fit";
 import { CardBoundary, Problem } from "@/renderer/Problem";
 import { viewFor, type Collection, type RenderCtx } from "@/renderer/views";
 import { AppThemeProvider, COLORS, RADII, SPACE } from "@/ui/tokens";
-
-import { previewCards } from "./preview";
 
 /** The width a thumb's page is laid out at (two lanes, as on a wide screen) before it is scaled to the card. */
 export const THUMB_WIDTH = 760;
@@ -37,7 +35,7 @@ function tileFor(card: PreviewCard, today: string, colors: string[] | undefined)
   if (!result.ok) node = <Problem message={result.error} />;
   else if (!view || !col) node = <Problem message={`No preview for ${comp.type}`} />;
   else {
-    const collection = col as Collection;
+    const collection = wireCollection(col) as Collection;
     const ctx: RenderCtx<unknown> = {
       componentId: comp.id,
       slug: "",
@@ -72,7 +70,7 @@ function TemplatePreviewImpl({ spec, today, variant = "full", memoKey }: Props) 
   const { width } = useWindowDimensions();
   const theme = activeTheme({ color: spec.app.color ?? null, themed: spec.app.themed ?? true });
   const tiles = useMemo(
-    () => previewCards(spec, today, thumb, memoKey).map((c) => tileFor(c, today, theme?.chart)),
+    () => previewOverview(spec, today, { thumb, memoKey }).map((c) => tileFor(c, today, theme?.chart)),
     [spec, today, thumb, memoKey, theme],
   );
 

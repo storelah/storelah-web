@@ -9,6 +9,10 @@ import { COLORS } from "@/ui/tokens";
 // Build is pushed over the tabs from the "+" on Apps, so the tab bar and the capture dock are not on screen while a
 // template is picked or the builder is talked to. A template's preview and the model list open over it as sheets, the
 // same sheets as the rest of the app's (ui/sheet.ts).
+// A screen past the first, opened cold (a deep link) or pushed from outside the stack with `withAnchor`, keeps the
+// first screen below it, so its back button leads somewhere.
+export const unstable_settings = { anchor: "index" };
+
 export default function BuildLayout() {
   const { state } = useSession();
   // Outside (tabs), so it repeats the tabs' gate: wait while /api/me loads (a cold deep link such as

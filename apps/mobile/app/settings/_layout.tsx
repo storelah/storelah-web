@@ -7,6 +7,10 @@ import { COLORS } from "@/ui/tokens";
 
 // Settings is pushed over the tabs from the gear on Logs. Its first screen has nothing below it in this stack, so it
 // draws its own back button (BackToTabs) to return to Logs, or to Apps when opened cold.
+// A screen past the first, opened cold (a deep link) or pushed from outside the stack with `withAnchor`, keeps the
+// first screen below it, so its back button leads somewhere.
+export const unstable_settings = { anchor: "index" };
+
 export default function SettingsLayout() {
   const { state } = useSession();
   // Settings sits outside (tabs), so it repeats the tabs' gate. While /api/me is loading (a cold deep link) it waits

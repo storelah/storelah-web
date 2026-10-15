@@ -3,8 +3,8 @@
  * gets its data and draws it. One file per type here, collected in ./index.ts, which the app page's Renderer and the
  * template preview both dispatch through, so a type is drawn the same way in both.
  *
- * Server side only (no directive): `load` runs SQL through src/lib/records*.ts; `preview` computes the same data in
- * memory from a template's sample entries (src/lib/templates/preview-data.ts); `render` hands it to the type's
+ * Server side only (no directive): `load` runs SQL through src/lib/records*.ts; a template preview computes the same
+ * data in memory from sample entries instead (the shared previewOverview); `render` hands either to the type's
  * renderer component (client or server) with the same props in every mode.
  */
 import type { ReactNode } from "react";
@@ -12,15 +12,12 @@ import type { CollectionWithFields } from "@/lib/apps";
 import type { Field } from "@/lib/db/schema";
 import type { PageFilter } from "@/lib/page-filters";
 import type { ComponentType, ConfigOf, FormConfig } from "@/lib/registry/components";
-import type { PreviewTable } from "@/lib/templates/preview-data";
 
 /** live: the app page, data from the database. preview: a template page, data from sample entries. thumb: a gallery card's small picture of one. */
 export type ViewMode = "live" | "preview" | "thumb";
 
 /** What `load` gets: the page filters already narrowed to this component's collection. */
 export type LoadCtx<C> = { tenantId: string; col: CollectionWithFields; config: C; filters: PageFilter[]; today: string };
-
-export type PreviewCtx<C> = { table: PreviewTable; config: C; today: string };
 
 export type RenderCtx<C> = {
   mode: ViewMode;
@@ -46,8 +43,6 @@ export interface ComponentView<C, D = unknown> {
   readonly streamKey?: "filters" | "component";
   /** Its data from the database. Absent for a component without data (a form): it is drawn at once. */
   load?(ctx: LoadCtx<C>): Promise<D>;
-  /** The same data computed from sample entries. Absent: no template preview. */
-  preview?(ctx: PreviewCtx<C>): D;
   render(data: D, ctx: RenderCtx<C>): ReactNode;
 }
 

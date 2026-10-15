@@ -1,10 +1,7 @@
 // What the template screens read off a template (web src/components/templates/{TemplatePreview,describe}.tsx): its
-// spec, and its Overview as cards computed from sample entries by the shared previewOverview. The cards only change
-// with the spec (named by slug + updatedAt) or the day, and a gallery draws the same thumbs every time it scrolls back,
-// so they are memoised for the session, a bounded number of them, today's only.
+// spec, the key its Overview's cards are memoised under (the shared previewOverview), and the day they are drawn for.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { localToday } from "@storelah/shared/format";
-import { previewOverview, type PreviewCard } from "@storelah/shared/templates/preview-overview";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
 export type Template = ResponseOf<"templates">["templates"][number];
@@ -23,30 +20,5 @@ export function specOf(t: Pick<Template, "spec">): TemplateSpec | null {
     : null;
 }
 
-/** The memo key of a template's spec: it never changes without updatedAt. */
+/** The memo key of a template's spec (previewOverview's memoKey): it never changes without updatedAt. */
 export const specKey = (t: Pick<Template, "slug" | "updatedAt">) => `${t.slug}@${t.updatedAt}`;
-
-const MEMO = new Map<string, PreviewCard[]>();
-const MEMO_MAX = 120;
-let memoDay = "";
-
-/** The Overview's cards for `spec` (the top of the page for a thumb), memoised under `key` when one is given. */
-export function previewCards(spec: TemplateSpec, today: string, thumb: boolean, key?: string): PreviewCard[] {
-  if (!key) return previewOverview(spec, today, { thumb });
-  if (today !== memoDay) {
-    MEMO.clear();
-    memoDay = today;
-  }
-  const k = `${key}|${thumb ? "thumb" : "full"}`;
-  let cards = MEMO.get(k);
-  if (!cards) {
-    cards = previewOverview(spec, today, { thumb });
-    if (MEMO.size >= MEMO_MAX) {
-      // The oldest entry goes first: a Map iterates in insertion order.
-      const [oldest] = MEMO.keys();
-      MEMO.delete(oldest);
-    }
-    MEMO.set(k, cards);
-  }
-  return cards;
-}

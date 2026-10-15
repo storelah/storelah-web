@@ -16,6 +16,7 @@ import { useSession, type SessionState } from "@/lib/auth/session";
 import { registerOutbox, signOut } from "@/lib/auth/sign-out";
 import { consentGivenAt, giveConsent } from "@/lib/consent";
 import { kv } from "@/lib/kv";
+import { useBuildModelStore } from "@/store/build-model";
 import { useLogsVisit } from "@/store/logs-visit";
 
 jest.mock("@/lib/auth/client", () => ({
@@ -154,7 +155,7 @@ describe("Settings", () => {
   it("opens a template's own screen, never its web page (which has no session and lands on the sign-in wall)", () => {
     show(me(), [{ slug: "b", name: "Budget", status: "published", adoptCount: 3 }]);
     fireEvent.press(screen.getByTestId("template-b"));
-    expect(mockPush).toHaveBeenCalledWith("/templates/b");
+    expect(mockPush).toHaveBeenCalledWith("/templates/b", { withAnchor: true });
     expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
 
@@ -325,6 +326,7 @@ describe("Sign out", () => {
     kv.set("storelah:logsVisit", "2026-10-01T00:00:00.000Z");
     kv.set("storelah:onboarded", true);
     useLogsVisit.setState({ lastVisit: "2026-10-01T00:00:00.000Z" });
+    useBuildModelStore.getState().pick("qwen3.8-flash");
 
     await act(async () => {
       await expect(signOut(client)).resolves.toBe(true);
@@ -335,6 +337,8 @@ describe("Sign out", () => {
     expect(consentGivenAt("u1")).toBeNull();
     expect(kv.get("storelah:logsVisit")).toBeNull();
     expect(useLogsVisit.getState().lastVisit).toBeNull();
+    expect(kv.get("storelah:buildModel")).toBeNull();
+    expect(useBuildModelStore.getState().saved).toBeNull();
     expect(kv.get("storelah:onboarded")).toBe(true);
     expect(mockReplace).toHaveBeenCalledWith("/sign-in");
     alert.mockRestore();

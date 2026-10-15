@@ -7,6 +7,10 @@ import { COLORS } from "@/ui/tokens";
 
 // The gallery is pushed over the tabs (from Settings, or "Browse All Templates" on an empty Apps page or on Build).
 // Its first screen has nothing below it in this stack, so it draws its own back button (BackToTabs).
+// A screen past the first, opened cold (a deep link) or pushed from outside the stack with `withAnchor`, keeps the
+// first screen below it, so its back button leads somewhere.
+export const unstable_settings = { anchor: "index" };
+
 export default function TemplatesLayout() {
   const { state } = useSession();
   // Outside (tabs), so it repeats the tabs' gate: wait while /api/me loads (a cold deep link), and send a lost session
