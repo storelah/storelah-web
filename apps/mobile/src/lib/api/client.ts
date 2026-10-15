@@ -16,13 +16,22 @@ export class ApiFailure extends Error {
   readonly action: ErrorAction;
   /** Seconds to wait before trying again (a 429's body or Retry-After header). */
   readonly retryAfter?: number;
+  /** Every validation message a 400 carried (`errors[]` of records and templates), so a form can show them all. */
+  readonly errors: readonly string[];
 
-  constructor(status: number, action: ErrorAction, message: string, retryAfter?: number) {
+  constructor(
+    status: number,
+    action: ErrorAction,
+    message: string,
+    retryAfter?: number,
+    errors: readonly string[] = [],
+  ) {
     super(message);
     this.name = "ApiFailure";
     this.status = status;
     this.action = action;
     this.retryAfter = retryAfter;
+    this.errors = errors;
   }
 }
 
@@ -41,6 +50,11 @@ function retryAfterOf(res: Pick<Response, "headers">, body: unknown): number | u
   if (typeof fromBody === "number" && Number.isFinite(fromBody)) return fromBody;
   const header = Number(res.headers.get("retry-after"));
   return res.headers.has("retry-after") && Number.isFinite(header) ? header : undefined;
+}
+
+function errorsOf(body: unknown): string[] {
+  const list = (body as { errors?: unknown } | null)?.errors;
+  return Array.isArray(list) ? list.filter((e): e is string => typeof e === "string" && e !== "") : [];
 }
 
 async function readBody(res: Pick<Response, "text">): Promise<unknown> {
@@ -89,6 +103,7 @@ export async function failureOf(
     action,
     errorMessage(body),
     action === "limited" ? retryAfterOf(res, body) : undefined,
+    errorsOf(body),
   );
 }
 
