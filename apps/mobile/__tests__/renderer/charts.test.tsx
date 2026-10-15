@@ -7,6 +7,8 @@ import { Area, Bar, BarGroup, Line, StackedBar } from "victory-native";
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentType, ConfigOf } from "@storelah/shared/registry/components";
 import { burndownSeries, burndownVerdict } from "@storelah/shared/render/burndown";
+import { chartHint } from "@storelah/shared/render/chart";
+import { funnelConversion, funnelTint as tint } from "@storelah/shared/render/funnel";
 import {
   previewBurndown,
   previewChart,
@@ -21,16 +23,13 @@ import { DEFAULT_SERIES, ON_COLOR_SERIES } from "@storelah/shared/theme/chart";
 import {
   axisLabels,
   burndownSummary,
-  chartHint,
   chartModel,
   chartSummary,
   funnelBands,
-  funnelConversion,
   funnelSummary,
   pieSlices,
   readouts,
   tickIndices,
-  tint,
   type Fmt,
 } from "@/renderer/charts/model";
 import { VIEWS, type Collection, type RenderCtx } from "@/renderer/views";

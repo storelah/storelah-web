@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { type FilterCollection, pageFilterParams, parsePageFilters } from "../src/records/filters";
+import { chartHint } from "../src/render/chart";
 import { chipFilterParams, chipItems, chipOn, toggleChip } from "../src/render/filter-chips";
+import { funnelBandColor, funnelConversion, funnelShare, funnelTint } from "../src/render/funnel";
 import { LEADERBOARD_PERIOD, leaderLabel, leaderRatios } from "../src/render/leaderboard";
 import { streakBest, streakChip, streakDayName, streakDays, streakRule } from "../src/render/streak";
 
@@ -82,4 +84,25 @@ test("leaderboard labels, period and bars against the leader", () => {
   assert.deepEqual(leaderRatios([{ value: 10 }, { value: 5 }, { value: 0 }]), [1, 0.5, 0]);
   assert.deepEqual(leaderRatios([{ value: 0 }]), [0]);
   assert.deepEqual(leaderRatios([]), []);
+});
+
+test("chart hint: the aggregate, its field, the bucket and the split", () => {
+  assert.equal(chartHint({ collection: "b", kind: "line", x: { field: "d", bucket: "week" }, y: { aggregate: "count" } }, false), "count by d (week)");
+  assert.equal(
+    chartHint({ collection: "b", kind: "bar", x: { field: "category", bucket: "value" }, y: { aggregate: "sum", field: "amount" }, series: "paid" }, true),
+    "sum of amount by category and paid",
+  );
+});
+
+test("funnel bands fade one colour, shares read against the first stage, the hint names the last", () => {
+  assert.equal(funnelTint("#2563eb", 1), "#2563eb");
+  assert.equal(funnelTint("#000000", 0.5), "#808080");
+  assert.equal(funnelTint("rgb(1,2,3)", 0.5), "rgb(1,2,3)");
+  assert.deepEqual([0, 1, 2].map((i) => funnelBandColor(i, 3, "#2563eb", false)), ["#2563eb", funnelTint("#2563eb", 0.7), funnelTint("#2563eb", 0.4)]);
+  assert.equal(funnelBandColor(0, 1, "#2563eb", true), "rgba(255,255,255,0.95)");
+  assert.equal(funnelShare(5, 10), "50%");
+  assert.equal(funnelShare(5, 0), "–");
+  assert.equal(funnelConversion([{ label: "Lead", value: 10 }, { label: "Won", value: 4 }]), "40% reach Won");
+  assert.equal(funnelConversion([{ label: "Lead", value: 10 }]), undefined);
+  assert.equal(funnelConversion([{ label: "Lead", value: 0 }, { label: "Won", value: 0 }]), undefined);
 });

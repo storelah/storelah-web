@@ -21,6 +21,7 @@ import type { CaptureQueue } from "@storelah/shared/capture/queue-core";
 import { dockBottom, ORB_SIZE, TAB_BAR_HEIGHT } from "@/features/shell/FloatingTabBar";
 import { StaticOrb } from "@/features/shell/StaticOrb";
 import { qk } from "@/lib/api/queries/keys";
+import { invalidateRecords } from "@/lib/api/queries/records";
 import { useSession } from "@/lib/auth/session";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
@@ -166,11 +167,8 @@ export function DockProvider({ recorder = null, children }: { recorder?: DockRec
   useEffect(
     () =>
       onCaptureChanged(({ final }) => {
-        void queryClient.invalidateQueries({ queryKey: qk.captures().slice(0, 1) });
-        if (!final) return;
-        void queryClient.invalidateQueries({ queryKey: qk.apps });
-        void queryClient.invalidateQueries({ queryKey: ["collections"] });
-        void queryClient.invalidateQueries({ queryKey: ["components"] });
+        void queryClient.invalidateQueries({ queryKey: qk.captureLogs });
+        if (final) void invalidateRecords(queryClient);
       }),
     [queryClient],
   );

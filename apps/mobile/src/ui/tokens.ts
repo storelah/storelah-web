@@ -4,6 +4,7 @@ import { createContext, createElement, useContext, useMemo, type ReactNode } fro
 
 import { ON_COLOR_SHADE_ALPHA, SHADE_MIX, onColorTokens } from "@storelah/shared/render/color-card";
 import { heatMix } from "@storelah/shared/render/heat-scale";
+import { mixHex } from "@storelah/shared/theme/chart";
 import { resolveThemeTokens, type AppTheme, type ThemeTokens } from "@storelah/shared/theme/palettes";
 import { COLORS, MOTION, RADII } from "@storelah/shared/theme/tokens";
 
@@ -145,21 +146,6 @@ export const ORB = {
 
 /** Line-art strokes (onboarding drawings): the soft stroke beside ink. */
 export const ART_SOFT = "#a1a1aa";
-
-/**
- * A #rrggbb colour mixed into another #rrggbb, keeping `keep` (0..1) of the first (CSS `color-mix(in srgb, …)`). Any
- * other notation returns the first colour as it is.
- */
-export function mixHex(color: string, into: string, keep: number): string {
-  const hex = /^#[0-9a-f]{6}$/i;
-  if (!hex.test(color) || !hex.test(into)) return color;
-  const ch = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16);
-  const mix = (i: number) =>
-    Math.round(ch(color, i) * keep + ch(into, i) * (1 - keep))
-      .toString(16)
-      .padStart(2, "0");
-  return `#${mix(1)}${mix(3)}${mix(5)}`;
-}
 
 /** A heat cell's fill and the ink drawn on it; `strong` for the two darkest shades (where a blue mark would vanish). */
 export type HeatShade = { bg: string; ink: string; strong: boolean };
