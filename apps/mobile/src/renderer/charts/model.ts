@@ -5,6 +5,7 @@ import { dayLabels } from "@storelah/shared/format";
 import type { GroupedSeries, SeriesPoint } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
 import type { burndownPace } from "@storelah/shared/render/burndown";
+import { funnelBandColor, funnelShare } from "@storelah/shared/render/funnel";
 
 /** A point's figure (destructured: `.value` reads as a shared value to the lint). */
 const figure = ({ value }: SeriesPoint) => value;
@@ -18,8 +19,6 @@ export const CHART_HEIGHT = 220;
 export const BAR_MAX_WIDTH = 28;
 /** The rounded top of a bar (web BAR_RADIUS). */
 export const BAR_RADIUS = 8;
-/** Room per funnel stage: a funnel of many stages grows taller instead of squashing its labels (web STAGE_HEIGHT). */
-export const STAGE_HEIGHT = 44;
 /** At most this many labels along x: a month of days cannot all be named on a phone. */
 export const MAX_X_LABELS = 6;
 
@@ -40,12 +39,6 @@ export function tickIndices(n: number, max = MAX_X_LABELS): number[] {
   if (n <= 0) return [];
   const step = n <= max ? 1 : Math.ceil(n / max);
   return Array.from({ length: Math.ceil(n / step) }, (_, k) => k * step);
-}
-
-/** The card's hint, word for word the web's: what is aggregated, by what, and split by what. */
-export function chartHint(config: ConfigOf<"chart">, split: boolean): string {
-  const { x, y } = config;
-  return `${y.aggregate}${y.field ? ` of ${y.field}` : ""} by ${x.field}${x.bucket !== "value" ? ` (${x.bucket})` : ""}${split ? ` and ${config.series}` : ""}`;
 }
 
 export type PlotSeries = { key: YKey; label: string; values: number[]; color: string };
@@ -145,19 +138,6 @@ export function chartSummary(model: ChartModel, fmt: Fmt): string {
   return `${model.kind === "bar" ? "Bar" : "Line"} chart of ${points}: ${parts.join(", ")}.`;
 }
 
-/**
- * A #rrggbb colour mixed with white, keeping `keep` (0..1) of it: a solid tint rather than opacity (web
- * FunnelComponent `tint`). Any other notation is returned as it is.
- */
-export function tint(color: string, keep: number): string {
-  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
-  const mix = (i: number) =>
-    Math.round(parseInt(color.slice(i, i + 2), 16) * keep + 255 * (1 - keep))
-      .toString(16)
-      .padStart(2, "0");
-  return `#${mix(1)}${mix(3)}${mix(5)}`;
-}
-
 /** A funnel band never narrows below this share of the widest, so an empty stage still shows (web minSize 8%). */
 export const FUNNEL_MIN = 0.08;
 
@@ -173,7 +153,6 @@ export function funnelBands(stages: SeriesPoint[], color: string, onColor: boole
   const first = stages[0] ? figure(stages[0]) : 0;
   const width = (v: number) => (max > 0 ? Math.max(FUNNEL_MIN, v / max) : FUNNEL_MIN);
   return stages.map((s, i) => {
-    const keep = 1 - (0.6 * i) / Math.max(1, stages.length - 1);
     const amount = figure(s);
     const top = width(amount);
     const next = stages[i + 1];
@@ -181,21 +160,11 @@ export function funnelBands(stages: SeriesPoint[], color: string, onColor: boole
       label: s.label,
       amount,
       share: funnelShare(amount, first),
-      color: onColor ? `rgba(255,255,255,${(0.3 + 0.65 * keep).toFixed(2)})` : tint(color, keep),
+      color: funnelBandColor(i, stages.length, color, onColor),
       top,
       bottom: next ? width(figure(next)) : Math.max(FUNNEL_MIN, top * 0.8),
     };
   });
-}
-
-/** A stage's share of the first stage, or a dash when the first is empty. */
-export const funnelShare = (v: number, first: number) => (first > 0 ? `${Math.round((v / first) * 100)}%` : "–");
-
-/** The card's hint: how many of the first stage reach the last (web FunnelComponent `conversion`). */
-export function funnelConversion(stages: SeriesPoint[]): string | undefined {
-  const first = stages[0] ? figure(stages[0]) : 0;
-  const last = stages[stages.length - 1];
-  return stages.length > 1 && first > 0 ? `${funnelShare(figure(last), first)} reach ${last.label}` : undefined;
 }
 
 export function funnelSummary(stages: SeriesPoint[], fmt: Fmt): string {

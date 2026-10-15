@@ -49,6 +49,11 @@ export type OutboxItem = {
   text?: string;
   /** The WAV bytes (an ArrayBuffer rather than a Blob: Safari has been unreliable storing Blobs in IndexedDB). */
   audio?: ArrayBuffer;
+  /**
+   * Where the recording is kept instead, as a file (the phone app): the store owns that file and deletes it once the
+   * item no longer names it (accepted, rejected, deleted). Dropped with the bytes when the item is accepted or rejected.
+   */
+  audioUri?: string;
   mime?: string;
   appId?: string;
   createdAt: number;
@@ -67,7 +72,10 @@ export type OutboxItem = {
   error?: string;
 };
 
-export type NewEntry = { kind: "voice"; audio: ArrayBuffer; mime: string; appId?: string } | { kind: "text"; text: string; appId?: string };
+export type NewEntry =
+  | { kind: "voice"; audio: ArrayBuffer; mime: string; appId?: string }
+  | { kind: "voice"; audioUri: string; mime: string; appId?: string }
+  | { kind: "text"; text: string; appId?: string };
 
 export function newItem(entry: NewEntry, key: string, now: number): OutboxItem {
   return { ...entry, key, createdAt: now, state: "pending", attempts: 0, nextAttemptAt: now, leaseUntil: 0 };
@@ -110,9 +118,9 @@ export function classify(status: number, body: { captureId?: unknown; error?: un
 export function afterUpload(item: OutboxItem, outcome: UploadOutcome, now: number): OutboxItem {
   switch (outcome.kind) {
     case "accepted":
-      return { ...item, state: "uploaded", captureId: outcome.captureId, audio: undefined, leaseUntil: 0, error: undefined };
+      return { ...item, state: "uploaded", captureId: outcome.captureId, audio: undefined, audioUri: undefined, leaseUntil: 0, error: undefined };
     case "rejected":
-      return { ...item, state: "rejected", audio: undefined, leaseUntil: 0, error: outcome.reason };
+      return { ...item, state: "rejected", audio: undefined, audioUri: undefined, leaseUntil: 0, error: outcome.reason };
     case "signed-out":
       return { ...item, leaseUntil: 0, error: outcome.reason };
     case "retry": {

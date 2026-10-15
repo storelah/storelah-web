@@ -54,7 +54,7 @@ const EMPTY: TableRow[] = [];
 const flat = new WeakMap<Rows, TableRow[]>();
 
 const isRowsKey = (key: readonly unknown[]) =>
-  (key[0] === "collections" || key[0] === "components") && key[2] === "rows";
+  (key[0] === qk.collections[0] || key[0] === qk.components[0]) && key[2] === "rows";
 
 /** Drops the rows `ids` from every cached table (a collection's and its table components'), returning what each
  *  cache held so `restoreRows` can put it back. Rows are unique by id, so other tables are untouched. */

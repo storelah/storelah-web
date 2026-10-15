@@ -12,6 +12,7 @@ import type { AppViewName } from "@storelah/shared/app/views";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { LogsFeed } from "@/features/logs/LogsFeed";
+import { identityHref } from "@/features/structure/IdentityEditor";
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
@@ -111,7 +112,11 @@ export function AppPage({
       ) : null}
       {app ? (
         <>
-          <AppHeader app={app} paletteOpen={paletteOpen && canEdit} />
+          <AppHeader
+            app={app}
+            paletteOpen={paletteOpen && canEdit}
+            onEditIdentity={canEdit ? () => router.push(identityHref(app.slug)) : undefined}
+          />
           <ViewSwitcher value={view} onChange={onView} />
         </>
       ) : null}
@@ -136,7 +141,7 @@ export function AppPage({
         >
           {top}
           {bundle && view !== "recordings" ? (
-            <ViewBody view={view} bundle={bundle} f={f} onFilters={onFilters} />
+            <ViewBody view={view} bundle={bundle} f={f} onFilters={onFilters} canEdit={canEdit} />
           ) : null}
         </KeyboardAwareScrollView>
       )}

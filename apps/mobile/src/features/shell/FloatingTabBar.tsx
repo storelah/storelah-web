@@ -78,12 +78,15 @@ export function FloatingTabBar({ state, navigation, insets, hidden = false, orb 
     <View pointerEvents="box-none" testID="tab-bar-dock" style={[styles.dock, { bottom: dockBottom(insets.bottom) }]}>
       <View accessibilityRole="tablist" testID="tab-bar" style={[styles.pill, !glass && styles.opaque]}>
         {glass ? (
-          <BlurView
-            testID="tab-bar-blur"
-            intensity={60}
-            tint="systemChromeMaterialLight"
-            style={StyleSheet.absoluteFill}
-          />
+          // The glass is clipped to the pill on its own, so the orb can swell past the bar's edge (×1.25 recording).
+          <View pointerEvents="none" style={styles.glass}>
+            <BlurView
+              testID="tab-bar-blur"
+              intensity={60}
+              tint="systemChromeMaterialLight"
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
         ) : null}
         {tab("apps")}
         <View style={styles.slot}>
@@ -118,6 +121,15 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.line,
+  },
+  glass: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
     overflow: "hidden",
   },
   opaque: { backgroundColor: COLORS.bg },

@@ -1,6 +1,4 @@
 /** Small helpers the template pages, cards and the publish flow share; free of the preview, so client code can import them. */
-import type { TemplateCategory } from "@/lib/db/schema";
-import { TEMPLATE_CATEGORIES } from "@storelah/shared/domain/enums";
 
 export const templateHref = (slug: string) => `/templates/${slug}`;
 
@@ -11,17 +9,8 @@ export const TEMPLATES_INTRO = "Start an app from one of these. You get its tabl
 export const templatesHref = (filter?: string | null) =>
   filter && filter !== "all" ? `/templates?category=${encodeURIComponent(filter)}` : "/templates";
 
-/** The categories in the order the chips and the publish dialog list them. */
-export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
-  health: "Health & fitness",
-  money: "Money",
-  business: "Business",
-  travel: "Travel",
-  habits: "Habits",
-  other: "Other",
-};
-
-export const categoryOptions = TEMPLATE_CATEGORIES.map((value) => ({ value, label: TEMPLATE_CATEGORY_LABELS[value] }));
+// The category names and the publish form's choices are shared with the phone app.
+export { TEMPLATE_CATEGORY_LABELS, categoryOptions } from "@storelah/shared/templates/gallery";
 
 /** Where the publish flow leaves the components an export had to leave out, for the draft's page to show. */
 export const skippedKey = (slug: string) => `template-skipped:${slug}`;

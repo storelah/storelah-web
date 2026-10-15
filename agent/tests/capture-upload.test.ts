@@ -93,6 +93,65 @@ test("only the recorder's WAV format is taken", () => {
   assert.equal(checkAudio(wav(1, 8000)).ok, false);
 });
 
+/**
+ * The WAV the iPhone app records (apps/mobile/src/features/capture/recorder-config.ts: AVAudioRecorder, LINEARPCM,
+ * 16 kHz, mono, 16-bit LE): Core Audio puts an `FLLR` padding chunk between "fmt " and "data" so the samples start on
+ * a 4 KiB boundary. `fmtSize` 18 is the WAVEFORMATEX form (a zero cbSize after the 16 PCM bytes).
+ */
+function appleWav(seconds: number, fmtSize = 16, fllrFirst = false): Uint8Array {
+  const bytes = Math.round(seconds * 16000) * 2;
+  const fmt = new Uint8Array(8 + fmtSize);
+  const f = new DataView(fmt.buffer);
+  fmt.set([0x66, 0x6d, 0x74, 0x20]); // "fmt "
+  f.setUint32(4, fmtSize, true);
+  f.setUint16(8, 1, true);
+  f.setUint16(10, 1, true);
+  f.setUint32(12, 16000, true);
+  f.setUint32(16, 32000, true);
+  f.setUint16(20, 2, true);
+  f.setUint16(22, 16, true);
+  const head = 12 + fmt.length;
+  // FLLR fills up to the 4 KiB boundary, minus its own and the data chunk's 8-byte headers.
+  const fllrSize = 4096 - head - 8 - 8;
+  const fllr = new Uint8Array(8 + fllrSize);
+  fllr.set([0x46, 0x4c, 0x4c, 0x52]); // "FLLR"
+  new DataView(fllr.buffer).setUint32(4, fllrSize, true);
+  const b = new Uint8Array(4096 + bytes);
+  const v = new DataView(b.buffer);
+  b.set([0x52, 0x49, 0x46, 0x46], 0); // "RIFF"
+  v.setUint32(4, b.length - 8, true);
+  b.set([0x57, 0x41, 0x56, 0x45], 8); // "WAVE"
+  const [first, second] = fllrFirst ? [fllr, fmt] : [fmt, fllr];
+  b.set(first, 12);
+  b.set(second, 12 + first.length);
+  b.set([0x64, 0x61, 0x74, 0x61], 4088); // "data"
+  v.setUint32(4092, bytes, true);
+  return b;
+}
+
+test("the iPhone recorder's WAV, with its FLLR padding chunk, is taken", () => {
+  for (const b of [appleWav(4), appleWav(4, 18), appleWav(4, 16, true)]) {
+    assert.equal(sniffAudio(b), "wav");
+    assert.equal(wavSeconds(b), 4);
+    const check = checkAudio(b);
+    assert.ok(check.ok);
+    assert.equal(check.format, "wav");
+    assert.equal(check.mime, "audio/wav");
+    assert.equal(check.seconds, 4);
+  }
+  // Its longest take (120 s, apps/mobile/src/store/dock.ts MAX_RECORDING_MS) fits under the size cap with the padding.
+  const longest = appleWav(120);
+  assert.ok(longest.length < MAX_UPLOAD_BYTES);
+  assert.equal(checkAudio(longest).ok, true);
+  // The same file at the simulator's default 44.1 kHz, or as float, is refused (09-RISKS-AND-DECISIONS.md R2).
+  const at44 = appleWav(1);
+  new DataView(at44.buffer).setUint32(24, 44100, true);
+  assert.deepEqual(checkAudio(at44), { ok: false, status: 415, error: "That recording is not in a format we can read." });
+  const float = appleWav(1);
+  new DataView(float.buffer).setUint16(20, 3, true);
+  assert.equal(checkAudio(float).ok, false);
+});
+
 test("an MP3's length is the sum of every frame", () => {
   const s = mp3Seconds(mp3(framesFor(10)));
   assert.ok(s !== null && Math.abs(s - 10) < 0.03, String(s));

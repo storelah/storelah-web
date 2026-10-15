@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CHART_SCHEME, DEFAULT_SERIES, ON_COLOR_SERIES, chartInk, heatShades, seriesColors } from "../src/theme/chart";
+import { CHART_SCHEME, DEFAULT_SERIES, ON_COLOR_SERIES, chartInk, heatShades, mixHex, seriesColors } from "../src/theme/chart";
 import { DEFAULT_DATA_THEME } from "../src/theme/palettes";
 
 test("seriesColors: on colour always white; otherwise the app's, or the default blue", () => {
@@ -22,4 +22,12 @@ test("chart schemes and heat shades keep their literal colours", () => {
   assert.deepEqual(heatShades("#2563eb"), ["#c8d6f4", "#98b4f2", "#648fef", "#2563eb"]);
   assert.deepEqual(heatShades("red"), ["red", "red", "red", "red"]);
   assert.ok(heatShades("#2563eb", true).every((c) => c.startsWith("rgba(255,255,255,")));
+});
+
+test("mixHex: keeps a share of the first colour, leaves other notations alone", () => {
+  assert.equal(mixHex("#000000", "#ffffff", 0.5), "#808080");
+  assert.equal(mixHex("#2563eb", "#ffffff", 1), "#2563eb");
+  assert.equal(mixHex("#2563eb", "#ffffff", 0), "#ffffff");
+  assert.equal(mixHex("red", "#ffffff", 0.5), "red");
+  assert.equal(mixHex("#2563eb", "white", 0.5), "#2563eb");
 });
