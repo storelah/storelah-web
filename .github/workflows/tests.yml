@@ -1,8 +1,18 @@
 name: Tests
 
-# Runs the agent/data-layer tests on every pull request (and on main), against a real, migrated Postgres, so the
-# tenant isolation test (agent/tests/tenant-isolation.test.ts) is never skipped: it only runs when TEST_DATABASE_URL
-# is set. Then runs the pre-release isolation check (scripts/check-isolation.ts) the deploy runs after migrations.
+# Runs on every pull request (and on main):
+#   - agent-test: the agent/data-layer tests against a real, migrated Postgres, so the tenant isolation test
+#     (agent/tests/tenant-isolation.test.ts) is never skipped (it only runs when TEST_DATABASE_URL is set), then the
+#     pre-release isolation check (scripts/check-isolation.ts) the deploy runs after migrations.
+#   - checks: typecheck, lint and a production build, as Railpack builds it.
+# Every job installs only the web app (--filter storelah, as railpack.json does): the Expo app and packages/shared have
+# their own workflow (mobile.yml).
+#   - upgrade-path: the deploy's own pre-deploy command (pnpm release) on a database that ALREADY holds an older
+#     commit's migrations, the way production does. A fresh database alone hid that the squashed baseline could not be
+#     applied to production (#26), so every migration change must also apply on top of:
+#       * base:   the PR's base commit (push: the previous main), i.e. what production runs after the last deploy;
+#       * legacy: 0635279, the last deploy before the baseline squash (the old 0000-0030 chain), so the adoption path
+#                 in scripts/migrate.ts stays tested.
 on:
   pull_request:
   push:
@@ -45,10 +55,95 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter storelah
       - name: Migrate
         run: pnpm db:migrate
       - name: Tests (including tenant isolation)
         run: pnpm agent:test
       - name: Pre-release isolation check
         run: pnpm db:check-isolation
+
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Read while Next collects route config (the pool and auth are built at import), never connected to: placeholders.
+      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+      BETTER_AUTH_SECRET: ci-build-throwaway-secret-0123456789abcdef
+      BETTER_AUTH_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter storelah
+      - name: Typecheck
+        run: pnpm exec next typegen && pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      # No database is reached at build time: src/instrumentation.ts skips the build phase, as on Railway.
+      - name: Build
+        run: pnpm build
+
+  upgrade-path:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [base, legacy]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: storelah_upgrade
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d storelah_upgrade"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/storelah_upgrade
+      DATABASE_DIRECT_URL: postgres://postgres:postgres@localhost:5432/storelah_upgrade
+      # What pnpm release needs besides the database (Payload's secret derives from it). Throwaway values.
+      BETTER_AUTH_SECRET: ci-upgrade-path-throwaway-secret-0123456789abcdef
+      BETTER_AUTH_URL: http://localhost:3000
+      ADMIN_EMAILS: ""
+      # The commit the database is first migrated with.
+      FROM_REF: ${{ matrix.from == 'legacy' && '0635279' || github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter storelah
+      - name: Migrate with ${{ matrix.from }} (${{ env.FROM_REF }})'s drizzle/
+        run: |
+          mkdir -p "$RUNNER_TEMP/from"
+          git archive "$FROM_REF" drizzle | tar -x -C "$RUNNER_TEMP/from"
+          pnpm exec tsx --tsconfig tsconfig.json scripts/migrate-folder.ts "$RUNNER_TEMP/from/drizzle"
+      - name: Existing users, one workspace each (as production has them)
+        run: |
+          psql "$DATABASE_DIRECT_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          insert into tenants (id, name) values
+            ('aaaaaaaa-0000-4000-8000-000000000001', 'A''s workspace'),
+            ('aaaaaaaa-0000-4000-8000-000000000002', 'B''s workspace');
+          insert into auth_users (id, name, email, tenant_id) values
+            ('ci-user-a', 'A', 'a@ci.invalid', 'aaaaaaaa-0000-4000-8000-000000000001'),
+            ('ci-user-b', 'B', 'b@ci.invalid', 'aaaaaaaa-0000-4000-8000-000000000002');
+          SQL
+      - name: Pre-deploy (pnpm release) on top
+        run: pnpm release
+      - name: Pre-deploy again (must be a no-op)
+        run: pnpm release

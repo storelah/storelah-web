@@ -8,7 +8,7 @@ import { db } from "@/lib/db/client";
 import { currentTenantId } from "@/lib/db/tenant";
 import { env } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
-import { livekitEnv } from "../livekit-env";
+import { livekitConfigured, livekitEnv } from "../livekit-env";
 import { DEFAULT_TTL_SECONDS, durationSeconds, roomPrefix } from "../voice-session";
 
 export type VoiceTokenResponse = { url: string; token: string; room: string };
@@ -94,6 +94,10 @@ async function oneAtATime<T>(userId: string, fn: () => Promise<T>): Promise<T | 
 export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
+  // No LiveKit server on this deployment (agent/README.md, Deploying on Railway): say so instead of a retryable 500.
+  if (!livekitConfigured()) {
+    return NextResponse.json({ error: "Voice conversations are not available yet." }, { status: 503, headers: { "cache-control": "no-store" } });
+  }
   try {
     const [{ userId, name }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
     const limited = await rateLimit("voice", userId);

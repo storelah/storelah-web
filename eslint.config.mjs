@@ -18,6 +18,11 @@ const eslintConfig = defineConfig([
     "src/payload/migrations/**",
     "src/payload/payload-types.ts",
     "src/app/(payload)/admin/importMap.js",
+    // Workspace members lint with their own configs (apps/mobile: eslint-config-expo).
+    "apps/**",
+    "packages/**",
+    // Agent worktrees are full checkouts of the repo.
+    ".claude/**",
   ]),
 ]);
 
