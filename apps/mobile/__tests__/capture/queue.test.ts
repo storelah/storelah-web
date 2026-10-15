@@ -148,6 +148,30 @@ describe("outbox store (sqlite)", () => {
     expect(await b.all()).toHaveLength(1);
   });
 
+  it("keeps a recording's path from Documents, so it is still found after iOS moves the app's container", async () => {
+    const s = createOutboxStore("user-a");
+    fsMock.__addFile("file:///docs/recording-1.wav");
+    await s.put(item("k1", { kind: "voice", text: undefined, audioUri: "file:///docs/recording-1.wav" }));
+    expect(rawRows()[0].audio_uri).toBe("outbox/user-a/k1.wav");
+
+    fsMock.__moveDocuments("file:///container-2/Documents/");
+    const [moved] = await s.all();
+    expect(moved.audioUri).toBe("file:///container-2/Documents/outbox/user-a/k1.wav");
+    expect(await uploadCapture(moved)).toMatchObject({ status: 202 });
+    expect(fsMock.uploadAsync.mock.calls[0][1]).toBe(moved.audioUri);
+
+    await s.delete("k1");
+    expect(fsMock.__files()).toEqual([]);
+  });
+
+  it("wipe also deletes the copies sending recordings left in Caches/uploads/", async () => {
+    const s = createOutboxStore("user-a");
+    fsMock.__addFile("file:///caches/uploads/k0.wav");
+    fsMock.__addFile("file:///caches/other.bin");
+    await s.wipe();
+    expect(fsMock.__files()).toEqual(["file:///caches/other.bin"]);
+  });
+
   it("serialises read-modify-writes on the same row", async () => {
     const s = createOutboxStore("user-a");
     await s.put(item("k1"));
@@ -387,6 +411,18 @@ describe("uploadCapture (a recording)", () => {
     expect(await uploadCapture(voice())).toEqual({ status: 202, json: { captureId: "c7" }, retryAfter: null });
     const options = fsMock.uploadAsync.mock.calls[0][2] as FileSystem.UploadOptionsMultipart;
     expect(options.parameters).toEqual({ key: "key-12345" });
+  });
+
+  it("deletes the copy of the recording the upload leaves, whether it is answered or fails", async () => {
+    await uploadCapture(voice());
+    expect(fsMock.__files()).toEqual(["file:///docs/outbox/u/key-12345.wav"]);
+
+    fsMock.uploadAsync.mockImplementationOnce(async () => {
+      fsMock.__addFile("file:///caches/uploads/key-12345.wav");
+      throw new Error("The network connection was lost.");
+    });
+    await expect(uploadCapture(voice())).rejects.toThrow("The network connection was lost.");
+    expect(fsMock.__files()).toEqual(["file:///docs/outbox/u/key-12345.wav"]);
   });
 
   it("rejects an entry whose recording is gone, without sending", async () => {
