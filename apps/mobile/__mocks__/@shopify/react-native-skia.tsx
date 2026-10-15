@@ -23,6 +23,8 @@ export const RoundedRect = drawing("RoundedRect");
 export const Line = drawing("Line");
 export const LinearGradient = drawing("LinearGradient");
 export const RadialGradient = drawing("RadialGradient");
+export const Text = drawing("Text");
+export const DashPathEffect = drawing("DashPathEffect");
 
 type MockPath = Record<string, jest.Mock>;
 
@@ -66,6 +68,8 @@ export function __reset() {
     Line,
     LinearGradient,
     RadialGradient,
+    Text,
+    DashPathEffect,
     Skia.Path.Make,
     Skia.Path.MakeFromSVGString,
     Skia.Color,
