@@ -16,6 +16,10 @@ export const LINKS = {
     unbuilt(
       `/apps/${encodeURIComponent(slug)}${view && view !== "overview" ? `?view=${encodeURIComponent(view)}` : ""}`,
     ),
+  /** One Logs entry in its detail sheet (app/capture/[id].tsx). */
+  capture: (id: string) => unbuilt(`/capture/${encodeURIComponent(id)}`),
+  /** The key to the icons a Logs row can lead with (app/capture/legend.tsx). */
+  logsLegend: unbuilt("/capture/legend"),
   /** The Build screen with a starter picked. */
   buildFrom: (template: string) => unbuilt(`/build?template=${encodeURIComponent(template)}`),
   /** The Build screen reopening a conversation. */
