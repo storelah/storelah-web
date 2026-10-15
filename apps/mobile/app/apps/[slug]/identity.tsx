@@ -5,7 +5,7 @@ import { SessionPending } from "@/features/shell/SessionPending";
 import { IdentityEditor } from "@/features/structure/IdentityEditor";
 import { useSession } from "@/lib/auth/session";
 
-// The name and icon sheet (formSheet, registered in app/_layout.tsx) over an app's page:
+// The name and icon sheet (formSheet, registered in features/shell/RootStack.tsx) over an app's page:
 // storelah://apps/<slug>/identity. It sits outside (tabs), so it repeats the gate: only a signed-in, admitted, writable
 // session edits an app. Closing goes back; opened cold on a deep link there is nothing behind it, so it replaces itself
 // with the app's page.

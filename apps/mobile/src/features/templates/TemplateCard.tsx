@@ -25,10 +25,15 @@ function TemplateCardImpl({
   template,
   today,
   onOpen,
+  picked = false,
+  hint = "Opens the template",
 }: {
   template: Template;
   today: string;
   onOpen: (slug: string) => void;
+  /** Build's pick grid: the template picked there, said first in its label. */
+  picked?: boolean;
+  hint?: string;
 }) {
   const spec = specOf(template);
   const byline = bylineOf(template);
@@ -36,8 +41,9 @@ function TemplateCardImpl({
     <PressableScale
       onPress={() => onOpen(template.slug)}
       accessibilityRole="button"
-      accessibilityLabel={`${template.name}, ${byline}`}
-      accessibilityHint="Opens the template"
+      accessibilityLabel={`${template.name}${picked ? " (picked)" : ""}, ${byline}`}
+      accessibilityHint={hint}
+      accessibilityState={picked ? { selected: true } : undefined}
       testID={`template-card-${template.slug}`}
       style={styles.card}
     >

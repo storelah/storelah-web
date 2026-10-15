@@ -5,6 +5,7 @@ import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
@@ -38,6 +39,7 @@ export const ICONS = {
   add: Add01Icon,
   alert: Alert02Icon,
   apps: DashboardSquare01Icon,
+  arrowUp: ArrowUp02Icon,
   back: ArrowLeft01Icon,
   check: Tick02Icon,
   checkCircle: CheckmarkCircle02Icon,
