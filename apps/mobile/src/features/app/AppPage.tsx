@@ -139,6 +139,8 @@ export function AppPage({
             testID="app-scroll"
             bottomOffset={SPACE.lg}
             keyboardShouldPersistTaps="handled"
+            // A form's multiline field has no return key to close the keyboard: dragging the page does.
+            keyboardDismissMode="interactive"
             contentInsetAdjustmentBehavior="automatic"
             contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
             scrollIndicatorInsets={{ bottom: tabBarInset }}

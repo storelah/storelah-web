@@ -124,19 +124,25 @@ export function Menu({ label, title, subtitle, items, style, onDismiss, testID }
  * touches anywhere else (web: any pointer down outside). It stays hidden until the layer, and the menu itself, have
  * been measured, so it never shows in a wrong place first.
  */
-export function FloatingMenu({
-  anchor,
-  gap = SPACE.sm,
-  onClose,
-  backdropTestID,
-  ...menu
-}: Omit<MenuProps, "style" | "onDismiss"> & {
+export function FloatingMenu(props: FloatingMenuProps) {
+  // The layer's frame is only known inside the layer (usePortalFrame), so everything that places the menu is drawn
+  // there, not here beside the card that opened it.
+  return (
+    <Portal>
+      <FloatingMenuLayer {...props} />
+    </Portal>
+  );
+}
+
+type FloatingMenuProps = Omit<MenuProps, "style" | "onDismiss"> & {
   /** Where the menu opens beside, in window coordinates; null until measured. */
   anchor: WindowRect | null;
   gap?: number;
   onClose: () => void;
   backdropTestID?: string;
-}) {
+};
+
+function FloatingMenuLayer({ anchor, gap = SPACE.sm, onClose, backdropTestID, ...menu }: FloatingMenuProps) {
   const frame = usePortalFrame();
   const { top } = useSafeAreaInsets();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -146,7 +152,7 @@ export function FloatingMenu({
   };
   const place = anchor && frame && size ? placeMenu({ anchor, frame, size, gap, top }) : null;
   return (
-    <Portal>
+    <>
       {/* For fingers: VoiceOver stays in the menu and leaves it with its escape gesture (Menu's onDismiss). */}
       <Pressable
         accessible={false}
@@ -156,9 +162,11 @@ export function FloatingMenu({
         style={StyleSheet.absoluteFill}
       />
       <View onLayout={onLayout} style={[styles.floating, place ?? styles.unplaced]}>
-        <Menu {...menu} onDismiss={onClose} />
+        {/* Mounted again once placed: a layout animation started on the hidden, unplaced menu keeps drawing it at
+            the layer's corner after the wrapper moves, so the fade in starts only where the menu belongs. */}
+        <Menu key={place ? "placed" : "measuring"} {...menu} onDismiss={onClose} />
       </View>
-    </Portal>
+    </>
   );
 }
 

@@ -40,10 +40,12 @@ Deep links: `xcrun simctl openurl booted storelah://…` shows an "Open in Store
 ```bash
 cd apps/mobile
 CI=1 npx expo prebuild --platform ios --clean --no-install && (cd ios && pod install)
-xcodebuild -workspace ios/Storelah.xcworkspace -scheme Storelah -sdk iphonesimulator -destination "name=iPhone 18 Pro" -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build -quiet
+xcodebuild -workspace ios/Storelah.xcworkspace -scheme Storelah -sdk iphonesimulator -destination "name=iPhone 18 Pro" -derivedDataPath ios/build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build -quiet
 xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/Storelah.app
 xcrun simctl launch booted com.storelah.app --initialUrl http://localhost:8081
 ```
+
+The build is signed ad hoc (`CODE_SIGN_IDENTITY=-`), not unsigned: an unsigned simulator build carries no entitlements, the keychain then refuses SecureStore ("A required entitlement is not present") and the app shows "Can't reach Storelah" forever.
 
 ### Shut down
 

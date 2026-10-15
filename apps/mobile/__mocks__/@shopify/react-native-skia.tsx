@@ -45,8 +45,24 @@ function makePath(): MockPath {
   return path;
 }
 
+function makeBuilder(): MockPath {
+  const builder: MockPath = {
+    moveTo: jest.fn(() => builder),
+    lineTo: jest.fn(() => builder),
+    cubicTo: jest.fn(() => builder),
+    quadTo: jest.fn(() => builder),
+    close: jest.fn(() => builder),
+    addCircle: jest.fn(() => builder),
+    addRect: jest.fn(() => builder),
+    build: jest.fn(() => makePath()),
+    detach: jest.fn(() => makePath()),
+  };
+  return builder;
+}
+
 export const Skia = {
   Path: { Make: jest.fn(makePath), MakeFromSVGString: jest.fn(() => makePath()) },
+  PathBuilder: { Make: jest.fn(makeBuilder) },
   Color: jest.fn((color: string) => color),
 };
 
@@ -72,6 +88,7 @@ export function __reset() {
     DashPathEffect,
     Skia.Path.Make,
     Skia.Path.MakeFromSVGString,
+    Skia.PathBuilder.Make,
     Skia.Color,
     useFont,
   ].forEach((fn) => fn.mockClear());
