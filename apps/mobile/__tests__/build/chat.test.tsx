@@ -13,6 +13,7 @@ import { CHAT_BUSY, CHAT_TOO_LONG } from "@storelah/shared/ai/prompt-limits";
 import {
   ASSISTANT_ID,
   BUILT,
+  BUILT_SPEC,
   FIRST_REPLY,
   QUESTION,
   SECOND_REPLY,
@@ -93,6 +94,7 @@ function serve(over: Record<string, () => Response> = {}) {
       const next = replies.shift();
       return next ? next() : json(500, { error: "No reply queued" });
     }
+    if (path === "/api/apps/gym-log/spec") return json(200, { spec: BUILT_SPEC, warnings: [], skipped: [] });
     if (path === "/api/models") return json(200, { models: ["qwen-max"], default: "qwen-max", quotas: [] });
     if (path.startsWith("/api/templates?")) return json(200, { templates: [], mine: [] });
     if (path === "/api/templates/gym")
@@ -285,7 +287,9 @@ describe("fixture replay", () => {
     expect(await screen.findByText("Here is what I would track for your gym days.")).toBeOnTheScreen();
     expect(screen.getByTestId("build-part-structure")).toBeOnTheScreen();
     expect(screen.getByText("Workouts")).toBeOnTheScreen();
-    expect(screen.getByText("Exercise · Weight")).toBeOnTheScreen();
+    expect(screen.getByText("2 columns")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Exercise, text")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Weight, number, kg")).toBeOnTheScreen();
     expect(screen.getByText(QUESTION.question)).toBeOnTheScreen();
     // The route names the new conversation, as the web's URL does; the chat on screen stays the one started.
     expect(mockReplaceParams).toHaveBeenCalledWith({ c: CHAT_ID });
@@ -308,7 +312,8 @@ describe("fixture replay", () => {
     expect(answered).toMatchObject({ state: "output-available", output: QUESTION.options[1] });
 
     expect(screen.getByText(`Built ${BUILT.name}`)).toBeOnTheScreen();
-    expect(screen.getByText("Workouts: Exercise, Weight")).toBeOnTheScreen();
+    // The finished app is drawn from its exported spec, like a template card.
+    expect(screen.getByText("Stores workouts")).toBeOnTheScreen();
     expect(await screen.findByTestId("build-part-view")).toBeOnTheScreen();
     expect(screen.getByText(VIEW.title)).toBeOnTheScreen();
     expect(screen.getByText("Your gym log is ready.")).toBeOnTheScreen();
@@ -318,8 +323,30 @@ describe("fixture replay", () => {
     await waitFor(() =>
       expect(mockScreen.mock.calls.at(-1)?.[0].options).toMatchObject({ title: "Your App Is Ready" }),
     );
-    fireEvent.press(screen.getByText("Open App"));
+    fireEvent.press(screen.getByTestId("app-ready-open"));
     expect(mockDismissTo).toHaveBeenCalledWith("/apps/gym-log");
+  });
+});
+
+describe("answers", () => {
+  it("sends the person's own words for Something else on by itself, once they are typed", async () => {
+    serve();
+    replies = [() => streamResponse(FIRST_REPLY), () => streamResponse(SECOND_REPLY)];
+    await startChat();
+    expect(await screen.findByText(QUESTION.question)).toBeOnTheScreen();
+
+    fireEvent.press(screen.getByTestId("question-other"));
+    expect(screen.getByTestId("question-continue")).toBeDisabled();
+    expect(builds).toHaveLength(1);
+    fireEvent.changeText(screen.getByTestId("question-other-input"), "  Every morning ");
+    await act(async () => fireEvent.press(screen.getByTestId("question-continue")));
+
+    expect(await screen.findByTestId("build-part-app")).toBeOnTheScreen();
+    expect(builds).toHaveLength(2);
+    const answered = (builds[1].body.message as BuildChatMessage).parts.find((p) => p.type === "tool-ask_preference");
+    expect(answered).toMatchObject({ state: "output-available", output: "Every morning" });
+    // Closed, the card keeps the typed words as its record.
+    expect(screen.getByLabelText("Something else: Every morning")).toBeDisabled();
   });
 });
 
@@ -473,7 +500,7 @@ describe("reopen", () => {
     show(<Routed c={SAVED_ID} />);
     expect(screen.getByTestId("build-reopening")).toBeOnTheScreen();
     expect(await screen.findByText("Track my lifts")).toBeOnTheScreen();
-    expect(screen.getByTestId("build-part-app")).toBeOnTheScreen();
+    expect(await screen.findByTestId("build-part-app")).toBeOnTheScreen();
     // A tool step that never finished shows as stopped in a reopened conversation, not working.
     expect(screen.getByText("The view was not finished")).toBeOnTheScreen();
     // Its app was built: the header says so.

@@ -5,6 +5,7 @@
 //     its data-progress steps and the new app, then a designed view (design_view), then closing words.
 // Together they hold every part the chat draws. Shapes follow packages/shared/src/build/tools.ts.
 import type { DesignViewOutput } from "@storelah/shared/build/tools";
+import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
 export const ASSISTANT_ID = "msg-builder-1";
 
@@ -29,6 +30,23 @@ export const BUILT = {
   tables: [{ label: "Workouts", fields: ["Exercise", "Weight"] }],
   need: {},
 };
+
+/** The built app as GET /api/apps/gym-log/spec exports it (the finished-app card draws it). */
+export const BUILT_SPEC = {
+  app: { name: "Gym log", slug: "gym-log", description: "Your workouts", icon: null, color: null },
+  collections: [
+    {
+      key: "workouts",
+      label: "Workouts",
+      description: "",
+      fields: [
+        { key: "exercise", label: "Exercise", type: "text", description: "", options: {} },
+        { key: "weight", label: "Weight", type: "number", description: "", options: { unit: "kg" } },
+      ],
+    },
+  ],
+  components: [],
+} as unknown as TemplateSpec;
 
 export const VIEW: DesignViewOutput = {
   slug: "gym-log",

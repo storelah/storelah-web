@@ -19,6 +19,7 @@ import { ViewPreview } from "@/components/ViewPreview";
 import { ButtonLink, cx } from "@/components/ui";
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
 import { buildAppSteps, DESIGN_VIEW_STEPS, waiting } from "@storelah/shared/build/chat";
+import { givenAnswer, OTHER, OTHER_LABEL, questionAnswer } from "@storelah/shared/build/question";
 import { newAppCard } from "@/app/(app)/build/actions";
 
 type AddToolOutput = ChatAddToolOutputFunction<BuildChatMessage>;
@@ -103,8 +104,6 @@ export function BuilderTurn({ children }: { children: ReactNode }) {
   return <div className="min-w-0 space-y-4">{children}</div>;
 }
 
-const OTHER = "__other__";
-
 /**
  * A question as a card: options as rows to pick (one, or several when `multiple`), plus "Something else"
  * with a text box. Sending turns the choice into text, which becomes the tool's output. Once answered,
@@ -130,8 +129,7 @@ function QuestionCard({
   const [picked, setPicked] = useState<string[]>([]);
   const [other, setOther] = useState("");
   const otherOn = picked.includes(OTHER);
-  const chosen = [...picked.filter((p) => p !== OTHER), ...(otherOn && other.trim() ? [other.trim()] : [])];
-  const ready = chosen.length > 0 && (!otherOn || other.trim().length > 0);
+  const reply = questionAnswer(picked, other);
 
   function toggle(value: string) {
     if (!open) return;
@@ -140,15 +138,13 @@ function QuestionCard({
 
   function send(e: FormEvent) {
     e.preventDefault();
-    if (ready) onAnswer(chosen.join(", "));
+    if (reply) onAnswer(reply);
   }
 
   // Closed: which options the answer contains, and any typed text that matches none of them.
-  const given = answer ?? "";
-  const isGiven = (o: string) => given.split(", ").includes(o);
-  const typed = answer != null && !options.some(isGiven) ? answer : answer?.split(", ").filter((a) => !options.includes(a)).join(", ");
+  const { chosen, typed } = givenAnswer(answer, options);
 
-  const rows = [...options.map((o) => ({ value: o, label: o })), { value: OTHER, label: "Something else" }];
+  const rows = [...options.map((o) => ({ value: o, label: o })), { value: OTHER, label: OTHER_LABEL }];
   return (
     <form onSubmit={send} className="surface max-w-xl space-y-4 p-5" aria-labelledby={`${id}-q`}>
       <div className="space-y-1">
@@ -159,7 +155,7 @@ function QuestionCard({
       </div>
       <div role={multiple ? "group" : "radiogroup"} aria-labelledby={`${id}-q`} className="space-y-1.5">
         {rows.map((r) => {
-          const on = open ? picked.includes(r.value) : r.value === OTHER ? !!typed : isGiven(r.value);
+          const on = open ? picked.includes(r.value) : r.value === OTHER ? !!typed : chosen.includes(r.value);
           return (
             <button
               key={r.value}
@@ -202,7 +198,7 @@ function QuestionCard({
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={!ready}
+            disabled={!reply}
             className="h-9 rounded-[var(--radius-pill)] bg-accent px-5 text-sm font-medium text-accent-ink transition hover:bg-accent-hover disabled:bg-surface-2 disabled:text-ink-3"
           >
             Continue

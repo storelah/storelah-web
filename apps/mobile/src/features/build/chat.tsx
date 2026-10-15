@@ -3,31 +3,30 @@
 //  - text                 what the builder or the person said
 //  - tool-show_structure  the proposed tables, read only; nothing is built yet
 //  - tool-ask_preference  a question with options to tap; the answer is the tool's output, sent on by itself
-//  - tool-build_app       the build's stages (data-progress parts), then the new app with "Open App"
-//  - tool-design_view     the designed view with its example data and "Add to Overview"
+//  - tool-build_app       the build's stages (data-progress parts), then the new app drawn like a template card
+//  - tool-design_view     the designed view with its example data, "Add to Overview" and "Open <app>"
 // The model picks the tools and fills their inputs on the existing backend; the app owns every pixel.
 import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { lastAssistantMessageIsCompleteWithToolCalls, type ChatAddToolOutputFunction } from "ai";
-import { useRouter } from "expo-router";
 import { memo, useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { buildAppSteps, DESIGN_VIEW_STEPS, hasBuilt, waiting } from "@storelah/shared/build/chat";
 
-import { ViewPreview } from "@/features/design/ViewPreview";
 import { qk } from "@/lib/api/queries/keys";
-import { LINKS } from "@/lib/links";
 import { useBuildModel } from "@/store/build-model";
 import { Banner } from "@/ui/Banner";
-import { Button } from "@/ui/Button";
 import { Icon } from "@/ui/Icon";
 import { EASE_OUT } from "@/ui/motion";
-import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { COLORS, SPACE } from "@/ui/tokens";
 
+import { AppReady } from "./parts/AppReady";
+import { DesignView } from "./parts/DesignView";
+import { QuestionCard } from "./parts/QuestionCard";
+import { StructurePreview } from "./parts/StructurePreview";
 import { chatFailure, createBuildTransport, type BuildChatMessage, type ChatFailure } from "./transport";
 
 export type { BuildChatMessage };
@@ -128,111 +127,6 @@ export function Thinking({
   );
 }
 
-/** The proposed tables: each table's name and its columns, read only. */
-function StructureList({
-  tables,
-}: {
-  tables: { name?: string; fields?: ({ name?: string; type?: string } | undefined)[] }[];
-}) {
-  return (
-    <View style={styles.card} testID="build-part-structure">
-      {tables.map((t, i) => (
-        <View key={`${t.name}-${i}`} style={styles.table}>
-          <Text variant="label">{t.name ?? ""}</Text>
-          <Text variant="caption" tone="ink3">
-            {(t.fields ?? [])
-              .map((f) => f?.name)
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** A question with its options: one to tap, or several and Continue; answered, it stays as a record. */
-function Question({
-  question,
-  options,
-  multiple,
-  answer,
-  open,
-  onAnswer,
-}: {
-  question: string;
-  options: string[];
-  multiple: boolean;
-  answer: string | null;
-  open: boolean;
-  onAnswer: (text: string) => void;
-}) {
-  const [picked, setPicked] = useState<string[]>([]);
-  const given = answer?.split(", ") ?? [];
-  function tap(o: string) {
-    if (!open) return;
-    if (!multiple) return onAnswer(o);
-    setPicked((now) => (now.includes(o) ? now.filter((v) => v !== o) : [...now, o]));
-  }
-  return (
-    <View style={styles.card} testID="build-part-question">
-      <Text>{question}</Text>
-      <Text variant="caption" tone="ink3">
-        {multiple ? "Choose any that apply" : "Choose one"}
-      </Text>
-      {options.map((o) => {
-        const on = open ? picked.includes(o) : given.includes(o);
-        return (
-          <PressableScale
-            key={o}
-            onPress={() => tap(o)}
-            disabled={!open}
-            haptic="selection"
-            accessibilityRole={multiple ? "checkbox" : "radio"}
-            accessibilityState={{ checked: on, disabled: !open }}
-            accessibilityLabel={o}
-            style={[styles.option, on ? styles.optionOn : null]}
-          >
-            <Text variant="label" tone={open || on ? "ink" : "ink3"}>
-              {o}
-            </Text>
-          </PressableScale>
-        );
-      })}
-      {open && multiple ? (
-        <Button
-          label="Continue"
-          disabled={picked.length === 0}
-          onPress={() => onAnswer(picked.join(", "))}
-          style={styles.continue}
-        />
-      ) : null}
-    </View>
-  );
-}
-
-/** The finished app: its name, its tables in one line and "Open App", which closes Build onto it. */
-function BuiltApp({
-  name,
-  slug,
-  tables,
-}: {
-  name: string;
-  slug: string;
-  tables: { label: string; fields: string[] }[];
-}) {
-  const router = useRouter();
-  return (
-    <View style={styles.card} testID="build-part-app">
-      <Text variant="heading">{name}</Text>
-      <Text variant="caption" tone="ink3">
-        {tables.map((t) => `${t.label}: ${t.fields.join(", ")}`).join(" · ")}
-      </Text>
-      <Button label="Open App" haptic="success" onPress={() => router.dismissTo(LINKS.app(slug))} />
-    </View>
-  );
-}
-
 /**
  * One part of the builder's message. `live`: this message is the one streaming now. A tool step without its result
  * is working only then; in a reopened conversation (or after the stream broke off) it never will finish, so it shows
@@ -261,14 +155,15 @@ function AssistantPart({
 
     case "tool-show_structure":
       if (part.state === "input-streaming") return live ? <Thinking label="Drafting the tables" /> : null;
+      // A proposal past the limits is refused before it is shown; the builder sends a smaller one.
       if (part.state === "output-error" || !part.input?.tables) return null;
-      return <StructureList tables={part.input.tables} />;
+      return <StructurePreview structure={part.input} />;
 
     case "tool-ask_preference":
       if (part.state === "input-streaming") return live ? <Thinking label="Thinking of a question" /> : null;
       if (!part.input || part.state === "output-error") return null;
       return (
-        <Question
+        <QuestionCard
           question={part.input.question ?? ""}
           options={part.input.options ?? []}
           multiple={!!part.input.multiple}
@@ -292,7 +187,7 @@ function AssistantPart({
       return (
         <View style={styles.stack}>
           <Thinking label={`Built ${app.name}`} working={false} />
-          <BuiltApp name={app.name} slug={app.slug} tables={app.tables} />
+          <AppReady name={app.name} slug={app.slug} tables={app.tables} />
         </View>
       );
     }
@@ -308,11 +203,7 @@ function AssistantPart({
           <Thinking label="The view was not finished" working={false} failed />
         );
       }
-      return (
-        <View testID="build-part-view">
-          <ViewPreview view={part.output} slug={part.output.slug} />
-        </View>
-      );
+      return <DesignView view={part.output} />;
 
     default:
       return null;
@@ -424,22 +315,4 @@ const styles = StyleSheet.create({
   },
   thinking: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, minHeight: 24 },
   thinkingText: { flex: 1, minWidth: 0 },
-  card: {
-    gap: SPACE.sm,
-    padding: SPACE.md,
-    borderRadius: RADII.lg,
-    borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
-  },
-  table: { gap: 2 },
-  option: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: SPACE.md,
-    borderRadius: RADII.md,
-    borderCurve: "continuous",
-    backgroundColor: COLORS.bg,
-  },
-  optionOn: { backgroundColor: COLORS.surface2 },
-  continue: { alignSelf: "flex-end" },
 });
