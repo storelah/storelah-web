@@ -1,0 +1,88 @@
+import { useEffect, useRef } from "react";
+import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
+
+import { Icon, type IconName } from "./Icon";
+import { PressableScale } from "./Pressable";
+import { Text } from "./Text";
+import { COLORS, RADII, SPACE, type Tone } from "./tokens";
+
+export type BannerTone = "info" | "ok" | "warn" | "bad";
+
+export type BannerProps = {
+  tone?: BannerTone;
+  title: string;
+  message?: string;
+  action?: { label: string; onPress: () => void };
+  /** Shows a close control; banners carrying an action never time out. */
+  onDismiss?: () => void;
+  testID?: string;
+};
+
+// Meaning never by colour alone: every tone carries its own icon shape as well (triangle warns, crossed circle fails).
+export const BANNER_TONES: Record<BannerTone, { icon: IconName; tone: Tone }> = {
+  info: { icon: "info", tone: "ink2" },
+  ok: { icon: "checkCircle", tone: "ok" },
+  warn: { icon: "alert", tone: "warn" },
+  bad: { icon: "error", tone: "bad" },
+};
+
+export function Banner({ tone = "info", title, message, action, onDismiss, testID }: BannerProps) {
+  const t = BANNER_TONES[tone];
+  const urgent = tone === "warn" || tone === "bad";
+  // iOS has no live regions: a warning or error is announced once when it appears (or its text changes).
+  // Android already speaks it through the assertive live region below, so announcing there too doubles it.
+  const announcement = urgent && Platform.OS === "ios" ? [title, message].filter(Boolean).join(". ") : null;
+  const announced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!announcement || announced.current === announcement) return;
+    announced.current = announcement;
+    AccessibilityInfo.announceForAccessibility(announcement);
+  }, [announcement]);
+  return (
+    <View
+      testID={testID}
+      accessibilityRole={urgent ? "alert" : undefined}
+      accessibilityLiveRegion={urgent ? "assertive" : "polite"}
+      style={styles.banner}
+    >
+      <Icon name={t.icon} tone={t.tone} />
+      <View style={styles.text}>
+        <Text variant="label">{title}</Text>
+        {message ? <Text variant="caption">{message}</Text> : null}
+        {action ? (
+          <PressableScale
+            onPress={action.onPress}
+            accessibilityRole="button"
+            accessibilityLabel={action.label}
+            style={styles.action}
+          >
+            <Text variant="label" system tone="accent">
+              {action.label}
+            </Text>
+          </PressableScale>
+        ) : null}
+      </View>
+      {onDismiss ? (
+        <PressableScale onPress={onDismiss} accessibilityRole="button" accessibilityLabel="Dismiss">
+          <Icon name="close" size={16} tone="ink2" />
+        </PressableScale>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  banner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: SPACE.sm,
+    padding: SPACE.md,
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.line,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADII.md,
+    borderCurve: "continuous",
+  },
+  text: { flex: 1, gap: SPACE.xs },
+  action: { alignSelf: "flex-start", paddingTop: SPACE.xs },
+});

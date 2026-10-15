@@ -3,6 +3,12 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 // APP_VARIANT is set per EAS profile (eas.json). Development builds may talk to a plain-http dev server on Android.
 const IS_DEV_VARIANT = process.env.APP_VARIANT === "development";
 
+// Geist weights fetched by scripts/fetch-fonts.mjs. Embedded at build time; app/_layout.tsx loads the same files at
+// runtime (Expo Go) under their PostScript names, so fontFamily is the same either way.
+const FONTS = ["Geist-Regular", "Geist-Medium", "Geist-SemiBold", "GeistMono-Regular", "GeistMono-Medium"].map(
+  (name) => `./assets/fonts/${name}.ttf`,
+);
+
 const MIC_PURPOSE =
   "Storelah records your voice only while you hold the record button, so it can turn what you say into entries in your apps.";
 
@@ -53,7 +59,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     "expo-router",
-    "expo-font",
+    ["expo-font", { fonts: FONTS }],
     ["expo-audio", { microphonePermission: MIC_PURPOSE }],
     "expo-secure-store",
     "expo-sqlite",
