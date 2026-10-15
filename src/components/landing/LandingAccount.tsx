@@ -4,9 +4,9 @@
  * The landing header's account buttons, beside "Open app" (OpenAppButton picks one):
  *  - "Log out", for someone signed in who has not entered the pre-release code. Every app page sends them here, so this
  *    is where they can leave, or switch Google accounts.
- *  - "Log in", for a visitor: how a member whose session ended gets back in without the code (they were admitted
- *    once). Google sign-in comes back to the app page that sent them here (`?next=`), else Build; an account without
- *    the code is sent back here by the app's gate and sees "Log out".
+ *  - "Log in", for a visitor, only once the pre-release gate is off (PRERELEASE_GATE=off). While it is on there is no
+ *    "Log in": the only way in is the code box that holding the wordmark opens (HoldUnlock). Google sign-in comes back
+ *    to the app page that sent them here (`?next=`), else Build.
  */
 import { useState } from "react";
 import { useSignOut } from "@/components/auth/SignOutButton";

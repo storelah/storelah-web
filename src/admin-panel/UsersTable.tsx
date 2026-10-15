@@ -44,7 +44,8 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 /** `now` comes from the server render, so relative times ("5 min ago") match on hydration. */
-export function UsersTable({ users, meId, now }: { users: UserListItem[]; meId: string; now: number }) {
+/** `waitlisted` counts the waitlist addresses still subscribed. */
+export function UsersTable({ users, waitlisted, meId, now }: { users: UserListItem[]; waitlisted: number; meId: string; now: number }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("active");
 
@@ -61,7 +62,6 @@ export function UsersTable({ users, meId, now }: { users: UserListItem[]; meId: 
       });
   }, [users, query, sort]);
 
-  const totalSpend = users.reduce((s, u) => s + u.cost, 0);
   const admitted = users.filter((u) => u.admitted).length;
 
   return (
@@ -72,12 +72,12 @@ export function UsersTable({ users, meId, now }: { users: UserListItem[]; meId: 
           <p className="mt-1 text-2xl tracking-tight text-ink tabular-nums">{users.length}</p>
         </div>
         <div className="surface p-5">
-          <p className="text-xs text-ink-3">Let in (pre-release code)</p>
+          <p className="text-xs text-ink-3">Pre-release users</p>
           <p className="mt-1 text-2xl tracking-tight text-ink tabular-nums">{admitted}</p>
         </div>
         <div className="surface p-5">
-          <p className="text-xs text-ink-3">Model spend, all users</p>
-          <p className="mt-1 text-2xl tracking-tight text-ink tabular-nums">{money(totalSpend)}</p>
+          <p className="text-xs text-ink-3">Waitlist users</p>
+          <p className="mt-1 text-2xl tracking-tight text-ink tabular-nums">{waitlisted}</p>
         </div>
       </div>
 

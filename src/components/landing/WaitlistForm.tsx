@@ -3,13 +3,13 @@
 /**
  * The waitlist, as one compact pill: an email field and a "Join waitlist" button (all caps) (an arrow on very narrow screens). Posts to /api/waitlist and answers in
  * place. One status line is always mounted (aria-live) and only its text changes, so screen readers hear the error or
- * the confirmation. New and already-joined addresses get the same answer. The button is locked while a request is in
+ * the confirmation. An address that was already on the list is told so. The button is locked while a request is in
  * flight, so a double tap sends once. `tone="dark"` for dark sections.
  */
 import { useId, useState } from "react";
 import { cx } from "@/components/ui";
 
-type State = { kind: "idle" } | { kind: "loading" } | { kind: "joined" } | { kind: "error"; message: string };
+type State = { kind: "idle" } | { kind: "loading" } | { kind: "joined"; again: boolean } | { kind: "error"; message: string };
 
 const MESSAGES: Record<string, string> = {
   invalid_email: "That email doesn't look right.",
@@ -17,6 +17,7 @@ const MESSAGES: Record<string, string> = {
 };
 const GENERIC = "Something went wrong. Try again.";
 const JOINED = "You're on the list. We'll email you at launch.";
+const ALREADY_JOINED = "You're already on the list. We'll email you at launch.";
 
 export function WaitlistForm({
   source,
@@ -54,8 +55,8 @@ export function WaitlistForm({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, source }),
       });
-      const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (res.ok && body?.ok) setState({ kind: "joined" });
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; alreadyJoined?: boolean; error?: string } | null;
+      if (res.ok && body?.ok) setState({ kind: "joined", again: body.alreadyJoined === true });
       else setState({ kind: "error", message: (body?.error && MESSAGES[body.error]) || GENERIC });
     } catch {
       setState({ kind: "error", message: GENERIC });
@@ -141,7 +142,7 @@ export function WaitlistForm({
             </svg>
           </span>
         )}
-        <span>{joined ? JOINED : (error ?? note)}</span>
+        <span>{joined ? (state.again ? ALREADY_JOINED : JOINED) : (error ?? note)}</span>
       </div>
     </div>
   );

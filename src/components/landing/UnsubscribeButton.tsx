@@ -16,14 +16,7 @@ export function UnsubscribeButton({ id, token }: { id: number; token: string }) 
     }
   }
 
-  if (state === "done") {
-    return (
-      <>
-        <h1 className="text-balance text-[2rem] font-bold leading-[1.05] tracking-[-0.045em] text-ink sm:text-[2.5rem]">You are unsubscribed.</h1>
-        <p className="mt-4 text-[15px] leading-6 text-ink-2">You will not get any more email from storelah. You can join the waitlist again at any time.</p>
-      </>
-    );
-  }
+  if (state === "done") return <Unsubscribed />;
 
   return (
     <>
@@ -40,6 +33,16 @@ export function UnsubscribeButton({ id, token }: { id: number; token: string }) 
       <p role="status" className="mt-4 min-h-5 text-[13px] text-[#b91c1c]">
         {state === "error" ? "That did not work. Try again, or write to team@storelah.com." : ""}
       </p>
+    </>
+  );
+}
+
+/** The result, also shown straight away when the link is opened again after unsubscribing. */
+export function Unsubscribed() {
+  return (
+    <>
+      <h1 className="text-balance text-[2rem] font-bold leading-[1.05] tracking-[-0.045em] text-ink sm:text-[2.5rem]">You are unsubscribed.</h1>
+      <p className="mt-4 text-[15px] leading-6 text-ink-2">You will not get any more email from storelah. You can join the waitlist again at any time.</p>
     </>
   );
 }

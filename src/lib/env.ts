@@ -153,15 +153,15 @@ export const env = {
   payloadSecret: () => process.env.PAYLOAD_SECRET || createHmac("sha256", required("BETTER_AUTH_SECRET")).update("storelah:payload:v1").digest("hex"),
 
   /**
-   * The pre-release code (6 digits, PRERELEASE_CODE_LENGTH in src/lib/prerelease.ts): entered once, on the landing page,
-   * by holding the wordmark (src/components/landing/HoldUnlock.tsx).
+   * The pre-release code (6 digits, PRERELEASE_CODE_LENGTH in src/lib/prerelease.ts): entered on the landing page by
+   * holding the wordmark (src/components/landing/HoldUnlock.tsx), at every sign-in while the gate is on.
    */
   prereleaseCode: () => required("PRERELEASE_CODE"),
 
   /**
    * The pre-release gate: on unless PRERELEASE_GATE=off. While on, only a signed-in user who entered PRERELEASE_CODE
-   * sees any app page (the rest are sent to the landing page). Off, signing in is enough (Log in on the landing page).
-   * The code is asked once per account, not per sign-in.
+   * sees any app page (the rest are sent to the landing page). The code box is then the only sign-in, so a member whose
+   * session ended enters the current code again. Off, signing in is enough ("Log in" on the landing page, shown only then).
    */
   prereleaseGate: () => process.env.PRERELEASE_GATE?.trim().toLowerCase() !== "off",
 

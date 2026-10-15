@@ -3,8 +3,9 @@
  * Runs on the owner connection (no RLS) because it looks across all tenants; only admin pages call it. Each count
  * is one GROUP BY subquery joined to the users, so the page costs a fixed number of queries however many users.
  */
-import { count, desc, eq, max, sql } from "drizzle-orm";
+import { count, desc, eq, isNull, max, sql } from "drizzle-orm";
 import { readDb as db } from "@/lib/db/read";
+import { waitlist } from "@/lib/db/payload-tables";
 import * as t from "@/lib/db/schema";
 
 export type AdminUserRow = {
@@ -137,4 +138,9 @@ export async function spendByModel(userId: string) {
     .groupBy(t.aiUsageDaily.model)
     .orderBy(desc(sql`sum(${t.aiUsageDaily.cost})`));
   return rows.map((r) => ({ model: r.model, cost: n(r.cost), tokens: n(r.tokens), calls: n(r.calls), currency: r.currency ?? "USD" }));
+}
+
+/** How many addresses are on the waitlist and still subscribed (older rows can carry `unsubscribedAt`). */
+export async function waitlistCount(): Promise<number> {
+  return db.$count(waitlist, isNull(waitlist.unsubscribedAt));
 }

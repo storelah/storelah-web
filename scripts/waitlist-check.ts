@@ -95,10 +95,11 @@ async function main() {
     const unsub = (t: string, body?: string) =>
       UNSUBSCRIBE(new Request(`http://localhost/api/waitlist/unsubscribe?id=${id}&t=${t}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body }));
     check("signature checks", validUnsubscribe(id, unsubscribeToken(id)) && !validUnsubscribe(id + 1, unsubscribeToken(id)) && !validUnsubscribe(id, "x"));
-    check("bad signature -> 400, nothing changes", (await unsub("forged")).status === 400 && (await row())?.unsubscribedAt === null);
+    check("bad signature -> 400, nothing changes", (await unsub("forged")).status === 400 && !!(await row()));
     const one = await unsub(unsubscribeToken(id), "List-Unsubscribe=One-Click");
     const r4 = await row();
-    check("one-click POST -> 200, unsubscribedAt set", one.status === 200 && r4?.unsubscribedAt instanceof Date, r4);
+    check("one-click POST -> 200, row deleted", one.status === 200 && !r4, r4);
+    check("unsubscribing again -> 200", (await unsub(unsubscribeToken(id))).status === 200);
     check("unsubscribed -> nothing sent", (await sendWaitlistConfirmation(id, email, async () => ({ ok: true, id: "should-not-send" }))) === "skipped");
     const rejoin = await post({ email });
     const r5 = await row();
