@@ -1,0 +1,56 @@
+name: Mobile
+
+# G-SHARED and G-MOBILE (app-development/06-TESTING.md) for the Expo app and the shared package. The web checks stay in
+# tests.yml. No Xcode or Android SDK needed: the app is bundled with `expo export`, never built natively here.
+on:
+  pull_request:
+    paths:
+      - "apps/mobile/**"
+      - "packages/shared/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/mobile.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "packages/shared/**"
+
+concurrency:
+  group: mobile-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shared:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @storelah/shared...
+      - run: pnpm -F @storelah/shared typecheck
+      - run: pnpm -F @storelah/shared lint
+      - run: pnpm -F @storelah/shared test
+
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @storelah/mobile...
+      - name: G-MOBILE
+        run: sh apps/mobile/scripts/gates.sh

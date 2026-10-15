@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // @storelah/shared exports TypeScript source.
+  transpilePackages: ["@storelah/shared"],
   async redirects() {
     // Template pages lived under the docs before the gallery got its own page.
     return [{ source: "/docs/templates/:slug", destination: "/templates/:slug", permanent: true }];
