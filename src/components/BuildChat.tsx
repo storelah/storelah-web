@@ -18,6 +18,7 @@ import { StructurePreview } from "@/components/StructurePreview";
 import { ViewPreview } from "@/components/ViewPreview";
 import { ButtonLink, cx } from "@/components/ui";
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
+import { MAX_CHAT_ANSWER_CHARS } from "@/lib/ai/prompt-limits";
 import { buildAppSteps, DESIGN_VIEW_STEPS, waiting } from "@storelah/shared/build/chat";
 import { givenAnswer, OTHER, OTHER_LABEL, questionAnswer } from "@storelah/shared/build/question";
 import { newAppCard } from "@/app/(app)/build/actions";
@@ -190,6 +191,7 @@ function QuestionCard({
             onChange={(e) => setOther(e.target.value)}
             placeholder="Type your answer"
             aria-label="Your own answer"
+            maxLength={MAX_CHAT_ANSWER_CHARS}
             className="input"
           />
         )}

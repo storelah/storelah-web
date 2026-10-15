@@ -7,6 +7,7 @@ import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
+import { MAX_CHAT_ANSWER_CHARS } from "@storelah/shared/ai/prompt-limits";
 import { givenAnswer, OTHER, OTHER_LABEL, questionAnswer } from "@storelah/shared/build/question";
 
 import { Button } from "@/ui/Button";
@@ -142,7 +143,7 @@ export function QuestionCard({
               returnKeyType="send"
               submitBehavior="blurAndSubmit"
               onSubmitEditing={send}
-              maxLength={200}
+              maxLength={MAX_CHAT_ANSWER_CHARS}
               style={styles.input}
               testID="question-other-input"
             />
