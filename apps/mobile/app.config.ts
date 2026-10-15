@@ -9,6 +9,11 @@ const FONTS = ["Geist-Regular", "Geist-Medium", "Geist-SemiBold", "GeistMono-Reg
   (name) => `./assets/fonts/${name}.ttf`,
 );
 
+// Sign in with Apple is a paid Apple Developer Program capability: a free personal team can't sign a build that asks
+// for it. Request it only when the button ships (the same flag src/lib/auth/apple.ts reads); see
+// plugins/with-apple-signin-gate.js.
+const APPLE_SIGNIN = ["1", "true"].includes((process.env.EXPO_PUBLIC_APPLE_SIGNIN ?? "").trim().toLowerCase());
+
 const MIC_PURPOSE =
   "Storelah records your voice only while you hold the record button, so it can turn what you say into entries in your apps.";
 
@@ -23,7 +28,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     bundleIdentifier: "com.storelah.app",
     supportsTablet: false,
-    usesAppleSignIn: true,
+    usesAppleSignIn: APPLE_SIGNIN,
     infoPlist: {
       CADisableMinimumFrameDurationOnPhone: true,
       ITSAppUsesNonExemptEncryption: false,
@@ -63,6 +68,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-audio", { microphonePermission: MIC_PURPOSE }],
     "expo-secure-store",
     "expo-sqlite",
+    // Listed before expo-apple-authentication on purpose: mods registered earlier run later, so this one sees (and
+    // drops, unless APPLE_SIGNIN is on) the entitlement expo-apple-authentication always writes.
+    "./plugins/with-apple-signin-gate",
     "expo-apple-authentication",
     ["expo-build-properties", { android: { usesCleartextTraffic: IS_DEV_VARIANT } }],
     "@livekit/react-native-expo-plugin",

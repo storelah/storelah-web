@@ -16,14 +16,14 @@ pnpm mobile:stop      # stop Metro, shut the simulator, quit DeviceHub
 
 Installs a signed build straight from the Mac (no App Store or TestFlight):
 
-1. Once: Xcode > Settings > Accounts, add your Apple ID and note the team's Team ID (10 characters).
+1. Once: Xcode > Settings > Accounts, add your Apple ID and note the team's Team ID (10 characters). A free Apple ID (its Personal Team) works; free-team builds expire after 7 days, so run the command again then.
 2. Plug the iPhone in, unlock it and tap Trust This Computer; enable Settings > Privacy & Security > Developer Mode (it restarts).
 3. `APPLE_TEAM_ID=<team id> pnpm mobile:device`: builds Release (JavaScript bundled, no Metro), installs it and opens it. It talks to production (`https://www.storelah.com`) unless `EXPO_PUBLIC_API_URL` is set in the shell.
 4. First launch only: on the phone, Settings > General > VPN & Device Management, trust your developer certificate, then open Storelah.
 5. Against your local backend: run `pnpm dev`, then `APPLE_TEAM_ID=<team id> pnpm mobile:device --debug` (Debug build, Metro on this Mac, API `http://<Mac LAN IP>:3000`; phone and Mac on the same Wi-Fi).
 6. Sign-in: `storelah://` is always a trusted origin. Google redirects to `BETTER_AUTH_URL`, which a phone can't reach on `localhost`, so on `--debug` use a reachable URL there (or sign in against production); if the server rejects the dev build's origin, add it to `MOBILE_DEV_ORIGINS`.
 
-Sign in with Apple is enabled in the app, so signing needs a paid Apple Developer team (a free personal team can't sign that capability). Several iPhones: `IOS_DEVICE_ID=<id from xcrun devicectl list devices>`. `--rebuild` regenerates `ios/`. If a new `EXPO_PUBLIC_API_URL` doesn't take, clear Metro's cache (`rm -rf $TMPDIR/metro-*`) and build again. Build log: `apps/mobile/ios/build-device/xcodebuild.log`. Script: `apps/mobile/scripts/ios-device-run.sh`.
+Sign in with Apple is off by default, so a free personal team can sign the build. Set `EXPO_PUBLIC_APPLE_SIGNIN=1` only with a paid Apple Developer team: it adds the Sign in with Apple capability (which a free team can't sign) along with the button; after changing it (or if `ios/` was generated before this flag existed), build with `--rebuild` so `ios/` picks it up. Several iPhones: `IOS_DEVICE_ID=<id from xcrun devicectl list devices>`. `--rebuild` regenerates `ios/`. If a new `EXPO_PUBLIC_API_URL` doesn't take, clear Metro's cache (`rm -rf $TMPDIR/metro-*`) and build again. Build log: `apps/mobile/ios/build-device/xcodebuild.log`. Script: `apps/mobile/scripts/ios-device-run.sh`.
 
 ## What it does (manual commands)
 
