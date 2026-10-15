@@ -1,0 +1,31 @@
+import { render, screen } from "@testing-library/react-native";
+import type { ReactElement } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import AppsScreen from "../../app/(tabs)/apps/index";
+import LogsScreen from "../../app/(tabs)/logs/index";
+import { useSession, type SessionState } from "@/lib/auth/session";
+
+jest.mock("@/lib/auth/session", () => ({ useSession: jest.fn() }));
+
+const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };
+
+const show = (state: SessionState, ui: ReactElement) => {
+  (useSession as jest.Mock).mockReturnValue({ state, error: null, me: undefined, refetch: jest.fn() });
+  render(<SafeAreaProvider initialMetrics={METRICS}>{ui}</SafeAreaProvider>);
+};
+
+describe("Read-only notice in the tab shell", () => {
+  it.each([
+    ["Apps", <AppsScreen key="apps" />],
+    ["Logs", <LogsScreen key="logs" />],
+  ])("%s says changes are off for a read-only account", (_name, ui) => {
+    show("readOnly", ui);
+    expect(screen.getByText("Read-only")).toBeOnTheScreen();
+  });
+
+  it("stays out of the way for a normal account", () => {
+    show("ready", <AppsScreen />);
+    expect(screen.queryByText("Read-only")).toBeNull();
+  });
+});

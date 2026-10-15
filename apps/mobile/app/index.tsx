@@ -3,41 +3,29 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 import { useSession } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";
-import { Text } from "@/ui/Text";
 import { COLORS, SPACE } from "@/ui/tokens";
 
-// The entry route: sends each session state to its screen. The tab shell (T23) takes over "ready" and "readOnly".
+// The entry route: sends each session state to its screen; "ready" and "readOnly" go to the tab shell.
 export default function Home() {
   const { state, error, refetch } = useSession();
 
   if (state === "signedOut") return <Redirect href="/sign-in" />;
   if (state === "needsCode") return <Redirect href="/invite" />;
   if (state === "needsConsent") return <Redirect href="/consent" />;
+  if (state === "ready" || state === "readOnly") return <Redirect href="/apps" />;
 
-  if (state === "loading") {
-    return (
-      <View style={styles.screen}>
-        {error ? (
-          <Banner
-            tone="warn"
-            title="Can't reach Storelah"
-            message="Check your connection, then try again."
-            action={{ label: "Try Again", onPress: refetch }}
-          />
-        ) : (
-          <ActivityIndicator accessibilityLabel="Loading" color={COLORS.ink2} />
-        )}
-      </View>
-    );
-  }
-
+  // "loading": a spinner, or a retry when /api/me cannot be reached.
   return (
     <View style={styles.screen}>
-      <Text variant="title">Storelah</Text>
-      {state === "readOnly" ? (
-        <Banner title="Read-only" message="You can look around, but changes are turned off for this account." />
+      {error ? (
+        <Banner
+          tone="warn"
+          title="Can't reach Storelah"
+          message="Check your connection, then try again."
+          action={{ label: "Try Again", onPress: refetch }}
+        />
       ) : (
-        <Text tone="ink2">The native app is on its way.</Text>
+        <ActivityIndicator accessibilityLabel="Loading" color={COLORS.ink2} />
       )}
     </View>
   );

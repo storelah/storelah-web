@@ -59,3 +59,17 @@ export function AppThemeProvider({ theme, children }: { theme: AppTheme | null; 
   const tokens = useMemo(() => (theme ? resolveThemeTokens(theme) : DEFAULT_THEME), [theme]);
   return createElement(AppThemeContext.Provider, { value: tokens }, children);
 }
+
+/** The capture orb's glass (web GlassOrb.tsx): a fixed brand blue on every app colour. */
+export const ORB = {
+  body: "#3f74ec",
+  bodyLight: "#4f93f2",
+  edge: "#bfeaff00",
+  edgeGlow: "#bfeaff99",
+  shine: "#ffffff47",
+  shineClear: "#ffffff00",
+  rim: "#8fdcffb3",
+} as const;
+
+/** Line-art strokes (onboarding drawings): the soft stroke beside ink. */
+export const ART_SOFT = "#a1a1aa";

@@ -23,6 +23,8 @@ describe("Home redirects by session state", () => {
     ["signedOut", "/sign-in"],
     ["needsCode", "/invite"],
     ["needsConsent", "/consent"],
+    ["ready", "/apps"],
+    ["readOnly", "/apps"],
   ] as const)("%s goes to %s", (state, href) => {
     show(state);
     expect(screen.getByText(`redirect:${href}`)).toBeOnTheScreen();
@@ -33,12 +35,5 @@ describe("Home redirects by session state", () => {
     expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
     show("loading", new TypeError("offline"));
     expect(screen.getByRole("button", { name: "Try Again" })).toBeOnTheScreen();
-  });
-
-  it("ready shows the home; read-only says so", () => {
-    show("ready");
-    expect(screen.getByRole("header", { name: "Storelah" })).toBeOnTheScreen();
-    show("readOnly");
-    expect(screen.getByText("Read-only")).toBeOnTheScreen();
   });
 });

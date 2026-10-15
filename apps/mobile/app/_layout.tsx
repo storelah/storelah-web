@@ -50,7 +50,9 @@ export default function RootLayout() {
           <QueryClientProvider client={queryClient}>
             <SessionProvider>
               <StatusBar style="dark" />
-              <Stack screenOptions={{ headerShown: false }} />
+              <Stack screenOptions={{ headerShown: false }}>
+                <Stack.Screen name="onboarding" options={{ presentation: "fullScreenModal" }} />
+              </Stack>
             </SessionProvider>
           </QueryClientProvider>
         </KeyboardProvider>
