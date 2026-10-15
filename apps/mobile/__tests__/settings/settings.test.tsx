@@ -169,7 +169,7 @@ describe("Settings gate", () => {
     render(<SettingsLayout />);
   };
 
-  it.each<SessionState>(["signedOut", "needsCode", "needsConsent", "loading"])(
+  it.each<SessionState>(["signedOut", "needsCode", "needsConsent"])(
     "sends a %s session back through the gate",
     (state) => {
       withState(state);
@@ -177,6 +177,13 @@ describe("Settings gate", () => {
       expect(screen.queryByTestId("settings-stack")).toBeNull();
     },
   );
+
+  it("waits in place while the session is loading, so a cold deep link keeps its route", () => {
+    withState("loading");
+    expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
+    expect(screen.queryByText("redirect:/")).toBeNull();
+    expect(screen.queryByTestId("settings-stack")).toBeNull();
+  });
 
   it.each<SessionState>(["ready", "readOnly"])("shows Settings to a %s session", (state) => {
     withState(state);

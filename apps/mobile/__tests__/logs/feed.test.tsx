@@ -314,7 +314,7 @@ describe("Chats", () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/build?c=c%201"));
   });
 
-  it.each<SessionState>(["loading", "signedOut", "needsCode", "needsConsent"])(
+  it.each<SessionState>(["signedOut", "needsCode", "needsConsent"])(
     "sends a %s session back through the gate without loading chats",
     async (state) => {
       sessionAs(state);
@@ -324,4 +324,13 @@ describe("Chats", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
+
+  it("waits in place while the session is loading, without loading chats", async () => {
+    sessionAs("loading");
+    show(<ChatsScreen />);
+    expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
+    expect(screen.queryByText("redirect:/")).toBeNull();
+    await act(async () => {});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

@@ -1,6 +1,7 @@
 import { Redirect, Stack, useRouter, type Href } from "expo-router";
 import { StyleSheet } from "react-native";
 
+import { SessionPending } from "@/features/shell/SessionPending";
 import { useSession } from "@/lib/auth/session";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
@@ -27,8 +28,10 @@ function BackToTabs() {
 
 export default function SettingsLayout() {
   const { state } = useSession();
-  // Settings sits outside (tabs), so it repeats the tabs' gate: a lost session (or one that needs a code or consent)
-  // goes back through app/index.tsx instead of leaving a skeleton screen with a live Delete Account row.
+  // Settings sits outside (tabs), so it repeats the tabs' gate. While /api/me is loading (a cold deep link) it waits
+  // in place; a lost session (or one that needs a code or consent) goes back through app/index.tsx instead of leaving
+  // a skeleton screen with a live Delete Account row.
+  if (state === "loading") return <SessionPending />;
   if (state !== "ready" && state !== "readOnly") return <Redirect href="/" />;
 
   return (

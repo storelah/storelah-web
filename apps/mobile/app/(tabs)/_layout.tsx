@@ -2,6 +2,7 @@ import { Redirect, Tabs } from "expo-router";
 
 import { useOnboardingOnce } from "@/features/onboarding/useOnboarding";
 import { FloatingTabBar } from "@/features/shell/FloatingTabBar";
+import { SessionPending } from "@/features/shell/SessionPending";
 import { useActivityHeartbeat } from "@/lib/activity";
 import { useSession } from "@/lib/auth/session";
 
@@ -12,6 +13,8 @@ export default function TabsLayout() {
   useActivityHeartbeat(state === "ready");
   useOnboardingOnce(inside);
 
+  // Still asking /api/me (a cold start): wait here, so a deep link such as storelah://logs?entry=42 keeps its route.
+  if (state === "loading") return <SessionPending />;
   // A lost session (or one that needs a code or consent) goes back through the gate in app/index.tsx.
   if (!inside) return <Redirect href="/" />;
 

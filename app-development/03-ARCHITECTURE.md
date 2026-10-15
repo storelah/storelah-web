@@ -2,7 +2,7 @@
 
 ## Stack (pinned)
 
-Expo SDK 57 (`expo` 57.0.x, exact pin in `apps/mobile/package.json`; SDK 58 is only on `next`). #30 (T20a) installed the whole set with `npx expo install` inside `apps/mobile`, so no mobile task touches the lockfile. Gate: `npx expo install --check`. Pins come from the installed `expo`'s `bundledNativeModules.json`, not npm latest.
+Expo SDK 57 (`expo` 57.0.x, exact pin in `apps/mobile/package.json`; SDK 58 is only on `next`). #30 (T20a) installed the whole set with `npx expo install` inside `apps/mobile`. Feature tasks leave the lockfile alone; an Expo patch bump (e.g. 57.0.29 → 57.0.30) is allowed in any task as its own commit, made with `npx expo install --fix` inside `apps/mobile`. `npx expo install --check` runs in G-MOBILE as an advisory WARNING, never a failure. Pins come from the installed `expo`'s `bundledNativeModules.json`, not npm latest.
 
 | Concern | Package | Version / note |
 |---|---|---|

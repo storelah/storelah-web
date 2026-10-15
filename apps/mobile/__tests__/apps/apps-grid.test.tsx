@@ -1,5 +1,4 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import * as Reanimated from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import AppsScreen from "../../app/(tabs)/apps/index";
@@ -162,24 +161,35 @@ describe("Build App button", () => {
   });
 
   it("spells itself out again each time Apps comes back into focus", () => {
-    const delay = jest.spyOn(Reanimated, "withDelay");
-    const cancel = jest.spyOn(Reanimated, "cancelAnimation");
+    jest.useFakeTimers();
     render(<BuildAppButton />);
-    expect(delay).not.toHaveBeenCalled();
+    expect(screen.getByText("Build App")).toBeOnTheScreen();
 
     let blur: void | (() => void);
     act(() => void (blur = mockOnFocus?.()));
-    expect(delay).toHaveBeenCalledTimes(1);
-    expect(delay).toHaveBeenLastCalledWith(FOLD_MS, expect.anything());
-
-    // Apps -> Logs: the tab stays mounted, the pending fold is cancelled.
-    act(() => blur?.());
-    expect(cancel).toHaveBeenCalledTimes(1);
+    act(() => jest.advanceTimersByTime(FOLD_MS - 1));
+    expect(screen.getByText("Build App")).toBeOnTheScreen();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.queryByText("Build App")).toBeNull();
+    expect(screen.getByRole("button", { name: "Build App" })).toBeOnTheScreen();
 
     // Logs -> Apps: unfolds and folds again without remounting.
-    act(() => void mockOnFocus?.());
-    expect(delay).toHaveBeenCalledTimes(2);
-    delay.mockRestore();
-    cancel.mockRestore();
+    act(() => void (blur = mockOnFocus?.()));
+    expect(screen.getByText("Build App")).toBeOnTheScreen();
+
+    // Apps -> Logs before the fold: the pending fold is cancelled.
+    act(() => blur?.());
+    act(() => jest.advanceTimersByTime(FOLD_MS * 2));
+    expect(screen.getByText("Build App")).toBeOnTheScreen();
+    jest.useRealTimers();
+  });
+
+  it("animates the fold with transform and opacity only", () => {
+    render(<BuildAppButton />);
+    const { exiting } = screen.getByTestId("build-app-label").props as { exiting?: unknown };
+    expect(typeof exiting).toBe("function");
+    const { initialValues, animations } = (exiting as () => { initialValues: object; animations: object })();
+    expect(Object.keys(initialValues).sort()).toEqual(["opacity", "transform"]);
+    expect(Object.keys(animations).sort()).toEqual(["opacity", "transform"]);
   });
 });

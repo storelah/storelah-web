@@ -11,6 +11,6 @@ module.exports = {
   // pnpm keeps packages under node_modules/.pnpm/<name>@<version>/node_modules/<name>, so the allow-list has to let
   // the .pnpm segment through as well as the React Native / Expo packages that ship untranspiled source.
   transformIgnorePatterns: [
-    "node_modules/(?!(\\.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@storelah|@shopify|@livekit|livekit-client|@hugeicons|victory-native|@better-auth|better-auth|@siteed))",
+    "node_modules/(?!(\\.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@storelah|@shopify|@livekit|livekit-client|@hugeicons|victory-native|@better-auth|better-auth|@siteed|standard-navigation))",
   ],
 };

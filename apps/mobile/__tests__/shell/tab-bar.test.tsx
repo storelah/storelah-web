@@ -57,7 +57,9 @@ describe("FloatingTabBar", () => {
   it("is opaque under Reduce Transparency, and follows the setting live (snapshot)", async () => {
     mockReduceTransparency(true);
     const { toJSON, unmount } = render(<FloatingTabBar {...props().p} />);
-    await waitFor(() => expect(screen.queryByTestId("tab-bar-blur")).toBeNull());
+    // Let the mocked isReduceTransparencyEnabled() promise resolve and its setState render.
+    await act(async () => {});
+    expect(screen.queryByTestId("tab-bar-blur")).toBeNull();
     expect(toJSON()).toMatchSnapshot();
     act(() => listeners.forEach((cb) => cb(false)));
     expect(screen.getByTestId("tab-bar-blur")).toBeOnTheScreen();

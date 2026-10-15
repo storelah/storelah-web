@@ -4,7 +4,7 @@
 
 - One conventional commit per task: `<type>(<scope>): <title>\n\n<what and why>\n\nTask: Txx`. No `Co-Authored-By`, no "Generated with", checked against `co-authored-by:.*(claude|anthropic)|generated with \[?claude|claude\.com/claude-code|noreply@anthropic\.com`.
 - ≤400 changed lines per task (planner splits otherwise). Gates before commit (`06-TESTING.md`).
-- `depends_on` must be `done`. The lockfile is settled by #30; only T13 touches it (root `@better-auth/expo`, `@better-auth/core` 1.7.7) and runs alone. Never bump Expo versions in a task.
+- `depends_on` must be `done`. The lockfile is settled by #30. T13 changes it for the root `@better-auth/expo`/`@better-auth/core` 1.7.7 and runs alone. Any task may bump Expo patch versions (`npx expo install --fix` in `apps/mobile`) as its own commit; never an SDK (major) bump.
 - **Baseline:** PR #30 (`feat/mobile-app-foundation`: workspace, `packages/shared` skeleton, `apps/mobile` scaffold, gates, `mobile.yml`, these docs) is merged; M1 starts from `main`. A title starting `**done in #30**` is satisfied by `main`: status `done`, commit = #30's merge commit, never run. A title starting `**narrowed by #30**` lists only the remainder and runs normally.
 - Every milestone PR targets `main` (`--base main`; no stacked PRs). A heading's "from" names the branch it starts from; its PR base is always `main`.
 - Milestone branches never amended, rebased or force-pushed. A child takes new parent commits only by merge commit (the parent → child cascade, `05-ORCHESTRATION.md` §4).
