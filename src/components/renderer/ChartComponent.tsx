@@ -2,6 +2,7 @@
 
 import type { GroupedSeries } from "@/lib/records";
 import type { ChartConfig, ChartSeriesOptions } from "@/lib/registry/components";
+import { chartHint } from "@storelah/shared/render/chart";
 import { CardTitle } from "@/components/ui";
 import { cardFill, ColorCard, GlassWell } from "./color-card";
 import { dayLabels } from "@/lib/format";
@@ -112,7 +113,7 @@ export function ChartComponent({
   return (
     <ColorCard fill={fill}>
       <CardTitle
-        hint={`${config.y.aggregate}${config.y.field ? ` of ${config.y.field}` : ""} by ${config.x.field}${config.x.bucket !== "value" ? ` (${config.x.bucket})` : ""}${split ? ` and ${config.series}` : ""}`}
+        hint={chartHint(config, !!split)}
       >
         {title}
       </CardTitle>

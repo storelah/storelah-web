@@ -40,8 +40,17 @@ export { ON_COLOR_SHADE_ALPHA, SHADE_MIX };
  */
 export function heatShades(base: string, onColor?: boolean): string[] {
   if (onColor) return ON_COLOR_SHADE_ALPHA.map((a) => `rgba(255,255,255,${a})`);
-  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  if (!/^#[0-9a-f]{6}$/i.test(base)) return SHADE_MIX.map(() => base);
-  const [a, b] = [rgb(base), rgb(CHART_SCHEME.light.empty)];
-  return SHADE_MIX.map((m) => `#${a.map((c, i) => Math.round((c * m + b[i] * (100 - m)) / 100).toString(16).padStart(2, "0")).join("")}`);
+  return SHADE_MIX.map((m) => mixHex(base, CHART_SCHEME.light.empty, m / 100));
+}
+
+/**
+ * A #rrggbb colour mixed into another #rrggbb, keeping `keep` (0..1) of the first: CSS `color-mix(in srgb, …)` as a
+ * literal, for a canvas or a native view that cannot run CSS. Any other notation returns the first colour as it is.
+ */
+export function mixHex(color: string, into: string, keep: number): string {
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (!hex.test(color) || !hex.test(into)) return color;
+  const ch = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16);
+  const mix = (i: number) => Math.round(ch(color, i) * keep + ch(into, i) * (1 - keep)).toString(16).padStart(2, "0");
+  return `#${mix(1)}${mix(3)}${mix(5)}`;
 }

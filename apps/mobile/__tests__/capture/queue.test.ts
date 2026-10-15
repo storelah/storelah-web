@@ -6,7 +6,8 @@ import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
 import { createOutboxStore, outboxKey } from "@/features/capture/outbox-store";
 import { createMobileQueue, onCaptureChanged } from "@/features/capture/queue";
-import { uploadCapture } from "@/features/capture/transport";
+import { getCapture, uploadCapture } from "@/features/capture/transport";
+import { onAuthLost } from "@/lib/api/client";
 import { usePendingStore } from "@/store/pending";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: () => "better-auth.session_token=abc" } }));
@@ -133,6 +134,74 @@ describe("mobile capture queue", () => {
   });
 });
 
+describe("a closed queue", () => {
+  it("never sends again: a sender waking from its retry stops, keeps the entry, and announces nothing", async () => {
+    let wake: () => void = () => {};
+    const replies: UploadReply[] = [{ status: 0, json: null }];
+    const upload = jest.fn(
+      async (): Promise<UploadReply> => replies.shift() ?? { status: 202, json: { captureId: "c" } },
+    );
+    const made = createMobileQueue("user-close", {
+      transport: { upload, get: jest.fn(async () => ({ status: 200, view: null })) },
+      follow: { open: () => null },
+      clock: {
+        now: () => 1_000,
+        sleep: () => new Promise<void>((resolve) => (wake = resolve)),
+        online: () => new Promise(() => {}),
+        visible: async () => {},
+      },
+      randomBytes: (n) => new Uint8Array(n).fill(9),
+    });
+    const events: boolean[] = [];
+    const off = onCaptureChanged((d) => events.push(d.final));
+
+    await made.queue.submit({ kind: "text", text: "nasi lemak" });
+    await flush();
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(made.queue.snapshot()[0]).toMatchObject({ state: "sending", waiting: "offline" });
+
+    made.close();
+    wake();
+    await flush();
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(made.queue.snapshot()[0]).toMatchObject({ state: "sending", waiting: "signed-out" });
+    expect(await made.store.all()).toHaveLength(1);
+    expect(events).toEqual([]);
+    off();
+    await made.store.wipe();
+  });
+
+  it("ends its open event streams and does not poll", async () => {
+    let shut = 0;
+    let push: ((data: string) => void) | null = null;
+    const get = jest.fn(async () => ({ status: 200, view: null }));
+    const made = createMobileQueue("user-close-2", {
+      transport: { upload: jest.fn(async () => ({ status: 202, json: { captureId: "cap-9" } })), get },
+      follow: {
+        open: (_id, on) => {
+          push = on.message;
+          return () => void shut++;
+        },
+      },
+      clock: {
+        now: () => 1_000,
+        sleep: () => new Promise(() => {}),
+        online: () => new Promise(() => {}),
+        visible: async () => {},
+      },
+      randomBytes: (n) => new Uint8Array(n).fill(3),
+    });
+    await made.queue.submit({ kind: "text", text: "teh tarik" });
+    await flush();
+    expect(push).not.toBeNull();
+    made.close();
+    await flush();
+    expect(shut).toBe(1);
+    expect(get).not.toHaveBeenCalled();
+    await made.store.wipe();
+  });
+});
+
 describe("uploadCapture", () => {
   const realFetch = globalThis.fetch;
   afterEach(() => {
@@ -154,6 +223,22 @@ describe("uploadCapture", () => {
     expect(headers.get("cookie")).toBe("better-auth.session_token=abc");
     expect(headers.get("content-type")).toBe("application/json");
     expect(JSON.parse(init.body as string)).toEqual({ text: "nasi lemak", appId: "app-1", key: "key-12345" });
+  });
+
+  it("ends the session on a 401 (as apiFetch does) and still hands the queue the answer", async () => {
+    const lost = jest.fn();
+    const off = onAuthLost(lost);
+    globalThis.fetch = jest.fn(
+      async () => new Response(JSON.stringify({ error: "Sign in again." }), { status: 401 }),
+    ) as unknown as typeof fetch;
+    expect(await uploadCapture(item("key-12345"))).toEqual({
+      status: 401,
+      json: { error: "Sign in again." },
+      retryAfter: null,
+    });
+    expect(await getCapture("cap-1")).toEqual({ status: 401, view: null });
+    expect(lost).toHaveBeenCalledTimes(2);
+    off();
   });
 
   it("leaves appId out when the dock has no app", async () => {

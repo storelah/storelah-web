@@ -9,6 +9,7 @@ import { Area, Bar, BarGroup, Line, Pie, PolarChart, StackedBar } from "victory-
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
+import { chartHint } from "@storelah/shared/render/chart";
 import { chartInk, seriesColors } from "@storelah/shared/theme/chart";
 
 import { Text } from "@/ui/Text";
@@ -16,7 +17,7 @@ import { COLORS, SPACE } from "@/ui/tokens";
 
 import { CardTitle } from "../CardParts";
 import { CartesianPlot } from "../charts/CartesianPlot";
-import { chartHint, chartModel, chartSummary, pieSlices, readouts, type ChartModel, type Fmt } from "../charts/model";
+import { chartModel, chartSummary, pieSlices, readouts, type ChartModel, type Fmt } from "../charts/model";
 import { BarTracks, barWidthOf, ChartEmpty, Legend } from "../charts/parts";
 import { ColorCard, fillOf, GlassWell } from "../ColorCard";
 import { defineView, type ViewProps } from "./view";
