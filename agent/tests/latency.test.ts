@@ -13,7 +13,7 @@ import { watchUsage, type LlmCallUsage } from "../llm/qwen-llm";
 import { TurnLogger } from "../observability/turn-log";
 import { TtsUsage } from "../speech/phrase-cache";
 import type { VoiceConversationSnapshot } from "@/lib/usage/conversations";
-import { addHist, addSample, bucketIndex, emptyAcc, emptyHist, HIST_SIZE, histOf, LATENCY_BOUNDS, percentile, statsOf } from "@/lib/usage/latency";
+import { ackKind, addHist, addSample, bucketIndex, emptyAcc, emptyHist, HIST_SIZE, histOf, LATENCY_BOUNDS, percentile, statsOf } from "@/lib/usage/latency";
 import type { UsageWrite } from "@/lib/usage/queue";
 
 process.env.DATABASE_URL ??= "postgres://unused@127.0.0.1:1/unused";
@@ -321,4 +321,12 @@ test("figuresOf: error rate over every sample, averages over the timed ones", ()
   assert.ok(f.p95Ms! > 1_500 && f.p95Ms! <= 2_000);
   const none = figuresOf({ count: 3, timed: 0, errors: 3, sumMs: 0, maxMs: 0, hist: emptyHist() });
   assert.deepEqual([none.avgMs, none.p50Ms, none.p95Ms, none.errorRate], [null, null, null, 1]);
+});
+
+test("ackKind: only ios and android (any case, trimmed) name the app; anything else is web", () => {
+  assert.equal(ackKind("ios"), "ack.ios_capture");
+  assert.equal(ackKind(" IOS "), "ack.ios_capture");
+  assert.equal(ackKind("android"), "ack.android_capture");
+  assert.equal(ackKind("Android\n"), "ack.android_capture");
+  for (const other of ["evil", "web", "", "ios-beta", null]) assert.equal(ackKind(other), "ack.web_capture", String(other));
 });

@@ -3,7 +3,9 @@
  * against the shared contracts (packages/shared/src/api/contracts.ts). Also: another tenant's slug gives null, `today`
  * is the app's local day, and the resolved theme tokens equal what the web's `themeVars` emits for every palette.
  * The data routes (src/lib/component-data.ts: overviewData, componentData) give every seeded type exactly what its web
- * view's `load` returns, the Renderer's Problem text for a card it cannot draw, and null for a form. T19 extends this file.
+ * view's `load` returns, the Renderer's Problem text for a card it cannot draw, and null for a form. The table summary
+ * (collectionSummary) and the builder conversations (listConversations / getConversation as their routes send them)
+ * match their contracts, and another tenant or user gets null. T19 extends this file.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -307,5 +309,79 @@ describe("mobile data routes: overview and single component data", { skip }, () 
     assert.ok(bundle);
     assert.deepEqual(await lib.componentData(tenantIds[1], bundle.components[0].id, []), { ok: false, status: 404, error: "Component not found" });
     assert.deepEqual(await lib.componentData(tenantIds[0], randomUUID(), []), { ok: false, status: 404, error: "Component not found" });
+  });
+});
+
+describe("mobile routes: table summary and builder conversations", { skip }, () => {
+  let lib: DataLib;
+  let conv: typeof import("@/lib/conversations");
+  const tenantIds: string[] = [];
+  const userIds: string[] = [];
+  let collectionId = "";
+  let processingId = "";
+  const conversationId = randomUUID();
+
+  before(async () => {
+    lib = await loadData();
+    conv = await import("@/lib/conversations");
+    const { db, t, withTenant, eq, and } = lib;
+    for (const name of ["e", "f"]) {
+      const [tenant] = await db.insert(t.tenants).values({ name: `mobile-summary ${name}` }).returning({ id: t.tenants.id });
+      tenantIds.push(tenant.id);
+      const userId = `test-mobile-${randomUUID()}`;
+      await db.insert(t.authUsers).values({ id: userId, name, email: `${userId}@test.invalid`, tenantId: tenant.id });
+      userIds.push(userId);
+    }
+    const tenantId = tenantIds[0];
+    const d = lib.DEFAULT_TEMPLATES.find((x) => x.spec.collections.length > 0) ?? lib.DEFAULT_TEMPLATES[0];
+    const app = await lib.applyBlueprint(tenantId, "test", lib.toBlueprint(d.spec));
+    await withTenant(tenantId, async (tx) => {
+      const [col] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.appId, app.appId))).limit(1);
+      collectionId = col.id;
+      await tx.insert(t.records).values([1, 2, 3].map(() => ({ tenantId, collectionId: col.id, data: {}, source: "form" })));
+      const caps = await tx
+        .insert(t.captures)
+        .values([
+          { tenantId, kind: "text", transcript: "filling in", status: "processing", stage: "extracting", collectionId: col.id },
+          { tenantId, kind: "text", transcript: "done already", status: "saved", collectionId: col.id },
+        ])
+        .returning({ id: t.captures.id });
+      processingId = caps[0].id;
+    });
+    const messages = [{ id: "m1", role: "user", parts: [{ type: "text", text: "A shop sales tracker" }] }] as never;
+    await conv.saveConversation(tenantId, userIds[0], conversationId, messages, null);
+  });
+
+  after(async () => {
+    if (!lib) return;
+    const { db, t, inArray } = lib;
+    if (userIds.length) await db.delete(t.authUsers).where(inArray(t.authUsers.id, userIds));
+    if (tenantIds.length) await db.delete(t.tenants).where(inArray(t.tenants.id, tenantIds));
+  });
+
+  test("collectionSummary matches CollectionSummaryResponse; another tenant's table is null", async () => {
+    const body = await lib.collectionSummary(tenantIds[0], collectionId);
+    assert.ok(body);
+    assertShape(lib.CollectionSummaryResponse, wire(body), "collectionSummary");
+    assert.equal(body.total, 3);
+    assert.deepEqual(body.pending, [{ captureId: processingId, transcript: "filling in" }]);
+    assert.equal(await lib.collectionSummary(tenantIds[1], collectionId), null);
+    assert.equal(await lib.collectionSummary(tenantIds[0], randomUUID()), null);
+  });
+
+  test("conversations as the routes send them match their contracts; another user gets nothing", async () => {
+    const rows = await conv.listConversations(tenantIds[0], userIds[0]);
+    const list = { conversations: rows.map((r) => ({ id: r.id, title: r.title, updatedAt: r.updatedAt.toISOString() })) };
+    assertShape(lib.ConversationsResponse, list, "conversations");
+    assert.deepEqual(list.conversations.map((c) => [c.id, c.title]), [[conversationId, "A shop sales tracker"]]);
+    const one = await conv.getConversation(tenantIds[0], userIds[0], conversationId);
+    assert.ok(one);
+    assertShape(lib.ConversationResponse, wire(one), "conversation");
+    assert.equal(one.templateSlug, null);
+    // Another user, in this tenant's transaction or their own: no row.
+    assert.equal(await conv.getConversation(tenantIds[0], userIds[1], conversationId), null);
+    assert.equal(await conv.getConversation(tenantIds[1], userIds[1], conversationId), null);
+    assert.deepEqual(await conv.listConversations(tenantIds[0], userIds[1]), []);
+    assert.equal(await conv.getConversation(tenantIds[0], userIds[0], "not-a-uuid"), null);
   });
 });
