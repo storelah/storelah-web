@@ -4,7 +4,6 @@
 // read again so it turns filed, Logs and the app's data refetch, and the sheet shows how it ended with Done; a discard
 // simply closes. Swiped away, nothing changes: the entry stays waiting in Logs. Opened on a capture that is no longer
 // held (a stale link), it shows how that one ended.
-import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,19 +11,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
 import { useCaptureQueue } from "@/features/capture/queue";
-import { qk } from "@/lib/api/queries/keys";
-import { invalidateRecords } from "@/lib/api/queries/records";
 import { useSession } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
-import { Icon } from "@/ui/Icon";
-import { PressableScale } from "@/ui/Pressable";
+import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
 import { failureText, HeldConfirm } from "./HeldConfirm";
 import { useCaptureView } from "./api";
 import { CaptureResult } from "./CaptureResult";
+import { useSettleCapture } from "./settle";
 
 export function HeldSheet({
   captureId,
@@ -35,7 +32,6 @@ export function HeldSheet({
   cardKey?: string;
   onClose: () => void;
 }) {
-  const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const { me } = useSession();
   const queue = useCaptureQueue(me?.user.id);
@@ -48,36 +44,20 @@ export function HeldSheet({
   const [settled, setSettled] = useState<CaptureResponse | null>(null);
   const result = settled ?? view.data;
 
+  const settle = useSettleCapture(captureId, { queue, cardKey: card?.key, onClose });
   const onChange = useCallback(
     (r: CaptureResponse) => {
-      if (r.capture.status === "needs_confirmation") return;
-      setSettled(r);
-      queryClient.setQueryData(qk.capture(captureId), r);
-      void queryClient.invalidateQueries({ queryKey: qk.captureLogs });
-      void invalidateRecords(queryClient, r.capture.collectionId ?? undefined);
-      // The dock card turns filed (or goes) once its capture is read again.
-      if (card) void queue?.recheck(card.key);
-      if (r.capture.status === "discarded") onClose();
+      if (r.capture.status !== "needs_confirmation") setSettled(r);
+      settle(r);
     },
-    [queryClient, captureId, card, queue, onClose],
+    [settle],
   );
 
   const heard = card?.heard || result?.transcript || result?.capture.transcript || undefined;
   const kind = card?.kind ?? (result?.capture.kind === "text" ? "text" : "voice");
   const held = result?.capture.status === "needs_confirmation";
 
-  const close = (
-    <PressableScale
-      onPress={onClose}
-      accessibilityRole="button"
-      accessibilityLabel="Close"
-      accessibilityHint="Leaves it waiting in Logs"
-      testID="held-close"
-      style={styles.close}
-    >
-      <Icon name="close" size={14} tone="ink2" strokeWidth={2} />
-    </PressableScale>
-  );
+  const close = <SheetClose onPress={onClose} testID="held-close" accessibilityHint="Leaves it waiting in Logs" />;
 
   return (
     <ScrollView
@@ -121,20 +101,10 @@ export function HeldSheet({
   );
 }
 
-const CLOSE = 30;
-
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: COLORS.bg },
   content: { paddingHorizontal: SPACE.lg - 4, paddingTop: SPACE.lg },
   done: { gap: SPACE.md },
   doneHead: { flexDirection: "row", justifyContent: "flex-end" },
   loading: { gap: SPACE.sm + 4 },
-  close: {
-    width: CLOSE,
-    height: CLOSE,
-    borderRadius: CLOSE / 2,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.surface,
-  },
 });

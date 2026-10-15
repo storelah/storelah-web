@@ -17,6 +17,8 @@ export function RootStack() {
       <Stack.Screen name="apps/[slug]/identity" options={sheet([0.75, 1])} />
       <Stack.Screen name="apps/[slug]/publish" options={sheet([1])} />
       <Stack.Screen name="held/[id]" options={sheet([0.6, 1])} />
+      <Stack.Screen name="capture/[id]" options={sheet([0.5, 1])} />
+      <Stack.Screen name="capture/legend" options={sheet([0.6, 1])} />
     </Stack>
   );
 }

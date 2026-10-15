@@ -6,7 +6,7 @@ import { HeldSheet } from "@/features/capture/held/HeldSheet";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useSession } from "@/lib/auth/session";
 
-// The held capture sheet (formSheet, registered in app/_layout.tsx): storelah://held/<captureId>?key=<dock card>. The
+// The held capture sheet (formSheet, registered in features/shell/RootStack.tsx): storelah://held/<captureId>?key=<dock card>. The
 // dock opens it by itself when a capture comes back needs_confirmation (useHeldAutoOpen). It sits outside (tabs), so
 // it repeats the gate: only a signed-in, admitted, writable session settles an entry. Closing goes back; opened cold
 // on a deep link there is nothing behind it, so it replaces itself with Logs, where the entry waits.

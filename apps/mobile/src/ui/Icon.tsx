@@ -23,6 +23,8 @@ import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
+import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
 import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
@@ -59,6 +61,8 @@ export const ICONS = {
   minus: MinusSignIcon,
   more: MoreHorizontalIcon,
   palette: PaintBoardIcon,
+  pause: PauseIcon,
+  play: PlayIcon,
   profile: UserIcon,
   refresh: RefreshIcon,
   search: Search01Icon,
