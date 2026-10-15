@@ -36,14 +36,14 @@ export function onAuthLost(cb: () => void): () => void {
   };
 }
 
-function retryAfterOf(res: Response, body: unknown): number | undefined {
+function retryAfterOf(res: Pick<Response, "headers">, body: unknown): number | undefined {
   const fromBody = (body as { retryAfter?: unknown } | null)?.retryAfter;
   if (typeof fromBody === "number" && Number.isFinite(fromBody)) return fromBody;
   const header = Number(res.headers.get("retry-after"));
   return res.headers.has("retry-after") && Number.isFinite(header) ? header : undefined;
 }
 
-async function readBody(res: Response): Promise<unknown> {
+async function readBody(res: Pick<Response, "text">): Promise<unknown> {
   const text = await res.text().catch(() => "");
   if (!text) return null;
   try {
@@ -53,24 +53,38 @@ async function readBody(res: Response): Promise<unknown> {
   }
 }
 
-/** `path` is a `routes.*()` path. JSON in, JSON out; a body-less success resolves to null. */
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** `extra` plus the session cookie from SecureStore and x-client: what every request to the API carries. */
+export async function authHeaders(extra?: HeadersInit): Promise<Headers> {
   const cookie = await authClient.getCookie();
-  const headers = new Headers(init.headers);
-  headers.set("accept", "application/json");
+  const headers = new Headers(extra);
   headers.set(CLIENT_HEADER, Platform.OS);
   if (cookie) headers.set("cookie", cookie);
+  return headers;
+}
+
+/** `path` is a `routes.*()` path. JSON in, JSON out; a body-less success resolves to null. */
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = await authHeaders(init.headers);
+  const cookie = headers.has("cookie");
+  headers.set("accept", "application/json");
   if (init.body != null && typeof init.body === "string" && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
 
   const res = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: "omit" });
-  const body = await readBody(res);
-  if (res.ok) return body as T;
+  if (res.ok) return (await readBody(res)) as T;
+  throw await failureOf(res, cookie);
+}
 
+/** The ApiFailure for a failed response; a 401 to a request that carried the cookie also tells `onAuthLost`. */
+export async function failureOf(
+  res: Pick<Response, "status" | "headers" | "text">,
+  sentCookie: boolean,
+): Promise<ApiFailure> {
+  const body = await readBody(res);
   const action = classifyStatus(res.status, body);
-  if (action === "signIn" && cookie) for (const cb of [...authLost]) cb();
-  throw new ApiFailure(
+  if (action === "signIn" && sentCookie) for (const cb of [...authLost]) cb();
+  return new ApiFailure(
     res.status,
     action,
     errorMessage(body),

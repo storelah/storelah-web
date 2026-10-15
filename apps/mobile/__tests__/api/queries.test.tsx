@@ -1,0 +1,96 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+
+import { ApiFailure } from "@/lib/api/client";
+import { useAppBundle, useApps } from "@/lib/api/queries/apps";
+import { serverNow, useCaptures } from "@/lib/api/queries/captures";
+import { useComponentData, useOverviewData } from "@/lib/api/queries/data";
+import { qk } from "@/lib/api/queries/keys";
+import { useMe } from "@/lib/api/queries/me";
+
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+
+const fetchMock = jest.fn();
+globalThis.fetch = fetchMock;
+
+function respond(status: number, body: unknown) {
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
+  );
+}
+
+function wrapper() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  };
+}
+
+const call = (i = 0) => {
+  const [url, init] = fetchMock.mock.calls[i] as [string, RequestInit];
+  return { path: url.replace(/^https?:\/\/[^/]+/, ""), headers: new Headers(init.headers) };
+};
+
+beforeEach(() => fetchMock.mockReset());
+
+describe("query hooks", () => {
+  it("useMe: GET /api/me with the session cookie and x-client", async () => {
+    respond(200, { signedIn: true });
+    const { result } = renderHook(() => useMe(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(call().path).toBe("/api/me");
+    expect(call().headers.get("cookie")).toBe("storelah.session=abc");
+    expect(call().headers.get("x-client")).toBe("ios");
+  });
+
+  it("useApps and useAppBundle hit /api/apps and /api/apps/:slug", async () => {
+    respond(200, { apps: [] });
+    respond(200, { app: { slug: "my gym" } });
+    const w = wrapper();
+    const apps = renderHook(() => useApps(), { wrapper: w });
+    await waitFor(() => expect(apps.result.current.data).toEqual({ apps: [] }));
+    const bundle = renderHook(() => useAppBundle("my gym"), { wrapper: w });
+    await waitFor(() => expect(bundle.result.current.isSuccess).toBe(true));
+    expect([call(0).path, call(1).path]).toEqual(["/api/apps", "/api/apps/my%20gym"]);
+  });
+
+  it("useOverviewData and useComponentData pass the filters as repeated ?f=", async () => {
+    respond(200, { components: {}, today: "2026-10-15", filters: [] });
+    respond(200, { type: "kpi", version: 1, data: 3, today: "2026-10-15", filters: [] });
+    const w = wrapper();
+    const overview = renderHook(() => useOverviewData("gym", ["week", "a b"]), { wrapper: w });
+    await waitFor(() => expect(overview.result.current.isSuccess).toBe(true));
+    const one = renderHook(() => useComponentData("c1"), { wrapper: w });
+    await waitFor(() => expect(one.result.current.data?.data).toBe(3));
+    expect(call(0).path).toBe("/api/apps/gym/data?f=week&f=a%20b");
+    expect(call(1).path).toBe("/api/components/c1/data");
+  });
+
+  it("useCaptures pages with the server's cursor; serverNow reads the first page", async () => {
+    respond(200, { rows: [{ id: "1" }], nextCursor: "cur 2", now: "2026-10-15T10:00:00Z" });
+    respond(200, { rows: [{ id: "2" }], nextCursor: null, now: "2026-10-15T10:00:05Z" });
+    const { result } = renderHook(() => useCaptures({ app: "gym" }), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+    await act(() => result.current.fetchNextPage());
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+    expect(call(0).path).toBe("/api/captures?app=gym");
+    expect(call(1).path).toBe("/api/captures?cursor=cur%202&app=gym");
+    expect(result.current.hasNextPage).toBe(false);
+    expect(serverNow(result.current.data)).toBe("2026-10-15T10:00:00Z");
+    expect(serverNow(undefined)).toBeUndefined();
+  });
+
+  it("a 401 surfaces as an ApiFailure with action signIn", async () => {
+    respond(401, { error: "Sign in to continue." });
+    const { result } = renderHook(() => useApps(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBeInstanceOf(ApiFailure);
+    expect((result.current.error as ApiFailure).action).toBe("signIn");
+  });
+
+  it("keys nest, so invalidating an app reaches its data", () => {
+    expect(qk.appData("gym", ["x"]).slice(0, 2)).toEqual([...qk.app("gym")]);
+    expect(qk.captures()).toEqual(["captures", null]);
+  });
+});
