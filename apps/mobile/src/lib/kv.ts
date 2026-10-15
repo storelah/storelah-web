@@ -2,6 +2,8 @@
 // used because these are small flags read during render. A value that will not parse reads as missing.
 import { Storage } from "expo-sqlite/kv-store";
 
+import type { BrowserSpeechSettings } from "@storelah/shared/capture/speech";
+
 type KvSchema = {
   "storelah:onboarded": boolean;
   /** Who gave the AI processing consent on this device, and when (ISO). Consent is personal, so it is per user. */
@@ -9,6 +11,8 @@ type KvSchema = {
   /** ISO time of the last visit to Logs (unread badge). */
   "storelah:logsVisit": string;
   "storelah:buildModel": string;
+  /** The voice session's speech settings: a voice per language and the echo guard (shared BrowserSpeechSettings). */
+  "storelah:voiceSpeech": BrowserSpeechSettings;
 };
 
 export type KvKey = keyof KvSchema;

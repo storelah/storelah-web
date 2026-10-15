@@ -21,6 +21,18 @@ export type SpeechSample = {
 
 export const DEFAULT_SPEECH_SETTINGS: BrowserSpeechSettings = { voices: { en: null, ms: null }, echoGuard: true };
 
+/**
+ * The middle of the measured start latencies (text ready → speech started; the upper middle of an even count), or
+ * null before any line has started.
+ */
+export function medianLatency(samples: SpeechSample[]): number | null {
+  const latencies = samples
+    .map((s) => s.latencyMs)
+    .filter((n): n is number => n != null)
+    .sort((a, b) => a - b);
+  return latencies.length ? latencies[Math.floor(latencies.length / 2)] : null;
+}
+
 /** Stored settings (JSON) read back; anything missing or unreadable falls back to the defaults. */
 export function readSpeechSettings(raw: string | null | undefined): BrowserSpeechSettings {
   if (!raw) return DEFAULT_SPEECH_SETTINGS;

@@ -12,6 +12,8 @@ export const LINKS = {
   /** One template's page: its preview and what the reader can do with it. */
   template: (slug: string) => unbuilt(`/templates/${encodeURIComponent(slug)}`),
   chats: "/chats" satisfies Href,
+  /** A live voice session with the ingest agent (a build with LiveKit only). */
+  voice: "/voice" satisfies Href,
   onboarding: "/onboarding" satisfies Href,
   /** An app's own screen, on its overview or on `view`. */
   app: (slug: string, view?: string) =>

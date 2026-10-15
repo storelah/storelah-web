@@ -1,17 +1,19 @@
 /**
  * The pure half of the voice agent's speech (packages/shared/src/capture/speech.ts): language guess, sentence splitting,
- * voice filtering and ranking, and stored settings read back.
+ * voice filtering and ranking, stored settings read back, and the start latency the voice panels show.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_SPEECH_SETTINGS,
   guessLang,
+  medianLatency,
   pickVoice,
   readSpeechSettings,
   regionOf,
   splitSentences,
   voicesFor,
+  type SpeechSample,
   type VoiceOption,
 } from "../src/capture/speech";
 
@@ -67,4 +69,20 @@ test("speech: stored settings read back, with defaults for anything missing or u
     voices: { en: "x", ms: null },
     echoGuard: false,
   });
+});
+
+const sample = (id: number, latencyMs: number | null): SpeechSample => ({
+  id,
+  text: "Saved.",
+  lang: "en",
+  voice: "v",
+  latencyMs,
+});
+
+test("speech: the median start latency skips lines that never started, and is null before any did", () => {
+  assert.equal(medianLatency([]), null);
+  assert.equal(medianLatency([sample(1, null)]), null);
+  assert.equal(medianLatency([sample(1, 300), sample(2, null), sample(3, 100), sample(4, 200)]), 200);
+  // An even count takes the upper middle.
+  assert.equal(medianLatency([sample(1, 400), sample(2, 100)]), 400);
 });

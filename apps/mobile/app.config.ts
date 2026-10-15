@@ -10,7 +10,7 @@ const FONTS = ["Geist-Regular", "Geist-Medium", "Geist-SemiBold", "GeistMono-Reg
 );
 
 const MIC_PURPOSE =
-  "Storelah records your voice only while you hold the record button, so it can turn what you say into entries in your apps.";
+  "Storelah listens only while you record an entry or talk in a voice session, so it can turn what you say into entries in your apps.";
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -27,6 +27,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     infoPlist: {
       CADisableMinimumFrameDurationOnPhone: true,
       ITSAppUsesNonExemptEncryption: false,
+      // A voice session (app/voice, the held sheet's mic) keeps talking with the app in the background. Dock captures
+      // still end when the app leaves the foreground (features/capture).
+      UIBackgroundModes: ["audio"],
     },
     privacyManifests: {
       NSPrivacyAccessedAPITypes: [
@@ -51,6 +54,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: "com.storelah.app",
+    // The voice session's microphone foreground service (modules/voice-session): voice sessions only.
+    permissions: ["android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE"],
     blockedPermissions: [
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
