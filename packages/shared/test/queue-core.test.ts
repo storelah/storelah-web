@@ -146,6 +146,26 @@ test("queue: a voice entry stores its audio before sending, the card states it a
   assert.equal(t.counts().woken, 1);
 });
 
+test("queue: a recording in a file is stored by its path, never read into the outbox", async () => {
+  const t = setup();
+  let sent: OutboxItem | undefined;
+  const original = t.items.set.bind(t.items);
+  t.items.set = (k, v) => ((sent ??= v), original(k, v));
+  await t.q.submit({ kind: "voice", file: { uri: "file:///rec.wav", type: "audio/wav" }, appId: "app-1" });
+  const stored = sent!;
+  assert.equal(stored.kind, "voice");
+  assert.equal(stored.audioUri, "file:///rec.wav");
+  assert.equal(stored.audio, undefined);
+  assert.equal(stored.mime, "audio/wav");
+  assert.equal(stored.appId, "app-1");
+  await t.advance(0);
+  uploads(t, accepted);
+  await t.goOnline();
+  const after = [...t.items.values()][0];
+  assert.equal(after.state, "uploaded");
+  assert.equal(after.audioUri, undefined);
+});
+
 test("queue: offline waits and retries, the connection coming back sends it at once", async () => {
   const t = setup();
   await t.q.submit({ kind: "text", text: "x" });
