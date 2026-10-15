@@ -1,14 +1,16 @@
 // One field of an entry form (web FormComponent's inputs): the native control for its type, its label (with the unit
 // or currency), the field's description as a hint and its inline error. Text inputs are uncontrolled (defaultValue,
 // every change reported up through `onChange` into the form's ref), so typing never re-renders the form; a quick
-// fill ("Today", "Now") reseeds the input by remounting it.
+// fill ("Today", "Now") reseeds the input by remounting it. The typing, the choice chips and the quick fill are the
+// ones every entry input shares (field-controls.tsx).
 import { memo, useState } from "react";
-import { StyleSheet, Switch, TextInput, View, type KeyboardTypeOptions } from "react-native";
+import { StyleSheet, Switch, TextInput, View } from "react-native";
 
 import { optionsOf, type EntryField, type RawValue } from "@/lib/validate";
-import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
+
+import { ChoiceChips, QUICK_FILL, QuickFill, TYPED_FORMAT, typingProps } from "./field-controls";
 
 export type FieldInputProps = {
   field: EntryField & { description?: string };
@@ -22,8 +24,8 @@ export type FieldInputProps = {
 };
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
-/** The phone's local date and time as the input spells it: "2026-10-16 09:30". */
-export function localStamp(d: Date): string {
+/** The date and time on the phone's own clock as the input spells it: "2026-10-16 09:30" (what fromInput reads back). */
+export function phoneStamp(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
@@ -34,17 +36,9 @@ export function fieldLabel(field: EntryField): string {
   return `${field.label}${field.required ? " *" : ""}${unit}`;
 }
 
-const KEYBOARD: Partial<Record<EntryField["type"], KeyboardTypeOptions>> = {
-  number: "numbers-and-punctuation",
-  currency: "decimal-pad",
-  date: "numbers-and-punctuation",
-  datetime: "numbers-and-punctuation",
-};
-
 function placeholderOf(field: FieldInputProps["field"]): string | undefined {
-  const o = optionsOf(field);
-  if (field.type === "date") return o.defaultNow ? "Today if left blank" : "YYYY-MM-DD";
-  if (field.type === "datetime") return o.defaultNow ? "Now if left blank" : "YYYY-MM-DD HH:MM";
+  const quick = QUICK_FILL[field.type];
+  if (quick) return optionsOf(field).defaultNow ? `${quick} if left blank` : TYPED_FORMAT[field.type];
   return field.description || undefined;
 }
 
@@ -54,41 +48,19 @@ function Choices({
   editable,
   testID,
 }: Pick<FieldInputProps, "field" | "onChange" | "editable" | "testID">) {
-  const theme = useAppTheme();
   const [value, setValue] = useState<string | null>(null);
-  const choices = optionsOf(field).choices ?? [];
   return (
-    <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel={field.label}>
-      {choices.map(({ value: choice, label }) => {
-        const on = value === choice;
-        return (
-          <PressableScale
-            key={choice}
-            onPress={() => {
-              const next = on ? null : choice;
-              setValue(next);
-              onChange(field.key, next);
-            }}
-            haptic="selection"
-            disabled={!editable}
-            accessibilityRole="radio"
-            accessibilityLabel={label}
-            accessibilityState={{ checked: on }}
-            testID={testID ? `${testID}-${choice}` : undefined}
-            style={[styles.choice, on ? { backgroundColor: theme.accent, borderColor: theme.accent } : null]}
-          >
-            <Text variant="label" system style={on ? { color: theme.accentInk } : undefined}>
-              {label}
-            </Text>
-          </PressableScale>
-        );
-      })}
-      {choices.length === 0 ? (
-        <Text variant="caption" tone="ink3">
-          This field has no options yet.
-        </Text>
-      ) : null}
-    </View>
+    <ChoiceChips
+      label={field.label}
+      choices={optionsOf(field).choices ?? []}
+      value={value}
+      onPick={(next) => {
+        setValue(next);
+        onChange(field.key, next);
+      }}
+      disabled={!editable}
+      testID={testID}
+    />
   );
 }
 
@@ -124,19 +96,14 @@ function YesNo({
 function TypedInput({ field, onChange, today, error, editable = true, testID }: FieldInputProps) {
   // Bumped by a quick fill so the uncontrolled input takes the new text.
   const [seed, setSeed] = useState({ n: 0, text: "" });
-  const quick =
-    field.type === "date"
-      ? { label: "Today", text: () => today }
-      : field.type === "datetime"
-        ? { label: "Now", text: () => localStamp(new Date()) }
-        : null;
+  const quick = QUICK_FILL[field.type];
   const fill = () => {
-    if (!quick) return;
-    const text = quick.text();
+    // "Today" is the server's day; "Now" the phone's clock, which fromInput reads back as the phone's own time.
+    const text = field.type === "date" ? today : phoneStamp(new Date());
     setSeed((s) => ({ n: s.n + 1, text }));
     onChange(field.key, text);
   };
-  const multiline = field.type === "text";
+  const typing = typingProps(field.type);
   return (
     <View style={styles.inputRow}>
       <TextInput
@@ -146,30 +113,20 @@ function TypedInput({ field, onChange, today, error, editable = true, testID }: 
         editable={editable}
         placeholder={placeholderOf(field)}
         placeholderTextColor={COLORS.ink3}
-        keyboardType={KEYBOARD[field.type] ?? "default"}
-        autoCapitalize={multiline ? "sentences" : "none"}
-        autoCorrect={multiline}
-        multiline={multiline}
-        submitBehavior={multiline ? "newline" : "blurAndSubmit"}
+        {...typing}
         accessibilityLabel={fieldLabel(field)}
         accessibilityHint={error}
         testID={testID}
-        style={[styles.input, multiline && styles.multiline, error ? styles.inputBad : null]}
+        style={[styles.input, typing.multiline && styles.multiline, error ? styles.inputBad : null]}
       />
       {quick ? (
-        <PressableScale
+        <QuickFill
+          label={quick}
+          field={field.label}
           onPress={fill}
-          haptic="selection"
           disabled={!editable}
-          accessibilityRole="button"
-          accessibilityLabel={`${quick.label} for ${field.label}`}
           testID={testID ? `${testID}-quick` : undefined}
-          style={styles.quick}
-        >
-          <Text variant="label" system tone="accent">
-            {quick.label}
-          </Text>
-        </PressableScale>
+        />
       ) : null}
     </View>
   );
@@ -227,18 +184,6 @@ const styles = StyleSheet.create({
   },
   multiline: { minHeight: 76, textAlignVertical: "top" },
   inputBad: { borderColor: COLORS.bad, borderWidth: 1 },
-  quick: { minHeight: 44, justifyContent: "center", paddingHorizontal: SPACE.xs },
-  choices: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm },
-  choice: {
-    minHeight: 36,
-    paddingHorizontal: SPACE.md - 2,
-    justifyContent: "center",
-    borderRadius: RADII.pill,
-    borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.lineStrong,
-    backgroundColor: COLORS.bg,
-  },
   switchRow: { flexDirection: "row", alignItems: "center", minHeight: 44, gap: SPACE.sm },
   grow: { flex: 1 },
 });

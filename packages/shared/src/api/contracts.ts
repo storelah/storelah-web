@@ -5,6 +5,7 @@
 /* eslint-disable @typescript-eslint/no-redeclare -- a TypeBox schema and its Static type share a name */
 import { Type, type Static, type TSchema } from "@sinclair/typebox";
 
+import { MIN_DESIGN_REQUEST_CHARS } from "../ai/prompt-limits";
 import { APP_VIEWS } from "../app/views";
 import {
   APP_COLORS,
@@ -169,7 +170,7 @@ export const AppPatchRequest = Type.Object({
 export const AppDeleteRequest = Type.Object({ name: Type.String() });
 /** §4.2 #10: the route's own check (a list of 1-200 component ids), message "ids must be a list of component ids". */
 export const ComponentOrderRequest = Type.Object({ ids: Type.Array(Uuid, { minItems: 1, maxItems: 200 }) });
-export const DesignViewRequest = Type.Object({ request: Type.String({ minLength: 4 }) });
+export const DesignViewRequest = Type.Object({ request: Type.String({ minLength: MIN_DESIGN_REQUEST_CHARS }) });
 export const DesignViewResponse = Type.Object({
   kind: Type.Literal("blocks"),
   title: Type.String(),

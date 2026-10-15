@@ -7,15 +7,23 @@ export const qk = {
   apps: ["apps"] as const,
   app: (slug: string) => ["apps", slug] as const,
   appData: (slug: string, f?: Filters) => ["apps", slug, "data", f ?? []] as const,
+  /** Prefix of everything cached for every component. */
+  components: ["components"] as const,
   /** Prefix of everything cached for one component (its data and its table rows). */
   component: (id: string) => ["components", id] as const,
   componentData: (id: string, f?: Filters) => ["components", id, "data", f ?? []] as const,
   componentRows: (id: string, f?: Filters) => ["components", id, "rows", f ?? []] as const,
+  /** Prefix of everything cached for every collection. */
+  collections: ["collections"] as const,
   /** Prefix of everything cached for one collection (its "My data" rows and its summary). */
   collection: (id: string) => ["collections", id] as const,
   collectionRows: (id: string) => ["collections", id, "rows"] as const,
   collectionSummary: (id: string) => ["collections", id, "summary"] as const,
+  /** Prefix of every capture log (all apps' and each app's). */
+  captureLogs: ["captures"] as const,
   captures: (o: { app?: string | null } = {}) => ["captures", o.app ?? null] as const,
+  /** One capture as GET /api/captures/:id shows it (the held sheet, the capture detail). */
+  capture: (id: string) => ["capture", id] as const,
   /** Prefix of every templates query: the gallery lists and each template. */
   templates: ["templates"] as const,
   templateLists: ["templates", "list"] as const,

@@ -1,5 +1,5 @@
-// Header buttons for the tab stacks: Settings is the gear on Logs (03-ARCHITECTURE.md). Apps has its own folding
-// "Build App +" (features/apps/BuildAppButton.tsx).
+// Header buttons: Settings is the gear on Logs (03-ARCHITECTURE.md), and the stacks pushed over the tabs (Build,
+// Settings, Templates) lead with BackToTabs. Apps has its own folding "Build App +" (features/apps/BuildAppButton.tsx).
 import { useRouter } from "expo-router";
 import { StyleSheet } from "react-native";
 
@@ -18,6 +18,22 @@ function HeaderButton({ icon, label, onPress }: { icon: IconName; label: string;
 export function SettingsButton() {
   const router = useRouter();
   return <HeaderButton icon="settings" label="Settings" onPress={() => router.push(LINKS.settings)} />;
+}
+
+/**
+ * The back button of a stack pushed over the tabs: its first screen has nothing below it in its own stack, so it draws
+ * this to return to the tabs. Opened cold (a deep link) there is nothing to go back to: it goes to Apps instead, so the
+ * screen is never a dead end.
+ */
+export function BackToTabs() {
+  const router = useRouter();
+  return (
+    <HeaderButton
+      icon="back"
+      label="Back"
+      onPress={() => (router.canGoBack() ? router.back() : router.replace("/apps"))}
+    />
+  );
 }
 
 const styles = StyleSheet.create({

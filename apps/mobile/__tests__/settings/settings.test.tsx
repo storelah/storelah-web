@@ -151,15 +151,17 @@ describe("Settings", () => {
     expect(screen.getByText("Published · adopted 3×")).toBeOnTheScreen();
   });
 
-  it("does not open a template's web page, which has no session and lands on the sign-in wall", () => {
+  it("opens a template's own screen, never its web page (which has no session and lands on the sign-in wall)", () => {
     show(me(), [{ slug: "b", name: "Budget", status: "published", adoptCount: 3 }]);
-    // No template screens until T43: the rows are informational, not links to the web or to an unbuilt route.
-    expect(screen.queryByRole("link", { name: /Budget/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Budget/ })).toBeNull();
     fireEvent.press(screen.getByTestId("template-b"));
-    expect(screen.queryByText("Templates")).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith("/templates/b");
     expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
-    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("opens the template gallery from its row", () => {
+    show(me());
+    fireEvent.press(screen.getByTestId("settings-templates"));
+    expect(mockPush).toHaveBeenCalledWith("/templates");
   });
 });
 

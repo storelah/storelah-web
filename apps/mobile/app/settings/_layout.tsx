@@ -1,31 +1,12 @@
-import { Redirect, Stack, useRouter, type Href } from "expo-router";
-import { StyleSheet } from "react-native";
+import { Redirect, Stack } from "expo-router";
 
+import { BackToTabs } from "@/features/shell/headers";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useSession } from "@/lib/auth/session";
-import { Icon } from "@/ui/Icon";
-import { PressableScale } from "@/ui/Pressable";
 import { COLORS } from "@/ui/tokens";
 
-const APPS = "/apps" as Href;
-
 // Settings is pushed over the tabs from the gear on Logs. Its first screen has nothing below it in this stack, so it
-// draws its own back button to return to Logs. Opened cold (a deep link), there is nothing to go back to: it goes to
-// Apps instead, so the screen is never a dead end.
-function BackToTabs() {
-  const router = useRouter();
-  return (
-    <PressableScale
-      onPress={() => (router.canGoBack() ? router.back() : router.replace(APPS))}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-      style={styles.back}
-    >
-      <Icon name="back" size={24} />
-    </PressableScale>
-  );
-}
-
+// draws its own back button (BackToTabs) to return to Logs, or to Apps when opened cold.
 export default function SettingsLayout() {
   const { state } = useSession();
   // Settings sits outside (tabs), so it repeats the tabs' gate. While /api/me is loading (a cold deep link) it waits
@@ -44,7 +25,3 @@ export default function SettingsLayout() {
     </Stack>
   );
 }
-
-const styles = StyleSheet.create({
-  back: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-});

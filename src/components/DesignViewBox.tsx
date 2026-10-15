@@ -13,7 +13,7 @@ import { Add01Icon, ArrowUp02Icon } from "@hugeicons/core-free-icons";
 import ThoughtLine from "@/components/reactbits/ThoughtLine";
 import { ViewPreview, type DesignedViewData } from "@/components/ViewPreview";
 import { cx } from "@/components/ui";
-import { MAX_PROMPT_CHARS } from "@/lib/ai/prompt-limits";
+import { MAX_PROMPT_CHARS, MIN_DESIGN_REQUEST_CHARS } from "@/lib/ai/prompt-limits";
 
 const STEPS = ["Reading your app's tables", "Composing the view", "Checking every field and number it uses"];
 
@@ -43,7 +43,7 @@ export function DesignViewBox({ slug }: { slug: string }) {
   async function design(e: FormEvent) {
     e.preventDefault();
     const request = text.trim();
-    if (request.length < 4 || busy) return;
+    if (request.length < MIN_DESIGN_REQUEST_CHARS || busy) return;
     setBusy(true);
     setError(null);
     setView(null);
@@ -109,7 +109,7 @@ export function DesignViewBox({ slug }: { slug: string }) {
                 />
                 <button
                   type="submit"
-                  disabled={text.trim().length < 4 || busy}
+                  disabled={text.trim().length < MIN_DESIGN_REQUEST_CHARS || busy}
                   aria-label="Create"
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-bg transition hover:bg-ink-2 disabled:bg-surface-2 disabled:text-ink-3"
                 >

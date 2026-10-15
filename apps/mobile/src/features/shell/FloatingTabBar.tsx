@@ -21,6 +21,8 @@ export type FloatingTabBarProps = TabBarProps & {
   hidden?: boolean;
   /** The capture dock's orb (features/capture/Dock.tsx); without it the slot shows the inert orb. */
   orb?: ReactNode;
+  /** The tabs hold still and step back (while recording, so the page behind the veil never changes); the orb stays. */
+  locked?: boolean;
 };
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
@@ -42,7 +44,14 @@ export function useFloatingTabBarInset() {
   return TAB_BAR_HEIGHT + dockBottom(bottom) + SPACE.sm;
 }
 
-export function FloatingTabBar({ state, navigation, insets, hidden = false, orb }: FloatingTabBarProps) {
+export function FloatingTabBar({
+  state,
+  navigation,
+  insets,
+  hidden = false,
+  orb,
+  locked = false,
+}: FloatingTabBarProps) {
   const reduceTransparency = useReduceTransparency();
   if (hidden) return null;
   const glass = Platform.OS === "ios" && !reduceTransparency;
@@ -61,13 +70,14 @@ export function FloatingTabBar({ state, navigation, insets, hidden = false, orb 
       <PressableScale
         key={route.key}
         onPress={onPress}
+        disabled={locked}
         accessibilityRole="tab"
         accessibilityLabel={label}
         accessibilityState={{ selected: focused }}
         testID={`tab-${name}`}
         style={styles.slot}
       >
-        <View style={[styles.capsule, focused && styles.capsuleOn]}>
+        <View style={[styles.capsule, focused && styles.capsuleOn, locked && styles.locked]}>
           <Icon name={icon} size={24} tone={focused ? "ink" : "ink2"} strokeWidth={focused ? 2 : 1.7} />
         </View>
       </PressableScale>
@@ -78,12 +88,15 @@ export function FloatingTabBar({ state, navigation, insets, hidden = false, orb 
     <View pointerEvents="box-none" testID="tab-bar-dock" style={[styles.dock, { bottom: dockBottom(insets.bottom) }]}>
       <View accessibilityRole="tablist" testID="tab-bar" style={[styles.pill, !glass && styles.opaque]}>
         {glass ? (
-          <BlurView
-            testID="tab-bar-blur"
-            intensity={60}
-            tint="systemChromeMaterialLight"
-            style={StyleSheet.absoluteFill}
-          />
+          // The glass is clipped to the pill on its own, so the orb can swell past the bar's edge (×1.25 recording).
+          <View pointerEvents="none" style={styles.glass}>
+            <BlurView
+              testID="tab-bar-blur"
+              intensity={60}
+              tint="systemChromeMaterialLight"
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
         ) : null}
         {tab("apps")}
         <View style={styles.slot}>
@@ -118,10 +131,20 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.line,
+  },
+  glass: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
     overflow: "hidden",
   },
   opaque: { backgroundColor: COLORS.bg },
   slot: { flex: 1, alignItems: "center", justifyContent: "center" },
+  locked: { opacity: 0.4 },
   capsule: {
     width: 64,
     height: 48,

@@ -10,6 +10,7 @@ import { Canvas, Group, Path, Skia } from "@shopify/react-native-skia";
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
+import { FUNNEL_STAGE_HEIGHT as STAGE_HEIGHT, funnelConversion } from "@storelah/shared/render/funnel";
 import { seriesColors } from "@storelah/shared/theme/chart";
 
 import { EASE_GROW, GROW_MS } from "@/ui/motion";
@@ -17,7 +18,7 @@ import { Text } from "@/ui/Text";
 import { FONTS, SPACE, TYPE } from "@/ui/tokens";
 
 import { CardTitle } from "../CardParts";
-import { funnelBands, funnelConversion, funnelSummary, STAGE_HEIGHT, type Fmt, type FunnelBand } from "../charts/model";
+import { funnelBands, funnelSummary, type Fmt, type FunnelBand } from "../charts/model";
 import { ChartEmpty } from "../charts/parts";
 import { ColorCard, fillOf, GlassWell } from "../ColorCard";
 import { defineView, type ViewProps } from "./view";
