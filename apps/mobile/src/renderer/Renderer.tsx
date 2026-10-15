@@ -12,6 +12,7 @@ import { filtersFor, pageFilterKey, parsePageFilters, type PageFilter } from "@s
 import {
   collectionOf,
   isComponentType,
+  KIND,
   latestVersion,
   OVERVIEW_TYPES,
   typed,
@@ -24,10 +25,11 @@ import { Banner } from "@/ui/Banner";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
 
-import { Bento, bentoColumns, type BentoTile } from "./Bento";
+import { Bento, bentoColumns } from "./Bento";
 import { Fit } from "./Fit";
 import { CardBoundary, Problem } from "./Problem";
 import { CardSkeleton } from "./Skeleton";
+import { SortableBento, type SortableTile } from "./SortableBento";
 import { viewFor, type Collection, type RenderCtx } from "./views";
 
 type Comp = AppBundle["components"][number];
@@ -97,11 +99,17 @@ export function Renderer({
   bundle,
   f = NO_FILTERS,
   onFilters,
+  canEdit = false,
+  onDragging,
 }: {
   bundle: AppBundle;
   f?: readonly string[];
   /** Replaces the route's page filters; the filter chips call it. Absent, the chips still draw but take no input. */
   onFilters?: (f: string[]) => void;
+  /** A writable session: the tiles can be held to move or delete them (SortableBento). */
+  canEdit?: boolean;
+  /** A tile is being dragged (the page stops scrolling) or was let go. */
+  onDragging?: (dragging: boolean) => void;
 }) {
   const { width } = useWindowDimensions();
   const slug = bundle.app.slug;
@@ -138,7 +146,7 @@ export function Renderer({
   const { shown, formFor } = arrangeOverview(components);
   const stale = query.isPlaceholderData;
 
-  const tile = (comp: Comp): BentoTile => {
+  const tile = (comp: Comp): SortableTile => {
     const { size, fit } = tileOf(comp);
     const draw = drawFor(comp, { overview, stale, current, byKey });
     let node;
@@ -169,10 +177,21 @@ export function Renderer({
         </CardBoundary>
       );
     }
-    return { id: comp.id, size, node: fit ? <Fit width={fit}>{node}</Fit> : node };
+    return {
+      id: comp.id,
+      size,
+      node: fit ? <Fit width={fit}>{node}</Fit> : node,
+      title: comp.title,
+      kind: isComponentType(comp.type) ? KIND[comp.type] : comp.type,
+    };
   };
 
-  return <Bento tiles={shown.map(tile)} columns={bentoColumns(width)} />;
+  const tiles = shown.map(tile);
+  return canEdit ? (
+    <SortableBento slug={slug} tiles={tiles} columns={bentoColumns(width)} onDragging={onDragging} />
+  ) : (
+    <Bento tiles={tiles} columns={bentoColumns(width)} />
+  );
 }
 
 const styles = StyleSheet.create({
