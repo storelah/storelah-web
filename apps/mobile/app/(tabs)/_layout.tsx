@@ -1,12 +1,15 @@
 import { Redirect, Tabs } from "expo-router";
+import { StyleSheet, View } from "react-native";
 
+import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { useOnboardingOnce } from "@/features/onboarding/useOnboarding";
 import { FloatingTabBar } from "@/features/shell/FloatingTabBar";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useActivityHeartbeat } from "@/lib/activity";
 import { useSession } from "@/lib/auth/session";
 
-// The signed-in shell: Apps and Logs under one floating bar. Tab switches never animate (04-DESIGN-SYSTEM.md).
+// The signed-in shell: Apps and Logs under one floating bar, with the capture dock's orb in its middle and the capture
+// cards and text field floating over every tab screen. Tab switches never animate (04-DESIGN-SYSTEM.md).
 export default function TabsLayout() {
   const { state } = useSession();
   const inside = state === "ready" || state === "readOnly";
@@ -19,9 +22,21 @@ export default function TabsLayout() {
   if (!inside) return <Redirect href="/" />;
 
   return (
-    <Tabs tabBar={(props) => <FloatingTabBar {...props} />} screenOptions={{ headerShown: false, animation: "none" }}>
-      <Tabs.Screen name="apps" options={{ title: "Apps" }} />
-      <Tabs.Screen name="logs" options={{ title: "Logs" }} />
-    </Tabs>
+    <DockProvider>
+      <View style={styles.root}>
+        <Tabs
+          tabBar={(props) => <FloatingTabBar {...props} orb={<DockOrb />} />}
+          screenOptions={{ headerShown: false, animation: "none" }}
+        >
+          <Tabs.Screen name="apps" options={{ title: "Apps" }} />
+          <Tabs.Screen name="logs" options={{ title: "Logs" }} />
+        </Tabs>
+        <DockOverlay />
+      </View>
+    </DockProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});

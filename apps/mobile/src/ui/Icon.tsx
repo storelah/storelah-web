@@ -25,7 +25,9 @@ import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
 import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
+import Sent02Icon from "@hugeicons/core-free-icons/Sent02Icon";
 import Share01Icon from "@hugeicons/core-free-icons/Share01Icon";
+import TextFontIcon from "@hugeicons/core-free-icons/TextFontIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 import UserIcon from "@hugeicons/core-free-icons/UserIcon";
 import { HugeiconsIcon } from "@hugeicons/react-native";
@@ -58,9 +60,11 @@ export const ICONS = {
   profile: UserIcon,
   refresh: RefreshIcon,
   search: Search01Icon,
+  send: Sent02Icon,
   settings: Settings01Icon,
   share: Share01Icon,
   signOut: Logout01Icon,
+  text: TextFontIcon,
 } as const;
 
 export type IconName = keyof typeof ICONS;

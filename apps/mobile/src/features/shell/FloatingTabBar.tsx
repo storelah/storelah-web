@@ -3,7 +3,7 @@
 // switches never animate, so the selected capsule just moves.
 import { BlurView } from "expo-blur";
 import type { Tabs } from "expo-router";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -19,6 +19,8 @@ type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
 export type FloatingTabBarProps = TabBarProps & {
   /** Steps aside while a build chat owns the bottom of the screen. */
   hidden?: boolean;
+  /** The capture dock's orb (features/capture/Dock.tsx); without it the slot shows the inert orb. */
+  orb?: ReactNode;
 };
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
@@ -29,7 +31,7 @@ const TABS: Record<string, { label: string; icon: IconName }> = {
 export const ORB_SIZE = 56;
 export const TAB_BAR_HEIGHT = 64;
 // The pill floats this far above the home indicator, or above the screen edge when there is none.
-const dockBottom = (insetBottom: number) => Math.max(insetBottom, SPACE.sm + SPACE.xs);
+export const dockBottom = (insetBottom: number) => Math.max(insetBottom, SPACE.sm + SPACE.xs);
 
 /**
  * The bar floats over the tab screens, so nothing reserves its space. Every tab screen pads its scroll content and
@@ -40,7 +42,7 @@ export function useFloatingTabBarInset() {
   return TAB_BAR_HEIGHT + dockBottom(bottom) + SPACE.sm;
 }
 
-export function FloatingTabBar({ state, navigation, insets, hidden = false }: FloatingTabBarProps) {
+export function FloatingTabBar({ state, navigation, insets, hidden = false, orb }: FloatingTabBarProps) {
   const reduceTransparency = useReduceTransparency();
   if (hidden) return null;
   const glass = Platform.OS === "ios" && !reduceTransparency;
@@ -85,16 +87,17 @@ export function FloatingTabBar({ state, navigation, insets, hidden = false }: Fl
         ) : null}
         {tab("apps")}
         <View style={styles.slot}>
-          {/* Inert until the capture dock lands (T40). */}
-          <PressableScale
-            onPress={() => {}}
-            disabled
-            accessibilityRole="button"
-            accessibilityLabel="Capture"
-            testID="tab-orb"
-          >
-            <StaticOrb size={ORB_SIZE} />
-          </PressableScale>
+          {orb ?? (
+            <PressableScale
+              onPress={() => {}}
+              disabled
+              accessibilityRole="button"
+              accessibilityLabel="Capture"
+              testID="tab-orb"
+            >
+              <StaticOrb size={ORB_SIZE} />
+            </PressableScale>
+          )}
         </View>
         {tab("logs")}
       </View>

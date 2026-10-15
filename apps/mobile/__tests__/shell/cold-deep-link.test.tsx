@@ -42,6 +42,11 @@ jest.mock("@/ui/Pressable", () => ({
 }));
 jest.mock("@/features/shell/FloatingTabBar", () => ({ FloatingTabBar: () => null, useFloatingTabBarInset: () => 0 }));
 jest.mock("@/lib/activity", () => ({ useActivityHeartbeat: () => {} }));
+jest.mock("@/features/capture/Dock", () => ({
+  DockProvider: ({ children }: { children: React.ReactNode }) => children,
+  DockOrb: () => null,
+  DockOverlay: () => null,
+}));
 jest.mock("@/features/onboarding/useOnboarding", () => ({ useOnboardingOnce: () => {} }));
 jest.mock("@/features/logs/ChatsList", () => ({
   ChatsList: () => {

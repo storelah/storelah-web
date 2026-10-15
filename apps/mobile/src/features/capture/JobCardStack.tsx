@@ -1,0 +1,195 @@
+// The capture cards stacked just above the orb (web CaptureDock JobCard): one per capture on its way, naming the step
+// the server is really on ("Working out what you said", "Filing in Expenses", "Saved to Money"), newest nearest the
+// orb. A filed card rests long enough for its tick to be read, then leaves (the fly into its app is T40b); a failure
+// stays FAILED_STAY_MS and can be dismissed sooner (informational only: nothing on it needs an action in time).
+import { memo, useEffect, useRef } from "react";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
+
+import { routedApp, stepLabel } from "@storelah/shared/capture/capture-stage";
+import type { FieldDTO } from "@storelah/shared/domain/dto";
+
+import { haptic } from "@/ui/haptics";
+import { Icon } from "@/ui/Icon";
+import { EASE_OUT } from "@/ui/motion";
+import { PressableScale } from "@/ui/Pressable";
+import { Text } from "@/ui/Text";
+import { CARD_SHADOW, COLORS, RADII, SPACE } from "@/ui/tokens";
+import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
+
+import type { CaptureCard } from "./queue";
+
+/** At most this many cards show at once (the newest); older ones wait their turn below the fold of the stack. */
+export const MAX_VISIBLE_CARDS = 3;
+
+const ENTER_MS = 200;
+const EXIT_MS = 120;
+
+/** The words on a card still on its way to the server: kept in the outbox, so it is safe to close the app. */
+export function sendingLabel(card: Pick<CaptureCard, "waiting" | "kind">): string {
+  switch (card.waiting) {
+    case "offline":
+      return "Waiting for a connection";
+    case "limited":
+      return "Waiting to send";
+    case "signed-out":
+      return "Sign in to send it";
+    default:
+      return card.kind === "voice" ? "Uploading" : "Sending";
+  }
+}
+
+/** An entry's name (web CaptureResult rowName): its first filled text field, else its first filled field. */
+export function entryName(fields: readonly FieldDTO[], data: Record<string, unknown>): string {
+  const filled = (f: FieldDTO) => data[f.key] != null && data[f.key] !== "";
+  const pick = fields.find((f) => f.type === "text" && filled(f)) ?? fields.find(filled);
+  return pick ? String(data[pick.key]) : "Entry";
+}
+
+/** The card's first line: the saved entries once filed, else what was heard or typed. */
+export function cardTitle(card: CaptureCard): string | null {
+  const filed = card.state === "filed";
+  const fields = card.result?.collection?.fields ?? [];
+  const names = (card.result?.capture.entries ?? []).map((e) => entryName(fields, e));
+  if (filed && names.length) return names.length > 1 ? `${names.length} entries: ${names.join(", ")}` : names[0];
+  if (card.heard) return `“${card.heard}”`;
+  return filed ? "Saved" : null;
+}
+
+/** The status line: the step in words, or how it ended. */
+export function cardStatus(card: CaptureCard): string {
+  if (card.state === "sending") return sendingLabel(card);
+  if (card.state === "failed") return "Not saved";
+  if (card.state === "filed") {
+    // Routed (still being filled in): the app it went to; once saved, the table.
+    const home = card.routed ? routedApp(card.stageDetail) : (card.result?.collection?.label ?? null);
+    return home ? `Saved to ${home}` : "Saved";
+  }
+  return stepLabel(card.stage, card.stageDetail);
+}
+
+type Props = {
+  cards: readonly CaptureCard[];
+  onDismiss: (key: string) => void;
+};
+
+export function JobCardStack({ cards, onDismiss }: Props) {
+  const reduced = useReducedMotion();
+  if (cards.length === 0) return null;
+  const shown = cards.slice(-MAX_VISIBLE_CARDS);
+  return (
+    <View pointerEvents="box-none" style={styles.stack} testID="job-card-stack">
+      {shown.map((card) => (
+        <Animated.View
+          key={card.key}
+          entering={reduced ? FadeIn.duration(ENTER_MS) : FadeIn.duration(ENTER_MS).easing(EASE_OUT)}
+          exiting={FadeOut.duration(EXIT_MS)}
+          layout={reduced ? undefined : LinearTransition.duration(ENTER_MS).easing(EASE_OUT)}
+        >
+          <JobCard card={card} onDismiss={onDismiss} />
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
+const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; onDismiss: (key: string) => void }) {
+  const filed = card.state === "filed";
+  const failed = card.state === "failed";
+  const title = cardTitle(card);
+  const status = cardStatus(card);
+  const latest = useRef(onDismiss);
+  useEffect(() => {
+    latest.current = onDismiss;
+  });
+
+  // The outcome is felt once, when it lands, and only for a capture made here and now.
+  useEffect(() => {
+    if (card.late) return;
+    if (filed) haptic.success();
+    else if (failed) haptic.error();
+  }, [filed, failed, card.late]);
+
+  // Filed: rest so the tick can be read, then leave. Failed: stay long enough to read, then clear.
+  useEffect(() => {
+    if (!filed && !failed) return;
+    const timer = setTimeout(() => latest.current(card.key), filed ? FILED_REST_MS : FAILED_STAY_MS);
+    return () => clearTimeout(timer);
+  }, [filed, failed, card.key]);
+
+  return (
+    <View
+      style={styles.card}
+      testID={`job-card-${card.key}`}
+      accessible
+      accessibilityRole="summary"
+      accessibilityLabel={[title, status, failed ? card.error : null].filter(Boolean).join(". ")}
+      accessibilityLiveRegion="polite"
+    >
+      <View style={styles.body}>
+        {title ? (
+          <Text variant="label" numberOfLines={1}>
+            {title}
+          </Text>
+        ) : null}
+        <View style={styles.status}>
+          {filed ? (
+            <Icon name="checkCircle" size={16} tone="ok" strokeWidth={2} />
+          ) : failed ? (
+            <Icon name="error" size={16} tone="bad" strokeWidth={2} />
+          ) : (
+            <ActivityIndicator size="small" color={COLORS.ink3} style={styles.spinner} />
+          )}
+          <Text variant="caption" tone={filed ? "ok" : failed ? "bad" : "ink2"} numberOfLines={1} style={styles.flex}>
+            {status}
+          </Text>
+        </View>
+        {failed && card.error ? <Text variant="caption">{card.error}</Text> : null}
+        {card.late && (filed || failed) ? (
+          <Text variant="caption" tone="ink3">
+            While you were away
+          </Text>
+        ) : null}
+        {card.waiting === "limited" && card.error ? <Text variant="caption">{card.error}</Text> : null}
+        {card.waiting ? (
+          <Text variant="caption" tone="ink3">
+            Kept on this phone; it is sent as soon as it can be.
+          </Text>
+        ) : null}
+      </View>
+      {failed || card.waiting ? (
+        <PressableScale
+          onPress={() => onDismiss(card.key)}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss"
+          testID={`job-card-dismiss-${card.key}`}
+          style={styles.dismiss}
+        >
+          <Icon name="close" size={14} tone="ink3" strokeWidth={2} />
+        </PressableScale>
+      ) : null}
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  stack: { width: "100%", maxWidth: 352, alignSelf: "center", gap: SPACE.sm },
+  card: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.md - SPACE.xs,
+    borderRadius: RADII.lg,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.line,
+    backgroundColor: COLORS.bg,
+    boxShadow: CARD_SHADOW,
+  },
+  body: { flex: 1, minWidth: 0, gap: SPACE.xs },
+  status: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  spinner: { width: 16, height: 16, transform: [{ scale: 0.75 }] },
+  flex: { flex: 1 },
+  dismiss: { width: 28, height: 28, alignItems: "center", justifyContent: "center", marginRight: -SPACE.xs },
+});

@@ -2,7 +2,8 @@
 // tokens.css mirror); this is the only file in the app allowed to hold colour literals.
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 
-import { onColorTokens } from "@storelah/shared/render/color-card";
+import { ON_COLOR_SHADE_ALPHA, SHADE_MIX, onColorTokens } from "@storelah/shared/render/color-card";
+import { heatMix } from "@storelah/shared/render/heat-scale";
 import { resolveThemeTokens, type AppTheme, type ThemeTokens } from "@storelah/shared/theme/palettes";
 import { COLORS, MOTION, RADII } from "@storelah/shared/theme/tokens";
 
@@ -144,3 +145,41 @@ export const ORB = {
 
 /** Line-art strokes (onboarding drawings): the soft stroke beside ink. */
 export const ART_SOFT = "#a1a1aa";
+
+/**
+ * A #rrggbb colour mixed into another #rrggbb, keeping `keep` (0..1) of the first (CSS `color-mix(in srgb, …)`). Any
+ * other notation returns the first colour as it is.
+ */
+export function mixHex(color: string, into: string, keep: number): string {
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (!hex.test(color) || !hex.test(into)) return color;
+  const ch = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16);
+  const mix = (i: number) =>
+    Math.round(ch(color, i) * keep + ch(into, i) * (1 - keep))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${mix(1)}${mix(3)}${mix(5)}`;
+}
+
+/** A heat cell's fill and the ink drawn on it; `strong` for the two darkest shades (where a blue mark would vanish). */
+export type HeatShade = { bg: string; ink: string; strong: boolean };
+
+/**
+ * The look of heat level `level` (1..count; web heat-scale.ts heatStyle): the data colour mixed into the surface by
+ * SHADE_MIX with readable ink on the dark shades, or, on a colour card (`fill`), white at ON_COLOR_SHADE_ALPHA with
+ * white text on the soft shades and the fill's own colour on the bright ones.
+ */
+export function heatShade(
+  level: number,
+  count: number,
+  palette: { data: string; dataInk: string; surface: string; ink2: string },
+  fill?: string,
+): HeatShade {
+  const mix = heatMix(level, count);
+  const strong = mix >= 70;
+  if (fill) {
+    const alpha = ON_COLOR_SHADE_ALPHA[SHADE_MIX.indexOf(mix as (typeof SHADE_MIX)[number])] ?? 1;
+    return { bg: `rgba(255, 255, 255, ${alpha})`, ink: alpha >= 0.7 ? fill : ON_STRONG, strong };
+  }
+  return { bg: mixHex(palette.data, palette.surface, mix / 100), ink: strong ? palette.dataInk : palette.ink2, strong };
+}
