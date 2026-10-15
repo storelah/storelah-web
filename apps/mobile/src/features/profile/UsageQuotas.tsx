@@ -1,0 +1,71 @@
+import { StyleSheet, View } from "react-native";
+
+import type { MeResponse } from "@storelah/shared/api/contracts";
+import { formatDateTime } from "@storelah/shared/format";
+
+import { Card } from "@/ui/Card";
+import { Text } from "@/ui/Text";
+import { COLORS, RADII, SPACE, useAppTheme } from "@/ui/tokens";
+
+type Usage = MeResponse["usage"][number];
+
+/** What counts against each quota, in the person's words (web src/components/UsageQuotas.tsx). */
+const COUNTS: Record<Usage["quota"], string> = {
+  build: "Build chat messages, app builds and view designs",
+  ingest: "Entries, recorded or typed, and voice sessions",
+};
+
+/** "Monday 19 Oct, 12:00 am", Kuala Lumpur time: the week resets at midnight going into a Monday. */
+const resetsOn = (iso: string) => `Monday ${formatDateTime(iso, false)}`;
+const count = (n: number) => n.toLocaleString("en-US");
+
+/** This week's Build and Ingest quotas from /api/me. A limit of 0 means no quota, so it gets no bar. */
+export function UsageQuotas({ usage }: { usage: Usage[] }) {
+  const theme = useAppTheme();
+  const quotas = usage.filter((u) => u.limit > 0);
+  if (quotas.length === 0) return null;
+  return (
+    <View style={styles.section}>
+      <Text variant="heading">This Week</Text>
+      <Card style={styles.card}>
+        {quotas.map((u) => {
+          const full = u.used >= u.limit;
+          const pct = Math.min(100, (u.used / u.limit) * 100);
+          return (
+            <View key={u.quota} style={styles.quota} testID={`quota-${u.quota}`}>
+              <View style={styles.head}>
+                <Text variant="body">{u.label}</Text>
+                <Text variant="label" tone={full ? "bad" : "ink2"} tabular>
+                  {`${count(u.used)} of ${count(u.limit)}`}
+                </Text>
+              </View>
+              <View
+                style={styles.track}
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityLabel={`${u.label} used this week`}
+                accessibilityValue={{ min: 0, max: u.limit, now: Math.min(u.used, u.limit) }}
+              >
+                <View
+                  testID={`quota-${u.quota}-fill`}
+                  style={[styles.fill, { width: `${pct}%`, backgroundColor: full ? COLORS.bad : theme.accent }]}
+                />
+              </View>
+              <Text variant="caption">{full ? `Used up. It resets ${resetsOn(u.resetsAt)}.` : COUNTS[u.quota]}</Text>
+            </View>
+          );
+        })}
+        <Text variant="caption">{`Resets ${resetsOn(quotas[0].resetsAt)}.`}</Text>
+      </Card>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: { gap: SPACE.sm },
+  card: { gap: SPACE.md },
+  quota: { gap: SPACE.sm },
+  head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: SPACE.sm },
+  track: { height: 8, borderRadius: RADII.pill, backgroundColor: COLORS.surface2, overflow: "hidden" },
+  fill: { height: "100%", borderRadius: RADII.pill },
+});

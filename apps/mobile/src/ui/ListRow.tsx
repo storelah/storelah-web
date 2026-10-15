@@ -1,9 +1,12 @@
-import { StyleSheet, View } from "react-native";
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 
-import { Icon, type IconName } from "./Icon";
+import { Card } from "./Card";
+
+import { ICON_SIZE, Icon, type IconName } from "./Icon";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
-import { SPACE, type Tone } from "./tokens";
+import { COLORS, SPACE, type Tone } from "./tokens";
 
 export type ListRowProps = {
   title: string;
@@ -12,11 +15,15 @@ export type ListRowProps = {
   iconTone?: Tone;
   /** A short value on the trailing edge (a count, a status). */
   value?: string;
-  /** Pressable rows show a chevron and announce as buttons (or `link` when they leave the app). */
+  /** Pressable rows show a chevron (unless `accessory` is `none`) and announce as buttons (or `link` when they leave the app). */
   onPress?: () => void;
   accessibilityRole?: "button" | "link";
   accessibilityHint?: string;
   destructive?: boolean;
+  /** `chevron` (default) drills into a subview; `none` is for rows that act in place (Sign Out). */
+  accessory?: "chevron" | "none";
+  /** The row's action is running: a spinner takes the trailing slot and the row stops taking presses. */
+  busy?: boolean;
   testID?: string;
 };
 
@@ -30,6 +37,8 @@ export function ListRow({
   accessibilityRole = "button",
   accessibilityHint,
   destructive,
+  accessory = "chevron",
+  busy = false,
   testID,
 }: ListRowProps) {
   const body = (
@@ -51,7 +60,11 @@ export function ListRow({
         </Text>
       ) : null}
       {/* ink3 is for decoration and disabled states only: the chevron repeats what the row's role says. */}
-      {onPress ? <Icon name="chevronRight" size={16} tone="ink3" /> : null}
+      {busy ? (
+        <ActivityIndicator color={COLORS.ink2} testID={testID ? `${testID}-busy` : undefined} />
+      ) : onPress && accessory === "chevron" ? (
+        <Icon name="chevronRight" size={16} tone="ink3" />
+      ) : null}
     </>
   );
 
@@ -70,6 +83,8 @@ export function ListRow({
       accessibilityRole={accessibilityRole}
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
+      accessibilityState={busy ? { busy: true, disabled: true } : undefined}
+      disabled={busy}
       testID={testID}
       style={styles.row}
     >
@@ -78,7 +93,30 @@ export function ListRow({
   );
 }
 
+/** The hairline between rows: it starts under the title, past the icon when the rows have one (iOS inset grouped). */
+export function ListDivider({ icons = true }: { icons?: boolean }) {
+  return <View style={[styles.divider, icons && styles.dividerPastIcon]} />;
+}
+
+/** A card of ListRows with a ListDivider between each pair. Empty children (false, null) are skipped. */
+export function ListSection({ children, icons = true }: { children: ReactNode; icons?: boolean }) {
+  return (
+    <Card padded={false}>
+      {Children.toArray(children).map((child, i) => (
+        // toArray keeps each child's own key (prefixed, so unique): keying by index would remount or reuse the wrong row
+        // when a list reorders or shrinks.
+        <Fragment key={isValidElement(child) && child.key != null ? child.key : i}>
+          {i > 0 ? <ListDivider icons={icons} /> : null}
+          {child}
+        </Fragment>
+      ))}
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: COLORS.line, marginLeft: SPACE.md },
+  dividerPastIcon: { marginLeft: SPACE.md + ICON_SIZE + SPACE.md },
   row: {
     minHeight: 48,
     flexDirection: "row",

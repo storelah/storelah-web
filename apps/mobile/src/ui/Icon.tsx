@@ -61,6 +61,8 @@ export const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
+export const ICON_SIZE = 20;
+
 export type IconProps = {
   name: IconName;
   size?: number;
@@ -70,7 +72,7 @@ export type IconProps = {
   accessibilityLabel?: string;
 };
 
-export function Icon({ name, size = 20, tone = "ink", strokeWidth = 1.5, accessibilityLabel }: IconProps) {
+export function Icon({ name, size = ICON_SIZE, tone = "ink", strokeWidth = 1.5, accessibilityLabel }: IconProps) {
   const theme = useAppTheme();
   const labelled = accessibilityLabel != null;
   return (

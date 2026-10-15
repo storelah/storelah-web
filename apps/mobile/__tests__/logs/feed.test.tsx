@@ -123,10 +123,12 @@ describe("Logs feed", () => {
     await act(async () => {
       screen.UNSAFE_getByType(FlashList).props.onEndReached();
     });
-    // The next page is pending: the footer says so.
-    expect(await screen.findByTestId("logs-loading-more")).toBeOnTheScreen();
+    // The next page is held unresolved until release(), so the footer must show; under a loaded parallel run it can
+    // take longer than findBy's default 1 s to render.
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(await screen.findByTestId("logs-loading-more", {}, { timeout: 3000 })).toBeOnTheScreen();
     await act(async () => release());
-    expect(await screen.findByText("“entry 2”")).toBeOnTheScreen();
+    expect(await screen.findByText("“entry 2”", {}, { timeout: 3000 })).toBeOnTheScreen();
     expect(screen.queryByTestId("logs-loading-more")).toBeNull();
     expect(path(0)).toBe("/api/captures");
     expect(path(1)).toBe("/api/captures?cursor=cur%202");
