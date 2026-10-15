@@ -1,0 +1,112 @@
+/**
+ * The places a held capture's picker offers (web HeldConfirm.tsx and the Expo app's held sheet): the places it was
+ * offered (heldPlaces) under their current names and icons, each with the entry built for it, and every other table of
+ * the person's grouped by app for "Another app…". Also how a saved entry is named (rowName) and the request bodies the
+ * picker sends (POST /api/captures/:id, CaptureActionRequest).
+ */
+import type { CaptureResponse, FieldLike, HeldPlaceOption } from "../domain/dto";
+import { heldPlaces } from "./held-reason";
+
+export type Rows = Record<string, unknown>[];
+
+/** A place as the picker draws it: its current names and icon, and the entry built for it (when one was). */
+export type PickPlace = {
+  collectionId: string;
+  appName: string;
+  label: string;
+  appSlug: string;
+  appIcon: string | null;
+  appIconColor: string | null;
+  rows?: Rows;
+};
+
+/** An app of the person's with its tables, for "Another app…". */
+export type PlaceApp = Pick<HeldPlaceOption, "appId" | "appName" | "appSlug" | "appIcon" | "appIconColor"> & {
+  tables: PickPlace[];
+};
+
+/** Offered places with their current names; a table deleted since is not offered (when the list is known). */
+export function offeredPlaces(result: CaptureResponse): PickPlace[] {
+  const { capture } = result;
+  const all = result.places;
+  return heldPlaces(capture).flatMap((p) => {
+    const now = all?.find((o) => o.collectionId === p.collectionId);
+    if (all && !now) return [];
+    const own = p.collectionId === capture.collectionId ? (capture.entries ?? undefined) : undefined;
+    const base = now ?? {
+      collectionId: p.collectionId,
+      appName: p.appName,
+      label: p.label,
+      appSlug: "",
+      appIcon: null,
+      appIconColor: null,
+    };
+    return [
+      {
+        collectionId: base.collectionId,
+        appName: base.appName || result.collection?.appName || "",
+        label: base.label || result.collection?.label || "",
+        appSlug: base.appSlug || result.collection?.appSlug || "",
+        appIcon: base.appIcon,
+        appIconColor: base.appIconColor,
+        rows: p.entries?.length ? p.entries : own,
+      },
+    ];
+  });
+}
+
+/** The columns of a table the capture knows: its own table's, or a suggested table's (none for any other). */
+export function placeFields<F extends FieldLike>(
+  result: { collection?: { id: string; fields: F[] }; suggestionFields?: Record<string, F[]> },
+  collectionId: string,
+): F[] {
+  return collectionId === result.collection?.id
+    ? result.collection.fields
+    : (result.suggestionFields?.[collectionId] ?? []);
+}
+
+/** Tables grouped by app, apps in first-seen order. */
+export function groupByApp(places: HeldPlaceOption[]): PlaceApp[] {
+  const apps: PlaceApp[] = [];
+  for (const p of places) {
+    let app = apps.find((a) => a.appId === p.appId);
+    if (!app) {
+      app = {
+        appId: p.appId,
+        appName: p.appName,
+        appSlug: p.appSlug,
+        appIcon: p.appIcon,
+        appIconColor: p.appIconColor,
+        tables: [],
+      };
+      apps.push(app);
+    }
+    app.tables.push({
+      collectionId: p.collectionId,
+      appName: p.appName,
+      label: p.label,
+      appSlug: p.appSlug,
+      appIcon: p.appIcon,
+      appIconColor: p.appIconColor,
+    });
+  }
+  return apps;
+}
+
+/** Every other table of the person's, grouped by app, for "Another app…". */
+export function otherPlaces(result: CaptureResponse, offered: readonly PickPlace[]): PlaceApp[] {
+  return groupByApp((result.places ?? []).filter((p) => !offered.some((o) => o.collectionId === p.collectionId)));
+}
+
+/** POST /api/captures/:id to save a held capture into a table, with the rows as edited (empty: the server builds them). */
+export const confirmBody = (collectionId: string, entries: Rows = []) =>
+  ({ action: "confirm", collectionId, entries }) as const;
+/** POST /api/captures/:id to throw a held capture away. */
+export const DISCARD_BODY = { action: "discard" } as const;
+
+/** What to call a saved row: its first filled text value, else its first filled value. */
+export function rowName(fields: readonly Pick<FieldLike, "key" | "type">[], data: Record<string, unknown>): string {
+  const filled = (f: Pick<FieldLike, "key">) => data[f.key] != null && data[f.key] !== "";
+  const pick = fields.find((f) => f.type === "text" && filled(f)) ?? fields.find(filled);
+  return pick ? String(data[pick.key]) : "Entry";
+}

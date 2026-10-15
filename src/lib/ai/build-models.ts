@@ -20,7 +20,7 @@
  * saved in the admin applies to the next request in this process. Other processes see it within the TTL.
  */
 import { env } from "@/lib/env";
-import { BUILD_MODELS, isBuildModel, type BuildModelId, type BuildModelOffer } from "./models";
+import { isBuildModel, modelLabel, offeredModels, type BuildModelId, type BuildModelOffer } from "./models";
 
 const ENABLED_TTL_MS = 30_000;
 
@@ -41,8 +41,7 @@ async function readEnabled(): Promise<string[]> {
 
 /** The switched-on ids that BUILD_MODELS knows, in BUILD_MODELS order (the picker's order). */
 export function orderEnabled(ids: Iterable<string>): BuildModelId[] {
-  const on = new Set(ids);
-  return BUILD_MODELS.filter((m) => on.has(m.id)).map((m) => m.id);
+  return offeredModels(ids).map((m) => m.id);
 }
 
 /** The models people may build with now, in picker order. Cached; a failed read keeps the last list when there is one. */
@@ -96,7 +95,7 @@ export type BuildModelChoice =
 export function resolveBuildModel(requested: unknown, enabled: readonly BuildModelId[], envDefault: string): BuildModelChoice {
   if (requested === undefined || requested === null || requested === "") return { ok: true, model: defaultBuildModel(enabled, envDefault) };
   if (isBuildModel(requested) && enabled.includes(requested)) return { ok: true, model: requested };
-  const name = typeof requested === "string" ? (BUILD_MODELS.find((m) => m.id === requested)?.label ?? requested) : "That model";
+  const name = typeof requested === "string" ? modelLabel(requested) : "That model";
   return { ok: false, error: `${name} is not available for building apps. Pick another model and send again.` };
 }
 

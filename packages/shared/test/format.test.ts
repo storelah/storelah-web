@@ -105,6 +105,7 @@ test("makeFormat falls back when formatToParts and compact notation are missing"
     day: 2,
     hour: 4,
     minute: 41,
+    second: 0,
   });
   assert.equal(f.dateParts(new Date("2026-10-14T16:00:00Z")).day, 15);
   assert.equal(f.number(1234, { compact: true }), "1.2K");
@@ -123,6 +124,7 @@ test("makeFormat falls back when formatToParts and compact notation are missing"
     day: 2,
     hour: 12,
     minute: 5,
+    second: 0,
   });
   assert.equal(g.number(1234.5, { currency: "MYR" }), "RM 1,234.50");
   assert.equal(g.number(999.5, {}), "999.5");

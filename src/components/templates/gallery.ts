@@ -3,15 +3,13 @@
  * them (a visitor reads as no one), the reader's own (drafts included; none for a visitor), and the chips that filter
  * them. Server only (it reads the database).
  */
-import { galleryChips as sharedChips } from "@storelah/shared/templates/gallery";
 import { pageMember } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { cachedPublished, markMine } from "@/lib/templates/cache";
 import { listMineDetails, type TemplateDetail } from "@/lib/templates/templates";
-import type { ChipItem } from "./CategoryChips";
-import { TEMPLATE_CATEGORY_LABELS } from "./links";
 
-// The chip values, the gallery order and the chips are pure and live in the shared package; the reads stay here.
+// The chip values, the gallery order, the chips and what a chip shows (galleryView) are pure and live in the shared
+// package; the reads stay here.
 export * from "@storelah/shared/templates/gallery";
 
 /**
@@ -34,12 +32,4 @@ export async function readGallery({ mine: withMine = true } = {}): Promise<{ pub
 async function readMine(): Promise<TemplateDetail[]> {
   if (!(await pageMember())) return [];
   return listMineDetails(await currentTenantId());
-}
-
-/**
- * "All", "Starters" when `starters` is set, the categories that have a template in `listed` (in their fixed order),
- * then "Yours" when `mine` has any.
- */
-export function galleryChips(listed: TemplateDetail[], mine: TemplateDetail[] = [], { starters = false } = {}): ChipItem[] {
-  return sharedChips(listed, mine, { starters, labels: TEMPLATE_CATEGORY_LABELS });
 }

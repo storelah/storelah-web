@@ -86,9 +86,17 @@ export type CaptureQueueDeps = {
 
 export type SubmitEntry =
   | { kind: "voice"; audio: { arrayBuffer(): Promise<ArrayBuffer>; type?: string }; appId?: string }
+  /** A recording already in a file (the phone app): the outbox keeps the file, never its bytes. */
+  | { kind: "voice"; file: { uri: string; type?: string }; appId?: string }
   | { kind: "text"; text: string; appId?: string };
 
 type Kind = CaptureCard["kind"];
+
+/** A voice entry as the outbox keeps it: the bytes themselves (web), or the file they are in (phone). */
+async function voiceEntry(entry: Extract<SubmitEntry, { kind: "voice" }>): Promise<NewEntry> {
+  if ("file" in entry) return { kind: "voice", audioUri: entry.file.uri, mime: entry.file.type || "audio/wav", appId: entry.appId };
+  return { kind: "voice", audio: await entry.audio.arrayBuffer(), mime: entry.audio.type || "audio/wav", appId: entry.appId };
+}
 const EMPTY: CaptureCard[] = [];
 const NO_PENDING: PendingRow[] = [];
 
@@ -366,7 +374,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
       const now = clock.now();
       const key = newKey(deps.randomBytes);
       setCard(key, { kind: entry.kind, createdAt: now, heard: entry.kind === "text" ? entry.text : "", state: "sending" });
-      const body: NewEntry = entry.kind === "voice" ? { kind: "voice", audio: await entry.audio.arrayBuffer(), mime: entry.audio.type || "audio/wav", appId: entry.appId } : entry;
+      const body: NewEntry = entry.kind === "text" ? entry : await voiceEntry(entry);
       // Leased from the start, so a background sender woken below waits for this upload.
       const item = { ...newItem(body, key, now), leaseUntil: now + LEASE_MS };
       // Stored before anything is sent: from here on, closing the app cannot lose it.

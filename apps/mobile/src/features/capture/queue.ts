@@ -3,6 +3,9 @@
 // and expo-network. One queue per user: switching accounts drops the old one, and only the current user's entries are
 // read, sent or reported. `resume()` runs on bind, whenever the app comes back to the foreground and when the
 // connection returns, so unsent entries go out and captures that finished while away get their card.
+//
+// A recording is filed by its path, `queue.submit({ kind: "voice", file: { uri, type }, appId })`: the outbox moves the
+// file into its own folder and the transport sends it from there, so its bytes are never held in memory or the table.
 import * as Crypto from "expo-crypto";
 import * as Network from "expo-network";
 import { useEffect, useSyncExternalStore } from "react";
@@ -12,9 +15,11 @@ import {
   createCaptureQueue,
   type CaptureCard,
   type CaptureChangedDetail,
+  type CaptureLook,
   type CaptureQueue,
   type CaptureQueueDeps,
   type PendingRow,
+  type UploadReply,
 } from "@storelah/shared/capture/queue-core";
 
 import { registerOutbox } from "@/lib/auth/sign-out";
@@ -68,18 +73,54 @@ export type MobileQueueOptions = Partial<Pick<CaptureQueueDeps, "transport" | "f
   store?: OutboxStore;
 };
 
-/** The queue for one user, with the phone's pieces (each replaceable, for tests). */
+/** What a closed queue's network answers: signed out, so a sender or poller still waiting stops and keeps its entry. */
+const CLOSED_UPLOAD: UploadReply = { status: 401, json: null };
+const CLOSED_LOOK: CaptureLook = { status: 401, view: null };
+
+/**
+ * The queue for one user, with the phone's pieces (each replaceable, for tests). `close()` cuts it off the network for
+ * good: the shared queue has no stop, and a sender sleeping out a retry (up to a server's Retry-After) would otherwise
+ * wake after sign-out or an account switch and send this user's entry with whoever's cookie is on the phone by then.
+ * Once closed, uploads and polls answer 401 (the queue's "signed out": the entry stays in this user's outbox for their
+ * next sign-in), open event streams end, and nothing more is announced.
+ */
 export function createMobileQueue(userId: string, o: MobileQueueOptions = {}) {
   const store = o.store ?? createOutboxStore(userId);
+  const transport = o.transport ?? { upload: uploadCapture, get: getCapture };
+  const follow = o.follow ?? followCapture;
+  let closed = false;
+  const streams = new Set<() => void>();
   const queue = createCaptureQueue({
     store,
-    transport: o.transport ?? { upload: uploadCapture, get: getCapture },
-    follow: o.follow ?? followCapture,
-    emit: (detail) => changed.forEach((cb) => cb(detail)),
+    transport: {
+      upload: (item) => (closed ? Promise.resolve(CLOSED_UPLOAD) : transport.upload(item)),
+      get: (captureId) => (closed ? Promise.resolve(CLOSED_LOOK) : transport.get(captureId)),
+    },
+    follow: {
+      open(captureId, on) {
+        if (closed) return null;
+        // Ended by close(): reported as closed for good, so the queue gives the stream up and polls (which answers 401).
+        const end = () => on.error(true);
+        const shut = follow.open(captureId, on);
+        if (!shut) return null;
+        streams.add(end);
+        return () => {
+          streams.delete(end);
+          shut();
+        };
+      },
+    },
+    emit: (detail) => {
+      if (!closed) changed.forEach((cb) => cb(detail));
+    },
     clock: o.clock ?? MOBILE_CLOCK,
     randomBytes: o.randomBytes ?? ((n) => Crypto.getRandomBytes(n)),
   });
-  return { userId, store, queue };
+  const close = () => {
+    closed = true;
+    [...streams].forEach((end) => end());
+  };
+  return { userId, store, queue, close };
 }
 
 type Bound = ReturnType<typeof createMobileQueue> & { dispose: () => void };
@@ -119,6 +160,7 @@ export function bindCaptureQueue(userId: string, o?: MobileQueueOptions): Captur
   bound = {
     ...made,
     dispose: () => {
+      made.close();
       subs.forEach((s) => s.remove());
       unbridge();
       unregister();

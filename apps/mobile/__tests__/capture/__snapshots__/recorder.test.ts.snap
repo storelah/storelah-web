@@ -1,0 +1,28 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`recorder options records the server's WAV: LINEARPCM 16 kHz mono 16-bit little-endian integers, with metering 1`] = `
+{
+  "android": {
+    "audioEncoder": "default",
+    "extension": ".wav",
+    "outputFormat": "default",
+    "sampleRate": 16000,
+  },
+  "bitRate": 256000,
+  "directory": "document",
+  "extension": ".wav",
+  "ios": {
+    "audioQuality": 127,
+    "extension": ".wav",
+    "linearPCMBitDepth": 16,
+    "linearPCMIsBigEndian": false,
+    "linearPCMIsFloat": false,
+    "outputFormat": "lpcm",
+    "sampleRate": 16000,
+  },
+  "isMeteringEnabled": true,
+  "numberOfChannels": 1,
+  "sampleRate": 16000,
+  "web": {},
+}
+`;
