@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -7,6 +8,9 @@ import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { ApiFailure } from "@/lib/api/client";
+import { SessionProvider } from "@/lib/auth/session";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -19,6 +23,15 @@ const FONTS = {
   "GeistMono-Regular": require("../assets/fonts/GeistMono-Regular.ttf"),
   "GeistMono-Medium": require("../assets/fonts/GeistMono-Medium.ttf"),
 };
+
+// A failure the server meant (4xx) is final; only a 503 or a network error is worth another try.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (count, error) => (error instanceof ApiFailure ? error.action === "retry" && count < 3 : count < 2),
+    },
+  },
+});
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
@@ -34,8 +47,12 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <KeyboardProvider>
-          <StatusBar style="dark" />
-          <Stack screenOptions={{ headerShown: false }} />
+          <QueryClientProvider client={queryClient}>
+            <SessionProvider>
+              <StatusBar style="dark" />
+              <Stack screenOptions={{ headerShown: false }} />
+            </SessionProvider>
+          </QueryClientProvider>
         </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -1,0 +1,32 @@
+// Typed wrapper over expo-sqlite/kv-store (03-ARCHITECTURE.md "Persistent kv"). Values are JSON; the sync API is
+// used because these are small flags read during render. A value that will not parse reads as missing.
+import { Storage } from "expo-sqlite/kv-store";
+
+type KvSchema = {
+  "storelah:onboarded": boolean;
+  /** Who gave the AI processing consent on this device, and when (ISO). Consent is personal, so it is per user. */
+  "storelah:consent": { userId: string; at: string };
+  /** ISO time of the last visit to Logs (unread badge). */
+  "storelah:logsVisit": string;
+  "storelah:buildModel": string;
+};
+
+export type KvKey = keyof KvSchema;
+
+export const kv = {
+  get<K extends KvKey>(key: K): KvSchema[K] | null {
+    const raw = Storage.getItemSync(key);
+    if (raw == null) return null;
+    try {
+      return JSON.parse(raw) as KvSchema[K];
+    } catch {
+      return null;
+    }
+  },
+  set<K extends KvKey>(key: K, val: KvSchema[K]): void {
+    Storage.setItemSync(key, JSON.stringify(val));
+  },
+  remove(key: KvKey): void {
+    Storage.removeItemSync(key);
+  },
+};

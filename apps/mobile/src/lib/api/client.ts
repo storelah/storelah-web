@@ -1,0 +1,84 @@
+// Every call to the web API goes through apiFetch (01-BACKEND-CONTRACT.md "Client error map"): it sends the session
+// cookie from SecureStore itself (credentials "omit"), names the platform in x-client, and turns a failed response
+// into an ApiFailure whose `action` says what the UI does about it.
+import { Platform } from "react-native";
+
+import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
+import { classifyStatus, errorMessage, type ErrorAction } from "@storelah/shared/api/errors";
+
+import { authClient } from "../auth/client";
+import { API_URL } from "./config";
+
+export { API_URL };
+
+export class ApiFailure extends Error {
+  readonly status: number;
+  readonly action: ErrorAction;
+  /** Seconds to wait before trying again (a 429's body or Retry-After header). */
+  readonly retryAfter?: number;
+
+  constructor(status: number, action: ErrorAction, message: string, retryAfter?: number) {
+    super(message);
+    this.name = "ApiFailure";
+    this.status = status;
+    this.action = action;
+    this.retryAfter = retryAfter;
+  }
+}
+
+const authLost = new Set<() => void>();
+
+/** Runs `cb` when a request that carried a session cookie is answered 401. Returns the unsubscribe. */
+export function onAuthLost(cb: () => void): () => void {
+  authLost.add(cb);
+  return () => {
+    authLost.delete(cb);
+  };
+}
+
+function retryAfterOf(res: Response, body: unknown): number | undefined {
+  const fromBody = (body as { retryAfter?: unknown } | null)?.retryAfter;
+  if (typeof fromBody === "number" && Number.isFinite(fromBody)) return fromBody;
+  const header = Number(res.headers.get("retry-after"));
+  return res.headers.has("retry-after") && Number.isFinite(header) ? header : undefined;
+}
+
+async function readBody(res: Response): Promise<unknown> {
+  const text = await res.text().catch(() => "");
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/** `path` is a `routes.*()` path. JSON in, JSON out; a body-less success resolves to null. */
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const cookie = await authClient.getCookie();
+  const headers = new Headers(init.headers);
+  headers.set("accept", "application/json");
+  headers.set(CLIENT_HEADER, Platform.OS);
+  if (cookie) headers.set("cookie", cookie);
+  if (init.body != null && typeof init.body === "string" && !headers.has("content-type")) {
+    headers.set("content-type", "application/json");
+  }
+
+  const res = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: "omit" });
+  const body = await readBody(res);
+  if (res.ok) return body as T;
+
+  const action = classifyStatus(res.status, body);
+  if (action === "signIn" && cookie) for (const cb of [...authLost]) cb();
+  throw new ApiFailure(
+    res.status,
+    action,
+    errorMessage(body),
+    action === "limited" ? retryAfterOf(res, body) : undefined,
+  );
+}
+
+/** apiFetch with a JSON body. */
+export function apiPost<T>(path: string, json: unknown, init: RequestInit = {}): Promise<T> {
+  return apiFetch<T>(path, { ...init, method: "POST", body: JSON.stringify(json) });
+}
