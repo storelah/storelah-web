@@ -1,9 +1,14 @@
 import { useLocalSearchParams } from "expo-router";
 
-import { BuildScreen } from "@/features/build/BuildScreen";
+import { BuildFlow } from "@/features/build/Conversation";
 
-/** Build (web /build): pick a template, then make the app as it is or customise it. `?template=` opens with a pick. */
+const param = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+
+/**
+ * Build (web /build): pick a template, then make the app as it is or customise it with the builder. `?template=`
+ * opens with a pick; `?c=` reopens a conversation (Chats, `storelah://build?c=`).
+ */
 export default function BuildIndexScreen() {
-  const { template } = useLocalSearchParams<{ template?: string }>();
-  return <BuildScreen template={typeof template === "string" && template ? template : undefined} />;
+  const { template, c } = useLocalSearchParams<{ template?: string; c?: string }>();
+  return <BuildFlow template={param(template)} conversation={param(c)} />;
 }

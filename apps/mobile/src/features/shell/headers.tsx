@@ -7,7 +7,7 @@ import { LINKS } from "@/lib/links";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 
-function HeaderButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+export function HeaderButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
     <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.button}>
       <Icon name={icon} size={24} />

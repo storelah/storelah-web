@@ -34,6 +34,8 @@ export type PromptProps = {
   onSend?: (text: string) => void;
   /** A reply is running: the send button shows a stop square and takes no new words. */
   busy?: boolean;
+  /** Stops the running reply: the stop square then presses. */
+  onStop?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
   disabled?: boolean;
@@ -46,6 +48,7 @@ export function Prompt({
   onUnpick,
   onSend,
   busy = false,
+  onStop,
   placeholder = "How will you use it?",
   autoFocus = false,
   disabled = false,
@@ -55,6 +58,7 @@ export function Prompt({
   const [text, setText] = useState("");
   const words = sendable(text);
   const canSend = !!onSend && !!words && !busy && !disabled;
+  const canStop = busy && !!onStop;
 
   function send() {
     if (!canSend || !words) return;
@@ -107,11 +111,11 @@ export function Prompt({
           <ModelPickerButton disabled={disabled} />
         </View>
         <PressableScale
-          onPress={send}
-          disabled={!canSend}
+          onPress={canStop ? () => onStop?.() : send}
+          disabled={!canSend && !canStop}
           accessibilityRole="button"
-          accessibilityLabel={busy ? "Replying" : "Send"}
-          accessibilityState={{ disabled: !canSend, busy }}
+          accessibilityLabel={canStop ? "Stop" : busy ? "Replying" : "Send"}
+          accessibilityState={{ disabled: !canSend && !canStop, busy }}
           haptic="light"
           testID="build-prompt-send"
           style={[styles.send, { backgroundColor: canSend ? theme.data : COLORS.surface2 }]}

@@ -22,8 +22,11 @@ export function useConversation(id: string | null | undefined) {
     queryKey: qk.conversation(key),
     queryFn: () => apiFetch<Conversation>(routes.conversation(key)),
     enabled: key !== "",
-    // The chat screen owns the messages once open; a refetch mid-chat would reset them.
+    // Read once per opening. While the chat is open it owns the messages (each reply streams in on screen), so the copy
+    // is not read again; once Build closes the copy is dropped, so a chat reopened later is read afresh with every reply
+    // since (the server saves the conversation as each one ends), never shown from an older copy.
     staleTime: Infinity,
+    gcTime: 0,
     refetchOnWindowFocus: false,
   });
 }

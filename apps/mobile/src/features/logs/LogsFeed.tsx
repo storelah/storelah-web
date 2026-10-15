@@ -182,9 +182,12 @@ export function LogsFeed({
   }, [refetch]);
 
   // After a failed page only Try Again asks again: the footer's banner changes the content size, which fires
-  // onEndReached, and retrying from there would loop on an outage.
+  // onEndReached, and retrying from there would loop on an outage. The end can be reached twice before the list shows
+  // the page loading (FlashList's own check as it commits, then a scroll), and isFetchingNextPage is only as new as the
+  // last render, so a second call joins the request under way (cancelRefetch: false) instead of cancelling it and
+  // asking for the same page again.
   const onEndReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage({ cancelRefetch: false });
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   return (
