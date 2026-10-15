@@ -1,7 +1,8 @@
 // The Logs feed (web logs/LogsFeed.tsx): what was said or typed, grouped by day like a phone's notifications, one row
 // per entry with an unread dot for what arrived since the last visit. Days are labelled against the server's clock
 // (`now` on the first /api/captures page). `entry` (storelah://logs?entry=<id>) scrolls to that row and highlights it;
-// opening an entry is the detail sheet's job (T41b).
+// opening an entry is the detail sheet's job (T41b). With `app` (an app id) it is that app's Recordings view: only its
+// entries, and no unread dots, since a visit to one app is not a visit to Logs.
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -62,13 +63,17 @@ const keyExtractor = (item: Item) => item.key;
 
 export function LogsFeed({
   entry,
+  app,
   bottomInset,
   header,
 }: {
   entry?: string;
+  /** Limits the feed to one app's entries (the app page's Recordings view). */
+  app?: string;
   bottomInset: number;
   header?: ReactElement;
 }) {
+  const scoped = app != null;
   const {
     data,
     isPending,
@@ -79,7 +84,7 @@ export function LogsFeed({
     hasNextPage,
     isFetchingNextPage,
     dataUpdatedAt,
-  } = useCaptures();
+  } = useCaptures({ app });
   const markVisited = useLogsVisit((s) => s.markVisited);
   // The last visit as it stood when this visit began: it drives this visit's dots, so recording the visit below does
   // not clear them while the screen is open.
@@ -102,6 +107,7 @@ export function LogsFeed({
   useFocusEffect(
     useCallback(() => {
       const record = () => {
+        if (scoped) return;
         const at = new Date().toISOString();
         markVisited(newest.current && newest.current > at ? newest.current : at);
       };
@@ -127,7 +133,7 @@ export function LogsFeed({
         sub.remove();
         record();
       };
-    }, [markVisited, refetch]),
+    }, [markVisited, refetch, scoped]),
   );
 
   const listRef = useRef<FlashListRef<Item>>(null);
@@ -156,12 +162,12 @@ export function LogsFeed({
           leadLabel={leadLabel}
           title={titleOf(c)}
           meta={outcome ? `${time} · ${outcome}` : time}
-          unread={isUnread(c.createdAt, visitStart)}
+          unread={!scoped && isUnread(c.createdAt, visitStart)}
           highlighted={highlighted}
         />
       );
     },
-    [visitStart, entry],
+    [visitStart, entry, scoped],
   );
 
   // The spinner answers a pull only: a background refetch (an invalidation, a remount, Try Again) refreshes quietly.
@@ -202,7 +208,7 @@ export function LogsFeed({
           {isError && !isFetchNextPageError ? (
             <Banner
               tone="bad"
-              title="Your logs did not load"
+              title={scoped ? "Recordings did not load" : "Your logs did not load"}
               message="Check your connection, then try again."
               action={{ label: "Try Again", onPress: () => void refetch() }}
             />
@@ -237,7 +243,9 @@ export function LogsFeed({
           </View>
         ) : data ? (
           <Text tone="ink2" style={styles.pad}>
-            Everything you say or type will be listed here. Tap the orb and talk.
+            {scoped
+              ? "Nothing said yet. Tap the orb and talk; it files into this app."
+              : "Everything you say or type will be listed here. Tap the orb and talk."}
           </Text>
         ) : null
       }

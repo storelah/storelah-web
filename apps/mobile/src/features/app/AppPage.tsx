@@ -1,0 +1,129 @@
+// One app's page (web apps/[slug]/page.tsx + AppView.tsx): the bundle from GET /api/apps/:slug, the app's palette on
+// its components (the canvas stays white), the header, the view switcher and the view itself. While the page is
+// focused the capture dock files into this app. Recordings is a paged feed, so it owns the scroll and takes the header
+// as its list header; the other views scroll in a plain ScrollView under the same header.
+import { Stack, useRouter, type Href } from "expo-router";
+import { useMemo, useState, type ReactElement } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+
+import type { AppViewName } from "@storelah/shared/app/views";
+import { activeTheme } from "@storelah/shared/theme/palettes";
+
+import { LogsFeed } from "@/features/logs/LogsFeed";
+import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
+import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
+import { ApiFailure } from "@/lib/api/client";
+import { useAppBundle } from "@/lib/api/queries/apps";
+import { useSession } from "@/lib/auth/session";
+import { useDockTarget } from "@/store/dock-target";
+import { Banner } from "@/ui/Banner";
+import { Skeleton } from "@/ui/Skeleton";
+import { AppThemeProvider, RADII, SPACE } from "@/ui/tokens";
+
+import { AppHeader, PaletteButton } from "./AppHeader";
+import { ViewBody } from "./ViewBody";
+import { ViewSwitcher } from "./ViewSwitcher";
+
+function Loading() {
+  return (
+    <View testID="app-loading" style={styles.loading}>
+      <Skeleton width={52} height={52} radius={RADII.md} />
+      <Skeleton height={44} radius={RADII.pill} />
+      <Skeleton height={160} radius={RADII.lg} />
+      <Skeleton height={160} radius={RADII.lg} />
+    </View>
+  );
+}
+
+export function AppPage({
+  slug,
+  view,
+  onView,
+}: {
+  slug: string;
+  view: AppViewName;
+  onView: (view: AppViewName) => void;
+}) {
+  const router = useRouter();
+  const tabBarInset = useFloatingTabBarInset();
+  const { state } = useSession();
+  const { data: bundle, error, isPending, refetch } = useAppBundle(slug);
+  const app = bundle?.app;
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useDockTarget(app?.id);
+  // From the app's own colour fields, so a palette change (applied to the cached bundle at once) recolours the page
+  // before the server's resolved tokens come back.
+  const theme = useMemo(() => (app ? activeTheme(app) : null), [app]);
+  const canEdit = state === "ready";
+
+  const screen = (
+    <Stack.Screen
+      options={{
+        title: app?.name ?? "",
+        headerLargeTitleEnabled: true,
+        headerBackTitle: "Apps",
+        headerRight:
+          app && canEdit
+            ? () => <PaletteButton open={paletteOpen} onPress={() => setPaletteOpen((o) => !o)} />
+            : undefined,
+      }}
+    />
+  );
+
+  const top: ReactElement = (
+    <View style={styles.top}>
+      <ReadOnlyNotice />
+      {isPending ? <Loading /> : null}
+      {/* A failed background refetch keeps the page it already has; only a page with nothing to show says so. */}
+      {error && !bundle ? (
+        error instanceof ApiFailure && error.status === 404 ? (
+          <Banner
+            tone="warn"
+            testID="app-missing"
+            title="This app is not here"
+            message="It may have been deleted. Your other apps are on the Apps tab."
+            action={{ label: "Back to Apps", onPress: () => router.navigate("/apps" as Href) }}
+          />
+        ) : (
+          <Banner
+            tone="bad"
+            title="This app did not load"
+            message="Check your connection, then try again."
+            action={{ label: "Try Again", onPress: () => void refetch() }}
+          />
+        )
+      ) : null}
+      {app ? (
+        <>
+          <AppHeader app={app} paletteOpen={paletteOpen && canEdit} />
+          <ViewSwitcher value={view} onChange={onView} />
+        </>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <AppThemeProvider theme={theme}>
+      {screen}
+      {bundle && view === "recordings" ? (
+        <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} />
+      ) : (
+        <ScrollView
+          testID="app-scroll"
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
+          scrollIndicatorInsets={{ bottom: tabBarInset }}
+        >
+          {top}
+          {bundle && view !== "recordings" ? <ViewBody view={view} bundle={bundle} /> : null}
+        </ScrollView>
+      )}
+    </AppThemeProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: { gap: SPACE.lg, paddingBottom: SPACE.sm },
+  content: { padding: SPACE.md, gap: SPACE.md },
+  loading: { gap: SPACE.lg },
+});
