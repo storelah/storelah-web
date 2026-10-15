@@ -145,6 +145,26 @@ export const ORB = {
   shine: "#ffffff47",
   shineClear: "#ffffff00",
   rim: "#8fdcffb3",
+  /** The live orb's layers (web GlassOrb.tsx, top to bottom of its <defs>). */
+  bodyTop: "#3f74ec",
+  bodyBottom: "#4f93f2",
+  liquidA: ["#5aa2f6", "#6cc0fb"],
+  liquidB: ["#8fe0ff", "#7ad2ff"],
+  crescent: "#e2f7ffb3",
+  rimLight: ["#e6f8fff2", "#8fdcffb3", "#c8f0fff2"],
+  innerRim: "#ffffff2e",
+  bar: "#fffffff7",
+  /** The orb's halo on the page (web `.glass-orb` box-shadow). */
+  halo: "0 0 0 1px rgba(150, 220, 255, 0.55), 0 0 16px 1px rgba(70, 150, 255, 0.55), 0 10px 22px -8px rgba(30, 80, 220, 0.55)",
+} as const;
+
+/**
+ * The recording veil (web CaptureDock: `bg-bg/70 backdrop-blur-xl`): the page steps back behind the orb. `wash` sits on
+ * the blur; `solid` stands in for it where there is no blur (Android, Reduce Transparency).
+ */
+export const VEIL = {
+  wash: "rgba(255, 255, 255, 0.7)",
+  solid: "rgba(255, 255, 255, 0.94)",
 } as const;
 
 /** Line-art strokes (onboarding drawings): the soft stroke beside ink. */

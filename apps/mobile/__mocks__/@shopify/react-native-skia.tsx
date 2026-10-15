@@ -25,6 +25,9 @@ export const LinearGradient = drawing("LinearGradient");
 export const RadialGradient = drawing("RadialGradient");
 export const Text = drawing("Text");
 export const DashPathEffect = drawing("DashPathEffect");
+export const BlurMask = drawing("BlurMask");
+export const Oval = drawing("Oval");
+export const Picture = drawing("Picture");
 
 type MockPath = Record<string, jest.Mock>;
 
@@ -38,6 +41,7 @@ function makePath(): MockPath {
     close: jest.fn(() => path),
     addCircle: jest.fn(() => path),
     addRect: jest.fn(() => path),
+    addRRect: jest.fn(() => path),
     reset: jest.fn(() => path),
     copy: jest.fn(() => makePath()),
     toSVGString: jest.fn(() => ""),
@@ -45,10 +49,39 @@ function makePath(): MockPath {
   return path;
 }
 
+type MockRect = { x: number; y: number; width: number; height: number };
+
+/** What a picture's canvas was asked to draw: each rounded rect with the paint's alpha at the time. */
+export type DrawnRRect = { rect: MockRect; rx: number; alpha: number };
+
+function makePaint() {
+  const paint = {
+    alpha: 1,
+    color: null as unknown,
+    setAntiAlias: jest.fn(),
+    setColor: jest.fn((c: unknown) => void (paint.color = c)),
+    setAlphaf: jest.fn((a: number) => void (paint.alpha = a)),
+  };
+  return paint;
+}
+
 export const Skia = {
   Path: { Make: jest.fn(makePath), MakeFromSVGString: jest.fn(() => makePath()) },
   Color: jest.fn((color: string) => color),
+  Paint: jest.fn(makePaint),
+  XYWHRect: jest.fn((x: number, y: number, width: number, height: number) => ({ x, y, width, height })),
+  RRectXY: jest.fn((rect: MockRect, rx: number, ry: number) => ({ rect, rx, ry })),
 };
+
+/** Runs the drawing callback against a recording canvas; the "picture" is the list of what was drawn. */
+export const createPicture = jest.fn((draw: (canvas: unknown) => void) => {
+  const drawn: DrawnRRect[] = [];
+  draw({
+    drawRRect: (rr: { rect: MockRect; rx: number }, paint: { alpha: number }) =>
+      drawn.push({ rect: rr.rect, rx: rr.rx, alpha: paint.alpha }),
+  });
+  return { drawn };
+});
 
 export const vec = (x = 0, y = 0) => ({ x, y });
 export const useFont = jest.fn(() => null);
@@ -70,6 +103,13 @@ export function __reset() {
     RadialGradient,
     Text,
     DashPathEffect,
+    BlurMask,
+    Oval,
+    Picture,
+    createPicture,
+    Skia.Paint,
+    Skia.XYWHRect,
+    Skia.RRectXY,
     Skia.Path.Make,
     Skia.Path.MakeFromSVGString,
     Skia.Color,
