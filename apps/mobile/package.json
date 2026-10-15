@@ -5,7 +5,10 @@
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
-    "ios": "expo run:ios",
+    "ios": "sh scripts/ios-dev.sh",
+    "ios:dev": "sh scripts/ios-dev.sh",
+    "ios:rebuild": "sh scripts/ios-dev.sh --rebuild",
+    "ios:stop": "sh scripts/ios-stop.sh",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
