@@ -23,8 +23,9 @@ pnpm exec prettier --check .
 step "jest"
 pnpm exec jest --ci
 
-step "expo install --check"
-pnpm exec expo install --check </dev/null
+step "expo install --check (advisory)"
+# Advisory: upstream Expo patch releases fail this with no code change here; version bumps are made deliberately.
+pnpm exec expo install --check </dev/null || echo "WARNING: expo install --check reports version drift (advisory, not failing the gate)"
 
 step "expo-doctor (advisory)"
 pnpm dlx expo-doctor </dev/null || echo "expo-doctor reported issues (advisory, not failing the gate)"
