@@ -12,6 +12,10 @@ import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { captureConfig } from "@/lib/ingest/config";
 import type { PendingEntry } from "@storelah/shared/domain/dto";
+import type { ResponseOf } from "@storelah/shared/api/contracts";
+import { APP_VIEWS } from "@storelah/shared/app/views";
+import { localToday } from "@storelah/shared/format";
+import { activeTheme, resolveThemeTokens } from "@storelah/shared/theme/palettes";
 
 
 /** `recordCount` is optional so hand-made collections (docs demos, template previews) need not invent one. */
@@ -282,4 +286,76 @@ export async function reorderComponents(tenantId: string, slug: string, ids: str
     }
     return true;
   });
+}
+
+// ---- wire shapes for the JSON routes (GET /api/apps, /api/apps/[slug], /api/apps/[slug]/spec) -------------------------
+// Mapped field by field so a new column never leaks to a client by accident: no tenantId, no prompt, dates as ISO
+// strings (always through Date: a Postgres text timestamp does not match ISO_PATTERN).
+
+type AppsBody = ResponseOf<"apps">;
+type AppBody = ResponseOf<"app">;
+type WireApp = AppBody["app"];
+type WireCollection = AppBody["collections"][number];
+type WireField = WireCollection["fields"][number];
+type WireComponent = AppBody["components"][number];
+
+const iso = (d: Date | string) => new Date(d).toISOString();
+
+function wireApp(a: t.App): WireApp {
+  return { id: a.id, slug: a.slug, name: a.name, description: a.description, color: a.color, themed: a.themed, icon: a.icon, iconColor: a.iconColor, createdAt: iso(a.createdAt) };
+}
+
+function wireField(f: t.Field): WireField {
+  return { id: f.id, key: f.key, label: f.label, type: f.type, options: f.options, required: f.required, description: f.description, position: f.position };
+}
+
+function wireCollection(c: CollectionWithFields): WireCollection {
+  return {
+    id: c.id,
+    appId: c.appId,
+    key: c.key,
+    label: c.label,
+    description: c.description,
+    dateFieldKey: c.dateFieldKey,
+    position: c.position,
+    ...(c.recordCount === undefined ? {} : { recordCount: c.recordCount }),
+    createdAt: iso(c.createdAt),
+    fields: c.fields.map(wireField),
+  };
+}
+
+function wireComponent(c: AppBundle["components"][number]): WireComponent {
+  return { id: c.id, type: c.type, version: c.version, title: c.title, config: c.config, position: c.position, valid: c.valid, errors: c.errors };
+}
+
+/** GET /api/apps: the tenant's apps, newest first, each with its tables and their columns. Read fresh (not the capture cache). */
+export async function appsResponse(tenantId: string): Promise<AppsBody> {
+  const [apps, cols] = await Promise.all([listApps(tenantId), listCollections(tenantId)]);
+  const byApp = new Map<string, WireCollection[]>();
+  for (const c of cols) {
+    const list = byApp.get(c.appId) ?? [];
+    list.push(wireCollection(c));
+    byApp.set(c.appId, list);
+  }
+  return { apps: apps.map((a) => ({ ...wireApp(a), collections: byApp.get(a.id) ?? [] })) };
+}
+
+/**
+ * GET /api/apps/[slug]: what the app page draws from: the app, its tables and components (migrated and validated), the
+ * palette as resolved tokens (the same values the web's `themeVars` emits), the page's views and today's local day.
+ * Null when the app is not the tenant's.
+ */
+export async function appBundleResponse(tenantId: string, slug: string): Promise<AppBody | null> {
+  const bundle = await getAppBundle(tenantId, slug);
+  if (!bundle) return null;
+  const { app } = bundle;
+  const theme = activeTheme(app);
+  return {
+    app: wireApp(app),
+    collections: bundle.collections.map(wireCollection),
+    components: bundle.components.map(wireComponent),
+    theme: { name: theme ? app.color : null, chart: theme?.chart ?? [], tokens: resolveThemeTokens(theme) },
+    views: [...APP_VIEWS],
+    today: localToday(),
+  };
 }
