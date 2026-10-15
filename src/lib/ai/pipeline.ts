@@ -124,6 +124,13 @@ export type CaptureInput = {
   onStageStart?: (stage: t.CaptureStage, detail: t.CaptureStageDetail | null) => void;
   /** How long the job waited from being accepted to starting (timings.queued), when a job runs it. */
   queuedMs?: number;
+  /** How long the capture route took to read the upload's body (timings.receive), on a request's first attempt. */
+  receiveMs?: number;
+  /**
+   * When the request that brought this entry started (the handler's first line), for timings.toRouted: request →
+   * "Saved to <App>". Only a request's first attempt has one.
+   */
+  requestStartedAt?: number;
 };
 
 export type CaptureResult = {
@@ -295,6 +302,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   };
   const total = Date.now();
   if (input.queuedMs != null) stage("queued", input.queuedMs);
+  if (input.receiveMs != null) stage("receive", input.receiveMs);
   const onStageStart = input.onStageStart;
   const report = stageReporter(onStageStart ? (s) => onStageStart(s.stage, s.detail) : undefined);
   let transcript = input.text?.trim() ?? "";
@@ -534,6 +542,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // from here on holds the entry in this table for its details (unfilled) instead of dropping it.
   const target = decision.target;
   draft.routed = target;
+  if (input.requestStartedAt != null) stage("toRouted", Date.now() - input.requestStartedAt);
   report("routed", { table: target.label, app: target.app.name, appSlug: target.app.slug, collectionId: target.id });
   const out = await rowsFor(target, decision.labels);
   stage("extract", out.ms);

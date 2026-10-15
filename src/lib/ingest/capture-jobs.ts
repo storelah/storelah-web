@@ -30,6 +30,8 @@ export type CaptureJobExtra = {
   usage?: UsageContext;
   startedAt?: number;
   acceptedAt?: number;
+  /** Handler start → the upload's body read in full (timings.receive), for a voice capture. */
+  receiveMs?: number;
 };
 
 const jobColumns = {
@@ -133,6 +135,8 @@ const STAGES = [
   ["decide", "capture.decide"],
   ["extract", "capture.extract"],
   ["extractWait", "capture.extract_wait"],
+  ["receive", "capture.receive"],
+  ["toRouted", "capture.to_routed"],
 ] as const;
 
 /**
@@ -208,6 +212,9 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
       appId: row.appId ?? undefined,
       captureId: row.id,
       queuedMs,
+      // The request's own timings belong to the first attempt only (a retry or a resumed job has no request).
+      receiveMs: row.attempts === 1 ? extra?.receiveMs : undefined,
+      requestStartedAt: row.attempts === 1 ? extra?.startedAt : undefined,
       onTranscript: (text) => saveTranscript(row, text),
       onStageStart: stageWriter(row),
     };

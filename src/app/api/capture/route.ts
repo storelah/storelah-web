@@ -70,10 +70,13 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
     let audio: Buffer | undefined;
     let mimeType: "audio/wav" | "audio/mpeg" = "audio/wav";
     let uploaded: Promise<unknown> | undefined;
+    let receiveMs: number | undefined;
     if (isMultipart(req)) {
       // Read with a byte cap before parsing, so an oversized upload is refused without being buffered whole.
       const raw = await readCapped(req, MAX_UPLOAD_BYTES);
       if (!raw) return refuse(413, TOO_LARGE, ack);
+      // The upload's body in hand (the handler starts on its headers): the part of the upload the server can see.
+      receiveMs = Date.now() - started;
       const form = await new Response(raw, { headers: { "content-type": req.headers.get("content-type") ?? "" } }).formData().catch(() => null);
       const file = form?.get("audio");
       if (!form || !(file instanceof Blob) || file.size === 0) return refuse(400, "audio file missing", ack);
@@ -117,7 +120,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
     if (created) {
       // Processing is the job queue's, not this request's: after() only lets a graceful shutdown (SIGTERM on a deploy)
       // wait for it. A crash instead leaves the row "processing", and the resume sweep picks it up.
-      const work = jobs.schedule(row, { audio, uploaded, usage, startedAt: started, acceptedAt: Date.now() });
+      const work = jobs.schedule(row, { audio, uploaded, usage, startedAt: started, acceptedAt: Date.now(), receiveMs });
       after(() => work);
     } else if (audio && row.mediaKey && row.mediaKey !== job.mediaKey) {
       // Lost the insert race to another upload of the same entry (the retry above, arriving at the same time): the
