@@ -5,7 +5,7 @@
 // picks the app. Voice: the phone's capture recorder (voice.ts) unless a `recorder` is given (tests); where there is
 // none (Android until T38b) the orb opens the text field. While recording the orb's light quickens and its bars follow
 // the voice (GlassOrb), a waveform with "Tap to send" floats above it (Waveform), and the page steps back behind the
-// veil (Veil.tsx, rendered by the tab layout under the bar).
+// veil (Veil.tsx, rendered by the tab layout under the bar, whose tabs hold still until the recording ends).
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
@@ -108,11 +108,14 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   useEffect(() => {
     latest.current = { recorder, appId };
   });
+  // A recording files into the app that was open when it started, wherever the page has gone by the time it ends.
+  const recordingFor = useRef<string | null>(null);
 
   const perform = useCallback((effect: DockEffect) => {
     const { recorder: rec, appId: target } = latest.current;
     if (!effect || !rec) return;
     if (effect === "start") {
+      recordingFor.current = target;
       haptic.light();
       warmCapture();
       rec.start().catch((e: unknown) => {
@@ -123,7 +126,7 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
       return;
     }
     if (effect === "send") haptic.light();
-    void rec.finish(effect === "send", target).catch((e: unknown) => {
+    void rec.finish(effect === "send", recordingFor.current).catch((e: unknown) => {
       const message = e instanceof Error ? e.message : "the recording was lost";
       haptic.error();
       useDockStore.getState().dispatch({ type: "micFailed", message: `Not saved: ${message}` });

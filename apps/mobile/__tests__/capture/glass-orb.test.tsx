@@ -1,13 +1,23 @@
-// The live capture orb (src/features/capture/GlassOrb.tsx): the bands' clocks (7 s / 11 s at rest, 2.2 s / 3.4 s
-// recording, easing between), the web's wave shape, and no drift at all under Reduce Motion.
+// The live capture orb (src/features/capture/GlassOrb.tsx): the bands' clocks (the shared MOTION.orbDrift, easing
+// between rest and recording), the web's wave shape, and no drift at all under Reduce Motion.
 import { render } from "@testing-library/react-native";
 import * as Reanimated from "react-native-reanimated";
 
 import { DRIFT_MS, GlassOrb, advance, wavePath } from "@/features/capture/GlassOrb";
+import { MOTION } from "@/ui/tokens";
 
 const level = { get: () => 0, set: () => {}, value: 0 } as unknown as Reanimated.SharedValue<number>;
 
 afterEach(() => jest.restoreAllMocks());
+
+describe("DRIFT_MS", () => {
+  it("is the shared orb drift, so the web and the app keep one pace", () => {
+    expect(DRIFT_MS).toEqual({
+      a: { idle: MOTION.orbDrift.idle.aMs, live: MOTION.orbDrift.live.aMs },
+      b: { idle: MOTION.orbDrift.idle.bMs, live: MOTION.orbDrift.live.bMs },
+    });
+  });
+});
 
 describe("advance", () => {
   it("sweeps once per period at rest and while recording, and in between while the pace eases", () => {

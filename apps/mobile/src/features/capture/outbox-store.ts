@@ -4,8 +4,11 @@
 // entries are ever read, sent or counted, and signing out wipes exactly theirs.
 //
 // A recording is never kept in the table: its WAV is moved into Documents/outbox/<user>/<key>.wav when it is filed,
-// and the row keeps that path. The store owns the file from then on and deletes it as soon as its row no longer names
-// it (accepted or rejected: outbox-core drops `audioUri`), when the row is deleted (sent, expired) and on wipe.
+// and the row keeps that path relative to Documents (iOS moves the app's container on an update or a restore, so a
+// full path would point into the old one); it is resolved against this install's Documents when the row is read. The
+// store owns the file from then on and deletes it as soon as its row no longer names it (accepted or rejected:
+// outbox-core drops `audioUri`), when the row is deleted (sent, expired) and on wipe, which also deletes the copies
+// iOS made of recordings to send them (Caches/uploads/).
 //
 // Statements on the one connection run one at a time (`serial`): the queue's sender, its follower and `resume()` may
 // read-modify-write the same row at once, and expo-sqlite's async calls do not queue themselves.
@@ -104,6 +107,40 @@ export function outboxDir(userId: string): string {
   return `${FileSystem.documentDirectory ?? ""}outbox/${encodeURIComponent(userId)}/`;
 }
 
+const documents = () => FileSystem.documentDirectory ?? "";
+
+/** What a row keeps for a recording: its path from Documents when it is in there, anything else as it is. */
+function storedPath(uri: string | undefined): string | null {
+  if (!uri) return null;
+  const root = documents();
+  return root && uri.startsWith(root) ? uri.slice(root.length) : uri;
+}
+
+/** A row's recording as a uri in this install's Documents (a path kept whole, with a scheme or from /, as it is). */
+function located(path: string | null): string | undefined {
+  if (path == null) return undefined;
+  return /^([a-z][a-z0-9+.-]*:|\/)/i.test(path) ? path : `${documents()}${path}`;
+}
+
+/** Where iOS's multipart uploadAsync writes the body it sends (Caches/uploads/); it never deletes what it writes. */
+function uploadCopiesDir(): string | null {
+  return FileSystem.cacheDirectory ? `${FileSystem.cacheDirectory}uploads/` : null;
+}
+
+/** The copy of the recording at `uri` that sending it as multipart leaves (named by its file name), if any. */
+function uploadCopyOf(uri: string): string | null {
+  const dir = uploadCopiesDir();
+  const name = uri.split(/[?#]/)[0].split("/").pop();
+  if (!dir || !name) return null;
+  let file = name;
+  try {
+    file = decodeURIComponent(name);
+  } catch {
+    // Not percent-encoded: the name as it is.
+  }
+  return `${dir}${encodeURIComponent(file)}`;
+}
+
 const STATES: readonly OutboxState[] = ["pending", "uploaded", "rejected"];
 const opt = <T>(v: T | null): T | undefined => (v == null ? undefined : v);
 
@@ -113,7 +150,7 @@ function fromRow(r: Row): OutboxItem | null {
     key: r.key,
     kind: r.kind,
     text: opt(r.text),
-    audioUri: opt(r.audio_uri),
+    audioUri: located(r.audio_uri),
     mime: opt(r.mime),
     appId: opt(r.app_id),
     createdAt: r.created_at,
@@ -139,7 +176,7 @@ function write(conn: SQLiteDatabase, userId: string, i: OutboxItem) {
     i.key,
     i.kind,
     i.text ?? null,
-    i.audioUri ?? null,
+    storedPath(i.audioUri),
     i.mime ?? null,
     i.appId ?? null,
     i.createdAt,
@@ -159,11 +196,16 @@ async function readOne(conn: SQLiteDatabase, userId: string, key: string): Promi
 }
 
 /** Deletes a recording that no row names any more. Best effort: a file already gone is what was wanted. */
-async function release(uri: string | undefined): Promise<void> {
+async function release(uri: string | null | undefined): Promise<void> {
   if (!uri) return;
   await FileSystem.deleteAsync(uri, { idempotent: true }).catch((e: unknown) =>
     console.warn("Capture outbox could not delete a recording", e),
   );
+}
+
+/** Deletes the copy sending the recording at `uri` left behind, once that request has settled. Best effort. */
+export function releaseUploadCopy(uri: string): Promise<void> {
+  return release(uploadCopyOf(uri));
 }
 
 const extensionOf = (uri: string) => /(\.[A-Za-z0-9]{1,5})$/.exec(uri.split(/[?#]/)[0])?.[1] ?? ".wav";
@@ -239,8 +281,8 @@ export function createOutboxStore(userId: string): OutboxStore {
         return row?.n ?? 0;
       }),
 
-    // The rows go first and must: a failure there is reported to sign-out. Then the folder, and any recording that
-    // could not be moved into it.
+    // The rows go first and must: a failure there is reported to sign-out. Then the folder, any recording that could
+    // not be moved into it, and the copies sending them left.
     wipe: async () => {
       const files = await serial(async (conn) => {
         const rows = await conn.getAllAsync<{ audio_uri: string }>(
@@ -248,10 +290,12 @@ export function createOutboxStore(userId: string): OutboxStore {
           userId,
         );
         await conn.runAsync("DELETE FROM outbox WHERE user_id = ?", userId);
-        return rows.map((r) => r.audio_uri);
+        return rows.map((r) => located(r.audio_uri)).filter((f): f is string => f != null);
       });
       const dir = outboxDir(userId);
       await FileSystem.deleteAsync(dir, { idempotent: true });
+      const copies = uploadCopiesDir();
+      if (copies) await FileSystem.deleteAsync(copies, { idempotent: true });
       await Promise.all(files.filter((f) => !f.startsWith(dir)).map(release));
     },
   };
