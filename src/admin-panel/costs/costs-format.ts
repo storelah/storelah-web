@@ -94,8 +94,6 @@ export const STEP_LABEL: Record<string, string> = {
   "capture.queued": "Capture · queued",
   "capture.recent": "Capture · last table lookup",
   "capture.receive": "Capture · receive upload",
-  "capture.transcode": "Capture · re-encode audio",
-  "capture.stt_winner": "Capture · fastest STT request",
   "capture.to_routed": "Capture · request → Saved to app",
   "asr.final": "Voice ASR · end of speech → final",
   "tts.first_audio": "TTS · first audio",

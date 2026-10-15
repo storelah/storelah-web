@@ -12,7 +12,9 @@ import {
   classify,
   due,
   expired,
+  heldBack,
   isFinal,
+  isHeldBack,
   KEEPALIVE_MAX_BYTES,
   MAX_AGE_MS,
   newItem,
@@ -64,6 +66,24 @@ test("a failed upload backs off 1 s, 2 s, 4 s … up to a minute", () => {
   assert.equal(item.error, "No connection.");
 });
 
+test("over the rate limit (429): kept, and not sent again before the server's Retry-After", () => {
+  const limited = classify(429, { error: "Too many entries in a short time. Try again in 40 seconds." }, "40");
+  assert.deepEqual(limited, { kind: "retry", reason: "Too many entries in a short time. Try again in 40 seconds.", limited: true, retryAfterMs: 40_000 });
+  const item = afterUpload(voice(1000), limited, T0);
+  assert.equal(item.state, "pending");
+  assert.ok(item.audio, "the recording is kept");
+  assert.equal(item.nextAttemptAt, T0 + 40_000);
+  assert.equal(item.limitedUntil, T0 + 40_000);
+  // A plain failure afterwards clears the hold (the server set no new one).
+  assert.equal(afterUpload(item, { kind: "retry", reason: "No connection." }, T0 + 41_000).limitedUntil, undefined);
+  // No or a nonsense header: the usual backoff; a used-up weekly quota is honoured (up to a week), capped at 8 days.
+  assert.equal(afterUpload(voice(1000), classify(429, null, "soon"), T0).nextAttemptAt, T0 + 1_000);
+  assert.equal(afterUpload(voice(1000), classify(429, null, String(7 * 86_400)), T0).nextAttemptAt, T0 + 7 * 86_400_000);
+  assert.equal(afterUpload(voice(1000), classify(429, null, String(30 * 86_400)), T0).nextAttemptAt, T0 + 8 * 86_400_000);
+  // 503 (the limiter could not count) waits out its Retry-After too, but is not "limited".
+  assert.deepEqual(classify(503, null, "5"), { kind: "retry", reason: "The server answered 503.", retryAfterMs: 5_000 });
+});
+
 test("a rejected item is not retried; a signed-out one stays pending", () => {
   const rejected = afterUpload(voice(10), { kind: "rejected", reason: "audio file missing" }, T0);
   assert.equal(rejected.state, "rejected");
@@ -95,6 +115,26 @@ test("due: pending, unleased, past its retry delay, oldest first", () => {
   );
 });
 
+test("a Retry-After holds even on a fresh chance (page open, back online)", () => {
+  const limited = afterUpload(text("l", "l"), classify(429, null, "40"), T0);
+  const backoff = afterUpload(text("b", "b"), { kind: "retry", reason: "No connection." }, T0);
+  const items = [limited, backoff];
+  assert.deepEqual(
+    due(items, T0 + 100, true).map((i) => i.key),
+    ["b"],
+  );
+  assert.deepEqual(
+    heldBack(items, T0 + 100).map((i) => i.key),
+    ["l"],
+  );
+  assert.equal(isHeldBack(limited, T0 + 39_999), true);
+  assert.deepEqual(
+    due(items, T0 + 40_000).map((i) => i.key),
+    ["l", "b"],
+  );
+  assert.deepEqual(heldBack(items, T0 + 40_000), []);
+});
+
 test("keepalive only for bodies under the 64 KiB in-flight limit", () => {
   assert.equal(canKeepalive(text("nasi lemak five ringgit")), true);
   assert.equal(canKeepalive(voice(32_000)), true); // ~1 s of 16 kHz 16-bit mono
@@ -102,7 +142,7 @@ test("keepalive only for bodies under the 64 KiB in-flight limit", () => {
   assert.equal(canKeepalive(voice(160_000)), false); // 5 s
 });
 
-test("items expire after a week", () => {
+test("items expire after two weeks (a week's quota can hold one back for a week)", () => {
   assert.equal(expired(text("x"), T0 + MAX_AGE_MS), false);
   assert.equal(expired(text("x"), T0 + MAX_AGE_MS + 1), true);
 });

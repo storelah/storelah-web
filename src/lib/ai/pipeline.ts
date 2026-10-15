@@ -17,7 +17,8 @@
  * tables as suggestions, never silently dropped; "failed" is for chit-chat, silence and nothing usable. Once a table
  * has won with confidence the entry is "routed" there (the card bins it at once), and from then on it is never failed:
  * when its values cannot be filled in (nothing found, nothing valid, the LLM down, the table full) it is held in that
- * table with `decision.unfilled` so the person can add them.
+ * table with `decision.unfilled` so the person can add them. A job's retry runs this afresh (and may decide otherwise);
+ * should every attempt throw, the job's give-up holds the entry in the last table it was routed to.
  */
 import { Type } from "@sinclair/typebox";
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
@@ -36,10 +37,7 @@ import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
 import { UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
-import { SttUnavailable, transcribe, type Transcription } from "./asr";
-import type { AudioMime } from "@/lib/audio/formats";
-import type { PreparedAudio } from "@/lib/audio/transcode";
-import { STT_RETRY_ERROR } from "@/lib/capture-retry";
+import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { stageReporter } from "@/lib/ingest/stages";
 import { askJev, jevAvailable } from "./jev";
@@ -84,13 +82,13 @@ export type CaptureInput = {
   text?: string;
   audio?: {
     buffer: Buffer;
-    mimeType: AudioMime;
+    mimeType: "audio/wav" | "audio/mpeg";
     mediaKey: string;
-    /** The audio already being re-encoded for speech-to-text (the route starts it while it stores the upload). */
-    prepared?: Promise<PreparedAudio>;
     /**
      * The caller started storing the audio and did not wait: the pipeline transcribes at once and awaits this only
-     * before it writes the capture row. A failed upload is logged and the capture is saved without its media key.
+     * before it writes the capture row. The caller owns that upload's durability (the capture route answers 500 when
+     * it fails, and the browser's retry stores the same bytes under the same key), so a failure is logged (and recorded as
+     * decision.storageError on a capture that reaches a decision) but the capture keeps its media key.
      */
     uploaded?: Promise<unknown>;
     /** Store the audio at `mediaKey` from here, in parallel with transcription (instead of the caller doing it first). */
@@ -98,6 +96,11 @@ export type CaptureInput = {
   };
   /** Restrict routing to one app (when capturing from inside an app page). */
   appId?: string;
+  /**
+   * A voice capture's transcript from an earlier attempt of the same job (saved on the row as soon as speech-to-text
+   * answered): used as is, so a retry after a later step failed does not pay for speech-to-text again.
+   */
+  heard?: string;
   /** Called as soon as the transcript is known, before deciding and extracting, so the UI can show it. */
   onTranscript?: (transcript: string, language?: string) => void;
   /**
@@ -119,15 +122,15 @@ export type CaptureInput = {
    * the capture card. Never awaited.
    */
   onStageStart?: (stage: t.CaptureStage, detail: t.CaptureStageDetail | null) => void;
-  /**
-   * When the request that brought this entry started (the upload's first byte reached the handler), for
-   * timings.toRouted: request to "Saved to <App>". Only the first attempt has one.
-   */
-  requestStartedAt?: number;
-  /** Timings measured before the pipeline (the browser's stop, the upload, the store), merged into captures.timings. */
-  preTimings?: Record<string, number>;
   /** How long the job waited from being accepted to starting (timings.queued), when a job runs it. */
   queuedMs?: number;
+  /** How long the capture route took to read the upload's body (timings.receive), on a request's first attempt. */
+  receiveMs?: number;
+  /**
+   * When the request that brought this entry started (the handler's first line), for timings.toRouted: request →
+   * "Saved to <App>". Only a request's first attempt has one.
+   */
+  requestStartedAt?: number;
 };
 
 export type CaptureResult = {
@@ -299,21 +302,43 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   };
   const total = Date.now();
   if (input.queuedMs != null) stage("queued", input.queuedMs);
-  for (const [k, v] of Object.entries(input.preTimings ?? {})) stage(k, v);
+  if (input.receiveMs != null) stage("receive", input.receiveMs);
   const onStageStart = input.onStageStart;
   const report = stageReporter(onStageStart ? (s) => onStageStart(s.stage, s.detail) : undefined);
   let transcript = input.text?.trim() ?? "";
   let language: string | undefined;
-  let sttInfo: Record<string, unknown> | undefined;
+  let sttInfo: { route: string; model?: string; attempts: number; hedged: boolean; keyterms?: number; failures?: string[] } | undefined;
+  let sttFailed = false;
 
   // The table this tenant saved into last: the guess a speculative extraction starts on. Read once per process.
   const recent = lastTable(input.tenantId) ? Promise.resolve(lastTable(input.tenantId)) : loadLastTable(input.tenantId).catch(() => null);
 
-  // Loaded before transcribing: the apps' and tables' names are the speaker's own vocabulary, and the speech model
-  // mishears them without a hint ("For Work Tasks…" came back as "For WorkPass…"). Cached per tenant for
-  // CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm process.
+  // Speech-to-text starts at once unless it takes the apps' and tables' names as key terms (OPENROUTER_STT_KEYTERMS,
+  // off by default): then it waits for them below. Hedged and bounded (asr.ts): at most 3 paid requests per attempt,
+  // ~2.2 s each on a short clip. A clip that came back empty fails the capture below with a plain reason (decision.stt.failures
+  // keeps internal codes only; the provider's text stays in the server log and the usage log). Any other failure is
+  // thrown, so the job retries the capture with backoff (src/lib/ingest/jobs.ts).
+  const fresh = input.kind === "voice" && !input.heard?.trim() ? input.audio : undefined;
+  if (input.kind === "voice" && !input.heard?.trim() && !input.audio) throw new Error("voice capture needs audio");
+  let t0 = Date.now();
+  const startStt = (audio: NonNullable<CaptureInput["audio"]>, names: string[]) => {
+    report("transcribing");
+    t0 = Date.now();
+    return withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, names), "ingest").catch((e: unknown) => e as Error);
+  };
+  let stt: Promise<Transcription | Error> | null = fresh && !sttUsesVocabulary() ? startStt(fresh, []) : null;
+
+  // The apps' and tables' names: the speaker's own vocabulary (the key-term hint, when on) and the tables to file
+  // into. Cached per tenant for CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm
+  // process; on a cold one it now overlaps speech-to-text.
   const lc = Date.now();
-  const { collections, hit } = await listCollectionsCached(input.tenantId, input.appId);
+  const { collections, hit } = await listCollectionsCached(input.tenantId, input.appId).catch(async (e: unknown) => {
+    // Speech-to-text is not left running unobserved: its answer is saved on the row first (onTranscript), so the job's
+    // retry reuses it instead of paying for it again. It was started without names, so there is no echo to strip.
+    const tr = await stt;
+    if (tr && !(tr instanceof Error) && tr.text) input.onTranscript?.(tr.text, tr.language);
+    throw e;
+  });
   stage("listCollections", Date.now() - lc);
   timings.listCollectionsCached = hit ? 1 : 0;
 
@@ -333,8 +358,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       },
       (e: Error) => {
         console.warn(`capture audio not stored (${audio.mediaKey}): ${e.message}`);
-        storageError = e.message.slice(0, 160);
-        mediaKey = null;
+        // Stored with the decision, which Logs shows: a plain reason; the storage error itself only in the log above.
+        storageError = "The recording could not be stored.";
+        // The caller's upload is retried by the caller under the same key (see CaptureInput.audio.uploaded).
+        if (audio.upload) mediaKey = null;
       },
     );
   })();
@@ -345,50 +372,42 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     if (!input.audio?.upload) stage("storage", Date.now() - w);
   };
 
-  if (input.kind === "voice") {
-    if (!input.audio) throw new Error("voice capture needs audio");
-    const audio = input.audio;
+  if (input.kind === "voice" && input.heard?.trim()) {
+    // A retry: the transcript of the earlier attempt is reused (no paid request, and no transcribe timing, which would
+    // drag the speech-to-text latency figures toward 0).
+    transcript = input.heard.trim();
+    input.onTranscript?.(transcript);
+    sttInfo = { route: "reused", attempts: 0, hedged: false };
+  } else if (fresh) {
     const names = vocabularyNames(collections);
-    const context = names.length ? `Names the speaker may say: ${names.join(", ")}.` : undefined;
-    report("transcribing");
-    const t0 = Date.now();
-    let tr: Transcription;
-    try {
-      tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, context, audio.prepared), "ingest");
-    } catch (e) {
-      if (!(e instanceof SttUnavailable)) throw e;
-      // Microsoft did not answer (every request failed, or none in time): no other model is tried. The capture ends
-      // now as "try again", its audio kept for the one-tap retry (src/lib/capture-retry.ts).
-      stage("transcribe", Date.now() - t0);
-      timings.sttRequests = e.attempts.length;
-      timings.sttBatches = e.batches;
-      console.warn(`[capture] speech-to-text unavailable: ${e.message}`);
-      const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report, routed: null };
-      const decision = { retry: "stt", stt: { route: "openrouter", error: e.message.slice(0, 300), batches: e.batches, attempts: e.attempts }, ...(storageError ? { storageError } : {}) };
-      return { capture: await finish(draft, { tenantId: input.tenantId, kind: input.kind, mediaKey, transcript: "", status: "failed", error: STT_RETRY_ERROR, decision }) };
+    stt ??= startStt(fresh, names);
+    const tr = await stt;
+    // The whole wait, from the first request to the winning answer (hedge and retries included).
+    stage("transcribe", Date.now() - t0);
+    if (tr instanceof Error) {
+      // A rate-limit burst, an outage, timeouts or a missing key: the job retries with backoff from the stored audio.
+      if (!(tr instanceof SttFailedError && tr.unheard)) throw tr;
+      console.warn(`[capture] speech-to-text heard nothing: ${tr.message}`);
+      sttFailed = true;
+      sttInfo = { route: "openrouter", attempts: tr.attempts, hedged: tr.hedged, failures: tr.failures };
+    } else {
+      // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
+      // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
+      transcript = stripVocabularyEcho(tr.text, names);
+      if (transcript !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${transcript ? "stripped it" : "nothing else was heard"}`);
+      language = tr.language;
+      input.onTranscript?.(transcript, language);
+      sttInfo = { route: tr.route, model: tr.model, attempts: tr.attempts, hedged: tr.hedged, keyterms: tr.keyterms };
     }
-    const sttWall = Date.now() - t0;
-    // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
-    // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
-    transcript = stripVocabularyEcho(tr.text, names);
-    if (transcript !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${transcript ? "stripped it" : "nothing else was heard"}`);
-    language = tr.language;
-    // The whole wait (re-encoding included), then its parts: the hedge, the winning request, how many were fired.
-    stage("transcribe", sttWall);
-    timings.transcribeHedge = tr.ms;
-    timings.transcodeWait = Math.max(0, sttWall - tr.ms);
-    stage("transcode", tr.transcodeMs);
-    if (tr.winnerMs != null) timings.sttWinner = tr.winnerMs;
-    timings.sttRequests = tr.attempts.length;
-    timings.sttBatches = tr.batches;
-    input.onTranscript?.(transcript, language);
-    sttInfo = { route: tr.route, model: tr.model, format: tr.format, bytes: tr.bytes, batches: tr.batches, attempts: tr.attempts };
   }
 
   const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report, routed: null };
-  const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript });
+  // collectionId: null unless the outcome names its table, so a table an earlier attempt routed to (kept on the row for
+  // the job's give-up) never sticks to an outcome without one.
+  const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript, collectionId: null });
 
-  if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", error: "Nothing was heard." }) };
+  if (sttFailed) return { capture: await finish(draft, { ...base(), status: "failed", decision: { stt: sttInfo }, error: STT_FAILED_MESSAGE }) };
+  if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", ...(sttInfo ? { decision: { stt: sttInfo } } : {}), error: "Nothing was heard." }) };
   if (collections.length === 0) return { capture: await finish(draft, { ...base(), status: "failed", error: "No app to save into yet." }) };
 
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.
@@ -423,7 +442,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       ? decideWithJev(transcript, apps, parsed).catch(async (e: Error) => {
           console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
           const d = await decideWithQwen(transcript, apps, parsed);
-          return { ...d, model: `${d.model} (jev failed: ${e.message.slice(0, 120)})` };
+          // The decision is shown in Logs: it says that Jev failed, never the provider's message (logged above).
+          return { ...d, model: `${d.model} (Jev unavailable)` };
         })
       : decideWithQwen(transcript, apps, parsed),
   "ingest");
@@ -522,8 +542,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // from here on holds the entry in this table for its details (unfilled) instead of dropping it.
   const target = decision.target;
   draft.routed = target;
-  timings.routedAt = Date.now() - total;
-  if (input.requestStartedAt != null) timings.toRouted = Date.now() - input.requestStartedAt;
+  if (input.requestStartedAt != null) stage("toRouted", Date.now() - input.requestStartedAt);
   report("routed", { table: target.label, app: target.app.name, appSlug: target.app.slug, collectionId: target.id });
   const out = await rowsFor(target, decision.labels);
   stage("extract", out.ms);
@@ -684,7 +703,7 @@ async function writeOutcome(
   records?: Record<string, unknown>[],
 ): Promise<t.Capture> {
   if (records?.length) {
-    const full = await tableRoomError(tx, values.collectionId!, records.length);
+    const full = await tableRoomError(tx, d.input.tenantId, values.collectionId!, records.length);
     if (full) throw new TableFullError(full);
   }
   const recordIds = records?.length
@@ -701,10 +720,10 @@ async function writeOutcome(
     const [cap] = await tx
       .update(t.captures)
       .set({ ...row, recordIds, updatedAt: sql`now()` })
-      .where(and(eq(t.captures.id, d.input.captureId), eq(t.captures.status, "processing")))
+      .where(and(eq(t.captures.tenantId, d.input.tenantId), eq(t.captures.id, d.input.captureId), eq(t.captures.status, "processing")))
       .returning();
     if (cap) return cap;
-    const [current] = await tx.select().from(t.captures).where(eq(t.captures.id, d.input.captureId)).limit(1);
+    const [current] = await tx.select().from(t.captures).where(and(eq(t.captures.tenantId, d.input.tenantId), eq(t.captures.id, d.input.captureId))).limit(1);
     if (current) throw new NotProcessingError(current);
   }
   const [cap] = await tx.insert(t.captures).values({ ...row, recordIds }).returning();
@@ -753,7 +772,7 @@ async function loadLastTable(tenantId: string): Promise<string | null> {
     tx
       .select({ collectionId: t.captures.collectionId })
       .from(t.captures)
-      .where(and(inArray(t.captures.status, ["saved", "confirmed"]), isNotNull(t.captures.collectionId)))
+      .where(and(eq(t.captures.tenantId, tenantId), inArray(t.captures.status, ["saved", "confirmed"]), isNotNull(t.captures.collectionId)))
       .orderBy(desc(t.captures.createdAt))
       .limit(1),
   );
@@ -775,16 +794,17 @@ async function loadLastTable(tenantId: string): Promise<string | null> {
  */
 export async function confirmCapture(tenantId: string, captureId: string, entries: Record<string, unknown>[], collectionId?: string) {
   const read = await withTenant(tenantId, async (tx) => {
-    const [cap] = await tx.select().from(t.captures).where(eq(t.captures.id, captureId)).limit(1);
+    const [cap] = await tx.select().from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId))).limit(1);
     if (!cap || cap.status !== "needs_confirmation") throw new Error(NOT_HELD);
     const targetId = collectionId ?? cap.collectionId;
     if (!targetId) return { cap, col: null };
-    // This lookup is what stops a write into another tenant's table: records' RLS only checks records.tenant_id and
-    // the foreign key ignores RLS, so the table must be found here, within the tenant, before anything is inserted.
+    // The table must be found here, within the tenant, before anything is inserted: the foreign key ignores RLS, and
+    // although records' policy now refuses a row under another tenant's table too (tenantPolicy parents), this
+    // says so in words ("That table no longer exists") instead of failing the insert.
     // Read fresh (not the schema cache), so a table deleted or changed a moment ago is seen as it is now.
-    const [row] = await tx.select().from(t.collections).where(eq(t.collections.id, targetId)).limit(1);
+    const [row] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, targetId))).limit(1);
     if (!row) return { cap, col: undefined };
-    const fields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, row.id)).orderBy(asc(t.fields.position));
+    const fields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.id))).orderBy(asc(t.fields.position));
     return { cap, col: { ...row, fields } };
   });
   const { cap, col } = read;
@@ -818,7 +838,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
   if (rows.length === 0) return { ok: false as const, errors: [`Nothing in it fits ${col.label}`] };
 
   const result = await withTenant(tenantId, async (tx) => {
-    const full = await tableRoomError(tx, col.id, rows.length);
+    const full = await tableRoomError(tx, tenantId, col.id, rows.length);
     if (full) return { ok: false as const, errors: [full] };
     const recs = await tx
       .insert(t.records)
@@ -828,7 +848,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     const [done] = await tx
       .update(t.captures)
       .set({ status: "confirmed", entries: rows, recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via } }, updatedAt: sql`now()` })
-      .where(and(eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
+      .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
       .returning({ id: t.captures.id });
     // Settled meanwhile: throwing rolls the records back.
     if (!done) throw new Error(NOT_HELD);
@@ -844,7 +864,7 @@ export async function discardCapture(tenantId: string, captureId: string) {
     tx
       .update(t.captures)
       .set({ status: "discarded", updatedAt: sql`now()` })
-      .where(and(eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
+      .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
       .returning({ id: t.captures.id }),
   );
   if (done.length === 0) throw new Error(NOT_HELD);

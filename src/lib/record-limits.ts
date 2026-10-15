@@ -1,9 +1,9 @@
 /**
  * The product limits (src/lib/limits.ts) as the write paths meet them: a friendly check before inserting entries, and a
- * translation of the database's own refusal (the triggers in drizzle/0026_record_count.sql) for the race the check
+ * translation of the database's own refusal (the triggers in drizzle/0000_baseline.sql) for the race the check
  * cannot see. Both answer with the same words, so a full table reads the same from a form, a capture or an undo.
  */
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { MAX_FIELDS_PER_TABLE, MAX_ROWS_PER_TABLE, MAX_TABLES_PER_APP } from "@/lib/limits";
@@ -15,8 +15,8 @@ export const FIELDS_FULL_MESSAGE = `A table can have at most ${MAX_FIELDS_PER_TA
 export const TABLES_FULL_MESSAGE = `An app can have at most ${MAX_TABLES_PER_APP} tables.`;
 
 /** Why `adding` more entries do not fit in the collection, or null when they do (or the collection is not visible). */
-export async function tableRoomError(tx: Tx, collectionId: string, adding = 1): Promise<string | null> {
-  const [row] = await tx.select({ count: t.collections.recordCount }).from(t.collections).where(eq(t.collections.id, collectionId)).limit(1);
+export async function tableRoomError(tx: Tx, tenantId: string, collectionId: string, adding = 1): Promise<string | null> {
+  const [row] = await tx.select({ count: t.collections.recordCount }).from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
   if (!row) return null;
   const room = MAX_ROWS_PER_TABLE - row.count;
   if (room >= adding) return null;

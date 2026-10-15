@@ -2,9 +2,9 @@ import { after, NextResponse } from "next/server";
 import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureJobs, pgCaptureStore } from "@/lib/ingest/capture-jobs";
-import type { NewJob } from "@/lib/ingest/jobs";
-import { audioMimeOf, extensionOf } from "@/lib/audio/formats";
-import { prepareAudio, type PreparedAudio } from "@/lib/audio/transcode";
+import type { JobRow, NewJob } from "@/lib/ingest/jobs";
+import { checkAudio, MAX_JSON_BYTES, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES, readCapped, TEXT_TOO_LONG } from "@/lib/ingest/upload";
+import { rateLimit } from "@/lib/rate-limit";
 import { captureKey, putObject } from "@/lib/storage/s3";
 import { currentUsage, withUsageRequest } from "@/lib/usage/context";
 import { recordRequest } from "@/lib/usage/queue";
@@ -14,81 +14,139 @@ export const maxDuration = 60;
 
 /** The browser's idempotency key: one per outbox item (src/lib/audio/outbox-core.ts). */
 const KEY = /^[A-Za-z0-9_-]{8,64}$/;
+/** The same key as a header, read before the rate limit (the body is read only after it). */
+const CAPTURE_KEY_HEADER = "x-capture-key";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * POST multipart/form-data: audio=<blob> [appId] [key] [clientStopMs]
- *   audio: what the browser recorded, untouched (WebM/Opus, MP4/AAC or Ogg/Opus; WAV/MP3 from older outboxes and
- *   scripts). It is stored as it came, and re-encoded to Ogg/Opus for speech-to-text in parallel with storing it.
- *   clientStopMs: the browser's own time from the tap to send to the recording being ready to upload (timings.clientStop).
- * POST application/json: { text, appId?, key? }
+ * POST multipart/form-data: audio=<wav or mp3, at most 4 MB and 125 s> [appId] [key]
+ * POST application/json: { text (at most 2,000 characters), appId?, key? }
+ * -> 413 / 415 / 400 for an entry it will never take (too large or long, not audio, empty); 429 with Retry-After past
+ *    the per-user limits (src/lib/rate-limit.ts). Limits and format checks: src/lib/ingest/upload.ts.
  * -> 202 { captureId, status: "processing" } as soon as the entry is stored (audio in object storage, a `captures`
  *    row); 200 with the existing capture when `key` was accepted before (a retried upload). The result is read with
  *    GET /api/captures/:id; nothing here waits for transcription or filing, and closing the tab cannot stop it.
  */
 export async function POST(req: Request) {
-  const denied = await guardApi();
+  // This route is outside the proxy's matcher (src/proxy.ts), so guardApi gets the request to judge its real method.
+  const denied = await guardApi(req);
   if (denied) return denied;
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
+  // A resend of an entry already stored (its answer was lost, or it failed after the row was written) is not counted:
+  // it creates nothing and calls no model, so it must not use up the allowance. The outbox sends its key in this header
+  // as well as in the body. A typed entry is answered here; a recording goes on to capture(), which stores its bytes
+  // again under the row's key, since the first upload may be the reason the browser is resending.
+  const resentKey = keyOf(req.headers.get(CAPTURE_KEY_HEADER));
+  const resent = resentKey ? await pgCaptureStore.findByClientKey(tenantId, resentKey) : null;
+  if (resent && !(resent.mediaKey && isMultipart(req))) return accepted(resent, false, () => {});
+  if (!resent) {
+    // Counted before the body is read (the proxy does not run here, so nothing has buffered it yet): a refused request
+    // costs no upload buffering, storage or model call. The outbox keeps a refused entry and sends it again after
+    // Retry-After (src/lib/audio/outbox-core.ts).
+    const limited = await rateLimit("capture", userId);
+    if (limited) return limited;
+  }
   // Every model call of this capture (speech-to-text, decide, extract) is logged as data ingestion for this user;
   // the background job runs inside this same usage context (captured below and handed to it).
-  return withUsageRequest({ flow: "ingest", userId, tenantId }, () => capture(req, tenantId, userId));
+  return withUsageRequest({ flow: "ingest", userId, tenantId }, () => capture(req, tenantId, userId, resent));
 }
 
-async function capture(req: Request, tenantId: string, userId: string): Promise<Response> {
+/**
+ * Stores one entry. `resent` is the stored recording the request's x-capture-key header names: the request was not
+ * counted against the rate limit, so it may only store these bytes again under that row's key, never create an entry.
+ */
+async function capture(req: Request, tenantId: string, userId: string, resent: JobRow | null): Promise<Response> {
   // Time to acknowledgement: handler entry (the upload has started arriving) to the 202.
   const started = Date.now();
   const usage = currentUsage();
   const jobs = captureJobs();
   const ack = (error: boolean) => recordRequest("ack.web_capture", Date.now() - started, { error, context: usage });
   try {
-    const contentType = req.headers.get("content-type") ?? "";
     let job: NewJob;
     let audio: Buffer | undefined;
-    let prepared: Promise<PreparedAudio> | undefined;
-    const preTimings: Record<string, number> = {};
-    if (contentType.includes("multipart/form-data")) {
-      const form = await req.formData();
-      // The upload's body arriving (the handler starts on its headers): the part of the upload the server can see.
-      preTimings.receive = Date.now() - started;
-      const clientStop = Number(form.get("clientStopMs"));
-      if (Number.isFinite(clientStop) && clientStop >= 0 && clientStop < 60_000) preTimings.clientStop = Math.round(clientStop);
-      const file = form.get("audio");
+    let mimeType: "audio/wav" | "audio/mpeg" = "audio/wav";
+    let uploaded: Promise<unknown> | undefined;
+    let receiveMs: number | undefined;
+    if (isMultipart(req)) {
+      // Read with a byte cap before parsing, so an oversized upload is refused without being buffered whole.
+      const raw = await readCapped(req, MAX_UPLOAD_BYTES);
+      if (!raw) return refuse(413, TOO_LARGE, ack);
+      // The upload's body in hand (the handler starts on its headers): the part of the upload the server can see.
+      receiveMs = Date.now() - started;
+      const form = await new Response(raw, { headers: { "content-type": req.headers.get("content-type") ?? "" } }).formData().catch(() => null);
+      const file = form?.get("audio");
+      if (!form || !(file instanceof Blob) || file.size === 0) return refuse(400, "audio file missing", ack);
+      if (file.size > MAX_UPLOAD_BYTES) return refuse(413, TOO_LARGE, ack);
       const clientKey = keyOf(form.get("key"));
-      if (!(file instanceof Blob) || file.size === 0) return NextResponse.json({ error: "audio file missing" }, { status: 400 });
-      // A retried upload of an entry already stored: acknowledge it again, store nothing.
-      const seen = clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null;
-      if (seen) return accepted(seen, false, ack);
       audio = Buffer.from(await file.arrayBuffer());
-      // An untyped blob is taken for WAV, as the outbox stored entries before it kept the recorder's own format.
-      const mime = audioMimeOf(file.type) ?? (file.type ? null : "audio/wav");
-      if (!mime) return NextResponse.json({ error: `unsupported audio type ${file.type}` }, { status: 415 });
-      const mediaKey = captureKey(tenantId, extensionOf(mime));
-      // Re-encoding for speech-to-text starts now, alongside the store, so the job finds it (nearly) done.
-      prepared = prepareAudio(audio, mime);
-      prepared.catch(() => undefined); // the job reports the failure; never an unhandled rejection here
-      // Stored before acknowledging: once the browser hears 202 it may drop its copy, so the audio must be durable.
-      await putObject(mediaKey, audio, mime);
+      // The format comes from the bytes, never from the browser's MIME type; the length from parsing them whole.
+      const check = checkAudio(audio);
+      if (!check.ok) return refuse(check.status, check.error, ack);
+      mimeType = check.mime;
+      // A retried upload of an entry already accepted: acknowledge it again. Its first upload may have failed (that
+      // request answered 500, which is why the browser retried), so the same bytes are stored again under the row's
+      // key first; the browser drops its copy once it hears 200. An uncounted resend (`resent`) only ever lands here.
+      const seen = resent ?? (clientKey ? await pgCaptureStore.findByClientKey(tenantId, clientKey) : null);
+      if (seen) {
+        if (seen.mediaKey) await putObject(seen.mediaKey, audio, mimeType);
+        return accepted(seen, false, ack);
+      }
+      const mediaKey = captureKey(tenantId, check.format);
+      // Stored before acknowledging (awaited below): once the browser hears 202 it may drop its copy, so the audio must
+      // be durable. The upload runs while the row is accepted and the job starts transcribing from these bytes, so
+      // speech-to-text does not wait for storage. A failed upload answers 500 and the browser retries with the same
+      // key (stored again above); the job already running keeps the media key (pipeline.ts, CaptureInput.audio). A hard
+      // crash before the upload lands leaves the row pointing at a missing object; the browser heard no answer, so its
+      // retry (1 s, 2 s, 4 s … 60 s) stores the bytes again, normally long before the resume sweep reads them back
+      // (CAPTURE_JOB_STALE_MS, 3 min). Only a phone that stays offline past that loses the entry.
+      uploaded = putObject(mediaKey, audio, mimeType);
+      uploaded.catch(() => {});
       job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey };
     } else {
-      const body = (await req.json().catch(() => ({}))) as { text?: unknown; appId?: unknown; key?: unknown };
-      const text = typeof body.text === "string" ? body.text.trim() : "";
-      if (!text) return NextResponse.json({ error: "text missing" }, { status: 400 });
-      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body.appId), clientKey: keyOf(body.key) };
+      const raw = await readCapped(req, MAX_JSON_BYTES);
+      if (!raw) return refuse(413, TEXT_TOO_LONG, ack);
+      const body = parseJson(raw);
+      const text = typeof body?.text === "string" ? body.text.trim() : "";
+      if (!text) return refuse(400, "text missing", ack);
+      if (text.length > MAX_TEXT_CHARS) return refuse(413, TEXT_TOO_LONG, ack);
+      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), clientKey: keyOf(body?.key) };
     }
 
     const { row, created } = await jobs.accept(job);
     if (created) {
       // Processing is the job queue's, not this request's: after() only lets a graceful shutdown (SIGTERM on a deploy)
       // wait for it. A crash instead leaves the row "processing", and the resume sweep picks it up.
-      const work = jobs.schedule(row, { audio, prepared, preTimings, usage, startedAt: started, acceptedAt: Date.now() });
+      const work = jobs.schedule(row, { audio, uploaded, usage, startedAt: started, acceptedAt: Date.now(), receiveMs });
       after(() => work);
+    } else if (audio && row.mediaKey && row.mediaKey !== job.mediaKey) {
+      // Lost the insert race to another upload of the same entry (the retry above, arriving at the same time): the
+      // row's audio is that request's, whose upload may still fail, so these bytes are stored under the row's key too.
+      uploaded = putObject(row.mediaKey, audio, mimeType);
     }
+    if (uploaded) await uploaded;
     return accepted(row, created, ack);
   } catch (e) {
-    console.error(e);
+    console.error("[capture] could not accept an entry", e);
     ack(true);
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    // Never the raw error (it can name storage or database internals); the outbox sends the entry again.
+    return NextResponse.json({ error: "Could not take that entry yet. It will be sent again." }, { status: 500 });
+  }
+}
+
+const TOO_LARGE = "That recording is too large.";
+
+/** A refused entry, for the person's own reason (400 / 413 / 415): the outbox drops it (src/lib/audio/outbox-core.ts). */
+function refuse(status: 400 | 413 | 415, error: string, ack: (error: boolean) => void) {
+  ack(true);
+  return NextResponse.json({ error }, { status });
+}
+
+function parseJson(raw: Uint8Array): { text?: unknown; appId?: unknown; key?: unknown } | null {
+  try {
+    const v: unknown = JSON.parse(new TextDecoder().decode(raw));
+    return v && typeof v === "object" ? v : null;
+  } catch {
+    return null;
   }
 }
 
@@ -97,5 +155,6 @@ function accepted(row: { id: string; status: string }, created: boolean, ack: (e
   return NextResponse.json({ captureId: row.id, status: row.status, duplicate: !created }, { status: created ? 202 : 200 });
 }
 
+const isMultipart = (req: Request) => (req.headers.get("content-type") ?? "").includes("multipart/form-data");
 const keyOf = (v: unknown) => (typeof v === "string" && KEY.test(v) ? v : null);
 const appIdOf = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : null);

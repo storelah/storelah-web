@@ -2,8 +2,8 @@
  * Speech-to-text vocabulary echo, and filler-only fragments.
  *
  * Both speech routes send the user's own app and table names to the ASR as a recognition hint (the voice agent as
- * Qwen realtime `corpus.text`, agent/speech/qwen-stt.ts; the web capture as Qwen3-ASR's system message or
- * OpenRouter's `prompt`, src/lib/ai/asr.ts). On noise, echo or a near-silent clip the model sometimes returns that
+ * Qwen realtime `corpus.text`, agent/speech/qwen-stt.ts; the web capture as xAI key terms through OpenRouter when
+ * OPENROUTER_STT_KEYTERMS=true, src/lib/ai/asr.ts). On noise, echo or a near-silent clip the model sometimes returns that
  * hint as if it had been said: on 2026-10-06 a voice-channel turn came back as "Car Maintenance Log, Maintenance Logs,
  * Daily Spending Tracker, Expenses, … Daily Summary. Uh, cafe. I just spent …", and a pending entry was logged from it.
  *

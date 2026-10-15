@@ -291,6 +291,7 @@ test("meter: the browser voice logs characters spoken at no charge", async () =>
     log: (c) => void calls.push(c),
     flush: async () => {},
     save: async () => {},
+    now: () => 1_000_000, // a fixed clock: windowMs is exactly 0, however slow the runner
   });
   meter.spoken("Ready.");
   meter.spoken("Saved 40 to Expenses.");

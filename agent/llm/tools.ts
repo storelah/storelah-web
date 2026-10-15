@@ -154,7 +154,7 @@ export async function getRecords(
   const { rows } = await withTenant(deps.tenantId, (tx) =>
     tx.execute<{ data: Record<string, unknown>; total: number }>(sql`
       select data, count(*) over ()::int as total from records
-      where collection_id = ${table.collectionId}::uuid ${sql.join(where, sql` `)}
+      where tenant_id = ${deps.tenantId}::uuid and collection_id = ${table.collectionId}::uuid ${sql.join(where, sql` `)}
       order by occurred_at desc, seq desc limit ${limit}`),
   );
   if (rows.length === 0) return `No entries in ${table.label} for that.`;
@@ -190,7 +190,7 @@ export async function getSummary(
     const { rows } = await withTenant(deps.tenantId, (tx) =>
       tx.execute<{ value: string | null; n: number }>(sql`
         select ${agg} as value, count(*)::int as n
-        from (select ${v} as v from records where collection_id = ${table.collectionId}::uuid ${sql.join(where, sql` `)}) s`),
+        from (select ${v} as v from records where tenant_id = ${deps.tenantId}::uuid and collection_id = ${table.collectionId}::uuid ${sql.join(where, sql` `)}) s`),
     );
     const r = rows[0];
     return `${table.label}, ${periodWords}: ${args.metric}${field ? ` of ${field.label}` : ""} = ${say(r?.value)} (${r?.n ?? 0} entries).`;
@@ -209,7 +209,7 @@ export async function getSummary(
   const { rows } = await withTenant(deps.tenantId, (tx) =>
     tx.execute<{ x: string; value: string | null; n: number }>(sql`
       select x, ${agg} as value, count(*)::int as n
-      from (select ${x} as x, ${v} as v from records where collection_id = ${table.collectionId}::uuid ${sql.join(where, sql` `)}) s
+      from (select ${x} as x, ${v} as v from records where tenant_id = ${deps.tenantId}::uuid and collection_id = ${table.collectionId}::uuid ${sql.join(where, sql` `)}) s
       group by x order by ${args.metric === "count" ? sql`count(*)` : agg} desc nulls last limit ${MAX_GROUPS}`),
   );
   if (rows.length === 0) return `No entries in ${table.label} for ${periodWords}.`;

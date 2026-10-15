@@ -12,9 +12,6 @@ import { runCapture, type CaptureInput, type CaptureResult, type CaptureSuggesti
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { getObjectBytes } from "@/lib/storage/s3";
-import { mimeOfKey } from "@/lib/audio/formats";
-import type { PreparedAudio } from "@/lib/audio/transcode";
-import { canRetryStt } from "@/lib/capture-retry";
 import { withUsageContext, type UsageContext } from "@/lib/usage/context";
 import { recordRequest, recordStep } from "@/lib/usage/queue";
 import { UNFILLED_PREFIX, type HeldPlaceOption } from "@/lib/held-reason";
@@ -23,18 +20,18 @@ import { readStage, readStageDetail } from "./stages";
 import { createCaptureJobs, DEFAULTS, type CaptureStore, type JobRow, type NewJob } from "./jobs";
 
 /**
- * What the route hands a fresh job: the bytes it already has, who it is for, when the request started, and when the row
- * was accepted and queued (`acceptedAt`, for timings.queued).
+ * What the route hands a fresh job: the bytes it already has (and their upload, when still running), who it is for,
+ * when the request started, and when the row was accepted and queued (`acceptedAt`, for timings.queued).
  */
 export type CaptureJobExtra = {
   audio?: Buffer;
+  /** The route's upload of `audio` to storage, still running: transcription starts without waiting for it. */
+  uploaded?: Promise<unknown>;
   usage?: UsageContext;
   startedAt?: number;
   acceptedAt?: number;
-  /** The audio being re-encoded for speech-to-text, started by the route while it stored the upload. */
-  prepared?: Promise<PreparedAudio>;
-  /** Timings measured by the route and the browser (receive, transcode, clientStop), merged into captures.timings. */
-  preTimings?: Record<string, number>;
+  /** Handler start → the upload's body read in full (timings.receive), for a voice capture. */
+  receiveMs?: number;
 };
 
 const jobColumns = {
@@ -59,7 +56,7 @@ const asJob = (r: Omit<JobRow, "kind"> & { kind: string }): JobRow => ({ ...r, k
  */
 export const pgCaptureStore: CaptureStore = {
   async findByClientKey(tenantId, clientKey) {
-    const [row] = await withTenant(tenantId, (tx) => tx.select(jobColumns).from(t.captures).where(eq(t.captures.clientKey, clientKey)).limit(1));
+    const [row] = await withTenant(tenantId, (tx) => tx.select(jobColumns).from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.clientKey, clientKey))).limit(1));
     return row ? asJob(row) : null;
   },
   async insert(job: NewJob) {
@@ -71,16 +68,16 @@ export const pgCaptureStore: CaptureStore = {
         .returning(jobColumns);
       if (row) return { row: asJob(row), created: true };
       // Two uploads of the same entry raced; the other one inserted it.
-      const [existing] = await tx.select(jobColumns).from(t.captures).where(eq(t.captures.clientKey, job.clientKey!)).limit(1);
+      const [existing] = await tx.select(jobColumns).from(t.captures).where(and(eq(t.captures.tenantId, job.tenantId), eq(t.captures.clientKey, job.clientKey!))).limit(1);
       return { row: asJob(existing), created: false };
     });
   },
   async claim(id, expectedAttempts) {
     const [row] = await db
       .update(t.captures)
-      // A new attempt starts with no step and no routed table: a retry that fails before its first step write must
-      // not inherit the last attempt's (nor show its "Filling in…" row while it backs off).
-      .set({ attempts: sql`${t.captures.attempts} + 1`, updatedAt: sql`now()`, stage: null, stageDetail: null, collectionId: null })
+      // A new attempt starts with no step (so the table hides its "Filling in…" row while it backs off and starts over).
+      // collection_id stays: the table an earlier attempt routed the entry to, where giving up still holds it (fail).
+      .set({ attempts: sql`${t.captures.attempts} + 1`, updatedAt: sql`now()`, stage: null, stageDetail: null })
       .where(and(eq(t.captures.id, id), eq(t.captures.status, "processing"), eq(t.captures.attempts, expectedAttempts)))
       .returning(jobColumns);
     return row ? asJob(row) : null;
@@ -95,12 +92,13 @@ export const pgCaptureStore: CaptureStore = {
     return rows.map(asJob);
   },
   /**
-   * Gives up on a capture. One that was already routed to a table this attempt (collection_id written, at routed /
-   * extracting / saving) is not dropped: it is held in that table with `decision.unfilled`, so Logs shows it as
-   * "Missing details" and the person can fill it in. Anything else is failed with the reason.
+   * Gives up on a capture. One that any attempt routed to a table (collection_id is written only at "routed" while a
+   * capture is processing, and kept across attempts) is not dropped: it is held in that table, the latest routed one,
+   * with `decision.unfilled`, so Logs shows it as "Missing details" and the person can fill it in. Anything else is
+   * failed with the reason.
    */
   async fail(id, attempts, reason) {
-    const routed = sql`(${t.captures.collectionId} is not null and ${t.captures.stage} in ('routed', 'extracting', 'saving'))`;
+    const routed = sql`(${t.captures.collectionId} is not null)`;
     const [row] = await db
       .update(t.captures)
       .set({
@@ -138,8 +136,6 @@ const STAGES = [
   ["extract", "capture.extract"],
   ["extractWait", "capture.extract_wait"],
   ["receive", "capture.receive"],
-  ["transcode", "capture.transcode"],
-  ["sttWinner", "capture.stt_winner"],
   ["toRouted", "capture.to_routed"],
 ] as const;
 
@@ -165,8 +161,9 @@ function saveTranscript(row: JobRow, text: string) {
  * Shows the step a capture is starting on (captures.stage and stage_detail, src/lib/ingest/stages.ts: transcribing,
  * understanding, filing or routed {table, app, …}, extracting, saving): published at once to live followers (the
  * events route), and written to the row for everyone else. `routed` also writes collection_id, the table the entry now
- * belongs to whatever happens next (a later failure is held there, see pgCaptureStore.fail, and the app's table shows
- * it as a row being filled in); a new attempt clears it again at its first step. One UPDATE per step, fire-and-forget,
+ * belongs to whatever happens next (a later failure, in this attempt or a retry, is held there, see pgCaptureStore.fail,
+ * and the app's table shows it as a row being filled in); a retry that routes it again writes its own. The outcome's
+ * write sets it for good (null when that attempt ended without a table). One UPDATE per step, fire-and-forget,
  * never on the critical path; the writes of one capture are chained, so a step never lands before the one it follows
  * (routed and saving can be a few ms apart).
  */
@@ -174,12 +171,12 @@ function stageWriter(row: JobRow) {
   let chain: Promise<unknown> = Promise.resolve();
   return (stage: t.CaptureStage, stageDetail: t.CaptureStageDetail | null) => {
     publishCapture(row.id, { type: "stage", stage, stageDetail });
-    const collectionId = stage === "routed" ? (stageDetail?.collectionId ?? null) : stage === "transcribing" || stage === "understanding" ? null : undefined;
+    const routedTo = stage === "routed" ? stageDetail?.collectionId : undefined;
     chain = chain
       .then(() =>
         db
           .update(t.captures)
-          .set({ stage, stageDetail, ...(collectionId !== undefined ? { collectionId } : {}) })
+          .set({ stage, stageDetail, ...(routedTo ? { collectionId: routedTo } : {}) })
           .where(ownRow(row)),
       )
       .catch((e: Error) => console.warn(`capture ${row.id}: stage ${stage} not saved: ${e.message}`));
@@ -196,24 +193,28 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
   const kind = row.kind === "voice" ? "ingest.web_voice" : "ingest.web_text";
   await withUsageContext(usage, async () => {
     let audio: CaptureInput["audio"];
+    // A retry of a voice capture whose speech-to-text already answered (the transcript is saved on the row at once):
+    // that transcript is reused, so a later step's failure does not cost the paid speech-to-text calls again.
+    const heard = row.kind === "voice" && row.attempts > 1 ? row.transcript?.trim() || undefined : undefined;
     if (row.kind === "voice") {
       if (!row.mediaKey) throw new Error("voice capture has no stored audio");
-      const buffer = extra?.audio ?? (await getObjectBytes(row.mediaKey));
-      // The re-encode the route started belongs to the first attempt only (a retry reads the bytes back from storage).
-      const prepared = extra?.audio && row.attempts === 1 ? extra.prepared : undefined;
-      audio = { buffer, mimeType: mimeOfKey(row.mediaKey), mediaKey: row.mediaKey, prepared };
+      // A reused transcript needs no audio bytes (the pipeline only keeps the media key).
+      const buffer = extra?.audio ?? (heard ? Buffer.alloc(0) : await getObjectBytes(row.mediaKey));
+      audio = { buffer, mimeType: row.mediaKey.endsWith(".mp3") ? "audio/mpeg" : "audio/wav", mediaKey: row.mediaKey, uploaded: extra?.uploaded };
     }
     // `captureId`: the pipeline fills this row rather than inserting one.
     const input: CaptureInput = {
       tenantId: row.tenantId,
       kind: row.kind,
       text: row.kind === "text" ? row.transcript : undefined,
+      heard,
       audio,
       appId: row.appId ?? undefined,
       captureId: row.id,
       queuedMs,
+      // The request's own timings belong to the first attempt only (a retry or a resumed job has no request).
+      receiveMs: row.attempts === 1 ? extra?.receiveMs : undefined,
       requestStartedAt: row.attempts === 1 ? extra?.startedAt : undefined,
-      preTimings: row.attempts === 1 ? extra?.preTimings : undefined,
       onTranscript: (text) => saveTranscript(row, text),
       onStageStart: stageWriter(row),
     };
@@ -252,28 +253,6 @@ export function captureJobs() {
   }));
 }
 
-/**
- * One tap on the card's "Try again": a capture that ended because speech-to-text did not answer (canRetryStt) is run
- * again from its stored audio, Microsoft again. The row goes back to "processing" with a fresh attempt count (guarded,
- * so two taps start one run) and the job is scheduled; the card follows it as before. Null when it cannot be retried.
- */
-export async function retryCapture(tenantId: string, id: string, usage: UsageContext): Promise<JobRow | null> {
-  const row = await withTenant(tenantId, async (tx) => {
-    const [cur] = await tx.select().from(t.captures).where(eq(t.captures.id, id)).limit(1);
-    if (!cur || cur.kind !== "voice" || !cur.mediaKey || !canRetryStt(cur)) return null;
-    const [updated] = await tx
-      .update(t.captures)
-      .set({ status: "processing", error: null, attempts: 0, stage: null, stageDetail: null, collectionId: null, updatedAt: sql`now()` })
-      .where(and(eq(t.captures.id, id), eq(t.captures.status, "failed")))
-      .returning(jobColumns);
-    return updated ? asJob(updated) : null;
-  });
-  if (!row) return null;
-  const started = Date.now();
-  void captureJobs().schedule(row, { usage, startedAt: started, acceptedAt: started });
-  return row;
-}
-
 const SWEEP_MS = 60_000;
 const FIRST_SWEEP_MS = 5_000;
 
@@ -301,7 +280,7 @@ export function startCaptureSweeper() {
  */
 export async function captureView(tenantId: string, id: string): Promise<CaptureView | null> {
   return withTenant(tenantId, async (tx) => {
-    const [cap] = await tx.select().from(t.captures).where(eq(t.captures.id, id)).limit(1);
+    const [cap] = await tx.select().from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, id))).limit(1);
     if (!cap) return null;
     const processing = cap.status === "processing";
     const stage = processing ? readStage(cap.stage) : null;
@@ -309,7 +288,7 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
     const transcript = cap.transcript || null;
     const suggested = ((cap.decision as { suggestions?: CaptureSuggestion[] }).suggestions ?? []).map((x) => x.collectionId);
     const ids = [...new Set([...(cap.collectionId ? [cap.collectionId] : []), ...suggested])];
-    const fieldRows = ids.length ? await tx.select().from(t.fields).where(inArray(t.fields.collectionId, ids)).orderBy(asc(t.fields.position)) : [];
+    const fieldRows = ids.length ? await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), inArray(t.fields.collectionId, ids))).orderBy(asc(t.fields.position)) : [];
     const fieldsOf = (collectionId: string) => fieldRows.filter((f) => f.collectionId === collectionId);
     const held = cap.status === "needs_confirmation";
     const suggestionFields = held ? Object.fromEntries(suggested.map((c) => [c, fieldsOf(c)])) : undefined;
@@ -318,15 +297,16 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
       ? await tx
           .select({ collectionId: t.collections.id, label: t.collections.label, appId: t.apps.id, appName: t.apps.name, appSlug: t.apps.slug, appIcon: t.apps.icon, appIconColor: t.apps.iconColor })
           .from(t.collections)
-          .innerJoin(t.apps, eq(t.collections.appId, t.apps.id))
+          .innerJoin(t.apps, and(eq(t.collections.appId, t.apps.id), eq(t.apps.tenantId, tenantId)))
+          .where(eq(t.collections.tenantId, tenantId))
           .orderBy(desc(t.apps.createdAt), asc(t.collections.position))
       : undefined;
     if (!cap.collectionId) return { capture: cap, suggestionFields, places, stage, stageDetail, transcript };
     const [col] = await tx
       .select({ id: t.collections.id, key: t.collections.key, label: t.collections.label, appSlug: t.apps.slug, appName: t.apps.name, appIcon: t.apps.icon, appIconColor: t.apps.iconColor })
       .from(t.collections)
-      .innerJoin(t.apps, eq(t.collections.appId, t.apps.id))
-      .where(eq(t.collections.id, cap.collectionId))
+      .innerJoin(t.apps, and(eq(t.collections.appId, t.apps.id), eq(t.apps.tenantId, tenantId)))
+      .where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, cap.collectionId)))
       .limit(1);
     if (!col) return { capture: cap, suggestionFields, places, stage, stageDetail, transcript };
     return { capture: cap, collection: { ...col, fields: fieldsOf(col.id) }, suggestionFields, places, stage, stageDetail, transcript };

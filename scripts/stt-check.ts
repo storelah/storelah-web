@@ -1,21 +1,19 @@
 /**
- * Transcribes one audio file (WAV, MP3, WebM, M4A, Ogg) the way a capture is: re-encoded to Ogg/Opus, then Microsoft
- * speech-to-text with the hedge (src/lib/ai/asr.ts). Prints the transcript and every request. Usage: pnpm stt:check <file>
+ * Transcribes one WAV/MP3 file the way a capture does (OpenRouter, hedged) and prints the result.
+ * Usage: pnpm stt:check <file> [term,term,...]   (the optional terms go as xAI key terms when OPENROUTER_STT_KEYTERMS=true)
  */
 import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { transcribe } from "@/lib/ai/asr";
 import { env } from "@/lib/env";
-import { mimeOfKey } from "@/lib/audio/formats";
 
 async function main() {
   const file = process.argv[2];
-  if (!file) throw new Error("usage: pnpm stt:check <audio file>");
-  const cfg = env.stt();
-  console.log("route", cfg.route === "openrouter" ? { route: cfg.route, model: cfg.model } : cfg);
-  const r = await transcribe(readFileSync(file), mimeOfKey(file));
+  if (!file) throw new Error("usage: pnpm stt:check <audio.wav|audio.mp3> [term,term,...]");
+  const terms = process.argv[3]?.split(",").map((s) => s.trim()).filter(Boolean);
+  console.log("model", env.stt().model);
+  const r = await transcribe(readFileSync(file), file.endsWith(".mp3") ? "audio/mpeg" : "audio/wav", terms);
   console.log(r);
-  process.exit(0);
 }
 main().catch((e) => {
   console.error((e as Error).message);

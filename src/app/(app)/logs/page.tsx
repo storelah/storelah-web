@@ -12,14 +12,14 @@ export const dynamic = "force-dynamic";
 /**
  * Everything the user has said or typed across all apps, as a notifications screen (LogsFeed). Conversations live on
  * /chats. `?entry=<capture id>` opens that entry. At the top right, the "i" explains the rows' icons (LogsIconsHelp)
- * and the gear opens Settings (/profile), which holds everything that is not one of the bar's three places. Both show
- * for anyone signed in, also before the pre-release code, so the account (and Log out) is always reachable on a phone.
+ * and the gear opens Settings (/profile), which holds everything that is not one of the bar's three places, so the
+ * account (and Log out) is always reachable on a phone.
  */
 export default async function LogsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; entry?: string | string[] }> }) {
   const [access, { tab, entry }] = await Promise.all([getAccess(), searchParams]);
   // Old links to the conversations tab now go to their own page.
   if (tab === "conversations") redirect("/chats");
-  // A visitor (signed out, or without the pre-release code) has no workspace: the feed shows empty.
+  // Without a member (a session that ended since the layout's gate let them in) there is no workspace: the feed shows empty.
   const tenantId = access.signedIn && access.admitted ? await currentTenantId() : null;
   // One clock for the render, so "Today" and "Yesterday" are worked out once, on the server.
   const now = new Date().toISOString();

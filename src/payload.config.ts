@@ -1,6 +1,6 @@
 /**
  * Payload CMS: the admin dashboard at /admin. It owns only its own Postgres schema ("payload") and connects as the
- * payload_cms role (drizzle/0013_payload_schema.sql), which has no privileges on the app's tables: the app's data
+ * payload_cms role (drizzle/0000_baseline.sql), which has no privileges on the app's tables: the app's data
  * stays under the app's own migrations and row-level security. Admin pages that show app data (users, usage) are
  * custom views that read it through a read-only connection (src/lib/db/read.ts), never through Payload.
  *

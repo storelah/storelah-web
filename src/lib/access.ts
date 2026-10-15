@@ -1,7 +1,8 @@
 /**
- * Who may use the app. Every page can be looked at by anyone (a visitor sees them empty: no workspace); doing
- * anything (building, recording, typing an entry, every API call) needs a Google sign-in plus the pre-release code
- * (see /api/prerelease) while the gate is on (env.prereleaseGate, PRERELEASE_GATE).
+ * Who may use the app: a Google sign-in plus the pre-release code (src/lib/prerelease-pass.ts) while the gate is on
+ * (env.prereleaseGate, PRERELEASE_GATE). The landing page and the marketing pages are public; every app page needs
+ * both (the (app) layout calls requirePageAccess(), which sends anyone else to the landing page to enter the code),
+ * and so does every API call (guardApi()).
  *
  * While an admin simulates another account (src/lib/admin/simulation.ts), getAccess() returns that TARGET user, so
  * every page and tenant lookup shows exactly what they would see, with `simulation` set. Such a request is
@@ -20,6 +21,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
+import { gateHref, PATH_HEADER } from "@/lib/next-path";
 
 export type { Simulation };
 
@@ -64,11 +66,11 @@ export class AccessDenied extends Error {
   }
 }
 
-async function admitted(strictWrites: boolean) {
+async function admitted(strictWrites: boolean, realMethod?: string) {
   const access = await getAccess();
   if (!access.signedIn) throw new AccessDenied(401);
   if (!access.admitted) throw new AccessDenied(403);
-  if (access.simulation && (await isWriteRequest(strictWrites))) throw new AccessDenied(403, READ_ONLY_MESSAGE);
+  if (access.simulation && (await isWriteRequest(strictWrites, realMethod))) throw new AccessDenied(403, READ_ONLY_MESSAGE);
   return access;
 }
 
@@ -80,14 +82,21 @@ export async function requireAccess() {
   return admitted(false);
 }
 
-/** For pages only a member can see (an app, the profile): sends anyone not admitted to the Build page. */
+/**
+ * The gate on every app page (the (app) layout calls it; a page may too): the member, or a redirect to the landing
+ * page for anyone not signed in or without the pre-release code, carrying the page they asked for (stamped by the
+ * proxy) so they come back to it once in. An admin simulating an account passes: the target counts as admitted.
+ */
 export async function requirePageAccess(): Promise<Extract<Access, { signedIn: true }>> {
   const access = await getAccess();
-  if (!access.signedIn || !access.admitted) redirect("/build");
+  if (!access.signedIn || !access.admitted) redirect(gateHref((await headers()).get(PATH_HEADER)));
   return access;
 }
 
-/** For pages a visitor may look at: the member, or null for a visitor (who sees the page empty). */
+/**
+ * The member, or null. Behind the layout's gate a page always has one on its first render; a later client-side
+ * navigation does not run the layout again, so a session that ended meanwhile reads as null (the page shows empty).
+ */
 export async function pageMember(): Promise<Extract<Access, { signedIn: true }> | null> {
   const access = await getAccess();
   return access.signedIn && access.admitted ? access : null;
@@ -96,11 +105,13 @@ export async function pageMember(): Promise<Extract<Access, { signedIn: true }> 
 /**
  * For route handlers: a 401/403 response to return, or null when the caller may proceed. Every API route calls it
  * first, so this is where a simulated session is made read-only for all of them: unless the proxy stamped a GET,
- * HEAD or OPTIONS method on the request, it is refused (a missing stamp counts as a write, failing closed).
+ * HEAD or OPTIONS method on the request, it is refused (a missing stamp counts as a write, failing closed). A route
+ * the proxy does not run on (POST /api/capture, see src/proxy.ts) passes its request instead: its real method is
+ * used, since nothing overwrote a stamp the browser may have sent.
  */
-export async function guardApi(): Promise<NextResponse | null> {
+export async function guardApi(req?: Request): Promise<NextResponse | null> {
   try {
-    await admitted(true);
+    await admitted(true, req?.method);
     return null;
   } catch (e) {
     if (e instanceof AccessDenied) return NextResponse.json({ error: e.message }, { status: e.status });

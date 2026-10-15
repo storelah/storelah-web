@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { guardApi, requireAccess } from "@/lib/access";
 import { confirmCapture, discardCapture, NOT_HELD } from "@/lib/ai/pipeline";
+import { rateLimit } from "@/lib/rate-limit";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { currentTenantId } from "@/lib/db/tenant";
-import { captureView, retryCapture } from "@/lib/ingest/capture-jobs";
-import { currentUsage, withUsageRequest } from "@/lib/usage/context";
+import { captureView } from "@/lib/ingest/capture-jobs";
+import { withUsageRequest } from "@/lib/usage/context";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,9 +28,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/captures/[id]">
 }
 
 /**
- * POST { action: "confirm", entries?, collectionId? } | { action: "discard" } | { action: "retry" }.
- * `retry`: a capture that ended because speech-to-text did not answer is run again from its stored audio (202, then
- * followed like a new one); 409 when it cannot be retried.
+ * POST { action: "confirm", entries?, collectionId? } | { action: "discard" }.
  * `collectionId`: the table to save into, any of the person's (default: the one the capture was held under).
  * `entries`: the rows as the person edited them; left out, the server uses the rows built for that table or extracts
  * them from the transcript (confirmCapture), so that model call is logged as data ingestion for this user.
@@ -40,13 +39,14 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
   const { id } = await ctx.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
-  const body = (await req.json()) as { action: "confirm" | "discard" | "retry"; entries?: Record<string, unknown>[]; collectionId?: string };
+  const body = (await req.json().catch(() => ({}))) as { action?: "confirm" | "discard"; entries?: Record<string, unknown>[]; collectionId?: string };
+  if (body.action !== "confirm" && body.action !== "discard") return NextResponse.json({ error: "Unknown action." }, { status: 400 });
+  // Confirming can run the extraction model, so it counts with the captures (src/lib/rate-limit.ts); discarding is free.
+  if (body.action === "confirm") {
+    const limited = await rateLimit("capture", userId);
+    if (limited) return limited;
+  }
   try {
-    if (body.action === "retry") {
-      const row = await withUsageRequest({ flow: "ingest", userId, tenantId }, () => retryCapture(tenantId, id, currentUsage()!));
-      if (!row) return NextResponse.json({ error: "This entry can no longer be tried again." }, { status: 409 });
-      return NextResponse.json({ captureId: row.id, status: row.status }, { status: 202 });
-    }
     if (body.action === "discard") {
       await discardCapture(tenantId, id);
       return NextResponse.json({ ok: true });

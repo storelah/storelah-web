@@ -6,7 +6,7 @@
  * and >10000. A row stores the count per bucket (`latency_hist`, bigint[12]), the sum of durations (for the exact
  * average), the number of timed samples and the largest duration (the open last bucket's upper edge). Rows add up
  * element-wise: in SQL with `usage_hist_add(a, b)` (the upsert) and the aggregate `usage_hist_sum(hist)` (the reports),
- * both created in drizzle/0018.
+ * both created in drizzle/0000_baseline.sql.
  *
  * Percentiles are ESTIMATED from the summed histogram: the bucket holding the rank is found and the value interpolated
  * linearly inside it (from its lower to its upper bound; the last bucket's upper bound is the largest duration seen).
@@ -161,9 +161,9 @@ export type RequestKind = (typeof REQUEST_KINDS)[number];
  *   capture.list_collections / capture.storage / capture.parse / capture.extract_wait   the same capture's smaller
  *                        stages: loading the tables (cached), storing the audio (or waiting for it), the deterministic
  *                        parse, and waiting for a speculative extraction after Jev answered
- *   capture.receive / capture.transcode / capture.stt_winner / capture.to_routed   the upload's body arriving at the
- *                        handler, re-encoding it to Ogg/Opus, the winning speech-to-text request alone (the hedge,
- *                        src/lib/ai/stt-hedge.ts), and the request's start → "routed" (the card's "Saved to <App>")
+ *   capture.receive / capture.to_routed   the upload's body read in full by the capture route (from the handler's
+ *                        start), and the request's start → "routed" (the card's "Saved to <App>"): the server's share of
+ *                        the tap-to-saved target (a request's first attempt only)
  *   capture.queued / capture.recent   accepted → the job started (waiting for a queue slot), and waiting for the
  *                        tenant's last table (the speculation's guess, read from the database once per process)
  *   asr.final            voice agent: the user stopped speaking (audio clock) → the ASR's final transcript arrived
@@ -186,8 +186,6 @@ export const STEP_NAMES = [
   "capture.queued",
   "capture.recent",
   "capture.receive",
-  "capture.transcode",
-  "capture.stt_winner",
   "capture.to_routed",
   "asr.final",
   "tts.first_audio",

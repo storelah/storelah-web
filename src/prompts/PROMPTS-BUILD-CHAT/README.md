@@ -4,7 +4,7 @@ Flow: the home page chat (AI SDK `useChat` -> `POST /api/build`). Qwen talks wit
 
 | Step | Where | Model | What happens |
 | --- | --- | --- | --- |
-| CHAT | `CHAT/system.ts` | Qwen (`QWEN_MODEL_GENERATE`), streamed, tool calling, thinking off, temperature 0.4, at most 6 steps | system rules + the base template (its tables, columns and cards) + the person's existing apps; the conversation so far |
+| CHAT | `CHAT/system.ts` | Qwen (`QWEN_MODEL_GENERATE`), streamed, tool calling, thinking off, temperature 0.4, at most `MAX_CHAT_STEPS` steps of at most `MAX_CHAT_OUTPUT_TOKENS` each (`src/lib/ai/prompt-limits.ts`) | system rules + the base template (its tables, columns and cards) + the person's existing apps; the recent turns of the conversation (`modelWindow` in `src/lib/ai/build-history.ts`: at most `MAX_CONTEXT_TURNS` turns and about `MAX_CONTEXT_CHARS` characters; when earlier ones are left out, the system prompt says so and restates the tables shown last) |
 | show_structure | browser | none | the proposed tables and columns (`src/lib/ai/structure.ts`, limits in the schema), drawn as a plain read-only table; kept as what the person agreed to |
 | ask_preference | browser | none | one question in a card: pick one, pick several (`multiple`) or type your own; the answer is the tool output and the chat continues by itself |
 | build_app | `../PROMPTS-BUILD-APP` | as that flow | the full BUILD-APP flow, starting from the base template's blueprint and the agreed tables (`designFromBaseUserPrompt`); each real stage is streamed as a `data-progress` part; the app takes the template's palette and counts as an adoption |

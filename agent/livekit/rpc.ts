@@ -81,6 +81,7 @@ function method<T>(state: SessionState, allowed: () => Set<string>, schema: z.Zo
       console.warn(`[agent] rpc ${inv.method} refused from ${inv.callerIdentity}`);
       throw new RpcError(403, "Not allowed.");
     }
+    state.onActivity();
     if (Buffer.byteLength(inv.payload) > RPC_MAX_BYTES) return respond(fail("Payload too large."));
     let raw: unknown;
     try {

@@ -6,7 +6,8 @@
  *
  * Every query is scoped to one collection (an index range on
  * records_collection_occurred or records_collection_seq) and runs inside
- * withTenant, so row-level security applies.
+ * withTenant, so row-level security applies. Each also names its tenant
+ * (inCollection), so a policy mistake alone cannot leak another tenant's rows.
  *
  * Field keys are always bound as parameters (`data->>$1`), never spliced into
  * the SQL text.
@@ -44,6 +45,11 @@ export { MAX_DAY_SPAN, MAX_GROUPS, MAX_PER_GROUP, MAX_SERIES, MAX_UPCOMING, OTHE
 /** What a loader needs of a collection. A CollectionWithFields always fits. */
 export type RecordCol = Pick<CollectionWithFields, "id" | "dateFieldKey" | "fields">;
 type Col = RecordCol;
+
+/** The rows of one collection of one tenant. RLS already limits rows to the tenant; this says so again, explicitly. */
+function inCollection(tenantId: string, collectionId: string): SQL {
+  return sql`tenant_id = ${tenantId}::uuid and collection_id = ${collectionId}::uuid`;
+}
 
 /** A field's value as text / as JSON / as a number (null when it is not a number). */
 const text = (key: string) => sql`data->>${key}::text`;
@@ -110,11 +116,11 @@ export function pageWhere(col: Pick<Col, "id">, filters: PageFilter[] | undefine
 // ---- summary card ------------------------------------------------------------
 
 /** select count, sum, avg, min, max of one numeric field over the matching entries of a collection. */
-function aggregateSql(col: Col, field: string | undefined, where: SQL) {
+function aggregateSql(tenantId: string, col: Col, field: string | undefined, where: SQL) {
   const v = field ? num(field) : sql`null::numeric`;
   return sql`
     select count(*)::int as count, sum(v) as sum, avg(v) as avg, min(v) as min, max(v) as max
-    from (select ${v} as v from records where collection_id = ${col.id}::uuid ${where}) s`;
+    from (select ${v} as v from records where ${inCollection(tenantId, col.id)} ${where}) s`;
 }
 
 type AggregateRow = { count: number; sum: string | null; avg: string | null; min: string | null; max: string | null };
@@ -131,7 +137,7 @@ export async function summaryValue(
   offset = 0,
 ): Promise<number> {
   const where = sql`${periodSql(cfg.period, offset)} ${pageWhere(col, filters)}`;
-  const { rows } = await withTenant(tenantId, (tx) => tx.execute<AggregateRow>(aggregateSql(col, cfg.field, where)));
+  const { rows } = await withTenant(tenantId, (tx) => tx.execute<AggregateRow>(aggregateSql(tenantId, col, cfg.field, where)));
   return round2(rows[0]?.[cfg.aggregate]);
 }
 
@@ -194,12 +200,12 @@ function bucketOrder(col: Col, spec: SeriesSpec): SQL {
 }
 
 /** The GROUP BY behind a chart: one row per bucket, newest date buckets or first value buckets, at most `limit`. */
-function seriesSql(col: Col, spec: SeriesSpec, where: SQL, limit?: number) {
+function seriesSql(tenantId: string, col: Col, spec: SeriesSpec, where: SQL, limit?: number) {
   const byDate = spec.x.bucket !== "value";
   const y = spec.y.field ? num(spec.y.field) : sql`null::numeric`;
   return sql`
     select x, ${aggSql(spec.y.aggregate)} as value
-    from (select ${bucketSql(col, spec.x)} as x, ${y} as v from records where collection_id = ${col.id}::uuid ${where}) s
+    from (select ${bucketSql(col, spec.x)} as x, ${y} as v from records where ${inCollection(tenantId, col.id)} ${where}) s
     group by x
     order by ${bucketOrder(col, spec)}
     limit ${Math.min(limit ?? Infinity, byDate ? MAX_DATE_BUCKETS : MAX_VALUE_BUCKETS)}`;
@@ -219,7 +225,7 @@ export type SeriesPoint = { label: string; value: number };
 
 /** GROUP BY in the database. Returns one point per bucket. */
 export async function chartSeries(tenantId: string, col: Col, cfg: ChartConfig, filters?: PageFilter[]): Promise<SeriesPoint[]> {
-  const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ x: string; value: string }>(seriesSql(col, cfg, pageWhere(col, filters))));
+  const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ x: string; value: string }>(seriesSql(tenantId, col, cfg, pageWhere(col, filters))));
   return seriesPoints(col, cfg, rows);
 }
 
@@ -232,7 +238,7 @@ export type SeriesQuery = SeriesSpec & { limit?: number; period?: Period };
 
 export async function seriesData(tenantId: string, col: Col, q: SeriesQuery, filters?: PageFilter[]): Promise<SeriesPoint[]> {
   const where = sql`${periodSql(q.period)} ${pageWhere(col, filters)}`;
-  const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ x: string; value: string }>(seriesSql(col, q, where, q.limit)));
+  const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ x: string; value: string }>(seriesSql(tenantId, col, q, where, q.limit)));
   return seriesPoints(col, q, rows);
 }
 
@@ -258,7 +264,7 @@ export type GroupedSeries = {
  * values in `order`); within them the largest series (by entry count, or by sum for a sum) are kept and the rest
  * become "Other", so at most 90 x 6 rows come back.
  */
-function groupedSeriesSql(col: Col, q: GroupedSeriesQuery, where: SQL) {
+function groupedSeriesSql(tenantId: string, col: Col, q: GroupedSeriesQuery, where: SQL) {
   const byDate = q.x.bucket !== "value";
   const limit = Math.min(q.limit ?? Infinity, byDate ? MAX_DATE_BUCKETS : MAX_VALUE_BUCKETS);
   const keep = Math.max(1, Math.min(q.maxSeries ?? MAX_SERIES, MAX_SERIES) - 1); // one slot is reserved for "Other"
@@ -267,7 +273,7 @@ function groupedSeriesSql(col: Col, q: GroupedSeriesQuery, where: SQL) {
   return sql`
     with base as (
       select ${bucketSql(col, q.x)} as x, coalesce(${text(q.series)}, '(none)') as s, ${y} as v
-      from records where collection_id = ${col.id}::uuid ${where}
+      from records where ${inCollection(tenantId, col.id)} ${where}
     ),
     xs as (
       select x, ${aggSql(q.y.aggregate)} as value from base group by x order by ${bucketOrder(col, q)} limit ${limit}
@@ -289,8 +295,8 @@ export async function groupedSeries(tenantId: string, col: Col, q: GroupedSeries
   const where = sql`${periodSql(q.period)} ${pageWhere(col, filters)}`;
   const rows = await withTenant(tenantId, async (tx) => {
     // The buckets come from the same query as seriesData, so the x axis matches a plain chart of the same spec.
-    const xs = await tx.execute<{ x: string; value: string }>(seriesSql(col, q, where, q.limit));
-    const cells = await tx.execute<{ x: string; s: string; value: string }>(groupedSeriesSql(col, q, where));
+    const xs = await tx.execute<{ x: string; value: string }>(seriesSql(tenantId, col, q, where, q.limit));
+    const cells = await tx.execute<{ x: string; s: string; value: string }>(groupedSeriesSql(tenantId, col, q, where));
     return { xs: xs.rows, cells: cells.rows };
   });
   const xs = rows.xs.map((r) => r.x);
@@ -353,7 +359,7 @@ export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cu
   const c = decodeCursor(cursor);
   const desc = (cfg.sort?.direction ?? "desc") === "desc";
   const dir = desc ? sql`desc` : sql`asc`;
-  let where = sql`collection_id = ${col.id}::uuid ${pageWhere(col, filters)}`;
+  let where = sql`${inCollection(tenantId, col.id)} ${pageWhere(col, filters)}`;
   let order: SQL;
   let offset = sql``;
   const mode = !cfg.sort ? "seq" : cfg.sort.field === col.dateFieldKey ? "date" : "field";
@@ -393,12 +399,12 @@ export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cu
 export async function countRecords(tenantId: string, collectionId: string, filters?: PageFilter[]): Promise<number> {
   const active = (filters ?? []).some((f) => f.collectionId === collectionId && f.values.length > 0);
   if (!active) {
-    const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ n: number }>(sql`select record_count as n from collections where id = ${collectionId}::uuid`));
+    const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ n: number }>(sql`select record_count as n from collections where tenant_id = ${tenantId}::uuid and id = ${collectionId}::uuid`));
     return rows[0]?.n ?? 0;
   }
   const where = pageWhere({ id: collectionId }, filters);
   const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<{ n: number }>(sql`select count(*)::int as n from (select 1 from records where collection_id = ${collectionId}::uuid ${where} limit ${MAX_ROWS_PER_TABLE}) s`),
+    tx.execute<{ n: number }>(sql`select count(*)::int as n from (select 1 from records where ${inCollection(tenantId, collectionId)} ${where} limit ${MAX_ROWS_PER_TABLE}) s`),
   );
   return rows[0]?.n ?? 0;
 }
@@ -418,7 +424,7 @@ function clampDays(range: DayRange): DayRange {
  * Entries per local day of `dateField` within a range: one row per day that has any (at most MAX_DAY_SPAN). `value`
  * is the count, or the day's total of `sumField`; `titles` the two newest values of `titleField` (empty without one).
  */
-function daysSql(col: Col, dateField: string, range: DayRange, opts: { sumField?: string; titleField?: string }, where: SQL) {
+function daysSql(tenantId: string, col: Col, dateField: string, range: DayRange, opts: { sumField?: string; titleField?: string }, where: SQL) {
   const when = ts(col, dateField);
   return sql`
     select day, count(*)::int as count, ${opts.sumField ? sql`coalesce(sum(amount), 0)::float8` : sql`count(*)::int`} as value,
@@ -427,7 +433,7 @@ function daysSql(col: Col, dateField: string, range: DayRange, opts: { sumField?
       select to_char(${when} at time zone ${APP_TZ}, 'YYYY-MM-DD') as day, ${opts.titleField ? json(opts.titleField) : sql`null`} as title, seq,
         ${opts.sumField ? num(opts.sumField) : sql`null`} as amount
       from records
-      where collection_id = ${col.id}::uuid ${rangeSql(range, when)}
+      where ${inCollection(tenantId, col.id)} ${rangeSql(range, when)}
         and ${text(dateField)} is not null ${where}
     ) s
     group by day`;
@@ -439,7 +445,7 @@ export async function calendarMonth(tenantId: string, col: Col, cfg: CalendarCon
   const range = { from: `${month}-01`, to: `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01` };
   const heatSum = cfg.style === "heatmap" && cfg.heat?.aggregate === "sum" ? cfg.heat.field : undefined;
   const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<CalendarDay>(daysSql(col, cfg.dateField, range, { sumField: heatSum, titleField: cfg.titleField }, pageWhere(col, filters))),
+    tx.execute<CalendarDay>(daysSql(tenantId, col, cfg.dateField, range, { sumField: heatSum, titleField: cfg.titleField }, pageWhere(col, filters))),
   );
   return rows;
 }
@@ -459,7 +465,7 @@ export async function dayBuckets(
 ): Promise<DayBucket[]> {
   const sumField = opts.aggregate === "sum" ? opts.field : undefined;
   const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<CalendarDay>(daysSql(col, opts.dateField, clampDays(opts.range), { sumField }, pageWhere(col, filters))),
+    tx.execute<CalendarDay>(daysSql(tenantId, col, opts.dateField, clampDays(opts.range), { sumField }, pageWhere(col, filters))),
   );
   return rows.map(({ day, count, value }) => ({ day, count, value: round2(value) }));
 }
@@ -486,7 +492,7 @@ export async function weekdayHourBuckets(
       from (
         select extract(isodow from ${local})::int as weekday, extract(hour from ${local})::int as hour, ${v} as v
         from records
-        where collection_id = ${col.id}::uuid and ${when} is not null ${opts.range ? rangeSql(clampDays(opts.range), when) : sql``} ${pageWhere(col, filters)}
+        where ${inCollection(tenantId, col.id)} and ${when} is not null ${opts.range ? rangeSql(clampDays(opts.range), when) : sql``} ${pageWhere(col, filters)}
       ) s
       group by weekday, hour`),
   );
@@ -524,7 +530,7 @@ export async function streakDays(
       with d as (
         select (${when} at time zone ${APP_TZ})::date as day
         from records
-        where collection_id = ${col.id}::uuid and ${when} is not null ${rangeSql(range, when)} ${pageWhere(col, filters)}
+        where ${inCollection(tenantId, col.id)} and ${when} is not null ${rangeSql(range, when)} ${pageWhere(col, filters)}
         group by 1 ${threshold}
       ),
       runs as (
@@ -580,7 +586,7 @@ export async function upcomingRows(
         ${opts.statusField ? text(opts.statusField) : sql`null`} as status,
         ${local}::date < ${today}::date as overdue
       from records
-      where collection_id = ${col.id}::uuid and ${when} >= ${dayStart(from).toISOString()}::timestamptz ${notDone} ${pageWhere(col, filters)}
+      where ${inCollection(tenantId, col.id)} and ${when} >= ${dayStart(from).toISOString()}::timestamptz ${notDone} ${pageWhere(col, filters)}
       order by ${when} asc, seq asc
       limit ${Math.max(1, Math.min(opts.limit ?? 10, MAX_UPCOMING))}`),
   );
@@ -618,7 +624,7 @@ export async function groupedRows(
           row_number() over (partition by ${g} order by ${order}) as rn,
           dense_rank() over (order by ${choicePosition(col, opts.groupField, g)} asc nulls last, ${g} asc nulls last) as gr,
           id, seq, data
-        from records where collection_id = ${col.id}::uuid ${pageWhere(col, filters)}
+        from records where ${inCollection(tenantId, col.id)} ${pageWhere(col, filters)}
       ) s
       where rn <= ${per} and gr <= ${MAX_GROUPS}
       order by gr, rn`),
@@ -672,11 +678,11 @@ export async function customData(tenantId: string, col: Col, queries: CustomQuer
     for (const q of queries) {
       const where = sql.join([periodSql(q.period), page, ...(q.filters ?? []).map((f) => sql`and ${filterSql(col, f)}`)], sql` `);
       if (q.kind === "value") {
-        const { rows } = await tx.execute<AggregateRow>(aggregateSql(col, q.field, where));
+        const { rows } = await tx.execute<AggregateRow>(aggregateSql(tenantId, col, q.field, where));
         out[q.name] = { kind: "value", value: round2(rows[0]?.[q.aggregate ?? "count"]) };
       } else if (q.kind === "series") {
         const spec: SeriesSpec = { x: q.groupBy!, y: { aggregate: q.aggregate ?? "count", field: q.field } };
-        const { rows } = await tx.execute<{ x: string; value: string }>(seriesSql(col, spec, where, q.limit ?? MAX_CUSTOM_ROWS));
+        const { rows } = await tx.execute<{ x: string; value: string }>(seriesSql(tenantId, col, spec, where, q.limit ?? MAX_CUSTOM_ROWS));
         out[q.name] = { kind: "series", points: seriesPoints(col, spec, rows) };
       } else {
         const sortField = q.sort && col.fields.find((f) => f.key === q.sort!.field);
@@ -687,7 +693,7 @@ export async function customData(tenantId: string, col: Col, queries: CustomQuer
             ? sql`occurred_at ${dir}, seq desc`
             : sql`${sortField && (sortField.type === "number" || sortField.type === "currency") ? num(q.sort.field) : text(q.sort.field)} ${dir} nulls last, seq desc`;
         const { rows } = await tx.execute<{ data: Record<string, unknown> }>(sql`
-          select data from records where collection_id = ${col.id}::uuid ${where}
+          select data from records where ${inCollection(tenantId, col.id)} ${where}
           order by ${order} limit ${Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)}`);
         out[q.name] = { kind: "rows", rows: rows.map((r) => r.data) };
       }

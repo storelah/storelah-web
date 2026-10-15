@@ -17,6 +17,7 @@ import type { ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig, validateRecord } from "@/lib/registry/validate";
 import { addField, removeField } from "@/lib/schema-edit";
+import { assertLocalSeedTarget } from "./local-only";
 
 const OTHER_TENANT = "00000000-0000-4000-8000-000000000002";
 
@@ -68,6 +69,7 @@ function expect(cond: unknown, msg: string) {
 }
 
 async function main() {
+  assertLocalSeedTarget("smoke");
   // Blueprint lint catches bad references.
   expect(lintBlueprint(blueprint).length === 0, "valid blueprint passes lint");
   const broken = structuredClone(blueprint);

@@ -21,7 +21,7 @@ function titleOf(messages: BuildChatMessage[]): string {
 export async function getConversation(tenantId: string, userId: string, id: string) {
   if (!isConversationId(id)) return null;
   const [row] = await withTenant(tenantId, (tx) =>
-    tx.select().from(t.conversations).where(and(eq(t.conversations.id, id), eq(t.conversations.userId, userId))).limit(1),
+    tx.select().from(t.conversations).where(and(eq(t.conversations.tenantId, tenantId), eq(t.conversations.id, id), eq(t.conversations.userId, userId))).limit(1),
   );
   return row ? { id: row.id, title: row.title, templateSlug: row.templateSlug, messages: row.messages as BuildChatMessage[] } : null;
 }
@@ -39,7 +39,7 @@ export async function saveConversation(tenantId: string, userId: string, id: str
       .onConflictDoUpdate({
         target: t.conversations.id,
         set: { messages, title: titleOf(messages), updatedAt: sql`now()` },
-        setWhere: eq(t.conversations.userId, userId),
+        setWhere: and(eq(t.conversations.tenantId, tenantId), eq(t.conversations.userId, userId)),
       }),
   );
 }
@@ -50,7 +50,7 @@ export async function listConversations(tenantId: string, userId: string, limit 
     tx
       .select({ id: t.conversations.id, title: t.conversations.title, updatedAt: t.conversations.updatedAt })
       .from(t.conversations)
-      .where(eq(t.conversations.userId, userId))
+      .where(and(eq(t.conversations.tenantId, tenantId), eq(t.conversations.userId, userId)))
       .orderBy(desc(t.conversations.updatedAt))
       .limit(limit),
   );

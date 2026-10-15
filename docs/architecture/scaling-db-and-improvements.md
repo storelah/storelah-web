@@ -58,7 +58,7 @@ Practical current target:
 | Rows per collection | 1,000 to 10,000 (hard limit 10,000) |
 | Rows per app across collections | Up to 30,000 (3 tables × 10,000) |
 
-The three hard limits live in `src/lib/limits.ts` and are enforced in the DB (triggers in migration `0026_record_count`), in the app write paths and in the AI build checks. Apps made before the limits keep their data but cannot grow past them.
+The three hard limits live in `src/lib/limits.ts` and are enforced in the DB (triggers in `drizzle/0000_baseline.sql`), in the app write paths and in the AI build checks. Apps made before the limits keep their data but cannot grow past them.
 
 ## 10,000 User Scenarios
 
@@ -95,7 +95,7 @@ The three hard limits live in `src/lib/limits.ts` and are enforced in the DB (tr
 | Exact `count(*)` | Counts can scan many matching rows (unfiltered table counts now read `record_count`; filtered counts are exact but capped at 10k) | Filtered views on large tables |
 | Many components | Each card may run its own query or transaction | Large dashboards or high concurrency |
 | Field removal | Removing a field strips JSON keys from records | Large collections |
-| Pool `DB_POOL_MAX` per process (default 5, through PgBouncer) | Concurrent dashboard cards can still queue for DB connections | Many users or many app replicas |
+| Pool `DB_POOL_MAX` per process (default 10, through PgBouncer) | Concurrent dashboard cards can still queue for DB connections | Many users or many app replicas |
 | Per-process schema cache | Other replicas may see stale schema until TTL expires | Multi-replica deployment |
 
 ## Current Improvements Engine
@@ -229,9 +229,9 @@ The next major product architecture should be:
 Completed:
 
 - PgBouncer (transaction mode) in `docker-compose.yml`, with `DATABASE_URL` through the pooler and `DATABASE_DIRECT_URL` for migrations, Payload and the admin read pool. Railway steps in `docs/setup/railway.md`; the Railway service is still to be added by the owner.
-- Pool tuning: `DB_POOL_MAX` (default 5) instead of a fixed `max: 10`.
+- Pool tuning: `DB_POOL_MAX` (default 10, shared by pages, API and capture jobs) instead of a fixed `max: 10`.
 - Slow query visibility: per-card timing (`src/lib/usage/card-timing.ts`), shown as `card.<type>` in `/admin/costs`, with a `slow_card` log line over `SLOW_CARD_MS` (default 300).
-- Cached counts: `collections.record_count`, kept by triggers (migration `0026_record_count`).
+- Cached counts: `collections.record_count`, kept by triggers (drizzle/0000_baseline.sql).
 - Product limits, now hard: 3 tables per app, 10 fields per table, 10,000 rows per table (`src/lib/limits.ts`), enforced in DB triggers, write paths, schema editing and AI build checks.
 - Component module interface: `src/lib/registry/module.ts`, one spec file per type in `src/lib/registry/types/` and one view per type in `src/components/renderer/views/`; registry, renderer dispatch, builder lists and lints derive from it.
 - Explicit component rule checks: `src/lib/registry/rules.ts` (collection, component and page rules, including page budgets).

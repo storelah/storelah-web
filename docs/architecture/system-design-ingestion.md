@@ -7,7 +7,7 @@ button) and [voice-agent.md](voice-agent.md) (the live voice session).
 | --- | --- | --- |
 | Voice detection (VAD) | None: holding the button is the recording | Silero VAD on the **agent worker** (server), not the phone |
 | Audio stored in the bucket | Yes, **before** the server replies | No |
-| Speech-to-text | After upload, in a background job (`mai-transcribe-2`, falls back to Qwen ASR) | Live, Qwen realtime ASR, only while someone speaks |
+| Speech-to-text | After upload, in a background job (`x-ai/grok-stt-1.0` on OpenRouter, hedged, no other vendor) | Live, Qwen realtime ASR, only while someone speaks |
 | Where the decision is made | Next.js background job | Agent worker |
 
 Both paths use the same decision model (Jev) and write the same two tables in Postgres:
@@ -44,15 +44,14 @@ sequenceDiagram
     J->>J: Parse amounts and dates (rules)
     J->>J: Jev: which app? which table? (probabilities)
     J->>J: Fill the fields (rules; Qwen LLM only when needed)
+    B->>API: GET /api/captures/:id/events (each step pushed; polling GET /api/captures/:id as the fallback)
     alt Confident
-        J->>DB: Insert record, capture "saved"
+        J-->>B: Routed: the card says "Saved to Money" and flies into the app
+        J->>DB: Insert record, capture "saved" (values not fillable: "needs_confirmation", Missing details)
     else Unsure (confidence under CAPTURE_HOLD_BELOW, or "none of these" but it looks like an entry)
         J->>DB: Capture "needs_confirmation" with the top two tables
     end
-    loop Until it finishes
-        B->>API: GET /api/captures/:id (the card shows each step)
-    end
-    Note over B: Saved → the card flies into its app<br/>Held → the drawer opens (section 2)
+    Note over B: Routed → the card flies into its app before the save lands<br/>Held → the drawer opens (section 2)
 ```
 
 - **Typed entries** take the same path with no audio: nothing goes to the bucket.

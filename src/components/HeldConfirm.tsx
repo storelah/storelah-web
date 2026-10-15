@@ -23,7 +23,7 @@ import { ArrowDown01Icon, ArrowRight01Icon, GridViewIcon, Loading03Icon } from "
 import { AppIcon } from "@/components/AppIcon";
 import { EntryFields, FieldInput } from "@/components/EntryFields";
 import type { CaptureResponse } from "@/components/CaptureResult";
-import { Button, cx } from "@/components/ui";
+import { Button, Disclosure, cx } from "@/components/ui";
 import { appIconOf } from "@/lib/app-icons";
 import { heldMissing, heldPlaces, placeName, type HeldPlaceOption } from "@/lib/held-reason";
 import type { Field } from "@/lib/db/schema";
@@ -146,7 +146,8 @@ export function HeldConfirm({
   // A known table waiting on a detail: the question, its inputs, and Save.
   if (missing && result.collection) {
     const col = result.collection;
-    const rows = edits[col.id] ?? capture.entries ?? [{}];
+    // One row to answer into, even when the hold stored none (an entry the job gave up on after routing it).
+    const rows = edits[col.id] ?? (capture.entries?.length ? capture.entries : [{}]);
     const row = rows[0] ?? {};
     const fields = missing.keys.flatMap((k) => col.fields.find((f) => f.key === k) ?? []);
     const set = (next: Rows) => setEdits((cur) => ({ ...cur, [col.id]: next }));
@@ -172,7 +173,7 @@ export function HeldConfirm({
               <AppIcon icon={icon} size={18} />
               <span className="min-w-0 truncate text-ink-2">{placeName(col.appName, col.label)}</span>
             </p>
-            <Disclosure open={showFields} onToggle={() => setShowFields((o) => !o)}>
+            <Disclosure label="What will be saved" open={showFields} onToggle={() => setShowFields((o) => !o)}>
               <EntryFields fields={col.fields} rows={rows} editable={!saving} onChange={set} />
             </Disclosure>
           </>,
@@ -246,7 +247,7 @@ export function HeldConfirm({
             )}
           </div>
           {preview && (
-            <Disclosure open={showFields} onToggle={() => setShowFields((o) => !o)}>
+            <Disclosure label="What will be saved" open={showFields} onToggle={() => setShowFields((o) => !o)}>
               {previewable.length > 1 && (
                 <div className="flex flex-wrap gap-1.5">
                   {previewable.map((p) => (
@@ -369,19 +370,6 @@ function Choice({
         />
       )}
     </button>
-  );
-}
-
-/** "What will be saved", folded away by default. */
-function Disclosure({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: ReactNode }) {
-  return (
-    <div className="space-y-3">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="-mx-1 flex items-center gap-1 rounded-[var(--radius-pill)] px-1 py-1 text-sm text-ink-3 transition hover:text-ink">
-        What will be saved
-        <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.8} className={cx("transition-transform", open && "rotate-180")} />
-      </button>
-      {open && children}
-    </div>
   );
 }
 

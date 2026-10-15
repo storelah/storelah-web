@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AppsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
   const { new: fresh } = await searchParams;
-  // A visitor has no workspace: the page shows as it would for a new member, with the starters to begin from.
+  // Without a member (a session that ended since the layout's gate let them in) there is no workspace: the page shows
+  // as it would for a new member, with the starters to begin from.
   const member = await pageMember();
   const tenantId = member ? await currentTenantId() : null;
   const [apps, collections] = tenantId ? await Promise.all([listApps(tenantId), listCollections(tenantId)]) : [[], []];
@@ -41,7 +42,7 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
 }
 
 /**
- * No apps yet (a visitor, or a new account): Storelah's starters to begin from, the same ones the Build page lists,
+ * No apps yet (a new account):Storelah's starters to begin from, the same ones the Build page lists,
  * each opening the Build page with it picked, and a way on to the whole gallery.
  */
 async function NoAppsYet() {

@@ -5,6 +5,8 @@
  */
 import Link from "next/link";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 
 function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -95,16 +97,34 @@ export function CardTitle({ children, hint }: { children: ReactNode; hint?: Reac
   );
 }
 
-export function Chip({ tone = "neutral", className, ...props }: ComponentProps<"span"> & { tone?: "neutral" | "ok" | "warn" | "bad" | "ink" }) {
+type ChipSize = "xs" | "sm" | "md";
+// The 1px border is taken out of the padding so an outlined chip keeps the size a filled one had. A size, not a
+// className override: `cx` only joins classes, so a padding passed in would not reliably beat the default one.
+const chipSize: Record<ChipSize, string> = {
+  xs: "px-[5px] py-px text-[11px]",
+  sm: "px-[7px] py-px text-xs",
+  md: "px-[9px] py-[3px] text-xs",
+};
+
+export function Chip({
+  tone = "neutral",
+  size = "md",
+  className,
+  ...props
+}: ComponentProps<"span"> & { tone?: "neutral" | "ok" | "warn" | "bad" | "ink"; size?: ChipSize }) {
+  // Outlined, never tinted: the page background, a light hairline, and the tone carried by the text alone.
   const tones = {
-    neutral: "bg-surface text-ink-2",
-    ok: "bg-ok/10 text-ok",
-    warn: "bg-warn/10 text-warn",
-    bad: "bg-bad/10 text-bad",
-    ink: "bg-accent text-accent-ink",
+    neutral: "text-ink-2",
+    ok: "text-ok",
+    warn: "text-warn",
+    bad: "text-bad",
+    ink: "text-ink",
   };
   return (
-    <span className={cx("inline-flex items-center gap-1 rounded-[var(--radius-pill)] px-2.5 py-1 text-xs font-medium", tones[tone], className)} {...props} />
+    <span
+      className={cx("inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-bg font-medium", chipSize[size], tones[tone], className)}
+      {...props}
+    />
   );
 }
 
@@ -128,7 +148,7 @@ export function Empty({ children }: { children: ReactNode }) {
 
 /**
  * A list with nothing in it yet, said plainly: "Nothing here yet", and under it what fills it (a hint or a link).
- * Visitors see every page this way; so does a new member before their first app or entry.
+ * A new member sees their pages this way before their first app or entry.
  */
 export function NothingYet({ children }: { children?: ReactNode }) {
   return (
@@ -148,6 +168,19 @@ export function Stat({ label, value, sub, className, style }: { label: ReactNode
         <p className="text-3xl font-normal tracking-tight text-ink">{value}</p>
         {sub && <p className="mt-1 text-xs text-ink-3">{sub}</p>}
       </div>
+    </div>
+  );
+}
+
+/** A grey label with a chevron that folds `children` out below it, folded by default ("What will be saved"; the Logs entry's "View stored data"). */
+export function Disclosure({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <div className="space-y-3">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="-mx-1 flex items-center gap-1 rounded-[var(--radius-pill)] px-1 py-1 text-sm text-ink-3 transition hover:text-ink">
+        {label}
+        <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.8} className={cx("transition-transform", open && "rotate-180")} />
+      </button>
+      {open && children}
     </div>
   );
 }

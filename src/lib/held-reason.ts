@@ -62,8 +62,9 @@ export function heldPlaces(capture: Pick<Capture, "decision" | "collectionId" | 
 
 /**
  * A hold on a known table, waiting on details: those fields' keys and the question. Two kinds:
- *  - the pipeline's routed entry it could not fill in (`decision.unfilled`): every field the held row leaves empty, and
- *    `any` (one answer is enough to save it);
+ *  - the pipeline's routed entry it could not fill in (`decision.unfilled`): the fields the held row leaves empty, or
+ *    every field when its values were there but could not be saved (invalid, or the table full), and `any` (one value
+ *    is enough to save it);
  *  - the voice agent's (the agent's `missing`; for an unclear date, which it does not list, the table's date fields),
  *    with its question.
  * Null for every other hold. Without `fields` (a Logs row, which does not load its table's columns) both still count,
@@ -74,8 +75,10 @@ export function heldMissing(capture: Pick<Capture, "decision" | "collectionId"> 
   if (d.unfilled && capture.collectionId) {
     const row = capture.entries?.[0] ?? {};
     const empty = (fields ?? []).filter((f) => row[f.key] == null || row[f.key] === "");
-    // Nothing left empty (the values were there but invalid, or the table was full): every field, to check them.
-    const keys = (empty.length ? empty : (fields ?? [])).map((f) => f.key);
+    // The values were there but invalid (no_usable_values), or valid and the table full (table_full): every field, to
+    // check them, the stored values filled in. Otherwise (nothing found, or none at all) the fields still empty.
+    const checkAll = d.unfilled === "no_usable_values" || d.unfilled === "table_full" || !empty.length;
+    const keys = (checkAll ? (fields ?? []) : empty).map((f) => f.key);
     return { keys, question: "What should be saved?", any: true };
   }
   if (!d.agent || !capture.collectionId || (d.candidateKeys?.length ?? 0) > 1) return null;

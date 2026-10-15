@@ -6,7 +6,7 @@
  * pipeline's suggested tables, and the entry the pipeline built for each is kept (`seeded`), so the person's reply only
  * has to pick the table or fill a gap. Saving confirms that capture row (writeRecord `heldCaptureId`); no second row.
  */
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import type { CaptureSuggestion } from "@/lib/ai/pipeline";
@@ -27,7 +27,7 @@ export async function loadHeldCapture(tenantId: string, captureId: string, schem
     tx
       .select({ status: t.captures.status, transcript: t.captures.transcript, decision: t.captures.decision, entries: t.captures.entries, collectionId: t.captures.collectionId })
       .from(t.captures)
-      .where(eq(t.captures.id, captureId))
+      .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId)))
       .limit(1),
   );
   if (!cap || cap.status !== "needs_confirmation") return null;

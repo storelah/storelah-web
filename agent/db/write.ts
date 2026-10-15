@@ -123,9 +123,9 @@ export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordR
       const updated = await tx
         .update(t.captures)
         .set({ status: "confirmed", entries: [data], recordIds: [recordId], collectionId: table.collectionId, confidence: input.confidence, error: null })
-        .where(and(eq(t.captures.id, clarifyId), eq(t.captures.status, "needs_confirmation")))
+        .where(and(eq(t.captures.tenantId, input.tenantId), eq(t.captures.id, clarifyId), eq(t.captures.status, "needs_confirmation")))
         .returning({ id: t.captures.id });
-      const [held] = updated.length ? [] : await tx.select({ status: t.captures.status }).from(t.captures).where(eq(t.captures.id, clarifyId)).limit(1);
+      const [held] = updated.length ? [] : await tx.select({ status: t.captures.status }).from(t.captures).where(and(eq(t.captures.tenantId, input.tenantId), eq(t.captures.id, clarifyId))).limit(1);
       const settle = heldSettle(updated.length, held?.status ?? null);
       if (settle === "confirmed") return { recordId, created: true, captureId: updated[0].id, data };
       // Saved or discarded elsewhere meanwhile (the web picker, another tab): throwing rolls this record back, so the
@@ -192,11 +192,11 @@ export async function recordClarification(input: {
 /** Marks a held clarification as dropped (the user moved on or said never mind). */
 export async function discardClarification(tenantId: string, sessionId: string, turnId: string): Promise<void> {
   const id = clarifyCaptureIdFor(sessionId, turnId);
-  await withTenant(tenantId, (tx) => tx.update(t.captures).set({ status: "discarded" }).where(and(eq(t.captures.id, id), eq(t.captures.status, "needs_confirmation"))));
+  await withTenant(tenantId, (tx) => tx.update(t.captures).set({ status: "discarded" }).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, id), eq(t.captures.status, "needs_confirmation"))));
 }
 
 async function recordRow(tenantId: string, recordId: string) {
-  const [row] = await withTenant(tenantId, (tx) => tx.select().from(t.records).where(eq(t.records.id, recordId)).limit(1));
+  const [row] = await withTenant(tenantId, (tx) => tx.select().from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId))).limit(1));
   return row ?? null;
 }
 
@@ -226,7 +226,7 @@ export async function redoRecord(tenantId: string, batchId: string, recordId?: s
 
 /** Status of the agent capture that saved `recordId` (its record_ids contain it). */
 async function setCaptureStatus(tenantId: string, recordId: string, status: t.CaptureStatus) {
-  await withTenant(tenantId, (tx) => tx.update(t.captures).set({ status }).where(sql`${t.captures.recordIds} @> array[${recordId}]::uuid[]`));
+  await withTenant(tenantId, (tx) => tx.update(t.captures).set({ status }).where(and(eq(t.captures.tenantId, tenantId), sql`${t.captures.recordIds} @> array[${recordId}]::uuid[]`)));
 }
 
 export type UpdateResult = { recordId: string; collectionId: string; data: Record<string, unknown>; dropped: string[] };
@@ -234,15 +234,15 @@ export type UpdateResult = { recordId: string; collectionId: string; data: Recor
 /** Merges `patch` into the record's values, re-validated against the collection's current fields. */
 export async function updateRecord(tenantId: string, recordId: string, patch: Record<string, unknown>): Promise<UpdateResult | null> {
   return withTenant(tenantId, async (tx) => {
-    const [row] = await tx.select().from(t.records).where(eq(t.records.id, recordId)).limit(1);
+    const [row] = await tx.select().from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId))).limit(1);
     if (!row) return null;
-    const fields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, row.collectionId));
+    const fields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.collectionId)));
     const known = new Set(fields.map((f) => f.key));
     const merged = { ...row.data, ...Object.fromEntries(Object.entries(patch).filter(([k]) => known.has(k))) };
     const data = lenient(fields, merged);
     if (!data) return null;
     const dropped = Object.keys(patch).filter((k) => !known.has(k) || data[k] == null);
-    await tx.update(t.records).set({ data, updatedAt: sql`now()` }).where(eq(t.records.id, recordId));
+    await tx.update(t.records).set({ data, updatedAt: sql`now()` }).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId)));
     return { recordId, collectionId: row.collectionId, data, dropped };
   });
 }
@@ -292,20 +292,20 @@ export type MoveResult = { recordId: string; fromCollectionId: string; data: Rec
  */
 export async function moveRecord(tenantId: string, recordId: string, toCollectionId: string, table: TableCtx): Promise<MoveResult | null> {
   return withTenant(tenantId, async (tx) => {
-    const [row] = await tx.select().from(t.records).where(eq(t.records.id, recordId)).limit(1);
+    const [row] = await tx.select().from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId))).limit(1);
     if (!row) return null;
     if (row.collectionId === toCollectionId) return { recordId, fromCollectionId: row.collectionId, data: row.data, dropped: [] };
-    const fromFields = await tx.select().from(t.fields).where(eq(t.fields.collectionId, row.collectionId));
+    const fromFields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.collectionId)));
     const mapped = remapData(fromFields, table.fields, row.data);
     const data = lenient(table.fields, fillDefaultNow(table.fields, mapped.data));
     if (!data) return null;
-    await tx.delete(t.records).where(eq(t.records.id, recordId));
+    await tx.delete(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId)));
     await tx.insert(t.records).values({ id: recordId, tenantId, collectionId: toCollectionId, data, source: row.source, createdAt: row.createdAt });
     // Keep the Logs page truthful: the capture that saved it now points at the new table.
     await tx
       .update(t.captures)
       .set({ collectionId: toCollectionId, entries: [data] })
-      .where(and(sql`${recordId}::uuid = any(${t.captures.recordIds})`, inArray(t.captures.status, ["saved", "confirmed"])));
+      .where(and(eq(t.captures.tenantId, tenantId), sql`${recordId}::uuid = any(${t.captures.recordIds})`, inArray(t.captures.status, ["saved", "confirmed"])));
     return { recordId, fromCollectionId: row.collectionId, data, dropped: mapped.dropped };
   });
 }

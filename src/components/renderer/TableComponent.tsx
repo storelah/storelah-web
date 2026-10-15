@@ -58,7 +58,10 @@ export function TableComponent({
   addForm?: { title: string; config: FormConfig };
   /** Where selected entries are deleted (POST { ids }). Without it, rows are not selectable. */
   deleteUrl?: string;
-  /** Entries routed to this table and still being filled in (pendingEntries), newest first. */
+  /**
+   * Entries routed to this table and still being filled in (pendingEntries), newest first. Without it (a filtered
+   * view, a preview) no "Filling in…" rows are shown, not even this page's own routed captures.
+   */
   filling?: PendingEntry[];
 }) {
   const router = useRouter();
@@ -80,10 +83,14 @@ export function TableComponent({
   const shownTotal = total - gone.size;
   const fields = config.columns.map((k) => collection.fields.find((f) => f.key === k)).filter((f): f is NonNullable<typeof f> => !!f);
   const routedHere = useSyncExternalStore(captureQueue.subscribe, captureQueue.pending, captureQueue.serverPending);
-  const ghosts = [
-    ...routedHere.filter((p) => p.collectionId === collection.id).map((p) => ({ captureId: p.captureId, transcript: p.heard })),
-    ...(filling ?? []).filter((p) => !routedHere.some((q) => q.captureId === p.captureId)),
-  ];
+  // Only where the server lists them too (`filling` given): a view under page filters, which they cannot be checked
+  // against yet, shows none.
+  const ghosts = filling
+    ? [
+        ...routedHere.filter((p) => p.collectionId === collection.id).map((p) => ({ captureId: p.captureId, transcript: p.heard })),
+        ...filling.filter((p) => !routedHere.some((q) => q.captureId === p.captureId)),
+      ]
+    : [];
   // The server's pending rows that this page did not route itself: refreshed when they are saved.
   useWatchCaptures((filling ?? []).map((p) => p.captureId));
 

@@ -5,8 +5,9 @@
  * before any network: closing the tab, losing the connection or killing the browser cannot lose it. Its life:
  *
  *   pending ──upload 200/202──▶ uploaded (captureId; the audio is dropped) ──poll: not "processing"──▶ deleted
- *      │  └─ network error / 408 / 429 / 5xx: attempts+1, retried after retryDelay (page open, `online`, next open,
- *      │     or the service worker's Background Sync)
+ *      │  └─ network error / 408 / 429 / 5xx: attempts+1, retried after retryDelay, or the server's Retry-After when
+ *      │     longer (429: over the per-user rate limit), on page open, `online`, next open or the service worker's
+ *      │     Background Sync; a Retry-After (limitedUntil) holds even on those fresh chances
  *      ├─ 400 / 413 / 415 / other 4xx: rejected (shown once, then deleted)
  *      └─ 401 / 403: kept as pending, not retried until the app is opened again (signed out, or no pre-release code)
  *
@@ -26,10 +27,18 @@ export const SYNC_TAG = "capture-outbox";
 export const KEEPALIVE_MAX_BYTES = 60_000;
 /** How long the page's claim on an item it is uploading keeps the service worker off it. */
 export const LEASE_MS = 30_000;
-/** Items older than this are given up on (a capture accepted but never looked at again, or never sendable). */
-export const MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+/**
+ * Items older than this are given up on (a capture accepted but never looked at again, or never sendable). Two weeks:
+ * an entry made once the weekly Ingest quota is used up waits up to a week for it to reset, and still has a week after.
+ */
+export const MAX_AGE_MS = 14 * 24 * 60 * 60_000;
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
+/**
+ * Longest Retry-After honoured: a week and a day (a used-up weekly quota answers with the time until it resets, up to
+ * a week; the item is kept and sent then).
+ */
+const MAX_RETRY_AFTER_S = 8 * 24 * 60 * 60;
 
 export type OutboxState = "pending" | "uploaded" | "rejected";
 
@@ -38,34 +47,27 @@ export type OutboxItem = {
   key: string;
   kind: "voice" | "text";
   text?: string;
-  /**
-   * The recording as MediaRecorder made it (WebM/Opus, MP4/AAC; WAV in items stored before), as an ArrayBuffer rather
-   * than a Blob: Safari has been unreliable storing Blobs in IndexedDB.
-   */
+  /** The WAV bytes (an ArrayBuffer rather than a Blob: Safari has been unreliable storing Blobs in IndexedDB). */
   audio?: ArrayBuffer;
   mime?: string;
-  /** Tap to send → the recording ready to upload, on this device's clock (sent as clientStopMs, timings.clientStop). */
-  clientStopMs?: number;
   appId?: string;
   createdAt: number;
   state: OutboxState;
   attempts: number;
   /** Not retried before this time (ms). */
   nextAttemptAt: number;
+  /**
+   * Not sent before this time (ms) on any chance, a fresh page open included: the server's Retry-After (over the rate
+   * limit, or the limiter down). Unlike the plain backoff in nextAttemptAt, nothing skips it.
+   */
+  limitedUntil?: number;
   /** The page is uploading it until this time (ms); the service worker leaves it alone until then. */
   leaseUntil: number;
   captureId?: string;
   error?: string;
 };
 
-export type NewEntry = { kind: "voice"; audio: ArrayBuffer; mime: string; appId?: string; clientStopMs?: number } | { kind: "text"; text: string; appId?: string };
-
-/** The upload's file name for a recording's type ("capture.webm"); the server goes by the type, this is for logs. */
-export function uploadName(mime: string | undefined): string {
-  const base = (mime ?? "").split(";")[0].trim().toLowerCase();
-  const ext = base === "audio/webm" || base === "video/webm" ? "webm" : base === "audio/ogg" ? "ogg" : base === "audio/mp4" || base === "video/mp4" ? "m4a" : base === "audio/mpeg" ? "mp3" : "wav";
-  return `capture.${ext}`;
-}
+export type NewEntry = { kind: "voice"; audio: ArrayBuffer; mime: string; appId?: string } | { kind: "text"; text: string; appId?: string };
 
 export function newItem(entry: NewEntry, key: string, now: number): OutboxItem {
   return { ...entry, key, createdAt: now, state: "pending", attempts: 0, nextAttemptAt: now, leaseUntil: 0 };
@@ -83,16 +85,24 @@ export function retryDelay(attempts: number): number {
 
 export type UploadOutcome =
   | { kind: "accepted"; captureId: string }
-  | { kind: "retry"; reason: string }
+  | { kind: "retry"; reason: string; /** 429: over the rate limit, not a connection problem. */ limited?: boolean; /** The server's Retry-After, in ms. */ retryAfterMs?: number }
   | { kind: "rejected"; reason: string }
   | { kind: "signed-out"; reason: string };
 
-/** What an upload's answer means for the item. `status` 0 is a network error (no answer at all). */
-export function classify(status: number, body: { captureId?: unknown; error?: unknown } | null): UploadOutcome {
+/**
+ * What an upload's answer means for the item. `status` 0 is a network error (no answer at all). `retryAfter` is the
+ * answer's Retry-After header (seconds), honoured on a 429 or 503.
+ */
+export function classify(status: number, body: { captureId?: unknown; error?: unknown } | null, retryAfter?: string | null): UploadOutcome {
   const reason = typeof body?.error === "string" ? body.error : status === 0 ? "No connection." : `The server answered ${status}.`;
   if ((status === 200 || status === 202) && typeof body?.captureId === "string") return { kind: "accepted", captureId: body.captureId };
   if (status === 401 || status === 403) return { kind: "signed-out", reason };
-  if (status === 0 || status === 408 || status === 429 || status >= 500 || status === 200 || status === 202) return { kind: "retry", reason };
+  if (status === 429 || status === 503) {
+    const seconds = Number(retryAfter);
+    const retryAfterMs = Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_RETRY_AFTER_S) * 1000 : undefined;
+    return { kind: "retry", reason, ...(status === 429 ? { limited: true } : {}), ...(retryAfterMs ? { retryAfterMs } : {}) };
+  }
+  if (status === 0 || status === 408 || status >= 500 || status === 200 || status === 202) return { kind: "retry", reason };
   return { kind: "rejected", reason };
 }
 
@@ -107,14 +117,29 @@ export function afterUpload(item: OutboxItem, outcome: UploadOutcome, now: numbe
       return { ...item, leaseUntil: 0, error: outcome.reason };
     case "retry": {
       const attempts = item.attempts + 1;
-      return { ...item, attempts, nextAttemptAt: now + retryDelay(attempts), leaseUntil: 0, error: outcome.reason };
+      const limitedUntil = outcome.retryAfterMs ? now + outcome.retryAfterMs : undefined;
+      return { ...item, attempts, nextAttemptAt: Math.max(now + retryDelay(attempts), limitedUntil ?? 0), limitedUntil, leaseUntil: 0, error: outcome.reason };
     }
   }
 }
 
-/** Pending items that may be sent now: not waiting out a retry delay, not leased by another sender. */
+/** Whether the server asked for this item to wait (Retry-After) and that time has not come yet. */
+export const isHeldBack = (item: OutboxItem, now: number) => (item.limitedUntil ?? 0) > now;
+
+/**
+ * Pending items that may be sent now: not waiting out a retry delay, not leased by another sender, and never inside
+ * the server's Retry-After. `ignoreDelay` (a fresh chance: the page opened, the connection came back) skips only the
+ * plain backoff.
+ */
 export function due(items: OutboxItem[], now: number, ignoreDelay = false): OutboxItem[] {
-  return items.filter((i) => i.state === "pending" && i.leaseUntil <= now && (ignoreDelay || i.nextAttemptAt <= now)).sort((a, b) => a.createdAt - b.createdAt);
+  return items
+    .filter((i) => i.state === "pending" && i.leaseUntil <= now && !isHeldBack(i, now) && (ignoreDelay || i.nextAttemptAt <= now))
+    .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/** Pending, unleased items still inside the server's Retry-After: sent once it has passed, oldest first. */
+export function heldBack(items: OutboxItem[], now: number): OutboxItem[] {
+  return items.filter((i) => i.state === "pending" && i.leaseUntil <= now && isHeldBack(i, now)).sort((a, b) => a.createdAt - b.createdAt);
 }
 
 export const expired = (item: OutboxItem, now: number) => now - item.createdAt > MAX_AGE_MS;

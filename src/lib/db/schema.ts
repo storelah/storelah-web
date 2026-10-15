@@ -22,13 +22,21 @@ export const appUser = pgRole("app_user");
 /** Reusable RLS predicate: the row's tenant must equal the tenant set for this transaction. */
 const tenantMatches = sql`tenant_id = current_setting('app.tenant_id', true)::uuid`;
 
-function tenantPolicy(table: string) {
+/**
+ * The tenant isolation policy of a tenant-scoped table. `parents` names the row's references to other tenant-scoped
+ * tables ([column, parent table]): a written row must also point only at parents this tenant can see. A foreign key
+ * ignores RLS, so without this a crafted id could hang one tenant's row (a record, a field, a component) under another
+ * tenant's table or app. The parent is looked up under its own policy, so another tenant's id is simply not found.
+ */
+function tenantPolicy(table: string, parents: [column: string, parent: string][] = []) {
+  // Table and column names are constants of this file, never input.
+  const owned = parents.map(([column, parent]) => sql.raw(` and (${table}.${column} is null or exists (select 1 from ${parent} p where p.id = ${table}.${column}))`));
   return pgPolicy(`${table}_tenant_isolation`, {
     as: "permissive",
     for: "all",
     to: appUser,
     using: tenantMatches,
-    withCheck: tenantMatches,
+    withCheck: parents.length ? sql`${tenantMatches}${sql.join(owned)}` : tenantMatches,
   });
 }
 
@@ -106,14 +114,14 @@ export const collections = pgTable(
     dateFieldKey: text("date_field_key"),
     position: integer("position").notNull().default(0),
     /**
-     * How many entries (live records) the table holds. Kept by the records_count_* triggers (drizzle/0026), never
+     * How many entries (live records) the table holds. Kept by the records_count_* triggers (drizzle/0000_baseline.sql), never
      * written by the app: app_user's writes to it are ignored. Unfiltered counts read it instead of count(*), and the
      * insert trigger refuses an entry past MAX_ROWS_PER_TABLE (src/lib/limits.ts).
      */
     recordCount: integer("record_count").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("collections_app_key").on(t.appId, t.key), tenantPolicy("collections")],
+  (t) => [uniqueIndex("collections_app_key").on(t.appId, t.key), tenantPolicy("collections", [["app_id", "apps"]])],
 ).enableRLS();
 
 /**
@@ -157,7 +165,7 @@ export const fields = pgTable(
     description: text("description").notNull().default(""),
     position: integer("position").notNull().default(0),
   },
-  (t) => [uniqueIndex("fields_collection_key").on(t.collectionId, t.key), tenantPolicy("fields")],
+  (t) => [uniqueIndex("fields_collection_key").on(t.collectionId, t.key), tenantPolicy("fields", [["collection_id", "collections"]])],
 ).enableRLS();
 
 /** One entry in a collection. Values keyed by field key. */
@@ -191,7 +199,7 @@ export const records = pgTable(
     uniqueIndex("records_collection_seq").on(t.collectionId, t.seq),
     // Lets containment filters such as `data @> '{"category":"food"}'` use an index.
     index("records_data_gin").using("gin", t.data.op("jsonb_path_ops")),
-    tenantPolicy("records"),
+    tenantPolicy("records", [["collection_id", "collections"]]),
   ],
 ).enableRLS();
 
@@ -221,7 +229,7 @@ export const deletedRecords = pgTable(
     batchId: uuid("batch_id").notNull(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("deleted_records_batch").on(t.batchId), index("deleted_records_tenant_deleted").on(t.tenantId, t.deletedAt), tenantPolicy("deleted_records")],
+  (t) => [index("deleted_records_batch").on(t.batchId), index("deleted_records_tenant_deleted").on(t.tenantId, t.deletedAt), tenantPolicy("deleted_records", [["collection_id", "collections"]])],
 ).enableRLS();
 
 /**
@@ -246,7 +254,7 @@ export const components = pgTable(
     position: integer("position").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("components_app_position").on(t.appId, t.position), tenantPolicy("components")],
+  (t) => [index("components_app_position").on(t.appId, t.position), tenantPolicy("components", [["app_id", "apps"]])],
 ).enableRLS();
 
 /**
@@ -331,7 +339,7 @@ export const captures = pgTable(
     uniqueIndex("captures_tenant_client_key").on(t.tenantId, t.clientKey),
     // The resume sweep reads only unfinished rows; partial, so it stays tiny.
     index("captures_processing").on(t.updatedAt).where(sql`status = 'processing'`),
-    tenantPolicy("captures"),
+    tenantPolicy("captures", [["collection_id", "collections"]]),
   ],
 ).enableRLS();
 
@@ -386,10 +394,13 @@ export const authUsers = pgTable("auth_users", {
   role: text("role", { enum: USER_ROLES }).notNull().default("user"),
   /**
    * The user's own workspace: everything they create lives in this tenant, so RLS shows each user only their own
-   * apps, entries and conversations. Created on first admitted access (src/lib/db/tenant.ts). Users that existed
-   * before per-user workspaces keep the shared tenant they used (migration 0012).
+   * apps, entries and conversations. Created on first admitted access (src/lib/db/tenant.ts), so null until then.
+   * One user, one tenant, enforced here: the tenant is the isolation boundary (RLS compares rows with it), so two users
+   * on one tenant would see each other's data. Unique (nulls distinct): any number of users may still have none.
    */
-  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  tenantId: uuid("tenant_id")
+    .references(() => tenants.id, { onDelete: "set null" })
+    .unique("auth_users_tenant_id_unique"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -711,6 +722,28 @@ export const adminAudit = pgTable(
   (t) => [index("admin_audit_at").on(t.at), index("admin_audit_admin").on(t.adminId, t.at)],
 );
 
+/**
+ * Per-user request counters for the rate limits and weekly quotas on the routes that call paid models
+ * (src/lib/rate-limit.ts): one row per (bucket, user, window length, window start), where bucket is "burst:<action>"
+ * (per minute) or "quota:build" / "quota:ingest" (per week from Monday 00:00 Kuala Lumpur, shown on Settings), counted up by ONE atomic `INSERT ... ON CONFLICT DO UPDATE ... WHERE
+ * hits < limit`, so every replica shares the count and it is safe behind PgBouncer in transaction mode. Rows past
+ * `expires_at` are deleted now and then by the limiter. Not tenant-scoped and not under RLS: owner connection only.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    bucket: text("bucket").notNull(),
+    /** Who is counted: the user id. */
+    subject: text("subject").notNull(),
+    windowSeconds: integer("window_seconds").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    hits: integer("hits").notNull().default(0),
+    /** The end of the window: the row can go once this has passed. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.bucket, t.subject, t.windowSeconds, t.windowStart] }), index("rate_limits_expires").on(t.expiresAt)],
+);
+
 /** A template is drafted by its author, then published for everyone (and can be taken back to draft). */
 export const TEMPLATE_STATUSES = ["draft", "published"] as const;
 export type TemplateStatus = (typeof TEMPLATE_STATUSES)[number];
@@ -730,7 +763,7 @@ const templateReadable = sql`status = 'published' OR tenant_id = current_setting
  * an entry. `tenant_id` null = a Storelah default, seeded by scripts/templates-seed.ts on the owner connection; RLS
  * gives app_user no way to write one. A tenant writes only its own rows; published rows are readable by every tenant.
  * The templates_guard trigger keeps app_user from setting adopt_count, slug, created_at or starter itself; the count only
- * moves through template_adopted(), a SECURITY DEFINER function (drizzle/0023_templates.sql, 0025_template_starter.sql).
+ * moves through template_adopted(), a SECURITY DEFINER function (drizzle/0000_baseline.sql).
  */
 export const templates = pgTable(
   "templates",

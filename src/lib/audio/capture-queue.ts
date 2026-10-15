@@ -27,8 +27,7 @@
  */
 import type { CaptureResponse } from "@/components/CaptureResult";
 import type { CaptureStep, StageDetail } from "./capture-stage";
-import { canRetryStt } from "@/lib/capture-retry";
-import { afterUpload, canKeepalive, classify, due, expired, isFinal, LEASE_MS, newItem, newKey, pollDelay, uploadName, type NewEntry, type OutboxItem } from "./outbox-core";
+import { afterUpload, canKeepalive, classify, due, expired, heldBack, isFinal, isHeldBack, LEASE_MS, newItem, newKey, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
 import { allItems, deleteItem, putItem, registerOutboxWorker, requestBackgroundSync, updateItem } from "./outbox";
 
 export type CaptureCard = {
@@ -43,8 +42,11 @@ export type CaptureCard = {
   stage?: CaptureStep | null;
   /** The table and app that step is filing in or saving to (GET /api/captures/:id `stageDetail`), when it names one. */
   stageDetail?: StageDetail | null;
-  /** Why a "sending" card is waiting: no connection (retrying), or signed out (sent when the app is next opened). */
-  waiting?: "offline" | "signed-out";
+  /**
+   * Why a "sending" card is waiting: no connection (retrying), over the per-user rate limit (sent again after the
+   * server's Retry-After; `error` says how long), or signed out (sent when the app is next opened).
+   */
+  waiting?: "offline" | "limited" | "signed-out";
   result?: CaptureResponse;
   error?: string;
   /**
@@ -58,12 +60,6 @@ export type CaptureCard = {
   routed?: boolean;
   /** Reported on a later visit rather than live. */
   late?: boolean;
-  /**
-   * Failed because speech-to-text did not answer: the audio is kept on the server and one tap runs it again
-   * (captureQueue.retry). `retrying` while that request is on its way.
-   */
-  retry?: boolean;
-  retrying?: boolean;
 };
 
 export const CAPTURE_CHANGED = "capture:changed";
@@ -91,15 +87,48 @@ const followingIds = new Set<string>();
 let streams = 0;
 const MAX_STREAMS = 3;
 
-/** Takes one of this tab's event-stream slots; false when none is free (poll instead). Give it back with releaseStream. */
-export function takeStream(): boolean {
-  if (typeof EventSource === "undefined" || streams >= MAX_STREAMS) return false;
-  streams++;
-  return true;
-}
-export const releaseStream = () => void (streams = Math.max(0, streams - 1));
 /** A stream that has said nothing for this long (not even the state it sends on connect) is given up for polling. */
 const STREAM_SILENCE_MS = 3_000;
+
+/**
+ * Follows one capture over GET /api/captures/:id/events on one of this tab's stream slots, for the record button and
+ * the lists alike: each message's data goes to `message`; `giveUp` is called once (the stream closed and its slot given
+ * back) when the stream failed for good (an error status: a 404 or a sign-out shows as that, and the poll then says
+ * what it was) or said nothing for STREAM_SILENCE_MS (after connecting, or while EventSource retries a dropped
+ * connection), so the caller polls instead. Returns the close (no `giveUp` after it), or null when there is no
+ * EventSource or no free slot (poll instead).
+ */
+export function openCaptureStream(id: string, on: { message: (data: string) => void; giveUp: () => void }): (() => void) | null {
+  if (typeof EventSource === "undefined" || streams >= MAX_STREAMS) return null;
+  streams++;
+  const es = new EventSource(`/api/captures/${id}/events`);
+  let open = true;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  const close = () => {
+    if (!open) return;
+    open = false;
+    clearTimeout(silence);
+    es.close();
+    streams = Math.max(0, streams - 1);
+  };
+  const giveUp = () => {
+    if (!open) return;
+    close();
+    on.giveUp();
+  };
+  const watch = () => {
+    clearTimeout(silence);
+    silence = setTimeout(giveUp, STREAM_SILENCE_MS);
+  };
+  watch();
+  es.onmessage = (e) => {
+    clearTimeout(silence);
+    on.message(e.data as string);
+  };
+  // Closed for good: give up. Otherwise it is reconnecting: give it a moment.
+  es.onerror = () => (es.readyState === EventSource.CLOSED ? giveUp() : watch());
+  return close;
+}
 let started = false;
 
 /** Every change replaces the array, so useSyncExternalStore sees a new snapshot and never a mutated old one. */
@@ -142,33 +171,12 @@ export const captureQueue = {
     if (isFinal(view.capture.status)) settle(key, card.kind, card.createdAt, card.captureId, view);
   },
 
-  /**
-   * "Try again" on a card whose speech-to-text did not answer: the server runs the capture again from its stored audio
-   * (Microsoft again), and the card follows it as before. A refusal (it can no longer be retried) says so on the card.
-   */
-  async retry(key: string) {
-    const card = cards.find((c) => c.key === key);
-    if (!card?.captureId || !card.retry || card.retrying) return;
-    const { kind, createdAt, captureId } = card;
-    setCard(key, { kind, createdAt, retrying: true });
-    const res = await fetch(`/api/captures/${captureId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "retry" }) }).catch(() => null);
-    if (!res || res.status !== 202) {
-      const json = (await res?.json().catch(() => null)) as { error?: unknown } | null;
-      const error = typeof json?.error === "string" ? json.error : res ? "Could not try again." : "No connection. Try again in a moment.";
-      setCard(key, { kind, createdAt, retrying: false, retry: !res || res.status >= 500, error });
-      return;
-    }
-    setCard(key, { kind, createdAt, state: "thinking", retry: false, retrying: false, error: undefined, result: undefined, stage: null, stageDetail: null, heard: "" });
-    announce();
-    void follow(key, captureId, kind, createdAt);
-  },
-
   /** Records an entry in the outbox and starts sending it. Returns at once; the card appears immediately. */
-  async submit(entry: { kind: "voice"; audio: Blob; appId?: string; clientStopMs?: number } | { kind: "text"; text: string; appId?: string }) {
+  async submit(entry: { kind: "voice"; audio: Blob; appId?: string } | { kind: "text"; text: string; appId?: string }) {
     const now = Date.now();
     const key = newKey((n) => crypto.getRandomValues(new Uint8Array(n)));
     setCard(key, { kind: entry.kind, createdAt: now, heard: entry.kind === "text" ? entry.text : "", state: "sending" });
-    const body: NewEntry = entry.kind === "voice" ? { kind: "voice", audio: await entry.audio.arrayBuffer(), mime: entry.audio.type || "audio/wav", appId: entry.appId, clientStopMs: entry.clientStopMs } : entry;
+    const body: NewEntry = entry.kind === "voice" ? { kind: "voice", audio: await entry.audio.arrayBuffer(), mime: entry.audio.type || "audio/wav", appId: entry.appId } : entry;
     // Leased from the start, so a Background Sync woken by the registration below waits for this page's upload.
     const item = { ...newItem(body, key, now), leaseUntil: now + LEASE_MS };
     // Stored before anything is sent: from here on, closing the tab cannot lose it.
@@ -198,14 +206,22 @@ export const captureQueue = {
         if (!shown) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "failed", error: item.error, late: true });
         await deleteItem(item.key);
       } else if (item.state === "uploaded" && item.captureId) {
+        // Already followed here: its follower reports it (a routed card has flown away while the save is still pending).
+        if (following.has(item.key)) continue;
         if (!shown) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "thinking", late: true, captureId: item.captureId });
         void follow(item.key, item.captureId, item.kind, item.createdAt);
       }
     }
-    // Unsent entries go now, whatever retry delay they were waiting out: this is a fresh chance.
+    // Unsent entries go now, whatever retry delay they were waiting out: this is a fresh chance. Not those the server
+    // asked to wait (Retry-After on a 429): they go once that has passed (upload waits it out).
     for (const item of due(items, now, true)) {
       if (expired(item, now)) continue;
       if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", late: true });
+      void upload(item);
+    }
+    for (const item of heldBack(items, now)) {
+      if (expired(item, now) || uploading.has(item.key)) continue;
+      if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", waiting: "limited", error: item.error, late: true });
       void upload(item);
     }
   },
@@ -221,6 +237,8 @@ async function upload(initial: OutboxItem) {
   try {
     let item = initial;
     for (;;) {
+      // Inside the server's Retry-After: wait it out first (coming back online does not end it).
+      while (isHeldBack(item, Date.now())) await waitFor((item.limitedUntil ?? 0) - Date.now());
       // Claim it for a while so the service worker leaves it alone; give up if someone else finished it meanwhile.
       const leased = await updateItem(item.key, (cur) => (cur.state === "pending" ? { ...cur, leaseUntil: Date.now() + LEASE_MS } : null));
       if (leased && leased.state !== "pending") {
@@ -252,7 +270,7 @@ async function upload(initial: OutboxItem) {
         setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: "signed-out", error: outcome.reason });
         return; // kept; sent on the next open once signed in
       }
-      setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: "offline", error: outcome.reason });
+      setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: outcome.limited ? "limited" : "offline", error: outcome.reason });
       void requestBackgroundSync();
       await waitFor(next.nextAttemptAt - Date.now(), "online");
       item = next;
@@ -266,9 +284,8 @@ async function send(item: OutboxItem) {
   let body: FormData | string;
   if (item.kind === "voice") {
     const form = new FormData();
-    form.append("audio", new Blob([item.audio ?? new ArrayBuffer(0)], { type: item.mime ?? "audio/wav" }), uploadName(item.mime));
+    form.append("audio", new Blob([item.audio ?? new ArrayBuffer(0)], { type: item.mime ?? "audio/wav" }), "capture.wav");
     if (item.appId) form.append("appId", item.appId);
-    if (item.clientStopMs != null) form.append("clientStopMs", String(item.clientStopMs));
     form.append("key", item.key);
     body = form;
   } else {
@@ -277,13 +294,15 @@ async function send(item: OutboxItem) {
   try {
     const res = await fetch("/api/capture", {
       method: "POST",
-      headers: typeof body === "string" ? { "content-type": "application/json" } : undefined,
+      // The key also as a header: the server answers a resend of a stored entry before counting it against the
+      // rate limit (src/app/api/capture/route.ts).
+      headers: typeof body === "string" ? { "content-type": "application/json", "x-capture-key": item.key } : { "x-capture-key": item.key },
       body,
       // Small entries (every typed one, a second or two of audio) finish even if the page goes away mid-request.
       keepalive: canKeepalive(item),
     });
     const json = (await res.json().catch(() => null)) as { captureId?: unknown; error?: unknown } | null;
-    return classify(res.status, json);
+    return classify(res.status, json, res.headers.get("retry-after"));
   } catch {
     return classify(0, null);
   }
@@ -310,52 +329,38 @@ async function follow(key: string, captureId: string, kind: CaptureCard["kind"],
 export const isFollowing = (captureId: string) => followingIds.has(captureId);
 
 /**
- * Follows a capture over GET /api/captures/:id/events. Resolves true once it reached its outcome, false to fall back to
- * polling: no EventSource, too many streams open, the stream failed (a 404 or a sign-out shows as that, and the poll
- * then says what it was), or it said nothing for STREAM_SILENCE_MS (after connecting or after a dropped connection
- * EventSource is retrying).
+ * Follows a capture over its event stream (openCaptureStream). Resolves true once it reached its outcome, false to fall
+ * back to polling: no stream to be had, or the stream gave up.
  */
 function stream(key: string, captureId: string, kind: CaptureCard["kind"], createdAt: number): Promise<boolean> {
-  if (!takeStream()) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const es = new EventSource(`/api/captures/${captureId}/events`);
     let done = false;
     let busy = Promise.resolve();
-    let silence: ReturnType<typeof setTimeout> | undefined;
     const end = (final: boolean) => {
       if (done) return;
       done = true;
-      clearTimeout(silence);
-      es.close();
-      releaseStream();
+      close?.();
       resolve(final);
     };
-    const watch = () => {
-      clearTimeout(silence);
-      silence = setTimeout(() => end(false), STREAM_SILENCE_MS);
-    };
-    watch();
-    es.onmessage = (e) => {
-      clearTimeout(silence);
-      let view: CaptureResponse;
-      try {
-        view = JSON.parse(e.data as string) as CaptureResponse;
-      } catch {
-        return;
-      }
-      // Applied in order: a final view waits for the outbox write of the update before it.
-      // A failed apply (the outbox write, say) leaves it to the poll, which applies the state again.
-      busy = busy
-        .then(async () => {
-          if (!done && (await apply(key, captureId, kind, createdAt, view))) end(true);
-        })
-        .catch(() => end(false));
-    };
-    es.onerror = () => {
-      // Closed for good (an error status): poll instead. Otherwise it is reconnecting: give it a moment.
-      if (es.readyState === EventSource.CLOSED) end(false);
-      else watch();
-    };
+    const close = openCaptureStream(captureId, {
+      message: (data) => {
+        let view: CaptureResponse;
+        try {
+          view = JSON.parse(data) as CaptureResponse;
+        } catch {
+          return;
+        }
+        // Applied in order: a final view waits for the outbox write of the update before it.
+        // A failed apply (the outbox write, say) leaves it to the poll, which applies the state again.
+        busy = busy
+          .then(async () => {
+            if (!done && (await apply(key, captureId, kind, createdAt, view))) end(true);
+          })
+          .catch(() => end(false));
+      },
+      giveUp: () => end(false),
+    });
+    if (!close) end(false);
   });
 }
 
@@ -421,35 +426,36 @@ function forgetPending(captureId: string) {
 }
 
 /**
- * A capture's final state on its card. A routed card was already shown as saved: when it saved, nothing changes on it
- * (it may have flown away already, and is not brought back). A routed entry held for its details (`decision.unfilled`)
- * gets a quiet card of its own, under a new key, since the routed one may be mid-flight (it still flies and goes); any
- * other outcome (a later attempt that ended unsure of the app, or failed) shows as usual, the held drawer included.
+ * A capture's final state on its card. A routed card was already shown as saved: when it saved there, nothing changes
+ * on it (it may have flown away already, and is not brought back). Any other ending of a routed entry (held for its
+ * details, `decision.unfilled`; a retry that saved it in another table, ended unsure of the app, or failed) gets a card
+ * of its own under a new key, since the routed one may be mid-flight (it still flies and goes). A card never shown as
+ * routed settles in place. An entry held for its details says so quietly (UNFILLED_NOTICE); one held for its app opens
+ * the held drawer as usual.
  */
 function settle(key: string, kind: CaptureCard["kind"], createdAt: number, captureId: string, view: CaptureResponse) {
   const status = view.capture.status as string;
   const heard = view.capture.transcript;
   const filed = status === "saved" || status === "confirmed";
   const card = cards.find((c) => c.key === key);
-  const wasRouted = pending.some((p) => p.captureId === captureId) || !!card?.routed;
+  const routedTo = pending.find((p) => p.captureId === captureId)?.collectionId ?? card?.stageDetail?.collectionId ?? null;
+  const wasRouted = !!routedTo || !!card?.routed;
   forgetPending(captureId);
-  if (filed && wasRouted) {
-    if (card) setCard(key, { kind, createdAt, heard, captureId, result: view });
+  // Saved where the card said (a retry decides afresh, and may have saved it elsewhere: that gets a card of its own).
+  if (filed && wasRouted && (!routedTo || view.collection?.id === routedTo)) {
+    if (card) setCard(key, { kind, createdAt, heard, captureId, result: view, state: "filed" });
     announce(true);
     return;
   }
-  if (status === "needs_confirmation" && (view.capture.decision as { unfilled?: string }).unfilled) {
-    setCard(`${key}:unfilled`, { kind, createdAt, heard, captureId, state: "failed", result: view, error: UNFILLED_NOTICE });
-    announce(true);
-    return;
-  }
-  // Shown as routed by an earlier attempt, now ending otherwise: a card of its own (the routed one flies and goes).
-  const at = card?.routed ? `${key}:final` : key;
+  // A card already shown as saved (routed) may be mid-flight or gone: any other ending gets a card of its own. A card
+  // that never got that far (the stream's first message was already the outcome, say) settles in place.
+  const at = wasRouted ? `${key}:final` : key;
+  // Held for its details after routing (`decision.unfilled`): a quiet notice, filled in from Logs.
+  const unfilled = status === "needs_confirmation" && !!(view.capture.decision as { unfilled?: string }).unfilled;
   // Held (the pipeline was not sure where it goes): not saved yet, and the Logs page is where it is confirmed.
-  const held = status === "needs_confirmation" ? "Not sure where this goes: confirm it in Logs." : null;
-  // Speech-to-text did not answer: the card offers to try again (the audio is on the server).
-  const retry = !filed && canRetryStt(view.capture);
-  setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: !!held, retry, result: view, error: filed ? undefined : (held ?? view.capture.error ?? "This was not saved.") });
+  const held = status === "needs_confirmation" && !unfilled ? "Not sure where this goes: confirm it in Logs." : null;
+  const error = filed ? undefined : unfilled ? UNFILLED_NOTICE : (held ?? view.capture.error ?? "This was not saved.");
+  setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: !!held, result: view, error });
   announce(true);
 }
 

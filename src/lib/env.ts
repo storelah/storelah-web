@@ -15,9 +15,32 @@ function optional(name: string, fallback: string): string {
   return process.env[name] || fallback;
 }
 
+/** A whole number >= 0 from the environment, else `fallback` (unset, empty or not a whole number). */
+function count(name: string, fallback: number): number {
+  const n = Number(process.env[name]);
+  return process.env[name] && Number.isInteger(n) && n >= 0 ? n : fallback;
+}
+
 /** Readable without any secrets, so pages can show which model builds apps. */
 function generateModelName() {
   return optional("QWEN_MODEL_GENERATE", "qwen3.8-max");
+}
+
+/** Capture speech-to-text is permanently xAI grok on OpenRouter (decision 2026-10-14). */
+const STT_DEFAULT_MODEL = "x-ai/grok-stt-1.0";
+let sttModelWarned = false;
+function sttModel(): string {
+  const model = optional("OPENROUTER_STT_MODEL", STT_DEFAULT_MODEL);
+  if (model.startsWith("x-ai/")) return model;
+  if (!sttModelWarned) {
+    sttModelWarned = true;
+    console.warn(`[env] OPENROUTER_STT_MODEL is not an xAI model; using ${STT_DEFAULT_MODEL}. Unset OPENROUTER_STT_MODEL (and STT_ROUTE, QWEN_ASR_MODEL).`);
+  }
+  return STT_DEFAULT_MODEL;
+}
+
+function sttKeyterms(): boolean {
+  return process.env.OPENROUTER_STT_KEYTERMS === "true";
 }
 
 export const env = {
@@ -64,19 +87,32 @@ export const env = {
     baseUrl: optional("DASHSCOPE_BASE_URL", "https://dashscope-intl.aliyuncs.com").replace(/\/$/, ""),
     generateModel: generateModelName(),
     extractModel: optional("QWEN_MODEL_EXTRACT", "qwen3.8-flash"),
-    asrModel: optional("QWEN_ASR_MODEL", "qwen3-asr-flash"),
   }),
 
   /**
-   * Speech-to-text. OpenRouter (e.g. microsoft/mai-transcribe-2) when OPENROUTER_API_KEY and
-   * OPENROUTER_STT_MODEL are set, otherwise Qwen3-ASR on Model Studio. If the OpenRouter call fails
-   * the capture falls back to Qwen3-ASR and records why.
+   * Capture speech-to-text: OpenRouter's POST /api/v1/audio/transcriptions with OPENROUTER_STT_MODEL (default
+   * x-ai/grok-stt-1.0). There is no other route (Qwen3-ASR is never used for captures): without OPENROUTER_API_KEY
+   * a voice capture cannot be transcribed, and its job fails after its retries with the missing-variable error.
+   * OPENROUTER_STT_KEYTERMS=true sends the app and table names as xAI key terms (sttKeyterms below).
+   * Only an xAI model (x-ai/...) is honoured: anything else, such as a leftover microsoft/mai-transcribe-2 from the old
+   * .env.production.example, is replaced by the default with a warning (MAI's ~5 s answers would time out every
+   * attempt under the capture's hedging policy).
    */
-  stt: (): { route: "openrouter"; apiKey: string; model: string } | { route: "qwen" } => {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    const model = process.env.OPENROUTER_STT_MODEL;
-    return apiKey && model ? { route: "openrouter", apiKey, model } : { route: "qwen" };
-  },
+  stt: (): { apiKey: string; model: string; keyterms: boolean } => ({
+    apiKey: required("OPENROUTER_API_KEY"),
+    model: sttModel(),
+    keyterms: sttKeyterms(),
+  }),
+
+  /**
+   * OPENROUTER_STT_KEYTERMS=true: capture speech-to-text sends the app and table names as xAI key terms. Off by
+   * default (they made grok return empty transcripts, src/lib/ai/asr.ts). Readable without the API key, so the
+   * pipeline can decide whether to wait for the names before it transcribes.
+   */
+  sttKeyterms,
+
+  /** The capture speech-to-text model with the xAI-only rule applied (see stt above); readable without the API key. */
+  sttModel,
 
   /**
    * Jev (TypeSafe AI) reachable two ways, picked from whichever key is present:
@@ -117,18 +153,44 @@ export const env = {
   payloadSecret: () => process.env.PAYLOAD_SECRET || createHmac("sha256", required("BETTER_AUTH_SECRET")).update("storelah:payload:v1").digest("hex"),
 
   /**
-   * The pre-release code (6 digits, PRERELEASE_CODE_LENGTH in src/lib/prerelease.ts): entered once in the app after
-   * sign-in, or on the landing page by holding the wordmark (src/components/landing/HoldUnlock.tsx).
+   * The pre-release code (6 digits, PRERELEASE_CODE_LENGTH in src/lib/prerelease.ts): entered once, on the landing page,
+   * by holding the wordmark (src/components/landing/HoldUnlock.tsx).
    */
   prereleaseCode: () => required("PRERELEASE_CODE"),
 
   /**
-   * The pre-release gate: on unless PRERELEASE_GATE=off. While on, anyone can look around (every page, empty) but
-   * only a signed-in user who entered PRERELEASE_CODE can build, record or type an entry. Off, signing in is enough.
+   * The pre-release gate: on unless PRERELEASE_GATE=off. While on, only a signed-in user who entered PRERELEASE_CODE
+   * sees any app page (the rest are sent to the landing page). Off, signing in is enough (Log in on the landing page).
+   * The code is asked once per account, not per sign-in.
    */
   prereleaseGate: () => process.env.PRERELEASE_GATE?.trim().toLowerCase() !== "off",
 
   captureAutosaveThreshold: () => Number(optional("CAPTURE_AUTOSAVE_THRESHOLD", "0.8")),
+
+  /**
+   * Per-user limits on the routes that spend money on models (src/lib/rate-limit.ts). Two layers:
+   *  - burst, per action and minute (internal, against scripts and stuck clients): `capture` covers recordings, typed
+   *    entries and confirming a held entry; `build` the Build chat; `generate` one-shot app builds; `design` designed
+   *    views; `voice` voice-session tokens. RATE_LIMIT_<ACTION>_PER_MINUTE.
+   *  - the weekly quota the person sees on Settings, per kind of work, from Monday 00:00 Kuala Lumpur time: Build
+   *    (build chat turns, app builds, view designs) and Ingest (entries, confirmations, voice sessions).
+   *    QUOTA_BUILD_PER_WEEK, QUOTA_INGEST_PER_WEEK.
+   * 0 switches a limit off.
+   */
+  rateLimits: () => ({
+    capture: count("RATE_LIMIT_CAPTURE_PER_MINUTE", 30),
+    build: count("RATE_LIMIT_BUILD_PER_MINUTE", 10),
+    generate: count("RATE_LIMIT_GENERATE_PER_MINUTE", 10),
+    design: count("RATE_LIMIT_DESIGN_PER_MINUTE", 10),
+    voice: count("RATE_LIMIT_VOICE_PER_MINUTE", 3),
+  }),
+  quotas: () => ({
+    build: count("QUOTA_BUILD_PER_WEEK", 200),
+    ingest: count("QUOTA_INGEST_PER_WEEK", 1000),
+  }),
+
+  /** Lifetime of a voice-session token (LiveKit): the time the browser has to join with it. VOICE_TOKEN_TTL, default 5m. */
+  voiceTokenTtl: () => optional("VOICE_TOKEN_TTL", "5m"),
 
   /**
    * The app's public origin, for absolute links in emails: BETTER_AUTH_URL, else Railway's public domain (as auth and

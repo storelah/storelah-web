@@ -8,7 +8,7 @@ Last updated 2026-10-02.
 - Single shared Postgres; `tenant_id` on every table; row-level security enforced through the non-superuser role `app_user`.
 - Schema as data: user tables are `collections` rows, columns are `fields` rows, entries are `records` rows with a JSONB `data` column. Adding a field is an INSERT. Field keys are permanent, labels are cosmetic.
 - Fixed component registry with a JSON Schema and version per component type. The LLM only fills configs.
-- AI vendors: Qwen via Alibaba Cloud Model Studio (`DASHSCOPE_API_KEY`) for generation, extraction and speech-to-text; Jev by TypeSafe AI (`TYPESAFE_API_KEY`) for routing and labelling. Storage: MinIO (S3-compatible) on Railway. Not Vercel, not Cloudflare R2, not other LLM vendors. See `decisions/`.
+- AI vendors: Qwen via Alibaba Cloud Model Studio (`DASHSCOPE_API_KEY`) for generation, extraction and the voice agent's speech; capture speech-to-text is xAI `grok-stt-1.0` via OpenRouter (`OPENROUTER_API_KEY`), never Qwen3-ASR; Jev by TypeSafe AI (`TYPESAFE_AI_API_KEY`) for routing and labelling. Storage: S3-compatible, MinIO locally and a Railway Bucket in production. Not Vercel, not Cloudflare R2, not other LLM vendors. See `decisions/`.
 
 ## Where things live
 
@@ -24,7 +24,7 @@ Last updated 2026-10-02.
 | Prompt to app (blueprint schema, lint, apply) | `src/lib/ai/blueprint.ts` |
 | Capture pipeline (decide, extract, validate, save/hold) | `src/lib/ai/pipeline.ts` |
 | Qwen provider + validated JSON loop | `src/lib/ai/qwen.ts` |
-| Qwen3-ASR | `src/lib/ai/asr.ts` |
+| Capture STT (grok-stt-1.0 on OpenRouter) | `src/lib/ai/asr.ts` |
 | Jev client (AI SDK evaluate; TypeSafe or Vercel AI Gateway) | `src/lib/ai/jev.ts` |
 | LangSmith tracing (two projects) | `src/lib/ai/tracing.ts` |
 | S3 / MinIO | `src/lib/storage/s3.ts` |
@@ -70,7 +70,8 @@ Last updated 2026-10-02.
 - The record button is a luminous blue glass orb (`GlassOrb`), one inline SVG so every browser draws the same pixels: blue body, drifting cyan light bands, a glowing rim and white voice bars that follow the microphone level. Never build glass from an SVG displacement map through `backdrop-filter: url()`: only Chromium draws it (Safari paints nothing, Firefox drops the whole backdrop-filter). A page-magnifying loupe (a scaled DOM copy of `<main>`), Fluid Glass (three.js), a colour fluid, a mesh gradient and Shape Waves were tried before and replaced at the user's request.
 - `fiber` and `drei` can pull a newer `@types/three` than the `three` we run, which breaks the type-check with errors about `Object3D`. `pnpm-workspace.yaml` pins one copy through `overrides`.
 - A `fixed` element that is a direct child of a `space-y-*` container gets a bottom margin from it and stops short of the screen edge. Wrap floating layers in a `display: contents` element (see CaptureDock).
-- New signed-in pages must be added to the `matcher` in `src/proxy.ts` and call `requirePageAccess()`.
+- The whole app is members only (signed in plus the pre-release code). A page in the `(app)` group is gated by its layout (`requirePageAccess()`, which redirects to `/?next=<page>`); also add it to the `matcher` in `src/proxy.ts`, which turns away a request with no session cookie early and stamps the path the gate returns to. `next` is only ever a same-origin path (`safeNext`, `src/lib/next-path.ts`). Public: `/` and the marketing pages, `/api/auth`, `/api/prerelease/*`, `/api/health`, `/api/waitlist`. The landing page's top right is "Log in" for a visitor, "Log out" for someone signed in without the code, "Open app" for a member. A layout does not re-run on client navigation, and a crafted RSC request can skip it, so the layout is not the only check: a page must read member data only through `pageMember()` / `currentTenantId()` (which throws without access), or call `requirePageAccess()` itself. Pages with nothing private (the template gallery, `/docs`) rely on the layout and the proxy.
+- The Build page's template preview is `/build?preview=<slug>`: a Vaul sheet (bottom on a phone, right panel from sm) drawn from the server action `templatePreview` with the same `TemplateOverview` as `/templates/[slug]`. Opening it pushes a history entry, so back closes it.
 - `next start` on this machine reads `.env.production`, which holds Railway reference variables, not real URLs. Verify locally with `pnpm dev`.
 - No Claude or Anthropic attribution in commits, PRs or issues (user rule).
 - Do not commit unless the user asks.

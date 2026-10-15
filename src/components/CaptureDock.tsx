@@ -7,15 +7,14 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
 import { rowName } from "@/components/CaptureResult";
 import LatticeLoader from "@/components/reactbits/LatticeLoader";
-import { Button, cx } from "@/components/ui";
+import { cx } from "@/components/ui";
 import { GlassOrb } from "@/components/GlassOrb";
-import { useGate } from "@/components/auth/AccessGate";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { CAPTURE_CHANGED, captureQueue, UNFILLED_NOTICE, type CaptureCard, type CaptureChangedDetail } from "@/lib/audio/capture-queue";
 import { routedApp, stepLabel } from "@/lib/audio/capture-stage";
+import { MAX_TEXT_CHARS } from "@/lib/ingest/upload";
 import type { Capture, Field } from "@/lib/db/schema";
 import { releaseMicrophone, startRecording, type Recorder } from "@/lib/audio/recorder";
-import { STT_RETRY_ERROR } from "@/lib/capture-retry";
 
 /**
  * A stop tap this soon after the start tap is ignored: it is a double tap or a bounce, not a finished entry.
@@ -24,6 +23,13 @@ import { STT_RETRY_ERROR } from "@/lib/capture-retry";
 const DOUBLE_TAP_MS = 300;
 /** A forgotten recording is sent on its own after this long, so the microphone cannot stay open for ever. */
 const MAX_RECORDING_MS = 120_000;
+/** How often a recording keeps the connections to the server, and the server's to speech-to-text, warm. */
+const WARM_EVERY_MS = 3_000;
+
+/** Keeps the upload's and the transcription's connections open while someone speaks (POST /api/capture/warm). */
+function warmCapture() {
+  void fetch("/api/capture/warm", { method: "POST", keepalive: true }).catch(() => {});
+}
 /**
  * How long the recording veil takes to fade in (s). It starts on the tap itself, and the waveform and "Tap to send"
  * wait this long before fading in on top, so the words never show over the unblurred page.
@@ -83,8 +89,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
   const jobs = useSyncExternalStore(captureQueue.subscribe, captureQueue.snapshot, captureQueue.serverSnapshot);
   const [note, setNote] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
-  // A visitor sees the button but is asked to sign in (and for the pre-release code) instead of recording (AccessGate).
-  const gate = useGate();
   const [text, setText] = useState("");
 
   const phaseRef = useRef<Phase>("idle");
@@ -97,6 +101,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
   const startedAt = useRef(0);
   const frame = useRef(0);
   const capTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const warmTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   // The button swells a little with the voice; set straight from the audio loop, no re-renders.
   const pulse = useMotionValue(1);
@@ -127,12 +132,12 @@ export function CaptureDock({ appId }: { appId?: string }) {
 
   /** Tap to start: the page flips into recording at once, and the microphone opens (only now). */
   async function start() {
-    if (gate.locked) return gate.ask();
     if (active.current) return;
     active.current = true;
     setPhase("recording");
     setNote(null);
     startedAt.current = performance.now();
+    warmCapture();
     const open = startRecording();
     opening.current = open;
     let rec: Recorder;
@@ -154,6 +159,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
     }
     recorder.current = rec;
     capTimer.current = setTimeout(() => void latest.current.finish(true), MAX_RECORDING_MS);
+    warmTimer.current = setInterval(warmCapture, WARM_EVERY_MS);
     navigator.vibrate?.(14);
     tick();
   }
@@ -163,6 +169,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
     if (!active.current) return;
     active.current = false;
     clearTimeout(capTimer.current);
+    clearInterval(warmTimer.current);
     setPhase("idle");
     stopLoop();
     const rec = recorder.current;
@@ -178,8 +185,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
       return;
     }
     navigator.vibrate?.([8, 40, 8]);
-    // Tap to send → the recording in hand: MediaRecorder's last chunk, nothing re-encoded here (timings.clientStop).
-    const released = performance.now();
     let blob: Blob;
     try {
       blob = await rec.stop();
@@ -187,7 +192,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
       setNote(`Not saved: ${(e as Error).message}`);
       return;
     }
-    void captureQueue.submit({ kind: "voice", audio: blob, appId, clientStopMs: Math.round(performance.now() - released) });
+    void captureQueue.submit({ kind: "voice", audio: blob, appId });
   }
 
   /** A tap (or Space/Enter): starts a recording, or stops and sends the one in progress. */
@@ -248,7 +253,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
 
   function sendText(e: FormEvent) {
     e.preventDefault();
-    if (gate.locked) return gate.ask();
     const typed = text.trim();
     if (!typed) return;
     void captureQueue.submit({ kind: "text", text: typed, appId });
@@ -316,7 +320,6 @@ export function CaptureDock({ appId }: { appId?: string }) {
                   reduce={!!reduce}
                   onBinned={() => captureQueue.dismiss(job.key)}
                   onDismiss={() => captureQueue.dismiss(job.key)}
-                  onRetry={() => void captureQueue.retry(job.key)}
                   // Being settled in the drawer: it stays until that ends.
                   settling={job.key === settling?.key}
                 />
@@ -406,6 +409,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
                   autoFocus
                   className="min-w-0 flex-1 bg-transparent px-4 py-2 text-sm text-ink outline-none placeholder:text-ink-3"
                   placeholder="nasi lemak, five ringgit, cash"
+                  maxLength={MAX_TEXT_CHARS}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                 />
@@ -450,7 +454,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
 
           <button
             type="button"
-            onClick={() => (gate.locked ? gate.ask() : setTyping((v) => !v))}
+            onClick={() => setTyping((v) => !v)}
             aria-label={typing ? "Back to voice" : "Type instead"}
             title={typing ? "Back to voice" : "Type instead"}
             // On a phone, beside the mic it is a small badge on its shoulder, clear of the tab bar's items; beside the
@@ -478,8 +482,7 @@ type DockDemo = { cards: Job[]; held?: Job };
 /**
  * Development only: `?dock-demo=<state>` renders the dock with one capture card in that state, with no capture, for
  * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`, `routed` (ticked "Saved to Money",
- * then it flies), `unfilled` (routed, then its details could not be filled in), `retry` (speech-to-text did not answer:
- * "Try again"). `held` opens the held-entry drawer
+ * then it flies), `unfilled` (routed, then its details could not be filled in). `held` opens the held-entry drawer
  * (HeldCaptureDrawer) on a made-up entry with one place offered, `held-long` on one with two places and enough
  * columns to scroll, and `held-missing` on the voice agent's question about a missing amount; tapping an app, Save
  * and Discard there fail (the capture does not exist), which is fine for looking at it.
@@ -509,8 +512,6 @@ function useDockDemo(): DockDemo | null {
       return card({ state: "filed", routed: true, stage: "routed", stageDetail: { ...detail, appSlug: "money" } });
     case "unfilled":
       return card({ state: "failed", error: UNFILLED_NOTICE });
-    case "retry":
-      return card({ state: "failed", heard: "", error: STT_RETRY_ERROR, retry: true });
     case "held":
     case "held-long":
     case "held-missing":
@@ -620,21 +621,7 @@ function demoHeld(mode: "held" | "held-long" | "held-missing"): Job {
  * the step being worked on, then resolves into a tick. Once ticked it flies into its app and
  * calls `onBinned`.
  */
-function JobCard({
-  job,
-  reduce,
-  onBinned,
-  onDismiss,
-  onRetry,
-  settling,
-}: {
-  job: Job;
-  reduce: boolean;
-  onBinned: () => void;
-  onDismiss: () => void;
-  onRetry: () => void;
-  settling: boolean;
-}) {
+function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; reduce: boolean; onBinned: () => void; onDismiss: () => void; settling: boolean }) {
   const card = useRef<HTMLDivElement>(null);
   // The step the server is really on, in words ("Understanding what you want", "Filing in Expenses").
   const step = stepLabel(job.stage, job.stageDetail);
@@ -648,7 +635,8 @@ function JobCard({
   // Routed: the app is known from the step before the entry is saved (and before the result exists).
   const slug = job.result?.collection?.appSlug ?? job.stageDetail?.appSlug ?? undefined;
   // Still on its way to the server: kept in the outbox, so it is safe to close the tab.
-  const sendingLabel = job.waiting === "offline" ? "Waiting for a connection" : job.waiting === "signed-out" ? "Sign in to send it" : job.kind === "voice" ? "Uploading" : "Sending";
+  const sendingLabel =
+    job.waiting === "offline" ? "Waiting for a connection" : job.waiting === "limited" ? "Waiting to send" : job.waiting === "signed-out" ? "Sign in to send it" : job.kind === "voice" ? "Uploading" : "Sending";
 
   // Filed: rest a moment so the tick can be read, then fly to the app and shrink into it.
   useEffect(() => {
@@ -683,13 +671,12 @@ function JobCard({
   }, [filed, slug, reduce]);
 
   // Failures stay long enough to read, then clear themselves; not while the drawer is settling it (the clock restarts
-  // when the drawer closes without settling it), and not one that can be tried again (it waits for the tap or the ×).
-  const retry = failed && !!job.retry;
+  // when the drawer closes without settling it).
   useEffect(() => {
-    if (!failed || settling || retry) return;
+    if (!failed || settling) return;
     const timer = setTimeout(() => latest.current.onDismiss(), FAILED_STAY_MS);
     return () => clearTimeout(timer);
-  }, [failed, settling, retry]);
+  }, [failed, settling]);
 
   const fields = job.result?.collection?.fields ?? [];
   const names = (job.result?.capture.entries ?? []).map((e) => rowName(fields, e));
@@ -719,12 +706,9 @@ function JobCard({
           />
         </div>
         {failed && job.error && <p className="text-xs leading-relaxed text-ink-2">{job.error}</p>}
-        {retry && (
-          <Button type="button" size="sm" variant="secondary" onClick={onRetry} disabled={job.retrying}>
-            {job.retrying ? "Trying again…" : "Try again"}
-          </Button>
-        )}
         {job.late && (filed || failed) && <p className="text-xs text-ink-3">While you were away</p>}
+        {/* Over the rate limit: the server's own words say how long (src/lib/rate-limit-core.ts). */}
+        {job.waiting === "limited" && job.error && <p className="text-xs leading-relaxed text-ink-2">{job.error}</p>}
         {job.waiting && <p className="text-xs leading-relaxed text-ink-3">Kept on this device; it is sent as soon as it can be.</p>}
       </div>
       {(failed || job.waiting) && (

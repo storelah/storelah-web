@@ -12,7 +12,7 @@ src/prompts/
 │       └── user.ts                the person's sentence
 ├── PROMPTS-INGEST-DATA/
 │   ├── README.md                  steps in order: TRANSCRIBE → DECIDE → EXTRACT → VALIDATE/GATE
-│   ├── TRANSCRIBE/qwen3-asr.ts    the ASR options (no prompt)
+│   │                              (TRANSCRIBE has no prompt file: grok-stt, src/lib/ai/asr.ts)
 │   ├── DECIDE/questions.ts        the Jev questions: app, table, labels
 │   ├── DECIDE/fallback.ts         the same questions for Qwen when Jev is absent
 │   └── EXTRACT/
