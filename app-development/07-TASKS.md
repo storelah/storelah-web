@@ -5,7 +5,8 @@
 - One conventional commit per task: `<type>(<scope>): <title>\n\n<what and why>\n\nTask: Txx`. No `Co-Authored-By`, no "Generated with", checked against `co-authored-by:.*(claude|anthropic)|generated with \[?claude|claude\.com/claude-code|noreply@anthropic\.com`.
 - ≤400 changed lines per task (planner splits otherwise). Gates before commit (`06-TESTING.md`).
 - `depends_on` must be `done`. The lockfile is settled by #30; only T13 touches it (root `@better-auth/expo`, `@better-auth/core` 1.7.7) and runs alone. Never bump Expo versions in a task.
-- **Baseline:** PR #30 (`feat/mobile-app-foundation`: workspace, `packages/shared` skeleton, `apps/mobile` scaffold, gates, `mobile.yml`, these docs) stays open overnight; M1 stacks on its branch head, and a review lane takes #30 itself to two clean reviews. A title starting `**done in #30**` is satisfied by that branch: status `done`, commit = `origin/feat/mobile-app-foundation` head at plan-read time (#30's merge commit if it has merged), never run. A title starting `**narrowed by #30**` lists only the remainder and runs normally.
+- **Baseline:** PR #30 (`feat/mobile-app-foundation`: workspace, `packages/shared` skeleton, `apps/mobile` scaffold, gates, `mobile.yml`, these docs) is merged; M1 starts from `main`. A title starting `**done in #30**` is satisfied by `main`: status `done`, commit = #30's merge commit, never run. A title starting `**narrowed by #30**` lists only the remainder and runs normally.
+- Every milestone PR targets `main` (`--base main`; no stacked PRs). A heading's "from" names the branch it starts from; its PR base is always `main`.
 - Milestone branches never amended, rebased or force-pushed. A child takes new parent commits only by merge commit (the parent → child cascade, `05-ORCHESTRATION.md` §4).
 - Lanes **S** shared, **B** backend, **Ma/Mb** mobile group work by area. The loop runs a milestone's tasks one at a time, in table order, in that milestone's worktree `~/wt/Mn`; parallelism comes from review lanes running beside the next milestone (`05-ORCHESTRATION.md` §3-4).
 - **Tier A** = overnight target; rest is Tier B in parking order. Every transitive dependency of a Tier A task is promoted to Tier A at run start (T08b today).
@@ -13,7 +14,7 @@
 - Gates are named inside the acceptance cell (`G-*` from `06-TESTING.md`, plus any literal command there).
 - Skill keys: **V** `vercel-react-native-skills`, **A** `animate-expo`, **R** `react-native-best-practices`, **D** `apple-design` (verifier), **I** `ios-design-agent-skill` + `apple-design` (implementer, polish pass), **N** read `node_modules/next/dist/docs/` + `docs/agents/working-notes.md` + relevant `docs/architecture/*.md`, **SEC** security-review lens (verifier).
 
-## M1 shared: `feat/mobile-m1-shared` from `feat/mobile-app-foundation` head → PR-1 → `feat/mobile-app-foundation`
+## M1 shared: `feat/mobile-m1-shared` from `main` → PR-1 → `main`
 
 | id | lane | tier | title | depends_on | files | acceptance | skill |
 |---|---|---|---|---|---|---|---|
@@ -33,7 +34,7 @@
 | T11 | S | A | Docs: `docs/architecture/mobile.md`, `working-notes.md`, `AGENTS.md` pointer, `docs/README.md` | T10 | those docs | G-ROOT | — |
 | T12-open | S | A | Push, G-BUILD, open PR-1 (house description); merge-safe alone | T11 | — | review lane R1 starts | — |
 
-## M2 backend: `feat/mobile-m2-backend` from M1 head → PR-2 → `feat/mobile-m1-shared`
+## M2 backend: `feat/mobile-m2-backend` from M1 head → PR-2 → `main`
 
 | id | lane | tier | title | depends_on | files | acceptance | skill |
 |---|---|---|---|---|---|---|---|
@@ -49,7 +50,7 @@
 | T13b | B | B | Reviewer login (env-gated) + `scripts/reviewer-ensure.ts` + `scripts/apple-secret.ts` (Apple client-secret JWT) + runbook note | T13 | `src/lib/auth.ts`, `src/lib/env.ts`, `scripts/reviewer-ensure.ts`, `scripts/apple-secret.ts`, `docs/setup/railway.md` | G-ROOT; G-AGENT | N, SEC |
 | T19-open | B | A | Merge M1 head, push, G-BUILD, open PR-2 | T19 | — | review lane R2 | — |
 
-## M3 mobile foundation: `feat/mobile-m3-foundation` from M1 head → PR-3 → `feat/mobile-m2-backend`
+## M3 mobile foundation: `feat/mobile-m3-foundation` from M1 head → PR-3 → `main`
 
 | id | lane | tier | title | depends_on | files | acceptance | skill |
 |---|---|---|---|---|---|---|---|
@@ -66,7 +67,7 @@
 | T27 | Mb | A | Settings: usage, your templates, admin link, sign out (outbox warning), delete account with re-auth | T22 | `apps/mobile/app/settings/*`, `src/features/profile/*` | G-MOBILE | V, D, SEC |
 | T28-open | Ma | A | Merge M2 head, push, open PR-3 | T25,T26,T27 | — | review lane R3 | — |
 
-## M4 app page: `feat/mobile-m4-app-page` from M3 head → PR-4 → `feat/mobile-m3-foundation`
+## M4 app page: `feat/mobile-m4-app-page` from M3 head → PR-4 → `main`
 
 | id | lane | tier | title | depends_on | files | acceptance | skill |
 |---|---|---|---|---|---|---|---|
@@ -81,7 +82,7 @@
 | T36 | Ma | B | Edit mode, SortableBento, ComponentMenu, BackHandler | T30a,T25 | `apps/mobile/src/features/apps/EditMode*`, `src/renderer/SortableBento.tsx` | G-MOBILE | V, A, D |
 | T37-open | — | A | Push, open PR-4 | T30b,T33 (+ done Tier B) | — | review lane R4 | — |
 
-## M5 capture: `feat/mobile-m5-capture` from M4 head → PR-5 → `feat/mobile-m4-app-page`
+## M5 capture: `feat/mobile-m5-capture` from M4 head → PR-5 → `main`
 
 | id | lane | tier | title | depends_on | files | acceptance | skill |
 |---|---|---|---|---|---|---|---|
@@ -94,7 +95,7 @@
 | T38b | Ma | B | Android PCM recorder (`@siteed/expo-audio-studio`), WAV fixture through `checkAudio()`, un-hide mic | T38 | `apps/mobile/src/features/capture/recorder.android.ts`, `agent/tests/fixtures/android.wav` | G-MOBILE; G-AGENT | V, R |
 | T42-open | — | A | Push, open PR-5 | T40b,T41a,T41b | — | review lane R5 | — |
 
-## M6 build, templates, voice, polish: `feat/mobile-m6-build-voice` from M5 head → PR-6 → `feat/mobile-m5-capture`
+## M6 build, templates, voice, polish: `feat/mobile-m6-build-voice` from M5 head → PR-6 → `main`
 
 | id | lane | tier | title | depends_on | files | acceptance | skill |
 |---|---|---|---|---|---|---|---|

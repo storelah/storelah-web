@@ -5,7 +5,7 @@
 | Topic | Choice | Why / source |
 |---|---|---|
 | Build approach | Full native (supersedes WebView-first `todo-for-web-to-app-migration.md:3-5,41-50`) | user request |
-| PRs | 6 stacked milestone PRs; the orchestrator opens each PR at its `Tnn-open` row; review lanes have no dependents | graph never stalls on CI; small diffs get real reviews |
+| PRs | 6 milestone PRs, every one with base `main` (no stacked PRs; a milestone may branch from its parent's head); the orchestrator opens each PR at its `Tnn-open` row; review lanes have no dependents | graph never stalls on CI; small diffs get real reviews |
 | Auth transport | Cookie header via `@better-auth/expo`, not bearer | `src/proxy.ts:65` is cookie-presence only; `access.ts:43` unchanged |
 | Pre-release | sign in first, then `POST /api/prerelease/pass` signed-in branch | `prerelease/pass/route.ts:42-45`; pass cookie not kept by Expo |
 | Account deletion | better-auth `user.deleteUser` (`/api/auth/delete-user`, in 1.7.7) + `beforeDelete` → `deleteAccountData`; no `DELETE /api/me` | `tenants` SELECT-only policy (`schema.ts:43-58`) → owner-connection delete, cascades (`:71,99,153,178,218,246,295,358,775`) |
@@ -23,7 +23,7 @@
 | App Review access | env-gated reviewer login (P1) or `PRERELEASE_GATE=off` / code in Review Notes; "Invite code" label | Guidelines 2.1 / 2.2 |
 | AI consent | one-time consent step naming processors; kv P0, `auth_users.aiConsentAt` P1 | Guideline 5.1.2(i) |
 | Privacy policy | `(marketing)/privacy` page linked from sign-in + Settings, P0 | Guideline 5.1.1(i), Play Data safety |
-| Review loop | two clean reviews in a row per PR (a streak of 1 gets a confirming rerun in the morning); ≤2 lanes; `Tests` green; children take parent commits only by merge commit (parent → child cascade at prepare, PR open and each lane cycle) and retarget | shared subscription; `cancel-in-progress` (`claude-code-review.yml:54-62`) |
+| Review loop | two clean reviews in a row per PR (a streak of 1 gets a confirming rerun in the morning); ≤2 lanes; `Tests` green; children take parent commits only by merge commit (parent → child cascade at prepare, PR open and each lane cycle); PR base checked to be `main` | shared subscription; `cancel-in-progress` (`claude-code-review.yml:54-62`) |
 | Overnight DB | throwaway Postgres 5499 (`storelah-test-pg`); every DB gate refuses other host:port | dev DB 5434 and another project's 5432 live |
 | Shared test runner | `node:test` via `tsx` | matches `agent/tests` (`agent:test`, `package.json:41`) |
 | Upload | `expo-file-system/legacy` `uploadAsync` MULTIPART (BACKGROUND on iOS; Android resumes on foreground) | verified export in 57.0.7 |
@@ -31,7 +31,7 @@
 | Styling | `StyleSheet` + typed tokens, no NativeWind | NativeWind 4 is Tailwind v3 line; web is Tailwind v4 |
 | Gesture handler | v2 builder API (~2.32.0) | SDK 57 pin |
 | RNTL | 13.3.3 | 14.x needs `test-renderer` |
-| Baseline | PR #30 (`feat/mobile-app-foundation`) stays open; M1 stacks on its head (PR-1 base = that branch); lane M0 reviews #30 overnight; M3 is a new branch `feat/mobile-m3-foundation`; fallback to `main` if #30 has merged | you approve every PR in the morning; the foundation branch is never reset or rebased |
+| Baseline | PR #30 (`feat/mobile-app-foundation`) is merged; M1 starts from `main`; M3 is a new branch `feat/mobile-m3-foundation`; every PR base is `main` | user rule: no stacked PRs; you approve every PR in the morning |
 | iOS 27 launch | `apps/mobile/plugins/with-scene-lifecycle.js` adopts the UIScene life cycle (SceneDelegate) | iOS 27 asserts at launch without it; SDK 57 template predates it |
 | Simulator builds | prebuild + `xcodebuild` + `simctl install/launch --initialUrl` (`app-commands.md`), iPhone 18 Pro, DeviceHub | `npx expo run:ios` misdetects the simulator as a device on Xcode 27 |
 
@@ -76,10 +76,10 @@ Bearer auth; client-side AI; client SQL; presigned S3 uploads; server m4a transc
 5. Dark mode light-only v1? [yes]
 6. Account deletion keeps `ai_usage_daily` and nulled `ai_usage_log` rows for accounting? [yes]
 7. Overnight DB on 5499? [yes; pruning stale worktrees optional]
-8. Stack M1 on open #30, M3 on new `feat/mobile-m3-foundation`; morning merge #30 then PR-1 … PR-6, retargeting each to `main`? [yes]
+8. M1 from `main`, M3 on new `feat/mobile-m3-foundation`, every PR based on `main`; morning merge PR-1 … PR-6 in order? [yes; settled: PR base is always `main`]
 9. Capture: stop-and-send on background/interruptions, no background recording? [yes]
 10. Push notifications and widgets post-MVP? [yes]
-11. `.claude/` added to `.gitignore`? [in #30; `.git/info/exclude` until it merges]
+11. `.claude/` added to `.gitignore`? [yes, in #30]
 12. App follows `docs/design/design-system.md` (white, Geist), not `ui-libraries.md`? [yes]
 13. Privacy policy and AI-consent wording: agent drafts, you review before launch? [yes]
 14. Reviewer login for App Review via env-gated email/password? [yes, Tier B]

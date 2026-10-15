@@ -56,7 +56,7 @@ Install the simulator `.app` with `xcrun simctl install booted <path>/Storelah.a
 
 ## Merge order
 
-#30 (`feat/mobile-app-foundation`) first, then PR-1 → PR-2 → … → PR-6 on GitHub. PR-1 targets `feat/mobile-app-foundation`, each later PR its parent. As each parent merges, retarget the next child: `gh pr edit <n> --base main` (merge `main` into it first if GitHub shows a conflict), then merge it. A child merged into a dead base never reaches `main`; never call a child ready until it targets `main`.
+PR-1 → PR-2 → … → PR-6 on GitHub, in milestone order. Every PR targets `main`; a child's diff includes its parent's commits until the parent merges, then GitHub shows fewer commits (merge `main` into it first if GitHub shows a conflict). Check `gh pr view <n> --json baseRefName` is `main` before merging; a stray base is fixed with `gh api -X PATCH repos/storelah/storelah-web/pulls/<n> -f base=main` (`gh pr edit --base` fails with a Projects-classic GraphQL error).
 
 ## Submission checklist (also in `apps/mobile/README.md`, T49)
 
