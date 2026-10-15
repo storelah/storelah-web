@@ -20,6 +20,7 @@ import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
 import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import Logout01Icon from "@hugeicons/core-free-icons/Logout01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
+import MicOff01Icon from "@hugeicons/core-free-icons/MicOff01Icon";
 import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
@@ -30,7 +31,9 @@ import Sent02Icon from "@hugeicons/core-free-icons/Sent02Icon";
 import Share01Icon from "@hugeicons/core-free-icons/Share01Icon";
 import TextFontIcon from "@hugeicons/core-free-icons/TextFontIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
+import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
 import UserIcon from "@hugeicons/core-free-icons/UserIcon";
+import VoiceIcon from "@hugeicons/core-free-icons/VoiceIcon";
 import { HugeiconsIcon } from "@hugeicons/react-native";
 
 import { toneColor, useAppTheme, useInk, type Tone } from "./tokens";
@@ -56,6 +59,7 @@ export const ICONS = {
   info: InformationCircleIcon,
   logs: Clock01Icon,
   mic: Mic01Icon,
+  micOff: MicOff01Icon,
   minus: MinusSignIcon,
   more: MoreHorizontalIcon,
   palette: PaintBoardIcon,
@@ -67,6 +71,8 @@ export const ICONS = {
   share: Share01Icon,
   signOut: Logout01Icon,
   text: TextFontIcon,
+  undo: Undo02Icon,
+  voice: VoiceIcon,
 } as const;
 
 export type IconName = keyof typeof ICONS;

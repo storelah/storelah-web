@@ -6,6 +6,7 @@
  */
 import { cx } from "@/components/ui";
 import { pickVoice, voicesFor, type BrowserSpeechSettings, type SpeechLang, type SpeechSample, type VoiceOption } from "./browser-speech";
+import { medianLatency } from "@storelah/shared/capture/speech";
 
 const LANGS: { lang: SpeechLang; label: string }[] = [
   { lang: "en", label: "English voice" },
@@ -29,8 +30,7 @@ export function BrowserVoicePanel({
   onEchoGuard: (on: boolean) => void;
   onStop: () => void;
 }) {
-  const latencies = samples.map((s) => s.latencyMs).filter((n): n is number => n != null);
-  const median = latencies.length ? latencies.slice().sort((a, b) => a - b)[Math.floor(latencies.length / 2)] : null;
+  const median = medianLatency(samples);
 
   return (
     <details className="rounded-[var(--radius-md)] bg-surface px-4 py-3 text-sm">

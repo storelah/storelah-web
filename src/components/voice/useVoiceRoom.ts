@@ -32,42 +32,35 @@ import {
   type RemoteParticipant,
 } from "livekit-client";
 import { BrowserSpeaker, type BrowserSpeechSettings, type SpeechLang, type SpeechSample, type VoiceOption } from "./browser-speech";
-import { INGEST_EVENTS_TOPIC, RPC, TTS_MODE_ATTRIBUTE, type IngestEvent, type RpcConfirm, type RpcReassign, type RpcResponse, type RpcRevise, type RpcSubmitText, type RpcUndo } from "../../../agent/contracts";
+import { INGEST_EVENTS_TOPIC, RPC, TTS_MODE_ATTRIBUTE, type IngestEvent, type RpcConfirm, type RpcReassign, type RpcRevise, type RpcSubmitText, type RpcUndo } from "../../../agent/contracts";
 import type { VoiceTokenRequest, VoiceTokenResponse } from "@/app/api/livekit/token/route";
+import {
+  AGENT_STATE_ATTRIBUTE,
+  BARGE_IN_SAMPLES,
+  ECHO_TAIL_MS,
+  MAX_SAMPLES,
+  RPC_TIMEOUT_MS,
+  TRANSCRIPTION_TOPIC,
+  agentStateOf,
+  finalOnClose,
+  lineId,
+  loudReadings,
+  mergeEvent,
+  readRpcResponse,
+  upsertLine as foldLine,
+  type AgentState,
+  type Phase,
+  type TranscriptLine,
+} from "@storelah/shared/voice/session";
 
-/** Published by @livekit/agents (constants ATTRIBUTE_AGENT_STATE, TOPIC_TRANSCRIPTION, ATTRIBUTE_TRANSCRIPTION_*). */
-const AGENT_STATE_ATTRIBUTE = "lk.agent.state";
-const TRANSCRIPTION_TOPIC = "lk.transcription";
-const SEGMENT_ID_ATTRIBUTE = "lk.segment_id";
-const FINAL_ATTRIBUTE = "lk.transcription_final";
-
-export type AgentState = "initializing" | "idle" | "listening" | "thinking" | "speaking";
-export type Phase = "idle" | "connecting" | "connected";
-export type TranscriptLine = { id: string; who: "you" | "agent"; text: string; final: boolean };
+export type { AgentState, Phase, TranscriptLine } from "@storelah/shared/voice/session";
 export type RpcMethod = (typeof RPC)[keyof typeof RPC];
-
-const MAX_LINES = 40;
-const MAX_SAMPLES = 8;
-/** Barge-in: local mic level (createAudioAnalyser's 0..1 volume) held above this for BARGE_IN_SAMPLES × 100 ms. */
-const BARGE_IN_LEVEL = 0.06;
-const BARGE_IN_SAMPLES = 3;
-/** The mic is unmuted this long after the last utterance ends, so the tail of the speech does not reach the agent. */
-const ECHO_TAIL_MS = 250;
 
 export type TtsMode = string | null;
 
 function findAgent(room: Room): RemoteParticipant | undefined {
   for (const p of room.remoteParticipants.values()) if (p.kind === ParticipantKind.AGENT) return p;
   return undefined;
-}
-
-/** The same entry again (a later status of the same record or turn) replaces the earlier card; anything new goes on top. */
-function mergeEvent(list: IngestEvent[], e: IngestEvent): IngestEvent[] {
-  const i = list.findIndex((x) => (e.record_id != null && x.record_id === e.record_id) || x.turn_id === e.turn_id);
-  if (i === -1) return [e, ...list];
-  const next = list.slice();
-  next[i] = e;
-  return next;
 }
 
 export function useVoiceRoom() {
@@ -174,7 +167,7 @@ export function useVoiceRoom() {
       const v = calculateVolume();
       setLevel(v);
       const g = guardRef.current;
-      g.loud = speakerRef.current?.speaking && v > BARGE_IN_LEVEL ? g.loud + 1 : 0;
+      g.loud = loudReadings(g.loud, !!speakerRef.current?.speaking, v);
       if (g.loud >= BARGE_IN_SAMPLES) bargeIn(`mic level ${v.toFixed(3)}`);
     }, 100);
     meterRef.current = {
@@ -189,23 +182,13 @@ export function useVoiceRoom() {
     const p = findAgent(room);
     setAgent(
       p
-        ? { identity: p.identity, state: (p.attributes[AGENT_STATE_ATTRIBUTE] as AgentState | undefined) ?? null, tts: p.attributes[TTS_MODE_ATTRIBUTE] ?? null }
+        ? { identity: p.identity, state: agentStateOf(p.attributes[AGENT_STATE_ATTRIBUTE]), tts: p.attributes[TTS_MODE_ATTRIBUTE] ?? null }
         : null,
     );
   }
 
   function upsertLine(line: TranscriptLine) {
-    setLines((all) => {
-      const i = all.findIndex((l) => l.id === line.id);
-      if (i === -1) return [...all, line].slice(-MAX_LINES);
-      const next = all.slice();
-      // The agent's own speech arrives as deltas (a second stream for the same segment carries only the rest);
-      // the user's arrives as the whole text so far, so it replaces.
-      const prev = next[i];
-      const text = line.who === "agent" && !line.text.startsWith(prev.text) ? prev.text + line.text : line.text;
-      next[i] = { ...line, text };
-      return next;
-    });
+    setLines((all) => foldLine(all, line));
   }
 
   /** `opts.captureId`: open the session on a held capture; the agent asks where it goes (HeldCaptureDrawer). */
@@ -270,7 +253,7 @@ export function useVoiceRoom() {
       room.registerTextStreamHandler(TRANSCRIPTION_TOPIC, async (reader, { identity }) => {
         const attrs = reader.info.attributes ?? {};
         const who = identity === room.localParticipant.identity ? "you" : "agent";
-        const id = `${who}:${attrs[SEGMENT_ID_ATTRIBUTE] ?? reader.info.id}`;
+        const id = lineId(who, attrs, reader.info.id);
         // Read at arrival, not from React state: the first line ("Ready.") can come before a re-render.
         const browserTts = who === "agent" && findAgent(room)?.attributes[TTS_MODE_ATTRIBUTE] === "browser";
         if (who === "you") bargeIn("your transcript");
@@ -281,9 +264,7 @@ export function useVoiceRoom() {
           if (browserTts) speaker().feed(id, chunk);
         }
         if (browserTts) speaker().end(id);
-        // The agent's delta streams never carry lk.transcription_final=true (rtc-node's TextStreamWriter.close() takes
-        // no attributes): for the agent, the stream closing is the end of the segment.
-        upsertLine({ id, who, text, final: who === "agent" || attrs[FINAL_ATTRIBUTE] === "true" });
+        upsertLine({ id, who, text, final: finalOnClose(who, attrs) });
       });
 
       await room.connect(body.url, body.token);
@@ -355,11 +336,9 @@ export function useVoiceRoom() {
     const room = roomRef.current;
     const target = room && findAgent(room);
     if (!room || !target) throw new Error("The agent has not joined yet.");
-    const raw = await room.localParticipant.performRpc({ destinationIdentity: target.identity, method, payload: JSON.stringify(payload), responseTimeout: 10_000 });
-    const res = JSON.parse(raw) as RpcResponse;
-    if (!res.ok) throw new Error(res.error);
-    if (res.event) {
-      const event = res.event;
+    const raw = await room.localParticipant.performRpc({ destinationIdentity: target.identity, method, payload: JSON.stringify(payload), responseTimeout: RPC_TIMEOUT_MS });
+    const { event } = readRpcResponse(raw);
+    if (event) {
       setEvents((list) => mergeEvent(list, event));
     }
   }
