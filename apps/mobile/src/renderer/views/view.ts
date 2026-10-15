@@ -29,6 +29,8 @@ export type RenderCtx<C> = {
   /** The page filters on this component's collection, and every page filter as the route spells them (`?f=`). */
   filters: PageFilter[];
   f: readonly string[];
+  /** Replaces every page filter (`?f=`) at once: the filter chips' tap. Absent where the page cannot be filtered. */
+  setFilters?: (f: string[]) => void;
   /** The form that opens from a table (arrangeOverview folded it in). */
   addForm?: { title: string; config: FormConfig };
 };

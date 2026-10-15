@@ -16,5 +16,18 @@ export default function AppScreen() {
     (next: AppViewName) => router.setParams({ view: next === "overview" ? undefined : next }),
     [router],
   );
-  return <AppPage slug={typeof slug === "string" ? slug : ""} view={parseView(view)} onView={onView} f={filters} />;
+  // The filter chips rewrite `f` in place (no new screen), as the web's chips replace the URL.
+  const onFilters = useCallback(
+    (next: string[]) => router.setParams({ f: next.length > 0 ? next : undefined }),
+    [router],
+  );
+  return (
+    <AppPage
+      slug={typeof slug === "string" ? slug : ""}
+      view={parseView(view)}
+      onView={onView}
+      f={filters}
+      onFilters={onFilters}
+    />
+  );
 }

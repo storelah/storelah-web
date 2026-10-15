@@ -91,7 +91,18 @@ export function drawFor(
   return { kind: "view", comp, col, data: result.data };
 }
 
-export function Renderer({ bundle, f = [] }: { bundle: AppBundle; f?: readonly string[] }) {
+const NO_FILTERS: readonly string[] = [];
+
+export function Renderer({
+  bundle,
+  f = NO_FILTERS,
+  onFilters,
+}: {
+  bundle: AppBundle;
+  f?: readonly string[];
+  /** Replaces the route's page filters; the filter chips call it. Absent, the chips still draw but take no input. */
+  onFilters?: (f: string[]) => void;
+}) {
   const { width } = useWindowDimensions();
   const slug = bundle.app.slug;
   const components = useMemo(() => overviewComponents(bundle), [bundle]);
@@ -149,6 +160,7 @@ export function Renderer({ bundle, f = [] }: { bundle: AppBundle; f?: readonly s
         field: (k) => (k ? col.fields.find((x) => x.key === k) : undefined),
         filters: filtersFor(col.id, current),
         f,
+        setFilters: onFilters,
         addForm: form?.type === "form" ? { title: formRow!.title, config: form.config } : undefined,
       };
       node = (

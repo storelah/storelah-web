@@ -68,15 +68,18 @@ export function ViewBody({
   view,
   bundle,
   f,
+  onFilters,
 }: {
   view: Exclude<AppViewName, "recordings">;
   bundle: AppBundle;
   /** The page filters from the route (`?f=`), for the Overview. */
   f?: readonly string[];
+  /** Replaces the route's page filters (the filter chips). */
+  onFilters?: (f: string[]) => void;
 }) {
   switch (view) {
     case "overview":
-      return <Renderer bundle={bundle} f={f} />;
+      return <Renderer bundle={bundle} f={f} onFilters={onFilters} />;
     case "data":
       return <MyData bundle={bundle} />;
     case "structure":

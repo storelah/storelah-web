@@ -1,15 +1,121 @@
-// filter_chips: the stub card until its native view lands; typed by its config and the data the server sends for it.
+// filter_chips (web FilterChips.tsx): "All", then one chip per choice of a select or boolean field, each with how many
+// entries it matches. A tap rewrites this field's values in the route's `f` (every other filter kept) and the Overview
+// refetches: every card on the same collection narrows, the chips themselves never fall back to a skeleton. The chips
+// move at once (optimistic) and the route catches up. The row scrolls sideways instead of wrapping. What a tap selects
+// and the `f` it leaves behind come from @storelah/shared/render/filter-chips, the same functions the web uses.
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { ScrollView } from "react-native-gesture-handler";
+
+import { shortNumber } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
+import { chipFilterParams, chipItems, chipOn, toggleChip } from "@storelah/shared/render/filter-chips";
 
-import { StubCard } from "./stub";
-import { defineView, type RenderCtx, type ViewProps } from "./view";
+import { PressableScale } from "@/ui/Pressable";
+import { Text } from "@/ui/Text";
+import { COLORS, FONTS, RADII, SPACE, TYPE, useAppTheme, useInk } from "@/ui/tokens";
 
-function FilterChipsView({ ctx }: ViewProps<ConfigOf<"filter_chips">, ComponentDataByType["filter_chips"]>) {
-  return <StubCard type="filter_chips" ctx={ctx as RenderCtx<unknown>} />;
+import { defineView, type ViewProps } from "./view";
+
+function FilterChipsView({
+  data: { choices, counts },
+  ctx,
+}: ViewProps<ConfigOf<"filter_chips">, ComponentDataByType["filter_chips"]>) {
+  const { config, setFilters } = ctx;
+  const theme = useAppTheme();
+  const ink = useInk();
+  // The selection the route holds, parsed and validated as the server parses it (a stale value never shows as on).
+  const active = ctx.filters.find((x) => x.field === config.field)?.values ?? [];
+  const from = active.join("\n");
+  // A tap's selection until the route says otherwise: dropped as soon as the route's selection changes.
+  const [optimistic, setOptimistic] = useState<{ from: string; values: string[] } | null>(null);
+  const shown = optimistic && optimistic.from === from ? optimistic.values : active;
+  const items = chipItems(choices, counts);
+
+  const onToggle = (value: string) => {
+    if (!setFilters) return;
+    const next = toggleChip(shown, value, choices.length);
+    setOptimistic({ from, values: next });
+    setFilters(chipFilterParams(ctx.f, ctx.col.key, config.field, next));
+  };
+
+  return (
+    <View style={styles.box} testID={`card-${ctx.componentId}`}>
+      <Text variant="caption" tone="ink3" style={styles.eyebrow} numberOfLines={1}>
+        {ctx.title}
+      </Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.scroll}
+        contentContainerStyle={styles.row}
+        accessibilityRole="toolbar"
+        accessibilityLabel={ctx.title}
+      >
+        {items.map(({ value, label, n: count }) => {
+          const on = chipOn(shown, value);
+          const n = count != null ? shortNumber(count).short : null;
+          return (
+            <PressableScale
+              key={value || "(all)"}
+              onPress={() => onToggle(value)}
+              accessibilityRole="button"
+              accessibilityLabel={count != null ? `${label}, ${count} ${count === 1 ? "entry" : "entries"}` : label}
+              accessibilityState={{ selected: on }}
+              disabled={!setFilters}
+              haptic="selection"
+              testID={`chip-${config.field}-${value || "all"}`}
+              style={[
+                styles.chip,
+                { backgroundColor: on ? theme.accent : COLORS.bg, borderColor: on ? theme.accent : ink.line },
+              ]}
+            >
+              <Text style={[styles.label, { color: on ? theme.accentInk : ink.ink2 }]} numberOfLines={1}>
+                {label}
+              </Text>
+              {n != null ? (
+                <Text tabular style={[styles.count, { color: on ? theme.accentInk : ink.ink3 }, on && styles.dim]}>
+                  {n}
+                </Text>
+              ) : null}
+            </PressableScale>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
 }
 
 export const filterChipsView = defineView("filter_chips", {
   skeleton: () => ({ lines: 1 }),
   Render: FilterChipsView,
+});
+
+const styles = StyleSheet.create({
+  box: {
+    flexGrow: 1,
+    minWidth: 0,
+    paddingVertical: SPACE.md - 4,
+    gap: SPACE.sm,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderCurve: "continuous",
+  },
+  eyebrow: { fontFamily: FONTS.medium, paddingHorizontal: SPACE.md },
+  scroll: { flexGrow: 0 },
+  row: { gap: 6, paddingHorizontal: SPACE.md },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  label: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 18 },
+  count: { fontFamily: FONTS.regular, fontSize: TYPE.sm, lineHeight: 16 },
+  dim: { opacity: 0.7 },
 });

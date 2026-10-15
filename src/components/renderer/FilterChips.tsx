@@ -14,15 +14,9 @@ import { useOptimistic, useState, useTransition } from "react";
 import { PAGE_FILTER_PARAM } from "@/lib/page-filters";
 import { shortNumber } from "@/lib/format";
 import { cx, Eyebrow } from "@/components/ui";
+import { chipFilterParams, chipItems, chipOn, toggleChip as toggle, type FilterChoice } from "@storelah/shared/render/filter-chips";
 
-export type FilterChoice = { value: string; label: string };
-
-/** The next set of values after tapping `value` ("" is All). Picking every choice is the same as All. */
-function toggle(active: string[], value: string, all: number): string[] {
-  if (value === "") return [];
-  const next = active.includes(value) ? active.filter((v) => v !== value) : [...active, value];
-  return next.length >= all ? [] : next;
-}
+export type { FilterChoice } from "@storelah/shared/render/filter-chips";
 
 /** The chip row itself, driven by props: used by the URL-bound FilterChips and by the docs demo (local state). */
 export function FilterChipsView({
@@ -42,8 +36,7 @@ export function FilterChipsView({
   onToggle: (value: string) => void;
   busy?: boolean;
 }) {
-  const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : undefined;
-  const items: (FilterChoice & { n?: number })[] = [{ value: "", label: "All", n: total }, ...choices.map((c) => ({ ...c, n: counts ? (counts[c.value] ?? 0) : undefined }))];
+  const items = chipItems(choices, counts);
   return (
     <div className="surface min-w-0 px-4 py-3 sm:px-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
@@ -57,7 +50,7 @@ export function FilterChipsView({
           className="scrollbar-none -mx-4 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0"
         >
           {items.map((c) => {
-            const on = c.value === "" ? active.length === 0 : active.includes(c.value);
+            const on = chipOn(active, c.value);
             return (
               <button
                 key={c.value || "(all)"}
@@ -109,12 +102,10 @@ export function FilterChips({
 
   function onToggle(value: string) {
     const next = toggle(shown, value, choices.length);
-    const mine = (v: string) => v.startsWith(`${collection}.${field}:`) || v.startsWith(`${field}:`);
     const params = new URLSearchParams(searchParams.toString());
-    const kept = params.getAll(PAGE_FILTER_PARAM).filter((v) => !mine(v));
+    const values = chipFilterParams(params.getAll(PAGE_FILTER_PARAM), collection, field, next);
     params.delete(PAGE_FILTER_PARAM);
-    for (const v of kept) params.append(PAGE_FILTER_PARAM, v);
-    for (const v of next) params.append(PAGE_FILTER_PARAM, `${collection}.${field}:${v}`);
+    for (const v of values) params.append(PAGE_FILTER_PARAM, v);
     const query = params.toString();
     startTransition(() => {
       setShown(next);

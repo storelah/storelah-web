@@ -10,12 +10,7 @@ import type { Streak } from "@/lib/records";
 import type { StreakConfig } from "@/lib/registry/components";
 import { CardTitle, Chip, cx } from "@/components/ui";
 import { cardFill, ColorCard } from "./color-card";
-import { formatValue } from "@/lib/format";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "5 Oct", from the date's own numbers (never Intl text, which differs between server and browser). */
-const dayName = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
-const days = (n: number) => (n === 1 ? "day" : "days");
+import { streakBest, streakChip, streakDayName as dayName, streakDays as days, streakRule } from "@storelah/shared/render/streak";
 
 export function StreakComponent({
   title,
@@ -38,8 +33,8 @@ export function StreakComponent({
   colors?: string[];
 }) {
   const live = streak.current > 0;
-  const doneToday = streak.lastDay === today;
-  const rule = config.field && config.min != null ? `${formatValue(config.min, field) || config.min} or more a day` : null;
+  const chip = streakChip(streak, today);
+  const rule = streakRule(config, field);
   return (
     <ColorCard fill={cardFill(config.card, colors)} className="flex flex-col">
       <CardTitle hint={rule ?? undefined}>{title}</CardTitle>
@@ -59,11 +54,11 @@ export function StreakComponent({
             </span>
           </p>
           <p className="mt-0.5 text-xs text-ink-3">
-            {streak.best > 0 ? `Best ${streak.best} ${days(streak.best)}` : "No streak yet: start today"}
+            {streakBest(streak)}
           </p>
         </div>
         <div className="ml-auto shrink-0">
-          {doneToday ? <Chip tone="ok">Done today</Chip> : live ? <Chip tone="warn">Log today</Chip> : null}
+          {chip && <Chip tone={chip.tone}>{chip.text}</Chip>}
         </div>
       </div>
 

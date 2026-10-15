@@ -11,7 +11,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Line } from "react-native-svg";
+import Svg, { Circle, Line, Path } from "react-native-svg";
 
 import { EASE_GROW, GROW_MS } from "@/ui/motion";
 import { GROOVE_SHADOW, KNOB_SHADOW, useAppTheme, useInk, type Ink, type ThemeTokens } from "@/ui/tokens";
@@ -143,6 +143,70 @@ export function Ring({
             x2={32 + 31 * Math.cos(m)}
             y2={32 + 31 * Math.sin(m)}
             strokeWidth={2}
+            strokeLinecap="round"
+            stroke={ink.ink2}
+          />
+        ) : null}
+      </Svg>
+    </View>
+  );
+}
+
+// The half-dial's geometry (web GoalGauge's ECharts gauge: from 200° round over the top to -20°), in a 200 × 130 box.
+const GAUGE = { cx: 100, cy: 92, r: 80, from: 200, sweep: 220, width: 14 } as const;
+const GAUGE_LENGTH = (GAUGE.r * GAUGE.sweep * Math.PI) / 180;
+/** A point on the dial at `share` (0..1) of the way round, `r` from the centre. */
+const onDial = (share: number, r: number) => {
+  const a = ((GAUGE.from - GAUGE.sweep * share) * Math.PI) / 180;
+  return { x: GAUGE.cx + r * Math.cos(a), y: GAUGE.cy - r * Math.sin(a) };
+};
+const DIAL = (() => {
+  const a = onDial(0, GAUGE.r);
+  const b = onDial(1, GAUGE.r);
+  return `M ${a.x} ${a.y} A ${GAUGE.r} ${GAUGE.r} 0 1 1 ${b.x} ${b.y}`;
+})();
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
+/**
+ * A goal's half-dial (web GoalGauge.tsx): a round-capped arc over a soft track that grows in once, and with `marker`
+ * (0..1) a short tick on the rim where the figure should be by today. The percentage goes on top (the caller's text).
+ */
+export function Gauge({
+  ratio,
+  tone = "data",
+  marker,
+  width = 200,
+}: {
+  ratio: number;
+  tone?: MeterTone;
+  marker?: number;
+  width?: number;
+}) {
+  const theme = useAppTheme();
+  const ink = useInk();
+  const progress = useGrow(clamp01(ratio));
+  const props = useAnimatedProps(() => ({ strokeDashoffset: GAUGE_LENGTH * (1 - progress.get()) }));
+  const tick = marker != null ? [onDial(clamp01(marker), GAUGE.r - 11), onDial(clamp01(marker), GAUGE.r + 11)] : null;
+  return (
+    <View importantForAccessibility="no-hide-descendants" style={{ width, aspectRatio: 200 / 130 }}>
+      <Svg width="100%" height="100%" viewBox="0 0 200 130">
+        <Path d={DIAL} fill="none" strokeWidth={GAUGE.width} strokeLinecap="round" stroke={ink.surface2} />
+        <AnimatedPath
+          d={DIAL}
+          fill="none"
+          strokeWidth={GAUGE.width}
+          strokeLinecap="round"
+          stroke={toneFill(tone, theme, ink)}
+          strokeDasharray={`${GAUGE_LENGTH} ${GAUGE_LENGTH}`}
+          animatedProps={props}
+        />
+        {tick ? (
+          <Line
+            x1={tick[0].x}
+            y1={tick[0].y}
+            x2={tick[1].x}
+            y2={tick[1].y}
+            strokeWidth={3}
             strokeLinecap="round"
             stroke={ink.ink2}
           />

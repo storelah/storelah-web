@@ -42,12 +42,15 @@ export function AppPage({
   view,
   onView,
   f,
+  onFilters,
 }: {
   slug: string;
   view: AppViewName;
   onView: (view: AppViewName) => void;
   /** The Overview's page filters from the route (`?f=`). */
   f?: readonly string[];
+  /** Replaces the route's page filters (the filter chips). */
+  onFilters?: (f: string[]) => void;
 }) {
   const router = useRouter();
   const tabBarInset = useFloatingTabBarInset();
@@ -128,7 +131,9 @@ export function AppPage({
           refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
         >
           {top}
-          {bundle && view !== "recordings" ? <ViewBody view={view} bundle={bundle} f={f} /> : null}
+          {bundle && view !== "recordings" ? (
+            <ViewBody view={view} bundle={bundle} f={f} onFilters={onFilters} />
+          ) : null}
         </ScrollView>
       )}
     </AppThemeProvider>

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { StyleSheet } from "react-native";
 
@@ -244,6 +244,39 @@ describe("Renderer", () => {
     const filter = { collectionId: "c1", collection: "sets", field: "kind", kind: "select", values: ["push"] };
     answer(json(200, body([filter])));
     await screen.findByText("7");
+  });
+
+  it("hands the chips the route's filters and a way to rewrite them", async () => {
+    const onFilters = jest.fn();
+    fetchMock.mockResolvedValueOnce(
+      json(200, {
+        components: {
+          c: {
+            ok: true,
+            data: {
+              choices: [
+                { value: "push", label: "Push" },
+                { value: "pull", label: "Pull" },
+              ],
+            },
+          },
+        },
+        today: "2026-10-16",
+        filters: [],
+      }),
+    );
+    show(
+      <Renderer
+        bundle={bundle([comp("c", "filter_chips", { field: "kind" })])}
+        f={["kind:push"]}
+        onFilters={onFilters}
+      />,
+    );
+    const push = await screen.findByTestId("chip-kind-push");
+    expect(push.props.accessibilityState.selected).toBe(true);
+    fireEvent(screen.getByTestId("chip-kind-pull"), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    // Both choices picked is the same as All: this field's filters go.
+    expect(onFilters).toHaveBeenLastCalledWith([]);
   });
 
   it("fills a colour card with the palette's strong tone and draws its text in white", async () => {
