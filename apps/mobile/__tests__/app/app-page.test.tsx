@@ -200,7 +200,8 @@ describe("app page frame", () => {
     mockParams = { slug: "gym", view: "structure" };
     rerender(<Page />);
     expect(screen.getByText("Lift")).toBeTruthy();
-    expect(screen.getByText("text · required")).toBeTruthy();
+    expect(screen.getByText("Text")).toBeTruthy();
+    expect(screen.getByTestId("structure-view")).toBeTruthy();
   });
 
   it("Recordings lists only this app's captures", async () => {
