@@ -8,15 +8,9 @@ import { cache } from "react";
 import { requireAccess } from "@/lib/access";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { ensureWorkspace } from "@/lib/db/workspace";
+import { ensureWorkspace, NO_WORKSPACE_TENANT_ID } from "@/lib/db/workspace";
 
 export { DEMO_TENANT_ID } from "@/lib/db/workspace";
-
-/**
- * A tenant id no row can have (no tenants row exists for it), so RLS matches nothing. Used when a simulated user
- * has no workspace yet: the simulation is read-only, so it must not create one, and an empty view is the truth.
- */
-export const NO_WORKSPACE_TENANT_ID = "00000000-0000-4000-8000-000000000000";
 
 /** The workspace of the user this request acts as. Cached per render, as many components ask. */
 export const currentTenantId = cache(async (): Promise<string> => {
