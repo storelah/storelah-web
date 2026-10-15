@@ -1,21 +1,22 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon, ArrowUp02Icon, Cancel01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
+import { templatePreview } from "@/app/(app)/build/actions";
+import { AppTile } from "@/components/AppIcon";
 import { AppReady, BuildChat, BuilderTurn, Thinking } from "@/components/BuildChat";
 import { glyphOf } from "@/components/templates/StarterCard";
 import { TemplatePickGrid, type PickItem } from "@/components/templates/TemplatePickGrid";
+import { TemplatePreviewSheet, type SheetContent } from "@/components/templates/TemplatePreviewSheet";
 import { ModelPicker, useBuildModels } from "@/components/ModelPicker";
 import type { BuildModelId, BuildModelOffer, ModelQuota } from "@/lib/ai/models";
-import { GoogleButton } from "@/components/auth/GoogleButton";
-import { PrereleaseCard } from "@/components/auth/PrereleaseCard";
 import ParticleText from "@/components/reactbits/ParticleText";
 import { Button, ButtonLink, cx } from "@/components/ui";
-import { Modal } from "@/components/ui/Modal";
+import { appIconOf } from "@/lib/app-icons";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import { announceConversation, conversationTitle } from "@/lib/conversation-events";
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
@@ -25,13 +26,14 @@ import { MAX_CHAT_MESSAGE_CHARS } from "@/lib/ai/prompt-limits";
 const MIN_HEIGHT = 76;
 const MAX_HEIGHT = 268;
 
-/** Where a prompt waits while the user is away signing in with Google. */
-const DRAFT_KEY = "storelah:draft";
 /** The model last picked in the prompt bar, remembered in this browser. */
 const MODEL_KEY = "storelah:build-model";
 
 /** The template picked in this tab, read by the chat transport when it sends. */
 const TEMPLATE_KEY = "storelah:build-template";
+
+/** The URL's name for the template being previewed in the sheet (/build?preview=<slug>). */
+const PREVIEW_PARAM = "preview";
 
 function storedModel(): string | null {
   try {
@@ -60,43 +62,52 @@ function modelFor(stored: string | null | undefined, offer: BuildModelOffer): Bu
   return picked ?? (fallback && models.includes(fallback) ? fallback : (models[0] ?? null));
 }
 
+/** This page's URL with the preview param set to `slug`, or dropped for null; the rest of the query kept. */
+function withPreview(slug: string | null) {
+  const url = new URL(window.location.href);
+  if (slug) url.searchParams.set(PREVIEW_PARAM, slug);
+  else url.searchParams.delete(PREVIEW_PARAM);
+  return url.pathname + url.search;
+}
+
+const templateUrl = (t: TemplateChoice | null) => (t ? `/build?template=${encodeURIComponent(t.slug)}` : "/build");
+
 export type SavedConversation = { id: string; messages: BuildChatMessage[] };
 /** A template the prompt bar can start from: a starter or a specific one. */
 export type TemplateChoice = { slug: string; name: string; icon: string | null };
 
-/** Using a template as it is ("Use template"): the adopt request, then into the new app. */
+/** Using a template as it is ("Create app"): the adopt request, then into the new app. */
 type Adoption =
   | { state: "working"; template: TemplateChoice }
   | { state: "done"; template: TemplateChoice; app: { slug: string; name: string } }
   | { state: "error"; template: TemplateChoice; error: string };
 
 /**
- * The Build page. Templates come first: until one is picked (a card in the grid under the prompt bar, the same cards
- * as /templates) the bar is inactive. The pick shows as a chip inside the bar, and the bar's corner offers two
- * buttons instead of the send arrow:
+ * The Build page. Templates come first: until one is picked the prompt bar is inactive. A card in the grid under it
+ * (the same cards as /templates) opens the template's preview in a sheet over the page (TemplatePreviewSheet, the same
+ * overview as its own page; the URL says /build?preview=<slug>, so back and forward open and close it), with "Use
+ * this template" and "Customise". Picked, the bar gives way to the template (its icon and name, Preview, ✕ to un-pick
+ * and start over) and two buttons on the left:
  *  - "Create app": the template is used as it is (the same request as "Use template" on its page), the page shows
  *    the app being made, then goes straight into it.
- *  - "Customise": the text box opens and the send arrow comes back. Sending words starts a conversation with the
- *    builder that starts from the template (src/lib/ai/build-chat.ts). The heading says what is happening, the conversation fills the page, and the bar sticks to the bottom of the screen.
+ *  - "Customise": the prompt bar comes back with the template as a chip, the text box and the model picker. Sending
+ *    words starts a conversation with the builder that starts from the template (src/lib/ai/build-chat.ts). The
+ *    heading says what is happening, the conversation fills the page, and the bar sticks to the bottom of the screen.
  *    It is saved by the server after each reply, with its template, and its id is put in the URL (/build?c=<id>).
- * `initialTemplate` is the pick the page opens with (/build?template=<slug>, from a template's "Customise template"), or the
- * base of the reopened conversation.
+ * `initialTemplate` is the pick the page opens with (/build?template=<slug>, from a template's "Customise template"), or
+ * the base of the reopened conversation. Only members reach this page (the (app) layout's gate).
  */
 export function BuildPrompt({
   models: initialModels,
   quotas,
-  signedIn,
-  admitted,
   conversation,
   templates = [],
   initialTemplate = null,
 }: {
   /** The models the picker offers, as the page was rendered; refreshed whenever the quotas reload (useBuildModels). */
   models: BuildModelOffer;
-  /** Each offered model's free quota left, as the page was rendered (none for a visitor). */
+  /** Each offered model's free quota left, as the page was rendered. */
   quotas: ModelQuota[];
-  signedIn: boolean;
-  admitted: boolean;
   /** A saved conversation to continue (from /build?c=<id>). */
   conversation?: SavedConversation | null;
   /** Storelah's templates, starters first, as choices below the prompt bar until the first message, at the page's full width. */
@@ -104,26 +115,20 @@ export function BuildPrompt({
   initialTemplate?: TemplateChoice | null;
 }) {
   const router = useRouter();
+  const params = useSearchParams();
   const input = useRef<HTMLTextAreaElement>(null);
   const formEl = useRef<HTMLFormElement>(null);
+  const pickedEl = useRef<HTMLDivElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(MIN_HEIGHT);
-  const [gate, setGate] = useState<"login" | "code" | null>(null);
-  // Signed in but not admitted: the code card opens by itself until dismissed.
-  const [codeDismissed, setCodeDismissed] = useState(false);
-  const codeOpen = gate === "code" || (signedIn && !admitted && !codeDismissed);
-  // Back from Google the prompt is restored from the draft (not sent) until the user edits it.
-  const draft = useStoredValue("session", DRAFT_KEY);
-  const [typed, setText] = useState<string | null>(null);
-  const text = typed ?? draft ?? "";
+  const [text, setText] = useState("");
   // The template the app starts from. Sent with every request of the conversation (the server keeps the first one).
   const [picked, setPicked] = useState<TemplateChoice | null>(initialTemplate);
   // The transport reads the pick when it sends (also the requests sent by themselves after a tapped answer), from this tab's storage.
   useEffect(() => writeStored("session", TEMPLATE_KEY, picked?.slug ?? null), [picked]);
   const [adoption, setAdoption] = useState<Adoption | null>(null);
-  // With a template picked, the bar's corner offers two ways on instead of the send arrow: "Create app" (made at once,
-  // then straight into it) or "Customise" (the text box opens for how they will use it; the arrow comes back). A
-  // restored draft is already customising.
+  // With a template picked, the person first chooses how to go on: "Create app" (made at once, then straight into it)
+  // or "Customise" (the prompt bar opens for how they will use it).
   const [mode, setMode] = useState<"choose" | "customise">("choose");
   // The conversation with the builder (src/lib/ai/build-chat.ts). A tapped answer to a question is sent on by itself.
   // Its id is made here so the URL can name it from the first message; the server saves it under that id.
@@ -150,7 +155,7 @@ export function BuildPrompt({
   });
   const busy = status === "submitted" || status === "streaming";
   // The offered models and their quotas: the page's, reloaded once each response has finished, failed ones included.
-  const { offer, quotas: quotaOf, reload } = useBuildModels({ models: initialModels, quotas, live: admitted, refreshKey: busy ? null : turns });
+  const { offer, quotas: quotaOf, reload } = useBuildModels({ models: initialModels, quotas, live: true, refreshKey: busy ? null : turns });
   const buildModel = modelFor(stored, offer);
   useEffect(() => {
     if (stored && !offer.models.some((id) => id === stored)) writeStored("local", MODEL_KEY, null);
@@ -165,32 +170,88 @@ export function BuildPrompt({
     adoption?.state === "done" || messages.some((m) => m.parts.some((p) => p.type === "tool-build_app" && p.state === "output-available"));
   const heading = !active ? "What's your new app like?" : built ? "Your new app is ready" : "Creating your new app";
 
-  // Before the first message a template must be picked, and then sending works with or without words; in the
-  // conversation a reply needs at least a word.
-  const customising = mode === "customise" || text.length > 0;
-  const canSend = chatting ? text.trim().length > 0 && !busy : !!picked && adoption === null && customising && text.trim().length > 0;
+  // Before the first message a template must be picked and words typed; in the conversation a reply needs a word.
+  const canSend = chatting ? text.trim().length > 0 && !busy : !!picked && adoption === null && text.trim().length > 0;
 
-  function pick(t: TemplateChoice) {
-    const next = picked?.slug === t.slug ? null : t;
-    setPicked(next);
-    window.history.replaceState(null, "", next ? `/build?template=${encodeURIComponent(next.slug)}` : "/build");
-    if (!next) return;
-    formEl.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    // A phone would raise its keyboard over the cards; a computer gets the cursor in the bar.
-    if (window.matchMedia("(pointer: fine)").matches) input.current?.focus({ preventScroll: true });
+  // The template previewed in the sheet: named by the URL (/build?preview=<slug>), only before the app is under way.
+  const previewing = !active ? params.get(PREVIEW_PARAM) : null;
+  // True while the open preview is the history entry this page pushed, so closing it is a step back.
+  const pushedPreview = useRef(false);
+  // Each previewed template, drawn on the server (templatePreview), kept for the visit: undefined while it loads. A
+  // failed load is kept as "error" (not retried by itself, so a lasting failure does not loop) until "Try again".
+  const [previews, setPreviews] = useState<Record<string, SheetContent>>({});
+  // Run once the sheet has closed, in place of Vaul returning focus to the card that opened it.
+  const afterSheet = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!previewing) {
+      pushedPreview.current = false;
+      return;
+    }
+    if (previewing in previews) return;
+    let live = true;
+    templatePreview(previewing).then(
+      (r) => live && setPreviews((p) => ({ ...p, [previewing]: r })),
+      () => live && setPreviews((p) => ({ ...p, [previewing]: "error" })),
+    );
+    return () => {
+      live = false;
+    };
+  }, [previewing, previews]);
+
+  function openPreview(slug: string) {
+    // A history entry of its own (Next keeps useSearchParams in step), so the back button closes the sheet.
+    window.history.pushState(null, "", withPreview(slug));
+    pushedPreview.current = true;
+  }
+
+  function closePreview() {
+    if (pushedPreview.current) {
+      pushedPreview.current = false;
+      window.history.back();
+    } else {
+      window.history.replaceState(null, "", withPreview(null));
+    }
+  }
+
+  /**
+   * Picks `t` from the sheet or the bar; the URL names the pick (/build?template=<slug>). A preview this page pushed is
+   * stepped back over first, so its entry does not linger behind the pick and Back leaves Build as it did before.
+   */
+  function choose(t: TemplateChoice, next: "choose" | "customise") {
+    setPicked(t);
+    setMode(next);
+    if (pushedPreview.current) {
+      pushedPreview.current = false;
+      window.addEventListener("popstate", () => window.history.replaceState(null, "", templateUrl(t)), { once: true });
+      window.history.back();
+    } else {
+      window.history.replaceState(null, "", templateUrl(t));
+    }
+    if (next === "customise") {
+      // The bar mounts with this render; a computer gets the cursor in it, a phone its keyboard (they asked to type).
+      afterSheet.current = () => input.current?.focus({ preventScroll: true });
+      requestAnimationFrame(() => formEl.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    } else {
+      afterSheet.current = () => pickedEl.current?.querySelector<HTMLButtonElement>("[data-create]")?.focus({ preventScroll: true });
+      requestAnimationFrame(() => pickedEl.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    }
+    // Chosen on the page itself (no sheet open), focus moves now.
+    if (!previewing) {
+      const focus = afterSheet.current;
+      afterSheet.current = null;
+      requestAnimationFrame(() => focus?.());
+    }
   }
 
   function unpick() {
     setPicked(null);
     setMode("choose");
+    setText("");
     window.history.replaceState(null, "", "/build");
   }
 
-  /** "Use template": the same request as "Use template" on its page; once made, straight into the new app. */
+  /** "Create app": the same request as "Use template" on its page; once made, straight into the new app. */
   async function adoptAsIs(template: TemplateChoice) {
-    // Gate first, as for sending: Google sign-in, then the pre-release code. The pick stays put.
-    if (!signedIn) return setGate("login");
-    if (!admitted) return setGate("code");
     setAdoption({ state: "working", template });
     try {
       const res = await fetch(`/api/templates/${encodeURIComponent(template.slug)}/adopt`, { method: "POST" });
@@ -206,16 +267,6 @@ export function BuildPrompt({
   async function build(e?: FormEvent) {
     e?.preventDefault();
     if (!canSend) return;
-    // Gate: Google sign-in, then the pre-release code. The prompt and the pick stay put throughout.
-    if (!signedIn) {
-      writeStored("session", DRAFT_KEY, text || null);
-      setGate("login");
-      return;
-    }
-    if (!admitted) {
-      setGate("code");
-      return;
-    }
     const words = text.trim();
     if (!words) return;
     if (!chatting) window.history.replaceState(null, "", `/build?c=${chatId}`);
@@ -225,7 +276,6 @@ export function BuildPrompt({
     setSentAt(messages.length);
     void sendMessage({ text: words });
     setText("");
-    writeStored("session", DRAFT_KEY, null);
   }
 
   function newChat() {
@@ -261,14 +311,18 @@ export function BuildPrompt({
     if (chatting && stick.current) end.current?.scrollIntoView({ block: "end" });
   }, [messages, chatting]);
 
-  // A hidden copy of the text measures how tall the textarea should be, so its height can animate.
+  // A picked template, before the person has chosen how to go on: the two buttons stand in for the prompt bar.
+  const choosing = !chatting && !!picked && mode === "choose";
+
+  // A hidden copy of the text measures how tall the textarea should be, so its height can animate. The bar (and so
+  // the copy) is not on the page while choosing, so this runs again when it comes back.
   useEffect(() => {
     const el = mirror.current;
     if (!el) return;
     const ro = new ResizeObserver(() => setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, el.offsetHeight))));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [choosing]);
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -279,9 +333,7 @@ export function BuildPrompt({
 
   // Inactive until a template is picked: nothing can be typed, and the bar says why.
   const locked = !chatting && !picked;
-  // A picked template, before the person has chosen how to go on: the corner offers the two ways instead of the arrow.
-  const choosing = !chatting && !!picked && !customising;
-  const placeholder = chatting ? "Reply, or ask for another view…" : picked ? (customising ? "How will you use it?" : "Create it as it is, or customise it first") : "Pick a template to start";
+  const placeholder = chatting ? "Reply, or ask for another view…" : picked ? "How will you use it?" : "Pick a template to start";
 
   const form = (
     <form
@@ -328,8 +380,6 @@ export function BuildPrompt({
           onKeyDown={onKeyDown}
           rows={2}
           disabled={locked || adoption !== null}
-          readOnly={choosing}
-          onClick={() => choosing && setMode("customise")}
           placeholder={placeholder}
           maxLength={MAX_CHAT_MESSAGE_CHARS}
           aria-label={chatting ? "Reply to the builder" : "How you'll use the template"}
@@ -348,27 +398,6 @@ export function BuildPrompt({
             <ModelPicker models={offer.models} quotas={quotaOf} value={buildModel} onChange={(id) => writeStored("local", MODEL_KEY, id)} onOpen={reload} />
           )}
         </div>
-        {choosing ? (
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setMode("customise");
-                requestAnimationFrame(() => input.current?.focus());
-              }}
-            >
-              Customise
-            </Button>
-            <button
-              type="button"
-              onClick={() => picked && void adoptAsIs(picked)}
-              className="flex h-10 shrink-0 items-center rounded-full bg-data px-5 text-sm font-medium text-data-ink transition hover:opacity-90 active:scale-95"
-            >
-              Create app
-            </button>
-          </div>
-        ) : (
         <button
           type="submit"
           disabled={!canSend}
@@ -377,10 +406,45 @@ export function BuildPrompt({
         >
           {busy ? <span className="h-3 w-3 rounded-[3px] bg-current" /> : <HugeiconsIcon icon={ArrowUp02Icon} size={20} strokeWidth={2} />}
         </button>
-        )}
       </div>
     </form>
   );
+
+  /** The picked template and the two ways on, on the left: no text box or model picker until "Customise". */
+  const chosen = picked && (
+    <div ref={pickedEl} className="scroll-my-6 space-y-5">
+      <div className="flex items-center gap-3">
+        <AppTile icon={appIconOf(picked).icon} className="w-12 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-ink-3">Template</p>
+          <p className="truncate text-lg tracking-tight text-ink">{picked.name}</p>
+        </div>
+        <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={() => openPreview(picked.slug)}>
+          Preview
+        </Button>
+        <button
+          type="button"
+          onClick={unpick}
+          aria-label={`Remove the template ${picked.name}`}
+          title="Remove the template"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-3 transition outline-none hover:bg-surface hover:text-ink focus-visible:ring-4 focus-visible:ring-surface-2"
+        >
+          <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={2} />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="lg" data-create onClick={() => void adoptAsIs(picked)}>
+          Create app
+        </Button>
+        <Button size="lg" variant="secondary" onClick={() => choose(picked, "customise")}>
+          Customise
+        </Button>
+      </div>
+    </div>
+  );
+
+  // The sheet's name while its overview loads: from the grid's card, or the pick.
+  const previewName = previewing ? (templates.find((t) => t.slug === previewing)?.name ?? (picked?.slug === previewing ? picked.name : undefined)) : undefined;
 
   return (
     <>
@@ -449,37 +513,11 @@ export function BuildPrompt({
             {/* Scrolled to as the conversation grows: below the bar, so the newest reply is never hidden behind it. */}
             <div ref={end} />
           </>
+        ) : choosing ? (
+          chosen
         ) : (
-          <>
-            {form}
-          </>
+          form
         )}
-        <Modal open={gate === "login"} onClose={() => setGate(null)} label="Sign in">
-          <div className="space-y-6 text-center">
-            <div className="space-y-2">
-              <h2 className="text-2xl tracking-tight text-ink">Sign in to build</h2>
-              <p className="text-sm text-ink-2">Your template and words stay here while you sign in.</p>
-            </div>
-            <GoogleButton callbackURL={picked ? `/build?template=${encodeURIComponent(picked.slug)}` : "/build"} />
-          </div>
-        </Modal>
-        <Modal
-          open={codeOpen}
-          onClose={() => {
-            setGate(null);
-            setCodeDismissed(true);
-          }}
-          label="Pre-release app login"
-        >
-          <PrereleaseCard
-            onAdmitted={() => {
-              setGate(null);
-              setCodeDismissed(true);
-              router.refresh();
-              input.current?.focus();
-            }}
-          />
-        </Modal>
       </div>
       {!active && templates.length > 0 ? (
         <section aria-labelledby="pick-heading" className="space-y-6 pt-12 sm:pt-16">
@@ -493,9 +531,31 @@ export function BuildPrompt({
               <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} />
             </ButtonLink>
           </div>
-          <TemplatePickGrid items={templates} selected={picked?.slug ?? null} onSelect={(i) => pick({ slug: i.slug, name: i.name, icon: i.icon })} />
+          <TemplatePickGrid items={templates} selected={picked?.slug ?? null} onOpen={(i) => openPreview(i.slug)} />
         </section>
       ) : null}
+      <TemplatePreviewSheet
+        open={!!previewing}
+        name={previewName}
+        content={previewing ? previews[previewing] : undefined}
+        onClose={closePreview}
+        onUse={(t) => choose(t, "choose")}
+        onCustomise={(t) => choose(t, "customise")}
+        onRetry={() =>
+          setPreviews((p) => {
+            const rest = { ...p };
+            if (previewing) delete rest[previewing];
+            return rest;
+          })
+        }
+        onCloseAutoFocus={(e) => {
+          const next = afterSheet.current;
+          if (!next) return;
+          afterSheet.current = null;
+          e.preventDefault();
+          next();
+        }}
+      />
     </>
   );
 }

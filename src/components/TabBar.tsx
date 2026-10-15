@@ -9,11 +9,10 @@
  *   sm and up:     Apps · Build · [record button] · Logs · Profile   (+ a round Admin button for an admin)
  *
  * A phone's bar holds three places and nothing more: Build is the Apps page's "+" button there, and Settings (the
- * account, Chats, templates, Admin, Log out) is the gear at the top right of Logs, which shows for anyone signed in
- * (also before the pre-release code); from sm up Settings is the Profile tab. The record button is not drawn here: it
- * is the one CaptureDock the layout renders (DockHost), positioned over the middle slot, so it keeps its tap-to-talk
- * behaviour and its captures in flight. An admin also gets a separate round Admin button beside the bar. A signed-out
- * visitor has no logs, profile or record button: the pill holds Apps, Build and Log in.
+ * account, Chats, templates, Admin, Log out) is the gear at the top right of Logs; from sm up Settings is the Profile
+ * tab. The record button is not drawn here: it is the one CaptureDock the layout renders (DockHost), positioned over
+ * the middle slot, so it keeps its tap-to-talk behaviour and its captures in flight. An admin also gets a separate
+ * round Admin button beside the bar. Only members see the app (the layout's gate), so there is no visitor's version.
  *
  * Steps aside while a build chat is open, whose prompt bar is pinned to the bottom then (BuildPrompt sets
  * data-chatting on <body>; globals.css hides [data-tabbar], the record button included).
@@ -21,8 +20,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { DashboardSquare01Icon, Login01Icon, Notification01Icon, PlusSignIcon, Shield01Icon, UserIcon } from "@hugeicons/core-free-icons";
-import { authClient, currentPage } from "@/lib/auth-client";
+import { DashboardSquare01Icon, Notification01Icon, PlusSignIcon, Shield01Icon, UserIcon } from "@hugeicons/core-free-icons";
 import { cx } from "@/components/ui";
 
 const pill = (active: boolean) =>
@@ -41,10 +39,8 @@ function Tab({ href, label, icon, active, className }: { href: string; label: st
   );
 }
 
-export function TabBar({ signedIn, admin }: { signedIn: boolean; admin: boolean }) {
+export function TabBar({ admin }: { admin: boolean }) {
   const path = usePathname();
-  const apps = <Tab href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} />;
-  const build = (className?: string) => <Tab href="/build" label="Build" icon={PlusSignIcon} active={path === "/build"} className={className} />;
   return (
     <>
       <nav
@@ -60,39 +56,19 @@ export function TabBar({ signedIn, admin }: { signedIn: boolean; admin: boolean 
             "mx-auto grid h-16 items-center rounded-full border border-line/80 bg-bg/85 px-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.22)] backdrop-blur-xl",
             // On a phone Build and Profile are hidden, so the three that are left spread over three equal columns of a
             // wide pill rather than bunching in the middle.
-            signedIn ? "max-w-sm grid-cols-3 px-4 sm:max-w-md sm:grid-cols-[1fr_1fr_4.5rem_1fr_1fr] sm:px-2" : "max-w-60 grid-cols-3",
+            "max-w-sm grid-cols-3 px-4 sm:max-w-md sm:grid-cols-[1fr_1fr_4.5rem_1fr_1fr] sm:px-2",
           )}
         >
-          {signedIn ? (
-            <>
-              {apps}
-              {build("max-sm:hidden")}
-              {/* The middle slot, left empty for the record button. */}
-              <span aria-hidden />
-              <Tab href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} />
-              <Tab href="/profile" label="Profile" icon={UserIcon} active={path.startsWith("/profile") || path.startsWith("/chats")} className="max-sm:hidden" />
-            </>
-          ) : (
-            <>
-              {apps}
-              {build()}
-              <button
-                type="button"
-                aria-label="Log in"
-                title="Log in"
-                onClick={() => void authClient.signIn.social({ provider: "google", callbackURL: currentPage() })}
-                className="flex items-center justify-center outline-none"
-              >
-                <span className={pill(false)}>
-                  <HugeiconsIcon icon={Login01Icon} size={24} strokeWidth={1.7} />
-                </span>
-              </button>
-            </>
-          )}
+          <Tab href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} />
+          <Tab href="/build" label="Build" icon={PlusSignIcon} active={path === "/build"} className="max-sm:hidden" />
+          {/* The middle slot, left empty for the record button. */}
+          <span aria-hidden />
+          <Tab href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} />
+          <Tab href="/profile" label="Profile" icon={UserIcon} active={path.startsWith("/profile") || path.startsWith("/chats")} className="max-sm:hidden" />
         </div>
       </nav>
       {/* Admin, apart from the bar: a round button beside it from sm up. A phone reaches Admin from Settings. */}
-      {signedIn && admin && (
+      {admin && (
         <Link
           data-tabbar
           href="/admin"

@@ -50,7 +50,7 @@ export default async function LandingPage() {
         <header className="absolute inset-x-0 top-0 mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:h-20 sm:px-8">
           {/* Hold for 3 s: the early-access code box, for people given the pre-release code. */}
           <HoldUnlock />
-          {/* Only for members (signed in, code entered): straight to their apps. */}
+          {/* By account: Open app for a member, Log out without the code, Log in for a visitor. */}
           <Suspense fallback={null}>
             <OpenAppButton />
           </Suspense>

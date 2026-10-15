@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * A live conversation with the voice ingest agent (agent/README.md): speak or type entries, see where each one
- * went. Open to visitors like every page; starting a session asks them to sign in (the token route refuses them).
+ * went. Members only, like every app page (the layout's gate); the token route checks again (guardApi).
  */
 export default async function VoicePage() {
   const access = await getAccess();

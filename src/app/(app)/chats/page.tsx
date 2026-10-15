@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  * Build page. Reached from the Profile page (the Profile tab in the bottom bar).
  */
 export default async function ChatsPage() {
-  // A visitor has no workspace: the list shows empty.
+  // Without a member (a session that ended since the layout's gate let them in) the list shows empty.
   const member = await pageMember();
   const conversations = member ? await listConversations(await currentTenantId(), member.userId, 100) : [];
   const today = new Date();

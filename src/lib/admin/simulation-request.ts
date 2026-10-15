@@ -23,7 +23,7 @@ export async function hasSimulationCookie(): Promise<boolean> {
  * handler is judged by its real method when it passes it (`realMethod`: a route left out of the proxy's matcher,
  * where the header could be the browser's own), else by the method the proxy stamped; with `strict`, a missing stamp
  * also counts as a write, so a request that somehow skipped the proxy fails closed. Page renders have no stamp
- * outside the proxy's matcher ("/", "/build"), hence non-strict for them.
+ * outside the proxy's matcher ("/" and the marketing pages), hence non-strict for them.
  */
 export async function isWriteRequest(strict: boolean, realMethod?: string): Promise<boolean> {
   try {

@@ -1,9 +1,8 @@
 /**
- * Server side of the pre-release code (PRERELEASE_CODE). Two ways in, one code:
- * - in the app, after Google sign-in (POST /api/prerelease admits the signed-in user);
- * - on the landing page, before sign-in: holding the wordmark opens a code box; POST /api/prerelease/pass checks the
- *   code and leaves a short-lived signed pass cookie, Google sign-in returns to GET /api/prerelease/claim, which admits
- *   the new session's user and drops the pass.
+ * Server side of the pre-release code (PRERELEASE_CODE), entered on the landing page, the only way into the app: holding
+ * the wordmark opens a code box and POST /api/prerelease/pass checks the code. Someone already signed in is admitted at
+ * once; anyone else gets a short-lived signed pass cookie, and Google sign-in returns to GET /api/prerelease/claim,
+ * which admits the new session's user and drops the pass.
  * The pass is `<expiry ms>.<HMAC>` under a key derived from BETTER_AUTH_SECRET, httpOnly, 15 minutes.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";

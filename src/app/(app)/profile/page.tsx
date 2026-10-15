@@ -1,11 +1,10 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon, BubbleChatIcon, Layers01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { templateHref } from "@/components/templates/links";
 import { UsageQuotas } from "@/components/UsageQuotas";
-import { getAccess } from "@/lib/access";
+import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { weeklyUsage } from "@/lib/rate-limit";
 import { listMine } from "@/lib/templates/templates";
@@ -18,21 +17,17 @@ export const dynamic = "force-dynamic";
  * Who is signed in (the account itself lives with Google; this page only shows it), this week's Build and Ingest
  * quotas (src/lib/rate-limit.ts), the places that are not in the bottom bar (Chats, the template gallery, and Admin for
  * an admin), the templates they have made from their apps
- * (drafts included, each opening its page to publish, unpublish or delete it), and Log out. Open to anyone signed in,
- * also before the pre-release code, so Log out is always reachable; the rest needs the code.
+ * (drafts included, each opening its page to publish, unpublish or delete it), and Log out. Members only, like every
+ * app page; someone signed in without the pre-release code logs out from the landing page instead (OpenAppButton).
  */
 export default async function ProfilePage() {
-  const access = await getAccess();
-  if (!access.signedIn) redirect("/build");
-  const user = access;
-  const [templates, usage] = user.admitted ? await Promise.all([currentTenantId().then(listMine), weeklyUsage(user.userId)]) : [[], []];
-  const places = user.admitted
-    ? [
-        { href: "/chats", label: "Chats", sub: "Your conversations with the builder", icon: BubbleChatIcon },
-        { href: "/templates", label: "Templates", sub: "Browse every template", icon: Layers01Icon },
-        ...(user.role === "admin" && !user.simulation ? [{ href: "/admin", label: "Admin", sub: "The admin panel", icon: Shield01Icon }] : []),
-      ]
-    : [];
+  const user = await requirePageAccess();
+  const [templates, usage] = await Promise.all([currentTenantId().then(listMine), weeklyUsage(user.userId)]);
+  const places = [
+    { href: "/chats", label: "Chats", sub: "Your conversations with the builder", icon: BubbleChatIcon },
+    { href: "/templates", label: "Templates", sub: "Browse every template", icon: Layers01Icon },
+    ...(user.role === "admin" && !user.simulation ? [{ href: "/admin", label: "Admin", sub: "The admin panel", icon: Shield01Icon }] : []),
+  ];
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex items-center gap-1">
