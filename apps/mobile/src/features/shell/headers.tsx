@@ -1,11 +1,22 @@
 // Header buttons: Settings is the gear on Logs (03-ARCHITECTURE.md), and the stacks pushed over the tabs (Build,
 // Settings, Templates) lead with BackToTabs. Apps has its own folding "Build App +" (features/apps/BuildAppButton.tsx).
-import { useRouter } from "expo-router";
-import { StyleSheet } from "react-native";
+import { type NativeStackNavigationOptions, useRouter } from "expo-router";
+import { Platform, StyleSheet } from "react-native";
 
 import { LINKS } from "@/lib/links";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
+
+/**
+ * The header material every tab and pushed native Stack spreads into its `screenOptions` (04-DESIGN-SYSTEM.md: native
+ * headers, never a custom `header`). A large-title header on iOS is translucent with a clear background, and without a
+ * blur effect its collapsed (scrolled) bar shows the content under it faintly through. The system chrome material blurs
+ * that content out instead, and turns opaque on its own under Reduce Transparency. Opaque bars (no large title) are
+ * unchanged. iOS 26's top scroll edge effect would layer over the material, so it is off. Android keeps its default
+ * opaque header.
+ */
+export const HEADER_MATERIAL: NativeStackNavigationOptions =
+  Platform.OS === "ios" ? { headerBlurEffect: "systemChromeMaterial", scrollEdgeEffects: { top: "hidden" } } : {};
 
 export function HeaderButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (

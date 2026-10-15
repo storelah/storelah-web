@@ -1,6 +1,6 @@
 import { Redirect, Stack } from "expo-router";
 
-import { BackToTabs } from "@/features/shell/headers";
+import { BackToTabs, HEADER_MATERIAL } from "@/features/shell/headers";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useSession } from "@/lib/auth/session";
 import { COLORS } from "@/ui/tokens";
@@ -20,7 +20,13 @@ export default function SettingsLayout() {
   if (state !== "ready" && state !== "readOnly") return <Redirect href="/" />;
 
   return (
-    <Stack screenOptions={{ contentStyle: { backgroundColor: COLORS.bg }, headerBackButtonDisplayMode: "minimal" }}>
+    <Stack
+      screenOptions={{
+        ...HEADER_MATERIAL,
+        contentStyle: { backgroundColor: COLORS.bg },
+        headerBackButtonDisplayMode: "minimal",
+      }}
+    >
       <Stack.Screen
         name="index"
         options={{ title: "Settings", headerLargeTitleEnabled: true, headerLeft: () => <BackToTabs /> }}
