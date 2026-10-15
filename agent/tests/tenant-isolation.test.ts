@@ -11,7 +11,9 @@
  *   docker run -d --rm --name storelah-test-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=storelah_test -p 5499:5432 postgres:17
  *   DATABASE_DIRECT_URL=postgres://postgres:postgres@localhost:5499/storelah_test pnpm db:migrate
  *   TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5499/storelah_test pnpm agent:test
- * (The baseline migration creates the app_user and payload_cms roles only when missing, so any empty database works.)
+ * Use a Postgres server of its own, never a second database on the dev server: roles are server-wide, and the
+ * "RLS bypassed" test sets BYPASSRLS on app_user for its duration, which would switch RLS off for every database on
+ * that server (and leave it off if the run is killed before its finally).
  */
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";

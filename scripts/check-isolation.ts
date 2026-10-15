@@ -13,8 +13,13 @@
  *
  * Tenant-scoped tables are derived from the catalog: every public table with a tenant_id column, plus every table
  * with a policy on app.tenant_id (tenants itself). SYSTEM_TABLES lists the few that carry tenant_id without RLS on
- * purpose (read on the owner connection by auth, metering and the admin, never inside withTenant); a new table with
- * tenant_id must either get a policy or be added there, deliberately.
+ * purpose: auth, metering and the admin read and write them on the owner connection. The one read inside withTenant
+ * is the template author line (ownerName in src/lib/templates/templates.ts), which selects the workspace user's own
+ * auth_users.name and filters on app.tenant_id itself. A new table with tenant_id must either get a policy or be added
+ * there, deliberately.
+ *
+ * Out of scope: table privileges. app_user keeps the blanket table grant on these tables (and on the other tables
+ * without tenant_id), so they rely on the code's own filters, not on Postgres. This check covers what RLS enforces.
  *
  * Read-only: every query runs in a READ ONLY transaction and the role-switch probe is rolled back. Prints counts,
  * booleans and table names only, never row data. Connects with DATABASE_DIRECT_URL (session state, no PgBouncer),

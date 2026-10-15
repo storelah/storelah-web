@@ -20,6 +20,8 @@ test("production and remote databases are refused, without printing the password
   assert.doesNotMatch(remote ?? "", /s3cret/);
   assert.ok(seedRefusal({ DATABASE_URL: "postgres://u:p@10.0.0.5/x" }));
   assert.ok(seedRefusal({ DATABASE_URL: "postgres:///x?host=/var/run/postgresql" }));
+  assert.match(seedRefusal({ DATABASE_URL: "postgres://u:p@localhost/x?host=db.example.com" }) ?? "", /query parameter/);
+  assert.ok(seedRefusal({ DATABASE_URL: "postgres://u:p@127.0.0.1/x?hostaddr=10.0.0.5" }));
   assert.ok(seedRefusal({}));
   assert.ok(seedRefusal({ DATABASE_URL: "not a url" }));
 });

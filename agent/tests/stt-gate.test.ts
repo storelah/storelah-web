@@ -193,11 +193,17 @@ function setup(withGate: boolean) {
     if (withGate) await until(() => fakeVad.samples >= target, "the VAD to see the audio");
     else await sleep(20);
   };
-  return { ws, fakeVad, sttImpl, stream, events, reading, feed };
+  /**
+   * A transcript time on the stream clock. livekit's mainTask adds the wall time between two Date.now() calls to
+   * startTimeOffset, which is 1 ms whenever a millisecond tick falls between them (a busy runner), so times are
+   * compared without it.
+   */
+  const clock = (t: number) => t - stream.startTimeOffset;
+  return { ws, fakeVad, sttImpl, stream, events, reading, feed, clock };
 }
 
 test("stream with gate: only speech + pre-roll + hangover is sent; times map back to the stream clock; counters", async () => {
-  const { ws, fakeVad, sttImpl, stream, events, reading, feed } = setup(true);
+  const { ws, fakeVad, sttImpl, stream, events, reading, feed, clock } = setup(true);
   await until(() => ws.sent.some((e) => e.type === "session.update"), "the session to open");
   await feed(2, 0); // 2 s of quiet: nothing sent
   assert.equal(ws.sentSamples, 0);
@@ -236,11 +242,11 @@ test("stream with gate: only speech + pre-roll + hangover is sent; times map bac
   await reading;
   const finals = events.filter((e) => e.type === stt.SpeechEventType.FINAL_TRANSCRIPT).map((e) => e.alternatives![0]!);
   assert.equal(finals[0]!.text, "saved forty");
-  assert.ok(Math.abs(finals[0]!.startTime - 2.0) < 1e-6, `start ${finals[0]!.startTime}`);
-  assert.ok(Math.abs(finals[0]!.endTime - 3.0) < 1e-6, `end ${finals[0]!.endTime}`);
+  assert.ok(Math.abs(clock(finals[0]!.startTime) - 2.0) < 1e-6, `start ${finals[0]!.startTime}`);
+  assert.ok(Math.abs(clock(finals[0]!.endTime) - 3.0) < 1e-6, `end ${finals[0]!.endTime}`);
   assert.equal(finals[1]!.text, "undo that");
-  assert.ok(Math.abs(finals[1]!.startTime - 11.0) < 1e-6, `start ${finals[1]!.startTime}`);
-  assert.ok(Math.abs(finals[1]!.endTime - 11.5) < 1e-6, `end ${finals[1]!.endTime}`);
+  assert.ok(Math.abs(clock(finals[1]!.startTime) - 11.0) < 1e-6, `start ${finals[1]!.startTime}`);
+  assert.ok(Math.abs(clock(finals[1]!.endTime) - 11.5) < 1e-6, `end ${finals[1]!.endTime}`);
 
   // Received: 2 + 1 + 3 + 5 + 0.5 + 2 = 13.5 s; sent: 2.3 + (0.5 + 0.5 + 0.8) = 4.1 s.
   assert.deepEqual(stream.audioUsage, { receivedSec: 13.5, sentSec: 4.1 });
@@ -250,7 +256,7 @@ test("stream with gate: only speech + pre-roll + hangover is sent; times map bac
 });
 
 test("stream without gate: everything is sent, times unchanged", async () => {
-  const { ws, sttImpl, stream, events, reading, feed } = setup(false);
+  const { ws, sttImpl, stream, events, reading, feed, clock } = setup(false);
   await until(() => ws.sent.some((e) => e.type === "session.update"), "the session to open");
   await feed(3, 0);
   await until(() => ws.sentSamples === ms(3000), "all audio to be sent");
@@ -260,7 +266,7 @@ test("stream without gate: everything is sent, times unchanged", async () => {
   stream.endInput();
   await reading;
   const final = events.find((e) => e.type === stt.SpeechEventType.FINAL_TRANSCRIPT)!.alternatives![0]!;
-  assert.ok(Math.abs(final.startTime - 1.2) < 1e-6 && Math.abs(final.endTime - 2.0) < 1e-6);
+  assert.ok(Math.abs(clock(final.startTime) - 1.2) < 1e-6 && Math.abs(clock(final.endTime) - 2.0) < 1e-6, `${final.startTime} ${final.endTime}`);
   assert.deepEqual(stream.audioUsage, { receivedSec: 3, sentSec: 3 });
   await sttImpl.close();
 });
