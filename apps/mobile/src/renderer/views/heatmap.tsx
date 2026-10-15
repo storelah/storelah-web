@@ -43,6 +43,8 @@ const amountOf = ({ value }: DayBucket) => value;
 const GAP = 3;
 /** The smallest year cell; the year grid scrolls when the card is narrower than its weeks at this size. */
 const YEAR_CELL = 11;
+/** How far a finger may travel and still pick a cell: past it the touch is a scroll of the year, not a tap. */
+const TAP_SLOP = 10;
 /** The weekday label column of the hour grid. */
 const HOUR_LABELS = 32;
 /** From this width the hour grid shows all 24 hours (web `@md`, 28rem); below it, three-hour bins. */
@@ -131,6 +133,7 @@ function YearHeat({
     () =>
       Gesture.Tap()
         .withTestId("heatmap-year-tap")
+        .maxDistance(TAP_SLOP)
         .runOnJS(true)
         .onEnd((e, ok) => {
           if (ok) pick(e.x, e.y);
@@ -351,6 +354,7 @@ function HourGrid({
     () =>
       Gesture.Tap()
         .withTestId("heatmap-hours-tap")
+        .maxDistance(TAP_SLOP)
         .runOnJS(true)
         .onEnd((e, ok) => {
           if (ok) pick(e.x, e.y);

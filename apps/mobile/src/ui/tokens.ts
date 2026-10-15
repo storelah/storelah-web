@@ -36,6 +36,9 @@ export const KNOB_SHADOW = "0 2px 6px rgba(0, 0, 0, 0.18)";
 /** Ink for text on a strong fill: the shared accent ink, so there is no second copy of white to drift. */
 export const ON_STRONG = COLORS.accentInk;
 
+/** A raised box on a colour card's tinted well (web `bg-white/[0.16]`, e.g. a kanban card in its column). */
+export const ON_COLOR_RAISED = "rgba(255, 255, 255, 0.16)";
+
 /** Text and icon tones. `accent` and `accentInk` follow the app palette; the rest never do. */
 export type Tone = "ink" | "ink2" | "ink3" | "ok" | "warn" | "bad" | "data" | "accent" | "accentInk" | "onStrong";
 
