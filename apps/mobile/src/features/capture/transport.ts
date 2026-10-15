@@ -14,6 +14,8 @@ import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
 import { API_URL, authHeaders, failureOf } from "@/lib/api/client";
 
+import { releaseUploadCopy } from "./outbox-store";
+
 export const CAPTURE_KEY_HEADER = "x-capture-key";
 
 async function jsonOf(res: Response): Promise<UploadReply["json"]> {
@@ -87,6 +89,7 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
   headers.set(CAPTURE_KEY_HEADER, item.key);
   const plain: Record<string, string> = {};
   headers.forEach((value, name) => (plain[name] = value));
+  // On iOS the multipart body is written whole to Caches/uploads/ and left there: it goes once the request settles.
   const res = await FileSystem.uploadAsync(`${API_URL}${routes.capture()}`, uri, {
     httpMethod: "POST",
     uploadType: FileSystem.FileSystemUploadType.MULTIPART,
@@ -95,7 +98,7 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
     parameters: { key: item.key, ...(item.appId ? { appId: item.appId } : {}) },
     headers: plain,
     sessionType: FileSystem.FileSystemSessionType.BACKGROUND,
-  });
+  }).finally(() => releaseUploadCopy(uri));
   const resHeaders = new Headers(res.headers);
   if (res.status >= 400) {
     await authFailure({ status: res.status, headers: resHeaders, text: async () => res.body }, headers);
