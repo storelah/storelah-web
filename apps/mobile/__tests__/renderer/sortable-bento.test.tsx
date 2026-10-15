@@ -15,7 +15,16 @@ import { ComponentOrderRequest } from "@storelah/shared/api/contracts";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { placeInOrder } from "@/lib/api/queries/components";
 import { qk } from "@/lib/api/queries/keys";
-import { moveTo, SortableBento, tileActions, tileAt, type SortableTile } from "@/renderer/SortableBento";
+import {
+  moveTo,
+  placed,
+  SortableBento,
+  stepped,
+  tileActions,
+  tileAt,
+  type Arrange,
+  type SortableTile,
+} from "@/renderer/SortableBento";
 import { MENU_WIDTH, placeMenu } from "@/ui/Menu";
 import { PortalScope } from "@/ui/Portal";
 import { Text } from "@/ui/Text";
@@ -94,7 +103,10 @@ let measured: jest.Mock | null = null;
 let alerts: { title: string; buttons: AlertButton[] }[] = [];
 let backHandlers: (() => boolean | null | undefined)[] = [];
 
-function show() {
+/** A page that keeps A first, as Renderer keeps filter chips above the first card they narrow. */
+const A_FIRST: Arrange = (ids) => [A, ...ids.filter((id) => id !== A)];
+
+function show(arrange?: Arrange) {
   client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: Infinity, gcTime: Infinity },
@@ -107,7 +119,7 @@ function show() {
     <QueryClientProvider client={client}>
       <SafeAreaProvider initialMetrics={METRICS}>
         <PortalScope>
-          <SortableBento slug="gym" tiles={tiles()} onDragging={onDragging} />
+          <SortableBento slug="gym" tiles={tiles()} arrange={arrange} onDragging={onDragging} />
         </PortalScope>
       </SafeAreaProvider>
     </QueryClientProvider>,
@@ -199,10 +211,29 @@ describe("ordering helpers", () => {
   });
 
   it("offers VoiceOver only the moves a tile can make", () => {
-    const names = (i: number) => tileActions(i, 3).map((a) => a.name);
-    expect(names(0)).toEqual(["moveLater", "delete"]);
-    expect(names(1)).toEqual(["moveEarlier", "moveLater", "delete"]);
-    expect(names(2)).toEqual(["moveEarlier", "delete"]);
+    const names = (earlier: boolean, later: boolean) => tileActions(earlier, later).map((a) => a.name);
+    expect(names(false, true)).toEqual(["moveLater", "delete"]);
+    expect(names(true, true)).toEqual(["moveEarlier", "moveLater", "delete"]);
+    expect(names(true, false)).toEqual(["moveEarlier", "delete"]);
+  });
+
+  it("refuses a move the page would draw back where it was", () => {
+    expect(placed([A, B, C], B, 2)).toEqual([A, C, B]);
+    // The chips-first rule puts A back in front: dropping B on A moves nothing.
+    expect(placed([A, B, C], B, 0, A_FIRST)).toBeNull();
+    expect(placed([A, B, C], A, 2, A_FIRST)).toBeNull();
+    expect(placed([A, B, C], C, 1, A_FIRST)).toEqual([A, C, B]);
+    // A step goes to the nearest place that really moves the tile.
+    expect(stepped([A, B, C], B, -1, A_FIRST)).toBeNull();
+    expect(stepped([A, B, C], B, 1, A_FIRST)).toEqual([A, C, B]);
+    expect(stepped([A, B, C], A, 1, A_FIRST)).toBeNull();
+    const chipsAfterB: Arrange = (ids) => {
+      const rest = ids.filter((id) => id !== A);
+      rest.splice(rest.indexOf(C), 0, A);
+      return rest;
+    };
+    // [B, A, C] with A held above C: C one earlier is still drawn after A, two earlier moves it.
+    expect(stepped([B, A, C], C, -1, chipsAfterB)).toEqual([A, C, B]);
   });
 });
 
@@ -245,6 +276,24 @@ describe("SortableBento", () => {
     expect(screen.queryByTestId(`component-menu-${A}`)).toBeNull();
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0].body).toEqual({ ids: [B, C, A] });
+  });
+
+  it("a tile dropped where the page would not draw it springs home and saves nothing", async () => {
+    show(A_FIRST);
+    await hold(B);
+    fireEvent(screen.getByTestId("component-menu-backdrop", { includeHiddenElements: true }), "pressIn");
+    expect(
+      screen.getByTestId(`tile-actions-${B}`).props.accessibilityActions.map((a: { name: string }) => a.name),
+    ).toEqual(["moveLater", "delete"]);
+    // Over A (kept first): no ring, and let go there it goes back.
+    await pan(B, [
+      { state: State.BEGAN, x: 40, y: 40, translationX: 0, translationY: 0 },
+      { state: State.ACTIVE, x: 40, y: 40, translationX: 0, translationY: 0 },
+      { state: State.ACTIVE, x: -146, y: 40, translationX: -186, translationY: 0 },
+      { state: State.END, x: -146, y: 40, translationX: -186, translationY: 0 },
+    ]);
+    expect(screen.queryByTestId(`drop-target-${A}`)).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("puts the old order back when the save fails, and says so", async () => {

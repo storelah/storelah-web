@@ -4,9 +4,15 @@
 // Holding a tile (HOLD_MS, so the page still scrolls under a swipe) lifts it and opens its menu where the finger is;
 // moving the finger then closes the menu and drags the tile. Its place in the grid shows as a dashed outline, and the
 // tile under the finger gets a ring: where it goes when let go. Dropped there, it takes that tile's place in the order
-// (the same `arrayMove` as the web's) and the order is saved with PUT /api/apps/:slug/components/order {ids}; the
-// cached bundle takes it at once and the old order comes back if the save fails. Unlike the web the other tiles do not
-// reflow while dragging: the grid is laid out in rows, and a tile that changes row is a new view.
+// (the same `arrayMove` as the web's, as the page then draws it) and the order is saved with
+// PUT /api/apps/:slug/components/order {ids}; the cached bundle takes it at once and the old order comes back if the
+// save fails. Unlike the web the other tiles do not reflow while dragging: the grid is laid out in rows, and a tile
+// that changes row is a new view.
+//
+// The page draws its own arrangement of the saved order (`arrange`, Renderer's arrangeOverview: filter chips stay just
+// above the first card they narrow), so some moves would draw nothing new: a card dropped on its own chips comes
+// straight back. Only the tiles a drop really moves it past get the ring, the menu and VoiceOver offer only the moves
+// that change the page, and a drop that changes nothing springs the tile home.
 //
 // VoiceOver and TalkBack reach the same choices as actions on each tile ("Move Earlier", "Move Later", "Delete"), on
 // an element that spans the tile ahead of its own content, which stays as it is.
@@ -55,6 +61,10 @@ const LIFT = 0.03;
 /** A tile with what its menu says about it. */
 export type SortableTile = BentoTile & { title: string; kind: string };
 
+/** The order the page draws for a saved order; by default the order itself. */
+export type Arrange = (ids: readonly string[]) => string[];
+const AS_IS: Arrange = (ids) => [...ids];
+
 /** A tile's box in the grid's coordinates. */
 export type TileRect = { id: string; x: number; y: number; width: number; height: number };
 
@@ -77,35 +87,70 @@ export function moveTo(ids: readonly string[], id: string, to: number): string[]
   return next;
 }
 
+/**
+ * The order to save when `id` is dropped at index `to` of the drawn order `ids`, as the page will draw it, or null when
+ * that drawing leaves the tile where it was (a card dropped on its own filter chips).
+ */
+export function placed(ids: readonly string[], id: string, to: number, arrange: Arrange = AS_IS): string[] | null {
+  const next = arrange(moveTo(ids, id, to));
+  return next.indexOf(id) === ids.indexOf(id) ? null : next;
+}
+
+/**
+ * The order after "Move Earlier" (-1) or "Move Later" (1): the nearest place in that direction that really moves the
+ * tile on the page, or null when there is none.
+ */
+export function stepped(ids: readonly string[], id: string, by: -1 | 1, arrange: Arrange = AS_IS): string[] | null {
+  const from = ids.indexOf(id);
+  if (from < 0) return null;
+  for (let to = from + by; to >= 0 && to < ids.length; to += by) {
+    const next = placed(ids, id, to, arrange);
+    if (next && Math.sign(next.indexOf(id) - from) === by) return next;
+  }
+  return null;
+}
+
 type Handlers = {
   /** Picked up, the finger at (x, y) in the window. */
   begin: (id: string, x: number, y: number) => void;
   moved: () => void;
   enter: (id: string | null) => void;
-  drop: (id: string, target: string | null) => void;
+  /** Let go over `target` (or nowhere): whether that moved the tile, which is then drawn in its new place. */
+  drop: (id: string, target: string | null) => boolean;
 };
 
 export function SortableBento({
   slug,
   tiles,
   columns,
+  arrange = AS_IS,
   onDragging,
 }: {
   slug: string;
   tiles: SortableTile[];
   columns?: 2 | 4;
+  /** How the page draws a saved order (Renderer: arrangeOverview's chips-first rule). */
+  arrange?: Arrange;
   /** A tile is in the hand (the page stops scrolling under it) or has been let go. */
   onDragging?: (dragging: boolean) => void;
 }) {
   const container = useRef<View>(null);
   const views = useRef(new Map<string, View>());
   const rects = useSharedValue<TileRect[]>([]);
+  /** For each tile, the tiles it can be dropped on: those a drop there really moves it to. */
+  const targets = useSharedValue<Record<string, string[]>>({});
   const [drag, setDrag] = useState<{ active: string; target: string | null } | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const order = useComponentOrder(slug);
   const remove = useDeleteComponent(slug);
   const ids = useMemo(() => tiles.map((t) => t.id), [tiles]);
+  const droppable = useMemo(
+    () => Object.fromEntries(ids.map((id) => [id, ids.filter((t, to) => t !== id && placed(ids, id, to, arrange))])),
+    [ids, arrange],
+  );
+  // Ready before any gesture reads it: the drag's hit test runs on the UI thread.
+  useLayoutEffect(() => targets.set(droppable), [droppable, targets]);
 
   /** Every tile's box in the grid, for the drag's hit test and the menu's place. */
   const measure = useCallback(() => {
@@ -158,7 +203,9 @@ export function SortableBento({
       drop: (id, target) => {
         setDrag(null);
         onDragging?.(false);
-        if (target) save(moveTo(ids, id, ids.indexOf(target)));
+        const next = target ? placed(ids, id, ids.indexOf(target), arrange) : null;
+        if (next) save(next);
+        return next !== null;
       },
     };
   });
@@ -167,7 +214,7 @@ export function SortableBento({
       begin: (id, x, y) => live.current?.begin(id, x, y),
       moved: () => live.current?.moved(),
       enter: (id) => live.current?.enter(id),
-      drop: (id, target) => live.current?.drop(id, target),
+      drop: (id, target) => live.current?.drop(id, target) ?? false,
     }),
     [],
   );
@@ -191,9 +238,8 @@ export function SortableBento({
   useEffect(() => () => onDragging?.(false), [onDragging]);
 
   const menuTile = menu ? tiles.find((t) => t.id === menu.id) : undefined;
-  const menuIndex = menuTile ? ids.indexOf(menuTile.id) : -1;
-
-  const move = (tile: SortableTile, by: -1 | 1) => save(moveTo(ids, tile.id, ids.indexOf(tile.id) + by));
+  const steps = (id: string) => ({ earlier: stepped(ids, id, -1, arrange), later: stepped(ids, id, 1, arrange) });
+  const menuSteps = menuTile ? steps(menuTile.id) : null;
 
   const deleteTile = async (tile: SortableTile) => {
     setMenu(null);
@@ -219,33 +265,38 @@ export function SortableBento({
   };
 
   // VoiceOver's and TalkBack's way to the menu's choices, said back once done (the tile keeps their focus).
-  const onTileAction = (tile: SortableTile, i: number, action: string) => {
+  const onTileAction = (tile: SortableTile, action: string) => {
     if (action === "delete") return void deleteTile(tile);
-    const by = action === "moveEarlier" ? -1 : action === "moveLater" ? 1 : 0;
-    if (!by || i + by < 0 || i + by >= ids.length) return;
-    move(tile, by);
-    AccessibilityInfo.announceForAccessibility(`${tile.title} moved to ${i + by + 1} of ${ids.length}`);
+    const { earlier, later } = steps(tile.id);
+    const next = action === "moveEarlier" ? earlier : action === "moveLater" ? later : null;
+    if (!next) return;
+    save(next);
+    AccessibilityInfo.announceForAccessibility(`${tile.title} moved to ${next.indexOf(tile.id) + 1} of ${ids.length}`);
   };
 
-  const wrapped = tiles.map((tile, i) => ({
-    ...tile,
-    node: (
-      <SortTile
-        id={tile.id}
-        index={i}
-        label={`${tile.title}, ${tile.kind}`}
-        actions={tileActions(i, ids.length)}
-        onAction={(action) => onTileAction(tile, i, action)}
-        active={drag?.active === tile.id}
-        target={drag?.target === tile.id}
-        rects={rects}
-        handlers={handlers}
-        register={register}
-      >
-        {tile.node}
-      </SortTile>
-    ),
-  }));
+  const wrapped = tiles.map((tile, i) => {
+    const { earlier, later } = steps(tile.id);
+    return {
+      ...tile,
+      node: (
+        <SortTile
+          id={tile.id}
+          index={i}
+          label={`${tile.title}, ${tile.kind}`}
+          actions={tileActions(earlier !== null, later !== null)}
+          onAction={(action) => onTileAction(tile, action)}
+          active={drag?.active === tile.id}
+          target={drag?.target === tile.id}
+          rects={rects}
+          targets={targets}
+          handlers={handlers}
+          register={register}
+        >
+          {tile.node}
+        </SortTile>
+      ),
+    };
+  });
 
   return (
     <View>
@@ -258,11 +309,12 @@ export function SortableBento({
           title={menuTile.title}
           kind={menuTile.kind}
           at={menu}
-          canMoveEarlier={menuIndex > 0}
-          canMoveLater={menuIndex < ids.length - 1}
+          canMoveEarlier={menuSteps?.earlier != null}
+          canMoveLater={menuSteps?.later != null}
           onMove={(by) => {
             setMenu(null);
-            move(menuTile, by);
+            const next = by < 0 ? menuSteps?.earlier : menuSteps?.later;
+            if (next) save(next);
           }}
           onDelete={() => void deleteTile(menuTile)}
           onClose={() => setMenu(null)}
@@ -281,9 +333,9 @@ const MOVE_EARLIER: AccessibilityActionInfo = { name: "moveEarlier", label: "Mov
 const MOVE_LATER: AccessibilityActionInfo = { name: "moveLater", label: "Move Later" };
 const DELETE: AccessibilityActionInfo = { name: "delete", label: "Delete" };
 
-/** The menu's choices for the tile at `index` of `count`, as accessibility actions: only the moves it can make. */
-export function tileActions(index: number, count: number): AccessibilityActionInfo[] {
-  return [...(index > 0 ? [MOVE_EARLIER] : []), ...(index < count - 1 ? [MOVE_LATER] : []), DELETE];
+/** The menu's choices for a tile, as accessibility actions: only the moves it can make. */
+export function tileActions(earlier: boolean, later: boolean): AccessibilityActionInfo[] {
+  return [...(earlier ? [MOVE_EARLIER] : []), ...(later ? [MOVE_LATER] : []), DELETE];
 }
 
 function SortTile({
@@ -295,6 +347,7 @@ function SortTile({
   active,
   target,
   rects,
+  targets,
   handlers,
   register,
   children,
@@ -308,6 +361,7 @@ function SortTile({
   active: boolean;
   target: boolean;
   rects: SharedValue<TileRect[]>;
+  targets: SharedValue<Record<string, string[]>>;
   handlers: Handlers;
   register: (id: string, view: View | null) => void;
   children: ReactNode;
@@ -320,6 +374,16 @@ function SortTile({
   const moved = useSharedValue(false);
   const over = useSharedValue<string | null>(null);
   const ref = useCallback((view: View | null) => register(id, view), [id, register]);
+  // Let go over a tile: drawn in its new place on the next render (its offset reset there), or, when the drop moved
+  // nothing after all, sprung home from where it was let go.
+  const dropped = useCallback(
+    (target: string | null) => {
+      if (handlers.drop(id, target) || !target) return;
+      x.set(withSpring(0, SPRING_SNAP));
+      y.set(withSpring(0, SPRING_SNAP));
+    },
+    [handlers, id, x, y],
+  );
 
   const pan = useMemo(
     () =>
@@ -344,7 +408,13 @@ function SortTile({
           const all = rects.get();
           const self = all.find((r) => r.id === id);
           if (!self) return;
-          const hit = tileAt(all, self.x + e.x, self.y + e.y, id);
+          const allowed = targets.get()[id] ?? [];
+          const hit = tileAt(
+            all.filter((r) => allowed.includes(r.id)),
+            self.x + e.x,
+            self.y + e.y,
+            id,
+          );
           if (hit !== over.get()) {
             over.set(hit);
             scheduleOnRN(handlers.enter, hit);
@@ -353,15 +423,14 @@ function SortTile({
         .onEnd((e, success) => {
           const hit = success ? over.get() : null;
           lift.set(withSpring(0, SPRING_SETTLE));
-          // Dropped on a tile, it is drawn in its new place on the next render (and its offset reset there);
-          // anywhere else it springs home with the flick.
+          // Dropped anywhere but a tile, it springs home with the flick (`dropped` handles a drop on one).
           if (!hit) {
             x.set(withSpring(0, { ...SPRING_SNAP, velocity: e.velocityX }));
             y.set(withSpring(0, { ...SPRING_SNAP, velocity: e.velocityY }));
           }
-          scheduleOnRN(handlers.drop, id, hit);
+          scheduleOnRN(dropped, hit);
         }),
-    [id, handlers, rects, reduced, x, y, lift, moved, over],
+    [id, handlers, dropped, rects, targets, reduced, x, y, lift, moved, over],
   );
 
   // In its new place in the order, the tile sits in its slot again.

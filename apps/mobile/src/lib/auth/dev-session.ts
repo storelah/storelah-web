@@ -1,10 +1,11 @@
 // The E2E sign-in (06-TESTING.md "Maestro flows"): storelah://dev/session?cookie=… hands the app a session minted by
-// scripts/dev-session.ts, so Maestro signs in without Google. Read only when EXPO_PUBLIC_E2E=1; a release build never
-// sets it, and the route then does nothing but go home.
+// scripts/dev-session.ts, so Maestro signs in without Google. Read only in a dev build (__DEV__) with
+// EXPO_PUBLIC_E2E=1: the flag alone is inlined into any build made with the same .env.local, so a release build or
+// OTA export refuses the link and the route does nothing but go home.
 import * as SecureStore from "expo-secure-store";
 
-/** Whether this build accepts storelah://dev/session (EXPO_PUBLIC_E2E, inlined at build time). */
-export const DEV_SESSION_ENABLED = process.env.EXPO_PUBLIC_E2E === "1";
+/** Whether this build accepts storelah://dev/session: a dev build with EXPO_PUBLIC_E2E=1 (03-ARCHITECTURE.md). */
+export const DEV_SESSION_ENABLED = __DEV__ && process.env.EXPO_PUBLIC_E2E === "1";
 
 /** The key @better-auth/expo keeps its cookie jar under: `${storagePrefix}_cookie` (src/lib/auth/client.ts). */
 export const COOKIE_STORE_KEY = "storelah_cookie";

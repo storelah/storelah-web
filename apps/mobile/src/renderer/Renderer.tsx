@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
-import { arrangeOverview, tileOf } from "@storelah/shared/layout/bento";
+import { arrangeOverview, tileOf, withChipsFirst } from "@storelah/shared/layout/bento";
 import { filtersFor, pageFilterKey, parsePageFilters, type PageFilter } from "@storelah/shared/records/filters";
 import {
   collectionOf,
@@ -187,8 +187,11 @@ export function Renderer({
   };
 
   const tiles = shown.map(tile);
+  // A saved order as this page draws it: the chips go back above the cards they narrow (arrangeOverview).
+  const byId = new Map(shown.map((c) => [c.id, c]));
+  const arrange = (ids: readonly string[]) => withChipsFirst(ids.flatMap((id) => byId.get(id) ?? [])).map((c) => c.id);
   return canEdit ? (
-    <SortableBento slug={slug} tiles={tiles} columns={bentoColumns(width)} onDragging={onDragging} />
+    <SortableBento slug={slug} tiles={tiles} columns={bentoColumns(width)} arrange={arrange} onDragging={onDragging} />
   ) : (
     <Bento tiles={tiles} columns={bentoColumns(width)} />
   );
