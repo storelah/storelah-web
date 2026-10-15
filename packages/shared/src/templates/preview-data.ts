@@ -2,8 +2,8 @@
  * The loaders of the web's src/lib/records.ts, records-charts.ts, metrics-data.ts and records-lists.ts, run in memory over a
  * template's sample entries (sample.ts) instead of in the database: a template preview draws the same components with
  * the same props the real app hands them, with no database and no account. One function per component type, each
- * returning exactly what that type's view loads live (src/components/renderer/views/<type>.tsx: its `preview` calls
- * the function here, its `load` the SQL one).
+ * returning exactly what that type's view loads live (src/components/renderer/views/<type>.tsx: its `load` calls the
+ * SQL one). previewComponentData (preview-overview.ts) picks each type's function here.
  *
  * Same semantics as the SQL: periods in the app time zone (the current period open-ended, a previous one bounded),
  * buckets by local day / Monday of the week / month, select values labelled by their choice label and ordered by

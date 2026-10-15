@@ -1,7 +1,6 @@
 /** kanban: the top cards per column, and each column's sum when `sumField` is set. */
 import { groupedRows, seriesData, type RowGroup } from "@/lib/records";
 import { KANBAN_DEFAULTS } from "@/lib/registry/components";
-import { previewKanban } from "@/lib/templates/preview-data";
 import { cardFill } from "../color-card";
 import { KanbanComponent } from "../KanbanComponent";
 import { byValue } from "./choices";
@@ -19,7 +18,6 @@ export const kanbanView = defineView<"kanban", { groups: RowGroup[]; sums?: Reco
     ]);
     return { groups, sums: sums ? byValue(col, config.groupField, sums) : undefined };
   },
-  preview: ({ table, config }) => previewKanban(table, config),
   render: ({ groups, sums }, { title, config, colors, field }) => (
     <KanbanComponent
       title={title}

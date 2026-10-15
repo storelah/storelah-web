@@ -9,8 +9,9 @@ module.exports = {
     "^@storelah/shared/(.*)$": "<rootDir>/../../packages/shared/src/$1",
   },
   // pnpm keeps packages under node_modules/.pnpm/<name>@<version>/node_modules/<name>, so the allow-list has to let
-  // the .pnpm segment through as well as the React Native / Expo packages that ship untranspiled source.
+  // the .pnpm segment through as well as the React Native / Expo packages that ship untranspiled source, and the AI
+  // SDK's ESM-only packages (the build chat).
   transformIgnorePatterns: [
-    "node_modules/(?!(\\.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@storelah|@shopify|@livekit|livekit-client|@hugeicons|victory-native|@better-auth|better-auth|@siteed|standard-navigation))",
+    "node_modules/(?!(\\.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@storelah|@shopify|@livekit|livekit-client|@hugeicons|victory-native|@better-auth|better-auth|@siteed|standard-navigation|ai/|@ai-sdk/.*|@workflow/.*|eventsource-parser))",
   ],
 };

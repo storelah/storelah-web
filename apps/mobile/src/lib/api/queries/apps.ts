@@ -22,6 +22,18 @@ export function useAppBundle(slug: string) {
   });
 }
 
+/**
+ * GET /api/apps/:slug/spec: the app as a template spec (its tables, Overview and colour), which Build's finished-app
+ * card draws from sample entries, as the web's NewAppCard does. A 404 means the app is gone (deleted since).
+ */
+export function useAppSpec(slug: string) {
+  return useQuery({
+    queryKey: qk.appSpec(slug),
+    queryFn: () => apiFetch<ResponseOf<"appSpec">>(routes.appSpec(slug)),
+    enabled: slug !== "",
+  });
+}
+
 /** What the app page's palette changes: the app's colour, and whether its own page uses it. */
 export type AppAppearance = Pick<AppPatchRequest, "color" | "themed">;
 
@@ -47,6 +59,55 @@ export function useAppAppearance(slug: string) {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: qk.app(slug), exact: true });
       void qc.invalidateQueries({ queryKey: qk.apps, exact: true });
+    },
+  });
+}
+
+/** What the identity editor changes: how the app appears on the home screen. */
+export type AppIdentity = { name: string; icon: string };
+
+/**
+ * PATCH /api/apps/:slug {name, icon} (web AppIdentityEditor): the sheet waits for the server (a name it refuses keeps
+ * the sheet open with the reason), then the cached bundle and the apps grid take the new name and icon at once and
+ * refetch behind it.
+ */
+export function useAppIdentity(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (identity: AppIdentity) =>
+      apiFetch<ResponseOf<"appPatch">>(routes.app(slug), { method: "PATCH", body: JSON.stringify(identity) }),
+    onSuccess: (_res, identity) => {
+      // The server folds runs of spaces; the refetch below brings its exact spelling.
+      const name = identity.name.trim().replace(/\s+/g, " ");
+      qc.setQueryData<AppBundle>(qk.app(slug), (b) => (b ? { ...b, app: { ...b.app, name, icon: identity.icon } } : b));
+      qc.setQueryData<ResponseOf<"apps">>(qk.apps, (list) =>
+        list
+          ? { ...list, apps: list.apps.map((a) => (a.slug === slug ? { ...a, name, icon: identity.icon } : a)) }
+          : list,
+      );
+      void qc.invalidateQueries({ queryKey: qk.app(slug), exact: true });
+      void qc.invalidateQueries({ queryKey: qk.apps, exact: true });
+    },
+  });
+}
+
+/**
+ * DELETE /api/apps/:slug {name} (web DeleteAppSection): the server deletes only when `name` is the app's name exactly.
+ * Afterwards the app leaves the apps grid (which refetches) and the capture logs refetch; the caller leaves the page.
+ * The app's own cache is left alone, so the page draws what it had while it closes, and is collected after.
+ */
+export function useDeleteApp(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      apiFetch<ResponseOf<"appDelete">>(routes.app(slug), { method: "DELETE", body: JSON.stringify({ name }) }),
+    onSuccess: () => {
+      qc.setQueryData<ResponseOf<"apps">>(qk.apps, (list) =>
+        list ? { ...list, apps: list.apps.filter((a) => a.slug !== slug) } : list,
+      );
+      void qc.invalidateQueries({ queryKey: qk.apps, exact: true });
+      // Every capture log may list the app's recordings, and the templates made from it keep their own copy.
+      void qc.invalidateQueries({ queryKey: qk.captureLogs });
     },
   });
 }

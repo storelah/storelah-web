@@ -2,7 +2,6 @@
 import { upcomingRows } from "@/lib/records";
 import { fieldValuesById } from "@/lib/records-lists";
 import { UPCOMING_DEFAULTS } from "@/lib/registry/components";
-import { previewUpcoming } from "@/lib/templates/preview-data";
 import { cardFill } from "../color-card";
 import { UpcomingComponent, type UpcomingItem } from "../UpcomingComponent";
 import { defineView } from "./view";
@@ -28,7 +27,6 @@ export const upcomingView = defineView<"upcoming", UpcomingItem[]>("upcoming", {
     const subs = await fieldValuesById(tenantId, col, rows.map((r) => r.id), subtitle.key);
     return rows.map((r) => ({ ...r, subtitle: subs.get(r.id) }));
   },
-  preview: ({ table, config, today }) => previewUpcoming(table, config, today),
   render: (rows, { title, config, today, colors, field }) => (
     <UpcomingComponent
       title={title}

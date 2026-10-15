@@ -1,12 +1,13 @@
 // Ending a session on this device (03-ARCHITECTURE.md "Offline capture outbox": sign-out warns and wipes; account
-// delete wipes outbox, files, kv, query cache). The capture outbox (T39) plugs in through registerOutbox; until it
-// does, nothing is pending and there is nothing to wipe.
+// delete wipes outbox, files, kv, query cache). The signed-in user's capture outbox (features/capture/queue.ts)
+// plugs in through registerOutbox: its rows and recordings are counted for the warning and wiped here.
 import type { QueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Alert } from "react-native";
 
 import { withdrawConsent } from "../consent";
 import { kv } from "../kv";
+import { useBuildModelStore } from "../../store/build-model";
 import { useLogsVisit } from "../../store/logs-visit";
 import { usePendingStore } from "../../store/pending";
 import { signOutAndReset } from "./session";
@@ -80,10 +81,11 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
   // old user's consent back.
   await signOutAndReset(queryClient);
   withdrawConsent();
-  // The Logs store read its kv key once at load; reset it too, or the next account starts from this one's last visit.
+  // The Logs and build-model stores read their kv keys once at load; reset them too, or the next account starts from
+  // this one's last visit and model pick.
   kv.remove("storelah:logsVisit");
   useLogsVisit.setState({ lastVisit: null });
-  kv.remove("storelah:buildModel");
+  useBuildModelStore.getState().forget();
   usePendingStore.getState().clear();
   if (!wiped) {
     await inform(

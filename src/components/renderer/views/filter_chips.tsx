@@ -3,7 +3,6 @@
  * collection's, already validated) and the chips rewrite the URL; in a preview they are drawn inert.
  */
 import { seriesData } from "@/lib/records";
-import { previewFilterChips } from "@/lib/templates/preview-data";
 import { FilterChips, LocalFilterChips, type FilterChoice } from "../FilterChips";
 import { byValue, choicesOf } from "./choices";
 import { defineView } from "./view";
@@ -22,7 +21,6 @@ export const filterChipsView = defineView<"filter_chips", { choices: FilterChoic
       config.counts === false ? null : await seriesData(tenantId, col, { x: { field: config.field, bucket: "value" }, y: { aggregate: "count" }, order: "choice" }, others);
     return { choices: choicesOf(col, config.field), counts: points ? byValue(col, config.field, points, true) : undefined };
   },
-  preview: ({ table, config }) => previewFilterChips(table, config),
   render: ({ choices, counts }, { title, config, col, live }) =>
     live ? (
       <FilterChips

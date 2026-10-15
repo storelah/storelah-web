@@ -5,20 +5,13 @@ import { useState, type ReactNode } from "react";
 import type { AppBundle, CollectionWithFields } from "@/lib/apps";
 import type { Field, FieldType } from "@/lib/db/schema";
 import { FIELD_TYPES } from "@storelah/shared/domain/enums";
+import { FIELD_TYPE_SHORT_LABELS, fieldOptionsSummary } from "@storelah/shared/registry/fields";
 import { MAX_FIELDS_PER_TABLE } from "@/lib/limits";
 import { planFieldRemoval } from "@/lib/registry/dependents";
 import { Button, cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 
-const TYPE_LABEL: Record<FieldType, string> = {
-  text: "Text",
-  number: "Number",
-  currency: "Money",
-  date: "Date",
-  datetime: "Date & time",
-  boolean: "Yes / no",
-  select: "Choice",
-};
+const TYPE_LABEL = FIELD_TYPE_SHORT_LABELS;
 
 const dash = <span className="text-ink-3">—</span>;
 
@@ -129,7 +122,7 @@ function CollectionSchema({ collection, bundle }: { collection: CollectionWithFi
             {f.key}
           </code>,
           TYPE_LABEL[f.type] ?? f.type,
-          f.options.choices?.length ? f.options.choices.map((ch) => ch.label).join(", ") : f.type === "currency" ? (f.options.currency ?? "MYR") : (f.options.unit ?? dash),
+          fieldOptionsSummary(f) ?? dash,
           <button
             key="x"
             type="button"

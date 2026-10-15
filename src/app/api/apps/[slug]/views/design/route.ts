@@ -3,7 +3,7 @@ import { guardApi, requireAccess } from "@/lib/access";
 import { enabledBuildModels } from "@/lib/ai/build-models";
 import { getAppBundle } from "@/lib/apps";
 import { designView } from "@/lib/ai/design-view";
-import { MAX_PROMPT_CHARS, PROMPT_TOO_LONG } from "@/lib/ai/prompt-limits";
+import { MAX_PROMPT_CHARS, MIN_DESIGN_REQUEST_CHARS, PROMPT_TOO_LONG } from "@/lib/ai/prompt-limits";
 import { currentTenantId } from "@/lib/db/tenant";
 import { rateLimit } from "@/lib/rate-limit";
 import { withUsageRequest } from "@/lib/usage/context";
@@ -12,7 +12,7 @@ import { timeRequest } from "@/lib/usage/queue";
 export const maxDuration = 300;
 
 /**
- * POST { request } (4 to MAX_PROMPT_CHARS characters) -> a view composed from the fixed vocabulary, to preview
+ * POST { request } (MIN_DESIGN_REQUEST_CHARS to MAX_PROMPT_CHARS characters) -> a view composed from the fixed vocabulary, to preview
  * ({ kind: "blocks", title, config, preview, collection }). Nothing is saved. 429 past the per-user limits.
  */
 export async function POST(req: Request, ctx: RouteContext<"/api/apps/[slug]/views/design">) {
@@ -21,7 +21,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/apps/[slug]/vie
   const { slug } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as { request?: unknown };
   const request = typeof body.request === "string" ? body.request.trim() : "";
-  if (request.length < 4) return NextResponse.json({ error: "Describe the view you want." }, { status: 400 });
+  if (request.length < MIN_DESIGN_REQUEST_CHARS) return NextResponse.json({ error: "Describe the view you want." }, { status: 400 });
   if (request.length > MAX_PROMPT_CHARS) return NextResponse.json({ error: PROMPT_TOO_LONG }, { status: 400 });
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
   const bundle = await getAppBundle(tenantId, slug);
