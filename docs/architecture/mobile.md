@@ -1,6 +1,6 @@
 # Mobile: the shared package and the Expo app
 
-Last updated 2026-10-15 (milestone M1).
+Last updated 2026-10-15 (milestones M1 and M2).
 
 The Expo app (`apps/mobile`) and the web app (repo root) run the same rules from one package, `packages/shared` (`@storelah/shared`). Milestone M1 moved the web app's pure logic there and left the old web paths as shims, so web behaviour is unchanged. The full plan, the stack and the `apps/mobile` layout are in `app-development/03-ARCHITECTURE.md`; this page is what was built and the rules for changing it.
 
@@ -80,7 +80,66 @@ The defaults are TypeBox (`registry/validate-typebox.ts`, a walker plus `date` a
 
 Everything that crosses the network is JSON: timestamps are ISO 8601 strings (`IsoString`), local days are `YYYY-MM-DD`. `domain/dto.ts` has the TypeScript shapes; `api/contracts.ts` has a TypeBox request and response schema with its `Static` type for every route in `app-development/01-BACKEND-CONTRACT.md` §4. Response objects allow extra properties: a route may add a field, never remove one. Requests from the Expo app carry `x-client: ios | android` (`CLIENT_HEADER`). Paths come from `api/routes.ts` and error bodies from `api/errors.ts`.
 
-Route contract table: added by T19.
+### Route contract table
+
+Every entry of `CONTRACTS` in `api/contracts.ts`, in its order (§4.1 first, then the §4.2 additions from `me`). Request and response name the TypeBox schemas there; "query" is the schema of the query string a GET reads. Stream is how the success body arrives when it is not one JSON body: `sse` (each `data:` event), `ui-message` (each chunk of the AI SDK UI message stream) or `bytes`. Failures are not listed: they are `ApiError` or a validation shape from `api/errors.ts`. `agent/tests/mobile-routes.test.ts` fails when a contract has no row here or its method, path or stream differ, so add the row with the contract.
+
+| name | method | path | request | response | stream |
+| --- | --- | --- | --- | --- | --- |
+| `authGet` | GET | `/api/auth/[...all]` | none | `AuthResponse` |  |
+| `authPost` | POST | `/api/auth/[...all]` | `AuthRequest` | `AuthResponse` |  |
+| `prereleasePass` | POST | `/api/prerelease/pass` | `PassRequest` | `PassResponse` |  |
+| `waitlist` | POST | `/api/waitlist` | `WaitlistRequest` | `WaitlistResponse` |  |
+| `activity` | POST | `/api/activity` | `ActivityRequest` | none (`null`) |  |
+| `appPatch` | PATCH | `/api/apps/[slug]` | `AppPatchRequest` | `Ok` |  |
+| `appDelete` | DELETE | `/api/apps/[slug]` | `AppDeleteRequest` | `Ok` |  |
+| `componentOrder` | PUT | `/api/apps/[slug]/components/order` | `ComponentOrderRequest` | `Ok` |  |
+| `designView` | POST | `/api/apps/[slug]/views/design` | `DesignViewRequest` | `DesignViewResponse` |  |
+| `saveView` | POST | `/api/apps/[slug]/views` | `SaveViewRequest` | `SaveViewResponse` |  |
+| `build` | POST | `/api/build` | `BuildRequest` | `BuildChunk` | ui-message |
+| `capture` | POST | `/api/capture` | `CaptureRequest` | `CaptureAccepted` |  |
+| `captureWarm` | POST | `/api/capture/warm` | none | none (`null`) |  |
+| `captureGet` | GET | `/api/captures/[id]` | none | `CaptureView` |  |
+| `captureAction` | POST | `/api/captures/[id]` | `CaptureActionRequest` | `CaptureActionResponse` |  |
+| `captureEvents` | GET | `/api/captures/[id]/events` | none | `CaptureView` | sse |
+| `captureAudio` | GET | `/api/captures/[id]/audio` | none | `Audio` | bytes |
+| `captures` | GET | `/api/captures` | query `CapturesQuery` | `CaptureLogPage` |  |
+| `records` | POST | `/api/records` | `RecordRequest` | `RecordResponse` |  |
+| `recordsRestore` | POST | `/api/records/restore` | `RestoreRequest` | `RestoreResponse` |  |
+| `collectionRows` | GET | `/api/collections/[id]/rows` | query `CursorQuery` | `TablePage` |  |
+| `recordsDelete` | POST | `/api/collections/[id]/records/delete` | `RecordsDeleteRequest` | `RecordsDeleteResponse` |  |
+| `fieldAdd` | POST | `/api/collections/[id]/fields` | `AddFieldRequest` | `AddFieldResponse` |  |
+| `fieldRemove` | DELETE | `/api/collections/[id]/fields/[fieldId]` | none | `RemoveFieldResponse` |  |
+| `componentRows` | GET | `/api/components/[id]/rows` | query `FilteredQuery` | `TablePage` |  |
+| `componentDelete` | DELETE | `/api/components/[id]` | none | `Ok` |  |
+| `templates` | GET | `/api/templates` | query `TemplatesQuery` | `TemplatesResponse` |  |
+| `templateCreate` | POST | `/api/templates` | `NewTemplateRequest` | `NewTemplateResponse` |  |
+| `template` | GET | `/api/templates/[slug]` | none | `TemplateResponse` |  |
+| `templateDelete` | DELETE | `/api/templates/[slug]` | none | `Ok` |  |
+| `templateAdopt` | POST | `/api/templates/[slug]/adopt` | none | `AdoptResponse` |  |
+| `templatePublish` | POST | `/api/templates/[slug]/publish` | none | `TemplateResponse` |  |
+| `templateUnpublish` | POST | `/api/templates/[slug]/unpublish` | none | `TemplateResponse` |  |
+| `models` | GET | `/api/models` | none | `ModelsResponse` |  |
+| `livekitToken` | POST | `/api/livekit/token` | `VoiceTokenRequest` | `VoiceTokenResponse` |  |
+| `me` | GET | `/api/me` | none | `MeResponse` |  |
+| `meConsent` (P1, T14b) | POST | `/api/me/consent` | none | `Ok` |  |
+| `deleteUser` | POST | `/api/auth/delete-user` | `DeleteUserRequest` | `Json` |  |
+| `apps` | GET | `/api/apps` | none | `AppsResponse` |  |
+| `app` | GET | `/api/apps/[slug]` | none | `AppBundleResponse` |  |
+| `appSpec` | GET | `/api/apps/[slug]/spec` | none | `AppSpecResponse` |  |
+| `appData` | GET | `/api/apps/[slug]/data` | query `DataQuery` | `OverviewDataResponse` |  |
+| `componentData` | GET | `/api/components/[id]/data` | query `DataQuery` | `ComponentDataResponse` |  |
+| `collectionSummary` | GET | `/api/collections/[id]/summary` | none | `CollectionSummaryResponse` |  |
+| `conversations` | GET | `/api/conversations` | none | `ConversationsResponse` |  |
+| `conversation` | GET | `/api/conversations/[id]` | none | `ConversationResponse` |  |
+
+`meConsent` is P1: the route arrives with T14b (`aiConsentAt`), and `pnpm smoke:mobile` does not call it until then.
+
+### Checking the routes end to end
+
+`pnpm smoke:mobile` (`scripts/smoke-mobile.ts`) mints a session, gives its workspace an app, an entry, a capture, a conversation and a published template, starts `next dev` on a free port and calls the proxy (401 without a session) and every §4.2 route with `x-client: ios`, checking each body against its contract, then deletes the account through `POST /api/auth/delete-user` with `expo-origin: storelah://` and checks the workspace and the user are gone. It needs Postgres and MinIO but no AI keys, and refuses any `DATABASE_URL` or `DATABASE_DIRECT_URL` but `localhost:5499`, the test database (so not the dev Postgres on 5434, its PgBouncer on 6434, or 5432).
+
+`scripts/dev-session.ts` exports `mintSession({email?, admitted?})`, which the smoke uses; run on its own (`pnpm tsx --tsconfig tsconfig.json scripts/dev-session.ts [email] [--not-admitted]`) it prints a `storelah://dev/session?cookie=…` link that signs the Expo dev client in when it is built with `EXPO_PUBLIC_E2E=1`. Same guards.
 
 ## Gates
 
@@ -90,6 +149,7 @@ Route contract table: added by T19.
 | G-ROOT | `pnpm install --frozen-lockfile --ignore-scripts --prefer-offline && pnpm lint && pnpm exec next typegen && pnpm typecheck` | every change |
 | G-AGENT | `pnpm agent:test` with `TEST_DATABASE_URL` on the test database | shared modules and their web shims, backend routes |
 | G-DRIZZLE | `pnpm db:generate` must write nothing under `drizzle/` | any change to `schema.ts` or `domain/enums.ts` |
+| smoke | `pnpm smoke:mobile` with the test database's env (5499) | any change to a route the apps use, `src/proxy.ts` or `src/lib/auth.ts` |
 
 The root scripts `pnpm shared:typecheck`, `pnpm shared:lint` and `pnpm shared:test` run the same package scripts.
 
