@@ -4,13 +4,14 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ApiFailure } from "@/lib/api/client";
 import { SessionProvider } from "@/lib/auth/session";
+import { COLORS } from "@/ui/tokens";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -33,6 +34,16 @@ const queryClient = new QueryClient({
   },
 });
 
+/** A formSheet over the app (03-ARCHITECTURE.md "Sheets"): at most three detents, the grabber on iOS only. */
+const sheet = (detents: number[]) =>
+  ({
+    presentation: "formSheet",
+    sheetAllowedDetents: detents,
+    sheetGrabberVisible: Platform.OS === "ios",
+    sheetExpandsWhenScrolledToEdge: true,
+    contentStyle: { backgroundColor: COLORS.bg },
+  }) as const;
+
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
   const ready = fontsLoaded || fontError != null;
@@ -52,6 +63,9 @@ export default function RootLayout() {
               <StatusBar style="dark" />
               <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="onboarding" options={{ presentation: "fullScreenModal" }} />
+                <Stack.Screen name="apps/[slug]/design" options={sheet([0.6, 1])} />
+                <Stack.Screen name="apps/[slug]/identity" options={sheet([0.75, 1])} />
+                <Stack.Screen name="apps/[slug]/publish" options={sheet([1])} />
               </Stack>
             </SessionProvider>
           </QueryClientProvider>

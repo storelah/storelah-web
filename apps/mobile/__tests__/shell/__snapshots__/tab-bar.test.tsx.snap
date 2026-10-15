@@ -31,7 +31,6 @@ exports[`FloatingTabBar is blurred glass on iOS (snapshot) 1`] = `
           "flexDirection": "row",
           "height": 64,
           "maxWidth": 384,
-          "overflow": "hidden",
           "paddingHorizontal": 16,
           "width": "100%",
         },
@@ -41,37 +40,53 @@ exports[`FloatingTabBar is blurred glass on iOS (snapshot) 1`] = `
     testID="tab-bar"
   >
     <View
+      pointerEvents="none"
       style={
-        [
-          {
-            "backgroundColor": "transparent",
-          },
-          {
-            "bottom": 0,
-            "left": 0,
-            "position": "absolute",
-            "right": 0,
-            "top": 0,
-          },
-        ]
-      }
-      testID="tab-bar-blur"
-    >
-      <ViewManagerAdapter_ExpoBlur
-        blurMethod="none"
-        blurReductionFactor={4}
-        intensity={60}
-        style={
-          {
-            "bottom": 0,
-            "left": 0,
-            "position": "absolute",
-            "right": 0,
-            "top": 0,
-          }
+        {
+          "borderCurve": "continuous",
+          "borderRadius": 999,
+          "bottom": 0,
+          "left": 0,
+          "overflow": "hidden",
+          "position": "absolute",
+          "right": 0,
+          "top": 0,
         }
-        tint="systemChromeMaterialLight"
-      />
+      }
+    >
+      <View
+        style={
+          [
+            {
+              "backgroundColor": "transparent",
+            },
+            {
+              "bottom": 0,
+              "left": 0,
+              "position": "absolute",
+              "right": 0,
+              "top": 0,
+            },
+          ]
+        }
+        testID="tab-bar-blur"
+      >
+        <ViewManagerAdapter_ExpoBlur
+          blurMethod="none"
+          blurReductionFactor={4}
+          intensity={60}
+          style={
+            {
+              "bottom": 0,
+              "left": 0,
+              "position": "absolute",
+              "right": 0,
+              "top": 0,
+            }
+          }
+          tint="systemChromeMaterialLight"
+        />
+      </View>
     </View>
     <View
       accessibilityActions={
@@ -545,7 +560,6 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
           "flexDirection": "row",
           "height": 64,
           "maxWidth": 384,
-          "overflow": "hidden",
           "paddingHorizontal": 16,
           "width": "100%",
         },

@@ -15,6 +15,9 @@ export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
   other: "Other",
 };
 
+/** The publish form's category choices. */
+export const categoryOptions = TEMPLATE_CATEGORIES.map((value) => ({ value, label: TEMPLATE_CATEGORY_LABELS[value] }));
+
 /** The gallery's line under its title (the web page and its loading state, the Expo app's gallery). */
 export const TEMPLATES_INTRO =
   "Start an app from one of these. You get its tables and views; the entries are yours to add.";

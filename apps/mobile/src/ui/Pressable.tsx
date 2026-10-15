@@ -33,6 +33,11 @@ export type PressableScaleProps = {
   disabled?: boolean;
   /** Fired once, in the same frame as the press commits. */
   haptic?: HapticKind;
+  /**
+   * Commit on touch-down instead of on lift: for a control whose whole response must already be on screen while the
+   * finger is still down (the capture orb). A touch that then slides away still counts.
+   */
+  commitOnPressIn?: boolean;
   /** `scale` for buttons and cards; `opacity` for full-width rows, where a scale reads as a wobble. */
   feedback?: "scale" | "opacity";
   style?: StyleProp<ViewStyle>;
@@ -53,6 +58,7 @@ export function PressableScale({
   accessibilityState,
   disabled = false,
   haptic: hapticKind,
+  commitOnPressIn = false,
   feedback = "scale",
   style,
   testID,
@@ -78,14 +84,15 @@ export function PressableScale({
         .withTestId(testID ?? accessibilityLabel)
         .onBegin(() => {
           pressed.set(withTiming(1, { duration: PRESS_IN_MS, easing: EASE_OUT }));
+          if (commitOnPressIn) scheduleOnRN(commit);
         })
         .onEnd((_e, success) => {
-          if (success) scheduleOnRN(commit);
+          if (success && !commitOnPressIn) scheduleOnRN(commit);
         })
         .onFinalize(() => {
           pressed.set(withTiming(0, { duration: PRESS_OUT_MS, easing: EASE_OUT }));
         }),
-    [disabled, slop, testID, accessibilityLabel, pressed, commit],
+    [disabled, slop, testID, accessibilityLabel, pressed, commit, commitOnPressIn],
   );
 
   const dim = reduced || feedback === "opacity";
