@@ -135,6 +135,8 @@ export { LATENCY_SCOPES, type LatencyScope } from "@/lib/db/schema";
  *   ack.web_capture                       POST /api/capture handler entry → 202 (entry stored, audio in S3): how long the
  *                                         person waits before they can carry on. Not under ingest.*, so it does not
  *                                         dilute the ingestion figure
+ *   ack.ios_capture / ack.android_capture the same, for a capture sent by the Expo app (its `x-client` header); see ackKind.
+ *                                         Its end-to-end figure stays under ingest.web_* (one pipeline, one job)
  *   ingest.voice_turn.save|clarify|correct the voice agent: end of the user's turn → first audio of the reply
  *   voice.answer                          the same, for a turn the LLM answered (route "llm")
  *   build.app                             one app build: blueprint → checks → rows saved (generate route or chat tool)
@@ -148,12 +150,26 @@ export const REQUEST_KINDS = [
   "ingest.voice_turn.clarify",
   "ingest.voice_turn.correct",
   "ack.web_capture",
+  "ack.ios_capture",
+  "ack.android_capture",
   "voice.answer",
   "build.app",
   "build.view.blocks",
   "build.chat_reply",
 ] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
+
+/**
+ * The acknowledgement kind of a capture, from the request's `x-client` header (CLIENT_HEADER in the shared contracts).
+ * Only "ios" and "android" (any case, surrounding spaces ignored) count as the app; anything else, or no header, is web,
+ * so a client cannot invent a kind.
+ */
+export function ackKind(header: string | null): RequestKind {
+  const client = header?.trim().toLowerCase();
+  if (client === "ios") return "ack.ios_capture";
+  if (client === "android") return "ack.android_capture";
+  return "ack.web_capture";
+}
 
 /**
  * Stage timings that are not billed calls (scope "step").

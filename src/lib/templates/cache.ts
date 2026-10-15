@@ -20,6 +20,13 @@ export const cachedPublished: () => Promise<TemplateDetail[]> = unstable_cache((
   revalidate: REFRESH_S,
 });
 
+/** `published` (as cachedPublished reads it, as no one) with the reader's own (`mine`) marked `isMine`, as a read under their tenant would. */
+export function markMine(published: TemplateDetail[], mine: TemplateDetail[]): TemplateDetail[] {
+  if (!mine.length) return published;
+  const own = new Set(mine.map((t) => t.slug));
+  return published.map((t) => (own.has(t.slug) ? { ...t, isMine: true } : t));
+}
+
 /** After a write that changes what the galleries list: the next read goes to the database. Route handlers only. */
 export function templatesChanged() {
   revalidateTag(TEMPLATES_TAG, { expire: 0 });

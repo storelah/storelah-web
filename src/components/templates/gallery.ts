@@ -6,7 +6,7 @@
 import { galleryChips as sharedChips } from "@storelah/shared/templates/gallery";
 import { pageMember } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
-import { cachedPublished } from "@/lib/templates/cache";
+import { cachedPublished, markMine } from "@/lib/templates/cache";
 import { listMineDetails, type TemplateDetail } from "@/lib/templates/templates";
 import type { ChipItem } from "./CategoryChips";
 import { TEMPLATE_CATEGORY_LABELS } from "./links";
@@ -22,10 +22,8 @@ export * from "@storelah/shared/templates/gallery";
 export async function readGallery({ mine: withMine = true } = {}): Promise<{ published: TemplateDetail[]; mine: TemplateDetail[] }> {
   try {
     const [published, mine] = await Promise.all([cachedPublished(), withMine ? readMine() : []]);
-    if (!mine.length) return { published, mine };
     // The cached list reads as no one: mark the reader's own published ones, as a read under their tenant would.
-    const own = new Set(mine.map((t) => t.slug));
-    return { published: published.map((t) => (own.has(t.slug) ? { ...t, isMine: true } : t)), mine };
+    return { published: markMine(published, mine), mine };
   } catch (e) {
     console.error("Template gallery could not be read:", e);
     return { published: [], mine: [] };

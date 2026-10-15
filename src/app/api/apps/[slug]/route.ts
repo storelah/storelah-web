@@ -1,9 +1,24 @@
 import { NextResponse } from "next/server";
+import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { guardApi } from "@/lib/access";
-import { deleteApp, getAppBundle, updateAppAppearance } from "@/lib/apps";
+import { appBundleResponse, deleteApp, getAppBundle, updateAppAppearance } from "@/lib/apps";
 import { APP_COLORS, type AppColor } from "@/lib/db/schema";
 import { currentTenantId } from "@/lib/db/tenant";
 import { isAppIconKey, isIconColorKey } from "@/lib/app-icons";
+
+/**
+ * GET -> {app, collections, components, theme: {name, chart, tokens}, views, today}: what the app page draws from; 404
+ * when the app is not this tenant's.
+ */
+export async function GET(_req: Request, ctx: RouteContext<"/api/apps/[slug]">) {
+  const denied = await guardApi();
+  if (denied) return denied;
+  const { slug } = await ctx.params;
+  const tenantId = await currentTenantId();
+  const body = await appBundleResponse(tenantId, slug);
+  if (!body) return NextResponse.json({ error: "Not found" }, { status: 404, headers: { "cache-control": "no-store" } });
+  return NextResponse.json(body satisfies ResponseOf<"app">, { headers: { "cache-control": "no-store" } });
+}
 
 /**
  * PATCH { color?: AppColor | null, themed?: boolean, name?: string, icon?: AppIconKey, iconColor?: IconColorKey }
