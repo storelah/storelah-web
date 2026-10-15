@@ -2,9 +2,9 @@
 // luminous blue glass in Skia, layer for layer, drawn in the web's 100-unit box and scaled to `size`.
 //
 //  - a bright blue body, lighter toward the bottom left;
-//  - two bands of cyan light sweeping through the glass on a 24° diagonal, each on its own clock: 7 s and 11 s at rest,
-//    2.2 s and 3.4 s while recording. The pace eases between the two instead of jumping, and the bands stand still
-//    under Reduce Motion;
+//  - two bands of cyan light sweeping through the glass on a 24° diagonal, each on its own clock (MOTION.orbDrift:
+//    7 s and 11 s at rest, 2.2 s and 3.4 s while recording). The pace eases between the two instead of jumping, and
+//    the bands stand still under Reduce Motion;
 //  - the glass: light gathering at the rim, a refracted crescent inside the bottom-left rim, a soft top highlight, a
 //    bright cyan rim and a faint inner one;
 //  - four glowing white voice bars that stretch with `level` (0..1, the recorder's metering).
@@ -36,14 +36,17 @@ import {
 } from "react-native-reanimated";
 
 import { EASE_IN_OUT } from "@/ui/motion";
-import { ORB } from "@/ui/tokens";
+import { MOTION, ORB } from "@/ui/tokens";
 
 import { ORB_BARS, ORB_BAR_W, orbBar } from "./meter";
 
 /** One sweep of a band: 100 units, the wave's period (web `glass-orb-drift`). */
 const SWEEP = 100;
-/** Sweep times in ms (web globals.css `.glass-orb-drift-*`), at rest and while recording. */
-export const DRIFT_MS = { a: { idle: 7_000, live: 2_200 }, b: { idle: 11_000, live: 3_400 } } as const;
+/** Sweep times in ms per band, at rest and while recording: the shared MOTION.orbDrift (web `.glass-orb-drift-*`). */
+export const DRIFT_MS = {
+  a: { idle: MOTION.orbDrift.idle.aMs, live: MOTION.orbDrift.live.aMs },
+  b: { idle: MOTION.orbDrift.idle.bMs, live: MOTION.orbDrift.live.bMs },
+} as const;
 /** How long the bands take to speed up or slow down when recording starts or ends. */
 const PACE_MS = 400;
 const TILT = (24 * Math.PI) / 180;

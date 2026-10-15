@@ -173,6 +173,25 @@ describe("Dock with a recorder", () => {
     expect(warmCapture).toHaveBeenCalledTimes(2);
   });
 
+  it("files a recording into the app it started on, even when the page changes before it ends", () => {
+    jest.useFakeTimers({ now: 10_000 });
+    useDockTargetStore.setState({ appId: "app-1" });
+    const rec = recorder();
+    renderDock(rec);
+    activate(screen.getByRole("button", { name: "Record" }));
+    act(() => useDockTargetStore.setState({ appId: null }));
+    act(() => jest.advanceTimersByTime(1_000));
+    activate(screen.getByRole("button", { name: "Stop and send" }));
+    expect(rec.finish).toHaveBeenLastCalledWith(true, "app-1");
+
+    // The next recording takes the app that is open then.
+    act(() => jest.advanceTimersByTime(1_000));
+    activate(screen.getByRole("button", { name: "Record" }));
+    act(() => jest.advanceTimersByTime(1_000));
+    activate(screen.getByRole("button", { name: "Stop and send" }));
+    expect(rec.finish).toHaveBeenLastCalledWith(true, null);
+  });
+
   it("sends a forgotten recording at the time limit", () => {
     jest.useFakeTimers({ now: 10_000 });
     const rec = recorder();

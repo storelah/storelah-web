@@ -141,6 +141,7 @@ exports[`FloatingTabBar is blurred glass on iOS (snapshot) 1`] = `
             {
               "backgroundColor": "#ededef",
             },
+            false,
           ]
         }
       >
@@ -421,6 +422,7 @@ exports[`FloatingTabBar is blurred glass on iOS (snapshot) 1`] = `
               "width": 64,
             },
             false,
+            false,
           ]
         }
       >
@@ -623,6 +625,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
             {
               "backgroundColor": "#ededef",
             },
+            false,
           ]
         }
       >
@@ -902,6 +905,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               "justifyContent": "center",
               "width": 64,
             },
+            false,
             false,
           ]
         }

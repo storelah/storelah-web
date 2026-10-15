@@ -21,6 +21,8 @@ export type FloatingTabBarProps = TabBarProps & {
   hidden?: boolean;
   /** The capture dock's orb (features/capture/Dock.tsx); without it the slot shows the inert orb. */
   orb?: ReactNode;
+  /** The tabs hold still and step back (while recording, so the page behind the veil never changes); the orb stays. */
+  locked?: boolean;
 };
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
@@ -42,7 +44,14 @@ export function useFloatingTabBarInset() {
   return TAB_BAR_HEIGHT + dockBottom(bottom) + SPACE.sm;
 }
 
-export function FloatingTabBar({ state, navigation, insets, hidden = false, orb }: FloatingTabBarProps) {
+export function FloatingTabBar({
+  state,
+  navigation,
+  insets,
+  hidden = false,
+  orb,
+  locked = false,
+}: FloatingTabBarProps) {
   const reduceTransparency = useReduceTransparency();
   if (hidden) return null;
   const glass = Platform.OS === "ios" && !reduceTransparency;
@@ -61,13 +70,14 @@ export function FloatingTabBar({ state, navigation, insets, hidden = false, orb 
       <PressableScale
         key={route.key}
         onPress={onPress}
+        disabled={locked}
         accessibilityRole="tab"
         accessibilityLabel={label}
         accessibilityState={{ selected: focused }}
         testID={`tab-${name}`}
         style={styles.slot}
       >
-        <View style={[styles.capsule, focused && styles.capsuleOn]}>
+        <View style={[styles.capsule, focused && styles.capsuleOn, locked && styles.locked]}>
           <Icon name={icon} size={24} tone={focused ? "ink" : "ink2"} strokeWidth={focused ? 2 : 1.7} />
         </View>
       </PressableScale>
@@ -134,6 +144,7 @@ const styles = StyleSheet.create({
   },
   opaque: { backgroundColor: COLORS.bg },
   slot: { flex: 1, alignItems: "center", justifyContent: "center" },
+  locked: { opacity: 0.4 },
   capsule: {
     width: 64,
     height: 48,
