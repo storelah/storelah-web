@@ -1,0 +1,221 @@
+/**
+ * Mobile API smoke test: the routes the Expo app reads (app-development/01-BACKEND-CONTRACT.md §4.2), over HTTP
+ * against a real `next dev`, checked against their shared contracts (packages/shared/src/api/contracts.ts).
+ * Mints a session (scripts/dev-session.ts), gives its workspace one app, a capture and a conversation, starts `next dev`
+ * on a free port, then: the proxy's 401, every §4.2 read, and last the app's "Delete account" (POST
+ * /api/auth/delete-user with `expo-origin: storelah://`), after which the workspace and the user are gone.
+ * Needs Postgres and MinIO (docker compose) but no AI keys. Test database only: it refuses ports 5432 and 5434.
+ * /api/me/consent is not checked until T14b adds it.
+ */
+import "dotenv/config";
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:net";
+import type { TSchema } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
+import { CLIENT_HEADER, CONTRACTS, type ContractName } from "@storelah/shared/api/contracts";
+import { routes } from "@storelah/shared/api/routes";
+import { SIGN_IN_MESSAGE } from "@storelah/shared/api/errors";
+import { eq } from "drizzle-orm";
+import { applyBlueprint } from "@/lib/ai/blueprint";
+import { saveConversation } from "@/lib/conversations";
+import { db, pool, withTenant } from "@/lib/db/client";
+import * as t from "@/lib/db/schema";
+import { ensureWorkspace } from "@/lib/db/workspace";
+import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
+import { STORELAH_AUTHOR } from "@/lib/templates/templates";
+import { toBlueprint } from "@/lib/templates/spec";
+import { assertTestDatabase, mintSession } from "./dev-session";
+
+const FIRST_COMPILE_MS = 240_000;
+const REQUEST_MS = 120_000;
+
+function expect(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(`FAIL: ${msg}`);
+  console.log(`ok   ${msg}`);
+}
+
+function expectShape(name: ContractName, body: unknown, what: string = name) {
+  const schema: TSchema = CONTRACTS[name].response;
+  if (Value.Check(schema, body)) return console.log(`ok   ${what} matches ${name}`);
+  const errors = [...Value.Errors(schema, body)].slice(0, 5).map((e) => `${e.path}: ${e.message}`);
+  throw new Error(`FAIL: ${what} does not match ${name}:\n  ${errors.join("\n  ")}`);
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address() as { port: number };
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+/** The server's output with every secret-bearing URL removed, for a failure report. */
+function redact(text: string): string {
+  let out = text;
+  for (const k of ["DATABASE_URL", "DATABASE_DIRECT_URL", "TEST_DATABASE_URL"]) {
+    const v = process.env[k];
+    if (v) out = out.split(v).join(`<${k}>`);
+  }
+  return out.replace(/postgres(ql)?:\/\/\S+/g, "<postgres url>");
+}
+
+async function main() {
+  assertTestDatabase("smoke:mobile");
+  const port = await freePort();
+  const base = `http://localhost:${port}`;
+  // Better Auth checks origins against its base URL: it is this server.
+  process.env.BETTER_AUTH_URL = base;
+
+  const email = `smoke-mobile-${randomUUID().slice(0, 8)}@storelah.test`;
+  const { userId, cookieHeader } = await mintSession({ email });
+  const templateSlug = `smoke-mobile-${randomUUID().slice(0, 8)}`;
+  let tenantId: string | null = null;
+  let server: ChildProcess | null = null;
+  let log = "";
+  try {
+    tenantId = await ensureWorkspace(userId, "Smoke mobile");
+    const tpl = DEFAULT_TEMPLATES.find((d) => d.spec.collections.length > 0 && d.spec.components.length > 0) ?? DEFAULT_TEMPLATES[0];
+    const { slug } = await applyBlueprint(tenantId, "smoke:mobile", toBlueprint(tpl.spec));
+    const tid = tenantId;
+    const collectionId = await withTenant(tid, async (tx) => {
+      const [col] = await tx.select({ id: t.collections.id }).from(t.collections).where(eq(t.collections.tenantId, tid)).limit(1);
+      await tx.insert(t.records).values({ tenantId: tid, collectionId: col.id, data: {}, source: "form" });
+      await tx.insert(t.captures).values({ tenantId: tid, kind: "text", transcript: "smoke entry", status: "saved", collectionId: col.id });
+      return col.id;
+    });
+    const conversationId = randomUUID();
+    const messages = [{ id: "m1", role: "user", parts: [{ type: "text", text: "A smoke tracker" }] }] as never;
+    await saveConversation(tenantId, userId, conversationId, messages, null);
+    // One published template with no tenant, as scripts/templates-seed.ts writes it, so GET /api/templates/[slug] runs.
+    await db.insert(t.templates).values({
+      slug: templateSlug,
+      tenantId: null,
+      publishedAt: new Date(),
+      name: tpl.name,
+      description: tpl.description,
+      goodFor: tpl.goodFor,
+      category: tpl.category,
+      starter: tpl.starter ?? false,
+      icon: tpl.spec.app.icon ?? null,
+      iconColor: tpl.spec.app.iconColor ?? null,
+      color: tpl.spec.app.color ?? null,
+      spec: tpl.spec,
+      status: "published",
+      authorName: STORELAH_AUTHOR,
+    });
+
+    server = spawn("node_modules/.bin/next", ["dev", "-p", String(port)], {
+      env: { ...process.env, PORT: String(port), NEXT_TELEMETRY_DISABLED: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
+    });
+    const keep = (b: Buffer) => (log = (log + b.toString()).slice(-20_000));
+    server.stdout?.on("data", keep);
+    server.stderr?.on("data", keep);
+
+    const deadline = Date.now() + FIRST_COMPILE_MS;
+    for (;;) {
+      const up = await fetch(`${base}/api/health`).then((r) => r.ok, () => false);
+      if (up) break;
+      if (server.exitCode !== null) throw new Error(`next dev exited (${server.exitCode}) before answering`);
+      if (Date.now() > deadline) throw new Error(`next dev did not answer /api/health within ${FIRST_COMPILE_MS / 1000}s`);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    expect(true, `next dev answers /api/health on a free port`);
+
+    const call = async (path: string, init: RequestInit & { anonymous?: boolean } = {}) => {
+      const headers = new Headers(init.headers);
+      headers.set(CLIENT_HEADER, "ios");
+      if (!init.anonymous) headers.set("cookie", cookieHeader);
+      const res = await fetch(`${base}${path}`, { ...init, headers, signal: AbortSignal.timeout(REQUEST_MS) });
+      const text = await res.text();
+      let body: unknown = text;
+      try {
+        body = JSON.parse(text);
+      } catch {}
+      return { status: res.status, body };
+    };
+    const get = async (name: ContractName, path: string) => {
+      const res = await call(path);
+      expect(res.status === 200, `GET ${path} is 200${res.status === 200 ? "" : ` (got ${res.status})`}`);
+      expectShape(name, res.body, `GET ${path}`);
+      return res.body as never;
+    };
+
+    // The proxy: no session cookie, no API.
+    for (const path of [routes.apps(), routes.me()]) {
+      const res = await call(path, { anonymous: true });
+      expect(res.status === 401 && (res.body as { error?: string }).error === SIGN_IN_MESSAGE, `GET ${path} without a session is 401 "${SIGN_IN_MESSAGE}"`);
+    }
+
+    const me = (await get("me", routes.me())) as { admitted: boolean; user: { id: string; email: string } };
+    expect(me.admitted && me.user.id === userId && me.user.email === email, "/api/me is the minted, admitted user");
+
+    const apps = (await get("apps", routes.apps())) as { apps: { slug: string }[] };
+    expect(apps.apps.some((a) => a.slug === slug), "/api/apps lists the workspace's app");
+    const bundle = (await get("app", routes.app(slug))) as { components: { id: string; type: string }[] };
+    expect((await call(routes.app(`no-such-${randomUUID().slice(0, 8)}`))).status === 404, "an unknown app slug is 404");
+    await get("appSpec", routes.appSpec(slug));
+    await get("appData", routes.appData(slug));
+    const comp = bundle.components.find((c) => c.type !== "form") ?? bundle.components[0];
+    expect(comp, "the app has a component");
+    await get("componentData", routes.componentData(comp.id));
+    const summary = (await get("collectionSummary", routes.collectionSummary(collectionId))) as { total: number };
+    expect(summary.total >= 1, "the table summary counts the entry");
+    const convs = (await get("conversations", routes.conversations())) as { conversations: { id: string }[] };
+    expect(convs.conversations.some((c) => c.id === conversationId), "/api/conversations lists the conversation");
+    await get("conversation", routes.conversation(conversationId));
+    const templates = (await get("templates", routes.templates({ detail: true }))) as { templates: { slug: string; spec?: unknown }[] };
+    expect(templates.templates.every((x) => x.spec !== undefined), "?detail=1 gives every template its spec");
+    // The detail list comes from Next's data cache (src/lib/templates/cache.ts), which can outlive a run: the plain list
+    // is read per request, so it is the one that must show the new template.
+    const plain = (await get("templates", routes.templates())) as { templates: { slug: string }[] };
+    expect(plain.templates.some((x) => x.slug === templateSlug), "/api/templates lists the published template");
+    await get("template", routes.template(templateSlug));
+    const log1 = (await get("captures", routes.captures())) as { rows: { transcript: string }[]; now?: string };
+    expect(typeof log1.now === "string" && log1.rows.some((r) => r.transcript === "smoke entry"), "/api/captures has the capture and the server's now");
+
+    // Delete account, as the app does it: Better Auth's endpoint, through the expo() origin check.
+    const del = await call(routes.auth("delete-user"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "expo-origin": "storelah://" },
+      body: JSON.stringify({}),
+    });
+    expect(del.status === 200 && (del.body as { success?: boolean }).success === true, `POST /api/auth/delete-user is 200 success${del.status === 200 ? "" : ` (got ${del.status})`}`);
+    const [tenantRow] = await db.select({ id: t.tenants.id }).from(t.tenants).where(eq(t.tenants.id, tenantId)).limit(1);
+    const [userRow] = await db.select({ id: t.authUsers.id }).from(t.authUsers).where(eq(t.authUsers.id, userId)).limit(1);
+    expect(!tenantRow && !userRow, "the workspace and the user are gone");
+    expect((await call(routes.me())).status === 401, "the deleted user's cookie gets 401 from /api/me");
+    tenantId = null;
+    console.log("\nsmoke:mobile passed");
+  } catch (e) {
+    if (log) console.error(`--- next dev output (last lines) ---\n${redact(log).split("\n").slice(-60).join("\n")}`);
+    throw e;
+  } finally {
+    if (server?.pid && server.exitCode === null) {
+      const gone = new Promise((r) => server?.once("exit", r));
+      try {
+        process.kill(-server.pid, "SIGTERM");
+      } catch {}
+      await Promise.race([gone, new Promise((r) => setTimeout(r, 10_000))]);
+      try {
+        process.kill(-server.pid, "SIGKILL");
+      } catch {}
+    }
+    // A failed run leaves nothing behind either.
+    await db.delete(t.templates).where(eq(t.templates.slug, templateSlug));
+    if (tenantId) await db.delete(t.tenants).where(eq(t.tenants.id, tenantId));
+    await db.delete(t.authUsers).where(eq(t.authUsers.id, userId));
+  }
+}
+
+main()
+  .catch((e) => {
+    console.error(redact((e as Error).message));
+    process.exitCode = 1;
+  })
+  .finally(() => pool.end());

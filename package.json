@@ -16,6 +16,7 @@
     "db:check-isolation": "tsx --tsconfig tsconfig.json scripts/check-isolation.ts",
     "typecheck": "tsc --noEmit",
     "smoke": "tsx --tsconfig tsconfig.json scripts/smoke.ts",
+    "smoke:mobile": "tsx --tsconfig tsconfig.json scripts/smoke-mobile.ts",
     "db:seed-sample": "tsx --tsconfig tsconfig.json scripts/seed-sample.ts",
     "jev:check": "tsx --tsconfig tsconfig.json scripts/jev-check.ts",
     "trace:check": "tsx --tsconfig tsconfig.json scripts/trace-check.ts",
