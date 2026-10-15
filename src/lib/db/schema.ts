@@ -349,6 +349,11 @@ export const authUsers = pgTable("auth_users", {
   prereleaseAt: timestamp("prerelease_at", { withTimezone: true }),
   role: text("role", { enum: USER_ROLES }).notNull().default("user"),
   /**
+   * When this user agreed to their recordings and text being processed by the AI services the privacy policy names
+   * (POST /api/me/consent, from the app's consent screen). Null = not asked yet; the app asks before any AI work.
+   */
+  aiConsentAt: timestamp("ai_consent_at", { withTimezone: true }),
+  /**
    * The user's own workspace: everything they create lives in this tenant, so RLS shows each user only their own
    * apps, entries and conversations. Created on first admitted access (src/lib/db/tenant.ts), so null until then.
    * One user, one tenant, enforced here: the tenant is the isolation boundary (RLS compares rows with it), so two users

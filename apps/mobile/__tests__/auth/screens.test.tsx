@@ -154,10 +154,27 @@ describe("Consent", () => {
     const agree = screen.getByTestId("consent-agree");
     await waitFor(() => expect(agree).toBeEnabled());
     expect(consentGivenAt("userA")).toBeNull();
+    expect(postCalls()).toHaveLength(0);
+    respond(200, { ok: true });
     fireEvent.press(agree);
     expect(consentGivenAt("userA")).not.toBeNull();
     expect(consentGivenAt("userB")).toBeNull();
     expect(mockReplace).toHaveBeenCalledWith("/");
+    // Also recorded on the account, so another device does not ask again; then me is fetched again.
+    await waitFor(() =>
+      expect(postCalls().map(([url]) => url)).toEqual([expect.stringMatching(/\/api\/me\/consent$/)]),
+    );
+    expect(postCalls()[0][1].method).toBe("POST");
+  });
+
+  it("does not send consent the account already has", async () => {
+    meReply = () => json(200, { ...me("userA"), aiConsentAt: "2026-10-16T01:00:00.000Z" });
+    render(withSession(<Consent />, newClient()));
+    const agree = screen.getByTestId("consent-agree");
+    await waitFor(() => expect(agree).toBeEnabled());
+    fireEvent.press(agree);
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/"));
+    expect(postCalls()).toHaveLength(0);
   });
 
   it("lets the user leave without agreeing", async () => {

@@ -8,7 +8,7 @@ import type { MeResponse } from "@storelah/shared/api/contracts";
 import { ApiFailure, onAuthLost } from "../api/client";
 import { useMe } from "../api/queries/me";
 import { qk } from "../api/queries/keys";
-import { useConsent } from "../consent";
+import { sendConsent, useConsent } from "../consent";
 import { authClient } from "./client";
 
 export type SessionState = "loading" | "signedOut" | "needsCode" | "needsConsent" | "ready" | "readOnly";
@@ -62,6 +62,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const consent = useConsent(me?.user.id);
 
   useEffect(() => onAuthLost(() => void signOutAndReset(queryClient)), [queryClient]);
+
+  // Consent given on this device but not yet on the account (just agreed, or agreed offline): record it on the server,
+  // then refetch me so aiConsentAt comes back. A read-only (simulated) session never writes.
+  const userId = me?.user.id;
+  const sendable = !!me && consent && me.admitted && !me.readOnly && !me.aiConsentAt;
+  useEffect(() => {
+    if (!sendable || !userId) return;
+    void sendConsent(userId).then((ok) => {
+      if (ok) void queryClient.invalidateQueries({ queryKey: qk.me });
+    });
+  }, [sendable, userId, queryClient]);
 
   const state = sessionState({ me, error }, consent);
   const value = useMemo<Session>(

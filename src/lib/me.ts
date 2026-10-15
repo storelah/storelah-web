@@ -20,5 +20,6 @@ export function meBody(access: Extract<Access, { signedIn: true }>, { gate, usag
     user: { id: access.userId, name: access.name, email: access.email, image: access.image, role: access.role },
     readOnly: !!access.simulation,
     usage: access.admitted ? usage.map((u) => ({ ...u, resetsAt: u.resetsAt.toISOString() })) : [],
+    aiConsentAt: access.aiConsentAt == null ? null : new Date(access.aiConsentAt).toISOString(),
   };
 }

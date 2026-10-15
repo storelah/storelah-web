@@ -15,6 +15,13 @@
       "when": 1791962494511,
       "tag": "0001_auth_users_tenant_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792083660732,
+      "tag": "0002_auth_users_ai_consent",
+      "breakpoints": true
     }
   ]
 }

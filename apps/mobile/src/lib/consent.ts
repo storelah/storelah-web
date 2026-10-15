@@ -1,8 +1,14 @@
-// AI processing consent, kept on the device until the server route exists (T14b adds POST /api/me/consent).
-// Consent is personal: it is stored with the id of the user who gave it, and another account on the same device has
-// to give its own. Components read it through useConsent(userId), which re-renders when it is given or withdrawn.
+// AI processing consent. Agreeing stores it on the device at once (works offline, lets the user straight in) and
+// sendConsent() records it on the account (POST /api/me/consent), so GET /api/me reports aiConsentAt and another device
+// or a reinstall does not ask again. SessionProvider sends it whenever this device has consent the server lacks.
+// Consent is personal: the device copy is stored with the id of the user who gave it, and another account on the same
+// device has to give its own. Components read it through useConsent(userId), which re-renders when it changes.
 import { useSyncExternalStore } from "react";
 
+import type { ResponseOf } from "@storelah/shared/api/contracts";
+import { routes } from "@storelah/shared/api/routes";
+
+import { apiPost } from "./api/client";
 import { kv } from "./kv";
 
 const listeners = new Set<() => void>();
@@ -37,4 +43,22 @@ export function withdrawConsent(): void {
 /** True once `userId` has given consent on this device. */
 export function useConsent(userId: string | undefined): boolean {
   return useSyncExternalStore(subscribe, () => consentGivenAt(userId) != null);
+}
+
+// One request at a time per user: the session re-renders while it is in flight.
+const sending = new Map<string, Promise<boolean>>();
+
+/**
+ * Records `userId`'s consent on the server. Resolves true once stored (the server keeps the first time, so a repeat is
+ * harmless), false when it failed (offline, server down); the device copy still holds and it is sent again later.
+ */
+export function sendConsent(userId: string): Promise<boolean> {
+  const pending = sending.get(userId);
+  if (pending) return pending;
+  const request = apiPost<ResponseOf<"meConsent">>(routes.meConsent(), {})
+    .then(() => true)
+    .catch(() => false)
+    .finally(() => sending.delete(userId));
+  sending.set(userId, request);
+  return request;
 }
