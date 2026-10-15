@@ -30,7 +30,6 @@ function ChartView({ data, ctx }: ViewProps<ConfigOf<"chart">, ComponentDataByTy
   const field = config.y.aggregate !== "count" ? ctx.field(config.y.field) : undefined;
   const fmt: Fmt = (n) => (field ? shortValue(n, field) : shortNumber(n));
   const model = useMemo(() => chartModel(config, data, colors), [config, data, colors]);
-  const summary = chartSummary(model, fmt);
   return (
     <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
       <CardTitle title={ctx.title} hint={chartHint(config, model.layout !== "single")} />
@@ -38,22 +37,45 @@ function ChartView({ data, ctx }: ViewProps<ConfigOf<"chart">, ComponentDataByTy
         <ChartEmpty>No data yet.</ChartEmpty>
       ) : (
         <GlassWell on={onColor}>
-          <View
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={summary}
-            testID="chart-body"
-            style={styles.body}
-          >
-            {model.kind === "pie" ? (
-              <PieBody model={model} colors={colors} fmt={fmt} gap={fill ?? COLORS.bg} />
-            ) : (
-              <CartesianBody model={model} fmt={fmt} onColor={onColor} />
-            )}
-          </View>
+          <ChartPlot model={model} colors={colors} fmt={fmt} onColor={onColor} gap={fill ?? COLORS.bg} />
         </GlassWell>
       )}
     </ColorCard>
+  );
+}
+
+/**
+ * The plot of a non-empty chart model without its card: bars or a line on victory-native, or a pie ring with its
+ * legend, read to VoiceOver as its text summary. A chart card draws it under its title; a designed view's chart block
+ * (custom.tsx) draws it inside its own card. `gap`: the colour between pie slices (the card's fill).
+ */
+export function ChartPlot({
+  model,
+  colors,
+  fmt,
+  onColor,
+  gap,
+}: {
+  model: ChartModel;
+  colors: string[];
+  fmt: Fmt;
+  onColor: boolean;
+  gap: string;
+}) {
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={chartSummary(model, fmt)}
+      testID="chart-body"
+      style={styles.body}
+    >
+      {model.kind === "pie" ? (
+        <PieBody model={model} colors={colors} fmt={fmt} gap={gap} />
+      ) : (
+        <CartesianBody model={model} fmt={fmt} onColor={onColor} />
+      )}
+    </View>
   );
 }
 
