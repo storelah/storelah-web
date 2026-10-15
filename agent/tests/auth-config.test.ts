@@ -67,6 +67,15 @@ describe("auth configuration", () => {
     );
     assert.deepEqual(options.account?.accountLinking, { enabled: true, trustedProviders: ["google", "apple"] });
     assert.ok((options.trustedOrigins as string[]).includes("storelah://"));
+    assert.equal(options.user?.deleteUser?.enabled, true);
+    assert.equal(options.user?.deleteUser?.beforeDelete, mod.beforeDeleteUser);
+  });
+
+  test("deleting an account is refused while an admin simulates one", async () => {
+    const request = new Request("http://localhost:3000/api/auth/delete-user", { method: "POST", headers: { cookie: "a=1; storelah.simulate=token" } });
+    assert.equal(mod.isSimulating(request), true);
+    assert.equal(mod.isSimulating(new Request("http://localhost:3000/", { headers: { cookie: "x.storelah.simulate=1" } })), false);
+    await assert.rejects(mod.beforeDeleteUser({ id: "nobody", tenantId: null }, request), (e: unknown) => (e as { status?: string }).status === "FORBIDDEN");
   });
 });
 

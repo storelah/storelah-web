@@ -10,8 +10,7 @@ import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { ensureWorkspace } from "@/lib/db/workspace";
 
-/** The shared workspace from before per-user workspaces. Only scripts and seeds use it now; requests never do. */
-export const DEMO_TENANT_ID = "00000000-0000-4000-8000-000000000001";
+export { DEMO_TENANT_ID } from "@/lib/db/workspace";
 
 /**
  * A tenant id no row can have (no tenants row exists for it), so RLS matches nothing. Used when a simulated user

@@ -4,8 +4,11 @@
  */
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { deleteAccountData } from "@/lib/account-delete";
+import { SIMULATE_COOKIE } from "@/lib/admin/simulation-token";
 import { db } from "@/lib/db/client";
 import { authAccounts, authSessions, authUsers, authVerifications } from "@/lib/db/schema";
 import { env } from "@/lib/env";
@@ -33,6 +36,22 @@ export function socialProviders(c: Pick<AuthConfig, "google" | "apple">) {
   };
 }
 
+/** Whether the request carries the "Simulate account" cookie (src/lib/admin/simulation-token.ts). */
+export function isSimulating(request?: Request): boolean {
+  const cookie = request?.headers.get("cookie") ?? "";
+  return cookie.split(";").some((part) => part.trim().startsWith(`${SIMULATE_COOKIE}=`));
+}
+
+/**
+ * Before Better Auth deletes a user (POST /api/auth/delete-user): their workspace, files and logged AI payloads go
+ * first (src/lib/account-delete.ts). Refused while an admin simulates an account, since /api/auth stays writable then
+ * (src/proxy.ts) and the session is the admin's own.
+ */
+export async function beforeDeleteUser(user: { id: string; tenantId?: string | null }, request?: Request): Promise<void> {
+  if (isSimulating(request)) throw new APIError("FORBIDDEN", { message: "Exit the simulated account first." });
+  await deleteAccountData(user.id, user.tenantId ?? null);
+}
+
 export const auth = betterAuth({
   secret: cfg.secret,
   baseURL: cfg.baseUrl,
@@ -53,6 +72,8 @@ export const auth = betterAuth({
       role: { type: "string", required: false, input: false, defaultValue: "user" },
       tenantId: { type: "string", required: false, input: false },
     },
+    // The app's "Delete account" (authClient.deleteUser()); a social-only user needs a fresh session (sign in again).
+    deleteUser: { enabled: true, beforeDelete: beforeDeleteUser },
   },
   // expo(): lets the app's requests through the origin check (expo-origin header) and hands the session cookie back
   // to the storelah:// redirect. nextCookies() must stay last.
