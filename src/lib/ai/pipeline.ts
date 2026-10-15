@@ -36,7 +36,10 @@ import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
 import { UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
-import { transcribe, type SttRoute } from "./asr";
+import { SttUnavailable, transcribe, type Transcription } from "./asr";
+import type { AudioMime } from "@/lib/audio/formats";
+import type { PreparedAudio } from "@/lib/audio/transcode";
+import { STT_RETRY_ERROR } from "@/lib/capture-retry";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { stageReporter } from "@/lib/ingest/stages";
 import { askJev, jevAvailable } from "./jev";
@@ -81,8 +84,10 @@ export type CaptureInput = {
   text?: string;
   audio?: {
     buffer: Buffer;
-    mimeType: "audio/wav" | "audio/mpeg";
+    mimeType: AudioMime;
     mediaKey: string;
+    /** The audio already being re-encoded for speech-to-text (the route starts it while it stores the upload). */
+    prepared?: Promise<PreparedAudio>;
     /**
      * The caller started storing the audio and did not wait: the pipeline transcribes at once and awaits this only
      * before it writes the capture row. A failed upload is logged and the capture is saved without its media key.
@@ -114,8 +119,13 @@ export type CaptureInput = {
    * the capture card. Never awaited.
    */
   onStageStart?: (stage: t.CaptureStage, detail: t.CaptureStageDetail | null) => void;
-  /** Speech-to-text route for this capture; default STT_ROUTE, else auto (see asr.ts). */
-  sttRoute?: SttRoute;
+  /**
+   * When the request that brought this entry started (the upload's first byte reached the handler), for
+   * timings.toRouted: request to "Saved to <App>". Only the first attempt has one.
+   */
+  requestStartedAt?: number;
+  /** Timings measured before the pipeline (the browser's stop, the upload, the store), merged into captures.timings. */
+  preTimings?: Record<string, number>;
   /** How long the job waited from being accepted to starting (timings.queued), when a job runs it. */
   queuedMs?: number;
 };
@@ -289,11 +299,12 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   };
   const total = Date.now();
   if (input.queuedMs != null) stage("queued", input.queuedMs);
+  for (const [k, v] of Object.entries(input.preTimings ?? {})) stage(k, v);
   const onStageStart = input.onStageStart;
   const report = stageReporter(onStageStart ? (s) => onStageStart(s.stage, s.detail) : undefined);
   let transcript = input.text?.trim() ?? "";
   let language: string | undefined;
-  let sttInfo: { route: string; model: string; fallbackReason?: string } | undefined;
+  let sttInfo: Record<string, unknown> | undefined;
 
   // The table this tenant saved into last: the guess a speculative extraction starts on. Read once per process.
   const recent = lastTable(input.tenantId) ? Promise.resolve(lastTable(input.tenantId)) : loadLastTable(input.tenantId).catch(() => null);
@@ -341,19 +352,37 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     const context = names.length ? `Names the speaker may say: ${names.join(", ")}.` : undefined;
     report("transcribing");
     const t0 = Date.now();
-    const tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, context, input.sttRoute), "ingest");
+    let tr: Transcription;
+    try {
+      tr = await withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, context, audio.prepared), "ingest");
+    } catch (e) {
+      if (!(e instanceof SttUnavailable)) throw e;
+      // Microsoft did not answer (every request failed, or none in time): no other model is tried. The capture ends
+      // now as "try again", its audio kept for the one-tap retry (src/lib/capture-retry.ts).
+      stage("transcribe", Date.now() - t0);
+      timings.sttRequests = e.attempts.length;
+      timings.sttBatches = e.batches;
+      console.warn(`[capture] speech-to-text unavailable: ${e.message}`);
+      const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report, routed: null };
+      const decision = { retry: "stt", stt: { route: "openrouter", error: e.message.slice(0, 300), batches: e.batches, attempts: e.attempts }, ...(storageError ? { storageError } : {}) };
+      return { capture: await finish(draft, { tenantId: input.tenantId, kind: input.kind, mediaKey, transcript: "", status: "failed", error: STT_RETRY_ERROR, decision }) };
+    }
     const sttWall = Date.now() - t0;
     // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
     // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
     transcript = stripVocabularyEcho(tr.text, names);
     if (transcript !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${transcript ? "stripped it" : "nothing else was heard"}`);
     language = tr.language;
-    // The whole wait, not only the route that answered: when OpenRouter failed (a 20 s timeout, say) and Qwen3-ASR
-    // answered, tr.ms is Qwen's alone, and the time lost on the first route showed up as an unexplained gap.
+    // The whole wait (re-encoding included), then its parts: the hedge, the winning request, how many were fired.
     stage("transcribe", sttWall);
-    if (tr.fallbackReason) timings.transcribeFallback = Math.max(0, sttWall - tr.ms);
+    timings.transcribeHedge = tr.ms;
+    timings.transcodeWait = Math.max(0, sttWall - tr.ms);
+    stage("transcode", tr.transcodeMs);
+    if (tr.winnerMs != null) timings.sttWinner = tr.winnerMs;
+    timings.sttRequests = tr.attempts.length;
+    timings.sttBatches = tr.batches;
     input.onTranscript?.(transcript, language);
-    sttInfo = { route: tr.route, model: tr.model, fallbackReason: tr.fallbackReason };
+    sttInfo = { route: tr.route, model: tr.model, format: tr.format, bytes: tr.bytes, batches: tr.batches, attempts: tr.attempts };
   }
 
   const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report, routed: null };
@@ -493,6 +522,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // from here on holds the entry in this table for its details (unfilled) instead of dropping it.
   const target = decision.target;
   draft.routed = target;
+  timings.routedAt = Date.now() - total;
+  if (input.requestStartedAt != null) timings.toRouted = Date.now() - input.requestStartedAt;
   report("routed", { table: target.label, app: target.app.name, appSlug: target.app.slug, collectionId: target.id });
   const out = await rowsFor(target, decision.labels);
   stage("extract", out.ms);

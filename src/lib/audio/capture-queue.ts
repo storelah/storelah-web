@@ -27,7 +27,8 @@
  */
 import type { CaptureResponse } from "@/components/CaptureResult";
 import type { CaptureStep, StageDetail } from "./capture-stage";
-import { afterUpload, canKeepalive, classify, due, expired, isFinal, LEASE_MS, newItem, newKey, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
+import { canRetryStt } from "@/lib/capture-retry";
+import { afterUpload, canKeepalive, classify, due, expired, isFinal, LEASE_MS, newItem, newKey, pollDelay, uploadName, type NewEntry, type OutboxItem } from "./outbox-core";
 import { allItems, deleteItem, putItem, registerOutboxWorker, requestBackgroundSync, updateItem } from "./outbox";
 
 export type CaptureCard = {
@@ -57,6 +58,12 @@ export type CaptureCard = {
   routed?: boolean;
   /** Reported on a later visit rather than live. */
   late?: boolean;
+  /**
+   * Failed because speech-to-text did not answer: the audio is kept on the server and one tap runs it again
+   * (captureQueue.retry). `retrying` while that request is on its way.
+   */
+  retry?: boolean;
+  retrying?: boolean;
 };
 
 export const CAPTURE_CHANGED = "capture:changed";
@@ -135,12 +142,33 @@ export const captureQueue = {
     if (isFinal(view.capture.status)) settle(key, card.kind, card.createdAt, card.captureId, view);
   },
 
+  /**
+   * "Try again" on a card whose speech-to-text did not answer: the server runs the capture again from its stored audio
+   * (Microsoft again), and the card follows it as before. A refusal (it can no longer be retried) says so on the card.
+   */
+  async retry(key: string) {
+    const card = cards.find((c) => c.key === key);
+    if (!card?.captureId || !card.retry || card.retrying) return;
+    const { kind, createdAt, captureId } = card;
+    setCard(key, { kind, createdAt, retrying: true });
+    const res = await fetch(`/api/captures/${captureId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "retry" }) }).catch(() => null);
+    if (!res || res.status !== 202) {
+      const json = (await res?.json().catch(() => null)) as { error?: unknown } | null;
+      const error = typeof json?.error === "string" ? json.error : res ? "Could not try again." : "No connection. Try again in a moment.";
+      setCard(key, { kind, createdAt, retrying: false, retry: !res || res.status >= 500, error });
+      return;
+    }
+    setCard(key, { kind, createdAt, state: "thinking", retry: false, retrying: false, error: undefined, result: undefined, stage: null, stageDetail: null, heard: "" });
+    announce();
+    void follow(key, captureId, kind, createdAt);
+  },
+
   /** Records an entry in the outbox and starts sending it. Returns at once; the card appears immediately. */
-  async submit(entry: { kind: "voice"; audio: Blob; appId?: string } | { kind: "text"; text: string; appId?: string }) {
+  async submit(entry: { kind: "voice"; audio: Blob; appId?: string; clientStopMs?: number } | { kind: "text"; text: string; appId?: string }) {
     const now = Date.now();
     const key = newKey((n) => crypto.getRandomValues(new Uint8Array(n)));
     setCard(key, { kind: entry.kind, createdAt: now, heard: entry.kind === "text" ? entry.text : "", state: "sending" });
-    const body: NewEntry = entry.kind === "voice" ? { kind: "voice", audio: await entry.audio.arrayBuffer(), mime: entry.audio.type || "audio/wav", appId: entry.appId } : entry;
+    const body: NewEntry = entry.kind === "voice" ? { kind: "voice", audio: await entry.audio.arrayBuffer(), mime: entry.audio.type || "audio/wav", appId: entry.appId, clientStopMs: entry.clientStopMs } : entry;
     // Leased from the start, so a Background Sync woken by the registration below waits for this page's upload.
     const item = { ...newItem(body, key, now), leaseUntil: now + LEASE_MS };
     // Stored before anything is sent: from here on, closing the tab cannot lose it.
@@ -238,8 +266,9 @@ async function send(item: OutboxItem) {
   let body: FormData | string;
   if (item.kind === "voice") {
     const form = new FormData();
-    form.append("audio", new Blob([item.audio ?? new ArrayBuffer(0)], { type: item.mime ?? "audio/wav" }), "capture.wav");
+    form.append("audio", new Blob([item.audio ?? new ArrayBuffer(0)], { type: item.mime ?? "audio/wav" }), uploadName(item.mime));
     if (item.appId) form.append("appId", item.appId);
+    if (item.clientStopMs != null) form.append("clientStopMs", String(item.clientStopMs));
     form.append("key", item.key);
     body = form;
   } else {
@@ -418,7 +447,9 @@ function settle(key: string, kind: CaptureCard["kind"], createdAt: number, captu
   const at = card?.routed ? `${key}:final` : key;
   // Held (the pipeline was not sure where it goes): not saved yet, and the Logs page is where it is confirmed.
   const held = status === "needs_confirmation" ? "Not sure where this goes: confirm it in Logs." : null;
-  setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: !!held, result: view, error: filed ? undefined : (held ?? view.capture.error ?? "This was not saved.") });
+  // Speech-to-text did not answer: the card offers to try again (the audio is on the server).
+  const retry = !filed && canRetryStt(view.capture);
+  setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: !!held, retry, result: view, error: filed ? undefined : (held ?? view.capture.error ?? "This was not saved.") });
   announce(true);
 }
 

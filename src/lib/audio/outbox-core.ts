@@ -38,9 +38,14 @@ export type OutboxItem = {
   key: string;
   kind: "voice" | "text";
   text?: string;
-  /** The WAV bytes (an ArrayBuffer rather than a Blob: Safari has been unreliable storing Blobs in IndexedDB). */
+  /**
+   * The recording as MediaRecorder made it (WebM/Opus, MP4/AAC; WAV in items stored before), as an ArrayBuffer rather
+   * than a Blob: Safari has been unreliable storing Blobs in IndexedDB.
+   */
   audio?: ArrayBuffer;
   mime?: string;
+  /** Tap to send → the recording ready to upload, on this device's clock (sent as clientStopMs, timings.clientStop). */
+  clientStopMs?: number;
   appId?: string;
   createdAt: number;
   state: OutboxState;
@@ -53,7 +58,14 @@ export type OutboxItem = {
   error?: string;
 };
 
-export type NewEntry = { kind: "voice"; audio: ArrayBuffer; mime: string; appId?: string } | { kind: "text"; text: string; appId?: string };
+export type NewEntry = { kind: "voice"; audio: ArrayBuffer; mime: string; appId?: string; clientStopMs?: number } | { kind: "text"; text: string; appId?: string };
+
+/** The upload's file name for a recording's type ("capture.webm"); the server goes by the type, this is for logs. */
+export function uploadName(mime: string | undefined): string {
+  const base = (mime ?? "").split(";")[0].trim().toLowerCase();
+  const ext = base === "audio/webm" || base === "video/webm" ? "webm" : base === "audio/ogg" ? "ogg" : base === "audio/mp4" || base === "video/mp4" ? "m4a" : base === "audio/mpeg" ? "mp3" : "wav";
+  return `capture.${ext}`;
+}
 
 export function newItem(entry: NewEntry, key: string, now: number): OutboxItem {
   return { ...entry, key, createdAt: now, state: "pending", attempts: 0, nextAttemptAt: now, leaseUntil: 0 };

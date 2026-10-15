@@ -1,7 +1,8 @@
 /**
- * Browser microphone capture that produces a 16 kHz mono WAV blob.
- * MediaRecorder gives us webm/ogg, which the speech-to-text models do not accept, so the
- * recording is decoded with WebAudio, downsampled, and re-encoded as PCM WAV.
+ * Browser microphone capture. `stop()` hands over exactly what MediaRecorder recorded (WebM/Opus on Chrome and Android,
+ * MP4/AAC on Safari, Ogg/Opus on Firefox) the moment it ends: nothing is decoded or re-encoded on the device, so the
+ * upload can start at once and is ~3-4 KB per second of speech instead of WAV's 32 KB. The server re-encodes it for
+ * speech-to-text (src/lib/audio/transcode.ts). Opus at 32 kbps keeps speech intact for the transcript.
  *
  * Privacy: the microphone is opened only when the person taps to record, and closed the moment that recording ends
  * (sent or thrown away), so the browser's "microphone in use" indicator is on exactly while they are recording. It is
@@ -10,7 +11,7 @@
 
 /**
  * `level()` is the live input loudness, 0..1, for meters and animation.
- * `stop()` finishes and returns the WAV; `cancel()` discards the audio without decoding it.
+ * `stop()` finishes and returns the recording; `cancel()` discards it.
  */
 export type Recorder = { stop: () => Promise<Blob>; cancel: () => void; level: () => number };
 
@@ -31,7 +32,7 @@ export async function startRecording(): Promise<Recorder> {
   let meter: AudioContext | undefined;
   let analyser: AnalyserNode;
   try {
-    rec = new MediaRecorder(stream);
+    rec = new MediaRecorder(stream, recorderOptions());
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.start();
     meter = new AudioContext();
@@ -71,57 +72,22 @@ export async function startRecording(): Promise<Recorder> {
       new Promise<Blob>((resolve, reject) => {
         rec.onstop = async () => {
           done();
-          const audio = new Blob(chunks, { type: rec.mimeType });
+          const audio = new Blob(chunks, { type: rec.mimeType || chunks.find((c): c is Blob => c instanceof Blob)?.type || "" });
           if (audio.size === 0) return reject(new Error("No audio was captured."));
-          try {
-            resolve(await toWav(audio));
-          } catch (e) {
-            reject(e);
-          }
+          resolve(audio);
         };
         rec.stop();
       }),
   };
 }
 
-const TARGET_RATE = 16000;
+/** Speech at 32 kbps: well past what a transcript needs, and a tenth of WAV. */
+const AUDIO_BITS_PER_SECOND = 32_000;
 
-async function toWav(input: Blob): Promise<Blob> {
-  const ctx = new AudioContext();
-  const decoded = await ctx.decodeAudioData(await input.arrayBuffer());
-  await ctx.close();
-  const frames = Math.ceil(decoded.duration * TARGET_RATE);
-  const offline = new OfflineAudioContext(1, frames, TARGET_RATE);
-  const src = offline.createBufferSource();
-  src.buffer = decoded;
-  src.connect(offline.destination);
-  src.start();
-  const rendered = await offline.startRendering();
-  return encodeWav(rendered.getChannelData(0), TARGET_RATE);
-}
+/** Opus in WebM where the browser has it (Chrome, Android, Firefox, recent Safari), else MP4/AAC, else its default. */
+const PREFERRED = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/mp4"];
 
-function encodeWav(samples: Float32Array, sampleRate: number): Blob {
-  const buffer = new ArrayBuffer(44 + samples.length * 2);
-  const view = new DataView(buffer);
-  const writeString = (offset: number, s: string) => [...s].forEach((ch, i) => view.setUint8(offset + i, ch.charCodeAt(0)));
-  writeString(0, "RIFF");
-  view.setUint32(4, 36 + samples.length * 2, true);
-  writeString(8, "WAVE");
-  writeString(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM
-  view.setUint16(22, 1, true); // mono
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeString(36, "data");
-  view.setUint32(40, samples.length * 2, true);
-  let offset = 44;
-  for (const s of samples) {
-    const clamped = Math.max(-1, Math.min(1, s));
-    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
-    offset += 2;
-  }
-  return new Blob([buffer], { type: "audio/wav" });
+function recorderOptions(): MediaRecorderOptions {
+  const mimeType = typeof MediaRecorder.isTypeSupported === "function" ? PREFERRED.find((t) => MediaRecorder.isTypeSupported(t)) : undefined;
+  return { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: AUDIO_BITS_PER_SECOND };
 }

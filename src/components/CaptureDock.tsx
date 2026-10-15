@@ -7,7 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, TextFontIcon } from "@hugeicons/core-free-icons";
 import { rowName } from "@/components/CaptureResult";
 import LatticeLoader from "@/components/reactbits/LatticeLoader";
-import { cx } from "@/components/ui";
+import { Button, cx } from "@/components/ui";
 import { GlassOrb } from "@/components/GlassOrb";
 import { useGate } from "@/components/auth/AccessGate";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
@@ -15,6 +15,7 @@ import { CAPTURE_CHANGED, captureQueue, UNFILLED_NOTICE, type CaptureCard, type 
 import { routedApp, stepLabel } from "@/lib/audio/capture-stage";
 import type { Capture, Field } from "@/lib/db/schema";
 import { releaseMicrophone, startRecording, type Recorder } from "@/lib/audio/recorder";
+import { STT_RETRY_ERROR } from "@/lib/capture-retry";
 
 /**
  * A stop tap this soon after the start tap is ignored: it is a double tap or a bounce, not a finished entry.
@@ -177,6 +178,8 @@ export function CaptureDock({ appId }: { appId?: string }) {
       return;
     }
     navigator.vibrate?.([8, 40, 8]);
+    // Tap to send → the recording in hand: MediaRecorder's last chunk, nothing re-encoded here (timings.clientStop).
+    const released = performance.now();
     let blob: Blob;
     try {
       blob = await rec.stop();
@@ -184,7 +187,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
       setNote(`Not saved: ${(e as Error).message}`);
       return;
     }
-    void captureQueue.submit({ kind: "voice", audio: blob, appId });
+    void captureQueue.submit({ kind: "voice", audio: blob, appId, clientStopMs: Math.round(performance.now() - released) });
   }
 
   /** A tap (or Space/Enter): starts a recording, or stops and sends the one in progress. */
@@ -313,6 +316,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
                   reduce={!!reduce}
                   onBinned={() => captureQueue.dismiss(job.key)}
                   onDismiss={() => captureQueue.dismiss(job.key)}
+                  onRetry={() => void captureQueue.retry(job.key)}
                   // Being settled in the drawer: it stays until that ends.
                   settling={job.key === settling?.key}
                 />
@@ -474,7 +478,8 @@ type DockDemo = { cards: Job[]; held?: Job };
 /**
  * Development only: `?dock-demo=<state>` renders the dock with one capture card in that state, with no capture, for
  * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`, `routed` (ticked "Saved to Money",
- * then it flies), `unfilled` (routed, then its details could not be filled in). `held` opens the held-entry drawer
+ * then it flies), `unfilled` (routed, then its details could not be filled in), `retry` (speech-to-text did not answer:
+ * "Try again"). `held` opens the held-entry drawer
  * (HeldCaptureDrawer) on a made-up entry with one place offered, `held-long` on one with two places and enough
  * columns to scroll, and `held-missing` on the voice agent's question about a missing amount; tapping an app, Save
  * and Discard there fail (the capture does not exist), which is fine for looking at it.
@@ -504,6 +509,8 @@ function useDockDemo(): DockDemo | null {
       return card({ state: "filed", routed: true, stage: "routed", stageDetail: { ...detail, appSlug: "money" } });
     case "unfilled":
       return card({ state: "failed", error: UNFILLED_NOTICE });
+    case "retry":
+      return card({ state: "failed", heard: "", error: STT_RETRY_ERROR, retry: true });
     case "held":
     case "held-long":
     case "held-missing":
@@ -613,7 +620,21 @@ function demoHeld(mode: "held" | "held-long" | "held-missing"): Job {
  * the step being worked on, then resolves into a tick. Once ticked it flies into its app and
  * calls `onBinned`.
  */
-function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; reduce: boolean; onBinned: () => void; onDismiss: () => void; settling: boolean }) {
+function JobCard({
+  job,
+  reduce,
+  onBinned,
+  onDismiss,
+  onRetry,
+  settling,
+}: {
+  job: Job;
+  reduce: boolean;
+  onBinned: () => void;
+  onDismiss: () => void;
+  onRetry: () => void;
+  settling: boolean;
+}) {
   const card = useRef<HTMLDivElement>(null);
   // The step the server is really on, in words ("Understanding what you want", "Filing in Expenses").
   const step = stepLabel(job.stage, job.stageDetail);
@@ -662,12 +683,13 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
   }, [filed, slug, reduce]);
 
   // Failures stay long enough to read, then clear themselves; not while the drawer is settling it (the clock restarts
-  // when the drawer closes without settling it).
+  // when the drawer closes without settling it), and not one that can be tried again (it waits for the tap or the ×).
+  const retry = failed && !!job.retry;
   useEffect(() => {
-    if (!failed || settling) return;
+    if (!failed || settling || retry) return;
     const timer = setTimeout(() => latest.current.onDismiss(), FAILED_STAY_MS);
     return () => clearTimeout(timer);
-  }, [failed, settling]);
+  }, [failed, settling, retry]);
 
   const fields = job.result?.collection?.fields ?? [];
   const names = (job.result?.capture.entries ?? []).map((e) => rowName(fields, e));
@@ -697,6 +719,11 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
           />
         </div>
         {failed && job.error && <p className="text-xs leading-relaxed text-ink-2">{job.error}</p>}
+        {retry && (
+          <Button type="button" size="sm" variant="secondary" onClick={onRetry} disabled={job.retrying}>
+            {job.retrying ? "Trying again…" : "Try again"}
+          </Button>
+        )}
         {job.late && (filed || failed) && <p className="text-xs text-ink-3">While you were away</p>}
         {job.waiting && <p className="text-xs leading-relaxed text-ink-3">Kept on this device; it is sent as soon as it can be.</p>}
       </div>

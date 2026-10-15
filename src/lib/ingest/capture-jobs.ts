@@ -12,6 +12,9 @@ import { runCapture, type CaptureInput, type CaptureResult, type CaptureSuggesti
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { getObjectBytes } from "@/lib/storage/s3";
+import { mimeOfKey } from "@/lib/audio/formats";
+import type { PreparedAudio } from "@/lib/audio/transcode";
+import { canRetryStt } from "@/lib/capture-retry";
 import { withUsageContext, type UsageContext } from "@/lib/usage/context";
 import { recordRequest, recordStep } from "@/lib/usage/queue";
 import { UNFILLED_PREFIX, type HeldPlaceOption } from "@/lib/held-reason";
@@ -23,7 +26,16 @@ import { createCaptureJobs, DEFAULTS, type CaptureStore, type JobRow, type NewJo
  * What the route hands a fresh job: the bytes it already has, who it is for, when the request started, and when the row
  * was accepted and queued (`acceptedAt`, for timings.queued).
  */
-export type CaptureJobExtra = { audio?: Buffer; usage?: UsageContext; startedAt?: number; acceptedAt?: number };
+export type CaptureJobExtra = {
+  audio?: Buffer;
+  usage?: UsageContext;
+  startedAt?: number;
+  acceptedAt?: number;
+  /** The audio being re-encoded for speech-to-text, started by the route while it stored the upload. */
+  prepared?: Promise<PreparedAudio>;
+  /** Timings measured by the route and the browser (receive, transcode, clientStop), merged into captures.timings. */
+  preTimings?: Record<string, number>;
+};
 
 const jobColumns = {
   id: t.captures.id,
@@ -125,6 +137,10 @@ const STAGES = [
   ["decide", "capture.decide"],
   ["extract", "capture.extract"],
   ["extractWait", "capture.extract_wait"],
+  ["receive", "capture.receive"],
+  ["transcode", "capture.transcode"],
+  ["sttWinner", "capture.stt_winner"],
+  ["toRouted", "capture.to_routed"],
 ] as const;
 
 /**
@@ -183,7 +199,9 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
     if (row.kind === "voice") {
       if (!row.mediaKey) throw new Error("voice capture has no stored audio");
       const buffer = extra?.audio ?? (await getObjectBytes(row.mediaKey));
-      audio = { buffer, mimeType: row.mediaKey.endsWith(".mp3") ? "audio/mpeg" : "audio/wav", mediaKey: row.mediaKey };
+      // The re-encode the route started belongs to the first attempt only (a retry reads the bytes back from storage).
+      const prepared = extra?.audio && row.attempts === 1 ? extra.prepared : undefined;
+      audio = { buffer, mimeType: mimeOfKey(row.mediaKey), mediaKey: row.mediaKey, prepared };
     }
     // `captureId`: the pipeline fills this row rather than inserting one.
     const input: CaptureInput = {
@@ -194,6 +212,8 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
       appId: row.appId ?? undefined,
       captureId: row.id,
       queuedMs,
+      requestStartedAt: row.attempts === 1 ? extra?.startedAt : undefined,
+      preTimings: row.attempts === 1 ? extra?.preTimings : undefined,
       onTranscript: (text) => saveTranscript(row, text),
       onStageStart: stageWriter(row),
     };
@@ -230,6 +250,28 @@ export function captureJobs() {
     maxAttempts: num(process.env.CAPTURE_JOB_MAX_ATTEMPTS, DEFAULTS.maxAttempts),
     staleMs: num(process.env.CAPTURE_JOB_STALE_MS, DEFAULTS.staleMs),
   }));
+}
+
+/**
+ * One tap on the card's "Try again": a capture that ended because speech-to-text did not answer (canRetryStt) is run
+ * again from its stored audio, Microsoft again. The row goes back to "processing" with a fresh attempt count (guarded,
+ * so two taps start one run) and the job is scheduled; the card follows it as before. Null when it cannot be retried.
+ */
+export async function retryCapture(tenantId: string, id: string, usage: UsageContext): Promise<JobRow | null> {
+  const row = await withTenant(tenantId, async (tx) => {
+    const [cur] = await tx.select().from(t.captures).where(eq(t.captures.id, id)).limit(1);
+    if (!cur || cur.kind !== "voice" || !cur.mediaKey || !canRetryStt(cur)) return null;
+    const [updated] = await tx
+      .update(t.captures)
+      .set({ status: "processing", error: null, attempts: 0, stage: null, stageDetail: null, collectionId: null, updatedAt: sql`now()` })
+      .where(and(eq(t.captures.id, id), eq(t.captures.status, "failed")))
+      .returning(jobColumns);
+    return updated ? asJob(updated) : null;
+  });
+  if (!row) return null;
+  const started = Date.now();
+  void captureJobs().schedule(row, { usage, startedAt: started, acceptedAt: started });
+  return row;
 }
 
 const SWEEP_MS = 60_000;

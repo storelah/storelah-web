@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { guardApi } from "@/lib/access";
 import { captureMediaKey } from "@/lib/apps";
 import { currentTenantId } from "@/lib/db/tenant";
+import { mimeOfKey } from "@/lib/audio/formats";
 import { getObjectBytes } from "@/lib/storage/s3";
 
 /**
@@ -28,7 +29,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/captures/[id]/au
     return NextResponse.json({ error: "The audio file is no longer available." }, { status: 404 });
   }
   const headers: Record<string, string> = {
-    "Content-Type": key.endsWith(".mp3") ? "audio/mpeg" : "audio/wav",
+    "Content-Type": mimeOfKey(key),
     "Accept-Ranges": "bytes",
     "Cache-Control": "private, max-age=3600",
   };

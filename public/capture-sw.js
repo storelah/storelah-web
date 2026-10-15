@@ -96,7 +96,8 @@ async function send(db, item) {
   let headers;
   if (item.kind === "voice") {
     body = new FormData();
-    body.append("audio", new Blob([item.audio || new ArrayBuffer(0)], { type: item.mime || "audio/wav" }), "capture.wav");
+    // The recording as it was made (WebM/Opus, MP4/AAC, or WAV for older items); the server goes by its type.
+    body.append("audio", new Blob([item.audio || new ArrayBuffer(0)], { type: item.mime || "audio/wav" }), "capture");
     if (item.appId) body.append("appId", item.appId);
     body.append("key", item.key);
   } else {

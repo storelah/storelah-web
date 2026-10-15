@@ -9,7 +9,10 @@
  * rows are not written to the usage tables (pass --log-usage to keep them); calls are still observed in process to
  * cost the run.
  *
- * Usage: pnpm capture:bench [--stt qwen|openrouter|both] [--limit N] [--concurrency 3] [--label baseline|after]
+ * Speech-to-text is Microsoft (OpenRouter) only, as in the app: `--stt qwen|both` is refused (Qwen3-ASR is no longer
+ * a capture route); old result files with a qwen pass can still be re-scored.
+ *
+ * Usage: pnpm capture:bench [--stt openrouter] [--limit N] [--concurrency 3] [--label baseline|after]
  *                           [--out .agent-logs/capture-bench-<label>.json] [--labels <file>] [--ids id1,id2] [--log-usage] [--trace]
  *        pnpm capture:bench --rescore <result.json> [--labels <file>]   re-scores a finished run against edited labels, no model calls
  */
@@ -27,8 +30,8 @@ function parseArgs(argv: string[]): Args {
     const i = argv.indexOf(`--${name}`);
     return i >= 0 ? argv[i + 1] : undefined;
   };
-  const stt = get("stt") ?? "both";
-  if (stt !== "qwen" && stt !== "openrouter" && stt !== "both") throw new Error("--stt must be qwen, openrouter or both");
+  const stt = get("stt") ?? "openrouter";
+  if (stt !== "openrouter") throw new Error("--stt must be openrouter: captures use Microsoft speech-to-text only");
   const limit = get("limit");
   return {
     rescore: get("rescore"),
@@ -350,6 +353,7 @@ async function main() {
 
   // Imported after the environment is settled (tracing off) so module-level reads see it.
   const { runCapture } = await import("@/lib/ai/pipeline");
+  const { mimeOfKey } = await import("@/lib/audio/formats");
   const { pool: pg } = await import("@/lib/db/client");
   const { getObjectBytes } = await import("@/lib/storage/s3");
   const { withUsageContext } = await import("@/lib/usage/context");
@@ -370,7 +374,7 @@ async function main() {
   let labels = file.labels;
   if (args.ids) labels = labels.filter((l) => args.ids!.some((id) => l.id.startsWith(id)));
   if (args.limit) labels = labels.slice(0, args.limit);
-  const routes: ("qwen" | "openrouter")[] = args.stt === "both" ? ["qwen", "openrouter"] : [args.stt];
+  const routes: ("qwen" | "openrouter")[] = ["openrouter"];
   const orKey = process.env.OPENROUTER_API_KEY;
   const orModel = process.env.OPENROUTER_STT_MODEL;
   if (routes.includes("openrouter") && !(orKey && orModel)) throw new Error("--stt openrouter needs OPENROUTER_API_KEY and OPENROUTER_STT_MODEL");
@@ -422,9 +426,7 @@ async function main() {
             runCapture({
               tenantId: bench,
               kind: "voice",
-              audio: { buffer, mimeType: mediaKey.endsWith(".mp3") ? "audio/mpeg" : "audio/wav", mediaKey },
-              // Ignored by pipelines before per-capture routes existed; the env switch above covers those.
-              sttRoute: stt,
+              audio: { buffer, mimeType: mimeOfKey(mediaKey), mediaKey },
               onTranscript: () => {
                 toTranscriptMs ??= Date.now() - started;
               },
