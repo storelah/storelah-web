@@ -45,6 +45,7 @@ import {
 import { useDockTargetAppId } from "@/store/dock-target";
 
 import { GlassOrb } from "./GlassOrb";
+import { useHeldAutoOpen } from "./held/auto-open";
 import { JobCardStack } from "./JobCardStack";
 import { ORB_PULSE, useVoiceMeter, type VoiceMeter } from "./meter";
 import { onCaptureChanged, useCaptureCards, useCaptureQueue } from "./queue";
@@ -284,6 +285,9 @@ export function DockOverlay() {
   }, [note, run]);
 
   const dismiss = useCallback((key: string) => queue?.dismiss(key), [queue]);
+  // A capture held because its app was unclear opens the held sheet once the dock is idle, and only for a session that
+  // can settle it (useHeldAutoOpen reads the session).
+  useHeldAutoOpen(cards, phase === "idle");
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} testID="dock-overlay">

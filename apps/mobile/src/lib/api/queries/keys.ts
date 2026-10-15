@@ -22,6 +22,8 @@ export const qk = {
   /** Prefix of every capture log (all apps' and each app's). */
   captureLogs: ["captures"] as const,
   captures: (o: { app?: string | null } = {}) => ["captures", o.app ?? null] as const,
+  /** One capture as GET /api/captures/:id shows it (the held sheet, the capture detail). */
+  capture: (id: string) => ["capture", id] as const,
   /** Prefix of every templates query: the gallery lists and each template. */
   templates: ["templates"] as const,
   templateLists: ["templates", "list"] as const,
