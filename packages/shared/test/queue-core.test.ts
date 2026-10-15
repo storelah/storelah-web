@@ -1,0 +1,341 @@
+/**
+ * The capture queue (packages/shared/src/capture/queue-core.ts) on a fake store, transport, event stream and clock:
+ * every card state (sending, waiting offline / limited / signed out, thinking, routed then filed, held, filed, failed,
+ * UNFILLED_NOTICE), resume of what the outbox still holds, expiry, the stream-to-poll fallback and pending rows.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createCaptureQueue, MAX_STREAMS, STREAM_SILENCE_MS, UNFILLED_NOTICE, type CaptureLook, type UploadReply } from "../src/capture/queue-core";
+import { MAX_AGE_MS, newItem, type OutboxItem } from "../src/capture/outbox-core";
+import type { CaptureResponse } from "../src/domain/dto";
+
+const T0 = 1_700_000_000_000;
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+};
+
+function view(status: string, extra: Partial<CaptureResponse> & { transcript?: string; decision?: Record<string, unknown>; error?: string } = {}): CaptureResponse {
+  const { transcript = "nasi lemak five ringgit", decision = {}, error = null, ...rest } = extra;
+  return { capture: { id: "c1", status, transcript, decision, error } as unknown as CaptureResponse["capture"], ...rest };
+}
+
+function setup(opts: { stream?: boolean } = {}) {
+  let now = T0;
+  const timers: { at: number; resolve: () => void }[] = [];
+  let onlineWaiters: (() => void)[] = [];
+  const items = new Map<string, OutboxItem>();
+  const uploads: UploadReply[] = [];
+  const looks: CaptureLook[] = [];
+  const events: boolean[] = [];
+  const streams: { id: string; message: (d: string) => void; error: (closed: boolean) => void; closed: boolean }[] = [];
+  let woken = 0;
+  let sent = 0;
+  let gets = 0;
+  const q = createCaptureQueue({
+    store: {
+      all: async () => [...items.values()],
+      put: async (i) => void items.set(i.key, i),
+      update: async (key, fn) => {
+        const cur = items.get(key);
+        if (!cur) return null;
+        const next = fn(cur);
+        if (!next) return cur;
+        items.set(key, next);
+        return next;
+      },
+      delete: async (key) => void items.delete(key),
+    },
+    transport: {
+      upload: async () => {
+        sent++;
+        return uploads.shift() ?? { status: 0, json: null };
+      },
+      get: async () => {
+        gets++;
+        const look = looks.shift();
+        if (!look) throw new Error("offline");
+        return look;
+      },
+    },
+    follow: {
+      open(id, on) {
+        if (opts.stream === false) return null;
+        const s = { id, ...on, closed: false };
+        streams.push(s);
+        return () => void (s.closed = true);
+      },
+    },
+    emit: (e) => events.push(e.final),
+    clock: {
+      now: () => now,
+      sleep: (ms) => new Promise<void>((resolve) => timers.push({ at: now + ms, resolve })),
+      online: () => new Promise<void>((resolve) => onlineWaiters.push(resolve)),
+      visible: async () => {},
+    },
+    randomBytes: (n) => new Uint8Array(n).fill(7),
+    wake: () => void woken++,
+  });
+  const advance = async (ms: number) => {
+    const end = now + ms;
+    await flush();
+    for (;;) {
+      timers.sort((a, b) => a.at - b.at);
+      const t = timers[0];
+      if (!t || t.at > end) break;
+      timers.shift();
+      now = Math.max(now, t.at);
+      t.resolve();
+      await flush();
+    }
+    now = end;
+    await flush();
+  };
+  const goOnline = async () => {
+    const w = onlineWaiters;
+    onlineWaiters = [];
+    w.forEach((r) => r());
+    await flush();
+  };
+  const card = () => q.snapshot()[0];
+  const push = async (v: CaptureResponse, i = streams.length - 1) => {
+    streams[i].message(JSON.stringify(v));
+    await flush();
+  };
+  return { q, items, uploads, looks, events, streams, advance, goOnline, card, push, counts: () => ({ woken, sent, gets }), setNow: (t: number) => (now = t) };
+}
+
+const accepted: UploadReply = { status: 202, json: { captureId: "c1" } };
+
+test("queue: a typed entry is sending at once, thinking once accepted, then filed and forgotten", async () => {
+  const t = setup();
+  uploads(t, accepted);
+  await t.q.submit({ kind: "text", text: "kopi two fifty" });
+  assert.equal(t.q.snapshot().length, 1);
+  assert.equal(t.card().state, "sending");
+  assert.equal(t.card().heard, "kopi two fifty");
+  await t.advance(0);
+  assert.equal(t.card().state, "thinking");
+  assert.equal(t.card().captureId, "c1");
+  assert.equal(t.items.get(t.card().key)?.state, "uploaded");
+  assert.deepEqual(t.events, [false]);
+  assert.ok(t.q.isFollowing("c1"));
+  await t.push(view("processing", { stage: "understanding", transcript: "kopi two fifty" }));
+  assert.equal(t.card().stage, "understanding");
+  await t.push(view("saved", { collection: { id: "col", key: "k", label: "Spend", appSlug: "money", appName: "Money", fields: [] } }));
+  assert.equal(t.card().state, "filed");
+  assert.equal(t.card().result?.capture.status, "saved");
+  assert.equal(t.items.size, 0);
+  assert.deepEqual(t.events, [false, true]);
+  assert.equal(t.streams[0].closed, true);
+  assert.ok(!t.q.isFollowing("c1"));
+});
+
+function uploads(t: ReturnType<typeof setup>, ...r: UploadReply[]) {
+  t.uploads.push(...r);
+}
+
+test("queue: a voice entry stores its audio before sending, the card states it as sending", async () => {
+  const t = setup();
+  await t.q.submit({ kind: "voice", audio: { arrayBuffer: async () => new ArrayBuffer(10), type: "" } });
+  assert.equal(t.card().state, "sending");
+  const stored = [...t.items.values()][0];
+  assert.equal(stored.kind, "voice");
+  assert.equal(stored.mime, "audio/wav");
+  assert.equal(stored.audio?.byteLength, 10);
+  assert.ok(stored.leaseUntil > T0);
+  assert.equal(t.counts().woken, 1);
+});
+
+test("queue: offline waits and retries, the connection coming back sends it at once", async () => {
+  const t = setup();
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(0);
+  assert.equal(t.card().state, "sending");
+  assert.equal(t.card().waiting, "offline");
+  assert.equal(t.card().error, "No connection.");
+  assert.equal(t.counts().woken, 2);
+  uploads(t, accepted);
+  await t.goOnline();
+  assert.equal(t.card().state, "thinking");
+  assert.equal(t.card().waiting, undefined);
+  assert.equal(t.counts().sent, 2);
+});
+
+test("queue: over the rate limit waits out Retry-After even when online", async () => {
+  const t = setup();
+  uploads(t, { status: 429, json: { error: "Slow down." }, retryAfter: "30" });
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(0);
+  assert.equal(t.card().waiting, "limited");
+  assert.equal(t.card().error, "Slow down.");
+  uploads(t, accepted);
+  await t.goOnline();
+  await t.advance(29_000);
+  assert.equal(t.counts().sent, 1);
+  await t.advance(1_000);
+  assert.equal(t.counts().sent, 2);
+  assert.equal(t.card().state, "thinking");
+});
+
+test("queue: signed out keeps the entry and stops; rejected fails and drops it", async () => {
+  const t = setup();
+  uploads(t, { status: 401, json: { error: "Sign in." } });
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(60_000);
+  assert.equal(t.card().waiting, "signed-out");
+  assert.equal(t.counts().sent, 1);
+  assert.equal(t.items.size, 1);
+
+  const r = setup();
+  uploads(r, { status: 400, json: { error: "Too long." } });
+  await r.q.submit({ kind: "text", text: "x" });
+  await r.advance(0);
+  assert.equal(r.card().state, "failed");
+  assert.equal(r.card().error, "Too long.");
+  assert.equal(r.items.size, 0);
+});
+
+test("queue: routed turns the card filed and adds a pending row until the save lands", async () => {
+  const t = setup();
+  uploads(t, accepted);
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(0);
+  await t.push(view("processing", { stage: "routed", stageDetail: { table: "Spend", app: "Money", appSlug: "money", collectionId: "col" } }));
+  assert.equal(t.card().state, "filed");
+  assert.equal(t.card().routed, true);
+  assert.deepEqual(t.q.pending(), [{ captureId: "c1", collectionId: "col", heard: "nasi lemak five ringgit" }]);
+  await t.push(view("processing", { stage: "saving", stageDetail: { collectionId: "col" } }));
+  assert.equal(t.card().stage, "routed");
+  await t.push(view("saved", { collection: { id: "col", key: "k", label: "Spend", appSlug: "money", appName: "Money", fields: [] } }));
+  assert.deepEqual(t.q.pending(), []);
+  assert.equal(t.q.snapshot().length, 1);
+  assert.equal(t.card().state, "filed");
+  assert.deepEqual(t.events, [false, true]);
+});
+
+test("queue: routed then held for its details gets its own quiet card with UNFILLED_NOTICE", async () => {
+  const t = setup();
+  uploads(t, accepted);
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(0);
+  const key = t.card().key;
+  await t.push(view("processing", { stage: "routed", stageDetail: { collectionId: "col" } }));
+  await t.push(view("needs_confirmation", { decision: { unfilled: "amount" } }));
+  const last = t.q.snapshot()[1];
+  assert.equal(last.key, `${key}:final`);
+  assert.equal(last.state, "failed");
+  assert.equal(last.error, UNFILLED_NOTICE);
+  assert.equal(last.held, false);
+  assert.deepEqual(t.q.pending(), []);
+});
+
+test("queue: held (not sure where it goes) and failed settle in place; recheck shows the settled outcome", async () => {
+  const t = setup();
+  uploads(t, accepted);
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(0);
+  await t.push(view("needs_confirmation"));
+  assert.equal(t.card().state, "failed");
+  assert.equal(t.card().held, true);
+  assert.match(t.card().error ?? "", /confirm it in Logs/);
+  t.looks.push({ status: 200, view: view("confirmed") });
+  await t.q.recheck(t.card().key);
+  assert.equal(t.card().state, "filed");
+  assert.equal(t.card().held, false);
+
+  const f = setup();
+  uploads(f, accepted);
+  await f.q.submit({ kind: "text", text: "x" });
+  await f.advance(0);
+  await f.push(view("failed", { error: "Model down." }));
+  assert.equal(f.card().state, "failed");
+  assert.equal(f.card().error, "Model down.");
+});
+
+test("queue: a stream silent for 3 s is given up for polling", async () => {
+  const t = setup();
+  uploads(t, accepted);
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(0);
+  t.looks.push({ status: 200, view: view("processing", { stage: "understanding" }) }, { status: 200, view: view("saved") });
+  await t.advance(STREAM_SILENCE_MS - 1);
+  assert.equal(t.counts().gets, 0);
+  await t.advance(1);
+  assert.equal(t.streams[0].closed, true);
+  assert.equal(t.counts().gets, 1);
+  assert.equal(t.card().stage, "understanding");
+  await t.advance(450);
+  assert.equal(t.card().state, "filed");
+  assert.equal(t.items.size, 0);
+});
+
+test("queue: a message keeps the stream; a reconnect restarts the silence; closed for good falls back at once", async () => {
+  const t = setup();
+  uploads(t, accepted);
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(2_000);
+  await t.push(view("processing", { stage: "understanding" }));
+  await t.advance(5_000);
+  assert.equal(t.streams[0].closed, false);
+  t.streams[0].error(false);
+  await t.advance(STREAM_SILENCE_MS);
+  assert.equal(t.streams[0].closed, true);
+
+  const c = setup();
+  uploads(c, accepted);
+  await c.q.submit({ kind: "text", text: "x" });
+  await c.advance(0);
+  c.looks.push({ status: 404, view: null });
+  c.streams[0].error(true);
+  await c.advance(0);
+  assert.equal(c.card().state, "failed");
+  assert.equal(c.card().error, "This entry is no longer there.");
+});
+
+test("queue: no stream polls; stream slots are capped at MAX_STREAMS", async () => {
+  const t = setup({ stream: false });
+  uploads(t, accepted);
+  await t.q.submit({ kind: "text", text: "x" });
+  t.looks.push({ status: 200, view: view("saved") });
+  await t.advance(0);
+  assert.equal(t.counts().gets, 1);
+  assert.equal(t.card().state, "filed");
+
+  const s = setup();
+  const closes = Array.from({ length: MAX_STREAMS }, (_, i) => s.q.openCaptureStream(`c${i}`, { message: () => {}, giveUp: () => {} }));
+  assert.ok(closes.every(Boolean));
+  assert.equal(s.q.openCaptureStream("more", { message: () => {}, giveUp: () => {} }), null);
+  closes[0]?.();
+  assert.notEqual(s.q.openCaptureStream("more", { message: () => {}, giveUp: () => {} }), null);
+});
+
+test("queue: resume reports what the outbox holds: sent but unfinished, rejected, unsent, expired", async () => {
+  const t = setup();
+  const sentItem: OutboxItem = { ...newItem({ kind: "text", text: "sent" }, "k-sent", T0), state: "uploaded", captureId: "c9" };
+  const rejected: OutboxItem = { ...newItem({ kind: "text", text: "bad" }, "k-bad", T0), state: "rejected", error: "Too long." };
+  const unsent: OutboxItem = { ...newItem({ kind: "text", text: "new" }, "k-new", T0), nextAttemptAt: T0 + 60_000 };
+  const old: OutboxItem = newItem({ kind: "text", text: "old" }, "k-old", T0 - MAX_AGE_MS - 1);
+  const limited: OutboxItem = { ...newItem({ kind: "text", text: "lim" }, "k-lim", T0), limitedUntil: T0 + 10_000 };
+  for (const i of [sentItem, rejected, unsent, old, limited]) t.items.set(i.key, i);
+  uploads(t, { status: 202, json: { captureId: "c10" } });
+  await t.q.resume();
+  await t.advance(0);
+  const by = (k: string) => t.q.snapshot().find((c) => c.key === k);
+  assert.equal(by("k-sent")?.state, "thinking");
+  assert.equal(by("k-sent")?.late, true);
+  assert.equal(by("k-bad")?.state, "failed");
+  assert.equal(by("k-bad")?.error, "Too long.");
+  assert.equal(by("k-new")?.state, "thinking");
+  assert.equal(by("k-lim")?.waiting, "limited");
+  assert.equal(by("k-old"), undefined);
+  assert.ok(!t.items.has("k-old") && !t.items.has("k-bad"));
+  assert.equal(t.counts().sent, 1);
+  // A second resume does not follow what is already followed.
+  const opened = t.streams.length;
+  await t.q.resume();
+  await t.advance(0);
+  assert.equal(t.streams.filter((s) => s.id === "c9").length, 1);
+  assert.ok(t.streams.length >= opened);
+  t.q.dismiss("k-bad");
+  assert.equal(by("k-bad"), undefined);
+});

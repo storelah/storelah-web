@@ -6,21 +6,33 @@
  */
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { Field } from "@/lib/db/schema";
 import type { CollectionWithFields } from "@/lib/apps";
 import type { CustomResult } from "@/lib/records";
-import type { CustomBlock, CustomConfig, CustomCondition, CustomFormat, CustomIcon, CustomItem, CustomOperand, CustomTone, CustomValue, HeroColor } from "@/lib/registry/custom";
-import { APP_THEMES } from "@/lib/themes";
-import { formatValue, shortNumber, shortValue } from "@/lib/format";
+import type { CustomBlock, CustomConfig, CustomFormat, CustomIcon, CustomItem, CustomTone } from "@/lib/registry/custom";
+import {
+  barsOf,
+  chartOf,
+  customCtx,
+  customLook,
+  fill,
+  groups,
+  heroFill,
+  holds,
+  iconFor,
+  progressOf,
+  resolve,
+  rowsOf,
+  shortOf,
+  type CustomCtx,
+  type CustomNum as Num,
+  type CustomRow as Row,
+} from "@storelah/shared/render/custom";
 import { Card, CardTitle, Chip, Eyebrow, cx } from "@/components/ui";
 import { Short } from "@/components/ui/Short";
 import { VIEW_ICON_SVGS as ICONS } from "@/lib/registry/view-icons";
 import { ChartComponent } from "./ChartComponent";
 import { ON_COLOR_SERIES } from "./echarts-base";
 import { GlassWell, onColorTokens } from "./color-card";
-
-type Row = Record<string, unknown>;
-
 
 const TONE_ICON: Record<CustomTone, string> = { neutral: "bg-surface-2 text-ink", ok: "bg-ok/15 text-ok", warn: "bg-warn/15 text-warn", bad: "bg-bad/15 text-bad" };
 
@@ -33,80 +45,17 @@ function IconChip({ icon, tone = "neutral", size = 36 }: { icon: CustomIcon; ton
   );
 }
 
-/** A hero view is a colour card (./color-card.tsx): the page tokens re-declared for its fill, the palette's strong tone or black. */
-const heroFill = (color: HeroColor) => (color === "ink" ? "#0a0a0a" : APP_THEMES[color].accent);
-
 /** Graphs on a coloured view sit on a glass well (GlassWell), so they stay marked off from the rest of the card. */
 function onWell(ctx: Ctx, graph: ReactNode): ReactNode {
   return <GlassWell on={ctx.well}>{graph}</GlassWell>;
 }
 
-/** Today's date as the person reads it, e.g. "Thursday, 2 October". */
-const today = () => new Intl.DateTimeFormat("en-MY", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kuala_Lumpur" }).format(new Date());
-/** `verdict`: the alert's text while the view's alert condition holds; it replaces the hero's aside. */
-/** `well`: true in a hero view. Graphs (chart, bars) then sit on a glass well and draw in white tints. */
-type Ctx = { cfg: CustomConfig; data: Record<string, CustomResult>; fields: Map<string, Field>; colors?: string[]; verdict?: string; well?: boolean };
-/** A number and the field it came from, so "auto" can show it as money or with its unit. */
-type Num = { value: number; field?: Field };
-
-function operand(ctx: Ctx, v: CustomOperand, row?: Row): Num {
-  if ("number" in v) return { value: v.number };
-  if ("query" in v) {
-    const r = ctx.data[v.query];
-    const q = ctx.cfg.queries.find((x) => x.name === v.query);
-    return { value: r?.kind === "value" ? r.value : 0, field: q?.aggregate !== "count" && q?.field ? ctx.fields.get(q.field) : undefined };
-  }
-  const n = Number(row?.[v.field]);
-  return { value: Number.isFinite(n) ? n : 0, field: ctx.fields.get(v.field) };
-}
-
-function resolve(ctx: Ctx, v: CustomValue, row?: Row): Num {
-  if (!("op" in v)) return operand(ctx, v, row);
-  const a = operand(ctx, v.a, row);
-  const b = operand(ctx, v.b, row);
-  const value = { add: a.value + b.value, sub: a.value - b.value, mul: a.value * b.value, div: b.value === 0 ? 0 : a.value / b.value, min: Math.min(a.value, b.value), max: Math.max(a.value, b.value) }[v.op];
-  // A ratio has no unit; anything else keeps the unit of its first operand.
-  return { value, field: v.op === "div" ? undefined : (a.field ?? b.field) };
-}
-
-function show(n: Num, format: CustomFormat = "auto"): string {
-  const v = Math.round(n.value * 100) / 100;
-  if (format === "percent") return `${Math.round(n.value * 100)}%`;
-  if (format === "currency") return new Intl.NumberFormat("en-MY", { style: "currency", currency: n.field?.options.currency ?? "MYR" }).format(v);
-  if (format === "auto" && n.field) return formatValue(v, n.field);
-  return new Intl.NumberFormat("en-MY", { maximumFractionDigits: 2 }).format(v);
-}
-
-/** The number as a component shows it: shortened from 1,000 up (1.2K), with the exact figure on hover or tap (Short). */
-function shortOf(n: Num, format: CustomFormat = "auto"): { short: string; full: string } {
-  const v = Math.round(n.value * 100) / 100;
-  if (format === "percent") {
-    const p = `${Math.round(n.value * 100)}%`;
-    return { short: p, full: p };
-  }
-  if (format === "currency") return shortNumber(v, { currency: n.field?.options.currency ?? "MYR" });
-  if (format === "auto" && n.field) return shortValue(v, n.field);
-  return shortNumber(v);
-}
+/** The interpreter's context (shared render/custom.ts), plus what drawing needs. `well`: true in a hero view. Graphs
+ *  (chart, bars) then sit on a glass well and draw in white tints. */
+type Ctx = CustomCtx & { colors?: string[]; well?: boolean };
 
 function numeral(n: Num, format?: CustomFormat): ReactNode {
   return <Short {...shortOf(n, format)} />;
-}
-
-/** Replaces {name} with a field of the row (when inside a repeat) or a value query. */
-function fill(ctx: Ctx, s: string, row?: Row): string {
-  return s.replace(/\{([a-z][a-z0-9_]*)\}/g, (all, name: string) => {
-    if (name === "today") return today();
-    if (row && ctx.fields.has(name)) return formatValue(row[name], ctx.fields.get(name)) || "—";
-    if (ctx.data[name]?.kind === "value") return show(operand(ctx, { query: name }));
-    return all;
-  });
-}
-
-function holds(ctx: Ctx, c: CustomCondition, row?: Row): boolean {
-  const a = resolve(ctx, c.value, row).value;
-  const b = resolve(ctx, c.than, row).value;
-  return { gt: a > b, gte: a >= b, lt: a < b, lte: a <= b, eq: a === b, neq: a !== b }[c.op];
 }
 
 /**
@@ -156,12 +105,6 @@ function Ring({ ratio, over }: { ratio: number; over?: boolean }) {
   );
 }
 
-/** The icon a row gets: the first matching case, else the default. */
-function iconFor(b: Extract<CustomItem, { type: "icon" }>, row?: Row): { icon: CustomIcon; tone?: CustomTone } {
-  const hit = row && b.cases?.find((c) => String(row[c.field] ?? "") === String(c.equals));
-  return hit ? { icon: hit.icon, tone: hit.tone } : { icon: b.icon, tone: b.tone };
-}
-
 /** `compact`: drawn inside a strip tile, centred and small. */
 function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
   if (compact) {
@@ -205,11 +148,7 @@ function item(ctx: Ctx, b: CustomItem, row?: Row, compact = false): ReactNode {
       );
     }
     case "progress": {
-      const value = resolve(ctx, b.value, row);
-      const max = resolve(ctx, b.max, row);
-      const ratio = max.value > 0 ? Math.min(Math.max(value.value / max.value, 0), 1) : 0;
-      const over = max.value > 0 && value.value > max.value;
-      const pct = `${Math.round(ratio * 100)}%`;
+      const { value, max, ratio, over, pct } = progressOf(ctx, b, row);
       // "percent" on a progress means: show how far along it is, not the two amounts as percentages.
       const amounts = b.format === "percent" ? pct : numeral(value, b.format);
       const of = b.format === "percent" ? null : numeral(max, b.format);
@@ -278,11 +217,7 @@ function block(ctx: Ctx, b: CustomBlock): ReactNode {
     case "divider":
       return <hr className="border-line" />;
     case "bars": {
-      const r = ctx.data[b.series];
-      const points = r?.kind === "series" ? r.points : [];
-      const q = ctx.cfg.queries.find((x) => x.name === b.series);
-      const field = q?.aggregate !== "count" && q?.field ? ctx.fields.get(q.field) : undefined;
-      const top = Math.max(...points.map((p) => p.value), 0);
+      const { points, field, top } = barsOf(ctx, b);
       return onWell(
         ctx,
         <div className="space-y-3">
@@ -301,17 +236,14 @@ function block(ctx: Ctx, b: CustomBlock): ReactNode {
       );
     }
     case "chart": {
-      const r = ctx.data[b.series];
-      const q = ctx.cfg.queries.find((x) => x.name === b.series)!;
-      const config = { collection: ctx.cfg.collection, kind: b.kind, x: q.groupBy!, y: { aggregate: q.aggregate ?? "count", field: q.field } };
+      const { config, series } = chartOf(ctx, b);
       return onWell(
         ctx,
-        <ChartComponent bare onColor={ctx.well} title={b.title} config={config} series={r?.kind === "series" ? r.points : []} colors={ctx.well ? ON_COLOR_SERIES : ctx.colors} />,
+        <ChartComponent bare onColor={ctx.well} title={b.title} config={config} series={series} colors={ctx.well ? ON_COLOR_SERIES : ctx.colors} />,
       );
     }
     case "repeat": {
-      const r = ctx.data[b.rows];
-      const rows = r?.kind === "rows" ? r.rows : [];
+      const rows = rowsOf(ctx, b);
       if (rows.length === 0) return <p className="text-sm text-ink-3">{b.empty ?? "Nothing here yet."}</p>;
       if (b.layout === "strip") {
         return (
@@ -346,18 +278,6 @@ function block(ctx: Ctx, b: CustomBlock): ReactNode {
   }
 }
 
-/** Consecutive stats and rings sit side by side; everything else takes a line of its own. */
-function groups(blocks: CustomBlock[]): CustomBlock[][] {
-  const out: CustomBlock[][] = [];
-  const tiles = (b: CustomBlock) => b.type === "stat" || (b.type === "progress" && b.style === "ring");
-  for (const b of blocks) {
-    const last = out[out.length - 1];
-    if (last && tiles(b) && tiles(last[0])) last.push(b);
-    else out.push([b]);
-  }
-  return out;
-}
-
 export function CustomComponent({
   title,
   actions,
@@ -374,12 +294,9 @@ export function CustomComponent({
   data: Record<string, CustomResult>;
   colors?: string[];
 }) {
-  const base: Ctx = { cfg: config, data, fields: new Map(collection.fields.map((f) => [f.key, f])), colors };
-  const look = config.look;
-  const hero = look?.style === "hero";
-  const alerting = !!look?.alert && holds(base, look.alert.when);
-  const color = alerting ? look!.alert!.color : (look?.color ?? "blue");
-  const ctx: Ctx = { ...base, verdict: alerting ? look!.alert!.text : undefined, well: hero };
+  const base = customCtx(config, data, collection.fields);
+  const { hero, color, verdict } = customLook(base);
+  const ctx: Ctx = { ...base, colors, verdict, well: hero };
   return (
     <Card
       className={cx("space-y-5", config.wide && "lg:col-span-2", hero && "border-transparent text-ink transition-colors duration-500")}

@@ -1,5 +1,6 @@
 /** Small helpers the template pages, cards and the publish flow share; free of the preview, so client code can import them. */
-import { TEMPLATE_CATEGORIES, type TemplateCategory } from "@/lib/db/schema";
+import type { TemplateCategory } from "@/lib/db/schema";
+import { TEMPLATE_CATEGORIES } from "@storelah/shared/domain/enums";
 
 export const templateHref = (slug: string) => `/templates/${slug}`;
 

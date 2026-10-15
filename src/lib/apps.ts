@@ -5,13 +5,13 @@
  */
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
-import { pickDateFieldKey } from "@/lib/registry/fields";
 import * as t from "@/lib/db/schema";
 import { isComponentType, migrateConfig, type TableConfig } from "@/lib/registry/components";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { captureConfig } from "@/lib/ingest/config";
+import type { PendingEntry } from "@storelah/shared/domain/dto";
 
 
 /** `recordCount` is optional so hand-made collections (docs demos, template previews) need not invent one. */
@@ -170,8 +170,8 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
   };
 }
 
-/** An entry routed to a table and still being filled in (a "processing" capture at routed / extracting / saving). */
-export type PendingEntry = { captureId: string; transcript: string };
+/** An entry routed to a table and still being filled in: one definition, in the shared package. */
+export type { PendingEntry };
 
 /**
  * The entries on their way into a table, newest first: captures the job has routed there (collection_id written at
@@ -196,14 +196,8 @@ export async function captureMediaKey(tenantId: string, captureId: string): Prom
 }
 
 /** Changes an app's colour and/or whether that colour's template tints the app's own pages. */
-/**
- * The "My data" table of a collection: every field as a column (the registry caps a table at 20),
- * newest first by the collection's date field, 50 rows a page. Not stored; built from the fields.
- */
-export function fullTableConfig(col: CollectionWithFields): TableConfig {
-  const date = pickDateFieldKey(col.fields);
-  return { collection: col.key, columns: col.fields.slice(0, 20).map((f) => f.key), ...(date ? { sort: { field: date, direction: "desc" as const } } : {}), limit: 50 };
-}
+// The "My data" table config is built from the fields alone, so it lives in the shared package.
+export { fullTableConfig } from "@storelah/shared/render/table";
 
 /** A collection with its fields, by id, for the "My data" rows endpoint. */
 export async function getCollectionContext(tenantId: string, collectionId: string): Promise<CollectionWithFields | null> {

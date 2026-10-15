@@ -3,7 +3,7 @@
  * them (a visitor reads as no one), the reader's own (drafts included; none for a visitor), and the chips that filter
  * them. Server only (it reads the database).
  */
-import { TEMPLATE_CATEGORIES } from "@/lib/db/schema";
+import { galleryChips as sharedChips } from "@storelah/shared/templates/gallery";
 import { pageMember } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { cachedPublished } from "@/lib/templates/cache";
@@ -11,27 +11,8 @@ import { listMineDetails, type TemplateDetail } from "@/lib/templates/templates"
 import type { ChipItem } from "./CategoryChips";
 import { TEMPLATE_CATEGORY_LABELS } from "./links";
 
-export const ALL = "all";
-export const YOURS = "yours";
-/** The gallery's chip for Storelah's general bases (the Build page lists them too). */
-export const STARTERS = "starters";
-
-/**
- * Gallery order: Storelah's starters (general bases), then its specific templates, then the community's (each kept in
- * list order). The Build page shows the first two groups, /templates all three.
- */
-export function starterFirst<T extends { starter: boolean; isDefault: boolean }>(published: T[]): T[] {
-  const rank = (t: T) => (t.starter ? 0 : t.isDefault ? 1 : 2);
-  return [...published].sort((a, b) => rank(a) - rank(b));
-}
-
-/** Storelah's own templates, starters first: the Build page's grid. */
-export const builtIn = <T extends { starter: boolean; isDefault: boolean }>(published: T[]): T[] => starterFirst(published.filter((t) => t.isDefault));
-
-/** Published templates split: the specific ones and the starters. */
-export function splitStarters<T extends { starter: boolean }>(published: T[]): { specific: T[]; starters: T[] } {
-  return { specific: published.filter((t) => !t.starter), starters: published.filter((t) => t.starter) };
-}
+// The chip values, the gallery order and the chips are pure and live in the shared package; the reads stay here.
+export * from "@storelah/shared/templates/gallery";
 
 /**
  * Never fails the page: a gallery that cannot be read is an empty one, and the reason goes to the server log. The
@@ -62,11 +43,5 @@ async function readMine(): Promise<TemplateDetail[]> {
  * then "Yours" when `mine` has any.
  */
 export function galleryChips(listed: TemplateDetail[], mine: TemplateDetail[] = [], { starters = false } = {}): ChipItem[] {
-  const used = new Set(listed.map((t) => t.category));
-  return [
-    { value: ALL, label: "All" },
-    ...(starters ? [{ value: STARTERS, label: "Starters" }] : []),
-    ...TEMPLATE_CATEGORIES.filter((c) => used.has(c)).map((c) => ({ value: c, label: TEMPLATE_CATEGORY_LABELS[c] })),
-    ...(mine.length ? [{ value: YOURS, label: "Yours" }] : []),
-  ];
+  return sharedChips(listed, mine, { starters, labels: TEMPLATE_CATEGORY_LABELS });
 }

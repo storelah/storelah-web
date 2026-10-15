@@ -1,7 +1,8 @@
 "use client";
 
 import type { Field } from "@/lib/db/schema";
-import { addLocalDays, dayLabels, shortNumber, shortValue } from "@/lib/format";
+import { dayLabels, shortNumber, shortValue } from "@/lib/format";
+import { burndownSeries, burndownVerdict } from "@storelah/shared/render/burndown";
 import type { DayBucket, DayRange } from "@/lib/records";
 import type { BurndownConfig } from "@/lib/registry/components";
 import { CardTitle, Chip, cx } from "@/components/ui";
@@ -9,18 +10,7 @@ import { cardFill, ColorCard, GlassWell, ON_COLOR_STATUS } from "./color-card";
 import { EChart } from "./EChart";
 import { axisTooltip, baseOption, CHART_GRID, CHART_HEIGHT, categoryAxis, chartInk, DEFAULT_SERIES, lineArea, seriesColors, valueAxis } from "./echarts-base";
 
-/** Days from `from` up to (not including) `to`. */
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-
-/** Where the period stands: spent so far, what is left, and where today's pace ends up. */
-export function burndownPace(budget: number, range: DayRange, today: string, spent: number) {
-  const total = Math.max(1, daysBetween(range.from, range.to));
-  // Days gone, today included; 0 before the period starts, all of them once it has ended.
-  const elapsed = Math.max(0, Math.min(total, daysBetween(range.from, today) + 1));
-  const projected = elapsed === 0 ? spent : (spent / elapsed) * total;
-  const tone: "ok" | "warn" | "bad" = spent > budget ? "bad" : projected > budget ? "warn" : "ok";
-  return { total, elapsed, left: budget - spent, projected, tone };
-}
+export { burndownPace } from "@storelah/shared/render/burndown";
 
 /**
  * A budget being used up: the running total of a number or currency field day by day (solid, up to today) beside a
@@ -52,21 +42,9 @@ export function BurndownComponent({
   const onColor = !!fill;
   const ink = chartInk(onColor);
   const fmt = (v: number) => (field ? shortValue(Math.round(v * 100) / 100, field) : shortNumber(Math.round(v * 100) / 100));
-  const byDay = new Map(days.map((d) => [d.day, d.value]));
-  const pace = burndownPace(config.budget, range, today, days.filter((d) => d.day <= today && d.day >= range.from).reduce((s, d) => s + d.value, 0));
-  const spent = config.budget - pace.left;
-
-  const dates = Array.from({ length: pace.total }, (_, i) => addLocalDays(range.from, i));
+  const { pace, spent, dates, actual, ideal } = burndownSeries(config.budget, range, today, days);
   const named = dayLabels(dates)!;
   const shortOf = new Map(named.map((d) => [d.full, d.short]));
-  // The running total stops at today: the days after it have not happened.
-  let running = 0;
-  const actual = dates.map((d) => {
-    if (d > today) return null;
-    running += byDay.get(d) ?? 0;
-    return Math.round(running * 100) / 100;
-  });
-  const ideal = dates.map((_, i) => Math.round(((config.budget * (i + 1)) / pace.total) * 100) / 100);
   const status = onColor ? ON_COLOR_STATUS : { warn: "#d97706", bad: "#dc2626" }; // --color-warn / --color-bad
   const lineColor = pace.tone === "ok" ? seriesColors(colors, onColor)[0] : status[pace.tone];
   const axis = categoryAxis(
@@ -86,14 +64,7 @@ export function BurndownComponent({
       { name: "Even pace", type: "line", data: ideal, showSymbol: false, itemStyle: { color: ink.label }, lineStyle: { color: ink.label, type: [5, 5], width: 1.5 } },
     ],
   };
-  const verdict =
-    pace.tone === "bad"
-      ? `Over by ${fmt(-pace.left).short}`
-      : pace.tone === "warn"
-        ? `On pace to overspend by ${fmt(pace.projected - config.budget).short}`
-        : pace.elapsed === 0
-          ? "Not started"
-          : "On track";
+  const verdict = burndownVerdict(pace, config.budget, (v) => fmt(v).short);
   return (
     <ColorCard fill={fill}>
       <CardTitle hint={`${fmt(config.budget).short} budget`}>{title}</CardTitle>

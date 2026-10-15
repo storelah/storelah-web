@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { SIGN_IN_MESSAGE } from "@storelah/shared/api/errors";
 import { currentSessionIds, guardAdminApi } from "@/lib/access";
 import { writeAudit } from "@/lib/admin/audit";
 import { clearSimulationCookie, readSimulationClaims, setSimulationCookie } from "@/lib/admin/simulation";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
   const denied = await guardAdminApi();
   if (denied) return denied;
   const me = await currentSessionIds();
-  if (!me) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
+  if (!me) return NextResponse.json({ error: SIGN_IN_MESSAGE }, { status: 401 });
 
   const body = (await req.json().catch(() => ({}))) as { userId?: unknown; reason?: unknown };
   const userId = typeof body.userId === "string" ? body.userId : "";

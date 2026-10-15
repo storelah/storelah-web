@@ -1,41 +1,11 @@
 import type { Field } from "@/lib/db/schema";
 import { formatValue, shortValue } from "@/lib/format";
-import type { UpcomingRow } from "@/lib/records";
 import { CardTitle, Chip, cx, Empty } from "@/components/ui";
 import { ColorCard } from "./color-card";
 import { Short } from "@/components/ui/Short";
+import { upcomingDayText as dayText, upcomingRelative as relative, type UpcomingItem } from "@storelah/shared/render/upcoming";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-/** An upcoming entry with its optional second line (the subtitle field's raw value). */
-export type UpcomingItem = UpcomingRow & { subtitle?: unknown };
-
-const utc = (day: string) => {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
-};
-
-/** Whole days from `today` to `day` (negative in the past). Both YYYY-MM-DD; calendar arithmetic only. */
-function daysBetween(today: string, day: string): number {
-  return Math.round((utc(day).getTime() - utc(today).getTime()) / 86_400_000);
-}
-
-/** "Fri 16 Oct", built from the date's own numbers (never Intl text, so server and browser agree). */
-function dayText(day: string): string {
-  const d = utc(day);
-  return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-}
-
-/** How far away an entry is: "3d overdue", "Today", "Tomorrow", a weekday within the week, "in 12d" after it. */
-function relative(today: string, row: UpcomingItem): { label: string; tone: "bad" | "warn" | "neutral" } {
-  const n = daysBetween(today, row.date);
-  if (n < 0 || row.overdue) return { label: `${Math.max(1, -n)}d overdue`, tone: "bad" };
-  if (n === 0) return { label: "Today", tone: "warn" };
-  if (n === 1) return { label: "Tomorrow", tone: "neutral" };
-  if (n < 7) return { label: WEEKDAYS[utc(row.date).getUTCDay()], tone: "neutral" };
-  return { label: `in ${n}d`, tone: "neutral" };
-}
+export type { UpcomingItem } from "@storelah/shared/render/upcoming";
 
 /**
  * What is due next and what is late: entries soonest first (upcomingRows), overdue ones on a red tint with how late
