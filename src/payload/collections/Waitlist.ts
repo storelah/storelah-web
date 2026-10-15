@@ -7,8 +7,8 @@ import type { CollectionConfig } from "payload";
  *
  * Admins only: there is no public read or write. An address is stored trimmed and lower-cased, once.
  * `confirmationSentAt` is set when the "You're on the waitlist" email went out (Resend); `confirmationError` keeps the
- * last failure. `unsubscribedAt` is set when they used the email's unsubscribe link (or Gmail's one-click button): they get
- * no further email; joining again clears it. `ipHash` is a salted hash of the caller's IP (never the raw address), kept only to spot abuse.
+ * last failure. Unsubscribing (the email's link or Gmail's one-click button) deletes the row; `unsubscribedAt` is only
+ * set on rows unsubscribed before that, which get no further email and are cleared by joining again. `ipHash` is a salted hash of the caller's IP (never the raw address), kept only to spot abuse.
  */
 export const Waitlist: CollectionConfig = {
   slug: "waitlist",

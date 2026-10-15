@@ -10,7 +10,8 @@
  *
  * Every email carries an unsubscribe link (PDPA: anyone can withdraw consent) and the one-click List-Unsubscribe
  * headers (RFC 8058) for the mail client's own button. The link names the row by id with an HMAC signature, never the
- * address. Unsubscribing sets `unsubscribedAt`; nothing is sent to that row again until the person joins again.
+ * address. Unsubscribing deletes the row: the address is off the list, and joining again adds it as a new sign-up.
+ * (Rows unsubscribed before that change still carry `unsubscribedAt` and are treated the same as gone.)
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { render } from "@react-email/render";
@@ -67,11 +68,15 @@ export const unsubscribePageUrl = (id: number) => `${env.publicBaseUrl()}/unsubs
 /** The endpoint that unsubscribes on POST (for the one-click header). */
 export const unsubscribeApiUrl = (id: number) => `${env.publicBaseUrl()}/api/waitlist/unsubscribe?id=${id}&t=${unsubscribeToken(id)}`;
 
-/** Marks the row unsubscribed (once; the first time is kept). False when there is no such row. */
-export async function unsubscribe(id: number): Promise<boolean> {
-  await db.update(waitlist).set({ unsubscribedAt: new Date(), updatedAt: new Date() }).where(and(eq(waitlist.id, id), isNull(waitlist.unsubscribedAt)));
-  const [row] = await db.select({ id: waitlist.id }).from(waitlist).where(eq(waitlist.id, id)).limit(1);
-  return !!row;
+/** Takes the row off the waitlist (deletes it). Doing it again is a no-op. */
+export async function unsubscribe(id: number): Promise<void> {
+  await db.delete(waitlist).where(eq(waitlist.id, id));
+}
+
+/** True while row `id` is on the list and subscribed: false once it was deleted or (older rows) marked unsubscribed. */
+export async function isSubscribed(id: number): Promise<boolean> {
+  const [row] = await db.select({ unsubscribedAt: waitlist.unsubscribedAt }).from(waitlist).where(eq(waitlist.id, id)).limit(1);
+  return !!row && !row.unsubscribedAt;
 }
 
 export type WaitlistMessage = { from: string; to: string; replyTo: string; subject: string; html: string; text: string; headers: Record<string, string> };
@@ -124,8 +129,7 @@ export function waitlistSender(): SendMail | null {
 export async function sendWaitlistConfirmation(id: number, email: string, send: SendMail | null = waitlistSender()): Promise<"sent" | "failed" | "skipped"> {
   if (!send) return "skipped";
   // Never to someone who unsubscribed (they may have done so between joining and this send).
-  const [row] = await db.select({ unsubscribedAt: waitlist.unsubscribedAt }).from(waitlist).where(eq(waitlist.id, id)).limit(1);
-  if (row?.unsubscribedAt) return "skipped";
+  if (!(await isSubscribed(id))) return "skipped";
   let outcome: { ok: true; id: string } | { ok: false; error: string };
   try {
     outcome = await send(await waitlistMessage(email, id), confirmationIdempotencyKey(email));

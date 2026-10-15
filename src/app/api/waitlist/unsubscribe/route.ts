@@ -1,6 +1,5 @@
 /**
- * POST /api/waitlist/unsubscribe?id=<row>&t=<signature>: takes the address off the waitlist's mailings (sets
- * `unsubscribedAt`). Two callers: the mail client's one-click button (RFC 8058: List-Unsubscribe-Post, a form body of
+ * POST /api/waitlist/unsubscribe?id=<row>&t=<signature>: takes the address off the waitlist (deletes the row). Two callers: the mail client's one-click button (RFC 8058: List-Unsubscribe-Post, a form body of
  * "List-Unsubscribe=One-Click", no cookies) and the /unsubscribe page's button. Public (under /api/waitlist in
  * PUBLIC_API, src/proxy.ts); the HMAC signature is the only authority, and the answer never says whose row it was.
  * Only POST acts: a GET (a link scanner opening the URL) changes nothing.
