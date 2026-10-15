@@ -8,10 +8,9 @@ import { ListRow, ListSection } from "@/ui/ListRow";
 export const ADMIN_URL = `${API_URL}/admin`;
 
 /**
- * The places that are not in the tab bar: Chats and, for an admin who is not in a read-only session, the admin panel.
- * Admin stays on the web (01-BACKEND-CONTRACT.md), so it opens there. There is no Templates row until T43 builds
- * app/templates/*: the web gallery cannot stand in, because a browser sheet does not carry the app's session (it lives
- * in SecureStore), so the web sends it to the sign-in wall.
+ * The places that are not in the tab bar: Chats, the template gallery and, for an admin who is not in a read-only
+ * session, the admin panel. Admin stays on the web (01-BACKEND-CONTRACT.md), so it opens there; the gallery is native
+ * (app/templates/*), since a browser sheet would not carry the app's session and the web would ask to sign in.
  */
 export function Places({ admin }: { admin: boolean }) {
   const router = useRouter();
@@ -22,6 +21,13 @@ export function Places({ admin }: { admin: boolean }) {
         title="Chats"
         subtitle="Your conversations with the builder"
         onPress={() => router.push(LINKS.chats)}
+      />
+      <ListRow
+        icon="apps"
+        title="Templates"
+        subtitle="Whole apps to start from"
+        onPress={() => router.push(LINKS.templates)}
+        testID="settings-templates"
       />
       {admin ? (
         <ListRow

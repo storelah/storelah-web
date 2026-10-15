@@ -3,12 +3,11 @@ import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { CategoryChips } from "@/components/templates/CategoryChips";
-import { ALL, galleryChips, readGallery, STARTERS, starterFirst, YOURS } from "@/components/templates/gallery";
+import { ALL, galleryView, readGallery } from "@/components/templates/gallery";
 import { TEMPLATES_INTRO, templatesHref } from "@/components/templates/links";
 import { TemplateCard } from "@/components/templates/TemplateCard";
 import { NothingYet, PageTitle } from "@/components/ui";
 import { localToday } from "@/lib/format";
-import { isTemplateCategory } from "@/lib/templates/templates";
 
 export const metadata: Metadata = { title: "Templates · storelah" };
 export const dynamic = "force-dynamic";
@@ -22,12 +21,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function TemplatesPage({ searchParams }: PageProps<"/templates">) {
   const [{ category }, { published, mine }] = await Promise.all([searchParams, readGallery()]);
-  const listed = starterFirst(published);
-  const chips = galleryChips(listed, mine, { starters: listed.some((t) => t.starter) });
-  const asked = typeof category === "string" ? category : ALL;
-  const active = chips.some((c) => c.value === asked) ? asked : ALL;
-  const shown =
-    active === YOURS ? mine : active === STARTERS ? listed.filter((t) => t.starter) : isTemplateCategory(active) ? listed.filter((t) => t.category === active) : listed;
+  const { chips, active, shown } = galleryView(published, mine, typeof category === "string" ? category : ALL);
   const today = localToday();
 
   return (

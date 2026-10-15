@@ -1,6 +1,6 @@
-// Routes the shell links to. Build and Templates (T43) have no screens yet and typed routes only know built screens, so
-// those are cast to Href until their screens land; built routes stay type-checked. Settings (T27) and the app page
-// (T29, a dynamic segment with a query) keep their casts until the generated route types include them.
+// Routes the shell links to. Build has no screen yet and typed routes only know built screens, so it is cast to Href
+// until its screen lands; built routes stay type-checked. Settings (T27), the app page (T29, a dynamic segment with a
+// query) and Templates (T43) keep their casts until the generated route types include them.
 import type { Href } from "expo-router";
 
 const unbuilt = (p: string) => p as Href;
@@ -9,6 +9,8 @@ export const LINKS = {
   settings: unbuilt("/settings"),
   build: unbuilt("/build"),
   templates: unbuilt("/templates"),
+  /** One template's page: its preview and what the reader can do with it. */
+  template: (slug: string) => unbuilt(`/templates/${encodeURIComponent(slug)}`),
   chats: "/chats" satisfies Href,
   onboarding: "/onboarding" satisfies Href,
   /** An app's own screen, on its overview or on `view`. */
