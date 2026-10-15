@@ -1,6 +1,5 @@
 import { requireAdminPage } from "@/lib/access";
-import { listAdminUsers } from "@/lib/admin/users";
-import { waitlistCount } from "@/lib/waitlist";
+import { listAdminUsers, waitlistCount } from "@/lib/admin/users";
 import { renderTime } from "./admin-format";
 import { UsersTable, type UserListItem } from "./UsersTable";
 

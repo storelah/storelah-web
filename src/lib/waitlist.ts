@@ -15,7 +15,7 @@
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { render } from "@react-email/render";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { Resend } from "resend";
 import { WAITLIST_SUBJECT, WaitlistJoinedEmail, waitlistJoinedText } from "@/emails/WaitlistJoined";
 import { db } from "@/lib/db/client";
@@ -40,11 +40,6 @@ export async function addToWaitlist(entry: { email: string; source: string | nul
     .where(and(eq(waitlist.email, entry.email), isNotNull(waitlist.unsubscribedAt)))
     .returning({ id: waitlist.id });
   return back?.id ?? null;
-}
-
-/** How many addresses are on the waitlist and still subscribed. */
-export async function waitlistCount(): Promise<number> {
-  return db.$count(waitlist, isNull(waitlist.unsubscribedAt));
 }
 
 /** The unsubscribe signature for a row: an HMAC of its id under a key of its own, derived from BETTER_AUTH_SECRET. */
