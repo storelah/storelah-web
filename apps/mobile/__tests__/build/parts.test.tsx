@@ -6,6 +6,7 @@ import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
+import { MAX_CHAT_ANSWER_CHARS } from "@storelah/shared/ai/prompt-limits";
 import type { DesignViewOutput } from "@storelah/shared/build/tools";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
@@ -113,6 +114,8 @@ describe("QuestionCard", () => {
     expect(screen.getByTestId("question-continue")).toBeDisabled();
     fireEvent.press(screen.getByTestId("question-continue"));
     expect(onAnswer).not.toHaveBeenCalled();
+    // Typing stops at the shared answer limit the server keeps (build-history.ts), not a cap of the app's own.
+    expect(screen.getByLabelText("Your own answer").props.maxLength).toBe(MAX_CHAT_ANSWER_CHARS);
 
     fireEvent.changeText(screen.getByLabelText("Your own answer"), " Lunch breaks ");
     fireEvent(screen.getByLabelText("Your own answer"), "submitEditing");
