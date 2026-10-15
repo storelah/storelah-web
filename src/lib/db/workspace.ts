@@ -6,6 +6,15 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 
+/** The shared workspace from before per-user workspaces. Only scripts and seeds use it now; requests never do. */
+export const DEMO_TENANT_ID = "00000000-0000-4000-8000-000000000001";
+
+/**
+ * A tenant id no row can have (no tenants row exists for it), so RLS matches nothing. Used when a simulated user
+ * has no workspace yet: the simulation is read-only, so it must not create one, and an empty view is the truth.
+ */
+export const NO_WORKSPACE_TENANT_ID = "00000000-0000-4000-8000-000000000000";
+
 /**
  * The user's workspace, created on first use. One user, one tenant: auth_users.tenant_id is unique (schema.ts), so the
  * database itself refuses a second user in a workspace, and this never hands out a tenant someone else has.

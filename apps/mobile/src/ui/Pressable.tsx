@@ -1,0 +1,129 @@
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import type {
+  AccessibilityActionEvent,
+  AccessibilityRole,
+  AccessibilityState,
+  LayoutChangeEvent,
+  StyleProp,
+  ViewStyle,
+} from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+
+import { haptic, type HapticKind } from "./haptics";
+import { EASE_OUT, PRESS_DIM, PRESS_IN_MS, PRESS_OUT_MS, PRESS_SCALE } from "./motion";
+
+/**
+ * The smallest touch target, in pt. A smaller visual gets the difference as hit slop on both the view (so UIKit and
+ * Android hit-testing deliver touches outside its bounds) and the Tap (so its own bounds check accepts them): RNGH's
+ * gesture hitSlop alone never grows the touch area on iOS.
+ */
+export const MIN_TARGET = 44;
+
+const ACTIVATE = [{ name: "activate" as const }];
+
+export type PressableScaleProps = {
+  onPress: () => void;
+  /** Required: every pressable says what it is and what it does. */
+  accessibilityRole: AccessibilityRole;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  accessibilityState?: AccessibilityState;
+  disabled?: boolean;
+  /** Fired once, in the same frame as the press commits. */
+  haptic?: HapticKind;
+  /** `scale` for buttons and cards; `opacity` for full-width rows, where a scale reads as a wobble. */
+  feedback?: "scale" | "opacity";
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+  children: ReactNode;
+};
+
+/**
+ * The house pressable: a Gesture.Tap with press feedback on the UI thread (scale 0.97, or a dim under Reduce Motion
+ * and for rows). Feedback on press-in, commit on press-out. VoiceOver/TalkBack activate it through the `activate`
+ * accessibility action, so it never depends on a synthesised touch.
+ */
+export function PressableScale({
+  onPress,
+  accessibilityRole,
+  accessibilityLabel,
+  accessibilityHint,
+  accessibilityState,
+  disabled = false,
+  haptic: hapticKind,
+  feedback = "scale",
+  style,
+  testID,
+  children,
+}: PressableScaleProps) {
+  const reduced = useReducedMotion();
+  const pressed = useSharedValue(0);
+  const [slop, setSlop] = useState(0);
+
+  const commit = useCallback(() => {
+    if (hapticKind) haptic[hapticKind]();
+    onPress();
+  }, [onPress, hapticKind]);
+
+  const tap = useMemo(
+    () =>
+      Gesture.Tap()
+        .enabled(!disabled)
+        .maxDuration(5000)
+        .shouldCancelWhenOutside(false)
+        .maxDistance(24)
+        .hitSlop(slop)
+        .withTestId(testID ?? accessibilityLabel)
+        .onBegin(() => {
+          pressed.set(withTiming(1, { duration: PRESS_IN_MS, easing: EASE_OUT }));
+        })
+        .onEnd((_e, success) => {
+          if (success) scheduleOnRN(commit);
+        })
+        .onFinalize(() => {
+          pressed.set(withTiming(0, { duration: PRESS_OUT_MS, easing: EASE_OUT }));
+        }),
+    [disabled, slop, testID, accessibilityLabel, pressed, commit],
+  );
+
+  const dim = reduced || feedback === "opacity";
+  const animated = useAnimatedStyle(() => {
+    const p = pressed.get();
+    return dim ? { opacity: 1 - (1 - PRESS_DIM) * p } : { transform: [{ scale: 1 - (1 - PRESS_SCALE) * p }] };
+  });
+
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    const next = Math.ceil(Math.max(0, (MIN_TARGET - Math.min(width, height)) / 2));
+    setSlop((prev) => (prev === next ? prev : next));
+  }, []);
+
+  const onAccessibilityAction = useCallback(
+    (e: AccessibilityActionEvent) => {
+      if (e.nativeEvent.actionName === "activate" && !disabled) commit();
+    },
+    [disabled, commit],
+  );
+
+  return (
+    <GestureDetector gesture={tap}>
+      <Animated.View
+        accessible
+        accessibilityRole={accessibilityRole}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ ...accessibilityState, disabled }}
+        accessibilityActions={ACTIVATE}
+        onAccessibilityAction={onAccessibilityAction}
+        onLayout={onLayout}
+        hitSlop={slop}
+        testID={testID}
+        style={[style, animated]}
+      >
+        {children}
+      </Animated.View>
+    </GestureDetector>
+  );
+}

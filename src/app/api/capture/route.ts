@@ -1,4 +1,5 @@
 import { after, NextResponse } from "next/server";
+import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
 import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureJobs, pgCaptureStore } from "@/lib/ingest/capture-jobs";
@@ -7,6 +8,7 @@ import { checkAudio, MAX_JSON_BYTES, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES, readCappe
 import { rateLimit } from "@/lib/rate-limit";
 import { captureKey, putObject } from "@/lib/storage/s3";
 import { currentUsage, withUsageRequest } from "@/lib/usage/context";
+import { ackKind } from "@/lib/usage/latency";
 import { recordRequest } from "@/lib/usage/queue";
 
 /** The request itself only stores the entry; processing runs in the background job (src/lib/ingest/jobs.ts). */
@@ -60,7 +62,9 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
   const started = Date.now();
   const usage = currentUsage();
   const jobs = captureJobs();
-  const ack = (error: boolean) => recordRequest("ack.web_capture", Date.now() - started, { error, context: usage });
+  // Timed per client (the Expo app sends x-client: ios | android); anything else counts as web.
+  const kind = ackKind(req.headers.get(CLIENT_HEADER));
+  const ack = (error: boolean) => recordRequest(kind, Date.now() - started, { error, context: usage });
   try {
     let job: NewJob;
     let audio: Buffer | undefined;

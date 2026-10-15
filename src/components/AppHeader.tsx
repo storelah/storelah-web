@@ -10,7 +10,8 @@ import { AppTile } from "@/components/AppIcon";
 import { AppIdentityEditor } from "@/components/AppIdentityEditor";
 import { cx } from "@/components/ui";
 import { appIconOf } from "@/lib/app-icons";
-import { APP_COLORS, type App, type AppColor } from "@/lib/db/schema";
+import type { App, AppColor } from "@/lib/db/schema";
+import { APP_COLORS } from "@storelah/shared/domain/enums";
 import { APP_THEMES } from "@/lib/themes";
 
 type HeaderApp = Pick<App, "slug" | "name" | "description" | "color" | "themed" | "icon" | "iconColor">;

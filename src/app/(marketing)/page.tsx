@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { Reveal } from "@/components/landing/Reveal";
 import { GridPattern } from "@/components/magicui/GridPattern";
 import { WaitlistForm } from "@/components/landing/WaitlistForm";
@@ -135,6 +136,9 @@ export default async function LandingPage() {
             <a href="mailto:team@storelah.com" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               team@storelah.com
             </a>
+            <Link href="/privacy" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              Privacy
+            </Link>
             <span>Made in Malaysia</span>
             <span>© 2026 storelah</span>
           </div>

@@ -1,6 +1,6 @@
 # Working notes for agents
 
-Last updated 2026-10-02.
+Last updated 2026-10-15.
 
 ## Fixed decisions (do not re-litigate)
 
@@ -15,6 +15,7 @@ Last updated 2026-10-02.
 | Concern | File |
 | --- | --- |
 | Tables, RLS policies, field types | `src/lib/db/schema.ts` |
+| Pure logic shared with the Expo app (registry, validator seam, format, capture queue, API contracts, theme tokens) | `packages/shared/src/*` (old `src/lib` paths are shims); see `architecture/mobile.md` |
 | Tenant-scoped transaction (`withTenant`) | `src/lib/db/client.ts` |
 | Tenant resolution (single demo tenant until auth exists) | `src/lib/db/tenant.ts` |
 | Component registry + versions + migrateUp | `src/lib/registry/components.ts` |
@@ -52,6 +53,10 @@ Last updated 2026-10-02.
 
 ## Conventions
 
+- 2026-10-15: new pure logic (no React, Next, drizzle or `node:*`) goes in `packages/shared/src`, not `src/lib`, so the Expo app gets it too. Import it by subpath (`@storelah/shared/format`), never `@storelah/shared`. When a module moves, its old `src/lib` path stays as an `export *` shim. See `architecture/mobile.md`.
+- 2026-10-15: run the shared tests with `pnpm -F @storelah/shared test` (typecheck with `pnpm -F @storelah/shared typecheck`). The Ajv/TypeBox parity test is `agent/tests/validate-parity.test.ts` and runs with `pnpm agent:test`.
+- 2026-10-15: `src/lib/db/schema.ts` imports its enums from `@storelah/shared/domain/enums` and drizzle-kit loads them; `pnpm db:generate` writes nothing. The R9 fallback (literal tuples in `schema.ts` plus an equality test) was not needed.
+- 2026-10-15: `packages/shared` imports `@sinclair/typebox` without declaring it (it resolves through the root's dependency); declaring it changes the lockfile, which only task T13 may do.
 - Every value that reaches the database or the renderer passes an Ajv validator. Never insert LLM output directly.
 - Never change a published component schema; add a new version with `migrateUp`.
 - Never rename a `key` (collection or field); change `label`.

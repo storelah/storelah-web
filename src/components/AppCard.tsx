@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { APP_COLORS, type App, type AppColor } from "@/lib/db/schema";
+import type { App, AppColor } from "@/lib/db/schema";
+import { APP_COLORS } from "@storelah/shared/domain/enums";
 import type { CollectionWithFields } from "@/lib/apps";
 import { APP_THEMES } from "@/lib/themes";
 import { AppIcon } from "@/components/AppIcon";

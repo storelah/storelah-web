@@ -5,22 +5,20 @@
  */
 import { addLocalDays, localToday } from "@/lib/format";
 import type { PageFilter } from "@/lib/page-filters";
-import { dayBuckets, seriesData, streakDays, summaryValue, type RecordCol, type SeriesPoint, type Streak } from "@/lib/records";
+import { dayBuckets, seriesData, streakDays, summaryValue, type RecordCol, type SeriesPoint } from "@/lib/records";
 import { periodElapsed, STREAK_STRIP_DAYS } from "@/lib/records-shape";
 import type { GoalConfig, LeaderboardConfig, StreakConfig, SummaryCardConfig, SummaryCompareConfig } from "@/lib/registry/components";
+import type { GoalData, StreakData, SummaryData } from "@storelah/shared/records/component-data";
 
 export { periodElapsed, STREAK_STRIP_DAYS };
 
-export type GoalData = { value: number; pace: number | null };
+// The result types live in the shared package; re-exported for the web importers.
+export type { GoalData, StreakData, StreakDay, SummaryData } from "@storelah/shared/records/component-data";
 
 export async function goalData(tenantId: string, col: RecordCol, cfg: GoalConfig, filters?: PageFilter[]): Promise<GoalData> {
   const value = await summaryValue(tenantId, col, cfg, filters);
   return { value, pace: cfg.pace === false ? null : periodElapsed(cfg.period) };
 }
-
-/** One day of a streak's strip: whether it counted (an entry, or the day's total reaching `min`). */
-export type StreakDay = { day: string; met: boolean };
-export type StreakData = { streak: Streak; days: StreakDay[]; today: string };
 
 export async function streakData(tenantId: string, col: RecordCol, cfg: StreakConfig, filters?: PageFilter[]): Promise<StreakData> {
   const today = localToday();
@@ -60,9 +58,6 @@ export async function leaderboardData(tenantId: string, col: RecordCol, cfg: Lea
     filters,
   );
 }
-
-/** A summary card's figure and, with `compare: "previous"` (and a period other than all), the previous period's. */
-export type SummaryData = { value: number; previous: number | null };
 
 export async function summaryData(tenantId: string, col: RecordCol, cfg: SummaryCardConfig & SummaryCompareConfig, filters?: PageFilter[]): Promise<SummaryData> {
   const compare = cfg.compare === "previous" && cfg.period !== "all";

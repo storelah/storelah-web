@@ -1,20 +1,10 @@
 import type { Field } from "@/lib/db/schema";
-import { formatDateTime, formatValue, shortNumber, shortValue } from "@/lib/format";
+import { formatValue, shortNumber, shortValue } from "@/lib/format";
 import type { RowGroup } from "@/lib/records";
 import { CardTitle, cx, Empty } from "@/components/ui";
 import { ColorCard } from "./color-card";
 import { Short } from "@/components/ui/Short";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** A date field's value as "14 Oct", a datetime's as "14 Oct, 9:30 am". */
-function shortDate(value: unknown, field: Field): string {
-  if (value == null || value === "") return "";
-  const s = String(value);
-  if (field.type === "datetime") return formatDateTime(s, false);
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}` : s;
-}
+import { kanbanDate as shortDate, kanbanTotal } from "@storelah/shared/render/kanban";
 
 /**
  * A read-only status board: one column per choice of the group field, in choice order (empty ones too), each with
@@ -45,7 +35,7 @@ export function KanbanComponent({
 }) {
   // A card in a column: white on the grey column, a stronger translucent white on a colour card's tinted column.
   const raised = fill ? "bg-white/[0.16]" : "bg-bg";
-  const total = groups.reduce((n, g) => n + g.count, 0);
+  const total = kanbanTotal(groups);
   return (
     <ColorCard fill={fill}>
       <CardTitle hint={`${total} ${total === 1 ? "entry" : "entries"}`}>{title}</CardTitle>

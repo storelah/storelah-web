@@ -43,7 +43,7 @@ import {
   Wallet01Icon,
   WorkoutRunIcon,
 } from "@hugeicons/core-free-icons";
-import type { CustomIcon } from "./custom";
+import type { CustomIcon } from "@storelah/shared/registry/custom";
 
 export const VIEW_ICON_SVGS: Record<CustomIcon, IconSvgElement> = {
   money: Money03Icon,

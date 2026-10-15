@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import type { AppBundle, CollectionWithFields } from "@/lib/apps";
-import { FIELD_TYPES, type Field, type FieldType } from "@/lib/db/schema";
+import type { Field, FieldType } from "@/lib/db/schema";
+import { FIELD_TYPES } from "@storelah/shared/domain/enums";
 import { MAX_FIELDS_PER_TABLE } from "@/lib/limits";
 import { planFieldRemoval } from "@/lib/registry/dependents";
 import { Button, cx } from "@/components/ui";

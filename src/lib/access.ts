@@ -15,12 +15,14 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { cache } from "react";
+import { PRERELEASE_MESSAGE, SIGN_IN_MESSAGE } from "@storelah/shared/api/errors";
 import { resolveSimulation, type Simulation } from "@/lib/admin/simulation";
 import { isWriteRequest } from "@/lib/admin/simulation-request";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
+import { isAdmitted } from "@/lib/me";
 import { gateHref, PATH_HEADER } from "@/lib/next-path";
 
 export type { Simulation };
@@ -52,7 +54,7 @@ export const getAccess = cache(async (): Promise<Access> => {
     const { target, simulation } = sim;
     return { signedIn: true, admitted: target.admitted, userId: target.id, name: target.name, email: target.email, image: target.image, role: "user", simulation };
   }
-  return { signedIn: true, admitted: u.prereleaseAt != null || !env.prereleaseGate(), userId: u.id, name: u.name, email: u.email, image: u.image ?? null, role: u.role === "admin" ? "admin" : "user" };
+  return { signedIn: true, admitted: isAdmitted(u.prereleaseAt, env.prereleaseGate()), userId: u.id, name: u.name, email: u.email, image: u.image ?? null, role: u.role === "admin" ? "admin" : "user" };
 });
 
 export const READ_ONLY_MESSAGE = "Read-only while simulating an account.";
@@ -62,7 +64,7 @@ export class AccessDenied extends Error {
     readonly status: 401 | 403,
     message?: string,
   ) {
-    super(message ?? (status === 401 ? "Sign in to continue." : "Enter the pre-release code to continue."));
+    super(message ?? (status === 401 ? SIGN_IN_MESSAGE : PRERELEASE_MESSAGE));
   }
 }
 

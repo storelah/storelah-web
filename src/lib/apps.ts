@@ -5,13 +5,18 @@
  */
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
-import { pickDateFieldKey } from "@/lib/registry/fields";
 import * as t from "@/lib/db/schema";
 import { isComponentType, migrateConfig, type TableConfig } from "@/lib/registry/components";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
+import { countRecords } from "@/lib/records";
 import { captureConfig } from "@/lib/ingest/config";
+import type { PendingEntry } from "@storelah/shared/domain/dto";
+import type { ResponseOf } from "@storelah/shared/api/contracts";
+import { APP_VIEWS } from "@storelah/shared/app/views";
+import { localToday } from "@storelah/shared/format";
+import { activeTheme, resolveThemeTokens } from "@storelah/shared/theme/palettes";
 
 
 /** `recordCount` is optional so hand-made collections (docs demos, template previews) need not invent one. */
@@ -170,8 +175,8 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
   };
 }
 
-/** An entry routed to a table and still being filled in (a "processing" capture at routed / extracting / saving). */
-export type PendingEntry = { captureId: string; transcript: string };
+/** An entry routed to a table and still being filled in: one definition, in the shared package. */
+export type { PendingEntry };
 
 /**
  * The entries on their way into a table, newest first: captures the job has routed there (collection_id written at
@@ -196,14 +201,8 @@ export async function captureMediaKey(tenantId: string, captureId: string): Prom
 }
 
 /** Changes an app's colour and/or whether that colour's template tints the app's own pages. */
-/**
- * The "My data" table of a collection: every field as a column (the registry caps a table at 20),
- * newest first by the collection's date field, 50 rows a page. Not stored; built from the fields.
- */
-export function fullTableConfig(col: CollectionWithFields): TableConfig {
-  const date = pickDateFieldKey(col.fields);
-  return { collection: col.key, columns: col.fields.slice(0, 20).map((f) => f.key), ...(date ? { sort: { field: date, direction: "desc" as const } } : {}), limit: 50 };
-}
+// The "My data" table config is built from the fields alone, so it lives in the shared package.
+export { fullTableConfig } from "@storelah/shared/render/table";
 
 /** A collection with its fields, by id, for the "My data" rows endpoint. */
 export async function getCollectionContext(tenantId: string, collectionId: string): Promise<CollectionWithFields | null> {
@@ -213,6 +212,17 @@ export async function getCollectionContext(tenantId: string, collectionId: strin
     const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, col.id))).orderBy(asc(t.fields.position));
     return { ...col, fields: fieldRows };
   });
+}
+
+/**
+ * GET /api/collections/[id]/summary: how many entries the table shows and the ones still on their way in, or null when
+ * the table is not this tenant's.
+ */
+export async function collectionSummary(tenantId: string, collectionId: string): Promise<ResponseOf<"collectionSummary"> | null> {
+  const col = await getCollectionContext(tenantId, collectionId);
+  if (!col) return null;
+  const [total, pending] = await Promise.all([countRecords(tenantId, col.id), pendingEntries(tenantId, col.id)]);
+  return { total, pending };
 }
 
 /** Deletes an app with everything under it (collections, fields, records, components) through the FK cascades. */
@@ -288,4 +298,76 @@ export async function reorderComponents(tenantId: string, slug: string, ids: str
     }
     return true;
   });
+}
+
+// ---- wire shapes for the JSON routes (GET /api/apps, /api/apps/[slug], /api/apps/[slug]/spec) -------------------------
+// Mapped field by field so a new column never leaks to a client by accident: no tenantId, no prompt, dates as ISO
+// strings (always through Date: a Postgres text timestamp does not match ISO_PATTERN).
+
+type AppsBody = ResponseOf<"apps">;
+type AppBody = ResponseOf<"app">;
+type WireApp = AppBody["app"];
+type WireCollection = AppBody["collections"][number];
+type WireField = WireCollection["fields"][number];
+type WireComponent = AppBody["components"][number];
+
+const iso = (d: Date | string) => new Date(d).toISOString();
+
+function wireApp(a: t.App): WireApp {
+  return { id: a.id, slug: a.slug, name: a.name, description: a.description, color: a.color, themed: a.themed, icon: a.icon, iconColor: a.iconColor, createdAt: iso(a.createdAt) };
+}
+
+function wireField(f: t.Field): WireField {
+  return { id: f.id, key: f.key, label: f.label, type: f.type, options: f.options, required: f.required, description: f.description, position: f.position };
+}
+
+function wireCollection(c: CollectionWithFields): WireCollection {
+  return {
+    id: c.id,
+    appId: c.appId,
+    key: c.key,
+    label: c.label,
+    description: c.description,
+    dateFieldKey: c.dateFieldKey,
+    position: c.position,
+    ...(c.recordCount === undefined ? {} : { recordCount: c.recordCount }),
+    createdAt: iso(c.createdAt),
+    fields: c.fields.map(wireField),
+  };
+}
+
+function wireComponent(c: AppBundle["components"][number]): WireComponent {
+  return { id: c.id, type: c.type, version: c.version, title: c.title, config: c.config, position: c.position, valid: c.valid, errors: c.errors };
+}
+
+/** GET /api/apps: the tenant's apps, newest first, each with its tables and their columns. Read fresh (not the capture cache). */
+export async function appsResponse(tenantId: string): Promise<AppsBody> {
+  const [apps, cols] = await Promise.all([listApps(tenantId), listCollections(tenantId)]);
+  const byApp = new Map<string, WireCollection[]>();
+  for (const c of cols) {
+    const list = byApp.get(c.appId) ?? [];
+    list.push(wireCollection(c));
+    byApp.set(c.appId, list);
+  }
+  return { apps: apps.map((a) => ({ ...wireApp(a), collections: byApp.get(a.id) ?? [] })) };
+}
+
+/**
+ * GET /api/apps/[slug]: what the app page draws from: the app, its tables and components (migrated and validated), the
+ * palette as resolved tokens (the same values the web's `themeVars` emits), the page's views and today's local day.
+ * Null when the app is not the tenant's.
+ */
+export async function appBundleResponse(tenantId: string, slug: string): Promise<AppBody | null> {
+  const bundle = await getAppBundle(tenantId, slug);
+  if (!bundle) return null;
+  const { app } = bundle;
+  const theme = activeTheme(app);
+  return {
+    app: wireApp(app),
+    collections: bundle.collections.map(wireCollection),
+    components: bundle.components.map(wireComponent),
+    theme: { name: theme ? app.color : null, chart: theme?.chart ?? [], tokens: resolveThemeTokens(theme) },
+    views: [...APP_VIEWS],
+    today: localToday(),
+  };
 }

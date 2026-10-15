@@ -3,12 +3,10 @@ import type { Field } from "@/lib/db/schema";
 import { formatValue, shortNumber, shortValue } from "@/lib/format";
 import type { CalendarDay } from "@/lib/records";
 import type { CalendarConfig } from "@/lib/registry/components";
-import { HEAT_SHADES } from "@/lib/registry/vocab";
+import { CALENDAR_WEEKDAYS as WEEKDAYS, calendarMonth, calendarThresholds as thresholds } from "@storelah/shared/render/calendar";
 import { CardTitle, cx } from "@/components/ui";
 import { cardFill, ColorCard } from "./color-card";
 import { heatLevel, heatMix, heatStyle } from "./heat-scale";
-
-const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
 /**
  * The current month, in one of two styles (config.style):
@@ -36,14 +34,8 @@ export function CalendarComponent({
   colors?: string[];
 }) {
   const fill = cardFill(config?.card, colors);
-  const [y, m] = today.split("-").map(Number);
-  const first = new Date(Date.UTC(y, m - 1, 1));
-  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const leading = (first.getUTCDay() + 6) % 7;
+  const { cells, keyOf, month } = calendarMonth(today);
   const byDay = new Map(days.map((d) => [d.day, d]));
-  const cells = [...Array(leading).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
-  const keyOf = (day: number) => `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  const month = first.toLocaleString("en-MY", { month: "long", year: "numeric", timeZone: "UTC" });
 
   if (config?.style === "heatmap") {
     const sum = config.heat?.aggregate === "sum";
@@ -118,18 +110,6 @@ export function CalendarComponent({
       </div>
     </ColorCard>
   );
-}
-
-/**
- * The lowest value of each shade, ascending, at most HEAT_SHADES. Given ones are used as they are; otherwise the
- * month's highest day is split into quarters (whole numbers for counts, so one entry always shows).
- */
-function thresholds(given: number[] | undefined, max: number, whole: boolean): number[] {
-  if (given?.length) return given.slice(0, HEAT_SHADES);
-  if (max <= 0) return [whole ? 1 : 0.01];
-  const raw = Array.from({ length: HEAT_SHADES }, (_, k) => (k === 0 ? (whole ? 1 : 0.01) : (max * k) / HEAT_SHADES));
-  const steps = raw.map((t) => (whole ? Math.max(1, Math.ceil(t)) : Math.round(t * 100) / 100));
-  return steps.filter((t, i) => i === 0 || t > steps[i - 1]);
 }
 
 /** Today's date in a filled circle: the data colour with white text, or white with coloured text on a dark heat shade. */

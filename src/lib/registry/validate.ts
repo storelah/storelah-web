@@ -4,14 +4,17 @@
  *  - record values (schema derived from the collection's fields)
  *  - LLM output (the ops list that builds an app)
  * Everything the LLM produces passes through here before it touches the
- * database or the renderer.
+ * database or the renderer. The checks themselves live in the shared seam
+ * (packages/shared/src/registry/validate.ts); this file binds both Ajv
+ * instances into it at load.
  */
 import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
 import type { TSchema } from "@sinclair/typebox";
 import type { Field } from "@/lib/db/schema";
-import { registryEntry, type ComponentType } from "./components";
-import { recordSchemaFor } from "./fields";
+import * as shared from "@storelah/shared/registry/validate";
+import type { ValidationResult, Validator } from "@storelah/shared/registry/validate";
+import type { ComponentType } from "./components";
 
 const ajv = new Ajv({ allErrors: false, strict: false, coerceTypes: false });
 addFormats(ajv);
@@ -31,21 +34,37 @@ function compiled(instance: Ajv, schema: object): ValidateFunction {
   return fn;
 }
 
-export type ValidationResult<T> = { ok: true; value: T } | { ok: false; errors: string[] };
+export type { ValidationResult };
 
 export function formatErrors(errors: ErrorObject[] | null | undefined): string[] {
   return (errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message ?? "invalid"}`);
 }
 
+/** `ajv` behind the shared seam: compiled once per schema, the first error only. */
+export const ajvStrict: Validator = {
+  check<T>(schema: TSchema | object, value: unknown): ValidationResult<T> {
+    const fn = compiled(ajv, schema);
+    return fn(value) ? { ok: true, value: value as T } : { ok: false, errors: formatErrors(fn.errors) };
+  },
+};
+
+/** `ajvCoercing` behind the shared seam: compiled per call (record field sets are dynamic and small), every error. */
+export const ajvCoercingValidator: Validator = {
+  check<T>(schema: TSchema | object, value: unknown): ValidationResult<T> {
+    const fn = ajvCoercing.compile(schema);
+    return fn(value) ? { ok: true, value: value as T } : { ok: false, errors: formatErrors(fn.errors) };
+  },
+};
+
+// Bound at load: the shared rules and anything else that reads the seam's defaults validate with Ajv on the web.
+shared.setValidators({ strict: ajvStrict, coercing: ajvCoercingValidator });
+
 export function validateAgainst<T>(schema: TSchema | object, value: unknown): ValidationResult<T> {
-  const fn = compiled(ajv, schema);
-  return fn(value) ? { ok: true, value: value as T } : { ok: false, errors: formatErrors(fn.errors) };
+  return ajvStrict.check<T>(schema, value);
 }
 
 export function validateComponentConfig(type: string, version: number, config: unknown) {
-  const entry = registryEntry(type, version);
-  if (!entry) return { ok: false as const, errors: [`Unknown component ${type} v${version}`] };
-  return validateAgainst<Record<string, unknown>>(entry.schema, config);
+  return shared.validateComponentConfig(type, version, config, ajvStrict);
 }
 
 /**
@@ -58,19 +77,9 @@ export function validateRecord(
   fieldRows: Pick<Field, "key" | "type" | "options" | "required">[],
   data: unknown,
 ): ValidationResult<Record<string, unknown>> {
-  const input = (data ?? {}) as Record<string, unknown>;
-  const copy: Record<string, unknown> = {};
-  for (const f of fieldRows) {
-    const v = input[f.key];
-    copy[f.key] = v === undefined || v === "" ? null : v;
-  }
-  const fn = ajvCoercing.compile(recordSchemaFor(fieldRows)); // per-call: field sets are dynamic and small
-  return fn(copy) ? { ok: true, value: copy } : { ok: false, errors: formatErrors(fn.errors) };
+  return shared.validateRecord(fieldRows, data, ajvCoercingValidator);
 }
 
-/** True when the record carries no value at all. */
-export function isBlankRecord(data: Record<string, unknown>): boolean {
-  return Object.values(data).every((v) => v === null || v === undefined || v === "");
-}
+export const isBlankRecord = shared.isBlankRecord;
 
 export type { ComponentType };

@@ -13,7 +13,7 @@ import { applyBlueprint } from "@/lib/ai/blueprint";
 import { getAppBundle } from "@/lib/apps";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { NO_WORKSPACE_TENANT_ID } from "@/lib/db/tenant";
+import { NO_WORKSPACE_TENANT_ID } from "@/lib/db/workspace";
 import { checkTemplateSpec, toBlueprint, type TemplateField, type TemplateSpec } from "./spec";
 
 /** Whether `value` is one of the categories a template can be filed under. */

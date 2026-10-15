@@ -6,10 +6,19 @@ packages:
 # With one shared lockfile, pnpm fills a web dependency's optional peer from any project that installs it, so without
 # these the web app's drizzle-orm took expo-sqlite (and with it expo and react-native, ~500 MB) and next took
 # babel-plugin-macros from apps/mobile. The web app uses neither. Root importer must differ from main only by
-# @storelah/shared.
+# @storelah/shared, @better-auth/expo and @better-auth/core.
+# The web app imports only @better-auth/expo's server plugin (`expo()`, no expo-* imports); its five optional expo-*
+# peers are for the client entry. "-" stops pnpm auto-installing them into the root (it installs an optional peer once
+# any project has it, and with them came expo, react-native and next's babel-plugin-macros). apps/mobile lists all five
+# itself, so its @better-auth/expo still resolves them from there: keep them direct deps of apps/mobile.
 overrides:
   "drizzle-orm>expo-sqlite": "-"
   "next>babel-plugin-macros": "-"
+  "@better-auth/expo>expo-constants": "-"
+  "@better-auth/expo>expo-linking": "-"
+  "@better-auth/expo>expo-network": "-"
+  "@better-auth/expo>expo-secure-store": "-"
+  "@better-auth/expo>expo-web-browser": "-"
 # The overrides do not cover optional peers resolved inside apps/mobile: its better-auth -> drizzle-orm legitimately sees
 # expo-sqlite, and pnpm's default peer dedupe then folds the web app's peer-less drizzle-orm into that variant on any
 # re-resolution. Turning the dedupe off keeps the root importer's drizzle-orm (and better-auth's adapter) without expo-sqlite.

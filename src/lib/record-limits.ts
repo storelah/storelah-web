@@ -6,13 +6,11 @@
 import { and, eq } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { MAX_FIELDS_PER_TABLE, MAX_ROWS_PER_TABLE, MAX_TABLES_PER_APP } from "@/lib/limits";
+import { FIELDS_FULL_MESSAGE, MAX_ROWS_PER_TABLE, TABLE_FULL_MESSAGE, TABLES_FULL_MESSAGE } from "@/lib/limits";
+
+export { FIELDS_FULL_MESSAGE, TABLE_FULL_MESSAGE, TABLES_FULL_MESSAGE };
 
 const fmt = (n: number) => n.toLocaleString("en-US");
-
-export const TABLE_FULL_MESSAGE = `This table is full: ${fmt(MAX_ROWS_PER_TABLE)} entries max.`;
-export const FIELDS_FULL_MESSAGE = `A table can have at most ${MAX_FIELDS_PER_TABLE} columns.`;
-export const TABLES_FULL_MESSAGE = `An app can have at most ${MAX_TABLES_PER_APP} tables.`;
 
 /** Why `adding` more entries do not fit in the collection, or null when they do (or the collection is not visible). */
 export async function tableRoomError(tx: Tx, tenantId: string, collectionId: string, adding = 1): Promise<string | null> {

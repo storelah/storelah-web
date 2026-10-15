@@ -3,22 +3,12 @@
 import { Chip, cx } from "@/components/ui";
 import { EntryFields } from "@/components/EntryFields";
 import { HeldConfirm } from "@/components/HeldConfirm";
-import { placeName, type HeldPlaceOption } from "@/lib/held-reason";
-import type { Capture, Field } from "@/lib/db/schema";
-import type { CaptureStep, StageDetail } from "@/lib/audio/capture-stage";
+import { placeName } from "@/lib/held-reason";
+import type { Field } from "@/lib/db/schema";
+import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
-export type CaptureResponse = {
-  capture: Capture;
-  /** The step a "processing" capture is on now (captures.stage), null before the first step and once it is final. */
-  stage?: CaptureStep | null;
-  /** What that step names (the table and app it is filing in or saving to), when it names one. */
-  stageDetail?: StageDetail | null;
-  collection?: { id: string; key: string; label: string; appSlug: string; appName: string; appIcon?: string | null; appIconColor?: string | null; fields: Field[] };
-  /** For a held capture: collectionId -> fields of each suggested table (GET /api/captures/:id). */
-  suggestionFields?: Record<string, Field[]>;
-  /** For a held capture: every table of the person's apps, to save it into any of them. */
-  places?: HeldPlaceOption[];
-};
+// The wire shape lives in the shared package (the Expo app reads the same JSON); re-exported for the web importers.
+export type { CaptureResponse };
 
 const STATUS: Record<string, { text: string; tone: "ok" | "warn" | "neutral" }> = {
   processing: { text: "Working on it", tone: "neutral" },

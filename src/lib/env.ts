@@ -144,6 +144,19 @@ export const env = {
     baseUrl: process.env.BETTER_AUTH_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : required("BETTER_AUTH_URL")),
     /** Optional so the public page still renders without them; sign-in fails until both are set. */
     google: process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET } : null,
+    /**
+     * Sign in with Apple for the iOS app (native idToken). Optional: off until both are set. APPLE_CLIENT_SECRET is a
+     * JWT signed with the Apple key; it expires (at most 6 months), so it is regenerated, not set once.
+     */
+    apple: process.env.APPLE_CLIENT_ID && process.env.APPLE_CLIENT_SECRET ? { clientId: process.env.APPLE_CLIENT_ID, clientSecret: process.env.APPLE_CLIENT_SECRET } : null,
+    /** Extra origins the mobile dev build calls from (exact exp:// URLs), comma-separated. Ignored in production. */
+    mobileDevOrigins:
+      process.env.NODE_ENV === "production"
+        ? []
+        : (process.env.MOBILE_DEV_ORIGINS ?? "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
   }),
 
   /**
