@@ -5,7 +5,8 @@
 import { Stack, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, type ReactElement } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 
 import type { AppViewName } from "@storelah/shared/app/views";
 import { activeTheme } from "@storelah/shared/theme/palettes";
@@ -123,8 +124,11 @@ export function AppPage({
       {bundle && view === "recordings" ? (
         <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} />
       ) : (
-        <ScrollView
+        // Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard.
+        <KeyboardAwareScrollView
           testID="app-scroll"
+          bottomOffset={SPACE.lg}
+          keyboardShouldPersistTaps="handled"
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
           scrollIndicatorInsets={{ bottom: tabBarInset }}
@@ -134,7 +138,7 @@ export function AppPage({
           {bundle && view !== "recordings" ? (
             <ViewBody view={view} bundle={bundle} f={f} onFilters={onFilters} />
           ) : null}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       )}
     </AppThemeProvider>
   );

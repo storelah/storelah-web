@@ -138,7 +138,21 @@ beforeEach(() => {
   fetchMock.mockReset();
   // Once the queued answers run out, the Overview's batch query is answered with OVERVIEW.
   fetchMock.mockImplementation(async (url: string) =>
-    url.includes("/data") ? json(200, OVERVIEW) : json(500, { error: "unexpected" }),
+    url.includes("/data")
+      ? json(200, OVERVIEW)
+      : url.endsWith("/api/collections/c1/rows")
+        ? json(200, {
+            rows: ["Squat", "Bench", "Row"].map((lift, i) => ({
+              id: `r${i}`,
+              seq: 3 - i,
+              data: { lift },
+              source: "form",
+            })),
+            nextCursor: null,
+          })
+        : url.endsWith("/api/collections/c1/summary")
+          ? json(200, { total: 3, pending: [] })
+          : json(500, { error: "unexpected" }),
   );
   mockSetParams.mockReset();
   mockNavigate.mockReset();
@@ -182,6 +196,7 @@ describe("app page frame", () => {
     respond(200, bundle());
     const { rerender } = show();
     await screen.findByText("3 entries");
+    expect(screen.getByText("Bench")).toBeTruthy();
     mockParams = { slug: "gym", view: "structure" };
     rerender(<Page />);
     expect(screen.getByText("Lift")).toBeTruthy();

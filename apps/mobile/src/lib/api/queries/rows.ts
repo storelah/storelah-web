@@ -11,6 +11,8 @@ export type TableRow = TablePage["rows"][number];
 type Rows = InfiniteData<TablePage, unknown>;
 
 const firstPage = null as string | null;
+/** A seeded first page counts as fresh this long (it came with the page's data); changes invalidate it sooner. */
+const SEEDED_FRESH_MS = 30_000;
 const nextCursor = (p: TablePage) => p.nextCursor;
 
 /** GET /api/collections/:id/rows?cursor=: a collection's "My data" table (every field, newest first), page by page. */
@@ -25,8 +27,9 @@ export function useCollectionRows(collectionId: string) {
 }
 
 /** GET /api/components/:id/rows?cursor=&f=: a table component's rows (columns and sort from its stored config) under
- *  the page filters `f`, page by page. */
-export function useComponentRows(componentId: string, f?: readonly string[]) {
+ *  the page filters `f`, page by page. `initial` seeds the first page (the Overview's batch already carries it), so
+ *  only "Load More" asks the server. */
+export function useComponentRows(componentId: string, f?: readonly string[], initial?: TablePage) {
   return useInfiniteQuery({
     queryKey: qk.componentRows(componentId, f),
     queryFn: ({ pageParam }) =>
@@ -34,6 +37,7 @@ export function useComponentRows(componentId: string, f?: readonly string[]) {
     initialPageParam: firstPage,
     getNextPageParam: nextCursor,
     enabled: componentId !== "",
+    ...(initial ? { initialData: { pages: [initial], pageParams: [firstPage] }, staleTime: SEEDED_FRESH_MS } : {}),
   });
 }
 

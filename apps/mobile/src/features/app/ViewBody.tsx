@@ -1,12 +1,14 @@
-// The views of the app page under its header: the Overview (the renderer, over the batch data query), each table
-// with its entry count (My data) and each table's columns (Settings), the last two drawn from the bundle alone. The
-// data tables (T33) and the structure editor (T35) replace those in place; Recordings has its own feed.
+// The views of the app page under its header: the Overview (the renderer, over the batch data query), My data (every
+// table's entries, with add, delete and undo: DataTables) and each table's columns (Settings, drawn from the bundle
+// alone until the structure editor, T35, replaces it in place); Recordings has its own feed.
 import { StyleSheet, View } from "react-native";
 
 import type { AppViewName } from "@storelah/shared/app/views";
 
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { Renderer } from "@/renderer/Renderer";
+
+import { DataTables } from "./DataTables";
 import { Card } from "@/ui/Card";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
@@ -18,25 +20,6 @@ function Empty({ children }: { children: string }) {
     <Text tone="ink2" style={styles.empty}>
       {children}
     </Text>
-  );
-}
-
-function MyData({ bundle }: { bundle: AppBundle }) {
-  if (bundle.collections.length === 0) return <Empty>This app has no tables yet.</Empty>;
-  return (
-    <View style={styles.list}>
-      {bundle.collections.map((c) => (
-        <Card key={c.id} testID={`app-table-${c.key}`}>
-          <Text variant="heading">{c.label}</Text>
-          {c.description ? <Text tone="ink2">{c.description}</Text> : null}
-          {c.recordCount != null ? (
-            <Text variant="caption" tone="ink3" tabular>
-              {count(c.recordCount, "entry", "entries")}
-            </Text>
-          ) : null}
-        </Card>
-      ))}
-    </View>
   );
 }
 
@@ -81,7 +64,7 @@ export function ViewBody({
     case "overview":
       return <Renderer bundle={bundle} f={f} onFilters={onFilters} />;
     case "data":
-      return <MyData bundle={bundle} />;
+      return <DataTables bundle={bundle} />;
     case "structure":
       return <Structure bundle={bundle} />;
   }

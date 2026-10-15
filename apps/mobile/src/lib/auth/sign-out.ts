@@ -8,6 +8,7 @@ import { Alert } from "react-native";
 import { withdrawConsent } from "../consent";
 import { kv } from "../kv";
 import { useLogsVisit } from "../../store/logs-visit";
+import { usePendingStore } from "../../store/pending";
 import { signOutAndReset } from "./session";
 
 export type OutboxSeam = {
@@ -83,6 +84,7 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
   kv.remove("storelah:logsVisit");
   useLogsVisit.setState({ lastVisit: null });
   kv.remove("storelah:buildModel");
+  usePendingStore.getState().clear();
   if (!wiped) {
     await inform(
       "Captures Not Removed",

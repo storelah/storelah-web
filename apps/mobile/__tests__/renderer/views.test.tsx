@@ -30,6 +30,9 @@ import { APP_THEMES } from "@storelah/shared/theme/palettes";
 import { VIEWS, type Collection, type RenderCtx } from "@/renderer/views";
 import { COLORS } from "@/ui/tokens";
 
+// The form and table views reach the API client (adding entries, loading more rows); the session cookie is stubbed.
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+
 const TODAY = "2026-10-16";
 const select = (...values: string[]) => ({
   choices: values.map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })),
