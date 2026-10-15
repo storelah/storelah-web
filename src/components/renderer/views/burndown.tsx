@@ -2,7 +2,6 @@
 import { addLocalDays } from "@/lib/format";
 import type { DayBucket, DayRange, SeriesPoint } from "@/lib/records";
 import { burndownDays, burndownRange } from "@/lib/records-charts";
-import { previewBurndown } from "@/lib/templates/preview-data";
 import { ThumbChart } from "@/components/templates/ThumbChart";
 import { BurndownComponent } from "../BurndownComponent";
 import { cardFill } from "../color-card";
@@ -11,7 +10,6 @@ import { defineView } from "./view";
 export const burndownView = defineView<"burndown", { range: DayRange; days: DayBucket[] }>("burndown", {
   skeleton: () => ({ lines: 4 }),
   load: async ({ tenantId, col, config, filters }) => ({ range: burndownRange(config), days: await burndownDays(tenantId, col, config, filters) }),
-  preview: ({ table, config, today }) => previewBurndown(table, config, today),
   render: ({ range, days }, { mode, title, config, today, colors, field }) => {
     if (mode === "thumb") {
       const byDay = new Map(days.map((d) => [d.day, d.value]));

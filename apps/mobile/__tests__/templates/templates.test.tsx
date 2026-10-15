@@ -3,10 +3,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
 
+import { previewOverview } from "@storelah/shared/templates/preview-overview";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
 import { Gallery } from "@/features/templates/Gallery";
-import { previewCards, type Template } from "@/features/templates/preview";
+import type { Template } from "@/features/templates/preview";
 import { failureText } from "@/features/templates/TemplateActions";
 import { TemplateDetail } from "@/features/templates/TemplateDetail";
 import { TemplatePreview } from "@/features/templates/TemplatePreview";
@@ -23,21 +24,13 @@ const { DEFAULT_TEMPLATES } = require("../../../../src/lib/templates/defaults") 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("@/lib/auth/session", () => ({ useSession: jest.fn(() => ({ state: "ready" })) }));
 const mockPush = jest.fn();
-const mockBack = jest.fn();
-const mockReplace = jest.fn();
 const mockDismissTo = jest.fn();
 jest.mock("expo-router", () => {
   const Stack = () => null;
   Stack.Screen = () => null;
   return {
     Stack,
-    useRouter: () => ({
-      push: mockPush,
-      back: mockBack,
-      replace: mockReplace,
-      dismissTo: mockDismissTo,
-      canGoBack: () => true,
-    }),
+    useRouter: () => ({ push: mockPush, dismissTo: mockDismissTo }),
   };
 });
 
@@ -95,8 +88,6 @@ function show(node: ReactNode) {
 beforeEach(() => {
   fetchMock.mockReset();
   mockPush.mockClear();
-  mockBack.mockClear();
-  mockReplace.mockClear();
   mockDismissTo.mockClear();
   (useSession as jest.Mock).mockReturnValue({ state: "ready" });
 });
@@ -106,7 +97,7 @@ describe("preview from the shared preview-data", () => {
   it.each(DEFAULT_TEMPLATES.map((t) => [t.slug, t.spec] as const))(
     "%s draws every Overview card through its native view, none as a problem",
     (_slug, spec) => {
-      const cards = previewCards(spec, TODAY, false);
+      const cards = previewOverview(spec, TODAY);
       expect(cards.length).toBeGreaterThan(0);
       show(<TemplatePreview spec={spec} today={TODAY} />);
       expect(screen.getByTestId("template-preview")).toBeOnTheScreen();
@@ -114,13 +105,6 @@ describe("preview from the shared preview-data", () => {
       expect(screen.queryByRole("alert", HIDDEN)).toBeNull();
     },
   );
-
-  it("memoises a spec's cards by key and day", () => {
-    const { spec } = DEFAULT_TEMPLATES[0];
-    expect(previewCards(spec, TODAY, true, "k@1")).toBe(previewCards(spec, TODAY, true, "k@1"));
-    expect(previewCards(spec, TODAY, true, "k@1")).not.toBe(previewCards(spec, TODAY, false, "k@1"));
-    expect(previewCards(spec, "2026-10-16", true, "k@1")).not.toBe(previewCards(spec, TODAY, true, "k@1"));
-  });
 
   it("draws a thumb only once its frame is measured, scaled to it and hidden from assistive tech", () => {
     const { spec } = DEFAULT_TEMPLATES[0];
@@ -223,7 +207,7 @@ describe("template page and actions", () => {
     fireEvent.press(screen.getByTestId("template-delete"));
     const buttons = alert.mock.calls[0][2]!;
     await act(async () => buttons.find((b) => b.style === "destructive")!.onPress!());
-    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/templates"));
     expect(calls()).toContain("DELETE /api/templates/mine");
     alert.mockRestore();
   });

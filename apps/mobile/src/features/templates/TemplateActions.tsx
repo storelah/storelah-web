@@ -73,8 +73,8 @@ export function TemplateActions({
       if (action === "delete") {
         await remove.mutateAsync(slug);
         haptic.success();
-        if (router.canGoBack()) router.back();
-        else router.replace(LINKS.templates);
+        // Back to the gallery, which is always below a template page (app/templates/_layout.tsx's anchor).
+        router.dismissTo(LINKS.templates);
         return;
       }
       await (action === "publish" ? publish : unpublish).mutateAsync(slug);

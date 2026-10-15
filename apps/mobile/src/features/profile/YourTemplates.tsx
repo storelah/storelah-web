@@ -31,7 +31,8 @@ export function YourTemplates({ templates }: { templates: Template[] }) {
             key={t.slug}
             title={t.name}
             value={templateStatus(t)}
-            onPress={() => router.push(LINKS.template(t.slug))}
+            // With the gallery below it, so the template page's back button leads there (app/templates/_layout.tsx).
+            onPress={() => router.push(LINKS.template(t.slug), { withAnchor: true })}
             testID={`template-${t.slug}`}
           />
         ))}

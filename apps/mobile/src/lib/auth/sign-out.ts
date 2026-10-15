@@ -7,6 +7,7 @@ import { Alert } from "react-native";
 
 import { withdrawConsent } from "../consent";
 import { kv } from "../kv";
+import { useBuildModelStore } from "../../store/build-model";
 import { useLogsVisit } from "../../store/logs-visit";
 import { usePendingStore } from "../../store/pending";
 import { signOutAndReset } from "./session";
@@ -80,10 +81,11 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
   // old user's consent back.
   await signOutAndReset(queryClient);
   withdrawConsent();
-  // The Logs store read its kv key once at load; reset it too, or the next account starts from this one's last visit.
+  // The Logs and build-model stores read their kv keys once at load; reset them too, or the next account starts from
+  // this one's last visit and model pick.
   kv.remove("storelah:logsVisit");
   useLogsVisit.setState({ lastVisit: null });
-  kv.remove("storelah:buildModel");
+  useBuildModelStore.getState().forget();
   usePendingStore.getState().clear();
   if (!wiped) {
     await inform(
