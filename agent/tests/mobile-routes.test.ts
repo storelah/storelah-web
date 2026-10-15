@@ -2,7 +2,8 @@
  * The JSON bodies the Expo app reads (src/lib/apps.ts: appsResponse, appBundleResponse; the spec route maps exportAppSpec), checked
  * against the shared contracts (packages/shared/src/api/contracts.ts). Also: another tenant's slug gives null, `today`
  * is the app's local day, and the resolved theme tokens equal what the web's `themeVars` emits for every palette.
- * T16 and T19 extend this file.
+ * The data routes (src/lib/component-data.ts: overviewData, componentData) give every seeded type exactly what its web
+ * view's `load` returns, the Renderer's Problem text for a card it cannot draw, and null for a form. T19 extends this file.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -11,6 +12,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
+import type { AppBundle } from "@/lib/apps";
+import type { PageFilter } from "@/lib/page-filters";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -24,6 +27,11 @@ function assertShape(schema: TSchema, body: unknown, what: string) {
 }
 
 type Lib = Awaited<ReturnType<typeof load>>;
+// The pool is shared by every describe below: close it once, after all of them.
+after(async () => {
+  if (url) await (await import("@/lib/db/client")).pool.end();
+});
+
 async function load() {
   const [client, t, drizzle, apps, templates, defaults, contracts, themes, format, enums] = await Promise.all([
     import("@/lib/db/client"),
@@ -88,7 +96,6 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
     const { db, t, eq, inArray } = lib;
     await db.delete(t.templates).where(eq(t.templates.slug, templateSlug));
     if (tenantIds.length) await db.delete(t.tenants).where(inArray(t.tenants.id, tenantIds));
-    await lib.pool.end();
   });
 
   test("appsResponse matches AppsResponse and lists only the tenant's apps, newest first, with their tables", async () => {
@@ -141,5 +148,164 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
       assert.deepEqual(body.theme.chart, theme?.chart ?? []);
       assertShape(lib.AppBundleResponse, body, `appBundleResponse (${c.color})`);
     }
+  });
+});
+
+type DataLib = Awaited<ReturnType<typeof loadData>>;
+async function loadData() {
+  const [base, data, views, registry, spec, blueprint, sample, filters] = await Promise.all([
+    load(),
+    import("@/lib/component-data"),
+    import("@/components/renderer/views"),
+    import("@/lib/registry/components"),
+    import("@/lib/templates/spec"),
+    import("@/lib/ai/blueprint"),
+    import("@/lib/templates/sample"),
+    import("@/lib/page-filters"),
+  ]);
+  // Card loads are timed (timeCard): keep their samples out of the test database's latency tables.
+  (await import("@/lib/usage/queue")).setUsageWriter(async () => {});
+  return { ...base, ...data, ...views, ...registry, ...spec, ...blueprint, ...sample, ...filters };
+}
+
+/** JSON as the wire carries it (Dates become strings, undefined keys vanish). */
+const wire = (v: unknown) => JSON.parse(JSON.stringify(v)) as unknown;
+
+describe("mobile data routes: overview and single component data", { skip }, () => {
+  let lib: DataLib;
+  const tenantIds: string[] = [];
+  const slugs: string[] = [];
+  let invalidId = "";
+  let unknownColId = "";
+
+  before(async () => {
+    lib = await loadData();
+    const { db, t, eq, and, withTenant, DEFAULT_TEMPLATES, toBlueprint, applyBlueprint, sampleRecords, localToday } = lib;
+    for (const name of ["c", "d"]) {
+      const [tenant] = await db.insert(t.tenants).values({ name: `mobile-data ${name}` }).returning({ id: t.tenants.id });
+      tenantIds.push(tenant.id);
+    }
+    const tenantId = tenantIds[0];
+    // Three defaults hold every type but calendar between them (custom included); each gets its sample entries.
+    for (const slug of ["shop-sales", "habits-meds", "trip-budget"]) {
+      const d = DEFAULT_TEMPLATES.find((x) => x.slug === slug);
+      assert.ok(d, `default template ${slug}`);
+      const app = await applyBlueprint(tenantId, "test", toBlueprint(d.spec));
+      slugs.push(app.slug);
+      const rows = sampleRecords(d.spec, localToday());
+      await withTenant(tenantId, async (tx) => {
+        const cols = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.appId, app.appId)));
+        for (const col of cols) {
+          const data = rows[col.key] ?? [];
+          if (data.length) await tx.insert(t.records).values(data.map((r) => ({ tenantId, collectionId: col.id, data: r, source: "form" })));
+        }
+      });
+    }
+    // A calendar on the first app's first dated table, plus the two rows the Renderer cannot draw.
+    const bundle = await lib.getAppBundle(tenantId, slugs[0]);
+    assert.ok(bundle);
+    const dated = bundle.collections.find((c) => c.dateFieldKey && c.fields.some((f) => f.type === "text"));
+    assert.ok(dated, "a dated table with a text field");
+    const titleField = dated.fields.find((f) => f.type === "text")!.key;
+    const chart = bundle.components.find((c) => c.type === "chart")!;
+    const inserted = await withTenant(tenantId, (tx) =>
+      tx
+        .insert(t.components)
+        .values([
+          { tenantId, appId: bundle.app.id, type: "calendar", version: 1, title: "Days", config: { collection: dated.key, dateField: dated.dateFieldKey!, titleField }, position: 90 },
+          { tenantId, appId: bundle.app.id, type: "summary_card", version: 1, title: "Broken", config: { nonsense: true }, position: 91 },
+          { tenantId, appId: bundle.app.id, type: "chart", version: chart.version, title: "Orphan", config: { ...chart.config, collection: "no_such_table" }, position: 92 },
+        ])
+        .returning({ id: t.components.id }),
+    );
+    [, invalidId, unknownColId] = inserted.map((r) => r.id);
+  });
+
+  after(async () => {
+    if (!lib) return;
+    const { db, t, inArray } = lib;
+    if (tenantIds.length) await db.delete(t.tenants).where(inArray(t.tenants.id, tenantIds));
+  });
+
+  /** What the web's Renderer hands this component's view, and the view's own result. */
+  async function expected(comp: AppBundle["components"][number], bundle: AppBundle, filters: PageFilter[] = []) {
+    const view = lib.viewFor(comp.type)!;
+    const col = bundle.collections.find((c) => c.key === lib.collectionOf(comp.config))!;
+    if (!view.load) return null;
+    return view.load({ tenantId: tenantIds[0], col, config: comp.config, filters: lib.filtersFor(col.id, filters), today: lib.localToday() });
+  }
+
+  test("every seeded type: the overview and the single route give exactly what the view's load returns; a form gives null", async () => {
+    const seen = new Set<string>();
+    for (const slug of slugs) {
+      const bundle = await lib.getAppBundle(tenantIds[0], slug);
+      assert.ok(bundle);
+      const body = await lib.overviewData(tenantIds[0], slug, []);
+      assert.ok(body);
+      assertShape(lib.OverviewDataResponse, wire(body) as never, `overviewData ${slug}`);
+      assert.equal(body.today, lib.localToday());
+      const drawable = bundle.components.filter((c) => c.id !== invalidId && c.id !== unknownColId);
+      for (const comp of drawable) {
+        assert.ok(comp.valid, `${comp.type} "${comp.title}" is valid: ${comp.errors.join("; ")}`);
+        seen.add(comp.type);
+        const want = wire(await expected(comp, bundle));
+        if (lib.OVERVIEW_TYPES.includes(comp.type as never)) assert.deepEqual(wire(body.components[comp.id]), { ok: true, data: want }, `overview ${comp.type}`);
+        else assert.equal(body.components[comp.id], undefined, `${comp.type} is not on the Overview`);
+        const one = await lib.componentData(tenantIds[0], comp.id, []);
+        assert.ok(one.ok, `componentData ${comp.type}: ${one.ok ? "" : one.error}`);
+        assertShape(lib.ComponentDataResponse, wire(one.body) as never, `componentData ${comp.type}`);
+        assert.deepEqual(wire(one.body.data), want, `single ${comp.type}`);
+        assert.equal(one.body.type, comp.type);
+        if (comp.type === "form") assert.equal(one.body.data, null);
+      }
+    }
+    assert.deepEqual([...seen].sort(), lib.MODULES.map((m) => m.type).sort(), "every component type is seeded");
+  });
+
+  test("a card the Renderer cannot draw gives its Problem text: 400 for the single route", async () => {
+    const body = await lib.overviewData(tenantIds[0], slugs[0], []);
+    assert.ok(body);
+    const broken = body.components[invalidId];
+    assert.ok(broken && !broken.ok);
+    assert.match(broken.error, /^Broken could not be rendered: .+/);
+    assert.deepEqual(body.components[unknownColId], { ok: false, error: "Unknown collection no_such_table" });
+    const one = await lib.componentData(tenantIds[0], unknownColId, []);
+    assert.deepEqual(one, { ok: false, status: 400, error: "Unknown collection no_such_table" });
+    const bad = await lib.componentData(tenantIds[0], invalidId, []);
+    assert.ok(!bad.ok && bad.status === 400 && bad.error === broken.error);
+  });
+
+  test("?f= narrows the cards of its collection exactly as the view's load does with those filters", async () => {
+    const bundle = await lib.getAppBundle(tenantIds[0], slugs[0]);
+    assert.ok(bundle);
+    // The first select field with a choice that some, but not all, sample entries carry.
+    const col = bundle.collections.find((c) => c.fields.some((f) => f.type === "select"))!;
+    const field = col.fields.find((f) => f.type === "select")!;
+    const raw = (field.options.choices ?? []).map((c) => `${col.key}.${field.key}:${c.value}`);
+    let narrowed = false;
+    for (const f of raw) {
+      const filters = lib.parsePageFilters([f], bundle.collections);
+      assert.equal(filters.length, 1);
+      const body = await lib.overviewData(tenantIds[0], slugs[0], [f]);
+      const plain = await lib.overviewData(tenantIds[0], slugs[0], []);
+      assert.ok(body && plain);
+      assert.deepEqual(wire(body.filters), wire(filters));
+      for (const comp of bundle.components.filter((c) => lib.OVERVIEW_TYPES.includes(c.type as never) && c.id !== invalidId && c.id !== unknownColId)) {
+        assert.deepEqual(wire(body.components[comp.id]), { ok: true, data: wire(await expected(comp, bundle, filters)) }, `filtered ${comp.type}`);
+        if (lib.collectionOf(comp.config) === col.key && JSON.stringify(body.components[comp.id]) !== JSON.stringify(plain.components[comp.id])) narrowed = true;
+      }
+      const one = await lib.componentData(tenantIds[0], bundle.components.find((c) => c.type === "chart" && lib.collectionOf(c.config) === col.key)?.id ?? bundle.components[0].id, [f]);
+      assert.ok(one.ok);
+      assert.deepEqual(wire(one.body.filters), wire(filters));
+    }
+    assert.ok(narrowed, "some filter changed some card's data");
+  });
+
+  test("another tenant's app is null and its component 404; an unknown id is 404", async () => {
+    assert.equal(await lib.overviewData(tenantIds[1], slugs[0], []), null);
+    const bundle = await lib.getAppBundle(tenantIds[0], slugs[0]);
+    assert.ok(bundle);
+    assert.deepEqual(await lib.componentData(tenantIds[1], bundle.components[0].id, []), { ok: false, status: 404, error: "Component not found" });
+    assert.deepEqual(await lib.componentData(tenantIds[0], randomUUID(), []), { ok: false, status: 404, error: "Component not found" });
   });
 });
