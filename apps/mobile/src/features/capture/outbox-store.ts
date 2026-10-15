@@ -1,13 +1,58 @@
-// The capture outbox on this phone (03-ARCHITECTURE.md "Offline capture outbox"): every typed entry is written here
-// before anything is sent, so closing the app or losing the connection cannot lose it. One list per signed-in user
-// (expo-sqlite's kv-store, key `storelah:outbox:<userId>`), so only the current user's entries are ever read or sent,
-// and signing out wipes exactly that user's list. Writes are serialised: the queue's sender, its follower and
-// `resume()` may touch the same list at once.
-import { Storage } from "expo-sqlite/kv-store";
+// The capture outbox on this phone (03-ARCHITECTURE.md "Offline capture outbox"): every entry is written here before
+// anything is sent, so closing the app or losing the connection cannot lose it. A SQLite table whose rows carry the
+// user they belong to; a store is bound to one user and every statement filters on it, so only the current user's
+// entries are ever read, sent or counted, and signing out wipes exactly theirs.
+//
+// A recording is never kept in the table: its WAV is moved into Documents/outbox/<user>/<key>.wav when it is filed,
+// and the row keeps that path. The store owns the file from then on and deletes it as soon as its row no longer names
+// it (accepted or rejected: outbox-core drops `audioUri`), when the row is deleted (sent, expired) and on wipe.
+//
+// Statements on the one connection run one at a time (`serial`): the queue's sender, its follower and `resume()` may
+// read-modify-write the same row at once, and expo-sqlite's async calls do not queue themselves.
+import * as FileSystem from "expo-file-system/legacy";
+import { openDatabaseAsync, type SQLiteDatabase } from "expo-sqlite";
 
-import type { OutboxItem } from "@storelah/shared/capture/outbox-core";
+import type { OutboxItem, OutboxState } from "@storelah/shared/capture/outbox-core";
 
-export const outboxKey = (userId: string) => `storelah:outbox:${userId}`;
+export const OUTBOX_DB_NAME = "storelah-outbox.db";
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS outbox (
+  user_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  text TEXT,
+  audio_uri TEXT,
+  mime TEXT,
+  app_id TEXT,
+  created_at INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  attempts INTEGER NOT NULL,
+  next_attempt_at INTEGER NOT NULL,
+  limited_until INTEGER,
+  lease_until INTEGER NOT NULL,
+  capture_id TEXT,
+  error TEXT,
+  PRIMARY KEY (user_id, key)
+);`;
+
+type Row = {
+  user_id: string;
+  key: string;
+  kind: string;
+  text: string | null;
+  audio_uri: string | null;
+  mime: string | null;
+  app_id: string | null;
+  created_at: number;
+  state: string;
+  attempts: number;
+  next_attempt_at: number;
+  limited_until: number | null;
+  lease_until: number;
+  capture_id: string | null;
+  error: string | null;
+};
 
 export type OutboxStore = {
   all(): Promise<OutboxItem[]>;
@@ -16,63 +61,198 @@ export type OutboxStore = {
   delete(key: string): Promise<void>;
   /** Entries not yet accepted by the server (what signing out would lose). */
   pendingCount(): Promise<number>;
-  /** Deletes every entry of this user. */
+  /** Deletes every entry of this user and their recordings. */
   wipe(): Promise<void>;
 };
 
-const isItem = (v: unknown): v is OutboxItem =>
-  typeof v === "object" && v != null && typeof (v as OutboxItem).key === "string";
+let db: Promise<SQLiteDatabase> | null = null;
+let chain: Promise<unknown> = Promise.resolve();
+
+/** The outbox database, opened (and its table made) once; a failed open is tried again on the next call. */
+function database(): Promise<SQLiteDatabase> {
+  if (!db) {
+    const opening = openDatabaseAsync(OUTBOX_DB_NAME).then(async (conn) => {
+      await conn.execAsync(SCHEMA);
+      return conn;
+    });
+    opening.catch(() => {
+      if (db === opening) db = null;
+    });
+    db = opening;
+  }
+  return db;
+}
+
+/** Runs `task` after every earlier statement, whatever they ended in. */
+function serial<T>(task: (conn: SQLiteDatabase) => Promise<T>): Promise<T> {
+  const run = chain.then(
+    () => database().then(task),
+    () => database().then(task),
+  );
+  chain = run.catch(() => {});
+  return run;
+}
+
+/** Forgets the open connection (tests open a fresh database each time). */
+export function resetOutboxDatabase(): void {
+  db = null;
+  chain = Promise.resolve();
+}
+
+/** This user's recordings folder. The id is encoded so it can only ever name one folder under outbox/. */
+export function outboxDir(userId: string): string {
+  return `${FileSystem.documentDirectory ?? ""}outbox/${encodeURIComponent(userId)}/`;
+}
+
+const STATES: readonly OutboxState[] = ["pending", "uploaded", "rejected"];
+const opt = <T>(v: T | null): T | undefined => (v == null ? undefined : v);
+
+function fromRow(r: Row): OutboxItem | null {
+  if ((r.kind !== "text" && r.kind !== "voice") || !STATES.includes(r.state as OutboxState)) return null;
+  return {
+    key: r.key,
+    kind: r.kind,
+    text: opt(r.text),
+    audioUri: opt(r.audio_uri),
+    mime: opt(r.mime),
+    appId: opt(r.app_id),
+    createdAt: r.created_at,
+    state: r.state as OutboxState,
+    attempts: r.attempts,
+    nextAttemptAt: r.next_attempt_at,
+    limitedUntil: opt(r.limited_until),
+    leaseUntil: r.lease_until,
+    captureId: opt(r.capture_id),
+    error: opt(r.error),
+  };
+}
+
+const rowsOf = (rows: Row[]) => rows.map(fromRow).filter((i): i is OutboxItem => i != null);
+
+/** Writes the whole item (insert or replace). Bytes never go in: a recording is its file. */
+function write(conn: SQLiteDatabase, userId: string, i: OutboxItem) {
+  return conn.runAsync(
+    `INSERT OR REPLACE INTO outbox (user_id, key, kind, text, audio_uri, mime, app_id, created_at, state, attempts,
+       next_attempt_at, limited_until, lease_until, capture_id, error)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    userId,
+    i.key,
+    i.kind,
+    i.text ?? null,
+    i.audioUri ?? null,
+    i.mime ?? null,
+    i.appId ?? null,
+    i.createdAt,
+    i.state,
+    i.attempts,
+    i.nextAttemptAt,
+    i.limitedUntil ?? null,
+    i.leaseUntil,
+    i.captureId ?? null,
+    i.error ?? null,
+  );
+}
+
+async function readOne(conn: SQLiteDatabase, userId: string, key: string): Promise<OutboxItem | null> {
+  const row = await conn.getFirstAsync<Row>("SELECT * FROM outbox WHERE user_id = ? AND key = ?", userId, key);
+  return row ? fromRow(row) : null;
+}
+
+/** Deletes a recording that no row names any more. Best effort: a file already gone is what was wanted. */
+async function release(uri: string | undefined): Promise<void> {
+  if (!uri) return;
+  await FileSystem.deleteAsync(uri, { idempotent: true }).catch((e: unknown) =>
+    console.warn("Capture outbox could not delete a recording", e),
+  );
+}
+
+const extensionOf = (uri: string) => /(\.[A-Za-z0-9]{1,5})$/.exec(uri.split(/[?#]/)[0])?.[1] ?? ".wav";
+
+/**
+ * Moves a new recording into this user's folder, named by the entry's key, and returns where it is now. Left where
+ * it is when it cannot be moved (it is still that entry's recording, and a missing file is reported when sending).
+ */
+async function adopt(userId: string, key: string, uri: string): Promise<string> {
+  const dir = outboxDir(userId);
+  if (uri.startsWith(dir)) return uri;
+  const to = `${dir}${key}${extensionOf(uri)}`;
+  try {
+    await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+    await FileSystem.moveAsync({ from: uri, to });
+    return to;
+  } catch (e) {
+    console.warn("Capture outbox could not move a recording", e);
+    return uri;
+  }
+}
 
 export function createOutboxStore(userId: string): OutboxStore {
-  const storageKey = outboxKey(userId);
-  let chain: Promise<unknown> = Promise.resolve();
-
-  /** Runs `task` after every earlier one, whatever they ended in. */
-  function serial<T>(task: () => Promise<T>): Promise<T> {
-    const run = chain.then(task, task);
-    chain = run.catch(() => {});
-    return run;
-  }
-
-  async function read(): Promise<OutboxItem[]> {
-    const raw = await Storage.getItem(storageKey);
-    if (!raw) return [];
-    try {
-      const list: unknown = JSON.parse(raw);
-      return Array.isArray(list) ? list.filter(isItem) : [];
-    } catch {
-      return [];
-    }
-  }
-
-  // Bytes never go into the list: a voice entry's audio lives in its own file (T40b), only its path is kept here.
-  const write = (items: OutboxItem[]) =>
-    Storage.setItem(storageKey, JSON.stringify(items.map(({ audio: _audio, ...rest }) => rest)));
-
   return {
-    all: () => serial(read),
-    put: (item) =>
-      serial(async () => {
-        const items = await read();
-        await write([...items.filter((i) => i.key !== item.key), item]);
-      }),
+    all: () =>
+      serial(async (conn) =>
+        rowsOf(await conn.getAllAsync<Row>("SELECT * FROM outbox WHERE user_id = ? ORDER BY created_at", userId)),
+      ),
+
+    put: async (item) => {
+      const audioUri = item.audioUri ? await adopt(userId, item.key, item.audioUri) : undefined;
+      const { audio: _bytes, ...rest } = item;
+      const replaced = await serial(async (conn) => {
+        const cur = await readOne(conn, userId, item.key);
+        await write(conn, userId, { ...rest, audioUri });
+        return cur;
+      });
+      if (replaced?.audioUri !== audioUri) await release(replaced?.audioUri);
+    },
+
     // As the web outbox: the item after `fn` (or as it was when `fn` declined), null when it is not there.
-    update: (key, fn) =>
-      serial(async () => {
-        const items = await read();
-        const cur = items.find((i) => i.key === key);
+    update: async (key, fn) => {
+      let dropped: string | undefined;
+      const result = await serial(async (conn) => {
+        const cur = await readOne(conn, userId, key);
         if (!cur) return null;
         const next = fn(cur);
         if (!next) return cur;
-        await write(items.map((i) => (i.key === key ? next : i)));
-        return next;
+        const { audio: _bytes, ...rest } = next;
+        await write(conn, userId, rest);
+        if (cur.audioUri && cur.audioUri !== rest.audioUri) dropped = cur.audioUri;
+        return rest;
+      });
+      await release(dropped);
+      return result;
+    },
+
+    delete: async (key) => {
+      const gone = await serial(async (conn) => {
+        const cur = await readOne(conn, userId, key);
+        if (cur) await conn.runAsync("DELETE FROM outbox WHERE user_id = ? AND key = ?", userId, key);
+        return cur;
+      });
+      await release(gone?.audioUri);
+    },
+
+    pendingCount: () =>
+      serial(async (conn) => {
+        const row = await conn.getFirstAsync<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM outbox WHERE user_id = ? AND state = 'pending'",
+          userId,
+        );
+        return row?.n ?? 0;
       }),
-    delete: (key) =>
-      serial(async () => {
-        const items = await read();
-        if (items.some((i) => i.key === key)) await write(items.filter((i) => i.key !== key));
-      }),
-    pendingCount: () => serial(async () => (await read()).filter((i) => i.state === "pending").length),
-    wipe: () => serial(async () => void (await Storage.removeItem(storageKey))),
+
+    // The rows go first and must: a failure there is reported to sign-out. Then the folder, and any recording that
+    // could not be moved into it.
+    wipe: async () => {
+      const files = await serial(async (conn) => {
+        const rows = await conn.getAllAsync<{ audio_uri: string }>(
+          "SELECT audio_uri FROM outbox WHERE user_id = ? AND audio_uri IS NOT NULL",
+          userId,
+        );
+        await conn.runAsync("DELETE FROM outbox WHERE user_id = ?", userId);
+        return rows.map((r) => r.audio_uri);
+      });
+      const dir = outboxDir(userId);
+      await FileSystem.deleteAsync(dir, { idempotent: true });
+      await Promise.all(files.filter((f) => !f.startsWith(dir)).map(release));
+    },
   };
 }

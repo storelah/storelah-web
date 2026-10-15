@@ -3,6 +3,9 @@
 // and expo-network. One queue per user: switching accounts drops the old one, and only the current user's entries are
 // read, sent or reported. `resume()` runs on bind, whenever the app comes back to the foreground and when the
 // connection returns, so unsent entries go out and captures that finished while away get their card.
+//
+// A recording is filed by its path, `queue.submit({ kind: "voice", file: { uri, type }, appId })`: the outbox moves the
+// file into its own folder and the transport sends it from there, so its bytes are never held in memory or the table.
 import * as Crypto from "expo-crypto";
 import * as Network from "expo-network";
 import { useEffect, useSyncExternalStore } from "react";
