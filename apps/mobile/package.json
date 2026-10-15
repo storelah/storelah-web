@@ -9,6 +9,7 @@
     "ios:dev": "sh scripts/ios-dev.sh",
     "ios:rebuild": "sh scripts/ios-dev.sh --rebuild",
     "ios:stop": "sh scripts/ios-stop.sh",
+    "ios:device": "sh scripts/ios-device-run.sh",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",

@@ -1,0 +1,154 @@
+#!/bin/sh
+# Build, install and open the app on the first iPhone connected to this Mac (no App Store, no TestFlight).
+# Usage: APPLE_TEAM_ID=<team id> sh scripts/ios-device-run.sh [--debug] [--rebuild]
+#   (from the repo root: APPLE_TEAM_ID=<team id> pnpm mobile:device [--debug])
+#   default    Release build: the JavaScript is bundled into the app, no Metro needed. Talks to production
+#              (https://www.storelah.com) unless EXPO_PUBLIC_API_URL is set.
+#   --debug    Debug build that loads JavaScript from Metro on this Mac (started here, phone and Mac on the same Wi-Fi).
+#              Talks to `pnpm dev` on this Mac (http://<LAN IP>:3000) unless EXPO_PUBLIC_API_URL is set.
+#   --rebuild  regenerate ios/ (expo prebuild) before building.
+# Env: APPLE_TEAM_ID (required; Xcode > Settings > Accounts), EXPO_PUBLIC_API_URL, IOS_DEVICE_ID (a CoreDevice id from
+#      `xcrun devicectl list devices` when several iPhones are connected).
+# Steps and why: app-development/app-commands.md "On your iPhone".
+set -eu
+cd "$(dirname "$0")/.."
+
+BUNDLE_ID=com.storelah.app
+PORT=8081
+WEB_PORT=3000
+PRODUCTION_URL=https://www.storelah.com
+CONFIG=Release
+REBUILD=0
+for arg in "$@"; do
+  case "$arg" in
+    --debug) CONFIG=Debug ;;
+    --rebuild) REBUILD=1 ;;
+    *)
+      echo "unknown option: $arg (only --debug, --rebuild)" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [ -z "${APPLE_TEAM_ID:-}" ]; then
+  cat >&2 <<'EOF'
+APPLE_TEAM_ID is not set.
+Xcode > Settings > Accounts: add your Apple ID, select the team and copy its Team ID (10 characters), then run:
+  APPLE_TEAM_ID=<team id> pnpm mobile:device
+EOF
+  exit 1
+fi
+
+# --- The connected iPhone: physical (not a simulator), paired, from devicectl's JSON.
+JSON="$(mktemp)"
+trap 'rm -f "$JSON"' EXIT
+if ! xcrun devicectl list devices --json-output "$JSON" >/dev/null 2>&1; then
+  echo "xcrun devicectl failed: is Xcode (15 or later) installed and selected (xcode-select -p)?" >&2
+  exit 1
+fi
+DEVICE=$(node -e '
+const devices = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).result?.devices ?? [];
+const want = process.argv[2];
+const pick = devices
+  .map((d) => {
+    const p = d.properties ?? {};
+    const hw = p.hardware ?? d.hardwareProperties ?? {};
+    const conn = { ...d.connectionProperties, ...p.connection };
+    const name = p.state?.name ?? d.deviceProperties?.name ?? hw.marketingName ?? "iPhone";
+    return { id: d.identifier, udid: hw.udid, name, hw, conn };
+  })
+  .filter((d) => d.hw.platform === "iOS" && d.hw.deviceType === "iPhone" && d.hw.reality !== "simulated" && d.udid)
+  // devicectl also lists every iPhone this Mac ever paired with; offline ones have no tunnel.
+  .filter((d) => d.conn.tunnelState !== "unavailable" && !["disconnected", "unavailable"].includes(d.conn.state))
+  .filter((d) => (want ? d.id === want || d.udid === want : d.conn.pairingState === "paired"))[0];
+if (pick) console.log([pick.id, pick.udid, pick.name].join("\t"));
+' "$JSON" "${IOS_DEVICE_ID:-}")
+if [ -z "$DEVICE" ]; then
+  cat >&2 <<'EOF'
+No connected iPhone found.
+Plug the iPhone in with a cable, unlock it and tap "Trust This Computer"; enable Settings > Privacy & Security >
+Developer Mode (the phone restarts). Check it shows up with: xcrun devicectl list devices
+EOF
+  exit 1
+fi
+DEVICE_ID=$(printf '%s' "$DEVICE" | cut -f1)
+DEVICE_UDID=$(printf '%s' "$DEVICE" | cut -f2)
+DEVICE_NAME=$(printf '%s' "$DEVICE" | cut -f3)
+echo "iPhone: $DEVICE_NAME ($DEVICE_ID), $CONFIG build"
+
+# --- API origin, inlined into the JavaScript bundle (src/lib/api/config.ts). Set in the shell, it wins; a value in
+# apps/mobile/.env.local does not (the default exported here takes precedence over .env files).
+if [ "$CONFIG" = Debug ]; then
+  LAN_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
+  if [ -z "$LAN_IP" ]; then
+    echo "no LAN address on en0/en1: join the same Wi-Fi as the iPhone (Metro and the API are reached over it)" >&2
+    exit 1
+  fi
+  export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-http://$LAN_IP:$WEB_PORT}"
+  export REACT_NATIVE_PACKAGER_HOSTNAME="$LAN_IP"
+else
+  export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-$PRODUCTION_URL}"
+fi
+echo "API: $EXPO_PUBLIC_API_URL"
+
+# --- Native project (generated, not committed).
+if [ ! -d node_modules/@shopify/react-native-skia/libs/ios ]; then
+  echo "Skia libraries missing: running its install script"
+  pnpm rebuild @shopify/react-native-skia
+fi
+if [ "$REBUILD" = 1 ] || [ ! -d ios/Storelah.xcworkspace ]; then
+  echo "generating ios/ (expo prebuild + pod install)…"
+  CI=1 npx expo prebuild --platform ios --no-install
+  (cd ios && pod install)
+fi
+
+# --- Build, signed automatically with the team's development certificate and profile.
+DERIVED=ios/build-device
+LOG=$DERIVED/xcodebuild.log
+APP_PATH=$DERIVED/Build/Products/$CONFIG-iphoneos/Storelah.app
+mkdir -p "$DERIVED"
+echo "building ($CONFIG, ~10 min first time, log: apps/mobile/$LOG)…"
+if ! xcodebuild -workspace ios/Storelah.xcworkspace -scheme Storelah -configuration "$CONFIG" \
+  -destination "id=$DEVICE_UDID" -derivedDataPath "$DERIVED" \
+  -allowProvisioningUpdates DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+  build >"$LOG" 2>&1; then
+  grep -E "error:|requires a provisioning profile|Signing for" "$LOG" | tail -n 20 >&2 || tail -n 40 "$LOG" >&2
+  echo "xcodebuild failed: full log in apps/mobile/$LOG" >&2
+  echo "Signing errors: open Xcode > Settings > Accounts once with that Apple ID, and check APPLE_TEAM_ID." >&2
+  exit 1
+fi
+
+# --- Install and open.
+xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH"
+launch() {
+  if ! xcrun devicectl device process launch --terminate-existing --device "$DEVICE_ID" "$@" "$BUNDLE_ID" >/dev/null; then
+    echo "installed, but could not open it: on the iPhone trust the developer in Settings > General >" >&2
+    echo "VPN & Device Management, then open Storelah from the Home Screen." >&2
+    return 1
+  fi
+  echo "opened $BUNDLE_ID on $DEVICE_NAME"
+}
+
+if [ "$CONFIG" = Release ]; then
+  launch || exit 1
+  exit 0
+fi
+
+# Debug: the app loads its JavaScript from Metro on this Mac; the dev launcher opens this server's URL.
+METRO_URL="http://$LAN_IP:$PORT"
+DEV_URL="storelah://expo-development-client/?url=$(node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$METRO_URL")"
+(
+  i=0
+  while [ "$i" -lt 180 ]; do
+    if [ "$(curl -s --max-time 2 "http://localhost:$PORT/status" 2>/dev/null)" = "packager-status:running" ]; then
+      launch --payload-url "$DEV_URL" || true
+      exit 0
+    fi
+    i=$((i + 1))
+    sleep 1
+  done
+  echo "Metro did not answer on port $PORT within 3 min: open Storelah on the iPhone yourself" >&2
+) &
+echo "starting Metro on $METRO_URL (keep \`pnpm dev\` running for the API; Ctrl+C stops Metro)"
+rm -f "$JSON"
+exec npx expo start --dev-client --host lan --port "$PORT"

@@ -54,6 +54,7 @@
     "mobile": "pnpm --filter @storelah/mobile ios:dev",
     "mobile:rebuild": "pnpm --filter @storelah/mobile ios:rebuild",
     "mobile:stop": "pnpm --filter @storelah/mobile ios:stop",
+    "mobile:device": "pnpm --filter @storelah/mobile ios:device",
     "mobile:dev": "pnpm -F @storelah/mobile start",
     "mobile:ios": "pnpm -F @storelah/mobile ios",
     "mobile:android": "pnpm -F @storelah/mobile android",
