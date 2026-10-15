@@ -1,10 +1,11 @@
 /**
  * Mobile API smoke test: the routes the Expo app reads (app-development/01-BACKEND-CONTRACT.md §4.2), over HTTP
  * against a real `next dev`, checked against their shared contracts (packages/shared/src/api/contracts.ts).
- * Mints a session (scripts/dev-session.ts), gives its workspace one app, a capture and a conversation, starts `next dev`
- * on a free port, then: the proxy's 401, every §4.2 read, and last the app's "Delete account" (POST
- * /api/auth/delete-user with `expo-origin: storelah://`), after which the workspace and the user are gone.
- * Needs Postgres and MinIO (docker compose) but no AI keys. Test database only: it refuses ports 5432 and 5434.
+ * Mints a session (scripts/dev-session.ts), gives its workspace one app, an entry, a capture, a conversation and a
+ * published template, starts `next dev` on a free port, then: the proxy's 401, every §4.2 read, and last the app's
+ * "Delete account" (POST /api/auth/delete-user with `expo-origin: storelah://`), after which the workspace and the user
+ * are gone.
+ * Needs Postgres and MinIO (docker compose) but no AI keys. Test database only: it refuses anything but localhost:5499.
  * /api/me/consent is not checked until T14b adds it.
  */
 import "dotenv/config";
@@ -25,7 +26,8 @@ import { ensureWorkspace } from "@/lib/db/workspace";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
 import { STORELAH_AUTHOR } from "@/lib/templates/templates";
 import { toBlueprint } from "@/lib/templates/spec";
-import { assertTestDatabase, mintSession } from "./dev-session";
+import { mintSession } from "./dev-session";
+import { assertTestDatabase } from "./local-only";
 
 const FIRST_COMPILE_MS = 240_000;
 const REQUEST_MS = 120_000;
@@ -113,6 +115,9 @@ async function main() {
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
     });
+    // A spawn failure (no next binary) arrives as an "error" event, which would otherwise crash past the cleanup.
+    let spawnError: Error | null = null;
+    server.once("error", (e) => (spawnError = e));
     const keep = (b: Buffer) => (log = (log + b.toString()).slice(-20_000));
     server.stdout?.on("data", keep);
     server.stderr?.on("data", keep);
@@ -121,6 +126,7 @@ async function main() {
     for (;;) {
       const up = await fetch(`${base}/api/health`).then((r) => r.ok, () => false);
       if (up) break;
+      if (spawnError) throw new Error(`next dev did not start: ${(spawnError as Error).message}`);
       if (server.exitCode !== null) throw new Error(`next dev exited (${server.exitCode}) before answering`);
       if (Date.now() > deadline) throw new Error(`next dev did not answer /api/health within ${FIRST_COMPILE_MS / 1000}s`);
       await new Promise((r) => setTimeout(r, 1000));

@@ -137,7 +137,7 @@ Every entry of `CONTRACTS` in `api/contracts.ts`, in its order (§4.1 first, the
 
 ### Checking the routes end to end
 
-`pnpm smoke:mobile` (`scripts/smoke-mobile.ts`) mints a session, gives its workspace an app, an entry, a capture, a conversation and a published template, starts `next dev` on a free port and calls the proxy (401 without a session) and every §4.2 route with `x-client: ios`, checking each body against its contract, then deletes the account through `POST /api/auth/delete-user` with `expo-origin: storelah://` and checks the workspace and the user are gone. It needs Postgres and MinIO but no AI keys, and refuses anything but a local database, and ports 5432 and 5434: run it against the test database (5499).
+`pnpm smoke:mobile` (`scripts/smoke-mobile.ts`) mints a session, gives its workspace an app, an entry, a capture, a conversation and a published template, starts `next dev` on a free port and calls the proxy (401 without a session) and every §4.2 route with `x-client: ios`, checking each body against its contract, then deletes the account through `POST /api/auth/delete-user` with `expo-origin: storelah://` and checks the workspace and the user are gone. It needs Postgres and MinIO but no AI keys, and refuses any `DATABASE_URL` or `DATABASE_DIRECT_URL` but `localhost:5499`, the test database (so not the dev Postgres on 5434, its PgBouncer on 6434, or 5432).
 
 `scripts/dev-session.ts` exports `mintSession({email?, admitted?})`, which the smoke uses; run on its own (`pnpm tsx --tsconfig tsconfig.json scripts/dev-session.ts [email] [--not-admitted]`) it prints a `storelah://dev/session?cookie=…` link that signs the Expo dev client in when it is built with `EXPO_PUBLIC_E2E=1`. Same guards.
 

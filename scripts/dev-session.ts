@@ -1,8 +1,8 @@
 /**
  * Mints a signed-in Better Auth session for a local test user, without Google: for the mobile smoke test
  * (scripts/smoke-mobile.ts) and the Expo dev client's E2E sign-in (`storelah://dev/session?cookie=…`, read only when
- * EXPO_PUBLIC_E2E=1). Local databases only: it refuses what scripts/local-only.ts refuses, and the dev (5434) and
- * default (5432) Postgres ports, so it runs against the throwaway test database (5499).
+ * EXPO_PUBLIC_E2E=1). Test database only: it refuses any DATABASE_URL or DATABASE_DIRECT_URL but localhost:5499
+ * (assertTestDatabase in scripts/local-only.ts).
  *
  *   pnpm tsx --tsconfig tsconfig.json scripts/dev-session.ts [email] [--not-admitted]
  *
@@ -13,27 +13,9 @@ import { pathToFileURL } from "node:url";
 import { makeSignature } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
-import { db } from "@/lib/db/client";
+import { db, pool } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { assertLocalSeedTarget } from "./local-only";
-
-/** Postgres ports this must never write to: the dev database (5434) and a default local install (5432). */
-const REFUSED_PORTS = new Set(["5432", "5434"]);
-
-/** Exits before anything is written when DATABASE_URL is not local, or is on a refused port. */
-export function assertTestDatabase(script: string): void {
-  assertLocalSeedTarget(script);
-  let port = "";
-  try {
-    port = new URL(process.env.DATABASE_URL ?? "").port || "5432";
-  } catch {
-    port = "";
-  }
-  if (!port || REFUSED_PORTS.has(port)) {
-    console.error(`${script}: refusing to run: DATABASE_URL is on port ${port || "(unknown)"}; use the test database (5499).`);
-    process.exit(1);
-  }
-}
+import { assertTestDatabase } from "./local-only";
 
 export type DevSession = { userId: string; cookieHeader: string; token: string };
 
@@ -78,5 +60,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.error(`dev-session: ${(e as Error).message}`);
       process.exitCode = 1;
     })
-    .finally(async () => (await import("@/lib/db/client")).pool.end());
+    .finally(() => pool.end());
 }
