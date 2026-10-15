@@ -1,5 +1,13 @@
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  waitForElementToBeRemoved,
+  within,
+} from "@testing-library/react-native";
 
 import { addFormsFor, DataTables, landed } from "@/features/app/DataTables";
 import type { AppBundle } from "@/lib/api/queries/apps";
@@ -167,8 +175,11 @@ describe("My data", () => {
     expect(screen.getByTestId(`row-${R1}`).props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.getByTestId("table-sets-count")).toHaveTextContent("1 selected");
     fireEvent.press(screen.getByTestId("table-sets-delete"));
-    // Gone from the table before the server answers; Undo is offered until dismissed.
-    await waitFor(() => expect(screen.queryByText("Squat")).toBeNull());
+    // Gone from the table before the server answers; Undo is offered until dismissed. The rows are hidden only after
+    // the delete's onMutate awaits cancelQueries, so the first check sees them; waitForElementToBeRemoved retries
+    // cheaply, where a failed `expect(element).toBeNull()` pretty-prints the whole rendered tree on every poll
+    // (hundreds of ms, seconds under a loaded run, which is what pushed this test past jest's 5 s).
+    await waitForElementToBeRemoved(() => screen.queryByText("Squat"));
     const banner = await screen.findByTestId("table-sets-undo");
     expect(within(banner).getByText("1 entry deleted")).toBeTruthy();
     await waitFor(() => expect(posts(`/api/collections/${C1}/records/delete`)).toHaveLength(1));
