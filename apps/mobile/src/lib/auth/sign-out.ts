@@ -3,12 +3,12 @@
 // plugs in through registerOutbox: its rows and recordings are counted for the warning and wiped here.
 import type { QueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Alert } from "react-native";
 
 import { withdrawConsent } from "../consent";
 import { kv } from "../kv";
 import { useLogsVisit } from "../../store/logs-visit";
 import { usePendingStore } from "../../store/pending";
+import { confirmDestructive, inform } from "../../ui/alerts";
 import { signOutAndReset } from "./session";
 
 export type OutboxSeam = {
@@ -27,31 +27,6 @@ export function registerOutbox(seam: OutboxSeam): () => void {
   return () => {
     if (outbox === seam) outbox = NO_OUTBOX;
   };
-}
-
-/** A two-button Alert as a promise: true when the destructive action is chosen. */
-export function confirmDestructive(title: string, message: string, action: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    Alert.alert(
-      title,
-      message,
-      [
-        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: action, style: "destructive", onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    );
-  });
-}
-
-/** A one-button informational Alert as a promise: resolves when it is dismissed. */
-export function inform(title: string, message: string): Promise<void> {
-  return new Promise((resolve) => {
-    Alert.alert(title, message, [{ text: "OK", onPress: () => resolve() }], {
-      cancelable: true,
-      onDismiss: () => resolve(),
-    });
-  });
 }
 
 /** Wipes the outbox, retrying once. A failure is logged and returned, never swallowed. */

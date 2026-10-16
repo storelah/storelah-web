@@ -63,8 +63,10 @@ if [ "$NEED_BUILD" = 1 ]; then
   CI=1 npx expo prebuild --platform ios --clean --no-install
   (cd ios && pod install)
   mkdir -p ios/build
+  # Signed ad hoc ("-"), not unsigned: only a signed simulator build carries its entitlements, and without them the
+  # keychain refuses SecureStore ("A required entitlement is not present"), so the app can never hold a session.
   if ! xcodebuild -workspace ios/Storelah.xcworkspace -scheme Storelah -sdk iphonesimulator \
-    -destination "id=$UDID" -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build -quiet \
+    -destination "id=$UDID" -derivedDataPath ios/build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build -quiet \
     >"$LOG" 2>&1; then
     tail -n 40 "$LOG" >&2
     echo "xcodebuild failed: full log in apps/mobile/$LOG" >&2

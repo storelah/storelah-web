@@ -1,0 +1,30 @@
+# Every view type renders with seeded data: Gym (calendar, heatmap, streak, goal, leaderboard, filter chips, chart,
+# summary card, table, form), Kedai (funnel, kanban, custom, upcoming) and Money (burndown, custom).
+appId: com.storelah.app
+name: Every view type renders
+tags: [apps]
+---
+- runFlow:
+    file: subflows/open-app.yaml
+    env:
+      SLUG: gym
+- runFlow:
+    file: subflows/overview-pages.yaml
+    env:
+      SLUG: gym
+- runFlow:
+    file: subflows/open-app.yaml
+    env:
+      SLUG: kedai
+- runFlow:
+    file: subflows/overview-pages.yaml
+    env:
+      SLUG: kedai
+- runFlow:
+    file: subflows/open-app.yaml
+    env:
+      SLUG: money
+- runFlow:
+    file: subflows/overview-pages.yaml
+    env:
+      SLUG: money

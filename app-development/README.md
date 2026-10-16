@@ -71,4 +71,4 @@ House rules the loop enforces: no Claude/Anthropic attribution in commits or PRs
 3. Morning merge order: M1 … M6 in milestone order. Every PR already targets `main`; a child's diff includes its parent's commits until the parent merges, then GitHub shows fewer commits.
 4. Follow `08-RUNBOOK-NEXT-DAY.md`: Path A (simulator, `app-commands.md`), Path B (physical iPhone via dev build + tunnel or dev session link), Path C (Android emulator), Path D (EAS).
 5. Record one real clip and commit it as `agent/tests/fixtures/ios-sim.wav`; `pnpm agent:test`.
-6. `JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test apps/mobile/maestro/flows`.
+6. `JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_URL="$(pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts)" apps/mobile/.maestro`.

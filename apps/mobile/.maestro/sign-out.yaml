@@ -1,0 +1,19 @@
+# Sign Out from Settings lands on the sign-in screen (run last: the flows before it need the session).
+appId: com.storelah.app
+name: Sign out
+tags: [auth]
+---
+- tapOn:
+    id: "tab-logs"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-sign-out"
+    direction: DOWN
+- tapOn:
+    id: "settings-sign-out"
+- extendedWaitUntil:
+    visible:
+      id: "google-sign-in"
+    timeout: 20000
+- takeScreenshot: SIM-M4-signed-out

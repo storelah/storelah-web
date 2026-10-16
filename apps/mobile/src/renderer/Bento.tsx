@@ -1,4 +1,4 @@
-// The Overview's bento grid (web SortableBento's layout, without the dragging: that is edit mode, T36). Packs by the
+// The Overview's bento grid (web SortableBento's layout; the dragging is SortableBento.tsx, which draws through this). Packs by the
 // shared rules (@storelah/shared/layout/bento): the columns pair into lanes, two small tiles in a row share a lane
 // side by side, a medium or lone small tile fills its lane, a large one spans every lane.
 //
@@ -24,31 +24,65 @@ export function bentoColumns(width: number): 2 | 4 {
   return width >= WIDE_MIN ? 4 : 2;
 }
 
-export function Bento({ tiles, columns = 2 }: { tiles: BentoTile[]; columns?: 2 | 4 }) {
+export function Bento({
+  tiles,
+  columns = 2,
+  raised = null,
+}: {
+  tiles: BentoTile[];
+  columns?: 2 | 4;
+  /** A tile drawn over the rest (one being dragged): every box around it is lifted above its siblings. */
+  raised?: string | null;
+}) {
   // The plan depends only on the order and sizes, so it is keyed by them, not by the tiles' nodes.
   const sizes = tiles.map((t) => t.size).join("");
   const plan = useMemo(() => bentoPlan(sizes.split("") as TileSize[], columns), [sizes, columns]);
+  const lift = (indexes: number[]) => (raised && indexes.some((t) => tiles[t].id === raised) ? styles.raised : null);
   return (
     <View testID="bento" style={styles.grid}>
-      {plan.lanes === 1 ? <Rows plan={plan} tiles={tiles} /> : <Lanes plan={plan} tiles={tiles} />}
+      {plan.lanes === 1 ? (
+        <Rows plan={plan} tiles={tiles} lift={lift} />
+      ) : (
+        <Lanes plan={plan} tiles={tiles} lift={lift} />
+      )}
     </View>
   );
 }
 
+type Lift = (indexes: number[]) => typeof styles.raised | null;
+
 /** One tile's box: its share of the row by column span. */
-function Tile({ tile, span, onLayout }: { tile: BentoTile; span: number; onLayout?: (e: LayoutChangeEvent) => void }) {
+function Tile({
+  tile,
+  span,
+  lifted = false,
+  onLayout,
+}: {
+  tile: BentoTile;
+  span: number;
+  lifted?: boolean;
+  onLayout?: (e: LayoutChangeEvent) => void;
+}) {
   return (
-    <View testID={`bento-tile-${tile.id}`} onLayout={onLayout} style={[styles.tile, { flex: span }]}>
+    <View
+      testID={`bento-tile-${tile.id}`}
+      onLayout={onLayout}
+      style={[styles.tile, { flex: span }, lifted && styles.raised]}
+    >
       {tile.node}
     </View>
   );
 }
 
-function Rows({ plan, tiles }: { plan: BentoPlan; tiles: BentoTile[] }) {
+function Rows({ plan, tiles, lift }: { plan: BentoPlan; tiles: BentoTile[]; lift: Lift }) {
   return plan.items.map((item, i) => (
-    <View key={item.tiles.map((t) => tiles[t].id).join()} testID={`bento-row-${i}`} style={styles.row}>
+    <View
+      key={item.tiles.map((t) => tiles[t].id).join()}
+      testID={`bento-row-${i}`}
+      style={[styles.row, lift(item.tiles)]}
+    >
       {item.tiles.map((t) => (
-        <Tile key={tiles[t].id} tile={tiles[t]} span={plan.spans[t]} />
+        <Tile key={tiles[t].id} tile={tiles[t]} span={plan.spans[t]} lifted={lift([t]) !== null} />
       ))}
     </View>
   ));
@@ -58,7 +92,7 @@ function Rows({ plan, tiles }: { plan: BentoPlan; tiles: BentoTile[] }) {
  * Two lanes: each run of lane items (up to a full-width one) is a row of lane columns, each item in the lane
  * `bentoPlace` gives it from the measured heights (1 until measured: left to right). Full-width items stand alone.
  */
-function Lanes({ plan, tiles }: { plan: BentoPlan; tiles: BentoTile[] }) {
+function Lanes({ plan, tiles, lift }: { plan: BentoPlan; tiles: BentoTile[]; lift: Lift }) {
   const [heights, setHeights] = useState<Record<string, number>>({});
   const measure = useCallback((id: string, h: number) => {
     setHeights((prev) => (Math.abs((prev[id] ?? 0) - h) < 1 ? prev : { ...prev, [id]: h }));
@@ -79,12 +113,13 @@ function Lanes({ plan, tiles }: { plan: BentoPlan; tiles: BentoTile[] }) {
   const row = (k: number) => {
     const item = plan.items[k];
     return (
-      <View key={item.tiles.map((t) => tiles[t].id).join()} style={styles.row}>
+      <View key={item.tiles.map((t) => tiles[t].id).join()} style={[styles.row, lift(item.tiles)]}>
         {item.tiles.map((t) => (
           <Tile
             key={tiles[t].id}
             tile={tiles[t]}
             span={plan.spans[t]}
+            lifted={lift([t]) !== null}
             onLayout={(e) => measure(tiles[t].id, e.nativeEvent.layout.height)}
           />
         ))}
@@ -99,10 +134,11 @@ function Lanes({ plan, tiles }: { plan: BentoPlan; tiles: BentoTile[] }) {
         .filter((k) => Math.floor(places[plan.items[k].tiles[0]].col / plan.width) === l)
         .sort((a, b) => places[plan.items[a].tiles[0]].row - places[plan.items[b].tiles[0]].row),
     );
+    const tilesOf = (items: number[]) => items.flatMap((k) => plan.items[k].tiles);
     return (
-      <View key={seg.items.join()} style={styles.row}>
+      <View key={seg.items.join()} style={[styles.row, lift(tilesOf(seg.items))]}>
         {lanes.map((items, l) => (
-          <View key={l} style={styles.lane}>
+          <View key={l} style={[styles.lane, lift(tilesOf(items))]}>
             {items.map(row)}
           </View>
         ))}
@@ -116,4 +152,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: BENTO_GAP, alignItems: "stretch" },
   lane: { flex: 1, gap: BENTO_GAP, minWidth: 0 },
   tile: { minWidth: 0, flexBasis: 0 },
+  raised: { zIndex: 10 },
 });
