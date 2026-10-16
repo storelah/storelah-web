@@ -253,12 +253,59 @@ describe("VoiceSession", () => {
     expect(s.state.micOn).toBe(true);
   });
 
+  it("does not hold a mic that is being muted when the phone starts speaking mid-toggle", async () => {
+    const { s, room } = await connected(deps(), { "ingest.tts": "browser" });
+    const track = room.localParticipant.track;
+    let finish: () => void = () => {};
+    room.localParticipant.setMicrophoneEnabled.mockImplementationOnce(
+      (on: boolean) =>
+        new Promise<void>((r) => {
+          finish = () => {
+            track.isMuted = !on;
+            r();
+          };
+        }),
+    );
+    const toggling = s.toggleMic();
+    await room.__stream("lk.transcription", "agent-1", ["Saved."]);
+    expect(s.state.speaking).toBe(true);
+    // Mute was asked for before the speech began: the echo guard leaves the track to Mute.
+    expect(track.mute).not.toHaveBeenCalled();
+    finish();
+    await toggling;
+    expect(s.state.micOn).toBe(false);
+  });
+
   it("says why a session could not start, and leaves the room", async () => {
     const busy = new ApiFailure(409, "conflict", "A voice session is already open on another device.");
     const s = new VoiceSession(deps(jest.fn(async () => Promise.reject(busy))));
     await s.connect();
     expect(s.state).toMatchObject({ phase: "idle", error: "A voice session is already open on another device." });
     expect(mock.__lastRoom().disconnect).toHaveBeenCalled();
+    expect(hapticsMuted()).toBe(false);
+  });
+
+  it("says why a join failed when the room reports Disconnected before connect rejects", async () => {
+    const s = new VoiceSession(deps());
+    const pending = s.connect();
+    const room = mock.__lastRoom();
+    room.connect.mockImplementationOnce(async () => {
+      room.__dropped();
+      throw new Error("could not establish pc connection");
+    });
+    await pending;
+    expect(s.state).toMatchObject({ phase: "idle", error: "could not establish pc connection" });
+    expect(room.disconnect).toHaveBeenCalled();
+    expect(hapticsMuted()).toBe(false);
+  });
+
+  it("reports a room that drops after joining but before the mic opens", async () => {
+    const s = new VoiceSession(deps());
+    const pending = s.connect();
+    const room = mock.__lastRoom();
+    room.localParticipant.setMicrophoneEnabled.mockImplementationOnce(async () => room.__dropped());
+    await pending;
+    expect(s.state).toMatchObject({ phase: "idle", error: "The connection dropped while joining." });
     expect(hapticsMuted()).toBe(false);
   });
 
