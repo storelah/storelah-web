@@ -25,7 +25,7 @@ import { heldMissing, placeName } from "@storelah/shared/capture/held-reason";
 import type { CaptureResponse, FieldDTO } from "@storelah/shared/domain/dto";
 
 import { AppIcon } from "@/features/apps/AppIcon";
-import { ApiFailure } from "@/lib/api/client";
+import { failureText } from "@/lib/api/client";
 import {
   getCaptureView,
   postCaptureAction,
@@ -44,15 +44,6 @@ import { EntryFields, FieldValueInput } from "./EntryFields";
 
 const ROW_MIN_HEIGHT = 56;
 const ICON = 32;
-
-/**
- * A failed request in words: the server's when it answered (every validation message), else `offline`, which says
- * what did not happen and how to fix it (the request never reached the server).
- */
-export function failureText(e: unknown, offline: string): string {
-  if (e instanceof ApiFailure) return e.errors.length ? e.errors.join("; ") : e.message;
-  return offline;
-}
 
 const NOT_SAVED = "Not saved. Check your connection, then try again.";
 const NOT_DISCARDED = "Not discarded. Check your connection, then try again.";

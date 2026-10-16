@@ -38,7 +38,7 @@ export function buildRequestBody<M extends UIMessage>(
   };
 }
 
-/** A dropped or refused connection before any answer: status 0, as the SSE client names it. */
+/** A dropped or refused connection, before the answer or part way through it: status 0, as the SSE client names it. */
 const OFFLINE = "Check your connection, then try again.";
 
 /**
@@ -48,9 +48,42 @@ const OFFLINE = "Check your connection, then try again.";
 export const CHAT_CHANGED = "This conversation changed elsewhere. Reload to see the latest.";
 
 /**
- * The fetch the transport sends with: expo/fetch (its body streams on iOS and Android), the auth headers added, and
- * a failed response thrown as its ApiFailure. A stopped request rethrows the abort as it is, so the SDK reads it as
- * stopped, not failed.
+ * A reply whose connection dropped while its body streamed. expo/fetch errors the body with a plain Error in the
+ * platform's words ("The network connection was lost.", OkHttp's "unexpected end of stream"), and the SDK passes it
+ * on as it is, just as it passes on an error the reply streamed in the server's own words; so buildFetch reads the
+ * body through readDropped, which turns the first into this.
+ */
+export class StreamDropped extends Error {
+  constructor() {
+    super(OFFLINE);
+    this.name = "StreamDropped";
+  }
+}
+
+/** `body` read as it is, a failed read turned into StreamDropped; a stop rethrows its abort, so it stays a stop. */
+function readDropped(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal | null | undefined,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } catch (e) {
+        controller.error(signal?.aborted ? e : new StreamDropped());
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
+/**
+ * The fetch the transport sends with: expo/fetch (its body streams on iOS and Android), the auth headers added, a
+ * failed response thrown as its ApiFailure, and a connection that drops part way through the body as StreamDropped. A
+ * stopped request rethrows the abort as it is, so the SDK reads it as stopped, not failed.
  */
 export async function buildFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const headers = await authHeaders(init.headers);
@@ -69,8 +102,10 @@ export async function buildFetch(input: RequestInfo | URL, init: RequestInit = {
     throw new ApiFailure(0, "retry", OFFLINE);
   }
   if (!res.ok) throw await failureOf(res, headers.has("cookie"));
-  // expo/fetch's response has the body stream and status the SDK reads; it is not the DOM Response class.
-  return res as unknown as Response;
+  // What the SDK reads of the answer (HttpChatTransport): ok, status, headers and the body stream. expo/fetch's
+  // response is not the DOM Response class, and its body is a getter, so the read-through body goes on a copy.
+  const body = res.body && readDropped(res.body, init.signal);
+  return { ok: res.ok, status: res.status, headers: res.headers, body } as unknown as Response;
 }
 
 /**
@@ -144,8 +179,9 @@ export function chatFailure(error: Error | undefined | null): ChatFailure | null
       ...(hold ? { holdFor: hold } : {}),
     };
   }
-  // A dropped stream reaches the SDK as a TypeError from the reader; the server's own words come as a plain Error.
-  if (error.name === "TypeError" || !error.message) {
+  // A dropped stream is StreamDropped (buildFetch), or a TypeError from a fetch that throws one (the browser's); the
+  // server's own words come as a plain Error.
+  if (error instanceof StreamDropped || error.name === "TypeError" || !error.message) {
     return { message: OFFLINE, status: 0, retryable: true, refused: false, stale: false };
   }
   return { message: error.message, status: 200, retryable: false, refused: false, stale: false };
