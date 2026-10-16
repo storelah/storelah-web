@@ -1,0 +1,105 @@
+/**
+ * Seeds a signed-in test user for the Expo app's Maestro flows (apps/mobile/.maestro): a workspace with every default
+ * template's app and its sample entries, a calendar (no template has one) so all fifteen view types draw, one capture
+ * and one builder chat. Then prints the E2E sign-in link (scripts/dev-session.ts), the flows' SESSION_URL. Run it before
+ * each run of the flows: their last flow signs out, which ends the session.
+ * Test database only: it refuses anything but localhost:5499 (assertTestDatabase in scripts/local-only.ts).
+ *
+ *   pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts [email] [--reseed]
+ *
+ * The apps are made once per user; --reseed deletes that user's apps, captures and builder chats and makes them again.
+ */
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { applyBlueprint } from "@/lib/ai/blueprint";
+import { saveConversation } from "@/lib/conversations";
+import { db, pool, withTenant } from "@/lib/db/client";
+import * as t from "@/lib/db/schema";
+import { ensureWorkspace } from "@/lib/db/workspace";
+import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
+import { sampleRecords } from "@/lib/templates/sample";
+import { toBlueprint } from "@/lib/templates/spec";
+import { mintSession } from "./dev-session";
+import { assertTestDatabase } from "./local-only";
+
+const DEFAULT_EMAIL = "mobile-e2e@storelah.test";
+
+/** Adds a calendar of the app's first table that has a date and a title-like field. */
+async function addCalendar(tenantId: string, appId: string, tpl: (typeof DEFAULT_TEMPLATES)[number]): Promise<void> {
+  for (const c of tpl.spec.collections) {
+    const date = c.fields.find((f) => f.type === "date" || f.type === "datetime");
+    const title = c.fields.find((f) => f.type === "text" || f.type === "select");
+    if (!date || !title) continue;
+    await withTenant(tenantId, (tx) =>
+      tx.insert(t.components).values({
+        tenantId,
+        appId,
+        type: "calendar",
+        version: 1,
+        title: "Calendar",
+        config: { collection: c.key, dateField: date.key, titleField: title.key },
+        position: 99,
+      }),
+    );
+    return;
+  }
+}
+
+async function seedApps(tenantId: string, userId: string): Promise<void> {
+  const today = new Date();
+  for (const [i, tpl] of DEFAULT_TEMPLATES.entries()) {
+    const { appId } = await applyBlueprint(tenantId, `mobile-e2e: ${tpl.name}`, toBlueprint(tpl.spec), {
+      color: tpl.spec.app.color ?? null,
+      themed: tpl.spec.app.themed ?? true,
+    });
+    const rows = sampleRecords(tpl.spec, today);
+    await withTenant(tenantId, async (tx) => {
+      for (const [key, list] of Object.entries(rows)) {
+        if (list.length === 0) continue;
+        const [col] = await tx
+          .select({ id: t.collections.id })
+          .from(t.collections)
+          .where(and(eq(t.collections.appId, appId), eq(t.collections.key, key)));
+        if (col) await tx.insert(t.records).values(list.map((data) => ({ tenantId, collectionId: col.id, data, source: "form" })));
+      }
+    });
+    if (i === 0) await addCalendar(tenantId, appId, tpl);
+  }
+  const messages = [{ id: "m1", role: "user", parts: [{ type: "text", text: "A gym tracker" }] }] as never;
+  await saveConversation(tenantId, userId, randomUUID(), messages, null);
+  await withTenant(tenantId, async (tx) => {
+    const [col] = await tx.select({ id: t.collections.id }).from(t.collections).where(eq(t.collections.tenantId, tenantId)).limit(1);
+    if (!col) throw new Error("no collection to file the sample capture under; did the templates apply?");
+    await tx.insert(t.captures).values({ tenantId, kind: "text", transcript: "bench press 3 sets 60kg", status: "saved", collectionId: col.id });
+  });
+}
+
+async function main() {
+  assertTestDatabase("mobile-e2e-seed");
+  const args = process.argv.slice(2);
+  const email = args.find((a) => !a.startsWith("--")) ?? DEFAULT_EMAIL;
+  const { userId, cookieHeader } = await mintSession({ email });
+  // Consent is the gate's last step: given here, the flows land on the Apps tab.
+  await db.update(t.authUsers).set({ aiConsentAt: new Date() }).where(eq(t.authUsers.id, userId));
+  const tenantId = await ensureWorkspace(userId, email.split("@")[0]);
+  const apps = await withTenant(tenantId, (tx) => tx.select({ id: t.apps.id }).from(t.apps).where(eq(t.apps.tenantId, tenantId)));
+  if (apps.length > 0 && args.includes("--reseed")) {
+    // seedApps also saves a capture and a builder chat each run, and a capture outlives its app (collection_id is set
+    // null), so clear those too or every reseed adds another copy to Logs and Chats.
+    await withTenant(tenantId, async (tx) => {
+      await tx.delete(t.captures).where(eq(t.captures.tenantId, tenantId));
+      await tx.delete(t.conversations).where(and(eq(t.conversations.tenantId, tenantId), eq(t.conversations.userId, userId)));
+      await tx.delete(t.apps).where(eq(t.apps.tenantId, tenantId));
+    });
+  }
+  if (apps.length === 0 || args.includes("--reseed")) await seedApps(tenantId, userId);
+  console.log(`storelah://dev/session?cookie=${encodeURIComponent(cookieHeader)}`);
+}
+
+main()
+  .catch((e) => {
+    console.error(`mobile-e2e-seed: ${(e as Error).message}`);
+    process.exitCode = 1;
+  })
+  .finally(() => pool.end());

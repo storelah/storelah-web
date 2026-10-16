@@ -1,0 +1,47 @@
+# Entries in My data (the Overview draws no forms or tables: they live here). Add Entry opens the app's own form for
+# the table; add two entries, delete one, undo, then delete both. (Entries cannot be edited in place: the API has no
+# record update, on the web either.)
+appId: com.storelah.app
+name: Add and delete entries
+tags: [apps, records]
+---
+- runFlow:
+    file: subflows/open-app.yaml
+    env:
+      SLUG: todos
+- tapOn:
+    id: "app-view-data"
+- extendedWaitUntil:
+    visible:
+      id: "table-tasks-add"
+    timeout: 20000
+- runFlow:
+    file: subflows/add-task.yaml
+    env:
+      TASK: "Sim first task"
+- runFlow:
+    file: subflows/add-task.yaml
+    env:
+      TASK: "Sim second task"
+- takeScreenshot: SIM-M4-records-added
+# Delete one, undo, delete both. Selecting is a tap on the row; Delete sits in the table's header.
+- runFlow:
+    file: subflows/select-row.yaml
+    env:
+      ROW: ".*Sim second task.*"
+- runFlow: subflows/delete-selected.yaml
+- assertNotVisible: ".*Sim second task.*"
+- takeScreenshot: SIM-M4-records-deleted-one
+- tapOn: "Undo"
+- runFlow:
+    file: subflows/select-row.yaml
+    env:
+      ROW: ".*Sim second task.*"
+- runFlow:
+    file: subflows/select-row.yaml
+    env:
+      ROW: ".*Sim first task.*"
+- runFlow: subflows/delete-selected.yaml
+- assertNotVisible: ".*Sim second task.*"
+- assertNotVisible: ".*Sim first task.*"
+- takeScreenshot: SIM-M4-records-deleted

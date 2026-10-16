@@ -8,6 +8,7 @@ import { FloatingTabBar, type FloatingTabBarProps } from "@/features/shell/Float
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useActivityHeartbeat } from "@/lib/activity";
 import { useSession } from "@/lib/auth/session";
+import { useAppsEdit } from "@/store/apps-edit";
 import { useDockPhase } from "@/store/dock";
 
 // The signed-in shell: Apps and Logs under one floating bar, with the capture dock's orb in its middle and the capture
@@ -17,6 +18,8 @@ import { useDockPhase } from "@/store/dock";
 // they do under the web's veil: the recording ends on the page it started on.
 export default function TabsLayout() {
   const { state } = useSession();
+  // The apps grid's trash bar takes the bar's place while the grid is in edit mode.
+  const editing = useAppsEdit((s) => s.editing);
   const inside = state === "ready" || state === "readOnly";
   useActivityHeartbeat(state === "ready");
   useOnboardingOnce(inside);
@@ -29,7 +32,10 @@ export default function TabsLayout() {
   return (
     <DockProvider>
       <View style={styles.root}>
-        <Tabs tabBar={(props) => <DockTabBar {...props} />} screenOptions={{ headerShown: false, animation: "none" }}>
+        <Tabs
+          tabBar={(props) => <DockTabBar {...props} hidden={editing} />}
+          screenOptions={{ headerShown: false, animation: "none" }}
+        >
           <Tabs.Screen name="apps" options={{ title: "Apps" }} />
           <Tabs.Screen name="logs" options={{ title: "Logs" }} />
         </Tabs>

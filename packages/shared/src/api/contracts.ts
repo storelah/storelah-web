@@ -91,6 +91,8 @@ export const Capture = Type.Object({
   recordIds: Type.Array(Type.String()),
   error: Nullable(Type.String()),
   appId: Nullable(Type.String()),
+  /** Where its recording is stored; set for a voice capture whose audio GET /api/captures/[id]/audio can play. */
+  mediaKey: Type.Optional(Nullable(Type.String())),
   updatedAt: Iso,
   createdAt: Iso,
 });

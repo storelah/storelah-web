@@ -1,0 +1,20 @@
+# The Apps tab at the top of its grid: the first tap shows the tab, a second goes back to the grid from an open app,
+# and the grid (which keeps its scroll position) is pulled back to its first row, clear of the large title.
+appId: com.storelah.app
+---
+- tapOn:
+    id: "tab-apps"
+- tapOn:
+    id: "tab-apps"
+- extendedWaitUntil:
+    visible:
+      id: "apps-scroll"
+    timeout: 30000
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 85%
+          duration: 300
+- waitForAnimationToEnd

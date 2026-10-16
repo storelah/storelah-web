@@ -6,6 +6,8 @@ import AppsScreen from "../../app/(tabs)/apps/index";
 import LogsScreen from "../../app/(tabs)/logs/index";
 import { useSession, type SessionState } from "@/lib/auth/session";
 
+// Edit mode (useEditMode) reaches the API client; the client's auth is not under test here.
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "") } }));
 jest.mock("@/lib/auth/session", () => ({ useSession: jest.fn() }));
 // Apps and Logs read their lists; they do not matter to the notice.
 jest.mock("expo-router", () => ({
@@ -20,6 +22,7 @@ jest.mock("@/lib/api/queries/captures", () => ({
 jest.mock("@/lib/api/queries/templates", () => ({ useTemplates: jest.fn() }));
 jest.mock("@/lib/api/queries/apps", () => ({
   useApps: () => ({ data: undefined, isPending: true, isError: false, refetch: jest.fn() }),
+  useRemoveApp: () => ({ mutate: jest.fn() }),
 }));
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };

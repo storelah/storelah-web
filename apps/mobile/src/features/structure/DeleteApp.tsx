@@ -7,7 +7,7 @@ import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 
 import { ApiFailure } from "@/lib/api/client";
 import { useDeleteApp, type AppBundle } from "@/lib/api/queries/apps";
-import { confirmDestructive } from "@/lib/auth/sign-out";
+import { confirmDestructive } from "@/ui/alerts";
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
 import { Text } from "@/ui/Text";

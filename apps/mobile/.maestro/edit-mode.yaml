@@ -1,0 +1,34 @@
+# The Apps grid's edit mode: hold a card to get its menu (Edit Name & Icon, Delete App), close it, then Done.
+appId: com.storelah.app
+name: Apps grid edit mode
+tags: [apps, edit]
+---
+- runFlow: subflows/apps-top.yaml
+- longPressOn:
+    id: "app-card-upkeep"
+- extendedWaitUntil:
+    visible:
+      id: "app-menu-upkeep"
+    timeout: 10000
+- assertVisible:
+    id: "app-menu-edit-upkeep"
+- assertVisible:
+    id: "app-menu-delete-upkeep"
+- takeScreenshot: SIM-M4-edit-menu
+# A touch anywhere else closes it (its backdrop is clear and hidden from accessibility, so tap a point).
+- tapOn:
+    point: "75%,70%"
+- assertNotVisible:
+    id: "app-menu-upkeep"
+- takeScreenshot: SIM-M4-edit-mode
+- runFlow:
+    when:
+      visible:
+        id: "edit-done"
+    commands:
+      - tapOn:
+          id: "edit-done"
+- extendedWaitUntil:
+    visible:
+      id: "tab-apps"
+    timeout: 10000
