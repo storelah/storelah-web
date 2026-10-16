@@ -1,10 +1,12 @@
-// The views of the app page under its header: the Overview (the renderer, over the batch data query), My data (every
-// table's entries, with add, delete and undo: DataTables) and each table's columns (Settings, drawn from the bundle
-// alone until the structure editor, T35, replaces it in place); Recordings has its own feed.
+// The views of the app page under its header: the Overview (the renderer, over the batch data query, then "Add
+// Component" for a writable session), My data (every table's entries, with add, delete and undo: DataTables) and each
+// table's columns (Settings, drawn from the bundle alone until the structure editor, T35, replaces it in place);
+// Recordings has its own feed.
 import { StyleSheet, View } from "react-native";
 
 import type { AppViewName } from "@storelah/shared/app/views";
 
+import { AddComponentButton } from "@/features/design/DesignViewBox";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { Renderer } from "@/renderer/Renderer";
 
@@ -52,6 +54,7 @@ export function ViewBody({
   bundle,
   f,
   onFilters,
+  canEdit = false,
 }: {
   view: Exclude<AppViewName, "recordings">;
   bundle: AppBundle;
@@ -59,10 +62,17 @@ export function ViewBody({
   f?: readonly string[];
   /** Replaces the route's page filters (the filter chips). */
   onFilters?: (f: string[]) => void;
+  /** A writable session: the Overview ends with "Add Component" (the design sheet). */
+  canEdit?: boolean;
 }) {
   switch (view) {
     case "overview":
-      return <Renderer bundle={bundle} f={f} onFilters={onFilters} />;
+      return (
+        <>
+          <Renderer bundle={bundle} f={f} onFilters={onFilters} />
+          {canEdit ? <AddComponentButton slug={bundle.app.slug} /> : null}
+        </>
+      );
     case "data":
       return <DataTables bundle={bundle} />;
     case "structure":

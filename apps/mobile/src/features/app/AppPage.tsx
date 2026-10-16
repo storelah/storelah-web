@@ -136,7 +136,7 @@ export function AppPage({
         >
           {top}
           {bundle && view !== "recordings" ? (
-            <ViewBody view={view} bundle={bundle} f={f} onFilters={onFilters} />
+            <ViewBody view={view} bundle={bundle} f={f} onFilters={onFilters} canEdit={canEdit} />
           ) : null}
         </KeyboardAwareScrollView>
       )}

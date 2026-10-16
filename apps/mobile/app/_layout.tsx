@@ -4,13 +4,14 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ApiFailure } from "@/lib/api/client";
 import { SessionProvider } from "@/lib/auth/session";
+import { COLORS } from "@/ui/tokens";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -52,6 +53,16 @@ export default function RootLayout() {
               <StatusBar style="dark" />
               <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="onboarding" options={{ presentation: "fullScreenModal" }} />
+                <Stack.Screen
+                  name="apps/[slug]/design"
+                  options={{
+                    presentation: "formSheet",
+                    sheetAllowedDetents: [0.6, 1],
+                    sheetGrabberVisible: Platform.OS === "ios",
+                    sheetExpandsWhenScrolledToEdge: true,
+                    contentStyle: { backgroundColor: COLORS.bg },
+                  }}
+                />
               </Stack>
             </SessionProvider>
           </QueryClientProvider>

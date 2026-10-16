@@ -11,7 +11,7 @@ import type { ConfigOf } from "@storelah/shared/registry/components";
 import { kanbanDate, kanbanTotal } from "@storelah/shared/render/kanban";
 
 import { Text } from "@/ui/Text";
-import { FONTS, RADII, SPACE, TYPE, useInk, type Ink } from "@/ui/tokens";
+import { FONTS, ON_COLOR_RAISED, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
 import { CardTitle, Short } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
@@ -39,7 +39,6 @@ type Fields = { title?: Field; subtitle?: Field; amount?: Field; date?: Field; s
 function KanbanView({ data: { groups, sums }, ctx }: ViewProps<ConfigOf<"kanban">, ComponentDataByType["kanban"]>) {
   const { config } = ctx;
   const fill = fillOf(config, ctx.colors);
-  const ink = useInk();
   const [width, setWidth] = useState(0);
   const total = kanbanTotal(groups);
   const { field } = ctx;
@@ -55,8 +54,6 @@ function KanbanView({ data: { groups, sums }, ctx }: ViewProps<ConfigOf<"kanban"
     [field, titleField, subtitleField, amountField, dateField, sumField],
   );
   const column = kanbanColumnWidth(width);
-  // A card in a column: white on the grey column, a stronger translucent white on a colour card's tinted column.
-  const raised = fill ? ink.surface2 : ink.bg;
 
   return (
     <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
@@ -88,8 +85,7 @@ function KanbanView({ data: { groups, sums }, ctx }: ViewProps<ConfigOf<"kanban"
                 sum={sums && fields.sum ? (sums[groupKey(g)] ?? 0) : null}
                 fields={fields}
                 width={column}
-                raised={raised}
-                ink={ink}
+                onColor={fill != null}
               />
             ))}
           </ScrollView>
@@ -104,16 +100,18 @@ const Column = memo(function Column({
   sum,
   fields,
   width,
-  raised,
-  ink,
+  onColor,
 }: {
   group: RowGroup;
   sum: number | null;
   fields: Fields;
   width: number;
-  raised: string;
-  ink: Ink;
+  onColor: boolean;
 }) {
+  // Read inside the card, so a colour card's re-declared tokens apply (the board itself is drawn outside them).
+  const ink = useInk();
+  // A card in a column: white on the grey column, a stronger translucent white on a colour card's tinted column.
+  const raised = onColor ? ON_COLOR_RAISED : ink.bg;
   const more = g.count - g.rows.length;
   const sumText = sum != null ? shortValue(sum, fields.sum) : null;
   return (
@@ -136,7 +134,7 @@ const Column = memo(function Column({
       </View>
       <View style={styles.cards}>
         {g.rows.map((r) => (
-          <KanbanCard key={r.id} data={r.data} fields={fields} raised={raised} />
+          <KanbanCard key={r.id} id={r.id} data={r.data} fields={fields} raised={raised} />
         ))}
       </View>
       {g.rows.length === 0 ? (
@@ -155,7 +153,17 @@ const Column = memo(function Column({
   );
 });
 
-function KanbanCard({ data, fields, raised }: { data: Record<string, unknown>; fields: Fields; raised: string }) {
+function KanbanCard({
+  id,
+  data,
+  fields,
+  raised,
+}: {
+  id: string;
+  data: Record<string, unknown>;
+  fields: Fields;
+  raised: string;
+}) {
   const title = formatValue(data[fields.title?.key ?? ""], fields.title) || "Untitled";
   const sub = fields.subtitle ? formatValue(data[fields.subtitle.key], fields.subtitle) : "";
   const amount = fields.amount ? data[fields.amount.key] : undefined;
@@ -165,6 +173,7 @@ function KanbanCard({ data, fields, raised }: { data: Record<string, unknown>; f
   return (
     <View
       style={[styles.card, { backgroundColor: raised }]}
+      testID={`kanban-card-${id}`}
       accessible
       accessibilityLabel={[title, meta, amountText?.full].filter(Boolean).join(", ")}
     >
