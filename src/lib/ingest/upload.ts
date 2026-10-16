@@ -14,6 +14,7 @@
  *    sizes and rates are checked, never trusted); an MP3's is the sum of every frame's duration.
  *  - typed text: at most MAX_TEXT_CHARS.
  */
+import { WAV_FORMAT } from "@storelah/shared/capture/wav-format";
 
 /** Largest request body accepted (multipart framing included). */
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -27,8 +28,8 @@ export const MAX_TEXT_CHARS = 2000;
 export type AudioFormat = "wav" | "mp3";
 export const AUDIO_MIME: Record<AudioFormat, "audio/wav" | "audio/mpeg"> = { wav: "audio/wav", mp3: "audio/mpeg" };
 
-/** The only WAV taken: what the recorder writes. */
-export const WAV_FORMAT = { audioFormat: 1, channels: 1, sampleRate: 16000, bitsPerSample: 16 } as const;
+/** The only WAV taken: what the recorders write (the phone's recorder options read the same shared constant). */
+export { WAV_FORMAT };
 const WAV_BLOCK_ALIGN = (WAV_FORMAT.channels * WAV_FORMAT.bitsPerSample) / 8;
 const WAV_BYTE_RATE = WAV_FORMAT.sampleRate * WAV_BLOCK_ALIGN;
 
