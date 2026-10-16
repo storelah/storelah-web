@@ -1,0 +1,61 @@
+# The app's Settings view (structure): name and icon, tables and columns, components, publish, delete. The identity
+# sheet opens from it and closes again.
+appId: com.storelah.app
+name: App structure (Settings view)
+tags: [apps, structure]
+---
+- runFlow:
+    file: subflows/open-app.yaml
+    env:
+      SLUG: gym
+# Holding an Overview tile lifts it and opens its menu (Move Earlier, Move Later, Delete) where the finger is.
+- longPressOn:
+    id: "tile-actions-.*"
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: "component-menu-later"
+    timeout: 10000
+- assertVisible:
+    id: "component-menu-delete"
+- takeScreenshot: SIM-M4-tile-menu
+- tapOn:
+    point: "75%,35%"
+- assertNotVisible:
+    id: "component-menu-later"
+- tapOn:
+    id: "app-view-structure"
+- extendedWaitUntil:
+    visible:
+      id: "structure-view"
+    timeout: 15000
+- takeScreenshot: SIM-M4-structure-1
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 700
+- takeScreenshot: SIM-M4-structure-2
+- scrollUntilVisible:
+    element: "Components"
+    direction: DOWN
+- takeScreenshot: SIM-M4-structure-3
+- scrollUntilVisible:
+    element:
+      id: "structure-identity"
+    direction: UP
+- tapOn:
+    id: "structure-identity"
+- extendedWaitUntil:
+    visible:
+      id: "identity-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "identity-name"
+- takeScreenshot: SIM-M4-identity-sheet
+- tapOn:
+    id: "identity-cancel"
+- extendedWaitUntil:
+    visible:
+      id: "structure-view"
+    timeout: 10000

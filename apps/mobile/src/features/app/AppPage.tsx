@@ -21,6 +21,7 @@ import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
+import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
 import { AppThemeProvider, RADII, SPACE } from "@/ui/tokens";
 
@@ -67,6 +68,8 @@ export function AppPage({
   }, [qc, slug]);
   const app = bundle?.app;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // An Overview tile in the hand (SortableBento): the page holds still under it.
+  const [dragging, setDragging] = useState(false);
   useDockTarget(app?.id);
   // From the app's own colour fields, so a palette change (applied to the cached bundle at once) recolours the page
   // before the server's resolved tokens come back.
@@ -125,26 +128,39 @@ export function AppPage({
 
   return (
     <AppThemeProvider theme={theme}>
-      {screen}
-      {bundle && view === "recordings" ? (
-        <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} />
-      ) : (
-        // Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard.
-        <KeyboardAwareScrollView
-          testID="app-scroll"
-          bottomOffset={SPACE.lg}
-          keyboardShouldPersistTaps="handled"
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
-          scrollIndicatorInsets={{ bottom: tabBarInset }}
-          refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
-        >
-          {top}
-          {bundle && view !== "recordings" ? (
-            <ViewBody view={view} bundle={bundle} f={f} onFilters={onFilters} canEdit={canEdit} />
-          ) : null}
-        </KeyboardAwareScrollView>
-      )}
+      {/* The Overview tiles' menus float over the page, clear of the tab bar. */}
+      <PortalScope bottomInset={tabBarInset}>
+        {screen}
+        {bundle && view === "recordings" ? (
+          <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} />
+        ) : (
+          // Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard.
+          <KeyboardAwareScrollView
+            testID="app-scroll"
+            bottomOffset={SPACE.lg}
+            keyboardShouldPersistTaps="handled"
+            // A form's multiline field has no return key to close the keyboard: dragging the page does.
+            keyboardDismissMode="interactive"
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
+            scrollIndicatorInsets={{ bottom: tabBarInset }}
+            scrollEnabled={!dragging}
+            refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+          >
+            {top}
+            {bundle && view !== "recordings" ? (
+              <ViewBody
+                view={view}
+                bundle={bundle}
+                f={f}
+                onFilters={onFilters}
+                canEdit={canEdit}
+                onDragging={setDragging}
+              />
+            ) : null}
+          </KeyboardAwareScrollView>
+        )}
+      </PortalScope>
     </AppThemeProvider>
   );
 }

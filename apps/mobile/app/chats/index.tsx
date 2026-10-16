@@ -19,6 +19,8 @@ export default function ChatsScreen() {
         options={{
           headerShown: true,
           title: "Chats",
+          // The screen behind is the settings stack, whose route name ("settings") would be read out otherwise.
+          headerBackTitle: "Settings",
           headerLargeTitleEnabled: true,
           contentStyle: { backgroundColor: COLORS.bg },
         }}

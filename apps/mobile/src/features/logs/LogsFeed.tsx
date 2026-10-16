@@ -184,7 +184,9 @@ export function LogsFeed({
   // After a failed page only Try Again asks again: the footer's banner changes the content size, which fires
   // onEndReached, and retrying from there would loop on an outage.
   const onEndReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+    // cancelRefetch false: a second call before the re-render (FlashList fires onEndReached again while the list
+    // settles) joins the page already on its way instead of cancelling it and asking again.
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage({ cancelRefetch: false });
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   return (
