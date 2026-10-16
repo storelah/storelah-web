@@ -147,7 +147,6 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.lineStrong,
-    boxShadow: "0 8px 24px -12px rgba(0, 0, 0, 0.18)",
   },
   chipRow: { flexDirection: "row", paddingTop: SPACE.sm + 4, paddingHorizontal: SPACE.sm + 4 },
   chip: {
