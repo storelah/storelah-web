@@ -2,15 +2,20 @@ import { Redirect, Tabs } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
+import { DockVeil } from "@/features/capture/Veil";
 import { useOnboardingOnce } from "@/features/onboarding/useOnboarding";
-import { FloatingTabBar } from "@/features/shell/FloatingTabBar";
+import { FloatingTabBar, type FloatingTabBarProps } from "@/features/shell/FloatingTabBar";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useActivityHeartbeat } from "@/lib/activity";
 import { useSession } from "@/lib/auth/session";
 import { useAppsEdit } from "@/store/apps-edit";
+import { useDockPhase } from "@/store/dock";
 
 // The signed-in shell: Apps and Logs under one floating bar, with the capture dock's orb in its middle and the capture
-// cards and text field floating over every tab screen. Tab switches never animate (04-DESIGN-SYSTEM.md).
+// cards and text field floating over every tab screen. Tab switches never animate (04-DESIGN-SYSTEM.md). While
+// recording, the veil covers the tab screens but not the bar: it is drawn just before the bar, in the tab view's own
+// layer, so the orb stays on top of it and the waveform (in the overlay) above both. The tabs hold still meanwhile, as
+// they do under the web's veil: the recording ends on the page it started on.
 export default function TabsLayout() {
   const { state } = useSession();
   // The apps grid's trash bar takes the bar's place while the grid is in edit mode.
@@ -28,7 +33,7 @@ export default function TabsLayout() {
     <DockProvider>
       <View style={styles.root}>
         <Tabs
-          tabBar={(props) => <FloatingTabBar {...props} hidden={editing} orb={<DockOrb />} />}
+          tabBar={(props) => <DockTabBar {...props} hidden={editing} />}
           screenOptions={{ headerShown: false, animation: "none" }}
         >
           <Tabs.Screen name="apps" options={{ title: "Apps" }} />
@@ -37,6 +42,17 @@ export default function TabsLayout() {
         <DockOverlay />
       </View>
     </DockProvider>
+  );
+}
+
+/** The veil, then the bar with the dock's orb in its middle; the tabs are locked while recording. */
+function DockTabBar(props: FloatingTabBarProps) {
+  const recording = useDockPhase() === "recording";
+  return (
+    <>
+      <DockVeil />
+      <FloatingTabBar {...props} orb={<DockOrb />} locked={recording} />
+    </>
   );
 }
 

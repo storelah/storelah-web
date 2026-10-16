@@ -2,13 +2,17 @@
 // shoulder, the capture cards stacked above it and the text field. DockProvider owns the state machine
 // (src/store/dock.ts) and runs its effects: the recording's timers and warm pings, the interruption rule, Android back,
 // and query invalidation when a capture lands. Captures file into the open app (useDockTarget), else the decision model
-// picks the app. Voice plugs in through `recorder` (T40b); without one the orb opens the text field.
+// picks the app. Voice: the phone's capture recorder (voice.ts) unless a `recorder` is given (tests); where there is
+// none (Android until T38b) the orb opens the text field. While recording the orb's light quickens and its bars follow
+// the voice (GlassOrb), a waveform with "Tap to send" floats above it (Waveform), and the page steps back behind the
+// veil (Veil.tsx, rendered by the tab layout under the bar, whose tabs hold still until the recording ends).
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
 import Animated, {
   FadeIn,
   FadeOut,
+  Keyframe,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -19,13 +23,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CaptureQueue } from "@storelah/shared/capture/queue-core";
 
 import { dockBottom, ORB_SIZE, TAB_BAR_HEIGHT } from "@/features/shell/FloatingTabBar";
-import { StaticOrb } from "@/features/shell/StaticOrb";
 import { qk } from "@/lib/api/queries/keys";
 import { invalidateRecords } from "@/lib/api/queries/records";
 import { useSession } from "@/lib/auth/session";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
-import { SPRING_SETTLE } from "@/ui/motion";
+import { EASE_OUT, SPRING_SETTLE } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
@@ -41,10 +44,15 @@ import {
 } from "@/store/dock";
 import { useDockTargetAppId } from "@/store/dock-target";
 
+import { GlassOrb } from "./GlassOrb";
 import { JobCardStack } from "./JobCardStack";
+import { ORB_PULSE, useVoiceMeter, type VoiceMeter } from "./meter";
 import { onCaptureChanged, useCaptureCards, useCaptureQueue } from "./queue";
 import { TextCapture } from "./TextCapture";
 import { warmCapture } from "./transport";
+import { VEIL_IN_MS } from "./Veil";
+import { useDockRecorder } from "./voice";
+import { Waveform } from "./Waveform";
 
 /** The voice half of the dock (T40b): opens the microphone, and stops it to send (into the outbox) or throw away. */
 export type DockRecorder = {
@@ -52,6 +60,8 @@ export type DockRecorder = {
   start(): Promise<void>;
   /** Closes the microphone; `send` hands the recording to the capture queue, filed into `appId`. */
   finish(send: boolean, appId: string | null): Promise<void>;
+  /** The input level (0..1) every few tens of ms while recording, for the orb and the waveform; returns the off. */
+  onLevel?(cb: (level: number) => void): () => void;
 };
 
 type DockApi = {
@@ -61,6 +71,8 @@ type DockApi = {
   /** No one who can capture is signed in (or the account is read-only). */
   disabled: boolean;
   queue: CaptureQueue | null;
+  /** The voice level while recording, on the UI thread (meter.ts). */
+  meter: VoiceMeter;
   run: (event: DockEvent) => void;
   sendText: (text: string) => void;
 };
@@ -73,35 +85,50 @@ function useDock(): DockApi {
   return dock;
 }
 
-export function DockProvider({ recorder = null, children }: { recorder?: DockRecorder | null; children: ReactNode }) {
+/**
+ * `recorder`: left out, the phone's own (voice.ts); null, no voice (the orb types); or a stand-in (tests).
+ */
+export function DockProvider({ recorder: given, children }: { recorder?: DockRecorder | null; children: ReactNode }) {
   const queryClient = useQueryClient();
   const { state, me } = useSession();
   const disabled = state !== "ready";
   const queue = useCaptureQueue(disabled ? undefined : me?.user.id);
   const phase = useDockStore((s) => s.phase);
   const appId = useDockTargetAppId();
+  const reduced = useReducedMotion();
+
+  // The recorder reports a call, Siri or leaving the app; the reducer decides to send or throw away.
+  const interruptedRef = useRef<() => void>(() => {});
+  const platform = useDockRecorder(queue, () => interruptedRef.current());
+  const recorder = given === undefined ? platform : given;
+  const meter = useVoiceMeter(recorder, phase === "recording", reduced);
 
   // Timers, AppState and BackHandler call the current recorder and app, not the ones of their first render.
   const latest = useRef({ recorder, appId });
   useEffect(() => {
     latest.current = { recorder, appId };
   });
+  // A recording files into the app that was open when it started, wherever the page has gone by the time it ends.
+  const recordingFor = useRef<string | null>(null);
 
   const perform = useCallback((effect: DockEffect) => {
     const { recorder: rec, appId: target } = latest.current;
     if (!effect || !rec) return;
     if (effect === "start") {
+      recordingFor.current = target;
       haptic.light();
       warmCapture();
       rec.start().catch((e: unknown) => {
         const message = e instanceof Error ? e.message : "it could not be opened";
+        haptic.error();
         useDockStore.getState().dispatch({ type: "micFailed", message: `Microphone unavailable: ${message}` });
       });
       return;
     }
     if (effect === "send") haptic.light();
-    void rec.finish(effect === "send", target).catch((e: unknown) => {
+    void rec.finish(effect === "send", recordingFor.current).catch((e: unknown) => {
       const message = e instanceof Error ? e.message : "the recording was lost";
+      haptic.error();
       useDockStore.getState().dispatch({ type: "micFailed", message: `Not saved: ${message}` });
     });
   }, []);
@@ -112,6 +139,9 @@ export function DockProvider({ recorder = null, children }: { recorder?: DockRec
     },
     [perform],
   );
+  useEffect(() => {
+    interruptedRef.current = () => run({ type: "interrupted", now: Date.now() });
+  }, [run]);
 
   const sendText = useCallback(
     (text: string) => {
@@ -174,24 +204,28 @@ export function DockProvider({ recorder = null, children }: { recorder?: DockRec
   );
 
   const value = useMemo<DockApi>(
-    () => ({ phase, voice: recorder != null, disabled, queue, run, sendText }),
-    [phase, recorder, disabled, queue, run, sendText],
+    () => ({ phase, voice: recorder != null, disabled, queue, meter, run, sendText }),
+    [phase, recorder, disabled, queue, meter, run, sendText],
   );
   return <DockContext.Provider value={value}>{children}</DockContext.Provider>;
 }
 
 /** The orb in the tab bar's middle slot, and the "Aa" badge on its shoulder. */
 export function DockOrb() {
-  const { phase, voice, disabled, run } = useDock();
+  const { phase, voice, disabled, meter, run } = useDock();
   const reduced = useReducedMotion();
   const recording = phase === "recording";
   const scale = useSharedValue(1);
+  const level = meter.level;
 
-  // Recording: the orb swells at once and settles back when it ends (state, ×ARMED_SCALE; none under Reduce Motion).
+  // Recording: the orb swells at once and settles back when it ends (state, ×ARMED_SCALE), and breathes a little
+  // with the voice (feedback, up to ×(1 + ORB_PULSE)). Neither under Reduce Motion: the bars still follow the voice.
   useEffect(() => {
     scale.set(withSpring(recording && !reduced ? ARMED_SCALE : 1, SPRING_SETTLE));
   }, [recording, reduced, scale]);
-  const armed = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  const armed = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() * (reduced ? 1 : 1 + level.get() * ORB_PULSE) }],
+  }));
 
   const label = recording ? "Stop and send" : voice ? "Record" : "Capture";
   const hint = disabled
@@ -207,6 +241,8 @@ export function DockOrb() {
       <Animated.View style={armed}>
         <PressableScale
           onPress={() => run({ type: "tap", now: Date.now(), voice })}
+          // On touch-down, so the veil, the swell and the waveform are up before the finger lifts (web onPointerDown).
+          commitOnPressIn={voice}
           disabled={disabled}
           accessibilityRole="button"
           accessibilityLabel={label}
@@ -214,7 +250,7 @@ export function DockOrb() {
           accessibilityState={{ selected: recording }}
           testID="tab-orb"
         >
-          <StaticOrb size={ORB_SIZE} />
+          <GlassOrb size={ORB_SIZE} live={recording} level={level} />
         </PressableScale>
       </Animated.View>
       {!recording && !disabled ? (
@@ -234,7 +270,7 @@ export function DockOrb() {
 
 /** What floats over the tab screens: the capture cards and the hint above the orb, and the text field. */
 export function DockOverlay() {
-  const { phase, queue, run, sendText } = useDock();
+  const { phase, queue, meter, run, sendText } = useDock();
   const cards = useCaptureCards(queue);
   const note = useDockStore((s) => s.note);
   const insets = useSafeAreaInsets();
@@ -254,6 +290,11 @@ export function DockOverlay() {
       <View pointerEvents="box-none" style={[styles.above, { bottom: above }]}>
         {/* Out of the way while recording or typing (the keyboard would cover them anyway). */}
         {phase === "idle" ? <JobCardStack cards={cards} onDismiss={dismiss} /> : null}
+        {phase === "recording" ? (
+          <Animated.View entering={WAVE_IN} exiting={WAVE_OUT}>
+            <Waveform meter={meter} />
+          </Animated.View>
+        ) : null}
         {phase === "idle" && note ? (
           <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={styles.note}>
             <Text variant="caption" accessibilityLiveRegion="polite" accessibilityRole="alert">
@@ -268,6 +309,18 @@ export function DockOverlay() {
 }
 
 const BADGE = 32;
+
+// The waveform follows the veil in, so its words never sit on the unblurred page; it leaves faster than it came.
+const WAVE_IN = new Keyframe({
+  0: { opacity: 0, transform: [{ translateY: 12 }] },
+  100: { opacity: 1, transform: [{ translateY: 0 }], easing: EASE_OUT },
+})
+  .duration(180)
+  .delay(VEIL_IN_MS);
+const WAVE_OUT = new Keyframe({
+  0: { opacity: 1, transform: [{ translateY: 0 }] },
+  100: { opacity: 0, transform: [{ translateY: 8 }], easing: EASE_OUT },
+}).duration(100);
 
 const styles = StyleSheet.create({
   orbSlot: { alignItems: "center", justifyContent: "center" },

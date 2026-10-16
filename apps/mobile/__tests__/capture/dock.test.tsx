@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
+import * as Audio from "expo-audio";
 import { AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -8,6 +9,7 @@ import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
 import { JobCardStack, cardStatus, cardTitle } from "@/features/capture/JobCardStack";
+import { DockVeil } from "@/features/capture/Veil";
 import { warmCapture } from "@/features/capture/transport";
 import { FAILED_STAY_MS, FILED_REST_MS, MAX_RECORDING_MS, WARM_EVERY_MS, useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
@@ -27,6 +29,8 @@ jest.mock("@/features/capture/queue", () => ({
   onCaptureChanged: () => () => {},
 }));
 jest.mock("@/features/capture/transport", () => ({ warmCapture: jest.fn() }));
+let mockReduceTransparency = false;
+jest.mock("@/features/shell/useReduceTransparency", () => ({ useReduceTransparency: () => mockReduceTransparency }));
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
 
@@ -41,12 +45,27 @@ function Wrapper({ children }: { children: ReactNode }) {
 function renderDock(recorder: DockRecorder | null = null) {
   return render(
     <DockProvider recorder={recorder}>
+      <DockVeil />
       <DockOrb />
       <DockOverlay />
     </DockProvider>,
     { wrapper: Wrapper },
   );
 }
+
+/** The dock as the app mounts it: no recorder given, so it records with the phone's own (expo-audio, mocked). */
+function renderPlatformDock() {
+  return render(
+    <DockProvider>
+      <DockOrb />
+      <DockOverlay />
+    </DockProvider>,
+    { wrapper: Wrapper },
+  );
+}
+
+// The orb's face and the veil are hidden from assistive tech (the button carries the label).
+const hidden = { includeHiddenElements: true } as const;
 
 const activate = (el: Parameters<typeof fireEvent>[0]) =>
   fireEvent(el, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
@@ -75,6 +94,7 @@ afterEach(() => {
   mockQueue.dismiss.mockClear();
   (warmCapture as jest.Mock).mockClear();
   mockCards = [];
+  mockReduceTransparency = false;
   useDockStore.getState().reset();
 });
 
@@ -153,6 +173,25 @@ describe("Dock with a recorder", () => {
     expect(warmCapture).toHaveBeenCalledTimes(2);
   });
 
+  it("files a recording into the app it started on, even when the page changes before it ends", () => {
+    jest.useFakeTimers({ now: 10_000 });
+    useDockTargetStore.setState({ appId: "app-1" });
+    const rec = recorder();
+    renderDock(rec);
+    activate(screen.getByRole("button", { name: "Record" }));
+    act(() => useDockTargetStore.setState({ appId: null }));
+    act(() => jest.advanceTimersByTime(1_000));
+    activate(screen.getByRole("button", { name: "Stop and send" }));
+    expect(rec.finish).toHaveBeenLastCalledWith(true, "app-1");
+
+    // The next recording takes the app that is open then.
+    act(() => jest.advanceTimersByTime(1_000));
+    activate(screen.getByRole("button", { name: "Record" }));
+    act(() => jest.advanceTimersByTime(1_000));
+    activate(screen.getByRole("button", { name: "Stop and send" }));
+    expect(rec.finish).toHaveBeenLastCalledWith(true, null);
+  });
+
   it("sends a forgotten recording at the time limit", () => {
     jest.useFakeTimers({ now: 10_000 });
     const rec = recorder();
@@ -200,6 +239,91 @@ describe("Dock with a recorder", () => {
     await act(async () => activate(screen.getByRole("button", { name: "Record" })));
     expect(screen.getByText("Microphone unavailable: permission denied")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Record" })).toBeOnTheScreen();
+  });
+});
+
+describe("Recording surface", () => {
+  function levelRecorder() {
+    let emit: ((l: number) => void) | null = null;
+    const off = jest.fn(() => void (emit = null));
+    const rec = {
+      start: jest.fn(async () => {}),
+      finish: jest.fn(async () => {}),
+      onLevel: jest.fn((cb: (l: number) => void) => {
+        emit = cb;
+        return off;
+      }),
+    } satisfies DockRecorder;
+    return { rec, off, emit: (l: number) => emit?.(l) };
+  }
+
+  it("draws the live glass orb, and while recording veils the page and shows the waveform over it", () => {
+    jest.useFakeTimers({ now: 10_000 });
+    const { rec, off } = levelRecorder();
+    renderDock(rec);
+    expect(screen.getByTestId("glass-orb", hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
+    expect(screen.queryByTestId("dock-waveform")).toBeNull();
+
+    activate(screen.getByRole("button", { name: "Record" }));
+    expect(screen.getByTestId("dock-veil", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("dock-veil-blur", hidden)).toBeOnTheScreen();
+    expect(screen.getByRole("image", { name: "Microphone level" })).toBeOnTheScreen();
+    expect(screen.getByText("Tap to send")).toBeOnTheScreen();
+    expect(rec.onLevel).toHaveBeenCalledTimes(1);
+
+    act(() => jest.advanceTimersByTime(1_000));
+    activate(screen.getByRole("button", { name: "Stop and send" }));
+    expect(off).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
+    expect(screen.queryByTestId("dock-waveform")).toBeNull();
+  });
+
+  it("veils with an opaque wash, no blur, under Reduce Transparency", () => {
+    mockReduceTransparency = true;
+    const { rec } = levelRecorder();
+    renderDock(rec);
+    activate(screen.getByRole("button", { name: "Record" }));
+    expect(screen.getByTestId("dock-veil", hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId("dock-veil-blur", hidden)).toBeNull();
+  });
+
+  it("taps start and stop with a light haptic, and a microphone failure with an error one", async () => {
+    jest.useFakeTimers({ now: 10_000 });
+    const light = jest.spyOn(haptic, "light");
+    const error = jest.spyOn(haptic, "error");
+    const { rec } = levelRecorder();
+    renderDock(rec);
+    activate(screen.getByRole("button", { name: "Record" }));
+    expect(light).toHaveBeenCalledTimes(1);
+    act(() => jest.advanceTimersByTime(1_000));
+    activate(screen.getByRole("button", { name: "Stop and send" }));
+    expect(light).toHaveBeenCalledTimes(2);
+    expect(error).not.toHaveBeenCalled();
+
+    rec.start.mockRejectedValueOnce(new Error("allow it in Settings to record"));
+    await act(async () => activate(screen.getByRole("button", { name: "Record" })));
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Microphone unavailable: allow it in Settings to record")).toBeOnTheScreen();
+  });
+
+  it("records with the phone's own recorder and files the WAV into the open app", async () => {
+    jest.useFakeTimers({ now: 10_000 });
+    useDockTargetStore.setState({ appId: "app-1" });
+    renderPlatformDock();
+    await act(async () => activate(screen.getByRole("button", { name: "Record" })));
+    expect(Audio.setAudioModeAsync).toHaveBeenCalledWith(expect.objectContaining({ allowsRecording: true }));
+    const native = (Audio as unknown as { __recorder: { record: jest.Mock } }).__recorder;
+    expect(native.record).toHaveBeenCalledTimes(1);
+
+    await act(async () => jest.advanceTimersByTime(1_500));
+    await act(async () => activate(screen.getByRole("button", { name: "Stop and send" })));
+    expect(mockQueue.submit).toHaveBeenCalledWith({
+      kind: "voice",
+      file: { uri: expect.stringMatching(/\.wav$/), type: "audio/wav" },
+      appId: "app-1",
+    });
+    expect(Audio.setAudioModeAsync).toHaveBeenLastCalledWith(expect.objectContaining({ allowsRecording: false }));
   });
 });
 
