@@ -2,7 +2,9 @@
 // has not started), a text box that grows from two lines to about seven and then scrolls, the model picker, and the
 // round send button. It sits on the keyboard (Build pins it there). Sending needs a word; the chat that sends it is
 // handed in as `onSend` by the screen that holds the conversation, and the button stays off without one.
-import { useState, type Ref } from "react";
+// Uncontrolled input, as TextCapture: the words live in the field and a ref, only "is there a word" is state, so
+// typing does not re-render the composer.
+import { useCallback, useRef, useState, type RefObject } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 
 import { MAX_CHAT_MESSAGE_CHARS } from "@storelah/shared/ai/prompt-limits";
@@ -40,7 +42,7 @@ export type PromptProps = {
   autoFocus?: boolean;
   disabled?: boolean;
   /** The text box, for the screen to give it the keyboard (Build does once its sheets close). */
-  inputRef?: Ref<TextInput>;
+  inputRef?: RefObject<TextInput | null>;
 };
 
 export function Prompt({
@@ -55,15 +57,26 @@ export function Prompt({
   inputRef,
 }: PromptProps) {
   const theme = useAppTheme();
-  const [text, setText] = useState("");
-  const words = sendable(text);
-  const canSend = !!onSend && !!words && !busy && !disabled;
+  const ownInput = useRef<TextInput>(null);
+  const input = inputRef ?? ownInput;
+  const text = useRef("");
+  const [hasWords, setHasWords] = useState(false);
+  const canSend = !!onSend && hasWords && !busy && !disabled;
   const canStop = busy && !!onStop;
 
+  const onChangeText = useCallback((next: string) => {
+    text.current = next;
+    const now = sendable(next) !== null;
+    setHasWords((was) => (was === now ? was : now));
+  }, []);
+
   function send() {
+    const words = sendable(text.current);
     if (!canSend || !words) return;
+    text.current = "";
+    input.current?.clear();
+    setHasWords(false);
     onSend?.(words);
-    setText("");
   }
 
   return (
@@ -91,9 +104,9 @@ export function Prompt({
         </View>
       ) : null}
       <TextInput
-        ref={inputRef}
-        value={text}
-        onChangeText={setText}
+        ref={input}
+        defaultValue=""
+        onChangeText={onChangeText}
         multiline
         autoFocus={autoFocus}
         editable={!disabled}
