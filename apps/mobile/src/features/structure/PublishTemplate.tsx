@@ -13,7 +13,7 @@ import { TEMPLATE_GOOD_FOR_MAX, type TemplateCategory } from "@storelah/shared/d
 import { TEMPLATE_CATEGORY_LABELS, categoryOptions } from "@storelah/shared/templates/gallery";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
-import { ApiFailure } from "@/lib/api/client";
+import { failureText } from "@/lib/api/client";
 import { useAppBundle, type AppBundle } from "@/lib/api/queries/apps";
 import {
   useCreateTemplate,
@@ -35,9 +35,6 @@ import { OptionPills, TextField } from "./inputs";
 
 /** The publish sheet of an app, by slug. */
 export const publishHref = (slug: string) => `/apps/${encodeURIComponent(slug)}/publish` as Href;
-
-const failureText = (e: unknown, fallback: string): string =>
-  e instanceof ApiFailure ? [e.message, ...e.errors.filter((m) => m !== e.message)].join("\n") : fallback;
 
 /** The Settings view's row that opens the publish sheet. */
 export function PublishTemplateSection({ slug }: { slug: string }) {
