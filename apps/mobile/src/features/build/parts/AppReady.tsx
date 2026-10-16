@@ -3,7 +3,8 @@
 // data), then its icon, its name and what it stores, with "Open App", which closes Build onto it. The app is read as a
 // template spec from GET /api/apps/:slug/spec. While that loads the card's shape holds its place; an app deleted since
 // (a 404, e.g. an old conversation reopened) says so instead of offering a link to nowhere; any other failure falls
-// back to the plain card the build's own result can draw.
+// back to the plain card the build's own result can draw. Under the drawn or plain card, the line that says AI made the
+// app (./BuildDisclosure.tsx).
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -21,6 +22,8 @@ import { FADE_IN } from "@/ui/motion";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
+
+import { BuildDisclosure } from "./BuildDisclosure";
 
 export type BuiltTable = { label: string; fields: string[] };
 
@@ -41,16 +44,19 @@ function OpenApp({ slug, name, shrink = false }: { slug: string; name: string; s
 function PlainAppReady({ name, slug, tables }: { name: string; slug: string; tables: BuiltTable[] }) {
   const line = tables.map((t) => `${t.label}: ${t.fields.join(", ")}`).join(" · ");
   return (
-    <View style={styles.plain} testID="app-ready-plain">
-      <View style={styles.lines}>
-        <Text variant="label">{name}</Text>
-        {line ? (
-          <Text variant="caption" tone="ink3">
-            {line}
-          </Text>
-        ) : null}
+    <View style={styles.card}>
+      <View style={styles.plain} testID="app-ready-plain">
+        <View style={styles.lines}>
+          <Text variant="label">{name}</Text>
+          {line ? (
+            <Text variant="caption" tone="ink3">
+              {line}
+            </Text>
+          ) : null}
+        </View>
+        <OpenApp slug={slug} name={name} />
       </View>
-      <OpenApp slug={slug} name={name} />
+      <BuildDisclosure />
     </View>
   );
 }
@@ -114,6 +120,7 @@ export function AppReady({ name, slug, tables = [] }: { name: string; slug: stri
         </View>
         <OpenApp slug={slug} name={app.name} shrink />
       </View>
+      <BuildDisclosure />
     </Animated.View>
   );
 }

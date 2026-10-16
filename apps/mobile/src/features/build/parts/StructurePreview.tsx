@@ -1,7 +1,8 @@
 // The tables the builder proposes (the show_structure tool; web src/components/StructurePreview.tsx), drawn plain and
 // read only: per table its name and how many columns, then one row per column with what goes in it, in the template
 // pages' wording (shared fieldHint: "choice: chest, back, legs", "number, kg", "amount in RM"). Nothing here links
-// anywhere: the app is not built yet. The only way into it is "Open App", once it is (./AppReady.tsx).
+// anywhere: the app is not built yet. The only way into it is "Open App", once it is (./AppReady.tsx). Under the tables,
+// the line that says AI proposed them (./BuildDisclosure.tsx).
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -10,6 +11,8 @@ import { fieldHint } from "@storelah/shared/templates/describe";
 
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
+
+import { BuildDisclosure } from "./BuildDisclosure";
 
 /** Every choice of a proposal is named: the person is deciding on them. */
 const ALL_CHOICES = 8;
@@ -65,6 +68,7 @@ function StructurePreviewImpl({ structure, label = "Proposed tables" }: { struct
           </View>
         );
       })}
+      <BuildDisclosure />
     </View>
   );
 }

@@ -3,6 +3,8 @@
 // preview is exactly what will land there.
 import { StyleSheet, View } from "react-native";
 
+import { VIEW_AI_DISCLOSURE } from "@storelah/shared/build/disclosure";
+
 import { ApiFailure } from "@/lib/api/client";
 import { useSaveView, type DesignedView } from "@/lib/api/queries/views";
 import { CardBoundary } from "@/renderer/Problem";
@@ -13,8 +15,8 @@ import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
 
-/** Said under every designed view (04-DESIGN-SYSTEM.md: AI disclosure on designed views). */
-export const AI_DISCLOSURE = "Designed by AI from your request. Check its figures before you rely on them.";
+/** Said under every designed view (04-DESIGN-SYSTEM.md: AI disclosure on designed views); the wording is shared. */
+export const AI_DISCLOSURE = VIEW_AI_DISCLOSURE;
 
 export function ViewPreview({
   view,

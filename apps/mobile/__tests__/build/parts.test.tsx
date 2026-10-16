@@ -3,10 +3,11 @@
 // person's own words under "Something else", and the closed record of an answer), the finished app drawn from
 // GET /api/apps/:slug/spec (loading, drawn, deleted, unreadable) and the designed view with its way into the app.
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { MAX_CHAT_ANSWER_CHARS } from "@storelah/shared/ai/prompt-limits";
+import { BUILD_AI_DISCLOSURE } from "@storelah/shared/build/disclosure";
 import type { DesignViewOutput } from "@storelah/shared/build/tools";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
@@ -83,6 +84,11 @@ describe("StructurePreview", () => {
     expect(screen.getByLabelText("Paid on, date")).toBeOnTheScreen();
     expect(screen.getByLabelText("Weight, number, kg")).toBeOnTheScreen();
     expect(screen.getAllByTestId("structure-table")).toHaveLength(2);
+    // Under the tables, once, the line that says AI proposed them: plain text VoiceOver reads after the last table.
+    const card = within(screen.getByTestId("build-part-structure"));
+    expect(card.getAllByText(BUILD_AI_DISCLOSURE)).toHaveLength(1);
+    expect(card.getByTestId("build-ai-disclosure")).not.toHaveProp("accessibilityElementsHidden", true);
+    expect(card.getByTestId("build-ai-disclosure")).toHaveProp("allowFontScaling", true);
   });
 
   it("leaves out a column the stream has not named yet", () => {
@@ -177,12 +183,16 @@ describe("AppReady", () => {
     show(<AppReady name={BUILT.name} slug={BUILT.slug} tables={BUILT.tables} />);
     expect(screen.getByTestId("app-ready-loading")).toBeOnTheScreen();
     expect(screen.getByLabelText("Gym log, loading")).toBeOnTheScreen();
+    // Nothing the builder made is drawn yet, so nothing is disclosed yet.
+    expect(screen.queryByText(BUILD_AI_DISCLOSURE)).toBeNull();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     await act(async () => answer(json(200, { spec, warnings: [], skipped: [] })));
     expect(await screen.findByTestId("build-part-app")).toBeOnTheScreen();
     const stores = spec.collections.map((c) => c.label.toLowerCase()).join(", ");
     expect(screen.getByText(`Stores ${stores}`)).toBeOnTheScreen();
+    // The card says AI made the app, as part of it.
+    expect(within(screen.getByTestId("build-part-app")).getByText(BUILD_AI_DISCLOSURE)).toBeOnTheScreen();
     // The thumb draws the Overview's cards from sample entries once it is measured.
     const thumb = screen.getByTestId("template-thumb", HIDDEN);
     expect(screen.queryByTestId("bento", HIDDEN)).toBeNull();
@@ -198,6 +208,7 @@ describe("AppReady", () => {
     show(<AppReady name={BUILT.name} slug={BUILT.slug} tables={BUILT.tables} />);
     expect(await screen.findByText("This app was deleted.")).toBeOnTheScreen();
     expect(screen.queryByTestId("app-ready-open")).toBeNull();
+    expect(screen.queryByText(BUILD_AI_DISCLOSURE)).toBeNull();
   });
 
   it("falls back to the plain card when the spec cannot be read", async () => {
@@ -205,6 +216,9 @@ describe("AppReady", () => {
     show(<AppReady name={BUILT.name} slug={BUILT.slug} tables={BUILT.tables} />);
     expect(await screen.findByTestId("app-ready-plain")).toBeOnTheScreen();
     expect(screen.getByText("Workouts: Exercise, Weight")).toBeOnTheScreen();
+    // The plain card says it too, under the card rather than inside its panel.
+    expect(screen.getAllByText(BUILD_AI_DISCLOSURE)).toHaveLength(1);
+    expect(within(screen.getByTestId("app-ready-plain")).queryByText(BUILD_AI_DISCLOSURE)).toBeNull();
     fireEvent.press(screen.getByTestId("app-ready-open"));
     expect(mockDismissTo).toHaveBeenCalledWith("/apps/gym-log");
   });

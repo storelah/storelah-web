@@ -5,7 +5,8 @@
 //  - tool-ask_preference  a question with options to tap; the answer is the tool's output, sent on by itself
 //  - tool-build_app       the build's stages (data-progress parts), then the new app drawn like a template card
 //  - tool-design_view     the designed view with its example data, "Add to Overview" and "Open <app>"
-// The model picks the tools and fills their inputs on the existing backend; the app owns every pixel.
+// The model picks the tools and fills their inputs on the existing backend; the app owns every pixel. The newest reply
+// ends with the line that says AI made it, unless it ends on a card that already says so (shared needsBuildDisclosure).
 import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { lastAssistantMessageIsCompleteWithToolCalls, type ChatAddToolOutputFunction } from "ai";
@@ -14,6 +15,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { buildAppSteps, DESIGN_VIEW_STEPS, hasBuilt, waiting } from "@storelah/shared/build/chat";
+import { needsBuildDisclosure } from "@storelah/shared/build/disclosure";
 
 import { qk } from "@/lib/api/queries/keys";
 import { useBuildModel } from "@/store/build-model";
@@ -25,6 +27,7 @@ import { Text } from "@/ui/Text";
 import { COLORS, SPACE } from "@/ui/tokens";
 
 import { AppReady } from "./parts/AppReady";
+import { BuildDisclosure } from "./parts/BuildDisclosure";
 import { DesignView } from "./parts/DesignView";
 import { QuestionCard } from "./parts/QuestionCard";
 import { StructurePreview } from "./parts/StructurePreview";
@@ -238,7 +241,7 @@ const toolCallIdOf = (p: Part): string[] => ("toolCallId" in p ? [p.toolCallId] 
 const UserTurn = memo(function UserTurn({ message }: { message: BuildChatMessage }) {
   const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
   return (
-    <View style={styles.userRow}>
+    <View style={styles.userRow} testID="build-user-turn">
       <View style={styles.bubble}>
         <Text selectable style={styles.said}>
           {text}
@@ -282,6 +285,9 @@ export function BuildChat({
   onReload?: () => void;
 }) {
   const last = messages.at(-1);
+  // The disclosure goes once, under the builder's newest reply, once it has finished arriving.
+  const newest = messages.reduce<BuildChatMessage | undefined>((n, m) => (m.role === "assistant" ? m : n), undefined);
+  const disclosed = newest && !(busy && newest === last) && needsBuildDisclosure(newest) ? newest : undefined;
   // The tool steps already there when the chat opened (a reopened conversation): their outcomes are not news.
   const [drawnBefore] = useState(() => new Set(messages.flatMap((m) => m.parts.flatMap(toolCallIdOf))));
   const thinking = busy && (!last || last.role === "user" || waiting(last));
@@ -311,6 +317,7 @@ export function BuildChat({
                   drawnBefore={drawnBefore}
                 />
               ))}
+              {m === disclosed ? <BuildDisclosure /> : null}
             </Animated.View>
           ),
         )}
