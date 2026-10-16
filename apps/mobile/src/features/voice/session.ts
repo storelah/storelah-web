@@ -117,6 +117,8 @@ export class VoiceSession {
   #state: VoiceState;
   #listeners = new Set<() => void>();
   #room: Room | null = null;
+  /** The mic state asked for, set before LiveKit's toggle settles; the echo guard reads this, not `micOn`. */
+  #micWanted = false;
   #lk: LiveKit | null = null;
   #speaker: ReturnType<VoiceDeps["speaker"]> | null = null;
   #guard: { muted: boolean; timer: ReturnType<typeof setTimeout> | null; loud: number } = {
@@ -205,7 +207,7 @@ export class VoiceSession {
     g.loud = 0;
     const track = this.#micTrack();
     if (on) {
-      if (this.#speaker?.settings.echoGuard && this.#state.micOn && track && !track.isMuted) {
+      if (this.#speaker?.settings.echoGuard && this.#micWanted && track && !track.isMuted) {
         g.muted = true;
         void this.#guardMute(track, true);
       }
@@ -214,7 +216,7 @@ export class VoiceSession {
         g.muted = false;
         g.timer = null;
         const t = this.#micTrack();
-        if (this.#state.micOn && t) void this.#guardMute(t, false);
+        if (this.#micWanted && t) void this.#guardMute(t, false);
       }, ECHO_TAIL_MS);
     }
     // The guard's hold silences the meter (reportLevel): its last reading must not stay on screen.
@@ -236,7 +238,7 @@ export class VoiceSession {
     if (g.muted) {
       g.muted = false;
       const t = this.#micTrack();
-      if (this.#state.micOn && t) void this.#guardMute(t, false);
+      if (this.#micWanted && t) void this.#guardMute(t, false);
     }
   }
 
@@ -295,6 +297,7 @@ export class VoiceSession {
   }
 
   #ended() {
+    this.#micWanted = false;
     this.#speaker?.cancel();
     const g = this.#guard;
     if (g.timer) clearTimeout(g.timer);
@@ -326,6 +329,9 @@ export class VoiceSession {
     const current = () => {
       if (this.#room !== room) throw new Superseded();
     };
+    // Until the join completes, the catch below owns every failure: livekit-client emits Disconnected before
+    // connect() rejects, and that event must not end the session silently, as if another connect had replaced it.
+    let joined = false;
     try {
       await lk.native.AudioSession.startAudioSession();
       const body = await this.deps.token(opts);
@@ -339,7 +345,7 @@ export class VoiceSession {
           if (p.kind === lk.client.ParticipantKind.AGENT) this.#syncAgent(room);
         })
         .on(RoomEvent.Disconnected, () => {
-          if (this.#room !== room) return;
+          if (this.#room !== room || !joined) return;
           this.#room = null;
           this.#ended();
         });
@@ -372,6 +378,11 @@ export class VoiceSession {
       current();
       await room.localParticipant.setMicrophoneEnabled(true);
       current();
+      // Dropped after connect() resolved but before the mic opened: the Disconnected listener left that to this block.
+      if (room.state === lk.client.ConnectionState.Disconnected)
+        throw new Error("The connection dropped while joining.");
+      joined = true;
+      this.#micWanted = true;
       sessionService.start();
       this.#syncAgent(room);
       this.#set({ micOn: true, micTrack: this.#micTrack(), phase: "connected" });
@@ -406,6 +417,8 @@ export class VoiceSession {
     const room = this.#room;
     if (!room || this.#state.phase !== "connected") return;
     const next = !this.#state.micOn;
+    // Recorded before the await, as the web's micOnRef: speech starting mid-toggle is judged against the new state.
+    this.#micWanted = next;
     try {
       if (next) this.bargeIn();
       else this.#dropGuard();
@@ -417,6 +430,7 @@ export class VoiceSession {
       }
       this.#set({ micOn: next, micTrack: next ? this.#micTrack() : null, level: 0 });
     } catch (e) {
+      this.#micWanted = this.#state.micOn;
       this.#set({ error: micError(e) });
     }
   };

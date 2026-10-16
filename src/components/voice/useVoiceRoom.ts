@@ -209,6 +209,9 @@ export function useVoiceRoom() {
     const current = () => {
       if (roomRef.current !== room) throw new Superseded();
     };
+    // Until the join completes, the catch below owns every failure: livekit-client emits Disconnected before
+    // connect() rejects, and that event must not end the session silently, as if another connect had replaced it.
+    let joined = false;
     try {
       const res = await fetch("/api/livekit/token", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(opts) });
       const body = (await res.json().catch(() => ({}))) as Partial<VoiceTokenResponse> & { error?: string };
@@ -231,7 +234,7 @@ export function useVoiceRoom() {
           track.detach().forEach((el) => el.remove());
         })
         .on(RoomEvent.Disconnected, () => {
-          if (roomRef.current !== room) return;
+          if (roomRef.current !== room || !joined) return;
           roomRef.current = null;
           speakerRef.current?.cancel();
           stopMeter();
@@ -275,6 +278,9 @@ export function useVoiceRoom() {
       setAudioBlocked(!room.canPlaybackAudio);
       await room.localParticipant.setMicrophoneEnabled(true);
       current();
+      // Dropped after connect() resolved but before the mic opened: the Disconnected listener left that to this block.
+      if (room.state === ConnectionState.Disconnected) throw new Error("The connection dropped while joining.");
+      joined = true;
       setMicOn(true);
       micOnRef.current = true;
       startMeter(room);
