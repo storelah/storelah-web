@@ -14,19 +14,25 @@ import DashboardSquare01Icon from "@hugeicons/core-free-icons/DashboardSquare01I
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import DragDropVerticalIcon from "@hugeicons/core-free-icons/DragDropVerticalIcon";
 import Edit02Icon from "@hugeicons/core-free-icons/Edit02Icon";
+import FireIcon from "@hugeicons/core-free-icons/FireIcon";
+import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
 import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import Logout01Icon from "@hugeicons/core-free-icons/Logout01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
+import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
 import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
+import Sent02Icon from "@hugeicons/core-free-icons/Sent02Icon";
 import Share01Icon from "@hugeicons/core-free-icons/Share01Icon";
+import TextFontIcon from "@hugeicons/core-free-icons/TextFontIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 import UserIcon from "@hugeicons/core-free-icons/UserIcon";
 import { HugeiconsIcon } from "@hugeicons/react-native";
 
-import { toneColor, useAppTheme, type Tone } from "./tokens";
+import { toneColor, useAppTheme, useInk, type Tone } from "./tokens";
 
 export const ICONS = {
   add: Add01Icon,
@@ -43,19 +49,27 @@ export const ICONS = {
   drag: DragDropVerticalIcon,
   edit: Edit02Icon,
   error: CancelCircleIcon,
+  fire: FireIcon,
+  help: HelpCircleIcon,
   info: InformationCircleIcon,
   logs: Clock01Icon,
   mic: Mic01Icon,
+  minus: MinusSignIcon,
   more: MoreHorizontalIcon,
+  palette: PaintBoardIcon,
   profile: UserIcon,
   refresh: RefreshIcon,
   search: Search01Icon,
+  send: Sent02Icon,
   settings: Settings01Icon,
   share: Share01Icon,
   signOut: Logout01Icon,
+  text: TextFontIcon,
 } as const;
 
 export type IconName = keyof typeof ICONS;
+
+export const ICON_SIZE = 20;
 
 export type IconProps = {
   name: IconName;
@@ -66,15 +80,16 @@ export type IconProps = {
   accessibilityLabel?: string;
 };
 
-export function Icon({ name, size = 20, tone = "ink", strokeWidth = 1.5, accessibilityLabel }: IconProps) {
+export function Icon({ name, size = ICON_SIZE, tone = "ink", strokeWidth = 1.5, accessibilityLabel }: IconProps) {
   const theme = useAppTheme();
+  const ink = useInk();
   const labelled = accessibilityLabel != null;
   return (
     <HugeiconsIcon
       icon={ICONS[name]}
       size={size}
       strokeWidth={strokeWidth}
-      color={toneColor(tone, theme)}
+      color={toneColor(tone, theme, ink)}
       accessible={labelled}
       accessibilityRole={labelled ? "image" : undefined}
       accessibilityLabel={accessibilityLabel}

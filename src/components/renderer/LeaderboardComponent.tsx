@@ -11,8 +11,7 @@ import { cardFill, ColorCard } from "./color-card";
 import { Short } from "@/components/ui/Short";
 import { shortNumber, shortValue } from "@/lib/format";
 import { Track } from "./meters";
-
-const PERIOD: Record<NonNullable<LeaderboardConfig["period"]>, string> = { today: "Today", week: "This week", month: "This month", year: "This year", all: "All time" };
+import { LEADERBOARD_PERIOD as PERIOD, leaderLabel, leaderRatios } from "@storelah/shared/render/leaderboard";
 
 export function LeaderboardComponent({
   title,
@@ -30,7 +29,7 @@ export function LeaderboardComponent({
   /** The app palette's series colours; the first fills a colour card (`card: "color"`). */
   colors?: string[];
 }) {
-  const top = Math.max(...points.map((p) => p.value), 0);
+  const ratios = leaderRatios(points);
   const shown = (n: number) => (config.aggregate === "count" || !field ? shortNumber(n) : shortValue(n, field));
   return (
     <ColorCard fill={cardFill(config.card, colors)} className="flex flex-col">
@@ -51,13 +50,13 @@ export function LeaderboardComponent({
               </span>
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="truncate text-ink">{p.label === "(none)" ? "Not set" : p.label}</span>
+                  <span className="truncate text-ink">{leaderLabel(p.label)}</span>
                   <span className="shrink-0 tabular-nums text-ink">
                     <Short {...shown(p.value)} />
                   </span>
                 </div>
                 <div className="-mx-2.5">
-                  <Track ratio={top > 0 ? p.value / top : 0} size="sm" notches={false} />
+                  <Track ratio={ratios[i]} size="sm" notches={false} />
                 </div>
               </div>
             </li>

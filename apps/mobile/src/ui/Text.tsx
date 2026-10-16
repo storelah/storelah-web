@@ -1,6 +1,6 @@
 import { StyleSheet, Text as RNText, type TextProps as RNTextProps } from "react-native";
 
-import { FONTS, TYPE, toneColor, useAppTheme, type Tone } from "./tokens";
+import { FONTS, TYPE, toneColor, useAppTheme, useInk, type Tone } from "./tokens";
 
 export type TextVariant = "title" | "heading" | "body" | "label" | "caption" | "mono";
 
@@ -25,6 +25,7 @@ const DEFAULT_TONE: Record<TextVariant, Tone> = {
 /** Text with the house variants. Dynamic Type stays on; titles and headings are announced as headers. */
 export function Text({ variant = "body", tone, tabular, system, style, ...rest }: TextProps) {
   const theme = useAppTheme();
+  const ink = useInk();
   const isHeader = variant === "title" || variant === "heading";
   return (
     <RNText
@@ -34,7 +35,7 @@ export function Text({ variant = "body", tone, tabular, system, style, ...rest }
       style={[
         styles[variant],
         system && (variant === "body" || variant === "caption" ? styles.systemRegular : styles.systemStrong),
-        { color: toneColor(tone ?? DEFAULT_TONE[variant], theme) },
+        { color: toneColor(tone ?? DEFAULT_TONE[variant], theme, ink) },
         tabular && styles.tabular,
         style,
       ]}

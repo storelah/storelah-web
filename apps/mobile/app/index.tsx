@@ -1,19 +1,17 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Redirect } from "expo-router";
 
-// Placeholder home. T22 replaces it with the redirect by session state.
+import { SessionPending } from "@/features/shell/SessionPending";
+import { useSession } from "@/lib/auth/session";
+
+// The entry route: sends each session state to its screen; "ready" and "readOnly" go to the tab shell.
 export default function Home() {
-  return (
-    <View style={styles.screen}>
-      <Text accessibilityRole="header" style={styles.title}>
-        Storelah
-      </Text>
-      <Text style={styles.body}>The native app is on its way.</Text>
-    </View>
-  );
-}
+  const { state } = useSession();
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
-  title: { fontSize: 28, fontWeight: "600" },
-  body: { fontSize: 16 },
-});
+  if (state === "signedOut") return <Redirect href="/sign-in" />;
+  if (state === "needsCode") return <Redirect href="/invite" />;
+  if (state === "needsConsent") return <Redirect href="/consent" />;
+  if (state === "ready" || state === "readOnly") return <Redirect href="/apps" />;
+
+  // "loading": a spinner, or a retry when /api/me cannot be reached.
+  return <SessionPending />;
+}

@@ -5,13 +5,17 @@
  * The data routes (src/lib/component-data.ts: overviewData, componentData) give every seeded type exactly what its web
  * view's `load` returns, the Renderer's Problem text for a card it cannot draw, and null for a form. The table summary
  * (collectionSummary) and the builder conversations (listConversations / getConversation as their routes send them)
- * match their contracts, and another tenant or user gets null. T19 extends this file.
+ * match their contracts, and another tenant or user gets null. The template list with `?detail=1` and the captures page
+ * with the server's `now` match theirs too (T19).
  *
- * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
+ * Needs a real, migrated Postgres, so those are skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
+ * Two parts need no database: meBody against MeResponse, and every CONTRACTS route named in the contract table of
+ * docs/architecture/mobile.md.
  */
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import type { AppBundle } from "@/lib/apps";
@@ -130,6 +134,19 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
     const body = { spec: out.spec, warnings: out.warnings, skipped: out.skipped };
     assertShape(lib.AppSpecResponse, body, "spec route body");
     assert.equal(await lib.exportAppSpec(tenantIds[1], onlyA), null);
+  });
+
+  test("?detail=1 as the route sends it matches TemplatesResponse, each with its spec; the plain list does too", async () => {
+    const { listPublishedDetails, listMineDetails, listPublished, listMine } = lib;
+    const { markMine } = await import("@/lib/templates/cache");
+    // The same reads as src/app/api/templates/route.ts (cachedPublished is listPublishedDetails behind Next's cache).
+    const [published, mine] = await Promise.all([listPublishedDetails(), listMineDetails(tenantIds[0])]);
+    const detail = wire({ templates: markMine(published, mine), mine });
+    assertShape(lib.TemplatesResponse, detail, "templates ?detail=1");
+    const row = (detail as { templates: { slug: string; spec?: unknown }[] }).templates.find((x) => x.slug === templateSlug);
+    assert.ok(row && row.spec && typeof row.spec === "object", "the published template carries its spec");
+    const [plain, plainMine] = await Promise.all([listPublished(tenantIds[0]), listMine(tenantIds[0])]);
+    assertShape(lib.TemplatesResponse, wire({ templates: plain, mine: plainMine }), "templates");
   });
 
   test("theme tokens equal the web's themeVars for every palette, uncoloured and switched off", async () => {
@@ -369,6 +386,16 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
     assert.equal(await lib.collectionSummary(tenantIds[0], randomUUID()), null);
   });
 
+  test("the captures page with the server's now matches CaptureLogPage; another tenant sees none of it", async () => {
+    // The same body as src/app/api/captures/route.ts.
+    const page = await lib.captureLog(tenantIds[0], {});
+    const body = wire({ ...page, now: new Date().toISOString() });
+    assertShape(lib.CaptureLogPage, body, "captures page");
+    const rows = (body as { rows: { transcript: string }[] }).rows;
+    assert.deepEqual(rows.map((r) => r.transcript).sort(), ["done already", "filling in"]);
+    assert.deepEqual((await lib.captureLog(tenantIds[1], {})).rows, []);
+  });
+
   test("conversations as the routes send them match their contracts; another user gets nothing", async () => {
     const rows = await conv.listConversations(tenantIds[0], userIds[0]);
     const list = { conversations: rows.map((r) => ({ id: r.id, title: r.title, updatedAt: r.updatedAt.toISOString() })) };
@@ -383,5 +410,42 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
     assert.equal(await conv.getConversation(tenantIds[1], userIds[1], conversationId), null);
     assert.deepEqual(await conv.listConversations(tenantIds[0], userIds[1]), []);
     assert.equal(await conv.getConversation(tenantIds[0], userIds[0], "not-a-uuid"), null);
+  });
+});
+
+describe("mobile routes: /api/me body and the contract table", () => {
+  test("meBody matches MeResponse, admitted with usage and not admitted without", async () => {
+    const [{ meBody }, { quotaUsage }, { MeResponse }] = await Promise.all([
+      import("@/lib/me"),
+      import("@/lib/rate-limit-core"),
+      import("@storelah/shared/api/contracts"),
+    ]);
+    const person = { signedIn: true as const, userId: "u1", name: "Ana", email: "ana@test.invalid", image: null, role: "user" as const };
+    const usage = [quotaUsage("build", 2, 10), quotaUsage("ingest", 40, 30)];
+    const admitted = wire(meBody({ ...person, admitted: true }, { gate: true, usage }));
+    assertShape(MeResponse, admitted, "meBody (admitted)");
+    assert.deepEqual((admitted as { usage: { used: number }[] }).usage.map((u) => u.used), [2, 30]);
+    const waiting = meBody({ ...person, admitted: false }, { gate: true, usage });
+    assertShape(MeResponse, wire(waiting), "meBody (not admitted)");
+    assert.deepEqual(waiting.usage, []);
+    assert.equal(waiting.readOnly, false);
+  });
+
+  test("every CONTRACTS route has its row in docs/architecture/mobile.md, with its method and path", async () => {
+    const { CONTRACTS } = await import("@storelah/shared/api/contracts");
+    const doc = readFileSync(new URL("../../docs/architecture/mobile.md", import.meta.url), "utf8");
+    const rows = new Map<string, string[]>();
+    for (const line of doc.split("\n")) {
+      const cells = line.split("|").map((c) => c.trim());
+      const name = /^`(\w+)`/.exec(cells[1] ?? "")?.[1];
+      if (name) rows.set(name, cells.slice(1, -1));
+    }
+    for (const [name, c] of Object.entries(CONTRACTS)) {
+      const row = rows.get(name);
+      assert.ok(row, `${name} has a row in the contract table`);
+      assert.equal(row[1], c.method, `${name} method`);
+      assert.equal(row[2], `\`${c.path}\``, `${name} path`);
+      assert.equal(row[5], c.stream ? c.stream : "", `${name} stream`);
+    }
   });
 });

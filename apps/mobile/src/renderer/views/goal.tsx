@@ -1,0 +1,173 @@
+// goal (web GoalComponent.tsx): the figure so far against a target (or a limit), as a track, a ring or a half-dial,
+// with what remains and a verdict chip. With a pace, a tick marks where an even pace would have it by today and the
+// verdict compares against it. Verdict, pace and meter tone come from @storelah/shared/render/goal.
+import { StyleSheet, View } from "react-native";
+
+import { shortNumber, shortValue } from "@storelah/shared/format";
+import type { ComponentDataByType } from "@storelah/shared/records/component-data";
+import type { ConfigOf } from "@storelah/shared/registry/components";
+import { GOAL_METER, GOAL_PERIOD, goalPace, goalStatus } from "@storelah/shared/render/goal";
+
+import { Chip } from "@/ui/Chip";
+import { Text } from "@/ui/Text";
+import { FONTS, SPACE, TYPE } from "@/ui/tokens";
+
+import { CardTitle, figureStyles } from "../CardParts";
+import { ColorCard, fillOf } from "../ColorCard";
+import { Gauge, Ring, Track } from "../Meters";
+import { defineView, type ViewProps } from "./view";
+
+function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, ComponentDataByType["goal"]>) {
+  const { config } = ctx;
+  const field = config.aggregate !== "count" ? ctx.field(config.field) : undefined;
+  const style = config.style ?? "bar";
+  const direction = config.direction ?? "up";
+  const shownPace = goalPace(config, pace);
+  const status = goalStatus(value, config.target, direction, shownPace);
+  const amount = (n: number) => (config.aggregate === "count" || !field ? shortNumber(n) : shortValue(n, field)).short;
+  const pct = `${Math.round(status.ratio * 100)}%`;
+  const meter = GOAL_METER[status.tone];
+  const rest =
+    direction === "down"
+      ? status.remaining >= 0
+        ? `${amount(status.remaining)} left`
+        : `${amount(-status.remaining)} over`
+      : status.remaining > 0
+        ? `${amount(status.remaining)} to go`
+        : "Target met";
+  const chip = status.verdict ? <Chip tone={status.tone}>{status.verdict}</Chip> : null;
+  const label = config.label ? (
+    <Text variant="caption" tone="ink3" style={styles.eyebrow} numberOfLines={1}>
+      {config.label}
+    </Text>
+  ) : null;
+  const marker = shownPace ?? undefined;
+  // One sentence for VoiceOver: the meters themselves are hidden from it.
+  const spoken = [
+    `${amount(value)} ${direction === "down" ? "of" : "out of"} ${amount(config.target)}`,
+    pct,
+    rest,
+    status.verdict,
+    shownPace != null ? `expected by today ${Math.round(shownPace * 100)}%` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  let body;
+  if (style === "ring") {
+    body = (
+      <View style={styles.ringRow}>
+        <View>
+          <Ring ratio={status.ratio} tone={meter} marker={marker} size={72} />
+          <View style={styles.center} pointerEvents="none">
+            <Text variant="label" tabular>
+              {pct}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.grow}>
+          {label}
+          <Text numberOfLines={1}>
+            <Text tabular style={figureStyles.mid}>
+              {amount(value)}
+            </Text>
+            <Text tone="ink3" style={styles.of}>{` of ${amount(config.target)}`}</Text>
+          </Text>
+          <Text variant="caption" tone="ink3" numberOfLines={1}>
+            {rest}
+          </Text>
+          {chip}
+        </View>
+      </View>
+    );
+  } else if (style === "gauge") {
+    body = (
+      <View style={styles.gauge}>
+        <View>
+          <Gauge ratio={status.ratio} tone={meter} marker={marker} width={200} />
+          <View style={[styles.center, styles.gaugePct]} pointerEvents="none">
+            <Text tabular style={styles.gaugeText}>
+              {pct}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.gaugeBelow}>
+          {label}
+          <Text style={styles.of} numberOfLines={1}>
+            {amount(value)}
+            <Text tone="ink3" style={styles.of}>{` of ${amount(config.target)}`}</Text>
+          </Text>
+          <View style={styles.wrap}>
+            {chip}
+            <Text variant="caption" tone="ink3">
+              {rest}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  } else {
+    body = (
+      <View style={styles.bar}>
+        <View style={styles.barHead}>
+          <View style={styles.grow}>
+            {label}
+            <Text numberOfLines={1}>
+              <Text tabular style={figureStyles.big}>
+                {amount(value)}
+              </Text>
+              <Text
+                tone="ink3"
+                style={styles.of}
+              >{` ${direction === "down" ? "of" : "/"} ${amount(config.target)}`}</Text>
+            </Text>
+          </View>
+          {chip ? <View style={styles.chip}>{chip}</View> : null}
+        </View>
+        <Track ratio={status.ratio} tone={meter} marker={marker} />
+        <Text variant="caption" tone="ink3">
+          {`${pct} · ${rest}${shownPace != null ? ` · expected by today ${Math.round(shownPace * 100)}%` : ""}`}
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
+      <CardTitle title={ctx.title} hint={GOAL_PERIOD[config.period]} />
+      <View style={styles.bottom} accessible accessibilityLabel={spoken} testID="goal-body">
+        {body}
+      </View>
+    </ColorCard>
+  );
+}
+
+export const goalView = defineView("goal", {
+  skeleton: () => ({ lines: 2 }),
+  Render: GoalView,
+});
+
+const styles = StyleSheet.create({
+  bottom: { marginTop: "auto" },
+  eyebrow: { fontFamily: FONTS.medium },
+  grow: { flex: 1, minWidth: 0, gap: SPACE.xs },
+  of: { fontSize: TYPE.md },
+  center: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ringRow: { flexDirection: "row", alignItems: "center", gap: SPACE.md },
+  gauge: { alignItems: "center" },
+  gaugePct: { justifyContent: "flex-start", paddingTop: 68 },
+  gaugeText: { fontFamily: FONTS.regular, fontSize: 28, lineHeight: 34 },
+  gaugeBelow: { marginTop: -SPACE.lg, alignItems: "center", gap: SPACE.sm },
+  wrap: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: SPACE.sm },
+  bar: { gap: SPACE.md - 4 },
+  barHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: SPACE.md - 4 },
+  chip: { paddingBottom: 6 },
+});

@@ -1,0 +1,303 @@
+// The P0 number views (T30b) drawn from the shared sample data (templates/sample.ts through preview-data.ts, the same
+// loaders a web template preview runs), and checked against the very shared functions the web components call: the
+// native view must say what the web says for the same data.
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+
+import { formatValue, shortNumber, shortValue } from "@storelah/shared/format";
+import { parsePageFilters } from "@storelah/shared/records/filters";
+import type { ComponentType, ConfigOf } from "@storelah/shared/registry/components";
+import { chipFilterParams, toggleChip } from "@storelah/shared/render/filter-chips";
+import { GOAL_PERIOD, goalPace, goalStatus } from "@storelah/shared/render/goal";
+import { LEADERBOARD_PERIOD, leaderLabel } from "@storelah/shared/render/leaderboard";
+import { streakBest, streakChip, streakDayName } from "@storelah/shared/render/streak";
+import { compareChip, SUMMARY_PERIOD, SUMMARY_PREVIOUS } from "@storelah/shared/render/summary";
+import { upcomingDayText, upcomingRelative } from "@storelah/shared/render/upcoming";
+import {
+  previewFilterChips,
+  previewGoal,
+  previewLeaderboard,
+  previewStreak,
+  previewSummary,
+  previewTables,
+  previewUpcoming,
+  type PreviewTable,
+} from "@storelah/shared/templates/preview-data";
+import { sampleRecords } from "@storelah/shared/templates/sample";
+import type { TemplateSpec } from "@storelah/shared/templates/spec";
+import { APP_THEMES } from "@storelah/shared/theme/palettes";
+
+import { VIEWS, type Collection, type RenderCtx } from "@/renderer/views";
+import { COLORS } from "@/ui/tokens";
+
+// The form and table views reach the API client (adding entries, loading more rows); the session cookie is stubbed.
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+
+const TODAY = "2026-10-16";
+const select = (...values: string[]) => ({
+  choices: values.map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })),
+});
+
+const spec = {
+  app: { name: "Home", slug: "home", description: "", icon: "home", iconColor: "blue" },
+  collections: [
+    {
+      key: "bills",
+      label: "Bills",
+      fields: [
+        { key: "due", label: "Due", type: "date", options: {} },
+        { key: "payee", label: "Payee", type: "text", options: {} },
+        { key: "amount", label: "Amount", type: "currency", options: { currency: "MYR" } },
+        { key: "category", label: "Category", type: "select", options: select("food", "rent", "fun") },
+        { key: "status", label: "Status", type: "select", options: select("due", "paid") },
+      ],
+    },
+    {
+      key: "water",
+      label: "Water",
+      fields: [
+        { key: "day", label: "Day", type: "date", options: {} },
+        { key: "ml", label: "Amount", type: "number", options: { unit: "ml" } },
+      ],
+    },
+  ],
+} as unknown as Pick<TemplateSpec, "app" | "collections">;
+
+const tables = previewTables(spec, sampleRecords(spec, TODAY), TODAY);
+const bills = tables.get("bills")!;
+const water = tables.get("water")!;
+
+function ctxFor<C>(t: PreviewTable, config: C, over: Partial<RenderCtx<C>> = {}): RenderCtx<C> {
+  const col = { ...t.col, createdAt: t.col.createdAt.toISOString() } as unknown as Collection;
+  return {
+    componentId: "c1",
+    slug: "home",
+    title: "My card",
+    config,
+    col,
+    today: TODAY,
+    colors: undefined,
+    field: (k) => (k ? col.fields.find((x) => x.key === k) : undefined),
+    filters: [],
+    f: [],
+    ...over,
+  };
+}
+
+function draw<K extends ComponentType>(type: K, data: unknown, ctx: RenderCtx<ConfigOf<K>>) {
+  const { Render } = VIEWS[type] as unknown as { Render: (p: { data: unknown; ctx: unknown }) => React.ReactNode };
+  return render(<Render data={data} ctx={ctx} />);
+}
+
+const field = (t: PreviewTable, key: string) => t.col.fields.find((f) => f.key === key)!;
+
+describe("summary_card", () => {
+  it("draws the shortened figure, the period and the shared comparison chip", () => {
+    const config: ConfigOf<"summary_card"> = {
+      collection: "bills",
+      label: "Spent",
+      aggregate: "sum",
+      field: "amount",
+      period: "month",
+      compare: "previous",
+      goodDirection: "down",
+    };
+    const data = { value: 12_345.5, previous: 10_000 };
+    draw("summary_card", data, ctxFor(bills, config));
+    expect(screen.getByText(shortValue(data.value, field(bills, "amount")).short)).toBeOnTheScreen();
+    const chip = compareChip(data.value, data.previous, "down");
+    expect(screen.getByText(chip.text)).toBeOnTheScreen();
+    expect(chip.tone).toBe("bad");
+    expect(screen.getByText(new RegExp(`^vs ${SUMMARY_PREVIOUS.month} `))).toBeOnTheScreen();
+    expect(screen.getByText(`sum · ${SUMMARY_PERIOD.month}`)).toBeOnTheScreen();
+  });
+
+  it("leaves the comparison out for all time and draws the sample figure", () => {
+    const config: ConfigOf<"summary_card"> = { collection: "bills", label: "Bills", aggregate: "count", period: "all" };
+    const data = previewSummary(bills, config, TODAY);
+    draw("summary_card", data, ctxFor(bills, config));
+    expect(screen.getByTestId("summary-value")).toHaveTextContent(shortNumber(data.value).short);
+    expect(screen.queryByTestId("summary-delta")).toBeNull();
+    expect(screen.getByText("count · all time")).toBeOnTheScreen();
+  });
+});
+
+describe("streak", () => {
+  it("draws the run, the best, the chip and 14 dots with today ringed, from the sample data", () => {
+    const config: ConfigOf<"streak"> = { collection: "water", label: "hydration", field: "ml", min: 1500 };
+    const data = previewStreak(water, config, TODAY);
+    draw("streak", data, ctxFor(water, config));
+    expect(screen.getByText(String(data.streak.current))).toBeOnTheScreen();
+    expect(screen.getAllByText(streakBest(data.streak)).length).toBeGreaterThan(0);
+    const chip = streakChip(data.streak, TODAY);
+    if (chip) expect(screen.getByText(chip.text)).toBeOnTheScreen();
+    expect(screen.getByText(`${formatValue(1500, field(water, "ml"))} or more a day`)).toBeOnTheScreen();
+    expect(data.days).toHaveLength(14);
+    const met = data.days.filter((d) => d.met).length;
+    expect(screen.getByLabelText(`Last 14 days: ${met} of 14 counted`)).toBeOnTheScreen();
+    expect(screen.getByTestId("streak-today")).toBeOnTheScreen();
+    expect(screen.getByText(streakDayName(data.days[0].day))).toBeOnTheScreen();
+  });
+
+  it("nudges to log today while a streak is alive, and says so when there never was one", () => {
+    const config: ConfigOf<"streak"> = { collection: "water" };
+    const days = [{ day: TODAY, met: false }];
+    const { unmount } = draw(
+      "streak",
+      { streak: { current: 4, best: 9, lastDay: "2026-10-15" }, days, today: TODAY },
+      ctxFor(water, config),
+    );
+    expect(screen.getByText("Log today")).toBeOnTheScreen();
+    expect(screen.getByLabelText("4 days. Best 9 days")).toBeOnTheScreen();
+    unmount();
+    draw("streak", { streak: { current: 0, best: 0, lastDay: null }, days, today: TODAY }, ctxFor(water, config));
+    expect(screen.getByText("No streak yet: start today")).toBeOnTheScreen();
+    expect(screen.queryByText("Log today")).toBeNull();
+  });
+});
+
+describe("goal", () => {
+  const base: ConfigOf<"goal"> = {
+    collection: "bills",
+    aggregate: "sum",
+    field: "amount",
+    period: "month",
+    target: 5000,
+  };
+
+  it.each(["bar", "ring", "gauge"] as const)("as a %s says the shared verdict and remainder", (style) => {
+    const config = { ...base, style };
+    const data = previewGoal(bills, config, TODAY);
+    draw("goal", data, ctxFor(bills, config));
+    const status = goalStatus(data.value, config.target, "up", goalPace(config, data.pace));
+    if (status.verdict) expect(screen.getByText(status.verdict)).toBeOnTheScreen();
+    expect(screen.getByText(GOAL_PERIOD.month)).toBeOnTheScreen();
+    const label = screen.getByTestId("goal-body").props.accessibilityLabel as string;
+    expect(label).toContain(`${Math.round(status.ratio * 100)}%`);
+  });
+
+  it("a limit gone over turns red and says how far over", () => {
+    const config: ConfigOf<"goal"> = { ...base, direction: "down", pace: false, target: 1000 };
+    draw("goal", { value: 1500, pace: null }, ctxFor(bills, config));
+    expect(goalStatus(1500, 1000, "down", null).verdict).toBe("Over limit");
+    expect(screen.getByText("Over limit")).toBeOnTheScreen();
+    const over = `${shortValue(500, field(bills, "amount")).short} over`;
+    // Matched on the spoken label: the visible text's currency space is normalised away by the text matcher.
+    expect(screen.getByTestId("goal-body").props.accessibilityLabel).toContain(over);
+  });
+});
+
+describe("leaderboard", () => {
+  it("ranks the sample's groups largest first with the shared labels", () => {
+    const config: ConfigOf<"leaderboard"> = {
+      collection: "bills",
+      groupBy: "category",
+      aggregate: "sum",
+      field: "amount",
+      limit: 3,
+    };
+    const points = previewLeaderboard(bills, config, TODAY);
+    expect(points.length).toBeGreaterThan(0);
+    draw("leaderboard", points, ctxFor(bills, config));
+    expect(screen.getByText(LEADERBOARD_PERIOD.all)).toBeOnTheScreen();
+    points.forEach((p, i) => {
+      const row = within(screen.getByTestId(`leader-${i}`));
+      expect(row.getByText(String(i + 1))).toBeOnTheScreen();
+      expect(row.getByText(leaderLabel(p.label))).toBeOnTheScreen();
+    });
+  });
+
+  it("says when there is nothing to rank", () => {
+    draw("leaderboard", [], ctxFor(bills, { collection: "bills", groupBy: "category", aggregate: "count" }));
+    expect(screen.getByText("No entries yet.")).toBeOnTheScreen();
+  });
+});
+
+describe("upcoming", () => {
+  const config: ConfigOf<"upcoming"> = {
+    collection: "bills",
+    dateField: "due",
+    titleField: "payee",
+    subtitleField: "amount",
+    statusField: "status",
+    doneValue: "paid",
+  };
+
+  it("lists what is due with the shared relative labels and dates", () => {
+    const rows = [
+      { id: "a", title: "Landlord", date: "2026-10-12", time: null, status: "due", overdue: true, subtitle: 1800 },
+      { id: "b", title: "Grocer", date: TODAY, time: "09:30", status: "due", overdue: false },
+      { id: "c", title: "", date: "2026-10-30", time: null, status: null, overdue: false },
+    ];
+    draw("upcoming", rows, ctxFor(bills, config));
+    expect(screen.getByText("1 overdue")).toBeOnTheScreen();
+    for (const r of rows) {
+      const row = within(screen.getByTestId(`upcoming-${r.id}`));
+      expect(row.getByText(upcomingRelative(TODAY, r).label)).toBeOnTheScreen();
+    }
+    expect(screen.getByText("4d overdue")).toBeOnTheScreen();
+    expect(screen.getByText("Untitled")).toBeOnTheScreen();
+    expect(screen.getByText(new RegExp(`Due · ${upcomingDayText(TODAY)}, 09:30`))).toBeOnTheScreen();
+  });
+
+  it("draws the sample's rows and says all caught up when nothing is due", () => {
+    const rows = previewUpcoming(bills, config, TODAY);
+    const { unmount } = draw("upcoming", rows, ctxFor(bills, config));
+    for (const r of rows) expect(screen.getByTestId(`upcoming-${r.id}`)).toBeOnTheScreen();
+    unmount();
+    draw("upcoming", [], ctxFor(bills, config));
+    expect(screen.getByText("All caught up. Nothing due.")).toBeOnTheScreen();
+  });
+
+  it("reads on a colour card", () => {
+    draw("upcoming", [], ctxFor(bills, { ...config, card: "color" }, { colors: APP_THEMES.blue.chart }));
+    const card = StyleSheet.flatten(screen.getByTestId("card-c1").props.style);
+    expect(card.backgroundColor).toBe(APP_THEMES.blue.chart[0]);
+    expect(StyleSheet.flatten(screen.getByText("My card").props.style).color).toBe(COLORS.accentInk);
+  });
+});
+
+describe("filter_chips", () => {
+  const config: ConfigOf<"filter_chips"> = { collection: "bills", field: "category" };
+  const data = previewFilterChips(bills, config);
+
+  it("draws All and every choice with its sample count", () => {
+    draw("filter_chips", data, ctxFor(bills, config));
+    const total = Object.values(data.counts ?? {}).reduce((a, b) => a + b, 0);
+    expect(screen.getByRole("button", { name: `All, ${total} entries` })).toBeOnTheScreen();
+    for (const c of data.choices) {
+      const n = data.counts?.[c.value] ?? 0;
+      expect(
+        screen.getByRole("button", { name: `${c.label}, ${n} ${n === 1 ? "entry" : "entries"}` }),
+      ).toBeOnTheScreen();
+    }
+    expect(screen.getByTestId("chip-category-all").props.accessibilityState.selected).toBe(true);
+  });
+
+  it("a tap writes the shared chip params to the route and turns the chip on at once", () => {
+    const setFilters = jest.fn();
+    const f = ["water.ml:1", "category:rent"];
+    const ctx = ctxFor(bills, config, { f, setFilters });
+    ctx.filters = parsePageFilters(f, [ctx.col]);
+    draw("filter_chips", data, ctx);
+    expect(screen.getByTestId("chip-category-rent").props.accessibilityState.selected).toBe(true);
+    const activate = (id: string) =>
+      fireEvent(screen.getByTestId(id), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+
+    activate("chip-category-food");
+    const next = toggleChip(["rent"], "food", data.choices.length);
+    expect(setFilters).toHaveBeenLastCalledWith(chipFilterParams(f, "bills", "category", next));
+    expect(setFilters.mock.lastCall[0]).toEqual(["water.ml:1", "bills.category:rent", "bills.category:food"]);
+    expect(screen.getByTestId("chip-category-food").props.accessibilityState.selected).toBe(true);
+    expect(screen.getByTestId("chip-category-all").props.accessibilityState.selected).toBe(false);
+
+    activate("chip-category-all");
+    expect(setFilters).toHaveBeenLastCalledWith(["water.ml:1"]);
+    expect(screen.getByTestId("chip-category-all").props.accessibilityState.selected).toBe(true);
+  });
+
+  it("without a route to write to the chips draw but take no input", () => {
+    draw("filter_chips", { choices: data.choices }, ctxFor(bills, { ...config, counts: false }));
+    expect(screen.getByRole("button", { name: "All" }).props.accessibilityState.disabled).toBe(true);
+  });
+});

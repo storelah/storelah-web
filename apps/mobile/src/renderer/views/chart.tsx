@@ -1,0 +1,206 @@
+// chart (web ChartComponent.tsx): an aggregate per bucket as bars, a line or a pie, on victory-native / Skia. With
+// `series` (bar or line) the buckets split into up to six series: stacked or side-by-side bars, or one line each, named
+// by a legend. Colours come from seriesColors (white on a colour card, drawn on its glass well); hold to scrub a
+// bucket's exact figures. VoiceOver reads a text summary in place of the canvas (charts/model.ts).
+import { Fragment, useMemo } from "react";
+import { StyleSheet, View } from "react-native";
+import { Area, Bar, BarGroup, Line, Pie, PolarChart, StackedBar } from "victory-native";
+
+import { shortNumber, shortValue } from "@storelah/shared/format";
+import type { ComponentDataByType } from "@storelah/shared/records/component-data";
+import type { ConfigOf } from "@storelah/shared/registry/components";
+import { chartHint } from "@storelah/shared/render/chart";
+import { chartInk, seriesColors } from "@storelah/shared/theme/chart";
+
+import { Text } from "@/ui/Text";
+import { COLORS, SPACE } from "@/ui/tokens";
+
+import { CardTitle } from "../CardParts";
+import { CartesianPlot } from "../charts/CartesianPlot";
+import { chartModel, chartSummary, pieSlices, readouts, type ChartModel, type Fmt } from "../charts/model";
+import { BarTracks, barWidthOf, ChartEmpty, Legend } from "../charts/parts";
+import { ColorCard, fillOf, GlassWell } from "../ColorCard";
+import { defineView, type ViewProps } from "./view";
+
+function ChartView({ data, ctx }: ViewProps<ConfigOf<"chart">, ComponentDataByType["chart"]>) {
+  const { config } = ctx;
+  const fill = fillOf(config, ctx.colors);
+  const onColor = !!fill;
+  const colors = seriesColors(ctx.colors, onColor);
+  const field = config.y.aggregate !== "count" ? ctx.field(config.y.field) : undefined;
+  const fmt: Fmt = (n) => (field ? shortValue(n, field) : shortNumber(n));
+  const model = useMemo(() => chartModel(config, data, colors), [config, data, colors]);
+  const summary = chartSummary(model, fmt);
+  return (
+    <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
+      <CardTitle title={ctx.title} hint={chartHint(config, model.layout !== "single")} />
+      {model.empty ? (
+        <ChartEmpty>No data yet.</ChartEmpty>
+      ) : (
+        <GlassWell on={onColor}>
+          <View
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={summary}
+            testID="chart-body"
+            style={styles.body}
+          >
+            {model.kind === "pie" ? (
+              <PieBody model={model} colors={colors} fmt={fmt} gap={fill ?? COLORS.bg} />
+            ) : (
+              <CartesianBody model={model} fmt={fmt} onColor={onColor} />
+            )}
+          </View>
+        </GlassWell>
+      )}
+    </ColorCard>
+  );
+}
+
+function CartesianBody({ model, fmt, onColor }: { model: ChartModel; fmt: Fmt; onColor: boolean }) {
+  const ink = chartInk(onColor);
+  const keys = model.series.map((s) => s.key);
+  const lines = model.kind === "line";
+  return (
+    <>
+      <CartesianPlot
+        key={keys.join()}
+        rows={model.rows}
+        yKeys={keys}
+        short={model.short}
+        readouts={readouts(model, fmt)}
+        ink={ink}
+        axisLabel={(n) => shortNumber(n).short}
+        bars={!lines}
+        dots={lines ? model.series.map((s) => ({ key: s.key, color: s.color })) : []}
+      >
+        {({ points, chartBounds, animate }) => {
+          const first = points[model.series[0].key];
+          if (lines) {
+            return model.series.map((s) => (
+              <Fragment key={s.key}>
+                {model.layout === "single" ? (
+                  <Area
+                    points={points[s.key]}
+                    y0={chartBounds.bottom}
+                    curveType="natural"
+                    color={s.color}
+                    opacity={onColor ? 0.12 : 0.08}
+                    animate={animate}
+                  />
+                ) : null}
+                <Line
+                  points={points[s.key]}
+                  curveType="natural"
+                  color={s.color}
+                  strokeWidth={2.5}
+                  strokeCap="round"
+                  animate={animate}
+                />
+              </Fragment>
+            ));
+          }
+          if (model.layout === "grouped") {
+            const width = barWidthOf(first, chartBounds, model.series.length);
+            return (
+              <>
+                <BarTracks points={first} chartBounds={chartBounds} width={width} color={ink.track} />
+                <BarGroup chartBounds={chartBounds} barWidth={width / model.series.length} roundedCorners={corners(4)}>
+                  {model.series.map((s) => (
+                    <BarGroup.Bar key={s.key} points={points[s.key]} color={s.color} animate={animate} />
+                  ))}
+                </BarGroup>
+              </>
+            );
+          }
+          const width = barWidthOf(first, chartBounds);
+          return (
+            <>
+              <BarTracks points={first} chartBounds={chartBounds} width={width} color={ink.track} />
+              {model.layout === "stacked" ? (
+                <StackedBar
+                  points={model.series.map((s) => points[s.key])}
+                  chartBounds={chartBounds}
+                  barWidth={width}
+                  colors={model.series.map((s) => s.color)}
+                  barOptions={({ isTop }) => (isTop ? { roundedCorners: corners(width / 2) } : {})}
+                />
+              ) : (
+                <Bar
+                  points={first}
+                  chartBounds={chartBounds}
+                  barWidth={width}
+                  color={model.series[0].color}
+                  roundedCorners={corners(width / 2)}
+                  animate={animate}
+                />
+              )}
+            </>
+          );
+        }}
+      </CartesianPlot>
+      {model.series.length > 1 ? (
+        <Legend items={model.series.map((s) => ({ label: s.label, color: s.color }))} />
+      ) : null}
+    </>
+  );
+}
+
+/** Rounded top corners, at most the web's 8 px and never more than half the bar. */
+const corners = (max: number) => {
+  const r = Math.max(0, Math.min(8, max));
+  return { topLeft: r, topRight: r };
+};
+
+const PIE_SIZE = 180;
+
+/** A ring of slices with gaps between them, the total in the middle, and a legend with each slice's share. */
+function PieBody({ model, colors, fmt, gap }: { model: ChartModel; colors: string[]; fmt: Fmt; gap: string }) {
+  const slices = pieSlices(model, colors).filter((s) => s.amount > 0);
+  const total = fmt(slices.reduce((t, s) => t + s.amount, 0));
+  return (
+    <View style={styles.pie}>
+      <View style={styles.ring}>
+        <PolarChart data={slices} labelKey="label" valueKey="amount" colorKey="color">
+          <Pie.Chart innerRadius="62%" startAngle={-90}>
+            {() => (
+              <>
+                <Pie.Slice />
+                <Pie.SliceAngularInset angularInset={{ angularStrokeWidth: 3, angularStrokeColor: gap }} />
+              </>
+            )}
+          </Pie.Chart>
+        </PolarChart>
+        <View style={styles.center} pointerEvents="none">
+          <Text variant="title" tabular numberOfLines={1}>
+            {total.short}
+          </Text>
+          <Text variant="caption" tone="ink3">
+            total
+          </Text>
+        </View>
+      </View>
+      <Legend items={slices.map((s) => ({ label: s.label, color: s.color, note: `${s.share}%` }))} />
+    </View>
+  );
+}
+
+export const chartView = defineView("chart", {
+  skeleton: () => ({ lines: 4 }),
+  Render: ChartView,
+});
+
+const styles = StyleSheet.create({
+  body: { gap: SPACE.sm + 4 },
+  pie: { alignItems: "center", gap: SPACE.md - 4 },
+  ring: { width: PIE_SIZE, height: PIE_SIZE },
+  center: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

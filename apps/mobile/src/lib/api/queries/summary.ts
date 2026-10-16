@@ -1,0 +1,24 @@
+import { useQuery } from "@tanstack/react-query";
+
+import type { ResponseOf } from "@storelah/shared/api/contracts";
+import { routes } from "@storelah/shared/api/routes";
+
+import { apiFetch } from "../client";
+import { qk } from "./keys";
+
+export type CollectionSummary = ResponseOf<"collectionSummary">;
+
+/** While entries are still being filled in, how often the summary looks again. The capture follower invalidates the
+ *  collection when one lands; this is the fallback for one routed from another device. */
+export const PENDING_POLL_MS = 5000;
+
+/** GET /api/collections/:id/summary: how many entries the "My data" table shows, and the ones still on their way in
+ *  (drawn as pending rows above it). */
+export function useCollectionSummary(collectionId: string) {
+  return useQuery({
+    queryKey: qk.collectionSummary(collectionId),
+    queryFn: () => apiFetch<CollectionSummary>(routes.collectionSummary(collectionId)),
+    enabled: collectionId !== "",
+    refetchInterval: (q) => (q.state.data?.pending.length ? PENDING_POLL_MS : false),
+  });
+}

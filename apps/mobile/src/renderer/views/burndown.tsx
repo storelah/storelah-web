@@ -1,0 +1,117 @@
+// burndown (web BurndownComponent.tsx): a budget being used up. Above the plot, what is left (red once over) with what
+// is spent and a verdict chip; below, the running total day by day (solid, up to today, a faint fill under it) beside
+// a dashed even-pace line from the first day to the budget. Pace, series and verdict come from
+// @storelah/shared/render/burndown; hold to scrub a day's spend against the even pace.
+import { StyleSheet, View } from "react-native";
+import { DashPathEffect } from "@shopify/react-native-skia";
+import { Area, Line } from "victory-native";
+
+import { shortNumber, shortValue } from "@storelah/shared/format";
+import type { ComponentDataByType } from "@storelah/shared/records/component-data";
+import type { ConfigOf } from "@storelah/shared/registry/components";
+import { burndownSeries, burndownVerdict } from "@storelah/shared/render/burndown";
+import { chartInk, seriesColors } from "@storelah/shared/theme/chart";
+
+import { Chip } from "@/ui/Chip";
+import { Text } from "@/ui/Text";
+import { COLORS, SPACE } from "@/ui/tokens";
+
+import { CardTitle, figureStyles } from "../CardParts";
+import { CartesianPlot } from "../charts/CartesianPlot";
+import { axisLabels, burndownSummary, type Fmt, type PlotRow } from "../charts/model";
+import { ColorCard, fillOf, GlassWell, ON_COLOR_STATUS } from "../ColorCard";
+import { defineView, type ViewProps } from "./view";
+
+/** --color-warn / --color-bad on white (the line turns these once the pace or the total runs past the budget). */
+const STATUS = { warn: COLORS.warn, bad: COLORS.bad };
+
+function BurndownView({
+  data: { range, days },
+  ctx,
+}: ViewProps<ConfigOf<"burndown">, ComponentDataByType["burndown"]>) {
+  const { config } = ctx;
+  const fill = fillOf(config, ctx.colors);
+  const onColor = !!fill;
+  const ink = chartInk(onColor);
+  const field = ctx.field(config.field);
+  const round = (v: number) => Math.round(v * 100) / 100;
+  const fmt: Fmt = (v) => (field ? shortValue(round(v), field) : shortNumber(round(v)));
+  const { pace, spent, dates, actual, ideal } = burndownSeries(config.budget, range, ctx.today, days);
+  const { full, short } = axisLabels(dates);
+  const status = onColor ? ON_COLOR_STATUS : STATUS;
+  const lineColor = pace.tone === "ok" ? seriesColors(ctx.colors, onColor)[0] : status[pace.tone];
+  const verdict = burndownVerdict(pace, config.budget, (v) => fmt(v).short);
+  const rows: PlotRow[] = dates.map((_, i) => ({ i, s0: actual[i], s1: ideal[i] }));
+  const top = Math.max(config.budget, ...actual.map((v) => v ?? 0));
+  const readouts = full.map((day, i) =>
+    actual[i] == null
+      ? `${day} · even pace ${fmt(ideal[i]).full}`
+      : `${day} · ${fmt(actual[i]).full} spent · even pace ${fmt(ideal[i]).full}`,
+  );
+  const left = fmt(Math.abs(pace.left));
+  return (
+    <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
+      <CardTitle title={ctx.title} hint={`${fmt(config.budget).short} budget`} />
+      <View
+        style={styles.head}
+        accessible
+        accessibilityLabel={burndownSummary(pace, config.budget, spent, verdict, fmt)}
+        testID="burndown-body"
+      >
+        <View style={styles.grow}>
+          <Text tabular tone={pace.tone === "bad" ? "bad" : "ink"} style={figureStyles.big} testID="burndown-left">
+            {left.short}
+          </Text>
+          <Text variant="caption" tone="ink3">
+            {`${pace.left < 0 ? "over budget" : "left"} · ${fmt(spent).short} spent`}
+          </Text>
+        </View>
+        <Chip tone={pace.tone}>{verdict}</Chip>
+      </View>
+      <GlassWell on={onColor}>
+        <CartesianPlot
+          rows={rows}
+          yKeys={["s0", "s1"]}
+          short={short}
+          readouts={readouts}
+          ink={ink}
+          axisLabel={(n) => shortNumber(n).short}
+          yDomain={[0, top]}
+          dots={[{ key: "s0", color: lineColor }]}
+        >
+          {({ points, chartBounds, animate }) => (
+            <>
+              <Area
+                points={points.s0}
+                y0={chartBounds.bottom}
+                color={lineColor}
+                opacity={onColor ? 0.12 : 0.08}
+                animate={animate}
+              />
+              <Line points={points.s1} color={ink.label} strokeWidth={1.5}>
+                <DashPathEffect intervals={[5, 5]} />
+              </Line>
+              <Line points={points.s0} color={lineColor} strokeWidth={2.5} strokeCap="round" animate={animate} />
+            </>
+          )}
+        </CartesianPlot>
+      </GlassWell>
+    </ColorCard>
+  );
+}
+
+export const burndownView = defineView("burndown", {
+  skeleton: () => ({ lines: 4 }),
+  Render: BurndownView,
+});
+
+const styles = StyleSheet.create({
+  head: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: SPACE.sm,
+  },
+  grow: { gap: SPACE.xs },
+});

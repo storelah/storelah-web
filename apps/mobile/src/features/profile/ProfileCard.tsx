@@ -1,0 +1,48 @@
+import { Image } from "expo-image";
+import { StyleSheet, View } from "react-native";
+
+import type { MeResponse } from "@storelah/shared/api/contracts";
+
+import { Card } from "@/ui/Card";
+import { Text } from "@/ui/Text";
+import { COLORS, SPACE } from "@/ui/tokens";
+
+const AVATAR = 64;
+
+/** Who is signed in. The account itself lives with Google; this only shows it. */
+export function ProfileCard({ user }: { user: Pick<MeResponse["user"], "name" | "email" | "image"> }) {
+  return (
+    <Card style={styles.card} accessible accessibilityLabel={`Signed in as ${user.name}, ${user.email}`}>
+      {user.image ? (
+        <Image source={{ uri: user.image }} style={styles.avatar} contentFit="cover" accessible={false} />
+      ) : (
+        <View style={styles.avatar}>
+          <Text variant="heading" tone="ink2">
+            {user.name.slice(0, 1).toUpperCase()}
+          </Text>
+        </View>
+      )}
+      <View style={styles.text}>
+        <Text variant="heading" numberOfLines={1}>
+          {user.name}
+        </Text>
+        <Text variant="caption" numberOfLines={1}>
+          {user.email}
+        </Text>
+      </View>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { flexDirection: "row", alignItems: "center", gap: SPACE.md },
+  avatar: {
+    width: AVATAR,
+    height: AVATAR,
+    borderRadius: AVATAR / 2,
+    backgroundColor: COLORS.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  text: { flex: 1, gap: 2 },
+});

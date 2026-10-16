@@ -71,6 +71,8 @@ export const auth = betterAuth({
       // Set only by scripts/admin-grant.ts and the workspace setup (src/lib/db/tenant.ts), never from client input.
       role: { type: "string", required: false, input: false, defaultValue: "user" },
       tenantId: { type: "string", required: false, input: false },
+      // Set only by POST /api/me/consent (src/lib/consent.ts), never from client input.
+      aiConsentAt: { type: "date", required: false, input: false },
     },
     // The app's "Delete account" (authClient.deleteUser()); a social-only user needs a fresh session (sign in again).
     deleteUser: { enabled: true, beforeDelete: beforeDeleteUser },

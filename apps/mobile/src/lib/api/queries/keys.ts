@@ -1,0 +1,33 @@
+// Every TanStack Query key in the app, so invalidation and cache wipes spell them one way. A key that takes filters
+// keeps them last, so `qk.app(slug)` is a prefix of `qk.appData(slug, f)` and invalidating the app refetches its data.
+type Filters = readonly string[] | undefined;
+
+export const qk = {
+  me: ["me"] as const,
+  apps: ["apps"] as const,
+  app: (slug: string) => ["apps", slug] as const,
+  appData: (slug: string, f?: Filters) => ["apps", slug, "data", f ?? []] as const,
+  /** Prefix of everything cached for every component. */
+  components: ["components"] as const,
+  /** Prefix of everything cached for one component (its data and its table rows). */
+  component: (id: string) => ["components", id] as const,
+  componentData: (id: string, f?: Filters) => ["components", id, "data", f ?? []] as const,
+  componentRows: (id: string, f?: Filters) => ["components", id, "rows", f ?? []] as const,
+  /** Prefix of everything cached for every collection. */
+  collections: ["collections"] as const,
+  /** Prefix of everything cached for one collection (its "My data" rows and its summary). */
+  collection: (id: string) => ["collections", id] as const,
+  collectionRows: (id: string) => ["collections", id, "rows"] as const,
+  collectionSummary: (id: string) => ["collections", id, "summary"] as const,
+  /** Prefix of every capture log (all apps' and each app's). */
+  captureLogs: ["captures"] as const,
+  captures: (o: { app?: string | null } = {}) => ["captures", o.app ?? null] as const,
+  /** Prefix of every templates query: the gallery lists and each template. */
+  templates: ["templates"] as const,
+  templateLists: ["templates", "list"] as const,
+  templateList: (o: { detail?: boolean } = {}) => ["templates", "list", o.detail ? "detail" : "summary"] as const,
+  template: (slug: string) => ["templates", "one", slug] as const,
+  conversations: ["conversations"] as const,
+  conversation: (id: string) => ["conversations", id] as const,
+  models: ["models"] as const,
+};
