@@ -4,7 +4,7 @@
 // Delete (or Discard Draft) either way, behind a destructive confirmation. A read-only session sees none of them.
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { failureText } from "@/lib/api/client";
 import {
@@ -14,6 +14,7 @@ import {
   useUnpublishTemplate,
 } from "@/lib/api/queries/templates";
 import { LINKS } from "@/lib/links";
+import { confirmDestructive } from "@/ui/alerts";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
@@ -80,12 +81,9 @@ export function TemplateActions({
     }
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     const copy = deleteCopy(name, draft);
-    Alert.alert(copy.title, copy.message, [
-      { text: "Cancel", style: "cancel" },
-      { text: copy.confirm, style: "destructive", onPress: () => void run("delete") },
-    ]);
+    if (await confirmDestructive(copy.title, copy.message, copy.confirm)) void run("delete");
   }
 
   return (
@@ -134,7 +132,7 @@ export function TemplateActions({
         <Button
           label={draft ? "Discard Draft" : "Delete"}
           variant="ghost"
-          onPress={confirmDelete}
+          onPress={() => void confirmDelete()}
           loading={busy === "delete"}
           disabled={!!busy && busy !== "delete"}
           testID="template-delete"
