@@ -26,6 +26,12 @@ import type { CaptureResponse, FieldDTO } from "@storelah/shared/domain/dto";
 
 import { AppIcon } from "@/features/apps/AppIcon";
 import { ApiFailure } from "@/lib/api/client";
+import {
+  getCaptureView,
+  postCaptureAction,
+  type CaptureAction,
+  type CaptureActionReply,
+} from "@/lib/api/queries/captures";
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
@@ -33,7 +39,6 @@ import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
-import { getCaptureView, postCaptureAction, type CaptureAction, type CaptureActionReply } from "./api";
 import { EntryFields, FieldValueInput } from "./EntryFields";
 
 const ROW_MIN_HEIGHT = 56;
