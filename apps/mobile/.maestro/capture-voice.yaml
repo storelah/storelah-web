@@ -1,11 +1,21 @@
-# Voice capture: tap the orb (it records from touch-down; the first time, allow the microphone), speak for a few
-# seconds, tap again to send; the card ends "Saved to …", or, when the app was unclear, the held sheet opens and is
-# left for later (Close). The simulator records the Mac's input: say an entry aloud while it records, e.g. from a
-# terminal: say "gym, leg press three sets of ten at eighty kilos". Silence ends "Not saved" and fails the flow.
+# Voice capture: a tap on the orb starts recording from touch-down (the first time, allow the microphone; or grant it
+# up front with `xcrun simctl privacy booted grant microphone com.storelah.app`, which restarts the app): the waveform
+# with "Tap to send" floats above the orb and the tabs hold still. Speak for a few seconds, tap again to send: the orb
+# is a record button again and the take goes on as a card above the orb, which ends "Saved to …", or, when the app was
+# unclear, the held sheet opens and is left for later (Close).
+# The simulator records the Mac's input: say an entry aloud while it records, e.g. from a terminal:
+# say "gym, leg press three sets of ten at eighty kilos". Silence ends "Not saved", and a Mac that has not allowed the
+# Simulator its microphone gives the take up after OPEN_TIMEOUT_MS (5 s, recorder.ts) with "Microphone unavailable…":
+# either fails the flow.
+# Timing: the orb never stops moving, so a tap that looks for its target waits ~3.5 s for the screen to settle; the
+# stop tap is not retried, since a second tap landing after the take ended would start a new one.
 appId: com.storelah.app
 name: Capture a recording
 tags: [capture, voice]
 ---
+# Twice: the first shows the tab, the second goes back to its grid from an open app.
+- tapOn:
+    id: "tab-apps"
 - tapOn:
     id: "tab-apps"
 - tapOn:
@@ -15,13 +25,20 @@ tags: [capture, voice]
     visible:
       id: "dock-waveform"
     timeout: 15000
+- assertVisible: "Tap to send"
 - takeScreenshot: SIM-M6-capture-voice-recording
 - runFlow:
     file: subflows/pause.yaml
     env:
       SECONDS: "5"
+- assertNotVisible: ".*Microphone unavailable.*"
 - tapOn:
     id: "tab-orb"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible:
+      id: "dock-waveform"
+    timeout: 10000
 - extendedWaitUntil:
     visible:
       id: "job-card-body-.*"
@@ -46,7 +63,7 @@ tags: [capture, voice]
             - evalScript: ${output.voice = 'held'}
       - runFlow:
           when:
-            visible: ".*Not saved.*"
+            visible: ".*(Not saved|Microphone unavailable).*"
           commands:
             - evalScript: ${output.voice = 'failed'}
       - runFlow:
@@ -70,3 +87,9 @@ tags: [capture, voice]
           visible:
             id: "tab-apps"
           timeout: 10000
+# Done: no take is left running and the orb is a record button again.
+- assertNotVisible:
+    id: "dock-waveform"
+- assertVisible:
+    id: "tab-orb"
+    text: "Record"

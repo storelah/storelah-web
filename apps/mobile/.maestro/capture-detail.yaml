@@ -1,0 +1,94 @@
+# Capture detail: a Logs row opens its entry in a sheet. The saved leg press entry ("Capture a typed entry") shows what
+# was typed under the app it went into, and folds what it stored behind "View stored data". A held entry opens on the
+# same picker as the held sheet: "twenty" again ("Held entry" saved the first one), its held sheet closed with the
+# "x", which leaves it waiting in Logs as the newest row, the first "twenty" in the list.
+appId: com.storelah.app
+name: Capture detail
+tags: [capture, logs]
+---
+- tapOn:
+    id: "tab-logs"
+- extendedWaitUntil:
+    visible: ".*leg press 3 sets of 10 at 80kg.*"
+    timeout: 20000
+- tapOn: ".*leg press 3 sets of 10 at 80kg.*"
+- extendedWaitUntil:
+    visible:
+      id: "capture-detail"
+    timeout: 10000
+- assertVisible:
+    id: "capture-detail-title"
+    text: ".*leg press 3 sets of 10 at 80kg.*"
+# Saved: the lead is the app's icon, which says where it went, so the meta line is the time alone.
+- assertVisible: "Saved to Gym"
+- assertNotVisible:
+    id: "capture-detail-error"
+- tapOn:
+    id: "capture-detail-stored-toggle"
+- extendedWaitUntil:
+    visible:
+      id: "capture-detail-fields"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: SIM-M5-detail
+- tapOn:
+    id: "capture-detail-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "capture-detail"
+    timeout: 10000
+
+# A held entry, left held: its sheet opens by itself and is closed with the "x".
+- tapOn:
+    id: "tab-apps"
+- tapOn:
+    id: "tab-apps"
+- runFlow:
+    file: subflows/type-capture.yaml
+    env:
+      TEXT: "twenty"
+- extendedWaitUntil:
+    visible:
+      id: "held-question"
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: "held-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "held-sheet"
+    timeout: 10000
+- tapOn:
+    id: "tab-logs"
+- extendedWaitUntil:
+    visible: ".*twenty.*Needs confirming.*"
+    timeout: 20000
+- tapOn: ".*twenty.*Needs confirming.*"
+- extendedWaitUntil:
+    visible:
+      id: "capture-detail"
+    timeout: 10000
+- assertVisible:
+    id: "capture-detail-title"
+    text: ".*twenty.*"
+- assertVisible:
+    id: "capture-detail-meta"
+    text: ".*Needs confirming.*"
+- extendedWaitUntil:
+    visible:
+      id: "held-picker"
+    timeout: 20000
+- assertVisible: "Which app is this for?"
+- assertVisible:
+    id: "held-place-.*"
+    index: 0
+- assertVisible:
+    id: "held-discard"
+- waitForAnimationToEnd
+- takeScreenshot: SIM-M5-detail-held
+- tapOn:
+    id: "capture-detail-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "capture-detail"
+    timeout: 10000

@@ -5,7 +5,8 @@
 # Seed again before each run: the last flow signs out. subflows/ hold shared steps and are not run on their own.
 # The capture flows need the web server's AI (Qwen) configured; the voice ones also a microphone and, for the live
 # session, the LiveKit voice agent. Leave those out with --exclude-tags voice (or capture). Offline outbox runs on
-# Android only (setAirplaneMode). The full runbook is in apps/mobile/README.md.
+# Android only (setAirplaneMode). On iOS, outbox/ covers it by hand: it needs the web server stopped and started
+# between its two flows (outbox/offline.yaml). The full runbook is in apps/mobile/README.md.
 flows:
   - "*.yaml"
 executionOrder:
@@ -21,6 +22,8 @@ executionOrder:
     - "Logs and Recordings"
     - "Settings and Chats"
     - "Capture a typed entry"
+    - "Held entry"
+    - "Capture detail"
     - "Offline capture waits, then sends"
     - "Build an app from a template"
     - "Capture a recording"

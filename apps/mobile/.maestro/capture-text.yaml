@@ -1,23 +1,61 @@
-# Typed capture: "Type instead" beside the orb → type → send → the card works on it ("Working out what you said",
-# "Filing in …") → "Saved to …", and the entry shows at the top of Logs. Needs the web server's AI (Qwen) configured.
+# Typed capture end to end: in the Gym app, "Type instead" beside the orb → type → send. A card above the orb follows
+# the entry ("Working out what you said", "Filing in …") until it is "Saved to Gym" (it rests only a moment once
+# ticked, as on the web), then the entry shows in the app's data, in its Recordings and at the top of Logs. Needs the
+# web server's AI (Qwen) configured.
 appId: com.storelah.app
 name: Capture a typed entry
 tags: [capture]
 ---
 - runFlow:
+    file: subflows/open-app.yaml
+    env:
+      SLUG: gym
+- runFlow:
     file: subflows/type-capture.yaml
     env:
       TEXT: "Gym: leg press 3 sets of 10 at 80kg"
-- takeScreenshot: SIM-M6-capture-text-working
-# The card's status is read as part of its label, so match anywhere in it. Filed cards rest a moment, then leave.
 - extendedWaitUntil:
-    visible: ".*Saved to .*"
+    visible:
+      id: "job-card-body-.*"
+    timeout: 20000
+- takeScreenshot: SIM-M6-capture-text-working
+# The card's status is read as part of its label, so match anywhere in it.
+- extendedWaitUntil:
+    visible: ".*Saved to Gym.*"
     timeout: 90000
 - assertNotVisible: ".*Not saved.*"
 - takeScreenshot: SIM-M6-capture-text-saved
+# Filed: the card ticks and leaves on its own.
+- extendedWaitUntil:
+    notVisible:
+      id: "job-card-.*"
+    timeout: 60000
+# Maestro hides the keyboard after typing with a swipe, which can scroll the page under the header: back to the top.
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 80%
+          duration: 300
+- waitForAnimationToEnd
+- tapOn:
+    id: "app-view-data"
+# What it stored, not the words typed: the exercise may be written "Leg press".
+- extendedWaitUntil:
+    visible: "(?i).*leg press.*"
+    timeout: 30000
+- takeScreenshot: SIM-M6-capture-text-in-app
+- tapOn:
+    id: "app-view-recordings"
+- extendedWaitUntil:
+    visible: ".*leg press 3 sets of 10 at 80kg.*"
+    timeout: 20000
+- assertNotVisible: "Recordings did not load"
 - tapOn:
     id: "tab-logs"
 - extendedWaitUntil:
-    visible: ".*leg press.*"
+    visible: ".*leg press 3 sets of 10 at 80kg.*"
     timeout: 20000
+- assertNotVisible: "Your logs did not load"
 - takeScreenshot: SIM-M6-capture-text-logs
