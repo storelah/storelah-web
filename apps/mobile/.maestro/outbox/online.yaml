@@ -1,0 +1,21 @@
+# Offline outbox, part 2, with the web server back: the waiting entry is retried on its own (backoff, at most a
+# minute) and lands; it then shows in Logs.
+appId: com.storelah.app
+name: Outbox sends once back online
+tags: [outbox]
+---
+- extendedWaitUntil:
+    notVisible: ".*Kept on this phone.*"
+    timeout: 90000
+# Filed: the card ticks and leaves on its own.
+- extendedWaitUntil:
+    notVisible:
+      id: "job-card-.*"
+    timeout: 60000
+- takeScreenshot: SIM-M5-outbox-sent
+- tapOn:
+    id: "tab-logs"
+- extendedWaitUntil:
+    visible: ".*kopi o two ringgit cash.*"
+    timeout: 20000
+- takeScreenshot: SIM-M5-outbox-in-logs
