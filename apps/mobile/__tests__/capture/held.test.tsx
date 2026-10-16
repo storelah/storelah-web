@@ -6,7 +6,7 @@
 import { Value } from "@sinclair/typebox/value";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
-import { useState, type ReactNode } from "react";
+import { StrictMode, useState, type ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { CONTRACTS } from "@storelah/shared/api/contracts";
@@ -567,6 +567,12 @@ describe("auto-open", () => {
     act(() => useHeldSheetStore.getState().setOpen(null));
     expect(mockPush).toHaveBeenCalledTimes(2);
     expect(mockPush).toHaveBeenLastCalledWith("/held/cap-b?key=b");
+  });
+
+  it("pushes one sheet even when its effect runs twice in a commit (StrictMode, as in a dev build)", () => {
+    renderHook(() => useHeldAutoOpen([held("a")], true), { wrapper: StrictMode });
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(useHeldSheetStore.getState()).toMatchObject({ open: "cap-a", offered: ["a"] });
   });
 
   it("opens nothing for a session that cannot settle it, so no slot is taken that no sheet would free", () => {

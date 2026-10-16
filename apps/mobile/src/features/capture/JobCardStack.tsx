@@ -19,8 +19,6 @@ import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
 
 import type { CaptureCard } from "./queue";
 
-const KEPT_LINE = "Kept on this phone; it is sent as soon as it can be.";
-
 /** At most this many cards show at once (the newest); older ones wait their turn below the fold of the stack. */
 export const MAX_VISIBLE_CARDS = 3;
 
@@ -105,6 +103,25 @@ const dismiss = (key: string, onDismiss: (key: string) => void) => {
   onDismiss(key);
 };
 
+/** Words shown under the status line; the card body is one accessible element, so its label carries them all. */
+export const WAITING_NOTE = "Kept on this phone; it is sent as soon as it can be.";
+export const LATE_NOTE = "While you were away";
+
+/** Everything the card body shows, in order, as VoiceOver reads it (Dismiss stays its own element beside it). */
+export function cardLabel(card: CaptureCard, title: string | null, status: string): string {
+  const ended = card.state === "filed" || card.state === "failed";
+  return [
+    title,
+    status,
+    card.state === "failed" ? card.error : null,
+    card.late && ended ? LATE_NOTE : null,
+    card.waiting === "limited" ? card.error : null,
+    card.waiting ? WAITING_NOTE : null,
+  ]
+    .filter(Boolean)
+    .join(". ");
+}
+
 const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; onDismiss: (key: string) => void }) {
   const filed = card.state === "filed";
   const failed = card.state === "failed";
@@ -137,10 +154,9 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
 
   // What the card says, read as one element. The Dismiss button stays its own element beside it: inside an
   // `accessible` view VoiceOver never reaches a child control.
-  const late = card.late && (filed || failed) ? "While you were away" : null;
+  const late = card.late && (filed || failed) ? LATE_NOTE : null;
   const limited = card.waiting === "limited" && card.error ? card.error : null;
-  const kept = card.waiting ? KEPT_LINE : null;
-  const spoken = [title, status, failed ? card.error : null, late, limited, kept].filter(Boolean).join(". ");
+  const kept = card.waiting ? WAITING_NOTE : null;
 
   return (
     <View style={styles.card} testID={`job-card-${card.key}`}>
@@ -148,7 +164,7 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
         style={styles.body}
         accessible
         accessibilityRole="summary"
-        accessibilityLabel={spoken}
+        accessibilityLabel={cardLabel(card, title, status)}
         accessibilityLiveRegion="polite"
         testID={`job-card-body-${card.key}`}
       >

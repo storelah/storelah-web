@@ -8,7 +8,14 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
-import { JobCardStack, cardStatus, cardTitle } from "@/features/capture/JobCardStack";
+import {
+  JobCardStack,
+  LATE_NOTE,
+  WAITING_NOTE,
+  cardLabel,
+  cardStatus,
+  cardTitle,
+} from "@/features/capture/JobCardStack";
 import { DockVeil } from "@/features/capture/Veil";
 import { warmCapture } from "@/features/capture/transport";
 import { FAILED_STAY_MS, FILED_REST_MS, MAX_RECORDING_MS, WARM_EVERY_MS, useDockStore } from "@/store/dock";
@@ -354,6 +361,17 @@ describe("JobCardStack", () => {
     } as unknown as CaptureCard["result"];
     expect(cardTitle(card({ state: "filed", result }))).toBe("nasi lemak");
     expect(cardStatus(card({ state: "filed", result }))).toBe("Saved to Expenses");
+  });
+
+  it("reads as one element that says every line it shows", () => {
+    const waiting = card({ key: "w", heard: "kopi o", state: "sending", waiting: "offline" });
+    expect(cardLabel(waiting, cardTitle(waiting), cardStatus(waiting))).toBe(
+      `“kopi o”. Waiting for a connection. ${WAITING_NOTE}`,
+    );
+    const late = card({ key: "l", state: "failed", error: "Nothing heard", late: true });
+    expect(cardLabel(late, null, cardStatus(late))).toBe(`Not saved. Nothing heard. ${LATE_NOTE}`);
+    render(<JobCardStack cards={[waiting]} onDismiss={() => {}} />);
+    expect(screen.getByLabelText(new RegExp(WAITING_NOTE.replace(/[.;]/g, "\\$&")))).toBeOnTheScreen();
   });
 
   it("clears a filed card after its rest and a failure after 8 s, newest three shown", () => {
