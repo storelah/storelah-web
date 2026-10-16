@@ -96,4 +96,8 @@ fi
   echo "Metro did not answer on port $PORT within 3 min: app not opened" >&2
 ) &
 
+# The simulator shares the Mac's network, so the app reaches the web app on localhost. Using Metro's LAN address
+# instead breaks Google sign-in: better-auth sets its OAuth state cookie on that host, but Google returns to
+# BETTER_AUTH_URL (http://localhost:3000), where the cookie is missing ("state_security_mismatch").
+export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-http://localhost:3000}"
 exec npx expo start --dev-client --port "$PORT"
