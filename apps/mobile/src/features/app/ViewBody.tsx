@@ -16,6 +16,7 @@ export function ViewBody({
   f,
   onFilters,
   canEdit = false,
+  onDragging,
 }: {
   view: Exclude<AppViewName, "recordings">;
   bundle: AppBundle;
@@ -25,12 +26,14 @@ export function ViewBody({
   onFilters?: (f: string[]) => void;
   /** A writable session: the Overview ends with "Add Component" (the design sheet); Settings can change the app. */
   canEdit?: boolean;
+  /** An Overview tile is in the hand: the page holds still under it. */
+  onDragging?: (dragging: boolean) => void;
 }) {
   switch (view) {
     case "overview":
       return (
         <>
-          <Renderer bundle={bundle} f={f} onFilters={onFilters} />
+          <Renderer bundle={bundle} f={f} onFilters={onFilters} canEdit={canEdit} onDragging={onDragging} />
           {canEdit ? <AddComponentButton slug={bundle.app.slug} /> : null}
         </>
       );

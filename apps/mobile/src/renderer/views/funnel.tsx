@@ -90,13 +90,14 @@ function Bands({ bands }: { bands: FunnelBand[] }) {
   const paths = bands.map((b, i) => {
     const top = i * STAGE_HEIGHT + GAP / 2;
     const bottom = (i + 1) * STAGE_HEIGHT - GAP / 2;
-    const p = Skia.Path.Make();
-    p.moveTo(mid - (b.top * width) / 2, top);
-    p.lineTo(mid + (b.top * width) / 2, top);
-    p.lineTo(mid + (b.bottom * width) / 2, bottom);
-    p.lineTo(mid - (b.bottom * width) / 2, bottom);
-    p.close();
-    return p;
+    // PathBuilder, not SkPath's own moveTo/lineTo (deprecated in Skia 2.6, a warning on every draw).
+    return Skia.PathBuilder.Make()
+      .moveTo(mid - (b.top * width) / 2, top)
+      .lineTo(mid + (b.top * width) / 2, top)
+      .lineTo(mid + (b.bottom * width) / 2, bottom)
+      .lineTo(mid - (b.bottom * width) / 2, bottom)
+      .close()
+      .build();
   });
   return (
     <View style={[styles.bands, { height }]} onLayout={onLayout}>

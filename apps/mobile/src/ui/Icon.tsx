@@ -3,6 +3,7 @@
 import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
+import ArrowDown02Icon from "@hugeicons/core-free-icons/ArrowDown02Icon";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
@@ -60,6 +61,8 @@ export const ICONS = {
   mic: Mic01Icon,
   minus: MinusSignIcon,
   more: MoreHorizontalIcon,
+  moveEarlier: ArrowUp02Icon,
+  moveLater: ArrowDown02Icon,
   palette: PaintBoardIcon,
   pause: PauseIcon,
   play: PlayIcon,

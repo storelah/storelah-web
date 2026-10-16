@@ -4,7 +4,8 @@ import { useState } from "react";
 import { StyleSheet, TextInput } from "react-native";
 
 import { authClient } from "@/lib/auth/client";
-import { confirmDestructive, endSession, inform } from "@/lib/auth/sign-out";
+import { endSession } from "@/lib/auth/sign-out";
+import { confirmDestructive, inform } from "@/ui/alerts";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Screen } from "@/ui/Screen";

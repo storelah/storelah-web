@@ -43,15 +43,22 @@ type Session = {
 };
 
 /**
- * Signs out and wipes everything the last user left in the cache. Used for a lost session (401) and for "Use Another
- * Account". signOut clears the SecureStore cookie before its request goes out, so this works offline too. The me query
- * is reset, not removed: SessionProvider's useMe observer stays attached, refetches without the dead cookie, and the
- * next sign-in's invalidate of qk.me reaches it.
+ * Wipes everything the last user left in the cache, for any change of who is signed in. The me query is reset, not
+ * removed: SessionProvider's useMe observer stays attached, refetches with whatever cookie is stored now, and the next
+ * sign-in's invalidate of qk.me reaches it.
+ */
+export async function resetSessionCache(queryClient: QueryClient): Promise<void> {
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== qk.me[0] });
+  await queryClient.resetQueries({ queryKey: qk.me }).catch(() => {});
+}
+
+/**
+ * Signs out and wipes the cache. Used for a lost session (401) and for "Use Another Account". signOut clears the
+ * SecureStore cookie before its request goes out, so this works offline too.
  */
 export async function signOutAndReset(queryClient: QueryClient): Promise<void> {
   await authClient.signOut().catch(() => {});
-  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== qk.me[0] });
-  await queryClient.resetQueries({ queryKey: qk.me }).catch(() => {});
+  await resetSessionCache(queryClient);
 }
 
 const SessionContext = createContext<Session | null>(null);
