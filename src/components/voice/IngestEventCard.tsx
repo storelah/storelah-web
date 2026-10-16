@@ -11,6 +11,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon, Undo02Icon } from "@hugeicons/core-free-icons";
 import type { IngestEvent, IngestEventStatus } from "../../../agent/contracts";
 import { Button, Chip, cx } from "@/components/ui";
+import { timeOfDay } from "@storelah/shared/logs/days";
 import { INGEST_STATUS_LABEL, pct, topAlternatives } from "@storelah/shared/voice/session";
 
 const TONE: Record<IngestEventStatus, "ok" | "warn" | "neutral"> = {
@@ -67,7 +68,9 @@ export function IngestEventCard({
   const alternatives = topAlternatives(event);
   const moveTo = tables.filter((t) => t.key !== event.table_key);
   const live = event.status !== "undone" && event.status !== "needs_clarification";
-  const time = new Date(event.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  // "4:41 pm" in APP_TZ, as Logs shows the same entry; blank for an unreadable `at` (timeOfDay throws on one).
+  const at = new Date(event.at);
+  const time = Number.isNaN(at.getTime()) ? "" : timeOfDay(at);
 
   async function run(kind: "confirm" | "undo" | "move", action: () => Promise<void>) {
     setBusy(kind);
