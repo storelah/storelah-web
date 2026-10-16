@@ -45,7 +45,8 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array
   let offset = 44;
   for (const s of samples) {
     const clamped = Math.max(-1, Math.min(1, s));
-    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    // Rounded, not truncated (setInt16 truncates), so a Float32 sample that is a 16-bit level keeps exactly that level.
+    view.setInt16(offset, Math.round(clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff), true);
     offset += 2;
   }
   return out;

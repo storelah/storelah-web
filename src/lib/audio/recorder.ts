@@ -1,6 +1,6 @@
 /**
  * Browser microphone capture that produces a 16 kHz mono WAV blob (WAV_FORMAT, the only audio POST /api/capture takes).
- * The microphone's raw samples are collected by an AudioWorklet (public/pcm-capture-worklet.js), as the phone app
+ * The microphone's raw samples are collected by an AudioWorklet (src/lib/audio/pcm-worklet.ts), as the phone app
  * records linear PCM, so speech-to-text never hears codec artefacts, and the browser's noise suppression and gain control
  * are off (see MIC). They are written as a WAV at the microphone's rate, which Web Audio then decodes, and so resamples,
  * to 16 kHz. A browser without AudioWorklet (or a context Safari will not start) falls back to MediaRecorder at a high
@@ -11,6 +11,7 @@
  * never opened ahead of time (on hover or focus) and never kept open between entries.
  */
 import { WAV_FORMAT } from "@storelah/shared/capture/wav-format";
+import { PCM_WORKLET_PROCESSOR, pcmWorkletUrl } from "@/lib/audio/pcm-worklet";
 import { encodeWav, joinFrames } from "@/lib/audio/wav";
 
 /**
@@ -27,8 +28,6 @@ export type Recorder = { stop: () => Promise<Blob>; cancel: () => void; level: (
  */
 const MIC: MediaTrackConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false };
 
-const WORKLET_URL = "/pcm-capture-worklet.js";
-const WORKLET_PROCESSOR = "pcm-capture";
 /** How long stop() waits for the worklet to hand over its last batch (it answers within a render quantum when running). */
 const FLUSH_TIMEOUT_MS = 300;
 /** How long a recording waits for a suspended context to resume before falling back to MediaRecorder. */
@@ -51,15 +50,15 @@ export function releaseMicrophone() {
 type Capture = { stop: () => Promise<ArrayBuffer>; cancel: () => void };
 
 export async function startRecording(): Promise<Recorder> {
-  // Made before the first await, inside the tap, so Safari lets it run; the worklet loads while the microphone opens.
+  // Made before the first await, inside the tap, so Safari lets it run.
   const ctx = new AudioContext();
   void ctx.resume().catch(() => undefined);
-  const workletReady = ctx.audioWorklet
-    ? ctx.audioWorklet.addModule(WORKLET_URL).then(
-        () => true,
-        () => false,
-      )
-    : Promise.resolve(false);
+  // The worklet is added before the microphone opens (from a Blob URL, so it takes milliseconds, not a fetch): the
+  // capture node is then connected in the same task the stream arrives in, and no leading sample is lost.
+  const worklet = await (ctx.audioWorklet?.addModule(pcmWorkletUrl()).then(
+    () => true,
+    () => false,
+  ) ?? false);
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
@@ -68,9 +67,6 @@ export async function startRecording(): Promise<Recorder> {
     throw e;
   }
   open = stream;
-  // Safari can suspend or interrupt the context while it switches the audio session over to the microphone. A context
-  // that is still not running gets no worklet frames, so that recording falls back to MediaRecorder below.
-  if (ctx.state !== "running") await Promise.race([ctx.resume().catch(() => undefined), wait(RESUME_TIMEOUT_MS)]);
 
   // The recording is over: the audio graph and the microphone both close.
   const done = () => {
@@ -86,7 +82,17 @@ export async function startRecording(): Promise<Recorder> {
     analyser = ctx.createAnalyser();
     analyser.fftSize = 512;
     source.connect(analyser);
-    capture = (await workletReady) && ctx.state === "running" ? pcmCapture(ctx, source) : compressedCapture(stream);
+    capture = worklet ? pcmCapture(ctx, source) : compressedCapture(stream);
+    // Safari can suspend or interrupt the context while it switches the audio session over to the microphone. A
+    // context that still is not running delivers no worklet frames, so that recording falls back to MediaRecorder.
+    const running = () => ctx.state === "running";
+    if (worklet && !running()) {
+      await Promise.race([ctx.resume().catch(() => undefined), wait(RESUME_TIMEOUT_MS)]);
+      if (!running()) {
+        capture.cancel();
+        capture = compressedCapture(stream);
+      }
+    }
   } catch (e) {
     // Could not record after all: the microphone closes again at once.
     done();
@@ -120,7 +126,7 @@ export async function startRecording(): Promise<Recorder> {
 
 /** Raw Float32 frames from the AudioWorklet, written as a PCM WAV at the context's (the microphone's) rate. */
 function pcmCapture(ctx: AudioContext, source: MediaStreamAudioSourceNode): Capture {
-  const node = new AudioWorkletNode(ctx, WORKLET_PROCESSOR, {
+  const node = new AudioWorkletNode(ctx, PCM_WORKLET_PROCESSOR, {
     numberOfInputs: 1,
     numberOfOutputs: 1,
     outputChannelCount: [1],
@@ -139,6 +145,7 @@ function pcmCapture(ctx: AudioContext, source: MediaStreamAudioSourceNode): Capt
   node.connect(ctx.destination);
   const detach = () => {
     node.port.onmessage = null;
+    source.disconnect(node);
     node.disconnect();
   };
   return {
