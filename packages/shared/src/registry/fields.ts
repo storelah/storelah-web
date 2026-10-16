@@ -7,7 +7,7 @@
  */
 import { Type, type TSchema } from "@sinclair/typebox";
 import type { FieldLike } from "../domain/dto";
-import type { FieldType } from "../domain/enums";
+import type { FieldOptions, FieldType } from "../domain/enums";
 
 /** A field row as the registry reads it: the wire shape plus the reserved `required` flag and the description. */
 type Field = FieldLike & { required?: boolean; description?: string };
@@ -21,6 +21,28 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   boolean: "Yes / no",
   select: "Choice",
 };
+
+/** The shorter names the Structure view (web SchemaEditor, the phone's Settings view) gives the types. */
+export const FIELD_TYPE_SHORT_LABELS: Record<FieldType, string> = {
+  text: "Text",
+  number: "Number",
+  currency: "Money",
+  date: "Date",
+  datetime: "Date & time",
+  boolean: "Yes / no",
+  select: "Choice",
+};
+
+/**
+ * A column's options in a few words, as the Structure view lists them: a choice's labels, a money column's currency
+ * (MYR when none is stored), a number's unit; null when there is nothing to say.
+ */
+export function fieldOptionsSummary(field: { type: FieldType; options?: FieldOptions | null }): string | null {
+  const options = field.options ?? {};
+  if (options.choices?.length) return options.choices.map((c) => c.label).join(", ");
+  if (field.type === "currency") return options.currency || "MYR";
+  return options.unit || null;
+}
 
 /** JSON Schema for a single field value. */
 export function valueSchemaFor(field: Pick<Field, "type" | "options">): TSchema {

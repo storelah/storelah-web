@@ -3,8 +3,10 @@
 import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
+import ArrowDown02Icon from "@hugeicons/core-free-icons/ArrowDown02Icon";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
@@ -19,9 +21,12 @@ import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
 import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import Logout01Icon from "@hugeicons/core-free-icons/Logout01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
+import MicOff01Icon from "@hugeicons/core-free-icons/MicOff01Icon";
 import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
+import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
 import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
@@ -29,7 +34,9 @@ import Sent02Icon from "@hugeicons/core-free-icons/Sent02Icon";
 import Share01Icon from "@hugeicons/core-free-icons/Share01Icon";
 import TextFontIcon from "@hugeicons/core-free-icons/TextFontIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
+import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
 import UserIcon from "@hugeicons/core-free-icons/UserIcon";
+import VoiceIcon from "@hugeicons/core-free-icons/VoiceIcon";
 import { HugeiconsIcon } from "@hugeicons/react-native";
 
 import { toneColor, useAppTheme, useInk, type Tone } from "./tokens";
@@ -38,6 +45,7 @@ export const ICONS = {
   add: Add01Icon,
   alert: Alert02Icon,
   apps: DashboardSquare01Icon,
+  arrowUp: ArrowUp02Icon,
   back: ArrowLeft01Icon,
   check: Tick02Icon,
   checkCircle: CheckmarkCircle02Icon,
@@ -54,9 +62,14 @@ export const ICONS = {
   info: InformationCircleIcon,
   logs: Clock01Icon,
   mic: Mic01Icon,
+  micOff: MicOff01Icon,
   minus: MinusSignIcon,
   more: MoreHorizontalIcon,
+  moveEarlier: ArrowUp02Icon,
+  moveLater: ArrowDown02Icon,
   palette: PaintBoardIcon,
+  pause: PauseIcon,
+  play: PlayIcon,
   profile: UserIcon,
   refresh: RefreshIcon,
   search: Search01Icon,
@@ -65,6 +78,8 @@ export const ICONS = {
   share: Share01Icon,
   signOut: Logout01Icon,
   text: TextFontIcon,
+  undo: Undo02Icon,
+  voice: VoiceIcon,
 } as const;
 
 export type IconName = keyof typeof ICONS;

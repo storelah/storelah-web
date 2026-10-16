@@ -25,12 +25,12 @@ import { EntryFields, FieldInput } from "@/components/EntryFields";
 import type { CaptureResponse } from "@/components/CaptureResult";
 import { Button, Disclosure, cx } from "@/components/ui";
 import { appIconOf } from "@/lib/app-icons";
-import { heldMissing, heldPlaces, placeName, type HeldPlaceOption } from "@/lib/held-reason";
+import { heldMissing, placeName } from "@/lib/held-reason";
+import { confirmBody, DISCARD_BODY, offeredPlaces, otherPlaces, placeFields, type PickPlace, type Rows } from "@storelah/shared/capture/held-places";
 import type { Field } from "@/lib/db/schema";
 
-type Rows = Record<string, unknown>[];
-/** A place as the picker draws it: its current names and icon, and the entry built for it (when one was). */
-type Place = { collectionId: string; appName: string; label: string; appSlug: string; appIcon: string | null; appIconColor: string | null; rows?: Rows };
+/** A place as the picker draws it (offeredPlaces, shared with the Expo app's held sheet). */
+type Place = PickPlace;
 
 export function HeldConfirm({
   result,
@@ -56,17 +56,8 @@ export function HeldConfirm({
   sheet?: boolean;
 }) {
   const { capture } = result;
-  const all = result.places;
-  const known = (id: string) => all?.find((p) => p.collectionId === id);
-  // Offered places with their current names; a table deleted since is not offered (when the list is known).
-  const offered: Place[] = heldPlaces(capture).flatMap((p) => {
-    const now = known(p.collectionId);
-    if (all && !now) return [];
-    const own = p.collectionId === capture.collectionId ? (capture.entries ?? undefined) : undefined;
-    const base = now ?? { collectionId: p.collectionId, appName: p.appName, label: p.label, appSlug: "", appIcon: null, appIconColor: null };
-    return [{ ...base, appName: base.appName || result.collection?.appName || "", label: base.label || result.collection?.label || "", appSlug: base.appSlug || result.collection?.appSlug || "", rows: p.entries?.length ? p.entries : own }];
-  });
-  const fieldsOf = (id: string): Field[] => (id === result.collection?.id ? result.collection.fields : (result.suggestionFields?.[id] ?? []));
+  const offered: Place[] = offeredPlaces(result);
+  const fieldsOf = (id: string): Field[] => placeFields(result, id);
   const missing = result.collection ? heldMissing(capture, result.collection.fields) : null;
 
   /** The rows as edited here, per table; a table not edited saves what was built for it. */
@@ -108,7 +99,7 @@ export function HeldConfirm({
 
   /** One tap: saved into that table. The rows edited here go with it; else the server uses or builds its own. */
   async function saveTo(place: Place) {
-    const json = await post({ action: "confirm", collectionId: place.collectionId, entries: edits[place.collectionId] ?? [] }, place.collectionId);
+    const json = await post(confirmBody(place.collectionId, edits[place.collectionId]), place.collectionId);
     if (!json) return;
     onChange({
       ...result,
@@ -119,7 +110,7 @@ export function HeldConfirm({
   }
 
   async function discard() {
-    if (!(await post({ action: "discard" }, "discard"))) return;
+    if (!(await post(DISCARD_BODY, "discard"))) return;
     onChange({ ...result, capture: { ...capture, status: "discarded" } });
   }
 
@@ -195,7 +186,7 @@ export function HeldConfirm({
   }
 
   // Every other table of the person's, grouped by app, for "Another app…".
-  const others = groupByApp((all ?? []).filter((p) => !offered.some((o) => o.collectionId === p.collectionId)));
+  const others = otherPlaces(result, offered);
   const choice = (p: Place, opts: { icon?: boolean; name?: string } = {}) => (
     <Choice
       key={p.collectionId}
@@ -371,14 +362,4 @@ function Choice({
       )}
     </button>
   );
-}
-
-function groupByApp(places: HeldPlaceOption[]) {
-  const apps: (Pick<HeldPlaceOption, "appId" | "appName" | "appSlug" | "appIcon" | "appIconColor"> & { tables: Place[] })[] = [];
-  for (const p of places) {
-    let app = apps.find((a) => a.appId === p.appId);
-    if (!app) apps.push((app = { appId: p.appId, appName: p.appName, appSlug: p.appSlug, appIcon: p.appIcon, appIconColor: p.appIconColor, tables: [] }));
-    app.tables.push(p);
-  }
-  return apps;
 }

@@ -3,49 +3,15 @@ import { test } from "node:test";
 
 import type { TemplateComponent } from "../src/templates/spec";
 import * as P from "../src/templates/preview-data";
+import { previewComponentData } from "../src/templates/preview-overview";
 import { sampleRecords } from "../src/templates/sample";
 import { seededSpecs } from "./seeded";
 
 const TODAY = "2026-10-15";
 
 /** What each type's view `preview` calls (src/components/renderer/views/<type>.tsx); form draws no data. */
-function previewOf(t: P.PreviewTable, comp: TemplateComponent): unknown {
-  const cfg = comp.config as never;
-  switch (comp.type) {
-    case "summary_card":
-      return P.previewSummary(t, cfg, TODAY);
-    case "chart":
-      return P.previewChart(t, cfg, TODAY);
-    case "funnel":
-      return P.previewFunnel(t, cfg, TODAY);
-    case "heatmap":
-      return P.previewHeatmap(t, cfg, TODAY);
-    case "burndown":
-      return P.previewBurndown(t, cfg, TODAY);
-    case "goal":
-      return P.previewGoal(t, cfg, TODAY);
-    case "streak":
-      return P.previewStreak(t, cfg, TODAY);
-    case "leaderboard":
-      return P.previewLeaderboard(t, cfg, TODAY);
-    case "calendar":
-      return P.previewCalendar(t, cfg, TODAY);
-    case "upcoming":
-      return P.previewUpcoming(t, cfg, TODAY);
-    case "kanban":
-      return P.previewKanban(t, cfg);
-    case "filter_chips":
-      return P.previewFilterChips(t, cfg);
-    case "table":
-      return P.previewTable(t, cfg);
-    case "custom":
-      return P.previewCustom(t, (comp.config as { queries: never }).queries, TODAY);
-    case "form":
-      return null;
-    default:
-      throw new Error(`no preview for ${comp.type}`);
-  }
-}
+const previewOf = (t: P.PreviewTable, comp: TemplateComponent): unknown =>
+  previewComponentData(comp.type, t, comp.config, TODAY);
 
 test("every seeded template previews every component, deterministically", async () => {
   const seeded = await seededSpecs();

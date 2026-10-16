@@ -33,12 +33,22 @@ export type PressableScaleProps = {
   disabled?: boolean;
   /** Fired once, in the same frame as the press commits. */
   haptic?: HapticKind;
+  /**
+   * Commit on touch-down instead of on lift: for a control whose whole response must already be on screen while the
+   * finger is still down (the capture orb). A touch that then slides away still counts.
+   */
+  commitOnPressIn?: boolean;
   /** `scale` for buttons and cards; `opacity` for full-width rows, where a scale reads as a wobble. */
   feedback?: "scale" | "opacity";
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /** More things VoiceOver and TalkBack offer on this element (their actions rotor), e.g. what a long press opens. */
+  actions?: readonly PressAction[];
   children: ReactNode;
 };
+
+/** An accessibility action beside "activate": its name, its spoken label and what it does. */
+export type PressAction = { name: string; label: string; onAction: () => void };
 
 /**
  * The house pressable: a Gesture.Tap with press feedback on the UI thread (scale 0.97, or a dim under Reduce Motion
@@ -53,9 +63,11 @@ export function PressableScale({
   accessibilityState,
   disabled = false,
   haptic: hapticKind,
+  commitOnPressIn = false,
   feedback = "scale",
   style,
   testID,
+  actions,
   children,
 }: PressableScaleProps) {
   const reduced = useReducedMotion();
@@ -78,14 +90,15 @@ export function PressableScale({
         .withTestId(testID ?? accessibilityLabel)
         .onBegin(() => {
           pressed.set(withTiming(1, { duration: PRESS_IN_MS, easing: EASE_OUT }));
+          if (commitOnPressIn) scheduleOnRN(commit);
         })
         .onEnd((_e, success) => {
-          if (success) scheduleOnRN(commit);
+          if (success && !commitOnPressIn) scheduleOnRN(commit);
         })
         .onFinalize(() => {
           pressed.set(withTiming(0, { duration: PRESS_OUT_MS, easing: EASE_OUT }));
         }),
-    [disabled, slop, testID, accessibilityLabel, pressed, commit],
+    [disabled, slop, testID, accessibilityLabel, pressed, commit, commitOnPressIn],
   );
 
   const dim = reduced || feedback === "opacity";
@@ -102,9 +115,18 @@ export function PressableScale({
 
   const onAccessibilityAction = useCallback(
     (e: AccessibilityActionEvent) => {
-      if (e.nativeEvent.actionName === "activate" && !disabled) commit();
+      const name = e.nativeEvent.actionName;
+      if (name === "activate") {
+        if (!disabled) commit();
+        return;
+      }
+      actions?.find((a) => a.name === name)?.onAction();
     },
-    [disabled, commit],
+    [disabled, commit, actions],
+  );
+  const accessibilityActions = useMemo(
+    () => (actions?.length ? [...ACTIVATE, ...actions.map(({ name, label }) => ({ name, label }))] : ACTIVATE),
+    [actions],
   );
 
   return (
@@ -115,7 +137,7 @@ export function PressableScale({
         accessibilityLabel={accessibilityLabel}
         accessibilityHint={accessibilityHint}
         accessibilityState={{ ...accessibilityState, disabled }}
-        accessibilityActions={ACTIVATE}
+        accessibilityActions={accessibilityActions}
         onAccessibilityAction={onAccessibilityAction}
         onLayout={onLayout}
         hitSlop={slop}

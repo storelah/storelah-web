@@ -12,6 +12,7 @@ import type { AppViewName } from "@storelah/shared/app/views";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { LogsFeed } from "@/features/logs/LogsFeed";
+import { identityHref } from "@/features/structure/IdentityEditor";
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
@@ -20,6 +21,7 @@ import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
+import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
 import { AppThemeProvider, RADII, SPACE } from "@/ui/tokens";
 
@@ -66,6 +68,8 @@ export function AppPage({
   }, [qc, slug]);
   const app = bundle?.app;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // An Overview tile in the hand (SortableBento): the page holds still under it.
+  const [dragging, setDragging] = useState(false);
   useDockTarget(app?.id);
   // From the app's own colour fields, so a palette change (applied to the cached bundle at once) recolours the page
   // before the server's resolved tokens come back.
@@ -111,7 +115,11 @@ export function AppPage({
       ) : null}
       {app ? (
         <>
-          <AppHeader app={app} paletteOpen={paletteOpen && canEdit} />
+          <AppHeader
+            app={app}
+            paletteOpen={paletteOpen && canEdit}
+            onEditIdentity={canEdit ? () => router.push(identityHref(app.slug)) : undefined}
+          />
           <ViewSwitcher value={view} onChange={onView} />
         </>
       ) : null}
@@ -120,26 +128,39 @@ export function AppPage({
 
   return (
     <AppThemeProvider theme={theme}>
-      {screen}
-      {bundle && view === "recordings" ? (
-        <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} />
-      ) : (
-        // Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard.
-        <KeyboardAwareScrollView
-          testID="app-scroll"
-          bottomOffset={SPACE.lg}
-          keyboardShouldPersistTaps="handled"
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
-          scrollIndicatorInsets={{ bottom: tabBarInset }}
-          refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
-        >
-          {top}
-          {bundle && view !== "recordings" ? (
-            <ViewBody view={view} bundle={bundle} f={f} onFilters={onFilters} />
-          ) : null}
-        </KeyboardAwareScrollView>
-      )}
+      {/* The Overview tiles' menus float over the page, clear of the tab bar. */}
+      <PortalScope bottomInset={tabBarInset}>
+        {screen}
+        {bundle && view === "recordings" ? (
+          <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} />
+        ) : (
+          // Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard.
+          <KeyboardAwareScrollView
+            testID="app-scroll"
+            bottomOffset={SPACE.lg}
+            keyboardShouldPersistTaps="handled"
+            // A form's multiline field has no return key to close the keyboard: dragging the page does.
+            keyboardDismissMode="interactive"
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
+            scrollIndicatorInsets={{ bottom: tabBarInset }}
+            scrollEnabled={!dragging}
+            refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+          >
+            {top}
+            {bundle && view !== "recordings" ? (
+              <ViewBody
+                view={view}
+                bundle={bundle}
+                f={f}
+                onFilters={onFilters}
+                canEdit={canEdit}
+                onDragging={setDragging}
+              />
+            ) : null}
+          </KeyboardAwareScrollView>
+        )}
+      </PortalScope>
     </AppThemeProvider>
   );
 }

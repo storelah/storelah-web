@@ -10,15 +10,8 @@ import { Cancel01Icon, Mic01Icon, MicOff01Icon, SentIcon } from "@hugeicons/core
 import { Button, Chip, NothingYet, cx } from "@/components/ui";
 import { BrowserVoicePanel } from "./BrowserVoicePanel";
 import { IngestEventCard, type TableOption } from "./IngestEventCard";
-import { useVoiceRoom, type AgentState } from "./useVoiceRoom";
-
-const AGENT_STATE: Record<AgentState, string> = {
-  initializing: "Starting",
-  idle: "Ready",
-  listening: "Listening",
-  thinking: "Thinking",
-  speaking: "Speaking",
-};
+import { useVoiceRoom } from "./useVoiceRoom";
+import { AGENT_STATE_LABEL, sessionTables, shownAgentState } from "@storelah/shared/voice/session";
 
 export function VoiceSession({ readOnly }: { readOnly: boolean }) {
   const { audioRef, ...v } = useVoiceRoom();
@@ -28,12 +21,7 @@ export function VoiceSession({ readOnly }: { readOnly: boolean }) {
   const canAct = connected && v.agent != null && !readOnly;
 
   // Every table seen this session (chosen or weighed), to move an entry to.
-  const tables = new Map<string, string>();
-  for (const e of v.events) {
-    if (e.table_key && e.table) tables.set(e.table_key, e.table);
-    for (const a of e.alternatives ?? []) tables.set(a.table_key, a.table);
-  }
-  const tableOptions: TableOption[] = [...tables].map(([key, label]) => ({ key, label }));
+  const tableOptions: TableOption[] = sessionTables(v.events);
 
   /** Runs an agent action; its error lands in the banner instead of being thrown. */
   const act = (fn: () => Promise<void>) => async () => {
@@ -59,8 +47,8 @@ export function VoiceSession({ readOnly }: { readOnly: boolean }) {
   }
 
   // In browser-voice mode the agent's own state leaves "speaking" as soon as its text is sent; the page knows better.
-  const agentState: AgentState | null = v.speech.speaking ? "speaking" : (v.agent?.state ?? null);
-  const status = !connected ? null : v.agent == null ? "Waiting for the agent" : agentState ? AGENT_STATE[agentState] : "Joined";
+  const agentState = shownAgentState(v.agent?.state ?? null, v.speech.speaking);
+  const status = !connected ? null : v.agent == null ? "Waiting for the agent" : agentState ? AGENT_STATE_LABEL[agentState] : "Joined";
 
   return (
     <div className="space-y-6">

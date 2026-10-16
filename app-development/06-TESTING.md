@@ -20,8 +20,8 @@
 | G-SHARED | `pnpm -F @storelah/shared typecheck && pnpm -F @storelah/shared test` | pure modules, parity tests |
 | G-MOBILE | `apps/mobile/scripts/gates.sh`: `tsc --noEmit`, `expo lint`, `jest --ci`, `expo install --check` (advisory WARNING: upstream Expo patch releases trip it; bump deliberately), `expo-doctor` (advisory, logged), `expo export --platform ios` and `--platform android` (separate background steps, output in scratchpad, deleted after) | types, lint, tests, pins, bundling |
 | G-PREBUILD | `expo prebuild --platform ios --no-install --clean` (must emit `ios/Storelah/SceneDelegate.swift`), then `--platform android`, then `rm -rf ios android` | config plugins resolve, iOS 27 scene plugin applied |
-| G-SIM | in `apps/mobile`, the Rebuild block of `app-commands.md`: `xcrun simctl boot "iPhone 18 Pro"`; `CI=1 npx expo prebuild --platform ios --clean --no-install && (cd ios && pod install)`; `xcodebuild -workspace ios/Storelah.xcworkspace -scheme Storelah -sdk iphonesimulator -destination "name=iPhone 18 Pro" -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build -quiet`; `npx expo start --dev-client --port 8081` (background); `xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/Storelah.app`; `xcrun simctl launch booted com.storelah.app --initialUrl http://localhost:8081`; after 20 s the app is still running and `xcrun simctl io booted screenshot <scratchpad>/Mn.png` is not the crash/red screen. Never `npx expo run:ios` (misdetects the simulator as a device) | native build, launch on iOS 27 |
-| G-E2E | `JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test apps/mobile/maestro/flows` after G-SIM's launch, only when flows exist | real flows |
+| G-SIM | in `apps/mobile`, the Rebuild block of `app-commands.md`: `xcrun simctl boot "iPhone 18 Pro"`; `CI=1 npx expo prebuild --platform ios --clean --no-install && (cd ios && pod install)`; `xcodebuild -workspace ios/Storelah.xcworkspace -scheme Storelah -sdk iphonesimulator -destination "name=iPhone 18 Pro" -derivedDataPath ios/build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build -quiet`; `npx expo start --dev-client --port 8081` (background); `xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/Storelah.app`; `xcrun simctl launch booted com.storelah.app --initialUrl http://localhost:8081`; after 20 s the app is still running and `xcrun simctl io booted screenshot <scratchpad>/Mn.png` is not the crash/red screen. Never `npx expo run:ios` (misdetects the simulator as a device) | native build, launch on iOS 27 |
+| G-E2E | `JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_URL="$(pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts)" apps/mobile/.maestro` after G-SIM's launch (dev client built with `EXPO_PUBLIC_E2E=1`, web on the test DB), only when flows exist | real flows |
 
 ## Gates per task type
 
@@ -54,7 +54,7 @@ Merge parent head → G-ROOT → G-BUILD (web-touching: M1, M2, and any merge br
 6. **E2E**: Maestro flows below (G-E2E per milestone once written; full run next day).
 7. **Feel (device, release build)**: `apps/mobile/MOTION.md` checklist.
 
-## Maestro flows (`apps/mobile/maestro/flows`)
+## Maestro flows (`apps/mobile/.maestro`)
 
 | Flow | Feature | Steps / assertion |
 |---|---|---|

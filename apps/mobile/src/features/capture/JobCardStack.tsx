@@ -93,6 +93,13 @@ export function JobCardStack({ cards, onDismiss }: Props) {
   );
 }
 
+/** Cards whose outcome haptic has played (by key), forgotten once the card is dismissed. */
+const felt = new Set<string>();
+const dismiss = (key: string, onDismiss: (key: string) => void) => {
+  felt.delete(key);
+  onDismiss(key);
+};
+
 const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; onDismiss: (key: string) => void }) {
   const filed = card.state === "filed";
   const failed = card.state === "failed";
@@ -103,17 +110,20 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
     latest.current = onDismiss;
   });
 
-  // The outcome is felt once, when it lands, and only for a capture made here and now.
+  // The outcome is felt once, when it lands, and only for a capture made here and now. A card mounts again whenever
+  // the stack comes back (after typing or recording) or scrolls into the visible few, so what was felt is remembered
+  // by key, not by this mount.
   useEffect(() => {
-    if (card.late) return;
+    if (card.late || (!filed && !failed) || felt.has(card.key)) return;
+    felt.add(card.key);
     if (filed) haptic.success();
-    else if (failed) haptic.error();
-  }, [filed, failed, card.late]);
+    else haptic.error();
+  }, [filed, failed, card.late, card.key]);
 
   // Filed: rest so the tick can be read, then leave. Failed: stay long enough to read, then clear.
   useEffect(() => {
     if (!filed && !failed) return;
-    const timer = setTimeout(() => latest.current(card.key), filed ? FILED_REST_MS : FAILED_STAY_MS);
+    const timer = setTimeout(() => dismiss(card.key, latest.current), filed ? FILED_REST_MS : FAILED_STAY_MS);
     return () => clearTimeout(timer);
   }, [filed, failed, card.key]);
 
@@ -159,7 +169,7 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
       </View>
       {failed || card.waiting ? (
         <PressableScale
-          onPress={() => onDismiss(card.key)}
+          onPress={() => dismiss(card.key, onDismiss)}
           accessibilityRole="button"
           accessibilityLabel="Dismiss"
           testID={`job-card-dismiss-${card.key}`}

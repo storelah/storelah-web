@@ -86,6 +86,20 @@ describe("FloatingTabBar", () => {
     expect(navigation.navigate).toHaveBeenCalledTimes(1);
   });
 
+  it("holds its tabs still while locked (recording), but not the orb", async () => {
+    mockReduceTransparency(false);
+    const { p, navigation } = props(0);
+    render(<FloatingTabBar {...p} locked />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    for (const name of ["Apps", "Logs"]) {
+      const tab = screen.getByRole("tab", { name, disabled: true });
+      fireEvent(tab, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    }
+    expect(navigation.emit).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Capture" })).toBeOnTheScreen();
+  });
+
   it("steps aside when hidden", () => {
     mockReduceTransparency(false);
     render(<FloatingTabBar {...props().p} hidden />);

@@ -21,6 +21,7 @@ import { useStoredValue, writeStored } from "@/lib/browser-storage";
 import { announceConversation, conversationTitle } from "@/lib/conversation-events";
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
 import { MAX_CHAT_MESSAGE_CHARS } from "@/lib/ai/prompt-limits";
+import { hasBuilt } from "@storelah/shared/build/chat";
 
 /** Textarea grows from MIN_HEIGHT (two lines) to MAX_HEIGHT, then scrolls. */
 const MIN_HEIGHT = 76;
@@ -166,8 +167,7 @@ export function BuildPrompt({
   const pending = sentAt !== null && status === "ready" && messages.length <= sentAt;
   const chatting = messages.length > 0 || pending;
   const active = chatting || adoption !== null;
-  const built =
-    adoption?.state === "done" || messages.some((m) => m.parts.some((p) => p.type === "tool-build_app" && p.state === "output-available"));
+  const built = adoption?.state === "done" || hasBuilt(messages);
   const heading = !active ? "What's your new app like?" : built ? "Your new app is ready" : "Creating your new app";
 
   // Before the first message a template must be picked and words typed; in the conversation a reply needs a word.

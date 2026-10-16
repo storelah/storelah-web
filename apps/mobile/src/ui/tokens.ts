@@ -4,6 +4,7 @@ import { createContext, createElement, useContext, useMemo, type ReactNode } fro
 
 import { ON_COLOR_SHADE_ALPHA, SHADE_MIX, onColorTokens } from "@storelah/shared/render/color-card";
 import { heatMix } from "@storelah/shared/render/heat-scale";
+import { mixHex } from "@storelah/shared/theme/chart";
 import { resolveThemeTokens, type AppTheme, type ThemeTokens } from "@storelah/shared/theme/palettes";
 import { COLORS, MOTION, RADII } from "@storelah/shared/theme/tokens";
 
@@ -28,6 +29,10 @@ export const FONTS = {
 
 /** The one elevation in the system: cards. */
 export const CARD_SHADOW = "0 1px 2px rgba(0, 0, 0, 0.08)";
+/** A menu floating over the page (a long-press menu): lifted clear of the cards under it. */
+export const MENU_SHADOW = "0 8px 28px rgba(0, 0, 0, 0.16)";
+/** A tile or card lifted under the finger while it is dragged. */
+export const LIFT_SHADOW = "0 18px 40px rgba(0, 0, 0, 0.22)";
 /** A recessed groove (a meter's track). */
 export const GROOVE_SHADOW = "inset 0 1px 2px rgba(0, 0, 0, 0.08)";
 /** A meter's knob, lifted off its track. */
@@ -144,25 +149,30 @@ export const ORB = {
   shine: "#ffffff47",
   shineClear: "#ffffff00",
   rim: "#8fdcffb3",
+  /** The live orb's layers (web GlassOrb.tsx, top to bottom of its <defs>). */
+  bodyTop: "#3f74ec",
+  bodyBottom: "#4f93f2",
+  liquidA: ["#5aa2f6", "#6cc0fb"],
+  liquidB: ["#8fe0ff", "#7ad2ff"],
+  crescent: "#e2f7ffb3",
+  rimLight: ["#e6f8fff2", "#8fdcffb3", "#c8f0fff2"],
+  innerRim: "#ffffff2e",
+  bar: "#fffffff7",
+  /** The orb's halo on the page (web `.glass-orb` box-shadow). */
+  halo: "0 0 0 1px rgba(150, 220, 255, 0.55), 0 0 16px 1px rgba(70, 150, 255, 0.55), 0 10px 22px -8px rgba(30, 80, 220, 0.55)",
+} as const;
+
+/**
+ * The recording veil (web CaptureDock: `bg-bg/70 backdrop-blur-xl`): the page steps back behind the orb. `wash` sits on
+ * the blur; `solid` stands in for it where there is no blur (Android, Reduce Transparency).
+ */
+export const VEIL = {
+  wash: "rgba(255, 255, 255, 0.7)",
+  solid: "rgba(255, 255, 255, 0.94)",
 } as const;
 
 /** Line-art strokes (onboarding drawings): the soft stroke beside ink. */
 export const ART_SOFT = "#a1a1aa";
-
-/**
- * A #rrggbb colour mixed into another #rrggbb, keeping `keep` (0..1) of the first (CSS `color-mix(in srgb, …)`). Any
- * other notation returns the first colour as it is.
- */
-export function mixHex(color: string, into: string, keep: number): string {
-  const hex = /^#[0-9a-f]{6}$/i;
-  if (!hex.test(color) || !hex.test(into)) return color;
-  const ch = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16);
-  const mix = (i: number) =>
-    Math.round(ch(color, i) * keep + ch(into, i) * (1 - keep))
-      .toString(16)
-      .padStart(2, "0");
-  return `#${mix(1)}${mix(3)}${mix(5)}`;
-}
 
 /** A heat cell's fill and the ink drawn on it; `strong` for the two darkest shades (where a blue mark would vanish). */
 export type HeatShade = { bg: string; ink: string; strong: boolean };

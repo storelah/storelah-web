@@ -17,22 +17,13 @@ import { createPortal } from "react-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { Chip, cx } from "@/components/ui";
-import { BUILD_MODELS, FREE_QUOTA_TOKENS, type BuildModelId, type BuildModelOffer, type ModelQuota } from "@/lib/ai/models";
+import { BUILD_MODELS, modelNote, offeredModels, quotaPercent as pct, quotaTone as tone, type BuildModelId, type BuildModelOffer, type ModelQuota } from "@/lib/ai/models";
 
 /** Width of the dropdown, and the margin it keeps from the window's edges, in px. */
 const MENU_W = 320;
 const EDGE = 12;
 /** Below this much room the dropdown flips to the other side of the button. */
 const MIN_ROOM = 260;
-
-/** Green while most is left, amber below half, red below a fifth. */
-function tone(left: number) {
-  return left >= 0.5 ? "ok" : left >= 0.2 ? "warn" : "bad";
-}
-
-/** One decimal, as Model Studio's console shows it (10.2%); 100% only while nothing is used, 0% only once used up. */
-const pct = (left: number) => (left >= 1 ? "100%" : left <= 0 ? "0%" : `${(Math.floor(left * 1000 + 1e-6) / 10).toFixed(1)}%`);
-const tokens = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
 /** Opening the picker reloads the figures once they are older than this, in ms. */
 const STALE_MS = 30_000;
@@ -185,7 +176,7 @@ export function ModelPicker({
     };
   }, [open, sheet]);
 
-  const offered = BUILD_MODELS.filter((m) => models.includes(m.id));
+  const offered = offeredModels(models);
   const current = offered.find((m) => m.id === value) ?? offered[0] ?? BUILD_MODELS.find((m) => m.id === value) ?? BUILD_MODELS[0];
   const q = quotas[current.id];
 
@@ -208,11 +199,7 @@ export function ModelPicker({
         >
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm text-ink">{m.label}</span>
-            <span className="block truncate text-xs text-ink-3">
-              {m.note}
-              {"thinking" in m && " · slower"}
-              {mq ? (mq.exhausted ? " · used up" : ` · ${tokens(mq.used)} of ${tokens(FREE_QUOTA_TOKENS)} used`) : ""}
-            </span>
+            <span className="block truncate text-xs text-ink-3">{modelNote(m, mq)}</span>
           </span>
           {mq && (
             <Chip tone={tone(mq.left)} size="sm" className="shrink-0 tabular-nums">
