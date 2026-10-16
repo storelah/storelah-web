@@ -1,6 +1,6 @@
 import { PRERELEASE_MESSAGE, SIGN_IN_MESSAGE } from "@storelah/shared/api/errors";
 
-import { ApiFailure, apiFetch, apiPost, onAuthLost } from "@/lib/api/client";
+import { ApiFailure, apiFetch, apiPost, failureText, onAuthLost } from "@/lib/api/client";
 import { authClient } from "@/lib/auth/client";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -123,5 +123,22 @@ describe("client error map (01-BACKEND-CONTRACT.md)", () => {
     respond(500, null);
     const err = await failure();
     expect([err.action, err.message]).toEqual(["error", "Something went wrong. Try again."]);
+  });
+});
+
+describe("failureText", () => {
+  it("is the server's message and every other reason it sent, one per line", () => {
+    expect(failureText(new ApiFailure(400, "error", "Nope"))).toBe("Nope");
+    expect(failureText(new ApiFailure(400, "error", "No tables", undefined, ["No tables", "No cards"]))).toBe(
+      "No tables\nNo cards",
+    );
+    expect(failureText(new ApiFailure(400, "error", "Not a working template.", undefined, ["No tables"]))).toBe(
+      "Not a working template.\nNo tables",
+    );
+  });
+
+  it("says what to do when the request never got an answer", () => {
+    expect(failureText(new TypeError("Network request failed"))).toBe("Check your connection, then try again.");
+    expect(failureText(new TypeError("Network request failed"), "Not saved.")).toBe("Not saved.");
   });
 });

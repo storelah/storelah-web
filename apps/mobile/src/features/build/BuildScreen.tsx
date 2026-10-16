@@ -28,7 +28,7 @@ import { builtIn } from "@storelah/shared/templates/gallery";
 
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { previewToday, type Template } from "@/features/templates/preview";
-import { failureText } from "@/features/templates/TemplateActions";
+import { failureText } from "@/lib/api/client";
 import { useAdoptTemplate, useTemplate, useTemplates } from "@/lib/api/queries/templates";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
