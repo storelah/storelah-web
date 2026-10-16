@@ -13,7 +13,7 @@ import type { NavigationProp, RouteProp } from "expo-router/react-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, useWindowDimensions, View, type TextInput } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { builtIn } from "@storelah/shared/templates/gallery";
@@ -27,7 +27,7 @@ import { LINKS } from "@/lib/links";
 import { useBuildPick, type TemplateChoice } from "@/store/build-pick";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
-import { EASE_OUT } from "@/ui/motion";
+import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
@@ -37,7 +37,6 @@ import { Prompt } from "./Prompt";
 
 /** From this width the grid has two columns, as the gallery does. */
 const TWO_UP = 700;
-const ENTER = FadeIn.duration(220).easing(EASE_OUT);
 
 /** Build's own route (app/build/index.tsx) and the param it opens with. */
 type BuildParams = { index: { template?: string } };
@@ -182,7 +181,7 @@ export function BuildScreen({ template, onSend }: { template?: string; onSend?: 
     <View style={styles.header}>
       <ReadOnlyNotice />
       {adoption ? (
-        <Animated.View entering={ENTER} style={styles.block}>
+        <Animated.View entering={FADE_IN} style={styles.block}>
           <AdoptionCard adoption={adoption} onRetry={() => void create(adoption.template)} />
           {adoption.state === "error" ? (
             <PressableScale
@@ -199,7 +198,7 @@ export function BuildScreen({ template, onSend }: { template?: string; onSend?: 
           ) : null}
         </Animated.View>
       ) : picked ? (
-        <Animated.View key={`${picked.slug}-${mode}`} entering={ENTER} style={styles.block}>
+        <Animated.View key={`${picked.slug}-${mode}`} entering={FADE_IN} style={styles.block}>
           {mode === "customise" && canWrite ? (
             <Text tone="ink2">
               {`Tell the builder how you'll use ${picked.name}: what you track, how often, and what you want to see.`}

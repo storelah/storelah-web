@@ -10,8 +10,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
 import Animated, {
-  FadeIn,
-  FadeOut,
   Keyframe,
   useAnimatedStyle,
   useReducedMotion,
@@ -28,7 +26,7 @@ import { invalidateRecords } from "@/lib/api/queries/records";
 import { useSession } from "@/lib/auth/session";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
-import { EASE_OUT, SPRING_SETTLE } from "@/ui/motion";
+import { EASE_OUT, QUICK_FADE_IN, QUICK_FADE_OUT, SPRING_SETTLE } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
@@ -300,7 +298,7 @@ export function DockOverlay() {
           </Animated.View>
         ) : null}
         {phase === "idle" && note ? (
-          <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={styles.note}>
+          <Animated.View entering={QUICK_FADE_IN} exiting={QUICK_FADE_OUT} style={styles.note}>
             <Text variant="caption" accessibilityLiveRegion="polite" accessibilityRole="alert">
               {note}
             </Text>

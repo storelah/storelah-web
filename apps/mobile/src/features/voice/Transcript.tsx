@@ -3,10 +3,11 @@
 // scroll back to the bottom.
 import { memo, useCallback, useRef } from "react";
 import { ScrollView, StyleSheet, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
-import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 
 import type { TranscriptLine } from "@storelah/shared/voice/session";
 
+import { FADE_IN } from "@/ui/motion";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
@@ -40,11 +41,7 @@ export const Transcript = memo(function Transcript({ lines }: { lines: Transcrip
       testID="voice-transcript"
     >
       {lines.map((l) => (
-        <Animated.View
-          key={l.id}
-          entering={reduced ? undefined : FadeIn.duration(160)}
-          style={l.final ? null : styles.partial}
-        >
+        <Animated.View key={l.id} entering={FADE_IN} style={l.final ? null : styles.partial}>
           <Text variant="body" tone={l.who === "you" ? "ink" : "ink2"}>
             <Text variant="label" tone="ink3">
               {l.who === "you" ? "You  " : "Agent  "}

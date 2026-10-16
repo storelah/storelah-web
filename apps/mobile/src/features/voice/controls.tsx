@@ -2,7 +2,13 @@
 // level beside it (web VoiceSession.tsx / HeldCaptureDrawer.tsx `Level`).
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
@@ -36,7 +42,7 @@ function Bar({ height }: { height: number }) {
   const reduced = useReducedMotion();
   const h = useSharedValue(height);
   useEffect(() => {
-    h.set(reduced ? height : withTiming(height, { duration: LEVEL_MS }));
+    h.set(reduced ? height : withTiming(height, { duration: LEVEL_MS, easing: Easing.linear }));
   }, [height, reduced, h]);
   // Scaled, not resized: the bar's frame never changes, so the row never re-lays out.
   const style = useAnimatedStyle(() => ({ transform: [{ scaleY: h.get() }], opacity: 0.35 + 0.65 * h.get() }));

@@ -12,7 +12,7 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
 import { useReduceTransparency } from "@/features/shell/useReduceTransparency";
 import { useDockPhase } from "@/store/dock";
-import { EASE_OUT } from "@/ui/motion";
+import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { VEIL } from "@/ui/tokens";
 
 /** How long the veil takes to fade in; the waveform waits this long before it follows (web VEIL_IN_S). */
@@ -20,8 +20,8 @@ export const VEIL_IN_MS = 120;
 /** How long it takes to clear when the recording ends: the page is back at once. */
 export const VEIL_OUT_MS = 150;
 
-const VEIL_IN = FadeIn.duration(VEIL_IN_MS).easing(EASE_OUT);
-const VEIL_OUT = FadeOut.duration(VEIL_OUT_MS).easing(EASE_OUT);
+const VEIL_IN = FadeIn.duration(VEIL_IN_MS).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
+const VEIL_OUT = FadeOut.duration(VEIL_OUT_MS).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
 
 export function DockVeil() {
   const recording = useDockPhase() === "recording";

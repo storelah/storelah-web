@@ -10,7 +10,7 @@
 // meanwhile (the web, the voice agent), a refused request shows how it ended instead of the error.
 import { useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut, useReducedMotion } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 
 import {
   confirmBody,
@@ -29,6 +29,7 @@ import { ApiFailure } from "@/lib/api/client";
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
+import { FADE_IN, QUICK_FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
@@ -67,7 +68,6 @@ export function HeldConfirm({
   /** Beside the question: the sheet's close button. */
   aside?: ReactNode;
 }) {
-  const reduced = useReducedMotion();
   const { capture } = result;
   const offered = offeredPlaces(result);
   const fieldsOf = (id: string): FieldDTO[] => placeFields(result, id);
@@ -146,7 +146,6 @@ export function HeldConfirm({
     onChange({ ...result, capture: { ...capture, status: "discarded" } });
   }
 
-  const fade = reduced ? FadeIn.duration(1) : FadeIn.duration(180);
   const errorLine = error ? (
     <Text variant="caption" tone="bad" accessibilityRole="alert" testID="held-error">
       {error}
@@ -182,7 +181,7 @@ export function HeldConfirm({
         </View>
       </PressableScale>
       {showFields ? (
-        <Animated.View entering={fade} exiting={FadeOut.duration(100)} style={styles.disclosureBody}>
+        <Animated.View entering={FADE_IN} exiting={QUICK_FADE_OUT} style={styles.disclosureBody}>
           {body}
         </Animated.View>
       ) : null}
@@ -290,7 +289,7 @@ export function HeldConfirm({
           />
         ) : null}
         {more ? (
-          <Animated.View entering={fade} style={styles.others} testID="held-others">
+          <Animated.View entering={FADE_IN} style={styles.others} testID="held-others">
             {others.map((app) =>
               app.tables.length === 1 ? (
                 choice(app.tables[0])

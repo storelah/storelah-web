@@ -11,7 +11,7 @@ import type { FieldDTO } from "@storelah/shared/domain/dto";
 
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
-import { EASE_OUT } from "@/ui/motion";
+import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { CARD_SHADOW, COLORS, RADII, SPACE } from "@/ui/tokens";
@@ -24,6 +24,9 @@ export const MAX_VISIBLE_CARDS = 3;
 
 const ENTER_MS = 200;
 const EXIT_MS = 120;
+/** Opacity only, so it stays under Reduce Motion; the reflow (`layout`) does not. */
+const CARD_IN = FadeIn.duration(ENTER_MS).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
+const CARD_OUT = FadeOut.duration(EXIT_MS).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
 
 /** The words on a card still on its way to the server: kept in the outbox, so it is safe to close the app. */
 export function sendingLabel(card: Pick<CaptureCard, "waiting" | "kind">): string {
@@ -82,8 +85,8 @@ export function JobCardStack({ cards, onDismiss }: Props) {
       {shown.map((card) => (
         <Animated.View
           key={card.key}
-          entering={reduced ? FadeIn.duration(ENTER_MS) : FadeIn.duration(ENTER_MS).easing(EASE_OUT)}
-          exiting={FadeOut.duration(EXIT_MS)}
+          entering={CARD_IN}
+          exiting={CARD_OUT}
           layout={reduced ? undefined : LinearTransition.duration(ENTER_MS).easing(EASE_OUT)}
         >
           <JobCard card={card} onDismiss={onDismiss} />

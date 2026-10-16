@@ -35,8 +35,11 @@ const answer = (state: SessionState) =>
     for (const listener of mockListeners) listener();
   });
 
-// expo-router/testing-library re-mocks Reanimated without useReducedMotion, which PressableScale (Settings' back
-// button) calls; a plain Pressable is enough for routing.
+// expo-router/testing-library re-mocks Reanimated without useReducedMotion, which every stack's motion
+// (ui/motion.ts useStackMotion) and PressableScale (Settings' back button) call. Motion is on in tests; a plain
+// Pressable is enough for routing.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+Object.assign(require("react-native-reanimated"), { useReducedMotion: () => false });
 jest.mock("@/ui/Pressable", () => ({
   PressableScale: jest.requireActual<typeof import("react-native")>("react-native").Pressable,
 }));

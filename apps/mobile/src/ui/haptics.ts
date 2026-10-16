@@ -1,6 +1,7 @@
 // Haptics (04-DESIGN-SYSTEM.md, "Haptics"): one per user action, in the same frame as the visual, never the only
 // feedback. `setHapticsMuted(true)` silences all of them, e.g. for the length of a LiveKit session.
 import * as Haptics from "expo-haptics";
+import { useEffect, useRef } from "react";
 
 let muted = false;
 
@@ -29,3 +30,17 @@ export const haptic = {
 } as const;
 
 export type HapticKind = keyof typeof haptic;
+
+/**
+ * An outcome felt as it lands: `success` or `error` fires once when `outcome` turns from `null` (under way) to a result
+ * while mounted. A result already there on mount is silent (a reopened conversation, a list scrolled back into view),
+ * unless `arriving`: it mounted with the result because the result is what just came in (a streamed part that first
+ * draws already finished).
+ */
+export function useOutcomeHaptic(outcome: "success" | "error" | null, arriving = false) {
+  const before = useRef(arriving ? null : outcome);
+  useEffect(() => {
+    if (before.current === null && outcome !== null) haptic[outcome]();
+    before.current = outcome;
+  }, [outcome]);
+}

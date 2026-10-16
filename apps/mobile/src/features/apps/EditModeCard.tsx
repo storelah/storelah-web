@@ -12,8 +12,6 @@ import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "reac
 import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  FadeIn,
-  FadeOut,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -28,7 +26,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { Icon } from "@/ui/Icon";
 import { FloatingMenu, type WindowRect } from "@/ui/Menu";
-import { EASE_IN_OUT, EASE_OUT, SPRING_SETTLE, SPRING_SNAP } from "@/ui/motion";
+import { EASE_IN_OUT, EASE_OUT, QUICK_FADE_IN, QUICK_FADE_OUT, SPRING_SETTLE, SPRING_SNAP } from "@/ui/motion";
 import { PressableScale, type PressAction } from "@/ui/Pressable";
 import { COLORS, SPACE } from "@/ui/tokens";
 
@@ -181,7 +179,7 @@ function EditModeCardImpl({
             actions={a11y}
           />
           {editing && !dragged ? (
-            <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={styles.badgeSpot}>
+            <Animated.View entering={QUICK_FADE_IN} exiting={QUICK_FADE_OUT} style={styles.badgeSpot}>
               <PressableScale
                 onPress={() => actions.askDelete(slug)}
                 accessibilityRole="button"

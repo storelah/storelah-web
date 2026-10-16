@@ -3,11 +3,13 @@ import { StyleSheet, View } from "react-native";
 
 import { LegendButton } from "@/features/logs/Legend";
 import { HEADER_MATERIAL, SettingsButton } from "@/features/shell/headers";
+import { useStackMotion } from "@/ui/motion";
 import { COLORS } from "@/ui/tokens";
 
 export default function LogsLayout() {
+  const motion = useStackMotion();
   return (
-    <Stack screenOptions={{ ...HEADER_MATERIAL, contentStyle: { backgroundColor: COLORS.bg } }}>
+    <Stack screenOptions={{ ...HEADER_MATERIAL, ...motion, contentStyle: { backgroundColor: COLORS.bg } }}>
       <Stack.Screen
         name="index"
         options={{ title: "Logs", headerLargeTitleEnabled: true, headerRight: () => <LogsHeaderButtons /> }}

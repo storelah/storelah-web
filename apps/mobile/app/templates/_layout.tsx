@@ -3,6 +3,7 @@ import { Redirect, Stack } from "expo-router";
 import { BackToTabs, HEADER_MATERIAL } from "@/features/shell/headers";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useSession } from "@/lib/auth/session";
+import { useStackMotion } from "@/ui/motion";
 import { COLORS } from "@/ui/tokens";
 
 // The gallery is pushed over the tabs (from Settings, or "Browse All Templates" on an empty Apps page or on Build).
@@ -13,6 +14,7 @@ export const unstable_settings = { anchor: "index" };
 
 export default function TemplatesLayout() {
   const { state } = useSession();
+  const motion = useStackMotion();
   // Outside (tabs), so it repeats the tabs' gate: wait while /api/me loads (a cold deep link), and send a lost session
   // back through app/index.tsx.
   if (state === "loading") return <SessionPending />;
@@ -22,6 +24,7 @@ export default function TemplatesLayout() {
     <Stack
       screenOptions={{
         ...HEADER_MATERIAL,
+        ...motion,
         contentStyle: { backgroundColor: COLORS.bg },
         headerBackButtonDisplayMode: "minimal",
       }}

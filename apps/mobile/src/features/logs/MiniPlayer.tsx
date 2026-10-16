@@ -124,7 +124,6 @@ export function MiniPlayer({ captureId }: { captureId: string }) {
   return (
     <PressableScale
       onPress={() => void toggle()}
-      haptic="light"
       accessibilityRole="button"
       accessibilityLabel={playing ? "Pause recording" : "Play recording"}
       accessibilityHint={recording ? "Plays once the new recording ends" : undefined}

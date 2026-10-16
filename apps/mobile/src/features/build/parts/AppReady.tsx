@@ -6,7 +6,7 @@
 // back to the plain card the build's own result can draw.
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 
 import { storesLine } from "@storelah/shared/templates/describe";
 
@@ -17,12 +17,10 @@ import { ApiFailure } from "@/lib/api/client";
 import { useAppSpec } from "@/lib/api/queries/apps";
 import { LINKS } from "@/lib/links";
 import { Button } from "@/ui/Button";
-import { EASE_OUT } from "@/ui/motion";
+import { FADE_IN } from "@/ui/motion";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
-
-const ENTER = FadeIn.duration(220).easing(EASE_OUT);
 
 export type BuiltTable = { label: string; fields: string[] };
 
@@ -32,7 +30,6 @@ function OpenApp({ slug, name, shrink = false }: { slug: string; name: string; s
     <Button
       label="Open App"
       accessibilityLabel={`Open ${name}`}
-      haptic="success"
       onPress={() => router.dismissTo(LINKS.app(slug))}
       style={shrink ? styles.shrink : null}
       testID="app-ready-open"
@@ -102,7 +99,7 @@ export function AppReady({ name, slug, tables = [] }: { name: string; slug: stri
 
   const app = spec.app;
   return (
-    <Animated.View entering={ENTER} style={styles.card} testID="build-part-app">
+    <Animated.View entering={FADE_IN} style={styles.card} testID="build-part-app">
       {/* No memoKey: an app's spec can change, unlike a published template's. */}
       <TemplatePreview spec={spec} today={previewToday()} variant="thumb" />
       <View style={styles.meta}>

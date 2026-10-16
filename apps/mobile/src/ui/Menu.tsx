@@ -3,10 +3,11 @@
 // not in a Modal, so the finger that opened it keeps its drag: moving on closes the menu and moves the thing instead.
 import { useState } from "react";
 import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon, type IconName } from "./Icon";
+import { QUICK_FADE_IN, QUICK_FADE_OUT } from "./motion";
 import { Portal, usePortalFrame, type PortalFrame } from "./Portal";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
@@ -72,8 +73,8 @@ type MenuProps = {
 export function Menu({ label, title, subtitle, items, style, onDismiss, testID }: MenuProps) {
   return (
     <Animated.View
-      entering={FadeIn.duration(150)}
-      exiting={FadeOut.duration(120)}
+      entering={QUICK_FADE_IN}
+      exiting={QUICK_FADE_OUT}
       accessibilityRole="menu"
       accessibilityLabel={label}
       accessibilityViewIsModal
