@@ -13,6 +13,7 @@ import { TEMPLATE_GOOD_FOR_MAX, type TemplateCategory } from "@storelah/shared/d
 import { TEMPLATE_CATEGORY_LABELS, categoryOptions } from "@storelah/shared/templates/gallery";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
+import { deleteCopy } from "@/features/templates/TemplateActions";
 import { failureText } from "@/lib/api/client";
 import { useAppBundle, type AppBundle } from "@/lib/api/queries/apps";
 import {
@@ -200,7 +201,8 @@ function DraftReview({
     });
 
   const onDiscard = async () => {
-    const ok = await confirmDestructive("Discard This Draft?", "Your app stays as it is.", "Discard");
+    const copy = deleteCopy(t.name, true);
+    const ok = await confirmDestructive(copy.title, copy.message, copy.confirm);
     if (!ok) return;
     discard.mutate(t.slug, { onSuccess: onDiscarded, onError: () => haptic.error() });
   };
