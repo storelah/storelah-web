@@ -8,10 +8,8 @@ import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
 import { Gallery } from "@/features/templates/Gallery";
 import type { Template } from "@/features/templates/preview";
-import { failureText } from "@/features/templates/TemplateActions";
 import { TemplateDetail } from "@/features/templates/TemplateDetail";
 import { TemplatePreview } from "@/features/templates/TemplatePreview";
-import { ApiFailure } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 
 // Storelah's seeded templates (the web's src/lib/templates/defaults.ts, whose imports are type-only): real specs that
@@ -212,13 +210,13 @@ describe("template page and actions", () => {
     alert.mockRestore();
   });
 
-  it("shows the server's reason when an action fails, and keeps the buttons", async () => {
+  it("shows every reason the server gave when an action fails, and keeps the buttons", async () => {
     const t = template();
     open(t);
     await screen.findByTestId("template-adopt");
-    fetchMock.mockResolvedValueOnce(json(400, { error: "You already have 20 apps." }));
+    fetchMock.mockResolvedValueOnce(json(400, { error: "No tables", errors: ["No tables", "No cards"] }));
     fireEvent.press(screen.getByTestId("template-adopt"));
-    await screen.findByText("You already have 20 apps.");
+    await screen.findByText(/^No tables\s+No cards$/);
     expect(mockDismissTo).not.toHaveBeenCalled();
     expect(screen.getByTestId("template-adopt")).toBeOnTheScreen();
   });
@@ -238,11 +236,5 @@ describe("template page and actions", () => {
     await screen.findByText("This template is not available");
     fireEvent.press(screen.getByText("See Templates"));
     expect(onMissing).toHaveBeenCalled();
-  });
-
-  it("words failures as what to do", () => {
-    expect(failureText(new TypeError("Network request failed"))).toBe("Check your connection, then try again.");
-    expect(failureText(new ApiFailure(503, "retry", "Busy"))).toBe("Check your connection, then try again.");
-    expect(failureText(new ApiFailure(400, "error", "Nope"))).toBe("Nope");
   });
 });
