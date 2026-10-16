@@ -10,6 +10,7 @@ import {
   METER_MS,
   MicrophoneDeniedError,
   meterLevel,
+  OPEN_TIMEOUT_MS,
   RECORDER_OPTIONS,
   RECORDING_AUDIO_MODE,
 } from "@/features/capture/recorder-config";
@@ -175,6 +176,128 @@ describe("recording", () => {
     await rec.start();
     expect(rec.isRecording()).toBe(true);
     await rec.stop();
+  });
+
+  it("gives a take up when the microphone never opens, so stop answers and the next take can start", async () => {
+    jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+    let answer: () => void = () => {};
+    native.prepareToRecordAsync.mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)));
+    const { rec } = make();
+    const started = rec.start();
+    const failed = expect(started).rejects.toThrow("it could not be opened");
+    const stopped = rec.stop();
+    await jest.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+    await failed;
+    expect(await stopped).toBeNull();
+    expect(native.record).not.toHaveBeenCalled();
+    expect(rec.isRecording()).toBe(false);
+    expect(modes()).toEqual([RECORDING_AUDIO_MODE, IDLE_AUDIO_MODE]);
+
+    // The opening answers after all: its session is put back again and nothing it set up is kept.
+    native.prepareToRecordAsync.mockClear();
+    answer();
+    await flush();
+    expect(modes()).toEqual([RECORDING_AUDIO_MODE, IDLE_AUDIO_MODE, IDLE_AUDIO_MODE]);
+    expect(native.record).not.toHaveBeenCalled();
+
+    // And it records again.
+    await rec.start();
+    expect(rec.isRecording()).toBe(true);
+    await rec.stop();
+  });
+
+  it("reports a microphone that never opens although the session reset is stuck behind it, and so does the next take", async () => {
+    // Expo runs these native calls on one queue: behind an opening that never answers, nothing else answers either.
+    jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+    native.prepareToRecordAsync.mockImplementationOnce(() => new Promise<void>(() => {}));
+    setMode.mockImplementationOnce(async () => {}).mockImplementationOnce(() => new Promise<void>(() => {}));
+    const { rec } = make();
+    const started = rec.start();
+    const failed = expect(started).rejects.toThrow("it could not be opened");
+    const stopped = rec.stop();
+    await jest.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+    await failed;
+    expect(await stopped).toBeNull();
+    expect(modes()).toEqual([RECORDING_AUDIO_MODE, IDLE_AUDIO_MODE]);
+
+    // The next take waits for that reset no longer than a take waits for the microphone, and never opens behind it.
+    const again = rec.start();
+    const failedAgain = expect(again).rejects.toThrow("it could not be opened");
+    await jest.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+    await failedAgain;
+    expect(native.prepareToRecordAsync).toHaveBeenCalledTimes(1);
+    expect(rec.isRecording()).toBe(false);
+  });
+
+  it("a take whose audio session answers only after it was given up never prepares a file", async () => {
+    jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+    const { rec } = make();
+    // An earlier take, sent: its file is still the recorder's until the next prepare.
+    await rec.start();
+    const sent = await rec.stop();
+    native.prepareToRecordAsync.mockClear();
+    setMode.mockClear();
+
+    let answerMode: () => void = () => {};
+    setMode.mockImplementationOnce(() => new Promise<void>((resolve) => (answerMode = resolve)));
+    const started = rec.start();
+    const failed = expect(started).rejects.toThrow("it could not be opened");
+    await jest.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+    await failed;
+
+    // The session call answers after all: nothing is prepared on the shared recorder, the session is put back,
+    // and the earlier take's file is left alone.
+    answerMode();
+    await flush();
+    expect(native.prepareToRecordAsync).not.toHaveBeenCalled();
+    expect(native.record).toHaveBeenCalledTimes(1);
+    expect(modes()).toEqual([RECORDING_AUDIO_MODE, IDLE_AUDIO_MODE, IDLE_AUDIO_MODE]);
+    expect(mockDeleted).not.toContain(sent?.uri);
+    expect(rec.isRecording()).toBe(false);
+  });
+
+  it("a given-up take's late audio session never touches the take recording by then", async () => {
+    jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+    let answerMode: () => void = () => {};
+    setMode.mockImplementationOnce(() => new Promise<void>((resolve) => (answerMode = resolve)));
+    const { rec } = make();
+    const started = rec.start();
+    const failed = expect(started).rejects.toThrow("it could not be opened");
+    await jest.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+    await failed;
+
+    // Tapped again: this take opens and records.
+    await rec.start();
+    expect(rec.isRecording()).toBe(true);
+    expect(native.prepareToRecordAsync).toHaveBeenCalledTimes(1);
+    const live = native.uri;
+
+    // Now the first take's session call answers: no second prepare swaps a new file in under the live take, and
+    // the session it records with stays set.
+    answerMode();
+    await flush();
+    expect(native.prepareToRecordAsync).toHaveBeenCalledTimes(1);
+    expect(native.uri).toBe(live);
+    expect(modes().at(-1)).toBe(RECORDING_AUDIO_MODE);
+    expect(rec.isRecording()).toBe(true);
+
+    audio.__setRecorderState("durationMillis", 1_200);
+    const clip = await rec.stop();
+    expect(clip).toEqual({ uri: live, durationMs: 1_200, mime: "audio/wav" });
+    expect(mockDeleted).toEqual([]);
+  });
+
+  it("gives a take up when the permission check never answers", async () => {
+    jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+    (Audio.getRecordingPermissionsAsync as jest.Mock).mockImplementationOnce(() => new Promise(() => {}));
+    const { rec } = make();
+    const started = rec.start();
+    const failed = expect(started).rejects.toThrow("it could not be opened");
+    await jest.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+    await failed;
+    expect(native.prepareToRecordAsync).not.toHaveBeenCalled();
+    expect(setMode).not.toHaveBeenCalled();
+    expect(rec.isRecording()).toBe(false);
   });
 
   it("refuses a second start while one is running", async () => {

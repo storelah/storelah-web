@@ -61,7 +61,10 @@ export function useHeldAutoOpen(cards: readonly CaptureCard[], idle: boolean): v
   const key = next?.key;
   useEffect(() => {
     if (!captureId || !key || open || !idle || !writable) return;
-    const { offer, setOpen } = useHeldSheetStore.getState();
+    // Read live, not from this render: an effect run again in the same commit (StrictMode in a dev build) would
+    // otherwise see the slot still free and push a second sheet over the first.
+    const { offer, setOpen, open: taken, offered: done } = useHeldSheetStore.getState();
+    if (taken || done.includes(key)) return;
     offer(key);
     // The slot is taken now, before the route mounts (the route takes it over and frees it however it ends): the next
     // held card waits for this one instead of opening a second sheet in the same frame.
