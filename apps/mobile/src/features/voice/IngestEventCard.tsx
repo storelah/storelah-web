@@ -5,6 +5,7 @@ import { memo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { formatValue } from "@storelah/shared/format";
+import { timeOfDay } from "@storelah/shared/logs/days";
 import type { IngestEvent, IngestEventStatus } from "@storelah/shared/voice/contracts";
 import { INGEST_STATUS_LABEL, pct, topAlternatives } from "@storelah/shared/voice/session";
 
@@ -27,11 +28,11 @@ const TONE: Record<IngestEventStatus, ChipTone> = {
 export type TableOption = { key: string; label: string };
 
 const clamp = (p: number) => Math.max(0, Math.min(1, p));
-const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
+/** "4:41 pm" in APP_TZ, as Logs shows the same entry; blank for an unreadable `at` (timeOfDay throws on one). */
 function timeOf(at: string): string {
   const d = new Date(at);
-  return Number.isNaN(d.getTime()) ? "" : TIME.format(d);
+  return Number.isNaN(d.getTime()) ? "" : timeOfDay(d);
 }
 
 type Busy = "confirm" | "undo" | "move" | null;
