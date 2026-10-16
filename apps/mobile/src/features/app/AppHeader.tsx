@@ -1,6 +1,7 @@
 // The top of an app page (web AppHeader.tsx). The native header carries the back button, the app's name as a large
-// title, and the palette button; under it sit the app's icon and its description (two lines, unfolding on tap), then
-// the appearance panel while the palette is open.
+// title, and the palette button; under it sit the app's icon (for a writable session it opens the name and icon sheet,
+// as the web's icon beside the title does) and its description (two lines, unfolding on tap), then the appearance
+// panel while the palette is open.
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -32,13 +33,33 @@ export function PaletteButton({ open, onPress }: { open: boolean; onPress: () =>
   );
 }
 
-export function AppHeader({ app, paletteOpen }: { app: AppBundle["app"]; paletteOpen: boolean }) {
+export function AppHeader({
+  app,
+  paletteOpen,
+  onEditIdentity,
+}: {
+  app: AppBundle["app"];
+  paletteOpen: boolean;
+  /** A writable session: the icon opens the name and icon sheet. */
+  onEditIdentity?: () => void;
+}) {
   const [about, setAbout] = useState(false);
   const description = app.description.trim();
   return (
     <View testID="app-header" style={styles.header}>
       <View style={styles.intro}>
-        <AppIcon app={app} size={ICON} />
+        {onEditIdentity ? (
+          <PressableScale
+            onPress={onEditIdentity}
+            accessibilityRole="button"
+            accessibilityLabel="Edit name and icon"
+            testID="app-identity"
+          >
+            <AppIcon app={app} size={ICON} />
+          </PressableScale>
+        ) : (
+          <AppIcon app={app} size={ICON} />
+        )}
         {description ? (
           <PressableScale
             onPress={() => setAbout((o) => !o)}

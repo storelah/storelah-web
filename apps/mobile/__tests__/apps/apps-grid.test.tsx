@@ -16,8 +16,10 @@ jest.mock("expo-router", () => ({
     mockOnFocus = effect;
   },
 }));
+// Edit mode (useEditMode) reaches the API client; the client's auth is not under test here.
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "") } }));
 jest.mock("@/lib/auth/session", () => ({ useSession: jest.fn(() => ({ state: "ready" })) }));
-jest.mock("@/lib/api/queries/apps", () => ({ useApps: jest.fn() }));
+jest.mock("@/lib/api/queries/apps", () => ({ useApps: jest.fn(), useRemoveApp: () => ({ mutate: jest.fn() }) }));
 jest.mock("@/lib/api/queries/templates", () => ({ useTemplates: jest.fn() }));
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };

@@ -1,0 +1,23 @@
+# Opens the app ${SLUG} from the Apps tab and waits for its Overview to finish loading.
+appId: com.storelah.app
+---
+- runFlow: apps-top.yaml
+- scrollUntilVisible:
+    element:
+      id: "app-card-${SLUG}"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "app-card-${SLUG}"
+- extendedWaitUntil:
+    visible:
+      id: "app-header"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible:
+      id: "skeleton-.*"
+    timeout: 30000
+- assertNotVisible:
+    id: "overview-error"
+- assertNotVisible:
+    id: "problem-.*"

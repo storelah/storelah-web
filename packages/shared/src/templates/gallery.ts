@@ -48,3 +48,16 @@ export function galleryChips(
     ...(mine.length ? [{ value: YOURS, label: "Yours" }] : []),
   ];
 }
+
+/** What each category is called, in the order the chips and the publish form list them. */
+export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
+  health: "Health & fitness",
+  money: "Money",
+  business: "Business",
+  travel: "Travel",
+  habits: "Habits",
+  other: "Other",
+};
+
+/** The publish form's category choices. */
+export const categoryOptions = TEMPLATE_CATEGORIES.map((value) => ({ value, label: TEMPLATE_CATEGORY_LABELS[value] }));
