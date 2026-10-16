@@ -9,6 +9,7 @@ import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useApps } from "@/lib/api/queries/apps";
 import { useSession } from "@/lib/auth/session";
+import { remeasureBinTargets } from "@/store/bin-targets";
 import { Banner } from "@/ui/Banner";
 import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
@@ -54,6 +55,9 @@ export default function AppsScreen() {
         scrollEnabled={!dragging}
         // The menu floats over the screen, not with the grid: scrolling closes it.
         onScrollBeginDrag={menu ? closeMenu : undefined}
+        // The cards moved: a filed capture's flight aims at where they rest now.
+        onScrollEndDrag={remeasureBinTargets}
+        onMomentumScrollEnd={remeasureBinTargets}
       >
         {/* A tap beside the cards (between them, or below them) ends edit mode, as on the web. VoiceOver has Done. */}
         {editing ? (

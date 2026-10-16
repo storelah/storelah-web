@@ -32,12 +32,15 @@ export function LogsFeed({
   app,
   bottomInset,
   header,
+  onScrollEnd,
 }: {
   entry?: string;
   /** Limits the feed to one app's entries (the app page's Recordings view). */
   app?: string;
   bottomInset: number;
   header?: ReactElement;
+  /** The list came to rest (a drag or its momentum ended). */
+  onScrollEnd?: () => void;
 }) {
   const scoped = app != null;
   const {
@@ -194,6 +197,8 @@ export function LogsFeed({
       extraData={visitStart}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
+      onScrollEndDrag={onScrollEnd}
+      onMomentumScrollEnd={onScrollEnd}
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} />}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: bottomInset }}
