@@ -61,6 +61,13 @@ export const IDLE_AUDIO_MODE: Partial<AudioMode> = {
 
 /** How often the level is read while recording (20 a second; the waveform eases between readings). */
 export const METER_MS = 50;
+/**
+ * How long the microphone may take to open once it is allowed (the audio session and the recorder; the permission
+ * prompt is not counted). Past it the take is given up: an opening that never answers (the simulator while its Mac
+ * has not allowed the microphone, a wedged audio daemon) must not leave the dock "recording" nothing, nor every
+ * later take waiting behind it.
+ */
+export const OPEN_TIMEOUT_MS = 5_000;
 /** The quietest level the waveform shows; anything below reads as silence (04-DESIGN-SYSTEM.md "Skia"). */
 export const METER_FLOOR_DB = -60;
 

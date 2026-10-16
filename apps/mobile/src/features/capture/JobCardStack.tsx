@@ -100,6 +100,25 @@ const dismiss = (key: string, onDismiss: (key: string) => void) => {
   onDismiss(key);
 };
 
+/** Words shown under the status line; one card is one accessible element, so its label carries them all. */
+export const WAITING_NOTE = "Kept on this phone; it is sent as soon as it can be.";
+export const LATE_NOTE = "While you were away";
+
+/** Everything the card shows, in order, as VoiceOver reads it: the card is a single element. */
+export function cardLabel(card: CaptureCard, title: string | null, status: string): string {
+  const ended = card.state === "filed" || card.state === "failed";
+  return [
+    title,
+    status,
+    card.state === "failed" ? card.error : null,
+    card.late && ended ? LATE_NOTE : null,
+    card.waiting === "limited" ? card.error : null,
+    card.waiting ? WAITING_NOTE : null,
+  ]
+    .filter(Boolean)
+    .join(". ");
+}
+
 const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; onDismiss: (key: string) => void }) {
   const filed = card.state === "filed";
   const failed = card.state === "failed";
@@ -133,7 +152,7 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
       testID={`job-card-${card.key}`}
       accessible
       accessibilityRole="summary"
-      accessibilityLabel={[title, status, failed ? card.error : null].filter(Boolean).join(". ")}
+      accessibilityLabel={cardLabel(card, title, status)}
       accessibilityLiveRegion="polite"
     >
       <View style={styles.body}>
@@ -157,13 +176,13 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
         {failed && card.error ? <Text variant="caption">{card.error}</Text> : null}
         {card.late && (filed || failed) ? (
           <Text variant="caption" tone="ink3">
-            While you were away
+            {LATE_NOTE}
           </Text>
         ) : null}
         {card.waiting === "limited" && card.error ? <Text variant="caption">{card.error}</Text> : null}
         {card.waiting ? (
           <Text variant="caption" tone="ink3">
-            Kept on this phone; it is sent as soon as it can be.
+            {WAITING_NOTE}
           </Text>
         ) : null}
       </View>
