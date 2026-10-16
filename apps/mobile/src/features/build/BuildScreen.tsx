@@ -7,11 +7,19 @@
 //    What the words start (the conversation with the builder) is handed in as `onSend`.
 // `template` is the pick it opens with (/build?template=<slug>, a template page's "Customise Template"). Build sits
 // outside the tabs, so the tab bar and the dock are not on screen here.
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useIsFocused, useNavigation, useRoute, useRouter } from "expo-router";
 import type { NavigationProp, RouteProp } from "expo-router/react-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, useWindowDimensions, View, type TextInput } from "react-native";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type TextInput,
+} from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -132,12 +140,39 @@ export function BuildScreen({ template, onSend }: { template?: string; onSend?: 
   const [adoption, setAdoption] = useState<Adoption | null>(null);
   const [composer, setComposer] = useState(0);
   const input = useRef<TextInput>(null);
+  const list = useRef<FlashListRef<Template>>(null);
+  // Where the list rests at its top, and where it is. Under iOS's large title the top is above 0 (minus the header's
+  // full height), set by iOS itself before anyone scrolls: read from the scroll events up to the first drag, the
+  // lowest offset seen then. Going back to 0 instead leaves the list under an expanded title that no longer tracks it
+  // (Create App behind the bar, out of reach). 0 on Android.
+  const restTop = useRef(0);
+  const offset = useRef<number | null>(null);
+  const dragged = useRef(false);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    offset.current = y;
+    if (!dragged.current) restTop.current = Math.min(restTop.current, y);
+  }, []);
+  const onScrollBeginDrag = useCallback(() => {
+    dragged.current = true;
+  }, []);
   const today = useMemo(() => previewToday(), []);
   const templates = useMemo(() => (query.data ? builtIn(query.data.templates) : undefined), [query.data]);
   useInitialPick(template, query.data ? [...query.data.templates, ...query.data.mine] : undefined);
 
   // Each visit to Build starts afresh: the pick lives only as long as the screen.
   useEffect(() => () => useBuildPick.getState().unpick(), []);
+
+  // A pick (from a card far down the grid, through its preview sheet) shows its Create App / Customise, or the
+  // prompt's words, at the top of the list: the list goes back up to them, or they would be out of sight above. Not
+  // animated: the preview sheet still covers Build when the pick is made, so the jump is never seen, and Create App is
+  // already in place (not still moving under a tap) when the sheet has gone.
+  const pickedSlug = picked?.slug;
+  useEffect(() => {
+    // Not when it is already there, or has not been scrolled at all (a pick from a link, as Build opens).
+    if (!pickedSlug || offset.current === null || offset.current <= restTop.current + 1) return;
+    list.current?.scrollToOffset({ offset: restTop.current, animated: false });
+  }, [pickedSlug, mode]);
 
   const customising = !!picked && mode === "customise" && adoption === null && canWrite;
   // The prompt gets the keyboard when it opens and whenever Build is back on top (its sheets closed).
@@ -239,6 +274,11 @@ export function BuildScreen({ template, onSend }: { template?: string; onSend?: 
   return (
     <View testID="build-screen" style={styles.root}>
       <FlashList
+        ref={list}
+        onScroll={onScroll}
+        onScrollBeginDrag={onScrollBeginDrag}
+        // Lets the list go back to its resting top above 0 (iOS, under the large title): see `restTop`.
+        scrollToOverflowEnabled
         key={columns}
         testID="build-pick"
         data={adoption ? [] : (templates ?? [])}

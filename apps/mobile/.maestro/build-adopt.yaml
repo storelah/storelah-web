@@ -19,7 +19,9 @@ tags: [build]
     element:
       id: "template-card-expense-tracker"
     direction: DOWN
-    centerElement: true
+    # Not centerElement: a card on the last row never reaches the middle of the screen, and Maestro then reports it
+    # as not found although it is in full view.
+    timeout: 60000
 - takeScreenshot: SIM-M6-build-pick
 - tapOn:
     id: "template-card-expense-tracker"

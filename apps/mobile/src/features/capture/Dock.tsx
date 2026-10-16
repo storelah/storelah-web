@@ -3,9 +3,10 @@
 // (src/store/dock.ts) and runs its effects: the recording's timers and warm pings, the interruption rule, Android back,
 // and query invalidation when a capture lands. Captures file into the open app (useDockTarget), else the decision model
 // picks the app. Voice: the phone's capture recorder (voice.ts) unless a `recorder` is given (tests); where there is
-// none (Android until T38b) the orb opens the text field. While recording the orb's light quickens and its bars follow
-// the voice (GlassOrb), a waveform with "Tap to send" floats above it (Waveform), and the page steps back behind the
-// veil (Veil.tsx, rendered by the tab layout under the bar, whose tabs hold still until the recording ends).
+// none (a build without the recorder's native module, as Expo Go on Android) the orb opens the text field. While
+// recording the orb's light quickens and its bars follow the voice (GlassOrb), a waveform with "Tap to send" floats
+// above it (Waveform), and the page steps back behind the veil (Veil.tsx, rendered by the tab layout under the bar,
+// whose tabs hold still until the recording ends).
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
@@ -46,6 +47,7 @@ import { GlassOrb } from "./GlassOrb";
 import { useHeldAutoOpen } from "./held/auto-open";
 import { JobCardStack } from "./JobCardStack";
 import { ORB_PULSE, useVoiceMeter, type VoiceMeter } from "./meter";
+import { askingForMicrophone } from "./microphone";
 import { onCaptureChanged, useCaptureCards, useCaptureQueue } from "./queue";
 import { TextCapture } from "./TextCapture";
 import { warmCapture } from "./transport";
@@ -164,11 +166,12 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   }, [recording, run]);
 
   // Going to the background mid-recording ends it: no background recording. Only "background": iOS turns "inactive"
-  // for the microphone permission prompt and Control Center. An audio-session interruption (a call) is the
-  // recorder's to report, through the same event.
+  // for the microphone permission prompt and Control Center, and Android's permission dialog, which it reports as
+  // "background", is part of the take (askingForMicrophone). An audio-session interruption (a call) is the recorder's
+  // to report, through the same event.
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
-      if (s === "background") run({ type: "interrupted", now: Date.now() });
+      if (s === "background" && !askingForMicrophone()) run({ type: "interrupted", now: Date.now() });
     });
     return () => sub.remove();
   }, [run]);

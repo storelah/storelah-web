@@ -3,10 +3,15 @@
 #   URL=$(pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts)
 #   maestro test -e SESSION_URL="$URL" apps/mobile/.maestro
 # Seed again before each run: the last flow signs out. subflows/ hold shared steps and are not run on their own.
-# The capture flows need the web server's AI (Qwen) configured; the voice ones also a microphone and, for the live
-# session, the LiveKit voice agent. Leave those out with --exclude-tags voice (or capture). Offline outbox runs on
-# Android only (setAirplaneMode). On iOS, outbox/ covers it by hand: it needs the web server stopped and started
-# between its two flows (outbox/offline.yaml). The full runbook is in apps/mobile/README.md.
+# The capture flows need the web server's AI (Qwen) configured, and the builder flow ("Build an app with the builder",
+# tag ai) its build model. The flows that need more than the simulator run only when told, and do nothing otherwise:
+# "Capture a recording" with -e MIC=1 (words spoken into the Mac's microphone while it records), "Voice session gets
+# ready" with -e LIVEKIT=1 (a LiveKit server and the voice agent; "Voice without a server" then does nothing, as it
+# expects none), and "Offline capture waits, then sends" on Android only (setAirplaneMode; on iOS, outbox/ covers it by
+# hand, with the web server stopped and started between its two flows: outbox/offline.yaml).
+# Run the whole suite without --exclude-tags: Maestro keeps flowsOrder only up to the first flow it is not running, and
+# runs the rest in no set order, so "Sign out" can come before the flows that need the session. Tags are for running a
+# few flows by hand. The full runbook is in apps/mobile/README.md.
 flows:
   - "*.yaml"
 executionOrder:
@@ -21,11 +26,14 @@ executionOrder:
     - "Apps grid edit mode"
     - "Logs and Recordings"
     - "Settings and Chats"
+    - "Templates gallery"
     - "Capture a typed entry"
     - "Held entry"
     - "Capture detail"
     - "Offline capture waits, then sends"
     - "Build an app from a template"
+    - "Build an app with the builder"
     - "Capture a recording"
+    - "Voice without a server"
     - "Voice session gets ready"
     - "Sign out"

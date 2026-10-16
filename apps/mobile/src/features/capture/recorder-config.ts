@@ -4,8 +4,10 @@
 //
 // The file must be what POST /api/capture takes (src/lib/ingest/upload.ts `checkAudio`, WAV_FORMAT in @storelah/shared/capture/wav-format): RIFF/WAVE, PCM
 // (format 1), 16000 Hz, 1 channel, 16-bit little-endian integers. AVAudioRecorder writes exactly that for a `.wav`
-// with these LINEARPCM settings (plus an `FLLR` padding chunk before `data`, which the server skips). Anything else
-// (44.1 kHz, stereo, float, WAVE_FORMAT_EXTENSIBLE) is refused with 415.
+// with these LINEARPCM settings (plus an `FLLR` padding chunk before `data`, which the server skips); on Android,
+// @siteed/expo-audio-studio's AudioRecord writer does with ANDROID_RECORDER_OPTIONS (the canonical 44-byte header).
+// Anything else (44.1 kHz, stereo, float, WAVE_FORMAT_EXTENSIBLE) is refused with 415.
+import type { RecordingConfig } from "@siteed/expo-audio-studio";
 import { WAV_FORMAT } from "@storelah/shared/capture/wav-format";
 import { AudioQuality, IOSOutputFormat, type AudioMode, type RecordingOptions } from "expo-audio";
 
@@ -33,7 +35,8 @@ export const RECORDER_OPTIONS: RecordingOptions = {
     linearPCMIsBigEndian: false,
     linearPCMIsFloat: false,
   },
-  // Never used: Android records through recorder.android.ts (T38b). expo-audio's Android recorder cannot write WAV.
+  // Never used: expo-audio's Android recorder cannot write WAV, so Android records through recorder.android.ts
+  // (ANDROID_RECORDER_OPTIONS).
   android: { extension: ".wav", sampleRate: SAMPLE_RATE, outputFormat: "default", audioEncoder: "default" },
   web: {},
 };
@@ -61,6 +64,30 @@ export const IDLE_AUDIO_MODE: Partial<AudioMode> = {
 
 /** How often the level is read while recording (20 a second; the waveform eases between readings). */
 export const METER_MS = 50;
+
+/**
+ * What Android records (recorder.android.ts: @siteed/expo-audio-studio over AudioRecord, into the app's Documents):
+ * the same WAV, written as the canonical 44-byte header and the samples, its sizes filled in when the take stops. Only
+ * that file (no compressed copy), and only in the foreground, as on iOS: no wake lock, foreground service or
+ * notification, so leaving the app ends the take. While recording the module holds transient audio focus (other apps'
+ * audio pauses, like "doNotMix"); losing it, or the microphone (a headset unplugged), pauses the take for good (never
+ * resumed on its own) and is reported. The orb's waveform reads the samples, streamed as floats every METER_MS.
+ */
+export const ANDROID_RECORDER_OPTIONS = {
+  sampleRate: SAMPLE_RATE,
+  channels: CHANNELS,
+  encoding: `pcm_${BIT_DEPTH}bit`,
+  output: { primary: { enabled: true, format: "wav" }, compressed: { enabled: false } },
+  streamFormat: "float32",
+  interval: METER_MS,
+  enableProcessing: false,
+  keepAwake: false,
+  showNotification: false,
+  android: { audioFocusStrategy: "interactive" },
+  autoResumeAfterInterruption: false,
+  deviceDisconnectionBehavior: "pause",
+} as const satisfies RecordingConfig;
+
 /**
  * How long the microphone may take to open once it is allowed (the audio session and the recorder; the permission
  * prompt is not counted). Past it the take is given up: an opening that never answers (the simulator while its Mac
@@ -90,8 +117,9 @@ export class MicrophoneDeniedError extends Error {
 
 /**
  * One recording at a time. The microphone opens only in `start` (a tap) and closes in `stop` or `cancel`, which also
- * reset the audio mode. Leaving the app or an audio-session interruption (a call, Siri, media services reset) is
- * reported through `onInterrupted` once per recording; the owner then stops it (sent) or cancels it (thrown away).
+ * give the phone's audio back (the audio mode on iOS, audio focus on Android). Leaving the app or an interruption (a
+ * call, Siri, media services reset, another app's audio, a lost microphone) is reported through `onInterrupted` once
+ * per recording; the owner then stops it (sent) or cancels it (thrown away).
  */
 export type CaptureRecorder = {
   /** Asks for the microphone if it has to, then records. Rejects when it cannot (no permission, busy, no session). */

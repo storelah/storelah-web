@@ -13,8 +13,11 @@ tags: [apps]
     # reports it as not found although it is in full view. Each swipe waits out two 3 s settle timeouts (the dock's
     # orb never stops moving), so the default 20 s allows only three swipes.
     timeout: 60000
+# Near its top: a card on the last row can sit behind the floating tab bar, and a tap there lands on the Apps tab,
+# which scrolls the grid back to its top instead of opening the app.
 - tapOn:
     id: "app-card-gym"
+    point: "50%,20%"
 - extendedWaitUntil:
     visible:
       id: "app-header"

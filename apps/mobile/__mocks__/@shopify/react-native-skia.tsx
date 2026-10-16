@@ -74,6 +74,7 @@ function makeBuilder(): MockPath {
     close: jest.fn(() => builder),
     addCircle: jest.fn(() => builder),
     addRect: jest.fn(() => builder),
+    addRRect: jest.fn(() => builder),
     build: jest.fn(() => makePath()),
     detach: jest.fn(() => makePath()),
   };

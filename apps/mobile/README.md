@@ -61,6 +61,14 @@ development build. Expo Go is best effort: embedded fonts, Skia and LiveKit may 
 Android Studio, JDK 17 and an emulator; `adb reverse tcp:3000 tcp:3000 && adb reverse tcp:8081 tcp:8081`, then
 `pnpm mobile:android`.
 
+- Voice capture records the server's WAV with `@siteed/expo-audio-studio` (`src/features/capture/recorder.android.ts`)
+  and so needs a dev build: Expo Go has no recorder, and the orb opens the text field there. The emulator hears the
+  Mac only with Extended controls → Microphone → "Virtual microphone uses host audio input" on.
+- `agent/tests/fixtures/android.wav` is the take `pnpm agent:test` runs through the server's `checkAudio()`. To swap in
+  a real one, record a clip with the emulator offline so it waits in the outbox, find it with
+  `adb exec-out run-as com.storelah.app ls -R files/outbox`, then
+  `adb exec-out run-as com.storelah.app cat files/outbox/<user>/<key>.wav > agent/tests/fixtures/android.wav`.
+
 ### 6. End-to-end flows (Maestro)
 
 The flows live in [`.maestro/`](.maestro) (`config.yaml` orders them; `subflows/` hold shared steps). They need Maestro
@@ -71,31 +79,43 @@ database** (`localhost:5499/storelah_test`).
 ```sh
 # repo root; seed the E2E user (apps, sample entries, a capture, a chat) and print its sign-in link
 URL=$(pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts)          # --reseed starts that user afresh
-JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_URL="$URL" apps/mobile/.maestro
+JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_URL="$URL" apps/mobile/.maestro   # [-e MIC=1] [-e LIVEKIT=1]
 ```
 
-| Flow                  | Covers                                                                           |
-| --------------------- | -------------------------------------------------------------------------------- |
-| `sign-in.yaml`        | dev session link → Apps tab                                                      |
-| `apps-grid.yaml`      | seeded grid → an app's Overview                                                  |
-| `app-views.yaml`      | every view type draws (Gym, Kedai, Money)                                        |
-| `records.yaml`        | My data: add two entries, delete, undo, delete                                   |
-| `structure.yaml`      | tile menu, the app's Settings view, identity sheet                               |
-| `edit-mode.yaml`      | the grid's edit menu                                                             |
-| `logs.yaml`           | Logs by day, an app's Recordings                                                 |
-| `settings.yaml`       | usage bars, Chats, Delete Account (opened, not done)                             |
-| `capture-text.yaml`   | in Gym: "Type instead" → send → card "Saved to Gym" → its data, Recordings, Logs |
-| `capture-held.yaml`   | "twenty" → the held sheet opens → pick a place → saved → in Logs                 |
-| `capture-detail.yaml` | a Logs row → its detail sheet (stored data); a held row → the held picker        |
-| `offline-outbox.yaml` | airplane mode → card "Waiting for a connection" → online → saved (Android only)  |
-| `build-adopt.yaml`    | "+" → template → preview → Use This Template → Create App → the new app          |
-| `capture-voice.yaml`  | orb → speak → orb → "Saved to …", or the held sheet opens                        |
-| `voice-ready.yaml`    | Settings → Voice → Start Talking → "Ready." → End Session                        |
-| `sign-out.yaml`       | Sign Out → sign-in screen (last: seed again before the next run)                 |
+| Flow                  | Covers                                                                          |
+| --------------------- | ------------------------------------------------------------------------------- |
+| `sign-in.yaml`        | dev session link → Apps tab                                                     |
+| `apps-grid.yaml`      | seeded grid → an app's Overview                                                 |
+| `app-views.yaml`      | every view type draws (Gym, Kedai, Money)                                       |
+| `records.yaml`        | My data: add two entries, delete, undo, delete                                  |
+| `structure.yaml`      | tile menu, the app's Settings view, identity sheet                              |
+| `edit-mode.yaml`      | the grid's edit menu                                                            |
+| `logs.yaml`           | Logs by day, an app's Recordings                                                |
+| `settings.yaml`       | usage bars, Chats, Delete Account (opened, not done)                            |
+| `templates.yaml`      | Settings → Templates gallery → a template's page                                |
+| `capture-text.yaml`   | in Gym: "Type instead" → send → card "Saved to …" → its data, Recordings, Logs  |
+| `capture-held.yaml`   | "twenty" → the held sheet opens → pick a place → saved → in Logs                |
+| `capture-detail.yaml` | a Logs row's detail sheet (stored data), a held row's picker                    |
+| `offline-outbox.yaml` | airplane mode → card "Waiting for a connection" → online → saved (Android only) |
+| `build-adopt.yaml`    | "+" → template → preview → Use This Template → Create App → the new app         |
+| `build-generate.yaml` | "+" → template → Customise → prompt → answer questions → Open App               |
+| `capture-voice.yaml`  | orb → speak → orb → "Saved to …", or the held sheet opens                       |
+| `voice-offline.yaml`  | Settings → Voice → Start Talking with no LiveKit server → error banner, retry   |
+| `voice-ready.yaml`    | Settings → Voice → Start Talking → "Ready." → End Session                       |
+| `sign-out.yaml`       | Sign Out → sign-in screen (last: seed again before the next run)                |
 
-- The capture flows need the server's AI (Qwen) configured. `capture-voice` records the Mac's microphone: say an entry
-  aloud while the waveform shows (`say "gym, leg press three sets of ten at eighty kilos"` from a terminal works).
-  `voice-ready` needs the LiveKit voice agent. Skip what the setup lacks: `--exclude-tags voice` or `capture`.
+- The capture flows need the server's AI (Qwen) configured; `build-generate` (tag `ai`) needs its build model too
+  (`QWEN_MODEL_GENERATE`; when that model's quota runs out, start the E2E web server with another one, e.g.
+  `QWEN_MODEL_GENERATE=qwen-plus`). Flows that need more than the simulator run only when told and do nothing
+  otherwise: `capture-voice` with `-e MIC=1` (it records the Mac's microphone: say an entry aloud while the waveform
+  shows; `say "gym, leg press three sets of ten at eighty kilos"` from a terminal works when the microphone hears the
+  speakers), `voice-ready` with `-e LIVEKIT=1` (the LiveKit server and voice agent up; `voice-offline` then does
+  nothing, as it expects no server), and `offline-outbox` on Android only. With the LiveKit container up but no
+  `-e LIVEKIT=1` run planned, start the E2E web server with `LIVEKIT_URL=ws://localhost:7999` (nothing listens there)
+  so `voice-offline` meets the "not reachable" answer (a 503) it checks for.
+- Run the full suite without `--exclude-tags`: Maestro keeps `flowsOrder` only up to the first flow it is not running
+  and runs the rest in no set order, so Sign Out could come before the flows that need the session. Tags are for
+  picking a few flows by hand.
 - `outbox/` is the offline outbox on iOS, run by hand (not in the full run): `outbox/offline.yaml` with the web server
   stopped, then start it and run `outbox/online.yaml`.
 - Run one flow: `maestro test -e SESSION_URL="$URL" apps/mobile/.maestro/sign-in.yaml apps/mobile/.maestro/logs.yaml`.

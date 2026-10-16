@@ -1,9 +1,29 @@
 # The Apps tab at the top of its grid: the first tap shows the tab, a second goes back to the grid from an open app,
 # and the grid (which keeps its scroll position) is pulled back to its first row, clear of the large title.
+# Every tab stays mounted, so the grid being in the hierarchy does not prove the Apps tab shows: its button being
+# selected does. A screen still leaving over the tabs (Settings, a sheet) can swallow the first tap: tap again.
 appId: com.storelah.app
 ---
+- extendedWaitUntil:
+    visible:
+      id: "tab-apps"
+    timeout: 10000
 - tapOn:
     id: "tab-apps"
+- runFlow:
+    when:
+      notVisible:
+        id: "tab-apps"
+        selected: true
+    commands:
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "tab-apps"
+- extendedWaitUntil:
+    visible:
+      id: "tab-apps"
+      selected: true
+    timeout: 10000
 - tapOn:
     id: "tab-apps"
 - extendedWaitUntil:

@@ -90,14 +90,39 @@ const STT_MAX_TIMEOUT_MS = 20_000;
 /**
  * Seconds of audio in a capture: from the WAV header's byte rate (the dock records 16 kHz 16-bit mono WAV), else the
  * byte length at 128 kbit/s for MP3. 0 when it cannot be told.
+ *
+ * The header's chunks are walked: iOS writes a JUNK chunk before "fmt " and an FLLR one before "data", so the byte rate
+ * is not at the canonical offset 28 there (read there, it is 0 and every long iOS clip got the short-clip timeout). A
+ * header with no "fmt " chunk falls back to that offset.
  */
 export function audioSeconds(audio: Buffer, mimeType: Mime): number {
   if (mimeType === "audio/wav" && audio.length >= 44 && audio.toString("ascii", 0, 4) === "RIFF" && audio.toString("ascii", 8, 12) === "WAVE") {
-    const byteRate = audio.readUInt32LE(28);
-    if (byteRate > 0) return Math.max(0, audio.length - 44) / byteRate;
+    const { byteRate, dataStart, dataBytes } = wavLayout(audio);
+    if (byteRate > 0) return Math.max(0, dataBytes ?? audio.length - dataStart) / byteRate;
   }
   if (mimeType === "audio/mpeg") return audio.length / 16_000;
   return 0;
+}
+
+/** The WAV's byte rate and where its samples are: from its "fmt " and "data" chunks, else the canonical 44-byte header. */
+function wavLayout(audio: Buffer): { byteRate: number; dataStart: number; dataBytes?: number } {
+  let byteRate = 0;
+  let sawFmt = false;
+  for (let at = 12; at + 8 <= audio.length; ) {
+    const id = audio.toString("ascii", at, at + 4);
+    const size = audio.readUInt32LE(at + 4);
+    const body = at + 8;
+    if (id === "fmt " && body + 12 <= audio.length) {
+      byteRate = audio.readUInt32LE(body + 8);
+      sawFmt = true;
+    } else if (id === "data" && sawFmt) {
+      // A recorder still writing (or one that never patched the size) leaves 0 or a size past the end.
+      const rest = audio.length - body;
+      return { byteRate, dataStart: body, dataBytes: size > 0 && size <= rest ? size : rest };
+    }
+    at = body + size + (size % 2);
+  }
+  return sawFmt ? { byteRate, dataStart: 44 } : { byteRate: audio.readUInt32LE(28), dataStart: 44 };
 }
 
 /** The hedging policy for one clip: STT_POLICY plus a little per second of audio. */

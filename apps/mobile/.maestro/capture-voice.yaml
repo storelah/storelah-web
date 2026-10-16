@@ -11,85 +11,91 @@
 # stop tap is not retried, since a second tap landing after the take ended would start a new one.
 appId: com.storelah.app
 name: Capture a recording
-tags: [capture, voice]
+tags: [capture, voice, mic]
 ---
-# Twice: the first shows the tab, the second goes back to its grid from an open app.
-- tapOn:
-    id: "tab-apps"
-- tapOn:
-    id: "tab-apps"
-- tapOn:
-    id: "tab-orb"
-- runFlow: subflows/allow-mic.yaml
-- extendedWaitUntil:
-    visible:
-      id: "dock-waveform"
-    timeout: 15000
-- assertVisible: "Tap to send"
-- takeScreenshot: SIM-M6-capture-voice-recording
-- runFlow:
-    file: subflows/pause.yaml
-    env:
-      SECONDS: "5"
-- assertNotVisible: ".*Microphone unavailable.*"
-- tapOn:
-    id: "tab-orb"
-    retryTapIfNoChange: false
-- extendedWaitUntil:
-    notVisible:
-      id: "dock-waveform"
-    timeout: 10000
-- extendedWaitUntil:
-    visible:
-      id: "job-card-body-.*"
-    timeout: 20000
-# Waits up to ~2 min for an outcome: saved, held (the sheet opens over the tabs) or not saved.
-- evalScript: ${output.voice = ''}
-- repeat:
-    while:
-      true: ${output.voice == ''}
-    times: 40
-    commands:
-      - runFlow:
-          when:
-            visible: ".*Saved to .*"
-          commands:
-            - evalScript: ${output.voice = 'saved'}
-      - runFlow:
-          when:
-            visible:
-              id: "held-sheet"
-          commands:
-            - evalScript: ${output.voice = 'held'}
-      - runFlow:
-          when:
-            visible: ".*(Not saved|Microphone unavailable).*"
-          commands:
-            - evalScript: ${output.voice = 'failed'}
-      - runFlow:
-          when:
-            true: ${output.voice == ''}
-          file: subflows/pause.yaml
-          env:
-            SECONDS: "3"
-- takeScreenshot: SIM-M6-capture-voice-outcome
-- assertTrue: ${output.voice == 'saved' || output.voice == 'held'}
+# Runs only with -e MIC=1 (someone speaks into the Mac's microphone); otherwise it does nothing, so the suite keeps its
+# order (config.yaml).
 - runFlow:
     when:
-      true: ${output.voice == 'held'}
+      true: ${typeof MIC !== 'undefined' && MIC == '1'}
     commands:
-      - waitForAnimationToEnd
-      - assertVisible:
-          id: "held-close"
+      # Twice: the first shows the tab, the second goes back to its grid from an open app.
       - tapOn:
-          id: "held-close"
+          id: "tab-apps"
+      - tapOn:
+          id: "tab-apps"
+      - tapOn:
+          id: "tab-orb"
+      - runFlow: subflows/allow-mic.yaml
       - extendedWaitUntil:
           visible:
-            id: "tab-apps"
+            id: "dock-waveform"
+          timeout: 15000
+      - assertVisible: "Tap to send"
+      - takeScreenshot: SIM-M6-capture-voice-recording
+      - runFlow:
+          file: subflows/pause.yaml
+          env:
+            SECONDS: "5"
+      - assertNotVisible: ".*Microphone unavailable.*"
+      - tapOn:
+          id: "tab-orb"
+          retryTapIfNoChange: false
+      - extendedWaitUntil:
+          notVisible:
+            id: "dock-waveform"
           timeout: 10000
-# Done: no take is left running and the orb is a record button again.
-- assertNotVisible:
-    id: "dock-waveform"
-- assertVisible:
-    id: "tab-orb"
-    text: "Record"
+      - extendedWaitUntil:
+          visible:
+            id: "job-card-body-.*"
+          timeout: 20000
+      # Waits up to ~2 min for an outcome: saved, held (the sheet opens over the tabs) or not saved.
+      - evalScript: ${output.voice = ''}
+      - repeat:
+          while:
+            true: ${output.voice == ''}
+          times: 40
+          commands:
+            - runFlow:
+                when:
+                  visible: ".*Saved to .*"
+                commands:
+                  - evalScript: ${output.voice = 'saved'}
+            - runFlow:
+                when:
+                  visible:
+                    id: "held-sheet"
+                commands:
+                  - evalScript: ${output.voice = 'held'}
+            - runFlow:
+                when:
+                  visible: ".*(Not saved|Microphone unavailable).*"
+                commands:
+                  - evalScript: ${output.voice = 'failed'}
+            - runFlow:
+                when:
+                  true: ${output.voice == ''}
+                file: subflows/pause.yaml
+                env:
+                  SECONDS: "3"
+      - takeScreenshot: SIM-M6-capture-voice-outcome
+      - assertTrue: ${output.voice == 'saved' || output.voice == 'held'}
+      - runFlow:
+          when:
+            true: ${output.voice == 'held'}
+          commands:
+            - waitForAnimationToEnd
+            - assertVisible:
+                id: "held-close"
+            - tapOn:
+                id: "held-close"
+            - extendedWaitUntil:
+                visible:
+                  id: "tab-apps"
+                timeout: 10000
+      # Done: no take is left running and the orb is a record button again.
+      - assertNotVisible:
+          id: "dock-waveform"
+      - assertVisible:
+          id: "tab-orb"
+          text: "Record"

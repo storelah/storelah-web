@@ -1,0 +1,63 @@
+# The live voice session with no LiveKit server reachable (no `docker compose up livekit`): Settings → Voice → Start
+# Talking fails into the "Voice session" banner, Start Talking comes back (not stuck connecting), the banner closes,
+# and Back returns to Settings. Without -e LIVEKIT=1 (voice-ready.yaml needs a server).
+appId: com.storelah.app
+name: Voice without a server
+tags: [voice, voice-offline]
+---
+# Skipped with -e LIVEKIT=1, when a server is up and "Voice session gets ready" runs instead.
+- runFlow:
+    when:
+      true: ${typeof LIVEKIT === 'undefined' || LIVEKIT != '1'}
+    commands:
+      - tapOn:
+          id: "tab-logs"
+      - tapOn: "Settings"
+      - scrollUntilVisible:
+          element:
+            id: "settings-voice"
+          direction: DOWN
+      - tapOn:
+          id: "settings-voice"
+      - extendedWaitUntil:
+          visible:
+            id: "voice-start"
+          timeout: 15000
+      - assertNotVisible:
+          id: "voice-unavailable"
+      - takeScreenshot: SIM-M6-voice
+      - tapOn:
+          id: "voice-start"
+      - runFlow: subflows/allow-mic.yaml
+      - extendedWaitUntil:
+          visible:
+            id: "voice-error"
+          timeout: 60000
+      - extendedWaitUntil:
+          visible:
+            id: "voice-start"
+          timeout: 30000
+      - assertNotVisible:
+          id: "voice-end"
+      - waitForAnimationToEnd
+      - takeScreenshot: SIM-M6-voice-no-server
+      - tapOn: "Dismiss.*"
+      - assertNotVisible:
+          id: "voice-error"
+      - tapOn:
+          id: "BackButton"
+      - extendedWaitUntil:
+          visible:
+            id: "settings-templates"
+          timeout: 10000
+      - tapOn: "Back"
+      # Settings is a screen over the tabs, whose bar stays in the hierarchy under it: wait for Settings itself to go, or the
+      # next flow's tab tap can land on Settings while it is still leaving.
+      - extendedWaitUntil:
+          notVisible:
+            id: "settings-voice"
+          timeout: 10000
+      - extendedWaitUntil:
+          visible:
+            id: "tab-logs"
+          timeout: 10000

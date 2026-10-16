@@ -1,7 +1,8 @@
 /**
  * Seeds a signed-in test user for the Expo app's Maestro flows (apps/mobile/.maestro): a workspace with every default
  * template's app and its sample entries, a calendar (no template has one) so all fifteen view types draw, one capture
- * and one builder chat. Then prints the E2E sign-in link (scripts/dev-session.ts), the flows' SESSION_URL. Run it before
+ * and one builder chat, and Storelah's default templates (published, as `pnpm templates:seed` makes them) for Templates
+ * and Build. Then prints the E2E sign-in link (scripts/dev-session.ts), the flows' SESSION_URL. Run it before
  * each run of the flows: their last flow signs out, which ends the session.
  * Test database only: it refuses anything but localhost:5499 (assertTestDatabase in scripts/local-only.ts).
  *
@@ -11,7 +12,7 @@
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { applyBlueprint } from "@/lib/ai/blueprint";
 import { saveConversation } from "@/lib/conversations";
 import { db, pool, withTenant } from "@/lib/db/client";
@@ -22,8 +23,11 @@ import { sampleRecords } from "@/lib/templates/sample";
 import { toBlueprint } from "@/lib/templates/spec";
 import { mintSession } from "./dev-session";
 import { assertTestDatabase } from "./local-only";
+import { seedTemplates } from "./templates-seed";
 
 const DEFAULT_EMAIL = "mobile-e2e@storelah.test";
+/** The app (by slug) whose table the sample capture is filed under. */
+const SAMPLE_CAPTURE_APP = "gym";
 
 /** Adds a calendar of the app's first table that has a date and a title-like field. */
 async function addCalendar(tenantId: string, appId: string, tpl: (typeof DEFAULT_TEMPLATES)[number]): Promise<void> {
@@ -68,9 +72,17 @@ async function seedApps(tenantId: string, userId: string): Promise<void> {
   }
   const messages = [{ id: "m1", role: "user", parts: [{ type: "text", text: "A gym tracker" }] }] as never;
   await saveConversation(tenantId, userId, randomUUID(), messages, null);
+  // Filed under Gym's first table: "Logs and Recordings" looks for it in Gym's Recordings (any table of the tenant's
+  // came back in no set order, so a reseed could file it under another app).
   await withTenant(tenantId, async (tx) => {
-    const [col] = await tx.select({ id: t.collections.id }).from(t.collections).where(eq(t.collections.tenantId, tenantId)).limit(1);
-    if (!col) throw new Error("no collection to file the sample capture under; did the templates apply?");
+    const [col] = await tx
+      .select({ id: t.collections.id })
+      .from(t.collections)
+      .innerJoin(t.apps, eq(t.apps.id, t.collections.appId))
+      .where(and(eq(t.collections.tenantId, tenantId), eq(t.apps.slug, SAMPLE_CAPTURE_APP)))
+      .orderBy(asc(t.collections.position), asc(t.collections.createdAt))
+      .limit(1);
+    if (!col) throw new Error(`no ${SAMPLE_CAPTURE_APP} table to file the sample capture under; did the templates apply?`);
     await tx.insert(t.captures).values({ tenantId, kind: "text", transcript: "bench press 3 sets 60kg", status: "saved", collectionId: col.id });
   });
 }
@@ -94,6 +106,7 @@ async function main() {
     });
   }
   if (apps.length === 0 || args.includes("--reseed")) await seedApps(tenantId, userId);
+  await seedTemplates({ log: false });
   console.log(`storelah://dev/session?cookie=${encodeURIComponent(cookieHeader)}`);
 }
 

@@ -1,5 +1,5 @@
-// The dock's voice half on this phone: the platform capture recorder (recorder.ts on iOS; none on Android until
-// T38b) behind the dock's `DockRecorder` contract. `finish(true)` stops the microphone and files the WAV into the
+// The dock's voice half on this phone: the platform capture recorder (recorder.ts on iOS, recorder.android.ts on
+// Android) behind the dock's `DockRecorder` contract. `finish(true)` stops the microphone and files the WAV into the
 // capture queue by its path (the outbox moves the file into its own folder, queue.ts); `finish(false)` stops it and
 // deletes the file. A recording that never really started (the app left while it was opening, the permission was
 // refused) has nothing to file and ends quietly: the dock already said why.

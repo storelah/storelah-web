@@ -1,0 +1,41 @@
+# Types "twenty" (a bare amount that names no app) until the server holds it and the held sheet opens by itself: the
+# server's pick is a model's, and now and then it answers "did not match any of your apps" instead (Not saved), so
+# up to three tries. Leaves the held sheet open on its question.
+appId: com.storelah.app
+---
+- evalScript: ${output.held = false}
+- repeat:
+    while:
+      true: ${!output.held}
+    times: 3
+    commands:
+      - runFlow: apps-top.yaml
+      # Typed here, not with type-capture.yaml: a held answer can come back so fast that the sheet covers the card
+      # before its body is ever seen.
+      - tapOn:
+          id: "dock-type"
+      - extendedWaitUntil:
+          visible:
+            id: "text-capture-input"
+          timeout: 10000
+      - tapOn:
+          id: "text-capture-input"
+      - inputText: "twenty"
+      - tapOn:
+          id: "text-capture-send"
+      - extendedWaitUntil:
+          visible:
+            id: "held-sheet"
+          timeout: 60000
+          optional: true
+      - runFlow:
+          when:
+            visible:
+              id: "held-sheet"
+          commands:
+            - evalScript: ${output.held = true}
+- assertTrue: ${output.held}
+- extendedWaitUntil:
+    visible:
+      id: "held-question"
+    timeout: 20000
