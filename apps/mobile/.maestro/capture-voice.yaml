@@ -1,0 +1,61 @@
+# Voice capture UI: a tap on the orb starts recording (grant the microphone first with
+# `xcrun simctl privacy booted grant microphone com.storelah.app`, which restarts the app): the waveform with "Tap to
+# send" floats above the orb and the tabs hold still. A second tap ends it, the orb is a record button again, and the
+# take goes on as a card above the orb (sending, working, saved, held or "Not saved" for silence: the simulator hears
+# the Mac's microphone).
+# A Mac that has not allowed the Simulator its microphone never opens it: the take is then given up on its own after
+# OPEN_TIMEOUT_MS (5 s, recorder.ts) with "Microphone unavailable…", shown for NOTE_MS (3.5 s), which also passes.
+# Timing: the orb never stops moving, so a tap that looks for its target waits ~3.5 s for the screen to settle. So the
+# flow first waits (briefly) for that note, and taps stop only while the take is still recording; a stop tap landing
+# after the take was given up would start a new one.
+appId: com.storelah.app
+name: Voice capture
+tags: [capture, voice]
+---
+- evalScript: ${output.voice = ''}
+- tapOn:
+    id: "tab-apps"
+- tapOn:
+    id: "tab-apps"
+- tapOn:
+    id: "tab-orb"
+- extendedWaitUntil:
+    visible:
+      id: "dock-waveform"
+    timeout: 3000
+- assertVisible: "Tap to send"
+- takeScreenshot: SIM-M5-voice-recording
+# Recording: a working microphone keeps it going; one that never opens gives the take up within OPEN_TIMEOUT_MS.
+- extendedWaitUntil:
+    visible: ".*Microphone unavailable.*"
+    timeout: 6000
+    optional: true
+- runFlow:
+    when:
+      visible: ".*Microphone unavailable.*"
+    commands:
+      - takeScreenshot: SIM-M5-voice-after
+      - evalScript: ${output.voice = 'microphone unavailable'}
+- runFlow:
+    when:
+      visible:
+        id: "dock-waveform"
+    commands:
+      - tapOn:
+          id: "tab-orb"
+          retryTapIfNoChange: false
+      - extendedWaitUntil:
+          notVisible:
+            id: "dock-waveform"
+          timeout: 10000
+      - extendedWaitUntil:
+          visible: ".*(Sending|Working out what you said|Understanding what you want|Filling in the details|Working on it|Saved|Not saved|Microphone unavailable).*"
+          timeout: 20000
+      - takeScreenshot: SIM-M5-voice-after
+      - evalScript: ${output.voice = 'sent'}
+- assertTrue: ${output.voice != ''}
+- assertNotVisible:
+    id: "dock-waveform"
+- assertVisible:
+    id: "tab-orb"
+    text: "Record"
