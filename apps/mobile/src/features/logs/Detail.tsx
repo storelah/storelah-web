@@ -15,12 +15,11 @@ import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { timeOfDay } from "@storelah/shared/logs/days";
 
 import { AppIcon } from "@/features/apps/AppIcon";
-import { useCaptureView } from "@/features/capture/held/api";
 import { EntryFields } from "@/features/capture/held/EntryFields";
 import { failureText, HeldConfirm } from "@/features/capture/held/HeldConfirm";
 import { useSettleCapture } from "@/features/capture/held/settle";
 import { useCaptureQueue } from "@/features/capture/queue";
-import type { CapturesPage } from "@/lib/api/queries/captures";
+import { useCaptureView, type CapturesPage } from "@/lib/api/queries/captures";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";

@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
 import { useCaptureQueue } from "@/features/capture/queue";
+import { useCaptureView } from "@/lib/api/queries/captures";
 import { useSession } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
@@ -19,7 +20,6 @@ import { Skeleton } from "@/ui/Skeleton";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
 import { failureText, HeldConfirm } from "./HeldConfirm";
-import { useCaptureView } from "./api";
 import { CaptureResult } from "./CaptureResult";
 import { useSettleCapture } from "./settle";
 
