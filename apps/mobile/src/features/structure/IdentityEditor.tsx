@@ -81,44 +81,51 @@ function Editor({ app, onClose }: { app: AppBundle["app"]; onClose: () => void }
     : null;
 
   return (
-    <View style={styles.fill} testID="identity-sheet">
-      <View style={styles.bar}>
-        <PressableScale
-          onPress={onClose}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel="Cancel"
-          feedback="opacity"
-          testID="identity-cancel"
-          style={styles.barButton}
-        >
-          <Text variant="label" system tone="ink2">
-            Cancel
+    // The sheet's own ScrollView is its root (a formSheet lays out a ScrollView under a sibling header over that
+    // header): the bar is its first child, pinned with stickyHeaderIndices so Cancel and Save stay in reach.
+    <ScrollView
+      testID="identity-sheet"
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      stickyHeaderIndices={[0]}
+      style={styles.fill}
+    >
+      {/* A sticky header's own style moves to the wrapper RN draws around it: the row lives one level in. */}
+      <View style={styles.barPin}>
+        <View style={styles.bar}>
+          <PressableScale
+            onPress={onClose}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel"
+            feedback="opacity"
+            testID="identity-cancel"
+            style={styles.barButton}
+          >
+            <Text variant="label" system tone="ink2">
+              Cancel
+            </Text>
+          </PressableScale>
+          <Text variant="heading" style={styles.barTitle} numberOfLines={1}>
+            Edit App
           </Text>
-        </PressableScale>
-        <Text variant="heading" style={styles.barTitle} numberOfLines={1}>
-          Edit App
-        </Text>
-        <PressableScale
-          onPress={onSave}
-          disabled={!ready}
-          accessibilityRole="button"
-          accessibilityLabel="Save"
-          accessibilityState={{ disabled: !ready, busy }}
-          feedback="opacity"
-          testID="identity-save"
-          style={[styles.barButton, styles.barEnd]}
-        >
-          <Text variant="label" system tone={ready ? "accent" : "ink3"}>
-            {busy ? "Saving…" : "Save"}
-          </Text>
-        </PressableScale>
+          <PressableScale
+            onPress={onSave}
+            disabled={!ready}
+            accessibilityRole="button"
+            accessibilityLabel="Save"
+            accessibilityState={{ disabled: !ready, busy }}
+            feedback="opacity"
+            testID="identity-save"
+            style={[styles.barButton, styles.barEnd]}
+          >
+            <Text variant="label" system tone={ready ? "accent" : "ink3"}>
+              {busy ? "Saving…" : "Save"}
+            </Text>
+          </PressableScale>
+        </View>
       </View>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={styles.content}
-      >
+      <View style={styles.content}>
         <View style={styles.top}>
           <View testID="identity-preview">
             <AppIcon app={{ slug: app.slug, name: trimmed || app.name, icon }} size={80} />
@@ -159,8 +166,8 @@ function Editor({ app, onClose }: { app: AppBundle["app"]; onClose: () => void }
             />
           ))}
         </View>
-      </ScrollView>
-    </View>
+      </View>
+    </ScrollView>
   );
 }
 
@@ -193,6 +200,7 @@ export function IdentityEditor({ slug, onClose }: { slug: string; onClose: () =>
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  barPin: { backgroundColor: COLORS.bg },
   bar: {
     flexDirection: "row",
     alignItems: "center",

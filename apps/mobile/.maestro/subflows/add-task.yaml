@@ -1,0 +1,32 @@
+# My data on the To-dos app: Add Entry, type ${TASK}, submit, and the row is in the table.
+appId: com.storelah.app
+---
+- scrollUntilVisible:
+    element:
+      id: "table-tasks-add"
+    direction: UP
+- tapOn:
+    id: "table-tasks-add"
+- tapOn:
+    id: "table-tasks-form-task"
+- inputText: ${TASK}
+# A tap outside the fields closes the keyboard (the page keeps taps "handled"), so Add task is not under it.
+- tapOn: "How urgent"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "table-tasks-form-submit"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "table-tasks-form-submit"
+- extendedWaitUntil:
+    notVisible:
+      id: "table-tasks-form"
+    timeout: 15000
+# Rows are newest first by their date (an entry with no due date sits at today's place).
+- scrollUntilVisible:
+    element: ".*${TASK}.*"
+    direction: DOWN
+    # A row is as wide as all its columns (the table scrolls sideways): only part of it is ever on screen.
+    visibilityPercentage: 30

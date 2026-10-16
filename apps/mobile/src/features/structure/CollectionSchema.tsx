@@ -12,7 +12,7 @@ import { FIELD_TYPE_SHORT_LABELS, fieldOptionsSummary } from "@storelah/shared/r
 import { ApiFailure } from "@/lib/api/client";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useRemoveColumn } from "@/lib/api/queries/fields";
-import { confirmDestructive } from "@/lib/auth/sign-out";
+import { confirmDestructive } from "@/ui/alerts";
 import { optionsOf } from "@/lib/validate";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";

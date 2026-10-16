@@ -1,0 +1,13 @@
+# Deletes the selected tasks from the table header and waits for the Undo banner.
+appId: com.storelah.app
+---
+- scrollUntilVisible:
+    element:
+      id: "table-tasks-delete"
+    direction: UP
+- tapOn:
+    id: "table-tasks-delete"
+- extendedWaitUntil:
+    visible:
+      id: "table-tasks-undo"
+    timeout: 15000

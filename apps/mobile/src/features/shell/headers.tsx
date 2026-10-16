@@ -7,9 +7,26 @@ import { LINKS } from "@/lib/links";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 
-export function HeaderButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+/** A 44pt icon button for a stack header (the gear here, the Logs legend's "i" in features/logs/Legend.tsx). */
+export function HeaderButton({
+  icon,
+  label,
+  onPress,
+  testID,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  testID?: string;
+}) {
   return (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.button}>
+    <PressableScale
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      testID={testID}
+      style={styles.button}
+    >
       <Icon name={icon} size={24} />
     </PressableScale>
   );

@@ -1,23 +1,49 @@
-// The apps, two windows across (web AppsGrid.tsx, read only; edit mode comes later). A handful of apps fits a
-// ScrollView, so the grid is plain rows rather than a virtualised list.
+// The apps, two windows across (web AppsGrid.tsx). A handful of apps fits a ScrollView, so the grid is plain rows
+// rather than a virtualised list. With `edit` (a writable session) every card can be held into edit mode
+// (EditModeCard); without it the cards only open their apps.
 import { StyleSheet, View } from "react-native";
 
 import { SPACE } from "@/ui/tokens";
 
 import { AppCard, type AppWithCollections } from "./AppCard";
+import { EditModeCard } from "./EditModeCard";
+import type { EditMode } from "./useEditMode";
 
 const PER_ROW = 2;
 
-export function AppsGrid({ apps }: { apps: AppWithCollections[] }) {
+export function AppsGrid({ apps, edit }: { apps: AppWithCollections[]; edit?: EditMode }) {
   const rows: AppWithCollections[][] = [];
   for (let i = 0; i < apps.length; i += PER_ROW) rows.push(apps.slice(i, i + PER_ROW));
+  const state = edit?.state;
+  // The row holding the dragged card draws over the rows after it.
+  const raised = state?.dragging ?? null;
   return (
-    <View style={styles.grid}>
-      {rows.map((row) => (
-        <View key={row[0].id} style={styles.row}>
-          {row.map((app) => (
-            <AppCard key={app.id} app={app} />
-          ))}
+    // Box-none: a tap between the cards reaches the screen behind the grid (in edit mode, that ends it).
+    <View pointerEvents="box-none" style={styles.grid}>
+      {rows.map((row, r) => (
+        <View
+          key={row[0].id}
+          pointerEvents="box-none"
+          style={[styles.row, row.some((a) => a.slug === raised) && styles.raised]}
+        >
+          {row.map((app, c) =>
+            edit && state ? (
+              <EditModeCard
+                key={app.id}
+                app={app}
+                index={r * PER_ROW + c}
+                editing={state.editing}
+                dragged={state.dragging === app.slug}
+                overTrash={state.dragging === app.slug && state.overTrash}
+                waiting={state.confirm === app.slug}
+                menuOpen={state.menu === app.slug}
+                actions={edit.actions}
+                trash={edit.trash}
+              />
+            ) : (
+              <AppCard key={app.id} app={app} />
+            ),
+          )}
           {/* An odd last app keeps its column width instead of stretching across. */}
           {row.length < PER_ROW ? <View style={styles.spacer} /> : null}
         </View>
@@ -29,5 +55,6 @@ export function AppsGrid({ apps }: { apps: AppWithCollections[] }) {
 const styles = StyleSheet.create({
   grid: { gap: SPACE.lg },
   row: { flexDirection: "row", gap: SPACE.md },
+  raised: { zIndex: 10 },
   spacer: { flex: 1 },
 });

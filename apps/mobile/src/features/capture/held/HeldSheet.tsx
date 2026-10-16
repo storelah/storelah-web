@@ -4,7 +4,6 @@
 // read again so it turns filed, Logs and the app's data refetch, and the sheet shows how it ended with Done; a discard
 // simply closes. Swiped away, nothing changes: the entry stays waiting in Logs. Opened on a capture that is no longer
 // held (a stale link), it shows how that one ended.
-import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,13 +13,12 @@ import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { useCaptureQueue } from "@/features/capture/queue";
 import { HeldVoiceSettle } from "@/features/voice/HeldVoiceSettle";
 import { voiceAvailability } from "@/features/voice/livekit";
-import { qk } from "@/lib/api/queries/keys";
-import { invalidateRecords } from "@/lib/api/queries/records";
 import { useSession } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
+import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
@@ -28,6 +26,7 @@ import { COLORS, RADII, SPACE } from "@/ui/tokens";
 import { failureText, HeldConfirm } from "./HeldConfirm";
 import { getCaptureView, useCaptureView } from "./api";
 import { CaptureResult } from "./CaptureResult";
+import { useSettleCapture } from "./settle";
 
 export function HeldSheet({
   captureId,
@@ -41,7 +40,6 @@ export function HeldSheet({
   /** This build can open a voice session (LiveKit present, not Expo Go). */
   voice?: boolean;
 }) {
-  const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const { me } = useSession();
   const queue = useCaptureQueue(me?.user.id);
@@ -54,18 +52,13 @@ export function HeldSheet({
   const [settled, setSettled] = useState<CaptureResponse | null>(null);
   const result = settled ?? view.data;
 
+  const settle = useSettleCapture(captureId, { queue, cardKey: card?.key, onClose });
   const onChange = useCallback(
     (r: CaptureResponse) => {
-      if (r.capture.status === "needs_confirmation") return;
-      setSettled(r);
-      queryClient.setQueryData(qk.capture(captureId), r);
-      void queryClient.invalidateQueries({ queryKey: qk.captureLogs });
-      void invalidateRecords(queryClient, r.capture.collectionId ?? undefined);
-      // The dock card turns filed (or goes) once its capture is read again.
-      if (card) void queue?.recheck(card.key);
-      if (r.capture.status === "discarded") onClose();
+      if (r.capture.status !== "needs_confirmation") setSettled(r);
+      settle(r);
     },
-    [queryClient, captureId, card, queue, onClose],
+    [settle],
   );
 
   const heard = card?.heard || result?.transcript || result?.capture.transcript || undefined;
@@ -105,24 +98,13 @@ export function HeldSheet({
       accessibilityLabel="Talk"
       accessibilityHint="Opens a voice session: say where this goes"
       testID="held-talk"
-      style={styles.close}
+      style={styles.talk}
     >
       <Icon name="mic" size={16} tone="ink2" strokeWidth={1.8} />
     </PressableScale>
   ) : null;
 
-  const close = (
-    <PressableScale
-      onPress={onClose}
-      accessibilityRole="button"
-      accessibilityLabel="Close"
-      accessibilityHint="Leaves it waiting in Logs"
-      testID="held-close"
-      style={styles.close}
-    >
-      <Icon name="close" size={14} tone="ink2" strokeWidth={2} />
-    </PressableScale>
-  );
+  const close = <SheetClose onPress={onClose} testID="held-close" accessibilityHint="Leaves it waiting in Logs" />;
 
   return (
     <ScrollView
@@ -194,7 +176,8 @@ export function HeldSheet({
   );
 }
 
-const CLOSE = 30;
+/** The talk button matches the sheet's close button beside it (ui/SheetClose.tsx). */
+const TALK = 30;
 /** Reads of the capture after the agent filed it, and the gap between them, before falling back to the picker. */
 const SETTLE_READS = 3;
 const SETTLE_READ_GAP_MS = 700;
@@ -206,10 +189,10 @@ const styles = StyleSheet.create({
   doneHead: { flexDirection: "row", justifyContent: "flex-end" },
   asideRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   loading: { gap: SPACE.sm + 4 },
-  close: {
-    width: CLOSE,
-    height: CLOSE,
-    borderRadius: CLOSE / 2,
+  talk: {
+    width: TALK,
+    height: TALK,
+    borderRadius: TALK / 2,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: COLORS.surface,

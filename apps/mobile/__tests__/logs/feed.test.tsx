@@ -272,6 +272,28 @@ describe("Logs feed", () => {
     expect(tile("a")).not.toHaveStyle({ backgroundColor: "#ffffff" });
   });
 
+  it("opens the entry a link asked for in its detail sheet, once per link", async () => {
+    respond({ rows: [row("a", "2026-10-15T05:00:00Z"), row("b", "2026-10-15T04:00:00Z")], nextCursor: null, now: NOW });
+    const view = show(<LogsFeed bottomInset={0} entry="b" />);
+    await screen.findByText("“entry b”");
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith("/capture/b");
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <LogsFeed bottomInset={0} entry="b" />
+      </QueryClientProvider>,
+    );
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a row's detail sheet when it is tapped", async () => {
+    respond({ rows: [row("a", "2026-10-15T05:00:00Z")], nextCursor: null, now: NOW });
+    show(<LogsFeed bottomInset={0} />);
+    await screen.findByText("“entry a”");
+    fireEvent(screen.getByTestId("log-a"), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    expect(mockPush).toHaveBeenCalledWith("/capture/a");
+  });
+
   it("shows the refresh spinner for a pull, not for a background refetch", async () => {
     respond({ rows: [row("a", "2026-10-15T05:00:00Z")], nextCursor: null, now: NOW });
     show(<LogsFeed bottomInset={0} />);

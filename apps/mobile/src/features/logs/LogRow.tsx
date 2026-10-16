@@ -94,6 +94,7 @@ export const LogRow = memo(function LogRow({
         feedback="opacity"
         accessibilityRole="link"
         accessibilityLabel={label}
+        accessibilityState={{ selected: !!highlighted }}
         testID={testID}
         style={style}
       >

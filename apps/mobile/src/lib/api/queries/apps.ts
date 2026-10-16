@@ -91,6 +91,10 @@ export function useAppIdentity(slug: string) {
   });
 }
 
+/** DELETE /api/apps/:slug {name}: the server deletes only when `name` is the app's name exactly. */
+const deleteAppRequest = (slug: string, name: string) =>
+  apiFetch<ResponseOf<"appDelete">>(routes.app(slug), { method: "DELETE", body: JSON.stringify({ name }) });
+
 /**
  * DELETE /api/apps/:slug {name} (web DeleteAppSection): the server deletes only when `name` is the app's name exactly.
  * Afterwards the app leaves the apps grid (which refetches) and the capture logs refetch; the caller leaves the page.
@@ -99,8 +103,7 @@ export function useAppIdentity(slug: string) {
 export function useDeleteApp(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) =>
-      apiFetch<ResponseOf<"appDelete">>(routes.app(slug), { method: "DELETE", body: JSON.stringify({ name }) }),
+    mutationFn: (name: string) => deleteAppRequest(slug, name),
     onSuccess: () => {
       qc.setQueryData<ResponseOf<"apps">>(qk.apps, (list) =>
         list ? { ...list, apps: list.apps.filter((a) => a.slug !== slug) } : list,
@@ -109,5 +112,42 @@ export function useDeleteApp(slug: string) {
       // Every capture log may list the app's recordings, and the templates made from it keep their own copy.
       void qc.invalidateQueries({ queryKey: qk.captureLogs });
     },
+  });
+}
+
+/**
+ * DELETE /api/apps/:slug {name} from the apps grid's edit mode (web AppsGrid `remove`): the app leaves the grid at once
+ * and the request runs behind it. If the server refuses, the app goes back where it was (only that app: another delete
+ * that succeeded meanwhile stays done) and the caller says why.
+ */
+export function useRemoveApp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, name }: { slug: string; name: string }) => deleteAppRequest(slug, name),
+    onMutate: async ({ slug }) => {
+      await qc.cancelQueries({ queryKey: qk.apps, exact: true });
+      const list = qc.getQueryData<ResponseOf<"apps">>(qk.apps);
+      const index = list?.apps.findIndex((a) => a.slug === slug) ?? -1;
+      const app = index >= 0 ? list!.apps[index] : undefined;
+      if (list && app)
+        qc.setQueryData<ResponseOf<"apps">>(qk.apps, { ...list, apps: list.apps.filter((a) => a !== app) });
+      return { app, index };
+    },
+    onError: (_error, _vars, ctx) => {
+      const app = ctx?.app;
+      if (!app) return;
+      qc.setQueryData<ResponseOf<"apps">>(qk.apps, (list) => {
+        if (!list || list.apps.some((a) => a.slug === app.slug)) return list;
+        const apps = [...list.apps];
+        apps.splice(Math.min(ctx.index, apps.length), 0, app);
+        return { ...list, apps };
+      });
+    },
+    onSuccess: (_res, { slug }) => {
+      qc.removeQueries({ queryKey: qk.app(slug) });
+      // Every capture log may list the app's recordings.
+      void qc.invalidateQueries({ queryKey: qk.captureLogs });
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.apps, exact: true }),
   });
 }

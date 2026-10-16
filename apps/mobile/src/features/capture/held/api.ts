@@ -1,7 +1,7 @@
 // A held capture over the wire (01-BACKEND-CONTRACT.md: GET/POST /api/captures/[id]): the sheet reads it with the
 // session cookie through apiFetch, and settles it with the same bodies the web picker sends (confirmBody,
 // DISCARD_BODY: the shared CaptureActionRequest). A refusal comes back as an ApiFailure carrying the server's words.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryOptions } from "@tanstack/react-query";
 
 import type { RequestOf, ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
@@ -23,16 +23,23 @@ export function postCaptureAction(id: string, body: CaptureAction): Promise<Capt
   return apiPost<CaptureActionReply>(routes.capture1(id), body);
 }
 
+type CaptureViewOptions = Pick<
+  UseQueryOptions<CaptureResponse, Error, CaptureResponse, ReturnType<typeof qk.capture>>,
+  "refetchInterval"
+>;
+
 /**
  * One capture, read fresh on open. `initial` (the dock card's copy, when the sheet was opened from it) shows at once
- * while the fresh copy loads, so the picker is never a spinner first.
+ * while the fresh copy loads, so the picker is never a spinner first. `refetchInterval` reads it again on a timer
+ * (the entry detail, while the capture is still being worked on).
  */
-export function useCaptureView(id: string, initial?: CaptureResponse) {
+export function useCaptureView(id: string, initial?: CaptureResponse, opts: CaptureViewOptions = {}) {
   return useQuery({
     queryKey: qk.capture(id),
     queryFn: () => getCaptureView(id),
     initialData: initial,
     initialDataUpdatedAt: 0,
     enabled: id !== "",
+    refetchInterval: opts.refetchInterval,
   });
 }
