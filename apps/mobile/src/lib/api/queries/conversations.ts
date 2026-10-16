@@ -24,9 +24,11 @@ export function useConversation(id: string | null | undefined) {
     enabled: key !== "",
     // Read once per opening. While the chat is open it owns the messages (each reply streams in on screen), so the copy
     // is not read again; once Build closes the copy is dropped, so a chat reopened later is read afresh with every reply
-    // since (the server saves the conversation as each one ends), never shown from an older copy.
+    // since (the server saves the conversation as each one ends), never shown from an older copy. For the same reason it
+    // is never saved to the phone (lib/api/persister): a copy put back at the next launch would never be read again.
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    meta: { persist: false },
   });
 }

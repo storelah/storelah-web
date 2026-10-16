@@ -1,0 +1,23 @@
+# Typed capture: "Type instead" beside the orb → type → send → the card works on it ("Working out what you said",
+# "Filing in …") → "Saved to …", and the entry shows at the top of Logs. Needs the web server's AI (Qwen) configured.
+appId: com.storelah.app
+name: Capture a typed entry
+tags: [capture]
+---
+- runFlow:
+    file: subflows/type-capture.yaml
+    env:
+      TEXT: "Gym: leg press 3 sets of 10 at 80kg"
+- takeScreenshot: SIM-M6-capture-text-working
+# The card's status is read as part of its label, so match anywhere in it. Filed cards rest a moment, then leave.
+- extendedWaitUntil:
+    visible: ".*Saved to .*"
+    timeout: 90000
+- assertNotVisible: ".*Not saved.*"
+- takeScreenshot: SIM-M6-capture-text-saved
+- tapOn:
+    id: "tab-logs"
+- extendedWaitUntil:
+    visible: ".*leg press.*"
+    timeout: 20000
+- takeScreenshot: SIM-M6-capture-text-logs

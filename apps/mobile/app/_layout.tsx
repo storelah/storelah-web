@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { RootStack } from "@/features/shell/RootStack";
 import { ApiFailure } from "@/lib/api/client";
+import { MAX_AGE_MS, usePersistedQueryCache } from "@/lib/api/persister";
 import { SessionProvider } from "@/lib/auth/session";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -24,10 +25,12 @@ const FONTS = {
   "GeistMono-Medium": require("../assets/fonts/GeistMono-Medium.ttf"),
 };
 
-// A failure the server meant (4xx) is final; only a 503 or a network error is worth another try.
+// A failure the server meant (4xx) is final; only a 503 or a network error is worth another try. Answers stay cached
+// as long as the persister keeps them (lib/api/persister.ts), so a screen opened later in the day still draws at once.
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      gcTime: MAX_AGE_MS,
       retry: (count, error) => (error instanceof ApiFailure ? error.action === "retry" && count < 3 : count < 2),
     },
   },
@@ -35,7 +38,9 @@ const queryClient = new QueryClient({
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
-  const ready = fontsLoaded || fontError != null;
+  // The splash stays up while the last session's cache comes back from the phone, so the first screen draws from it.
+  const restored = usePersistedQueryCache(queryClient);
+  const ready = (fontsLoaded || fontError != null) && restored;
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});

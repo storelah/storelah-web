@@ -1,0 +1,24 @@
+# Types ${TEXT} into the capture dock ("Type instead" beside the orb) and sends it. Leaves the dock idle, its card up.
+appId: com.storelah.app
+---
+- tapOn:
+    id: "tab-apps"
+- extendedWaitUntil:
+    visible:
+      id: "dock-type"
+    timeout: 20000
+- tapOn:
+    id: "dock-type"
+- extendedWaitUntil:
+    visible:
+      id: "text-capture-input"
+    timeout: 10000
+- tapOn:
+    id: "text-capture-input"
+- inputText: ${TEXT}
+- tapOn:
+    id: "text-capture-send"
+- extendedWaitUntil:
+    visible:
+      id: "job-card-body-.*"
+    timeout: 20000

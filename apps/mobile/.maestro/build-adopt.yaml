@@ -1,0 +1,59 @@
+# Build from a template as it is: "+" on Apps → pick a template → its preview sheet → Use This Template → Create App
+# → the new app opens on its Overview. Each run adds one more Expenses app; `mobile-e2e-seed.ts --reseed` clears them.
+appId: com.storelah.app
+name: Build an app from a template
+tags: [build]
+---
+- runFlow: subflows/apps-top.yaml
+- tapOn:
+    id: "build-app"
+- extendedWaitUntil:
+    visible:
+      id: "build-screen"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible:
+      id: "build-pick-loading"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "template-card-expense-tracker"
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: SIM-M6-build-pick
+- tapOn:
+    id: "template-card-expense-tracker"
+- extendedWaitUntil:
+    visible:
+      id: "build-preview-use"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible:
+      id: "build-preview-loading"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: SIM-M6-build-preview
+- tapOn:
+    id: "build-preview-use"
+- extendedWaitUntil:
+    visible:
+      id: "build-create"
+    timeout: 10000
+- assertVisible:
+    id: "build-chosen"
+- takeScreenshot: SIM-M6-build-chosen
+- tapOn:
+    id: "build-create"
+- extendedWaitUntil:
+    visible:
+      id: "app-header"
+    timeout: 60000
+- assertNotVisible:
+    id: "build-adopt-error"
+- extendedWaitUntil:
+    notVisible:
+      id: "skeleton-.*"
+    timeout: 30000
+- assertNotVisible:
+    id: "overview-error"
+- takeScreenshot: SIM-M6-build-adopted

@@ -3,6 +3,9 @@
 #   URL=$(pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts)
 #   maestro test -e SESSION_URL="$URL" apps/mobile/.maestro
 # Seed again before each run: the last flow signs out. subflows/ hold shared steps and are not run on their own.
+# The capture flows need the web server's AI (Qwen) configured; the voice ones also a microphone and, for the live
+# session, the LiveKit voice agent. Leave those out with --exclude-tags voice (or capture). Offline outbox runs on
+# Android only (setAirplaneMode). The full runbook is in apps/mobile/README.md.
 flows:
   - "*.yaml"
 executionOrder:
@@ -17,4 +20,9 @@ executionOrder:
     - "Apps grid edit mode"
     - "Logs and Recordings"
     - "Settings and Chats"
+    - "Capture a typed entry"
+    - "Offline capture waits, then sends"
+    - "Build an app from a template"
+    - "Capture a recording"
+    - "Voice session gets ready"
     - "Sign out"

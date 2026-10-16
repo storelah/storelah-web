@@ -1,0 +1,41 @@
+# The live voice session (dev build with LiveKit; web server with the voice agent running): Settings → Voice → Start
+# Talking → the agent's first line, "Ready.", appears in the transcript → End Session → back to Logs.
+appId: com.storelah.app
+name: Voice session gets ready
+tags: [voice]
+---
+- tapOn:
+    id: "tab-logs"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-voice"
+    direction: DOWN
+- tapOn:
+    id: "settings-voice"
+- extendedWaitUntil:
+    visible:
+      id: "voice-start"
+    timeout: 15000
+- tapOn:
+    id: "voice-start"
+- runFlow: subflows/allow-mic.yaml
+- extendedWaitUntil:
+    visible: ".*Ready\\..*"
+    timeout: 60000
+- assertNotVisible:
+    id: "voice-error"
+- takeScreenshot: SIM-M6-voice-ready
+- tapOn:
+    id: "voice-end"
+- extendedWaitUntil:
+    visible:
+      id: "voice-start"
+    timeout: 15000
+- tapOn:
+    id: "BackButton"
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible:
+      id: "tab-logs"
+    timeout: 10000

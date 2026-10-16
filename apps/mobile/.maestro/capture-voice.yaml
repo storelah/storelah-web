@@ -1,0 +1,72 @@
+# Voice capture: tap the orb (it records from touch-down; the first time, allow the microphone), speak for a few
+# seconds, tap again to send; the card ends "Saved to …", or, when the app was unclear, the held sheet opens and is
+# left for later (Close). The simulator records the Mac's input: say an entry aloud while it records, e.g. from a
+# terminal: say "gym, leg press three sets of ten at eighty kilos". Silence ends "Not saved" and fails the flow.
+appId: com.storelah.app
+name: Capture a recording
+tags: [capture, voice]
+---
+- tapOn:
+    id: "tab-apps"
+- tapOn:
+    id: "tab-orb"
+- runFlow: subflows/allow-mic.yaml
+- extendedWaitUntil:
+    visible:
+      id: "dock-waveform"
+    timeout: 15000
+- takeScreenshot: SIM-M6-capture-voice-recording
+- runFlow:
+    file: subflows/pause.yaml
+    env:
+      SECONDS: "5"
+- tapOn:
+    id: "tab-orb"
+- extendedWaitUntil:
+    visible:
+      id: "job-card-body-.*"
+    timeout: 20000
+# Waits up to ~2 min for an outcome: saved, held (the sheet opens over the tabs) or not saved.
+- evalScript: ${output.voice = ''}
+- repeat:
+    while:
+      true: ${output.voice == ''}
+    times: 40
+    commands:
+      - runFlow:
+          when:
+            visible: ".*Saved to .*"
+          commands:
+            - evalScript: ${output.voice = 'saved'}
+      - runFlow:
+          when:
+            visible:
+              id: "held-sheet"
+          commands:
+            - evalScript: ${output.voice = 'held'}
+      - runFlow:
+          when:
+            visible: ".*Not saved.*"
+          commands:
+            - evalScript: ${output.voice = 'failed'}
+      - runFlow:
+          when:
+            true: ${output.voice == ''}
+          file: subflows/pause.yaml
+          env:
+            SECONDS: "3"
+- takeScreenshot: SIM-M6-capture-voice-outcome
+- assertTrue: ${output.voice == 'saved' || output.voice == 'held'}
+- runFlow:
+    when:
+      true: ${output.voice == 'held'}
+    commands:
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: "held-close"
+      - tapOn:
+          id: "held-close"
+      - extendedWaitUntil:
+          visible:
+            id: "tab-apps"
+          timeout: 10000

@@ -1,0 +1,27 @@
+# The offline outbox: with no connection a typed capture is kept on the phone ("Waiting for a connection"), and it is
+# sent by itself once the connection is back. Android emulator only: Maestro's setAirplaneMode does not exist on iOS,
+# and the iOS simulator shares the Mac's network (the iOS queue's offline path is covered by the queue-core and outbox
+# jest tests). On iOS this flow does nothing.
+appId: com.storelah.app
+name: Offline capture waits, then sends
+tags: [capture, outbox, android]
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - setAirplaneMode: enabled
+      - runFlow:
+          file: subflows/type-capture.yaml
+          env:
+            TEXT: "Gym: plank 2 minutes"
+      - extendedWaitUntil:
+          visible: ".*Waiting for a connection.*"
+          timeout: 30000
+      - assertVisible: ".*Kept on this phone.*"
+      - takeScreenshot: SIM-M6-outbox-waiting
+      - setAirplaneMode: disabled
+      - extendedWaitUntil:
+          visible: ".*Saved to .*"
+          timeout: 120000
+      - takeScreenshot: SIM-M6-outbox-sent
