@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 
-import { ApiFailure } from "@/lib/api/client";
+import { failureText } from "@/lib/api/client";
 import {
   useAdoptTemplate,
   useDeleteTemplate,
@@ -20,13 +20,6 @@ import { haptic } from "@/ui/haptics";
 import { SPACE } from "@/ui/tokens";
 
 type Action = "adopt" | "publish" | "unpublish" | "delete";
-
-/** What failed, in words that say what to do (the server's message when it sent one). */
-export function failureText(e: unknown): string {
-  // A request that never got an answer (offline, a dropped connection) throws a plain error, not an ApiFailure.
-  if (!(e instanceof ApiFailure) || e.action === "retry") return "Check your connection, then try again.";
-  return e.message || "Something went wrong. Try again.";
-}
 
 /** The confirmation before a delete: a draft is discarded, a published template stops being listed. */
 export function deleteCopy(name: string, draft: boolean): { title: string; message: string; confirm: string } {

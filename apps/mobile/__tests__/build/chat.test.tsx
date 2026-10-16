@@ -20,12 +20,20 @@ import {
   SECOND_REPLY,
   STRUCTURE,
   VIEW,
+  droppedResponse,
   streamResponse,
 } from "../../test-utils/build-stream";
 
 import { BuildFlow, savedMessages } from "@/features/build/Conversation";
 import { canRetry, type BuildChatMessage } from "@/features/build/chat";
-import { buildFetch, buildRequestBody, CHAT_CHANGED, chatFailure, HOLD_LIMIT_S } from "@/features/build/transport";
+import {
+  buildFetch,
+  buildRequestBody,
+  CHAT_CHANGED,
+  chatFailure,
+  HOLD_LIMIT_S,
+  StreamDropped,
+} from "@/features/build/transport";
 import { ApiFailure } from "@/lib/api/client";
 import { qk } from "@/lib/api/queries/keys";
 import { useBuildModelStore } from "@/store/build-model";
@@ -203,6 +211,29 @@ describe("transport", () => {
 
     expoFetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
     expect(await buildFetch("u", { body: "{}" }).catch((e: unknown) => e)).toMatchObject({ status: 0 });
+  });
+
+  it("reads a body that drops part way as StreamDropped, and a stopped one as its abort", async () => {
+    const first = new TextEncoder().encode(`data: ${JSON.stringify(FIRST_REPLY[0])}\n\n`);
+    expoFetchMock.mockResolvedValueOnce(droppedResponse(FIRST_REPLY.slice(0, 1)));
+    const reader = (await buildFetch("u", { body: "{}" })).body!.getReader();
+    expect((await reader.read()).value).toEqual(first);
+    const dropped = await reader.read().catch((e: unknown) => e);
+    expect(dropped).toBeInstanceOf(StreamDropped);
+    expect(chatFailure(dropped as Error)).toEqual({
+      message: "Check your connection, then try again.",
+      status: 0,
+      retryable: true,
+      refused: false,
+      stale: false,
+    });
+
+    const stop = new AbortController();
+    const aborted = Object.assign(new Error("Aborted"), { name: "AbortError" });
+    expoFetchMock.mockResolvedValueOnce(droppedResponse([], "ignored"));
+    const stopped = (await buildFetch("u", { body: "{}", signal: stop.signal })).body!.getReader();
+    stop.abort(aborted);
+    expect(await stopped.read().catch((e: unknown) => e)).not.toBeInstanceOf(StreamDropped);
   });
 
   it("words each failure, holds the send button only for a short 429 wait, and says which can go again", () => {
@@ -464,6 +495,27 @@ describe("refusals", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("says a reply that dropped before it began is the connection, and sends it again on Try Again", async () => {
+    serve();
+    replies = [() => droppedResponse([]), () => streamResponse(FIRST_REPLY)];
+    await startChat();
+    expect(await screen.findByText("Check your connection, then try again.")).toBeOnTheScreen();
+    expect(screen.queryByText("The network connection was lost.")).toBeNull();
+    await act(async () => fireEvent.press(screen.getByText("Try Again")));
+    expect(await screen.findByText(QUESTION.question)).toBeOnTheScreen();
+    expect(builds).toHaveLength(2);
+    expect(builds[1].body.message).toEqual(builds[0].body.message);
+    expect(screen.queryByTestId("build-chat-error")).toBeNull();
+  });
+
+  it("shows an error the reply streamed in the server's words, without a retry", async () => {
+    serve();
+    replies = [() => streamResponse([{ type: "start" }, { type: "error", errorText: "Could not build the app." }])];
+    await startChat();
+    expect(await screen.findByText("Could not build the app.")).toBeOnTheScreen();
+    expect(screen.queryByText("Try Again")).toBeNull();
   });
 
   it("shows a 400 without a retry", async () => {
