@@ -1,7 +1,8 @@
 // The model the builder runs on (web ModelPicker.tsx), with how much of each model's free quota is left by this app's
 // own count (Model Studio has no API for it). The button sits in the Build prompt and names the model a build sends;
 // it opens the list in a sheet over Build (app/build/model.tsx), grouped by provider, each row with its note, quota and
-// a tick on the current one. The list reloads the figures each time it opens, as the web reloads them on open.
+// a tick on the current one, and the sheet's "x" to leave without picking. The list reloads the figures each time it
+// opens, as the web reloads them on open.
 import { useRouter } from "expo-router";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +16,7 @@ import { Banner } from "@/ui/Banner";
 import { Chip } from "@/ui/Chip";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
+import { SheetClose } from "@/ui/SheetClose";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
@@ -72,9 +74,12 @@ export function ModelList() {
       accessibilityRole="radiogroup"
       accessibilityLabel="Model"
     >
-      <Text variant="heading" style={styles.title}>
-        Model
-      </Text>
+      <View style={[styles.title, styles.head]}>
+        <Text variant="heading" style={styles.shrink}>
+          Model
+        </Text>
+        <SheetClose onPress={() => router.back()} testID="build-model-close" />
+      </View>
       <Text variant="caption" tone="ink3" style={styles.title}>
         Free quota left, counted by this app
       </Text>
@@ -148,6 +153,8 @@ const styles = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: COLORS.bg },
   list: { paddingTop: SPACE.lg, paddingHorizontal: SPACE.sm },
   title: { paddingHorizontal: SPACE.sm, paddingBottom: SPACE.xs },
+  head: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  shrink: { flex: 1 },
   loading: { paddingVertical: SPACE.lg },
   provider: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.md, paddingBottom: SPACE.xs, letterSpacing: 0.4 },
   row: {
