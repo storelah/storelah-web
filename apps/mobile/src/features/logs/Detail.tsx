@@ -16,9 +16,10 @@ import { timeOfDay } from "@storelah/shared/logs/days";
 
 import { AppIcon } from "@/features/apps/AppIcon";
 import { EntryFields } from "@/features/capture/held/EntryFields";
-import { failureText, HeldConfirm } from "@/features/capture/held/HeldConfirm";
+import { HeldConfirm } from "@/features/capture/held/HeldConfirm";
 import { useSettleCapture } from "@/features/capture/held/settle";
 import { useCaptureQueue } from "@/features/capture/queue";
+import { failureText } from "@/lib/api/client";
 import { useCaptureView, type CapturesPage } from "@/lib/api/queries/captures";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
@@ -113,7 +114,7 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
         <Banner
           tone="bad"
           title="Couldn't load this entry"
-          message={failureText(view.error, "Check your connection, then try again.")}
+          message={failureText(view.error)}
           action={{ label: "Try Again", onPress: () => void view.refetch() }}
           testID="capture-detail-error"
         />

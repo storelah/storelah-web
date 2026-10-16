@@ -35,6 +35,15 @@ export class ApiFailure extends Error {
   }
 }
 
+/**
+ * A failed request in words: when the server answered, its message and every other validation reason it sent (one per
+ * line); else `offline`, which says what did not happen and how to fix it (the request never got an answer).
+ */
+export function failureText(e: unknown, offline = "Check your connection, then try again."): string {
+  if (!(e instanceof ApiFailure)) return offline;
+  return [e.message, ...e.errors.filter((m) => m !== e.message)].join("\n");
+}
+
 const authLost = new Set<() => void>();
 
 /** Runs `cb` when a request that carried a session cookie is answered 401. Returns the unsubscribe. */
