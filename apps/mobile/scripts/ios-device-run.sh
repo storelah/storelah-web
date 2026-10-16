@@ -4,8 +4,8 @@
 #   (from the repo root: APPLE_TEAM_ID=<team id> pnpm mobile:device [--debug])
 #   default    Release build: the JavaScript is bundled into the app, no Metro needed. Talks to production
 #              (https://www.storelah.com) unless EXPO_PUBLIC_API_URL is set.
-#   --debug    Debug build that loads JavaScript from Metro on this Mac (started here, phone and Mac on the same Wi-Fi).
-#              Talks to `pnpm dev` on this Mac (http://<LAN IP>:3000) unless EXPO_PUBLIC_API_URL is set.
+#   --debug    Debug build that loads JavaScript from Metro on this Mac (started here on port 8090, phone and Mac on the
+#              same Wi-Fi). Talks to `pnpm dev` on this Mac (http://<LAN IP>:3000) unless EXPO_PUBLIC_API_URL is set.
 #   --rebuild  regenerate ios/ (expo prebuild) before building.
 # Env: APPLE_TEAM_ID (required; Xcode > Settings > Accounts), EXPO_PUBLIC_API_URL, IOS_DEVICE_ID (a CoreDevice id from
 #      `xcrun devicectl list devices` when several iPhones are connected).
@@ -14,7 +14,9 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BUNDLE_ID=com.storelah.app
-PORT=8081
+# Not ios-dev.sh's 8081: Metro inlines EXPO_PUBLIC_API_URL from its own environment, so the phone (LAN API) and the
+# simulator (localhost API, which Google sign-in needs) must never share one Metro.
+PORT=8090
 WEB_PORT=3000
 PRODUCTION_URL=https://www.storelah.com
 CONFIG=Release
@@ -29,6 +31,16 @@ for arg in "$@"; do
       ;;
   esac
 done
+
+metro_running() {
+  [ "$(curl -s --max-time 2 "http://localhost:$PORT/status" 2>/dev/null)" = "packager-status:running" ]
+}
+
+# A Metro already on the port keeps the API origin it was started with, and the phone would open against it.
+if [ "$CONFIG" = Debug ] && metro_running; then
+  echo "Metro is already running on port $PORT (an earlier \`pnpm mobile:device --debug\`): stop it with pnpm mobile:stop, then run this again" >&2
+  exit 1
+fi
 
 if [ -z "${APPLE_TEAM_ID:-}" ]; then
   cat >&2 <<'EOF'
@@ -140,7 +152,7 @@ DEV_URL="storelah://expo-development-client/?url=$(node -e 'process.stdout.write
 (
   i=0
   while [ "$i" -lt 180 ]; do
-    if [ "$(curl -s --max-time 2 "http://localhost:$PORT/status" 2>/dev/null)" = "packager-status:running" ]; then
+    if metro_running; then
       launch --payload-url "$DEV_URL" || true
       exit 0
     fi
