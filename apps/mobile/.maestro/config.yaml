@@ -1,0 +1,20 @@
+# Maestro E2E flows for the Expo dev client built with EXPO_PUBLIC_E2E=1 (apps/mobile/.env.local), against a web server
+# on the test database (EXPO_PUBLIC_API_URL). Seed the user and get the sign-in link, then run every flow, in order:
+#   URL=$(pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts)
+#   maestro test -e SESSION_URL="$URL" apps/mobile/.maestro
+# Seed again before each run: the last flow signs out. subflows/ hold shared steps and are not run on their own.
+flows:
+  - "*.yaml"
+executionOrder:
+  continueOnFailure: false
+  # By each flow's name (its `name:`), not its file name.
+  flowsOrder:
+    - "Sign in with a dev session"
+    - "Apps grid opens an app"
+    - "Every view type renders"
+    - "Add and delete entries"
+    - "App structure (Settings view)"
+    - "Apps grid edit mode"
+    - "Logs and Recordings"
+    - "Settings and Chats"
+    - "Sign out"

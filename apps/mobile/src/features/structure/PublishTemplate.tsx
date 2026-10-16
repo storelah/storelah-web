@@ -21,7 +21,7 @@ import {
   usePublishTemplate,
   type TemplateDetail,
 } from "@/lib/api/queries/templates";
-import { confirmDestructive } from "@/lib/auth/sign-out";
+import { confirmDestructive } from "@/ui/alerts";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";

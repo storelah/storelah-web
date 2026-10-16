@@ -63,7 +63,9 @@ jest.config.js     preset jest-expo; moduleNameMapper @storelah/shared/(.*);
                    mocks: expo-audio, expo-sqlite (memory), expo-secure-store, @livekit/react-native, skia (shipped mock),
                    expo-haptics, expo-apple-authentication
 scripts/           gates.sh, sync-app-icons.mjs (public/app-icons → assets), fetch-fonts.mjs
-maestro/flows/     sign-in, capture-text, capture-voice, offline-outbox, apps-grid, logs, build-adopt, settings, voice-ready
+.maestro/          Maestro flows (config.yaml orders them; subflows/ shared steps): sign-in, apps-grid, app-views, records,
+                   structure, edit-mode, logs, settings, sign-out; later capture-text, capture-voice, offline-outbox,
+                   build-adopt, voice-ready
 MOTION.md          every animation: purpose, ingredients, feel-check
 app/
   _layout.tsx      GestureHandlerRootView, KeyboardProvider, QueryClientProvider, SessionProvider, useFonts, splash

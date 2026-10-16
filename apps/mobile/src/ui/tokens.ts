@@ -29,6 +29,10 @@ export const FONTS = {
 
 /** The one elevation in the system: cards. */
 export const CARD_SHADOW = "0 1px 2px rgba(0, 0, 0, 0.08)";
+/** A menu floating over the page (a long-press menu): lifted clear of the cards under it. */
+export const MENU_SHADOW = "0 8px 28px rgba(0, 0, 0, 0.16)";
+/** A tile or card lifted under the finger while it is dragged. */
+export const LIFT_SHADOW = "0 18px 40px rgba(0, 0, 0, 0.22)";
 /** A recessed groove (a meter's track). */
 export const GROOVE_SHADOW = "inset 0 1px 2px rgba(0, 0, 0, 0.08)";
 /** A meter's knob, lifted off its track. */

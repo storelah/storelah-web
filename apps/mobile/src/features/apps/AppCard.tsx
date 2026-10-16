@@ -8,7 +8,7 @@ import type { AppsResponse } from "@storelah/shared/api/contracts";
 import { APP_THEMES, resolveThemeTokens } from "@storelah/shared/theme/palettes";
 
 import { LINKS } from "@/lib/links";
-import { PressableScale } from "@/ui/Pressable";
+import { PressableScale, type PressAction } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
@@ -20,7 +20,16 @@ const COLS = 4;
 const ROWS = Array.from({ length: 6 }, (_, i) => i);
 const ICON = 44;
 
-function AppCardImpl({ app }: { app: AppWithCollections }) {
+type AppCardProps = {
+  app: AppWithCollections;
+  /** In place of opening the app (edit mode: the name and icon sheet). */
+  onPress?: () => void;
+  accessibilityHint?: string;
+  /** VoiceOver and TalkBack's other actions on the card (what its long press offers). */
+  actions?: readonly PressAction[];
+};
+
+function AppCardImpl({ app, onPress, accessibilityHint = "Opens the app", actions }: AppCardProps) {
   const router = useRouter();
   const theme = app.color ? APP_THEMES[app.color] : null;
   const tokens = resolveThemeTokens(theme);
@@ -32,10 +41,11 @@ function AppCardImpl({ app }: { app: AppWithCollections }) {
 
   return (
     <PressableScale
-      onPress={() => router.push(LINKS.app(app.slug))}
+      onPress={onPress ?? (() => router.push(LINKS.app(app.slug)))}
       accessibilityRole="button"
       accessibilityLabel={app.name}
-      accessibilityHint="Opens the app"
+      accessibilityHint={accessibilityHint}
+      actions={actions}
       testID={`app-card-${app.slug}`}
       style={styles.card}
     >
