@@ -371,7 +371,11 @@ describe("prompt", () => {
     fireEvent.changeText(input, "  Three gym days a week  ");
     fireEvent.press(screen.getByTestId("build-prompt-send"));
     expect(onSend).toHaveBeenCalledWith("Three gym days a week");
-    expect(screen.getByTestId("build-prompt-input").props.value).toBe("");
+    // Uncontrolled: the box is cleared through its ref and send turns off again until a new word.
+    expect(input.props.defaultValue).toBe("");
+    expect(screen.getByTestId("build-prompt-send").props.accessibilityState).toMatchObject({ disabled: true });
+    fireEvent.press(screen.getByTestId("build-prompt-send"));
+    expect(onSend).toHaveBeenCalledTimes(1);
     await screen.findByTestId("build-model-button");
   });
 
