@@ -147,3 +147,21 @@ export function streamResponse(chunks: Chunk[]): Response {
   const headers = new Headers({ "content-type": "text/event-stream", "x-vercel-ai-ui-message-stream": "v1" });
   return { ok: true, status: 200, headers, body } as unknown as Response;
 }
+
+/**
+ * A 200 answer whose connection drops after `chunks`, as expo/fetch ends it on iOS and Android: the body errors with a
+ * plain Error in the platform's words (FetchResponse's didFailWithError), not a TypeError.
+ */
+export function droppedResponse(chunks: Chunk[], words = "The network connection was lost."): Response {
+  const bytes = new TextEncoder().encode(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join(""));
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (bytes.length) controller.enqueue(bytes);
+    },
+    pull(controller) {
+      controller.error(new Error(words));
+    },
+  });
+  const headers = new Headers({ "content-type": "text/event-stream", "x-vercel-ai-ui-message-stream": "v1" });
+  return { ok: true, status: 200, headers, body } as unknown as Response;
+}
