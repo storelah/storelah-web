@@ -136,7 +136,7 @@ exports[`Text renders every variant 1`] = `
         },
         undefined,
         {
-          "color": "#dc2626",
+          "color": "#c72323",
         },
         {
           "fontVariant": [

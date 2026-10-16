@@ -17,7 +17,7 @@ import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { AppThemeProvider, COLORS, FONTS, RADII, SPACE, TYPE } from "@/ui/tokens";
+import { AppThemeProvider, COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
 
 import { ViewPreview } from "./ViewPreview";
 
@@ -156,7 +156,7 @@ export function DesignViewBox({ slug, onClose }: { slug: string; onClose: () => 
             editable={!busy}
             maxLength={MAX_PROMPT_CHARS}
             placeholder="What do you want to see?"
-            placeholderTextColor={COLORS.ink3}
+            placeholderTextColor={PLACEHOLDER}
             accessibilityLabel="Describe the component"
             testID="design-input"
             style={styles.input}

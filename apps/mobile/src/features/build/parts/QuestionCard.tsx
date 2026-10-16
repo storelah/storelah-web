@@ -15,7 +15,7 @@ import { Icon } from "@/ui/Icon";
 import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
+import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
 
 /** The round (one answer) or square (several) mark in front of a row; filled with the accent when on. */
 function Mark({ on, multiple }: { on: boolean; multiple: boolean }) {
@@ -136,7 +136,7 @@ export function QuestionCard({
               value={typed}
               onChangeText={setTyped}
               placeholder="Type your answer"
-              placeholderTextColor={COLORS.ink3}
+              placeholderTextColor={PLACEHOLDER}
               accessibilityLabel="Your own answer"
               returnKeyType="send"
               submitBehavior="blurAndSubmit"

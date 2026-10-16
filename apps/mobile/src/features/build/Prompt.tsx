@@ -12,7 +12,7 @@ import type { TemplateChoice } from "@/store/build-pick";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
+import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
 
 import { ModelPickerButton } from "./ModelPicker";
 
@@ -99,7 +99,7 @@ export function Prompt({
         editable={!disabled}
         maxLength={MAX_CHAT_MESSAGE_CHARS}
         placeholder={placeholder}
-        placeholderTextColor={COLORS.ink3}
+        placeholderTextColor={PLACEHOLDER}
         accessibilityLabel="How you'll use the template"
         selectionColor={theme.accent}
         textAlignVertical="top"

@@ -1,6 +1,7 @@
-import { StyleSheet, Text as RNText, type TextProps as RNTextProps } from "react-native";
+import { StyleSheet, Text as RNText, type TextProps as RNTextProps, type TextStyle } from "react-native";
 
-import { FONTS, TYPE, toneColor, useAppTheme, useInk, type Tone } from "./tokens";
+import { useDisplayPrefs } from "./display-prefs";
+import { FONTS, TYPE, textColor, useAppTheme, useInk, type Tone } from "./tokens";
 
 export type TextVariant = "title" | "heading" | "body" | "label" | "caption" | "mono";
 
@@ -22,23 +23,42 @@ const DEFAULT_TONE: Record<TextVariant, Tone> = {
   mono: "ink",
 };
 
-/** Text with the house variants. Dynamic Type stays on; titles and headings are announced as headers. */
+/** Geist's next weight up, for Bold Text: the system face thickens on its own, an embedded face does not. */
+const BOLDER: Record<string, string> = {
+  [FONTS.regular]: FONTS.medium,
+  [FONTS.medium]: FONTS.semibold,
+  [FONTS.mono]: FONTS.monoMedium,
+};
+
+/** The style with its Geist weight stepped up one (Bold Text on). Only runs while the setting is on. */
+export function bolder(style: RNTextProps["style"]): TextStyle {
+  const flat = StyleSheet.flatten(style) ?? {};
+  const family = flat.fontFamily ? BOLDER[flat.fontFamily] : undefined;
+  return family ? { ...flat, fontFamily: family } : flat;
+}
+
+/**
+ * Text with the house variants. Dynamic Type stays on; titles and headings are announced as headers. Tones are held to
+ * 4.5:1 on the page (`textColor`), step up under Increase Contrast, and Geist steps up a weight under Bold Text.
+ */
 export function Text({ variant = "body", tone, tabular, system, style, ...rest }: TextProps) {
   const theme = useAppTheme();
   const ink = useInk();
+  const { increaseContrast, boldText } = useDisplayPrefs();
   const isHeader = variant === "title" || variant === "heading";
+  const composed = [
+    styles[variant],
+    system && (variant === "body" || variant === "caption" ? styles.systemRegular : styles.systemStrong),
+    { color: textColor(tone ?? DEFAULT_TONE[variant], theme, ink, increaseContrast) },
+    tabular && styles.tabular,
+    style,
+  ];
   return (
     <RNText
       allowFontScaling
       accessibilityRole={isHeader ? "header" : undefined}
       {...rest}
-      style={[
-        styles[variant],
-        system && (variant === "body" || variant === "caption" ? styles.systemRegular : styles.systemStrong),
-        { color: toneColor(tone ?? DEFAULT_TONE[variant], theme, ink) },
-        tabular && styles.tabular,
-        style,
-      ]}
+      style={boldText ? bolder(composed) : composed}
     />
   );
 }

@@ -14,7 +14,7 @@ import { chipFilterParams, chipItems, chipOn, toggleChip } from "@storelah/share
 
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE, useAppTheme, useInk } from "@/ui/tokens";
+import { COLORS, FONTS, RADII, SPACE, TYPE, textOn, useAppTheme, useInk } from "@/ui/tokens";
 
 import { defineView, type ViewProps } from "./view";
 
@@ -75,7 +75,10 @@ function FilterChipsView({
                 {label}
               </Text>
               {n != null ? (
-                <Text tabular style={[styles.count, { color: on ? theme.accentInk : ink.ink3 }, on && styles.dim]}>
+                <Text
+                  tabular
+                  style={[styles.count, { color: on ? theme.accentInk : textOn(ink.ink3, ink) }, on && styles.dim]}
+                >
                   {n}
                 </Text>
               ) : null}

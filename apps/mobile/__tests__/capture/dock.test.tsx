@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import * as Audio from "expo-audio";
-import { AppState, BackHandler } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
@@ -391,6 +391,29 @@ describe("JobCardStack", () => {
     expect(success).toHaveBeenCalledTimes(1);
     error.mockRestore();
     success.mockRestore();
+  });
+
+  it("reads a card as one summary and keeps its Dismiss button a separate, reachable element", () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const cards = [
+      card({ key: "w", state: "sending", waiting: "offline" }),
+      card({ key: "f", state: "failed", error: "Too quiet to hear." }),
+    ];
+    render(<JobCardStack cards={cards} onDismiss={() => {}} />);
+    const body = screen.getByTestId("job-card-body-w");
+    expect(body.props.accessible).toBe(true);
+    expect(body.props.accessibilityLabel).toContain("Waiting for a connection");
+    expect(body.props.accessibilityLabel).toContain("Kept on this phone");
+    // The button is not inside the accessible summary, so VoiceOver can focus it.
+    const dismiss = screen.getByTestId("job-card-dismiss-w");
+    let node = dismiss.parent;
+    while (node) {
+      expect(node.props.testID).not.toBe("job-card-body-w");
+      node = node.parent;
+    }
+    // iOS has no live regions: the outcome is announced once, with the haptic.
+    expect(announce).toHaveBeenCalledWith("Not saved. Too quiet to hear.");
+    announce.mockRestore();
   });
 
   it("hides the cards while typing", () => {

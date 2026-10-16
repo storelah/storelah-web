@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { dockBottom, TAB_BAR_HEIGHT } from "@/features/shell/FloatingTabBar";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
-import { COLORS, FONTS, RADII, SPACE, TYPE } from "@/ui/tokens";
+import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
 import { MAX_TEXT_CHARS } from "@/store/dock";
 
 export const TEXT_PLACEHOLDER = "nasi lemak, five ringgit, cash";
@@ -71,7 +71,7 @@ export function TextCapture({ onSend, onClose }: Props) {
           enablesReturnKeyAutomatically
           maxLength={MAX_TEXT_CHARS}
           placeholder={TEXT_PLACEHOLDER}
-          placeholderTextColor={COLORS.ink3}
+          placeholderTextColor={PLACEHOLDER}
           accessibilityLabel="Entry"
           accessibilityHint="Type what to save, then send"
           testID="text-capture-input"

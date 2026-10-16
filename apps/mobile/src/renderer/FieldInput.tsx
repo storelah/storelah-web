@@ -8,7 +8,7 @@ import { StyleSheet, Switch, TextInput, View } from "react-native";
 
 import { optionsOf, type EntryField, type RawValue } from "@/lib/validate";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
+import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
 
 import { ChoiceChips, QUICK_FILL, QuickFill, TYPED_FORMAT, typingProps } from "./field-controls";
 
@@ -112,7 +112,7 @@ function TypedInput({ field, onChange, today, error, editable = true, testID }: 
         onChangeText={(text) => onChange(field.key, text)}
         editable={editable}
         placeholder={placeholderOf(field)}
-        placeholderTextColor={COLORS.ink3}
+        placeholderTextColor={PLACEHOLDER}
         {...typing}
         accessibilityLabel={fieldLabel(field)}
         accessibilityHint={error}

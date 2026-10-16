@@ -3,7 +3,7 @@
 // orb. A filed card rests long enough for its tick to be read, then leaves (the fly into its app is T40b); a failure
 // stays FAILED_STAY_MS and can be dismissed sooner (informational only: nothing on it needs an action in time).
 import { memo, useEffect, useRef } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
 
 import { routedApp, stepLabel } from "@storelah/shared/capture/capture-stage";
@@ -18,6 +18,8 @@ import { CARD_SHADOW, COLORS, RADII, SPACE } from "@/ui/tokens";
 import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
 
 import type { CaptureCard } from "./queue";
+
+const KEPT_LINE = "Kept on this phone; it is sent as soon as it can be.";
 
 /** At most this many cards show at once (the newest); older ones wait their turn below the fold of the stack. */
 export const MAX_VISIBLE_CARDS = 3;
@@ -115,13 +117,16 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
 
   // The outcome is felt once, when it lands, and only for a capture made here and now. A card mounts again whenever
   // the stack comes back (after typing or recording) or scrolls into the visible few, so what was felt is remembered
-  // by key, not by this mount.
+  // by key, not by this mount. iOS has no live regions, so VoiceOver hears the outcome as the haptic plays (Android's
+  // polite live region on the card already speaks it).
+  const outcome = failed && card.error ? `${status}. ${card.error}` : status;
   useEffect(() => {
     if (card.late || (!filed && !failed) || felt.has(card.key)) return;
     felt.add(card.key);
     if (filed) haptic.success();
     else haptic.error();
-  }, [filed, failed, card.late, card.key]);
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(outcome);
+  }, [filed, failed, card.late, card.key, outcome]);
 
   // Filed: rest so the tick can be read, then leave. Failed: stay long enough to read, then clear.
   useEffect(() => {
@@ -130,16 +135,23 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
     return () => clearTimeout(timer);
   }, [filed, failed, card.key]);
 
+  // What the card says, read as one element. The Dismiss button stays its own element beside it: inside an
+  // `accessible` view VoiceOver never reaches a child control.
+  const late = card.late && (filed || failed) ? "While you were away" : null;
+  const limited = card.waiting === "limited" && card.error ? card.error : null;
+  const kept = card.waiting ? KEPT_LINE : null;
+  const spoken = [title, status, failed ? card.error : null, late, limited, kept].filter(Boolean).join(". ");
+
   return (
-    <View
-      style={styles.card}
-      testID={`job-card-${card.key}`}
-      accessible
-      accessibilityRole="summary"
-      accessibilityLabel={[title, status, failed ? card.error : null].filter(Boolean).join(". ")}
-      accessibilityLiveRegion="polite"
-    >
-      <View style={styles.body}>
+    <View style={styles.card} testID={`job-card-${card.key}`}>
+      <View
+        style={styles.body}
+        accessible
+        accessibilityRole="summary"
+        accessibilityLabel={spoken}
+        accessibilityLiveRegion="polite"
+        testID={`job-card-body-${card.key}`}
+      >
         {title ? (
           <Text variant="label" numberOfLines={1}>
             {title}
@@ -158,15 +170,15 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
           </Text>
         </View>
         {failed && card.error ? <Text variant="caption">{card.error}</Text> : null}
-        {card.late && (filed || failed) ? (
+        {late ? (
           <Text variant="caption" tone="ink3">
-            While you were away
+            {late}
           </Text>
         ) : null}
-        {card.waiting === "limited" && card.error ? <Text variant="caption">{card.error}</Text> : null}
-        {card.waiting ? (
+        {limited ? <Text variant="caption">{limited}</Text> : null}
+        {kept ? (
           <Text variant="caption" tone="ink3">
-            Kept on this phone; it is sent as soon as it can be.
+            {kept}
           </Text>
         ) : null}
       </View>

@@ -10,7 +10,7 @@ import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE } from "@/ui/tokens";
+import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
 
 export const CONFIRM_WORD = "DELETE";
 const FAILED = "Your account wasn't deleted. Try again.";
@@ -85,7 +85,7 @@ export function DeleteAccount({ userId }: { userId: string }) {
       <TextInput
         accessibilityLabel={`Type ${CONFIRM_WORD} to confirm`}
         placeholder={CONFIRM_WORD}
-        placeholderTextColor={COLORS.ink3}
+        placeholderTextColor={PLACEHOLDER}
         autoCapitalize="characters"
         autoCorrect={false}
         autoComplete="off"

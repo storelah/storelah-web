@@ -15,7 +15,7 @@ import { heatLevel } from "@storelah/shared/render/heat-scale";
 
 import { haptic } from "@/ui/haptics";
 import { Text } from "@/ui/Text";
-import { FONTS, RADII, SPACE, TYPE, useAppTheme, useInk, type HeatShade } from "@/ui/tokens";
+import { FONTS, RADII, SPACE, TYPE, textOn, useAppTheme, useInk, type HeatShade } from "@/ui/tokens";
 
 import { CardTitle } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
@@ -178,7 +178,7 @@ const DayCell = memo(function DayCell({
           </Text>
         </View>
       ) : (
-        <Text tabular style={[styles.dayText, { color: shade?.ink ?? ink.ink3 }]}>
+        <Text tabular style={[styles.dayText, { color: shade?.ink ?? textOn(ink.ink3, ink) }]}>
           {String(day)}
         </Text>
       )}
@@ -192,7 +192,7 @@ const DayCell = memo(function DayCell({
           ))
         : null}
       {!heat && more > 0 ? (
-        <Text tabular style={[styles.chipText, { color: ink.ink3 }]}>
+        <Text tabular style={[styles.chipText, { color: textOn(ink.ink3, ink) }]}>
           {`+${more}`}
         </Text>
       ) : null}
@@ -239,6 +239,7 @@ const styles = StyleSheet.create({
   today: { width: 22, height: 22, borderRadius: RADII.pill, alignItems: "center", justifyContent: "center" },
   todayText: { fontSize: TYPE.xs, fontFamily: FONTS.semibold },
   chip: { borderRadius: 6, borderCurve: "continuous", paddingHorizontal: 3 },
-  chipText: { fontSize: 10, lineHeight: 14 },
+  // HIG's 11 pt floor (typography.md): the smallest type the grid carries.
+  chipText: { fontSize: TYPE.xs, lineHeight: 14 },
   legend: { alignItems: "flex-end", paddingTop: SPACE.sm },
 });

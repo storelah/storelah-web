@@ -41,8 +41,9 @@ export const Transcript = memo(function Transcript({ lines }: { lines: Transcrip
       testID="voice-transcript"
     >
       {lines.map((l) => (
-        <Animated.View key={l.id} entering={FADE_IN} style={l.final ? null : styles.partial}>
-          <Text variant="body" tone={l.who === "you" ? "ink" : "ink2"}>
+        // A line still being heard is quieter (ink3, held to 4.5:1 like all text), not faded: a faded line fell to 3:1.
+        <Animated.View key={l.id} entering={FADE_IN}>
+          <Text variant="body" tone={!l.final ? "ink3" : l.who === "you" ? "ink" : "ink2"}>
             <Text variant="label" tone="ink3">
               {l.who === "you" ? "You  " : "Agent  "}
             </Text>
@@ -57,5 +58,4 @@ export const Transcript = memo(function Transcript({ lines }: { lines: Transcrip
 const styles = StyleSheet.create({
   box: { maxHeight: 240, flexGrow: 0, borderRadius: RADII.md, backgroundColor: COLORS.surface },
   content: { gap: SPACE.xs + 2, padding: SPACE.sm + 4 },
-  partial: { opacity: 0.6 },
 });
