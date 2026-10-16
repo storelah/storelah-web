@@ -1,0 +1,28 @@
+# Signs in through the E2E deep link (EXPO_PUBLIC_E2E=1 dev build): SESSION_URL is the storelah://dev/session?cookie=…
+# line scripts/dev-session.ts prints. iOS may ask "Open in Storelah?" for a custom scheme: tap Open when it does. A
+# first sign-in on the device shows onboarding once: skip it.
+appId: com.storelah.app
+name: Sign in with a dev session
+tags: [auth]
+---
+- openLink: ${SESSION_URL}
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Skip|Apps"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Skip"
+    commands:
+      - tapOn: "Skip"
+- extendedWaitUntil:
+    visible:
+      id: "tab-apps"
+    timeout: 30000
+- assertVisible:
+    id: "tab-logs"
+- takeScreenshot: SIM-M4-sign-in

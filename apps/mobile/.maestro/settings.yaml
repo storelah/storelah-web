@@ -1,0 +1,46 @@
+# Settings (the gear on Logs): profile, usage bars, Chats, Delete Account (opened, not done), back to Logs.
+appId: com.storelah.app
+name: Settings and Chats
+tags: [settings]
+---
+- tapOn:
+    id: "tab-logs"
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible:
+      id: "quota-build"
+    timeout: 20000
+- assertVisible:
+    id: "quota-ingest"
+- assertVisible: ".*@storelah.test.*"
+- takeScreenshot: SIM-M4-settings
+# Chats, with the seeded conversation
+- tapOn: "Chats.*"
+- extendedWaitUntil:
+    visible:
+      id: "chat-.*"
+    timeout: 20000
+- assertNotVisible: "Your chats did not load"
+- takeScreenshot: SIM-M4-chats
+- assertVisible: "Settings"
+- tapOn:
+    id: "BackButton"
+# Delete Account: the confirmation screen opens; leave without deleting
+- extendedWaitUntil:
+    visible:
+      id: "settings-delete-account"
+    timeout: 10000
+- tapOn:
+    id: "settings-delete-account"
+- extendedWaitUntil:
+    visible:
+      id: "delete-confirm"
+    timeout: 10000
+- takeScreenshot: SIM-M4-delete-account
+- tapOn:
+    id: "BackButton"
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible:
+      id: "tab-logs"
+    timeout: 10000

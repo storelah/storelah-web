@@ -1,0 +1,23 @@
+# The Apps grid shows the seeded apps; a card opens its app page on the Overview.
+appId: com.storelah.app
+name: Apps grid opens an app
+tags: [apps]
+---
+- runFlow: subflows/apps-top.yaml
+- takeScreenshot: SIM-M4-apps-grid
+- scrollUntilVisible:
+    element:
+      id: "app-card-gym"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "app-card-gym"
+- extendedWaitUntil:
+    visible:
+      id: "app-header"
+    timeout: 30000
+- assertVisible:
+    id: "app-view-overview"
+- assertNotVisible:
+    id: "overview-error"
+- takeScreenshot: SIM-M4-gym-overview

@@ -1,0 +1,18 @@
+# Screenshots the open app's Overview from top to bottom (SIM-M4-<slug>-1 … -6), checking no card failed to draw.
+appId: com.storelah.app
+---
+- evalScript: ${output.page = 1}
+- takeScreenshot: SIM-M4-${SLUG}-1
+- repeat:
+    times: 5
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 30%
+          duration: 700
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - assertNotVisible:
+          id: "problem-.*"
+      - evalScript: ${output.page = output.page + 1}
+      - takeScreenshot: SIM-M4-${SLUG}-${output.page}

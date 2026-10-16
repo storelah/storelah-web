@@ -1,0 +1,19 @@
+# Scrolls My data to the row whose label matches ${ROW} and taps it (selects it). The row is lifted clear of the
+# floating tab bar first: a row behind the bar counts as visible, but a tap there lands on the bar.
+appId: com.storelah.app
+---
+- scrollUntilVisible:
+    element: ${ROW}
+    direction: DOWN
+    timeout: 15000
+    # A row is as wide as all its columns (the table scrolls sideways): only part of it is ever on screen.
+    visibilityPercentage: 30
+- swipe:
+    start: 50%, 70%
+    end: 50%, 45%
+    duration: 500
+- waitForAnimationToEnd
+# Its centre is off screen to the right: tap near its leading edge, on the entry number.
+- tapOn:
+    text: ${ROW}
+    point: "5%,50%"
