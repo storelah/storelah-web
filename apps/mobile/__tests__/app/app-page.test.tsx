@@ -284,7 +284,7 @@ describe("app page frame", () => {
     respond(404, { error: "Not found" });
     show();
     await screen.findByTestId("app-missing");
-    fireEvent.press(screen.getByText("Back to Apps"));
+    fireEvent.press(screen.getByText("Back to Home"));
     expect(mockNavigate).toHaveBeenCalledWith("/apps");
   });
 });

@@ -102,8 +102,8 @@ export function AppPage({
             tone="warn"
             testID="app-missing"
             title="This app is not here"
-            message="It may have been deleted. Your other apps are on the Apps tab."
-            action={{ label: "Back to Apps", onPress: () => router.navigate("/apps" as Href) }}
+            message="It may have been deleted. Your other apps are on Home."
+            action={{ label: "Back to Home", onPress: () => router.navigate("/apps" as Href) }}
           />
         ) : (
           <Banner

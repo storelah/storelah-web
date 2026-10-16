@@ -19,11 +19,8 @@ tags: [capture, voice, mic]
     when:
       true: ${typeof MIC !== 'undefined' && MIC == '1'}
     commands:
-      # Twice: the first shows the tab, the second goes back to its grid from an open app.
-      - tapOn:
-          id: "tab-apps"
-      - tapOn:
-          id: "tab-apps"
+      # On the apps grid, where the recording floats its waveform over the page (Home draws it in its own card).
+      - runFlow: subflows/apps-top.yaml
       - tapOn:
           id: "tab-orb"
       - runFlow: subflows/allow-mic.yaml

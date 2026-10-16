@@ -3,7 +3,7 @@ import { Banner } from "@/ui/Banner";
 
 /**
  * Tells a read-only account that changes are off (the web's SimulationBanner). Every tab screen renders it first in
- * its content, so it scrolls with the screen under the large title.
+ * its content, so it scrolls with the screen under the large title; Home, which has no title, under its top sheet.
  */
 export function ReadOnlyNotice() {
   const { state } = useSession();

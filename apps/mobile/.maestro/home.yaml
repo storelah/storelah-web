@@ -1,0 +1,69 @@
+# Home, the screen sign-in lands on: the selected app's glance in the light sheet, the switcher and its Today card on
+# the dark band. Sideways swipes page between apps (one per swipe), "Open" opens the app full screen, and the Apps
+# button opens the grid over Home (and from an app goes back to Home).
+appId: com.storelah.app
+name: Home pages through apps
+tags: [home]
+---
+- tapOn:
+    id: "tab-apps"
+- waitForAnimationToEnd
+# Back to Home from wherever the Apps tab was left (the grid or an app pops back to it).
+- runFlow:
+    when:
+      notVisible:
+        id: "home-scroll"
+    commands:
+      - tapOn:
+          id: "tab-apps"
+- extendedWaitUntil:
+    visible:
+      id: "home-switcher"
+    timeout: 30000
+- assertVisible:
+    id: "home-sheet"
+- assertVisible:
+    id: "home-date"
+# To the first app.
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 15%, 75%
+          end: 85%, 75%
+          duration: 400
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "home-today"
+    timeout: 30000
+- takeScreenshot: SIM-HOME-first
+# A swipe to the left on the band moves to the next app, whose Today card loads.
+- swipe:
+    start: 85%, 75%
+    end: 15%, 75%
+    duration: 400
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "home-today"
+    timeout: 30000
+- takeScreenshot: SIM-HOME-next
+- tapOn:
+    id: "home-open"
+- extendedWaitUntil:
+    visible:
+      id: "app-header"
+    timeout: 30000
+- tapOn:
+    id: "tab-apps"
+- extendedWaitUntil:
+    visible:
+      id: "home-switcher"
+    timeout: 10000
+- tapOn:
+    id: "tab-apps"
+- extendedWaitUntil:
+    visible:
+      id: "apps-scroll"
+    timeout: 10000

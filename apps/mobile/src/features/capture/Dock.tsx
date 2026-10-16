@@ -30,7 +30,7 @@ import { Icon } from "@/ui/Icon";
 import { EASE_OUT, QUICK_FADE_IN, QUICK_FADE_OUT, SPRING_SETTLE } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { COLORS, RADII, SPACE, useInk } from "@/ui/tokens";
 import {
   ARMED_SCALE,
   MAX_RECORDING_MS,
@@ -42,13 +42,16 @@ import {
   type DockPhase,
 } from "@/store/dock";
 import { useDockTargetAppId } from "@/store/dock-target";
+import { useHomeFocused, useHomeRows } from "@/store/home";
 
 import { GlassOrb } from "./GlassOrb";
+import { HomeOrbFace } from "./HomeOrbFace";
 import { useHeldAutoOpen } from "./held/auto-open";
 import { JobCardStack } from "./JobCardStack";
 import { ORB_PULSE, useVoiceMeter, type VoiceMeter } from "./meter";
 import { askingForMicrophone } from "./microphone";
 import { onCaptureChanged, useCaptureCards, useCaptureQueue } from "./queue";
+import { StopFace } from "./StopFace";
 import { TextCapture } from "./TextCapture";
 import { warmCapture } from "./transport";
 import { VEIL_IN_MS } from "./Veil";
@@ -80,7 +83,8 @@ type DockApi = {
 
 const DockContext = createContext<DockApi | null>(null);
 
-function useDock(): DockApi {
+/** The dock's state and actions, for what draws it: the orb, the overlay, and Home (which draws its states inside). */
+export function useDock(): DockApi {
   const dock = useContext(DockContext);
   if (!dock) throw new Error("The capture dock needs a DockProvider above it.");
   return dock;
@@ -217,6 +221,9 @@ export function DockOrb() {
   const { phase, voice, disabled, meter, run } = useDock();
   const reduced = useReducedMotion();
   const recording = phase === "recording";
+  // On Home the recording orb is a stop button (its listening card shows the voice), and the badge stays, dimmed.
+  const home = useHomeFocused();
+  const ink = useInk();
   const scale = useSharedValue(1);
   const level = meter.level;
 
@@ -252,18 +259,29 @@ export function DockOrb() {
           accessibilityState={{ selected: recording }}
           testID="tab-orb"
         >
-          <GlassOrb size={ORB_SIZE} live={recording} level={level} />
+          {home && recording ? (
+            <StopFace size={ORB_SIZE} />
+          ) : home ? (
+            <HomeOrbFace size={ORB_SIZE} />
+          ) : (
+            <GlassOrb size={ORB_SIZE} live={recording} level={level} />
+          )}
         </PressableScale>
       </Animated.View>
-      {!recording && !disabled ? (
+      {(!recording || home) && !disabled ? (
         <PressableScale
           onPress={() => run({ type: "toggleTyping" })}
+          disabled={recording}
           accessibilityRole="button"
           accessibilityLabel={phase === "typing" ? "Back to voice" : "Type instead"}
           testID="dock-type"
-          style={styles.badge}
+          style={[
+            styles.badge,
+            { backgroundColor: home ? ink.surface2 : ink.bg, borderColor: ink.line },
+            recording && styles.dim,
+          ]}
         >
-          <Icon name="text" size={16} tone="ink2" strokeWidth={1.8} />
+          <Icon name="text" size={16} tone={home ? "ink" : "ink2"} strokeWidth={1.8} />
         </PressableScale>
       ) : null}
     </View>
@@ -277,6 +295,9 @@ export function DockOverlay() {
   const note = useDockStore((s) => s.note);
   const insets = useSafeAreaInsets();
   const above = TAB_BAR_HEIGHT + dockBottom(insets.bottom) + SPACE.sm;
+  // Home draws the listening state in its band, and the capture rows in its Today card while that card is there.
+  const home = useHomeFocused();
+  const rows = useHomeRows();
 
   // Hints clear themselves.
   useEffect(() => {
@@ -294,8 +315,8 @@ export function DockOverlay() {
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} testID="dock-overlay">
       <View pointerEvents="box-none" style={[styles.above, { bottom: above }]}>
         {/* Out of the way while recording or typing (the keyboard would cover them anyway). */}
-        {phase === "idle" ? <JobCardStack cards={cards} onDismiss={dismiss} /> : null}
-        {phase === "recording" ? (
+        {phase === "idle" && !rows ? <JobCardStack cards={cards} onDismiss={dismiss} /> : null}
+        {phase === "recording" && !home ? (
           <Animated.View entering={WAVE_IN} exiting={WAVE_OUT}>
             <Waveform meter={meter} />
           </Animated.View>
@@ -340,9 +361,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.bg,
   },
+  dim: { opacity: 0.4 },
   above: {
     position: "absolute",
     left: SPACE.md,

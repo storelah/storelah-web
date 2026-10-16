@@ -6,10 +6,12 @@ import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowDown02Icon from "@hugeicons/core-free-icons/ArrowDown02Icon";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
 import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
+import CircleIcon from "@hugeicons/core-free-icons/CircleIcon";
 import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 import Comment01Icon from "@hugeicons/core-free-icons/Comment01Icon";
 import DashboardSquare01Icon from "@hugeicons/core-free-icons/DashboardSquare01Icon";
@@ -46,12 +48,14 @@ export const ICONS = {
   alert: Alert02Icon,
   apps: DashboardSquare01Icon,
   arrowUp: ArrowUp02Icon,
+  arrowUpRight: ArrowUpRight01Icon,
   back: ArrowLeft01Icon,
   check: Tick02Icon,
   checkCircle: CheckmarkCircle02Icon,
   chevronDown: ArrowDown01Icon,
   chevronRight: ArrowRight01Icon,
   chats: Comment01Icon,
+  circle: CircleIcon,
   close: Cancel01Icon,
   delete: Delete02Icon,
   drag: DragDropVerticalIcon,

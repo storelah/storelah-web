@@ -8,6 +8,7 @@ import { withdrawConsent } from "../consent";
 import { kv } from "../kv";
 import { useBuildModelStore } from "../../store/build-model";
 import { useLogsVisit } from "../../store/logs-visit";
+import { useHomeStore } from "../../store/home";
 import { usePendingStore } from "../../store/pending";
 import { confirmDestructive, inform } from "../../ui/alerts";
 import { signOutAndReset } from "./session";
@@ -62,6 +63,7 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
   useLogsVisit.setState({ lastVisit: null });
   useBuildModelStore.getState().forget();
   usePendingStore.getState().clear();
+  useHomeStore.getState().reset();
   if (!wiped) {
     await inform(
       "Captures Not Removed",

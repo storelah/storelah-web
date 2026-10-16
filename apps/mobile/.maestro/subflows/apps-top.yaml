@@ -1,5 +1,7 @@
-# The Apps tab at the top of its grid: the first tap shows the tab, a second goes back to the grid from an open app,
-# and the grid (which keeps its scroll position) is pulled back to its first row, clear of the large title.
+# The Apps tab at the top of its grid. The tab opens on Home; on Home the Apps button pushes the grid, and from the grid
+# or an open app it pops back to Home. So: show the tab, tap once more (Home → grid, or back to Home from deeper), and
+# once more if that landed on Home. The grid (which keeps its scroll position) is then pulled back to its first row,
+# clear of the large title.
 # Every tab stays mounted, so the grid being in the hierarchy does not prove the Apps tab shows: its button being
 # selected does. A screen still leaving over the tabs (Settings, a sheet) can swallow the first tap: tap again.
 appId: com.storelah.app
@@ -26,6 +28,14 @@ appId: com.storelah.app
     timeout: 10000
 - tapOn:
     id: "tab-apps"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: "apps-scroll"
+    commands:
+      - tapOn:
+          id: "tab-apps"
 - extendedWaitUntil:
     visible:
       id: "apps-scroll"

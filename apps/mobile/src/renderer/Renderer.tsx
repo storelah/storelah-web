@@ -3,7 +3,7 @@
 // runs every card's load on the server and answers per card, so one failing card is a Problem card and the rest
 // still draw. Until a card's data is there it shows its view's skeleton; under new page filters (`f`) only the cards
 // on a collection whose filters changed fall back to it (filter chips never do: they update in place).
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -93,6 +93,55 @@ export function drawFor(
   return { kind: "view", comp, col, data: result.data };
 }
 
+/** Everything one card needs to draw besides its component: the bundle, the batch's data and the page filters. */
+export type CardEnv = {
+  bundle: AppBundle;
+  overview: Overview | undefined;
+  /** The data on hand was computed for other filters (placeholder data). */
+  stale: boolean;
+  current: PageFilter[];
+  byKey: Map<string, Collection>;
+  f: readonly string[];
+  onFilters?: (f: string[]) => void;
+  /** The form each table opens (arrangeOverview folded it in), by collection key. */
+  formFor?: Map<string, Comp>;
+  colors?: string[];
+};
+
+/**
+ * One Overview card as it draws now: its skeleton, its Problem, or its view with its data (in a CardBoundary, so a
+ * view that throws is a Problem card too). The Overview's grid and Home's top sheet both draw cards through it.
+ */
+export function cardNode(comp: Comp, env: CardEnv): ReactNode {
+  const { bundle, overview, stale, current, byKey, f, onFilters, formFor, colors } = env;
+  const draw = drawFor(comp, { overview, stale, current, byKey });
+  if (draw.kind === "skeleton") return <CardSkeleton lines={draw.lines} testID={`skeleton-${comp.id}`} />;
+  if (draw.kind === "problem") return <Problem message={draw.message} testID={`problem-${comp.id}`} />;
+  const view = viewFor(comp.type)!;
+  const { col } = draw;
+  const formRow = comp.type === "table" ? formFor?.get(col.key) : undefined;
+  const form = formRow ? typed(formRow) : null;
+  const ctx: RenderCtx<unknown> = {
+    componentId: comp.id,
+    slug: bundle.app.slug,
+    title: comp.title,
+    config: comp.config,
+    col,
+    today: overview?.today ?? bundle.today,
+    colors,
+    field: (k) => (k ? col.fields.find((x) => x.key === k) : undefined),
+    filters: filtersFor(col.id, current),
+    f,
+    setFilters: onFilters,
+    addForm: form?.type === "form" ? { title: formRow!.title, config: form.config } : undefined,
+  };
+  return (
+    <CardBoundary title={comp.title}>
+      <view.Render data={draw.data} ctx={ctx} />
+    </CardBoundary>
+  );
+}
+
 const NO_FILTERS: readonly string[] = [];
 
 export function Renderer({
@@ -148,35 +197,7 @@ export function Renderer({
 
   const tile = (comp: Comp): SortableTile => {
     const { size, fit } = tileOf(comp);
-    const draw = drawFor(comp, { overview, stale, current, byKey });
-    let node;
-    if (draw.kind === "skeleton") node = <CardSkeleton lines={draw.lines} testID={`skeleton-${comp.id}`} />;
-    else if (draw.kind === "problem") node = <Problem message={draw.message} testID={`problem-${comp.id}`} />;
-    else {
-      const view = viewFor(comp.type)!;
-      const { col } = draw;
-      const formRow = comp.type === "table" ? formFor.get(col.key) : undefined;
-      const form = formRow ? typed(formRow) : null;
-      const ctx: RenderCtx<unknown> = {
-        componentId: comp.id,
-        slug,
-        title: comp.title,
-        config: comp.config,
-        col,
-        today: overview?.today ?? bundle.today,
-        colors,
-        field: (k) => (k ? col.fields.find((x) => x.key === k) : undefined),
-        filters: filtersFor(col.id, current),
-        f,
-        setFilters: onFilters,
-        addForm: form?.type === "form" ? { title: formRow!.title, config: form.config } : undefined,
-      };
-      node = (
-        <CardBoundary title={comp.title}>
-          <view.Render data={draw.data} ctx={ctx} />
-        </CardBoundary>
-      );
-    }
+    const node = cardNode(comp, { bundle, overview, stale, current, byKey, f, onFilters, formFor, colors });
     return {
       id: comp.id,
       size,

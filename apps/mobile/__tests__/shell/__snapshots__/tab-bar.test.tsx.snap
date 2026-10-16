@@ -96,6 +96,7 @@ exports[`FloatingTabBar is blurred glass on iOS (snapshot) 1`] = `
           },
         ]
       }
+      accessibilityHint="Shows all apps"
       accessibilityLabel="Apps"
       accessibilityRole="tab"
       accessibilityState={
@@ -580,6 +581,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
           },
         ]
       }
+      accessibilityHint="Shows all apps"
       accessibilityLabel="Apps"
       accessibilityRole="tab"
       accessibilityState={

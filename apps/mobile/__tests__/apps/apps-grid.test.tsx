@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import AppsScreen from "../../app/(tabs)/apps/index";
+import AppsScreen from "../../app/(tabs)/apps/all_apps";
 import { BuildAppButton, FOLD_MS } from "@/features/apps/BuildAppButton";
 import { useApps } from "@/lib/api/queries/apps";
 import { useTemplates } from "@/lib/api/queries/templates";

@@ -10,12 +10,14 @@ import { useActivityHeartbeat } from "@/lib/activity";
 import { useSession } from "@/lib/auth/session";
 import { useAppsEdit } from "@/store/apps-edit";
 import { useDockPhase } from "@/store/dock";
+import { useHomeFocused } from "@/store/home";
 
-// The signed-in shell: Apps and Logs under one floating bar, with the capture dock's orb in its middle and the capture
+// The signed-in shell: Apps (Home first, the grid and each app pushed over it) and Logs under one floating bar, with the capture dock's orb in its middle and the capture
 // cards and text field floating over every tab screen. Tab switches never animate (04-DESIGN-SYSTEM.md). While
 // recording, the veil covers the tab screens but not the bar: it is drawn just before the bar, in the tab view's own
 // layer, so the orb stays on top of it and the waveform (in the overlay) above both. The tabs hold still meanwhile, as
-// they do under the web's veil: the recording ends on the page it started on.
+// they do under the web's veil: the recording ends on the page it started on. Home draws no veil (its band turns into the
+// listening card) and holds still on its own: no scrolling, paging or taps on its sheet until the recording ends.
 export default function TabsLayout() {
   const { state } = useSession();
   // The apps grid's trash bar takes the bar's place while the grid is in edit mode.
@@ -48,10 +50,12 @@ export default function TabsLayout() {
 /** The veil, then the bar with the dock's orb in its middle; the tabs are locked while recording. */
 function DockTabBar(props: FloatingTabBarProps) {
   const recording = useDockPhase() === "recording";
+  // On Home the bar sits straight on its dark band.
+  const home = useHomeFocused();
   return (
     <>
       <DockVeil />
-      <FloatingTabBar {...props} orb={<DockOrb />} locked={recording} />
+      <FloatingTabBar {...props} orb={<DockOrb />} locked={recording} tone={home ? "dark" : "light"} />
     </>
   );
 }

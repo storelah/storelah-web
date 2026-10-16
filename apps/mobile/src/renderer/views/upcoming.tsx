@@ -14,11 +14,15 @@ import { FONTS, RADII, SPACE, useInk } from "@/ui/tokens";
 
 import { CardTitle } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
+import { GLANCE_ROWS, useGlance } from "../glance";
 import { defineView, type ViewProps } from "./view";
 
 function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, ComponentDataByType["upcoming"]>) {
   const { config, today } = ctx;
   const ink = useInk();
+  // A glance shows the first few, on the tile itself (no row tint), each with one line under its title.
+  const glance = useGlance();
+  const shown = glance ? rows.slice(0, GLANCE_ROWS) : rows;
   const fill = fillOf(config, ctx.colors);
   const titleField = ctx.field(config.titleField);
   const subtitleField = ctx.field(config.subtitleField);
@@ -40,8 +44,11 @@ function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, Compo
           {config.doneValue != null ? "All caught up. Nothing due." : "Nothing coming up."}
         </Text>
       ) : (
-        <View style={[styles.list, fill ? styles.listOnColor : null]} accessibilityRole="list">
-          {rows.map((row) => {
+        <View
+          style={[glance ? styles.glanceList : styles.list, fill ? styles.listOnColor : null]}
+          accessibilityRole="list"
+        >
+          {shown.map((row) => {
             const rel = upcomingRelative(today, row);
             const late = rel.tone === "bad";
             const sub = row.subtitle != null && row.subtitle !== "" ? shortValue(row.subtitle, subtitleField) : null;
@@ -49,6 +56,31 @@ function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, Compo
             const when = `${upcomingDayText(row.date)}${row.time ? `, ${row.time}` : ""}`;
             const title = formatValue(row.title, titleField) || "Untitled";
             const meta = [status, when].filter(Boolean).join(" · ");
+            if (glance) {
+              return (
+                <View
+                  key={row.id}
+                  style={styles.glanceRow}
+                  accessible
+                  accessibilityLabel={[title, sub?.full ?? meta, rel.label].filter(Boolean).join(", ")}
+                  testID={`upcoming-${row.id}`}
+                >
+                  <View style={styles.glanceText}>
+                    <Text style={styles.title} numberOfLines={1}>
+                      {title}
+                    </Text>
+                    <Text variant="caption" tone="ink3" numberOfLines={1}>
+                      {sub?.short ?? meta}
+                    </Text>
+                  </View>
+                  {/* Due today is not a warning on a glance: only late is (in red). */}
+                  {/* Wrapped: the chip hugs its own top (alignSelf), the wrapper sits on the row's centre. */}
+                  <View>
+                    <Chip tone={late ? "bad" : "neutral"}>{rel.label}</Chip>
+                  </View>
+                </View>
+              );
+            }
             return (
               <View
                 key={row.id}
@@ -102,6 +134,9 @@ const styles = StyleSheet.create({
   empty: { textAlign: "center", paddingVertical: SPACE.lg },
   list: { marginHorizontal: -SPACE.sm, gap: 2 },
   listOnColor: { gap: 6 },
+  glanceList: { gap: 0 },
+  glanceText: { flex: 1, minWidth: 0 },
+  glanceRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, minHeight: 46 },
   row: {
     flexDirection: "row",
     alignItems: "center",

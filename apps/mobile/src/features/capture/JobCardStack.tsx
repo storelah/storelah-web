@@ -46,8 +46,8 @@ export function sendingLabel(card: Pick<CaptureCard, "waiting" | "kind">): strin
 }
 
 /** An entry's name (web CaptureResult rowName): its first filled text field, else its first filled field. */
-export function entryName(fields: readonly FieldDTO[], data: Record<string, unknown>): string {
-  const filled = (f: FieldDTO) => data[f.key] != null && data[f.key] !== "";
+export function entryName(fields: readonly Pick<FieldDTO, "key" | "type">[], data: Record<string, unknown>): string {
+  const filled = (f: Pick<FieldDTO, "key" | "type">) => data[f.key] != null && data[f.key] !== "";
   const pick = fields.find((f) => f.type === "text" && filled(f)) ?? fields.find(filled);
   return pick ? String(data[pick.key]) : "Entry";
 }
@@ -101,10 +101,43 @@ export function JobCardStack({ cards, onDismiss }: Props) {
 
 /** Cards whose outcome haptic has played (by key), forgotten once the card is dismissed. */
 const felt = new Set<string>();
-const dismiss = (key: string, onDismiss: (key: string) => void) => {
+/** Dismisses a card (here or as a row on Home), forgetting that its outcome was felt. */
+export const dismissCard = (key: string, onDismiss: (key: string) => void) => {
   felt.delete(key);
   onDismiss(key);
 };
+const dismiss = dismissCard;
+
+/**
+ * A capture's outcome, felt once when it lands, and only for a capture made here and now. A card mounts again whenever
+ * the stack comes back (after typing or recording), scrolls into the visible few or moves between the floating stack
+ * and Home's Today card, so what was felt is remembered by key, not by this mount. iOS has no live regions, so
+ * VoiceOver hears the outcome as the haptic plays (Android's polite live region on the card already speaks it). A
+ * layout effect, so the haptic plays in the frame that first draws the tick. A failure then clears itself after
+ * FAILED_STAY_MS (informational only).
+ */
+export function useCardOutcome(card: CaptureCard, outcome: string, onDismiss: (key: string) => void) {
+  const filed = card.state === "filed";
+  const failed = card.state === "failed";
+  const latest = useRef(onDismiss);
+  useEffect(() => {
+    latest.current = onDismiss;
+  });
+  useLayoutEffect(() => {
+    if (card.late || (!filed && !failed) || felt.has(card.key)) return;
+    felt.add(card.key);
+    if (filed) haptic.success();
+    else haptic.error();
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(outcome);
+  }, [filed, failed, card.late, card.key, outcome]);
+
+  useEffect(() => {
+    if (!failed) return;
+    const timer = setTimeout(() => dismiss(card.key, latest.current), FAILED_STAY_MS);
+    return () => clearTimeout(timer);
+  }, [failed, card.key]);
+  return latest;
+}
 
 /** Words shown under the status line; the card body is one accessible element, so its label carries them all. */
 export const WAITING_NOTE = "Kept on this phone; it is sent as soon as it can be.";
@@ -138,35 +171,14 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
   const title = cardTitle(card);
   const status = cardStatus(card);
   const slug = cardAppSlug(card);
-  const latest = useRef(onDismiss);
-  useEffect(() => {
-    latest.current = onDismiss;
-  });
   const self = useRef<View>(null);
   /** Where the card sat when it was filed, in window coordinates (the start of its flight). */
   const from = useRef<WindowRect | null>(null);
   const { style: flying, launch } = useFlight();
 
-  // The outcome is felt once, when it lands, and only for a capture made here and now. A card mounts again whenever
-  // the stack comes back (after typing or recording) or scrolls into the visible few, so what was felt is remembered
-  // by key, not by this mount. iOS has no live regions, so VoiceOver hears the outcome as the haptic plays (Android's
-  // polite live region on the card already speaks it). A layout effect, so the haptic plays in the frame that first
-  // draws the tick; the landing in the app plays none.
+  // Felt once when it lands (the landing in the app plays none); a failure stays long enough to read, then clears.
   const outcome = failed && card.error ? `${status}. ${card.error}` : status;
-  useLayoutEffect(() => {
-    if (card.late || (!filed && !failed) || felt.has(card.key)) return;
-    felt.add(card.key);
-    if (filed) haptic.success();
-    else haptic.error();
-    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(outcome);
-  }, [filed, failed, card.late, card.key, outcome]);
-
-  // Failed: stay long enough to read, then clear.
-  useEffect(() => {
-    if (!failed) return;
-    const timer = setTimeout(() => dismiss(card.key, latest.current), FAILED_STAY_MS);
-    return () => clearTimeout(timer);
-  }, [failed, card.key]);
+  const latest = useCardOutcome(card, outcome, onDismiss);
 
   // Filed: rest so the tick can be read, then fly into the app (or lift away when it is not on screen) and leave. Both
   // ends are measured as the tick shows, so the flight starts on time from where the card and its app really are.
@@ -182,7 +194,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
       launch(plan, target?.pulse ?? null, () => dismiss(card.key, latest.current));
     }, FILED_REST_MS);
     return () => clearTimeout(timer);
-  }, [filed, slug, reduced, card.key, launch]);
+  }, [filed, slug, reduced, card.key, launch, latest]);
 
   // What the card says, read as one element. The Dismiss button stays its own element beside it: inside an
   // `accessible` view VoiceOver never reaches a child control.

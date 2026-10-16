@@ -9,6 +9,8 @@ import { cardFill } from "@storelah/shared/render/color-card";
 
 import { CARD_SHADOW, COLORS, OnColorProvider, RADII, SPACE } from "@/ui/tokens";
 
+import { useGlance } from "./glance";
+
 export { ON_COLOR_STATUS } from "@storelah/shared/render/color-card";
 
 /** The fill a component's config asks for (`card: "color"`), from the palette's series colours; undefined for plain. */
@@ -21,8 +23,12 @@ export type ColorCardProps = ViewProps & { fill?: string };
 
 /** Grows to fill its bento tile, so the two cards of a pair end level. */
 export function ColorCard({ fill, style, children, ...rest }: ColorCardProps) {
+  const glance = useGlance();
   return (
-    <View {...rest} style={[styles.card, fill ? { backgroundColor: fill, borderColor: fill } : null, style]}>
+    <View
+      {...rest}
+      style={[glance ? styles.glance : styles.card, fill ? { backgroundColor: fill, borderColor: fill } : null, style]}
+    >
       <OnColorProvider fill={fill}>{children}</OnColorProvider>
     </View>
   );
@@ -49,6 +55,17 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     borderCurve: "continuous",
     boxShadow: CARD_SHADOW,
+  },
+  /** On Home's top sheet: a flat grey tile, no edge or shadow, and the rows set their own spacing. */
+  glance: {
+    flexGrow: 1,
+    minWidth: 0,
+    padding: SPACE.sm + SPACE.xs,
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADII.lg,
+    borderCurve: "continuous",
   },
   well: {
     padding: SPACE.md,

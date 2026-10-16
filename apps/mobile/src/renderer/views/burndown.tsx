@@ -18,9 +18,14 @@ import { COLORS, SPACE } from "@/ui/tokens";
 
 import { CardTitle, figureStyles } from "../CardParts";
 import { CartesianPlot } from "../charts/CartesianPlot";
+import { GlancePlot } from "../charts/GlancePlot";
 import { axisLabels, burndownSummary, type Fmt, type PlotRow } from "../charts/model";
 import { ColorCard, fillOf, GlassWell, ON_COLOR_STATUS } from "../ColorCard";
+import { useGlance } from "../glance";
 import { defineView, type ViewProps } from "./view";
+
+/** The day of the month of a YYYY-MM-DD day, as a glance's axis writes it ("16"). */
+const dayOfMonth = (day: string | undefined) => (day ? String(Number(day.slice(8, 10))) : "");
 
 /** --color-warn / --color-bad on white (the line turns these once the pace or the total runs past the budget). */
 const STATUS = { warn: COLORS.warn, bad: COLORS.bad };
@@ -30,6 +35,7 @@ function BurndownView({
   ctx,
 }: ViewProps<ConfigOf<"burndown">, ComponentDataByType["burndown"]>) {
   const { config } = ctx;
+  const glance = useGlance();
   const fill = fillOf(config, ctx.colors);
   const onColor = !!fill;
   const ink = chartInk(onColor);
@@ -53,12 +59,12 @@ function BurndownView({
     <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
       <CardTitle title={ctx.title} hint={`${fmt(config.budget).short} budget`} />
       <View
-        style={styles.head}
+        style={glance ? styles.glanceHead : styles.head}
         accessible
         accessibilityLabel={burndownSummary(pace, config.budget, spent, verdict, fmt)}
         testID="burndown-body"
       >
-        <View style={styles.grow}>
+        <View style={glance ? styles.glanceGrow : styles.grow}>
           <Text tabular tone={pace.tone === "bad" ? "bad" : "ink"} style={figureStyles.big} testID="burndown-left">
             {left.short}
           </Text>
@@ -68,34 +74,48 @@ function BurndownView({
         </View>
         <Chip tone={pace.tone}>{verdict}</Chip>
       </View>
-      <GlassWell on={onColor}>
-        <CartesianPlot
-          rows={rows}
-          yKeys={["s0", "s1"]}
-          short={short}
-          readouts={readouts}
-          ink={ink}
-          axisLabel={(n) => shortNumber(n).short}
-          yDomain={[0, top]}
-          dots={[{ key: "s0", color: lineColor }]}
-        >
-          {({ points, chartBounds, animate }) => (
-            <>
-              <Area
-                points={points.s0}
-                y0={chartBounds.bottom}
-                color={lineColor}
-                opacity={onColor ? 0.12 : 0.08}
-                animate={animate}
-              />
-              <Line points={points.s1} color={ink.label} strokeWidth={1.5}>
-                <DashPathEffect intervals={[5, 5]} />
-              </Line>
-              <Line points={points.s0} color={lineColor} strokeWidth={2.5} strokeCap="round" animate={animate} />
-            </>
-          )}
-        </CartesianPlot>
-      </GlassWell>
+      {glance ? (
+        <GlancePlot
+          actual={actual}
+          paceEnd={config.budget}
+          top={top}
+          color={lineColor}
+          labels={{
+            first: short[0] ?? "",
+            today: dayOfMonth(dates[actual.filter((v) => v != null).length - 1]),
+            last: dayOfMonth(dates.at(-1)),
+          }}
+        />
+      ) : (
+        <GlassWell on={onColor}>
+          <CartesianPlot
+            rows={rows}
+            yKeys={["s0", "s1"]}
+            short={short}
+            readouts={readouts}
+            ink={ink}
+            axisLabel={(n) => shortNumber(n).short}
+            yDomain={[0, top]}
+            dots={[{ key: "s0", color: lineColor }]}
+          >
+            {({ points, chartBounds, animate }) => (
+              <>
+                <Area
+                  points={points.s0}
+                  y0={chartBounds.bottom}
+                  color={lineColor}
+                  opacity={onColor ? 0.12 : 0.08}
+                  animate={animate}
+                />
+                <Line points={points.s1} color={ink.label} strokeWidth={1.5}>
+                  <DashPathEffect intervals={[5, 5]} />
+                </Line>
+                <Line points={points.s0} color={lineColor} strokeWidth={2.5} strokeCap="round" animate={animate} />
+              </>
+            )}
+          </CartesianPlot>
+        </GlassWell>
+      )}
     </ColorCard>
   );
 }
@@ -114,4 +134,6 @@ const styles = StyleSheet.create({
     gap: SPACE.sm,
   },
   grow: { gap: SPACE.xs },
+  glanceGrow: { gap: 0 },
+  glanceHead: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginTop: SPACE.xs },
 });
