@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
 import Animated, {
+  FadeIn,
   Keyframe,
   useAnimatedStyle,
   useReducedMotion,
@@ -26,7 +27,7 @@ import { invalidateRecords } from "@/lib/api/queries/records";
 import { useSession } from "@/lib/auth/session";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
-import { EASE_OUT, QUICK_FADE_IN, QUICK_FADE_OUT, SPRING_SETTLE } from "@/ui/motion";
+import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION, QUICK_FADE_IN, QUICK_FADE_OUT, SPRING_SETTLE } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
@@ -270,6 +271,7 @@ export function DockOrb() {
 /** What floats over the tab screens: the capture cards and the hint above the orb, and the text field. */
 export function DockOverlay() {
   const { phase, queue, meter, run, sendText } = useDock();
+  const reduced = useReducedMotion();
   const cards = useCaptureCards(queue);
   const note = useDockStore((s) => s.note);
   const insets = useSafeAreaInsets();
@@ -293,7 +295,7 @@ export function DockOverlay() {
         {/* Out of the way while recording or typing (the keyboard would cover them anyway). */}
         {phase === "idle" ? <JobCardStack cards={cards} onDismiss={dismiss} /> : null}
         {phase === "recording" ? (
-          <Animated.View entering={WAVE_IN} exiting={WAVE_OUT}>
+          <Animated.View entering={reduced ? WAVE_IN_REDUCED : WAVE_IN} exiting={WAVE_OUT}>
             <Waveform meter={meter} />
           </Animated.View>
         ) : null}
@@ -319,6 +321,9 @@ const WAVE_IN = new Keyframe({
 })
   .duration(180)
   .delay(VEIL_IN_MS);
+// Under Reduce Motion the veil still fades in (opacity is kept), and a skipped WAVE_IN would drop its delay too and land
+// on the page before the veil does: so the waveform keeps the delay and the fade, and only loses the rise.
+const WAVE_IN_REDUCED = FadeIn.delay(VEIL_IN_MS).duration(180).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
 const WAVE_OUT = new Keyframe({
   0: { opacity: 1, transform: [{ translateY: 0 }] },
   100: { opacity: 0, transform: [{ translateY: 8 }], easing: EASE_OUT },
