@@ -1,4 +1,4 @@
-import { PRODUCTION_API_URL, resolveApiUrl } from "@/lib/api/config";
+import { DEV_API_URL, PRODUCTION_API_URL, resolveApiUrl } from "@/lib/api/config";
 
 describe("resolveApiUrl", () => {
   it("prefers EXPO_PUBLIC_API_URL, without a trailing slash", () => {
@@ -7,15 +7,12 @@ describe("resolveApiUrl", () => {
     );
   });
 
-  it("points a development bundle at the dev server on Metro's host", () => {
-    expect(resolveApiUrl({ isDev: true, metroHostUri: "192.168.1.20:8081" })).toBe("http://192.168.1.20:3000");
-  });
-
-  it("falls back to localhost in development without a Metro host", () => {
-    expect(resolveApiUrl({ isDev: true, metroHostUri: null })).toBe("http://localhost:3000");
+  it("points a development bundle at the dev server on localhost", () => {
+    expect(resolveApiUrl({ envUrl: " ", isDev: true })).toBe(DEV_API_URL);
+    expect(DEV_API_URL).toBe("http://localhost:3000");
   });
 
   it("points a release bundle at production", () => {
-    expect(resolveApiUrl({ isDev: false, metroHostUri: "192.168.1.20:8081" })).toBe(PRODUCTION_API_URL);
+    expect(resolveApiUrl({ isDev: false })).toBe(PRODUCTION_API_URL);
   });
 });
