@@ -2,7 +2,8 @@
 // overview as its own page (icon, byline, what it is good for, stores and shows, the Overview drawn from sample
 // entries), in a sheet over Build so the person never leaves it. Its foot holds the two ways on: "Use This Template"
 // (picked, back to Build's Create App / Customise) and "Customise" (picked, straight to the prompt). Both stay off
-// until the template has loaded; a template the reader cannot see says so.
+// until the template has loaded; a template the reader cannot see says so. The "x" at the top right closes it in every
+// state, as every formSheet does, so a read-only session or a template that is gone still has a visible way back.
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -19,6 +20,7 @@ import { useSession } from "@/lib/auth/session";
 import { useBuildPick, type PickMode, type TemplateChoice } from "@/store/build-pick";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
+import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
@@ -57,9 +59,12 @@ export function BuildPreview({ slug }: { slug: string }) {
   return (
     <View testID="build-preview" style={styles.root}>
       <ScrollView contentContainerStyle={styles.content} accessibilityLabel={template?.name ?? "Template"}>
-        <Text variant="caption" tone="ink3" style={styles.kicker}>
-          Template
-        </Text>
+        <View style={styles.top}>
+          <Text variant="caption" tone="ink3" style={styles.shrink}>
+            Template
+          </Text>
+          <SheetClose onPress={() => router.back()} testID="build-preview-close" />
+        </View>
         {query.isPending ? <Loading /> : null}
         {query.error && !template ? (
           missing ? (
@@ -133,7 +138,8 @@ export function BuildPreview({ slug }: { slug: string }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bg },
   content: { padding: SPACE.md, paddingTop: SPACE.lg, gap: SPACE.lg, paddingBottom: SPACE.xl },
-  kicker: { marginBottom: -SPACE.sm },
+  top: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, marginBottom: -SPACE.sm },
+  shrink: { flex: 1 },
   loading: { gap: SPACE.md },
   head: { flexDirection: "row", alignItems: "center", gap: SPACE.md },
   headLines: { flex: 1, minWidth: 0, gap: SPACE.xs },

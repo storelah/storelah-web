@@ -343,6 +343,10 @@ describe("preview sheet", () => {
     fireEvent.press(screen.getByTestId("build-preview-customise"));
     expect(mockBack).not.toHaveBeenCalled();
     expect(useBuildPick.getState().picked).toBeNull();
+    // Its "x" is the visible way back when neither way on is open.
+    fireEvent.press(screen.getByTestId("build-preview-close"));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(useBuildPick.getState().picked).toBeNull();
   });
 
   it("tries again after a failed load", async () => {
@@ -437,6 +441,15 @@ describe("model picker", () => {
     expect(mockBack).toHaveBeenCalled();
   });
 
+  it("closes from its x without changing the model", async () => {
+    serve();
+    show(<ModelList />);
+    await screen.findByText("Qwen3.8 Flash");
+    fireEvent.press(screen.getByTestId("build-model-close"));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(useBuildModelStore.getState().saved).toBeNull();
+  });
+
   it("forgets a saved model an admin has switched off, and hides when none is offered", async () => {
     useBuildModelStore.setState({ saved: "kimi-k3" });
     serve();
@@ -454,7 +467,7 @@ describe("model picker", () => {
     serve({ "GET /api/models": () => json(200, { ...MODELS, models: ["glm-5.3", "new-model", "qwen3.8-max"] }) });
     show(<ModelList />);
     await screen.findByText("GLM-5.3");
-    const rows = screen.getAllByTestId(/^build-model-(?!list$)/).map((n) => n.props.testID);
+    const rows = screen.getAllByTestId(/^build-model-(?!list$|close$)/).map((n) => n.props.testID);
     expect(rows).toEqual(["build-model-qwen3.8-max", "build-model-glm-5.3"]);
     expect(screen.queryByText("new-model")).toBeNull();
   });
