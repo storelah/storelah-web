@@ -1,0 +1,19 @@
+# Types ${TEXT} into the dock's text field ("Aa") and sends it.
+appId: com.storelah.app
+---
+- tapOn:
+    id: "dock-type"
+- extendedWaitUntil:
+    visible:
+      id: "text-capture-input"
+    timeout: 10000
+- inputText: ${TEXT}
+# The bar rides up with the software keyboard when the simulator shows one: let it settle so the Send tap is aimed at
+# where the button is now, not where it was before the keyboard came up.
+- waitForAnimationToEnd
+- tapOn:
+    id: "text-capture-send"
+- extendedWaitUntil:
+    notVisible:
+      id: "text-capture"
+    timeout: 10000

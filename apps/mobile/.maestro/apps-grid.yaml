@@ -9,7 +9,10 @@ tags: [apps]
     element:
       id: "app-card-gym"
     direction: DOWN
-    centerElement: true
+    # Not centerElement: a card on the grid's last row can never reach the middle of the screen, and Maestro then
+    # reports it as not found although it is in full view. Each swipe waits out two 3 s settle timeouts (the dock's
+    # orb never stops moving), so the default 20 s allows only three swipes.
+    timeout: 60000
 - tapOn:
     id: "app-card-gym"
 - extendedWaitUntil:
