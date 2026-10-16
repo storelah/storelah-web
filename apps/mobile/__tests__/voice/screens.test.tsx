@@ -3,8 +3,8 @@
 // (RPCs); the phone's voice picker appears only when the phone speaks for the agent, and its "Automatic" names the voice
 // the phone really speaks with. On the held sheet the mic opens a
 // session on the capture, the agent's ranking and entry redraw live, a tap on a table revises it, and once the agent
-// files it the sheet reads the capture again and shows how it ended; a session that cannot start goes back to the
-// picker and says why.
+// files it the sheet reads the capture again and shows how it ended; a session that cannot start (refused, or a join
+// that fails) goes back to the picker and says why.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as Speech from "expo-speech";
@@ -33,6 +33,7 @@ jest.mock("@/features/capture/queue", () => ({
 type MockRoom = {
   __agentJoins: (attrs?: Record<string, string>) => void;
   __stream: (topic: string, identity: string, chunks: string[], attrs?: Record<string, string>) => Promise<void>;
+  __dropped: () => void;
   localParticipant: { performRpc: jest.Mock };
   connect: jest.Mock;
   disconnect: jest.Mock;
@@ -315,5 +316,24 @@ describe("held voice settle", () => {
       "Voice isn't set up on this server. Pick the app instead.",
     );
     expect(screen.getByTestId("held-picker")).toBeTruthy();
+  });
+
+  it("goes back to the picker and says why when joining the room fails", async () => {
+    respond(200, held());
+    render(<HeldSheet captureId="cap-1" onClose={jest.fn()} voice />, { wrapper: Wrapper });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    respond(200, TOKEN);
+    activate(await screen.findByTestId("held-talk"));
+    // livekit-client emits Disconnected and only then rejects connect() when a join fails.
+    const room = lastRoom();
+    room.connect.mockImplementationOnce(async () => {
+      room.__dropped();
+      throw new Error("could not establish pc connection");
+    });
+    expect(await screen.findByTestId("held-voice-note")).toHaveTextContent(
+      "could not establish pc connection Pick the app instead.",
+    );
+    expect(screen.getByTestId("held-picker")).toBeTruthy();
+    expect(room.connect).toHaveBeenCalled();
   });
 });
