@@ -5,7 +5,8 @@
 #   default    Release build: the JavaScript is bundled into the app, no Metro needed. Talks to production
 #              (https://www.storelah.com) unless EXPO_PUBLIC_API_URL is set.
 #   --debug    Debug build that loads JavaScript from Metro on this Mac (started here on port 8090, phone and Mac on the
-#              same Wi-Fi). Talks to `pnpm dev` on this Mac (http://<LAN IP>:3000) unless EXPO_PUBLIC_API_URL is set.
+#              same Wi-Fi). Talks to `pnpm dev` on this Mac (http://<LAN IP>:3000) unless EXPO_PUBLIC_API_URL is set
+#              in the shell; it stops if an apps/mobile/.env* file sets it (see "API origin" below).
 #   --rebuild  regenerate ios/ (expo prebuild) before building.
 # Env: APPLE_TEAM_ID (required; Xcode > Settings > Accounts), EXPO_PUBLIC_API_URL, IOS_DEVICE_ID (a CoreDevice id from
 #      `xcrun devicectl list devices` when several iPhones are connected).
@@ -40,6 +41,19 @@ metro_running() {
 if [ "$CONFIG" = Debug ] && metro_running; then
   echo "Metro is already running on port $PORT (an earlier \`pnpm mobile:device --debug\`): stop it with pnpm mobile:stop, then run this again" >&2
   exit 1
+fi
+
+# A development bundle reads EXPO_PUBLIC_* from Metro's environment and then from these files (@expo/metro-config's
+# expo/virtual/env), and the files win, even with an empty value: the LAN origin exported below would be replaced and
+# the app would fall back to localhost, which on the iPhone is the phone itself.
+if [ "$CONFIG" = Debug ]; then
+  for f in .env .env.development .env.local .env.development.local; do
+    if [ -f "$f" ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?EXPO_PUBLIC_API_URL[[:space:]]*[=:]' "$f"; then
+      echo "apps/mobile/$f sets EXPO_PUBLIC_API_URL, which overrides the iPhone's API origin in a --debug build:" >&2
+      echo "comment it out there (to use another origin, set EXPO_PUBLIC_API_URL in the shell), then run this again" >&2
+      exit 1
+    fi
+  done
 fi
 
 if [ -z "${APPLE_TEAM_ID:-}" ]; then
@@ -88,8 +102,9 @@ DEVICE_UDID=$(printf '%s' "$DEVICE" | cut -f2)
 DEVICE_NAME=$(printf '%s' "$DEVICE" | cut -f3)
 echo "iPhone: $DEVICE_NAME ($DEVICE_ID), $CONFIG build"
 
-# --- API origin, inlined into the JavaScript bundle (src/lib/api/config.ts). Set in the shell, it wins; a value in
-# apps/mobile/.env.local does not (the default exported here takes precedence over .env files).
+# --- API origin, read by the JavaScript bundle (src/lib/api/config.ts). A value set in the shell wins over this default.
+# Release: Expo CLI loads apps/mobile/.env* without overwriting what is exported here, so the shell or this default
+# wins. Debug: the .env* files would win over Metro's environment, which is why no .env* file may set it (checked above).
 if [ "$CONFIG" = Debug ]; then
   LAN_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
   if [ -z "$LAN_IP" ]; then
