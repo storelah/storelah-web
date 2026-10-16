@@ -13,6 +13,7 @@ import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { useCaptureQueue } from "@/features/capture/queue";
 import { HeldVoiceSettle } from "@/features/voice/HeldVoiceSettle";
 import { voiceAvailability } from "@/features/voice/livekit";
+import { getCaptureView, useCaptureView } from "@/lib/api/queries/captures";
 import { useSession } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
@@ -24,7 +25,6 @@ import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
 import { failureText, HeldConfirm } from "./HeldConfirm";
-import { getCaptureView, useCaptureView } from "./api";
 import { CaptureResult } from "./CaptureResult";
 import { useSettleCapture } from "./settle";
 
