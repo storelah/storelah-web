@@ -59,7 +59,7 @@ export function PickSkeleton() {
 export function PickEmpty() {
   return (
     <Text testID="build-pick-empty" tone="ink2" style={styles.empty}>
-      No templates yet. Browse All for more.
+      {label("No templates yet. Browse All for more.")}
     </Text>
   );
 }
@@ -69,7 +69,7 @@ export function PickHeading({ onBrowse }: { onBrowse: () => void }) {
   return (
     <View style={styles.heading}>
       <Text variant="heading" style={styles.headingText}>
-        Pick a Template
+        {label("Pick a Template")}
       </Text>
       <PressableScale
         onPress={onBrowse}

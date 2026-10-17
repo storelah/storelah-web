@@ -10,6 +10,7 @@ import { AppIcon } from "@/features/apps/AppIcon";
 import { HeaderButton } from "@/features/shell/headers";
 import { LINKS } from "@/lib/links";
 import { SheetClose } from "@/ui/SheetClose";
+import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
 import { COLORS, SPACE } from "@/ui/tokens";
 
@@ -78,7 +79,7 @@ export function LogsLegend({ onClose }: { onClose: () => void }) {
     >
       <View style={styles.head}>
         <Text variant="heading" style={styles.shrink}>
-          What these icons mean
+          {label("What these icons mean")}
         </Text>
         <SheetClose onPress={onClose} testID="logs-legend-close" />
       </View>

@@ -8,6 +8,7 @@ import { Button } from "../../src/ui/Button";
 import { KEEP_CAPITALISED, label } from "../../src/ui/copy";
 import { ListRow } from "../../src/ui/ListRow";
 import { Menu } from "../../src/ui/Menu";
+import { APP_ROOT, join, read, relative, sources } from "../../test-utils/sources";
 
 const os = Platform.OS;
 const setOS = (value: typeof Platform.OS) => Object.defineProperty(Platform, "OS", { value, configurable: true });
@@ -188,5 +189,28 @@ describe("primitives on iOS", () => {
     expect(screen.getByRole("button", { name: "Try Again" })).toBeOnTheScreen();
     expect(screen.getByRole("menuitem", { name: "Move Later" })).toBeOnTheScreen();
     expect(headerTitle("Delete Account")).toBe("Delete Account");
+  });
+});
+
+describe("copy drawn outside a primitive", () => {
+  // Raw <Text> is not a primitive, so a heading or hand-drawn title written as a literal child skips `label`. Every
+  // literal child must already read the same in sentence case, or go through `label` (ui/copy.ts).
+  it("passes title-case literals through label", () => {
+    setOS("android");
+    // Multi-word product names stay as written in prose (Apple's "Hide My Email").
+    const names = /Hide My Email/g;
+    const literal = /<Text\b[^>]*>([^<{}]+)<\/Text>/g;
+    const missed: string[] = [];
+    for (const file of [...sources(join(APP_ROOT, "src")), ...sources(join(APP_ROOT, "app"))]) {
+      for (const [, child] of read(file).matchAll(literal)) {
+        const text = child
+          .replace(/\s+/g, " ")
+          .replace(/&apos;/g, "'")
+          .replace(names, "Apple")
+          .trim();
+        if (text && label(text) !== text) missed.push(`${relative(APP_ROOT, file)}: ${text}`);
+      }
+    }
+    expect(missed).toEqual([]);
   });
 });

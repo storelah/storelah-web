@@ -2,8 +2,9 @@
 // once in iOS title case ("Delete Account"); `label` shows them in sentence case on Android ("Delete account").
 // The primitives apply it to their own control text (Button, ListRow title and value, Menu items, Banner title and
 // action, the title and buttons of ui/alerts.ts), and every static header title goes through it too (`headerTitle` for
-// a stack screen, the title a sheet or a headerless screen draws itself). Copy drawn outside a primitive (a hand-built
-// button, link, row or switch row, and the confirmation that takes a button's place) calls it itself.
+// a stack screen, the title a sheet or a headerless screen draws itself). Copy drawn outside a primitive (a section
+// heading, a hand-built button, link, row or switch row, and the confirmation that takes a button's place) calls it
+// itself.
 // User content (app and template names, field labels, a schema's own submit label) and server messages never pass
 // through it: those primitives take `verbatim`, and a label that mixes copy with a name is cased with the tagged form,
 // label`Open ${name}`, which leaves the name exactly as given.
