@@ -1,19 +1,19 @@
 // The pure half of Home (app/(tabs)/apps/index.tsx): which of an app's Overview cards its top sheet shows, which table
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
+import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { formatValue, MONTHS, WEEKDAYS } from "@storelah/shared/format";
-import { dayKey, timeOfDay } from "@storelah/shared/logs/days";
+import { timeOfDay } from "@storelah/shared/logs/days";
 import type { UpcomingRow } from "@storelah/shared/records/component-data";
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
+import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { upcomingRelative } from "@storelah/shared/render/upcoming";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { cardStatus, entryName, sendingLabel } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
-import type { TableRow } from "@/lib/api/queries/rows";
 
 type Comp = AppBundle["components"][number];
 type Collection = AppBundle["collections"][number];
-type Field = Collection["fields"][number];
 
 /** A figure: the first card the sheet shows. */
 const FIGURES = new Set(["summary_card", "goal", "streak"]);
@@ -77,15 +77,6 @@ export type TodayList =
 
 const filled = (v: unknown) => v != null && v !== "";
 
-/** The calendar day of a date or date-and-time value, in the app's time zone. */
-function dayOf(value: unknown, field: Field): string | null {
-  if (!filled(value)) return null;
-  const s = String(value);
-  if (field.type === "date") return s.slice(0, 10);
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : dayKey(d);
-}
-
 /**
  * A to-do table's Today list: its Upcoming card's rows (open entries, soonest due first, as the server reads them),
  * each with how far away it is due, headed "To do · 3 open" (every open entry in the card's window, not just these).
@@ -111,28 +102,21 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
 }
 
 /**
- * Any other table's Today list (`rows` newest first, `today` the server's day): today's entries by its date field,
- * newest first, each with its choices and time and its amount, headed "Today · RM 121.00" (the day's sum of its money
- * or number field); without a date field, the latest.
+ * Any other table's Today list, from its summary's `today` (todayEntries in src/lib/records.ts: today's newest entries
+ * by its date field and the day's sum over all of them, read by the server): each entry with its choices and time and
+ * its amount, headed "Today · RM 121.00"; without a date field, the latest.
  */
-export function todayList(col: Collection, rows: readonly TableRow[], today: string): TodayList {
+export function todayList(col: Collection, today: ResponseOf<"collectionSummary">["today"]): TodayList {
   const fields = [...col.fields].sort((a, b) => a.position - b.position);
-  const byKey = new Map(fields.map((f) => [f.key, f]));
-  const dateField = byKey.get(col.dateFieldKey ?? "") ?? fields.find((f) => f.type === "date" || f.type === "datetime");
-  const amount = fields.find((f) => f.type === "currency") ?? fields.find((f) => f.type === "number");
+  const dateField = fields.find((f) => f.key === col.dateFieldKey);
+  const amountKey = pickAmountFieldKey(fields);
+  const amount = fields.find((f) => f.key === amountKey);
   const choices = fields.filter((f) => f.type === "select");
-  const todays = dateField ? rows.filter((r) => dayOf(r.data[dateField.key], dateField) === today) : rows;
-  const sum = amount
-    ? todays.reduce((s, r) => {
-        const n = Number(r.data[amount.key]);
-        return Number.isFinite(n) ? s + n : s;
-      }, 0)
-    : null;
   return {
     kind: "log",
     label: dateField ? "Today" : "Latest",
-    total: amount && sum != null && dateField ? formatValue(Math.round(sum * 100) / 100, amount) : null,
-    items: todays.map((r) => {
+    total: amount && today.sum != null ? formatValue(today.sum, amount) : null,
+    items: today.rows.map((r) => {
       const at = dateField?.type === "datetime" && filled(r.data[dateField.key]) ? String(r.data[dateField.key]) : null;
       const time = at && !Number.isNaN(new Date(at).getTime()) ? timeOfDay(at) : null;
       const picked = choices.map((f) => formatValue(r.data[f.key], f)).filter(Boolean);

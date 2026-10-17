@@ -94,17 +94,17 @@ describe("homeCollection", () => {
 });
 
 describe("todayList", () => {
-  it("lists today's entries with their choices and amount, headed by the day's sum", () => {
+  it("lists the server's entries for today with their choices and amount, headed by the server's day sum", () => {
     const rows = [
       row("r1", { date: "2026-10-16", item: "Teh tarik", amount: 2, category: "food", payment: "cash" }),
-      row("r2", { date: "2026-10-15", item: "Yesterday", amount: 50 }),
       row("r3", { date: "2026-10-16", item: "Nasi lemak", amount: "8.5" }),
     ];
-    const list = todayList(expenses, rows, "2026-10-16");
+    // The sum covers every entry of the day (todayEntries), not just the rows the card has room for.
+    const list = todayList(expenses, { rows, sum: 121 });
     expect(list.kind).toBe("log");
     expect(list.label).toBe("Today");
     // Intl writes a no-break space after the currency.
-    expect(list.total).toMatch(/^RM\s10\.50$/);
+    expect(list.total).toMatch(/^RM\s121\.00$/);
     expect(list.items.map((i) => i.title)).toEqual(["Teh tarik", "Nasi lemak"]);
     expect(list.items[0]).toMatchObject({ meta: "Food · Cash", trailing: expect.stringMatching(/^RM\s2\.00$/) });
   });
@@ -115,10 +115,17 @@ describe("todayList", () => {
       dateFieldKey: "at",
       fields: [field("at", "datetime", 0), field("ml", "number", 1, { unit: "ml" })],
     } as unknown as Collection;
-    const list = todayList(col, [row("w", { at: "2026-10-16T02:42:00Z", ml: 250 })], "2026-10-16");
+    const list = todayList(col, { rows: [row("w", { at: "2026-10-16T02:42:00Z", ml: 250 })], sum: 250 });
     // No words to name it by: the time is its name.
     expect(list.items[0]).toMatchObject({ title: "10:42 am", meta: "", trailing: "250 ml" });
     expect(list.total).toBe("250 ml");
+  });
+
+  it("is headed Latest with no total for a table without a date field", () => {
+    const col = { ...expenses, dateFieldKey: null, fields: expenses.fields.slice(1) } as unknown as Collection;
+    const list = todayList(col, { rows: [row("r1", { item: "Teh tarik", amount: 2 })], sum: null });
+    expect(list).toMatchObject({ label: "Latest", total: null });
+    expect(list.items.map((i) => i.title)).toEqual(["Teh tarik"]);
   });
 });
 

@@ -10,7 +10,7 @@ import { isComponentType, migrateConfig, type TableConfig } from "@/lib/registry
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
-import { countRecords } from "@/lib/records";
+import { countRecords, todayEntries } from "@/lib/records";
 import { captureConfig } from "@/lib/ingest/config";
 import type { PendingEntry } from "@storelah/shared/domain/dto";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -215,14 +215,14 @@ export async function getCollectionContext(tenantId: string, collectionId: strin
 }
 
 /**
- * GET /api/collections/[id]/summary: how many entries the table shows and the ones still on their way in, or null when
- * the table is not this tenant's.
+ * GET /api/collections/[id]/summary: how many entries the table shows, the ones still on their way in, and today's
+ * entries with the day's total (todayEntries), or null when the table is not this tenant's.
  */
 export async function collectionSummary(tenantId: string, collectionId: string): Promise<ResponseOf<"collectionSummary"> | null> {
   const col = await getCollectionContext(tenantId, collectionId);
   if (!col) return null;
-  const [total, pending] = await Promise.all([countRecords(tenantId, col.id), pendingEntries(tenantId, col.id)]);
-  return { total, pending };
+  const [total, pending, today] = await Promise.all([countRecords(tenantId, col.id), pendingEntries(tenantId, col.id), todayEntries(tenantId, col)]);
+  return { total, pending, today };
 }
 
 /** Deletes an app with everything under it (collections, fields, records, components) through the FK cascades. */

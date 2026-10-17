@@ -106,8 +106,9 @@ export const CaptureView = Type.Object({
   places: Type.Optional(Type.Array(Json)),
   transcript: Type.Optional(Nullable(Type.String())),
 });
+const TableRow = Type.Object({ id: Type.String(), seq: Type.Number(), data: Json, source: Type.String() });
 export const TablePage = Type.Object({
-  rows: Type.Array(Type.Object({ id: Type.String(), seq: Type.Number(), data: Json, source: Type.String() })),
+  rows: Type.Array(TableRow),
   nextCursor: Nullable(Type.String()),
 });
 export const PageFilter = Type.Object({
@@ -339,6 +340,12 @@ export const ComponentDataResponse = Type.Object({
 export const CollectionSummaryResponse = Type.Object({
   total: Type.Number(),
   pending: Type.Array(Type.Object({ captureId: Type.String(), transcript: Type.String() })),
+  /**
+   * Today's entries by the table's date field, newest first, at most TODAY_ROWS (the latest entries when it has no
+   * date field), and the day's total of its amount field over every entry of the day (null without a date or amount
+   * field). One SQL read (todayEntries in src/lib/records.ts), so Home never sums a page of rows itself.
+   */
+  today: Type.Object({ rows: Type.Array(TableRow), sum: Nullable(Type.Number()) }),
 });
 export const ConversationsResponse = Type.Object({
   conversations: Type.Array(Type.Object({ id: Type.String(), title: Type.String(), updatedAt: Iso })),

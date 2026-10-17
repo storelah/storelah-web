@@ -19,12 +19,12 @@ import Svg, { Circle } from "react-native-svg";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
+import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
 import { cardLabel, cardTitle, dismissCard, useCardOutcome } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
-import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
-import { useCollectionSummary } from "@/lib/api/queries/summary";
+import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
 import { FILED_REST_MS } from "@/store/dock";
 import { mergePending, useRoutedEntries } from "@/store/pending";
 import { label as platformLabel } from "@/ui/copy";
@@ -37,8 +37,6 @@ import { FONTS, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
 import { homeStage, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
 
-/** Rows the card shows: capture rows first, then the list. */
-export const TODAY_ROWS = 3;
 const ROW_HEIGHT = 46;
 /** The longest a filed row waits for the list to show its entry. */
 const LIST_WAIT_MS = 4_000;
@@ -53,8 +51,8 @@ type Props = {
 };
 
 export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: Props) {
-  const { list, loading, failed: failedRead, listAt, retry } = useTodayRead(bundle, collection);
   const summary = useCollectionSummary(collection.id);
+  const { list, loading, failed: failedRead, listAt, retry } = useTodayRead(bundle, collection, summary);
   const routed = useRoutedEntries();
   // A capture with its own row is not also a "Filling in" row.
   const busy = new Set(cards.map((c) => c.captureId).filter(Boolean));
@@ -147,23 +145,28 @@ type TodayRead = {
   retry: () => void;
 };
 
+const NO_ENTRIES: CollectionSummary["today"] = { rows: [], sum: null };
+
 /**
- * What the card lists, from a read the app already makes. A to-do table lists its Upcoming card's own rows (the
- * Overview batch the sheet reads too: one request, and "open" is what that card shows). Any other table reads the
- * first page of its "My data" table, newest first: today's entries are among the newest.
+ * What the card lists, from a read the server makes for it: nothing is filtered or summed here. A to-do table lists
+ * its Upcoming card's own rows (the Overview batch the sheet reads too: one request, and "open" is what that card
+ * shows). Any other table lists its summary's `today` (today's newest entries and the day's sum, one SQL read).
  */
-function useTodayRead(bundle: AppBundle, collection: Props["collection"]): TodayRead {
+function useTodayRead(
+  bundle: AppBundle,
+  collection: Props["collection"],
+  summary: ReturnType<typeof useCollectionSummary>,
+): TodayRead {
   const todo = useMemo(() => todoCard(collection, bundle.components), [collection, bundle.components]);
   const overview = useOverviewData(bundle.app.slug, undefined, { enabled: todo != null });
-  // "" leaves the table unread (the queries' convention) while the to-do list is the card's.
-  const rows = useCollectionRows(todo ? "" : collection.id);
   const result = todo ? overview.data?.components[todo.id] : undefined;
+  const today = summary.data?.today;
   const list = useMemo(() => {
-    if (!todo) return todayList(collection, flattenRows(rows.data), bundle.today);
+    if (!todo) return todayList(collection, today ?? NO_ENTRIES);
     const due = result?.ok ? (result.data as ComponentDataByType["upcoming"]) : [];
     return todoList(collection, todo, due, bundle.today);
-  }, [todo, collection, rows.data, result, bundle.today]);
-  const query = todo ? overview : rows;
+  }, [todo, collection, today, result, bundle.today]);
+  const query = todo ? overview : summary;
   return {
     list,
     loading: query.isPending,

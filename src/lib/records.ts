@@ -18,6 +18,7 @@ import { withTenant } from "@/lib/db/client";
 import { addLocalDays, APP_TZ, localToday } from "@/lib/format";
 import { MAX_ROWS_PER_TABLE } from "@/lib/limits";
 import type { PageFilter } from "@/lib/page-filters";
+import { pickAmountFieldKey } from "@/lib/registry/fields";
 import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
 import type { CustomFilter, CustomQuery } from "@/lib/registry/custom";
 import type { Period } from "@/lib/registry/vocab";
@@ -35,6 +36,7 @@ import {
   PAGE_SIZE,
   periodRange,
   round2,
+  TODAY_ROWS,
   type DayRange,
 } from "@/lib/records-shape";
 // The result types live in the shared package (the Expo app reads the same bodies); re-exported for the web importers.
@@ -155,6 +157,27 @@ export async function summaryValue(
   const where = sql`${periodSql(cfg.period, offset)} ${pageWhere(col, filters)}`;
   const { rows } = await withTenant(tenantId, (tx) => tx.execute<AggregateRow>(aggregateSql(tenantId, col, cfg.field, where)));
   return round2(rows[0]?.[cfg.aggregate]);
+}
+
+// ---- today -------------------------------------------------------------------
+
+/**
+ * Today's entries in the app time zone, by the collection's date field: the newest TODAY_ROWS (by entry number) and
+ * the day's total of its amount field (pickAmountFieldKey) over every entry of the day, not just these, in one query
+ * (the window sum runs before the limit). An entry with no date is not today's, even though occurred_at falls back to
+ * when it was created. Without a date field: the latest entries and no total. Home's Today card draws this.
+ */
+export async function todayEntries(tenantId: string, col: Col): Promise<{ rows: TableRow[]; sum: number | null }> {
+  const date = col.dateFieldKey;
+  const amount = date ? pickAmountFieldKey(col.fields) : null;
+  const day = date ? sql`and ${text(date)} <> '' ${rangeSql(periodRange("today"))}` : sql``;
+  const { rows } = await withTenant(tenantId, (tx) =>
+    tx.execute<TableRow & { sum: string | null }>(sql`
+      select id, seq, data, source, ${amount ? sql`sum(${num(amount)}) over ()` : sql`null::numeric`} as sum
+      from records where ${inCollection(tenantId, col.id)} ${day}
+      order by seq desc limit ${TODAY_ROWS}`),
+  );
+  return { rows: rows.map(({ id, seq, data, source }) => ({ id, seq, data, source })), sum: amount ? round2(rows[0]?.sum) : null };
 }
 
 // ---- chart -------------------------------------------------------------------
