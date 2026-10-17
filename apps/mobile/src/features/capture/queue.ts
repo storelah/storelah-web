@@ -171,6 +171,11 @@ export function bindCaptureQueue(userId: string, o?: MobileQueueOptions): Captur
   return made.queue;
 }
 
+/** Whether the bound queue follows this capture (and announces its outcome), so a list need not follow it too. */
+export function isFollowing(captureId: string): boolean {
+  return bound?.queue.isFollowing(captureId) ?? false;
+}
+
 /** Drops the bound queue (sign-out, account switch). Its cards go with it. */
 export function unbindCaptureQueue(): void {
   unbind();
