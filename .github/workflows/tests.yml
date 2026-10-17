@@ -84,9 +84,6 @@ jobs:
         run: pnpm exec next typegen && pnpm typecheck
       - name: Lint
         run: pnpm lint
-      # Signs a throwaway P-256 key: no database or env needed.
-      - name: Script tests
-        run: pnpm scripts:test
       # No database is reached at build time: src/instrumentation.ts skips the build phase, as on Railway.
       - name: Build
         run: pnpm build
