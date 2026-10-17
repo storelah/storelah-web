@@ -34,6 +34,7 @@ import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { useBuildPick, type TemplateChoice } from "@/store/build-pick";
 import { Banner } from "@/ui/Banner";
+import { label } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
@@ -222,12 +223,12 @@ export function BuildScreen({ template, onSend }: { template?: string; onSend?: 
             <PressableScale
               onPress={drop}
               accessibilityRole="button"
-              accessibilityLabel="Pick Another Template"
+              accessibilityLabel={label("Pick Another Template")}
               testID="build-adopt-other"
               style={styles.other}
             >
               <Text variant="label" system tone="accent">
-                Pick Another Template
+                {label("Pick Another Template")}
               </Text>
             </PressableScale>
           ) : null}
