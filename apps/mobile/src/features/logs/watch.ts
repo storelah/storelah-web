@@ -1,28 +1,25 @@
 // Keeps the Logs feed (and an app's Recordings view) current while entries are worked on elsewhere: a capture made on
 // the web or another device, or one this phone's queue does not follow, would otherwise keep its "Working on it" tile
 // until the screen is refocused or pulled (web src/lib/audio/use-live-captures.ts, useWatchCaptures). Each `processing`
-// row is followed over GET /api/captures/:id/events while one of MAX_WATCH_STREAMS slots is free, else read at
-// GET /api/captures/:id every few seconds; the list is refetched only when what it shows changes: what was heard
-// arrived, or the entry reached its outcome. Captures the queue follows are left to it (the dock announces them), so
-// one capture never has two followers. Watching stops on the outcome, on blur and while the app is not active.
+// row is followed over GET /api/captures/:id/events while one of the queue's stream slots is free (openCaptureStream,
+// shared with the dock, as on the web), else read at GET /api/captures/:id every few seconds; the list is refetched
+// only when what it shows changes: what was heard arrived, or the entry reached its outcome. Captures the queue follows
+// are left to it (the dock announces them), so one capture never has two followers. Watching stops on the outcome, on
+// blur and while the app is not active.
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { useCallback } from "react";
 import { AppState } from "react-native";
 
 import { isFinal, pollDelay } from "@storelah/shared/capture/outbox-core";
-import { STREAM_SILENCE_MS } from "@storelah/shared/capture/queue-core";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
-import { followCapture } from "@/features/capture/follow";
-import { isFollowing } from "@/features/capture/queue";
+import { isFollowing, openCaptureStream } from "@/features/capture/queue";
 import { ApiFailure } from "@/lib/api/client";
 import { getCaptureView } from "@/lib/api/queries/captures";
 import { qk } from "@/lib/api/queries/keys";
 import { invalidateRecords } from "@/lib/api/queries/records";
 
-/** Event streams the list opens at once; the rest are polled. The queue keeps its own slots for the dock's captures. */
-export const MAX_WATCH_STREAMS = 2;
 /** Without a stream, each processing capture is read this often at first (easing off with pollDelay later). */
 export const PROCESSING_CHECK_MS = 3_000;
 
@@ -34,35 +31,22 @@ const isActive = (state: string | null | undefined) => state !== "background" &&
 /** What a watcher reports: the transcript arrived (`final` false), or the outcome (with the view, unless it is gone). */
 type OnChange = (final: boolean, view: Seen | null) => void;
 
-/**
- * Watches every capture in `ids` until each reaches its outcome; returns the stop for all of them. The watchers of one
- * call share the stream slots, so at most MAX_WATCH_STREAMS of them hold an event stream.
- */
+/** Watches every capture in `ids` until each reaches its outcome; returns the stop for all of them. */
 function watchCaptures(ids: string[], onChange: OnChange): () => void {
-  let streams = 0;
-  const stops = ids.map((id) => {
-    const take = () => (streams < MAX_WATCH_STREAMS ? (streams++, true) : false);
-    const release = () => void (streams = Math.max(0, streams - 1));
-    return watchCapture(id, onChange, { take, release });
-  });
+  const stops = ids.map((id) => watchCapture(id, onChange));
   return () => stops.forEach((stop) => stop());
 }
 
-function watchCapture(id: string, onChange: OnChange, slot: { take: () => boolean; release: () => void }): () => void {
+function watchCapture(id: string, onChange: OnChange): () => void {
   const started = Date.now();
   let stopped = false;
   let heard: string | null = null;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
-  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   let closeStream: (() => void) | null = null;
 
   const dropStream = () => {
-    clearTimeout(silenceTimer);
-    if (!closeStream) return;
-    const close = closeStream;
+    closeStream?.();
     closeStream = null;
-    close();
-    slot.release();
   };
   const stop = () => {
     stopped = true;
@@ -104,34 +88,24 @@ function watchCapture(id: string, onChange: OnChange, slot: { take: () => boolea
     dropStream();
     if (!stopped && pollTimer === undefined) schedule();
   };
-  // A stream that says nothing (not even the state the server sends on connect) is given up for polling.
-  const watchSilence = () => {
-    clearTimeout(silenceTimer);
-    silenceTimer = setTimeout(fallBack, STREAM_SILENCE_MS);
-  };
 
-  if (!isFollowing(id) && slot.take()) {
-    const close = followCapture.open(id, {
+  if (!isFollowing(id)) {
+    closeStream = openCaptureStream(id, {
       message: (data) => {
-        if (stopped || !closeStream) return;
+        if (stopped) return;
         // The queue took it on meanwhile: one follower is enough (the poll stays idle while it follows).
         if (isFollowing(id)) return fallBack();
-        clearTimeout(silenceTimer);
         try {
           seen(JSON.parse(data) as Seen);
         } catch {
           // A malformed event changes nothing; the next one (or the poll) says where it is.
         }
       },
-      // follow.ts does not reconnect: a dropped or ended stream goes over to polling.
-      error: () => fallBack(),
+      // Failed for good or silent for STREAM_SILENCE_MS (the queue closed it and gave its slot back): poll instead.
+      giveUp: fallBack,
     });
-    if (close) {
-      closeStream = close;
-      watchSilence();
-    } else slot.release();
   }
-  if (!closeStream && !stopped) schedule();
+  if (!closeStream) schedule();
   return stop;
 }
 

@@ -5,8 +5,10 @@ import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { useEffect } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
+import { createCaptureQueue, MAX_STREAMS, type CaptureQueue } from "@storelah/shared/capture/queue-core";
+
 import { LogsFeed } from "@/features/logs/LogsFeed";
-import { MAX_WATCH_STREAMS, PROCESSING_CHECK_MS } from "@/features/logs/watch";
+import { PROCESSING_CHECK_MS } from "@/features/logs/watch";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -34,19 +36,38 @@ jest.mock("expo-router", () => ({
 
 /** The fake event stream: one per open, with what it was told and whether it was closed. */
 type Stream = { id: string; message: (data: string) => void; error: (closed: boolean) => void; closed: boolean };
-const mockStreams: Stream[] = [];
-jest.mock("@/features/capture/follow", () => ({
-  followCapture: {
-    open: (id: string, on: { message: (data: string) => void; error: (closed: boolean) => void }) => {
-      const s = { id, ...on, closed: false };
-      mockStreams.push(s);
-      return () => void (s.closed = true);
-    },
-  },
-}));
+const streams: Stream[] = [];
+const never = () => new Promise<void>(() => {});
 
+/** A real shared queue on the fake stream: the list's streams take its slots, shared with the dock's. */
+function makeQueue(): CaptureQueue {
+  return createCaptureQueue({
+    store: { all: async () => [], put: async () => {}, update: async () => null, delete: async () => {} },
+    transport: { upload: async () => ({ status: 0, json: null }), get: async () => ({ status: 0, view: null }) },
+    follow: {
+      open: (id, on) => {
+        const s = { id, ...on, closed: false };
+        streams.push(s);
+        return () => void (s.closed = true);
+      },
+    },
+    emit: () => {},
+    clock: {
+      now: () => Date.now(),
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      online: never,
+      visible: never,
+    },
+    randomBytes: (n) => new Uint8Array(n),
+  });
+}
+
+let mockQueue: CaptureQueue;
 const mockFollowed = new Set<string>();
-jest.mock("@/features/capture/queue", () => ({ isFollowing: (id: string) => mockFollowed.has(id) }));
+jest.mock("@/features/capture/queue", () => ({
+  isFollowing: (id: string) => mockFollowed.has(id),
+  openCaptureStream: (...args: Parameters<CaptureQueue["openCaptureStream"]>) => mockQueue.openCaptureStream(...args),
+}));
 
 const fetchMock = jest.fn();
 globalThis.fetch = fetchMock;
@@ -99,8 +120,9 @@ const tile = (id: string) => screen.getByTestId(`log-${id}`);
 beforeEach(() => {
   jest.useFakeTimers();
   fetchMock.mockReset();
-  mockStreams.length = 0;
+  streams.length = 0;
   mockFollowed.clear();
+  mockQueue = makeQueue();
   const listeners = new Set<(s: AppStateStatus) => void>();
   appStateChange = (s) => [...listeners].forEach((cb) => cb(s));
   jest.spyOn(AppState, "addEventListener").mockImplementation((_e, cb) => {
@@ -127,21 +149,21 @@ describe("watching processing rows", () => {
     show();
     expect(await screen.findByText("Listening back…")).toBeOnTheScreen();
     expect(tile("w")).toHaveAccessibleName(/Working on it/);
-    expect(mockStreams.map((s) => s.id)).toEqual(["w"]);
+    expect(streams.map((s) => s.id)).toEqual(["w"]);
     const listAsks = () => paths().filter((p) => p === "/api/captures").length;
     expect(listAsks()).toBe(1);
 
     // The first state only sets what is known; a status that stays processing changes nothing.
-    act(() => mockStreams[0].message(JSON.stringify(view("w", "processing"))));
+    act(() => streams[0].message(JSON.stringify(view("w", "processing"))));
     await act(async () => {});
     expect(listAsks()).toBe(1);
 
     status = "saved";
-    act(() => mockStreams[0].message(JSON.stringify(view("w", "saved", "two eggs"))));
+    act(() => streams[0].message(JSON.stringify(view("w", "saved", "two eggs"))));
     expect(await screen.findByText("“two eggs”")).toBeOnTheScreen();
     expect(tile("w")).toHaveAccessibleName(/Saved/);
     expect(listAsks()).toBe(2);
-    expect(mockStreams[0].closed).toBe(true);
+    expect(streams[0].closed).toBe(true);
   });
 
   it("refetches when what was heard arrives, before the outcome", async () => {
@@ -149,17 +171,17 @@ describe("watching processing rows", () => {
     serve(() => ({ rows: [row("w", "processing", { transcript })], nextCursor: null, now: NOW }));
     show();
     await screen.findByText("Listening back…");
-    act(() => mockStreams[0].message(JSON.stringify(view("w", "processing"))));
+    act(() => streams[0].message(JSON.stringify(view("w", "processing"))));
     transcript = "a coffee";
-    act(() => mockStreams[0].message(JSON.stringify(view("w", "processing", "a coffee"))));
+    act(() => streams[0].message(JSON.stringify(view("w", "processing", "a coffee"))));
     expect(await screen.findByText("“a coffee”")).toBeOnTheScreen();
-    expect(mockStreams[0].closed).toBe(false);
+    expect(streams[0].closed).toBe(false);
   });
 
-  it(`follows at most ${MAX_WATCH_STREAMS} rows over a stream and polls the rest every few seconds`, async () => {
+  it(`follows at most ${MAX_STREAMS} rows over a stream and polls the rest every few seconds`, async () => {
     const done = new Set<string>();
     const rows = () => ({
-      rows: ["a", "b", "c"].map((id) => row(id, done.has(id) ? "failed" : "processing")),
+      rows: ["a", "b", "x", "c"].map((id) => row(id, done.has(id) ? "failed" : "processing")),
       nextCursor: null,
       now: NOW,
     });
@@ -169,9 +191,9 @@ describe("watching processing rows", () => {
     });
     show();
     await screen.findAllByText("Listening back…");
-    expect(mockStreams.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(streams.map((s) => s.id)).toEqual(["a", "b", "x"]);
     // Each stream says where it is on connect, so neither falls back to polling.
-    act(() => mockStreams.forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
+    act(() => streams.forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
     expect(paths()).toEqual(["/api/captures"]);
 
     await act(async () => void jest.advanceTimersByTime(PROCESSING_CHECK_MS));
@@ -186,6 +208,22 @@ describe("watching processing rows", () => {
     expect(tile("a")).toHaveAccessibleName(/Working on it/);
   });
 
+  it("shares the queue's stream slots with the dock's captures", async () => {
+    const dock = mockQueue.openCaptureStream("dock", { message: () => {}, giveUp: () => {} });
+    expect(dock).not.toBeNull();
+    serve(
+      () => ({ rows: ["a", "b", "c"].map((id) => row(id, "processing")), nextCursor: null, now: NOW }),
+      (id) => json(view(id, "processing")),
+    );
+    show();
+    await screen.findAllByText("Listening back…");
+    // The dock holds one of the queue's slots, so the list follows one row fewer and polls the rest.
+    expect(streams.map((s) => s.id)).toEqual(["dock", "a", "b"]);
+    act(() => streams.forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
+    await act(async () => void jest.advanceTimersByTime(PROCESSING_CHECK_MS));
+    expect(paths().filter((p) => p.startsWith("/api/captures/"))).toEqual(["/api/captures/c"]);
+  });
+
   it("polls a row whose stream drops or stays silent", async () => {
     serve(
       () => ({ rows: [row("s", "processing")], nextCursor: null, now: NOW }),
@@ -193,9 +231,9 @@ describe("watching processing rows", () => {
     );
     show();
     await screen.findByText("Listening back…");
-    expect(mockStreams).toHaveLength(1);
+    expect(streams).toHaveLength(1);
     await act(async () => void jest.advanceTimersByTime(3_000));
-    expect(mockStreams[0].closed).toBe(true);
+    expect(streams[0].closed).toBe(true);
     await act(async () => void jest.advanceTimersByTime(PROCESSING_CHECK_MS));
     expect(paths()).toContain("/api/captures/s");
   });
@@ -209,14 +247,14 @@ describe("watching processing rows", () => {
     show();
     await screen.findByText("Listening back…");
     await act(async () => void jest.advanceTimersByTime(PROCESSING_CHECK_MS * 4));
-    expect(mockStreams).toHaveLength(0);
+    expect(streams).toHaveLength(0);
     expect(paths()).toEqual(["/api/captures"]);
   });
 
   it("stops watching on blur and while the app is away, and starts again on return", async () => {
     serve(
       () => ({
-        rows: [row("w", "processing"), row("p1", "processing"), row("p2", "processing")],
+        rows: ["w", "p1", "p2", "p3"].map((id) => row(id, "processing")),
         nextCursor: null,
         now: NOW,
       }),
@@ -224,27 +262,28 @@ describe("watching processing rows", () => {
     );
     show();
     await screen.findAllByText("Listening back…");
-    expect(mockStreams).toHaveLength(2);
-    act(() => mockStreams.forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
+    expect(streams).toHaveLength(MAX_STREAMS);
+    act(() => streams.forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
 
     act(() => mockBlur?.());
-    expect(mockStreams.every((s) => s.closed)).toBe(true);
+    expect(streams.every((s) => s.closed)).toBe(true);
     fetchMock.mockClear();
     await act(async () => void jest.advanceTimersByTime(PROCESSING_CHECK_MS * 4));
     expect(fetchMock).not.toHaveBeenCalled();
 
     act(() => mockRefocus?.());
-    expect(mockStreams).toHaveLength(4);
-    act(() => mockStreams.slice(2).forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
+    // Blur gave every slot back to the queue.
+    expect(streams).toHaveLength(2 * MAX_STREAMS);
+    act(() => streams.slice(MAX_STREAMS).forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
 
     act(() => appStateChange?.("background"));
-    expect(mockStreams.every((s) => s.closed)).toBe(true);
+    expect(streams.every((s) => s.closed)).toBe(true);
     fetchMock.mockClear();
     await act(async () => void jest.advanceTimersByTime(PROCESSING_CHECK_MS * 4));
     expect(paths().filter((p) => p.startsWith("/api/captures/"))).toEqual([]);
 
     act(() => appStateChange?.("active"));
-    expect(mockStreams).toHaveLength(6);
-    expect(mockStreams.slice(4).every((s) => !s.closed)).toBe(true);
+    expect(streams).toHaveLength(3 * MAX_STREAMS);
+    expect(streams.slice(2 * MAX_STREAMS).every((s) => !s.closed)).toBe(true);
   });
 });
