@@ -16,7 +16,7 @@ jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async (
 const mockSetParams = jest.fn();
 const mockNavigate = jest.fn();
 let mockParams: { slug: string; view?: string } = { slug: "gym" };
-let mockOptions: { title?: string; headerRight?: () => ReactNode } = {};
+let mockOptions: { title?: string; headerTitle?: () => ReactNode; headerRight?: () => ReactNode } = {};
 let mockBlur: (() => void) | null = null;
 const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
 jest.mock("expo-router", () => ({
@@ -189,6 +189,17 @@ describe("app page frame", () => {
     expect(screen.getByTestId("app-view-overview").props.accessibilityState).toMatchObject({ selected: true });
     // structure is labelled "Settings", as on the web.
     expect(screen.getByLabelText("Settings")).toBeTruthy();
+  });
+
+  it("hands the bar a small title with the app's name, for once the title row scrolls under it", async () => {
+    respond(200, bundle());
+    show();
+    await screen.findByText("This week");
+    // Rendered on its own, as the native header renders it (hidden from VoiceOver: the title row is the heading).
+    render(<>{mockOptions.headerTitle?.()}</>);
+    expect(screen.getByTestId("app-bar-title", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText("Gym", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByText("Gym")).toBeNull();
   });
 
   it("switches views through the route, the overview keeping a clean URL", async () => {
