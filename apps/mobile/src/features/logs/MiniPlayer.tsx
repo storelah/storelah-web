@@ -25,7 +25,7 @@ import { useDockStore } from "@/store/dock";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { onDark, RADII, SPACE, useInk } from "@/ui/tokens";
 
 /** m:ss, as the web player shows it. */
 export const clock = (s: number) =>
@@ -51,6 +51,8 @@ export function MiniPlayer({ captureId }: { captureId: string }) {
   const sourced = useRef(false);
   // While the dock records, the recording owns the audio session: playing now would go out of the speaker into it.
   const recording = useDockStore((s) => s.phase === "recording");
+  // Its pill takes the raised grey on a dark sheet (an entry's detail), the page's grey on a light one.
+  const ground = useInk();
 
   // Started once it plays; given up once the player reports a source it could not load (a 404 for an expired file, a
   // dropped connection). Adjusted while rendering, as React prefers to an effect.
@@ -130,11 +132,11 @@ export function MiniPlayer({ captureId }: { captureId: string }) {
       accessibilityState={{ busy: starting, disabled: recording }}
       disabled={recording}
       testID="mini-player"
-      style={styles.pill}
+      style={[styles.pill, { backgroundColor: onDark(ground) ? ground.surface2 : ground.surface }]}
     >
       <View style={styles.glyph}>
         {starting && !playing ? (
-          <ActivityIndicator size="small" color={COLORS.ink3} />
+          <ActivityIndicator size="small" color={ground.ink3} />
         ) : (
           <Icon name={playing ? "pause" : "play"} size={15} tone={ink} strokeWidth={2} />
         )}
@@ -170,7 +172,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.md - 2,
     borderRadius: RADII.pill,
     borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
   },
   glyph: { width: 16, height: 16, alignItems: "center", justifyContent: "center" },
 });

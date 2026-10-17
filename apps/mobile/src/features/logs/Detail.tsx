@@ -1,16 +1,15 @@
-// One Notifications entry in a sheet (web NotificationsFeed EntrySheet + EntryDetails): the app it went into and its
-// status as its row says them, what was heard and when, then only what the person can act on. A held entry's picker (one tap on an app saves it; HeldConfirm, the
-// held sheet's own), a saved entry's "View saved data" (folded), and the recording as one "Play audio" pill at the
-// right. It opens on the row's copy from the Notifications cache (no spinner first) and reads the capture fresh, again every few
+// One Notifications entry in a dark sheet sized to what it holds (web NotificationsFeed EntrySheet + EntryDetails): the
+// app it went into and its status as its row says them, what was heard as the sheet's large quote and when, then the
+// recording's "Play audio" and what the person can act on or look at. A held entry's picker (one tap on an app saves
+// it; HeldConfirm, the held sheet's own, on its own light card) and a saved entry's row(s) as saved, shown at once. It
+// opens on the row's copy from the Notifications cache (no spinner first) and reads the capture fresh, again every few
 // seconds while it is still being worked on. A held entry settled here also moves on its dock card, which sent the
 // person here.
 import { useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import Animated from "react-native-reanimated";
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { placeName } from "@storelah/shared/capture/held-reason";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { timeOfDay } from "@storelah/shared/logs/days";
 import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
@@ -24,13 +23,10 @@ import { useCaptureView, type CapturesPage } from "@/lib/api/queries/captures";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";
-import { Icon } from "@/ui/Icon";
-import { FADE_IN, QUICK_FADE_OUT } from "@/ui/motion";
-import { PressableScale } from "@/ui/Pressable";
 import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { COLORS, DarkInkProvider, FONTS, HOME, InkProvider, RADII, SPACE } from "@/ui/tokens";
 
 import { isSaved, notificationOf, StatusMark, titleOf, type MarkSubject } from "./marks";
 import { MiniPlayer } from "./MiniPlayer";
@@ -38,6 +34,9 @@ import { MiniPlayer } from "./MiniPlayer";
 type LogRowData = CapturesPage["rows"][number];
 /** What the sheet's header and body read: a row's fields, from the cached row or the fresh capture. */
 type Subject = MarkSubject & { kind: string; createdAt: string; mediaKey?: string | null };
+
+/** The sheet's ground: the dark band's raised card grey (Home's Today card), a step lighter than the page's black. */
+export const DETAIL_GROUND = HOME.card;
 
 /** While an entry is still being worked on, how often the sheet reads it again. */
 export const DETAIL_POLL_MS = 3_000;
@@ -89,66 +88,84 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
   const onChange = useSettleCapture(captureId, { queue, onClose });
 
   const close = <SheetClose onPress={onClose} testID="capture-detail-close" />;
+  // Sized to what it holds (the route's detents fit its contents), so it scrolls only past the screen's height.
+  const { height } = useWindowDimensions();
 
   return (
-    <ScrollView
-      style={styles.fill}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + SPACE.lg }]}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="interactive"
-      automaticallyAdjustKeyboardInsets
-      testID="capture-detail"
-    >
-      {subject ? (
-        <Header subject={subject} aside={close} />
-      ) : (
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Skeleton width="35%" height={16} />
-            <Skeleton width="80%" height={20} />
-            <Skeleton width="25%" height={14} />
+    <DarkInkProvider>
+      <ScrollView
+        style={[styles.sheet, { maxHeight: height - insets.top }]}
+        // iOS's fitted sheet already pads its foot by the home indicator's inset; Android's does not.
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: (Platform.OS === "ios" ? 0 : insets.bottom) + SPACE.lg },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
+        indicatorStyle="white"
+        testID="capture-detail"
+      >
+        {subject ? (
+          <Header subject={subject} aside={close} />
+        ) : (
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Skeleton width="35%" height={16} />
+              <Skeleton width="80%" height={28} />
+              <Skeleton width="25%" height={14} />
+            </View>
+            {close}
           </View>
-          {close}
-        </View>
-      )}
+        )}
 
-      {view.isError && !view.data ? (
-        <Banner
-          tone="bad"
-          title={NOTIFICATION_LOAD_FAILED.entry}
-          message={failureText(view.error)}
-          action={{ label: "Try Again", onPress: () => void view.refetch() }}
-          testID="capture-detail-error"
-        />
-      ) : null}
+        {view.isError && !view.data ? (
+          <Banner
+            tone="bad"
+            title={NOTIFICATION_LOAD_FAILED.entry}
+            message={failureText(view.error)}
+            action={{ label: "Try Again", onPress: () => void view.refetch() }}
+            testID="capture-detail-error"
+          />
+        ) : null}
 
-      {subject?.status === "needs_confirmation" ? (
-        view.data ? (
-          state === "readOnly" ? (
-            <Text variant="body" tone="ink2" testID="capture-detail-read-only">
-              It’s waiting for you to choose where to save it. Changes are turned off for this account, so it can’t be
-              saved from here.
-            </Text>
-          ) : (
-            <HeldConfirm result={view.data} onChange={onChange} kind={subject.kind === "text" ? "text" : "voice"} />
+        {subject && hasRecording(subject) ? (
+          <View style={styles.player}>
+            <MiniPlayer captureId={subject.id} />
+          </View>
+        ) : null}
+
+        {subject?.status === "needs_confirmation" ? (
+          view.data ? (
+            state === "readOnly" ? (
+              <Text variant="body" tone="ink2" testID="capture-detail-read-only">
+                It’s waiting for you to choose where to save it. Changes are turned off for this account, so it can’t be
+                saved from here.
+              </Text>
+            ) : (
+              // The held sheet's picker is drawn for the page's light ground, so it keeps it on its own card here.
+              <InkProvider dark={false}>
+                <View style={styles.picker} testID="capture-detail-picker">
+                  <HeldConfirm
+                    result={view.data}
+                    onChange={onChange}
+                    kind={subject.kind === "text" ? "text" : "voice"}
+                  />
+                </View>
+              </InkProvider>
+            )
+          ) : view.isError ? null : (
+            <View style={styles.loading} testID="capture-detail-loading">
+              <Skeleton width="55%" height={20} />
+              <Skeleton height={56} radius={RADII.md} />
+              <Skeleton height={56} radius={RADII.md} />
+            </View>
           )
-        ) : view.isError ? null : (
-          <View style={styles.loading} testID="capture-detail-loading">
-            <Skeleton width="55%" height={20} />
-            <Skeleton height={56} radius={RADII.md} />
-            <Skeleton height={56} radius={RADII.md} />
-          </View>
-        )
-      ) : null}
+        ) : null}
 
-      {subject && isSaved(subject) ? <StoredData view={view.data} failed={view.isError} /> : null}
-
-      {subject && hasRecording(subject) ? (
-        <View style={styles.player}>
-          <MiniPlayer captureId={subject.id} />
-        </View>
-      ) : null}
-    </ScrollView>
+        {subject && isSaved(subject) ? <StoredRows view={view.data} failed={view.isError} /> : null}
+      </ScrollView>
+    </DarkInkProvider>
   );
 }
 
@@ -171,7 +188,12 @@ function Header({ subject, aside }: { subject: Subject; aside: ReactNode }) {
             </View>
           ) : null}
         </View>
-        <Text variant="heading" tone={subject.transcript ? "ink" : "ink3"} testID="capture-detail-title">
+        <Text
+          variant="title"
+          tone={subject.transcript ? "ink" : "ink3"}
+          style={styles.quote}
+          testID="capture-detail-title"
+        >
           {titleOf(subject)}
         </Text>
         <Text variant="caption" tone="ink3" testID="capture-detail-meta">
@@ -184,49 +206,13 @@ function Header({ subject, aside }: { subject: Subject; aside: ReactNode }) {
 }
 
 /**
- * "View saved data", folded by default: the app and table, and the row(s) this entry saved there as they were saved
- * (captures.entries; later edits in the app are not reflected).
+ * The row(s) this entry saved, shown at once under the quote, as they were saved (captures.entries; later edits in the
+ * app are not reflected).
  */
-function StoredData({ view, failed }: { view: CaptureResponse | undefined; failed: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={styles.disclosure}>
-      <PressableScale
-        onPress={() => setOpen((o) => !o)}
-        haptic="selection"
-        feedback="opacity"
-        accessibilityRole="button"
-        accessibilityLabel="View saved data"
-        accessibilityState={{ expanded: open }}
-        testID="capture-detail-stored-toggle"
-        style={styles.disclosureHead}
-      >
-        <Text variant="label" tone="ink2">
-          View saved data
-        </Text>
-        <View style={open && styles.flipped}>
-          <Icon name="chevronDown" size={16} tone="ink3" strokeWidth={1.8} />
-        </View>
-      </PressableScale>
-      {open ? (
-        <Animated.View
-          entering={FADE_IN}
-          exiting={QUICK_FADE_OUT}
-          style={styles.disclosureBody}
-          testID="capture-detail-stored"
-        >
-          <StoredRows view={view} failed={failed} />
-        </Animated.View>
-      ) : null}
-    </View>
-  );
-}
-
 function StoredRows({ view, failed }: { view: CaptureResponse | undefined; failed: boolean }) {
   if (!view) {
     return failed ? null : (
-      <View style={styles.loading}>
-        <Skeleton width="50%" height={14} />
+      <View style={styles.loading} testID="capture-detail-stored-loading">
         <Skeleton height={88} radius={RADII.md} />
       </View>
     );
@@ -248,34 +234,29 @@ function StoredRows({ view, failed }: { view: CaptureResponse | undefined; faile
     );
   }
   return (
-    <View style={styles.stored}>
-      <Text variant="caption" tone="ink2" numberOfLines={1}>
-        {placeName(collection.appName, collection.label)}
-      </Text>
+    <View testID="capture-detail-stored">
       <EntryFields fields={collection.fields} rows={rows} editable={false} testID="capture-detail-fields" />
     </View>
   );
 }
 
+// One rhythm down the sheet: SPACE.lg between its parts (header, player, picker or table), SPACE.sm inside the header.
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: COLORS.bg },
-  content: { paddingHorizontal: SPACE.lg - 4, paddingTop: SPACE.lg, gap: SPACE.md + 4 },
+  sheet: { flexGrow: 0, backgroundColor: DETAIL_GROUND },
+  content: { paddingHorizontal: SPACE.lg - 4, paddingTop: SPACE.lg, gap: SPACE.lg },
   header: { flexDirection: "row", alignItems: "flex-start", gap: SPACE.sm + 4 },
-  headerText: { flex: 1, gap: SPACE.xs },
-  app: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  headerText: { flex: 1, gap: SPACE.sm },
+  app: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, minHeight: 30 },
   status: { flexDirection: "row", alignItems: "center", gap: SPACE.xs + 2 },
+  // The sheet's hero: what was said, large and tight.
+  quote: { fontFamily: FONTS.semibold, fontSize: 27, lineHeight: 32, letterSpacing: -0.5 },
   loading: { gap: SPACE.sm + 4 },
-  player: { flexDirection: "row", justifyContent: "flex-end" },
-  disclosure: { gap: SPACE.sm },
-  disclosureHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 44,
-    paddingHorizontal: SPACE.xs,
+  player: { flexDirection: "row", justifyContent: "flex-start" },
+  picker: {
+    padding: SPACE.md,
+    borderRadius: RADII.lg,
+    borderCurve: "continuous",
+    backgroundColor: COLORS.bg,
   },
-  disclosureBody: { gap: SPACE.sm },
-  flipped: { transform: [{ rotate: "180deg" }] },
-  stored: { gap: SPACE.sm + 4 },
   shrink: { flexShrink: 1 },
 });

@@ -21,5 +21,5 @@ export default function CaptureDetailScreen() {
 
   if (state === "loading") return <SessionPending />;
   if ((state !== "ready" && state !== "readOnly") || captureId === "") return <Redirect href="/" />;
-  return <CaptureDetail captureId={captureId} onClose={close} />;
+  return <CaptureDetail key={captureId} captureId={captureId} onClose={close} />;
 }

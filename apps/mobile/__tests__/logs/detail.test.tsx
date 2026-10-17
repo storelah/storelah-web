@@ -1,5 +1,5 @@
 // The capture detail sheet (T41b): it opens on the row's cached copy and reads the capture fresh, shows a saved entry's
-// stored rows folded, a held entry's picker (not for a read-only account; settled there, its dock card is read again),
+// stored rows at once (no toggle), a held entry's picker (not for a read-only account; settled there, its dock card is read again),
 // and the recording as a pill whose player is handed the session Cookie header, since the native player fetches
 // GET /api/captures/:id/audio itself. Its header names the app and status as the entry's row does.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -261,7 +261,7 @@ describe("capture detail sheet", () => {
       pageParams: [null],
     });
 
-  it("opens on the cached row, then shows the saved rows folded under View saved data and the player", async () => {
+  it("opens on the cached row, then shows the saved rows at once and the player", async () => {
     let release!: () => void;
     fetchMock.mockImplementationOnce(
       () =>
@@ -280,11 +280,14 @@ describe("capture detail sheet", () => {
     expect(screen.getByTestId("mini-player")).toBeOnTheScreen();
     await waitFor(() => expect(path(0)).toBe("/api/captures/cap-1"));
 
+    // Until the fresh copy arrives, the table's place is held.
+    expect(screen.getByTestId("capture-detail-stored-loading")).toBeOnTheScreen();
     await act(async () => release());
-    expect(screen.queryByTestId("capture-detail-stored")).toBeNull();
-    activate(screen.getByTestId("capture-detail-stored-toggle"));
+    // Shown at once, with no toggle and no "app › table" line: the app's name is the header's.
     const stored = await screen.findByTestId("capture-detail-stored");
-    expect(within(stored).getByText("Money › Expenses")).toBeOnTheScreen();
+    expect(screen.queryByTestId("capture-detail-stored-toggle")).toBeNull();
+    expect(screen.queryByText("View saved data")).toBeNull();
+    expect(within(stored).queryByText("Money › Expenses")).toBeNull();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(within(stored).getByText("nasi lemak")).toBeOnTheScreen();
   });
@@ -346,9 +349,8 @@ describe("capture detail sheet", () => {
     expect(JSON.parse(String(init.body))).toMatchObject({ action: "confirm", collectionId: "col-1" });
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.queryByTestId("held-question")).toBeNull();
-    activate(screen.getByTestId("capture-detail-stored-toggle"));
     const stored = await screen.findByTestId("capture-detail-stored");
-    expect(within(stored).getByText("Money › Expenses")).toBeOnTheScreen();
+    expect(within(stored).getByText("nasi lemak")).toBeOnTheScreen();
   });
 
   it("keeps a read-only account from filing a held entry, and never binds the queue the dock leaves off", async () => {

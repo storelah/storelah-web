@@ -4,7 +4,7 @@ import { StyleSheet } from "react-native";
 
 import { Icon } from "./Icon";
 import { PressableScale } from "./Pressable";
-import { COLORS } from "./tokens";
+import { onDark, useInk } from "./tokens";
 
 const SIZE = 30;
 
@@ -18,6 +18,8 @@ export function SheetClose({
   /** What closing leaves behind, when that is not obvious ("Leaves it waiting in Notifications"). */
   accessibilityHint?: string;
 }) {
+  // On a dark sheet (an entry's detail) the raised grey, as the page's grey is on a light one.
+  const ink = useInk();
   return (
     <PressableScale
       onPress={onPress}
@@ -25,7 +27,7 @@ export function SheetClose({
       accessibilityLabel="Close"
       accessibilityHint={accessibilityHint}
       testID={testID}
-      style={styles.close}
+      style={[styles.close, { backgroundColor: onDark(ink) ? ink.surface2 : ink.surface }]}
     >
       <Icon name="close" size={14} tone="ink2" strokeWidth={2} />
     </PressableScale>
@@ -39,6 +41,5 @@ const styles = StyleSheet.create({
     borderRadius: SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
   },
 });
