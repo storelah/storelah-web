@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { fetch as expoFetch } from "expo/fetch";
 import * as Haptics from "expo-haptics";
 import { useEffect, useState, type ReactNode } from "react";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { CHAT_BUSY, CHAT_TOO_LONG } from "@storelah/shared/ai/prompt-limits";
@@ -343,6 +344,9 @@ describe("fixture replay", () => {
     expect(builds[0].headers.get("cookie")).toBe("storelah.session=abc");
 
     // Tapping an answer completes the tool call; the next request goes without another send.
+    const dismiss = jest.mocked(KeyboardController.dismiss);
+    dismiss.mockClear();
+    expect(dismiss).not.toHaveBeenCalled();
     await answer();
     expect(await screen.findByTestId("build-part-app")).toBeOnTheScreen();
     expect(builds).toHaveLength(2);
@@ -353,6 +357,8 @@ describe("fixture replay", () => {
     expect(screen.getByText(`Built ${BUILT.name}`)).toBeOnTheScreen();
     // The build landing while the chat is open is felt once.
     expect(hapticCount("notification:success")).toBe(1);
+    // and puts the keyboard away, so the finished app's card and Open App are in view.
+    expect(dismiss).toHaveBeenCalledTimes(1);
     // The finished app is drawn from its exported spec, like a template card.
     expect(screen.getByText("Stores workouts")).toBeOnTheScreen();
     expect(await screen.findByTestId("build-part-view")).toBeOnTheScreen();
@@ -616,14 +622,17 @@ describe("reopen", () => {
   };
 
   it("reopens a conversation named by the route, with its template, and goes on from it", async () => {
+    const dismiss = jest.mocked(KeyboardController.dismiss);
+    dismiss.mockClear();
     serve({ [`GET /api/conversations/${SAVED_ID}`]: () => json(200, saved) });
     replies = [() => streamResponse(FIRST_REPLY)];
     show(<Routed c={SAVED_ID} />);
     expect(screen.getByTestId("build-reopening")).toBeOnTheScreen();
     expect(await screen.findByText("Track my lifts")).toBeOnTheScreen();
     expect(await screen.findByTestId("build-part-app")).toBeOnTheScreen();
-    // An app built before the chat was reopened is not felt again.
+    // An app built before the chat was reopened is not felt again, nor does it take the keyboard away.
     expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+    expect(dismiss).not.toHaveBeenCalled();
     // A tool step that never finished shows as stopped in a reopened conversation, not working.
     expect(screen.getByText("The view was not finished")).toBeOnTheScreen();
     // Its app was built: the header says so.

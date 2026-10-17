@@ -132,12 +132,20 @@ tags: [build, ai]
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: SIM-M6-build-ready
+# Open App clear of the header and the composer: Maestro counts a button scrolled under the header as visible, and a
+# tap there lands on the bar (the chat follows its end, so the button can only be above, never under the composer).
 - scrollUntilVisible:
     element:
       id: "app-ready-open"
-    direction: DOWN
+      below: "Back"
+      above:
+        id: "build-prompt"
+    direction: UP
 - tapOn:
     id: "app-ready-open"
+    below: "Back"
+    above:
+      id: "build-prompt"
 - extendedWaitUntil:
     visible:
       id: "app-header"
