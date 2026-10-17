@@ -135,6 +135,46 @@ describe("todayList", () => {
       ["Someday", "", false],
     ]);
   });
+
+  it("leaves out unfinished entries older than the Upcoming card's overdueDays, as the card does", () => {
+    const doses = comp("still", "upcoming", {
+      collection: "tasks",
+      dateField: "due",
+      titleField: "task",
+      statusField: "status",
+      doneValue: "done",
+      overdueDays: 1,
+    });
+    const rows = [
+      row("m1", { task: "Missed last week", due: "2026-10-09", status: "missed" }),
+      row("m2", { task: "Yesterday's", due: "2026-10-15", status: "due" }),
+      row("m3", { task: "Today's", due: "2026-10-16", status: "due" }),
+    ];
+    const list = todayList(tasks, [doses], rows, "2026-10-16");
+    expect(list.total).toBe("2 open");
+    expect(list.items.map((i) => i.title)).toEqual(["Yesterday's", "Today's"]);
+    // Without overdueDays, the card's default (30 days) holds.
+    const loose = { ...doses, config: { ...doses.config, overdueDays: undefined } } as Comp;
+    expect(todayList(tasks, [loose], rows, "2026-10-16").total).toBe("3 open");
+  });
+
+  it("reads a datetime due field's day in the app's time zone", () => {
+    const appts = {
+      ...tasks,
+      fields: [field("task", "text", 0), field("due", "datetime", 1), field("status", "select", 2)],
+    };
+    const upcoming = comp("next", "upcoming", {
+      collection: "tasks",
+      dateField: "due",
+      titleField: "task",
+      statusField: "status",
+      doneValue: "done",
+    });
+    // 07:00 on the 17th in Kuala Lumpur is the 16th in UTC.
+    const rows = [row("a1", { task: "Dentist", due: "2026-10-16T23:00:00Z", status: "todo" })];
+    const list = todayList(appts as Collection, [upcoming], rows, "2026-10-17");
+    expect(list.items[0]).toMatchObject({ title: "Dentist", trailing: "Today", late: false });
+  });
 });
 
 describe("homeDate", () => {

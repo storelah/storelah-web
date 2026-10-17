@@ -15,6 +15,7 @@ import { useOverviewData } from "@/lib/api/queries/data";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { cardNode } from "@/renderer/Renderer";
 import { GlanceContext } from "@/renderer/glance";
+import { Banner } from "@/ui/Banner";
 import { Icon } from "@/ui/Icon";
 import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
@@ -104,6 +105,18 @@ function Glance({ bundle }: { bundle: AppBundle }) {
       <Text tone="ink3" style={styles.nothing}>
         Nothing to show at a glance. Open the app to see it all.
       </Text>
+    );
+  }
+  // As the Overview does (Renderer): only a glance with nothing to show says the read failed, with a way to retry.
+  if (query.error && !query.data) {
+    return (
+      <Banner
+        tone="bad"
+        testID="home-glance-error"
+        title="These cards did not load"
+        message="Check your connection, then try again."
+        action={{ label: "Try Again", onPress: () => void query.refetch() }}
+      />
     );
   }
   const env = {

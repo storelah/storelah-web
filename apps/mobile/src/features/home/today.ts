@@ -1,7 +1,9 @@
 // The pure half of Home (app/(tabs)/apps/index.tsx): which of an app's Overview cards its top sheet shows, which table
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
+import { addDays } from "@storelah/shared/clock";
 import { formatValue, MONTHS, WEEKDAYS } from "@storelah/shared/format";
 import { dayKey, timeOfDay } from "@storelah/shared/logs/days";
+import { UPCOMING_DEFAULTS, type UpcomingConfig } from "@storelah/shared/registry/components";
 import { upcomingRelative } from "@storelah/shared/render/upcoming";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
@@ -44,14 +46,25 @@ export function homeCollection(bundle: Pick<AppBundle, "collections" | "componen
   return bundle.collections.find((c) => c.key === key) ?? bundle.collections[0];
 }
 
-/** A to-do table: an Upcoming card on it marks entries done by a status value. */
-type TodoShape = { dateField: string; titleField: string; statusField: string; doneValue: string };
+/**
+ * A to-do table: an Upcoming card on it marks entries done by a status value. Its `overdueDays` bounds how far back an
+ * unfinished entry still counts, as the card's own query does (upcomingRows in src/lib/records.ts).
+ */
+type TodoShape = Pick<UpcomingConfig, "dateField" | "titleField"> & {
+  statusField: string;
+  doneValue: string;
+  overdueDays: number;
+};
 
 function todoShape(col: Collection, components: readonly Comp[]): TodoShape | null {
   for (const c of components) {
     if (c.type !== "upcoming" || collectionKey(c) !== col.key) continue;
-    const cfg = c.config as Partial<TodoShape>;
-    if (cfg.dateField && cfg.titleField && cfg.statusField && cfg.doneValue != null) return cfg as TodoShape;
+    const cfg = c.config as Partial<UpcomingConfig>;
+    if (cfg.dateField && cfg.titleField && cfg.statusField && cfg.doneValue != null) {
+      const { dateField, titleField, statusField, doneValue } = cfg;
+      const overdueDays = cfg.overdueDays ?? UPCOMING_DEFAULTS.overdueDays;
+      return { dateField, titleField, statusField, doneValue, overdueDays };
+    }
   }
   return null;
 }
@@ -101,9 +114,13 @@ export function todayList(
   const todo = todoShape(col, components);
   if (todo) {
     const titleField = byKey.get(todo.titleField);
+    const dueField = byKey.get(todo.dateField);
+    // The card's window: an unfinished entry due before it has gone stale (a missed dose) and is no longer open.
+    const from = addDays(today, -todo.overdueDays);
     const open = rows
       .filter((r) => r.data[todo.statusField] !== todo.doneValue)
-      .map((r) => ({ r, due: filled(r.data[todo.dateField]) ? String(r.data[todo.dateField]).slice(0, 10) : null }))
+      .map((r) => ({ r, due: dueField ? dayOf(r.data[todo.dateField], dueField) : null }))
+      .filter(({ due }) => due == null || due >= from)
       .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
     return {
       kind: "todo",

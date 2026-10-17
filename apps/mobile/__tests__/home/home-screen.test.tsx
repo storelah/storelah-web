@@ -87,6 +87,8 @@ const TODAY = "2026-10-16";
 
 let mockPending: { captureId: string; transcript: string }[] = [];
 let seedRows = true;
+/** Money's Overview has a figure card, so its glance reads the batch (left unseeded). */
+let moneyGlance = false;
 function seed() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(qk.apps, {
@@ -105,7 +107,11 @@ function seed() {
   });
   client.setQueryData(
     qk.app("money"),
-    bundle(app("money", "Money", "wallet"), [expenses], [comp("spent", "table", { collection: "expenses" })]),
+    bundle(
+      app("money", "Money", "wallet"),
+      [expenses],
+      [comp("spent", moneyGlance ? "summary_card" : "table", { collection: "expenses" })],
+    ),
   );
   client.setQueryData(
     qk.app("todos"),
@@ -168,6 +174,7 @@ beforeEach(() => {
   mockCards = [];
   mockPending = [];
   seedRows = true;
+  moneyGlance = false;
   mockPush.mockClear();
   useHomeStore.setState({ focused: false, slug: null });
 });
@@ -269,6 +276,25 @@ describe("Home", () => {
       await waitFor(() => expect(screen.getByText("Money did not load.")).toBeOnTheScreen());
       expect(screen.queryByText("Nothing yet today")).toBeNull();
       expect(screen.getByRole("button", { name: "Try Again" })).toBeOnTheScreen();
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
+
+  it("says when the glance cards did not load, instead of pulsing forever", async () => {
+    moneyGlance = true;
+    const fetchMock = jest.fn(() => Promise.reject(new TypeError("offline")));
+    const before = globalThis.fetch;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      show();
+      await waitFor(() => expect(screen.getByTestId("home-glance-error")).toBeOnTheScreen());
+      expect(screen.getByText("These cards did not load")).toBeOnTheScreen();
+      fetchMock.mockClear();
+      fireEvent(screen.getByRole("button", { name: "Try Again" }), "accessibilityAction", {
+        nativeEvent: { actionName: "activate" },
+      });
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     } finally {
       globalThis.fetch = before;
     }
