@@ -5,7 +5,7 @@
 // shared with the dock, as on the web), else read at GET /api/captures/:id every few seconds; the list is refetched
 // only when what it shows changes: what was heard arrived, or the entry reached its outcome. Captures the queue follows
 // are left to it (the dock announces them), so one capture never has two followers. Watching stops on the outcome, on
-// blur and while the app is not active.
+// blur and while the app is in the background.
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { useCallback } from "react";
@@ -24,9 +24,6 @@ import { invalidateRecords } from "@/lib/api/queries/records";
 export const PROCESSING_CHECK_MS = 3_000;
 
 type Seen = Pick<CaptureResponse, "capture">;
-
-/** "unknown" (the moment the app starts) counts as active; "inactive" and "background" do not. */
-const isActive = (state: string | null | undefined) => state !== "background" && state !== "inactive";
 
 /** What a watcher reports: the transcript arrived (`final` false), or the outcome (with the view, unless it is gone). */
 type OnChange = (final: boolean, view: Seen | null) => void;
@@ -117,7 +114,7 @@ function refreshLists(client: QueryClient, final: boolean, view: Seen | null) {
 /**
  * Refetches the capture lists when one of these `processing` captures changes in a way a list shows (what was heard
  * arrived, or its outcome), and the records it went into on its outcome. Only while the screen is focused and the app
- * is active; captures this phone's queue follows are left to it.
+ * is not in the background; captures this phone's queue follows are left to it.
  */
 export function useWatchCaptures(ids: string[]) {
   const client = useQueryClient();
@@ -127,7 +124,7 @@ export function useWatchCaptures(ids: string[]) {
       if (!key) return;
       let stop: (() => void) | null = null;
       const start = () => {
-        if (stop || !isActive(AppState.currentState)) return;
+        if (stop || AppState.currentState === "background") return;
         stop = watchCaptures(key.split(","), (final, view) => refreshLists(client, final, view));
       };
       const pause = () => {
@@ -135,7 +132,13 @@ export function useWatchCaptures(ids: string[]) {
         stop = null;
       };
       start();
-      const sub = AppState.addEventListener("change", (state) => (isActive(state) ? start() : pause()));
+      // Only a real departure counts, the rule LogsFeed and listenForFocus use: iOS goes "inactive" without leaving the
+      // foreground (Control Center, a call banner, Face ID, a half swipe into the switcher), so that keeps every stream
+      // and poll. Leaving the app always passes through "background"; "active" after it starts them again.
+      const sub = AppState.addEventListener("change", (state) => {
+        if (state === "background") pause();
+        else if (state === "active") start();
+      });
       return () => {
         sub.remove();
         pause();

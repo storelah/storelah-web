@@ -276,6 +276,12 @@ describe("watching processing rows", () => {
     expect(streams).toHaveLength(2 * MAX_STREAMS);
     act(() => streams.slice(MAX_STREAMS).forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
 
+    // iOS "inactive" (Control Center, Face ID, a banner) is not leaving the app: every stream stays open.
+    act(() => appStateChange?.("inactive"));
+    expect(streams.slice(MAX_STREAMS).every((s) => !s.closed)).toBe(true);
+    act(() => appStateChange?.("active"));
+    expect(streams).toHaveLength(2 * MAX_STREAMS);
+
     act(() => appStateChange?.("background"));
     expect(streams.every((s) => s.closed)).toBe(true);
     fetchMock.mockClear();

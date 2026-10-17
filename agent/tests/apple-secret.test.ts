@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, verify } from "node:crypto";
 import { describe, it } from "node:test";
-import { APPLE_MAX_TTL_S, DEFAULT_TTL_S, createAppleClientSecret, run } from "./apple-secret";
+import { APPLE_MAX_TTL_S, DEFAULT_TTL_S, createAppleClientSecret, run } from "../../scripts/apple-secret";
 
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
