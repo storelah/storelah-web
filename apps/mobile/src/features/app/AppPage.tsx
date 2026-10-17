@@ -95,8 +95,11 @@ export function AppPage({
   const screen = (
     <Stack.Screen
       options={{
+        // The app's name is the page's own title row (AppHeader), next to its description toggle, so the bar stays
+        // empty; `title` still names the screen for the back menu.
         title: app?.name ?? "",
-        headerLargeTitleEnabled: true,
+        headerTitle: "",
+        headerLargeTitleEnabled: false,
         headerBackTitle: "Apps",
         headerRight:
           app && canEdit
