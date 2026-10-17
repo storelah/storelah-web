@@ -96,7 +96,7 @@ function CartesianBody({ model, fmt, onColor }: { model: ChartModel; fmt: Fmt; o
         bars={!lines}
         dots={lines ? model.series.map((s) => ({ key: s.key, color: s.color })) : []}
       >
-        {({ points, chartBounds, animate }) => {
+        {({ points, chartBounds, baseline, animate }) => {
           const first = points[model.series[0].key];
           if (lines) {
             return model.series.map((s) => (
@@ -104,7 +104,7 @@ function CartesianBody({ model, fmt, onColor }: { model: ChartModel; fmt: Fmt; o
                 {model.layout === "single" ? (
                   <Area
                     points={points[s.key]}
-                    y0={chartBounds.bottom}
+                    y0={baseline}
                     curveType="natural"
                     color={s.color}
                     opacity={onColor ? 0.12 : 0.08}

@@ -30,8 +30,17 @@ export type PlotAnimation = { type: "timing"; duration: number; easing: typeof E
 export type PlotDraw = {
   points: Record<YKey, PointsArray>;
   chartBounds: ChartBounds;
+  /** Where 0 sits: a line's fill stands on this, not on the bounds' bottom (lines sit LINE_INSET above it). */
+  baseline: number;
   animate: PlotAnimation;
 };
+
+/**
+ * Room under the value 0 on a line plot: victory clips the series to the chart bounds, so a line running along 0 on
+ * the bottom edge lost the lower half of its stroke and read thinner than the rest. Half the widest line (2.5) plus
+ * its round cap, so a flat stretch at 0 shows the full stroke.
+ */
+export const LINE_INSET = 2;
 
 /** Room above the plot for the press readout. */
 const READOUT = 18;
@@ -104,7 +113,7 @@ export function CartesianPlot({
         xKey="i"
         yKeys={yKeys}
         padding={{ top: READOUT, left: 0, right: 4, bottom: 0 }}
-        domainPadding={bars ? { left: 20, right: 20 } : { left: 6, right: 6, top: 6 }}
+        domainPadding={bars ? { left: 20, right: 20 } : { left: 6, right: 6, top: 6, bottom: LINE_INSET }}
         domain={{ y: yDomain ?? [0] }}
         chartPressState={state}
         chartPressConfig={{ pan: { activateAfterLongPress: 150 } }}
@@ -128,9 +137,14 @@ export function CartesianPlot({
         ]}
         frame={{ lineWidth: 0 }}
       >
-        {({ points, chartBounds }) => (
+        {({ points, chartBounds, yScale }) => (
           <>
-            {children({ points: points as Record<YKey, PointsArray>, chartBounds, animate })}
+            {children({
+              points: points as Record<YKey, PointsArray>,
+              chartBounds,
+              baseline: Math.min(chartBounds.bottom, yScale(0)),
+              animate,
+            })}
             {isActive ? (
               <>
                 <Line p1={from} p2={to} color={ink.legend} strokeWidth={1} />
