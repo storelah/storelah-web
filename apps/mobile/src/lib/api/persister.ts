@@ -5,12 +5,12 @@
 // Rules: only settled successes are kept (never an error, a pending fetch or a mutation); a query can opt out with
 // `meta: { persist: false }`, and one that asks to be forgotten sooner than MAX_AGE_MS (its gcTime) is never kept, so a
 // copy that lives only while its screen is open (a chat in Build) is never drawn from disk later; anything older than
-// MAX_AGE_MS is dropped on save and on restore; every installed binary (marketing version and build number in the
-// buster, so each TestFlight or store build) starts from empty, since a cached shape may no longer match. The cache is
-// one user's: every change of who is signed in (resetSessionCache) clears it, and writes are serialised with clears, so
-// a save already under way can never land after the clear and bring the last user's data back.
+// MAX_AGE_MS is dropped on save and on restore; a new app version or a CACHE_FORMAT bump (both in the buster) starts
+// from empty, since a cached shape may no longer match, but a new build number alone does not (see CACHE_FORMAT). The
+// cache is one user's: every change of who is signed in (resetSessionCache) clears it, and writes are serialised with
+// clears, so a save already under way can never land after the clear and bring the last user's data back.
 import { dehydrate, hydrate, type DehydratedState, type Query, type QueryClient } from "@tanstack/react-query";
-import * as Application from "expo-application";
+import Constants from "expo-constants";
 import { Storage } from "expo-sqlite/kv-store";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
@@ -31,18 +31,19 @@ export const MAX_SAVED_CHARS = 2_000_000;
 /** A launch waits this long at most for the restore; a slow disk never holds the splash screen. */
 export const RESTORE_TIMEOUT_MS = 1500;
 
-/** Bump CACHE_FORMAT when what is saved changes shape without a new binary (a JS-only change to a persisted answer). */
+/**
+ * Bump CACHE_FORMAT in any change that alters the shape of a persisted answer. EAS raises only the build number
+ * (eas.json `appVersionSource: "remote"`, `autoIncrement`) and the marketing version stays put, so a new build alone
+ * does not empty the cache; reading the build number would need a native module outside the dependency set.
+ */
 const CACHE_FORMAT = 1;
 
-/**
- * Pure: the buster for one installed binary. EAS raises only the build number (eas.json `appVersionSource: "remote"`,
- * `autoIncrement`) while the marketing version stays put, so the build number is what tells two builds apart.
- */
-export function cacheBuster(version: string | null, build: string | null, format: number = CACHE_FORMAT): string {
-  return `${version ?? "dev"}:${build ?? "dev"}:${format}`;
+/** Pure: the buster for one app version and cache format. */
+export function cacheBuster(version: string | undefined, format: number = CACHE_FORMAT): string {
+  return `${version ?? "dev"}:${format}`;
 }
 
-export const CACHE_BUSTER = cacheBuster(Application.nativeApplicationVersion, Application.nativeBuildVersion);
+export const CACHE_BUSTER = cacheBuster(Constants.expoConfig?.version);
 
 type Saved = { buster: string; savedAt: number; state: DehydratedState };
 
