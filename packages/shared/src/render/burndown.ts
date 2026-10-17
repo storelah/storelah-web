@@ -3,6 +3,11 @@ import type { DayBucket } from "../records/component-data";
 import type { DayRange } from "../records/shape";
 import { addLocalDays } from "../format";
 
+/** The dash of the even-pace line (dashed unless the config asks for solid); undefined draws it solid. */
+export function paceDash(style: "dashed" | "solid" | undefined): [number, number] | undefined {
+  return style === "solid" ? undefined : [5, 5];
+}
+
 /** Days from `from` up to (not including) `to`. */
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 

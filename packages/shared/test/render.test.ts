@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import type { FieldLike } from "../src/domain/dto";
 import type { CustomResult } from "../src/records/component-data";
 import type { CustomBlock, CustomConfig } from "../src/registry/custom";
-import { burndownPace, burndownSeries, burndownVerdict } from "../src/render/burndown";
+import { burndownPace, burndownSeries, burndownVerdict, paceDash } from "../src/render/burndown";
 import { calendarMonth, calendarThresholds } from "../src/render/calendar";
 import { byValue, choicesOf } from "../src/render/choices";
 import { cardFill, onColorTokens } from "../src/render/color-card";
@@ -186,6 +186,8 @@ test("goal, summary and burn-down verdicts", () => {
   assert.deepEqual([s.actual.slice(0, 3), s.ideal[0], s.ideal[30], s.spent], [[10, 15, null], 10, 310, 15]);
   assert.equal(burndownVerdict(pace, 310, (v) => String(Math.round(v))), "On pace to overspend by 310");
   assert.equal(burndownVerdict(burndownPace(310, range, "2026-09-30", 0), 310, String), "Not started");
+  // The even-pace line is a target: dashed unless an app asks for solid.
+  assert.deepEqual([paceDash(undefined), paceDash("dashed"), paceDash("solid")], [[5, 5], [5, 5], undefined]);
 });
 
 test("calendar, upcoming, kanban and heatmap layouts", () => {
