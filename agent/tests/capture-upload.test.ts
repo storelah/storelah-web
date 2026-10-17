@@ -70,6 +70,13 @@ test("a WAV's length is the bytes present at the recorder's rate", () => {
   const broken = wav(1);
   broken.set([0x6a, 0x75, 0x6e, 0x6b], 12); // "junk" instead of "fmt "
   assert.equal(wavSeconds(broken), null);
+  // Two "fmt " chunks: which one a decoder reads is not ours to guess, so the WAV is refused.
+  const one = wav(1);
+  const twice = new Uint8Array(one.length + 24);
+  twice.set(one.subarray(0, 36));
+  twice.set(one.subarray(12, 36), 36);
+  twice.set(one.subarray(36), 60);
+  assert.equal(wavSeconds(twice), null);
 });
 
 test("only the recorder's WAV format is taken", () => {
