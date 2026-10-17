@@ -1,10 +1,14 @@
 // Home's layout maths (features/home/HomeScreen.tsx): how tall the top sheet's glance is, how many rows the Today card
-// below it has room for and how the band shares what they leave, and which glance card is at the top of a scrolled
-// glance. Pure numbers in pt, no React, so
+// below it has room for, how much taller the sheet grows so a short card still ends just over the orb, and which
+// glance card is at the top of a scrolled glance. Pure numbers in pt, no React, so
 // they are tested alone.
 import type { ScrollAnchor } from "@/store/home";
+import { SPACE } from "@/ui/tokens";
 
-/** The most of the screen's height the top sheet takes: past it, its glance scrolls inside it. */
+/**
+ * The most of the screen's height the top sheet's own content takes: past it, its glance scrolls inside it. The sheet
+ * itself can be taller, when a short Today card leaves the band room (sheetFloor).
+ */
 export const HOME_SHEET_CAP = 0.55;
 
 /**
@@ -30,13 +34,48 @@ export function rowsThatFit(room: number, row: number, min: number, max: number)
 }
 
 /**
- * The Today card's room on the band (the screen under the sheet, down to the tab bar's top edge): what is left once the
- * switcher and the band's three gaps (sheet to switcher, switcher to card, card to bar) take their least. The card
- * lists the whole rows that fit in it; what its rows leave over is shared by the three gaps alike (HomeScreen's
- * spacers grow evenly).
+ * The band's spacing under the sheet (the design's): the switcher's row starts `aboveSwitcher` under the sheet's foot,
+ * the Today card `belowSwitcher` under the row, and the card's foot stays `aboveOrb` over the top of the bar's orb.
  */
-export function todayRoom(band: number, switcher: number, gap: number): number {
-  return Math.max(0, band - switcher - 3 * gap);
+export const HOME_BAND = { aboveSwitcher: SPACE.md + SPACE.xs, belowSwitcher: SPACE.sm + SPACE.xs, aboveOrb: SPACE.lg };
+
+/** From the screen's foot to the top of the bar's orb: the bar's height, less the orb's inset in the pill. */
+export function orbReach(barHeight: number, pill: number, orb: number): number {
+  return barHeight - Math.max(0, (pill - orb) / 2);
+}
+
+/**
+ * The Today card's room on the band: `band` is the screen under the sheet (at its own height) down to the orb's top;
+ * the switcher's row and the band's fixed gaps take theirs, the card lists the whole rows that fit in what is left.
+ */
+export function todayRoom(band: number, switcher: number): number {
+  const { aboveSwitcher, belowSwitcher, aboveOrb } = HOME_BAND;
+  return Math.max(0, band - aboveSwitcher - switcher - belowSwitcher - aboveOrb);
+}
+
+/**
+ * The least height of the sheet (pt) that keeps the Today card's foot `aboveOrb` over the orb: `reach` is the screen
+ * down to the orb's top, less anything else on the band (the read-only notice). A short card grows the sheet; a card
+ * that fills its room leaves it at its own height (the sheet takes the larger of the two).
+ */
+export function sheetFloor(reach: number, switcher: number, card: number): number {
+  const { aboveSwitcher, belowSwitcher, aboveOrb } = HOME_BAND;
+  return Math.max(0, reach - aboveSwitcher - switcher - belowSwitcher - card - aboveOrb);
+}
+
+/**
+ * The sheet's glance and the space it opens above the date row when the sheet is held taller than its content
+ * (`floor`, from sheetFloor): a capped glance takes the extra first (it scrolls less), what is left goes above the date.
+ */
+export function sheetFill(
+  content: number,
+  chrome: number,
+  screen: number,
+  floor: number,
+  cap = HOME_SHEET_CAP,
+): { glance: number; spare: number } {
+  const glance = Math.max(glanceHeight(content, chrome, screen, cap), Math.min(content, floor - chrome));
+  return { glance, spare: Math.max(0, floor - chrome - glance) };
 }
 
 /** A card's place in the glance's scrolled content (onLayout, relative to the glance's content). */

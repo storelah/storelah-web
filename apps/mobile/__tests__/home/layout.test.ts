@@ -4,9 +4,13 @@ import {
   anchorAt,
   glanceHeight,
   glanceScrolls,
+  HOME_BAND,
   HOME_SHEET_CAP,
   offsetOf,
+  orbReach,
   rowsThatFit,
+  sheetFill,
+  sheetFloor,
   todayRoom,
 } from "@/features/home/layout";
 
@@ -41,19 +45,40 @@ describe("rowsThatFit", () => {
 });
 
 describe("todayRoom", () => {
-  it("leaves the card the band less the switcher and the three least gaps", () => {
-    // iPhone 18 Pro (874 pt): a 470 pt sheet over a 98 pt bar leaves 306 pt of band; 36 pt switcher, 3 × 16 gaps.
-    expect(todayRoom(874 - 470 - 98, 36, 16)).toBe(222);
+  it("leaves the card the band down to the orb less the switcher and the fixed gaps (20, 12, 24)", () => {
+    // iPhone 18 Pro (874 pt): a 98 pt bar puts the orb's top 94 pt over the foot; a 470 pt sheet leaves 310 pt.
+    expect(orbReach(98, 64, 56)).toBe(94);
+    expect(todayRoom(874 - 94 - 470, 36)).toBe(218);
   });
 
   it("fits fewer whole rows on a smaller screen, at least one, and is never negative", () => {
     // iPhone 17e (844 pt): the same sheet leaves 30 pt less, so 46 pt rows under a 56 pt head and foot drop to 2.
-    const pro = rowsThatFit(todayRoom(874 - 470 - 98, 36, 16) - 56, 46, 1, 8);
-    const small = rowsThatFit(todayRoom(844 - 470 - 98, 36, 16) - 56, 46, 1, 8);
+    const pro = rowsThatFit(todayRoom(874 - 94 - 470, 36) - 56, 46, 1, 8);
+    const small = rowsThatFit(todayRoom(844 - 94 - 470, 36) - 56, 46, 1, 8);
     expect(pro).toBe(3);
     expect(small).toBe(2);
-    expect(todayRoom(100, 36, 16)).toBe(16);
-    expect(todayRoom(40, 36, 16)).toBe(0);
+    expect(todayRoom(100, 36)).toBe(8);
+    expect(todayRoom(40, 36)).toBe(0);
+  });
+});
+
+describe("sheetFloor and sheetFill", () => {
+  it("grows the sheet so a short card ends 24 pt over the orb", () => {
+    // 780 pt down to the orb, a 36 pt switcher and a 56 pt empty card: the sheet is held at 780 − 20 − 36 − 12 − 56 − 24.
+    expect(sheetFloor(780, 36, 56)).toBe(632);
+    expect(HOME_BAND).toEqual({ aboveSwitcher: 20, belowSwitcher: 12, aboveOrb: 24 });
+    expect(sheetFloor(100, 36, 400)).toBe(0);
+  });
+
+  it("gives a capped glance the extra first, then the space above the date row", () => {
+    // 874 pt screen, 175 pt chrome: the cap leaves the glance 305.7 pt.
+    expect(sheetFill(200, 175, 874, 0)).toEqual({ glance: 200, spare: 0 });
+    expect(sheetFill(200, 175, 874, 500)).toEqual({ glance: 200, spare: 125 });
+    const capped = sheetFill(400, 175, 874, 520);
+    expect(capped.glance).toBe(345);
+    expect(capped.spare).toBe(0);
+    const roomy = sheetFill(400, 175, 874, 700);
+    expect(roomy).toEqual({ glance: 400, spare: 125 });
   });
 });
 

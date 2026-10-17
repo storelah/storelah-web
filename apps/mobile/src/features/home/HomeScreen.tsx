@@ -9,10 +9,10 @@
 // Swiping sideways anywhere on Home moves between apps: a pan drives `progress` (the selected index, fractional
 // mid-swipe) on the UI thread and settles on the nearest app with the finger's velocity; the switcher follows it.
 //
-// The sheet is as tall as the selected app's glance, up to its cap, and the Today card lists as many whole rows as fit
-// between it and the tab bar. The band's three gaps (sheet to switcher, switcher to card, card to the bar's top edge)
-// share alike what the card's whole rows leave over (less than a row), so it does not collect at the foot; only an app
-// with too few rows to fill the band leaves the rest under its card, so its switcher stays with the sheet.
+// The band keeps the design's fixed spacing (features/home/layout.ts HOME_BAND): the switcher 20 pt under the sheet, the
+// Today card 12 pt under it, and the card's foot 24 pt over the orb's top. The sheet is as tall as the selected app's
+// glance, up to its cap, and the Today card lists as many whole rows as fit between it and the orb; whatever the card
+// leaves (a short list, or less than a row) grows the sheet, so nothing collects between the card and the bar.
 //
 // "Open", or the glance pulled up past its end, opens the app page out of the sheet: the page fades in while the
 // sheet's white grows down over the band, both driven by Home's own transition progress, which also turns the tab bar
@@ -40,7 +40,12 @@ import { Starters } from "@/features/apps/Starters";
 import { cardAppSlug } from "@/features/capture/JobCardStack";
 import { useDock } from "@/features/capture/Dock";
 import { useCaptureCards } from "@/features/capture/queue";
-import { useFloatingTabBarHeight, useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
+import {
+  ORB_SIZE,
+  TAB_BAR_HEIGHT,
+  useFloatingTabBarHeight,
+  useFloatingTabBarInset,
+} from "@/features/shell/FloatingTabBar";
 import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
@@ -54,7 +59,7 @@ import { COLORS, DarkInkProvider, HOME, SPACE } from "@/ui/tokens";
 
 import { AppSwitcher } from "./AppSwitcher";
 import { ListenCard, ListeningHeader } from "./Listening";
-import { todayRoom } from "./layout";
+import { HOME_BAND, orbReach, sheetFloor, todayRoom } from "./layout";
 import { TodayCard, TodayCardLoading } from "./TodayCard";
 import { glanceComponents, homeCollection } from "./today";
 import { TopSheet } from "./TopSheet";
@@ -71,13 +76,6 @@ const NO_CARDS: never[] = [];
 
 /** How far the sheet's white grows over the band for a full pull (the rest comes with the page's transition). */
 const PULL_SHARE = 0.3;
-/** The least of each of the band's three gaps: the sheet's own inset, so the screen keeps one rhythm. */
-const BAND_GAP = SPACE.md;
-/**
- * The most the gaps above the card grow to. Whole rows leave less than a row over, shared by the three gaps well
- * under it; an app with a short list would otherwise float its switcher halfway down the screen, away from its sheet.
- */
-const BAND_GAP_MAX = SPACE.xl;
 
 /**
  * Home's own stack transition, 0..1 of Home on screen, or null outside a native stack (tests). A screen in the stack
@@ -274,12 +272,14 @@ export function HomeScreen() {
   const leave = useDerivedValue(() => (opening.get() ? 1 - homeShown.get() : 0));
   const bandStyle = useAnimatedStyle(() => ({ opacity: 1 - grow.get() }));
 
-  // Today's room: the band under the sheet (at its height for this app) down to the tab bar's top edge, less the
-  // switcher and the band's least gaps.
+  // Today's room: the band under the sheet (at its own height for this app) down to the orb's top, less the switcher
+  // and the band's fixed gaps. The card's measured height then sets the sheet's floor: what the card leaves grows it.
   const [sheetH, setSheetH] = useState<number | null>(null);
   const [switcherH, setSwitcherH] = useState(36);
   const [noticeH, setNoticeH] = useState(0);
-  const room = sheetH == null ? undefined : todayRoom(screen - sheetH - noticeH - barHeight, switcherH, BAND_GAP);
+  const [cardH, setCardH] = useState<number | null>(null);
+  const reach = screen - orbReach(barHeight, TAB_BAR_HEIGHT, ORB_SIZE) - noticeH;
+  const room = sheetH == null ? undefined : todayRoom(reach - sheetH, switcherH);
   // The page itself scrolls only when it is taller than the screen (very large text, the starters): otherwise a drag
   // up on the sheet is the glance's (its own scroll, then its pull into the app page), never the page's.
   const [pageH, setPageH] = useState({ content: 0, view: 0 });
@@ -290,6 +290,13 @@ export function HomeScreen() {
     setPageH((p) => ({ ...p, view }));
   }, []);
   const onSwitcher = useCallback((e: LayoutChangeEvent) => setSwitcherH(e.nativeEvent.layout.height), []);
+  // The listening card stands in for Today while recording: the sheet holds still under it.
+  const onCard = useCallback(
+    (e: LayoutChangeEvent) => {
+      if (!recording) setCardH(e.nativeEvent.layout.height);
+    },
+    [recording],
+  );
   const onNotice = useCallback((e: LayoutChangeEvent) => setNoticeH(e.nativeEvent.layout.height), []);
 
   const noApps = data != null && apps.length === 0;
@@ -298,6 +305,8 @@ export function HomeScreen() {
   // floating stack only shows while idle anyway, and flipping it would flash the stack over Home as a recording ends.
   const loadingApp = !!app && bundle.isPending;
   const inline = (!!bundle.data && !!collection) || loadingApp;
+  // Only under a card: the starters or a failure keep the sheet at its own height.
+  const floor = cardH != null && (inline || recording) ? sheetFloor(reach, switcherH, cardH) : 0;
   const setInline = useHomeStore((s) => s.setInline);
   useEffect(() => {
     setInline(inline);
@@ -326,6 +335,7 @@ export function HomeScreen() {
             onOpen={app ? open : null}
             today={today}
             onHeight={setSheetH}
+            floor={floor}
             pull={pull}
             latch={latch}
             grow={grow}
@@ -359,7 +369,7 @@ export function HomeScreen() {
         ) : null}
         <DarkInkProvider>
           <Animated.View style={[styles.band, bandStyle]}>
-            <View style={[styles.gap, styles.gapAbove]} testID="home-band-gap" />
+            <View style={styles.aboveSwitcher} testID="home-band-gap" />
             <View onLayout={onSwitcher}>
               {recording ? (
                 <ListeningHeader />
@@ -367,8 +377,8 @@ export function HomeScreen() {
                 <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} />
               ) : null}
             </View>
-            <View style={[styles.gap, styles.gapAbove]} testID="home-band-gap" />
-            <View>
+            <View style={styles.belowSwitcher} testID="home-band-gap" />
+            <View onLayout={onCard} testID="home-today-slot">
               {recording ? (
                 <ListenCard meter={meter} />
               ) : bundle.data && collection ? (
@@ -384,7 +394,7 @@ export function HomeScreen() {
                 <TodayCardLoading cards={cards} onDismiss={dismiss} room={room} />
               ) : null}
             </View>
-            <View style={styles.gap} testID="home-band-gap" />
+            <View style={styles.foot} testID="home-band-gap" />
           </Animated.View>
         </DarkInkProvider>
       </ScrollView>
@@ -398,10 +408,11 @@ const styles = StyleSheet.create({
   // Over the band: the sheet's white grows down over it into the app page.
   sheetLayer: { zIndex: 1 },
   content: { flexGrow: 1 },
-  // Fills the screen under the sheet down to the bar; its three gaps grow alike from their least (BAND_GAP), the two
-  // above the card up to BAND_GAP_MAX.
+  // Fills the screen under the sheet down to the bar's top edge. The gaps above and below the switcher are fixed; the
+  // foot runs from the card to the bar (the sheet's floor keeps it at HOME_BAND.aboveOrb over the orb).
   band: { flexGrow: 1 },
-  gap: { flexGrow: 1, flexShrink: 0, flexBasis: BAND_GAP },
-  gapAbove: { maxHeight: BAND_GAP_MAX },
+  aboveSwitcher: { height: HOME_BAND.aboveSwitcher },
+  belowSwitcher: { height: HOME_BAND.belowSwitcher },
+  foot: { flexGrow: 1, flexShrink: 0, flexBasis: HOME_BAND.aboveOrb - (TAB_BAR_HEIGHT - ORB_SIZE) / 2 },
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
 });
