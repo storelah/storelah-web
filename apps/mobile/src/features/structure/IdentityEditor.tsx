@@ -13,6 +13,7 @@ import { AppIcon } from "@/features/apps/AppIcon";
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle, useAppIdentity, type AppBundle } from "@/lib/api/queries/apps";
 import { Banner } from "@/ui/Banner";
+import { label } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
@@ -107,7 +108,7 @@ function Editor({ app, onClose }: { app: AppBundle["app"]; onClose: () => void }
             </Text>
           </PressableScale>
           <Text variant="heading" style={styles.barTitle} numberOfLines={1}>
-            Edit App
+            {label("Edit App")}
           </Text>
           <PressableScale
             onPress={onSave}
