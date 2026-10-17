@@ -18,17 +18,25 @@ export function appleSignInEnabled(): boolean {
   return flag === "1" || flag === "true";
 }
 
+/** Whether this device can sign in with Apple now: the build ships it and the device supports it. Never throws. */
+export async function appleSignInAvailable(): Promise<boolean> {
+  if (!appleSignInEnabled()) return false;
+  try {
+    return await AppleAuthentication.isAvailableAsync();
+  } catch {
+    return false;
+  }
+}
+
 /** Whether to draw the Apple button: the flag is on and the device supports it (false until the check resolves). */
 export function useAppleSignInAvailable(): boolean {
   const [available, setAvailable] = useState(false);
   useEffect(() => {
     if (!appleSignInEnabled()) return;
     let live = true;
-    AppleAuthentication.isAvailableAsync()
-      .then((ok) => {
-        if (live) setAvailable(ok);
-      })
-      .catch(() => {});
+    void appleSignInAvailable().then((ok) => {
+      if (live) setAvailable(ok);
+    });
     return () => {
       live = false;
     };
