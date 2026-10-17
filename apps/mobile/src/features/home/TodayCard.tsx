@@ -29,6 +29,7 @@ import { label as platformLabel } from "@/ui/copy";
 import { Icon } from "@/ui/Icon";
 import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
+import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { FONTS, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
@@ -329,13 +330,12 @@ function Ring() {
 }
 
 function Placeholder() {
-  const ink = useInk();
   return (
     <View testID="home-today-loading">
       {[0, 1].map((i) => (
         <View key={i} style={styles.row}>
           <View style={styles.lead} />
-          <View style={[styles.bar, { backgroundColor: ink.surface2 }]} />
+          <Skeleton height={14} radius={RADII.sm} style={styles.bar} />
         </View>
       ))}
     </View>
@@ -368,5 +368,5 @@ const styles = StyleSheet.create({
   text: { flex: 1, minWidth: 0 },
   due: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20 },
   dismiss: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
-  bar: { flex: 1, height: 14, borderRadius: RADII.sm },
+  bar: { flex: 1 },
 });
