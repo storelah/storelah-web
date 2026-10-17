@@ -1,7 +1,7 @@
 // One app in the grid with edit mode on it (web AppsGrid.tsx): hold the card and the grid starts to shake, the card
 // lifts and its menu opens beside it; moving the held finger closes the menu and drags the card, and dropping it on the
 // trash asks to delete the app. In edit mode any card is picked up after a short hold (a swipe still scrolls), its ×
-// badge asks to delete it, and a tap opens its name and icon sheet. VoiceOver and TalkBack get the same choices as
+// badge asks to delete it, and a tap opens its rename sheet. VoiceOver and TalkBack get the same choices as
 // actions on the card, and the Done button ends it all.
 //
 // Motion (MOTION.md): the shake is state (the grid can be changed now), the lift and the trash shrink are feedback, the
@@ -159,7 +159,7 @@ function EditModeCardImpl({
 
   const a11y = useMemo<PressAction[]>(
     () => [
-      { name: "editIdentity", label: "Edit Name & Icon", onAction: () => actions.editIdentity(slug) },
+      { name: "editIdentity", label: "Rename App", onAction: () => actions.editIdentity(slug) },
       { name: "delete", label: "Delete App", onAction: () => actions.askDelete(slug) },
     ],
     [actions, slug],
@@ -175,7 +175,7 @@ function EditModeCardImpl({
           <AppCard
             app={app}
             onPress={editing ? () => actions.editIdentity(slug) : undefined}
-            accessibilityHint={editing ? "Edits the app's name and icon" : undefined}
+            accessibilityHint={editing ? "Renames the app" : undefined}
             actions={a11y}
           />
           {editing && !dragged ? (
@@ -227,7 +227,7 @@ function AppMenu({
       testID={`app-menu-${app.slug}`}
       items={[
         {
-          label: "Edit Name & Icon",
+          label: "Rename App",
           icon: "edit",
           onPress: () => actions.editIdentity(app.slug),
           testID: `app-menu-edit-${app.slug}`,

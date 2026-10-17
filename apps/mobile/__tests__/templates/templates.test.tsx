@@ -129,6 +129,7 @@ describe("gallery", () => {
     await screen.findByText("To-do list");
     expect(calls()).toEqual(["GET /api/templates?detail=1"]);
     expect(screen.getByText("Ada · Adopted 12 times")).toBeOnTheScreen();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     fireEvent.press(screen.getByTestId("chip-money"));
     await waitFor(() => expect(screen.queryByText("To-do list")).toBeNull());
     fireEvent.press(screen.getByTestId("template-card-budget"));
@@ -183,6 +184,7 @@ describe("template page and actions", () => {
     await screen.findByText("Storelah · Adopted 12 times");
     expect(screen.getByText("What you'll store")).toBeOnTheScreen();
     expect(screen.getByText("Shown with sample entries")).toBeOnTheScreen();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.queryByTestId("template-delete")).toBeNull();
     fireEvent.press(screen.getByTestId("template-customise"));
     expect(mockPush).toHaveBeenCalledWith(`/build?template=${t.slug}`);

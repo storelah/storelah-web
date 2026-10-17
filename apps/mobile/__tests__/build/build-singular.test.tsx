@@ -154,7 +154,7 @@ describe("one Build at a time", () => {
     ["un-picked with ✕", () => fireEvent.press(screen.getByTestId("build-unpick"))],
     [
       "another one picked from its preview",
-      () => act(() => useBuildPick.getState().choose({ slug: "todo-list", name: "To-do list", icon: null }, "choose")),
+      () => act(() => useBuildPick.getState().choose({ slug: "todo-list", name: "To-do list" }, "choose")),
     ],
   ])("picks the template it opened with again after it was %s", async (_how, move) => {
     const view = renderRouter(routes, { initialUrl: "/build?template=gym", wrapper: Wrapper });

@@ -178,6 +178,8 @@ describe("HeldConfirm: which app", () => {
     expect(screen.getByTestId("held-heard")).toHaveTextContent("You said “nasi lemak twelve”");
     const rows = screen.getAllByTestId(/^held-place-/).map((el) => el.props.testID as string);
     expect(rows).toEqual(["held-place-col-1", "held-place-col-2"]);
+    // Places are named, not pictured.
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
   });
 
   it("a tap saves it there: the contract's confirm body, then the confirmed capture with the server's rows", async () => {
@@ -214,6 +216,7 @@ describe("HeldConfirm: which app", () => {
     expect(screen.getByTestId("held-others")).toBeTruthy();
     expect(screen.getByTestId("held-place-col-3")).toHaveTextContent("Workouts");
     expect(screen.getByTestId("held-place-col-4")).toHaveTextContent("Runs");
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
   });
 
   it("edits under 'What will be saved' go with that place", async () => {
@@ -296,6 +299,7 @@ describe("HeldConfirm: a missing detail", () => {
     expect(screen.getByTestId("held-question")).toHaveTextContent("How much was it?");
     expect(screen.queryByTestId("held-field-item-input")).toBeNull();
     expect(screen.getByTestId("held-save")).toBeDisabled();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     fireEvent.changeText(screen.getByTestId("held-field-amount-input"), "12.50");
     expect(screen.getByTestId("held-save")).not.toBeDisabled();
     activate(screen.getByTestId("held-save"));

@@ -20,7 +20,7 @@ const ROWS = Array.from({ length: 6 }, (_, i) => i);
 
 type AppCardProps = {
   app: AppWithCollections;
-  /** In place of opening the app (edit mode: the name and icon sheet). */
+  /** In place of opening the app (edit mode: the rename sheet). */
   onPress?: () => void;
   accessibilityHint?: string;
   /** VoiceOver and TalkBack's other actions on the card (what its long press offers). */

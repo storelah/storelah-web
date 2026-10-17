@@ -175,6 +175,9 @@ describe("app page frame", () => {
     expect(screen.getByText("12")).toBeTruthy();
     expect(mockOptions.title).toBe("Gym");
     expect(screen.getByText("Sets and reps")).toBeTruthy();
+    // No app icon (nor its old "Edit name and icon" button): the large title names the app.
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
+    expect(screen.queryByTestId("app-identity")).toBeNull();
     expect(screen.getByTestId("app-view-overview").props.accessibilityState).toMatchObject({ selected: true });
     // structure is labelled "Settings", as on the web.
     expect(screen.getByLabelText("Settings")).toBeTruthy();

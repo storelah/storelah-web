@@ -27,3 +27,6 @@ appId: com.storelah.app
     id: "overview-error"
 - assertNotVisible:
     id: "problem-.*"
+# No 3D app icon anywhere on mobile: the large title names the app.
+- assertNotVisible:
+    id: "app-icon-.*"

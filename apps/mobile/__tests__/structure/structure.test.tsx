@@ -2,7 +2,7 @@
 // against a mocked API: columns are listed with their type and options, added (POST .../fields with only what the type
 // uses) and removed after an alert that names the components going with them (DELETE .../fields/:id); the publish
 // sheet makes a draft (POST /api/templates), shows it and publishes or discards it; Delete App needs the typed name and
-// an alert, sends it, and leaves for the Apps tab; the identity sheet PATCHes {name, icon}.
+// an alert, sends it, and leaves for the Apps tab; the rename sheet PATCHes {name}.
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Alert, type AlertButton } from "react-native";
@@ -242,8 +242,11 @@ describe("Settings view", () => {
     expect(screen.queryByTestId("delete-app")).toBeNull();
   });
 
-  it("opens the name and icon sheet and the publish sheet", () => {
+  it("opens the rename sheet and the publish sheet", () => {
     mount(<StructureView bundle={makeBundle()} canEdit />);
+    // The name row shows the name, no app icon.
+    expect(screen.getByRole("button", { name: "Name, Gym Log" })).toBeOnTheScreen();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     activate("structure-identity");
     expect(mockPush).toHaveBeenLastCalledWith("/apps/gym/identity");
     activate("publish-template-open");
@@ -437,7 +440,7 @@ describe("publish sheet", () => {
 });
 
 describe("identity sheet", () => {
-  it("previews the picked icon and saves {name, icon}", async () => {
+  it("edits the name only: no icon is shown or picked, and the save sends {name} so the stored icon stays", async () => {
     // The server keeps what was saved: the refetch after the save brings it back.
     let saved = makeBundle();
     reply = (s) => {
@@ -449,16 +452,13 @@ describe("identity sheet", () => {
     const onClose = jest.fn();
     mount(<IdentityEditor slug="gym" onClose={onClose} />);
     client.setQueryData(qk.apps, { apps: [{ ...makeBundle().app, collections: [] }] });
-    expect(screen.getByTestId("identity-icon-dumbbell")).toBeChecked();
-    activate("identity-icon-heart");
-    expect(screen.getByTestId("identity-preview")).toContainElement(
-      screen.getAllByTestId("app-icon-heart", { includeHiddenElements: true })[0],
-    );
+    expect(screen.queryAllByTestId(/^(app|identity)-icon-/, { includeHiddenElements: true })).toHaveLength(0);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     fireEvent.changeText(screen.getByTestId("identity-name"), "  Lifts  ");
     activate("identity-save");
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(writes()).toEqual([{ path: "/api/apps/gym", method: "PATCH", body: { name: "Lifts", icon: "heart" } }]);
-    expect(client.getQueryData<AppBundle>(qk.app("gym"))?.app).toMatchObject({ name: "Lifts", icon: "heart" });
+    expect(writes()).toEqual([{ path: "/api/apps/gym", method: "PATCH", body: { name: "Lifts" } }]);
+    expect(client.getQueryData<AppBundle>(qk.app("gym"))?.app).toMatchObject({ name: "Lifts", icon: "dumbbell" });
     expect(client.getQueryData<{ apps: { name: string }[] }>(qk.apps)?.apps[0].name).toBe("Lifts");
   });
 

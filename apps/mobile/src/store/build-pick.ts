@@ -4,7 +4,7 @@
 import { create } from "zustand";
 
 /** A template Build can start from: what the screen shows of it before its spec is read. */
-export type TemplateChoice = { slug: string; name: string; icon: string | null };
+export type TemplateChoice = { slug: string; name: string };
 
 export type PickMode = "choose" | "customise";
 

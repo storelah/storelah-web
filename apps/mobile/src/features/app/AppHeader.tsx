@@ -1,11 +1,11 @@
 // The top of an app page (web AppHeader.tsx). The native header carries the back button, the app's name as a large
-// title, and the palette button; under it sit the app's icon (for a writable session it opens the name and icon sheet,
-// as the web's icon beside the title does) and its description (two lines, unfolding on tap), then the appearance
-// panel while the palette is open. The icon is where an entry filed into this app flies to after a capture.
-import { useState } from "react";
+// title, and the palette button; under it sit the app's description (two lines, unfolding on tap), the appearance
+// panel while the palette is open, and the view switcher. No app icon: the large title is the app's identity here. The
+// whole block is where an entry filed into this app flies to after a capture; the name is edited from the Settings
+// view and from the Apps tab's edit mode.
+import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { AppIcon } from "@/features/apps/AppIcon";
 import { BinTarget } from "@/features/capture/BinTarget";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { Icon } from "@/ui/Icon";
@@ -14,8 +14,6 @@ import { Text } from "@/ui/Text";
 import { COLORS, SPACE } from "@/ui/tokens";
 
 import { AppAppearance } from "./AppAppearance";
-
-const ICON = 52;
 
 /** The palette button in the native header: opens and closes the appearance panel. */
 export function PaletteButton({ open, onPress }: { open: boolean; onPress: () => void }) {
@@ -37,32 +35,18 @@ export function PaletteButton({ open, onPress }: { open: boolean; onPress: () =>
 export function AppHeader({
   app,
   paletteOpen,
-  onEditIdentity,
+  children,
 }: {
   app: AppBundle["app"];
   paletteOpen: boolean;
-  /** A writable session: the icon opens the name and icon sheet. */
-  onEditIdentity?: () => void;
+  /** What closes the header: the view switcher. */
+  children?: ReactNode;
 }) {
   const [about, setAbout] = useState(false);
   const description = app.description.trim();
   return (
-    <View testID="app-header" style={styles.header}>
-      <View style={styles.intro}>
-        <BinTarget slug={app.slug}>
-          {onEditIdentity ? (
-            <PressableScale
-              onPress={onEditIdentity}
-              accessibilityRole="button"
-              accessibilityLabel="Edit name and icon"
-              testID="app-identity"
-            >
-              <AppIcon app={app} size={ICON} />
-            </PressableScale>
-          ) : (
-            <AppIcon app={app} size={ICON} />
-          )}
-        </BinTarget>
+    <BinTarget slug={app.slug}>
+      <View testID="app-header" style={styles.header}>
         {description ? (
           <PressableScale
             onPress={() => setAbout((o) => !o)}
@@ -82,16 +66,16 @@ export function AppHeader({
             </View>
           </PressableScale>
         ) : null}
+        {paletteOpen ? <AppAppearance app={app} /> : null}
+        {children}
       </View>
-      {paletteOpen ? <AppAppearance app={app} /> : null}
-    </View>
+    </BinTarget>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { gap: SPACE.md },
-  intro: { flexDirection: "row", alignItems: "center", gap: SPACE.md },
-  about: { flex: 1, flexDirection: "row", alignItems: "center", gap: SPACE.xs, minHeight: 44 },
+  header: { gap: SPACE.lg },
+  about: { flexDirection: "row", alignItems: "center", gap: SPACE.xs, minHeight: 44 },
   grow: { flex: 1 },
   flipped: { transform: [{ rotate: "180deg" }] },
   palette: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22 },

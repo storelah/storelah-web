@@ -24,7 +24,6 @@ import {
 import { heldMissing, placeName } from "@storelah/shared/capture/held-reason";
 import type { CaptureResponse, FieldDTO } from "@storelah/shared/domain/dto";
 
-import { AppIcon } from "@/features/apps/AppIcon";
 import { failureText } from "@/lib/api/client";
 import {
   getCaptureView,
@@ -43,7 +42,6 @@ import { COLORS, RADII, SPACE } from "@/ui/tokens";
 import { EntryFields, FieldValueInput } from "./EntryFields";
 
 const ROW_MIN_HEIGHT = 56;
-const ICON = 32;
 
 const NOT_SAVED = "Not saved. Check your connection, then try again.";
 const NOT_DISCARDED = "Not discarded. Check your connection, then try again.";
@@ -227,7 +225,6 @@ export function HeldConfirm({
           <Text variant="caption" tone="ink3">
             Saving to
           </Text>
-          <AppIcon app={{ slug: col.appSlug, name: col.appName, icon: col.appIcon }} size={18} />
           <Text variant="caption" tone="ink2" numberOfLines={1} style={styles.shrink}>
             {placeName(col.appName, col.label)}
           </Text>
@@ -248,14 +245,9 @@ export function HeldConfirm({
   }
 
   const others = otherPlaces(result, offered);
-  const choice = (p: PickPlace, opts: { icon?: boolean; name?: string } = {}) => (
+  const choice = (p: PickPlace, opts: { name?: string } = {}) => (
     <Choice
       key={p.collectionId}
-      icon={
-        opts.icon === false ? undefined : (
-          <AppIcon app={{ slug: p.appSlug, name: p.appName, icon: p.appIcon }} size={ICON} />
-        )
-      }
       name={opts.name ?? (p.appName || p.label)}
       sub={opts.name ? undefined : p.appName && p.label !== p.appName ? p.label : undefined}
       saving={saving === p.collectionId}
@@ -272,11 +264,6 @@ export function HeldConfirm({
         {offered.map((p) => choice(p))}
         {others.length > 0 ? (
           <Choice
-            icon={
-              <View style={styles.moreIcon}>
-                <Icon name="apps" size={20} tone="ink3" strokeWidth={1.8} />
-              </View>
-            }
             name="Another app…"
             expanded={more}
             disabled={!!saving}
@@ -291,13 +278,10 @@ export function HeldConfirm({
                 choice(app.tables[0])
               ) : (
                 <View key={app.appId} style={styles.appGroup}>
-                  <View style={styles.appHead} accessibilityRole="header">
-                    <AppIcon app={{ slug: app.appSlug, name: app.appName, icon: app.appIcon }} size={18} />
-                    <Text variant="caption" tone="ink3">
-                      {app.appName}
-                    </Text>
-                  </View>
-                  {app.tables.map((p) => choice(p, { icon: false, name: p.label }))}
+                  <Text variant="caption" tone="ink3" accessibilityRole="header" style={styles.appHead}>
+                    {app.appName}
+                  </Text>
+                  {app.tables.map((p) => choice(p, { name: p.label }))}
                 </View>
               ),
             )}
@@ -377,9 +361,8 @@ export function HeldHeading({
   );
 }
 
-/** A place to tap, at least 56pt tall: its icon, its name and (muted) its table. While it saves, it says so. */
+/** A place to tap, at least 56pt tall: its name and (muted) its table. While it saves, it says so. */
 function Choice({
-  icon,
   name,
   sub,
   saving,
@@ -388,7 +371,6 @@ function Choice({
   onPick,
   testID,
 }: {
-  icon?: ReactNode;
   name: string;
   sub?: string;
   saving?: boolean;
@@ -409,9 +391,8 @@ function Choice({
       accessibilityHint={opens ? undefined : "Saves the entry here"}
       accessibilityState={{ disabled: !!disabled, busy: !!saving, ...(opens ? { expanded } : {}) }}
       testID={testID}
-      style={[styles.choice, !icon && styles.choiceBare, saving && styles.choiceBusy]}
+      style={[styles.choice, saving && styles.choiceBusy]}
     >
-      {icon}
       <View style={styles.choiceText}>
         <Text variant="body" numberOfLines={1} tone={disabled && !saving ? "ink3" : "ink"}>
           {name}
@@ -452,26 +433,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: SPACE.sm + 4,
     minHeight: ROW_MIN_HEIGHT,
-    paddingHorizontal: SPACE.sm + 4,
+    paddingLeft: SPACE.md,
+    paddingRight: SPACE.sm + 4,
     paddingVertical: SPACE.sm,
     borderRadius: RADII.md,
     borderCurve: "continuous",
     backgroundColor: COLORS.surface,
   },
-  choiceBare: { paddingLeft: SPACE.md },
   choiceBusy: { backgroundColor: COLORS.surface2 },
   choiceText: { flex: 1, minWidth: 0 },
   savingNow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  moreIcon: { width: ICON, height: ICON, alignItems: "center", justifyContent: "center" },
   others: { gap: SPACE.sm, paddingTop: SPACE.xs },
   appGroup: { gap: 6 },
-  appHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SPACE.sm,
-    paddingHorizontal: SPACE.xs,
-    paddingTop: SPACE.xs,
-  },
+  // In line with the names of the rows under it.
+  appHead: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs },
   flipped: { transform: [{ rotate: "180deg" }] },
   disclosure: { gap: SPACE.sm },
   disclosureHead: {

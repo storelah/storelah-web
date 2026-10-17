@@ -14,7 +14,6 @@ import { placeName } from "@storelah/shared/capture/held-reason";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { timeOfDay } from "@storelah/shared/logs/days";
 
-import { AppIcon } from "@/features/apps/AppIcon";
 import { EntryFields } from "@/features/capture/held/EntryFields";
 import { HeldConfirm } from "@/features/capture/held/HeldConfirm";
 import { useSettleCapture } from "@/features/capture/held/settle";
@@ -248,15 +247,9 @@ function StoredRows({ view, failed }: { view: CaptureResponse | undefined; faile
   }
   return (
     <View style={styles.stored}>
-      <View style={styles.place}>
-        <AppIcon
-          app={{ slug: collection.appSlug, name: collection.appName, icon: collection.appIcon ?? null }}
-          size={18}
-        />
-        <Text variant="caption" tone="ink2" numberOfLines={1} style={styles.shrink}>
-          {placeName(collection.appName, collection.label)}
-        </Text>
-      </View>
+      <Text variant="caption" tone="ink2" numberOfLines={1}>
+        {placeName(collection.appName, collection.label)}
+      </Text>
       <EntryFields fields={collection.fields} rows={rows} editable={false} testID="capture-detail-fields" />
     </View>
   );
@@ -282,6 +275,5 @@ const styles = StyleSheet.create({
   disclosureBody: { gap: SPACE.sm },
   flipped: { transform: [{ rotate: "180deg" }] },
   stored: { gap: SPACE.sm + 4 },
-  place: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   shrink: { flexShrink: 1 },
 });

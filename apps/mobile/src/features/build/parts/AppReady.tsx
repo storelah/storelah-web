@@ -1,6 +1,6 @@
 // The finished app at the end of a build (the build_app tool's result; web BuildChat.tsx AppReady + NewAppCard), drawn
 // like a template card: a picture of its Overview from sample entries (TemplatePreview "thumb", never the person's
-// data), then its icon, its name and what it stores, with "Open App", which closes Build onto it. The app is read as a
+// data), then its name and what it stores, with "Open App", which closes Build onto it. The app is read as a
 // template spec from GET /api/apps/:slug/spec. While that loads the card's shape holds its place; an app deleted since
 // (a 404, e.g. an old conversation reopened) says so instead of offering a link to nowhere; any other failure falls
 // back to the plain card the build's own result can draw. Under the drawn or plain card, the line that says AI made the
@@ -11,7 +11,6 @@ import Animated from "react-native-reanimated";
 
 import { storesLine } from "@storelah/shared/templates/describe";
 
-import { AppIcon } from "@/features/apps/AppIcon";
 import { previewToday, specOf } from "@/features/templates/preview";
 import { TemplatePreview, THUMB_ASPECT } from "@/features/templates/TemplatePreview";
 import { ApiFailure } from "@/lib/api/client";
@@ -90,7 +89,6 @@ export function AppReady({ name, slug, tables = [] }: { name: string; slug: stri
           <Skeleton height="100%" radius={RADII.lg} />
         </View>
         <View style={styles.meta}>
-          <Skeleton width={36} height={36} radius={RADII.sm} />
           <View style={styles.lines}>
             <Text variant="label" numberOfLines={1}>
               {name}
@@ -109,7 +107,6 @@ export function AppReady({ name, slug, tables = [] }: { name: string; slug: stri
       {/* No memoKey: an app's spec can change, unlike a published template's. */}
       <TemplatePreview spec={spec} today={previewToday()} variant="thumb" />
       <View style={styles.meta}>
-        <AppIcon app={{ slug: app.slug, name: app.name, icon: app.icon ?? null }} size={36} />
         <View style={styles.lines} accessible accessibilityLabel={`${app.name}, stores ${storesLine(spec)}`}>
           <Text variant="label" numberOfLines={1}>
             {app.name}

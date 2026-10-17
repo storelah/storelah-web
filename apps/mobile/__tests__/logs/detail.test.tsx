@@ -285,6 +285,7 @@ describe("capture detail sheet", () => {
     activate(screen.getByTestId("capture-detail-stored-toggle"));
     const stored = await screen.findByTestId("capture-detail-stored");
     expect(within(stored).getByText("Money › Expenses")).toBeOnTheScreen();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(within(stored).getByText("nasi lemak")).toBeOnTheScreen();
   });
 

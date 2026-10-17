@@ -9,7 +9,6 @@ import { StyleSheet, TextInput, View } from "react-native";
 
 import { MAX_CHAT_MESSAGE_CHARS } from "@storelah/shared/ai/prompt-limits";
 
-import { AppIcon } from "@/features/apps/AppIcon";
 import type { TemplateChoice } from "@/store/build-pick";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
@@ -83,8 +82,7 @@ export function Prompt({
     <View testID="build-prompt" style={styles.root}>
       {picked ? (
         <View style={styles.chipRow}>
-          <View style={styles.chip} testID="build-prompt-template">
-            <AppIcon app={picked} size={20} />
+          <View style={[styles.chip, !onUnpick && styles.chipEnd]} testID="build-prompt-template">
             <Text variant="label" numberOfLines={1} style={styles.chipName}>
               {picked.name}
             </Text>
@@ -158,12 +156,13 @@ const styles = StyleSheet.create({
     minHeight: 32,
     flexDirection: "row",
     alignItems: "center",
-    gap: SPACE.sm,
-    paddingLeft: SPACE.sm,
+    gap: SPACE.xs,
+    paddingLeft: SPACE.sm + 4,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.surface,
   },
-  chipName: { flexShrink: 1, paddingRight: SPACE.xs },
+  chipEnd: { paddingRight: SPACE.sm + 4 },
+  chipName: { flexShrink: 1 },
   unpick: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   input: {
     minHeight: MIN_HEIGHT,

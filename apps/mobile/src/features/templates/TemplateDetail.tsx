@@ -1,4 +1,4 @@
-// One template (web src/app/(app)/templates/[slug]/page.tsx + TemplateOverview + TemplateAbout): its icon, author and
+// One template (web src/app/(app)/templates/[slug]/page.tsx + TemplateOverview + TemplateAbout): its author and
 // description, what the reader can do with it (TemplateActions), what it is good for, stores and shows, a draft's note,
 // and the whole Overview drawn from sample entries, as an app made from it would look once it has entries. The name
 // is the screen's large title. A draft is the publish preview: only its author can open it.
@@ -9,7 +9,6 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { overviewCards, storedTables } from "@storelah/shared/templates/describe";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
-import { AppIcon } from "@/features/apps/AppIcon";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
 import { useTemplate } from "@/lib/api/queries/templates";
@@ -113,7 +112,6 @@ export function DraftNote({ warnings }: { warnings: readonly string[] }) {
 function Loading() {
   return (
     <View testID="template-loading" style={styles.loading}>
-      <Skeleton width={56} height={56} radius={RADII.md} />
       <Skeleton width="70%" height={16} />
       <Skeleton height={44} radius={RADII.md} />
       <Skeleton height={44} radius={RADII.md} />
@@ -174,13 +172,10 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
         {template ? (
           <>
             <View style={styles.head}>
-              <AppIcon app={template} size={56} />
-              <View style={styles.headLines}>
-                <Text variant="label" tone="ink2" tabular>
-                  {draft ? `Draft by ${template.authorName}` : bylineOf(template)}
-                </Text>
-                {template.goodFor && template.description ? <Text tone="ink2">{template.description}</Text> : null}
-              </View>
+              <Text variant="label" tone="ink2" tabular>
+                {draft ? `Draft by ${template.authorName}` : bylineOf(template)}
+              </Text>
+              {template.goodFor && template.description ? <Text tone="ink2">{template.description}</Text> : null}
             </View>
             {state === "ready" ? (
               <TemplateActions slug={template.slug} name={template.name} draft={draft} mine={template.isMine} />
@@ -209,8 +204,7 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
 const styles = StyleSheet.create({
   content: { gap: SPACE.lg, paddingBottom: SPACE.xl * 2 },
   loading: { gap: SPACE.md },
-  head: { flexDirection: "row", alignItems: "flex-start", gap: SPACE.md },
-  headLines: { flex: 1, minWidth: 0, gap: SPACE.xs, paddingTop: SPACE.xs },
+  head: { gap: SPACE.xs },
   about: {
     gap: SPACE.lg,
     paddingVertical: SPACE.lg,

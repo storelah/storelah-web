@@ -12,7 +12,6 @@ import type { AppViewName } from "@storelah/shared/app/views";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { LogsFeed } from "@/features/logs/LogsFeed";
-import { identityHref } from "@/features/structure/IdentityEditor";
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
@@ -33,7 +32,6 @@ import { ViewSwitcher } from "./ViewSwitcher";
 function Loading() {
   return (
     <View testID="app-loading" style={styles.loading}>
-      <Skeleton width={52} height={52} radius={RADII.md} />
       <Skeleton height={44} radius={RADII.pill} />
       <Skeleton height={160} radius={RADII.lg} />
       <Skeleton height={160} radius={RADII.lg} />
@@ -115,14 +113,9 @@ export function AppPage({
         )
       ) : null}
       {app ? (
-        <>
-          <AppHeader
-            app={app}
-            paletteOpen={paletteOpen && canEdit}
-            onEditIdentity={canEdit ? () => router.push(identityHref(app.slug)) : undefined}
-          />
+        <AppHeader app={app} paletteOpen={paletteOpen && canEdit}>
           <ViewSwitcher value={view} onChange={onView} />
-        </>
+        </AppHeader>
       ) : null}
     </View>
   );
@@ -146,7 +139,7 @@ export function AppPage({
             contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
             scrollIndicatorInsets={{ bottom: tabBarInset }}
             scrollEnabled={!dragging}
-            // The header's icon moved: a filed capture's flight aims at where it rests now.
+            // The header moved: a filed capture's flight aims at where it rests now.
             onScrollEndDrag={remeasureBinTargets}
             onMomentumScrollEnd={remeasureBinTargets}
             refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
