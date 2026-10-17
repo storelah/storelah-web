@@ -29,6 +29,7 @@ import { Distribution } from "@/features/capture/held/Distribution";
 import { EntryFields } from "@/features/capture/held/EntryFields";
 import { HeldHeading } from "@/features/capture/held/HeldConfirm";
 import { Button } from "@/ui/Button";
+import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
 
@@ -215,7 +216,9 @@ export function HeldVoiceSettle({
       ) : null}
 
       <Button
-        label={saving ? "Saving…" : place ? `Save to ${place.app || place.table}` : "Save"}
+        label={saving ? "Saving…" : place ? label`Save to ${place.app || place.table}` : "Save"}
+        // The app or table it is saved to is shown by its own name.
+        verbatim
         loading={saving}
         disabled={!ready || !place || saving}
         onPress={() => void save()}

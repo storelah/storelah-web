@@ -2,6 +2,7 @@ import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } f
 
 import { readableOn } from "@storelah/shared/theme/palettes";
 
+import { label as platformLabel } from "./copy";
 import type { HapticKind } from "./haptics";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
@@ -10,7 +11,10 @@ import { COLORS, RADII, SPACE, useAppTheme } from "./tokens";
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
 
 export type ButtonProps = {
+  /** Written in title case; shown in sentence case on Android (ui/copy.ts). */
   label: string;
+  /** Show `label` exactly as given: user content (a name, a schema's own label) or a label already cased with label``. */
+  verbatim?: boolean;
   onPress: () => void;
   variant?: ButtonVariant;
   /** Shows a spinner in place of the label and ignores presses; the label stays the accessible name. */
@@ -28,6 +32,7 @@ const BAD_INK = readableOn(COLORS.bad).ink;
 
 export function Button({
   label,
+  verbatim = false,
   onPress,
   variant = "primary",
   loading = false,
@@ -39,6 +44,7 @@ export function Button({
   testID,
 }: ButtonProps) {
   const theme = useAppTheme();
+  const text = verbatim ? label : platformLabel(label);
   const fill = {
     primary: { bg: theme.accent, ink: theme.accentInk, border: theme.accent },
     secondary: { bg: COLORS.bg, ink: COLORS.ink, border: COLORS.lineStrong },
@@ -57,7 +63,7 @@ export function Button({
       onPress={onPress}
       disabled={inactive}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? text}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ busy: loading }}
       haptic={haptic}
@@ -67,7 +73,7 @@ export function Button({
       {/* The label keeps its width while loading so the button never changes size under the finger. */}
       <View style={loading && styles.hidden}>
         <Text variant="label" system tone="ink" numberOfLines={1} style={{ color: look.ink }}>
-          {label}
+          {text}
         </Text>
       </View>
       {loading ? <ActivityIndicator style={StyleSheet.absoluteFill} color={look.ink} /> : null}

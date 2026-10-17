@@ -3,13 +3,17 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 import { Card } from "./Card";
 
+import { label as platformLabel } from "./copy";
 import { ICON_SIZE, Icon, type IconName } from "./Icon";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
 import { COLORS, SPACE, type Tone } from "./tokens";
 
 export type ListRowProps = {
+  /** Written in title case; shown in sentence case on Android (ui/copy.ts). */
   title: string;
+  /** Show `title` exactly as given: user content such as a template's name. */
+  verbatim?: boolean;
   subtitle?: string;
   icon?: IconName;
   iconTone?: Tone;
@@ -28,7 +32,8 @@ export type ListRowProps = {
 };
 
 export function ListRow({
-  title,
+  title: written,
+  verbatim = false,
   subtitle,
   icon,
   iconTone = "ink2",
@@ -41,6 +46,7 @@ export function ListRow({
   busy = false,
   testID,
 }: ListRowProps) {
+  const title = verbatim ? written : platformLabel(written);
   const body = (
     <>
       {icon ? <Icon name={icon} tone={destructive ? "bad" : iconTone} /> : null}

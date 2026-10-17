@@ -109,6 +109,8 @@ export function EntryForm({
       <View style={styles.actions}>
         <Button
           label={config.submitLabel ?? "Add"}
+          // The schema's own submit label is the app's copy, shown as its builder wrote it.
+          verbatim={config.submitLabel != null}
           onPress={() => void submit()}
           loading={add.isPending}
           disabled={fields.length === 0}
