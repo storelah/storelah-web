@@ -2,9 +2,9 @@
 // sweeping through the word and the time so far, and the Today card becomes the listening card, the voice drawn as it
 // is heard. The orb below has become the stop button (Dock.tsx). No words are shown as they are said: the phone sends
 // the recording when it stops, and speech-to-text runs on the server, so the card's line says how to finish instead.
-import { Canvas, Glyphs, LinearGradient, Picture, Skia, createPicture, useFont, vec } from "@shopify/react-native-skia";
+import { Canvas, Glyphs, LinearGradient, Picture, Skia, createPicture } from "@shopify/react-native-skia";
 import { useEffect, useState } from "react";
-import { PixelRatio, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import {
   Easing,
   cancelAnimation,
@@ -23,13 +23,8 @@ import { useDisplayPrefs } from "@/ui/display-prefs";
 import { Text } from "@/ui/Text";
 import { FONTS, HOME, RADII, SPACE } from "@/ui/tokens";
 
-const GEIST_SEMIBOLD = require("../../../assets/fonts/Geist-SemiBold.ttf");
+import { SWEEP_STOPS, WORD_LINE, WORD_SIZE, useSweep, useWordGlyphs } from "./shiny";
 
-/** The word's size, as the switcher's names (30 pt, scaled with Dynamic Type up to twice). */
-const WORD_SIZE = 30;
-const WORD_LINE = 36;
-/** The names' tracking (-0.6 at 30 pt), applied glyph by glyph in Skia. */
-const WORD_TRACKING = -0.6;
 /** One pass of the light across the word. */
 const SWEEP_MS = 2000;
 
@@ -63,46 +58,31 @@ export function ListeningHeader() {
 function ShinyWord({ text }: { text: string }) {
   const reduced = useReducedMotion();
   const { boldText } = useDisplayPrefs();
-  const scale = Math.min(2, PixelRatio.getFontScale());
-  const font = useFont(GEIST_SEMIBOLD, WORD_SIZE * scale);
+  const word = useWordGlyphs(text);
   const t = useSharedValue(0);
   useEffect(() => {
     if (reduced) return;
     t.set(withRepeat(withTiming(1, { duration: SWEEP_MS, easing: Easing.linear }), -1, false));
     return () => cancelAnimation(t);
   }, [reduced, t]);
+  const { start, end } = useSweep(t, word?.width ?? 0, word?.height ?? 0);
 
-  // Glyph by glyph, so the word keeps the names' tracking.
-  const ids = font ? font.getGlyphIDs(text) : [];
-  const advances = font ? font.getGlyphWidths(ids) : [];
-  const tracking = WORD_TRACKING * scale;
-  const starts = advances.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? 0) + w + tracking], [0]);
-  const glyphs = ids.map((id, i) => ({ id, pos: vec(starts[i], 0) }));
-  const width = Math.max(0, (starts[ids.length] ?? 0) - tracking) + 2;
-  const height = WORD_LINE * scale;
-  // A gradient twice the word's width slides from -1.5 to +0.5 widths, so its bright middle crosses the word.
-  const start = useDerivedValue(() => vec(width * (-1.5 + 2 * t.get()), 0));
-  const end = useDerivedValue(() => vec(width * (0.5 + 2 * t.get()), height * 0.6));
-
-  if (reduced || boldText || !font) {
+  if (reduced || boldText || !word) {
     return (
       <Text accessibilityRole="header" style={styles.word}>
         {text}
       </Text>
     );
   }
-  const { ascent, descent } = font.getMetrics();
-  const baseline = (height - (descent - ascent)) / 2 - ascent;
-  const placed = glyphs.map((g) => ({ id: g.id, pos: vec(g.pos.x, baseline) }));
   return (
     <View accessible accessibilityRole="header" accessibilityLabel={text}>
-      <Canvas style={{ width, height }} pointerEvents="none">
-        <Glyphs glyphs={placed} font={font}>
+      <Canvas style={{ width: word.width, height: word.height }} pointerEvents="none">
+        <Glyphs glyphs={word.glyphs} font={word.font}>
           <LinearGradient
             start={start}
             end={end}
             colors={[HOME.shinyBase, HOME.shinyBase, HOME.shinyLight, HOME.shinyBase, HOME.shinyBase]}
-            positions={[0, 0.35, 0.5, 0.65, 1]}
+            positions={SWEEP_STOPS}
           />
         </Glyphs>
       </Canvas>

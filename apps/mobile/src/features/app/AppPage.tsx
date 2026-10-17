@@ -26,7 +26,7 @@ import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
 import { AppThemeProvider, RADII, SPACE } from "@/ui/tokens";
 
-import { AppHeader, PaletteButton } from "./AppHeader";
+import { AppHeader, BarTitle, PaletteButton, useBarTitle } from "./AppHeader";
 import { useScrollAnchor } from "./scroll-anchor";
 import { ViewBody } from "./ViewBody";
 import { ViewSwitcher } from "./ViewSwitcher";
@@ -87,6 +87,16 @@ export function AppPage({
     onScrollBeginDrag,
     onScrollEnd: saveAnchor,
   } = useScrollAnchor(slug, view === "overview");
+  // The name comes back in the bar once the title row has scrolled under it.
+  const bar = useBarTitle();
+  const { measure: measureTitle, shown: titleShown } = bar;
+  const name = app?.name ?? "";
+  const barTitle = useCallback(() => <BarTitle name={name} shown={titleShown} />, [name, titleShown]);
+  const onScrollBegin = useCallback(() => {
+    // Whatever moved above the title since (a notice, a banner) is caught before the page moves.
+    measureTitle();
+    onScrollBeginDrag();
+  }, [measureTitle, onScrollBeginDrag]);
   const onScrollEnd = useCallback(() => {
     remeasureBinTargets();
     saveAnchor();
@@ -95,8 +105,11 @@ export function AppPage({
   const screen = (
     <Stack.Screen
       options={{
-        title: app?.name ?? "",
-        headerLargeTitleEnabled: true,
+        // The app's name is the page's own title row (AppHeader), next to its description toggle; the bar shows it
+        // small only once that row has scrolled under it (BarTitle). `title` names the screen for the back menu.
+        title: name,
+        headerTitle: barTitle,
+        headerLargeTitleEnabled: false,
         headerBackTitle: "Apps",
         headerRight:
           app && canEdit
@@ -130,7 +143,7 @@ export function AppPage({
         )
       ) : null}
       {app ? (
-        <AppHeader app={app} paletteOpen={paletteOpen && canEdit}>
+        <AppHeader app={app} paletteOpen={paletteOpen && canEdit} titleRef={bar.titleRef} onTitleLayout={measureTitle}>
           <ViewSwitcher value={view} onChange={onView} />
         </AppHeader>
       ) : null}
@@ -143,7 +156,13 @@ export function AppPage({
       <PortalScope bottomInset={tabBarInset}>
         {screen}
         {bundle && view === "recordings" ? (
-          <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} onScrollEnd={remeasureBinTargets} />
+          <LogsFeed
+            app={bundle.app.id}
+            bottomInset={tabBarInset}
+            header={top}
+            onScroll={bar.onScrollJS}
+            onScrollEnd={remeasureBinTargets}
+          />
         ) : (
           <View ref={frame} collapsable={false} style={styles.frame}>
             {/* Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard. */}
@@ -160,7 +179,8 @@ export function AppPage({
               scrollEnabled={!dragging}
               onLayout={onScrollLayout}
               onContentSizeChange={onContentSizeChange}
-              onScrollBeginDrag={onScrollBeginDrag}
+              onScroll={bar.onScroll}
+              onScrollBeginDrag={onScrollBegin}
               // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
               onScrollEndDrag={onScrollEnd}
               onMomentumScrollEnd={onScrollEnd}

@@ -8,7 +8,14 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { AppState, RefreshControl, StyleSheet, View } from "react-native";
+import {
+  AppState,
+  RefreshControl,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 
 import { timeOfDay } from "@storelah/shared/logs/days";
 import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
@@ -37,6 +44,7 @@ export function LogsFeed({
   app,
   bottomInset,
   header,
+  onScroll,
   onScrollEnd,
 }: {
   entry?: string;
@@ -44,6 +52,8 @@ export function LogsFeed({
   app?: string;
   bottomInset: number;
   header?: ReactElement;
+  /** Every scroll frame (the app page's bar title follows it). */
+  onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
   /** The list came to rest (a drag or its momentum ended). */
   onScrollEnd?: () => void;
 }) {
@@ -211,6 +221,8 @@ export function LogsFeed({
       extraData={extraData}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       onScrollEndDrag={onScrollEnd}
       onMomentumScrollEnd={onScrollEnd}
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />}

@@ -3,8 +3,8 @@
 // selection, no extra colour. It follows `progress` (the selected index,
 // fractional mid-swipe) on the UI thread: the row slides so the selected name sits near the left edge with the one
 // before it peeking in, and the colours cross over. Swiping anywhere on Home drives `progress` (HomeScreen); a tap on
-// a name selects it.
-import { useCallback, useState } from "react";
+// a name selects it. A saved entry's paper ball lands in its app's name, which lights up blue as it does (BinFlight.tsx).
+import { useCallback, useRef, useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   Extrapolation,
@@ -19,6 +19,8 @@ import type { AppsResponse } from "@storelah/shared/api/contracts";
 import { useDisplayPrefs } from "@/ui/display-prefs";
 import { PressableScale } from "@/ui/Pressable";
 import { DARK_INK, FONTS, HOME, SPACE } from "@/ui/tokens";
+
+import { NameShine, useBinName } from "./BinFlight";
 
 /** Space between two names. */
 const GAP = SPACE.xl;
@@ -99,9 +101,11 @@ function SwitcherItem({ app, index, progress, selected, onSelect, onMeasure }: I
     color: interpolateColor(near(progress.get()), [0, 1], [rest, lit]),
   }));
   const onLayout = (e: LayoutChangeEvent) => onMeasure(index, Math.round(e.nativeEvent.layout.x));
+  const self = useRef<View>(null);
+  useBinName(app.slug, self);
 
   return (
-    <View onLayout={onLayout} style={styles.item}>
+    <View ref={self} collapsable={false} onLayout={onLayout} style={styles.item}>
       <PressableScale
         onPress={() => onSelect(index)}
         accessibilityRole="tab"
@@ -113,6 +117,7 @@ function SwitcherItem({ app, index, progress, selected, onSelect, onMeasure }: I
           {app.name}
         </Animated.Text>
       </PressableScale>
+      <NameShine slug={app.slug} name={app.name} />
     </View>
   );
 }

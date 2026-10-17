@@ -26,7 +26,7 @@ export default function TabsLayout() {
   // The apps grid's trash bar takes the bar's place while the grid is in edit mode.
   const editing = useAppsEdit((s) => s.editing);
   const inside = state === "ready" || state === "readOnly";
-  // How much of Home is on screen: Home writes it, the bar reads it (features/shell/home-shown.ts).
+  // How much of Home is on screen: Home writes it from its own transition (features/shell/home-shown.ts).
   const homeShown = useSharedValue(0);
   useActivityHeartbeat(state === "ready");
   useOnboardingOnce(inside);
@@ -55,13 +55,12 @@ export default function TabsLayout() {
   );
 }
 
-/** The veil, then the bar with the dock's orb in its middle; the tabs are locked while recording. */
+/**
+ * The veil, then the bar with the dock's orb in its middle; the tabs are locked while recording. The bar is the same
+ * on every page (FloatingTabBar), so switching tabs or pushing a page never changes it.
+ */
 function DockTabBar(props: FloatingTabBarProps) {
   const recording = useDockPhase() === "recording";
-  // On Home the bar sits straight on its band, which holds still under it; on the pages pushed over Home it is the
-  // light glass, and between the two it cross-fades with the push or pop itself (`homeShown`, written by Home's
-  // transition). Notifications is black too, but its list scrolls under the bar, so there it is the glass pill in the
-  // dark material, at once: tab switches never animate.
   const notifications = props.state.routes[props.state.index]?.name === "notifications";
   const apps = props.state.routes.find((r) => r.name === "apps");
   const onHome = apps ? atHome(apps) : true;
@@ -69,7 +68,7 @@ function DockTabBar(props: FloatingTabBarProps) {
   const known = apps?.state != null;
   const homeShown = useHomeShown(0);
   // Home's transition says nothing on a tab switch (its screen is just shown again) nor on a cold start on an app page
-  // (Home is under it, never drawn): there the stack's own state sets where the bar starts.
+  // (Home is under it, never drawn): there the stack's own state sets where it starts.
   useLayoutEffect(() => {
     if (!notifications) homeShown.set(onHome ? 1 : 0);
     // Only on a switch of tab and once the stack is known: within the Apps tab Home's transition drives it.
@@ -79,13 +78,7 @@ function DockTabBar(props: FloatingTabBarProps) {
     <>
       <DockVeil />
       <NotificationsStatusBar shown={notifications && !recording} />
-      <FloatingTabBar
-        {...props}
-        orb={<DockOrb />}
-        locked={recording}
-        tone={notifications ? "dark" : "light"}
-        band={homeShown}
-      />
+      <FloatingTabBar {...props} orb={<DockOrb />} locked={recording} />
     </>
   );
 }
