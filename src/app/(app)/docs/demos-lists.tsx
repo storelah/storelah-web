@@ -95,6 +95,7 @@ function upcomingRows(today: string): UpcomingItem[] {
     time: null,
     status: "unpaid",
     overdue: offset < 0,
+    total: rows.length,
   }));
 }
 

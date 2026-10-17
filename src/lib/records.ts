@@ -531,7 +531,7 @@ export async function streakDays(
 /**
  * Entries dated from `overdueDays` days ago onwards, soonest first: bills due, upcoming sessions, open tasks.
  * With `statusField` and `doneValue`, entries whose status equals doneValue are left out (so paid bills vanish,
- * unpaid ones stay as overdue). At most MAX_UPCOMING (20).
+ * unpaid ones stay as overdue). At most MAX_UPCOMING (20); each row also carries how many entries match in all (`total`).
  */
 export async function upcomingRows(
   tenantId: string,
@@ -550,7 +550,8 @@ export async function upcomingRows(
       select id, ${json(opts.titleField)} as title, to_char(${local}, 'YYYY-MM-DD') as date,
         ${datetime ? sql`to_char(${local}, 'HH24:MI')` : sql`null`} as time,
         ${opts.statusField ? text(opts.statusField) : sql`null`} as status,
-        ${local}::date < ${today}::date as overdue
+        ${local}::date < ${today}::date as overdue,
+        count(*) over ()::int as total
       from records
       where ${inCollection(tenantId, col.id)} and ${when} >= ${dayStart(from).toISOString()}::timestamptz ${notDone} ${pageWhere(col, filters)}
       order by ${when} asc, seq asc

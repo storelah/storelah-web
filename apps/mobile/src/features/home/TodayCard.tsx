@@ -18,9 +18,11 @@ import Animated, {
 import Svg, { Circle } from "react-native-svg";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 
 import { cardLabel, cardTitle, dismissCard, useCardOutcome } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { useOverviewData } from "@/lib/api/queries/data";
 import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
 import { useCollectionSummary } from "@/lib/api/queries/summary";
 import { FILED_REST_MS } from "@/store/dock";
@@ -33,12 +35,10 @@ import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { FONTS, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
-import { homeStage, todayList, type TodayItem } from "./today";
+import { homeStage, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
 
 /** Rows the card shows: capture rows first, then the list. */
 export const TODAY_ROWS = 3;
-/** Entries read to find today's (or the open tasks): ten pages. Past that, the full list is a tap away. */
-const MAX_ROWS = 500;
 const ROW_HEIGHT = 46;
 /** The longest a filed row waits for the list to show its entry. */
 const LIST_WAIT_MS = 4_000;
@@ -53,25 +53,12 @@ type Props = {
 };
 
 export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: Props) {
-  const rows = useCollectionRows(collection.id);
+  const { list, loading, failed: failedRead, listAt, retry } = useTodayRead(bundle, collection);
   const summary = useCollectionSummary(collection.id);
   const routed = useRoutedEntries();
-  const list = useMemo(
-    () => todayList(collection, bundle.components, flattenRows(rows.data), bundle.today),
-    [collection, bundle.components, bundle.today, rows.data],
-  );
   // A capture with its own row is not also a "Filling in" row.
   const busy = new Set(cards.map((c) => c.captureId).filter(Boolean));
   const pending = mergePending(collection.id, routed, summary.data?.pending).filter((p) => !busy.has(p.captureId));
-  // The list reads a page of 50 entries at a time, newest first: read on (to MAX_ROWS) so an older open task or an
-  // entry backdated to today is still listed and counted.
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = rows;
-  const loaded = rows.data?.pages.reduce((n, p) => n + p.rows.length, 0) ?? 0;
-  // Only a to-do list reads on: today's entries are among the newest, but an open task can be old.
-  const readOn = list.kind === "todo";
-  useEffect(() => {
-    if (readOn && hasNextPage && !isFetchingNextPage && loaded < MAX_ROWS) void fetchNextPage();
-  }, [readOn, hasNextPage, isFetchingNextPage, loaded, fetchNextPage]);
   // A routed entry that then ended another way (held, or not filled in) gets a card of its own (`<key>:final`): the
   // routed row it replaces goes, as the floating card would have flown off already.
   useEffect(() => {
@@ -84,9 +71,6 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
   const ghosts = pending.slice(0, room);
   const items = list.items.slice(0, Math.max(0, room - ghosts.length));
   const total = summary.data?.total;
-  const loading = rows.isPending;
-  // A failed read is said, never shown as an empty day.
-  const failedRead = rows.isError && !rows.data;
   const empty = !loading && !failedRead && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
 
   return (
@@ -116,7 +100,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
         ) : null}
       </View>
       {jobs.map((card) => (
-        <JobRow key={card.key} card={card} onDismiss={onDismiss} listAt={rows.dataUpdatedAt} />
+        <JobRow key={card.key} card={card} onDismiss={onDismiss} listAt={listAt} />
       ))}
       {ghosts.map((p) => (
         <Row key={p.captureId} lead={<Ring />} title={`“${p.transcript}”`} meta="Filling in" />
@@ -128,7 +112,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
             {`${bundle.app.name} did not load.`}
           </Text>
           <PressableScale
-            onPress={() => void rows.refetch()}
+            onPress={retry}
             accessibilityRole="button"
             accessibilityLabel={platformLabel("Try Again")}
             testID="home-today-retry"
@@ -149,6 +133,42 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
       ) : null}
     </View>
   );
+}
+
+type TodayRead = {
+  list: TodayList;
+  loading: boolean;
+  /** The read failed with nothing to show: said, never drawn as an empty day. */
+  failed: boolean;
+  /** When the list last came back from the server (ms). */
+  listAt: number;
+  retry: () => void;
+};
+
+/**
+ * What the card lists, from a read the app already makes. A to-do table lists its Upcoming card's own rows (the
+ * Overview batch the sheet reads too: one request, and "open" is what that card shows). Any other table reads the
+ * first page of its "My data" table, newest first: today's entries are among the newest.
+ */
+function useTodayRead(bundle: AppBundle, collection: Props["collection"]): TodayRead {
+  const todo = useMemo(() => todoCard(collection, bundle.components), [collection, bundle.components]);
+  const overview = useOverviewData(bundle.app.slug, undefined, { enabled: todo != null });
+  // "" leaves the table unread (the queries' convention) while the to-do list is the card's.
+  const rows = useCollectionRows(todo ? "" : collection.id);
+  const result = todo ? overview.data?.components[todo.id] : undefined;
+  const list = useMemo(() => {
+    if (!todo) return todayList(collection, flattenRows(rows.data), bundle.today);
+    const due = result?.ok ? (result.data as ComponentDataByType["upcoming"]) : [];
+    return todoList(collection, todo, due, bundle.today);
+  }, [todo, collection, rows.data, result, bundle.today]);
+  const query = todo ? overview : rows;
+  return {
+    list,
+    loading: query.isPending,
+    failed: (query.isError && !query.data) || result?.ok === false,
+    listAt: query.dataUpdatedAt,
+    retry: () => void query.refetch(),
+  };
 }
 
 /**

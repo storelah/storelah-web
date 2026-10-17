@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { useEffect, type ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -129,7 +129,27 @@ function seed() {
       ],
     ),
   );
-  client.setQueryData(qk.appData("todos", []), { components: {}, today: TODAY, filters: [] });
+  // The to-do list is the Upcoming card's own rows, from the Overview batch.
+  client.setQueryData(qk.appData("todos", []), {
+    components: {
+      next: {
+        ok: true,
+        data: [
+          {
+            id: "t1",
+            title: "Renew road tax",
+            date: "2026-10-17",
+            time: null,
+            status: "todo",
+            overdue: false,
+            total: 4,
+          },
+        ],
+      },
+    },
+    today: TODAY,
+    filters: [],
+  });
   const rows = (list: { id: string; data: Record<string, unknown> }[]) => ({
     pages: [{ rows: list.map((r) => ({ ...r, seq: 0, source: "form" })), nextCursor: null }],
     pageParams: [null],
@@ -143,10 +163,6 @@ function seed() {
       ]),
     );
   client.setQueryData(qk.collectionSummary("c-exp"), { total: 19, pending: mockPending });
-  client.setQueryData(
-    qk.collectionRows("c-tasks"),
-    rows([{ id: "t1", data: { task: "Renew road tax", due: "2026-10-17", status: "todo" } }]),
-  );
   client.setQueryData(qk.collectionSummary("c-tasks"), { total: 7, pending: [] });
   return client;
 }
@@ -206,9 +222,13 @@ describe("Home", () => {
     });
     expect(useHomeStore.getState().slug).toBe("todos");
     expect(screen.getByRole("tab", { name: "To-dos", selected: true })).toBeOnTheScreen();
-    expect(screen.getByText("To do · 1 open")).toBeOnTheScreen();
-    expect(screen.getByText("Renew road tax")).toBeOnTheScreen();
-    expect(screen.getByText("Tomorrow")).toBeOnTheScreen();
+    expect(screen.getByText("To do · 4 open")).toBeOnTheScreen();
+    // The sheet's glance draws the same Upcoming card: the Today card lists its rows too.
+    const today = within(screen.getByTestId("home-today"));
+    expect(today.getByText("Renew road tax")).toBeOnTheScreen();
+    expect(today.getByText("Tomorrow")).toBeOnTheScreen();
+    // The card's rows come from the Overview batch: the to-do table itself is never paged through.
+    expect(client?.getQueryState(qk.collectionRows("c-tasks"))).toBeUndefined();
   });
 
   it("draws a capture on its way as a row at the top of Today, with its step in a word", () => {

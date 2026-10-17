@@ -1,6 +1,16 @@
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
-import { glanceComponents, homeCollection, homeDate, homeStage, todayList } from "@/features/home/today";
+import type { UpcomingRow } from "@storelah/shared/records/component-data";
+
+import {
+  glanceComponents,
+  homeCollection,
+  homeDate,
+  homeStage,
+  todayList,
+  todoCard,
+  todoList,
+} from "@/features/home/today";
 import type { AppBundle } from "@/lib/api/queries/apps";
 
 type Comp = AppBundle["components"][number];
@@ -90,7 +100,7 @@ describe("todayList", () => {
       row("r2", { date: "2026-10-15", item: "Yesterday", amount: 50 }),
       row("r3", { date: "2026-10-16", item: "Nasi lemak", amount: "8.5" }),
     ];
-    const list = todayList(expenses, [], rows, "2026-10-16");
+    const list = todayList(expenses, rows, "2026-10-16");
     expect(list.kind).toBe("log");
     expect(list.label).toBe("Today");
     // Intl writes a no-break space after the currency.
@@ -105,75 +115,66 @@ describe("todayList", () => {
       dateFieldKey: "at",
       fields: [field("at", "datetime", 0), field("ml", "number", 1, { unit: "ml" })],
     } as unknown as Collection;
-    const list = todayList(col, [], [row("w", { at: "2026-10-16T02:42:00Z", ml: 250 })], "2026-10-16");
+    const list = todayList(col, [row("w", { at: "2026-10-16T02:42:00Z", ml: 250 })], "2026-10-16");
     // No words to name it by: the time is its name.
     expect(list.items[0]).toMatchObject({ title: "10:42 am", meta: "", trailing: "250 ml" });
     expect(list.total).toBe("250 ml");
   });
+});
 
-  it("lists a to-do table's open tasks, soonest first, with how far away each is due", () => {
-    const upcoming = comp("next", "upcoming", {
-      collection: "tasks",
-      dateField: "due",
-      titleField: "task",
-      statusField: "status",
-      doneValue: "done",
-    });
+describe("todoCard", () => {
+  const upcoming = (id: string, config: Record<string, unknown>) =>
+    comp(id, "upcoming", { collection: "tasks", dateField: "due", titleField: "task", ...config });
+
+  it("finds the table's Upcoming card that marks entries done by a status", () => {
+    const done = upcoming("next", { statusField: "status", doneValue: "done" });
+    expect(todoCard(tasks, [comp("week", "summary_card", { collection: "tasks" }), done])?.id).toBe("next");
+  });
+
+  it("is none without a done status, or on another table", () => {
+    expect(todoCard(tasks, [upcoming("bills", {})])).toBeNull();
+    expect(todoCard(expenses, [upcoming("next", { statusField: "status", doneValue: "done" })])).toBeNull();
+  });
+});
+
+describe("todoList", () => {
+  const card = comp("next", "upcoming", {
+    collection: "tasks",
+    dateField: "due",
+    titleField: "task",
+    statusField: "status",
+    doneValue: "done",
+  });
+  const due = (id: string, title: unknown, date: string, total: number, overdue = false): UpcomingRow => ({
+    id,
+    title,
+    date,
+    time: null,
+    status: "todo",
+    overdue,
+    total,
+  });
+
+  it("lists the Upcoming card's rows in its order, each with how far away it is due", () => {
     const rows = [
-      row("t1", { task: "Book dentist", due: "2026-10-18", status: "todo" }),
-      row("t2", { task: "Done already", due: "2026-10-10", status: "done" }),
-      row("t3", { task: "Renew road tax", due: "2026-10-14", status: "todo" }),
-      row("t4", { task: "Call TNB", due: "2026-10-17", status: "doing" }),
-      row("t5", { task: "Someday", status: "todo" }),
+      due("t3", "Renew road tax", "2026-10-14", 5, true),
+      due("t4", "Call TNB", "2026-10-17", 5),
+      due("t1", "Book dentist", "2026-10-18", 5),
+      due("t6", "", "2026-10-30", 5),
     ];
-    const list = todayList(tasks, [upcoming], rows, "2026-10-16");
-    expect(list).toMatchObject({ kind: "todo", label: "To do", total: "4 open" });
+    const list = todoList(tasks, card, rows, "2026-10-16");
+    expect(list).toMatchObject({ kind: "todo", label: "To do" });
     expect(list.items.map((i) => [i.title, i.trailing, !!i.late])).toEqual([
       ["Renew road tax", "2d overdue", true],
       ["Call TNB", "Tomorrow", false],
       ["Book dentist", "Sun", false],
-      ["Someday", "", false],
+      ["Untitled", "in 14d", false],
     ]);
   });
 
-  it("leaves out unfinished entries older than the Upcoming card's overdueDays, as the card does", () => {
-    const doses = comp("still", "upcoming", {
-      collection: "tasks",
-      dateField: "due",
-      titleField: "task",
-      statusField: "status",
-      doneValue: "done",
-      overdueDays: 1,
-    });
-    const rows = [
-      row("m1", { task: "Missed last week", due: "2026-10-09", status: "missed" }),
-      row("m2", { task: "Yesterday's", due: "2026-10-15", status: "due" }),
-      row("m3", { task: "Today's", due: "2026-10-16", status: "due" }),
-    ];
-    const list = todayList(tasks, [doses], rows, "2026-10-16");
-    expect(list.total).toBe("2 open");
-    expect(list.items.map((i) => i.title)).toEqual(["Yesterday's", "Today's"]);
-    // Without overdueDays, the card's default (30 days) holds.
-    const loose = { ...doses, config: { ...doses.config, overdueDays: undefined } } as Comp;
-    expect(todayList(tasks, [loose], rows, "2026-10-16").total).toBe("3 open");
-  });
-
-  it("reads a datetime due field's day in the app's time zone", () => {
-    const appts = {
-      ...tasks,
-      fields: [field("task", "text", 0), field("due", "datetime", 1), field("status", "select", 2)],
-    };
-    const upcoming = comp("next", "upcoming", {
-      collection: "tasks",
-      dateField: "due",
-      titleField: "task",
-      statusField: "status",
-      doneValue: "done",
-    });
-    // 07:00 on the 17th in Kuala Lumpur is the 16th in UTC.
-    const rows = [row("a1", { task: "Dentist", due: "2026-10-16T23:00:00Z", status: "todo" })];
-    const list = todayList(appts as Collection, [upcoming], rows, "2026-10-17");
-    expect(list.items[0]).toMatchObject({ title: "Dentist", trailing: "Today", late: false });
+  it("counts every open entry the card's window holds, not just the rows it returned", () => {
+    expect(todoList(tasks, card, [due("t1", "Book dentist", "2026-10-18", 12)], "2026-10-16").total).toBe("12 open");
+    expect(todoList(tasks, card, [], "2026-10-16").total).toBe("0 open");
   });
 });
 

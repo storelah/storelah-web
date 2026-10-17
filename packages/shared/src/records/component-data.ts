@@ -51,6 +51,8 @@ export type UpcomingRow = {
   status: string | null;
   /** Dated before today (local). */
   overdue: boolean;
+  /** How many entries the card's window holds in all, not just the ones returned (the same on every row). */
+  total: number;
 };
 
 export type RowGroup = {

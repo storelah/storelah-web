@@ -1,9 +1,9 @@
 // The pure half of Home (app/(tabs)/apps/index.tsx): which of an app's Overview cards its top sheet shows, which table
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
-import { addDays } from "@storelah/shared/clock";
 import { formatValue, MONTHS, WEEKDAYS } from "@storelah/shared/format";
 import { dayKey, timeOfDay } from "@storelah/shared/logs/days";
-import { UPCOMING_DEFAULTS, type UpcomingConfig } from "@storelah/shared/registry/components";
+import type { UpcomingRow } from "@storelah/shared/records/component-data";
+import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import { upcomingRelative } from "@storelah/shared/render/upcoming";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
@@ -47,26 +47,17 @@ export function homeCollection(bundle: Pick<AppBundle, "collections" | "componen
 }
 
 /**
- * A to-do table: an Upcoming card on it marks entries done by a status value. Its `overdueDays` bounds how far back an
- * unfinished entry still counts, as the card's own query does (upcomingRows in src/lib/records.ts).
+ * A to-do table's Upcoming card: one on the table that marks entries done by a status value. Home lists that card's
+ * own rows (upcomingRows in src/lib/records.ts, from the Overview batch), so "open" means what the card shows.
  */
-type TodoShape = Pick<UpcomingConfig, "dateField" | "titleField"> & {
-  statusField: string;
-  doneValue: string;
-  overdueDays: number;
-};
-
-function todoShape(col: Collection, components: readonly Comp[]): TodoShape | null {
-  for (const c of components) {
-    if (c.type !== "upcoming" || collectionKey(c) !== col.key) continue;
-    const cfg = c.config as Partial<UpcomingConfig>;
-    if (cfg.dateField && cfg.titleField && cfg.statusField && cfg.doneValue != null) {
-      const { dateField, titleField, statusField, doneValue } = cfg;
-      const overdueDays = cfg.overdueDays ?? UPCOMING_DEFAULTS.overdueDays;
-      return { dateField, titleField, statusField, doneValue, overdueDays };
-    }
-  }
-  return null;
+export function todoCard(col: Collection, components: readonly Comp[]): Comp | null {
+  return (
+    components.find((c) => {
+      if (c.type !== "upcoming" || collectionKey(c) !== col.key) return false;
+      const cfg = c.config as Partial<UpcomingConfig>;
+      return !!cfg.dateField && !!cfg.titleField && !!cfg.statusField && cfg.doneValue != null;
+    }) ?? null
+  );
 }
 
 export type TodayItem = {
@@ -96,49 +87,37 @@ function dayOf(value: unknown, field: Field): string | null {
 }
 
 /**
- * What Home's Today card lists for a table (`rows` newest first, `today` the server's day):
- *
- *  - a to-do table (an Upcoming card marks it done by a status): the open entries, soonest due first, each with how
- *    far away it is due, headed "To do · 3 open";
- *  - any other table: today's entries by its date field, newest first, each with its choices and time and its amount,
- *    headed "Today · RM 121.00" (the day's sum of its money or number field); without a date field, the latest.
+ * A to-do table's Today list: its Upcoming card's rows (open entries, soonest due first, as the server reads them),
+ * each with how far away it is due, headed "To do · 3 open" (every open entry in the card's window, not just these).
  */
-export function todayList(
-  col: Collection,
-  components: readonly Comp[],
-  rows: readonly TableRow[],
-  today: string,
-): TodayList {
+export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow[], today: string): TodayList {
+  const { titleField } = card.config as UpcomingConfig;
+  const field = col.fields.find((f) => f.key === titleField);
+  return {
+    kind: "todo",
+    label: "To do",
+    total: `${rows[0]?.total ?? 0} open`,
+    items: rows.map((r) => {
+      const rel = upcomingRelative(today, r);
+      return {
+        id: r.id,
+        title: formatValue(r.title, field) || "Untitled",
+        meta: "",
+        trailing: rel.label,
+        late: rel.tone === "bad",
+      };
+    }),
+  };
+}
+
+/**
+ * Any other table's Today list (`rows` newest first, `today` the server's day): today's entries by its date field,
+ * newest first, each with its choices and time and its amount, headed "Today · RM 121.00" (the day's sum of its money
+ * or number field); without a date field, the latest.
+ */
+export function todayList(col: Collection, rows: readonly TableRow[], today: string): TodayList {
   const fields = [...col.fields].sort((a, b) => a.position - b.position);
   const byKey = new Map(fields.map((f) => [f.key, f]));
-  const todo = todoShape(col, components);
-  if (todo) {
-    const titleField = byKey.get(todo.titleField);
-    const dueField = byKey.get(todo.dateField);
-    // The card's window: an unfinished entry due before it has gone stale (a missed dose) and is no longer open.
-    const from = addDays(today, -todo.overdueDays);
-    const open = rows
-      .filter((r) => r.data[todo.statusField] !== todo.doneValue)
-      .map((r) => ({ r, due: dueField ? dayOf(r.data[todo.dateField], dueField) : null }))
-      .filter(({ due }) => due == null || due >= from)
-      .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
-    return {
-      kind: "todo",
-      label: "To do",
-      total: `${open.length} open`,
-      items: open.map(({ r, due }) => {
-        const rel = due ? upcomingRelative(today, { date: due, overdue: false }) : null;
-        return {
-          id: r.id,
-          title: formatValue(r.data[todo.titleField], titleField) || entryName(fields, r.data),
-          meta: "",
-          trailing: rel?.label ?? "",
-          late: rel?.tone === "bad",
-        };
-      }),
-    };
-  }
-
   const dateField = byKey.get(col.dateFieldKey ?? "") ?? fields.find((f) => f.type === "date" || f.type === "datetime");
   const amount = fields.find((f) => f.type === "currency") ?? fields.find((f) => f.type === "number");
   const choices = fields.filter((f) => f.type === "select");
