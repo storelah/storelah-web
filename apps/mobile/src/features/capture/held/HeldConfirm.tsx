@@ -8,6 +8,8 @@
 // could not be filled in) asks its question instead ("How much was it?", "What should be saved?") with only those
 // inputs, Save, and a "Saving to" line naming the app. Discard throws the entry away. Saved or discarded elsewhere
 // meanwhile (the web, the voice agent), a refused request shows how it ended instead of the error.
+//
+// It follows the ink it sits on (useInk): the held sheet's light page, or an entry's dark detail sheet (logs/Detail.tsx).
 import { useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -37,7 +39,7 @@ import { haptic } from "@/ui/haptics";
 import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { COLORS, onDark, RADII, SPACE, useInk } from "@/ui/tokens";
 
 import { FieldValueInput } from "./EntryFields";
 import { savedResult } from "./save";
@@ -294,6 +296,8 @@ export function HeldHeading({
 
 /** A place to tap, at least 56pt tall: its name and, muted, one short line under it. Names only, no icons. */
 function Choice({ name, sub, onPick, testID }: { name: string; sub?: string; onPick: () => void; testID?: string }) {
+  // The page's grey on the held sheet's white; on a dark ground (an entry's detail) the raised grey, as SheetClose does.
+  const ink = useInk();
   return (
     <PressableScale
       onPress={onPick}
@@ -301,7 +305,7 @@ function Choice({ name, sub, onPick, testID }: { name: string; sub?: string; onP
       accessibilityRole="button"
       accessibilityLabel={sub ? `${name}, ${sub}` : name}
       testID={testID}
-      style={styles.choice}
+      style={[styles.choice, { backgroundColor: onDark(ink) ? ink.surface2 : COLORS.surface }]}
     >
       <Text variant="body" numberOfLines={1}>
         {name}
@@ -331,7 +335,6 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE.sm,
     borderRadius: RADII.md,
     borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
   },
   back: { alignSelf: "flex-start", minHeight: 44, minWidth: 44, justifyContent: "center" },
   discard: { alignSelf: "center" },

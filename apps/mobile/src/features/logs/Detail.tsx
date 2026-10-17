@@ -1,7 +1,7 @@
 // One Notifications entry in a dark sheet sized to what it holds (web NotificationsFeed EntrySheet + EntryDetails): the
 // app it went into and its status as its row says them, what was heard as the sheet's large quote and when, then the
 // recording's "Play audio" and what the person can act on or look at. A held entry's picker (one tap on an app saves
-// it; HeldConfirm, the held sheet's own, on its own light card) and a saved entry's row(s) as saved, shown at once. It
+// it; HeldConfirm, the held sheet's own, in the sheet's dark ink) and a saved entry's row(s) as saved, shown at once. It
 // opens on the row's copy from the Notifications cache (no spinner first) and reads the capture fresh, again every few
 // seconds while it is still being worked on. A held entry settled here also moves on its dock card, which sent the
 // person here.
@@ -27,7 +27,7 @@ import { Banner } from "@/ui/Banner";
 import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, DarkInkProvider, FONTS, HOME, InkProvider, RADII, SPACE } from "@/ui/tokens";
+import { DarkInkProvider, FONTS, HOME, RADII, SPACE } from "@/ui/tokens";
 
 import { isSaved, notificationOf, StatusMark, titleOf, type MarkSubject } from "./marks";
 import { MiniPlayer } from "./MiniPlayer";
@@ -146,17 +146,15 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
                 saved from here.
               </Text>
             ) : (
-              // The held sheet's picker is drawn for the page's light ground, so it keeps it on its own card here.
-              <InkProvider dark={false}>
-                <View style={styles.picker} testID="capture-detail-picker">
-                  <HeldConfirm
-                    result={view.data}
-                    onChange={onChange}
-                    onPick={(p) => pick(view.data, p)}
-                    kind={subject.kind === "text" ? "text" : "voice"}
-                  />
-                </View>
-              </InkProvider>
+              // The held sheet's picker, drawn on this dark ground (HeldConfirm follows the ink it sits on).
+              <View testID="capture-detail-picker">
+                <HeldConfirm
+                  result={view.data}
+                  onChange={onChange}
+                  onPick={(p) => pick(view.data, p)}
+                  kind={subject.kind === "text" ? "text" : "voice"}
+                />
+              </View>
             )
           ) : view.isError ? null : (
             <View style={styles.loading} testID="capture-detail-loading">
@@ -256,11 +254,5 @@ const styles = StyleSheet.create({
   quote: { fontFamily: FONTS.semibold, fontSize: 27, lineHeight: 32, letterSpacing: -0.5 },
   loading: { gap: SPACE.sm + 4 },
   player: { flexDirection: "row", justifyContent: "flex-start" },
-  picker: {
-    padding: SPACE.md,
-    borderRadius: RADII.lg,
-    borderCurve: "continuous",
-    backgroundColor: COLORS.bg,
-  },
   shrink: { flexShrink: 1 },
 });
