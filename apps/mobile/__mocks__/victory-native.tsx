@@ -44,7 +44,14 @@ export const CartesianChart = jest.fn(
     );
     return (
       <View testID="victory-cartesian">
-        {children({ points, chartBounds: BOUNDS, xTicks: [], yTicks: [], canvasSize: { width: 300, height: 200 } })}
+        {children({
+          points,
+          chartBounds: BOUNDS,
+          yScale: (v: number) => BOUNDS.bottom - v,
+          xTicks: [],
+          yTicks: [],
+          canvasSize: { width: 300, height: 200 },
+        })}
       </View>
     );
   },
