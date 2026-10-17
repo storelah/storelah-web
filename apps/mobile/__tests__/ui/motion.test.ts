@@ -5,40 +5,20 @@ import * as Reanimated from "react-native-reanimated";
 
 import { useStackMotion } from "@/ui/motion";
 
-// No @types/node in the app: type the Node helpers the test needs.
-declare const __dirname: string;
-type Entry = { name: string; isDirectory: () => boolean };
-const { readdirSync, readFileSync } = require("node:fs") as {
-  readdirSync: (dir: string, options: { withFileTypes: true }) => Entry[];
-  readFileSync: (path: string, encoding: "utf8") => string;
-};
-const { basename, join, relative } = require("node:path") as {
-  basename: (path: string) => string;
-  join: (...parts: string[]) => string;
-  relative: (from: string, to: string) => string;
-};
+import { APP_ROOT as ROOT, basename, join, read, relative, sources } from "../../test-utils/sources";
 
-const ROOT = join(__dirname, "../..");
-const MOTION_MD = readFileSync(join(ROOT, "MOTION.md"), "utf8");
+const MOTION_MD = read(join(ROOT, "MOTION.md"));
 
 /** A file animates when it drives a value over time, mounts with a layout animation, or morphs a chart. */
 const ANIMATES =
   /\b(withTiming|withSpring|withRepeat|withDecay|useFrameCallback)\(|new Keyframe\(|\b(entering|exiting|layout)=\{|type: "timing"/;
-
-function sources(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const path = join(dir, e.name);
-    if (e.isDirectory()) return sources(path);
-    return /\.tsx?$/.test(e.name) ? [path] : [];
-  });
-}
 
 afterEach(() => jest.restoreAllMocks());
 
 describe("MOTION.md", () => {
   const animated = [...sources(join(ROOT, "src")), ...sources(join(ROOT, "app"))]
     .filter((f) => !f.endsWith(join("ui", "motion.ts")))
-    .filter((f) => ANIMATES.test(readFileSync(f, "utf8")));
+    .filter((f) => ANIMATES.test(read(f)));
 
   it("finds the app's animations", () => {
     expect(animated.length).toBeGreaterThan(10);

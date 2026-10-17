@@ -5,6 +5,7 @@ import type { ResponseOf } from "@storelah/shared/api/contracts";
 
 import { LINKS } from "@/lib/links";
 import { ListRow, ListSection } from "@/ui/ListRow";
+import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
 
@@ -24,7 +25,7 @@ export function YourTemplates({ templates }: { templates: Template[] }) {
   if (templates.length === 0) return null;
   return (
     <View style={styles.section}>
-      <Text variant="heading">Your Templates</Text>
+      <Text variant="heading">{label("Your Templates")}</Text>
       <ListSection icons={false}>
         {templates.map((t) => (
           <ListRow
