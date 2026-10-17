@@ -104,6 +104,14 @@ export function pickDateFieldKey(fields: Pick<Field, "key" | "type" | "options">
   return (dates.find((f) => f.options.defaultNow) ?? dates[0])?.key ?? null;
 }
 
+/**
+ * Which field adds up to a day's total ("Today · RM 121.00"): the first currency field, else the first number field,
+ * in the order given (callers pass fields by position).
+ */
+export function pickAmountFieldKey(fields: Pick<Field, "key" | "type">[]): string | null {
+  return (fields.find((f) => f.type === "currency") ?? fields.find((f) => f.type === "number"))?.key ?? null;
+}
+
 /** Human-readable description of a collection's fields, used in LLM prompts. */
 export function describeFields(fields: Field[]): string {
   return fields

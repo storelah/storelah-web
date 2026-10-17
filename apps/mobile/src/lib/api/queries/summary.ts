@@ -12,8 +12,8 @@ export type CollectionSummary = ResponseOf<"collectionSummary">;
  *  collection when one lands; this is the fallback for one routed from another device. */
 export const PENDING_POLL_MS = 5000;
 
-/** GET /api/collections/:id/summary: how many entries the "My data" table shows, and the ones still on their way in
- *  (drawn as pending rows above it). */
+/** GET /api/collections/:id/summary: how many entries the "My data" table shows, the ones still on their way in
+ *  (drawn as pending rows above it), and today's entries with the day's total (Home's Today card). */
 export function useCollectionSummary(collectionId: string) {
   return useQuery({
     queryKey: qk.collectionSummary(collectionId),

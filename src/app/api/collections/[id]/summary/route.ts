@@ -7,7 +7,7 @@ import { currentTenantId } from "@/lib/db/tenant";
 const NO_STORE = { "cache-control": "no-store" };
 const UUID = new RegExp(UUID_PATTERN);
 
-/** GET -> {total, pending}: how many entries the table shows and the entries still being filled in; 404 when not this tenant's. */
+/** GET -> {total, pending, today}: how many entries the table shows, the entries still being filled in, and today's entries with the day's total; 404 when not this tenant's. */
 export async function GET(_req: Request, ctx: RouteContext<"/api/collections/[id]/summary">) {
   const denied = await guardApi();
   if (denied) return denied;

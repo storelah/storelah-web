@@ -87,7 +87,7 @@ const comp = (id: string, type: string, config: Record<string, unknown>) => ({
 const TODAY = "2026-10-16";
 
 let mockPending: { captureId: string; transcript: string }[] = [];
-let seedRows = true;
+let seedSummary = true;
 /** Money's Overview has a figure card, so its glance reads the batch (left unseeded). */
 let moneyGlance = false;
 function seed() {
@@ -151,20 +151,19 @@ function seed() {
     today: TODAY,
     filters: [],
   });
-  const rows = (list: { id: string; data: Record<string, unknown> }[]) => ({
-    pages: [{ rows: list.map((r) => ({ ...r, seq: 0, source: "form" })), nextCursor: null }],
-    pageParams: [null],
-  });
-  if (seedRows)
-    client.setQueryData(
-      qk.collectionRows("c-exp"),
-      rows([
-        { id: "r1", data: { date: TODAY, item: "Teh tarik", amount: 2, payment: "cash" } },
-        { id: "r2", data: { date: "2026-10-01", item: "Old", amount: 40 } },
-      ]),
-    );
-  client.setQueryData(qk.collectionSummary("c-exp"), { total: 19, pending: mockPending });
-  client.setQueryData(qk.collectionSummary("c-tasks"), { total: 7, pending: [] });
+  // Today's entries and the day's sum come with the table's summary (todayEntries on the server).
+  if (seedSummary)
+    client.setQueryData(qk.collectionSummary("c-exp"), {
+      total: 19,
+      pending: mockPending,
+      today: {
+        rows: [
+          { id: "r1", seq: 19, source: "form", data: { date: TODAY, item: "Teh tarik", amount: 2, payment: "cash" } },
+        ],
+        sum: 121,
+      },
+    });
+  client.setQueryData(qk.collectionSummary("c-tasks"), { total: 7, pending: [], today: { rows: [], sum: null } });
   return client;
 }
 
@@ -190,7 +189,7 @@ beforeEach(() => {
   mockPhase = "idle";
   mockCards = [];
   mockPending = [];
-  seedRows = true;
+  seedSummary = true;
   moneyGlance = false;
   mockPush.mockClear();
   useHomeStore.setState({ focused: false, slug: null });
@@ -205,7 +204,8 @@ describe("Home", () => {
     expect(within(screen.getByTestId("home-switcher")).UNSAFE_queryAllByType(HugeiconsIcon)).toHaveLength(0);
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.getByText("Teh tarik")).toBeOnTheScreen();
-    expect(screen.queryByText("Old")).toBeNull();
+    // The day's total is the server's sum over every entry of the day, not the rows the card lists.
+    expect(screen.getAllByText(/RM\s121\.00/).length).toBeGreaterThan(0);
     expect(screen.getByText("Cash")).toBeOnTheScreen();
     fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
@@ -291,7 +291,7 @@ describe("Home", () => {
   });
 
   it("heads Today without a total until its list is read, never a zero figure", () => {
-    seedRows = false;
+    seedSummary = false;
     const before = globalThis.fetch;
     globalThis.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
     try {
@@ -306,7 +306,7 @@ describe("Home", () => {
   });
 
   it("says when today's entries did not load, instead of showing an empty day", async () => {
-    seedRows = false;
+    seedSummary = false;
     const fetchMock = jest.fn(() => Promise.reject(new TypeError("offline")));
     const before = globalThis.fetch;
     globalThis.fetch = fetchMock as unknown as typeof fetch;
