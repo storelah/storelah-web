@@ -246,94 +246,11 @@ function held(): CaptureResponse {
   };
 }
 
-describe("held voice settle", () => {
-  it("has no mic in a build without voice", async () => {
+describe("held drawer", () => {
+  it("has no talk button: it asks which app, plainly", async () => {
     respond(200, held());
-    render(<HeldSheet captureId="cap-1" onClose={jest.fn()} voice={false} />, { wrapper: Wrapper });
+    render(<HeldSheet captureId="cap-1" onClose={jest.fn()} />, { wrapper: Wrapper });
     expect(await screen.findByTestId("held-picker")).toBeTruthy();
     expect(screen.queryByTestId("held-talk")).toBeNull();
-  });
-
-  it("talks it through: the agent's ranking redraws, a tap revises, and its save shows how it ended", async () => {
-    respond(200, held());
-    render(<HeldSheet captureId="cap-1" onClose={jest.fn()} voice />, { wrapper: Wrapper });
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    respond(200, TOKEN);
-    activate(await screen.findByTestId("held-talk"));
-    expect(await screen.findByTestId("held-voice")).toBeTruthy();
-    await waitFor(() => expect(lastRoom().connect).toHaveBeenCalled());
-    expect(JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body))).toEqual({
-      captureId: "cap-1",
-    });
-    expect(screen.getByTestId("held-voice-status")).toHaveTextContent("Connecting…");
-
-    const room = lastRoom();
-    act(() => room.__agentJoins({ "lk.agent.state": "idle" }));
-    await act(() => room.__stream("lk.transcription", "agent-1", ["Expenses or Meals?"], { "lk.segment_id": "a1" }));
-    expect(screen.getByTestId("held-voice-status")).toHaveTextContent("Listening");
-    expect(screen.getByTestId("held-voice-said")).toHaveTextContent("Expenses or Meals?");
-
-    const turn = heldTurnId("cap-1");
-    await act(() =>
-      room.__stream("ingest.events", "agent-1", [
-        JSON.stringify(event({ turn_id: turn, record_id: null, status: "needs_clarification" })),
-      ]),
-    );
-    expect(screen.getByTestId("held-voice-distribution-pick-Money")).toBeTruthy();
-    expect(screen.getByTestId("held-voice-save")).toHaveTextContent("Save to Money");
-
-    activate(screen.getByTestId("held-voice-distribution-pick-Food"));
-    await waitFor(() =>
-      expect(room.localParticipant.performRpc).toHaveBeenCalledWith(
-        expect.objectContaining({
-          method: "ingest.revise",
-          payload: JSON.stringify({ turn_id: turn, collection_id: "col-2" }),
-        }),
-      ),
-    );
-    expect(screen.getByTestId("held-voice-save")).toHaveTextContent("Save to Food");
-
-    respond(200, {
-      ...held(),
-      capture: { ...held().capture, status: "confirmed", collectionId: "col-1", entries: [{ amount: 40 }] },
-      collection: { id: "col-1", key: "expenses", label: "Expenses", appSlug: "money", appName: "Money", fields: [] },
-    });
-    await act(() =>
-      room.__stream("ingest.events", "agent-1", [JSON.stringify(event({ turn_id: turn, status: "saved" }))]),
-    );
-    expect(await screen.findByTestId("capture-result-saved")).toBeTruthy();
-    // The sheet left the session: the room is closed with it.
-    await waitFor(() => expect(room.disconnect).toHaveBeenCalled());
-  });
-
-  it("goes back to the picker and says why when the session cannot start", async () => {
-    respond(200, held());
-    render(<HeldSheet captureId="cap-1" onClose={jest.fn()} voice />, { wrapper: Wrapper });
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    respond(503, { error: "Voice isn't set up on this server." });
-    activate(await screen.findByTestId("held-talk"));
-    expect(await screen.findByTestId("held-voice-note")).toHaveTextContent(
-      "Voice isn't set up on this server. Pick the app instead.",
-    );
-    expect(screen.getByTestId("held-picker")).toBeTruthy();
-  });
-
-  it("goes back to the picker and says why when joining the room fails", async () => {
-    respond(200, held());
-    render(<HeldSheet captureId="cap-1" onClose={jest.fn()} voice />, { wrapper: Wrapper });
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    respond(200, TOKEN);
-    activate(await screen.findByTestId("held-talk"));
-    // livekit-client emits Disconnected and only then rejects connect() when a join fails.
-    const room = lastRoom();
-    room.connect.mockImplementationOnce(async () => {
-      room.__dropped();
-      throw new Error("could not establish pc connection");
-    });
-    expect(await screen.findByTestId("held-voice-note")).toHaveTextContent(
-      "could not establish pc connection Pick the app instead.",
-    );
-    expect(screen.getByTestId("held-picker")).toBeTruthy();
-    expect(room.connect).toHaveBeenCalled();
   });
 });

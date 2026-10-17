@@ -13,6 +13,7 @@ import { AppState, RefreshControl, StyleSheet, View } from "react-native";
 import { timeOfDay } from "@storelah/shared/logs/days";
 import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
 
+import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
 import { LINKS } from "@/lib/links";
 import { serverNow, useCaptures, type CapturesPage } from "@/lib/api/queries/captures";
 import { isUnread, useLogsVisit } from "@/store/logs-visit";
@@ -60,6 +61,7 @@ export function LogsFeed({
     dataUpdatedAt,
   } = useCaptures({ app });
   const markVisited = useLogsVisit((s) => s.markVisited);
+  const saves = useHeldSaves((s) => s.saves);
   // The last visit as it stood when this visit began: it drives this visit's dots, so recording the visit below does
   // not clear them while the screen is open.
   const [visitStart, setVisitStart] = useState(() => useLogsVisit.getState().lastVisit);
@@ -142,18 +144,23 @@ export function LogsFeed({
     void listRef.current?.scrollToIndex({ index: entryIndex, animated: true, viewPosition: 0.5 });
   }, [entry, entryIndex]);
 
+  const extraData = useMemo(() => ({ visitStart, saves }), [visitStart, saves]);
   const renderItem = useCallback(
     ({ item }: { item: Item }) => {
       if (item.type === "header") return <DayHeader label={item.label} />;
       const c = item.row;
       const n = notificationOf(c);
+      // A choice made in the held drawer, still saving in the background (or just saved, or failed): its own words.
+      const save = saves[c.id];
+      const saving = save ? heldSaveLine(save) : null;
       return (
         <LogRow
           testID={`log-${c.id}`}
-          label={scoped ? undefined : n.app}
+          label={scoped ? undefined : save && save.state !== "failed" ? save.appName : n.app}
           title={titleOf(c)}
           meta={timeOfDay(c.createdAt)}
-          status={n.status ? { state: n.state, text: n.status } : undefined}
+          status={saving ?? (n.status ? { state: n.state, text: n.status } : undefined)}
+          action={save?.state === "failed" ? { label: "Try again", onPress: save.retry } : undefined}
           unread={!scoped && isUnread(c.createdAt, visitStart)}
           highlighted={c.id === entry}
           divider={!item.last}
@@ -161,7 +168,7 @@ export function LogsFeed({
         />
       );
     },
-    [visitStart, entry, scoped, open],
+    [visitStart, entry, scoped, open, saves],
   );
 
   // The spinner answers a pull only: a background refetch (an invalidation, a remount, Try Again) refreshes quietly.
@@ -201,7 +208,7 @@ export function LogsFeed({
       renderItem={renderItem}
       getItemType={getItemType}
       keyExtractor={keyExtractor}
-      extraData={visitStart}
+      extraData={extraData}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
       onScrollEndDrag={onScrollEnd}

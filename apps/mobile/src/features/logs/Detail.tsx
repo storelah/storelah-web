@@ -17,6 +17,7 @@ import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
 
 import { EntryFields } from "@/features/capture/held/EntryFields";
 import { HeldConfirm } from "@/features/capture/held/HeldConfirm";
+import { usePickHeld } from "@/features/capture/held/save";
 import { useSettleCapture } from "@/features/capture/held/settle";
 import { useCaptureQueue } from "@/features/capture/queue";
 import { failureText } from "@/lib/api/client";
@@ -87,6 +88,8 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
 
   /** A held entry settled here moves on as in the held sheet; any dock card on it ("Choose where to save") too. */
   const onChange = useSettleCapture(captureId, { queue, onClose });
+  /** A place chosen here closes the sheet and saves in the background, as in the held drawer. */
+  const pick = usePickHeld({ queue, onClose });
 
   const close = <SheetClose onPress={onClose} testID="capture-detail-close" />;
 
@@ -130,7 +133,12 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
               saved from here.
             </Text>
           ) : (
-            <HeldConfirm result={view.data} onChange={onChange} kind={subject.kind === "text" ? "text" : "voice"} />
+            <HeldConfirm
+              result={view.data}
+              onChange={onChange}
+              onPick={(p) => pick(view.data, p)}
+              kind={subject.kind === "text" ? "text" : "voice"}
+            />
           )
         ) : view.isError ? null : (
           <View style={styles.loading} testID="capture-detail-loading">

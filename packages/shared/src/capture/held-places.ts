@@ -98,6 +98,36 @@ export function otherPlaces(result: CaptureResponse, offered: readonly PickPlace
   return groupByApp((result.places ?? []).filter((p) => !offered.some((o) => o.collectionId === p.collectionId)));
 }
 
+/**
+ * The held drawer's "Which app?" list (the Expo app): every app of the person's, the apps of the offered places first
+ * (most likely first), then the rest in the order the server lists them. Each app holds all its tables, its offered
+ * ones first and carrying the entry built for them. Before the person's places are known, the offered places alone.
+ */
+export function pickApps(result: CaptureResponse): PlaceApp[] {
+  const offered = offeredPlaces(result);
+  const all = result.places ?? [];
+  const appOf = (p: PickPlace) => all.find((o) => o.collectionId === p.collectionId)?.appId || p.appSlug || p.appName;
+  const apps: PlaceApp[] = [];
+  const add = (appId: string, p: PickPlace) => {
+    let app = apps.find((a) => a.appId === appId);
+    if (!app) {
+      app = {
+        appId,
+        appName: p.appName,
+        appSlug: p.appSlug,
+        appIcon: p.appIcon,
+        appIconColor: p.appIconColor,
+        tables: [],
+      };
+      apps.push(app);
+    }
+    if (!app.tables.some((t) => t.collectionId === p.collectionId)) app.tables.push(p);
+  };
+  for (const p of offered) add(appOf(p), p);
+  for (const app of groupByApp(all)) for (const t of app.tables) add(app.appId, t);
+  return apps;
+}
+
 /** POST /api/captures/:id to save a held capture into a table, with the rows as edited (empty: the server builds them). */
 export const confirmBody = (collectionId: string, entries: Rows = []) =>
   ({ action: "confirm", collectionId, entries }) as const;
