@@ -139,10 +139,11 @@ eas build --profile development --platform ios     # install with: xcrun simctl 
 The TanStack Query cache is saved on the phone (`src/lib/api/persister.ts`, expo-sqlite's kv-store), so a launch draws
 the last apps, data and logs at once, offline too, while everything refetches. Only successful answers are kept, for
 24 h; a query can opt out with `meta: { persist: false }`, and one with a gcTime under 24 h (an open chat in Build) is
-never saved. Every new build (version or build number) starts from empty; a JS-only change to the shape of a saved
-answer must bump `CACHE_FORMAT` in the persister. The copy is one user's: sign-out, a lost session, a dev session link
-and account deletion all clear it. Captures are separate: they wait in the outbox
-(`src/features/capture/outbox-store.ts`) until they are sent.
+never saved. A new app version (`version` in `app.config.ts`) or a bump of `CACHE_FORMAT` in the persister starts the
+saved cache from empty. A new build alone does not, since EAS raises only the build number, so any change to the shape
+of a saved answer must bump `CACHE_FORMAT`. The copy is one user's: sign-out, a lost session, a dev session link and
+account deletion all clear it. Captures are separate: they wait in the outbox (`src/features/capture/outbox-store.ts`)
+until they are sent.
 
 ## iOS submission checklist
 
