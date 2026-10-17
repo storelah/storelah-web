@@ -1,5 +1,7 @@
-// An app's home-screen icon (web AppIcon.tsx): the 3D render for its stored icon, or the nearest one appIconOf picks
-// for an unknown, retired or missing key. Decorative: the card or row around it carries the name.
+// An app's 3D icon (web AppIcon.tsx): the render for its stored icon, or the nearest one appIconOf picks for an
+// unknown, retired or missing key. Shown on the app page header, structure and identity editors, logs, capture, build
+// and templates, not on the home screens (Apps grid, Home switcher). Decorative: the card or row around it carries the
+// name.
 import { Image } from "expo-image";
 
 import { appIconOf } from "@storelah/shared/app/app-icons";

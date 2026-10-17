@@ -1,5 +1,6 @@
 // An app as a small window (web AppCard.tsx): its first table's columns over skeleton rows, framed by the app's
-// palette, with its 3D icon on the top-right corner and its name underneath. The whole card opens the app.
+// palette, with its name (and palette dot) underneath. No icon: the window and the name are the app's identity on the
+// grid. The whole card opens the app.
 import { useRouter } from "expo-router";
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
@@ -12,13 +13,10 @@ import { PressableScale, type PressAction } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
-import { AppIcon } from "./AppIcon";
-
 export type AppWithCollections = AppsResponse["apps"][number];
 
 const COLS = 4;
 const ROWS = Array.from({ length: 6 }, (_, i) => i);
-const ICON = 44;
 
 type AppCardProps = {
   app: AppWithCollections;
@@ -77,9 +75,6 @@ function AppCardImpl({ app, onPress, accessibilityHint = "Opens the app", action
             ))}
           </View>
         </View>
-        <View style={styles.icon}>
-          <AppIcon app={app} size={ICON} />
-        </View>
       </View>
       <View style={styles.name}>
         {theme ? <View style={[styles.dot, { backgroundColor: theme.swatch }]} /> : null}
@@ -96,7 +91,8 @@ export const AppCard = memo(AppCardImpl);
 
 const styles = StyleSheet.create({
   card: { flex: 1, gap: SPACE.sm },
-  stage: { paddingTop: SPACE.md, paddingRight: SPACE.sm },
+  // Room above the window for edit mode's delete badge, which sits on its top-left corner (EditModeCard).
+  stage: { paddingTop: SPACE.md },
   window: {
     aspectRatio: 16 / 13,
     overflow: "hidden",
@@ -121,7 +117,6 @@ const styles = StyleSheet.create({
   cell: { flex: 1, paddingHorizontal: 3, justifyContent: "center" },
   head: { fontSize: 7, lineHeight: 9 },
   pill: { height: 3, width: "66%", borderRadius: 2, opacity: 0.18 },
-  icon: { position: "absolute", top: 0, right: 0 },
   name: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: SPACE.xs },
   dot: { width: 8, height: 8, borderRadius: 4 },
   nameText: { textAlign: "center", flexShrink: 1 },

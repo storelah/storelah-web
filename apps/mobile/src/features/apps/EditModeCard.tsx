@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
   slot: { flex: 1, flexDirection: "row" },
   raised: { zIndex: 10 },
   card: { flex: 1, flexDirection: "row" },
-  // On the card's top-left corner, clear of the app icon on the top-right.
+  // On the window's top-left corner, in the room the card's stage leaves above it.
   badgeSpot: { position: "absolute", top: SPACE.md - BADGE / 2, left: -BADGE / 3 },
   badge: {
     width: BADGE,

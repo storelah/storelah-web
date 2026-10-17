@@ -16,8 +16,6 @@ import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
-import { AppIcon } from "./AppIcon";
-
 type Starter = TemplatesResponse["templates"][number];
 
 const PER_ROW = 2;
@@ -41,7 +39,6 @@ function StarterCard({ template }: { template: Starter }) {
       testID={`starter-${template.slug}`}
       style={styles.card}
     >
-      <AppIcon app={template} size={32} />
       <Text variant="label" numberOfLines={1}>
         {template.name}
       </Text>
@@ -66,8 +63,8 @@ export function Starters() {
         <View testID="starters-loading" style={styles.grid}>
           {SKELETON_ROWS.map((r) => (
             <View key={r} style={styles.row}>
-              <Skeleton height={112} radius={RADII.lg} style={styles.cell} />
-              <Skeleton height={112} radius={RADII.lg} style={styles.cell} />
+              <Skeleton height={88} radius={RADII.lg} style={styles.cell} />
+              <Skeleton height={88} radius={RADII.lg} style={styles.cell} />
             </View>
           ))}
         </View>

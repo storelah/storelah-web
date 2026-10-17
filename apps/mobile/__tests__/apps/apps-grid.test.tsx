@@ -111,6 +111,8 @@ describe("Apps grid", () => {
     // The window shows the first four columns only.
     expect(screen.getAllByText("Amount")).toHaveLength(3);
     expect(screen.queryByText("Extra")).toBeNull();
+    // No app icon on the cards: the window and the name are the app's identity.
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     fireEvent.press(screen.getByRole("button", { name: "Gym" }));
     expect(mockPush).toHaveBeenCalledWith("/apps/gym");
   });
@@ -135,6 +137,8 @@ describe("Apps grid", () => {
     expect(screen.getByRole("button", { name: "Browse All Templates" })).toBeOnTheScreen();
     // Starters fill their row like the apps grid: flex columns, not a fixed percentage width.
     expect(screen.getByTestId("starter-todo-list")).toHaveStyle({ flex: 1 });
+    // Starters show their name and description, no icon.
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     fireEvent.press(screen.getByRole("button", { name: "To-do list" }));
     expect(mockPush).toHaveBeenCalledWith("/build?template=todo-list");
   });

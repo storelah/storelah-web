@@ -1,3 +1,4 @@
+import { HugeiconsIcon } from "@hugeicons/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { useEffect, type ReactNode } from "react";
@@ -200,6 +201,9 @@ describe("Home", () => {
     show();
     expect(useHomeStore.getState().focused).toBe(true);
     expect(screen.getByRole("tab", { name: "Money", selected: true })).toBeOnTheScreen();
+    // The switcher is names only: no app icon or glyph beside the selected one.
+    expect(within(screen.getByTestId("home-switcher")).UNSAFE_queryAllByType(HugeiconsIcon)).toHaveLength(0);
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.getByText("Teh tarik")).toBeOnTheScreen();
     expect(screen.queryByText("Old")).toBeNull();
     expect(screen.getByText("Cash")).toBeOnTheScreen();
