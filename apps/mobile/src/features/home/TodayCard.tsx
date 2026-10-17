@@ -36,14 +36,17 @@ import {
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
 import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
+import { FreshRemoveButton, useRemoveFresh } from "@/renderer/FreshRemove";
 import { FILED_REST_MS } from "@/store/dock";
+import { useFreshRow } from "@/store/fresh";
 import { mergePending, useRoutedEntries } from "@/store/pending";
 import { label as platformLabel } from "@/ui/copy";
 import { Icon } from "@/ui/Icon";
-import { FADE_IN } from "@/ui/motion";
+import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
+import { QuietToast } from "@/ui/Toast";
 import { FONTS, GLANCE, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
@@ -88,6 +91,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const summary = useCollectionSummary(collection.id);
   const { list, loading, failed: failedRead, listAt, retry } = useTodayRead(bundle, collection, summary);
   const routed = useRoutedEntries();
+  const fresh = useRemoveFresh(collection.id);
   // A capture with its own row is not also a pending row.
   const busy = new Set(cards.map((c) => c.captureId).filter(Boolean));
   const pending = mergePending(collection.id, routed, summary.data?.pending).filter((p) => !busy.has(p.captureId));
@@ -101,7 +105,8 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const jobs = [...cards].reverse().slice(0, rows);
   const room = Math.max(0, rows - jobs.length);
   const ghosts = pending.slice(0, room);
-  const items = list.items.slice(0, Math.max(0, room - ghosts.length));
+  // An entry just removed with its × leaves at once, before the list is read again.
+  const items = list.items.filter((i) => !fresh.gone.has(i.id)).slice(0, Math.max(0, room - ghosts.length));
   const total = summary.data?.total;
   // Until the list is read it is built from nothing: no total and no empty line ("0 open", "RM 0.00") before it lands.
   const read = !loading && !failedRead;
@@ -168,6 +173,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           key={item.id}
           item={item}
           todo={list.kind === "todo"}
+          onRemove={fresh.remove}
           onLayout={i === 0 && jobs.length === 0 ? onRow : undefined}
         />
       ))}
@@ -176,6 +182,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           <Text tone="ink3">{list.kind === "todo" ? "Nothing open" : "Nothing yet today"}</Text>
         </View>
       ) : null}
+      {fresh.toast ? <QuietToast message={fresh.toast} testID="home-today-toast" /> : null}
     </View>
   );
 }
@@ -239,29 +246,47 @@ export function TodayCardLoading({ cards, onDismiss, room: space }: Pick<Props, 
   );
 }
 
-type ItemRowProps = { item: TodayItem; todo: boolean; onLayout?: (e: LayoutChangeEvent) => void };
+type ItemRowProps = {
+  item: TodayItem;
+  todo: boolean;
+  /** Removes the entry: offered by its × for a moment after a capture saved it (store/fresh.ts). */
+  onRemove: (id: string) => void;
+  onLayout?: (e: LayoutChangeEvent) => void;
+};
 
-const ItemRow = memo(function ItemRow({ item, todo, onLayout }: ItemRowProps) {
+const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRowProps) {
+  const fresh = useFreshRow(item.id);
+  const amount = item.trailing ? (
+    todo ? (
+      // Late reads in the words ("2d overdue"), as the design keeps every due label quiet on the band.
+      <Text style={styles.due} tone="ink2" numberOfLines={1} accessible={false}>
+        {item.trailing}
+      </Text>
+    ) : (
+      <Text tabular numberOfLines={1} accessible={false}>
+        {item.trailing}
+      </Text>
+    )
+  ) : null;
   return (
-    <Animated.View entering={FADE_IN} onLayout={onLayout}>
+    <Animated.View
+      entering={FADE_IN}
+      exiting={fresh ? FADE_OUT : undefined}
+      onLayout={onLayout}
+      testID={`home-today-row-${item.id}`}
+    >
       <Row
         lead={todo ? <Icon name="circle" size={20} tone="ink3" strokeWidth={1.5} /> : null}
         title={item.title}
         meta={item.meta}
         trailingLabel={item.trailing}
         trailing={
-          item.trailing ? (
-            todo ? (
-              // Late reads in the words ("2d overdue"), as the design keeps every due label quiet on the band.
-              <Text style={styles.due} tone="ink2" numberOfLines={1} accessible={false}>
-                {item.trailing}
-              </Text>
-            ) : (
-              <Text tabular numberOfLines={1} accessible={false}>
-                {item.trailing}
-              </Text>
-            )
-          ) : null
+          <>
+            {amount}
+            {fresh ? (
+              <FreshRemoveButton onPress={() => onRemove(item.id)} testID={`home-today-remove-${item.id}`} />
+            ) : null}
+          </>
         }
       />
     </Animated.View>
