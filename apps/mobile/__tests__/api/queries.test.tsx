@@ -6,6 +6,7 @@ import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { serverNow, useCaptures } from "@/lib/api/queries/captures";
 import { useComponentData, useOverviewData } from "@/lib/api/queries/data";
+import { useAddColumn, useRemoveColumn } from "@/lib/api/queries/fields";
 import { qk } from "@/lib/api/queries/keys";
 import { useMe } from "@/lib/api/queries/me";
 
@@ -93,4 +94,30 @@ describe("query hooks", () => {
     expect(qk.appData("gym", ["x"]).slice(0, 2)).toEqual([...qk.app("gym")]);
     expect(qk.captures()).toEqual(["captures", null]);
   });
+});
+
+describe("column changes", () => {
+  it.each([
+    ["adding", (slug: string) => useAddColumn(slug, "c1"), { label: "Notes", type: "text" }],
+    ["removing", (slug: string) => useRemoveColumn(slug, "c1"), "f1"],
+  ] as const)(
+    "%s a column refetches the apps grid (its card's headers), not the other apps' bundles",
+    async (_n, hook, arg) => {
+      respond(200, { ok: true });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+      for (const key of [qk.apps, qk.app("gym"), qk.app("reads")]) client.setQueryData(key, {});
+      const { result } = renderHook(() => hook("gym"), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      });
+      await act(async () => {
+        await (result.current.mutateAsync as (v: unknown) => Promise<unknown>)(arg);
+      });
+      // The mutation's own state lands in a later tick; waiting for it keeps that render inside act.
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
+      expect([stale(qk.apps), stale(qk.app("gym")), stale(qk.app("reads"))]).toEqual([true, true, false]);
+    },
+  );
 });

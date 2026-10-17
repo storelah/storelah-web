@@ -25,6 +25,7 @@ import {
 import { confirmDestructive } from "@/ui/alerts";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
+import { label } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
@@ -271,7 +272,8 @@ export function PublishSheet({ slug, onClose }: { slug: string; onClose: () => v
       <Banner
         tone="ok"
         testID="publish-done"
-        title={`“${draft.template.name}” is published`}
+        title={label`“${draft.template.name}” is published`}
+        verbatim
         message="Anyone can start an app from it in Templates. It is listed under Your Templates in your profile."
         action={{ label: "Done", onPress: onClose }}
       />

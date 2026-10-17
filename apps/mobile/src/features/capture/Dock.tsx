@@ -47,6 +47,7 @@ import { useHomeFocused, useHomeRows } from "@/store/home";
 
 import { GlassOrb } from "./GlassOrb";
 import { HomeOrbFace } from "./HomeOrbFace";
+import { useOrbAwake } from "./orbAwake";
 import { useHeldAutoOpen } from "./held/auto-open";
 import { JobCardStack } from "./JobCardStack";
 import { ORB_PULSE, useVoiceMeter, type VoiceMeter } from "./meter";
@@ -217,9 +218,13 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   return <DockContext.Provider value={value}>{children}</DockContext.Provider>;
 }
 
-/** The orb in the tab bar's middle slot, and the "Aa" badge on its shoulder. */
+/**
+ * The orb in the tab bar's middle slot, and the "Aa" badge on its shoulder. Its light holds still while a sheet or
+ * screen covers the tabs (./orbAwake.ts).
+ */
 export function DockOrb() {
   const { phase, voice, disabled, meter, run } = useDock();
+  const awake = useOrbAwake();
   const reduced = useReducedMotion();
   const recording = phase === "recording";
   // On Home the recording orb is a stop button (its listening card shows the voice), and the badge stays, dimmed.
@@ -265,7 +270,7 @@ export function DockOrb() {
           ) : home ? (
             <HomeOrbFace size={ORB_SIZE} />
           ) : (
-            <GlassOrb size={ORB_SIZE} live={recording} level={level} />
+            <GlassOrb size={ORB_SIZE} live={recording} level={level} awake={awake} />
           )}
         </PressableScale>
       </Animated.View>

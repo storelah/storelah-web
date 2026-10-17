@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 
+import { label as platformLabel } from "./copy";
 import { Icon, type IconName } from "./Icon";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
@@ -10,7 +11,10 @@ export type BannerTone = "info" | "ok" | "warn" | "bad";
 
 export type BannerProps = {
   tone?: BannerTone;
+  /** Shown in sentence case on Android (ui/copy.ts), as is the action's label. */
   title: string;
+  /** Show `title` exactly as given: a server message, or a title naming user content ("Gym Log did not load"). */
+  verbatim?: boolean;
   message?: string;
   action?: { label: string; onPress: () => void };
   /** Shows a close control; banners carrying an action never time out. */
@@ -26,8 +30,18 @@ export const BANNER_TONES: Record<BannerTone, { icon: IconName; tone: Tone }> = 
   bad: { icon: "error", tone: "bad" },
 };
 
-export function Banner({ tone = "info", title, message, action, onDismiss, testID }: BannerProps) {
+export function Banner({
+  tone = "info",
+  title: written,
+  verbatim = false,
+  message,
+  action,
+  onDismiss,
+  testID,
+}: BannerProps) {
   const t = BANNER_TONES[tone];
+  const title = verbatim ? written : platformLabel(written);
+  const actionLabel = action ? platformLabel(action.label) : "";
   const urgent = tone === "warn" || tone === "bad";
   // iOS has no live regions: a warning or error is announced once when it appears (or its text changes).
   // Android already speaks it through the assertive live region below, so announcing there too doubles it.
@@ -53,11 +67,11 @@ export function Banner({ tone = "info", title, message, action, onDismiss, testI
           <PressableScale
             onPress={action.onPress}
             accessibilityRole="button"
-            accessibilityLabel={action.label}
+            accessibilityLabel={actionLabel}
             style={styles.action}
           >
             <Text variant="label" system tone="accent">
-              {action.label}
+              {actionLabel}
             </Text>
           </PressableScale>
         ) : null}

@@ -10,19 +10,22 @@ import type { DesignViewOutput } from "@storelah/shared/build/tools";
 import { ViewPreview } from "@/features/design/ViewPreview";
 import { LINKS } from "@/lib/links";
 import { Button } from "@/ui/Button";
+import { label } from "@/ui/copy";
 import { FADE_IN } from "@/ui/motion";
 import { SPACE } from "@/ui/tokens";
 
 export function DesignView({ view }: { view: DesignViewOutput }) {
   const router = useRouter();
-  const appName = view.appName || "the App";
+  // The app's name is shown as it was given; only the copy around it follows the platform's case.
+  const openLabel = view.appName ? label`Open ${view.appName}` : label("Open the App");
   return (
     <Animated.View entering={FADE_IN} style={styles.root} testID="build-part-view">
       <ViewPreview view={view} slug={view.slug} />
       {view.kind === "blocks" ? (
         <View style={styles.open}>
           <Button
-            label={`Open ${appName}`}
+            label={openLabel}
+            verbatim
             variant="ghost"
             onPress={() => router.dismissTo(LINKS.app(view.slug))}
             testID="view-open-app"

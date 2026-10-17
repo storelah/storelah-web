@@ -23,6 +23,7 @@ import { DataTable, type TableUndo } from "@/renderer/DataTable";
 import type { Collection, Field } from "@/renderer/views";
 import { mergePending, useRoutedEntries } from "@/store/pending";
 import { Banner } from "@/ui/Banner";
+import { label } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
@@ -151,7 +152,8 @@ function CollectionTable({ col, addForm, today }: { col: Collection; addForm: Ad
       <Banner
         tone="bad"
         testID={`table-${col.key}-failed`}
-        title={`${col.label} did not load`}
+        title={label`${col.label} did not load`}
+        verbatim
         message="Check your connection, then try again."
         action={{ label: "Try Again", onPress: () => void rowsQuery.refetch() }}
       />

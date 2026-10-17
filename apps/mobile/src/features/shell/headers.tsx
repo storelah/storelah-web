@@ -4,6 +4,7 @@ import { type NativeStackNavigationOptions, useRouter } from "expo-router";
 import { Platform, StyleSheet } from "react-native";
 
 import { LINKS } from "@/lib/links";
+import { label } from "@/ui/copy";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 
@@ -24,6 +25,14 @@ export const HEADER_MATERIAL: NativeStackNavigationOptions =
         scrollEdgeEffects: { top: "hidden" },
       }
     : {};
+
+/**
+ * A stack header's static title ("Delete Account"): title case on iOS, sentence case on Android (ui/copy.ts). Only for
+ * the app's own copy: a header showing an app's or a template's name sets it as is.
+ */
+export function headerTitle(text: string): string {
+  return label(text);
+}
 
 /** A 44pt icon button for a stack header (the gear here, the Logs legend's "i" in features/logs/Legend.tsx). */
 export function HeaderButton({

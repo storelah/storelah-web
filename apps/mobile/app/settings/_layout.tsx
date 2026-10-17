@@ -1,6 +1,6 @@
 import { Redirect, Stack } from "expo-router";
 
-import { BackToTabs, HEADER_MATERIAL } from "@/features/shell/headers";
+import { BackToTabs, HEADER_MATERIAL, headerTitle } from "@/features/shell/headers";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useSession } from "@/lib/auth/session";
 import { useStackMotion } from "@/ui/motion";
@@ -32,9 +32,9 @@ export default function SettingsLayout() {
     >
       <Stack.Screen
         name="index"
-        options={{ title: "Settings", headerLargeTitleEnabled: true, headerLeft: () => <BackToTabs /> }}
+        options={{ title: headerTitle("Settings"), headerLargeTitleEnabled: true, headerLeft: () => <BackToTabs /> }}
       />
-      <Stack.Screen name="delete-account" options={{ title: "Delete Account" }} />
+      <Stack.Screen name="delete-account" options={{ title: headerTitle("Delete Account") }} />
     </Stack>
   );
 }

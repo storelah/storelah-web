@@ -116,6 +116,11 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_UR
 - Run the full suite without `--exclude-tags`: Maestro keeps `flowsOrder` only up to the first flow it is not running
   and runs the rest in no set order, so Sign Out could come before the flows that need the session. Tags are for
   picking a few flows by hand.
+- Keep the Mac awake, lid open, for the whole run (about half an hour: the orb drifts on every tab screen, so each step
+  there waits ~3.5 s for the screen to settle). A Mac that sleeps freezes the simulator inside a screenshot: the flow
+  looks hung and fails only once the Mac wakes, with `Failed to get screenshot: Timed out while requesting screenshot`
+  in the XCTest log. A closed lid on battery sleeps it even with `caffeinate` running; `pmset -g log | grep Sleep` shows
+  when.
 - `outbox/` is the offline outbox on iOS, run by hand (not in the full run): `outbox/offline.yaml` with the web server
   stopped, then start it and run `outbox/online.yaml`.
 - Run one flow: `maestro test -e SESSION_URL="$URL" apps/mobile/.maestro/sign-in.yaml apps/mobile/.maestro/logs.yaml`.

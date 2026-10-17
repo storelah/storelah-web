@@ -25,6 +25,7 @@ import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
 import { useCollectionSummary } from "@/lib/api/queries/summary";
 import { FILED_REST_MS } from "@/store/dock";
 import { mergePending, useRoutedEntries } from "@/store/pending";
+import { label as platformLabel } from "@/ui/copy";
 import { Icon } from "@/ui/Icon";
 import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
@@ -128,11 +129,11 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
           <PressableScale
             onPress={() => void rows.refetch()}
             accessibilityRole="button"
-            accessibilityLabel="Try Again"
+            accessibilityLabel={platformLabel("Try Again")}
             testID="home-today-retry"
           >
             <Text style={styles.due} tone="ink">
-              Try Again
+              {platformLabel("Try Again")}
             </Text>
           </PressableScale>
         </View>
