@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppsGrid } from "@/features/apps/AppsGrid";
@@ -7,7 +7,7 @@ import { useEditMode } from "@/features/apps/useEditMode";
 import { Starters } from "@/features/apps/Starters";
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
-import { useApps } from "@/lib/api/queries/apps";
+import { useApps, useRefreshApps } from "@/lib/api/queries/apps";
 import { useSession } from "@/lib/auth/session";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { Banner } from "@/ui/Banner";
@@ -35,6 +35,7 @@ export default function AppsScreen() {
   const { bottom } = useSafeAreaInsets();
   const { state: session } = useSession();
   const { data, isPending, isError, refetch } = useApps();
+  const { refreshing, refresh } = useRefreshApps();
   const apps = data?.apps ?? NO_APPS;
   const edit = useEditMode(apps);
   const { editing, dragging, overTrash, confirm, failed, menu } = edit.state;
@@ -58,6 +59,12 @@ export default function AppsScreen() {
         // The cards moved: a filed capture's flight aims at where they rest now.
         onScrollEndDrag={remeasureBinTargets}
         onMomentumScrollEnd={remeasureBinTargets}
+        // Pull to refresh brings in what changed on the web. Not in edit mode: a pull there would fight a held card.
+        refreshControl={
+          editing || dragging ? undefined : (
+            <RefreshControl testID="apps-refresh" refreshing={refreshing} onRefresh={refresh} />
+          )
+        }
       >
         {/* A tap beside the cards (between them, or below them) ends edit mode, as on the web. VoiceOver has Done. */}
         {editing ? (

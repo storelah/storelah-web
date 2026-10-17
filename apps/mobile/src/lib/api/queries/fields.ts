@@ -1,6 +1,7 @@
 // Adding and removing a table's columns (web SchemaEditor.tsx): one row in `fields` on the server, never a migration.
 // Either way the app's bundle refetches (its columns, and the components a removal took with it), and so does what is
-// drawn from the table: the Overview's data, every component's own queries and the collection's rows.
+// drawn from the table: the Overview's data, every component's own queries and the collection's rows. The apps grid
+// refetches too: its card shows the table's column headers. Exact, so the other apps' bundles are left alone.
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import type { RequestOf, ResponseOf } from "@storelah/shared/api/contracts";
@@ -14,6 +15,7 @@ export type NewColumn = RequestOf<"fieldAdd">;
 function columnsChanged(qc: QueryClient, slug: string, collectionId: string): Promise<void> {
   return Promise.all([
     qc.invalidateQueries({ queryKey: qk.app(slug) }),
+    qc.invalidateQueries({ queryKey: qk.apps, exact: true }),
     qc.invalidateQueries({ queryKey: qk.components }),
     qc.invalidateQueries({ queryKey: qk.collection(collectionId) }),
   ]).then(() => {});

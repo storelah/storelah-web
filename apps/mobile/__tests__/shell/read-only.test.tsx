@@ -22,6 +22,7 @@ jest.mock("@/lib/api/queries/captures", () => ({
 jest.mock("@/lib/api/queries/templates", () => ({ useTemplates: jest.fn() }));
 jest.mock("@/lib/api/queries/apps", () => ({
   useApps: () => ({ data: undefined, isPending: true, isError: false, refetch: jest.fn() }),
+  useRefreshApps: () => ({ refreshing: false, refresh: jest.fn() }),
   useRemoveApp: () => ({ mutate: jest.fn() }),
 }));
 
