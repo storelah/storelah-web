@@ -21,7 +21,7 @@ import { ApiFailure } from "@/lib/api/client";
 import { useConversation, type Conversation as SavedConversation } from "@/lib/api/queries/conversations";
 import { qk } from "@/lib/api/queries/keys";
 import { useTemplate } from "@/lib/api/queries/templates";
-import { HeaderButton } from "@/features/shell/headers";
+import { HeaderButton, headerTitle } from "@/features/shell/headers";
 import { useBuildPick, type TemplateChoice } from "@/store/build-pick";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
@@ -249,7 +249,7 @@ function Conversation({
     <View style={styles.root} testID="build-conversation">
       <Stack.Screen
         options={{
-          title: built ? "Your App Is Ready" : "Creating Your App",
+          title: headerTitle(built ? "Your App Is Ready" : "Creating Your App"),
           headerLargeTitleEnabled: false,
           headerRight: () => <HeaderButton icon="edit" label="New Chat" onPress={startOver} />,
         }}

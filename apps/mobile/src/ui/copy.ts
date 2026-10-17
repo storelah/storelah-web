@@ -1,9 +1,11 @@
 // Control copy per platform (04-DESIGN-SYSTEM.md "Copy: iOS title case, Android sentence case"). Labels are written
 // once in iOS title case ("Delete Account"); `label` shows them in sentence case on Android ("Delete account").
-// The primitives apply it to their own control text (Button, ListRow, Menu items, Banner title and action) and the
-// stack layouts to their static header titles. User content (app and template names, field labels, a schema's own
-// submit label) and server messages never pass through it: those primitives take `verbatim`, and a label that mixes
-// copy with a name is cased with the tagged form, label`Open ${name}`, which leaves the name exactly as given.
+// The primitives apply it to their own control text (Button, ListRow title and value, Menu items, Banner title and
+// action, the title and buttons of ui/alerts.ts), and every static header title goes through it too (`headerTitle` for
+// a stack screen, a sheet's own title). Copy drawn outside a primitive (a hand-built button or row) calls it itself.
+// User content (app and template names, field labels, a schema's own submit label) and server messages never pass
+// through it: those primitives take `verbatim`, and a label that mixes copy with a name is cased with the tagged form,
+// label`Open ${name}`, which leaves the name exactly as given.
 import { Platform } from "react-native";
 
 /** Proper nouns and brand names that keep their capital in sentence case. */
