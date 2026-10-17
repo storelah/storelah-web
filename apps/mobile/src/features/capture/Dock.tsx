@@ -201,7 +201,7 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
     [perform],
   );
 
-  // An accepted capture shows in Logs; one that reached its outcome changes app data, tables and summaries too.
+  // An accepted capture shows in Notifications; one that reached its outcome changes app data, tables and summaries too.
   useEffect(
     () =>
       onCaptureChanged(({ final }) => {

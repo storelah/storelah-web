@@ -5,11 +5,11 @@
  * lifted clear of the home indicator, fully rounded so it sits inside a phone's rounded screen corners. Icons only
  * (each named for screen readers and with a tooltip); the current one sits on a soft grey capsule.
  *
- *   Phone:         Apps · [record button] · Logs
- *   sm and up:     Apps · Build · [record button] · Logs · Profile   (+ a round Admin button for an admin)
+ *   Phone:         Apps · [record button] · Notifications
+ *   sm and up:     Apps · Build · [record button] · Notifications · Profile   (+ a round Admin button for an admin)
  *
  * A phone's bar holds three places and nothing more: Build is the Apps page's "+" button there, and Settings (the
- * account, Chats, templates, Admin, Log out) is the gear at the top right of Logs; from sm up Settings is the Profile
+ * account, Chats, templates, Admin, Log out) is the gear at the top right of Notifications; from sm up Settings is the Profile
  * tab. The record button is not drawn here: it is the one CaptureDock the layout renders (DockHost), positioned over
  * the middle slot, so it keeps its tap-to-talk behaviour and its captures in flight. An admin also gets a separate
  * round Admin button beside the bar. Only members see the app (the layout's gate), so there is no visitor's version.
@@ -63,7 +63,7 @@ export function TabBar({ admin }: { admin: boolean }) {
           <Tab href="/build" label="Build" icon={PlusSignIcon} active={path === "/build"} className="max-sm:hidden" />
           {/* The middle slot, left empty for the record button. */}
           <span aria-hidden />
-          <Tab href="/logs" label="Logs" icon={Notification01Icon} active={path.startsWith("/logs")} />
+          <Tab href="/notifications" label="Notifications" icon={Notification01Icon} active={path.startsWith("/notifications")} />
           <Tab href="/profile" label="Profile" icon={UserIcon} active={path.startsWith("/profile") || path.startsWith("/chats")} className="max-sm:hidden" />
         </div>
       </nav>

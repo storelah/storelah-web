@@ -257,7 +257,7 @@ test("queue: held (not sure where it goes) and failed settle in place; recheck s
   await t.push(view("needs_confirmation"));
   assert.equal(t.card().state, "failed");
   assert.equal(t.card().held, true);
-  assert.match(t.card().error ?? "", /confirm it in Logs/);
+  assert.match(t.card().error ?? "", /confirm it in Notifications/);
   t.looks.push({ status: 200, view: view("confirmed") });
   await t.q.recheck(t.card().key);
   assert.equal(t.card().state, "filed");

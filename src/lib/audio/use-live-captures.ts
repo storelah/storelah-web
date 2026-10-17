@@ -9,7 +9,7 @@ import { isFinal } from "./outbox-core";
 const PROCESSING_CHECK_MS = 3_000;
 
 /**
- * Keeps a server-rendered list current while captures are processed in the background (the Logs page, an app's
+ * Keeps a server-rendered list current while captures are processed in the background (the Notifications page, an app's
  * Recordings view, a table's "Filling in…" rows): it re-renders the page's server data (router.refresh) on the record
  * button's `capture:changed` (except a final one, which the record button refreshes for itself), when the tab becomes
  * visible again (entries that finished while the person was away), and when one of the `processing` captures on

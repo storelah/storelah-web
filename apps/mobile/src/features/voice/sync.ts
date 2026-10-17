@@ -1,6 +1,6 @@
 // What a voice session changes on the server reaches the query cache (as the capture dock's `invalidateRecords` and the
 // held sheet's settle do): each entry the agent saves, confirms, edits, undoes or moves refetches its collection's rows
-// and summary, the apps (their bundles, data and components) and Logs. Voice is pushed over the tabs, so the Apps grid
+// and summary, the apps (their bundles, data and components) and Notifications. Voice is pushed over the tabs, so the Apps grid
 // and an open app page stay mounted beneath it and would otherwise show the old entries on return. Bursts are thinned to
 // one invalidate per collection per second (the last change in a burst is never dropped), and the end of the session
 // refetches the apps once more.
@@ -15,7 +15,7 @@ import { invalidateRecords } from "@/lib/api/queries/records";
 
 import type { VoiceState } from "./session";
 
-/** At most one invalidate per key (a collection, Logs) in this window. */
+/** At most one invalidate per key (a collection, Notifications) in this window. */
 export const SYNC_INTERVAL_MS = 1000;
 
 /** Stands for "a collection not known here": every collection is refetched. */
@@ -138,7 +138,7 @@ export function syncVoiceSession(session: Source, client: QueryClient, wait = SY
         for (const id of changedCollections(event, before))
           throttle.run(`records:${id}`, () => void invalidateRecords(client, id === ANY ? undefined : id));
       }
-      // The agent keeps a Logs row for every entry, the ones it asks about too.
+      // The agent keeps a Notifications row for every entry, the ones it asks about too.
       if (changes.length) throttle.run("captures", () => void client.invalidateQueries({ queryKey: qk.captureLogs }));
     }
     if (next.phase === "connected") live = true;

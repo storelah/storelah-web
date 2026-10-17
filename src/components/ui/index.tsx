@@ -172,7 +172,7 @@ export function Stat({ label, value, sub, className, style }: { label: ReactNode
   );
 }
 
-/** A grey label with a chevron that folds `children` out below it, folded by default ("What will be saved"; the Logs entry's "View stored data"). */
+/** A grey label with a chevron that folds `children` out below it, folded by default ("What will be saved"; the Notifications entry's "View stored data"). */
 export function Disclosure({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <div className="space-y-3">

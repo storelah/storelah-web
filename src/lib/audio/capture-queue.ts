@@ -6,7 +6,7 @@
  *   outbox      IndexedDB (./outbox), with the service worker's Background Sync as the background sender
  *   upload      POST /api/capture (keepalive when small, the key also as the x-capture-key header)
  *   follow      GET /api/captures/:id/events (EventSource), polled at GET /api/captures/:id when it is unavailable
- *   emit        a `capture:changed` window event: the Logs page refreshes; on `detail.final` the record button does
+ *   emit        a `capture:changed` window event: the Notifications page refreshes; on `detail.final` the record button does
  *   clock       timers, the `online` event and the tab's visibility
  *
  * `resume()` (on load, when the connection returns, when the tab becomes visible) sends what the outbox still holds and

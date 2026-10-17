@@ -13,9 +13,9 @@ export * from "@storelah/shared/theme/palettes";
  */
 export function themeCss(theme: AppTheme): string {
   const vars = themeVars(theme);
-  // Scoped to <main>: the header (Build / Apps / Logs, Settings) belongs to the product, not to
+  // Scoped to <main>: the header (Build / Apps / Notifications, Settings) belongs to the product, not to
   // the app being viewed, so it keeps the default look. So does anything portalled to <body>,
-  // such as the Logs drawer.
+  // such as the Notifications drawer.
   return `main{${vars.map(([k, v]) => `${k}:${v}`).join(";")}}`;
 }
 

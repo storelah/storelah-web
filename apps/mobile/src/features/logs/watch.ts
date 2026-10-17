@@ -1,4 +1,4 @@
-// Keeps the Logs feed (and an app's Recordings view) current while entries are worked on elsewhere: a capture made on
+// Keeps the Notifications feed (and an app's Recordings view) current while entries are worked on elsewhere: a capture made on
 // the web or another device, or one this phone's queue does not follow, would otherwise keep its "Working on it" tile
 // until the screen is refocused or pulled (web src/lib/audio/use-live-captures.ts, useWatchCaptures). Each `processing`
 // row is followed over GET /api/captures/:id/events while one of the queue's stream slots is free (openCaptureStream,

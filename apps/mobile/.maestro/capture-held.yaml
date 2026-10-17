@@ -28,7 +28,7 @@ tags: [capture, held]
       id: "held-sheet"
     timeout: 10000
 - tapOn:
-    id: "tab-logs"
+    id: "tab-notifications"
 - extendedWaitUntil:
     visible: ".*twenty.*"
     timeout: 20000

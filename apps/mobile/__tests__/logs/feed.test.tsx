@@ -102,7 +102,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe("Logs feed", () => {
+describe("Notifications feed", () => {
   it("asks for the next page with the server's cursor when the end is reached", async () => {
     respond({ rows: [row("1", "2026-10-15T05:00:00Z")], nextCursor: "cur 2", now: NOW });
     let release!: () => void;
@@ -151,10 +151,10 @@ describe("Logs feed", () => {
       screen.UNSAFE_getByType(FlashList).props.onEndReached();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(within(footer).getByText("More logs did not load")).toBeOnTheScreen();
+    expect(within(footer).getByText("More notifications did not load")).toBeOnTheScreen();
     // The loaded logs stay, and the top banner (for a first load that failed) stays hidden.
     expect(screen.getByText("“entry 1”")).toBeOnTheScreen();
-    expect(screen.queryByText("Your logs did not load")).toBeNull();
+    expect(screen.queryByText("Your notifications did not load")).toBeNull();
 
     respond({ rows: [row("2", "2026-10-14T05:00:00Z")], nextCursor: null, now: NOW });
     fireEvent.press(within(footer).getByRole("button", { name: /Try Again/ }));
@@ -165,20 +165,69 @@ describe("Logs feed", () => {
     expect(path(2)).toBe("/api/captures?cursor=cur%202");
   });
 
-  it("gives a failed entry and a discarded entry different tile shapes", async () => {
+  it("names each entry for its app, or Unfiled, with one quiet status where the name does not say it all", async () => {
     respond({
       rows: [
-        row("f", "2026-10-15T05:00:00Z", { status: "failed" }),
-        row("d", "2026-10-15T04:00:00Z", { status: "discarded" }),
+        row("s", "2026-10-15T05:30:00Z", { status: "saved", appName: "Money", appSlug: "money", collectionId: "c" }),
+        row("h", "2026-10-15T05:00:00Z"),
+        row("w", "2026-10-15T04:30:00Z", { status: "processing" }),
+        // Failed with an app still on its row (a table it was routed to): it never went there, so the app is not named.
+        row("f", "2026-10-15T04:00:00Z", { status: "failed", appName: "Money", appSlug: "money", collectionId: "c" }),
+        row("d", "2026-10-15T03:30:00Z", { status: "discarded" }),
       ],
       nextCursor: null,
       now: NOW,
     });
     show(<LogsFeed bottomInset={0} />);
-    await screen.findByText("“entry f”");
-    const glyph = (id: string) =>
-      within(screen.getByTestId(`log-${id}-tile`)).UNSAFE_getByType(HugeiconsIcon).props.icon;
-    expect(glyph("f")).not.toBe(glyph("d"));
+    await screen.findByText("“entry s”");
+    // Filed: the app's name and nothing else, no mark and no icon.
+    expect(within(screen.getByTestId("log-s")).getByText("Money")).toBeOnTheScreen();
+    expect(screen.queryByTestId(/^log-s-status/, { includeHiddenElements: true })).toBeNull();
+    expect(within(screen.getByTestId("log-s")).UNSAFE_queryAllByType(HugeiconsIcon)).toHaveLength(0);
+    // The rest: "Unfiled", one mark of its own shape, and a word.
+    const says = (id: string, state: string, words: string) => {
+      const r = screen.getByTestId(`log-${id}`);
+      expect(within(r).getByText("Unfiled")).toBeOnTheScreen();
+      expect(within(r).getByText(words)).toBeOnTheScreen();
+      expect(screen.getByTestId(`log-${id}-status-${state}`, { includeHiddenElements: true })).toBeOnTheScreen();
+    };
+    says("h", "needs", "Choose app");
+    says("w", "working", "Working on it");
+    says("f", "failed", "Not saved");
+    expect(within(screen.getByTestId("log-f")).queryByText("Money")).toBeNull();
+    says("d", "discarded", "Discarded");
+  });
+
+  it("names the app of a held entry that only misses a detail", async () => {
+    respond({
+      rows: [
+        row("m", "2026-10-15T05:00:00Z", {
+          appName: "Money",
+          appSlug: "money",
+          collectionId: "c",
+          decision: { unfilled: "nothing_found" },
+          entries: [],
+        }),
+      ],
+      nextCursor: null,
+      now: NOW,
+    });
+    show(<LogsFeed bottomInset={0} />);
+    await screen.findByText("“entry m”");
+    expect(screen.getByLabelText(/Money, “entry m”, .*, Add details$/)).toBeOnTheScreen();
+  });
+
+  it("leaves the app's name off its own Recordings, with the time under what was said", async () => {
+    respond({
+      rows: [row("r", "2026-10-15T05:00:00Z", { status: "saved", appName: "Gym", appSlug: "gym", collectionId: "c" })],
+      nextCursor: null,
+      now: NOW,
+    });
+    show(<LogsFeed bottomInset={0} app="app-gym" />);
+    await screen.findByText("“entry r”");
+    expect(screen.queryByText("Gym")).toBeNull();
+    expect(screen.getByText("1:00 pm")).toBeOnTheScreen();
+    expect(screen.queryByTestId("log-r-unread")).toBeNull();
   });
 
   it("dots only the entries newer than the last visit, and marks the visit on blur", async () => {
@@ -195,9 +244,9 @@ describe("Logs feed", () => {
     await screen.findByText("“entry new”");
     expect(screen.getByTestId("log-new-unread")).toBeOnTheScreen();
     expect(screen.queryByTestId("log-old-unread")).toBeNull();
-    // Status is in words as well as the tile's shape and colour.
-    expect(screen.getByText(/Needs confirming/)).toBeOnTheScreen();
-    expect(screen.getByLabelText(/^Saved to Gym, /)).toBeOnTheScreen();
+    // Status is in words as well as its mark.
+    expect(screen.getByLabelText(/^Unread, Unfiled, “entry new”, .*, Choose app$/)).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^Gym, “entry old”, [^,]+$/)).toBeOnTheScreen();
 
     // The visit is recorded as soon as the screen is shown, but this visit keeps its dots.
     expect(kv.get("storelah:logsVisit")).toBe(useLogsVisit.getState().lastVisit);
@@ -266,10 +315,9 @@ describe("Logs feed", () => {
     await screen.findByText("“entry b”");
     expect(screen.getByTestId("log-b")).toBeSelected();
     expect(screen.getByTestId("log-a")).not.toBeSelected();
-    // The highlight is the surface colour, so the status tile on that row moves to the canvas colour to stay visible.
-    const tile = (id: string) => screen.getByTestId(`log-${id}-tile`);
-    expect(tile("b")).toHaveStyle({ backgroundColor: "#ffffff" });
-    expect(tile("a")).not.toHaveStyle({ backgroundColor: "#ffffff" });
+    // The highlight is the ink's surface.
+    expect(screen.getByTestId("log-b")).toHaveStyle({ backgroundColor: "#f6f6f7" });
+    expect(screen.getByTestId("log-a")).not.toHaveStyle({ backgroundColor: "#f6f6f7" });
   });
 
   it("opens the entry a link asked for in its detail sheet, once per link", async () => {

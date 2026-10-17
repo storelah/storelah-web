@@ -1,8 +1,10 @@
-// The Logs feed (web logs/LogsFeed.tsx): what was said or typed, grouped by day like a phone's notifications, one row
-// per entry with an unread dot for what arrived since the last visit. Days are labelled against the server's clock
-// (`now` on the first /api/captures page). A row opens its detail sheet (app/capture/[id].tsx). `entry`
-// (storelah://logs?entry=<id>) scrolls to that row, highlights it and opens it, once per link. With `app` (an app id)
-// it is that app's Recordings view: only its entries, no unread dots, since a visit to one app is not a visit to Logs.
+// The Notifications feed (web notifications/NotificationsFeed.tsx): what was said or typed, grouped by day like a
+// phone's notifications, one text row per entry named for the app it went into ("Unfiled" when none) with one quiet
+// status, and an unread dot for what arrived since the last visit. Days are labelled against the server's clock (`now`
+// on the first /api/captures page). A row opens its detail sheet (app/capture/[id].tsx). `entry`
+// (storelah://notifications?entry=<id>) scrolls to that row, highlights it and opens it, once per link. With `app` (an
+// app id) it is that app's Recordings view: only its entries, so no app name on each, and no unread dots, since a visit
+// to one app is not a visit to Notifications. Its colours follow the ink it is drawn in (dark on Notifications).
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -16,10 +18,10 @@ import { isUnread, useLogsVisit } from "@/store/logs-visit";
 import { Banner } from "@/ui/Banner";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { SPACE } from "@/ui/tokens";
+import { SPACE, useInk } from "@/ui/tokens";
 
 import { DayHeader, LogRow, dayItems, type DayItem } from "./LogRow";
-import { describe, titleOf } from "./marks";
+import { notificationOf, titleOf } from "./marks";
 import { useWatchCaptures } from "./watch";
 
 export type CaptureRow = CapturesPage["rows"][number];
@@ -44,6 +46,7 @@ export function LogsFeed({
   onScrollEnd?: () => void;
 }) {
   const scoped = app != null;
+  const ink = useInk();
   const {
     data,
     isPending,
@@ -142,18 +145,16 @@ export function LogsFeed({
     ({ item }: { item: Item }) => {
       if (item.type === "header") return <DayHeader label={item.label} />;
       const c = item.row;
-      const highlighted = c.id === entry;
-      const { lead, leadLabel, outcome } = describe(c, highlighted, `log-${c.id}-tile`);
-      const time = timeOfDay(c.createdAt);
+      const n = notificationOf(c);
       return (
         <LogRow
           testID={`log-${c.id}`}
-          lead={lead}
-          leadLabel={leadLabel}
+          label={scoped ? undefined : n.app}
           title={titleOf(c)}
-          meta={outcome ? `${time} · ${outcome}` : time}
+          meta={timeOfDay(c.createdAt)}
+          status={n.status ? { state: n.state, text: n.status } : undefined}
           unread={!scoped && isUnread(c.createdAt, visitStart)}
-          highlighted={highlighted}
+          highlighted={c.id === entry}
           onPress={() => open(c.id)}
         />
       );
@@ -203,7 +204,7 @@ export function LogsFeed({
       onEndReachedThreshold={0.5}
       onScrollEndDrag={onScrollEnd}
       onMomentumScrollEnd={onScrollEnd}
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} />}
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: bottomInset }}
       scrollIndicatorInsets={{ bottom: bottomInset }}
@@ -214,14 +215,14 @@ export function LogsFeed({
           {isError && !isFetchNextPageError ? (
             <Banner
               tone="bad"
-              title={scoped ? "Recordings did not load" : "Your logs did not load"}
+              title={scoped ? "Recordings did not load" : "Your notifications did not load"}
               message="Check your connection, then try again."
               action={{ label: "Try Again", onPress: () => void refetch() }}
             />
           ) : null}
         </View>
       }
-      // Paging says it is working, or that it failed, so the end of the loaded pages never reads as the end of the log.
+      // Paging says it is working, or that it failed, so the end of the loaded pages never reads as the end of the list.
       // Try Again asks for the failed page only; onEndReached would not fire again until the content changes.
       ListFooterComponent={
         isFetchingNextPage ? (
@@ -233,7 +234,7 @@ export function LogsFeed({
             <Banner
               tone="bad"
               testID="logs-more-error"
-              title="More logs did not load"
+              title="More notifications did not load"
               message="Check your connection, then try again."
               action={{ label: "Try Again", onPress: () => loadMore() }}
             />

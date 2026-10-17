@@ -6,13 +6,15 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { router } from "expo-router";
 
-import { HOME } from "@/ui/tokens";
+import { DARK_INK, HOME } from "@/ui/tokens";
 
 import {
   atHome,
   FloatingTabBar,
   TAB_BAR_HEIGHT,
+  TabBarEdge,
   useFloatingTabBarInset,
+  useTabBarEdgeInset,
   type FloatingTabBarProps,
 } from "@/features/shell/FloatingTabBar";
 
@@ -37,7 +39,7 @@ function props(index = 0, apps?: { index: number; routes: { name: string }[] }) 
       index,
       routes: [
         { key: "apps-1", name: "apps", params: undefined, state: apps },
-        { key: "logs-1", name: "logs", params: undefined },
+        { key: "notifications-1", name: "notifications", params: undefined },
       ],
     },
     navigation,
@@ -80,13 +82,13 @@ describe("FloatingTabBar", () => {
     render(<FloatingTabBar {...p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
     expect(screen.getByRole("tab", { name: "Apps", selected: true })).toBeOnTheScreen();
-    expect(screen.getByRole("tab", { name: "Logs", selected: false })).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "Notifications", selected: false })).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Capture" })).toBeOnTheScreen();
 
-    fireEvent(screen.getByRole("tab", { name: "Logs" }), "accessibilityAction", {
+    fireEvent(screen.getByRole("tab", { name: "Notifications" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
-    expect(navigation.navigate).toHaveBeenCalledWith("logs", undefined);
+    expect(navigation.navigate).toHaveBeenCalledWith("notifications", undefined);
     fireEvent(screen.getByRole("tab", { name: "Apps" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
@@ -127,7 +129,7 @@ describe("FloatingTabBar", () => {
 
   it("sits on Home's dark band in the band's own black: no glass, no edge", async () => {
     mockReduceTransparency(false);
-    render(<FloatingTabBar {...props().p} tone="dark" />);
+    render(<FloatingTabBar {...props().p} tone="band" />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
     expect(screen.queryByTestId("tab-bar-blur")).toBeNull();
     const pill = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
@@ -135,12 +137,72 @@ describe("FloatingTabBar", () => {
     expect(pill.borderWidth).toBe(0);
   });
 
+  // Notifications' list scrolls under the bar: a bare black pill there cut the rows like a strip. It is the glass pill.
+  it("floats over Notifications' black as dark glass with a hairline edge and the selected tab's capsule", async () => {
+    mockReduceTransparency(false);
+    render(<FloatingTabBar {...props(1).p} tone="dark" />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    expect(screen.getByTestId("tab-bar-blur")).toBeOnTheScreen();
+    expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialDark" }).length).toBeGreaterThan(0);
+    expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialLight" })).toHaveLength(0);
+    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
+    expect(pill.backgroundColor).toBeUndefined();
+    expect(pill.borderWidth).toBe(StyleSheet.hairlineWidth);
+    expect(pill.borderColor).toBe(DARK_INK.line);
+    // The selected tab sits in the dark ground's raised capsule, in white; the other is grey.
+    const tab = (name: string) => screen.getByTestId(`tab-${name}`);
+    const capsule = (name: string) => {
+      const child = tab(name).children[0];
+      return StyleSheet.flatten(typeof child === "string" ? undefined : child.props.style);
+    };
+    const glyph = (name: string) => tab(name).findAll((n) => n.props.color !== undefined)[0]?.props.color;
+    expect(capsule("notifications").backgroundColor).toBe(DARK_INK.surface2);
+    expect(capsule("apps").backgroundColor).toBeUndefined();
+    expect(glyph("notifications")).toBe(DARK_INK.ink);
+    expect(glyph("apps")).toBe(DARK_INK.ink2);
+  });
+
+  it("is the dark ground's raised surface over Notifications under Reduce Transparency, edge kept", async () => {
+    mockReduceTransparency(true);
+    render(<FloatingTabBar {...props(1).p} tone="dark" />);
+    await act(async () => {});
+    expect(screen.queryByTestId("tab-bar-blur")).toBeNull();
+    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
+    expect(pill.backgroundColor).toBe(DARK_INK.surface);
+    expect(pill.backgroundColor).not.toBe(HOME.band);
+    expect(pill.borderColor).toBe(DARK_INK.line);
+    expect(pill.borderWidth).toBe(StyleSheet.hairlineWidth);
+  });
+
+  it("fades a dark list into its black from a little above the bar, letting touches through", () => {
+    const metrics = {
+      frame: { x: 0, y: 0, width: 390, height: 844 },
+      insets: { top: 0, bottom: 34, left: 0, right: 0 },
+    };
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <SafeAreaProvider initialMetrics={metrics}>{children}</SafeAreaProvider>
+    );
+    const bar = renderHook(() => useFloatingTabBarInset(), { wrapper }).result.current;
+    const list = renderHook(() => useTabBarEdgeInset(), { wrapper }).result.current;
+    render(<TabBarEdge />, { wrapper });
+    const edge = screen.getByTestId("tab-bar-edge");
+    const style = StyleSheet.flatten(edge.props.style);
+    expect(edge.props.pointerEvents).toBe("none");
+    expect(style).toMatchObject({ position: "absolute", left: 0, right: 0, bottom: 0 });
+    expect(style.experimental_backgroundImage).toBe(HOME.edge);
+    // It starts 24 pt above the bar's own inset (pill, its gap to the edge, breathing room), and a list drawn with it
+    // pads its end by all of it, so the last row comes to rest clear of the fade.
+    expect(bar).toBe(TAB_BAR_HEIGHT + 34 + 8);
+    expect(style.height).toBe(bar + 24);
+    expect(list).toBe(style.height);
+  });
+
   it("holds its tabs still while locked (recording), but not the orb", async () => {
     mockReduceTransparency(false);
     const { p, navigation } = props(0);
     render(<FloatingTabBar {...p} locked />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    for (const name of ["Apps", "Logs"]) {
+    for (const name of ["Apps", "Notifications"]) {
       const tab = screen.getByRole("tab", { name, disabled: true });
       fireEvent(tab, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
     }

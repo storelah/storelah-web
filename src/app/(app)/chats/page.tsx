@@ -4,14 +4,14 @@ import { NothingYet } from "@/components/ui";
 import { pageMember } from "@/lib/access";
 import { listConversations } from "@/lib/conversations";
 import { currentTenantId } from "@/lib/db/tenant";
-import { BackButton } from "../logs/BackButton";
-import { dayLabel, groupByDay, timeOfDay } from "../logs/days";
-import { Group, Row, Tile } from "../logs/rows";
+import { BackButton } from "../notifications/BackButton";
+import { dayLabel, groupByDay, timeOfDay } from "../notifications/days";
+import { Group, Row, Tile } from "../notifications/rows";
 
 export const dynamic = "force-dynamic";
 
 /**
- * The user's conversations with the builder, newest first, in the same rows as the Logs page; each one reopens on the
+ * The user's conversations with the builder, newest first, in the same rows as the Notifications page; each one reopens on the
  * Build page. Reached from the Profile page (the Profile tab in the bottom bar).
  */
 export default async function ChatsPage() {

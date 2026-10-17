@@ -1,6 +1,6 @@
 /**
  * Optimistic gate for the app's pages and API: without a session cookie an API call gets a 401 and an app page
- * (/apps, /build, /logs, …) is sent to the landing page ("/?next=<the page>", src/lib/next-path.ts), where the
+ * (/apps, /build, /notifications, …) is sent to the landing page ("/?next=<the page>", src/lib/next-path.ts), where the
  * pre-release code is entered. The real check (session + pre-release code) runs on the server in src/lib/access.ts:
  * the (app) layout redirects the same way (requirePageAccess) and every API route calls guardApi(). The landing page
  * and the marketing pages are not matched, so they stay public.
@@ -82,5 +82,5 @@ export const config = {
   // upload skips the proxy: its route then refuses a caller (guardApi(req): session, pre-release code, read-only
   // while simulating, by the real method), rate-limits, and reads the body with its own 4 MB cap before any of it is
   // buffered (src/lib/ingest/upload.ts). /api/captures/... still goes through here.
-  matcher: ["/apps/:path*", "/build/:path*", "/voice/:path*", "/logs/:path*", "/chats/:path*", "/profile/:path*", "/templates/:path*", "/docs/:path*", "/admin/:path*", "/api/((?!capture/?$).*)", "/cms-api/:path*"],
+  matcher: ["/apps/:path*", "/build/:path*", "/voice/:path*", "/notifications/:path*", "/logs/:path*", "/chats/:path*", "/profile/:path*", "/templates/:path*", "/docs/:path*", "/admin/:path*", "/api/((?!capture/?$).*)", "/cms-api/:path*"],
 };

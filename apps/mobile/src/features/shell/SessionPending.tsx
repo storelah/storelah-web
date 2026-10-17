@@ -6,7 +6,7 @@ import { COLORS, SPACE } from "@/ui/tokens";
 
 /**
  * What a gate shows while the session is "loading": a spinner, or a retry when /api/me cannot be reached. The gates
- * render this instead of redirecting, so a cold start on a deep link (storelah://logs?entry=42) keeps its route and
+ * render this instead of redirecting, so a cold start on a deep link (storelah://notifications?entry=42) keeps its route and
  * params until /api/me answers.
  */
 export function SessionPending() {

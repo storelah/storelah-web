@@ -22,7 +22,7 @@ const STATUS: Record<string, { text: string; tone: "ok" | "warn" | "neutral" }> 
 /**
  * A capture's outcome: what was saved, or why not. A held one (needs_confirmation) is the one-tap picker (HeldConfirm:
  * "Which app is this for?", or the voice agent's question about a missing detail). `embedded` drops the card's own
- * surface and close button (the Logs entry card).
+ * surface and close button (the Notifications entry card).
  */
 export function CaptureResult({ result, onChange, onClose, embedded }: { result: CaptureResponse; onChange: (r: CaptureResponse) => void; onClose?: () => void; embedded?: boolean }) {
   const { capture } = result;

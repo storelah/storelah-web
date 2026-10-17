@@ -1,17 +1,17 @@
-# Logs: the feed grouped by day shows the seeded capture; an app's Recordings view shows that app's captures.
+# Notifications: the feed grouped by day shows the seeded capture; an app's Recordings view shows that app's captures.
 appId: com.storelah.app
-name: Logs and Recordings
-tags: [logs]
+name: Notifications and Recordings
+tags: [notifications]
 ---
 - tapOn:
-    id: "tab-logs"
+    id: "tab-notifications"
 - extendedWaitUntil:
     visible:
       id: "log-.*"
     timeout: 20000
-- assertNotVisible: "Your logs did not load"
+- assertNotVisible: "Your notifications did not load"
 - assertVisible: ".*bench press.*"
-- takeScreenshot: SIM-M4-logs
+- takeScreenshot: SIM-M4-notifications
 - runFlow:
     file: subflows/open-app.yaml
     env:

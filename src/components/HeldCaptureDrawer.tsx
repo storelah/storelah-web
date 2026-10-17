@@ -2,21 +2,21 @@
 
 /**
  * When the record button could not tell where an entry goes (the capture came back needs_confirmation), this bottom
- * sheet (Vaul, like the Logs drawer) settles it. It opens by itself, so it opens without the microphone, on the one-tap
+ * sheet (Vaul, like the Notifications drawer) settles it. It opens by itself, so it opens without the microphone, on the one-tap
  * picker (HeldConfirm): "Which app is this for?" over the apps it could go to, a tap saves it there. The small
  * microphone beside the heading opens a voice session on that capture from the tap: the agent asks "Expenses or
  * Workouts?" and keeps listening, so the person just answers. The heading (the question, then in grey what was heard)
  * and the actions stay put while the middle scrolls (the sheet is at most 85dvh). With the voice session open the sheet
  * shows, live:
  *
- *  - where it would go: the decision model's distribution over the candidate apps (the Logs "Which app" bar),
+ *  - where it would go: the decision model's distribution over the candidate apps (the Notifications "Which app" bar),
  *    redrawn on every reply; a tap on an app in its legend picks it;
  *  - the entry as it would be saved, one line per column (EntryFields), a tap on a value edits it;
  *  - at the foot, the live microphone and what was last said, with Save.
  *
  * As soon as the agent is confident (a clear reply, or a tap on Save) it files the entry and confirms the capture; the
  * sheet closes and the dock's card flies into its app like any other capture. Swiped away, nothing changes: the entry
- * stays waiting in Logs. Swiped away or settled, the voice session (and with it the microphone) closes; if it cannot
+ * stays waiting in Notifications. Swiped away or settled, the voice session (and with it the microphone) closes; if it cannot
  * start (LiveKit not configured or unreachable) the sheet stays on the picker and says why.
  */
 import { useEffect, useRef, useState } from "react";

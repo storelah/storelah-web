@@ -1,5 +1,5 @@
 // A sheet's close button: the small round grey "x" at the top right of every formSheet (the held sheet, an entry's
-// detail, the Logs legend). 30pt drawn, 44pt to touch (PressableScale grows the hit area).
+// detail, the Notifications entry). 30pt drawn, 44pt to touch (PressableScale grows the hit area).
 import { StyleSheet } from "react-native";
 
 import { Icon } from "./Icon";
@@ -15,7 +15,7 @@ export function SheetClose({
 }: {
   onPress: () => void;
   testID: string;
-  /** What closing leaves behind, when that is not obvious ("Leaves it waiting in Logs"). */
+  /** What closing leaves behind, when that is not obvious ("Leaves it waiting in Notifications"). */
   accessibilityHint?: string;
 }) {
   return (

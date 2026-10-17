@@ -1,5 +1,5 @@
-// What follows a held capture settled in a sheet (the held sheet, or an entry's in Logs): its cached copy takes the
-// outcome, Logs and the app's data refetch, the dock card on it turns filed (or says how it ended) once it is read
+// What follows a held capture settled in a sheet (the held sheet, or an entry's in Notifications): its cached copy takes the
+// outcome, Notifications and the app's data refetch, the dock card on it turns filed (or says how it ended) once it is read
 // again, and a discard closes the sheet. A reply that is still held changes nothing.
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";

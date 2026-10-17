@@ -63,7 +63,7 @@ Merge parent head → G-ROOT → G-BUILD (web-touching: M1, M2, and any merge br
 | `capture-text.yaml` | text capture | tap "Aa" → type → send → card "Working out what you said" → "Saved to …" |
 | `capture-voice.yaml` | voice capture | grant mic → tap orb → wait 2 s → tap → card reaches saved; held → sheet opens |
 | `offline-outbox.yaml` | outbox | airplane mode → text capture → card "waiting" → online → sent |
-| `logs.yaml` | logs | grouped by day; open row → detail sheet; play audio; unread dot clears |
+| `notifications.yaml` | notifications | grouped by day; open row → detail sheet; play audio; unread dot clears |
 | `build-adopt.yaml` | build | "+" → pick template → preview → Use this template → app page |
 | `settings.yaml` | settings | usage bars; delete account → type DELETE → cancel; sign out warning |
 | `voice-ready.yaml` | voice (dev build) | open voice → connect → "Ready." line appears |

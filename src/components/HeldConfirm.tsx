@@ -14,7 +14,7 @@
  * those inputs, Save, and a small "Saving to" line naming the app.
  *
  * Used by the record button's sheet (HeldCaptureDrawer: `sheet`, `title` its Drawer.Title, `heard`, `aside` the voice
- * button) and the Logs entry (through CaptureResult, without the heading's "You said": the row shows it). In a sheet the
+ * button) and the Notifications entry (through CaptureResult, without the heading's "You said": the row shows it). In a sheet the
  * heading stays at the top and Discard (with Save) at the foot while the middle scrolls.
  */
 import { useRef, useState, type ElementType, type ReactNode } from "react";

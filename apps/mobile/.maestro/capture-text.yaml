@@ -1,7 +1,7 @@
 # Typed capture end to end: in the Gym app, "Type instead" beside the orb → type → send. A card above the orb follows
 # the entry ("Working out what you said", "Filing in …") until it is saved: "Saved to Gym" while its values are still
 # being filled in, then "Saved to Workouts" (the table) once they are, as on the web; it rests only a moment once
-# ticked. Then the entry shows in the app's data, in its Recordings and at the top of Logs. Needs the
+# ticked. Then the entry shows in the app's data, in its Recordings and at the top of Notifications. Needs the
 # web server's AI (Qwen) configured.
 appId: com.storelah.app
 name: Capture a typed entry
@@ -16,7 +16,7 @@ tags: [capture]
     env:
       TEXT: "Gym: leg press 3 sets of 10 at 80kg"
 # The fast path can file a short entry within a second or two, and the ticked card rests only a moment: the card is
-# looked at while it is there, and what proves the save is the entry in the app's data, Recordings and Logs below.
+# looked at while it is there, and what proves the save is the entry in the app's data, Recordings and Notifications below.
 - extendedWaitUntil:
     visible:
       id: "job-card-body-.*"
@@ -64,9 +64,9 @@ tags: [capture]
     timeout: 20000
 - assertNotVisible: "Recordings did not load"
 - tapOn:
-    id: "tab-logs"
+    id: "tab-notifications"
 - extendedWaitUntil:
     visible: ".*leg press 3 sets of 10 at 80kg.*"
     timeout: 20000
-- assertNotVisible: "Your logs did not load"
+- assertNotVisible: "Your notifications did not load"
 - takeScreenshot: SIM-M6-capture-text-logs

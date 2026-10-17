@@ -45,7 +45,7 @@ jest.mock("@/features/capture/held/HeldSheet", () => ({
 const routes = {
   _layout: () => <Stack screenOptions={{ headerShown: false }} />,
   index: () => <Text>gate</Text>,
-  logs: () => <Text>logs</Text>,
+  notifications: () => <Text>notifications</Text>,
   "held/[id]": HeldScreen,
 };
 
@@ -66,7 +66,7 @@ beforeEach(() => {
 
 describe("held route: the one-sheet slot", () => {
   it("is held while the sheet is up and freed when it closes", async () => {
-    const app = renderRouter(routes, { initialUrl: "/logs" });
+    const app = renderRouter(routes, { initialUrl: "/notifications" });
     await autoOpen("cap-1", "k1");
     expect(app.getPathname()).toBe("/held/cap-1");
     expect(app.getSearchParams()).toEqual({ id: "cap-1", key: "k1" });
@@ -74,13 +74,13 @@ describe("held route: the one-sheet slot", () => {
     expect(slot()).toBe("cap-1");
 
     await act(() => router.back());
-    expect(app.getPathname()).toBe("/logs");
+    expect(app.getPathname()).toBe("/notifications");
     expect(slot()).toBeNull();
   });
 
   it("is freed when a session that cannot settle the entry is sent back through the gate", async () => {
     mockState = "readOnly";
-    const app = renderRouter(routes, { initialUrl: "/logs" });
+    const app = renderRouter(routes, { initialUrl: "/notifications" });
     await autoOpen("cap-1", "k1");
     expect(app.getPathname()).toBe("/");
     expect(screen.getByText("gate")).toBeOnTheScreen();
@@ -90,19 +90,19 @@ describe("held route: the one-sheet slot", () => {
 
   it("is freed when the sheet is swiped away while the session still loads", async () => {
     mockState = "loading";
-    const app = renderRouter(routes, { initialUrl: "/logs" });
+    const app = renderRouter(routes, { initialUrl: "/notifications" });
     await autoOpen("cap-1", "k1");
     expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
     expect(slot()).toBe("cap-1");
 
     await act(() => router.back());
-    expect(app.getPathname()).toBe("/logs");
+    expect(app.getPathname()).toBe("/notifications");
     expect(slot()).toBeNull();
   });
 
   it("stays held when the session answers and the sheet shows", async () => {
     mockState = "loading";
-    renderRouter(routes, { initialUrl: "/logs" });
+    renderRouter(routes, { initialUrl: "/notifications" });
     await autoOpen("cap-1", "k1");
     await answer("ready");
     expect(screen.getByText("held sheet cap-1")).toBeOnTheScreen();

@@ -1,11 +1,11 @@
 # Templates (Settings → Templates): the gallery lists the default templates under category chips; a card opens the
-# template's page with its preview and Customise / Use Template; Back returns to the gallery, then Settings and Logs.
+# template's page with its preview and Customise / Use Template; Back returns to the gallery, then Settings and Notifications.
 appId: com.storelah.app
 name: Templates gallery
 tags: [templates]
 ---
 - tapOn:
-    id: "tab-logs"
+    id: "tab-notifications"
 - tapOn: "Settings"
 - scrollUntilVisible:
     element:
@@ -73,5 +73,5 @@ tags: [templates]
     timeout: 10000
 - extendedWaitUntil:
     visible:
-      id: "tab-logs"
+      id: "tab-notifications"
     timeout: 10000

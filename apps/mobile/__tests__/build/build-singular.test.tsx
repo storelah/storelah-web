@@ -187,14 +187,14 @@ describe("one Build at a time", () => {
 });
 
 describe("adopt", () => {
-  // The signed-in shell as app/(tabs) lays it out: Apps (its grid, then an app's page) beside Logs.
+  // The signed-in shell as app/(tabs) lays it out: Apps (its grid, then an app's page) beside Notifications.
   const withTabs = {
     ...routes,
     "(tabs)/_layout": () => <Tabs screenOptions={{ headerShown: false }} />,
     "(tabs)/apps/_layout": () => <Stack />,
     "(tabs)/apps/index": () => <Text>apps grid</Text>,
     "(tabs)/apps/[slug]": () => <Text>app page</Text>,
-    "(tabs)/logs/index": () => <Text>logs</Text>,
+    "(tabs)/notifications/index": () => <Text>notifications</Text>,
   };
 
   it("closes Build into the new app on the Apps tab", async () => {

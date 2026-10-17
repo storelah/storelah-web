@@ -51,7 +51,7 @@ export type CaptureChangedDetail = { final: boolean };
 export type PendingRow = { captureId: string; collectionId: string; heard: string };
 
 /** What a card says when an entry it had already shown as saved could not be filled in after all. */
-export const UNFILLED_NOTICE = "Couldn't fill in the details — check Logs.";
+export const UNFILLED_NOTICE = "Couldn't fill in the details — check Notifications.";
 
 /** A stream that has said nothing for this long (not even the state it sends on connect) is given up for polling. */
 export const STREAM_SILENCE_MS = 3_000;
@@ -339,7 +339,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     }
     const at = wasRouted ? `${key}:final` : key;
     const unfilled = status === "needs_confirmation" && !!(view.capture.decision as { unfilled?: string }).unfilled;
-    const held = status === "needs_confirmation" && !unfilled ? "Not sure where this goes: confirm it in Logs." : null;
+    const held = status === "needs_confirmation" && !unfilled ? "Not sure where this goes: confirm it in Notifications." : null;
     const error = filed ? undefined : unfilled ? UNFILLED_NOTICE : (held ?? view.capture.error ?? "This was not saved.");
     setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: !!held, result: view, error });
     announce(true);

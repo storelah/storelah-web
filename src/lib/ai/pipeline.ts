@@ -358,7 +358,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       },
       (e: Error) => {
         console.warn(`capture audio not stored (${audio.mediaKey}): ${e.message}`);
-        // Stored with the decision, which Logs shows: a plain reason; the storage error itself only in the log above.
+        // Stored with the decision, which Notifications shows: a plain reason; the storage error itself only in the log above.
         storageError = "The recording could not be stored.";
         // The caller's upload is retried by the caller under the same key (see CaptureInput.audio.uploaded).
         if (audio.upload) mediaKey = null;
@@ -442,7 +442,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       ? decideWithJev(transcript, apps, parsed).catch(async (e: Error) => {
           console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
           const d = await decideWithQwen(transcript, apps, parsed);
-          // The decision is shown in Logs: it says that Jev failed, never the provider's message (logged above).
+          // The decision is shown in Notifications: it says that Jev failed, never the provider's message (logged above).
           return { ...d, model: `${d.model} (Jev unavailable)` };
         })
       : decideWithQwen(transcript, apps, parsed),
@@ -596,7 +596,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
 
 /**
  * A routed entry whose values could not be filled in: held in its table (needs_confirmation, collection_id kept) with
- * `decision.unfilled`, so Logs lists it as "Missing details" and its card asks for them (src/lib/held-reason.ts).
+ * `decision.unfilled`, so Notifications lists it as "Add details" and its card asks for them (src/lib/held-reason.ts).
  */
 function unfilled(decision: Record<string, unknown>, why: Unfilled, detail: string) {
   return { status: "needs_confirmation" as const, decision: { ...decision, unfilled: why }, error: `${UNFILLED_PREFIX} ${detail}` };

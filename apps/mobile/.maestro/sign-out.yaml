@@ -4,7 +4,7 @@ name: Sign out
 tags: [auth]
 ---
 - tapOn:
-    id: "tab-logs"
+    id: "tab-notifications"
 - tapOn: "Settings"
 - scrollUntilVisible:
     element:

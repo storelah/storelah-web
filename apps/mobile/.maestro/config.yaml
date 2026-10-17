@@ -25,7 +25,7 @@ executionOrder:
     - "Add and delete entries"
     - "App structure (Settings view)"
     - "Apps grid edit mode"
-    - "Logs and Recordings"
+    - "Notifications and Recordings"
     - "Settings and Chats"
     - "Templates gallery"
     - "Capture a typed entry"

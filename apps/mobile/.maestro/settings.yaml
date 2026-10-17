@@ -1,10 +1,10 @@
-# Settings (the gear on Logs): profile, usage bars, Chats, Delete Account (opened, not done), back to Logs.
+# Settings (the gear on Notifications): profile, usage bars, Chats, Delete Account (opened, not done), back to Notifications.
 appId: com.storelah.app
 name: Settings and Chats
 tags: [settings]
 ---
 - tapOn:
-    id: "tab-logs"
+    id: "tab-notifications"
 - tapOn: "Settings"
 - extendedWaitUntil:
     visible:
@@ -50,5 +50,5 @@ tags: [settings]
     timeout: 10000
 - extendedWaitUntil:
     visible:
-      id: "tab-logs"
+      id: "tab-notifications"
     timeout: 10000

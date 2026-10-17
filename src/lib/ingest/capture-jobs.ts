@@ -4,7 +4,7 @@
  * src/instrumentation.ts.
  *
  * Processing calls the pipeline's `runCapture` with the accepted row's id (`captureId`): the pipeline writes its
- * outcome into that row (instead of inserting one), so the browser's capture id and the Logs page see one entry.
+ * outcome into that row (instead of inserting one), so the browser's capture id and the Notifications page see one entry.
  */
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
@@ -94,7 +94,7 @@ export const pgCaptureStore: CaptureStore = {
   /**
    * Gives up on a capture. One that any attempt routed to a table (collection_id is written only at "routed" while a
    * capture is processing, and kept across attempts) is not dropped: it is held in that table, the latest routed one,
-   * with `decision.unfilled`, so Logs shows it as "Missing details" and the person can fill it in. Anything else is
+   * with `decision.unfilled`, so Notifications shows it as "Add details" and the person can fill it in. Anything else is
    * failed with the reason.
    */
   async fail(id, attempts, reason) {
@@ -273,7 +273,7 @@ export function startCaptureSweeper() {
 }
 
 /**
- * A capture as the dock and the Logs entry card show it (GET /api/captures/:id): the row, where it was filed, and for a
+ * A capture as the dock and the Notifications entry card show it (GET /api/captures/:id): the row, where it was filed, and for a
  * held capture the field definitions of every suggested table (`decision.suggestions` does not carry them, and "What
  * will be saved" shows them) and every table of the person's apps (`places`), so the picker can save it into any of
  * them. Null when not found.

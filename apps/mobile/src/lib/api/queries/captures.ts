@@ -27,7 +27,7 @@ export function serverNow(data: InfiniteData<CapturesPage> | undefined): string 
   return data?.pages[0]?.now;
 }
 
-// One capture over the wire (01-BACKEND-CONTRACT.md: GET/POST /api/captures/[id]): the held sheet and the Logs
+// One capture over the wire (01-BACKEND-CONTRACT.md: GET/POST /api/captures/[id]): the held sheet and the Notifications
 // detail read it with the session cookie through apiFetch, and the held sheet settles it with the same bodies the web
 // picker sends (confirmBody, DISCARD_BODY: the shared CaptureActionRequest). A refusal comes back as an ApiFailure
 // carrying the server's words.

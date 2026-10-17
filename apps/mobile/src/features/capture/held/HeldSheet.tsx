@@ -1,8 +1,8 @@
 // The held sheet (web HeldCaptureDrawer): a formSheet over the app
 // (app/held/[id].tsx) that settles a capture held for confirmation. It opens on the dock card's copy of the capture
 // when it came from one (no spinner first) and reads it fresh. Settled here (saved or discarded), the dock card is
-// read again so it turns filed, Logs and the app's data refetch, and the sheet shows how it ended with Done; a discard
-// simply closes. Swiped away, nothing changes: the entry stays waiting in Logs. Opened on a capture that is no longer
+// read again so it turns filed, Notifications and the app's data refetch, and the sheet shows how it ended with Done; a discard
+// simply closes. Swiped away, nothing changes: the entry stays waiting in Notifications. Opened on a capture that is no longer
 // held (a stale link), it shows how that one ended.
 import { useCallback, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -105,7 +105,9 @@ export function HeldSheet({
     </PressableScale>
   ) : null;
 
-  const close = <SheetClose onPress={onClose} testID="held-close" accessibilityHint="Leaves it waiting in Logs" />;
+  const close = (
+    <SheetClose onPress={onClose} testID="held-close" accessibilityHint="Leaves it waiting in Notifications" />
+  );
 
   return (
     <ScrollView

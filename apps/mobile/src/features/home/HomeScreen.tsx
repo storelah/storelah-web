@@ -73,7 +73,7 @@ export function HomeScreen() {
 
   const { phase, queue, meter } = useDock();
   const recording = phase === "recording";
-  // The capture rows are Home's only while it draws them: under a pushed screen (or on Logs) the floating cards have
+  // The capture rows are Home's only while it draws them: under a pushed screen (or on Notifications) the floating cards have
   // them, and a hidden row must not dismiss a card that is still flying to its tile.
   const here = useHomeRows();
   const all = useCaptureCards(queue);

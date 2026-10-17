@@ -1,63 +1,69 @@
-// What a Logs entry leads with and says (web LogsFeed Lead/outcomeOf), kept in one place for the three things that
-// draw it: the feed's rows, the capture detail sheet's header, and the icon legend, so the legend can never explain a
-// mark the rows do not show.
+// How a Notifications entry reads (web notifications/NotificationsFeed.tsx), kept in one place for the two things that
+// draw it: the feed's rows and the capture detail sheet's header. The words come from the shared notificationOf (the
+// app it was filed into, or "Unfiled", and one status); this file draws that status's one quiet mark.
 import type { ReactElement } from "react";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 
-import { AppIcon } from "@/features/apps/AppIcon";
-import type { IconName } from "@/ui/Icon";
-import type { Tone } from "@/ui/tokens";
+import type { NotificationState, NotificationSubject } from "@storelah/shared/logs/notification";
 
-import { Tile } from "./LogRow";
+import { Icon } from "@/ui/Icon";
+import { useInk } from "@/ui/tokens";
 
-/** Each status as an icon shape, a tone and words, so it never rests on colour alone (web CaptureLog STATUS). */
-export const STATUS: Record<string, { icon: IconName; tone: Tone; text: string }> = {
-  processing: { icon: "refresh", tone: "ink3", text: "Working on it" },
-  saved: { icon: "check", tone: "ok", text: "Saved" },
-  confirmed: { icon: "check", tone: "ok", text: "Saved" },
-  needs_confirmation: { icon: "help", tone: "warn", text: "Needs confirming" },
-  failed: { icon: "close", tone: "ink3", text: "Not saved" },
-  discarded: { icon: "minus", tone: "ink3", text: "Discarded" },
-};
+export { notificationOf, notificationTitle as titleOf } from "@storelah/shared/logs/notification";
 
-/** The parts of an entry its marks read: a Logs row, or a capture as GET /api/captures/:id gives it. */
-export type MarkSubject = {
+/** The parts of an entry its line reads: a Notifications row, or a capture as GET /api/captures/:id gives it. */
+export type MarkSubject = NotificationSubject & {
   id: string;
-  status: string;
   transcript: string | null;
-  appSlug: string | null;
-  appName: string | null;
-  appIcon: string | null;
 };
 
 export const isSaved = (c: Pick<MarkSubject, "status">) => c.status === "saved" || c.status === "confirmed";
 
+/** The side of the box every mark is drawn in, so the words after it line up whatever the state. */
+const MARK = 12;
+
 /**
- * The entry's lead (the app it went into, else its status tile), what the lead says aloud, and the words after the
- * time (none when the app's icon already says it). `onSurface` puts the tile on the canvas colour, for a row whose own
- * background is already the surface (a highlighted row).
+ * The status's one mark, small and drawn beside its words (which carry the meaning; the mark is hidden from assistive
+ * tech): a spinner while it is worked on, an amber dot when it waits on the person, a hollow ring for not saved, a dash
+ * for discarded, a tick for a saved entry whose app is gone. Drawn only beside words: a filed entry, whose app's name
+ * says it all, has neither.
  */
-export function describe(
-  c: MarkSubject,
-  onSurface = false,
-  testID?: string,
-): { lead: ReactElement; leadLabel: string; outcome: string } {
-  const s = STATUS[c.status] ?? STATUS.failed;
-  if (isSaved(c) && c.appSlug && c.appName) {
-    return {
-      lead: <AppIcon app={{ slug: c.appSlug, name: c.appName, icon: c.appIcon }} size={40} />,
-      leadLabel: `Saved to ${c.appName}`,
-      outcome: "",
-    };
+export function StatusMark({ state, testID }: { state: NotificationState; testID?: string }) {
+  const ink = useInk();
+  let mark: ReactElement;
+  switch (state) {
+    case "working":
+      mark = <ActivityIndicator size="small" color={ink.ink3} style={styles.spinner} />;
+      break;
+    case "needs":
+      mark = <View style={[styles.dot, { backgroundColor: ink.warn }]} />;
+      break;
+    case "failed":
+      mark = <View style={[styles.ring, { borderColor: ink.ink3 }]} />;
+      break;
+    case "discarded":
+      mark = <View style={[styles.dash, { backgroundColor: ink.ink3 }]} />;
+      break;
+    default:
+      mark = <Icon name="check" size={MARK} tone="ink3" strokeWidth={2.2} />;
   }
-  return {
-    lead: <Tile icon={s.icon} tone={s.tone} onSurface={onSurface} testID={testID} />,
-    leadLabel: s.text,
-    outcome: s.text,
-  };
+  return (
+    <View
+      testID={testID ? `${testID}-${state}` : undefined}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.box}
+    >
+      {mark}
+    </View>
+  );
 }
 
-/** What was heard or typed, in quotes; or what stands in for it while there is nothing. */
-export function titleOf(c: Pick<MarkSubject, "transcript" | "status">) {
-  if (c.transcript) return `“${c.transcript}”`;
-  return c.status === "processing" ? "Listening back…" : "Nothing heard";
-}
+const styles = StyleSheet.create({
+  box: { width: MARK, height: MARK, alignItems: "center", justifyContent: "center" },
+  // The small system spinner (20pt) drawn at the mark's size.
+  spinner: { transform: [{ scale: 0.6 }] },
+  dot: { width: 7, height: 7, borderRadius: 3.5 },
+  ring: { width: 8, height: 8, borderRadius: 4, borderWidth: 1.5 },
+  dash: { width: 8, height: 1.5, borderRadius: 1 },
+});

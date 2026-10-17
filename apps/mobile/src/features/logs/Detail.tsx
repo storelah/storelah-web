@@ -1,9 +1,9 @@
-// One Logs entry in a sheet (web LogsFeed EntrySheet + EntryDetails): what was heard and when, under the same lead as
-// its row, then only what the person can act on. A held entry's picker (one tap on an app saves it; HeldConfirm, the
+// One Notifications entry in a sheet (web NotificationsFeed EntrySheet + EntryDetails): the app it went into and its
+// status as its row says them, what was heard and when, then only what the person can act on. A held entry's picker (one tap on an app saves it; HeldConfirm, the
 // held sheet's own), a saved entry's "View stored data" (folded), and the recording as one "Play audio" pill at the
-// right. It opens on the row's copy from the Logs cache (no spinner first) and reads the capture fresh, again every few
+// right. It opens on the row's copy from the Notifications cache (no spinner first) and reads the capture fresh, again every few
 // seconds while it is still being worked on. A held entry settled here also moves on its dock card, which sent the
-// person here ("confirm it in Logs").
+// person here.
 import { useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -32,7 +32,7 @@ import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
-import { describe, isSaved, titleOf, type MarkSubject } from "./marks";
+import { isSaved, notificationOf, StatusMark, titleOf, type MarkSubject } from "./marks";
 import { MiniPlayer } from "./MiniPlayer";
 
 type LogRowData = CapturesPage["rows"][number];
@@ -42,7 +42,7 @@ type Subject = MarkSubject & { kind: string; createdAt: string; mediaKey?: strin
 /** While an entry is still being worked on, how often the sheet reads it again. */
 export const DETAIL_POLL_MS = 3_000;
 
-/** The entry's row in any loaded Logs page (all apps' or one app's), for a header that shows at once. */
+/** The entry's row in any loaded Notifications page (all apps' or one app's), for a header that shows at once. */
 export function cachedLogRow(client: QueryClient, id: string): LogRowData | undefined {
   for (const [, data] of client.getQueriesData<InfiniteData<CapturesPage>>({ queryKey: qk.captureLogs })) {
     for (const page of data?.pages ?? []) {
@@ -63,9 +63,10 @@ function subjectOf(view: CaptureResponse): Subject {
     kind: capture.kind,
     createdAt: capture.createdAt,
     mediaKey: capture.mediaKey,
-    appSlug: collection?.appSlug ?? null,
     appName: collection?.appName ?? null,
-    appIcon: collection?.appIcon ?? null,
+    collectionId: capture.collectionId,
+    decision: capture.decision,
+    entries: capture.entries,
   };
 }
 
@@ -84,7 +85,7 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
   });
   const subject: Subject | undefined = view.data ? subjectOf(view.data) : cached;
 
-  /** A held entry settled here moves on as in the held sheet; any dock card on it ("confirm it in Logs") too. */
+  /** A held entry settled here moves on as in the held sheet; any dock card on it ("confirm it in Notifications") too. */
   const onChange = useSettleCapture(captureId, { queue, onClose });
 
   const close = <SheetClose onPress={onClose} testID="capture-detail-close" />;
@@ -102,10 +103,10 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
         <Header subject={subject} aside={close} />
       ) : (
         <View style={styles.header}>
-          <Skeleton width={40} height={40} radius={12} />
           <View style={styles.headerText}>
+            <Skeleton width="35%" height={16} />
             <Skeleton width="80%" height={20} />
-            <Skeleton width="30%" height={14} />
+            <Skeleton width="25%" height={14} />
           </View>
           {close}
         </View>
@@ -150,21 +151,30 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
   );
 }
 
-/** The row's lead, what was heard (the sheet's title) and, muted, the time and outcome; the close button beside. */
+/** The row's app and status, what was heard (the sheet's title) and, muted, the time; the close button beside. */
 function Header({ subject, aside }: { subject: Subject; aside: ReactNode }) {
-  const { lead, leadLabel, outcome } = describe(subject, false, "capture-detail-tile");
-  const time = timeOfDay(subject.createdAt);
+  const n = notificationOf(subject);
   return (
     <View style={styles.header}>
-      <View accessible accessibilityRole="image" accessibilityLabel={leadLabel}>
-        {lead}
-      </View>
       <View style={styles.headerText}>
+        <View accessible accessibilityLabel={n.label} testID="capture-detail-app" style={styles.app}>
+          <Text variant="label" numberOfLines={1} style={styles.shrink}>
+            {n.app}
+          </Text>
+          {n.status ? (
+            <View style={styles.status}>
+              <StatusMark state={n.state} testID="capture-detail-status" />
+              <Text variant="caption" tone={n.state === "needs" ? "ink" : "ink3"}>
+                {n.status}
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <Text variant="heading" tone={subject.transcript ? "ink" : "ink3"} testID="capture-detail-title">
           {titleOf(subject)}
         </Text>
-        <Text variant="caption" testID="capture-detail-meta">
-          {outcome ? `${time} · ${outcome}` : time}
+        <Text variant="caption" tone="ink3" testID="capture-detail-meta">
+          {timeOfDay(subject.createdAt)}
         </Text>
       </View>
       {aside}
@@ -257,6 +267,8 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: SPACE.lg - 4, paddingTop: SPACE.lg, gap: SPACE.md + 4 },
   header: { flexDirection: "row", alignItems: "flex-start", gap: SPACE.sm + 4 },
   headerText: { flex: 1, gap: SPACE.xs },
+  app: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  status: { flexDirection: "row", alignItems: "center", gap: SPACE.xs + 2 },
   loading: { gap: SPACE.sm + 4 },
   player: { flexDirection: "row", justifyContent: "flex-end" },
   disclosure: { gap: SPACE.sm },

@@ -22,10 +22,12 @@ export const LINKS = {
     unbuilt(
       `/apps/${encodeURIComponent(slug)}${view && view !== "overview" ? `?view=${encodeURIComponent(view)}` : ""}`,
     ),
-  /** One Logs entry in its detail sheet (app/capture/[id].tsx). */
+  /** The Notifications tab (app/(tabs)/notifications); storelah://logs still lands there (app/logs.tsx). */
+  notifications: unbuilt("/notifications"),
+  /** Notifications with one entry scrolled to, highlighted and opened. */
+  notificationsEntry: (id: string) => unbuilt(`/notifications?entry=${encodeURIComponent(id)}`),
+  /** One Notifications entry in its detail sheet (app/capture/[id].tsx). */
   capture: (id: string) => unbuilt(`/capture/${encodeURIComponent(id)}`),
-  /** The key to the icons a Logs row can lead with (app/capture/legend.tsx). */
-  logsLegend: unbuilt("/capture/legend"),
   /** The Build screen with a starter picked. */
   buildFrom: (template: string) => unbuilt(`/build?template=${encodeURIComponent(template)}`),
   /** A template previewed over Build, in a sheet, to be used or customised. */

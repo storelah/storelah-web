@@ -8,12 +8,12 @@ import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { weeklyUsage } from "@/lib/rate-limit";
 import { listMine } from "@/lib/templates/templates";
-import { BackButton } from "../logs/BackButton";
+import { BackButton } from "../notifications/BackButton";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Settings: the Profile tab from sm up, and on a phone (whose bar has no Profile) the gear at the top right of Logs.
+ * Settings: the Profile tab from sm up, and on a phone (whose bar has no Profile) the gear at the top right of Notifications.
  * Who is signed in (the account itself lives with Google; this page only shows it), this week's Build and Ingest
  * quotas (src/lib/rate-limit.ts), the places that are not in the bottom bar (Chats, the template gallery, and Admin for
  * an admin), the templates they have made from their apps

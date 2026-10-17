@@ -5,7 +5,9 @@ import { label as platformLabel } from "./copy";
 import { Icon, type IconName } from "./Icon";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
-import { COLORS, RADII, SPACE, type Tone } from "./tokens";
+import { contrast } from "@storelah/shared/theme/palettes";
+
+import { RADII, SPACE, useAppTheme, useInk, type Tone } from "./tokens";
 
 export type BannerTone = "info" | "ok" | "warn" | "bad";
 
@@ -40,6 +42,11 @@ export function Banner({
   testID,
 }: BannerProps) {
   const t = BANNER_TONES[tone];
+  // Its box is the ink's surface, so it reads on the page and on a dark ground (Notifications) alike; the action keeps
+  // the accent where the accent reads on that surface, else takes the ink.
+  const ink = useInk();
+  const theme = useAppTheme();
+  const actionTone: Tone = contrast(theme.accent, ink.surface) >= 3 ? "accent" : "ink";
   const title = verbatim ? written : platformLabel(written);
   const actionLabel = action ? platformLabel(action.label) : "";
   const urgent = tone === "warn" || tone === "bad";
@@ -57,7 +64,7 @@ export function Banner({
       testID={testID}
       accessibilityRole={urgent ? "alert" : undefined}
       accessibilityLiveRegion={urgent ? "assertive" : "polite"}
-      style={styles.banner}
+      style={[styles.banner, { backgroundColor: ink.surface, borderColor: ink.line }]}
     >
       <Icon name={t.icon} tone={t.tone} />
       <View style={styles.text}>
@@ -70,7 +77,7 @@ export function Banner({
             accessibilityLabel={actionLabel}
             style={styles.action}
           >
-            <Text variant="label" system tone="accent">
+            <Text variant="label" system tone={actionTone}>
               {actionLabel}
             </Text>
           </PressableScale>
@@ -91,8 +98,6 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: SPACE.sm,
     padding: SPACE.md,
-    backgroundColor: COLORS.surface,
-    borderColor: COLORS.line,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.md,
     borderCurve: "continuous",

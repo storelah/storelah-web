@@ -258,6 +258,12 @@ export const HOME = {
   stopRim: "#8fdcffb3",
   /** A hairline on the dark ground (the "Aa" badge's edge). */
   hairline: "rgba(255, 255, 255, 0.10)",
+  /**
+   * The bottom scroll edge where a list on the band runs under the floating bar (Notifications, TabBarEdge): the band's
+   * black (rgb 10, 10, 10), clear a little above the bar, at about half strength by the bar's top edge, and solid by
+   * its foot and below it.
+   */
+  edge: "linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, rgba(10, 10, 10, 0.14) 12%, rgba(10, 10, 10, 0.45) 25%, rgba(10, 10, 10, 0.8) 45%, rgba(10, 10, 10, 0.96) 70%, #0a0a0a 100%)",
 } as const;
 
 /** The neutrals on the dark band: white ink, the band's own surfaces, status colours lifted to read on black. */

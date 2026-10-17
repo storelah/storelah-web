@@ -41,7 +41,7 @@ const routes = {
   "(tabs)/apps/_layout": () => <Stack screenOptions={{ headerShown: false }} />,
   "(tabs)/apps/index": () => <Text>apps</Text>,
   "(tabs)/apps/[slug]": () => <Text>the new app</Text>,
-  "(tabs)/logs/index": () => <Text>logs</Text>,
+  "(tabs)/notifications/index": () => <Text>notifications</Text>,
   "settings/index": () => <Text>settings</Text>,
   "build/index": () => <Text>build</Text>,
 };
@@ -60,7 +60,7 @@ describe("the orb over the tabs", () => {
 
   it("stays awake switching between the tabs", () => {
     renderRouter(routes, { initialUrl: "/apps" });
-    act(() => router.push("/logs"));
+    act(() => router.push("/notifications"));
     expect(screen.getByText("orb awake:true")).toBeOnTheScreen();
   });
 

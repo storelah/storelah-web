@@ -18,8 +18,8 @@ export const metadata: Metadata = {
 
 /**
  * One shell for every app page, on every screen size: a slim header (the wordmark, home to the landing page) and the
- * floating tab bar at the bottom with the record button in its middle (TabBar: Apps, record, Logs on a phone; Apps,
- * Build, record, Logs, Profile and an Admin button from sm up). Members only: anyone not signed in with the
+ * floating tab bar at the bottom with the record button in its middle (TabBar: Apps, record, Notifications on a phone;
+ * Apps, Build, record, Notifications, Profile and an Admin button from sm up). Members only: anyone not signed in with the
  * pre-release code is sent to the landing page to enter it, and comes back to the page they asked for
  * (requirePageAccess; the proxy turns away a request without a session cookie before it gets here).
  */

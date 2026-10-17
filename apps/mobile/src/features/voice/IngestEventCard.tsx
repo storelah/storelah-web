@@ -1,5 +1,5 @@
 // One entry the voice agent saved or asked about (web IngestEventCard.tsx): its status, the table, the values, how sure
-// the router was and the other tables it weighed (probability bars in the Logs greys and green). Actions go back to
+// the router was and the other tables it weighed (probability bars in the Notifications greys and green). Actions go back to
 // the agent as RPCs: Confirm a pending entry, Undo a saved one, or move it to another table this session has seen.
 import { memo, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -30,7 +30,7 @@ export type TableOption = { key: string; label: string };
 
 const clamp = (p: number) => Math.max(0, Math.min(1, p));
 
-/** "4:41 pm" in APP_TZ, as Logs shows the same entry; blank for an unreadable `at` (timeOfDay throws on one). */
+/** "4:41 pm" in APP_TZ, as Notifications shows the same entry; blank for an unreadable `at` (timeOfDay throws on one). */
 function timeOf(at: string): string {
   const d = new Date(at);
   return Number.isNaN(d.getTime()) ? "" : timeOfDay(d);

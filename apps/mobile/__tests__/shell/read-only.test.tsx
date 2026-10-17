@@ -3,13 +3,13 @@ import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import AppsScreen from "../../app/(tabs)/apps/all_apps";
-import LogsScreen from "../../app/(tabs)/logs/index";
+import NotificationsScreen from "../../app/(tabs)/notifications/index";
 import { useSession, type SessionState } from "@/lib/auth/session";
 
 // Edit mode (useEditMode) reaches the API client; the client's auth is not under test here.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "") } }));
 jest.mock("@/lib/auth/session", () => ({ useSession: jest.fn() }));
-// Apps and Logs read their lists; they do not matter to the notice.
+// Apps and Notifications read their lists; they do not matter to the notice.
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn() }),
   useFocusEffect: jest.fn(),
@@ -37,7 +37,7 @@ const show = (state: SessionState, ui: ReactElement) => {
 describe("Read-only notice in the tab shell", () => {
   it.each([
     ["Apps", <AppsScreen key="apps" />],
-    ["Logs", <LogsScreen key="logs" />],
+    ["Notifications", <NotificationsScreen key="notifications" />],
   ])("%s says changes are off for a read-only account", (_name, ui) => {
     show("readOnly", ui);
     expect(screen.getByText("Read-only")).toBeOnTheScreen();

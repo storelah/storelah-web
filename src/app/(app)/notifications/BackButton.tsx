@@ -6,7 +6,7 @@ import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 
 /**
  * The phone's back chevron beside the page title. Goes back when there is somewhere in this tab to go back to,
- * else to the apps (Logs opened directly, from a link or a bookmark).
+ * else to the apps (Notifications opened directly, from a link or a bookmark).
  */
 export function BackButton() {
   const router = useRouter();

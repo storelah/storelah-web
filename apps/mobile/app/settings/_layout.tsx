@@ -6,8 +6,8 @@ import { useSession } from "@/lib/auth/session";
 import { useStackMotion } from "@/ui/motion";
 import { COLORS } from "@/ui/tokens";
 
-// Settings is pushed over the tabs from the gear on Logs. Its first screen has nothing below it in this stack, so it
-// draws its own back button (BackToTabs) to return to Logs, or to Apps when opened cold.
+// Settings is pushed over the tabs from the gear on Notifications. Its first screen has nothing below it in this stack,
+// so it draws its own back button (BackToTabs) to return to Notifications, or to Apps when opened cold.
 // A screen past the first, opened cold (a deep link) or pushed from outside the stack with `withAnchor`, keeps the
 // first screen below it, so its back button leads somewhere.
 export const unstable_settings = { anchor: "index" };

@@ -1,4 +1,4 @@
-// Header buttons: Settings is the gear on Logs (03-ARCHITECTURE.md), and the stacks pushed over the tabs (Build,
+// Header buttons: Settings is the gear on Notifications (03-ARCHITECTURE.md), and the stacks pushed over the tabs (Build,
 // Settings, Templates) lead with BackToTabs. Apps has its own folding "Build App +" (features/apps/BuildAppButton.tsx).
 import { type NativeStackNavigationOptions, useRouter } from "expo-router";
 import { Platform, StyleSheet } from "react-native";
@@ -7,6 +7,7 @@ import { LINKS } from "@/lib/links";
 import { label } from "@/ui/copy";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
+import { DARK_INK, HOME } from "@/ui/tokens";
 
 /**
  * The header material every tab and pushed native Stack spreads into its `screenOptions` (04-DESIGN-SYSTEM.md: native
@@ -14,7 +15,7 @@ import { PressableScale } from "@/ui/Pressable";
  * blur effect its collapsed (scrolled) bar shows the content under it faintly through. The system chrome material blurs
  * that content out instead, and turns opaque on its own under Reduce Transparency. The blur is the scrolled bar's
  * alone: at the top edge (the large title showing) the bar stays clear, since a material there hides the large title
- * on iOS 27 (an empty grey band where "Settings" or "Logs" should be). iOS 26's top scroll edge effect would layer over
+ * on iOS 27 (an empty grey band where "Settings" or "Notifications" should be). iOS 26's top scroll edge effect would layer over
  * the material, so it is off. Android keeps its default opaque header.
  */
 export const HEADER_MATERIAL: NativeStackNavigationOptions =
@@ -27,6 +28,20 @@ export const HEADER_MATERIAL: NativeStackNavigationOptions =
     : {};
 
 /**
+ * HEADER_MATERIAL on a dark ground (Notifications): the dark chrome material once scrolled, white titles and tint, and
+ * Android's opaque header in the ground's own black.
+ */
+export const HEADER_MATERIAL_DARK: NativeStackNavigationOptions = {
+  ...HEADER_MATERIAL,
+  headerTintColor: DARK_INK.ink,
+  headerTitleStyle: { color: DARK_INK.ink },
+  headerLargeTitleStyle: { color: DARK_INK.ink },
+  ...(Platform.OS === "ios"
+    ? { headerBlurEffect: "systemChromeMaterialDark" }
+    : { headerStyle: { backgroundColor: HOME.band } }),
+};
+
+/**
  * A stack header's static title ("Delete Account"): title case on iOS, sentence case on Android (ui/copy.ts). Only for
  * the app's own copy: a header showing an app's or a template's name sets it as is.
  */
@@ -34,7 +49,7 @@ export function headerTitle(text: string): string {
   return label(text);
 }
 
-/** A 44pt icon button for a stack header (the gear here, the Logs legend's "i" in features/logs/Legend.tsx). */
+/** A 44pt icon button for a stack header (the gear here). */
 export function HeaderButton({
   icon,
   label,

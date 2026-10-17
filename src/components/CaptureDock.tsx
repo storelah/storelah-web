@@ -48,7 +48,7 @@ const FAILED_STAY_MS = 8000;
 /**
  * One capture on its way (src/lib/audio/capture-queue.ts): sending -> thinking -> filed (ticked, then binned into its
  * app), or -> failed. A capture held for confirmation (not sure which app) opens a drawer that settles it by voice
- * (HeldCaptureDrawer); once settled its card is filed and bins like any other. Swiped away, it points to Logs.
+ * (HeldCaptureDrawer); once settled its card is filed and bins like any other. Swiped away, it points to Notifications.
  */
 type Job = CaptureCard;
 
@@ -76,7 +76,7 @@ type Phase = "idle" | "recording";
  * filed the card is ticked and flies into its app (any element with a matching `data-bin-target="<app slug>"`). That
  * happens as soon as the job has routed the entry to a confident table ("Saved to Money"), while its values are still
  * being filled in; the page data is refreshed when the save itself lands (a `capture:changed` with `final`), and an
- * entry that could not be filled in after all comes back as a quiet "check Logs" card.
+ * entry that could not be filled in after all comes back as a quiet "check Notifications" card.
  *
  * It is drawn as a luminous blue glass orb with voice bars that follow the voice (GlassOrb).
  *

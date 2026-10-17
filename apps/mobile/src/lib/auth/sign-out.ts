@@ -57,7 +57,7 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
   // old user's consent back.
   await signOutAndReset(queryClient);
   withdrawConsent();
-  // The Logs and build-model stores read their kv keys once at load; reset them too, or the next account starts from
+  // The Notifications and build-model stores read their kv keys once at load; reset them too, or the next account starts from
   // this one's last visit and model pick.
   kv.remove("storelah:logsVisit");
   useLogsVisit.setState({ lastVisit: null });

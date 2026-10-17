@@ -1,7 +1,7 @@
 // The capture detail sheet (T41b): it opens on the row's cached copy and reads the capture fresh, shows a saved entry's
 // stored rows folded, a held entry's picker (not for a read-only account; settled there, its dock card is read again),
 // and the recording as a pill whose player is handed the session Cookie header, since the native player fetches
-// GET /api/captures/:id/audio itself. The icon legend explains every mark the rows draw.
+// GET /api/captures/:id/audio itself. Its header names the app and status as the entry's row does.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import * as Audio from "expo-audio";
@@ -12,7 +12,6 @@ import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import type { CaptureResponse, FieldDTO } from "@storelah/shared/domain/dto";
 
 import { CaptureDetail } from "@/features/logs/Detail";
-import { LegendButton, LogsLegend } from "@/features/logs/Legend";
 import { clock, MiniPlayer } from "@/features/logs/MiniPlayer";
 import { qk } from "@/lib/api/queries/keys";
 import type { SessionState } from "@/lib/auth/session";
@@ -276,6 +275,8 @@ describe("capture detail sheet", () => {
     show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />, seedLogs);
     // The header is there before the fresh copy arrives: no spinner first.
     expect(screen.getByTestId("capture-detail-title")).toHaveTextContent("“nasi lemak twelve”");
+    // Filed: the app's name, and no status beside it.
+    expect(screen.getByTestId("capture-detail-app")).toHaveProp("accessibilityLabel", "Money");
     expect(screen.getByTestId("mini-player")).toBeOnTheScreen();
     await waitFor(() => expect(path(0)).toBe("/api/captures/cap-1"));
 
@@ -287,14 +288,14 @@ describe("capture detail sheet", () => {
     expect(within(stored).getByText("nasi lemak")).toBeOnTheScreen();
   });
 
-  /** A dock card the capture came back held on: it tells the person to confirm it in Logs, so in this sheet. */
+  /** A dock card the capture came back held on: it tells the person to confirm it in Notifications, so in this sheet. */
   const heldCard = (key: string, captureId: string): CaptureCard => ({
     key,
     kind: "voice",
     heard: "nasi lemak twelve",
     state: "failed",
     held: true,
-    error: "Not sure where this goes: confirm it in Logs.",
+    error: "Not sure where this goes: confirm it in Notifications.",
     captureId,
     createdAt: 1,
   });
@@ -305,7 +306,9 @@ describe("capture detail sheet", () => {
     respond(200, HELD);
     show(<CaptureDetail captureId="cap-1" onClose={onClose} />);
     expect(await screen.findByTestId("held-question")).toBeOnTheScreen();
-    expect(screen.getByTestId("capture-detail-meta")).toHaveTextContent(/· Needs confirming$/);
+    // Not sure where it goes: it is not filed under the app it leans to, and asks for a choice.
+    expect(screen.getByTestId("capture-detail-app")).toHaveProp("accessibilityLabel", "Unfiled, Choose app");
+    expect(screen.getByTestId("capture-detail-status-needs", { includeHiddenElements: true })).toBeOnTheScreen();
     const invalidate = jest.spyOn(client, "invalidateQueries");
     respond(200, { ok: true });
     activate(screen.getByTestId("held-discard"));
@@ -374,24 +377,5 @@ describe("capture detail sheet", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     // Let the fresh read land inside the test, not after it.
     await waitFor(() => expect(client.getQueryState(qk.capture("cap-1"))?.status).toBe("success"));
-  });
-});
-
-describe("icon legend", () => {
-  it("explains every mark a row can lead with, and closes", () => {
-    const onClose = jest.fn();
-    show(<LogsLegend onClose={onClose} />);
-    for (const key of ["saved", "needs_confirmation", "failed", "processing", "discarded", "saved-gone", "unread"]) {
-      expect(screen.getByTestId(`logs-legend-${key}`)).toBeOnTheScreen();
-    }
-    expect(screen.getByLabelText(/^Needs you\. /)).toBeOnTheScreen();
-    activate(screen.getByTestId("logs-legend-close"));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("opens from the Logs header's i", () => {
-    show(<LegendButton />);
-    activate(screen.getByRole("button", { name: "What these icons mean" }));
-    expect(mockPush).toHaveBeenCalledWith("/capture/legend");
   });
 });

@@ -214,6 +214,9 @@ export const CaptureLogPage = Type.Object({
         appIcon: Nullable(Type.String()),
         appIconColor: Nullable(Type.String()),
         collectionLabel: Nullable(Type.String()),
+        /** Why a held entry is held, and its values: a Notifications row reads them for its words (logs/notification.ts). */
+        decision: Type.Optional(Json),
+        entries: Type.Optional(Type.Array(Json)),
       }),
     ]),
   ),
