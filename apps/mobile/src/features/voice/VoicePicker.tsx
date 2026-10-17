@@ -54,7 +54,7 @@ export function VoicePicker({
     <View style={styles.section} testID="voice-picker">
       <View style={styles.head}>
         <Text variant="heading" style={styles.flex}>
-          Agent Voice
+          {label("Agent Voice")}
         </Text>
         {median != null ? (
           <Text variant="caption" tone="ink3" tabular testID="voice-latency">

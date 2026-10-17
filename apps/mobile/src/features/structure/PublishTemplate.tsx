@@ -44,7 +44,7 @@ export function PublishTemplateSection({ slug }: { slug: string }) {
   return (
     <View style={styles.section} testID="publish-template">
       <View style={styles.text}>
-        <Text variant="heading">Publish as a Template</Text>
+        <Text variant="heading">{label("Publish as a Template")}</Text>
         <Text tone="ink2">Anyone can start an app from its tables and views. Your entries stay private.</Text>
       </View>
       <Button

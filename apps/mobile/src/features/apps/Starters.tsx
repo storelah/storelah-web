@@ -12,6 +12,7 @@ import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
+import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
@@ -58,7 +59,7 @@ export function Starters() {
   return (
     <View style={styles.section}>
       <View style={styles.intro}>
-        <Text variant="heading">Start with a starter</Text>
+        <Text variant="heading">{label("Start with a starter")}</Text>
         <Text tone="ink2">No apps yet. Pick a starter, then create it as it is or customise it.</Text>
       </View>
       {isPending ? (

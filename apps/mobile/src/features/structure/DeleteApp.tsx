@@ -55,7 +55,7 @@ export function DeleteApp({ app }: { app: Pick<AppBundle["app"], "slug" | "name"
   return (
     <View style={styles.section} testID="delete-app">
       <View style={styles.text}>
-        <Text variant="heading">Delete This App</Text>
+        <Text variant="heading">{label("Delete This App")}</Text>
         <Text tone="ink2">Removes its tables, entries, recordings and views. This can&apos;t be undone.</Text>
       </View>
       <TextField

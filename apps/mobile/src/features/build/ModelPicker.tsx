@@ -17,6 +17,7 @@ import { Chip } from "@/ui/Chip";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { SheetClose } from "@/ui/SheetClose";
+import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
@@ -32,19 +33,19 @@ export function ModelPickerButton({ disabled = false }: { disabled?: boolean }) 
   const { models, model } = useBuildModel();
   if (!model) return null;
   const q = quotaOf(models, model);
-  const label = modelLabel(model);
+  const name = modelLabel(model);
   return (
     <PressableScale
       onPress={() => router.push(LINKS.buildModel)}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={`Model: ${label}${q ? `, ${quotaPercent(q.left)} of free quota left` : ""}`}
+      accessibilityLabel={`Model: ${name}${q ? `, ${quotaPercent(q.left)} of free quota left` : ""}`}
       accessibilityHint="Picks the model that builds the app"
       testID="build-model-button"
       style={styles.button}
     >
       <Text variant="label" tone="ink2" numberOfLines={1} style={styles.buttonLabel}>
-        {label}
+        {name}
       </Text>
       <QuotaChip models={models} id={model} />
       <Icon name="chevronDown" size={14} tone="ink3" strokeWidth={2} />
@@ -76,7 +77,7 @@ export function ModelList() {
     >
       <View style={[styles.title, styles.head]}>
         <Text variant="heading" style={styles.shrink}>
-          Model
+          {label("Model")}
         </Text>
         <SheetClose onPress={() => router.back()} testID="build-model-close" />
       </View>
