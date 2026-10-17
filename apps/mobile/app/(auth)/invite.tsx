@@ -96,7 +96,7 @@ export default function Invite() {
 
       <View style={styles.divider} />
 
-      <Text variant="heading">No Code Yet?</Text>
+      <Text variant="heading">{label("No Code Yet?")}</Text>
       <Text tone="ink2">{"Join the waitlist and we'll email you when Storelah opens."}</Text>
       <TextInput
         accessibilityLabel="Email address"

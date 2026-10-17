@@ -11,6 +11,7 @@ import { Card } from "@/ui/Card";
 import { Chip } from "@/ui/Chip";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
+import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
@@ -33,7 +34,7 @@ function IdentityRow({ app }: { app: AppBundle["app"] }) {
     >
       <AppIcon app={app} size={44} />
       <View style={styles.grow}>
-        <Text variant="label">Name and Icon</Text>
+        <Text variant="label">{label("Name and Icon")}</Text>
         <Text variant="caption" tone="ink2" numberOfLines={1}>
           {app.name}
         </Text>
@@ -47,7 +48,7 @@ function Components({ components }: { components: AppBundle["components"] }) {
   if (components.length === 0) return null;
   return (
     <View style={styles.section}>
-      <Text variant="heading">Components</Text>
+      <Text variant="heading">{label("Components")}</Text>
       <Card style={styles.list}>
         {components.map((c, i) => {
           const valid = c.valid !== false;

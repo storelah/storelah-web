@@ -4,6 +4,7 @@ import type { MeResponse } from "@storelah/shared/api/contracts";
 import { formatDateTime } from "@storelah/shared/format";
 
 import { Card } from "@/ui/Card";
+import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE, useAppTheme } from "@/ui/tokens";
 
@@ -26,7 +27,7 @@ export function UsageQuotas({ usage }: { usage: Usage[] }) {
   if (quotas.length === 0) return null;
   return (
     <View style={styles.section}>
-      <Text variant="heading">This Week</Text>
+      <Text variant="heading">{label("This Week")}</Text>
       <Card style={styles.card}>
         {quotas.map((u) => {
           const full = u.used >= u.limit;
