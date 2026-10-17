@@ -41,6 +41,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { ApiFailure } from "@/lib/api/client";
 import { useComponentOrder, useDeleteComponent } from "@/lib/api/queries/components";
 import { confirmDestructive } from "@/ui/alerts";
+import { label } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { SPRING_SETTLE, SPRING_SNAP } from "@/ui/motion";
 import { Text } from "@/ui/Text";
@@ -244,9 +245,10 @@ export function SortableBento({
   const deleteTile = async (tile: SortableTile) => {
     setMenu(null);
     const ok = await confirmDestructive(
-      `Delete “${tile.title}”?`,
+      label`Delete “${tile.title}”?`,
       "It comes off this page. The entries it shows are kept.",
       "Delete",
+      { verbatim: true },
     );
     if (!ok) return;
     setError(null);

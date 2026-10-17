@@ -1,18 +1,31 @@
 // Alerts as promises. HIG: an alert only for irreversible loss (delete an app, a component, an account) or for
-// something the person must read before going on.
+// something the person must read before going on. Like the other primitives, the title and the buttons are control copy
+// in title case, shown in sentence case on Android (ui/copy.ts); the message is a sentence already and is left as given.
 import { ActionSheetIOS, Alert, Platform } from "react-native";
 
 import { label } from "./copy";
 
+export type AlertOptions = {
+  /** Show the title exactly as given: one naming user content, cased with label`Delete “${name}”?`. */
+  verbatim?: boolean;
+};
+
+const titleOf = (title: string, { verbatim = false }: AlertOptions) => (verbatim ? title : label(title));
+
 /** A two-button Alert as a promise: true when the destructive action is chosen. */
-export function confirmDestructive(title: string, message: string, action: string): Promise<boolean> {
+export function confirmDestructive(
+  title: string,
+  message: string,
+  action: string,
+  options: AlertOptions = {},
+): Promise<boolean> {
   return new Promise((resolve) => {
     Alert.alert(
-      title,
+      titleOf(title, options),
       message,
       [
         { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: action, style: "destructive", onPress: () => resolve(true) },
+        { text: label(action), style: "destructive", onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     );
@@ -20,9 +33,9 @@ export function confirmDestructive(title: string, message: string, action: strin
 }
 
 /** A one-button informational Alert as a promise: resolves when it is dismissed. */
-export function inform(title: string, message: string): Promise<void> {
+export function inform(title: string, message: string, options: AlertOptions = {}): Promise<void> {
   return new Promise((resolve) => {
-    Alert.alert(title, message, [{ text: "OK", onPress: () => resolve() }], {
+    Alert.alert(titleOf(title, options), message, [{ text: "OK", onPress: () => resolve() }], {
       cancelable: true,
       onDismiss: () => resolve(),
     });
@@ -32,7 +45,7 @@ export function inform(title: string, message: string): Promise<void> {
 /**
  * A choice between a few actions as a promise: the chosen action's index, or null when the person cancels. iOS shows
  * an action sheet with Cancel at the bottom (HIG "Action sheets"); Android, which has none, shows the same choices in
- * an Alert, its labels in sentence case.
+ * an Alert, its title and labels in sentence case.
  */
 export function chooseAction(title: string, message: string, actions: readonly string[]): Promise<number | null> {
   return new Promise((resolve) => {
@@ -44,7 +57,7 @@ export function chooseAction(title: string, message: string, actions: readonly s
       return;
     }
     Alert.alert(
-      title,
+      label(title),
       message,
       [
         ...actions.map((text, index) => ({ text: label(text), onPress: () => resolve(index) })),

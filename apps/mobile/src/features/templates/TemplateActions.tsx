@@ -15,6 +15,7 @@ import {
 } from "@/lib/api/queries/templates";
 import { LINKS } from "@/lib/links";
 import { confirmDestructive } from "@/ui/alerts";
+import { label } from "@/ui/copy";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
@@ -22,12 +23,15 @@ import { SPACE } from "@/ui/tokens";
 
 type Action = "adopt" | "publish" | "unpublish" | "delete";
 
-/** The confirmation before a delete: a draft is discarded, a published template stops being listed. */
+/**
+ * The confirmation before a delete: a draft is discarded, a published template stops being listed. The title is cased
+ * here (it may carry the template's name), so it is shown with `verbatim`.
+ */
 export function deleteCopy(name: string, draft: boolean): { title: string; message: string; confirm: string } {
   return draft
-    ? { title: "Discard This Draft?", message: "Your app stays as it is.", confirm: "Discard" }
+    ? { title: label("Discard This Draft?"), message: "Your app stays as it is.", confirm: "Discard" }
     : {
-        title: `Delete “${name}”?`,
+        title: label`Delete “${name}”?`,
         message: "It is no longer listed for anyone. Apps already made from it, yours included, stay.",
         confirm: "Delete",
       };
@@ -83,7 +87,7 @@ export function TemplateActions({
 
   async function confirmDelete() {
     const copy = deleteCopy(name, draft);
-    if (await confirmDestructive(copy.title, copy.message, copy.confirm)) void run("delete");
+    if (await confirmDestructive(copy.title, copy.message, copy.confirm, { verbatim: true })) void run("delete");
   }
 
   return (

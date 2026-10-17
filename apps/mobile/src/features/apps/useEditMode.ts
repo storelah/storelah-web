@@ -10,6 +10,7 @@ import { identityHref } from "@/features/structure/IdentityEditor";
 import { ApiFailure } from "@/lib/api/client";
 import { useRemoveApp } from "@/lib/api/queries/apps";
 import { confirmDestructive } from "@/ui/alerts";
+import { label } from "@/ui/copy";
 import { useAppsEdit } from "@/store/apps-edit";
 import { haptic } from "@/ui/haptics";
 
@@ -110,9 +111,10 @@ export function useEditMode(apps: AppWithCollections[]): EditMode {
     }
     let live = true;
     void confirmDestructive(
-      `Delete “${app.name}”?`,
+      label`Delete “${app.name}”?`,
       "Its tables, entries, recordings and views will be removed for good.",
       "Delete App",
+      { verbatim: true },
     ).then((ok) => {
       if (!live) return;
       if (!ok) {

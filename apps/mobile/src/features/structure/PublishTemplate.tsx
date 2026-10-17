@@ -59,11 +59,12 @@ export function PublishTemplateSection({ slug }: { slug: string }) {
 
 type Draft = { template: TemplateDetail["template"]; warnings: string[]; skipped: string[] };
 
+/** The sheet's own title, the app's copy: sentence case on Android like a stack header's (ui/copy.ts). */
 function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <View style={styles.header}>
       <Text variant="title" style={styles.grow}>
-        {title}
+        {label(title)}
       </Text>
       <PressableScale
         onPress={onClose}
@@ -203,7 +204,7 @@ function DraftReview({
 
   const onDiscard = async () => {
     const copy = deleteCopy(t.name, true);
-    const ok = await confirmDestructive(copy.title, copy.message, copy.confirm);
+    const ok = await confirmDestructive(copy.title, copy.message, copy.confirm, { verbatim: true });
     if (!ok) return;
     discard.mutate(t.slug, { onSuccess: onDiscarded, onError: () => haptic.error() });
   };
