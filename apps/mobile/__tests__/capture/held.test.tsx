@@ -1,4 +1,4 @@
-// The held sheet (T41a): the one-tap picker and the missing-detail variant send the bodies POST /api/captures/:id's
+// The held sheet (T41a, UX6): the "Which app?" / "Which table?" drawer, its background save, and the missing-detail variant send the bodies POST /api/captures/:id's
 // contract takes, a refusal shows how it ended elsewhere or the server's words (offline, what did not happen), the
 // entry list edits in place on the app's clock, the distribution bar reads as text, and a held dock card opens the
 // sheet once, only while the dock is idle and the session can settle it. The route's hold on the one-sheet slot is in
@@ -10,7 +10,8 @@ import { StrictMode, useState, type ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { CONTRACTS } from "@storelah/shared/api/contracts";
-import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+import { pickApps } from "@storelah/shared/capture/held-places";
+import type { CaptureCard, CaptureQueue } from "@storelah/shared/capture/queue-core";
 import type { CaptureResponse, FieldDTO } from "@storelah/shared/domain/dto";
 
 import { CaptureResult } from "@/features/capture/held/CaptureResult";
@@ -18,6 +19,8 @@ import { Distribution } from "@/features/capture/held/Distribution";
 import { appZoneStamp, EntryFields, FieldValueInput, storedValue } from "@/features/capture/held/EntryFields";
 import { HeldConfirm } from "@/features/capture/held/HeldConfirm";
 import { HeldSheet } from "@/features/capture/held/HeldSheet";
+import { saveHeld } from "@/features/capture/held/save";
+import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
 import {
   claimHeldSheet,
   heldHref,
@@ -171,117 +174,90 @@ beforeEach(() => {
   useHeldSheetStore.setState({ offered: [], open: null });
 });
 
-describe("HeldConfirm: which app", () => {
-  it("asks which app, with what was heard and the offered places most likely first", () => {
-    render(<HeldConfirm result={pickHeld()} heard="nasi lemak twelve" onChange={jest.fn()} />, { wrapper: Wrapper });
-    expect(screen.getByTestId("held-question")).toHaveTextContent("Which app is this for?");
-    expect(screen.getByTestId("held-heard")).toHaveTextContent("You said “nasi lemak twelve”");
-    const rows = screen.getAllByTestId(/^held-place-/).map((el) => el.props.testID as string);
-    expect(rows).toEqual(["held-place-col-1", "held-place-col-2"]);
-    // Places are named, not pictured.
+describe("HeldConfirm: which app, then which table", () => {
+  it("asks which app over every app of the person's, best guesses first, names only, under the entry and its time", () => {
+    const r = pickHeld();
+    r.capture = { ...r.capture, createdAt: "2026-10-18T04:41:00.000Z" } as CaptureResponse["capture"];
+    render(<HeldConfirm result={r} heard="nasi lemak twelve" onChange={jest.fn()} onPick={jest.fn()} />, {
+      wrapper: Wrapper,
+    });
+    expect(screen.getByTestId("held-question")).toHaveTextContent("Which app?");
+    expect(screen.getByTestId("held-heard")).toHaveTextContent(/^“nasi lemak twelve” · \d{1,2}:\d{2} (am|pm)$/);
+    const rows = screen.getAllByTestId(/^held-app-/).map((el) => el.props.testID as string);
+    expect(rows).toEqual(["held-app-a1", "held-app-a2", "held-app-a3"]);
+    expect(screen.getByTestId("held-app-a1")).toHaveTextContent("MoneyExpenses");
+    // No icons, no "Another app…", no "What will be saved", no Discard.
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
+    expect(screen.queryByText(/Another app/)).toBeNull();
+    expect(screen.queryByText(/What will be saved/)).toBeNull();
+    expect(screen.queryByTestId("held-discard")).toBeNull();
   });
 
-  it("a tap saves it there: the contract's confirm body, then the confirmed capture with the server's rows", async () => {
-    respond(200, {
-      ok: true,
-      recordIds: ["r1"],
-      collectionId: "col-1",
-      entries: [{ item: "nasi lemak", amount: 12 }],
-      fields: EXPENSE_FIELDS,
-    });
-    const onChange = jest.fn();
-    const success = jest.spyOn(haptic, "success");
-    render(<HeldConfirm result={pickHeld()} onChange={onChange} />, { wrapper: Wrapper });
-    activate(screen.getByTestId("held-place-col-1"));
-    await waitFor(() => expect(onChange).toHaveBeenCalled());
-    const sent = call(0);
-    expect(sent).toMatchObject({ path: "/api/captures/cap-1", method: "POST" });
-    expect(sent.body).toEqual({ action: "confirm", collectionId: "col-1", entries: [] });
-    expect(Value.Check(ACTION, sent.body)).toBe(true);
-    const next = onChange.mock.calls[0][0] as CaptureResponse;
-    expect(next.capture).toMatchObject({
-      status: "confirmed",
-      collectionId: "col-1",
-      entries: [{ item: "nasi lemak", amount: 12 }],
-    });
-    expect(next.collection).toMatchObject({ id: "col-1", appName: "Money", label: "Expenses" });
-    expect(success).toHaveBeenCalled();
+  it("an app with one table is chosen in one tap, and only once", () => {
+    const onPick = jest.fn();
+    render(<HeldConfirm result={pickHeld()} onChange={jest.fn()} onPick={onPick} />, { wrapper: Wrapper });
+    activate(screen.getByTestId("held-app-a1"));
+    activate(screen.getByTestId("held-app-a2"));
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick.mock.calls[0][0]).toMatchObject({ collectionId: "col-1", appName: "Money", label: "Expenses" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("'Another app…' opens the other apps, a multi-table app by its tables", () => {
-    render(<HeldConfirm result={pickHeld()} onChange={jest.fn()} />, { wrapper: Wrapper });
-    expect(screen.queryByTestId("held-others")).toBeNull();
-    activate(screen.getByTestId("held-more"));
-    expect(screen.getByTestId("held-others")).toBeTruthy();
-    expect(screen.getByTestId("held-place-col-3")).toHaveTextContent("Workouts");
-    expect(screen.getByTestId("held-place-col-4")).toHaveTextContent("Runs");
-    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
+  it("an app with several tables asks which table, with Back to the apps", () => {
+    const onPick = jest.fn();
+    render(<HeldConfirm result={pickHeld()} onChange={jest.fn()} onPick={onPick} />, { wrapper: Wrapper });
+    activate(screen.getByTestId("held-app-a3"));
+    expect(screen.getByTestId("held-question")).toHaveTextContent("Which table?");
+    expect(screen.getAllByTestId(/^held-table-/).map((el) => el.props.testID as string)).toEqual([
+      "held-table-col-3",
+      "held-table-col-4",
+    ]);
+    activate(screen.getByTestId("held-back"));
+    expect(screen.getByTestId("held-question")).toHaveTextContent("Which app?");
+    activate(screen.getByTestId("held-app-a3"));
+    activate(screen.getByTestId("held-table-col-4"));
+    expect(onPick.mock.calls[0][0]).toMatchObject({ collectionId: "col-4", label: "Runs" });
   });
+});
 
-  it("edits under 'What will be saved' go with that place", async () => {
-    respond(200, { ok: true, recordIds: ["r1"], collectionId: "col-1", entries: [], fields: EXPENSE_FIELDS });
-    render(<HeldConfirm result={pickHeld()} onChange={jest.fn()} />, { wrapper: Wrapper });
-    activate(screen.getByTestId("held-preview-toggle"));
-    activate(screen.getByTestId("entry-fields-0-item"));
-    fireEvent.changeText(screen.getByTestId("entry-fields-0-item-input"), "roti canai");
-    activate(screen.getByTestId("held-place-col-1"));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(call(0).body).toEqual({
-      action: "confirm",
-      collectionId: "col-1",
-      entries: [{ item: "roti canai", amount: 12 }],
-    });
-  });
+describe("saveHeld: in the background", () => {
+  const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queue = () => ({ recheck: mockRecheck, snapshot: () => [] }) as unknown as CaptureQueue;
+  const money = () => pickApps(pickHeld())[0].tables[0];
+  beforeEach(() => useHeldSaves.setState({ saves: {} }));
 
-  it("Discard sends the discard body and reports the capture discarded", async () => {
-    respond(200, { ok: true });
-    const onChange = jest.fn();
-    render(<HeldConfirm result={pickHeld()} onChange={onChange} />, { wrapper: Wrapper });
-    activate(screen.getByTestId("held-discard"));
-    await waitFor(() => expect(onChange).toHaveBeenCalled());
-    expect(call(0).body).toEqual({ action: "discard" });
+  it("sends the contract's confirm body, says Saving… then Saved to the app, and settles the card", async () => {
+    respond(200, { ok: true, recordIds: ["r1"], collectionId: "col-1", entries: [{ item: "nasi lemak" }], fields: [] });
+    const qc = client();
+    saveHeld({ queryClient: qc, queue: queue(), cardKey: "k1", result: pickHeld(), place: money() });
+    expect(heldSaveLine(useHeldSaves.getState().saves["cap-1"])).toEqual({ state: "working", text: "Saving…" });
+    await waitFor(() => expect(useHeldSaves.getState().saves["cap-1"]?.state).toBe("saved"));
+    expect(heldSaveLine(useHeldSaves.getState().saves["cap-1"]).text).toBe("Saved to Money");
+    expect(call(0)).toMatchObject({ path: "/api/captures/cap-1", method: "POST" });
+    expect(call(0).body).toEqual({ action: "confirm", collectionId: "col-1", entries: [] });
     expect(Value.Check(ACTION, call(0).body)).toBe(true);
-    expect((onChange.mock.calls[0][0] as CaptureResponse).capture.status).toBe("discarded");
+    expect(mockRecheck).toHaveBeenCalledWith("k1");
+    expect(qc.getQueryData<CaptureResponse>(["capture", "cap-1"])?.capture.status).toBe("confirmed");
   });
 
-  it("a refusal shows the server's words while it is still held", async () => {
-    respond(400, { error: "That table is full." });
-    respond(200, pickHeld());
-    const onChange = jest.fn();
-    render(<HeldConfirm result={pickHeld()} onChange={onChange} />, { wrapper: Wrapper });
-    activate(screen.getByTestId("held-place-col-2"));
-    expect(await screen.findByTestId("held-error")).toHaveTextContent("That table is full.");
-    expect(onChange).not.toHaveBeenCalled();
+  it("no answer: Couldn't save, and Try again sends it again", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    saveHeld({ queryClient: client(), queue: queue(), result: pickHeld(), place: money() });
+    await waitFor(() => expect(useHeldSaves.getState().saves["cap-1"]?.state).toBe("failed"));
+    expect(heldSaveLine(useHeldSaves.getState().saves["cap-1"]).text).toBe("Couldn't save");
+    respond(200, { ok: true, recordIds: ["r1"], collectionId: "col-1", entries: [], fields: [] });
+    act(() => useHeldSaves.getState().saves["cap-1"].retry());
+    await waitFor(() => expect(useHeldSaves.getState().saves["cap-1"]?.state).toBe("saved"));
+    expect(call(2).body).toEqual({ action: "confirm", collectionId: "col-1", entries: [] });
   });
 
-  it("offline, a save or a discard says it did not happen and how to fix it", async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
-    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
-    render(<HeldConfirm result={pickHeld()} onChange={jest.fn()} />, { wrapper: Wrapper });
-    activate(screen.getByTestId("held-place-col-1"));
-    expect(await screen.findByTestId("held-error")).toHaveTextContent(
-      "Couldn't save. Check your connection, then try again.",
-    );
-    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
-    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
-    activate(screen.getByTestId("held-discard"));
-    await waitFor(() =>
-      expect(screen.getByTestId("held-error")).toHaveTextContent(
-        "Couldn't discard. Check your connection, then try again.",
-      ),
-    );
-  });
-
-  it("settled elsewhere meanwhile, a refusal shows how it ended instead", async () => {
+  it("settled elsewhere meanwhile, it ends as it ended there", async () => {
     respond(400, { error: "This capture is no longer waiting for confirmation." });
-    const done = { ...pickHeld(), capture: capture({ status: "confirmed", collectionId: "col-2" }) };
-    respond(200, done);
-    const onChange = jest.fn();
-    render(<HeldConfirm result={pickHeld()} onChange={onChange} />, { wrapper: Wrapper });
-    activate(screen.getByTestId("held-place-col-2"));
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith(done));
-    expect(screen.queryByTestId("held-error")).toBeNull();
+    respond(200, { ...pickHeld(), capture: capture({ status: "confirmed", collectionId: "col-2" }) });
+    saveHeld({ queryClient: client(), queue: queue(), result: pickHeld(), place: money() });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(useHeldSaves.getState().saves["cap-1"]).toBeUndefined());
   });
 });
 
@@ -295,7 +271,7 @@ describe("HeldConfirm: a missing detail", () => {
       fields: EXPENSE_FIELDS,
     });
     const onChange = jest.fn();
-    render(<HeldConfirm result={missingHeld()} onChange={onChange} />, { wrapper: Wrapper });
+    render(<HeldConfirm result={missingHeld()} onChange={onChange} onPick={jest.fn()} />, { wrapper: Wrapper });
     expect(screen.getByTestId("held-question")).toHaveTextContent("How much was it?");
     expect(screen.queryByTestId("held-field-item-input")).toBeNull();
     expect(screen.getByTestId("held-save")).toBeDisabled();
@@ -310,6 +286,22 @@ describe("HeldConfirm: a missing detail", () => {
       entries: [{ item: "nasi lemak", amount: "12.50" }],
     });
     expect(Value.Check(ACTION, call(0).body)).toBe(true);
+  });
+
+  it("Discard sends the discard body; offline it says it did not happen and how to fix it", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    const onChange = jest.fn();
+    render(<HeldConfirm result={missingHeld()} onChange={onChange} onPick={jest.fn()} />, { wrapper: Wrapper });
+    activate(screen.getByTestId("held-discard"));
+    expect(await screen.findByTestId("held-error")).toHaveTextContent(
+      "Couldn't discard. Check your connection, then try again.",
+    );
+    respond(200, { ok: true });
+    activate(screen.getByTestId("held-discard"));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(call(2).body).toEqual({ action: "discard" });
+    expect((onChange.mock.calls[0][0] as CaptureResponse).capture.status).toBe("discarded");
   });
 });
 
@@ -462,13 +454,13 @@ describe("CaptureResult", () => {
         ],
       }),
     };
-    render(<CaptureResult result={saved} onChange={jest.fn()} />, { wrapper: Wrapper });
+    render(<CaptureResult result={saved} onChange={jest.fn()} onPick={jest.fn()} />, { wrapper: Wrapper });
     expect(screen.getByTestId("capture-result-saved")).toHaveTextContent(/2 entries saved to Money › Expenses/);
     expect(screen.getByTestId("capture-result-saved")).toHaveTextContent(/kopi/);
   });
 
   it("a held capture is the picker", () => {
-    render(<CaptureResult result={pickHeld()} onChange={jest.fn()} />, { wrapper: Wrapper });
+    render(<CaptureResult result={pickHeld()} onChange={jest.fn()} onPick={jest.fn()} />, { wrapper: Wrapper });
     expect(screen.getByTestId("held-picker")).toBeTruthy();
   });
 
@@ -476,7 +468,9 @@ describe("CaptureResult", () => {
     // The server keeps the reason a capture was held for when it is discarded; it no longer applies.
     const heldFor = "Not sure where this goes: Expenses looks closest (60%). Check it and save, or pick another table.";
     const discarded: CaptureResponse = { ...pickHeld(), capture: capture({ status: "discarded", error: heldFor }) };
-    const first = render(<CaptureResult result={discarded} onChange={jest.fn()} />, { wrapper: Wrapper });
+    const first = render(<CaptureResult result={discarded} onChange={jest.fn()} onPick={jest.fn()} />, {
+      wrapper: Wrapper,
+    });
     expect(screen.getByTestId("capture-result-discarded")).toHaveTextContent(/Discarded/);
     expect(screen.queryByText(heldFor)).toBeNull();
     first.unmount();
@@ -484,7 +478,7 @@ describe("CaptureResult", () => {
       ...pickHeld(),
       capture: capture({ status: "failed", error: "Nothing was heard." }),
     };
-    render(<CaptureResult result={failed} onChange={jest.fn()} />, { wrapper: Wrapper });
+    render(<CaptureResult result={failed} onChange={jest.fn()} onPick={jest.fn()} />, { wrapper: Wrapper });
     expect(screen.getByTestId("capture-result-failed")).toHaveTextContent(/Couldn't save/);
     expect(screen.getByText("Nothing was heard.")).toBeOnTheScreen();
   });
@@ -503,7 +497,8 @@ describe("HeldSheet", () => {
     ...over,
   });
 
-  it("opens on the card's copy at once, settles, rechecks the card and shows how it ended", async () => {
+  it("opens on the card's copy at once; a choice closes it and saves in the background, rechecking the card", async () => {
+    useHeldSaves.setState({ saves: {} });
     mockCards = [card()];
     respond(200, pickHeld());
     respond(200, {
@@ -517,12 +512,13 @@ describe("HeldSheet", () => {
     render(<HeldSheet captureId="cap-1" cardKey="k1" onClose={onClose} />, { wrapper: Wrapper });
     expect(screen.getByTestId("held-picker")).toBeTruthy();
     expect(screen.getByTestId("held-heard")).toHaveTextContent(/nasi lemak twelve/);
+    expect(screen.queryByTestId("held-talk")).toBeNull();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    activate(screen.getByTestId("held-place-col-1"));
-    expect(await screen.findByTestId("capture-result-saved")).toHaveTextContent(/1 entry saved to Money › Expenses/);
-    expect(mockRecheck).toHaveBeenCalledWith("k1");
-    activate(screen.getByTestId("held-done"));
+    activate(screen.getByTestId("held-app-a1"));
     expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(useHeldSaves.getState().saves["cap-1"]?.state).toBe("saved"));
+    expect(call(1).body).toEqual({ action: "confirm", collectionId: "col-1", entries: [] });
+    expect(mockRecheck).toHaveBeenCalledWith("k1");
   });
 
   it("offline on open, it says so (not that a save failed) and tries again", async () => {
@@ -544,7 +540,7 @@ describe("HeldSheet", () => {
   });
 
   it("a discard closes the sheet", async () => {
-    respond(200, pickHeld());
+    respond(200, missingHeld());
     respond(200, { ok: true });
     const onClose = jest.fn();
     render(<HeldSheet captureId="cap-1" onClose={onClose} />, { wrapper: Wrapper });

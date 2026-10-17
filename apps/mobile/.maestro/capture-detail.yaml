@@ -37,11 +37,13 @@ tags: [capture, notifications]
       id: "capture-detail"
     timeout: 10000
 
-# A held entry, left held: its sheet opens by itself and is closed with the "x".
+# A held entry, left held: its sheet opens by itself and is swiped away.
 - runFlow: subflows/held-capture.yaml
 - waitForAnimationToEnd
-- tapOn:
-    id: "held-close"
+- swipe:
+    from:
+      id: "held-question"
+    direction: DOWN
 - extendedWaitUntil:
     notVisible:
       id: "held-sheet"
@@ -64,10 +66,8 @@ tags: [capture, notifications]
       id: "held-picker"
     timeout: 20000
 - assertVisible:
-    id: "held-place-.*"
+    id: "held-app-.*"
     index: 0
-- assertVisible:
-    id: "held-discard"
 - waitForAnimationToEnd
 - takeScreenshot: SIM-M6-detail-held
 - tapOn:

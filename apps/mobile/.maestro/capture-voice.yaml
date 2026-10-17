@@ -82,10 +82,10 @@ tags: [capture, voice, mic]
             true: ${output.voice == 'held'}
           commands:
             - waitForAnimationToEnd
-            - assertVisible:
-                id: "held-close"
-            - tapOn:
-                id: "held-close"
+            - swipe:
+                from:
+                  id: "held-question"
+                direction: DOWN
             - extendedWaitUntil:
                 visible:
                   id: "tab-apps"

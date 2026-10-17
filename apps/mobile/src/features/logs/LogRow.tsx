@@ -57,6 +57,8 @@ type LogRowProps = {
   meta: string;
   /** One quiet status and its word ("Choose where to save"); none for an entry its app's name already explains. */
   status?: { state: NotificationState; text: string };
+  /** A quiet button after the status ("Try again" on a save that failed). */
+  action?: { label: string; onPress: () => void };
   unread?: boolean;
   /** The entry a link asked for. */
   highlighted?: boolean;
@@ -72,6 +74,7 @@ export const LogRow = memo(function LogRow({
   title,
   meta,
   status,
+  action,
   unread,
   highlighted,
   divider,
@@ -113,6 +116,20 @@ export const LogRow = memo(function LogRow({
                   {status.text}
                 </Text>
               </>
+            ) : null}
+            {action ? (
+              <PressableScale
+                onPress={action.onPress}
+                feedback="opacity"
+                accessibilityRole="button"
+                accessibilityLabel={action.label}
+                testID={testID ? `${testID}-action` : undefined}
+                style={styles.action}
+              >
+                <Text variant="caption" tone="ink2">
+                  {action.label}
+                </Text>
+              </PressableScale>
             ) : null}
           </View>
         ) : null}
@@ -192,6 +209,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "baseline", gap: SPACE.sm },
   name: { flex: 1 },
   status: { flexDirection: "row", alignItems: "center", gap: SPACE.xs + 2, paddingTop: 2 },
+  action: { minHeight: 32, justifyContent: "center", paddingHorizontal: SPACE.xs },
   tile: {
     width: 40,
     height: 40,

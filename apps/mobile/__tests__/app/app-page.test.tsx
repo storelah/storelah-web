@@ -16,7 +16,7 @@ jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async (
 const mockSetParams = jest.fn();
 const mockNavigate = jest.fn();
 let mockParams: { slug: string; view?: string } = { slug: "gym" };
-let mockOptions: { title?: string; headerRight?: () => ReactNode } = {};
+let mockOptions: { title?: string; headerTitle?: () => ReactNode; headerRight?: () => ReactNode } = {};
 let mockBlur: (() => void) | null = null;
 const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
 jest.mock("expo-router", () => ({
@@ -174,13 +174,32 @@ describe("app page frame", () => {
     expect(call(1).path).toBe("/api/apps/gym/data");
     expect(screen.getByText("12")).toBeTruthy();
     expect(mockOptions.title).toBe("Gym");
+    // The name is the page's own title row; the description stays hidden until the title is tapped.
+    const title = screen.getByTestId("app-title");
+    expect(title.props.accessibilityState).toMatchObject({ expanded: false });
+    expect(screen.queryByText("Sets and reps")).toBeNull();
+    fireEvent.press(title);
     expect(screen.getByText("Sets and reps")).toBeTruthy();
-    // No app icon (nor its old "Edit name and icon" button): the large title names the app.
+    expect(screen.getByTestId("app-title").props.accessibilityState).toMatchObject({ expanded: true });
+    fireEvent.press(screen.getByTestId("app-title"));
+    expect(screen.queryByText("Sets and reps")).toBeNull();
+    // No app icon (nor its old "Edit name and icon" button): the title names the app.
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.queryByTestId("app-identity")).toBeNull();
     expect(screen.getByTestId("app-view-overview").props.accessibilityState).toMatchObject({ selected: true });
     // structure is labelled "Settings", as on the web.
     expect(screen.getByLabelText("Settings")).toBeTruthy();
+  });
+
+  it("hands the bar a small title with the app's name, for once the title row scrolls under it", async () => {
+    respond(200, bundle());
+    show();
+    await screen.findByText("This week");
+    // Rendered on its own, as the native header renders it (hidden from VoiceOver: the title row is the heading).
+    render(<>{mockOptions.headerTitle?.()}</>);
+    expect(screen.getByTestId("app-bar-title", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText("Gym", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByText("Gym")).toBeNull();
   });
 
   it("switches views through the route, the overview keeping a clean URL", async () => {

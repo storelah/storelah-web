@@ -3,7 +3,10 @@ import { Type, type Static } from "@sinclair/typebox";
 import { CARD_PROPS } from "../card";
 import { addLocalDays } from "../../format";
 import { MAX_DAY_SPAN } from "../../records/shape";
-import { DATED, defineComponent, Key, lintKit, NUMERIC } from "../module";
+import { DATED, defineComponent, Key, lintKit, literals, NUMERIC } from "../module";
+
+/** How the even-pace (reference) line is drawn: dashed reads as a target, not data. */
+export const PACE_STYLES = ["dashed", "solid"] as const;
 
 const Day = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "A local day, YYYY-MM-DD." });
 
@@ -21,12 +24,14 @@ export const BurndownV1 = Type.Object(
     from: Type.Optional(Day),
     /** The last day, inclusive. */
     to: Type.Optional(Day),
+    /** Added within v1 (optional): how the even-pace line is drawn. */
+    paceStyle: Type.Optional(literals(PACE_STYLES, "dashed (default): the even-pace line reads as a target. solid: a plain line.")),
     /** Added within v1 (optional): a white card (default) or one filled with the app's colour. */
     ...CARD_PROPS,
   },
   {
     additionalProperties: false,
-    description: "Spending against a budget: the running total over the period beside a dashed even-pace line from 0 to the budget, with what is left.",
+    description: "Spending against a budget: the running total over the period beside an even-pace line (dashed by default) from 0 to the budget, with what is left.",
   },
 );
 export type BurndownConfig = Static<typeof BurndownV1>;

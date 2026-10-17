@@ -10,6 +10,12 @@ import { SPACE, TYPE, useInk } from "@/ui/tokens";
 
 /** The plot's height, without the day labels under it. */
 export const GLANCE_PLOT_HEIGHT = 58;
+/**
+ * Room under the value 0: the Svg clips at its edges, so a line drawn along y = h lost the lower half of its stroke and
+ * read thinner on days with no spending (and the end dot at either side was cut in half). The end dot's radius, which
+ * covers half the 2 px line and its round cap.
+ */
+const INSET = 2;
 /** A today label closer than this to either end would run into the end's label: it is left out. */
 const LABEL_ROOM = 28;
 
@@ -18,20 +24,24 @@ export type GlancePlotProps = {
   actual: readonly (number | null)[];
   /** Where the even pace ends (the budget). */
   paceEnd: number;
+  /** The even-pace line's dash (paceDash); undefined draws it solid. */
+  paceDash?: readonly number[];
   /** The value at the top of the plot. */
   top: number;
   color: string;
   labels: { first: string; today: string; last: string };
 };
 
-export function GlancePlot({ actual, paceEnd, top, color, labels }: GlancePlotProps) {
+export function GlancePlot({ actual, paceEnd, paceDash, top, color, labels }: GlancePlotProps) {
   const ink = useInk();
   const [width, setWidth] = useState(0);
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width));
   const h = GLANCE_PLOT_HEIGHT;
   const n = actual.length;
-  const x = (i: number) => (n > 1 ? (i / (n - 1)) * width : 0);
-  const y = (v: number) => h - (top > 0 ? Math.min(1, Math.max(0, v / top)) : 0) * h;
+  const x = (i: number) => INSET + (n > 1 ? (i / (n - 1)) * (width - 2 * INSET) : 0);
+  // 0 sits INSET above the bottom edge, the top INSET below the top one and the days INSET in from each side, so a
+  // line or dot at any edge shows in full.
+  const y = (v: number) => h - INSET - (top > 0 ? Math.min(1, Math.max(0, v / top)) : 0) * (h - 2 * INSET);
   const shown = actual.flatMap((v, i) => (v == null ? [] : [{ i, v }]));
   const last = shown.at(-1);
   const points = shown.map((p) => `${x(p.i).toFixed(2)},${y(p.v).toFixed(2)}`).join(" ");
@@ -45,7 +55,16 @@ export function GlancePlot({ actual, paceEnd, top, color, labels }: GlancePlotPr
           <Svg width={width} height={h}>
             <Line x1={0} x2={width} y1={0.25} y2={0.25} stroke={ink.line} strokeWidth={0.5} />
             <Line x1={0} x2={width} y1={h / 2} y2={h / 2} stroke={ink.line} strokeWidth={0.5} />
-            <Line x1={0} y1={h} x2={width} y2={y(paceEnd)} stroke={ink.ink3} strokeWidth={1.5} strokeLinecap="round" />
+            <Line
+              x1={x(0)}
+              y1={y(0)}
+              x2={width - INSET}
+              y2={y(paceEnd)}
+              stroke={ink.ink3}
+              strokeWidth={1.5}
+              strokeLinecap={paceDash ? "butt" : "round"}
+              strokeDasharray={paceDash ? paceDash.join(" ") : undefined}
+            />
             {shown.length > 1 ? (
               <Polyline
                 points={points}
@@ -56,7 +75,7 @@ export function GlancePlot({ actual, paceEnd, top, color, labels }: GlancePlotPr
                 strokeLinecap="round"
               />
             ) : null}
-            {last ? <Circle cx={x(last.i)} cy={y(last.v)} r={2} fill={color} /> : null}
+            {last ? <Circle cx={x(last.i)} cy={y(last.v)} r={INSET} fill={color} /> : null}
           </Svg>
         ) : null}
       </View>

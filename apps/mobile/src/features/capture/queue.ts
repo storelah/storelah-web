@@ -24,6 +24,7 @@ import {
 
 import { isOnline } from "@/lib/api/lifecycle";
 import { registerOutbox } from "@/lib/auth/sign-out";
+import { savedRecords, useFreshStore } from "@/store/fresh";
 import { usePendingStore } from "@/store/pending";
 
 import { followCapture } from "./follow";
@@ -140,6 +141,18 @@ function bridgePending(queue: CaptureQueue): () => void {
   });
 }
 
+/** Marks the entries a capture just saved as new, so their rows offer an × for a moment (store/fresh.ts). */
+function bridgeFresh(queue: CaptureQueue): () => void {
+  // Each entry once: one removed (or long since saved) is not marked again while its card stays.
+  const seen = new Set<string>();
+  return queue.subscribe(() => {
+    const ids = savedRecords(queue.snapshot()).filter((id) => !seen.has(id));
+    if (ids.length === 0) return;
+    ids.forEach((id) => seen.add(id));
+    useFreshStore.getState().mark(ids, Date.now());
+  });
+}
+
 /** Binds (or returns) the queue of `userId`, dropping another user's. */
 export function bindCaptureQueue(userId: string, o?: MobileQueueOptions): CaptureQueue {
   if (bound?.userId === userId) return bound.queue;
@@ -151,6 +164,7 @@ export function bindCaptureQueue(userId: string, o?: MobileQueueOptions): Captur
     Network.addNetworkStateListener((s) => isOnline(s) && resume()),
   ];
   const unbridge = bridgePending(made.queue);
+  const unfresh = bridgeFresh(made.queue);
   const unregister = registerOutbox({
     pendingCount: () => made.store.pendingCount(),
     wipe: async () => {
@@ -164,6 +178,7 @@ export function bindCaptureQueue(userId: string, o?: MobileQueueOptions): Captur
       made.close();
       subs.forEach((s) => s.remove());
       unbridge();
+      unfresh();
       unregister();
     },
   };

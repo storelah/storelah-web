@@ -1,28 +1,25 @@
 # A held entry: "twenty" names no app, so the capture comes back needs_confirmation and the held sheet opens by itself
-# over the Apps grid. Picking a place saves it there at once and the sheet shows how it ended, with Done.
+# over the Apps grid, asking "Which app?". Picking an app closes it at once and the entry saves in the background.
 appId: com.storelah.app
 name: Held entry
 tags: [capture, held]
 ---
 - runFlow: subflows/held-capture.yaml
 - assertVisible:
-    id: "held-discard"
+    id: "held-picker"
 - waitForAnimationToEnd
 - takeScreenshot: SIM-M6-held-sheet
 - tapOn:
-    id: "held-place-.*"
+    id: "held-app-.*"
     index: 0
-- extendedWaitUntil:
-    visible:
-      id: "held-done"
-    timeout: 20000
-- assertVisible:
-    id: "capture-result-saved"
-# The sheet swaps the picker for the result: let it settle before tapping Done.
-- waitForAnimationToEnd
-- takeScreenshot: SIM-M6-held-saved
-- tapOn:
-    id: "held-done"
+- runFlow:
+    when:
+      visible:
+        id: "held-tables"
+    commands:
+      - tapOn:
+          id: "held-table-.*"
+          index: 0
 - extendedWaitUntil:
     notVisible:
       id: "held-sheet"
