@@ -73,8 +73,9 @@ function DockTabBar(props: FloatingTabBarProps) {
 
 /**
  * Light status bar text over Notifications' black, while it is the tab in front and nothing but a sheet (an entry's,
- * a held one's) is over it. A screen pushed over the tabs (Settings) brings back the root's dark text, and so does the
- * recording veil, which is light (Veil.tsx): the caller passes `shown` false while recording.
+ * a held one's) is over it. Settings, pushed over the tabs, is black too and lights its own (app/settings/_layout.tsx);
+ * a light page pushed over the tabs (Templates, Chats) brings back the root's dark text, and so does the recording
+ * veil, which is light (Veil.tsx): the caller passes `shown` false while recording.
  */
 function NotificationsStatusBar({ shown }: { shown: boolean }) {
   const top = useSegments()[0];

@@ -81,6 +81,16 @@ export function toneColor(tone: Tone, theme: ThemeTokens, ink: Ink = BASE_INK): 
 
 /** WCAG AA for body text, which HIG accessibility.md asks of text up to 17 pt. */
 export const MIN_TEXT_CONTRAST = 4.5;
+/** WCAG AA for a graphic that carries meaning (a bar's fill, an action's colour against its ground). */
+export const MIN_GRAPHIC_CONTRAST = 3;
+
+/**
+ * Whether the palette's accent shows on `ground` (3:1). The default accent is near-black, so on the dark band (Settings,
+ * Notifications) a fill or an action in it would vanish; there it takes the ink instead.
+ */
+export function accentShows(theme: ThemeTokens, ground: string): boolean {
+  return contrast(theme.accent, ground) >= MIN_GRAPHIC_CONTRAST;
+}
 
 const readable = new Map<string, string>();
 
@@ -281,7 +291,26 @@ export const DARK_INK: Ink = {
   bad: "#f87171",
 };
 
-/** Re-declares the neutrals below it for the dark band (Home's switcher, Today card and tab bar). */
+/** Whether `ink` is the dark band's: for the few looks no ink token carries (a scroll indicator, the keyboard). */
+export const onDark = (ink: Ink): boolean => ink === DARK_INK;
+
+/** A Card's look: its fill and edge, its shadow, and `inset`, the fill of a well inside it (an avatar's circle). */
+export type CardLook = { fill: string; line: string; shadow: string | undefined; inset: string };
+
+/** On the page (and on a colour card): white, a hairline, the one card shadow, `surface` for what sits inside. */
+const CARD_LIGHT: CardLook = { fill: COLORS.bg, line: COLORS.line, shadow: CARD_SHADOW, inset: COLORS.surface };
+/**
+ * On the dark band: Home's card grey (the Today card's), the band's hairline and no shadow (none shows on black), and
+ * the raised grey for what sits inside it.
+ */
+const CARD_DARK: CardLook = { fill: HOME.card, line: HOME.hairline, shadow: undefined, inset: HOME.raised };
+
+/** How a Card is drawn where `ink` is: the page's white card, or the band's grey one. */
+export function cardLook(ink: Ink): CardLook {
+  return onDark(ink) ? CARD_DARK : CARD_LIGHT;
+}
+
+/** Re-declares the neutrals below it for the dark band (Home's switcher, Today card and tab bar, Notifications, Settings). */
 export function DarkInkProvider({ children }: { children: ReactNode }) {
   return createElement(InkContext.Provider, { value: DARK_INK }, children);
 }

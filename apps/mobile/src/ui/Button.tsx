@@ -6,7 +6,7 @@ import { label as platformLabel } from "./copy";
 import type { HapticKind } from "./haptics";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
-import { COLORS, RADII, SPACE, useAppTheme } from "./tokens";
+import { COLORS, RADII, SPACE, accentShows, onDark, useAppTheme, useInk, type Ink } from "./tokens";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
 
@@ -44,18 +44,27 @@ export function Button({
   testID,
 }: ButtonProps) {
   const theme = useAppTheme();
+  // The page's neutrals, or the band's on a dark ground (Settings, Notifications). A colour card's re-declared inks are
+  // not taken: its buttons keep the page's look, as on the web.
+  const ink = useInk();
+  const n: Pick<Ink, "bg" | "surface2" | "lineStrong" | "ink" | "ink3"> = onDark(ink) ? ink : COLORS;
   const text = verbatim ? label : platformLabel(label);
+  // Where the accent would vanish (the default near-black on the band), a primary button is the ink with the ground's
+  // colour as its label: white on black.
+  const primary = accentShows(theme, n.bg)
+    ? { bg: theme.accent, ink: theme.accentInk, border: theme.accent }
+    : { bg: n.ink, ink: n.bg, border: n.ink };
   const fill = {
-    primary: { bg: theme.accent, ink: theme.accentInk, border: theme.accent },
-    secondary: { bg: COLORS.bg, ink: COLORS.ink, border: COLORS.lineStrong },
-    ghost: { bg: "transparent", ink: COLORS.ink, border: "transparent" },
+    primary,
+    secondary: { bg: n.bg, ink: n.ink, border: n.lineStrong },
+    ghost: { bg: "transparent", ink: n.ink, border: "transparent" },
     destructive: { bg: COLORS.bad, ink: BAD_INK, border: COLORS.bad },
   }[variant];
   const inactive = disabled || loading;
   // Disabled is drawn in colour, not opacity: the press feedback owns the opacity channel under Reduce Motion.
   const look =
     disabled && !loading
-      ? { bg: variant === "ghost" ? "transparent" : COLORS.surface2, ink: COLORS.ink3, border: "transparent" }
+      ? { bg: variant === "ghost" ? "transparent" : n.surface2, ink: n.ink3, border: "transparent" }
       : fill;
 
   return (

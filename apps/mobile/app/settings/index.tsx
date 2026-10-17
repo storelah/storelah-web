@@ -37,7 +37,7 @@ export default function SettingsScreen() {
   }
 
   return (
-    <Screen contentContainerStyle={styles.content}>
+    <Screen contentContainerStyle={styles.content} testID="settings-screen">
       {me ? <ProfileCard user={me.user} /> : <Skeleton height={96} radius={RADII.lg} />}
       <UsageQuotas usage={me?.usage ?? []} />
       <Places admin={me?.user.role === "admin" && !me.readOnly} />

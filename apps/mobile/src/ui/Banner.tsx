@@ -5,9 +5,8 @@ import { label as platformLabel } from "./copy";
 import { Icon, type IconName } from "./Icon";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
-import { contrast } from "@storelah/shared/theme/palettes";
 
-import { RADII, SPACE, useAppTheme, useInk, type Tone } from "./tokens";
+import { RADII, SPACE, accentShows, useAppTheme, useInk, type Tone } from "./tokens";
 
 export type BannerTone = "info" | "ok" | "warn" | "bad";
 
@@ -46,7 +45,7 @@ export function Banner({
   // the accent where the accent reads on that surface, else takes the ink.
   const ink = useInk();
   const theme = useAppTheme();
-  const actionTone: Tone = contrast(theme.accent, ink.surface) >= 3 ? "accent" : "ink";
+  const actionTone: Tone = accentShows(theme, ink.surface) ? "accent" : "ink";
   const title = verbatim ? written : platformLabel(written);
   const actionLabel = action ? platformLabel(action.label) : "";
   const urgent = tone === "warn" || tone === "bad";

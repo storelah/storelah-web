@@ -7,7 +7,7 @@ import { label as platformLabel } from "./copy";
 import { ICON_SIZE, Icon, type IconName } from "./Icon";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
-import { COLORS, SPACE, type Tone } from "./tokens";
+import { SPACE, useInk, type Tone } from "./tokens";
 
 export type ListRowProps = {
   /** Written in title case; shown in sentence case on Android (ui/copy.ts). */
@@ -46,6 +46,7 @@ export function ListRow({
   busy = false,
   testID,
 }: ListRowProps) {
+  const ink = useInk();
   const title = verbatim ? written : platformLabel(written);
   const value = writtenValue ? platformLabel(writtenValue) : undefined;
   const body = (
@@ -68,7 +69,7 @@ export function ListRow({
       ) : null}
       {/* ink3 is for decoration and disabled states only: the chevron repeats what the row's role says. */}
       {busy ? (
-        <ActivityIndicator color={COLORS.ink2} testID={testID ? `${testID}-busy` : undefined} />
+        <ActivityIndicator color={ink.ink2} testID={testID ? `${testID}-busy` : undefined} />
       ) : onPress && accessory === "chevron" ? (
         <Icon name="chevronRight" size={16} tone="ink3" />
       ) : null}
@@ -102,7 +103,8 @@ export function ListRow({
 
 /** The hairline between rows: it starts under the title, past the icon when the rows have one (iOS inset grouped). */
 export function ListDivider({ icons = true }: { icons?: boolean }) {
-  return <View style={[styles.divider, icons && styles.dividerPastIcon]} />;
+  const ink = useInk();
+  return <View style={[styles.divider, { backgroundColor: ink.line }, icons && styles.dividerPastIcon]} />;
 }
 
 /** A card of ListRows with a ListDivider between each pair. Empty children (false, null) are skipped. */
@@ -122,7 +124,7 @@ export function ListSection({ children, icons = true }: { children: ReactNode; i
 }
 
 const styles = StyleSheet.create({
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: COLORS.line, marginLeft: SPACE.md },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: SPACE.md },
   dividerPastIcon: { marginLeft: SPACE.md + ICON_SIZE + SPACE.md },
   row: {
     minHeight: 48,

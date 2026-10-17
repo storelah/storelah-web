@@ -1,0 +1,144 @@
+// The primitives on the dark band (DarkInkProvider: Settings, Notifications) and on the page: the band gets its own
+// ground, card grey and inks; the page keeps exactly its light look.
+import { contrast } from "@storelah/shared/theme/palettes";
+import { render, screen } from "@testing-library/react-native";
+import type { ReactElement } from "react";
+import { StyleSheet } from "react-native";
+
+import { Button } from "@/ui/Button";
+import { Card } from "@/ui/Card";
+import { ListRow, ListSection } from "@/ui/ListRow";
+import { Screen } from "@/ui/Screen";
+import {
+  CARD_SHADOW,
+  COLORS,
+  DARK_INK,
+  DarkInkProvider,
+  HOME,
+  MIN_GRAPHIC_CONTRAST,
+  accentShows,
+  cardLook,
+  useAppTheme,
+} from "@/ui/tokens";
+
+const style = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
+const dark = (el: ReactElement) => render(<DarkInkProvider>{el}</DarkInkProvider>);
+const noop = () => {};
+
+describe("Card", () => {
+  it("keeps the page's white card with its shadow", () => {
+    render(<Card testID="card" />);
+    expect(style("card")).toMatchObject({
+      backgroundColor: COLORS.bg,
+      borderColor: COLORS.line,
+      boxShadow: CARD_SHADOW,
+    });
+  });
+
+  it("is the band's card grey on the dark ground, with the band's hairline and no shadow", () => {
+    dark(<Card testID="card" />);
+    expect(style("card")).toMatchObject({ backgroundColor: HOME.card, borderColor: HOME.hairline });
+    expect(style("card").boxShadow).toBeUndefined();
+  });
+
+  it("sets the well inside a dark card a step above the card", () => {
+    const look = cardLook(DARK_INK);
+    expect(look.inset).toBe(HOME.raised);
+    expect(contrast(look.inset, HOME.band)).toBeGreaterThan(contrast(look.fill, HOME.band));
+  });
+});
+
+describe("Screen", () => {
+  it("draws on white with the default indicator on the page", () => {
+    render(<Screen testID="screen" />);
+    expect(style("screen").backgroundColor).toBe(COLORS.bg);
+    expect(screen.getByTestId("screen").props.indicatorStyle).toBe("default");
+  });
+
+  it("draws on the band with a white indicator on the dark ground", () => {
+    dark(<Screen testID="screen" />);
+    expect(style("screen").backgroundColor).toBe(HOME.band);
+    expect(screen.getByTestId("screen").props.indicatorStyle).toBe("white");
+  });
+
+  it("takes the ink's ground when it lays out its own list too", () => {
+    dark(<Screen scroll={false} />);
+    const grounds = screen.UNSAFE_root.findAll(
+      (n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.backgroundColor === HOME.band,
+    );
+    expect(grounds).toHaveLength(1);
+  });
+});
+
+describe("ListRow", () => {
+  const rows = (
+    <ListSection>
+      <ListRow title="Chats" onPress={noop} />
+      <ListRow title="Sign Out" busy onPress={noop} testID="busy" />
+    </ListSection>
+  );
+  const hairlines = (color: string) =>
+    screen.UNSAFE_root.findAll(
+      (n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.backgroundColor === color,
+    );
+
+  it("parts rows with the page's line on the page", () => {
+    render(rows);
+    expect(hairlines(COLORS.line).length).toBeGreaterThan(0);
+  });
+
+  it("parts rows with the band's hairline, and spins in its ink2, on the dark ground", () => {
+    dark(rows);
+    expect(hairlines(DARK_INK.line).length).toBeGreaterThan(0);
+    expect(hairlines(COLORS.line)).toHaveLength(0);
+    expect(screen.getByTestId("busy-busy").props.color).toBe(DARK_INK.ink2);
+  });
+});
+
+describe("Button", () => {
+  const buttons = (
+    <>
+      <Button label="Go" onPress={noop} testID="primary" />
+      <Button label="Maybe" variant="secondary" onPress={noop} testID="secondary" />
+      <Button label="Delete" variant="destructive" onPress={noop} testID="destructive" />
+      <Button label="Off" disabled onPress={noop} testID="disabled" />
+    </>
+  );
+
+  it("keeps the page's look on the page", () => {
+    render(buttons);
+    expect(style("primary").backgroundColor).toBe(COLORS.accent);
+    expect(style("secondary")).toMatchObject({ backgroundColor: COLORS.bg, borderColor: COLORS.lineStrong });
+    expect(style("disabled").backgroundColor).toBe(COLORS.surface2);
+  });
+
+  it("turns the near-black primary white on the band, so it does not vanish", () => {
+    dark(buttons);
+    expect(style("primary")).toMatchObject({ backgroundColor: DARK_INK.ink, borderColor: DARK_INK.ink });
+    expect(screen.getByText("Go")).toHaveStyle({ color: DARK_INK.bg });
+    expect(style("secondary")).toMatchObject({ backgroundColor: HOME.band, borderColor: DARK_INK.lineStrong });
+    expect(screen.getByText("Maybe")).toHaveStyle({ color: DARK_INK.ink });
+    expect(style("disabled").backgroundColor).toBe(DARK_INK.surface2);
+  });
+
+  it("keeps the destructive red, which shows on the band and holds white text at 4.5:1", () => {
+    dark(buttons);
+    expect(style("destructive").backgroundColor).toBe(COLORS.bad);
+    expect(contrast(COLORS.bad, HOME.band)).toBeGreaterThanOrEqual(MIN_GRAPHIC_CONTRAST);
+    expect(contrast(COLORS.accentInk, COLORS.bad)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("accentShows", () => {
+  it("says the default accent shows on the page but not on the band or its card", () => {
+    let theme = null as unknown as ReturnType<typeof useAppTheme>;
+    function Probe() {
+      theme = useAppTheme();
+      return null;
+    }
+    render(<Probe />);
+    expect(accentShows(theme, COLORS.bg)).toBe(true);
+    expect(accentShows(theme, HOME.band)).toBe(false);
+    expect(accentShows(theme, HOME.card)).toBe(false);
+  });
+});

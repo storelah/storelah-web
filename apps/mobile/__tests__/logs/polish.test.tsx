@@ -137,6 +137,15 @@ describe("the gear", () => {
     expect(HEADER_MATERIAL_DARK.unstable_nativeProps?.headerConfig?.experimental_userInterfaceStyle).toBe("dark");
   });
 
+  it("keeps the bar transparent over the black for every title size, its hairline kept for the scrolled bar", () => {
+    expect(HEADER_MATERIAL_DARK).toMatchObject({
+      headerTransparent: true,
+      headerShadowVisible: true,
+      headerBlurEffect: "systemChromeMaterialDark",
+    });
+    expect(HEADER_MATERIAL_DARK.headerStyle).toBeUndefined();
+  });
+
   it("keeps a labelled button for Android's header", () => {
     const header = SETTINGS_HEADER.headerRight?.({ tintColor: undefined, canGoBack: false }) as ReactElement;
     render(header);

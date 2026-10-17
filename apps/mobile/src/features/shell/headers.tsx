@@ -28,10 +28,16 @@ export const HEADER_MATERIAL: NativeStackNavigationOptions =
     : {};
 
 /**
- * HEADER_MATERIAL on a dark ground (Notifications): the dark chrome material once scrolled, white titles and tint, and
- * Android's opaque header in the ground's own black. On iOS the bar itself is drawn dark (the app is light-only), so its
- * glass buttons are the dark glass the system draws on a dark ground, not a light glass that reads as a grey slab on
- * black.
+ * HEADER_MATERIAL on a dark ground (Notifications, Settings): the dark chrome material once scrolled, white titles and
+ * tint, and Android's opaque header in the ground's own black. On iOS the bar itself is drawn dark (the app is
+ * light-only), so its glass buttons are the dark glass the system draws on a dark ground, not a light glass that reads
+ * as a grey slab on black.
+ *
+ * On iOS the bar is also transparent, with the page drawn under it, for every title size. A large title gets that on its
+ * own, but a standard title ("Delete Account") would otherwise get an opaque bar in the navigation theme's light card
+ * colour with the page starting below it: a light band behind a white title, the back glass turning light over it.
+ * Transparent, the black page shows through at the top edge and the dark material blurs it once scrolled, as under a
+ * large title. Its hairline stays for the scrolled bar, as a large title's does.
  */
 export const HEADER_MATERIAL_DARK: NativeStackNavigationOptions = {
   ...HEADER_MATERIAL,
@@ -41,6 +47,8 @@ export const HEADER_MATERIAL_DARK: NativeStackNavigationOptions = {
   ...(Platform.OS === "ios"
     ? {
         headerBlurEffect: "systemChromeMaterialDark",
+        headerTransparent: true,
+        headerShadowVisible: true,
         unstable_nativeProps: { headerConfig: { experimental_userInterfaceStyle: "dark" } },
       }
     : { headerStyle: { backgroundColor: HOME.band } }),

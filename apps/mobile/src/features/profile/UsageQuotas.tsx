@@ -6,7 +6,7 @@ import { formatDateTime } from "@storelah/shared/format";
 import { Card } from "@/ui/Card";
 import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE, useAppTheme } from "@/ui/tokens";
+import { RADII, SPACE, accentShows, cardLook, useAppTheme, useInk } from "@/ui/tokens";
 
 type Usage = MeResponse["usage"][number];
 
@@ -23,6 +23,9 @@ const count = (n: number) => n.toLocaleString("en-US");
 /** This week's Build and Ingest quotas from /api/me. A limit of 0 means no quota, so it gets no bar. */
 export function UsageQuotas({ usage }: { usage: Usage[] }) {
   const theme = useAppTheme();
+  const ink = useInk();
+  // The bar is the accent where it shows on the card, else the ink (white on the dark band); used up, it is the ink's red.
+  const fillColor = accentShows(theme, cardLook(ink).fill) ? theme.accent : ink.ink;
   const quotas = usage.filter((u) => u.limit > 0);
   if (quotas.length === 0) return null;
   return (
@@ -41,7 +44,7 @@ export function UsageQuotas({ usage }: { usage: Usage[] }) {
                 </Text>
               </View>
               <View
-                style={styles.track}
+                style={[styles.track, { backgroundColor: ink.lineStrong }]}
                 accessible
                 accessibilityRole="progressbar"
                 accessibilityLabel={`${u.label} used this week`}
@@ -49,7 +52,7 @@ export function UsageQuotas({ usage }: { usage: Usage[] }) {
               >
                 <View
                   testID={`quota-${u.quota}-fill`}
-                  style={[styles.fill, { width: `${pct}%`, backgroundColor: full ? COLORS.bad : theme.accent }]}
+                  style={[styles.fill, { width: `${pct}%`, backgroundColor: full ? ink.bad : fillColor }]}
                 />
               </View>
               <Text variant="caption">{full ? `Used up. It resets ${resetsOn(u.resetsAt)}.` : COUNTS[u.quota]}</Text>
@@ -67,6 +70,6 @@ const styles = StyleSheet.create({
   card: { gap: SPACE.md },
   quota: { gap: SPACE.sm },
   head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: SPACE.sm },
-  track: { height: 8, borderRadius: RADII.pill, backgroundColor: COLORS.surface2, overflow: "hidden" },
+  track: { height: 8, borderRadius: RADII.pill, overflow: "hidden" },
   fill: { height: "100%", borderRadius: RADII.pill },
 });

@@ -5,18 +5,24 @@ import type { MeResponse } from "@storelah/shared/api/contracts";
 
 import { Card } from "@/ui/Card";
 import { Text } from "@/ui/Text";
-import { COLORS, SPACE } from "@/ui/tokens";
+import { SPACE, cardLook, useInk } from "@/ui/tokens";
 
 const AVATAR = 64;
 
 /** Who is signed in. The account itself lives with Google; this only shows it. */
 export function ProfileCard({ user }: { user: Pick<MeResponse["user"], "name" | "email" | "image"> }) {
+  const inset = cardLook(useInk()).inset;
   return (
-    <Card style={styles.card} accessible accessibilityLabel={`Signed in as ${user.name}, ${user.email}`}>
+    <Card
+      style={styles.card}
+      testID="profile-card"
+      accessible
+      accessibilityLabel={`Signed in as ${user.name}, ${user.email}`}
+    >
       {user.image ? (
         <Image source={{ uri: user.image }} style={styles.avatar} contentFit="cover" accessible={false} />
       ) : (
-        <View style={styles.avatar}>
+        <View style={[styles.avatar, { backgroundColor: inset }]} testID="profile-initial">
           <Text variant="heading" tone="ink2">
             {user.name.slice(0, 1).toUpperCase()}
           </Text>
@@ -40,7 +46,6 @@ const styles = StyleSheet.create({
     width: AVATAR,
     height: AVATAR,
     borderRadius: AVATAR / 2,
-    backgroundColor: COLORS.surface,
     alignItems: "center",
     justifyContent: "center",
   },
