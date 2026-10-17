@@ -10,6 +10,7 @@ import { useSaveView, type DesignedView } from "@/lib/api/queries/views";
 import { CardBoundary } from "@/renderer/Problem";
 import { CustomCard } from "@/renderer/views/custom";
 import { Button } from "@/ui/Button";
+import { label } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
@@ -80,7 +81,7 @@ export function ViewPreview({
         <View style={styles.added} accessible accessibilityLiveRegion="polite" testID="view-added">
           <Icon name="checkCircle" size={18} tone="ok" />
           <Text variant="label" tone="ok">
-            Added to the Overview
+            {label("Added to the Overview")}
           </Text>
         </View>
       ) : (

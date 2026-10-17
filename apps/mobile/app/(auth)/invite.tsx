@@ -11,6 +11,7 @@ import { qk } from "@/lib/api/queries/keys";
 import { signOutAndReset } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
+import { label } from "@/ui/copy";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
@@ -76,7 +77,7 @@ export default function Invite() {
 
   return (
     <Screen contentContainerStyle={styles.content}>
-      <Text variant="title">Invite Code</Text>
+      <Text variant="title">{label("Invite Code")}</Text>
       <Text tone="ink2">Storelah is in pre-release. Enter the code you were given to get in.</Text>
       <TextInput
         accessibilityLabel="Invite code"
