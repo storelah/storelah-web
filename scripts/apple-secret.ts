@@ -1,6 +1,7 @@
 /**
- * Generates APPLE_CLIENT_SECRET, the client-secret JWT Better Auth sends to Apple for Sign in with Apple. Apple caps
- * its lifetime at 6 months, so it is regenerated on a schedule (runbook: docs/setup/railway.md, "Apple client secret").
+ * Generates APPLE_CLIENT_SECRET, the client-secret JWT Better Auth sends to Apple's token endpoint (Apple's code flow and
+ * token refresh; the iOS app's idToken sign-in never sends it). Apple caps its lifetime at 6 months, so it is
+ * regenerated on a schedule (runbook: docs/setup/railway.md, "Apple client secret").
  *
  * Usage: pnpm auth:apple-secret <path/to/AuthKey_XXXXXXXXXX.p8> [--days 180]
  * Reads APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_CLIENT_ID (the Services ID or bundle id) from the environment or .env;
@@ -122,8 +123,8 @@ export function run(argv: readonly string[], env: Readonly<Record<string, string
   return [
     secret.token,
     "",
-    `Expires ${secret.expiresAt.toISOString()} (${isoDate(secret.expiresAt)}). Set it as APPLE_CLIENT_SECRET on Railway, then redeploy.`,
-    `Set a calendar reminder for ${isoDate(secret.remindAt)} to rotate it: once it expires every Apple sign-in fails.`,
+    `Expires ${secret.expiresAt.toISOString()} (${isoDate(secret.expiresAt)}). Check it (docs/setup/railway.md, "Apple client secret"), set it as APPLE_CLIENT_SECRET on Railway, then redeploy.`,
+    `Set a calendar reminder for ${isoDate(secret.remindAt)} to rotate it before then: Apple's code flow and token refresh refuse an expired secret (the iOS idToken sign-in never sends it).`,
   ];
 }
 

@@ -40,7 +40,7 @@ Only these differ from `.env.example`:
 | `BETTER_AUTH_SECRET` | local value | fresh `openssl rand -hex 32` | Signs session cookies. Never shared between environments. |
 | `BETTER_AUTH_URL` | `http://localhost:3000` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` | The app's own origin; Google redirects back to `<it>/api/auth/callback/google`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | dev OAuth client | production OAuth client | Google Cloud Console > Credentials. Add the redirect URI above for each origin. Without them the public page loads but sign-in fails. |
-| `APPLE_CLIENT_ID`, `APPLE_CLIENT_SECRET` | unset | Services ID, client-secret JWT | Sign in with Apple for the iOS app (the app sends Apple's idToken; its audience is the bundle id `com.storelah.app`). Optional: unset, Apple sign-in is off. The secret is a JWT signed with the Apple key and expires within 6 months: generate it with `pnpm auth:apple-secret` and rotate it before then, see [Apple client secret](#apple-client-secret). |
+| `APPLE_CLIENT_ID`, `APPLE_CLIENT_SECRET` | unset | Services ID, client-secret JWT | Sign in with Apple for the iOS app (the app sends Apple's idToken; its audience is the bundle id `com.storelah.app`). Optional: unset, Apple sign-in is off. The secret is a JWT signed with the Apple key and expires within 6 months (the iOS sign-in never sends it, but the provider stays off without it): generate it with `pnpm auth:apple-secret` and rotate it before then, see [Apple client secret](#apple-client-secret). |
 | `MOBILE_DEV_ORIGINS` | exact `exp://` URLs of dev builds | unset | Extra origins an Expo dev build may sign in from. Ignored in production. The app's own `storelah://` is always trusted. |
 | `PRERELEASE_CODE` | 6 digits | 6 digits | Checked server-side only by `POST /api/prerelease/pass` (the landing page: hold the wordmark for 3 s; a signed-in user is admitted there at once, anyone else after Google sign-in). Every app page needs it. Must be exactly 6 digits. |
 | `RESEND_API_KEY` | unset (no email) | the Resend key | Sends the waitlist confirmation. Exactly this name (not `RESEND_API_KEYS`). Unset: signups work, nothing is sent. |
@@ -232,9 +232,14 @@ upgraded from the base commit.
 
 ## Apple client secret
 
-`APPLE_CLIENT_SECRET` is not a fixed secret but a JWT that Better Auth sends to Apple, signed with the Sign in with Apple
-key (`.p8`). Apple refuses one that lives longer than 6 months, and nothing warns when it expires: from that moment every
-Apple sign-in fails, and an Apple-only account can no longer confirm its own deletion. It is rotated on a schedule.
+`APPLE_CLIENT_SECRET` is not a fixed secret but a JWT signed with the Sign in with Apple key (`.p8`), which Better Auth
+sends to Apple's token endpoint. Apple refuses one that lives longer than 6 months, and nothing warns when it expires.
+
+The iOS app's sign-in does not use it: the app sends Apple's idToken, which the server checks against Apple's public keys
+(audience `com.storelah.app`), and an account confirming its own deletion signs in the same way. A malformed or expired
+secret leaves Apple sign-in working. Only Apple's browser code flow and token refresh send the secret, and nothing in the
+app uses either today. It must still be set, because the Apple provider is off unless `APPLE_CLIENT_ID` and
+`APPLE_CLIENT_SECRET` are both set, and it is rotated on a schedule so that it is valid once a code flow or refresh uses it.
 
 **Generate it** from a local checkout, with the `.p8` kept outside the repo (Apple lets you download it once; store it in
 the password manager, never in Railway or git):
@@ -250,9 +255,20 @@ pnpm auth:apple-secret ~/secure/AuthKey_XXXXXXXXXX.p8          # 180 days; --day
 `https://appleid.apple.com`, `sub` client id; header `kid` key id) and refuses a lifetime over 15777000 s. It prints the
 JWT, its expiry and the reminder date to stdout and writes nothing to disk; keep the output out of shell history and logs.
 
-**Rotate it:** paste the JWT into `APPLE_CLIENT_SECRET` on `storelah-web` (each environment that has Apple sign-in on),
-redeploy, then sign in with Apple once in the iOS app to confirm. Sessions already signed in are unaffected; only new
-Apple sign-ins and Apple re-auth use the secret. Then put a **calendar reminder at 5 months** (the script prints the date)
+**Check it** against Apple's token endpoint, which authenticates the client before it looks at the code. Signing in with
+Apple in the iOS app does not test the secret.
+
+```bash
+read -rs APPLE_CLIENT_SECRET && export APPLE_CLIENT_SECRET   # paste the JWT; read -s keeps it out of shell history
+curl -s https://appleid.apple.com/auth/token -d client_id="$APPLE_CLIENT_ID" \
+  -d client_secret="$APPLE_CLIENT_SECRET" -d grant_type=authorization_code -d code=check
+```
+
+`{"error":"invalid_grant"}` means Apple accepted the secret and refused only the dummy code. `{"error":"invalid_client"}`
+means the secret, its key or its client id is wrong.
+
+**Rotate it:** paste the JWT into `APPLE_CLIENT_SECRET` on `storelah-web` (each environment that has Apple sign-in on)
+and redeploy. Then put a **calendar reminder at 5 months** (the script prints the date)
 so the next rotation happens a month before expiry. A rotated `.p8` key (revoked in the Apple account) needs a new
 secret at once, signed with the new key and its `APPLE_KEY_ID`.
 
