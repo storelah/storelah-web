@@ -53,6 +53,7 @@ import { EASE_UIKIT, SHEET_FADE_MS, SPRING_SETTLE, SPRING_SNAP } from "@/ui/moti
 import { COLORS, DarkInkProvider, HOME, SPACE } from "@/ui/tokens";
 
 import { AppSwitcher } from "./AppSwitcher";
+import { BinLayer } from "./BinFlight";
 import { ListenCard, ListeningHeader } from "./Listening";
 import { todayRoom } from "./layout";
 import { TodayCard, TodayCardLoading } from "./TodayCard";
@@ -385,6 +386,8 @@ export function HomeScreen() {
               ) : null}
             </View>
             <View style={styles.gap} testID="home-band-gap" />
+            {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
+            <BinLayer stopped={recording} />
           </Animated.View>
         </DarkInkProvider>
       </ScrollView>

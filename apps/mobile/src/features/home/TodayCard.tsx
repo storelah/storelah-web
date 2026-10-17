@@ -25,6 +25,7 @@ import type { ComponentDataByType } from "@storelah/shared/records/component-dat
 import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
 import {
+  cardAppSlug,
   cardEnding,
   cardLabel,
   cardTitle,
@@ -45,6 +46,7 @@ import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { FONTS, GLANCE, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
+import { useBinHandOff } from "./BinFlight";
 import { rowsThatFit } from "./layout";
 import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
 
@@ -290,21 +292,34 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt, onLayout }: JobRo
   const latest = useCardOutcome(routed ? { ...card, state: "thinking" } : card, outcome, onDismiss);
   // Filed: the tick rests long enough to be read, then the row gives way to the entry itself, once the list has been
   // read again since the save (so the entry is there to take its place), or after LIST_WAIT_MS whatever happens.
+  // As it goes, its paper crumples and flies into the app's name in the switcher (BinFlight.tsx).
   const filedAt = useRef<number | null>(null);
+  const reduced = useReducedMotion();
+  const { ref: self, bin } = useBinHandOff();
+  const title = cardTitle(card) ?? (card.kind === "voice" ? "Recording" : "Entry");
+  const slug = cardAppSlug(card);
   useEffect(() => {
     if (!filed) return;
     filedAt.current ??= Date.now();
     const listed = listAt >= filedAt.current;
-    const timer = setTimeout(() => dismissCard(card.key, latest.current), listed ? FILED_REST_MS : LIST_WAIT_MS);
+    const leave = () =>
+      void bin({ key: card.key, slug, title, reduced }).finally(() => dismissCard(card.key, latest.current));
+    const timer = setTimeout(leave, listed ? FILED_REST_MS : LIST_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [filed, listAt, card.key, latest]);
+  }, [filed, listAt, card.key, latest, bin, slug, title, reduced]);
   const lead = ending ? (
     <Icon name={ENDING_LOOK[ending].icon} size={20} tone={ENDING_LOOK[ending].tone} strokeWidth={2} />
   ) : (
     <Ring />
   );
   return (
-    <Animated.View entering={FADE_IN} testID={`job-card-${card.key}`} onLayout={onLayout}>
+    <Animated.View
+      ref={self}
+      collapsable={false}
+      entering={FADE_IN}
+      testID={`job-card-${card.key}`}
+      onLayout={onLayout}
+    >
       <Row
         lead={lead}
         title={cardTitle(card) ?? (card.kind === "voice" ? "Recording" : "Entry")}
