@@ -1,8 +1,8 @@
 # Capture detail: a Notifications row opens its entry in a sheet. The saved leg press entry ("Capture a typed entry") shows what
-# was typed under the app it went into, and folds what it stored behind "View stored data". A held entry opens on the
+# was typed under the app it went into, and folds what it stored behind "View saved data". A held entry opens on the
 # same picker as the held sheet: "twenty" again ("Held entry" saved the first one), its held sheet closed with the "x",
-# which leaves it waiting in Notifications as the newest row. Its row and the sheet's header read "Unfiled" and
-# "Choose app" (it names no app), one line read out whole: the status is matched inside that label.
+# which leaves it waiting in Notifications as the newest row. Its row and the sheet's header read "Unsaved" and
+# "Choose where to save" (it names no app), one line read out whole: the status is matched inside that label.
 appId: com.storelah.app
 name: Capture detail
 tags: [capture, notifications]
@@ -49,16 +49,16 @@ tags: [capture, notifications]
 - tapOn:
     id: "tab-notifications"
 - extendedWaitUntil:
-    visible: ".*twenty.*Choose app.*"
+    visible: ".*twenty.*Choose where to save.*"
     timeout: 20000
-- tapOn: ".*twenty.*Choose app.*"
+- tapOn: ".*twenty.*Choose where to save.*"
 - extendedWaitUntil:
     visible:
       id: "capture-detail"
     timeout: 10000
 - assertVisible:
     id: "capture-detail-app"
-    text: "Unfiled, Choose app"
+    text: "Unsaved, Choose where to save"
 - extendedWaitUntil:
     visible:
       id: "held-picker"

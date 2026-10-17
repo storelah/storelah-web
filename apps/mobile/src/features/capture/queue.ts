@@ -127,7 +127,7 @@ export function createMobileQueue(userId: string, o: MobileQueueOptions = {}) {
 type Bound = ReturnType<typeof createMobileQueue> & { dispose: () => void };
 let bound: Bound | null = null;
 
-/** Mirrors the queue's routed rows into the pending store ("Filling in…" rows in My data). */
+/** Mirrors the queue's routed rows into the pending store ("Saving…" rows in My data). */
 function bridgePending(queue: CaptureQueue): () => void {
   let last: PendingRow[] = queue.pending();
   return queue.subscribe(() => {

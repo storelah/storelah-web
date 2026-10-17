@@ -9,7 +9,7 @@ tags: [notifications]
     visible:
       id: "log-.*"
     timeout: 20000
-- assertNotVisible: "Your notifications did not load"
+- assertNotVisible: "Couldn't load notifications"
 - assertVisible: ".*bench press.*"
 - takeScreenshot: SIM-M4-notifications
 - runFlow:
@@ -22,5 +22,5 @@ tags: [notifications]
     visible:
       id: "log-.*"
     timeout: 20000
-- assertNotVisible: "Recordings did not load"
+- assertNotVisible: "Couldn't load recordings"
 - takeScreenshot: SIM-M4-recordings

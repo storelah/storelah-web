@@ -50,7 +50,7 @@ P0 = Tier A overnight. P1 = Tier B tonight if time allows. P2 = follow-up. **[si
 
 | Web feature | Native | P | Acceptance |
 |---|---|---|---|
-| Notifications feed (`notifications/NotificationsFeed.tsx`, `notifications/days.ts`; was the Logs feed) | `(tabs)/notifications/index` | P0 | shared `groupByDay(items, at)` + `dayLabel(key, now)` with server `now`; rows named for their app (or "Unfiled") with one status from the shared `notificationOf`; unread dot; paging; pull to refresh; `storelah://notifications?entry=` (`storelah://logs?entry=` redirects) |
+| Notifications feed (`notifications/NotificationsFeed.tsx`, `notifications/days.ts`; was the Logs feed) | `(tabs)/notifications/index` | P0 | shared `groupByDay(items, at)` + `dayLabel(key, now)` with server `now`; rows named for their app (or "Unsaved") with one status from the shared `notificationOf`; unread dot; paging; pull to refresh; `storelah://notifications?entry=` (`storelah://logs?entry=` redirects) |
 | Notifications detail + MiniPlayer (`NotificationsFeed.tsx`, `MiniPlayer.tsx`) | `capture/[id]` formSheet | P0 | player sends Cookie header |
 | Chats (`chats/page.tsx:17-59`) | `chats/index` | P0 | opens `build?c=` |
 | Settings (`profile/page.tsx:23-88`, `UsageQuotas.tsx`) | `settings/index` | P0 | usage bars from `/api/me`; "Your templates"; Admin row (`Linking.openURL`) for admins (`profile/page.tsx:29`); sign out |

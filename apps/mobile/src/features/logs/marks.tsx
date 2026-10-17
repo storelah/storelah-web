@@ -1,6 +1,6 @@
 // How a Notifications entry reads (web notifications/NotificationsFeed.tsx), kept in one place for the two things that
 // draw it: the feed's rows and the capture detail sheet's header. The words come from the shared notificationOf (the
-// app it was filed into, or "Unfiled", and one status); this file draws that status's one quiet mark.
+// app it was saved into, or "Unsaved", and one status); this file draws that status's one quiet mark.
 import type { ReactElement } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 

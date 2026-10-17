@@ -60,7 +60,7 @@ export function StatusMark({ state }: { state: NotificationState }) {
   );
 }
 
-/** A status mark and its word ("Choose app"), the word in ink when it waits on the person. */
+/** A status mark and its word ("Choose where to save"), the word in ink when it waits on the person. */
 export function Status({ state, text }: { state: NotificationState; text: string }) {
   return (
     <span className="flex items-center gap-1.5">

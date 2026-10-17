@@ -1,6 +1,6 @@
 // One Notifications entry in a sheet (web NotificationsFeed EntrySheet + EntryDetails): the app it went into and its
 // status as its row says them, what was heard and when, then only what the person can act on. A held entry's picker (one tap on an app saves it; HeldConfirm, the
-// held sheet's own), a saved entry's "View stored data" (folded), and the recording as one "Play audio" pill at the
+// held sheet's own), a saved entry's "View saved data" (folded), and the recording as one "Play audio" pill at the
 // right. It opens on the row's copy from the Notifications cache (no spinner first) and reads the capture fresh, again every few
 // seconds while it is still being worked on. A held entry settled here also moves on its dock card, which sent the
 // person here.
@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { placeName } from "@storelah/shared/capture/held-reason";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { timeOfDay } from "@storelah/shared/logs/days";
+import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
 
 import { EntryFields } from "@/features/capture/held/EntryFields";
 import { HeldConfirm } from "@/features/capture/held/HeldConfirm";
@@ -84,7 +85,7 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
   });
   const subject: Subject | undefined = view.data ? subjectOf(view.data) : cached;
 
-  /** A held entry settled here moves on as in the held sheet; any dock card on it ("confirm it in Notifications") too. */
+  /** A held entry settled here moves on as in the held sheet; any dock card on it ("Choose where to save") too. */
   const onChange = useSettleCapture(captureId, { queue, onClose });
 
   const close = <SheetClose onPress={onClose} testID="capture-detail-close" />;
@@ -114,7 +115,7 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
       {view.isError && !view.data ? (
         <Banner
           tone="bad"
-          title="Couldn't load this entry"
+          title={NOTIFICATION_LOAD_FAILED.entry}
           message={failureText(view.error)}
           action={{ label: "Try Again", onPress: () => void view.refetch() }}
           testID="capture-detail-error"
@@ -125,7 +126,8 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
         view.data ? (
           state === "readOnly" ? (
             <Text variant="body" tone="ink2" testID="capture-detail-read-only">
-              It waits for an app to go into. Changes are turned off for this account, so it can’t be filed from here.
+              It’s waiting for you to choose where to save it. Changes are turned off for this account, so it can’t be
+              saved from here.
             </Text>
           ) : (
             <HeldConfirm result={view.data} onChange={onChange} kind={subject.kind === "text" ? "text" : "voice"} />
@@ -182,7 +184,7 @@ function Header({ subject, aside }: { subject: Subject; aside: ReactNode }) {
 }
 
 /**
- * "View stored data", folded by default: the app and table, and the row(s) this entry saved there as they were saved
+ * "View saved data", folded by default: the app and table, and the row(s) this entry saved there as they were saved
  * (captures.entries; later edits in the app are not reflected).
  */
 function StoredData({ view, failed }: { view: CaptureResponse | undefined; failed: boolean }) {
@@ -194,13 +196,13 @@ function StoredData({ view, failed }: { view: CaptureResponse | undefined; faile
         haptic="selection"
         feedback="opacity"
         accessibilityRole="button"
-        accessibilityLabel="View stored data"
+        accessibilityLabel="View saved data"
         accessibilityState={{ expanded: open }}
         testID="capture-detail-stored-toggle"
         style={styles.disclosureHead}
       >
         <Text variant="label" tone="ink2">
-          View stored data
+          View saved data
         </Text>
         <View style={open && styles.flipped}>
           <Icon name="chevronDown" size={16} tone="ink3" strokeWidth={1.8} />
@@ -241,7 +243,7 @@ function StoredRows({ view, failed }: { view: CaptureResponse | undefined; faile
   if (rows.length === 0) {
     return (
       <Text variant="caption" tone="ink3">
-        Nothing stored.
+        Nothing was saved.
       </Text>
     );
   }

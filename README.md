@@ -35,7 +35,7 @@ Adding a field for a user is an `INSERT`. Renaming is a label change. Charts, ta
 1. **Build** (`/build`): a white prompt bar; a "thought line" shows the build steps while Qwen designs the app.
 2. **Apps** (`/apps`): one card per app; the newest is highlighted. The record button sits in the middle of the bottom bar: tap to start, speak, tap to send, and the entry is routed to the right app, then flies into its card.
 3. **Data** (`/apps/<slug>`): Overview / My data / Recordings / Settings views, and the same record button (`Aa` to type). While it records, the page blurs behind a mesh gradient with the waveform and "Tap to send".
-4. **Notifications** (bottom bar, `/notifications`; `/logs` still lands there): everything said or typed, one row each named for the app it was filed into (or "Unfiled") with one quiet status, and audio playback; an entry opens in a drawer.
+4. **Notifications** (bottom bar, `/notifications`; `/logs` still lands there): everything said or typed, one row each named for the app it was saved into (or "Unsaved") with one quiet status, and audio playback; an entry opens in a drawer.
 5. **Settings** (`/profile`: the gear at the top right of Notifications, or the Profile tab from `sm` up): the account, Chats, templates and Log out.
 
 The bottom bar holds Apps · record · Notifications on a phone, and Apps · Build · record · Notifications · Profile (plus a round Admin button for an admin) from `sm` up; on a phone, Build is the Apps page's "+" button.

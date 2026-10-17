@@ -8,8 +8,9 @@ import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { upcomingRelative } from "@storelah/shared/render/upcoming";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
-import { cardStatus, entryName, sendingLabel } from "@/features/capture/JobCardStack";
+import { cardStatus, entryName } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
 
 type Comp = AppBundle["components"][number];
@@ -150,28 +151,18 @@ export function homeDate(day: string): { weekday: string; month: string; day: st
 }
 
 /**
- * A capture row's status word on Home, shorter than the floating card's sentence (cardStatus): "Thinking" until the
- * server knows what was said, "Choosing app" while the decision model picks the app and table, "Saving" once it has,
- * then how it ended. Waiting to send says why, as the card does.
+ * Routed and not saved yet: the entry is in its table for good but still being filled in (the queue adds the capture's
+ * `result` to the same card once the save lands). The floating card has already said "Saved to Money" and flown off;
+ * Home keeps its row, ring and all, until the entry itself is listed.
+ */
+export const stillSaving = (card: CaptureCard) => card.state === "filed" && !!card.routed && !card.result;
+
+/**
+ * A capture row's status on Home, in the floating card's own words (cardStatus), so an entry reads the same wherever it
+ * is shown: why it waits to be sent, the step the server is really on ("Understanding what you want", "Choosing where to
+ * save"), then how it ended, in the words its Notifications row uses ("Saved to Expenses", "Choose where to save",
+ * "Discarded", "Couldn't save"). Still saving, the row says so as Notifications does ("Saving…").
  */
 export function homeStage(card: CaptureCard): string {
-  switch (card.state) {
-    case "sending":
-      return sendingLabel(card);
-    case "thinking":
-      switch (card.stage) {
-        case "understanding":
-        case "deciding":
-        case "filing":
-          return "Choosing app";
-        case "routed":
-        case "extracting":
-        case "saving":
-          return "Saving";
-        default:
-          return "Thinking";
-      }
-    default:
-      return cardStatus(card);
-  }
+  return stillSaving(card) ? NOTIFICATION_STATUS.working : cardStatus(card);
 }

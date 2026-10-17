@@ -1,6 +1,6 @@
 // Header buttons: Settings is the gear on Notifications (03-ARCHITECTURE.md), and the stacks pushed over the tabs (Build,
 // Settings, Templates) lead with BackToTabs. Apps has its own folding "Build App +" (features/apps/BuildAppButton.tsx).
-import { type NativeStackNavigationOptions, useRouter } from "expo-router";
+import { type NativeStackNavigationOptions, router, useRouter } from "expo-router";
 import { Platform, StyleSheet } from "react-native";
 
 import { LINKS } from "@/lib/links";
@@ -29,7 +29,9 @@ export const HEADER_MATERIAL: NativeStackNavigationOptions =
 
 /**
  * HEADER_MATERIAL on a dark ground (Notifications): the dark chrome material once scrolled, white titles and tint, and
- * Android's opaque header in the ground's own black.
+ * Android's opaque header in the ground's own black. On iOS the bar itself is drawn dark (the app is light-only), so its
+ * glass buttons are the dark glass the system draws on a dark ground, not a light glass that reads as a grey slab on
+ * black.
  */
 export const HEADER_MATERIAL_DARK: NativeStackNavigationOptions = {
   ...HEADER_MATERIAL,
@@ -37,7 +39,10 @@ export const HEADER_MATERIAL_DARK: NativeStackNavigationOptions = {
   headerTitleStyle: { color: DARK_INK.ink },
   headerLargeTitleStyle: { color: DARK_INK.ink },
   ...(Platform.OS === "ios"
-    ? { headerBlurEffect: "systemChromeMaterialDark" }
+    ? {
+        headerBlurEffect: "systemChromeMaterialDark",
+        unstable_nativeProps: { headerConfig: { experimental_userInterfaceStyle: "dark" } },
+      }
     : { headerStyle: { backgroundColor: HOME.band } }),
 };
 
@@ -74,10 +79,28 @@ export function HeaderButton({
   );
 }
 
+const openSettings = () => router.push(LINKS.settings);
+
+/** Android's gear (iOS draws the system's own, SETTINGS_HEADER). */
 export function SettingsButton() {
-  const router = useRouter();
-  return <HeaderButton icon="settings" label="Settings" onPress={() => router.push(LINKS.settings)} />;
+  return <HeaderButton icon="settings" label="Settings" onPress={openSettings} />;
 }
+
+/**
+ * The gear at the right of Notifications' header. On iOS it is a system bar button, the same component as the back
+ * button beside an app's name: the same 44pt glass, the same press (the glass lifts under the finger), and the system's
+ * gear symbol to match the back chevron's. Elsewhere it is SettingsButton.
+ */
+export const SETTINGS_HEADER: NativeStackNavigationOptions = {
+  headerRight: () => <SettingsButton />,
+  ...(Platform.OS === "ios"
+    ? {
+        unstable_headerRightItems: () => [
+          { type: "button", label: "Settings", icon: { type: "sfSymbol", name: "gearshape" }, onPress: openSettings },
+        ],
+      }
+    : {}),
+};
 
 /**
  * The back button of a stack pushed over the tabs: its first screen has nothing below it in its own stack, so it draws
@@ -85,13 +108,9 @@ export function SettingsButton() {
  * screen is never a dead end.
  */
 export function BackToTabs() {
-  const router = useRouter();
+  const nav = useRouter();
   return (
-    <HeaderButton
-      icon="back"
-      label="Back"
-      onPress={() => (router.canGoBack() ? router.back() : router.replace("/apps"))}
-    />
+    <HeaderButton icon="back" label="Back" onPress={() => (nav.canGoBack() ? nav.back() : nav.replace("/apps"))} />
   );
 }
 

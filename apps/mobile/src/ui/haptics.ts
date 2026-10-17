@@ -27,6 +27,8 @@ export const haptic = {
   medium: () => fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)),
   success: () => fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
   error: () => fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)),
+  /** It ended waiting on the person (not saved yet, not failed): a capture that needs a choice or a detail. */
+  warning: () => fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)),
 } as const;
 
 export type HapticKind = keyof typeof haptic;

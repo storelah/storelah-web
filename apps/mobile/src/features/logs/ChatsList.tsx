@@ -39,6 +39,7 @@ export function ChatsList() {
           lead={<Tile icon="chats" />}
           title={c.title || "Untitled"}
           meta={`Updated ${timeOfDay(c.updatedAt)}`}
+          divider={!item.last}
           onPress={() => router.push(LINKS.chat(c.id))}
         />
       );

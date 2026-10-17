@@ -1,5 +1,5 @@
 /**
- * A Notifications row (packages/shared/src/logs/notification.ts): the app's name, or "Unfiled", and one quiet status.
+ * A Notifications row (packages/shared/src/logs/notification.ts): the app's name, or "Unsaved", and one quiet status.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,25 +22,25 @@ test("a filed entry is its app's name and nothing else", () => {
   assert.deepEqual(notificationOf(row("confirmed", { appName: "Gym", collectionId: "c" })).status, "");
   // Its app since deleted: it was saved, but there is no name to show.
   assert.deepEqual(notificationOf(row("saved")), {
-    app: "Unfiled",
+    app: "Unsaved",
     state: "filed",
     status: "Saved",
-    label: "Unfiled, Saved",
+    label: "Unsaved, Saved",
   });
 });
 
-test("an entry waiting on the person asks to choose an app, or names it when only a detail is missing", () => {
+test("an entry waiting on the person asks where to save it, or names it when only a detail is missing", () => {
   assert.deepEqual(notificationOf(row("needs_confirmation")), {
-    app: "Unfiled",
+    app: "Unsaved",
     state: "needs",
-    status: "Choose app",
-    label: "Unfiled, Choose app",
+    status: "Choose where to save",
+    label: "Unsaved, Choose where to save",
   });
   // Held under a table it is not sure of: still a choice, and that table's app is not named as if it were filed.
   assert.equal(
     notificationOf(row("needs_confirmation", { appName: "Money", collectionId: "c", decision: { suggestions: [] } }))
       .app,
-    "Unfiled",
+    "Unsaved",
   );
   const missing = notificationOf(
     row("needs_confirmation", {
@@ -52,47 +52,47 @@ test("an entry waiting on the person asks to choose an app, or names it when onl
   );
   assert.deepEqual(missing, { app: "Money", state: "needs", status: "Add details", label: "Money, Add details" });
   // Without its decision (a client that does not read it) it is a choice.
-  assert.equal(notificationOf(row("needs_confirmation", { appName: "Money", collectionId: "c" })).status, "Choose app");
+  assert.equal(notificationOf(row("needs_confirmation", { appName: "Money", collectionId: "c" })).status, "Choose where to save");
 });
 
 test("working, not saved and discarded entries say so", () => {
   assert.deepEqual(notificationOf(row("processing")), {
-    app: "Unfiled",
+    app: "Unsaved",
     state: "working",
-    status: "Working on it",
-    label: "Unfiled, Working on it",
+    status: "Saving…",
+    label: "Unsaved, Saving…",
   });
   assert.equal(notificationOf(row("processing", { appName: "Gym", collectionId: "c" })).app, "Gym");
   assert.deepEqual(notificationOf(row("failed")), {
-    app: "Unfiled",
+    app: "Unsaved",
     state: "failed",
-    status: "Not saved",
-    label: "Unfiled, Not saved",
+    status: "Couldn't save",
+    label: "Unsaved, Couldn't save",
   });
   // A failed entry that still has an app on its row (routed to a table before it failed, or an older row) was never
   // filed there: it does not name that app, as a discarded one does not.
   assert.deepEqual(notificationOf(row("failed", { appName: "Money", collectionId: "c" })), {
-    app: "Unfiled",
+    app: "Unsaved",
     state: "failed",
-    status: "Not saved",
-    label: "Unfiled, Not saved",
+    status: "Couldn't save",
+    label: "Unsaved, Couldn't save",
   });
   assert.deepEqual(notificationOf(row("something new", { appName: "Money", collectionId: "c" })), {
-    app: "Unfiled",
+    app: "Unsaved",
     state: "failed",
-    status: "Not saved",
-    label: "Unfiled, Not saved",
+    status: "Couldn't save",
+    label: "Unsaved, Couldn't save",
   });
   assert.deepEqual(notificationOf(row("discarded", { appName: "Gym", collectionId: "c" })), {
-    app: "Unfiled",
+    app: "Unsaved",
     state: "discarded",
     status: "Discarded",
-    label: "Unfiled, Discarded",
+    label: "Unsaved, Discarded",
   });
 });
 
 test("the title is what was heard, in quotes, or what stands in for it", () => {
   assert.equal(notificationTitle({ transcript: "lunch 12", status: "saved" }), "“lunch 12”");
-  assert.equal(notificationTitle({ transcript: "", status: "processing" }), "Listening back…");
+  assert.equal(notificationTitle({ transcript: "", status: "processing" }), "Working out what you said…");
   assert.equal(notificationTitle({ transcript: null, status: "failed" }), "Nothing heard");
 });

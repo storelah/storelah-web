@@ -2,7 +2,7 @@
 
 /**
  * The Notifications page's list of what was said or typed, laid out like a phone's notifications: grouped by day, one
- * text row per entry named for the app it went into ("Unfiled" when none) with one quiet status (the shared
+ * text row per entry named for the app it went into ("Unsaved" when none) with one quiet status (the shared
  * notificationOf, as the Expo app words it), and an unread dot for entries that arrived since the last visit. A row
  * opens in place to what can be acted on (EntryDetails); `entry` (from a link) arrives with that one open and scrolled
  * to.
@@ -23,12 +23,10 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Drawer } from "vaul";
-import { notificationOf, notificationTitle } from "@storelah/shared/logs/notification";
-import { AppIcon } from "@/components/AppIcon";
+import { NOTIFICATION_LOAD_FAILED, notificationOf, notificationTitle } from "@storelah/shared/logs/notification";
 import { CaptureResult, type CaptureResponse } from "@/components/CaptureResult";
 import { EntryFields } from "@/components/EntryFields";
 import { CAPTURE_CHANGED } from "@/lib/audio/capture-queue";
-import { appIconOf } from "@/lib/app-icons";
 import { Button, Disclosure, NothingYet } from "@/components/ui";
 import { placeName } from "@/lib/held-reason";
 import { useLiveCaptures } from "@/lib/audio/use-live-captures";
@@ -41,7 +39,7 @@ import { Group, Row, Status } from "./rows";
 
 /**
  * An opened entry, kept to what the person can act on: a held entry's picker (one tap on an app saves it), a saved
- * entry's "View stored data" (folded), and the recording as one "Play audio" button at the right. The model's app and
+ * entry's "View saved data" (folded), and the recording as one "Play audio" button at the right. The model's app and
  * table split is not shown: as bars it read like progress and said nothing the row does not. The time and day are in
  * the row and its group header.
  */
@@ -59,18 +57,29 @@ function EntryDetails({ c }: { c: CaptureLogRow }) {
   );
 }
 
-/** One capture as GET /api/captures/:id gives it: the entries, the table it was filed in and that table's fields. */
+/** With no answer from the server, what to do about it (the Expo app's failureText). */
+const NO_ANSWER = "Check your connection, then try again.";
+
+/**
+ * GET `url` as JSON. A failure is said as the Expo app's banner says it: what did not load (`what`, from the shared
+ * NOTIFICATION_LOAD_FAILED), then why, the server's reason or, with no answer, NO_ANSWER; never a browser's own words
+ * ("Failed to fetch").
+ */
+async function getJson<T>(url: string, what: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init).catch(() => null);
+  const json = res ? ((await res.json().catch(() => null)) as (T & { error?: string }) | null) : null;
+  if (res?.ok && json) return json;
+  throw new Error(`${what}. ${json?.error || NO_ANSWER}`);
+}
+
+/** One capture as GET /api/captures/:id gives it: the entries, the table it was saved in and that table's fields. */
 function useCaptureView(id: string) {
   const [view, setView] = useState<CaptureResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    fetch(`/api/captures/${id}`, { cache: "no-store" })
-      .then(async (res) => {
-        const json = (await res.json()) as CaptureResponse & { error?: string };
-        if (!res.ok) throw new Error(json.error ?? "Could not load this entry.");
-        if (live) setView(json);
-      })
+    getJson<CaptureResponse>(`/api/captures/${id}`, NOTIFICATION_LOAD_FAILED.entry, { cache: "no-store" })
+      .then((json) => live && setView(json))
       .catch((e: Error) => live && setError(e.message));
     return () => {
       live = false;
@@ -80,14 +89,14 @@ function useCaptureView(id: string) {
 }
 
 /**
- * "View stored data", folded by default: the app and table, and the row(s) this entry saved there, as they were saved
+ * "View saved data", folded by default: the app and table, and the row(s) this entry saved there, as they were saved
  * (captures.entries, in the same order as captures.recordIds; later edits in the app are not reflected). Loaded on
  * unfolding.
  */
 function StoredData({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <Disclosure label="View stored data" open={open} onToggle={() => setOpen((o) => !o)}>
+    <Disclosure label="View saved data" open={open} onToggle={() => setOpen((o) => !o)}>
       <StoredRows id={id} />
     </Disclosure>
   );
@@ -100,13 +109,10 @@ function StoredRows({ id }: { id: string }) {
   const { collection } = view;
   const rows = view.capture.entries ?? [];
   if (!collection) return <p className="text-xs text-ink-3">Its table no longer exists.</p>;
-  if (rows.length === 0) return <p className="text-xs text-ink-3">Nothing stored.</p>;
+  if (rows.length === 0) return <p className="text-xs text-ink-3">Nothing was saved.</p>;
   return (
     <div className="space-y-3">
-      <p className="flex items-center gap-2 text-xs text-ink-3">
-        <AppIcon icon={appIconOf({ slug: collection.appSlug, name: collection.appName, icon: collection.appIcon, iconColor: collection.appIconColor }).icon} size={18} />
-        <span className="min-w-0 truncate text-ink-2">{placeName(collection.appName, collection.label)}</span>
-      </p>
+      <p className="truncate text-xs text-ink-2">{placeName(collection.appName, collection.label)}</p>
       <EntryFields fields={collection.fields} rows={rows} editable={false} onChange={() => {}} />
     </div>
   );
@@ -116,7 +122,7 @@ function StoredRows({ id }: { id: string }) {
  * A held entry's picker (CaptureResult → HeldConfirm): "Which app is this for?", one tap on an app saves it there
  * (or the voice agent's question about a missing detail). Loaded on open from GET /api/captures/:id, which also
  * carries the suggested tables' fields and every table to pick from. Saving or discarding refreshes the list, and the
- * entry then opens to "View stored data".
+ * entry then opens to "View saved data".
  */
 function HeldEntry({ id }: { id: string }) {
   const { view, setView, error } = useCaptureView(id);
@@ -139,7 +145,7 @@ const hasRecording = (c: CaptureLogRow) => c.kind === "voice" && !!c.mediaKey;
 /**
  * An entry on a phone, as a bottom sheet (Vaul, like the app editor): the app it went into and its status as the row
  * says them, what was heard and when, then the same details as on a computer (a held entry's picker or a saved one's
- * "View stored data", and "Play audio").
+ * "View saved data", and "Play audio").
  */
 function EntrySheet({ c, onClose }: { c: CaptureLogRow | null; onClose: () => void }) {
   const n = c ? notificationOf(c) : null;
@@ -240,9 +246,7 @@ export function NotificationsFeed({ initial, now, entry = null, appId }: { initi
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/captures?cursor=${encodeURIComponent(cursor)}${appId ? `&app=${encodeURIComponent(appId)}` : ""}`);
-      const json = (await res.json()) as CaptureLogPage & { error?: string };
-      if (!res.ok) throw new Error(json.error ?? "Could not load more.");
+      const json = await getJson<CaptureLogPage>(`/api/captures?cursor=${encodeURIComponent(cursor)}${appId ? `&app=${encodeURIComponent(appId)}` : ""}`, NOTIFICATION_LOAD_FAILED.more);
       setLoaded({ base: initial, more: [...more, ...json.rows], cursor: json.nextCursor });
     } catch (e) {
       setError((e as Error).message);
@@ -295,8 +299,8 @@ export function NotificationsFeed({ initial, now, entry = null, appId }: { initi
       <EntrySheet c={sheet} onClose={() => setOpen(null)} />
 
       {(cursor || error) && (
-        <div className="flex items-center justify-center gap-3">
-          {error && <p className="text-xs text-bad">{error}</p>}
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {error && <p className="text-center text-xs text-bad">{error}</p>}
           {cursor && (
             <Button size="sm" variant="secondary" onClick={loadMore} disabled={busy}>
               {busy ? "Loading…" : "Load more"}

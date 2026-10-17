@@ -1,9 +1,11 @@
 // Home's Today card: what the selected app holds for today (today's entries with their sum, or a to-do app's open
-// tasks), the capture rows of what is being filed right now on top, and a link to everything ("19 >", the app's data).
-// The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page:
-// a ring and the words heard while the server works ("Thinking", "Choosing app"), then gone once filed, leaving the
-// entry in the list (a "Filling in" row first while its values are filled in). Their haptics and VoiceOver
-// announcements are the floating cards' own (useCardOutcome); a failure stays FAILED_STAY_MS and can be dismissed.
+// tasks), the capture rows of what is being saved right now on top, and a link to everything ("19 >", the app's data).
+// The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page, in
+// the floating card's own words (homeStage): a ring, what was heard and the step the server is on ("Understanding what
+// you want", "Choosing where to save", then "Saving…" once it is in its table), a tick once saved, then gone, leaving
+// the entry in the list. An entry still being saved with no card here (sent from elsewhere) reads "Saving…" too. Their
+// look, haptics and VoiceOver announcements are the floating cards' own (ENDING_LOOK, useCardOutcome); one that ended
+// without a save stays FAILED_STAY_MS and can be dismissed.
 import { memo, useEffect, useMemo, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -18,10 +20,18 @@ import Animated, {
 import Svg, { Circle } from "react-native-svg";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
-import { cardLabel, cardTitle, dismissCard, useCardOutcome } from "@/features/capture/JobCardStack";
+import {
+  cardEnding,
+  cardLabel,
+  cardTitle,
+  dismissCard,
+  ENDING_LOOK,
+  useCardOutcome,
+} from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
 import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
@@ -35,7 +45,7 @@ import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { FONTS, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
-import { homeStage, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
+import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
 
 const ROW_HEIGHT = 46;
 /** The longest a filed row waits for the list to show its entry. */
@@ -54,7 +64,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
   const summary = useCollectionSummary(collection.id);
   const { list, loading, failed: failedRead, listAt, retry } = useTodayRead(bundle, collection, summary);
   const routed = useRoutedEntries();
-  // A capture with its own row is not also a "Filling in" row.
+  // A capture with its own row is not also a pending row.
   const busy = new Set(cards.map((c) => c.captureId).filter(Boolean));
   const pending = mergePending(collection.id, routed, summary.data?.pending).filter((p) => !busy.has(p.captureId));
   // A routed entry that then ended another way (held, or not filled in) gets a card of its own (`<key>:final`): the
@@ -103,7 +113,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
         <JobRow key={card.key} card={card} onDismiss={onDismiss} listAt={listAt} />
       ))}
       {ghosts.map((p) => (
-        <Row key={p.captureId} lead={<Ring />} title={`“${p.transcript}”`} meta="Filling in" />
+        <Row key={p.captureId} lead={<Ring />} title={`“${p.transcript}”`} meta={NOTIFICATION_STATUS.working} />
       ))}
       {loading ? <Placeholder /> : null}
       {failedRead ? (
@@ -230,14 +240,15 @@ type JobRowProps = {
 
 const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
   // Routed: the entry is in its table but still being filled in. The row stays (the floating card flies off here) so
-  // nothing blinks out before the entry itself lands in the list; it ticks once the save is final (the queue then adds
-  // the capture's `result` to the same card).
-  const routed = card.state === "filed" && !!card.routed && !card.result;
+  // nothing blinks out before the entry itself lands in the list; it ticks once the save is final.
+  const routed = stillSaving(card);
   const filed = card.state === "filed" && !routed;
   const failed = card.state === "failed";
-  const status = routed ? "Saving" : homeStage(card);
+  /** How it ended, drawn as the floating card draws it; a routed row is still on its way here. */
+  const ending = routed ? null : cardEnding(card);
+  const status = homeStage(card);
   const outcome = failed && card.error ? `${status}. ${card.error}` : status;
-  // Felt and announced when the row draws its tick, not when the card is routed (it still shows "Saving" then).
+  // Felt and announced when the row draws its tick, not when the card is routed (it still says "Saving…" then).
   const latest = useCardOutcome(routed ? { ...card, state: "thinking" } : card, outcome, onDismiss);
   // Filed: the tick rests long enough to be read, then the row gives way to the entry itself, once the list has been
   // read again since the save (so the entry is there to take its place), or after LIST_WAIT_MS whatever happens.
@@ -249,10 +260,8 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
     const timer = setTimeout(() => dismissCard(card.key, latest.current), listed ? FILED_REST_MS : LIST_WAIT_MS);
     return () => clearTimeout(timer);
   }, [filed, listAt, card.key, latest]);
-  const lead = filed ? (
-    <Icon name="checkCircle" size={20} tone="ok" strokeWidth={2} />
-  ) : failed ? (
-    <Icon name="error" size={20} tone="bad" strokeWidth={2} />
+  const lead = ending ? (
+    <Icon name={ENDING_LOOK[ending].icon} size={20} tone={ENDING_LOOK[ending].tone} strokeWidth={2} />
   ) : (
     <Ring />
   );
@@ -262,7 +271,7 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
         lead={lead}
         title={cardTitle(card) ?? (card.kind === "voice" ? "Recording" : "Entry")}
         meta={failed && card.error ? `${status}. ${card.error}` : status}
-        metaTone={failed ? "bad" : "ink3"}
+        metaTone={ending === "failed" ? "bad" : "ink3"}
         // Everything the floating card would say (its waiting and late notes too), read as one element.
         label={cardLabel(card, cardTitle(card), status)}
         testID={`job-card-body-${card.key}`}

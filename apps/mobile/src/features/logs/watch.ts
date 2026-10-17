@@ -1,5 +1,5 @@
 // Keeps the Notifications feed (and an app's Recordings view) current while entries are worked on elsewhere: a capture made on
-// the web or another device, or one this phone's queue does not follow, would otherwise keep its "Working on it" tile
+// the web or another device, or one this phone's queue does not follow, would otherwise keep its row's "Saving…" status
 // until the screen is refocused or pulled (web src/lib/audio/use-live-captures.ts, useWatchCaptures). Each `processing`
 // row is followed over GET /api/captures/:id/events while one of the queue's stream slots is free (openCaptureStream,
 // shared with the dock, as on the web), else read at GET /api/captures/:id every few seconds; the list is refetched

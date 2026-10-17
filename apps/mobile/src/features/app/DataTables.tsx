@@ -1,7 +1,7 @@
 // The "My data" view (web DataTables.tsx): one plain table per collection with every field, newest first, read
 // straight from the collection (GET /api/collections/[id]/rows), so what is stored is exactly what is seen. The
 // collection's summary (GET /api/collections/[id]/summary) gives the total and the entries still being filled in,
-// drawn as "Filling in…" rows above the rest together with the captures this phone has just routed here. "Add Entry"
+// drawn as "Saving…" rows above the rest together with the captures this phone has just routed here. "Add Entry"
 // opens the app's own form for the collection (its field order and submit label) or a plain one. Rows are selected by
 // tapping; Delete removes them on the server at once (POST .../records/delete) and Undo, offered until dismissed,
 // brings the batch back (POST /api/records/restore).

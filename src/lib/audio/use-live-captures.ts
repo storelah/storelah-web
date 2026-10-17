@@ -10,7 +10,7 @@ const PROCESSING_CHECK_MS = 3_000;
 
 /**
  * Keeps a server-rendered list current while captures are processed in the background (the Notifications page, an app's
- * Recordings view, a table's "Filling in…" rows): it re-renders the page's server data (router.refresh) on the record
+ * Recordings view, a table's "Saving…" rows): it re-renders the page's server data (router.refresh) on the record
  * button's `capture:changed` (except a final one, which the record button refreshes for itself), when the tab becomes
  * visible again (entries that finished while the person was away), and when one of the `processing` captures on
  * screen changes in a way the list shows: what was heard arrived, or it reached its outcome. Those are followed over
@@ -36,7 +36,7 @@ export function useLiveCaptures(processing: string[]) {
 /**
  * Refreshes the page's server data when one of these `processing` captures changes in a way a list shows (what was
  * heard arrived, or its outcome), unless this page's record button follows it already. Alone (without useLiveCaptures'
- * listeners): an app's table and its "Filling in…" rows.
+ * listeners): an app's table and its "Saving…" rows.
  */
 export function useWatchCaptures(processing: string[]) {
   const router = useRouter();

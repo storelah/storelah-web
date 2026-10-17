@@ -1,7 +1,7 @@
 /**
  * Why a held capture is held (packages/shared/src/capture/held-reason.ts): a routed entry the pipeline could not fill in (decision.unfilled)
  * is a "missing" hold (its Notifications row reads "Add details") and asks for the fields its row leaves empty (every
- * field when its values could not be saved); a pick-a-table hold stays a "place" hold ("Choose app").
+ * field when its values could not be saved); a pick-a-table hold stays a "place" hold ("Choose where to save").
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

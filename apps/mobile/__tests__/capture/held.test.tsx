@@ -261,14 +261,14 @@ describe("HeldConfirm: which app", () => {
     render(<HeldConfirm result={pickHeld()} onChange={jest.fn()} />, { wrapper: Wrapper });
     activate(screen.getByTestId("held-place-col-1"));
     expect(await screen.findByTestId("held-error")).toHaveTextContent(
-      "Not saved. Check your connection, then try again.",
+      "Couldn't save. Check your connection, then try again.",
     );
     fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
     fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
     activate(screen.getByTestId("held-discard"));
     await waitFor(() =>
       expect(screen.getByTestId("held-error")).toHaveTextContent(
-        "Not discarded. Check your connection, then try again.",
+        "Couldn't discard. Check your connection, then try again.",
       ),
     );
   });
@@ -470,6 +470,23 @@ describe("CaptureResult", () => {
   it("a held capture is the picker", () => {
     render(<CaptureResult result={pickHeld()} onChange={jest.fn()} />, { wrapper: Wrapper });
     expect(screen.getByTestId("held-picker")).toBeTruthy();
+  });
+
+  it("says how a capture ended in its Notifications row's words, and why only when it failed", () => {
+    // The server keeps the reason a capture was held for when it is discarded; it no longer applies.
+    const heldFor = "Not sure where this goes: Expenses looks closest (60%). Check it and save, or pick another table.";
+    const discarded: CaptureResponse = { ...pickHeld(), capture: capture({ status: "discarded", error: heldFor }) };
+    const first = render(<CaptureResult result={discarded} onChange={jest.fn()} />, { wrapper: Wrapper });
+    expect(screen.getByTestId("capture-result-discarded")).toHaveTextContent(/Discarded/);
+    expect(screen.queryByText(heldFor)).toBeNull();
+    first.unmount();
+    const failed: CaptureResponse = {
+      ...pickHeld(),
+      capture: capture({ status: "failed", error: "Nothing was heard." }),
+    };
+    render(<CaptureResult result={failed} onChange={jest.fn()} />, { wrapper: Wrapper });
+    expect(screen.getByTestId("capture-result-failed")).toHaveTextContent(/Couldn't save/);
+    expect(screen.getByText("Nothing was heard.")).toBeOnTheScreen();
   });
 });
 

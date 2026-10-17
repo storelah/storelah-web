@@ -134,7 +134,7 @@ describe("table view", () => {
     expect(screen.getByText("Paid")).toBeOnTheScreen();
     // Only the configured columns.
     expect(screen.queryByText("Amount")).toBeNull();
-    expect(screen.getByText("Filling in… “water bill 40”")).toBeOnTheScreen();
+    expect(screen.getByText("Saving… “water bill 40”")).toBeOnTheScreen();
     expect(screen.getByTestId("card-k1-count")).toHaveTextContent("Showing 1 of 2 entries");
     // The seeded page is not fetched again.
     expect(fetchMock).not.toHaveBeenCalled();
@@ -149,7 +149,7 @@ describe("table view", () => {
   it("shows no pending rows under page filters (the server leaves them out)", () => {
     usePendingStore.getState().add({ captureId: "mine", collectionId: "col-1", heard: "gas 30" });
     draw("table", { initial: page, total: 1 }, ctxFor({ collection: "bills", columns: ["payee"] }));
-    expect(screen.queryByText(/Filling in/)).toBeNull();
+    expect(screen.queryByText(/^Saving…/)).toBeNull();
   });
 });
 

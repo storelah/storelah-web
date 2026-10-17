@@ -261,7 +261,7 @@ describe("capture detail sheet", () => {
       pageParams: [null],
     });
 
-  it("opens on the cached row, then shows the saved rows folded under View stored data and the player", async () => {
+  it("opens on the cached row, then shows the saved rows folded under View saved data and the player", async () => {
     let release!: () => void;
     fetchMock.mockImplementationOnce(
       () =>
@@ -289,14 +289,15 @@ describe("capture detail sheet", () => {
     expect(within(stored).getByText("nasi lemak")).toBeOnTheScreen();
   });
 
-  /** A dock card the capture came back held on: it tells the person to confirm it in Notifications, so in this sheet. */
+  /** A dock card the capture came back held on: it tells the person it waits in Notifications, so in this sheet. */
   const heldCard = (key: string, captureId: string): CaptureCard => ({
     key,
     kind: "voice",
     heard: "nasi lemak twelve",
     state: "failed",
     held: true,
-    error: "Not sure where this goes: confirm it in Notifications.",
+    needs: "choose",
+    error: "It's waiting for you in Notifications.",
     captureId,
     createdAt: 1,
   });
@@ -308,7 +309,7 @@ describe("capture detail sheet", () => {
     show(<CaptureDetail captureId="cap-1" onClose={onClose} />);
     expect(await screen.findByTestId("held-question")).toBeOnTheScreen();
     // Not sure where it goes: it is not filed under the app it leans to, and asks for a choice.
-    expect(screen.getByTestId("capture-detail-app")).toHaveProp("accessibilityLabel", "Unfiled, Choose app");
+    expect(screen.getByTestId("capture-detail-app")).toHaveProp("accessibilityLabel", "Unsaved, Choose where to save");
     expect(screen.getByTestId("capture-detail-status-needs", { includeHiddenElements: true })).toBeOnTheScreen();
     const invalidate = jest.spyOn(client, "invalidateQueries");
     respond(200, { ok: true });

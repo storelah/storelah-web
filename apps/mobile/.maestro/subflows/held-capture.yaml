@@ -1,5 +1,5 @@
 # Types "twenty" (a bare amount that names no app) until the server holds it and the held sheet opens by itself: the
-# server's pick is a model's, and now and then it answers "did not match any of your apps" instead (Not saved), so
+# server's pick is a model's, and now and then it answers "did not match any of your apps" instead (Couldn't save), so
 # up to three tries. Leaves the held sheet open on its question.
 appId: com.storelah.app
 ---

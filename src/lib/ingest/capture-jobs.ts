@@ -75,7 +75,7 @@ export const pgCaptureStore: CaptureStore = {
   async claim(id, expectedAttempts) {
     const [row] = await db
       .update(t.captures)
-      // A new attempt starts with no step (so the table hides its "Filling in…" row while it backs off and starts over).
+      // A new attempt starts with no step (so the table hides its "Saving…" row while it backs off and starts over).
       // collection_id stays: the table an earlier attempt routed the entry to, where giving up still holds it (fail).
       .set({ attempts: sql`${t.captures.attempts} + 1`, updatedAt: sql`now()`, stage: null, stageDetail: null })
       .where(and(eq(t.captures.id, id), eq(t.captures.status, "processing"), eq(t.captures.attempts, expectedAttempts)))

@@ -1,5 +1,5 @@
 // The Notifications feed (web notifications/NotificationsFeed.tsx): what was said or typed, grouped by day like a
-// phone's notifications, one text row per entry named for the app it went into ("Unfiled" when none) with one quiet
+// phone's notifications, one text row per entry named for the app it went into ("Unsaved" when none) with one quiet
 // status, and an unread dot for what arrived since the last visit. Days are labelled against the server's clock (`now`
 // on the first /api/captures page). A row opens its detail sheet (app/capture/[id].tsx). `entry`
 // (storelah://notifications?entry=<id>) scrolls to that row, highlights it and opens it, once per link. With `app` (an
@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import { AppState, RefreshControl, StyleSheet, View } from "react-native";
 
 import { timeOfDay } from "@storelah/shared/logs/days";
+import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
 
 import { LINKS } from "@/lib/links";
 import { serverNow, useCaptures, type CapturesPage } from "@/lib/api/queries/captures";
@@ -155,6 +156,7 @@ export function LogsFeed({
           status={n.status ? { state: n.state, text: n.status } : undefined}
           unread={!scoped && isUnread(c.createdAt, visitStart)}
           highlighted={c.id === entry}
+          divider={!item.last}
           onPress={() => open(c.id)}
         />
       );
@@ -215,7 +217,7 @@ export function LogsFeed({
           {isError && !isFetchNextPageError ? (
             <Banner
               tone="bad"
-              title={scoped ? "Recordings did not load" : "Your notifications did not load"}
+              title={scoped ? NOTIFICATION_LOAD_FAILED.recordings : NOTIFICATION_LOAD_FAILED.list}
               message="Check your connection, then try again."
               action={{ label: "Try Again", onPress: () => void refetch() }}
             />
@@ -234,7 +236,7 @@ export function LogsFeed({
             <Banner
               tone="bad"
               testID="logs-more-error"
-              title="More notifications did not load"
+              title={NOTIFICATION_LOAD_FAILED.more}
               message="Check your connection, then try again."
               action={{ label: "Try Again", onPress: () => loadMore() }}
             />
@@ -251,7 +253,7 @@ export function LogsFeed({
         ) : data ? (
           <Text tone="ink2" style={styles.pad}>
             {scoped
-              ? "Nothing said yet. Tap the orb and talk; it files into this app."
+              ? "Nothing said yet. Tap the orb and talk; it saves into this app."
               : "Everything you say or type will be listed here. Tap the orb and talk."}
           </Text>
         ) : null

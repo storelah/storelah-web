@@ -1,7 +1,10 @@
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+import { CAPTURE_STAGES } from "@storelah/shared/domain/enums";
+import { notificationOf } from "@storelah/shared/logs/notification";
 
 import type { UpcomingRow } from "@storelah/shared/records/component-data";
 
+import { cardStatus } from "@/features/capture/JobCardStack";
 import {
   glanceComponents,
   homeCollection,
@@ -201,19 +204,56 @@ describe("homeStage", () => {
     createdAt: 0,
     ...over,
   });
+  /** A capture saved into Money's Spend table, as the server returns it. */
+  const saved = {
+    capture: { status: "saved", entries: [{ item: "Teh tarik", amount: 2 }] },
+    collection: { label: "Spend", appName: "Money", fields: [{ key: "item", type: "text" }] },
+  } as unknown as CaptureCard["result"];
 
-  it("says what the server is doing in a word or two", () => {
+  it("says what the server is doing in the floating card's words", () => {
     expect(homeStage(card({ state: "sending" }))).toBe("Sending");
     expect(homeStage(card({ state: "sending", waiting: "offline" }))).toBe("Waiting for a connection");
-    expect(homeStage(card({ stage: null }))).toBe("Thinking");
-    expect(homeStage(card({ stage: "transcribing" }))).toBe("Thinking");
-    expect(homeStage(card({ stage: "understanding" }))).toBe("Choosing app");
-    expect(homeStage(card({ stage: "filing", stageDetail: { table: "Expenses" } }))).toBe("Choosing app");
-    expect(homeStage(card({ stage: "saving" }))).toBe("Saving");
+    expect(homeStage(card({ stage: null }))).toBe("Saving…");
+    expect(homeStage(card({ stage: "transcribing" }))).toBe("Working out what you said");
+    expect(homeStage(card({ stage: "understanding" }))).toBe("Understanding what you want");
+    expect(homeStage(card({ stage: "filing", stageDetail: { table: "Expenses" } }))).toBe("Choosing where to save");
+    expect(homeStage(card({ stage: "saving", stageDetail: { table: "Expenses" } }))).toBe("Saving to Expenses");
   });
 
-  it("says how it ended", () => {
-    expect(homeStage(card({ state: "failed" }))).toBe("Not saved");
-    expect(homeStage(card({ state: "filed", routed: true, stageDetail: { app: "Money" } }))).toBe("Saved to Money");
+  it("says it is still saving while a routed entry is filled in, as its Notifications row does", () => {
+    const routed = card({
+      state: "filed",
+      routed: true,
+      stage: "routed",
+      stageDetail: { app: "Money", table: "Spend" },
+    });
+    expect(homeStage(routed)).toBe("Saving…");
+    expect(notificationOf({ status: "processing", appName: "Money", collectionId: "c1" }).status).toBe("Saving…");
+    // Once the save lands the same card carries its result, and the row ticks.
+    expect(homeStage({ ...routed, result: saved })).toBe("Saved to Money");
+  });
+
+  it("says how it ended, in the words its Notifications row uses", () => {
+    expect(homeStage(card({ state: "failed" }))).toBe("Couldn't save");
+    expect(homeStage(card({ state: "failed", held: true, needs: "choose" }))).toBe("Choose where to save");
+    expect(homeStage(card({ state: "failed", needs: "details" }))).toBe("Add details");
+    expect(homeStage(card({ state: "failed", discarded: true }))).toBe("Discarded");
+    expect(homeStage(card({ state: "filed", result: saved }))).toBe("Saved to Spend");
+  });
+
+  it("reads the same as the floating card, whatever the step, but for an entry still being saved", () => {
+    const cards = [
+      card({ state: "sending", kind: "voice" }),
+      card({ state: "sending", waiting: "limited" }),
+      card({ state: "sending", waiting: "signed-out" }),
+      ...CAPTURE_STAGES.map((stage) => card({ stage, stageDetail: { app: "Money", table: "Spend" } })),
+      card({ stage: "deciding" }),
+      card({ state: "filed", result: saved }),
+      card({ state: "failed", error: "Over the limit." }),
+      card({ state: "failed", needs: "details" }),
+      card({ state: "failed", held: true, needs: "choose" }),
+      card({ state: "failed", discarded: true }),
+    ];
+    for (const c of cards) expect(homeStage(c)).toBe(cardStatus(c));
   });
 });

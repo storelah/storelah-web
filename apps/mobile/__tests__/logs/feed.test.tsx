@@ -151,10 +151,10 @@ describe("Notifications feed", () => {
       screen.UNSAFE_getByType(FlashList).props.onEndReached();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(within(footer).getByText("More notifications did not load")).toBeOnTheScreen();
+    expect(within(footer).getByText("Couldn't load more")).toBeOnTheScreen();
     // The loaded logs stay, and the top banner (for a first load that failed) stays hidden.
     expect(screen.getByText("“entry 1”")).toBeOnTheScreen();
-    expect(screen.queryByText("Your notifications did not load")).toBeNull();
+    expect(screen.queryByText("Couldn't load notifications")).toBeNull();
 
     respond({ rows: [row("2", "2026-10-14T05:00:00Z")], nextCursor: null, now: NOW });
     fireEvent.press(within(footer).getByRole("button", { name: /Try Again/ }));
@@ -165,7 +165,24 @@ describe("Notifications feed", () => {
     expect(path(2)).toBe("/api/captures?cursor=cur%202");
   });
 
-  it("names each entry for its app, or Unfiled, with one quiet status where the name does not say it all", async () => {
+  it("says a first load that failed as every Notifications failure is said, with Try Again", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    show(<LogsFeed bottomInset={0} />);
+    expect(await screen.findByText("Couldn't load notifications")).toBeOnTheScreen();
+    expect(screen.getByText("Check your connection, then try again.")).toBeOnTheScreen();
+    respond({ rows: [row("1", "2026-10-15T05:00:00Z")], nextCursor: null, now: NOW });
+    fireEvent.press(screen.getByRole("button", { name: /Try Again/ }));
+    expect(await screen.findByText("“entry 1”")).toBeOnTheScreen();
+    expect(screen.queryByText("Couldn't load notifications")).toBeNull();
+  });
+
+  it("names an app's Recordings in the same words when they fail to load", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    show(<LogsFeed app="app-1" bottomInset={0} />);
+    expect(await screen.findByText("Couldn't load recordings")).toBeOnTheScreen();
+  });
+
+  it("names each entry for its app, or Unsaved, with one quiet status where the name does not say it all", async () => {
     respond({
       rows: [
         row("s", "2026-10-15T05:30:00Z", { status: "saved", appName: "Money", appSlug: "money", collectionId: "c" }),
@@ -184,16 +201,16 @@ describe("Notifications feed", () => {
     expect(within(screen.getByTestId("log-s")).getByText("Money")).toBeOnTheScreen();
     expect(screen.queryByTestId(/^log-s-status/, { includeHiddenElements: true })).toBeNull();
     expect(within(screen.getByTestId("log-s")).UNSAFE_queryAllByType(HugeiconsIcon)).toHaveLength(0);
-    // The rest: "Unfiled", one mark of its own shape, and a word.
+    // The rest: "Unsaved", one mark of its own shape, and a word.
     const says = (id: string, state: string, words: string) => {
       const r = screen.getByTestId(`log-${id}`);
-      expect(within(r).getByText("Unfiled")).toBeOnTheScreen();
+      expect(within(r).getByText("Unsaved")).toBeOnTheScreen();
       expect(within(r).getByText(words)).toBeOnTheScreen();
       expect(screen.getByTestId(`log-${id}-status-${state}`, { includeHiddenElements: true })).toBeOnTheScreen();
     };
-    says("h", "needs", "Choose app");
-    says("w", "working", "Working on it");
-    says("f", "failed", "Not saved");
+    says("h", "needs", "Choose where to save");
+    says("w", "working", "Saving…");
+    says("f", "failed", "Couldn't save");
     expect(within(screen.getByTestId("log-f")).queryByText("Money")).toBeNull();
     says("d", "discarded", "Discarded");
   });
@@ -245,7 +262,7 @@ describe("Notifications feed", () => {
     expect(screen.getByTestId("log-new-unread")).toBeOnTheScreen();
     expect(screen.queryByTestId("log-old-unread")).toBeNull();
     // Status is in words as well as its mark.
-    expect(screen.getByLabelText(/^Unread, Unfiled, “entry new”, .*, Choose app$/)).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^Unread, Unsaved, “entry new”, .*, Choose where to save$/)).toBeOnTheScreen();
     expect(screen.getByLabelText(/^Gym, “entry old”, [^,]+$/)).toBeOnTheScreen();
 
     // The visit is recorded as soon as the screen is shown, but this visit keeps its dots.

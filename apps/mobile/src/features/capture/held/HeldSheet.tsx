@@ -9,6 +9,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
+import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
 
 import { useCaptureQueue } from "@/features/capture/queue";
 import { HeldVoiceSettle } from "@/features/voice/HeldVoiceSettle";
@@ -161,7 +162,7 @@ export function HeldSheet({
           <View style={styles.doneHead}>{close}</View>
           <Banner
             tone="bad"
-            title="Couldn't load this entry"
+            title={NOTIFICATION_LOAD_FAILED.entry}
             message={failureText(view.error)}
             action={{ label: "Try Again", onPress: () => void view.refetch() }}
             testID="held-load-error"

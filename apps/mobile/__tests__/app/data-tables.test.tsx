@@ -139,7 +139,7 @@ describe("My data", () => {
     await waitFor(() => expect(screen.getByTestId("table-sets-count")).toHaveTextContent("2 entries"));
   });
 
-  it("lists entries being filled in first: the server's and this phone's own", async () => {
+  it("lists entries still being saved first: the server's and this phone's own", async () => {
     usePendingStore.getState().add({ captureId: "cap-mine", collectionId: C1, heard: "deadlift 140" });
     routes.push((p) =>
       p === `/api/collections/${C1}/summary`
@@ -148,8 +148,8 @@ describe("My data", () => {
     );
     show();
     await screen.findByTestId("pending-cap-srv");
-    expect(screen.getByText("Filling in… “bench 85”")).toBeTruthy();
-    expect(screen.getByText("Filling in… “deadlift 140”")).toBeTruthy();
+    expect(screen.getByText("Saving… “bench 85”")).toBeTruthy();
+    expect(screen.getByText("Saving… “deadlift 140”")).toBeTruthy();
   });
 
   it("deletes the selected rows at once and Undo restores the batch", async () => {

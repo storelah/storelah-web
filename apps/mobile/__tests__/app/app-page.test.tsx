@@ -212,7 +212,7 @@ describe("app page frame", () => {
     respond(200, bundle());
     respond(200, { rows: [], nextCursor: null, now: "2026-10-16T00:00:00Z" });
     show();
-    await screen.findByText(/files into this app/);
+    await screen.findByText(/saves into this app/);
     expect(call(1).path).toBe("/api/captures?app=app-1");
   });
 

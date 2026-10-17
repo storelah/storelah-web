@@ -6,7 +6,7 @@
  * instead of hiding. Values read through formatValue, as in the app's tables; an empty one reads "Empty" in grey
  * italics. A tap on a value edits it in place when `editable`. Used under a held entry's "What will be saved"
  * (HeldConfirm; one list per entry, each removable when there are several), the voice session's sheet, and read-only
- * under a saved entry's "View stored data" (Notifications, and an app's Recordings, the same list). The app's own
+ * under a saved entry's "View saved data" (Notifications, and an app's Recordings, the same list). The app's own
  * tables (My data) stay tables.
  */
 import { useState } from "react";

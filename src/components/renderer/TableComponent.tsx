@@ -5,6 +5,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import FuseButton from "@/components/reactbits/FuseButton";
 import { UndoToast, type UndoToastState } from "@/components/ui/UndoToast";
 import type { CollectionWithFields, PendingEntry } from "@/lib/apps";
@@ -30,9 +31,9 @@ type Pending = { ids: string[]; done: Promise<{ batchId: string } | null> };
  * the page at once is safe; the button's fuse and a toast then offer Undo for a few seconds, which restores them.
  *
  * Entries on their way in (a capture routed to this table and still being filled in) are listed first as muted
- * "Filling in…" rows with what was said: `filling` from the server, plus those this page's record button has just
- * routed here (the capture queue), so the table does not look empty right after the card flew into the app. They turn
- * into the real rows when the save lands (the page refreshes then).
+ * "Saving…" rows (the word their Notifications row uses) with what was said: `filling` from the server, plus those this
+ * page's record button has just routed here (the capture queue), so the table does not look empty right after the card
+ * flew into the app. They turn into the real rows when the save lands (the page refreshes then).
  */
 export function TableComponent({
   componentId,
@@ -60,7 +61,7 @@ export function TableComponent({
   deleteUrl?: string;
   /**
    * Entries routed to this table and still being filled in (pendingEntries), newest first. Without it (a filtered
-   * view, a preview) no "Filling in…" rows are shown, not even this page's own routed captures.
+   * view, a preview) no "Saving…" rows are shown, not even this page's own routed captures.
    */
   filling?: PendingEntry[];
 }) {
@@ -235,7 +236,8 @@ export function TableComponent({
               <tr key={`pending-${g.captureId}`} aria-busy className="border-t border-line text-ink-3">
                 <td className={`${cell} font-mono text-xs`}>…</td>
                 <td colSpan={fields.length + 1} className="px-4 py-3 align-top whitespace-normal break-words">
-                  Filling in…{g.transcript && ` “${g.transcript}”`}
+                  {NOTIFICATION_STATUS.working}
+                  {g.transcript && ` “${g.transcript}”`}
                 </td>
               </tr>
             ))}

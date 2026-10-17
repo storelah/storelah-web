@@ -1,11 +1,14 @@
+import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
+import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
+import { HugeiconsIcon } from "@hugeicons/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import * as Audio from "expo-audio";
 import { AccessibilityInfo, AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
 import {
@@ -374,10 +377,60 @@ describe("JobCardStack", () => {
     expect(cardStatus(card({ state: "sending" }))).toBe("Sending");
     expect(cardStatus(card({ state: "sending", waiting: "offline" }))).toBe("Waiting for a connection");
     expect(cardStatus(card({ stage: "transcribing" }))).toBe("Working out what you said");
-    expect(cardStatus(card({ stage: "filing", stageDetail: { table: "Expenses" } }))).toBe("Filing in Expenses");
+    expect(cardStatus(card({ stage: "filing", stageDetail: { table: "Expenses" } }))).toBe("Choosing where to save");
     expect(cardStatus(card({ state: "filed", routed: true, stageDetail: { app: "Money" } }))).toBe("Saved to Money");
-    expect(cardStatus(card({ state: "failed" }))).toBe("Not saved");
+    expect(cardStatus(card({ state: "failed" }))).toBe("Couldn't save");
     expect(cardTitle(card({}))).toBe("“nasi lemak”");
+  });
+
+  it("says what a card waiting on the person needs, never that it failed", () => {
+    const warning = jest.spyOn(haptic, "warning");
+    const error = jest.spyOn(haptic, "error");
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const choose = card({ key: "c", state: "failed", held: true, needs: "choose", error: NEEDS_NOTICE });
+    const details = card({ key: "d", state: "failed", needs: "details", error: NEEDS_NOTICE });
+    expect(cardStatus(choose)).toBe("Choose where to save");
+    expect(cardStatus(details)).toBe("Add details");
+    render(<JobCardStack cards={[choose, details]} onDismiss={() => {}} />);
+    expect(screen.getByTestId("job-card-body-c")).toHaveAccessibleName(
+      `“nasi lemak”. Choose where to save. ${NEEDS_NOTICE}`,
+    );
+    expect(screen.getByTestId("job-card-body-d")).toHaveAccessibleName(`“nasi lemak”. Add details. ${NEEDS_NOTICE}`);
+    expect(screen.queryByText(/Couldn't save|confirm|held/i)).toBeNull();
+    // Felt as a nudge, not an error.
+    expect(warning).toHaveBeenCalledTimes(2);
+    expect(error).not.toHaveBeenCalled();
+    expect(announce).toHaveBeenCalledWith(`Choose where to save. ${NEEDS_NOTICE}`);
+    warning.mockRestore();
+    error.mockRestore();
+    announce.mockRestore();
+  });
+
+  it("says Discarded, quietly, once the person throws a held entry away: no failure, no reason, no second haptic", () => {
+    const warning = jest.spyOn(haptic, "warning");
+    const error = jest.spyOn(haptic, "error");
+    const held = card({ key: "x", state: "failed", held: true, needs: "choose", error: NEEDS_NOTICE });
+    const view = render(<JobCardStack cards={[held]} onDismiss={() => {}} />);
+    expect(warning).toHaveBeenCalledTimes(1);
+    // Discarded in the held sheet: the queue reads the capture again and settles the same card.
+    const discarded = card({ key: "x", state: "failed", held: false, discarded: true });
+    view.rerender(<JobCardStack cards={[discarded]} onDismiss={() => {}} />);
+    expect(cardStatus(discarded)).toBe("Discarded");
+    const body = screen.getByTestId("job-card-body-x");
+    expect(body).toHaveAccessibleName("“nasi lemak”. Discarded");
+    expect(within(body).getByText("Discarded")).toBeOnTheScreen();
+    expect(screen.queryByText(/Couldn't save|not saved|Notifications/)).toBeNull();
+    // A dash, as its Notifications row has it, never the failure's crossed circle.
+    const marks = within(body)
+      .UNSAFE_getAllByType(HugeiconsIcon)
+      .map((i) => i.props.icon);
+    expect(marks).toEqual([MinusSignIcon]);
+    expect(marks).not.toContain(CancelCircleIcon);
+    // The Discard button played the one haptic for it.
+    expect(error).not.toHaveBeenCalled();
+    expect(warning).toHaveBeenCalledTimes(1);
+    warning.mockRestore();
+    error.mockRestore();
   });
 
   it("titles a saved card by its entry", () => {
@@ -395,7 +448,7 @@ describe("JobCardStack", () => {
       `“kopi o”. Waiting for a connection. ${WAITING_NOTE}`,
     );
     const late = card({ key: "l", state: "failed", error: "Nothing heard", late: true });
-    expect(cardLabel(late, null, cardStatus(late))).toBe(`Not saved. Nothing heard. ${LATE_NOTE}`);
+    expect(cardLabel(late, null, cardStatus(late))).toBe(`Couldn't save. Nothing heard. ${LATE_NOTE}`);
     render(<JobCardStack cards={[waiting]} onDismiss={() => {}} />);
     expect(screen.getByLabelText(new RegExp(WAITING_NOTE.replace(/[.;]/g, "\\$&")))).toBeOnTheScreen();
   });
@@ -406,12 +459,12 @@ describe("JobCardStack", () => {
     const cards = [
       card({ key: "old" }),
       card({ key: "a", state: "filed" }),
-      card({ key: "b", state: "failed", error: "This was not saved." }),
+      card({ key: "b", state: "failed", error: "Nothing was heard." }),
       card({ key: "d", state: "sending", waiting: "offline" }),
     ];
     render(<JobCardStack cards={cards} onDismiss={onDismiss} />);
     expect(screen.queryByTestId("job-card-old")).toBeNull();
-    expect(screen.getByText("This was not saved.")).toBeOnTheScreen();
+    expect(screen.getByText("Nothing was heard.")).toBeOnTheScreen();
     expect(screen.getByText("Waiting for a connection")).toBeOnTheScreen();
     act(() => jest.advanceTimersByTime(FILED_REST_MS));
     expect(onDismiss).toHaveBeenCalledWith("a");
@@ -456,7 +509,7 @@ describe("JobCardStack", () => {
       node = node.parent;
     }
     // iOS has no live regions: the outcome is announced once, with the haptic.
-    expect(announce).toHaveBeenCalledWith("Not saved. Too quiet to hear.");
+    expect(announce).toHaveBeenCalledWith("Couldn't save. Too quiet to hear.");
     announce.mockRestore();
   });
 

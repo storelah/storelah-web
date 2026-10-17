@@ -15,6 +15,7 @@ import Animated from "react-native-reanimated";
 import {
   confirmBody,
   DISCARD_BODY,
+  HELD_FAILED,
   offeredPlaces,
   otherPlaces,
   placeFields,
@@ -42,9 +43,6 @@ import { COLORS, RADII, SPACE } from "@/ui/tokens";
 import { EntryFields, FieldValueInput } from "./EntryFields";
 
 const ROW_MIN_HEIGHT = 56;
-
-const NOT_SAVED = "Not saved. Check your connection, then try again.";
-const NOT_DISCARDED = "Not discarded. Check your connection, then try again.";
 
 export function HeldConfirm({
   result,
@@ -96,7 +94,7 @@ export function HeldConfirm({
       if (now && now.capture.status !== "needs_confirmation") onChange(now);
       else {
         haptic.error();
-        setError(failureText(e, busy === "discard" ? NOT_DISCARDED : NOT_SAVED));
+        setError(failureText(e, busy === "discard" ? HELD_FAILED.discard : HELD_FAILED.confirm));
       }
       return null;
     }

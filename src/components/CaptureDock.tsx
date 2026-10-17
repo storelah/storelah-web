@@ -10,8 +10,8 @@ import LatticeLoader from "@/components/reactbits/LatticeLoader";
 import { cx } from "@/components/ui";
 import { GlassOrb } from "@/components/GlassOrb";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
-import { CAPTURE_CHANGED, captureQueue, UNFILLED_NOTICE, type CaptureCard, type CaptureChangedDetail } from "@/lib/audio/capture-queue";
-import { routedApp, stepLabel } from "@/lib/audio/capture-stage";
+import { CAPTURE_CHANGED, captureQueue, NEEDS_NOTICE, type CaptureCard, type CaptureChangedDetail } from "@/lib/audio/capture-queue";
+import { routedApp, stepLabel, unsavedOf, type Unsaved } from "@/lib/audio/capture-stage";
 import { MAX_TEXT_CHARS } from "@/lib/ingest/upload";
 import type { Field } from "@/lib/db/schema";
 import type { CaptureDTO } from "@storelah/shared/domain/dto";
@@ -44,11 +44,21 @@ const WAVE_BARS = 48;
 const FILED_REST_MS = 350;
 const FLY_S = 0.45;
 const FAILED_STAY_MS = 8000;
+/**
+ * The colour of a card's mark once it ended without a save (unsavedOf), as its Notifications row has it: amber while it
+ * waits on the person, quiet for a discard, red only for a real failure.
+ */
+const UNSAVED_COLOR: Record<Unsaved["state"], string> = {
+  needs: "var(--color-warn)",
+  discarded: "var(--color-ink-3)",
+  failed: "var(--color-bad)",
+};
 
 /**
  * One capture on its way (src/lib/audio/capture-queue.ts): sending -> thinking -> filed (ticked, then binned into its
  * app), or -> failed. A capture held for confirmation (not sure which app) opens a drawer that settles it by voice
- * (HeldCaptureDrawer); once settled its card is filed and bins like any other. Swiped away, it points to Notifications.
+ * (HeldCaptureDrawer); once settled its card is filed and bins like any other, or, discarded, quietly says so. Swiped
+ * away, it points to Notifications.
  */
 type Job = CaptureCard;
 
@@ -72,11 +82,11 @@ type Phase = "idle" | "recording";
  * that finished while the person was away get their card on the next open. Each
  * capture shows a small status card stacked just above the button, out of the way. Its status row (LatticeLoader)
  * names the capture job's real step in words, as the server reports it (captures.stage: "Working out what you said",
- * "Understanding what you want", "Filing in Expenses", "Filling in the details", "Saving to Expenses"); when it is
+ * "Understanding what you want", "Choosing where to save", "Filling in the details", "Saving to Expenses"); when it is
  * filed the card is ticked and flies into its app (any element with a matching `data-bin-target="<app slug>"`). That
  * happens as soon as the job has routed the entry to a confident table ("Saved to Money"), while its values are still
  * being filled in; the page data is refreshed when the save itself lands (a `capture:changed` with `final`), and an
- * entry that could not be filled in after all comes back as a quiet "check Notifications" card.
+ * entry that could not be filled in after all comes back as a quiet "Add details" card, waiting in Notifications.
  *
  * It is drawn as a luminous blue glass orb with voice bars that follow the voice (GlassOrb).
  *
@@ -190,7 +200,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
     try {
       blob = await rec.stop();
     } catch (e) {
-      setNote(`Not saved: ${(e as Error).message}`);
+      setNote(`Couldn't save: ${(e as Error).message}`);
       return;
     }
     void captureQueue.submit({ kind: "voice", audio: blob, appId });
@@ -366,7 +376,7 @@ export function CaptureDock({ appId }: { appId?: string }) {
       onSettled={() => {
         const key = settling?.key;
         setSettling(null);
-        // The card turns filed and flies into its app (JobCard), which refreshes the page.
+        // Saved, the card turns filed and flies into its app (JobCard), which refreshes the page; discarded, it says so.
         if (key) void captureQueue.recheck(key);
       }}
     />
@@ -512,7 +522,7 @@ function useDockDemo(): DockDemo | null {
     case "routed":
       return card({ state: "filed", routed: true, stage: "routed", stageDetail: { ...detail, appSlug: "money" } });
     case "unfilled":
-      return card({ state: "failed", error: UNFILLED_NOTICE });
+      return card({ state: "failed", needs: "details", error: NEEDS_NOTICE });
     case "held":
     case "held-long":
     case "held-missing":
@@ -624,7 +634,7 @@ function demoHeld(mode: "held" | "held-long" | "held-missing"): Job {
  */
 function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; reduce: boolean; onBinned: () => void; onDismiss: () => void; settling: boolean }) {
   const card = useRef<HTMLDivElement>(null);
-  // The step the server is really on, in words ("Understanding what you want", "Filing in Expenses").
+  // The step the server is really on, in words ("Understanding what you want", "Choosing where to save").
   const step = stepLabel(job.stage, job.stageDetail);
   const latest = useRef({ onBinned, onDismiss });
   useEffect(() => {
@@ -633,6 +643,7 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
 
   const filed = job.state === "filed";
   const failed = job.state === "failed";
+  const unsaved = unsavedOf(job);
   // Routed: the app is known from the step before the entry is saved (and before the result exists).
   const slug = job.result?.collection?.appSlug ?? job.stageDetail?.appSlug ?? undefined;
   // Still on its way to the server: kept in the outbox, so it is safe to close the tab.
@@ -694,7 +705,9 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
             status={filed ? "done" : failed ? "error" : "working"}
             label={job.state === "sending" ? sendingLabel : step}
             doneLabel={home ? `Saved to ${home}` : "Saved"}
-            errorLabel="Not saved"
+            // Ended without a save, as its Notifications row says it (unsavedOf): what it waits on the person for
+            // ("Choose where to save", in amber), "Discarded" (quiet), else "Couldn't save" (red).
+            errorLabel={unsaved.text}
             showTimer={!filed && !failed}
             pattern="orbit"
             cellSize={4}
@@ -703,7 +716,7 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
             // The loader sets its size through a class the Tailwind scanner misses (it abuts a template expression), so set it here too.
             className="text-[13px]"
             doneColor="var(--color-ok)"
-            errorColor="var(--color-bad)"
+            errorColor={UNSAVED_COLOR[unsaved.state]}
           />
         </div>
         {failed && job.error && <p className="text-xs leading-relaxed text-ink-2">{job.error}</p>}

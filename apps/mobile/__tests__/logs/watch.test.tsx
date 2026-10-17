@@ -1,5 +1,5 @@
-// Logs rows still being worked on elsewhere (the web, another device, a capture this phone's queue does not follow)
-// flip to their outcome while the screen is open, without a pull (web useWatchCaptures).
+// Notifications rows still being worked on elsewhere (the web, another device, a capture this phone's queue does not
+// follow) flip to their outcome while the screen is open, without a pull (web useWatchCaptures).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { useEffect } from "react";
@@ -115,7 +115,7 @@ function show() {
     </QueryClientProvider>,
   );
 }
-const tile = (id: string) => screen.getByTestId(`log-${id}`);
+const entryRow = (id: string) => screen.getByTestId(`log-${id}`);
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -147,8 +147,8 @@ describe("watching processing rows", () => {
       now: NOW,
     }));
     show();
-    expect(await screen.findByText("Listening back…")).toBeOnTheScreen();
-    expect(tile("w")).toHaveAccessibleName(/Working on it/);
+    expect(await screen.findByText("Working out what you said…")).toBeOnTheScreen();
+    expect(entryRow("w")).toHaveAccessibleName(/Saving…/);
     expect(streams.map((s) => s.id)).toEqual(["w"]);
     const listAsks = () => paths().filter((p) => p === "/api/captures").length;
     expect(listAsks()).toBe(1);
@@ -161,7 +161,7 @@ describe("watching processing rows", () => {
     status = "saved";
     act(() => streams[0].message(JSON.stringify(view("w", "saved", "two eggs"))));
     expect(await screen.findByText("“two eggs”")).toBeOnTheScreen();
-    expect(tile("w")).toHaveAccessibleName(/Saved/);
+    expect(entryRow("w")).toHaveAccessibleName(/Saved/);
     expect(listAsks()).toBe(2);
     expect(streams[0].closed).toBe(true);
   });
@@ -170,7 +170,7 @@ describe("watching processing rows", () => {
     let transcript = "";
     serve(() => ({ rows: [row("w", "processing", { transcript })], nextCursor: null, now: NOW }));
     show();
-    await screen.findByText("Listening back…");
+    await screen.findByText("Working out what you said…");
     act(() => streams[0].message(JSON.stringify(view("w", "processing"))));
     transcript = "a coffee";
     act(() => streams[0].message(JSON.stringify(view("w", "processing", "a coffee"))));
@@ -190,7 +190,7 @@ describe("watching processing rows", () => {
       return json(view(id, "failed"));
     });
     show();
-    await screen.findAllByText("Listening back…");
+    await screen.findAllByText("Working out what you said…");
     expect(streams.map((s) => s.id)).toEqual(["a", "b", "x"]);
     // Each stream says where it is on connect, so neither falls back to polling.
     act(() => streams.forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
@@ -203,9 +203,9 @@ describe("watching processing rows", () => {
         .filter((p) => p.startsWith("/api/captures/"))
         .every((p) => p === "/api/captures/c"),
     ).toBe(true);
-    await waitFor(() => expect(tile("c")).toHaveAccessibleName(/Not saved/));
+    await waitFor(() => expect(entryRow("c")).toHaveAccessibleName(/Couldn't save/));
     expect(paths().filter((p) => p === "/api/captures")).toHaveLength(2);
-    expect(tile("a")).toHaveAccessibleName(/Working on it/);
+    expect(entryRow("a")).toHaveAccessibleName(/Saving…/);
   });
 
   it("shares the queue's stream slots with the dock's captures", async () => {
@@ -216,7 +216,7 @@ describe("watching processing rows", () => {
       (id) => json(view(id, "processing")),
     );
     show();
-    await screen.findAllByText("Listening back…");
+    await screen.findAllByText("Working out what you said…");
     // The dock holds one of the queue's slots, so the list follows one row fewer and polls the rest.
     expect(streams.map((s) => s.id)).toEqual(["dock", "a", "b"]);
     act(() => streams.forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
@@ -230,7 +230,7 @@ describe("watching processing rows", () => {
       (id) => json(view(id, "processing")),
     );
     show();
-    await screen.findByText("Listening back…");
+    await screen.findByText("Working out what you said…");
     expect(streams).toHaveLength(1);
     await act(async () => void jest.advanceTimersByTime(3_000));
     expect(streams[0].closed).toBe(true);
@@ -245,7 +245,7 @@ describe("watching processing rows", () => {
       (id) => json(view(id, "saved")),
     );
     show();
-    await screen.findByText("Listening back…");
+    await screen.findByText("Working out what you said…");
     await act(async () => void jest.advanceTimersByTime(PROCESSING_CHECK_MS * 4));
     expect(streams).toHaveLength(0);
     expect(paths()).toEqual(["/api/captures"]);
@@ -261,7 +261,7 @@ describe("watching processing rows", () => {
       (id) => json(view(id, "processing")),
     );
     show();
-    await screen.findAllByText("Listening back…");
+    await screen.findAllByText("Working out what you said…");
     expect(streams).toHaveLength(MAX_STREAMS);
     act(() => streams.forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
 

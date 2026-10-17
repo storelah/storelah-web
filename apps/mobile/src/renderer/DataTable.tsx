@@ -1,6 +1,6 @@
 // A table of entries (web TableComponent.tsx), shared by the table view and "My data": a card with the title, the
 // "Add Entry" toggle that opens the collection's form in place, a grid of the columns that scrolls sideways on its own,
-// "Filling in…" rows for captures still on their way in, and the count with "Load More" under it. With `selection`,
+// "Saving…" rows for captures still on their way in, and the count with "Load More" under it. With `selection`,
 // tapping rows selects them and a Delete button appears; Undo for a delete is a banner that stays until dismissed
 // (04-DESIGN-SYSTEM.md: no timed UI carrying actions). The data and the delete live with the caller.
 import { memo, useCallback, useState } from "react";
@@ -9,6 +9,7 @@ import Animated from "react-native-reanimated";
 
 import type { PendingEntry } from "@storelah/shared/domain/dto";
 import { formatValue } from "@storelah/shared/format";
+import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import type { FormConfig } from "@storelah/shared/registry/components";
 
 import type { TableRow } from "@/lib/api/queries/rows";
@@ -112,12 +113,14 @@ const GridRow = memo(function GridRow({
   );
 });
 
+/** A capture still on its way into this table, worded as its Notifications row ("Saving…"), with what was said. */
 function PendingRow({ entry }: { entry: PendingEntry }) {
+  const text = `${NOTIFICATION_STATUS.working}${entry.transcript ? ` “${entry.transcript}”` : ""}`;
   return (
     <View
       style={styles.row}
       accessible
-      accessibilityLabel={`Filling in${entry.transcript ? `: ${entry.transcript}` : ""}`}
+      accessibilityLabel={text}
       accessibilityState={{ busy: true }}
       testID={`pending-${entry.captureId}`}
     >
@@ -126,7 +129,7 @@ function PendingRow({ entry }: { entry: PendingEntry }) {
       </View>
       <View style={[styles.cell, styles.pending]}>
         <Text tone="ink3" numberOfLines={3}>
-          {`Filling in…${entry.transcript ? ` “${entry.transcript}”` : ""}`}
+          {text}
         </Text>
       </View>
     </View>

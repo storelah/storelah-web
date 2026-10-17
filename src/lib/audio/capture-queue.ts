@@ -17,7 +17,7 @@ import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { canKeepalive, type OutboxItem } from "./outbox-core";
 import { allItems, deleteItem, putItem, registerOutboxWorker, requestBackgroundSync, updateItem } from "./outbox";
 
-export { CAPTURE_CHANGED, UNFILLED_NOTICE, type CaptureCard, type CaptureChangedDetail, type PendingRow } from "@storelah/shared/capture/queue-core";
+export { CAPTURE_CHANGED, NEEDS_NOTICE, type CaptureCard, type CaptureChangedDetail, type PendingRow } from "@storelah/shared/capture/queue-core";
 
 /** One promise per wait for the next `online` event / the tab becoming visible, shared by every waiter. */
 let nextOnline: Promise<void> | null = null;

@@ -1,8 +1,8 @@
 /**
  * The places a held capture's picker offers (web HeldConfirm.tsx and the Expo app's held sheet): the places it was
  * offered (heldPlaces) under their current names and icons, each with the entry built for it, and every other table of
- * the person's grouped by app for "Another app…". Also how a saved entry is named (rowName) and the request bodies the
- * picker sends (POST /api/captures/:id, CaptureActionRequest).
+ * the person's grouped by app for "Another app…". Also how a saved entry is named (rowName), the request bodies the
+ * picker sends (POST /api/captures/:id, CaptureActionRequest) and what it says when one gets no answer (HELD_FAILED).
  */
 import type { CaptureResponse, FieldLike, HeldPlaceOption } from "../domain/dto";
 import { heldPlaces } from "./held-reason";
@@ -103,6 +103,15 @@ export const confirmBody = (collectionId: string, entries: Rows = []) =>
   ({ action: "confirm", collectionId, entries }) as const;
 /** POST /api/captures/:id to throw a held capture away. */
 export const DISCARD_BODY = { action: "discard" } as const;
+
+/**
+ * What the picker says when a save or a discard fails and the server gave no reason of its own (no answer came back),
+ * the same on the web and in the Expo app. A reason the server did give is shown as it is.
+ */
+export const HELD_FAILED = {
+  confirm: "Couldn't save. Check your connection, then try again.",
+  discard: "Couldn't discard. Check your connection, then try again.",
+} as const;
 
 /** What to call a saved row: its first filled text value, else its first filled value. */
 export function rowName(fields: readonly Pick<FieldLike, "key" | "type">[], data: Record<string, unknown>): string {

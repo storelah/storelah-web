@@ -1,8 +1,9 @@
 // The notification-style pieces shared by Notifications and Chats (web notifications/rows.tsx): a day header, the icon
 // tile (Chats) and a row. A Notifications row is text only: the app it went into and the time on top, what was said
 // under it, and, when there is one, its status as one quiet mark and a word. Its colours come from the ink it is drawn
-// in (the dark Notifications screen, an app's light Recordings view). Rows are recycled by FlashList, so nothing here
-// animates on mount.
+// in (the dark Notifications screen, an app's light Recordings view). Rows in a day are parted by a hairline in the
+// ink's faintest line, inset to the text as iOS lists inset theirs, and none under a day's last row (its next day's
+// header parts them). Rows are recycled by FlashList, so nothing here animates on mount.
 import { memo, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -16,13 +17,15 @@ import { HOME, SPACE, useInk, type Tone } from "@/ui/tokens";
 
 import { StatusMark } from "./marks";
 
-export type DayItem<T> = { type: "header"; key: string; label: string } | { type: "row"; key: string; row: T };
+/** A row item's `last`: the last row of its day, drawn without the hairline under it. */
+export type DayItem<T> =
+  { type: "header"; key: string; label: string } | { type: "row"; key: string; row: T; last: boolean };
 
 /** Rows flattened under their day headers, for one FlashList. `now` is the server's clock, never the phone's. */
 export function dayItems<T extends { id: string }>(rows: T[], at: (r: T) => string, now: Date): DayItem<T>[] {
   return groupByDay(rows, at).flatMap((g) => [
     { type: "header" as const, key: `day-${g.key}`, label: dayLabel(g.key, now) },
-    ...g.items.map((row) => ({ type: "row" as const, key: row.id, row })),
+    ...g.items.map((row, n) => ({ type: "row" as const, key: row.id, row, last: n === g.items.length - 1 })),
   ]);
 }
 
@@ -52,11 +55,13 @@ type LogRowProps = {
   title: string;
   /** The time ("4:41 pm", "Updated 4:41 pm"). */
   meta: string;
-  /** One quiet status and its word ("Choose app"); none for an entry its app's name already explains. */
+  /** One quiet status and its word ("Choose where to save"); none for an entry its app's name already explains. */
   status?: { state: NotificationState; text: string };
   unread?: boolean;
   /** The entry a link asked for. */
   highlighted?: boolean;
+  /** A hairline under the row: every row of a day but its last. */
+  divider?: boolean;
   onPress?: () => void;
   testID?: string;
 };
@@ -69,6 +74,7 @@ export const LogRow = memo(function LogRow({
   status,
   unread,
   highlighted,
+  divider,
   onPress,
   testID,
 }: LogRowProps) {
@@ -110,6 +116,13 @@ export const LogRow = memo(function LogRow({
             ) : null}
           </View>
         ) : null}
+        {divider ? (
+          <View
+            testID={testID ? `${testID}-divider` : undefined}
+            pointerEvents="none"
+            style={[styles.divider, { backgroundColor: ink.line }]}
+          />
+        ) : null}
       </View>
     </>
   );
@@ -142,6 +155,9 @@ export const LogRow = memo(function LogRow({
   );
 });
 
+const ROW_PAD_RIGHT = SPACE.md;
+const ROW_PAD_V = SPACE.sm + SPACE.xs;
+
 const styles = StyleSheet.create({
   header: { paddingHorizontal: SPACE.md + SPACE.xs, paddingTop: SPACE.lg, paddingBottom: SPACE.xs },
   // The left inset leaves room for the unread dot in the gutter, as Mail draws it.
@@ -151,19 +167,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: SPACE.md,
     paddingLeft: SPACE.md + SPACE.xs,
-    paddingRight: SPACE.md,
-    paddingVertical: SPACE.sm + SPACE.xs,
+    paddingRight: ROW_PAD_RIGHT,
+    paddingVertical: ROW_PAD_V,
   },
   unread: {
     position: "absolute",
     left: 6,
-    top: SPACE.sm + SPACE.xs + 6,
+    top: ROW_PAD_V + 6,
     width: 8,
     height: 8,
     borderRadius: 4,
     backgroundColor: HOME.active,
   },
-  text: { flex: 1, gap: 2 },
+  // Stretched to the row's height, so the divider at its foot sits on the row's bottom edge whatever the text's height.
+  text: { flex: 1, alignSelf: "stretch", justifyContent: "center", gap: 2 },
+  // From the text's left edge to the trailing edge of the screen, in the row's bottom padding.
+  divider: {
+    position: "absolute",
+    left: 0,
+    right: -ROW_PAD_RIGHT,
+    bottom: -ROW_PAD_V,
+    height: StyleSheet.hairlineWidth,
+  },
   top: { flexDirection: "row", alignItems: "baseline", gap: SPACE.sm },
   name: { flex: 1 },
   status: { flexDirection: "row", alignItems: "center", gap: SPACE.xs + 2, paddingTop: 2 },
