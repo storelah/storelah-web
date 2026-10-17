@@ -43,33 +43,61 @@ export function sniffAudio(b: Uint8Array): AudioFormat | null {
   return null;
 }
 
+/** The fields of a WAV's "fmt " chunk. */
+type WavFmt = { audioFormat: number; channels: number; sampleRate: number; byteRate: number; blockAlign: number; bitsPerSample: number };
+
+/**
+ * A RIFF/WAVE file's chunks walked up to its "data" chunk (any others, such as iOS's JUNK and FLLR, skipped): the
+ * "fmt " fields read before it (null when none came first or it is cut short), and where the samples start and how
+ * many bytes the header says they take (never checked here). Null when the bytes are not a RIFF/WAVE file, carry a
+ * second "fmt " chunk before "data" or have no "data" chunk. wavSeconds (strict) and the speech-to-text timeout
+ * (src/lib/ai/asr.ts audioSeconds, lenient) both read it.
+ */
+export function wavLayout(b: Uint8Array): { fmt: WavFmt | null; dataStart: number; dataSize: number } | null {
+  if (!ascii(b, 0, "RIFF") || !ascii(b, 8, "WAVE")) return null;
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let fmt: WavFmt | null = null;
+  let sawFmt = false;
+  let at = 12;
+  while (at + 8 <= b.length) {
+    const size = view.getUint32(at + 4, true);
+    if (ascii(b, at, "fmt ")) {
+      if (sawFmt) return null;
+      sawFmt = true;
+      if (size >= 16 && at + 24 <= b.length) {
+        fmt = {
+          audioFormat: view.getUint16(at + 8, true),
+          channels: view.getUint16(at + 10, true),
+          sampleRate: view.getUint32(at + 12, true),
+          byteRate: view.getUint32(at + 16, true),
+          blockAlign: view.getUint16(at + 20, true),
+          bitsPerSample: view.getUint16(at + 22, true),
+        };
+      }
+    }
+    if (ascii(b, at, "data")) return { fmt, dataStart: at + 8, dataSize: size };
+    at += 8 + size + (size % 2);
+  }
+  return null;
+}
+
 /**
  * Seconds of audio in a WAV in the recorder's format; null for any other WAV (another encoding, rate, channel count
  * or sample size, or a byte rate / block align that does not match them) or an unreadable header. The length is the
  * bytes after the "data" chunk header at the fixed byte rate, so a forged size or rate in the header cannot shorten it.
  */
 export function wavSeconds(b: Uint8Array): number | null {
-  if (!ascii(b, 0, "RIFF") || !ascii(b, 8, "WAVE")) return null;
-  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  let fmtOk = false;
-  let at = 12;
-  while (at + 8 <= b.length) {
-    const size = view.getUint32(at + 4, true);
-    if (ascii(b, at, "fmt ")) {
-      if (size < 16 || at + 24 > b.length) return null;
-      fmtOk =
-        view.getUint16(at + 8, true) === WAV_FORMAT.audioFormat &&
-        view.getUint16(at + 10, true) === WAV_FORMAT.channels &&
-        view.getUint32(at + 12, true) === WAV_FORMAT.sampleRate &&
-        view.getUint32(at + 16, true) === WAV_BYTE_RATE &&
-        view.getUint16(at + 20, true) === WAV_BLOCK_ALIGN &&
-        view.getUint16(at + 22, true) === WAV_FORMAT.bitsPerSample;
-      if (!fmtOk) return null;
-    }
-    if (ascii(b, at, "data")) return fmtOk ? (b.length - (at + 8)) / WAV_BYTE_RATE : null;
-    at += 8 + size + (size % 2);
-  }
-  return null;
+  const layout = wavLayout(b);
+  const fmt = layout?.fmt;
+  if (!layout || !fmt) return null;
+  const ok =
+    fmt.audioFormat === WAV_FORMAT.audioFormat &&
+    fmt.channels === WAV_FORMAT.channels &&
+    fmt.sampleRate === WAV_FORMAT.sampleRate &&
+    fmt.byteRate === WAV_BYTE_RATE &&
+    fmt.blockAlign === WAV_BLOCK_ALIGN &&
+    fmt.bitsPerSample === WAV_FORMAT.bitsPerSample;
+  return ok ? (b.length - layout.dataStart) / WAV_BYTE_RATE : null;
 }
 
 // MPEG audio frame headers: bitrates in kbit/s by "<MPEG-1 ? 1 : 2>-<layer>", sample rates by version bits.
