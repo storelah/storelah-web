@@ -16,6 +16,7 @@ import {
 
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
+import { label } from "@/ui/copy";
 import { Icon } from "@/ui/Icon";
 import { ListDivider } from "@/ui/ListRow";
 import { PressableScale } from "@/ui/Pressable";
@@ -25,8 +26,8 @@ import { COLORS, SPACE } from "@/ui/tokens";
 import { DEVICE_REGION } from "./speaker";
 
 const LANGS: { lang: SpeechLang; label: string; none: string }[] = [
-  { lang: "en", label: "English Voice", none: "No English voice on this phone." },
-  { lang: "ms", label: "Malay Voice", none: "No Malay voice on this phone; Malay lines use the English voice." },
+  { lang: "en", label: label("English Voice"), none: "No English voice on this phone." },
+  { lang: "ms", label: label("Malay Voice"), none: "No Malay voice on this phone; Malay lines use the English voice." },
 ];
 
 export function VoicePicker({

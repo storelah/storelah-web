@@ -17,7 +17,7 @@ export type ListRowProps = {
   subtitle?: string;
   icon?: IconName;
   iconTone?: Tone;
-  /** A short value on the trailing edge (a count, a status). */
+  /** A short value on the trailing edge (a count, a status): the app's own copy, cased like `title`. */
   value?: string;
   /** Pressable rows show a chevron (unless `accessory` is `none`) and announce as buttons (or `link` when they leave the app). */
   onPress?: () => void;
@@ -37,7 +37,7 @@ export function ListRow({
   subtitle,
   icon,
   iconTone = "ink2",
-  value,
+  value: writtenValue,
   onPress,
   accessibilityRole = "button",
   accessibilityHint,
@@ -47,6 +47,7 @@ export function ListRow({
   testID,
 }: ListRowProps) {
   const title = verbatim ? written : platformLabel(written);
+  const value = writtenValue ? platformLabel(writtenValue) : undefined;
   const body = (
     <>
       {icon ? <Icon name={icon} tone={destructive ? "bad" : iconTone} /> : null}

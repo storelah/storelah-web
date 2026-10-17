@@ -9,6 +9,7 @@ import { StyleSheet } from "react-native";
 import Animated, { FadeOut, useReducedMotion, withTiming } from "react-native-reanimated";
 
 import { LINKS } from "@/lib/links";
+import { label } from "@/ui/copy";
 import { Icon } from "@/ui/Icon";
 import { EASE_IN_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
@@ -48,14 +49,14 @@ export function BuildAppButton() {
     <PressableScale
       onPress={() => router.push(LINKS.build)}
       accessibilityRole="button"
-      accessibilityLabel="Build App"
+      accessibilityLabel={label("Build App")}
       testID="build-app"
       style={styles.button}
     >
       {open ? (
         <Animated.View exiting={reduced ? FADE_ONLY : foldOut} style={styles.label} testID="build-app-label">
           <Text variant="label" system numberOfLines={1} maxFontSizeMultiplier={1.3}>
-            Build App
+            {label("Build App")}
           </Text>
         </Animated.View>
       ) : null}

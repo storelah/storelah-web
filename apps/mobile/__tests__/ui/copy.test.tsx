@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react-native";
-import { Platform } from "react-native";
+import { Alert, Platform } from "react-native";
 
 import { headerTitle } from "../../src/features/shell/headers";
+import { confirmDestructive, inform } from "../../src/ui/alerts";
 import { Banner } from "../../src/ui/Banner";
 import { Button } from "../../src/ui/Button";
 import { KEEP_CAPITALISED, label } from "../../src/ui/copy";
@@ -134,6 +135,38 @@ describe("primitives on Android", () => {
   it("header titles are sentence case", () => {
     expect(headerTitle("Delete Account")).toBe("Delete account");
     expect(headerTitle("Settings")).toBe("Settings");
+  });
+
+  it("a ListRow's trailing value is cased like its title", () => {
+    render(<ListRow title="Sign Out" value="Signing Out…" testID="sign-out" />);
+    expect(screen.getByTestId("sign-out-value")).toHaveTextContent("Signing out…");
+  });
+
+  it("alerts name their title and action the way the controls that open them do", () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    void confirmDestructive("Delete Your Account?", "This can't be undone.", "Delete Account");
+    expect(alert).toHaveBeenLastCalledWith(
+      "Delete your account?",
+      "This can't be undone.",
+      [expect.objectContaining({ text: "Cancel" }), expect.objectContaining({ text: "Delete account" })],
+      expect.anything(),
+    );
+    void inform("Account Deleted", "Your account and its data were deleted.");
+    expect(alert).toHaveBeenLastCalledWith(
+      "Account deleted",
+      "Your account and its data were deleted.",
+      expect.anything(),
+      expect.anything(),
+    );
+    // A title naming user content is cased by the caller and shown as given.
+    void confirmDestructive(label`Delete “${"Gym Log"}”?`, "Gone for good.", "Delete App", { verbatim: true });
+    expect(alert).toHaveBeenLastCalledWith(
+      "Delete “Gym Log”?",
+      "Gone for good.",
+      [expect.anything(), expect.objectContaining({ text: "Delete app" })],
+      expect.anything(),
+    );
+    alert.mockRestore();
   });
 });
 

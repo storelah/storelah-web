@@ -8,6 +8,7 @@ import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 import { ApiFailure } from "@/lib/api/client";
 import { useDeleteApp, type AppBundle } from "@/lib/api/queries/apps";
 import { confirmDestructive } from "@/ui/alerts";
+import { label } from "@/ui/copy";
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
 import { Text } from "@/ui/Text";
@@ -28,9 +29,10 @@ export function DeleteApp({ app }: { app: Pick<AppBundle["app"], "slug" | "name"
     Keyboard.dismiss();
     setError(null);
     const ok = await confirmDestructive(
-      `Delete “${app.name}”?`,
+      label`Delete “${app.name}”?`,
       "All of its tables, entries, recordings and views are removed for good.",
       "Delete App",
+      { verbatim: true },
     );
     if (!ok) return;
     remove.mutate(typed.trim(), {
