@@ -18,6 +18,7 @@ import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { CARD_SHADOW, COLORS, RADII, SPACE, type Tone } from "@/ui/tokens";
+import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
 import { binTarget, remeasureBinTarget } from "@/store/bin-targets";
 import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
 import type { WindowRect } from "@/ui/Menu";
@@ -197,9 +198,17 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
   const filed = card.state === "filed";
   const failed = card.state === "failed";
   const ending = cardEnding(card);
-  const look = ending ? ENDING_LOOK[ending] : null;
+  // A choice made in the held drawer, saving in the background: "Saving…", then "Saved to Money" or "Couldn't save".
+  const save = useHeldSaves((s) => (card.captureId && !filed ? s.saves[card.captureId] : undefined));
+  const look = save
+    ? save.state === "saving"
+      ? null
+      : ENDING_LOOK[save.state === "saved" ? "filed" : "failed"]
+    : ending
+      ? ENDING_LOOK[ending]
+      : null;
   const title = cardTitle(card);
-  const status = cardStatus(card);
+  const status = save ? heldSaveLine(save).text : cardStatus(card);
   const slug = cardAppSlug(card);
   const self = useRef<View>(null);
   /** Where the card sat when it was filed, in window coordinates (the start of its flight). */

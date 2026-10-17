@@ -1,29 +1,29 @@
-// A held entry, settled in one tap (web HeldConfirm.tsx). An entry is held almost always because the app it belongs to
-// was unclear, so the sheet asks that and nothing else: "Which app is this for?" over the places offered (shared
-// offeredPlaces: most likely first, no percentages), then "Another app…", which opens every other app of the person's
-// (with its tables when it has several). A tap on a place saves the entry there at once (POST /api/captures/:id); what
-// would be saved is folded away under "What will be saved", still editable, and its edits go with that place.
+// Where a held entry goes, asked one plain question at a time (the Expo app's choose-where-to-save drawer): "Which
+// app?" over every app of the person's (pickApps: the server's best guesses first), names only, under the entry in
+// quotes and its time; then "Which table?" only when that app has several, with Back. A choice hands the place to the
+// parent, which closes the drawer and saves it in the background (save.ts: "Saving…", "Saved to Money", "Couldn't
+// save"). Swiped away, it stays Unsaved.
 //
 // A known table waiting on a detail (heldMissing: the voice agent's question, or an entry routed to a table whose values
 // could not be filled in) asks its question instead ("How much was it?", "What should be saved?") with only those
 // inputs, Save, and a "Saving to" line naming the app. Discard throws the entry away. Saved or discarded elsewhere
 // meanwhile (the web, the voice agent), a refused request shows how it ended instead of the error.
 import { useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import {
-  confirmBody,
   DISCARD_BODY,
   HELD_FAILED,
-  offeredPlaces,
-  otherPlaces,
-  placeFields,
+  confirmBody,
+  pickApps,
   type PickPlace,
+  type PlaceApp,
   type Rows,
 } from "@storelah/shared/capture/held-places";
 import { heldMissing, placeName } from "@storelah/shared/capture/held-reason";
 import type { CaptureResponse, FieldDTO } from "@storelah/shared/domain/dto";
+import { timeOfDay } from "@storelah/shared/logs/days";
 
 import { failureText } from "@/lib/api/client";
 import {
@@ -34,50 +34,48 @@ import {
 } from "@/lib/api/queries/captures";
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
-import { Icon } from "@/ui/Icon";
-import { FADE_IN, QUICK_FADE_OUT } from "@/ui/motion";
+import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
-import { EntryFields, FieldValueInput } from "./EntryFields";
+import { FieldValueInput } from "./EntryFields";
+import { savedResult } from "./save";
 
 const ROW_MIN_HEIGHT = 56;
 
 export function HeldConfirm({
   result,
   onChange,
+  onPick,
   heard,
   kind = "voice",
   aside,
 }: {
   result: CaptureResponse;
-  /** The capture as it now stands, after a save, a discard, or finding it settled elsewhere. */
+  /** The capture as it now stands, after a save or a discard here, or finding it settled elsewhere. */
   onChange: (r: CaptureResponse) => void;
-  /** What was said or typed, under the question. */
+  /** A place was chosen: the parent closes and saves it in the background (save.ts). */
+  onPick: (place: PickPlace) => void;
+  /** What was said or typed, in quotes above the list. */
   heard?: string;
   kind?: "voice" | "text";
-  /** Beside the question: the sheet's close button. */
+  /** Beside a missing detail's question: the sheet's close button. */
   aside?: ReactNode;
 }) {
   const { capture } = result;
-  const offered = offeredPlaces(result);
-  const fieldsOf = (id: string): FieldDTO[] => placeFields(result, id);
   const missing = result.collection ? heldMissing(capture, result.collection.fields) : null;
 
-  /** The rows as edited here, per table; a table not edited saves what was built for it. */
-  const [edits, setEdits] = useState<Record<string, Rows>>({});
-  const previewable = offered.filter((p) => p.rows?.length && fieldsOf(p.collectionId).length);
-  const [previewId, setPreviewId] = useState<string | null>(null);
-  const preview = previewable.find((p) => p.collectionId === previewId) ?? previewable[0];
-  const [showFields, setShowFields] = useState(false);
-  // Nothing offered (an open question): every app is shown straight away.
-  const [more, setMore] = useState(offered.length === 0);
+  /** The row as typed here, for a missing detail. */
+  const [edits, setEdits] = useState<Rows | null>(null);
+  /** The app chosen in step 1 when it has several tables (step 2). */
+  const [app, setApp] = useState<PlaceApp | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const rowsOf = (p: Pick<PickPlace, "collectionId" | "rows">): Rows => edits[p.collectionId] ?? p.rows ?? [];
-  /** One request at a time, set before the re-render that disables the rows: a quick second tap is ignored. */
+  /** One request at a time, set before the re-render that disables the buttons: a quick second tap is ignored. */
   const inFlight = useRef(false);
+  /** One choice per drawer: a quick second tap while it closes is ignored. */
+  const picked = useRef(false);
 
   async function post(body: CaptureAction, busy: string): Promise<CaptureActionReply | null> {
     if (inFlight.current) return null;
@@ -100,94 +98,13 @@ export function HeldConfirm({
     }
   }
 
-  /** One tap: saved into that table. The rows edited here go with it; else the server uses or builds its own. */
-  async function saveTo(place: PickPlace) {
-    const reply = await post(confirmBody(place.collectionId, edits[place.collectionId]), place.collectionId);
-    if (!reply) return;
-    haptic.success();
-    // Narrowed, not cast: only the saved reply carries the table's fields and entries.
-    const saved = "fields" in reply ? reply : null;
-    onChange({
-      ...result,
-      // The table's fields from the server: a table picked from "Another app…" has none here.
-      collection: {
-        id: place.collectionId,
-        key: "",
-        label: place.label,
-        appSlug: place.appSlug,
-        appName: place.appName,
-        appIcon: place.appIcon,
-        appIconColor: place.appIconColor,
-        // The wire field leaves out its owners; they are this capture's tenant and the table just saved into.
-        fields:
-          saved?.fields.map((f) => ({ ...f, tenantId: capture.tenantId, collectionId: place.collectionId })) ??
-          fieldsOf(place.collectionId),
-      },
-      capture: {
-        ...capture,
-        status: "confirmed",
-        collectionId: place.collectionId,
-        entries: saved?.entries ?? rowsOf(place),
-      },
-    });
-  }
-
-  async function discard() {
-    if (!(await post(DISCARD_BODY, "discard"))) return;
-    haptic.light();
-    onChange({ ...result, capture: { ...capture, status: "discarded" } });
-  }
-
-  const errorLine = error ? (
-    <Text variant="caption" tone="bad" accessibilityRole="alert" testID="held-error">
-      {error}
-    </Text>
-  ) : null;
-  const discardButton = (
-    <Button
-      label={saving === "discard" ? "Discarding…" : "Discard"}
-      variant="ghost"
-      onPress={() => void discard()}
-      disabled={!!saving}
-      accessibilityHint="Throws this entry away"
-      testID="held-discard"
-      style={styles.discard}
-    />
-  );
-  const disclosure = (body: ReactNode) => (
-    <View style={styles.disclosure}>
-      <PressableScale
-        onPress={() => setShowFields((o) => !o)}
-        accessibilityRole="button"
-        accessibilityLabel="What will be saved"
-        accessibilityState={{ expanded: showFields }}
-        feedback="opacity"
-        testID="held-preview-toggle"
-        style={styles.disclosureHead}
-      >
-        <Text variant="label" tone="ink2">
-          What will be saved
-        </Text>
-        <View style={showFields && styles.flipped}>
-          <Icon name="chevronDown" size={16} tone="ink3" strokeWidth={1.8} />
-        </View>
-      </PressableScale>
-      {showFields ? (
-        <Animated.View entering={FADE_IN} exiting={QUICK_FADE_OUT} style={styles.disclosureBody}>
-          {body}
-        </Animated.View>
-      ) : null}
-    </View>
-  );
-
-  // A known table waiting on a detail: the question, its inputs, and Save.
+  // A known table waiting on a detail: the question, its inputs, Save and Discard.
   if (missing && result.collection) {
     const col = result.collection;
     // One row to answer into, even when the hold stored none (an entry the job gave up on after routing it).
-    const rows = edits[col.id] ?? (capture.entries?.length ? capture.entries : [{}]);
+    const rows = edits ?? (capture.entries?.length ? capture.entries : [{}]);
     const row = rows[0] ?? {};
     const fields = missing.keys.flatMap((k) => col.fields.find((f) => f.key === k) ?? []);
-    const set = (next: Rows) => setEdits((cur) => ({ ...cur, [col.id]: next }));
     const filledIn = (f: FieldDTO) => row[f.key] != null && row[f.key] !== "";
     // A routed entry the pipeline could not fill in needs one value to be worth saving; the agent's question, all of them.
     const answered = missing.any ? fields.some(filledIn) : fields.every(filledIn);
@@ -199,6 +116,17 @@ export function HeldConfirm({
       appIcon: col.appIcon ?? null,
       appIconColor: col.appIconColor ?? null,
       rows,
+    };
+    const save = async () => {
+      const reply = await post(confirmBody(col.id, edits ?? undefined), col.id);
+      if (!reply) return;
+      haptic.success();
+      onChange(savedResult(result, place, reply));
+    };
+    const discard = async () => {
+      if (!(await post(DISCARD_BODY, "discard"))) return;
+      haptic.light();
+      onChange({ ...result, capture: { ...capture, status: "discarded" } });
     };
     return (
       <View style={styles.body} testID="held-missing">
@@ -214,7 +142,7 @@ export function HeldConfirm({
                 value={row[f.key]}
                 autoFocus={n === 0}
                 testID={`held-field-${f.key}`}
-                onChange={(v) => set(rows.map((r, i) => (i === 0 ? { ...r, [f.key]: v } : r)))}
+                onChange={(v) => setEdits(rows.map((r, i) => (i === 0 ? { ...r, [f.key]: v } : r)))}
               />
             </View>
           ))}
@@ -227,102 +155,107 @@ export function HeldConfirm({
             {placeName(col.appName, col.label)}
           </Text>
         </View>
-        {disclosure(<EntryFields fields={col.fields} rows={rows} editable={!saving} onChange={set} />)}
-        {errorLine}
+        {error ? (
+          <Text variant="caption" tone="bad" accessibilityRole="alert" testID="held-error">
+            {error}
+          </Text>
+        ) : null}
         <Button
           label="Save"
           loading={saving === col.id}
           disabled={!!saving || !answered}
-          onPress={() => void saveTo(place)}
+          onPress={() => void save()}
           accessibilityHint={`Saves it to ${placeName(col.appName, col.label)}`}
           testID="held-save"
         />
-        {discardButton}
+        <Button
+          label={saving === "discard" ? "Discarding…" : "Discard"}
+          variant="ghost"
+          onPress={() => void discard()}
+          disabled={!!saving}
+          accessibilityHint="Throws this entry away"
+          testID="held-discard"
+          style={styles.discard}
+        />
       </View>
     );
   }
 
-  const others = otherPlaces(result, offered);
-  const choice = (p: PickPlace, opts: { name?: string } = {}) => (
-    <Choice
-      key={p.collectionId}
-      name={opts.name ?? (p.appName || p.label)}
-      sub={opts.name ? undefined : p.appName && p.label !== p.appName ? p.label : undefined}
-      saving={saving === p.collectionId}
-      disabled={!!saving}
-      onPick={() => void saveTo(p)}
-      testID={`held-place-${p.collectionId}`}
-    />
-  );
+  // Where it goes, one question at a time: "Which app?", then "Which table?" only for an app with several. A choice
+  // hands the place to the parent at once, which closes and saves it in the background.
+  const pick = (p: PickPlace) => {
+    if (picked.current) return;
+    picked.current = true;
+    onPick(p);
+  };
+  const said = heard || capture.transcript || null;
+  const at = capture.createdAt ? timeOfDay(capture.createdAt) : null;
 
+  if (app) {
+    return (
+      <Animated.View entering={FADE_IN} style={styles.body} testID="held-tables">
+        <View style={styles.heading}>
+          <PressableScale
+            onPress={() => setApp(null)}
+            feedback="opacity"
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            accessibilityHint="Back to Which app?"
+            testID="held-back"
+            style={styles.back}
+          >
+            <Text variant="body" tone="ink2">
+              Back
+            </Text>
+          </PressableScale>
+          <Text variant="heading" testID="held-question">
+            Which table?
+          </Text>
+          <Text variant="body" tone="ink3" numberOfLines={1}>
+            {app.appName}
+          </Text>
+        </View>
+        <View style={styles.choices}>
+          {app.tables.map((t) => (
+            <Choice
+              key={t.collectionId}
+              name={t.label}
+              onPick={() => pick(t)}
+              testID={`held-table-${t.collectionId}`}
+            />
+          ))}
+        </View>
+      </Animated.View>
+    );
+  }
+
+  const apps = pickApps(result);
   return (
     <View style={styles.body} testID="held-picker">
-      <HeldHeading text="Which app is this for?" heard={heard} kind={kind} aside={aside} />
-      <View style={styles.choices}>
-        {offered.map((p) => choice(p))}
-        {others.length > 0 ? (
-          <Choice
-            name="Another app…"
-            expanded={more}
-            disabled={!!saving}
-            onPick={() => setMore((m) => !m)}
-            testID="held-more"
-          />
-        ) : null}
-        {more ? (
-          <Animated.View entering={FADE_IN} style={styles.others} testID="held-others">
-            {others.map((app) =>
-              app.tables.length === 1 ? (
-                choice(app.tables[0])
-              ) : (
-                <View key={app.appId} style={styles.appGroup}>
-                  <Text variant="caption" tone="ink3" accessibilityRole="header" style={styles.appHead}>
-                    {app.appName}
-                  </Text>
-                  {app.tables.map((p) => choice(p, { name: p.label }))}
-                </View>
-              ),
-            )}
-          </Animated.View>
+      <View style={styles.heading}>
+        <Text variant="heading" testID="held-question">
+          Which app?
+        </Text>
+        {said ? (
+          <Text variant="body" tone="ink3" numberOfLines={2} testID="held-heard">
+            “{said}”{at ? ` · ${at}` : ""}
+          </Text>
         ) : null}
       </View>
-      {preview
-        ? disclosure(
-            <>
-              {previewable.length > 1 ? (
-                <View style={styles.tabs} accessibilityRole="tablist">
-                  {previewable.map((p) => {
-                    const on = p.collectionId === preview.collectionId;
-                    return (
-                      <PressableScale
-                        key={p.collectionId}
-                        onPress={() => setPreviewId(p.collectionId)}
-                        haptic="selection"
-                        accessibilityRole="tab"
-                        accessibilityLabel={`In ${placeName(p.appName, p.label)}`}
-                        accessibilityState={{ selected: on }}
-                        testID={`held-preview-${p.collectionId}`}
-                        style={[styles.tab, on && styles.tabOn]}
-                      >
-                        <Text variant="caption" tone={on ? "ink" : "ink3"}>
-                          In {placeName(p.appName, p.label)}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </View>
-              ) : null}
-              <EntryFields
-                fields={fieldsOf(preview.collectionId)}
-                rows={rowsOf(preview)}
-                editable={!saving}
-                onChange={(rows) => setEdits((cur) => ({ ...cur, [preview.collectionId]: rows }))}
-              />
-            </>,
-          )
-        : null}
-      {errorLine}
-      {discardButton}
+      <View style={styles.choices}>
+        {apps.map((a) => {
+          const only = a.tables.length === 1 ? a.tables[0] : null;
+          return (
+            <Choice
+              key={a.appId}
+              name={a.appName || only?.label || ""}
+              sub={only && only.label !== a.appName ? only.label : undefined}
+              onPick={() => (only ? pick(only) : setApp(a))}
+              testID={`held-app-${a.appId}`}
+            />
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -359,60 +292,25 @@ export function HeldHeading({
   );
 }
 
-/** A place to tap, at least 56pt tall: its name and (muted) its table. While it saves, it says so. */
-function Choice({
-  name,
-  sub,
-  saving,
-  expanded,
-  disabled,
-  onPick,
-  testID,
-}: {
-  name: string;
-  sub?: string;
-  saving?: boolean;
-  /** Set for "Another app…": it opens a list rather than saving. */
-  expanded?: boolean;
-  disabled?: boolean;
-  onPick: () => void;
-  testID?: string;
-}) {
-  const opens = expanded !== undefined;
+/** A place to tap, at least 56pt tall: its name and, muted, one short line under it. Names only, no icons. */
+function Choice({ name, sub, onPick, testID }: { name: string; sub?: string; onPick: () => void; testID?: string }) {
   return (
     <PressableScale
       onPress={onPick}
-      disabled={disabled}
-      haptic={opens ? "selection" : "light"}
+      haptic="light"
       accessibilityRole="button"
       accessibilityLabel={sub ? `${name}, ${sub}` : name}
-      accessibilityHint={opens ? undefined : "Saves the entry here"}
-      accessibilityState={{ disabled: !!disabled, busy: !!saving, ...(opens ? { expanded } : {}) }}
       testID={testID}
-      style={[styles.choice, saving && styles.choiceBusy]}
+      style={styles.choice}
     >
-      <View style={styles.choiceText}>
-        <Text variant="body" numberOfLines={1} tone={disabled && !saving ? "ink3" : "ink"}>
-          {name}
+      <Text variant="body" numberOfLines={1}>
+        {name}
+      </Text>
+      {sub ? (
+        <Text variant="caption" tone="ink3" numberOfLines={1}>
+          {sub}
         </Text>
-        {sub ? (
-          <Text variant="caption" tone="ink3" numberOfLines={1}>
-            {sub}
-          </Text>
-        ) : null}
-      </View>
-      {saving ? (
-        <View style={styles.savingNow}>
-          <ActivityIndicator size="small" color={COLORS.ink2} />
-          <Text variant="caption" tone="ink2">
-            Saving…
-          </Text>
-        </View>
-      ) : (
-        <View style={expanded && styles.flipped}>
-          <Icon name={opens ? "chevronDown" : "chevronRight"} size={16} tone="ink3" strokeWidth={1.8} />
-        </View>
-      )}
+      ) : null}
     </PressableScale>
   );
 }
@@ -427,42 +325,14 @@ const styles = StyleSheet.create({
   savingTo: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   choices: { gap: SPACE.sm },
   choice: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SPACE.sm + 4,
+    justifyContent: "center",
     minHeight: ROW_MIN_HEIGHT,
-    paddingLeft: SPACE.md,
-    paddingRight: SPACE.sm + 4,
+    paddingHorizontal: SPACE.md,
     paddingVertical: SPACE.sm,
     borderRadius: RADII.md,
     borderCurve: "continuous",
     backgroundColor: COLORS.surface,
   },
-  choiceBusy: { backgroundColor: COLORS.surface2 },
-  choiceText: { flex: 1, minWidth: 0 },
-  savingNow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  others: { gap: SPACE.sm, paddingTop: SPACE.xs },
-  appGroup: { gap: 6 },
-  // In line with the names of the rows under it.
-  appHead: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs },
-  flipped: { transform: [{ rotate: "180deg" }] },
-  disclosure: { gap: SPACE.sm },
-  disclosureHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 44,
-    paddingHorizontal: SPACE.xs,
-  },
-  disclosureBody: { gap: SPACE.sm },
-  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  tab: {
-    minHeight: 32,
-    justifyContent: "center",
-    paddingHorizontal: SPACE.sm + 4,
-    borderRadius: RADII.pill,
-    borderCurve: "continuous",
-  },
-  tabOn: { backgroundColor: COLORS.surface2 },
+  back: { alignSelf: "flex-start", minHeight: 44, minWidth: 44, justifyContent: "center" },
   discard: { alignSelf: "center" },
 });

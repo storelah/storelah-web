@@ -305,28 +305,18 @@ describe("capture detail sheet", () => {
     createdAt: 1,
   });
 
-  it("shows a held entry's picker, and closes once it is discarded there", async () => {
+  it("shows a held entry's picker: which app, and nothing else", async () => {
     mockCards = [heldCard("k1", "cap-1")];
-    const onClose = jest.fn();
     respond(200, HELD);
-    show(<CaptureDetail captureId="cap-1" onClose={onClose} />);
-    expect(await screen.findByTestId("held-question")).toBeOnTheScreen();
+    show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />);
+    expect(await screen.findByTestId("held-question")).toHaveTextContent("Which app?");
     // Not sure where it goes: it is not filed under the app it leans to, and asks for a choice.
     expect(screen.getByTestId("capture-detail-app")).toHaveProp("accessibilityLabel", "Unsaved, Choose where to save");
     expect(screen.getByTestId("capture-detail-status-needs", { includeHiddenElements: true })).toBeOnTheScreen();
-    const invalidate = jest.spyOn(client, "invalidateQueries");
-    respond(200, { ok: true });
-    activate(screen.getByTestId("held-discard"));
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
-    expect(url).toMatch(/\/api\/captures\/cap-1$/);
-    expect(JSON.parse(String(init.body))).toEqual({ action: "discard" });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.captureLogs });
-    // Its dock card stops asking for it: read again, it says how it ended.
-    expect(mockRecheck).toHaveBeenCalledWith("k1");
+    expect(screen.queryByTestId("held-discard")).toBeNull();
   });
 
-  it("files a held entry in one tap, stays open on it saved, and reads that entry's dock card again", async () => {
+  it("a choice closes the sheet and saves in the background, reading that entry's dock card again", async () => {
     const sending: CaptureCard = { key: "k3", kind: "text", heard: "kopi two", state: "sending", createdAt: 2 };
     mockCards = [heldCard("k1", "cap-1"), heldCard("k2", "cap-2"), sending];
     const onClose = jest.fn();
@@ -340,17 +330,16 @@ describe("capture detail sheet", () => {
       entries: [{ item: "nasi lemak" }],
       fields: [field("item", "text", "Item")],
     });
-    activate(await screen.findByTestId("held-place-col-1"));
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+    activate(await screen.findByTestId("held-app-Money"));
+    expect(onClose).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(mockRecheck).toHaveBeenCalledWith("k1"));
     // Only the card on this capture: another entry's card is left as it is.
     expect(mockRecheck).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(url).toMatch(/\/api\/captures\/cap-1$/);
     expect(JSON.parse(String(init.body))).toMatchObject({ action: "confirm", collectionId: "col-1" });
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("held-question")).toBeNull();
-    const stored = await screen.findByTestId("capture-detail-stored");
-    expect(within(stored).getByText("nasi lemak")).toBeOnTheScreen();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.captureLogs });
   });
 
   it("keeps a read-only account from filing a held entry, and never binds the queue the dock leaves off", async () => {

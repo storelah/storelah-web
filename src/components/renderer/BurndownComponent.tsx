@@ -2,7 +2,7 @@
 
 import type { Field } from "@/lib/db/schema";
 import { dayLabels, shortNumber, shortValue } from "@/lib/format";
-import { burndownSeries, burndownVerdict } from "@storelah/shared/render/burndown";
+import { burndownSeries, burndownVerdict, paceDash } from "@storelah/shared/render/burndown";
 import type { DayBucket, DayRange } from "@/lib/records";
 import type { BurndownConfig } from "@/lib/registry/components";
 import { CardTitle, Chip, cx } from "@/components/ui";
@@ -14,7 +14,7 @@ export { burndownPace } from "@storelah/shared/render/burndown";
 
 /**
  * A budget being used up: the running total of a number or currency field day by day (solid, up to today) beside a
- * dashed even-pace line from 0 on the first day to the budget on the last. Above the chart, what is left of the budget
+ * even-pace line (dashed unless config.paceStyle is "solid") from 0 on the first day to the budget on the last. Above the chart, what is left of the budget
  * and a verdict chip: on track, on pace to overspend (warn: the current daily rate runs past the budget by the end),
  * or over (bad). `days` comes from dayBuckets (sum) over `range`, only days with entries.
  */
@@ -61,7 +61,7 @@ export function BurndownComponent({
     yAxis: { ...valueAxis(ink), max: (v: { max: number }) => Math.max(v.max, config.budget) },
     series: [
       { name: "Spent", type: "line", data: actual, showSymbol: false, ...lineArea(onColor), itemStyle: { color: lineColor }, lineStyle: { color: lineColor, width: 2.5 } },
-      { name: "Even pace", type: "line", data: ideal, showSymbol: false, itemStyle: { color: ink.label }, lineStyle: { color: ink.label, type: [5, 5], width: 1.5 } },
+      { name: "Even pace", type: "line", data: ideal, showSymbol: false, itemStyle: { color: ink.label }, lineStyle: { color: ink.label, type: paceDash(config.paceStyle) ?? "solid", width: 1.5 } },
     ],
   };
   const verdict = burndownVerdict(pace, config.budget, (v) => fmt(v).short);

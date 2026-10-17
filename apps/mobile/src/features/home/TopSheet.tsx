@@ -4,7 +4,8 @@
 // flattens them), and the day in large type. Its bottom corners round off into the dark band below.
 //
 // The sheet is as tall as its glance, animated as the selected app changes, up to HOME_SHEET_CAP of the screen; past
-// that the glance scrolls inside it (features/home/layout.ts). Pulled up past its end, the glance opens the app page
+// that the glance scrolls inside it (features/home/layout.ts). Home can hold it taller (`floor`), so a short Today card
+// still ends just over the orb: a capped glance takes the extra first, the rest opens above the date row. Pulled up past its end, the glance opens the app page
 // as "Open" does, and the sheet's white grows down over the band as the page fades in over it (`grow`, HomeScreen).
 // Where the glance was scrolled to is kept per app (store/home.ts `useScrollAnchors`), so the page opens there.
 import { Image } from "expo-image";
@@ -40,7 +41,7 @@ import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { AppThemeProvider, COLORS, FONTS, GLANCE, HOME, RADII, SPACE, TYPE } from "@/ui/tokens";
 
-import { anchorAt, glanceHeight, glanceScrolls, offsetOf, type CardBox } from "./layout";
+import { anchorAt, glanceHeight, glanceScrolls, offsetOf, sheetFill, type CardBox } from "./layout";
 import { glanceComponents, homeDate } from "./today";
 
 const WORDMARK = require("../../../assets/brand/wordmark.png");
@@ -80,8 +81,13 @@ type Props = {
   today: string;
   /** In place of the glance: no apps yet (the starters), or a failure. */
   children?: ReactNode;
-  /** The sheet's height for its content (pt), once known and whenever it changes: Home fits Today under it. */
+  /** The sheet's own height for its content (pt, `floor` aside), once known and on each change: Home fits Today under it. */
   onHeight?: (height: number) => void;
+  /**
+   * The least the sheet is tall (pt), from the band under it (HomeScreen, sheetFloor): above its own height the glance
+   * and then the space above the date row take the rest. Its own height (onHeight) never counts it.
+   */
+  floor?: number;
   /** How far the glance is pulled up past its end, 0..1 of PULL_RANGE (written here, on the UI thread). */
   pull: SharedValue<number>;
   /**
@@ -98,7 +104,19 @@ type Props = {
   leave: SharedValue<number>;
 };
 
-export function TopSheet({ bundle, appName, onOpen, today, children, onHeight, pull, latch, grow, leave }: Props) {
+export function TopSheet({
+  bundle,
+  appName,
+  onOpen,
+  today,
+  children,
+  onHeight,
+  floor = 0,
+  pull,
+  latch,
+  grow,
+  leave,
+}: Props) {
   const { top } = useSafeAreaInsets();
   const { height: screen } = useWindowDimensions();
   const reduced = useReducedMotion();
@@ -110,9 +128,10 @@ export function TopSheet({ bundle, appName, onOpen, today, children, onHeight, p
   const [dateH, setDateH] = useState(48);
   const [content, setContent] = useState(0);
   const chrome = top + headerH + GLANCE_TOP + DATE_TOP + dateH + SHEET_FOOT;
-  const target = glanceHeight(content, chrome, screen);
+  const natural = chrome + glanceHeight(content, chrome, screen);
+  const { glance: target, spare } = sheetFill(content, chrome, screen, floor);
   const scrolls = glanceScrolls(content, target);
-  const sheetH = chrome + target;
+  const sheetH = chrome + target + spare;
 
   // The glance's height on screen: its content's at first (no height set), then each new height animated to.
   const shown = useSharedValue(-1);
@@ -122,9 +141,17 @@ export function TopSheet({ bundle, appName, onOpen, today, children, onHeight, p
     shown.set(first || reduced ? target : withTiming(target, RESIZE));
   }, [content, target, reduced, shown]);
   const glanceStyle = useAnimatedStyle(() => (shown.get() < 0 ? {} : { height: shown.get() }));
+  // The space above the date row, eased with the glance as the band under the sheet changes.
+  const spared = useSharedValue(-1);
   useEffect(() => {
-    if (content > 0) onHeight?.(sheetH);
-  }, [content, sheetH, onHeight]);
+    if (content <= 0) return;
+    const first = spared.get() < 0;
+    spared.set(first || reduced ? spare : withTiming(spare, RESIZE));
+  }, [content, spare, reduced, spared]);
+  const spareStyle = useAnimatedStyle(() => ({ height: Math.max(0, spared.get()) }));
+  useEffect(() => {
+    if (content > 0) onHeight?.(natural);
+  }, [content, natural, onHeight]);
 
   // The white that grows down over the band as the sheet becomes the app page: the sheet's own shape, as tall as the
   // screen, resting behind it with its foot at the sheet's foot, slid down by `grow`.
@@ -253,6 +280,7 @@ export function TopSheet({ bundle, appName, onOpen, today, children, onHeight, p
           </Animated.ScrollView>
           {scrolls ? <View pointerEvents="none" style={styles.edge} testID="home-glance-edge" /> : null}
         </Animated.View>
+        <Animated.View style={spareStyle} testID="home-sheet-spare" />
         <View
           style={styles.date}
           accessible

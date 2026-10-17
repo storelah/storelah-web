@@ -13,6 +13,7 @@ import {
   groupByApp,
   offeredPlaces,
   otherPlaces,
+  pickApps,
   placeFields,
   rowName,
 } from "../src/capture/held-places";
@@ -91,6 +92,25 @@ test("held places: offered most likely first, one per table, under current names
       ["col-1", "Money", "Expenses", "money", [{ item: "nasi lemak" }]],
       ["col-2", "Food", "Meals", "food", undefined],
     ],
+  );
+});
+
+test("pick apps: every app, the offered ones first, each with all its tables (offered first, with their entry)", () => {
+  const apps = pickApps(held());
+  assert.deepEqual(
+    apps.map((a) => [a.appId, a.appName, a.tables.map((t) => t.collectionId)]),
+    [
+      ["a1", "Money", ["col-1"]],
+      ["a2", "Food", ["col-2"]],
+      ["a3", "Gym", ["col-3", "col-4"]],
+      ["a4", "Books", ["col-5"]],
+    ],
+  );
+  assert.deepEqual(apps[0].tables[0].rows, [{ item: "nasi lemak" }]);
+  // Before the person's places are known, the offered places alone, one app each.
+  assert.deepEqual(
+    pickApps({ ...held(), places: undefined }).map((a) => a.appName),
+    ["Money", "Food"],
   );
 });
 

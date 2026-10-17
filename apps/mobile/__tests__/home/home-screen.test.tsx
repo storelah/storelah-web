@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { HomeScreen } from "@/features/home/HomeScreen";
+import { TopSheet } from "@/features/home/TopSheet";
 import { qk } from "@/lib/api/queries/keys";
 import { useHomeStore } from "@/store/home";
 
@@ -255,8 +256,8 @@ describe("Home", () => {
       act(() => {
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // A short glance (120 pt): 852 − 295 sheet − 98 bar = 459 pt of band, less the 36 pt switcher and three 16 pt
-    // gaps: 375 pt, less the card's head and foot: 6 rows.
+    // A short glance (120 pt): 852 − 295 sheet − 94 down to the orb's top = 463 pt of band, less the 36 pt switcher
+    // and the 20, 12 and 24 pt gaps: 371 pt, less the card's head and foot: 6 rows.
     glance(120);
     expect(listed()).toBe(6);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
@@ -266,20 +267,26 @@ describe("Home", () => {
     expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
   });
 
-  it("shares the band's room alike between its three gaps, down to the bar's top edge, capped above the card", () => {
+  it("keeps the band's spacing fixed and grows the sheet so a short card ends 24 pt over the orb", () => {
     show();
     const gaps = screen.getAllByTestId("home-band-gap");
-    // Sheet to switcher, switcher to card, card to bar: each grows from the same least by the same share.
+    // Sheet to switcher 20 pt, switcher to card 12 pt; the foot runs to the bar's top edge, 20 pt at least (the orb
+    // sits 4 pt into the 64 pt pill).
     expect(gaps).toHaveLength(3);
-    for (const gap of gaps) expect(gap).toHaveStyle({ flexGrow: 1, flexShrink: 0, flexBasis: 16 });
-    // The two above the card stop at 32 pt, so a short list does not float the switcher away from the sheet.
-    expect(gaps[0]).toHaveStyle({ maxHeight: 32 });
-    expect(gaps[1]).toHaveStyle({ maxHeight: 32 });
-    expect(gaps[2]).not.toHaveStyle({ maxHeight: 32 });
+    expect(gaps[0]).toHaveStyle({ height: 20 });
+    expect(gaps[1]).toHaveStyle({ height: 12 });
+    expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 20 });
     // The page runs to the bar's top edge (64 pt pill over the 34 pt home indicator), not to the inset rows clear.
     expect(screen.getByTestId("home-scroll").props.contentContainerStyle).toEqual(
       expect.arrayContaining([{ flexGrow: 1 }, { paddingBottom: 98 }]),
     );
+    act(() => {
+      fireEvent(screen.getByTestId("home-today-slot"), "layout", { nativeEvent: { layout: { height: 150 } } });
+      fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height: 120 } } });
+    });
+    // 852 − 94 down to the orb = 758; less 20 + 36 + 12, the 150 pt card and 24: the sheet is held at 516 pt, over its
+    // own 295 (how the sheet shares that out is sheetFill's, features/home/layout.ts).
+    expect(screen.UNSAFE_getByType(TopSheet).props.floor).toBe(516);
   });
 
   it("selects another app from the switcher and lists its open tasks", () => {

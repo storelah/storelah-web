@@ -1,11 +1,11 @@
 // A capture's outcome (web CaptureResult.tsx): what was saved, or why not. A held one (needs_confirmation) is the
-// one-tap picker (HeldConfirm). A saved one names its entries and where they went; any other ending says how it ended
+// choose-where-to-save picker (HeldConfirm). A saved one names its entries and where they went; any other ending says how it ended
 // (in its Notifications row's words, a status with its own icon shape, never colour alone), what was heard, why it
 // failed, and the entry as it stood.
 import { StyleSheet, View } from "react-native";
 
 import { placeName } from "@storelah/shared/capture/held-reason";
-import { rowName } from "@storelah/shared/capture/held-places";
+import { rowName, type PickPlace } from "@storelah/shared/capture/held-places";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
@@ -39,11 +39,14 @@ export function savedSummary(result: CaptureResponse): string {
 export function CaptureResult({
   result,
   onChange,
+  onPick,
   heard,
   kind,
 }: {
   result: CaptureResponse;
   onChange: (r: CaptureResponse) => void;
+  /** A held one's choice of place (HeldConfirm). */
+  onPick: (place: PickPlace) => void;
   heard?: string;
   kind?: "voice" | "text";
 }) {
@@ -51,7 +54,7 @@ export function CaptureResult({
   const collection = result.collection;
 
   if (capture.status === "needs_confirmation") {
-    return <HeldConfirm result={result} onChange={onChange} heard={heard} kind={kind} />;
+    return <HeldConfirm result={result} onChange={onChange} onPick={onPick} heard={heard} kind={kind} />;
   }
 
   if (capture.status === "saved" || capture.status === "confirmed") {
