@@ -1,14 +1,14 @@
-// The bar takes its look from the ground of the tab in front (app/(tabs)/_layout.tsx): Notifications' black list
-// scrolls under it ("dark": the glass pill in the dark material; the bare band there was an invisible black strip
-// cutting the rows), and in the Apps tab it is the light glass with Home's band over it as far as Home is on screen
-// (`band`, 1 on Home, 0 on a page over it: Home's own transition moves it in between, a tab switch sets it from the
-// stack). The status bar's text is light over Notifications' black, and dark again over the light recording veil.
+// The bar has one look on every tab (FloatingTabBar): the layout hands it no ground. Home's share of the screen
+// (`homeShown`, 1 on Home, 0 on a page over it: Home's own transition moves it in between, a tab switch sets it from
+// the stack) is Home's alone. The status bar's text is light over Notifications' black, and dark again over the light
+// recording veil.
 import { act, renderRouter, screen } from "expo-router/testing-library";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
 import { Text } from "react-native";
 
 import TabsLayout from "../../app/(tabs)/_layout";
+import { useHomeShown } from "@/features/shell/home-shown";
 import { useDockStore } from "@/store/dock";
 import { useHomeStore } from "@/store/home";
 
@@ -18,20 +18,19 @@ jest.mock("@/lib/auth/session", () => ({
 // expo-router/testing-library re-mocks Reanimated without useReducedMotion (ui/motion.ts useStackMotion).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 Object.assign(require("react-native-reanimated"), { useReducedMotion: () => false });
-// The bar shows only the tone the layout hands it, and keeps the band it is given (a shared value: it moves without a
-// render) for the test to read.
-let mockBand: { get: () => number; set: (v: number) => void } | undefined;
+// The bar shows whatever look props the layout hands it: none, on every tab.
 jest.mock("@/features/shell/FloatingTabBar", () => {
   const { Text: RNText } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
     ...jest.requireActual("@/features/shell/FloatingTabBar"),
-    FloatingTabBar: ({ tone, band }: { tone?: string; band?: typeof mockBand }) => {
-      mockBand = band;
-      return <RNText>{`bar:${tone}`}</RNText>;
-    },
+    FloatingTabBar: (p: Record<string, unknown>) => (
+      <RNText>{`bar:${"tone" in p || "band" in p ? "ground" : "same"}`}</RNText>
+    ),
     useFloatingTabBarInset: () => 0,
   };
 });
+// Home's share of the screen, as the shell holds it, for the test to read.
+let mockShown: { get: () => number; set: (v: number) => void } | undefined;
 // The status bar shows the style it is given (the root's dark one is not in these routes).
 jest.mock("expo-status-bar", () => {
   const { Text: RNText } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -48,6 +47,7 @@ jest.mock("@/features/capture/Dock", () => ({
 
 /** Home marks itself as the screen in front while it is focused, as HomeScreen does. */
 function Home() {
+  mockShown = useHomeShown();
   const setFocused = useHomeStore((s) => s.setFocused);
   useFocusEffect(
     useCallback(() => {
@@ -58,12 +58,17 @@ function Home() {
   return <Text>home</Text>;
 }
 
+function AllApps() {
+  mockShown = useHomeShown();
+  return <Text>all apps</Text>;
+}
+
 const routes = {
   _layout: () => <Stack screenOptions={{ headerShown: false }} />,
   "(tabs)/_layout": TabsLayout,
   "(tabs)/apps/_layout": () => <Stack screenOptions={{ headerShown: false }} />,
   "(tabs)/apps/index": Home,
-  "(tabs)/apps/all_apps": () => <Text>all apps</Text>,
+  "(tabs)/apps/all_apps": AllApps,
   // Its own stack, as in the app (app/(tabs)/notifications/_layout.tsx), so the tab is named "notifications".
   "(tabs)/notifications/_layout": () => <Stack screenOptions={{ headerShown: false }} />,
   "(tabs)/notifications/index": () => <Text>notifications</Text>,
@@ -74,35 +79,28 @@ beforeEach(() => {
   useDockStore.setState({ phase: "idle" });
 });
 
-describe("the floating bar's ground", () => {
-  it("is Home's band on Home and the dark glass on Notifications, and Home's band again back on Home", () => {
+describe("the floating bar", () => {
+  it("looks the same on Home, on Notifications and back on Home", () => {
     renderRouter(routes, { initialUrl: "/apps" });
-    expect(screen.getByText("bar:light")).toBeOnTheScreen();
-    expect(mockBand?.get()).toBe(1);
+    expect(screen.getByText("bar:same")).toBeOnTheScreen();
+    expect(mockShown?.get()).toBe(1);
 
     act(() => router.push("/notifications"));
-    expect(screen.getByText("bar:dark")).toBeOnTheScreen();
+    expect(screen.getByText("bar:same")).toBeOnTheScreen();
     // Home, hidden with its tab, reports itself gone.
-    act(() => mockBand?.set(0));
+    act(() => mockShown?.set(0));
 
-    // Back on the Apps tab, Home is shown again without a transition of its own: the stack says where the bar is.
-    // (A page pushed over Home moves it with Home's own native transition, HomeScreen.)
+    // Back on the Apps tab, Home is shown again without a transition of its own: the stack says where it is.
     act(() => router.push("/apps"));
     expect(screen.getByText("home")).toBeOnTheScreen();
-    expect(screen.getByText("bar:light")).toBeOnTheScreen();
-    expect(mockBand?.get()).toBe(1);
+    expect(screen.getByText("bar:same")).toBeOnTheScreen();
+    expect(mockShown?.get()).toBe(1);
   });
 
-  it("starts on the glass when the app opens on a page with Home under it, never drawn", () => {
+  it("starts with Home hidden when the app opens on a page with Home under it, never drawn", () => {
     renderRouter(routes, { initialUrl: "/apps/all_apps" });
-    expect(screen.getByText("bar:light")).toBeOnTheScreen();
-    expect(mockBand?.get()).toBe(0);
-  });
-
-  it("follows the tab in front at once, whatever Home's focus says", () => {
-    renderRouter(routes, { initialUrl: "/notifications" });
-    act(() => useHomeStore.getState().setFocused(true));
-    expect(screen.getByText("bar:dark")).toBeOnTheScreen();
+    expect(screen.getByText("bar:same")).toBeOnTheScreen();
+    expect(mockShown?.get()).toBe(0);
   });
 });
 

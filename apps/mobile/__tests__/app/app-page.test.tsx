@@ -174,8 +174,16 @@ describe("app page frame", () => {
     expect(call(1).path).toBe("/api/apps/gym/data");
     expect(screen.getByText("12")).toBeTruthy();
     expect(mockOptions.title).toBe("Gym");
+    // The name is the page's own title row; the description stays hidden until the title is tapped.
+    const title = screen.getByTestId("app-title");
+    expect(title.props.accessibilityState).toMatchObject({ expanded: false });
+    expect(screen.queryByText("Sets and reps")).toBeNull();
+    fireEvent.press(title);
     expect(screen.getByText("Sets and reps")).toBeTruthy();
-    // No app icon (nor its old "Edit name and icon" button): the large title names the app.
+    expect(screen.getByTestId("app-title").props.accessibilityState).toMatchObject({ expanded: true });
+    fireEvent.press(screen.getByTestId("app-title"));
+    expect(screen.queryByText("Sets and reps")).toBeNull();
+    // No app icon (nor its old "Edit name and icon" button): the title names the app.
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.queryByTestId("app-identity")).toBeNull();
     expect(screen.getByTestId("app-view-overview").props.accessibilityState).toMatchObject({ selected: true });

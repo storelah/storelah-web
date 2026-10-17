@@ -1,6 +1,6 @@
 // burndown (web BurndownComponent.tsx): a budget being used up. Above the plot, what is left (red once over) with what
 // is spent and a verdict chip; below, the running total day by day (solid, up to today, a faint fill under it) beside
-// a dashed even-pace line from the first day to the budget. Pace, series and verdict come from
+// an even-pace line (dashed unless config.paceStyle is "solid") from the first day to the budget. Pace, series and verdict come from
 // @storelah/shared/render/burndown; hold to scrub a day's spend against the even pace.
 import { StyleSheet, View } from "react-native";
 import { DashPathEffect } from "@shopify/react-native-skia";
@@ -9,7 +9,7 @@ import { Area, Line } from "victory-native";
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
-import { burndownSeries, burndownVerdict } from "@storelah/shared/render/burndown";
+import { burndownSeries, burndownVerdict, paceDash } from "@storelah/shared/render/burndown";
 import { chartInk, seriesColors } from "@storelah/shared/theme/chart";
 
 import { Chip } from "@/ui/Chip";
@@ -55,6 +55,8 @@ function BurndownView({
       : `${day} · ${fmt(actual[i]).full} spent · even pace ${fmt(ideal[i]).full}`,
   );
   const left = fmt(Math.abs(pace.left));
+  // The even pace is a target, not data: dashed unless the app asks for a solid line.
+  const dash = paceDash(config.paceStyle);
   return (
     <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
       <CardTitle title={ctx.title} hint={`${fmt(config.budget).short} budget`} />
@@ -78,6 +80,7 @@ function BurndownView({
         <GlancePlot
           actual={actual}
           paceEnd={config.budget}
+          paceDash={dash}
           top={top}
           color={lineColor}
           labels={{
@@ -98,17 +101,17 @@ function BurndownView({
             yDomain={[0, top]}
             dots={[{ key: "s0", color: lineColor }]}
           >
-            {({ points, chartBounds, animate }) => (
+            {({ points, baseline, animate }) => (
               <>
                 <Area
                   points={points.s0}
-                  y0={chartBounds.bottom}
+                  y0={baseline}
                   color={lineColor}
                   opacity={onColor ? 0.12 : 0.08}
                   animate={animate}
                 />
                 <Line points={points.s1} color={ink.label} strokeWidth={1.5}>
-                  <DashPathEffect intervals={[5, 5]} />
+                  {dash ? <DashPathEffect intervals={dash} /> : null}
                 </Line>
                 <Line points={points.s0} color={lineColor} strokeWidth={2.5} strokeCap="round" animate={animate} />
               </>
