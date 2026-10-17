@@ -65,10 +65,10 @@ describe("query persister", () => {
     unmount();
   });
 
-  it("tells builds apart by the build number, not only the marketing version", () => {
-    expect(cacheBuster("0.1.0", "7", 1)).not.toBe(cacheBuster("0.1.0", "8", 1));
-    expect(cacheBuster("0.1.0", "7", 1)).not.toBe(cacheBuster("0.1.0", "7", 2));
-    expect(cacheBuster(null, null, 1)).toBe("dev:dev:1");
+  it("tells caches apart by app version and by cache format", () => {
+    expect(cacheBuster("0.1.0", 1)).not.toBe(cacheBuster("0.2.0", 1));
+    expect(cacheBuster("0.1.0", 1)).not.toBe(cacheBuster("0.1.0", 2));
+    expect(cacheBuster(undefined, 1)).toBe("dev:1");
   });
 
   it("round-trips the cache into a fresh client, with no mutations", async () => {
