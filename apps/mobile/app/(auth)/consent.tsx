@@ -7,6 +7,7 @@ import { openPrivacyPolicy } from "@/lib/auth/privacy";
 import { signOutAndReset, useSession } from "@/lib/auth/session";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
+import { label } from "@/ui/copy";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
@@ -37,7 +38,7 @@ export default function Consent() {
 
   return (
     <Screen contentContainerStyle={styles.content}>
-      <Text variant="title">Before You Start</Text>
+      <Text variant="title">{label("Before You Start")}</Text>
       <Text tone="ink2">
         Storelah sends what you record and type to these AI services to do its work. They process it for Storelah only.
       </Text>

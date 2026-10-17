@@ -127,7 +127,7 @@ export function VoicePicker({
         <ListDivider icons={false} />
         <View style={styles.row}>
           <View style={styles.flex}>
-            <Text variant="body">Mute Mic While It Speaks</Text>
+            <Text variant="body">{label("Mute Mic While It Speaks")}</Text>
             <Text variant="caption">Turn off when you use headphones, so you can talk over it.</Text>
           </View>
           <Switch

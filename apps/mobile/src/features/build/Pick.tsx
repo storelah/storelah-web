@@ -10,6 +10,7 @@ import { TemplateCard, TemplateCardSkeleton } from "@/features/templates/Templat
 import type { Template } from "@/features/templates/preview";
 import type { TemplateChoice } from "@/store/build-pick";
 import { Button } from "@/ui/Button";
+import { label } from "@/ui/copy";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
@@ -73,12 +74,12 @@ export function PickHeading({ onBrowse }: { onBrowse: () => void }) {
       <PressableScale
         onPress={onBrowse}
         accessibilityRole="link"
-        accessibilityLabel="Browse All Templates"
+        accessibilityLabel={label("Browse All Templates")}
         testID="build-browse"
         style={styles.browse}
       >
         <Text variant="label" system tone="accent">
-          Browse All
+          {label("Browse All")}
         </Text>
         <Icon name="chevronRight" size={16} tone="accent" strokeWidth={2} />
       </PressableScale>
