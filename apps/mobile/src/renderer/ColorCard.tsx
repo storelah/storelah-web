@@ -60,7 +60,8 @@ const styles = StyleSheet.create({
   glance: {
     flexGrow: 1,
     minWidth: 0,
-    padding: GLANCE.pad,
+    paddingHorizontal: GLANCE.pad,
+    paddingVertical: GLANCE.padY,
     backgroundColor: COLORS.surface,
     borderColor: COLORS.surface,
     borderWidth: StyleSheet.hairlineWidth,

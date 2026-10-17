@@ -1,6 +1,14 @@
 // Home's layout maths (features/home/layout.ts): the sheet's glance grows with its content up to the cap, the Today
 // card lists whole rows only, and a scrolled glance is remembered by the card at its top.
-import { anchorAt, glanceHeight, glanceScrolls, HOME_SHEET_CAP, offsetOf, rowsThatFit } from "@/features/home/layout";
+import {
+  anchorAt,
+  glanceHeight,
+  glanceScrolls,
+  HOME_SHEET_CAP,
+  offsetOf,
+  rowsThatFit,
+  todayRoom,
+} from "@/features/home/layout";
 
 describe("glanceHeight", () => {
   it("follows the content below the cap, and stops at what the cap leaves above it", () => {
@@ -29,6 +37,23 @@ describe("rowsThatFit", () => {
     expect(rowsThatFit(10, 46, 1, 8)).toBe(1);
     expect(rowsThatFit(2000, 46, 1, 8)).toBe(8);
     expect(rowsThatFit(300, 0, 2, 8)).toBe(2);
+  });
+});
+
+describe("todayRoom", () => {
+  it("leaves the card the band less the switcher and the three least gaps", () => {
+    // iPhone 18 Pro (874 pt): a 470 pt sheet over a 98 pt bar leaves 306 pt of band; 36 pt switcher, 3 × 16 gaps.
+    expect(todayRoom(874 - 470 - 98, 36, 16)).toBe(222);
+  });
+
+  it("fits fewer whole rows on a smaller screen, at least one, and is never negative", () => {
+    // iPhone 17e (844 pt): the same sheet leaves 30 pt less, so 46 pt rows under a 56 pt head and foot drop to 2.
+    const pro = rowsThatFit(todayRoom(874 - 470 - 98, 36, 16) - 56, 46, 1, 8);
+    const small = rowsThatFit(todayRoom(844 - 470 - 98, 36, 16) - 56, 46, 1, 8);
+    expect(pro).toBe(3);
+    expect(small).toBe(2);
+    expect(todayRoom(100, 36, 16)).toBe(16);
+    expect(todayRoom(40, 36, 16)).toBe(0);
   });
 });
 

@@ -16,10 +16,20 @@ export type { ThemeTokens };
 export const SPACE = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
 
 /**
- * A card drawn as a glance on Home's top sheet (renderer/glance.ts): its inset, the space between the sheet's cards,
- * the gap between a chip and the words beside it, a chip's height, and one listed row (an upcoming entry).
+ * A card drawn as a glance on Home's top sheet (renderer/glance.ts): its inset at the sides (`pad`) and at its top and
+ * foot (`padY`, less by the leading its first and last lines carry, so the words sit as far from every edge), the
+ * sheet's one step (`stack`: between its cards, and between them and the rows above and below), the gap between the
+ * parts inside a card, the gap between a chip and the words beside it, a chip's height, and one listed row.
  */
-export const GLANCE = { pad: SPACE.sm + SPACE.xs, gap: SPACE.sm, chipGap: 6, chip: 22, row: 46 } as const;
+export const GLANCE = {
+  pad: SPACE.md,
+  padY: SPACE.sm + SPACE.xs,
+  stack: SPACE.sm + SPACE.xs,
+  gap: SPACE.sm,
+  chipGap: 6,
+  chip: 22,
+  row: 46,
+} as const;
 
 /** Type sizes in pt. Hierarchy comes from weight and colour, not from more sizes. */
 export const TYPE = { xs: 11, sm: 12, md: 14, lg: 16, xl: 24, xxl: 30 } as const;
@@ -264,8 +274,14 @@ export const HOME = {
   band: "#0a0a0a",
   card: "#1c1c1e",
   raised: "#2c2c2e",
-  /** The selected app's name in the switcher, and the work-in-progress arc of a capture row. */
+  /** The work-in-progress arc of a capture row (the switcher's selected name is the band's plain white ink). */
   active: "#5aa2f6",
+  /**
+   * The switcher's other names: white at 35 % on the band (3.1:1 on #0a0a0a, the large-text floor for its 30 pt
+   * semibold), and at 55 % under Increase Contrast (6.3:1). White, not the band's blue-grey ink3, so they blend.
+   */
+  idle: "rgba(255, 255, 255, 0.35)",
+  idleStrong: "rgba(255, 255, 255, 0.55)",
   /** The "Listening" word's sweep: a soft grey with a white highlight passing through it. */
   shinyBase: "#b5b5b5",
   shinyLight: "#ffffff",

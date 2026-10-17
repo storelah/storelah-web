@@ -241,8 +241,8 @@ describe("Home", () => {
   });
 
   it("lists as many of today's entries as fit under the sheet, fewer as the sheet grows to its cap", () => {
-    // An 852 pt screen: the sheet's own parts take 171 pt (59 status bar, 44 header, 8 + 4 above and below the
-    // glance, 48 date row, 8 foot), so its cap (55 %, 468.6 pt) leaves the glance 297.6 pt.
+    // An 852 pt screen: the sheet's own parts take 175 pt (59 status bar, 44 header, 12 + 8 above and below the
+    // glance, 48 date row, 4 foot), so its cap (55 %, 468.6 pt) leaves the glance 293.6 pt.
     todayRows = Array.from({ length: 8 }, (_, i) => ({
       id: `r${i}`,
       seq: 20 - i,
@@ -255,14 +255,31 @@ describe("Home", () => {
       act(() => {
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // A short glance (120 pt): 852 − 291 sheet − 174 band and bar = 387 pt, less the card's head and foot: 7 rows.
+    // A short glance (120 pt): 852 − 295 sheet − 98 bar = 459 pt of band, less the 36 pt switcher and three 16 pt
+    // gaps: 375 pt, less the card's head and foot: 6 rows.
     glance(120);
-    expect(listed()).toBe(7);
+    expect(listed()).toBe(6);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
     // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 3 whole rows, never half of a fourth.
     glance(600);
     expect(listed()).toBe(3);
     expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
+  });
+
+  it("shares the band's room alike between its three gaps, down to the bar's top edge, capped above the card", () => {
+    show();
+    const gaps = screen.getAllByTestId("home-band-gap");
+    // Sheet to switcher, switcher to card, card to bar: each grows from the same least by the same share.
+    expect(gaps).toHaveLength(3);
+    for (const gap of gaps) expect(gap).toHaveStyle({ flexGrow: 1, flexShrink: 0, flexBasis: 16 });
+    // The two above the card stop at 32 pt, so a short list does not float the switcher away from the sheet.
+    expect(gaps[0]).toHaveStyle({ maxHeight: 32 });
+    expect(gaps[1]).toHaveStyle({ maxHeight: 32 });
+    expect(gaps[2]).not.toHaveStyle({ maxHeight: 32 });
+    // The page runs to the bar's top edge (64 pt pill over the 34 pt home indicator), not to the inset rows clear.
+    expect(screen.getByTestId("home-scroll").props.contentContainerStyle).toEqual(
+      expect.arrayContaining([{ flexGrow: 1 }, { paddingBottom: 98 }]),
+    );
   });
 
   it("selects another app from the switcher and lists its open tasks", () => {

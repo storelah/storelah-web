@@ -10,9 +10,13 @@
 // mid-swipe) on the UI thread and settles on the nearest app with the finger's velocity; the switcher follows it.
 //
 // The sheet is as tall as the selected app's glance, up to its cap, and the Today card lists as many whole rows as fit
-// between it and the tab bar. "Open", or the glance pulled up past its end, opens the app page out of the sheet: the
-// page fades in while the sheet's white grows down over the band, both driven by Home's own transition progress, which
-// also turns the tab bar from the band's look to the glass in step (features/shell/home-shown.ts).
+// between it and the tab bar. The band's three gaps (sheet to switcher, switcher to card, card to the bar's top edge)
+// share alike what the card's whole rows leave over (less than a row), so it does not collect at the foot; only an app
+// with too few rows to fill the band leaves the rest under its card, so its switcher stays with the sheet.
+//
+// "Open", or the glance pulled up past its end, opens the app page out of the sheet: the page fades in while the
+// sheet's white grows down over the band, both driven by Home's own transition progress, which also turns the tab bar
+// from the band's look to the glass in step (features/shell/home-shown.ts).
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
@@ -36,7 +40,7 @@ import { Starters } from "@/features/apps/Starters";
 import { cardAppSlug } from "@/features/capture/JobCardStack";
 import { useDock } from "@/features/capture/Dock";
 import { useCaptureCards } from "@/features/capture/queue";
-import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
+import { useFloatingTabBarHeight, useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
@@ -50,6 +54,7 @@ import { COLORS, DarkInkProvider, HOME, SPACE } from "@/ui/tokens";
 
 import { AppSwitcher } from "./AppSwitcher";
 import { ListenCard, ListeningHeader } from "./Listening";
+import { todayRoom } from "./layout";
 import { TodayCard, TodayCardLoading } from "./TodayCard";
 import { glanceComponents, homeCollection } from "./today";
 import { TopSheet } from "./TopSheet";
@@ -66,9 +71,13 @@ const NO_CARDS: never[] = [];
 
 /** How far the sheet's white grows over the band for a full pull (the rest comes with the page's transition). */
 const PULL_SHARE = 0.3;
-/** The band's top padding and the space between the switcher and the Today card. */
-const BAND_TOP = SPACE.lg - SPACE.xs;
-const CARD_TOP = SPACE.sm + SPACE.xs;
+/** The least of each of the band's three gaps: the sheet's own inset, so the screen keeps one rhythm. */
+const BAND_GAP = SPACE.md;
+/**
+ * The most the gaps above the card grow to. Whole rows leave less than a row over, shared by the three gaps well
+ * under it; an app with a short list would otherwise float its switcher halfway down the screen, away from its sheet.
+ */
+const BAND_GAP_MAX = SPACE.xl;
 
 /**
  * Home's own stack transition, 0..1 of Home on screen, or null outside a native stack (tests). A screen in the stack
@@ -121,6 +130,7 @@ function useReportHomeShown(homeShown: SharedValue<number>, onHidden: () => void
 export function HomeScreen() {
   const router = useRouter();
   const tabBarInset = useFloatingTabBarInset();
+  const barHeight = useFloatingTabBarHeight();
   const { height: screen } = useWindowDimensions();
   const reduced = useReducedMotion();
   const homeShown = useHomeShown();
@@ -264,11 +274,12 @@ export function HomeScreen() {
   const leave = useDerivedValue(() => (opening.get() ? 1 - homeShown.get() : 0));
   const bandStyle = useAnimatedStyle(() => ({ opacity: 1 - grow.get() }));
 
-  // Today's room: the screen under the sheet (at its height for this app), less the band's own parts and the tab bar.
+  // Today's room: the band under the sheet (at its height for this app) down to the tab bar's top edge, less the
+  // switcher and the band's least gaps.
   const [sheetH, setSheetH] = useState<number | null>(null);
   const [switcherH, setSwitcherH] = useState(36);
   const [noticeH, setNoticeH] = useState(0);
-  const room = sheetH == null ? undefined : screen - sheetH - noticeH - BAND_TOP - switcherH - CARD_TOP - tabBarInset;
+  const room = sheetH == null ? undefined : todayRoom(screen - sheetH - noticeH - barHeight, switcherH, BAND_GAP);
   // The page itself scrolls only when it is taller than the screen (very large text, the starters): otherwise a drag
   // up on the sheet is the glance's (its own scroll, then its pull into the app page), never the page's.
   const [pageH, setPageH] = useState({ content: 0, view: 0 });
@@ -301,7 +312,8 @@ export function HomeScreen() {
         onLayout={onPageLayout}
         style={styles.screen}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingBottom: tabBarInset }}
+        // At least the screen's height, so the band runs down to the bar and its gaps can share what is left.
+        contentContainerStyle={[styles.content, { paddingBottom: barHeight }]}
         scrollIndicatorInsets={{ bottom: tabBarInset }}
         showsVerticalScrollIndicator={false}
       >
@@ -347,6 +359,7 @@ export function HomeScreen() {
         ) : null}
         <DarkInkProvider>
           <Animated.View style={[styles.band, bandStyle]}>
+            <View style={[styles.gap, styles.gapAbove]} testID="home-band-gap" />
             <View onLayout={onSwitcher}>
               {recording ? (
                 <ListeningHeader />
@@ -354,7 +367,8 @@ export function HomeScreen() {
                 <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} />
               ) : null}
             </View>
-            <View style={styles.card}>
+            <View style={[styles.gap, styles.gapAbove]} testID="home-band-gap" />
+            <View>
               {recording ? (
                 <ListenCard meter={meter} />
               ) : bundle.data && collection ? (
@@ -370,6 +384,7 @@ export function HomeScreen() {
                 <TodayCardLoading cards={cards} onDismiss={dismiss} room={room} />
               ) : null}
             </View>
+            <View style={styles.gap} testID="home-band-gap" />
           </Animated.View>
         </DarkInkProvider>
       </ScrollView>
@@ -382,7 +397,11 @@ const styles = StyleSheet.create({
   overscroll: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000, backgroundColor: COLORS.bg },
   // Over the band: the sheet's white grows down over it into the app page.
   sheetLayer: { zIndex: 1 },
-  band: { paddingTop: BAND_TOP },
+  content: { flexGrow: 1 },
+  // Fills the screen under the sheet down to the bar; its three gaps grow alike from their least (BAND_GAP), the two
+  // above the card up to BAND_GAP_MAX.
+  band: { flexGrow: 1 },
+  gap: { flexGrow: 1, flexShrink: 0, flexBasis: BAND_GAP },
+  gapAbove: { maxHeight: BAND_GAP_MAX },
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
-  card: { marginTop: CARD_TOP },
 });

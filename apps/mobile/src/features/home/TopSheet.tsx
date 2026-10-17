@@ -50,10 +50,16 @@ const WORDMARK_W = (WORDMARK_H * 790.8) / 156.1;
 
 const NO_FILTERS: readonly string[] = [];
 
-/** The space above the glance, between it and the date row, and under the date row to the sheet's rounded foot. */
-const GLANCE_TOP = SPACE.sm;
-const DATE_TOP = SPACE.xs;
-const SHEET_FOOT = SPACE.sm;
+/**
+ * The sheet's spacing, from the tokens and set by what shows: its inset at the sides (SHEET_INSET), and one step
+ * between its rows (the header, each glance card, the date row: GLANCE.stack). The date row's line boxes carry their
+ * own room, so it takes less: about 4 pt of leading above the day's figures (so the step above them is GLANCE.stack),
+ * and about 12 pt under their baseline (so the figures sit SHEET_INSET from the rounded foot, as from the sides).
+ */
+const SHEET_INSET = SPACE.md;
+const GLANCE_TOP = GLANCE.stack;
+const DATE_TOP = SPACE.sm;
+const SHEET_FOOT = SPACE.xs;
 /** The sheet's bottom corners (the design's 36 pt). */
 const SHEET_RADIUS = 36;
 /** How the sheet takes a new app's height: a morph on screen, so ease-in-out. */
@@ -334,7 +340,7 @@ function GlanceLoading() {
 
 const styles = StyleSheet.create({
   sheet: {
-    paddingHorizontal: SPACE.md,
+    paddingHorizontal: SHEET_INSET,
     paddingBottom: SHEET_FOOT,
     backgroundColor: COLORS.bg,
     borderBottomLeftRadius: SHEET_RADIUS,
@@ -370,7 +376,7 @@ const styles = StyleSheet.create({
     height: SPACE.md,
     experimental_backgroundImage: HOME.sheetEdge,
   },
-  stack: { gap: GLANCE.gap },
+  stack: { gap: GLANCE.stack },
   nothing: { paddingVertical: SPACE.lg, textAlign: "center" },
   date: { marginTop: DATE_TOP, minHeight: 48, flexDirection: "row", alignItems: "baseline" },
   weekday: { flex: 1, fontFamily: FONTS.semibold, fontSize: TYPE.xxl, lineHeight: 36, letterSpacing: -0.6 },

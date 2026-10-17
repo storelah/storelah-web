@@ -1,5 +1,6 @@
-// Home's app switcher: the person's apps in a row of big names, in the apps grid's order, the selected one in blue.
-// Names only, no icons: the colour and the position carry the selection. It follows `progress` (the selected index,
+// Home's app switcher: the person's apps in a row of big names, in the apps grid's order, the selected one bright white
+// and the others a muted white that blends into the band. Names only, no icons: brightness and position carry the
+// selection, no extra colour. It follows `progress` (the selected index,
 // fractional mid-swipe) on the UI thread: the row slides so the selected name sits near the left edge with the one
 // before it peeking in, and the colours cross over. Swiping anywhere on Home drives `progress` (HomeScreen); a tap on
 // a name selects it.
@@ -70,6 +71,14 @@ export function AppSwitcher({ apps, progress, selected, onSelect }: Props) {
   );
 }
 
+/**
+ * The names' inks: the selected one the band's plain white, the others a muted white that blends into the band
+ * (stepped up under Increase Contrast, as the house Text's quiet tones are). Brightness alone marks the selection.
+ */
+export function switcherInks(increaseContrast: boolean): { selected: string; rest: string } {
+  return { selected: DARK_INK.ink, rest: increaseContrast ? HOME.idleStrong : HOME.idle };
+}
+
 type ItemProps = {
   app: SwitcherApp;
   index: number;
@@ -84,11 +93,10 @@ function SwitcherItem({ app, index, progress, selected, onSelect, onMeasure }: I
     "worklet";
     return Math.max(0, 1 - Math.abs(p - index));
   };
-  // Under Increase Contrast the other names step up a tone, as the house Text's quiet tones do.
   const { increaseContrast } = useDisplayPrefs();
-  const rest = increaseContrast ? DARK_INK.ink2 : DARK_INK.ink3;
+  const { rest, selected: lit } = switcherInks(increaseContrast);
   const name = useAnimatedStyle(() => ({
-    color: interpolateColor(near(progress.get()), [0, 1], [rest, HOME.active]),
+    color: interpolateColor(near(progress.get()), [0, 1], [rest, lit]),
   }));
   const onLayout = (e: LayoutChangeEvent) => onMeasure(index, Math.round(e.nativeEvent.layout.x));
 

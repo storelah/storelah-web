@@ -67,8 +67,13 @@ export const dockBottom = (insetBottom: number) => Math.max(insetBottom, SPACE.s
  * scroll indicator by this much so the last row clears the pill (HIG: content is never obscured by bars).
  */
 export function useFloatingTabBarInset() {
+  return useFloatingTabBarHeight() + SPACE.sm;
+}
+
+/** From the screen's foot to the bar's top edge: the pill and the space under it. Home's band gaps end there. */
+export function useFloatingTabBarHeight() {
   const { bottom } = useSafeAreaInsets();
-  return TAB_BAR_HEIGHT + dockBottom(bottom) + SPACE.sm;
+  return TAB_BAR_HEIGHT + dockBottom(bottom);
 }
 
 /** How far above the bar's inset the rows of a list drawn with TabBarEdge begin to fade. */

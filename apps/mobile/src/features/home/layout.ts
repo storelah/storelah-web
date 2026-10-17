@@ -1,5 +1,6 @@
 // Home's layout maths (features/home/HomeScreen.tsx): how tall the top sheet's glance is, how many rows the Today card
-// below it has room for, and which glance card is at the top of a scrolled glance. Pure numbers in pt, no React, so
+// below it has room for and how the band shares what they leave, and which glance card is at the top of a scrolled
+// glance. Pure numbers in pt, no React, so
 // they are tested alone.
 import type { ScrollAnchor } from "@/store/home";
 
@@ -26,6 +27,16 @@ export function glanceScrolls(content: number, shown: number): boolean {
 export function rowsThatFit(room: number, row: number, min: number, max: number): number {
   if (!(row > 0)) return min;
   return Math.max(min, Math.min(max, Math.floor((room + 0.5) / row)));
+}
+
+/**
+ * The Today card's room on the band (the screen under the sheet, down to the tab bar's top edge): what is left once the
+ * switcher and the band's three gaps (sheet to switcher, switcher to card, card to bar) take their least. The card
+ * lists the whole rows that fit in it; what its rows leave over is shared by the three gaps alike (HomeScreen's
+ * spacers grow evenly).
+ */
+export function todayRoom(band: number, switcher: number, gap: number): number {
+  return Math.max(0, band - switcher - 3 * gap);
 }
 
 /** A card's place in the glance's scrolled content (onLayout, relative to the glance's content). */
