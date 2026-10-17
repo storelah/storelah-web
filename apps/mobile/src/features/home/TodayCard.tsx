@@ -71,14 +71,16 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
   const ghosts = pending.slice(0, room);
   const items = list.items.slice(0, Math.max(0, room - ghosts.length));
   const total = summary.data?.total;
-  const empty = !loading && !failedRead && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
+  // Until the list is read it is built from nothing: no total and no empty line ("0 open", "RM 0.00") before it lands.
+  const read = !loading && !failedRead;
+  const empty = read && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
 
   return (
     <View style={styles.card} testID="home-today">
       <View style={styles.head}>
         <Text style={styles.headText} tone="ink3" numberOfLines={1} accessibilityRole="header">
           {list.label}
-          {list.total && !failedRead ? (
+          {list.total && read ? (
             <Text style={styles.headText} tone="ink2" tabular>
               {` · ${list.total}`}
             </Text>

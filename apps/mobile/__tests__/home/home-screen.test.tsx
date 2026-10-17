@@ -286,6 +286,21 @@ describe("Home", () => {
     expect(screen.queryByTestId("home-today")).toBeNull();
   });
 
+  it("heads Today without a total until its list is read, never a zero figure", () => {
+    seedRows = false;
+    const before = globalThis.fetch;
+    globalThis.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    try {
+      show();
+      expect(screen.getByTestId("home-today")).toBeOnTheScreen();
+      expect(screen.getByText("Today")).toBeOnTheScreen();
+      expect(screen.queryByText(/RM 0\.00/)).toBeNull();
+      expect(screen.queryByText("Nothing yet today")).toBeNull();
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
+
   it("says when today's entries did not load, instead of showing an empty day", async () => {
     seedRows = false;
     const fetchMock = jest.fn(() => Promise.reject(new TypeError("offline")));
