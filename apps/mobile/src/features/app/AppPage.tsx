@@ -18,6 +18,7 @@ import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
+import { TileRegistryContext } from "@/renderer/tile-registry";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
@@ -26,6 +27,7 @@ import { Skeleton } from "@/ui/Skeleton";
 import { AppThemeProvider, RADII, SPACE } from "@/ui/tokens";
 
 import { AppHeader, PaletteButton } from "./AppHeader";
+import { useScrollAnchor } from "./scroll-anchor";
 import { ViewBody } from "./ViewBody";
 import { ViewSwitcher } from "./ViewSwitcher";
 
@@ -74,6 +76,21 @@ export function AppPage({
   // before the server's resolved tokens come back.
   const theme = useMemo(() => (app ? activeTheme(app) : null), [app]);
   const canEdit = state === "ready";
+  // The Overview opens on the card it was left on, or the one Home's sheet was showing (scroll-anchor.ts).
+  const {
+    registry: tiles,
+    frame,
+    content,
+    scroll,
+    onLayout: onScrollLayout,
+    onContentSizeChange,
+    onScrollBeginDrag,
+    onScrollEnd: saveAnchor,
+  } = useScrollAnchor(slug, view === "overview");
+  const onScrollEnd = useCallback(() => {
+    remeasureBinTargets();
+    saveAnchor();
+  }, [saveAnchor]);
 
   const screen = (
     <Stack.Screen
@@ -128,34 +145,44 @@ export function AppPage({
         {bundle && view === "recordings" ? (
           <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} onScrollEnd={remeasureBinTargets} />
         ) : (
-          // Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard.
-          <KeyboardAwareScrollView
-            testID="app-scroll"
-            bottomOffset={SPACE.lg}
-            keyboardShouldPersistTaps="handled"
-            // A form's multiline field has no return key to close the keyboard: dragging the page does.
-            keyboardDismissMode="interactive"
-            contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
-            scrollIndicatorInsets={{ bottom: tabBarInset }}
-            scrollEnabled={!dragging}
-            // The header moved: a filed capture's flight aims at where it rests now.
-            onScrollEndDrag={remeasureBinTargets}
-            onMomentumScrollEnd={remeasureBinTargets}
-            refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
-          >
-            {top}
-            {bundle && view !== "recordings" ? (
-              <ViewBody
-                view={view}
-                bundle={bundle}
-                f={f}
-                onFilters={onFilters}
-                canEdit={canEdit}
-                onDragging={setDragging}
-              />
-            ) : null}
-          </KeyboardAwareScrollView>
+          <View ref={frame} collapsable={false} style={styles.frame}>
+            {/* Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard. */}
+            <KeyboardAwareScrollView
+              ref={scroll as never}
+              testID="app-scroll"
+              bottomOffset={SPACE.lg}
+              keyboardShouldPersistTaps="handled"
+              // A form's multiline field has no return key to close the keyboard: dragging the page does.
+              keyboardDismissMode="interactive"
+              contentInsetAdjustmentBehavior="automatic"
+              contentContainerStyle={{ paddingBottom: tabBarInset }}
+              scrollIndicatorInsets={{ bottom: tabBarInset }}
+              scrollEnabled={!dragging}
+              onLayout={onScrollLayout}
+              onContentSizeChange={onContentSizeChange}
+              onScrollBeginDrag={onScrollBeginDrag}
+              // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
+              onScrollEndDrag={onScrollEnd}
+              onMomentumScrollEnd={onScrollEnd}
+              refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+            >
+              <View ref={content} collapsable={false} style={styles.content}>
+                {top}
+                {bundle && view !== "recordings" ? (
+                  <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
+                    <ViewBody
+                      view={view}
+                      bundle={bundle}
+                      f={f}
+                      onFilters={onFilters}
+                      canEdit={canEdit}
+                      onDragging={setDragging}
+                    />
+                  </TileRegistryContext.Provider>
+                ) : null}
+              </View>
+            </KeyboardAwareScrollView>
+          </View>
         )}
       </PortalScope>
     </AppThemeProvider>
@@ -164,6 +191,8 @@ export function AppPage({
 
 const styles = StyleSheet.create({
   top: { gap: SPACE.lg, paddingBottom: SPACE.sm },
-  content: { padding: SPACE.md, gap: SPACE.md },
+  frame: { flex: 1 },
+  // The scroll view pads the end by the tab bar's inset.
+  content: { padding: SPACE.md, paddingBottom: 0, gap: SPACE.md },
   loading: { gap: SPACE.lg },
 });

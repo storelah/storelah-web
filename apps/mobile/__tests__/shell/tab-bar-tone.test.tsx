@@ -1,7 +1,8 @@
-// The bar takes its look from the ground of the tab in front (app/(tabs)/_layout.tsx): Home's band holds still under
-// it ("band": no pill of its own), Notifications' black list scrolls under it ("dark": the glass pill in the dark
-// material; the bare band there was an invisible black strip cutting the rows), and every other page is light. The
-// status bar's text is light over Notifications' black, and dark again over the light recording veil.
+// The bar takes its look from the ground of the tab in front (app/(tabs)/_layout.tsx): Notifications' black list
+// scrolls under it ("dark": the glass pill in the dark material; the bare band there was an invisible black strip
+// cutting the rows), and in the Apps tab it is the light glass with Home's band over it as far as Home is on screen
+// (`band`, 1 on Home, 0 on a page over it: Home's own transition moves it in between, a tab switch sets it from the
+// stack). The status bar's text is light over Notifications' black, and dark again over the light recording veil.
 import { act, renderRouter, screen } from "expo-router/testing-library";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
@@ -17,11 +18,17 @@ jest.mock("@/lib/auth/session", () => ({
 // expo-router/testing-library re-mocks Reanimated without useReducedMotion (ui/motion.ts useStackMotion).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 Object.assign(require("react-native-reanimated"), { useReducedMotion: () => false });
-// The bar shows only the ground the layout hands it.
+// The bar shows only the tone the layout hands it, and keeps the band it is given (a shared value: it moves without a
+// render) for the test to read.
+let mockBand: { get: () => number; set: (v: number) => void } | undefined;
 jest.mock("@/features/shell/FloatingTabBar", () => {
   const { Text: RNText } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    FloatingTabBar: ({ tone }: { tone?: string }) => <RNText>{`bar:${tone}`}</RNText>,
+    ...jest.requireActual("@/features/shell/FloatingTabBar"),
+    FloatingTabBar: ({ tone, band }: { tone?: string; band?: typeof mockBand }) => {
+      mockBand = band;
+      return <RNText>{`bar:${tone}`}</RNText>;
+    },
     useFloatingTabBarInset: () => 0,
   };
 });
@@ -68,24 +75,34 @@ beforeEach(() => {
 });
 
 describe("the floating bar's ground", () => {
-  it("is Home's band on Home, the dark glass on Notifications, and light on the other pages", () => {
+  it("is Home's band on Home and the dark glass on Notifications, and Home's band again back on Home", () => {
     renderRouter(routes, { initialUrl: "/apps" });
-    expect(screen.getByText("bar:band")).toBeOnTheScreen();
+    expect(screen.getByText("bar:light")).toBeOnTheScreen();
+    expect(mockBand?.get()).toBe(1);
 
     act(() => router.push("/notifications"));
     expect(screen.getByText("bar:dark")).toBeOnTheScreen();
+    // Home, hidden with its tab, reports itself gone.
+    act(() => mockBand?.set(0));
 
-    act(() => router.push("/apps/all_apps"));
-    expect(screen.getByText("all apps")).toBeOnTheScreen();
+    // Back on the Apps tab, Home is shown again without a transition of its own: the stack says where the bar is.
+    // (A page pushed over Home moves it with Home's own native transition, HomeScreen.)
+    act(() => router.push("/apps"));
+    expect(screen.getByText("home")).toBeOnTheScreen();
     expect(screen.getByText("bar:light")).toBeOnTheScreen();
+    expect(mockBand?.get()).toBe(1);
   });
 
-  it("follows the tab in front while Home has yet to report that it left", () => {
+  it("starts on the glass when the app opens on a page with Home under it, never drawn", () => {
+    renderRouter(routes, { initialUrl: "/apps/all_apps" });
+    expect(screen.getByText("bar:light")).toBeOnTheScreen();
+    expect(mockBand?.get()).toBe(0);
+  });
+
+  it("follows the tab in front at once, whatever Home's focus says", () => {
     renderRouter(routes, { initialUrl: "/notifications" });
-    // Home clears its focus in an effect after the switch away from it has drawn.
     act(() => useHomeStore.getState().setFocused(true));
     expect(screen.getByText("bar:dark")).toBeOnTheScreen();
-    expect(screen.queryByText("bar:band")).toBeNull();
   });
 });
 

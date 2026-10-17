@@ -5,6 +5,9 @@ import type { Href } from "expo-router";
 
 const unbuilt = (p: string) => p as Href;
 
+/** The `from` param of an app page opened from Home's sheet (app/(tabs)/apps/_layout.tsx fades it in). */
+export const OPENED_FROM_SHEET = "sheet";
+
 export const LINKS = {
   settings: unbuilt("/settings"),
   build: unbuilt("/build"),
@@ -22,6 +25,8 @@ export const LINKS = {
     unbuilt(
       `/apps/${encodeURIComponent(slug)}${view && view !== "overview" ? `?view=${encodeURIComponent(view)}` : ""}`,
     ),
+  /** An app's overview opened from Home's sheet ("Open", or the swipe up): it grows out of the sheet (a fade). */
+  appFromSheet: (slug: string) => unbuilt(`/apps/${encodeURIComponent(slug)}?from=${OPENED_FROM_SHEET}`),
   /** The Notifications tab (app/(tabs)/notifications); storelah://logs still lands there (app/logs.tsx). */
   notifications: unbuilt("/notifications"),
   /** Notifications with one entry scrolled to, highlighted and opened. */

@@ -15,11 +15,26 @@ import { useHomeStore } from "@/store/home";
 
 const mockPush = jest.fn();
 const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
+const mockListeners: Record<string, ((e: { data?: { closing?: boolean } }) => void)[]> = {};
+const mockNavigation = {
+  addListener: (type: string, cb: (e: { data?: { closing?: boolean } }) => void) => {
+    (mockListeners[type] ??= []).push(cb);
+    return () => {
+      mockListeners[type] = mockListeners[type].filter((l) => l !== cb);
+    };
+  },
+};
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
+  useNavigation: () => mockNavigation,
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockUseEffect(() => effect(), [effect]);
   },
+}));
+// An iPhone's 393 × 852 pt screen (the sheet's cap and Today's room are measured against it).
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }),
 }));
 jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: "ready" }) }));
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "") } }));
@@ -90,6 +105,8 @@ const comp = (id: string, type: string, config: Record<string, unknown>) => ({
 const TODAY = "2026-10-16";
 
 let mockPending: { captureId: string; transcript: string }[] = [];
+/** Today's entries the summary returns (one by default). */
+let todayRows: { id: string; seq: number; source: string; data: Record<string, unknown> }[] | null = null;
 let seedSummary = true;
 /** Money's Overview has a figure card, so its glance reads the batch (left unseeded). */
 let moneyGlance = false;
@@ -160,7 +177,7 @@ function seed() {
       total: 19,
       pending: mockPending,
       today: {
-        rows: [
+        rows: todayRows ?? [
           { id: "r1", seq: 19, source: "form", data: { date: TODAY, item: "Teh tarik", amount: 2, payment: "cash" } },
         ],
         sum: 121,
@@ -186,6 +203,7 @@ function show() {
 afterEach(() => {
   client?.clear();
   client = null;
+  jest.restoreAllMocks();
 });
 
 beforeEach(() => {
@@ -194,6 +212,7 @@ beforeEach(() => {
   mockPending = [];
   seedSummary = true;
   moneyGlance = false;
+  todayRows = null;
   mockPush.mockClear();
   useHomeStore.setState({ focused: false, slug: null });
 });
@@ -213,11 +232,37 @@ describe("Home", () => {
     fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
-    expect(mockPush).toHaveBeenLastCalledWith("/apps/money");
+    // Out of the sheet: the page fades in over it (app/(tabs)/apps/_layout.tsx reads `from`).
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/money?from=sheet");
     fireEvent(screen.getByRole("link", { name: "All 19 in Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data");
+  });
+
+  it("lists as many of today's entries as fit under the sheet, fewer as the sheet grows to its cap", () => {
+    // An 852 pt screen: the sheet's own parts take 171 pt (59 status bar, 44 header, 8 + 4 above and below the
+    // glance, 48 date row, 8 foot), so its cap (55 %, 468.6 pt) leaves the glance 297.6 pt.
+    todayRows = Array.from({ length: 8 }, (_, i) => ({
+      id: `r${i}`,
+      seq: 20 - i,
+      source: "form",
+      data: { date: TODAY, item: `Entry ${i}`, amount: 2, payment: "cash" },
+    }));
+    show();
+    const listed = () => within(screen.getByTestId("home-today")).queryAllByText(/^Entry \d$/).length;
+    const glance = (height: number) =>
+      act(() => {
+        fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
+      });
+    // A short glance (120 pt): 852 − 291 sheet − 174 band and bar = 387 pt, less the card's head and foot: 7 rows.
+    glance(120);
+    expect(listed()).toBe(7);
+    expect(screen.queryByTestId("home-glance-edge")).toBeNull();
+    // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 3 whole rows, never half of a fourth.
+    glance(600);
+    expect(listed()).toBe(3);
+    expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
   });
 
   it("selects another app from the switcher and lists its open tasks", () => {

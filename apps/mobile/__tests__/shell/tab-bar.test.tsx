@@ -6,7 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { router } from "expo-router";
 
-import { DARK_INK, HOME } from "@/ui/tokens";
+import { COLORS, DARK_INK, HOME } from "@/ui/tokens";
 
 import {
   atHome,
@@ -125,16 +125,52 @@ describe("FloatingTabBar", () => {
     expect(atHome(route({ index: 0, routes: [{ name: "index" }] }))).toBe(true);
     expect(atHome(route({ index: 0, routes: [{ name: "[slug]" }] }))).toBe(false);
     expect(atHome(route({ index: 1, routes: [{ name: "index" }, { name: "[slug]" }] }))).toBe(false);
+    // A deep link's partial state, before the stack draws: its last screen is in front.
+    expect(atHome(route({ routes: [{ name: "all_apps" }] } as never))).toBe(false);
+    expect(atHome(route({ routes: [{ name: "index" }] } as never))).toBe(true);
   });
 
-  it("sits on Home's dark band in the band's own black: no glass, no edge", async () => {
+  const opacity = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).opacity;
+  const glyph = (id: string) => screen.getByTestId(id).findAll((n) => n.props.color !== undefined)[0]?.props.color;
+
+  it("sits on Home's dark band in the band's own black over the glass, glyphs straight on it", async () => {
     mockReduceTransparency(false);
     render(<FloatingTabBar {...props().p} tone="band" />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    expect(screen.queryByTestId("tab-bar-blur")).toBeNull();
-    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
-    expect(pill.backgroundColor).toBe(HOME.band);
-    expect(pill.borderWidth).toBe(0);
+    const band = StyleSheet.flatten(screen.getByTestId("tab-bar-band").props.style);
+    expect(band.backgroundColor).toBe(HOME.band);
+    expect(band.opacity).toBe(1);
+    // A point past the glass all round, so no sliver of its edge shows.
+    expect(band).toMatchObject({ top: -1, right: -1, bottom: -1, left: -1 });
+    // The band's glyphs show, in the band's inks (the selected one white, the other grey, no capsule).
+    expect(opacity("tab-apps-glyph-band")).toBe(1);
+    expect(opacity("tab-apps-glyph")).toBe(0);
+    expect(opacity("tab-apps-capsule")).toBe(0);
+    expect(glyph("tab-apps-glyph-band")).toBe(DARK_INK.ink);
+    expect(glyph("tab-notifications-glyph-band")).toBe(DARK_INK.ink3);
+  });
+
+  it("cross-fades from the band to the glass with Home's share of the screen, drawing the same views throughout", async () => {
+    mockReduceTransparency(false);
+    const band = { get: () => 1 };
+    const { rerender } = render(<FloatingTabBar {...props().p} band={band as never} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    const blur = screen.getByTestId("tab-bar-blur");
+    expect(opacity("tab-bar-band")).toBe(1);
+    // Halfway through Home's transition: the band's black goes early (squared), the glass look comes in under it.
+    rerender(<FloatingTabBar {...props().p} band={{ get: () => 0.5 } as never} />);
+    expect(opacity("tab-bar-band")).toBeCloseTo(0.25);
+    expect(opacity("tab-apps-glyph")).toBeCloseTo(0.75);
+    // Home gone: the light glass alone, the selected tab in its capsule.
+    rerender(<FloatingTabBar {...props().p} band={{ get: () => 0 } as never} />);
+    expect(opacity("tab-bar-band")).toBe(0);
+    expect(opacity("tab-apps-capsule")).toBe(1);
+    expect(glyph("tab-apps-glyph")).toBe(COLORS.ink);
+    // The blur was never mounted again: only opacities changed.
+    expect(screen.getByTestId("tab-bar-blur")).toBe(blur);
+    // A cancelled back swipe leaves Home's share a hair off zero: the bar is at its end, not a shade off it.
+    rerender(<FloatingTabBar {...props().p} band={{ get: () => 0.01 } as never} />);
+    expect(opacity("tab-bar-band")).toBe(0);
   });
 
   // Notifications' list scrolls under the bar: a bare black pill there cut the rows like a strip. It is the glass pill.
@@ -145,21 +181,18 @@ describe("FloatingTabBar", () => {
     expect(screen.getByTestId("tab-bar-blur")).toBeOnTheScreen();
     expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialDark" }).length).toBeGreaterThan(0);
     expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialLight" })).toHaveLength(0);
-    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
-    expect(pill.backgroundColor).toBeUndefined();
-    expect(pill.borderWidth).toBe(StyleSheet.hairlineWidth);
-    expect(pill.borderColor).toBe(DARK_INK.line);
+    const glass = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
+    expect(glass.backgroundColor).toBeUndefined();
+    expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
+    expect(glass.borderColor).toBe(DARK_INK.line);
+    expect(opacity("tab-bar-band")).toBe(0);
     // The selected tab sits in the dark ground's raised capsule, in white; the other is grey.
-    const tab = (name: string) => screen.getByTestId(`tab-${name}`);
-    const capsule = (name: string) => {
-      const child = tab(name).children[0];
-      return StyleSheet.flatten(typeof child === "string" ? undefined : child.props.style);
-    };
-    const glyph = (name: string) => tab(name).findAll((n) => n.props.color !== undefined)[0]?.props.color;
-    expect(capsule("notifications").backgroundColor).toBe(DARK_INK.surface2);
-    expect(capsule("apps").backgroundColor).toBeUndefined();
-    expect(glyph("notifications")).toBe(DARK_INK.ink);
-    expect(glyph("apps")).toBe(DARK_INK.ink2);
+    expect(StyleSheet.flatten(screen.getByTestId("tab-notifications-capsule").props.style).backgroundColor).toBe(
+      DARK_INK.surface2,
+    );
+    expect(screen.queryByTestId("tab-apps-capsule")).toBeNull();
+    expect(glyph("tab-notifications-glyph")).toBe(DARK_INK.ink);
+    expect(glyph("tab-apps-glyph")).toBe(DARK_INK.ink2);
   });
 
   it("is the dark ground's raised surface over Notifications under Reduce Transparency, edge kept", async () => {
@@ -167,11 +200,11 @@ describe("FloatingTabBar", () => {
     render(<FloatingTabBar {...props(1).p} tone="dark" />);
     await act(async () => {});
     expect(screen.queryByTestId("tab-bar-blur")).toBeNull();
-    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
-    expect(pill.backgroundColor).toBe(DARK_INK.surface);
-    expect(pill.backgroundColor).not.toBe(HOME.band);
-    expect(pill.borderColor).toBe(DARK_INK.line);
-    expect(pill.borderWidth).toBe(StyleSheet.hairlineWidth);
+    const glass = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
+    expect(glass.backgroundColor).toBe(DARK_INK.surface);
+    expect(glass.backgroundColor).not.toBe(HOME.band);
+    expect(glass.borderColor).toBe(DARK_INK.line);
+    expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
   });
 
   it("fades a dark list into its black from a little above the bar, letting touches through", () => {

@@ -44,7 +44,11 @@ Object.assign(require("react-native-reanimated"), { useReducedMotion: () => fals
 jest.mock("@/ui/Pressable", () => ({
   PressableScale: jest.requireActual<typeof import("react-native")>("react-native").Pressable,
 }));
-jest.mock("@/features/shell/FloatingTabBar", () => ({ FloatingTabBar: () => null, useFloatingTabBarInset: () => 0 }));
+jest.mock("@/features/shell/FloatingTabBar", () => ({
+  ...jest.requireActual("@/features/shell/FloatingTabBar"),
+  FloatingTabBar: () => null,
+  useFloatingTabBarInset: () => 0,
+}));
 jest.mock("@/lib/activity", () => ({ useActivityHeartbeat: () => {} }));
 jest.mock("@/features/capture/Dock", () => ({
   DockProvider: ({ children }: { children: React.ReactNode }) => children,

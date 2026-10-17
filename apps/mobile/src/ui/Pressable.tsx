@@ -42,8 +42,11 @@ export type PressableScaleProps = {
    * finger is still down (the capture orb). A touch that then slides away still counts.
    */
   commitOnPressIn?: boolean;
-  /** `scale` for buttons and cards; `opacity` for full-width rows, where a scale reads as a wobble. */
-  feedback?: "scale" | "opacity";
+  /**
+   * `scale` for buttons and cards; `opacity` for full-width rows, where a scale reads as a wobble; `none` for a view that
+   * answers the press itself (interactive glass, GlassButton), so the two never stack.
+   */
+  feedback?: "scale" | "opacity" | "none";
   style?: StyleProp<ViewStyle>;
   testID?: string;
   /** More things VoiceOver and TalkBack offer on this element (their actions rotor), e.g. what a long press opens. */
@@ -106,8 +109,10 @@ export function PressableScale({
   );
 
   const dim = reduced || feedback === "opacity";
+  const none = feedback === "none";
   const animated = useAnimatedStyle(() => {
     const p = pressed.get();
+    if (none) return {};
     return dim ? { opacity: 1 - (1 - PRESS_DIM) * p } : { transform: [{ scale: 1 - (1 - PRESS_SCALE) * p }] };
   });
 

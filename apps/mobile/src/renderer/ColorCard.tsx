@@ -7,7 +7,7 @@ import { StyleSheet, View, type ViewProps } from "react-native";
 import type { CardLook } from "@storelah/shared/registry/card";
 import { cardFill } from "@storelah/shared/render/color-card";
 
-import { CARD_SHADOW, COLORS, OnColorProvider, RADII, SPACE } from "@/ui/tokens";
+import { CARD_SHADOW, COLORS, GLANCE, OnColorProvider, RADII, SPACE } from "@/ui/tokens";
 
 import { useGlance } from "./glance";
 
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
   glance: {
     flexGrow: 1,
     minWidth: 0,
-    padding: SPACE.sm + SPACE.xs,
+    padding: GLANCE.pad,
     backgroundColor: COLORS.surface,
     borderColor: COLORS.surface,
     borderWidth: StyleSheet.hairlineWidth,

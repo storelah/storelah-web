@@ -16,6 +16,7 @@ jest.mock("@/lib/auth/session", () => ({
 Object.assign(require("react-native-reanimated"), { useReducedMotion: () => false });
 // The bar draws only its orb slot, so the test can read what the layout hands the orb.
 jest.mock("@/features/shell/FloatingTabBar", () => ({
+  ...jest.requireActual("@/features/shell/FloatingTabBar"),
   FloatingTabBar: ({ orb }: { orb: ReactNode }) => orb,
   useFloatingTabBarInset: () => 0,
 }));

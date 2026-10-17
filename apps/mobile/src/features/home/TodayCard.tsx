@@ -6,8 +6,8 @@
 // the entry in the list. An entry still being saved with no card here (sent from elsewhere) reads "Saving…" too. Their
 // look, haptics and VoiceOver announcements are the floating cards' own (ENDING_LOOK, useCardOutcome); one that ended
 // without a save stays FAILED_STAY_MS and can be dismissed.
-import { memo, useEffect, useMemo, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   Easing,
   cancelAnimation,
@@ -43,11 +43,14 @@ import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { FONTS, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
+import { FONTS, GLANCE, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
+import { rowsThatFit } from "./layout";
 import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
 
-const ROW_HEIGHT = 46;
+const ROW_HEIGHT = GLANCE.row;
+/** The card's foot under its last row. */
+const CARD_FOOT = SPACE.sm;
 /** The longest a filed row waits for the list to show its entry. */
 const LIST_WAIT_MS = 4_000;
 
@@ -58,9 +61,28 @@ type Props = {
   onDismiss: (key: string) => void;
   /** Opens the app's full list (its data view). */
   onOpenAll: () => void;
+  /**
+   * The height the card may take (pt): under the sheet, above the tab bar. It lists as many whole rows as fit, never a
+   * row cut in half; unknown, up to TODAY_ROWS.
+   */
+  room?: number;
 };
 
-export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: Props) {
+/**
+ * How many rows the card has room for: from `room`, less its head and foot as drawn (they grow with the text size), in
+ * rows as tall as its first one is drawn. At least one, so a capture on its way always shows.
+ */
+function useRowRoom(room: number | undefined) {
+  const [head, setHead] = useState(48);
+  const [row, setRow] = useState<number>(ROW_HEIGHT);
+  const onHead = useCallback((e: LayoutChangeEvent) => setHead(e.nativeEvent.layout.height), []);
+  const onRow = useCallback((e: LayoutChangeEvent) => setRow(Math.max(ROW_HEIGHT, e.nativeEvent.layout.height)), []);
+  const rows = room == null ? TODAY_ROWS : rowsThatFit(room - head - CARD_FOOT, row, 1, TODAY_ROWS);
+  return { rows, onHead, onRow };
+}
+
+export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, room: space }: Props) {
+  const { rows, onHead, onRow } = useRowRoom(space);
   const summary = useCollectionSummary(collection.id);
   const { list, loading, failed: failedRead, listAt, retry } = useTodayRead(bundle, collection, summary);
   const routed = useRoutedEntries();
@@ -74,8 +96,8 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
       if (c.routed && !c.result && cards.some((o) => o.key === `${c.key}:final`)) dismissCard(c.key, onDismiss);
   }, [cards, onDismiss]);
   // Newest first, as the list below them.
-  const jobs = [...cards].reverse().slice(0, TODAY_ROWS);
-  const room = Math.max(0, TODAY_ROWS - jobs.length);
+  const jobs = [...cards].reverse().slice(0, rows);
+  const room = Math.max(0, rows - jobs.length);
   const ghosts = pending.slice(0, room);
   const items = list.items.slice(0, Math.max(0, room - ghosts.length));
   const total = summary.data?.total;
@@ -85,7 +107,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
 
   return (
     <View style={styles.card} testID="home-today">
-      <View style={styles.head}>
+      <View style={styles.head} onLayout={onHead}>
         <Text style={styles.headText} tone="ink3" numberOfLines={1} accessibilityRole="header">
           {list.label}
           {list.total && read ? (
@@ -109,13 +131,19 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
           </PressableScale>
         ) : null}
       </View>
-      {jobs.map((card) => (
-        <JobRow key={card.key} card={card} onDismiss={onDismiss} listAt={listAt} />
+      {jobs.map((card, i) => (
+        <JobRow
+          key={card.key}
+          card={card}
+          onDismiss={onDismiss}
+          listAt={listAt}
+          onLayout={i === 0 ? onRow : undefined}
+        />
       ))}
       {ghosts.map((p) => (
         <Row key={p.captureId} lead={<Ring />} title={`“${p.transcript}”`} meta={NOTIFICATION_STATUS.working} />
       ))}
-      {loading ? <Placeholder /> : null}
+      {loading ? <Placeholder rows={Math.min(2, rows)} /> : null}
       {failedRead ? (
         <View style={styles.row} testID="home-today-error">
           <Text tone="ink3" style={styles.text} numberOfLines={2}>
@@ -133,8 +161,13 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
           </PressableScale>
         </View>
       ) : null}
-      {items.map((item) => (
-        <ItemRow key={item.id} item={item} todo={list.kind === "todo"} />
+      {items.map((item, i) => (
+        <ItemRow
+          key={item.id}
+          item={item}
+          todo={list.kind === "todo"}
+          onLayout={i === 0 && jobs.length === 0 ? onRow : undefined}
+        />
       ))}
       {empty ? (
         <View style={styles.row}>
@@ -190,22 +223,25 @@ function useTodayRead(
  * The card while the selected app is still loading: its capture rows (so a capture in progress keeps its row when Home
  * moves to another app) over a placeholder for the list.
  */
-export function TodayCardLoading({ cards, onDismiss }: Pick<Props, "cards" | "onDismiss">) {
-  const jobs = [...cards].reverse().slice(0, TODAY_ROWS);
+export function TodayCardLoading({ cards, onDismiss, room: space }: Pick<Props, "cards" | "onDismiss" | "room">) {
+  const { rows, onHead } = useRowRoom(space);
+  const jobs = [...cards].reverse().slice(0, rows);
   return (
     <View style={styles.card} testID="home-today-loading-card">
-      <View style={styles.head} />
+      <View style={styles.head} onLayout={onHead} />
       {jobs.map((card) => (
         <JobRow key={card.key} card={card} onDismiss={onDismiss} listAt={0} />
       ))}
-      {jobs.length < TODAY_ROWS ? <Placeholder /> : null}
+      {jobs.length < rows ? <Placeholder rows={Math.min(2, rows - jobs.length)} /> : null}
     </View>
   );
 }
 
-const ItemRow = memo(function ItemRow({ item, todo }: { item: TodayItem; todo: boolean }) {
+type ItemRowProps = { item: TodayItem; todo: boolean; onLayout?: (e: LayoutChangeEvent) => void };
+
+const ItemRow = memo(function ItemRow({ item, todo, onLayout }: ItemRowProps) {
   return (
-    <Animated.View entering={FADE_IN}>
+    <Animated.View entering={FADE_IN} onLayout={onLayout}>
       <Row
         lead={todo ? <Icon name="circle" size={20} tone="ink3" strokeWidth={1.5} /> : null}
         title={item.title}
@@ -236,9 +272,11 @@ type JobRowProps = {
   onDismiss: (key: string) => void;
   /** When the list below last came back from the server (ms): the row stays until it has, after the save. */
   listAt: number;
+  /** The first row reports its height: the card counts its room in rows that tall. */
+  onLayout?: (e: LayoutChangeEvent) => void;
 };
 
-const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
+const JobRow = memo(function JobRow({ card, onDismiss, listAt, onLayout }: JobRowProps) {
   // Routed: the entry is in its table but still being filled in. The row stays (the floating card flies off here) so
   // nothing blinks out before the entry itself lands in the list; it ticks once the save is final.
   const routed = stillSaving(card);
@@ -266,7 +304,7 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
     <Ring />
   );
   return (
-    <Animated.View entering={FADE_IN} testID={`job-card-${card.key}`}>
+    <Animated.View entering={FADE_IN} testID={`job-card-${card.key}`} onLayout={onLayout}>
       <Row
         lead={lead}
         title={cardTitle(card) ?? (card.kind === "voice" ? "Recording" : "Entry")}
@@ -363,10 +401,10 @@ function Ring() {
   );
 }
 
-function Placeholder() {
+function Placeholder({ rows = 2 }: { rows?: number }) {
   return (
     <View testID="home-today-loading">
-      {[0, 1].map((i) => (
+      {Array.from({ length: rows }, (_, i) => i).map((i) => (
         <View key={i} style={styles.row}>
           <View style={styles.lead} />
           <Skeleton height={14} radius={RADII.sm} style={styles.bar} />
@@ -376,12 +414,12 @@ function Placeholder() {
   );
 }
 
-// The list is short (TODAY_ROWS) and never scrolls: plain views, no list virtualisation.
+// The list is short (as many rows as fit, TODAY_ROWS at most) and never scrolls: plain views, no list virtualisation.
 const styles = StyleSheet.create({
   card: {
     marginHorizontal: SPACE.md,
     paddingHorizontal: SPACE.md,
-    paddingBottom: SPACE.sm,
+    paddingBottom: CARD_FOOT,
     borderRadius: RADII.lg,
     borderCurve: "continuous",
     backgroundColor: HOME.card,

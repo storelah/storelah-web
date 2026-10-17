@@ -82,8 +82,31 @@ describe("glanceComponents", () => {
     expect(glanceComponents(todos).map((c) => c.id)).toEqual(["week", "next"]);
   });
 
+  it("shows the headline figures an Overview opens on, up to three, then what pictures them (a tall glance)", () => {
+    const nest = [
+      comp("saved", "summary_card"),
+      comp("fund", "goal"),
+      comp("run", "streak"),
+      comp("plans", "upcoming"),
+      comp("weekly", "chart"),
+    ];
+    expect(glanceComponents(nest).map((c) => c.id)).toEqual(["saved", "fund", "run", "plans"]);
+    // Gym: four figures in a row and nothing that pictures them: the first three.
+    const gym = [
+      comp("w", "summary_card"),
+      comp("c", "summary_card"),
+      comp("g", "goal"),
+      comp("s", "streak"),
+      comp("chips", "filter_chips"),
+    ];
+    expect(glanceComponents(gym).map((c) => c.id)).toEqual(["w", "c", "g"]);
+  });
+
   it("falls back to a second figure, and shows nothing for an app with only big views", () => {
     expect(glanceComponents([comp("g", "goal"), comp("s", "streak")]).map((c) => c.id)).toEqual(["g", "s"]);
+    expect(
+      glanceComponents([comp("f", "summary_card"), comp("x", "chart"), comp("g", "goal")]).map((c) => c.id),
+    ).toEqual(["f", "g"]);
     expect(glanceComponents([comp("t", "table"), comp("k", "kanban"), comp("c", "chart")])).toEqual([]);
   });
 });

@@ -71,8 +71,11 @@ export const MAX_PER_GROUP = 10;
 /** Most columns groupedRows returns. */
 export const MAX_GROUPS = 12;
 
-/** Most of today's entries a collection summary carries: the rows Home's Today card has room for. */
-export const TODAY_ROWS = 3;
+/**
+ * Most of today's entries a collection summary carries: the most rows Home's Today card ever has room for (it lists
+ * as many as fit under the app's sheet, apps/mobile features/home/layout.ts).
+ */
+export const TODAY_ROWS = 8;
 
 /** Most rows a custom view lists. */
 export const MAX_CUSTOM_ROWS = 24;

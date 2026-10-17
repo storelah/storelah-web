@@ -24,16 +24,28 @@ const FIGURES = new Set(["summary_card", "goal", "streak"]);
  */
 const DETAILS = new Set(["burndown", "upcoming", "goal", "streak", "summary_card"]);
 
+/** The most figures in a row the sheet shows, and the most cards in all. */
+const GLANCE_FIGURES = 3;
+const GLANCE_MAX = 4;
+
 /**
  * The Overview cards Home's sheet shows for an app, in the app's order of importance for a glance: its first figure
- * (a summary, a goal, a streak), then the first card after it that pictures its data (a budget line, what is due, a
- * chart). Two at most; fewer when the app has fewer.
+ * (a summary, a goal, a streak) and the figures straight after it (an Overview that opens on several headline numbers
+ * shows up to three of them), then the first card that pictures its data (a budget line, what is due). With one
+ * figure and nothing to picture it, the next figure. Four at most; fewer when the app has fewer. A tall glance stops at
+ * the sheet's cap and scrolls inside it (features/home/layout.ts).
  */
 export function glanceComponents(components: readonly Comp[]): Comp[] {
-  const figure = components.find((c) => FIGURES.has(c.type));
-  const detail = components.find((c) => c !== figure && DETAILS.has(c.type) && !FIGURES.has(c.type));
-  const rest = components.find((c) => c !== figure && c !== detail && DETAILS.has(c.type));
-  return [figure, detail ?? rest].filter((c): c is Comp => c != null);
+  const start = components.findIndex((c) => FIGURES.has(c.type));
+  const figures: Comp[] = [];
+  for (let i = start; i >= 0 && i < components.length && figures.length < GLANCE_FIGURES; i++) {
+    if (!FIGURES.has(components[i].type)) break;
+    figures.push(components[i]);
+  }
+  const detail = components.find((c) => DETAILS.has(c.type) && !FIGURES.has(c.type));
+  const rest =
+    detail || figures.length !== 1 ? undefined : components.find((c) => c !== figures[0] && DETAILS.has(c.type));
+  return [...figures, detail ?? rest].filter((c): c is Comp => c != null).slice(0, GLANCE_MAX);
 }
 
 const collectionKey = (c: Comp): string | undefined => {

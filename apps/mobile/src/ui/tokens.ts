@@ -15,6 +15,12 @@ export type { ThemeTokens };
 /** Spacing in pt: `gap` between things, `padding` within them. */
 export const SPACE = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
 
+/**
+ * A card drawn as a glance on Home's top sheet (renderer/glance.ts): its inset, the space between the sheet's cards,
+ * the gap between a chip and the words beside it, a chip's height, and one listed row (an upcoming entry).
+ */
+export const GLANCE = { pad: SPACE.sm + SPACE.xs, gap: SPACE.sm, chipGap: 6, chip: 22, row: 46 } as const;
+
 /** Type sizes in pt. Hierarchy comes from weight and colour, not from more sizes. */
 export const TYPE = { xs: 11, sm: 12, md: 14, lg: 16, xl: 24, xxl: 30 } as const;
 
@@ -274,6 +280,8 @@ export const HOME = {
    * its foot and below it.
    */
   edge: "linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, rgba(10, 10, 10, 0.14) 12%, rgba(10, 10, 10, 0.45) 25%, rgba(10, 10, 10, 0.8) 45%, rgba(10, 10, 10, 0.96) 70%, #0a0a0a 100%)",
+  /** The foot of the sheet's glance when it scrolls (past its height cap): the cards fade into the sheet's white. */
+  sheetEdge: "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)",
 } as const;
 
 /** The neutrals on the dark band: white ink, the band's own surfaces, status colours lifted to read on black. */
@@ -313,4 +321,12 @@ export function cardLook(ink: Ink): CardLook {
 /** Re-declares the neutrals below it for the dark band (Home's switcher, Today card and tab bar, Notifications, Settings). */
 export function DarkInkProvider({ children }: { children: ReactNode }) {
   return createElement(InkContext.Provider, { value: DARK_INK }, children);
+}
+
+/**
+ * The page's neutrals, or the dark band's with `dark`. For a view that switches ground in place (the floating bar):
+ * the provider stays in the tree either way, so a switch re-colours what is below it instead of mounting it again.
+ */
+export function InkProvider({ dark, children }: { dark: boolean; children: ReactNode }) {
+  return createElement(InkContext.Provider, { value: dark ? DARK_INK : BASE_INK }, children);
 }

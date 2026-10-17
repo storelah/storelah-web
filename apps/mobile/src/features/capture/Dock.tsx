@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { CaptureQueue } from "@storelah/shared/capture/queue-core";
 
-import { dockBottom, ORB_SIZE, TAB_BAR_HEIGHT } from "@/features/shell/FloatingTabBar";
+import { dockBottom, ORB_SIZE, TAB_BAR_HEIGHT, useBarGround } from "@/features/shell/FloatingTabBar";
 import { qk } from "@/lib/api/queries/keys";
 import { invalidateRecords } from "@/lib/api/queries/records";
 import { useSession } from "@/lib/auth/session";
@@ -31,7 +31,7 @@ import { Icon } from "@/ui/Icon";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION, QUICK_FADE_IN, QUICK_FADE_OUT, SPRING_SETTLE } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE, useInk } from "@/ui/tokens";
+import { COLORS, DARK_INK, DarkInkProvider, InkProvider, RADII, SPACE } from "@/ui/tokens";
 import {
   ARMED_SCALE,
   MAX_RECORDING_MS,
@@ -229,7 +229,12 @@ export function DockOrb() {
   const recording = phase === "recording";
   // On Home the recording orb is a stop button (its listening card shows the voice), and the badge stays, dimmed.
   const home = useHomeFocused();
-  const ink = useInk();
+  // The bar's ground (FloatingTabBar): Home's face and badge on the band, the glass orb and its badge elsewhere,
+  // cross-faded with the bar as Home is pushed under a page or comes back. Outside the bar, Home's focus decides.
+  const ground = useBarGround();
+  const dark = ground?.dark ?? false;
+  const onBand = useAnimatedStyle(() => ({ opacity: ground ? ground.band.get() : home ? 1 : 0 }));
+  const offBand = useAnimatedStyle(() => ({ opacity: ground ? 1 - ground.band.get() : home ? 0 : 1 }));
   const scale = useSharedValue(1);
   const level = meter.level;
 
@@ -267,10 +272,16 @@ export function DockOrb() {
         >
           {home && recording ? (
             <StopFace size={ORB_SIZE} />
-          ) : home ? (
-            <HomeOrbFace size={ORB_SIZE} />
           ) : (
-            <GlassOrb size={ORB_SIZE} live={recording} level={level} awake={awake} />
+            <View>
+              <Animated.View style={offBand}>
+                {/* Still under Home's face: its light bands rest until a page is in front. */}
+                <GlassOrb size={ORB_SIZE} live={recording} level={level} awake={awake && !home} />
+              </Animated.View>
+              <Animated.View style={[styles.face, onBand]} pointerEvents="none">
+                <HomeOrbFace size={ORB_SIZE} />
+              </Animated.View>
+            </View>
           )}
         </PressableScale>
       </Animated.View>
@@ -281,13 +292,23 @@ export function DockOrb() {
           accessibilityRole="button"
           accessibilityLabel={phase === "typing" ? "Back to voice" : "Type instead"}
           testID="dock-type"
-          style={[
-            styles.badge,
-            { backgroundColor: home ? ink.surface2 : ink.bg, borderColor: ink.line },
-            recording && styles.dim,
-          ]}
+          style={[styles.badge, recording && styles.dim]}
         >
-          <Icon name="text" size={16} tone={home ? "ink" : "ink2"} strokeWidth={1.8} />
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.badgeFill, dark ? styles.badgeOnDark : styles.badgeOnPage, offBand]}
+          />
+          <Animated.View pointerEvents="none" style={[styles.badgeFill, styles.badgeOnBand, onBand]} />
+          <Animated.View style={offBand}>
+            <InkProvider dark={dark}>
+              <Icon name="text" size={16} tone="ink2" strokeWidth={1.8} />
+            </InkProvider>
+          </Animated.View>
+          <Animated.View style={[styles.badgeGlyph, onBand]}>
+            <DarkInkProvider>
+              <Icon name="text" size={16} tone="ink" strokeWidth={1.8} />
+            </DarkInkProvider>
+          </Animated.View>
         </PressableScale>
       ) : null}
     </View>
@@ -370,8 +391,22 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
+  },
+  badgeFill: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
   },
+  badgeOnPage: { backgroundColor: COLORS.bg, borderColor: COLORS.line },
+  badgeOnDark: { backgroundColor: DARK_INK.bg, borderColor: DARK_INK.line },
+  badgeOnBand: { backgroundColor: DARK_INK.surface2, borderColor: DARK_INK.line },
+  badgeGlyph: { position: "absolute" },
+  face: { position: "absolute", top: 0, left: 0 },
   dim: { opacity: 0.4 },
   above: {
     position: "absolute",
