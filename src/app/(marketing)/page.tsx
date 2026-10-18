@@ -13,6 +13,7 @@ import { AppWheel } from "@/components/landing/AppWheel";
 import { TravelOrb } from "@/components/landing/TravelOrb";
 import { HoldUnlock } from "@/components/landing/HoldUnlock";
 import { OpenAppButton } from "@/components/landing/OpenAppButton";
+import { SignInNotice } from "@/components/landing/SignInNotice";
 
 /** Order in the hero's CSS entrance (`.enter` in marketing.css): each step starts 80 ms after the last. */
 const step = (i: number) => ({ "--i": i }) as React.CSSProperties;
@@ -58,6 +59,10 @@ export default async function LandingPage() {
         </header>
 
         <div className="flex w-full flex-col items-center pt-[max(5.5rem,12svh)] text-center">
+          {/* "Sign-in was cancelled. Try again.": Google sign-in came back here with ?error= (src/lib/sign-in-error.ts). */}
+          <Suspense fallback={null}>
+            <SignInNotice />
+          </Suspense>
           <h1 style={step(0)} className="enter max-w-[13ch] text-balance text-[2.6rem] font-bold leading-[1.02] tracking-[-0.045em] text-ink sm:text-6xl lg:text-[4.25rem]">
             Say what you want to track.
           </h1>
