@@ -42,13 +42,13 @@ sequenceDiagram
     API->>J: Queue the capture
     J->>J: Speech-to-text
     J->>J: Parse amounts and dates (rules)
-    J->>J: Jev: which app? which table? (probabilities)
+    J->>J: Jev: which table? (one question over every app's tables, with table cards and past entries) + fill-ability + memory
     J->>J: Fill the fields (rules; Qwen LLM only when needed)
     B->>API: GET /api/captures/:id/events (each step pushed; polling GET /api/captures/:id as the fallback)
     alt Confident
         J-->>B: Routed: the card says "Saved to Money" and flies into the app
         J->>DB: Insert record, capture "saved" (values not fillable: "needs_confirmation", Add details)
-    else Unsure (confidence under CAPTURE_HOLD_BELOW, or "none of these" but it looks like an entry)
+    else Unsure (calibrated confidence under CAPTURE_AUTOSAVE_THRESHOLD, or "none of these" but it looks like an entry)
         J->>DB: Capture "needs_confirmation" with the top two tables
     end
     Note over B: Routed → the card flies into its app before the save lands<br/>Held → the drawer opens (section 2)

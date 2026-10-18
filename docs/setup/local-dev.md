@@ -33,7 +33,7 @@ shows its pools.
 | `QWEN_MODEL_GENERATE`, `QWEN_MODEL_EXTRACT` | model ids | qwen3.8-max, qwen3.8-flash |
 | `OPENROUTER_API_KEY`, `OPENROUTER_STT_MODEL` | voice-capture speech-to-text | required for voice captures, x-ai/grok-stt-1.0 |
 | `TYPESAFE_AI_API_KEY` (older `TYPESAFE_API_KEY` still read), `JEV_MODEL` | Jev | optional, jev-latest |
-| `CAPTURE_AUTOSAVE_THRESHOLD` | auto-save gate | 0.8 |
+| `CAPTURE_AUTOSAVE_THRESHOLD` | auto-save gate: a capture whose calibrated routing confidence is under it is held for confirmation (`CAPTURE_HOLD_BELOW` is its old name, still read) | 0.6 |
 | `RESEND_API_KEY` | Resend, for the waitlist confirmation email | unset = no email sent (signups still work) |
 | `WAITLIST_FROM_EMAIL`, `WAITLIST_REPLY_TO` | sender and reply address of that email | `storelah <team@storelah.com>`, `team@storelah.com` |
 

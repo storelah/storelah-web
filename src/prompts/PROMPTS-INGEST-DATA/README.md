@@ -5,12 +5,18 @@ Flow: audio or text becomes a saved row (or a confirmation card). LangSmith proj
 | Step | Folder | Model | What is sent |
 | --- | --- | --- | --- |
 | 1 TRANSCRIBE | (code: `src/lib/ai/asr.ts`) | `x-ai/grok-stt-1.0` on OpenRouter, hedged, no fallback model | the WAV; no prompt, no key terms by default |
-| 2 DECIDE | `DECIDE/questions.ts` | Jev (TypeSafe or Vercel AI Gateway) | one request: which app, which table, each label value, as closed questions |
-| 2 DECIDE (fallback) | `DECIDE/fallback.ts` | Qwen (`QWEN_MODEL_EXTRACT`) | the same questions as JSON, when no Jev route is set |
+| 2 DECIDE | `DECIDE/questions.ts`, `DECIDE/cards.ts` | Jev (TypeSafe or Vercel AI Gateway) | one request: which table (one joint question over every app's tables plus none, each table as a card written from its schema, with its newest rows), each label value; the state carries the person's most similar past entries |
+| 2 DECIDE (fallback) | `DECIDE/fallback.ts` | Qwen (`QWEN_MODEL_EXTRACT`) | the same questions and past entries as JSON, when no Jev route is set or Jev failed |
 | 3 EXTRACT | `EXTRACT/system.ts`, `EXTRACT/user.ts` | Qwen (`QWEN_MODEL_EXTRACT`), JSON mode, temperature 0 | row-splitting and number/date rules; the table's fields; the transcript |
-| 4 VALIDATE / GATE | (code) | none | Ajv against the table's fields; auto-save at or above `CAPTURE_AUTOSAVE_THRESHOLD`, else confirm |
+| 4 VALIDATE / GATE | (code) | none | Ajv against the table's fields; auto-save when the calibrated confidence (`src/lib/ingest/calibration.ts`) is at or above `CAPTURE_AUTOSAVE_THRESHOLD` (0.6), else confirm |
 
 Steps 2 and 3 run concurrently when exactly one table is in play. Every Qwen call goes through `../PROMPTS-SHARED/JSON-REPAIR` for the JSON instruction and one repair round.
+
+## Routing notes (2026-10-18): context instead of examples
+
+- No app-, domain- or locale-specific examples in the DECIDE prompts (`agent/tests/decide-context.test.ts` checks the fixed wording). What the model knows about the person's apps is derived: table cards from the schema (field kinds, currency, units, choices), the newest rows of each table, and the person's own past entries that read like this one (pg_trgm on `captures.transcript`; a confirmed or corrected capture counts double).
+- One joint routing question over (app, table) pairs plus "none of these", replacing "which app" then "which table": the app level's "none" vetoed entries the table level took. Its distribution is fused in code with fill-ability and memory (`src/lib/ingest/plan.ts` `fuseRoute`), and "none" is discounted when the words carry values that some table can take in full.
+- The winner's fused probability is calibrated per tenant from capture history before the auto-save gate.
 
 ## Routing notes (2026-10-05)
 
