@@ -344,7 +344,12 @@ describe("uploadCapture", () => {
     expect(headers.get("cookie")).toBe("better-auth.session_token=abc");
     expect(headers.get("content-type")).toBe("application/json");
     // recordedAt: when it was typed (the item's createdAt), so an entry sent late is dated when it was made.
-    expect(JSON.parse(init.body as string)).toEqual({ text: "nasi lemak", appId: "app-1", key: "key-12345", recordedAt: "1970-01-01T00:00:00.001Z" });
+    expect(JSON.parse(init.body as string)).toEqual({
+      text: "nasi lemak",
+      appId: "app-1",
+      key: "key-12345",
+      recordedAt: "1970-01-01T00:00:00.001Z",
+    });
   });
 
   it("ends the session on a 401 (as apiFetch does) and still hands the queue the answer", async () => {
@@ -368,7 +373,11 @@ describe("uploadCapture", () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     await uploadCapture(item("key-12345"));
     const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
-    expect(JSON.parse(init.body as string)).toEqual({ text: "nasi lemak", key: "key-12345", recordedAt: "1970-01-01T00:00:00.001Z" });
+    expect(JSON.parse(init.body as string)).toEqual({
+      text: "nasi lemak",
+      key: "key-12345",
+      recordedAt: "1970-01-01T00:00:00.001Z",
+    });
   });
 });
 
