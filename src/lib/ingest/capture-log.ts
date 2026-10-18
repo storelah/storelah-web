@@ -1,0 +1,145 @@
+/**
+ * One structured log line per capture, so the server log (Railway) shows what routing and extraction did without a
+ * database query: `[capture] {"evt":"capture",...}` at the end of every runCapture, and one with `status: "error"` and
+ * the stage it reached when the attempt threw (the job retries it; see src/lib/ingest/jobs.ts).
+ *
+ * The line carries no personal data beyond the first TRANSCRIPT_CHARS characters of the transcript: the tenant is a
+ * short hash of its id, and the provider's own error text is never included (the error field is the capture's plain
+ * reason, or the thrown error's class and code). CAPTURE_LOG=off silences it (benchmarks, evals).
+ *
+ * Pure: the line is built from the capture row and what the wrapper observed (captureLine), and printed by logCapture.
+ */
+import { createHash } from "node:crypto";
+
+export const TRANSCRIPT_CHARS = 40;
+
+/** The capture row's parts the line reads (t.Capture, loosely: the evals pass dry-run rows too). */
+export type LoggedCapture = {
+  id: string;
+  kind: string;
+  status: string;
+  transcript?: string | null;
+  confidence?: number | null;
+  error?: string | null;
+  decision?: unknown;
+  timings?: unknown;
+  recordIds?: string[] | null;
+};
+
+/** What the wrapper around runCapture saw. */
+export type CaptureObservation = {
+  tenantId: string;
+  captureId?: string;
+  kind: string;
+  /** The last stage the pipeline reported starting (transcribing, understanding, routed, …). */
+  stage: string | null;
+  /** Stage timings as reported (the row's timings win when there is a row). */
+  timings: Record<string, number>;
+  /** Whole runCapture call, ms. */
+  ms: number;
+  dryRun?: boolean;
+};
+
+/** A stable, short, non-reversible tag for a tenant id: enough to group one tenant's lines, never the id itself. */
+export function tenantTag(tenantId: string): string {
+  return createHash("sha256").update(`storelah:${tenantId}`).digest("hex").slice(0, 12);
+}
+
+const round3 = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.round(n * 1000) / 1000 : undefined);
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+
+/** The first TRANSCRIPT_CHARS characters, on one line. */
+export function clipTranscript(text: string | null | undefined): string | undefined {
+  if (!text) return undefined;
+  const one = text.replace(/\s+/g, " ").trim();
+  return one.length > TRANSCRIPT_CHARS ? `${one.slice(0, TRANSCRIPT_CHARS)}…` : one;
+}
+
+/**
+ * The fields of one line. Confidence: `confidence` is what decided (the row's), `confidenceRaw` the decision model's
+ * own (decision.targetConfidence, or decision.rawConfidence when a calibration step recorded one), and
+ * `confidenceCalibrated` when the decision holds a calibrated value. Unknown parts are left out, not null.
+ */
+export function captureLine(obs: CaptureObservation, capture: LoggedCapture | null, failure?: unknown): Record<string, unknown> {
+  const d = obj(capture?.decision);
+  const stt = obj(d.stt);
+  const target = obj(d.target);
+  const app = obj(d.app);
+  const rescued = obj(d.rescued);
+  const suggestions = Array.isArray(d.suggestions) ? (d.suggestions as Record<string, unknown>[]) : [];
+  const timings = { ...obs.timings, ...(obj(capture?.timings) as Record<string, number>) };
+  const top = suggestions[0];
+  const line: Record<string, unknown> = {
+    evt: "capture",
+    captureId: capture?.id ?? obs.captureId,
+    tenant: tenantTag(obs.tenantId),
+    kind: capture?.kind ?? obs.kind,
+    status: capture?.status ?? "error",
+    stage: obs.stage ?? (capture ? "done" : "start"),
+    app: str(app.name) ?? str(top?.appName),
+    table: str(target.label) ?? str(top?.label),
+    held: capture?.status === "needs_confirmation" ? (str(d.unfilled) ? `unfilled:${String(d.unfilled)}` : "unsure") : undefined,
+    confidence: round3(capture?.confidence),
+    confidenceRaw: round3(d.rawConfidence ?? d.targetConfidence),
+    confidenceCalibrated: round3(d.calibratedConfidence ?? d.calibrated),
+    decideModel: str(d.model),
+    extractPath: str(d.extractPath) ?? str(rescued.extractPath),
+    extractReason: str(d.extractReason) ?? str(rescued.extractReason),
+    records: capture?.recordIds?.length || undefined,
+    stt: Object.keys(stt).length
+      ? compact({
+          route: str(stt.route),
+          model: str(stt.model),
+          attempts: typeof stt.attempts === "number" ? stt.attempts : undefined,
+          hedged: stt.hedged === true || undefined,
+          keyterms: typeof stt.keyterms === "number" && stt.keyterms > 0 ? stt.keyterms : undefined,
+          fallbackFrom: str(stt.fallbackFrom),
+          failures: Array.isArray(stt.failures) && stt.failures.length ? stt.failures : undefined,
+          homophones: Array.isArray(stt.homophones) && stt.homophones.length ? stt.homophones : undefined,
+        })
+      : undefined,
+    timings,
+    ms: obs.ms,
+    reason: str(capture?.error) ?? failureCode(failure),
+    transcript: clipTranscript(capture?.transcript),
+    dryRun: obs.dryRun || undefined,
+  };
+  return compact(line);
+}
+
+/** Without the keys whose value is undefined (JSON drops them anyway; this keeps the object as it prints). */
+const compact = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+
+/** A thrown error as a code (its class, plus an internal code or HTTP status when it carries one), never its message. */
+export function failureCode(e: unknown): string | undefined {
+  if (e === undefined || e === null) return undefined;
+  if (!(e instanceof Error)) return "error";
+  const extra = e as Error & { code?: unknown; status?: unknown; failures?: unknown };
+  const code = typeof extra.code === "string" ? extra.code : typeof extra.status === "number" ? `http_${extra.status}` : undefined;
+  const failures = Array.isArray(extra.failures) ? `[${extra.failures.join(",")}]` : "";
+  return `${e.name || "Error"}${code ? `:${code}` : ""}${failures}`;
+}
+
+export function captureLogEnabled(): boolean {
+  return process.env.CAPTURE_LOG !== "off";
+}
+
+/** Prints the line: info for a finished capture, warn for a thrown attempt or a failed capture. */
+export function logCapture(obs: CaptureObservation, capture: LoggedCapture | null, failure?: unknown): void {
+  if (!captureLogEnabled()) return;
+  try {
+    const line = captureLine(obs, capture, failure);
+    const text = `[capture] ${JSON.stringify(line)}`;
+    if (!capture || capture.status === "failed") console.warn(text);
+    else console.info(text);
+  } catch {
+    // Logging never fails a capture.
+  }
+}
+
+/** A per-stage warning on a failure the capture survives or rethrows: one line, internal codes only. */
+export function warnStage(stage: string, obs: Pick<CaptureObservation, "tenantId" | "captureId">, detail: Record<string, unknown>): void {
+  if (!captureLogEnabled()) return;
+  console.warn(`[capture] ${JSON.stringify({ evt: "capture_stage_failed", stage, captureId: obs.captureId, tenant: tenantTag(obs.tenantId), ...detail })}`);
+}
