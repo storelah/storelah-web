@@ -20,6 +20,7 @@ import type { TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import type { AppBundle } from "@/lib/apps";
 import type { PageFilter } from "@/lib/page-filters";
+import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -390,6 +391,7 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
     const { t, eq, withTenant, localToday, addLocalDays } = lib;
     const tenantId = tenantIds[0];
     const today = localToday();
+    const todayNs = Array.from({ length: TODAY_ROWS + 2 }, (_, i) => i + 1);
     const spendId = await withTenant(tenantId, async (tx) => {
       const [base] = await tx.select({ appId: t.collections.appId }).from(t.collections).where(eq(t.collections.id, collectionId));
       const [col] = await tx
@@ -401,9 +403,9 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
         { tenantId, collectionId: col.id, key: "item", label: "Item", type: "text" as const, position: 1 },
         { tenantId, collectionId: col.id, key: "amount", label: "Amount", type: "currency" as const, position: 2 },
       ]);
-      // Five of today's entries (more than the card shows), then older ones and an undated one, entered after them.
+      // Two more of today's entries than the summary carries, then older ones and an undated one, entered after them.
       const rows = [
-        ...[1, 2, 3, 4, 5].map((n) => ({ date: today, item: `today ${n}`, amount: n })),
+        ...todayNs.map((n) => ({ date: today, item: `today ${n}`, amount: n })),
         { date: addLocalDays(today, -1), item: "yesterday", amount: 100 },
         { date: "", item: "undated", amount: 50 },
       ];
@@ -415,9 +417,9 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
     assertShape(lib.CollectionSummaryResponse, wire(body), "collectionSummary");
     assert.deepEqual(
       body.today.rows.map((r) => r.data.item),
-      ["today 5", "today 4", "today 3"],
+      todayNs.slice(-TODAY_ROWS).reverse().map((n) => `today ${n}`),
     );
-    assert.equal(body.today.sum, 15);
+    assert.equal(body.today.sum, todayNs.reduce((a, n) => a + n, 0));
   });
 
   test("the captures page with the server's now matches CaptureLogPage; another tenant sees none of it", async () => {
