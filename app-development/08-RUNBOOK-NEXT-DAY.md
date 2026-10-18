@@ -20,7 +20,7 @@ pnpm smoke:mobile     # against the test DB on 5499 only
 
 Xcode 27, the iPhone 18 Pro (iOS 27) simulator, Maestro 2.11 (`~/.maestro/bin/maestro`) and `openjdk@17` are installed. Commands: `app-commands.md` (canonical). Never `npx expo run:ios`: it takes the simulator for a device and asks for signing.
 
-1. `cd apps/mobile && cp .env.example .env.local` (`EXPO_PUBLIC_API_URL=http://localhost:3000`).
+1. `cd apps/mobile && cp .env.example .env.local` (`EXPO_PUBLIC_API_URL` stays commented out: a development bundle then talks to `http://localhost:3000`, the host `BETTER_AUTH_URL` names, so Google sign-in keeps its state cookie).
 2. Build and install: the Rebuild block of `app-commands.md` (prebuild + `pod install`, `xcodebuild … CODE_SIGN_IDENTITY=-` (signed ad hoc, so SecureStore gets its keychain entitlement), `xcrun simctl install booted …/Storelah.app`).
 3. Start: the Start block (Metro `npx expo start --dev-client --port 8081`, DeviceHub, `xcrun simctl launch booted com.storelah.app --initialUrl http://localhost:8081`).
 4. Deep links (`storelah://dev/session?cookie=…`): `simctl openurl` stops at an "Open in Storelah?" alert it cannot tap; use `--initialUrl` or the Maestro flow.

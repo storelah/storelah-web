@@ -167,12 +167,22 @@ export function LogsFeed({
 
   // After a failed page only Try Again asks again: the footer's banner changes the content size, which fires
   // onEndReached, and retrying from there would loop on an outage. The end can be reached twice before the list shows
-  // the page loading (FlashList's own check as it commits, then a scroll), and isFetchingNextPage is only as new as the
-  // last render, so a second call joins the request under way (cancelRefetch: false) instead of cancelling it and
-  // asking for the same page again.
+  // the page loading or failed (FlashList's own check as it commits, then a scroll), and the render's
+  // isFetchingNextPage / isFetchNextPageError lag the query (its updates reach React on a later tick). So a failure is
+  // also remembered as soon as the request settles, against the pages it failed on: until those change (a refetch, Try
+  // Again succeeding), the end does not ask again. A call while the page is still loading joins it
+  // (cancelRefetch: false) instead of cancelling it and asking for the same page again.
+  const failedOn = useRef<typeof data | null>(null);
+  const loadMore = useCallback(
+    (o?: { cancelRefetch: boolean }) =>
+      void fetchNextPage(o).then((r) => {
+        failedOn.current = r.isFetchNextPageError ? r.data : null;
+      }),
+    [fetchNextPage],
+  );
   const onEndReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage({ cancelRefetch: false });
-  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+    if (hasNextPage && !isFetchNextPageError && failedOn.current !== data) loadMore({ cancelRefetch: false });
+  }, [hasNextPage, isFetchNextPageError, data, loadMore]);
 
   return (
     <FlashList
@@ -216,7 +226,7 @@ export function LogsFeed({
               testID="logs-more-error"
               title="More logs did not load"
               message="Check your connection, then try again."
-              action={{ label: "Try Again", onPress: () => void fetchNextPage() }}
+              action={{ label: "Try Again", onPress: () => loadMore() }}
             />
           </View>
         ) : null
