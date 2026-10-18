@@ -323,6 +323,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     let h: number;
     let m = 0;
     let end: number;
+    let half = false;
     if (tok.kind === "time") {
       [h, m] = tok.t.split(":").map(Number);
       end = i + 1;
@@ -347,18 +348,22 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (ap === "pm" || ap === "petang" || ap === "malam" || (ap === "p" && toks[end + 1]?.t === "m")) {
       if (h < 12) h += 12;
       end += ap === "p" ? 2 : 1;
+      half = true;
     } else if (ap === "am" || ap === "pagi" || (ap === "a" && toks[end + 1]?.t === "m" && toks[end + 1]?.s === toks[end].e + 1)) {
       if (h === 12) h = 0;
       end += ap === "a" ? 2 : 1;
+      half = true;
     } else if (ap === "tengah" && toks[end + 1]?.t === "hari") {
       if (h < 6) h += 12;
       end += 2;
+      half = true;
     } else if (!cued && tok.kind !== "time") return null;
     // "at 3", "jam 3" with no half of the day: 1 to 6 o'clock is the afternoon far more often than before dawn.
     else if (tok.kind !== "time" && h >= 1 && h <= 6) h += 12;
-    // "at 40 ringgit", "jam 2 kg": a money word or unit after it means it was not a time.
+    // "at 40 ringgit", "jam 2 kg": a money word or unit after a bare number means it was not a time. Not when am/pm
+    // already made it one ("at 1pm RM12"), nor when the word is a currency said before the next amount ("at 3 rm10").
     const after = toks[end]?.t;
-    if (after && (MONEY_SUFFIX.has(after) || after in UNITS)) return null;
+    if (!half && after && (MONEY_SUFFIX.has(after) || after in UNITS) && !startsPrefixedAmount(end)) return null;
     return { h, m, end };
   }
 

@@ -76,6 +76,14 @@ test("an entry is dated by when it was said, not when it is processed (a resumed
   assert.equal(clockAt("Asia/Kuala_Lumpur", new Date("2026-10-17T16:30:00Z")).today, "2026-10-18");
 });
 
+test("fast path: a time said right before RM<amount> is cut from the item ('Lunch at 1pm RM12')", () => {
+  const r = fast(EXPENSES, "Lunch at 1pm RM12", { "label:c0:category": label("food") });
+  assert.equal(r.built.data.item, "Lunch");
+  assert.equal(r.built.data.amount, 12);
+  assert.equal(r.built.data.date, "2026-10-06");
+  assert.deepEqual(r.built.unused, []);
+});
+
 test("fast path: 'I spent 55 ringgit on KBBQ' fills amount, item, label and today's date", () => {
   const r = fast(EXPENSES, "I spent 55 ringgit on KBBQ.", { "label:c0:category": label("food") });
   assert.equal(r.several, null);

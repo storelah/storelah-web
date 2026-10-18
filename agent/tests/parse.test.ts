@@ -117,6 +117,20 @@ test("times become datetimes on the date said", () => {
   assert.deepEqual(vals("at 40 ringgit", "datetime"), []);
 });
 
+test("a time said right before RM<amount> stays a time", () => {
+  assert.deepEqual(vals("Lunch at 1pm RM12", "datetime"), ["2026-10-05T13:00:00+08:00"]);
+  assert.deepEqual(vals("Lunch at 1pm RM12", "amount"), [12]);
+  assert.deepEqual(vals("Lunch at 1pm RM12", "number"), []);
+  assert.deepEqual(vals("lunch at 12:30 rm15", "datetime"), ["2026-10-05T12:30:00+08:00"]);
+  assert.deepEqual(vals("jam 3 petang rm 8", "datetime"), ["2026-10-05T15:00:00+08:00"]);
+  assert.deepEqual(vals("parking at 3 rm10", "datetime"), ["2026-10-05T15:00:00+08:00"]);
+  assert.deepEqual(vals("parking at 3 rm10", "amount"), [10]);
+  // a money word or unit right after a bare number still means it was not a time
+  assert.deepEqual(vals("at 40 ringgit", "amount"), [40]);
+  assert.deepEqual(vals("jam 2 kg", "datetime"), []);
+  assert.equal(cleanTextSpan("Lunch at 1pm RM12", p("Lunch at 1pm RM12")), "Lunch");
+});
+
 test("looksLikeIngest", () => {
   assert.equal(p("40").looksLikeIngest, true);
   assert.equal(p("lunch 12 ringgit").looksLikeIngest, true);
