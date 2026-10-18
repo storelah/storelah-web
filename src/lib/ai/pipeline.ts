@@ -877,6 +877,25 @@ export async function discardCapture(tenantId: string, captureId: string) {
 /** The error for a capture that is no longer held (saved, discarded or never held): shown to the person as it is. */
 export const NOT_HELD = "Capture is not awaiting confirmation";
 
+/**
+ * Whether a capture of this workspace is held: "held" (needs_confirmation), "settled" (saved, discarded, still being
+ * worked on or failed) or null when the workspace has no such capture (another workspace's id finds nothing, RLS).
+ * POST /api/captures/[id] reads it before counting a confirm against the weekly Ingest quota, so a request that would
+ * be refused anyway (not found: 404; not held: 400 NOT_HELD) uses none of it. confirmCapture and discardCapture still
+ * re-check, for a capture settled in between.
+ */
+export async function heldCaptureState(tenantId: string, captureId: string): Promise<"held" | "settled" | null> {
+  const [cap] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ status: t.captures.status })
+      .from(t.captures)
+      .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId)))
+      .limit(1),
+  );
+  if (!cap) return null;
+  return cap.status === "needs_confirmation" ? "held" : "settled";
+}
+
 /** The names a speaker uses for their own apps and tables (the speech-to-text hint). Empty when there are none. */
 function vocabularyNames(collections: CollectionCtx[]): string[] {
   const apps = [...new Set(collections.map((c) => c.app.name))];
