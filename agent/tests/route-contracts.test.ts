@@ -7,7 +7,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { captureAction, orderIds } from "@/lib/route-checks";
+import { captureAction, isSeq, isTimestampText, isUuid, newFieldInput, orderIds } from "@/lib/route-checks";
 
 const OLD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -84,5 +84,38 @@ describe("capture action: shared contract equals the old inline check", () => {
   test("null body: was a 500 (throw), now a 400 (null), the one intended difference", () => {
     assert.throws(() => oldCaptureAction(null), TypeError);
     assert.equal(captureAction(null), null);
+  });
+});
+
+// Values that reach a typed SQL cast. A bad one used to fail the query, and the routes sent the database error (SQL text,
+// the caller's tenant id) back as the message; now it is refused first (a 404, or a cursor that starts from the top).
+describe("ids and cursor values are checked before a SQL cast", () => {
+  test("isUuid: a UUID in either case, nothing else", () => {
+    const u = id();
+    assert.ok(isUuid(u) && isUuid(u.toUpperCase()));
+    for (const bad of ["notauuid", "abc", `${u}\n`, u.replace(/-/g, ""), "", null, undefined, 5, { id: u }]) assert.equal(isUuid(bad), false, String(bad));
+  });
+
+  test("isTimestampText: Postgres's own timestamptz text and ISO pass; anything ::timestamptz would refuse does not", () => {
+    for (const ok of ["2026-10-19 05:46:38.123456+08", "2026-10-19 05:46:38+05:30", "2026-10-19T05:46:38Z", "2026-10-19 05:46:38", "2024-02-29 00:00:00+00", "2026-10-19 05:46:38-03:30:15"]) {
+      assert.ok(isTimestampText(ok), ok);
+    }
+    for (const bad of ["x", "abc", "2026-02-30 00:00:00+08", "2025-02-29 00:00:00", "2026-13-01 00:00:00", "2026-10-19 24:00:00", "2026-10-19 10:60:00", "2026-10-19 10:00:00+16", "0099-01-01 00:00:00", "2026-10-19", "2026-10-19 10:00:00.1234567", 5, null]) {
+      assert.equal(isTimestampText(bad), false, String(bad));
+    }
+  });
+
+  test("isSeq: an integer in Postgres integer range", () => {
+    for (const ok of [0, 1, 22, 2_147_483_647, -1]) assert.ok(isSeq(ok), String(ok));
+    for (const bad of [1e12, 2_147_483_648, 1.5, "22", null, NaN]) assert.equal(isSeq(bad), false, String(bad));
+  });
+
+  test("newFieldInput: an AddFieldRequest body, or null for one addField would throw on", () => {
+    const good = { label: "Location", type: "text", choices: ["a", "b"], unit: "kg", currency: "MYR", description: "" };
+    assert.deepEqual(newFieldInput(good), good);
+    assert.deepEqual(newFieldInput({ label: "x", type: "text" }), { label: "x", type: "text" });
+    for (const bad of [null, "x", [], {}, { label: 5, type: "text" }, { label: "x" }, { label: "x", type: "select", choices: "a,b" }, { label: "x", type: "select", choices: [1, 2] }, { label: "x", type: "number", unit: 123 }, { label: "x", type: "currency", currency: 1 }, { label: "x", type: "text", description: {} }]) {
+      assert.equal(newFieldInput(bad), null, JSON.stringify(bad));
+    }
   });
 });

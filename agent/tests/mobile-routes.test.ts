@@ -430,6 +430,36 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
     assert.deepEqual((await lib.captureLog(tenantIds[1], {})).rows, []);
   });
 
+  test("a malformed id or a tampered cursor is not found or starts from the top, never a database error", async () => {
+    // These failed the query's uuid/timestamptz casts, and the routes sent the Drizzle error (the SQL and the caller's
+    // tenant id) back as the message.
+    const [records, schemaEdit] = await Promise.all([import("@/lib/records"), import("@/lib/schema-edit")]);
+    const tenantId = tenantIds[0];
+    const cursor = (c: object) => Buffer.from(JSON.stringify(c)).toString("base64url");
+    const first = (await lib.captureLog(tenantId, {})).rows.map((r) => r.id);
+    for (const c of [{ at: "x", id: "y" }, { at: "2026-02-30 10:00:00+08", id: randomUUID() }, { at: "2026-10-19 10:00:00+08", id: "abc" }]) {
+      assert.deepEqual((await lib.captureLog(tenantId, { cursor: cursor(c) })).rows.map((r) => r.id), first, JSON.stringify(c));
+    }
+    assert.deepEqual((await lib.captureLog(tenantId, { cursor: cursor({ at: "2999-01-01 00:00:00.123456+08", id: randomUUID() }) })).rows.map((r) => r.id), first);
+
+    assert.equal(await lib.getCollectionContext(tenantId, "not-a-uuid"), null);
+    assert.equal(await lib.getTableContext(tenantId, "not-a-uuid"), null);
+    assert.equal(await lib.removeComponent(tenantId, "not-a-uuid"), false);
+    assert.deepEqual(await schemaEdit.addField(tenantId, "abc", { label: "x", type: "text" }), { ok: false, error: "Table not found." });
+    assert.deepEqual(await schemaEdit.removeField(tenantId, "abc", "abc"), { ok: false, error: "Table not found." });
+    assert.deepEqual(await schemaEdit.removeField(tenantId, collectionId, "abc"), { ok: false, error: "Column not found." });
+
+    const col = await lib.getCollectionContext(tenantId, collectionId);
+    assert.ok(col);
+    const bySeq = lib.fullTableConfig(col);
+    const byDate = { ...bySeq, sort: { field: col.dateFieldKey ?? col.fields[0].key, direction: "desc" as const } };
+    const top = (await records.tablePage(tenantId, col, bySeq)).rows.map((r) => r.id);
+    for (const c of [{ o: "abc", s: 22 }, { s: 1e12 }, { o: "2026-13-01 00:00:00+08", s: 1 }, { n: 1e300 }]) {
+      assert.deepEqual((await records.tablePage(tenantId, col, bySeq, cursor(c))).rows.map((r) => r.id), top, JSON.stringify(c));
+      await records.tablePage(tenantId, col, byDate, cursor(c));
+    }
+  });
+
   test("conversations as the routes send them match their contracts; another user gets nothing", async () => {
     const rows = await conv.listConversations(tenantIds[0], userIds[0]);
     const list = { conversations: rows.map((r) => ({ id: r.id, title: r.title, updatedAt: r.updatedAt.toISOString() })) };

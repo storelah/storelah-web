@@ -6,6 +6,7 @@ import { localToday } from "@/lib/format";
 import * as t from "@/lib/db/schema";
 import { currentTenantId } from "@/lib/db/tenant";
 import { limitErrorMessage, tableRoomError } from "@/lib/record-limits";
+import { isUuid } from "@/lib/route-checks";
 import { validateRecord } from "@/lib/registry/validate";
 
 /** POST { collectionId, data } -> { id } — the typed-form path. Same validator as the voice path. */
@@ -13,11 +14,15 @@ export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
   const tenantId = await currentTenantId();
-  const { collectionId, data } = (await req.json()) as { collectionId: string; data: Record<string, unknown> };
+  const body = (await req.json().catch(() => null)) as { collectionId?: unknown; data?: unknown } | null;
+  const collectionId = body?.collectionId;
+  const data = body?.data;
+  if (!isUuid(collectionId)) return NextResponse.json({ error: "Table not found" }, { status: 404 });
+  if (data != null && (typeof data !== "object" || Array.isArray(data))) return NextResponse.json({ ok: false, errors: ["Fill in at least one field."] }, { status: 400 });
   try {
     const result = await withTenant(tenantId, async (tx) => {
       const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId)));
-      if (fieldRows.length === 0) throw new Error("Unknown collection");
+      if (fieldRows.length === 0) return null;
       // Blank strings from an HTML form mean "not provided".
       const cleaned = Object.fromEntries(Object.entries(data ?? {}).filter(([, v]) => v !== "" && v != null));
       // No field is mandatory, but an entry with nothing in it is not an entry.
@@ -35,8 +40,13 @@ export async function POST(req: Request) {
       const [rec] = await tx.insert(t.records).values({ tenantId, collectionId, data: v.value, source: "form" }).returning({ id: t.records.id });
       return { ok: true as const, id: rec.id };
     });
+    if (!result) return NextResponse.json({ error: "Table not found" }, { status: 404 });
     return NextResponse.json(result, { status: result.ok ? 200 : 400 });
   } catch (e) {
-    return NextResponse.json({ error: limitErrorMessage(e) ?? (e as Error).message }, { status: 400 });
+    // A full table is said as it is; anything else is logged, never sent raw (a database error carries the SQL).
+    const limit = limitErrorMessage(e);
+    if (limit) return NextResponse.json({ error: limit }, { status: 400 });
+    console.error(`[records] could not save an entry in ${collectionId}`, e);
+    return NextResponse.json({ error: "Could not save it. Try again." }, { status: 500 });
   }
 }

@@ -20,6 +20,7 @@ import { validateComponentConfig } from "@/lib/registry/validate";
 import { invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { MAX_FIELDS_PER_TABLE } from "@/lib/limits";
 import { FIELDS_FULL_MESSAGE, limitErrorMessage } from "@/lib/record-limits";
+import { isUuid } from "@/lib/route-checks";
 
 export type NewFieldInput = {
   label: string;
@@ -111,6 +112,7 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
   if (label.length > 60) return { ok: false, error: "Column names can be at most 60 characters." };
   if (!(t.FIELD_TYPES as readonly string[]).includes(input.type)) return { ok: false, error: "Unknown column type." };
   const type = input.type as t.FieldType;
+  if (!isUuid(collectionId)) return { ok: false, error: "Table not found." };
 
   // A new field changes what a capture can fill: the capture pipeline's cached schema is dropped once this commits.
   return withTenant(tenantId, async (tx): Promise<Result<{ field: t.Field }>> => {
@@ -160,6 +162,8 @@ export async function removeField(
   collectionId: string,
   fieldId: string,
 ): Promise<Result<{ key: string; removedComponents: string[]; clearedRecords: number }>> {
+  if (!isUuid(collectionId)) return { ok: false, error: "Table not found." };
+  if (!isUuid(fieldId)) return { ok: false, error: "Column not found." };
   return withTenant(tenantId, async (tx): Promise<Result<{ key: string; removedComponents: string[]; clearedRecords: number }>> => {
     const [collection] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
     if (!collection) return { ok: false, error: "Table not found." };

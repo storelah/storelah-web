@@ -18,6 +18,7 @@ import { withTenant } from "@/lib/db/client";
 import { addLocalDays, APP_TZ, localToday } from "@/lib/format";
 import { MAX_ROWS_PER_TABLE } from "@/lib/limits";
 import type { PageFilter } from "@/lib/page-filters";
+import { isSeq, isTimestampText } from "@/lib/route-checks";
 import { pickAmountFieldKey } from "@/lib/registry/fields";
 import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
 import type { CustomFilter, CustomQuery } from "@/lib/registry/custom";
@@ -354,10 +355,11 @@ function decodeCursor(raw: string | null | undefined): Cursor {
   if (!raw) return {};
   try {
     const c = JSON.parse(Buffer.from(raw, "base64url").toString()) as Cursor;
+    // Checked, not just typed: a tampered value is dropped instead of failing the query's casts.
     return {
-      s: Number.isInteger(c.s) ? c.s : undefined,
-      o: typeof c.o === "string" ? c.o : undefined,
-      n: Number.isInteger(c.n) && c.n! >= 0 ? c.n : undefined,
+      s: isSeq(c.s) ? c.s : undefined,
+      o: isTimestampText(c.o) ? c.o : undefined,
+      n: Number.isSafeInteger(c.n) && c.n! >= 0 ? c.n : undefined,
     };
   } catch {
     return {};

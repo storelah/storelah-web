@@ -16,6 +16,7 @@ import type { PendingEntry } from "@storelah/shared/domain/dto";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { APP_VIEWS } from "@storelah/shared/app/views";
 import { localToday } from "@storelah/shared/format";
+import { isTimestampText, isUuid } from "@/lib/route-checks";
 import { activeTheme, resolveThemeTokens } from "@storelah/shared/theme/palettes";
 
 
@@ -102,6 +103,7 @@ export async function getAppBundle(tenantId: string, slug: string): Promise<AppB
 
 /** What a table component needs to fetch a page: its (migrated, validated) config and its collection. */
 export async function getTableContext(tenantId: string, componentId: string): Promise<{ config: TableConfig; collection: CollectionWithFields } | null> {
+  if (!isUuid(componentId)) return null;
   return withTenant(tenantId, async (tx) => {
     const [comp] = await tx.select().from(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, componentId))).limit(1);
     if (!comp || comp.type !== "table") return null;
@@ -140,7 +142,8 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
   if (opts.cursor) {
     try {
       const c = JSON.parse(Buffer.from(opts.cursor, "base64url").toString()) as { at?: unknown; id?: unknown };
-      if (typeof c.at === "string" && typeof c.id === "string") after = { at: c.at, id: c.id };
+      // Checked, not just typed: a tampered cursor starts from the top instead of failing the query's casts.
+      if (isTimestampText(c.at) && isUuid(c.id)) after = { at: c.at, id: c.id };
     } catch {}
   }
   const rows = await withTenant(tenantId, (tx) =>
@@ -206,6 +209,7 @@ export { fullTableConfig } from "@storelah/shared/render/table";
 
 /** A collection with its fields, by id, for the "My data" rows endpoint. */
 export async function getCollectionContext(tenantId: string, collectionId: string): Promise<CollectionWithFields | null> {
+  if (!isUuid(collectionId)) return null;
   return withTenant(tenantId, async (tx) => {
     const [col] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
     if (!col) return null;
@@ -280,6 +284,7 @@ export async function saveView(tenantId: string, slug: string, title: string, co
  * component goes; its table, fields and entries are untouched, so a removed form or chart loses no data.
  */
 export async function removeComponent(tenantId: string, componentId: string): Promise<boolean> {
+  if (!isUuid(componentId)) return false;
   const rows = await withTenant(tenantId, (tx) => tx.delete(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, componentId))).returning({ id: t.components.id }));
   return rows.length > 0;
 }
