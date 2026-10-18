@@ -24,6 +24,18 @@ test("amounts with currency words and symbols", () => {
   assert.deepEqual(vals("five hundred ringgit", "amount"), [500]);
 });
 
+test("a count said before RM<amount> stays a count", () => {
+  assert.deepEqual(vals("Lunch for 2 RM 45.50", "amount"), [45.5]);
+  assert.deepEqual(vals("Lunch for 2 RM 45.50", "number"), [2]);
+  assert.deepEqual(vals("Kopi 2 RM5", "amount"), [5]);
+  assert.deepEqual(vals("movie tickets for 2 rm30", "amount"), [30]);
+  assert.deepEqual(vals("bought 3 myr 15", "amount"), [15]);
+  assert.deepEqual(vals("RM5 RM10", "amount"), [5, 10]);
+  // RM after the number with no number following it is still the currency
+  assert.deepEqual(vals("lunch 12 rm", "amount"), [12]);
+  assert.deepEqual(vals("RM 40 ringgit", "amount"), [40]);
+});
+
 test("a money verb makes a bare number an amount", () => {
   assert.deepEqual(vals("spent 30 on grab", "amount"), [30]);
   assert.deepEqual(vals("salary 4.5k", "amount"), [4500]);

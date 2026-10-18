@@ -299,6 +299,12 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     return null;
   }
 
+  /** True when token k is a currency said before its number ("RM", "MYR") and a number follows it: "RM5", "rm 30". */
+  function startsPrefixedAmount(k: number): boolean {
+    const t = w(k);
+    return !!t && MONEY_PREFIX.has(t) && readNumber(k + 1) !== null;
+  }
+
   /** "twelve fifty", "12 50" right after a money cue: ringgit and sen said without the words. */
   function readSpokenDecimal(first: Num): Num | null {
     if (!Number.isInteger(first.value) || first.value >= 1000) return null;
@@ -514,8 +520,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
           value += c.value;
           e2 = c.end;
         }
-        // "RM 40 ringgit" says the currency twice
-        if (isWord(e2, ...MONEY_SUFFIX) && !CENTS.has(toks[e2].t)) e2++;
+        // "RM 40 ringgit" says the currency twice ("RM5 RM10" is two amounts, not one)
+        if (isWord(e2, ...MONEY_SUFFIX) && !CENTS.has(toks[e2].t) && !startsPrefixedAmount(e2)) e2++;
         push("amount", round2(value), i, e2, toks[i].t === "$" ? "$" : toks[i].t.toUpperCase());
         i = e2 - 1;
         continue;
@@ -530,6 +536,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     const tryMoney = (num: Num): boolean => {
       const suf = w(num.end);
       if (!suf || !MONEY_SUFFIX.has(suf)) return false;
+      // "for 2 RM 45.50", "kopi 2 RM5": the RM leads the next number, so the 2 before it is a count, not ringgit.
+      if (startsPrefixedAmount(num.end)) return false;
       let value = num.value;
       let end = num.end + 1;
       if (CENTS.has(suf)) value = value / 100;
