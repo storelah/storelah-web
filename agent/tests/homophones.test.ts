@@ -1,0 +1,108 @@
+/**
+ * Number homophones after speech-to-text (src/lib/ingest/homophones.ts): changed only where a number is the one
+ * sensible reading (before a currency, a scale word or a unit of the tenant's own number fields), and never in an
+ * ordinary sentence. The contexts are built from varied made-up schemas (money, fitness, garden, reading, inventory,
+ * a Korean-won budget), not from any one app.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { numberContext, repairNumberHomophones, type NumberFieldLike } from "@/lib/ingest/homophones";
+
+const money = numberContext([{ type: "text" }, { type: "currency", options: { currency: "MYR" } }]);
+const dollars = numberContext([{ type: "currency", options: { currency: "USD" } }]);
+const fitness = numberContext([{ type: "number", options: { unit: "kg" } }, { type: "number", options: { unit: "reps" } }, { type: "number", options: { unit: "minutes" } }]);
+const pantry = numberContext([{ type: "number", options: { unit: "packs" } }, { type: "number" }]);
+const won = numberContext([{ type: "currency", options: { currency: "KRW" } }]);
+const textOnly = numberContext([{ type: "text" }, { type: "select" }, { type: "date" }] as NumberFieldLike[]);
+
+const fix = (text: string, ctx = money) => repairNumberHomophones(text, ctx).text;
+
+test("before a currency word: tree / for / to / won / ate become numbers", () => {
+  assert.equal(fix("Fried rice tree ringgit"), "Fried rice three ringgit");
+  assert.equal(fix("Parking for ringgit"), "Parking four ringgit");
+  assert.equal(fix("Tolls to ringgit fifty"), "Tolls two ringgit fifty");
+  assert.equal(fix("Snacks ate dollars", dollars), "Snacks eight dollars");
+  assert.equal(fix("Stamps won dollar", dollars), "Stamps one dollar");
+  assert.equal(fix("Tip too bucks", dollars), "Tip two bucks");
+});
+
+test("before a scale word, and tree before a tens word or digits (a price said as 'three fifty')", () => {
+  assert.equal(fix("Rent to thousand"), "Rent two thousand");
+  assert.equal(fix("Laptop for hundred dollars", dollars), "Laptop four hundred dollars");
+  assert.equal(fix("Coffee tree fifty"), "Coffee three fifty");
+  assert.equal(fix("Bus fare tree point five"), "Bus fare three point five");
+  assert.equal(fix("Bread tree 20"), "Bread three 20");
+});
+
+test("after a currency said first: RM tree", () => {
+  assert.equal(fix("Lunch RM tree"), "Lunch RM three");
+  assert.equal(fix("Lunch rm ate"), "Lunch rm eight");
+});
+
+test("before a unit of the tenant's own number fields", () => {
+  assert.equal(fix("Squats tree kg", fitness), "Squats three kg");
+  assert.equal(fix("Bench press for reps", fitness), "Bench press four reps");
+  assert.equal(fix("Bought to packs of noodles", pantry), "Bought two packs of noodles");
+  assert.equal(fix("Plank tree minutes", fitness), "Plank three minutes");
+});
+
+test("case is kept", () => {
+  assert.equal(fix("TREE RINGGIT"), "THREE RINGGIT");
+  assert.equal(fix("Tree ringgit for parking"), "Three ringgit for parking");
+});
+
+test("ordinary sentences are left alone", () => {
+  const same = [
+    "Planted an apple tree in the garden",
+    "Watered the tree for ten minutes",
+    "Walked to the office",
+    "Paid for lunch with cash",
+    "Worked for hours on the report",
+    "Went to Grand Central",
+    "Free coffee at the office",
+    "A free ride to the airport",
+    "I won the match",
+    "Ate nasi goreng for dinner",
+    "Read for 30 minutes",
+    "Sent 50 ringgit to Ali",
+    "Changed 100 ringgit to dollars",
+    "From 5 to 10 reps",
+    "Moved it to Expenses",
+    "Too tired to run today",
+    "the tree ringgit sign",
+  ];
+  for (const ctx of [money, fitness, dollars, pantry]) for (const s of same) assert.equal(fix(s, ctx), s, s);
+});
+
+test("for and to never change before a time unit, even when it is a field's unit", () => {
+  assert.equal(fix("Studied for minutes", fitness), "Studied for minutes");
+  assert.equal(fix("Ran to minutes", fitness), "Ran to minutes");
+});
+
+test("a punctuation mark breaks the phrase", () => {
+  assert.equal(fix("Saved for. Ringgit later"), "Saved for. Ringgit later");
+});
+
+test("off when the tenant has no number or currency field", () => {
+  assert.equal(fix("Fried rice tree ringgit", textOnly), "Fried rice tree ringgit");
+  assert.equal(textOnly.enabled, false);
+});
+
+test("won is the currency for a KRW tenant, never one", () => {
+  assert.equal(fix("Bus fare tree won", won), "Bus fare three won");
+  assert.equal(fix("Snacks won won", won), "Snacks won won");
+});
+
+test("the fixes list says what changed and where", () => {
+  const said = "Parking for ringgit and tolls tree ringgit";
+  const r = repairNumberHomophones(said, money);
+  assert.deepEqual(
+    r.fixes.map((f) => [f.from, f.to]),
+    [
+      ["for", "four"],
+      ["tree", "three"],
+    ],
+  );
+  assert.equal(said.slice(r.fixes[1].index, r.fixes[1].index + 4), "tree", "indices are into the text as heard");
+  assert.equal(r.text, "Parking four ringgit and tolls three ringgit");
+});
