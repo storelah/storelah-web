@@ -42,7 +42,7 @@ const UNITS: Record<string, string> = {
   min: "min", mins: "min", minute: "min", minutes: "min", minit: "min",
   hour: "h", hours: "h", hr: "h", hrs: "h", jam: "h",
   x: "x", times: "x", kali: "x",
-  l: "l", liter: "l", liters: "l", litre: "l", litres: "l", ml: "ml",
+  l: "l", liter: "l", liters: "l", litre: "l", litres: "l", ml: "ml", mls: "ml", milliliter: "ml", milliliters: "ml", millilitre: "ml", millilitres: "ml",
   pcs: "pcs", piece: "pcs", pieces: "pcs", biji: "pcs", bungkus: "pack", pack: "pack", packs: "pack", packet: "pack", packets: "pack",
   cup: "cups", cups: "cups", cawan: "cups", gelas: "cups", glass: "cups", glasses: "cups",
   page: "pages", pages: "pages", step: "steps", steps: "steps", lap: "laps", laps: "laps",

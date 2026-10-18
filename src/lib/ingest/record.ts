@@ -37,14 +37,21 @@ export function clockAt(timeZone: string, at: Date = new Date()): Clock {
   return { today: localDate(timeZone, at), now: localIso(timeZone, at) };
 }
 
-/** Units that convert into each other: a "duration (minutes)" field takes "sejam" as 60. */
+/**
+ * Units that convert into each other: a "duration (minutes)" field takes "sejam" as 60, an "amount (ml)" field takes
+ * "1.5l" as 1500. A unit field takes no quantity in a unit missing here ("2 glasses" for ml): that one goes to the LLM.
+ */
+const MI_KM = 1.609344;
 const CONVERT: Record<string, Record<string, number>> = {
   min: { h: 60 },
   h: { min: 1 / 60 },
-  km: { m: 1 / 1000 },
-  m: { km: 1000 },
+  km: { m: 1 / 1000, mi: MI_KM },
+  m: { km: 1000, mi: MI_KM * 1000 },
+  mi: { km: 1 / MI_KM, m: 1 / (MI_KM * 1000) },
   kg: { g: 1 / 1000 },
   g: { kg: 1000 },
+  ml: { l: 1000 },
+  l: { ml: 1 / 1000 },
 };
 
 function systemClock(): Clock {
@@ -111,8 +118,9 @@ export function buildRecord(
     }
   }
 
-  // Numbers: a quantity whose unit matches the field's unit (converting minutes/hours, m/km, g/kg) first, then
-  // unit-less fields take what is left: a quantity whose unit no other field claims, or a bare number.
+  // Numbers: a quantity whose unit matches the field's unit (converting minutes/hours, m/km/miles, g/kg, ml/l) first,
+  // then unit-less fields take what is left: a quantity whose unit no other field claims, or a bare number. A unit field
+  // takes nothing in the second pass: "1.5l" or "2 glasses" saved unchanged as 1.5 or 2 ml is a wrong number.
   const numbers = table.fields.filter((f) => f.type === "number");
   const claimed = new Set(numbers.map(fieldUnit).filter((u): u is string => !!u));
   for (const f of numbers) {
@@ -125,13 +133,9 @@ export function buildRecord(
     used.add(c.key);
   }
   for (const f of numbers) {
-    if (data[f.key] !== null) continue;
-    const fu = fieldUnit(f);
-    const free = parsed.candidates.filter(
-      (x) => !used.has(x.key) && ((x.role === "quantity" && !claimed.has(canonicalUnit(x.unit) ?? "")) || (x.role === "number" && !fu)),
-    );
-    // A unit field never takes a bare number: "run 30" could be minutes or km.
-    if (fu && free.every((x) => x.role === "number")) continue;
+    // A unit field never takes a bare number ("run 30" could be minutes or km) or a quantity in another unit.
+    if (data[f.key] !== null || fieldUnit(f)) continue;
+    const free = parsed.candidates.filter((x) => !used.has(x.key) && ((x.role === "quantity" && !claimed.has(canonicalUnit(x.unit) ?? "")) || x.role === "number"));
     if (free.length === 1 || (free.length > 1 && numbers.filter((n) => !fieldUnit(n)).length === 1)) {
       data[f.key] = free[0].value;
       used.add(free[0].key);

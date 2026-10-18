@@ -124,6 +124,31 @@ test("fast path: workout fields named after units take their quantities ('3 sets
   assert.deepEqual(r.built.data, { date: "2026-10-06", exercise: "bench press", weight: 60, sets: 3, reps: 12 });
 });
 
+/** The Water template's Drinks table (2026-10-19): a datetime and an amount in ml, no text field. */
+const DRINKS: RecordTable = {
+  key: "c4",
+  requiredFieldKeys: [],
+  fields: [field("drank_at", "When", "datetime", { defaultNow: true }), field("amount", "Amount", "number", { unit: "ml" })],
+};
+const RUNS: RecordTable = {
+  key: "c5",
+  requiredFieldKeys: [],
+  fields: [field("date", "Date", "date", { defaultNow: true }), field("distance", "Distance", "number", { unit: "km" }), field("duration", "Duration", "number", { unit: "minutes" })],
+};
+
+test("a unit field converts litres and miles, and never takes a quantity in a unit it cannot convert", () => {
+  assert.equal(fast(DRINKS, "Water 1.5l").built.data.amount, 1500);
+  assert.equal(fast(DRINKS, "water 2 litres").built.data.amount, 2000);
+  assert.equal(fast(DRINKS, "250 millilitres of water").built.data.amount, 250);
+  assert.equal(fast(RUNS, "ran 3 miles in 30 minutes").built.data.distance, 4.828);
+  // "2 glasses" has no ml size: the amount stays empty and the capture goes to the LLM, not saved as 2 ml.
+  const glasses = fast(DRINKS, "2 glasses of water");
+  assert.equal(glasses.built.data.amount, null);
+  assert.equal(glasses.reason, "a value went into no field");
+  // A unit field still never takes a bare number ("run 30" could be minutes or km).
+  assert.equal(fast(RUNS, "run 30").built.data.distance, null);
+});
+
 test("fast path: several amounts resolved by Jev's confident pick are not ambiguous", () => {
   const text = "parking RM3 for the RM40 dinner";
   const parsed = parseValues(text, ctx);
