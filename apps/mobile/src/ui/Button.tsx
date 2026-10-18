@@ -6,7 +6,7 @@ import { label as platformLabel } from "./copy";
 import type { HapticKind } from "./haptics";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
-import { COLORS, RADII, SPACE, accentShows, onDark, useAppTheme, useInk, type Ink } from "./tokens";
+import { COLORS, RADII, SPACE, controlInk, strongFill, useAppTheme, useInk } from "./tokens";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
 
@@ -47,13 +47,12 @@ export function Button({
   // The page's neutrals, or the band's on a dark ground (Settings, Notifications). A colour card's re-declared inks are
   // not taken: its buttons keep the page's look, as on the web.
   const ink = useInk();
-  const n: Pick<Ink, "bg" | "surface2" | "lineStrong" | "ink" | "ink3"> = onDark(ink) ? ink : COLORS;
+  const n = controlInk(ink);
   const text = verbatim ? label : platformLabel(label);
   // Where the accent would vanish (the default near-black on the band), a primary button is the ink with the ground's
   // colour as its label: white on black.
-  const primary = accentShows(theme, n.bg)
-    ? { bg: theme.accent, ink: theme.accentInk, border: theme.accent }
-    : { bg: n.ink, ink: n.bg, border: n.ink };
+  const strong = strongFill(theme, n);
+  const primary = { ...strong, border: strong.bg };
   const fill = {
     primary,
     secondary: { bg: n.bg, ink: n.ink, border: n.lineStrong },

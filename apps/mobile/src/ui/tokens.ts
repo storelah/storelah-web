@@ -318,6 +318,24 @@ export const DARK_INK: Ink = {
 /** Whether `ink` is the dark band's: for the few looks no ink token carries (a scroll indicator, the keyboard). */
 export const onDark = (ink: Ink): boolean => ink === DARK_INK;
 
+/**
+ * The neutrals a control (a button, a choice chip, an input) is drawn with where `ink` is: the band's on a dark ground
+ * (Settings, Notifications, an entry's detail), else the page's. A colour card's re-declared inks are not taken: its
+ * controls keep the page's look, as on the web.
+ */
+export function controlInk(ink: Ink): Ink {
+  return onDark(ink) ? ink : BASE_INK;
+}
+
+/**
+ * The strong fill of a primary button or a checked chip on the ground `n.bg` (from `controlInk`): the accent with its
+ * ink, or, where the accent would vanish (the default near-black on the band), the ink with the ground's colour as its
+ * label, white on black.
+ */
+export function strongFill(theme: ThemeTokens, n: Ink): { bg: string; ink: string } {
+  return accentShows(theme, n.bg) ? { bg: theme.accent, ink: theme.accentInk } : { bg: n.ink, ink: n.bg };
+}
+
 /** A Card's look: its fill and edge, its shadow, and `inset`, the fill of a well inside it (an avatar's circle). */
 export type CardLook = { fill: string; line: string; shadow: string | undefined; inset: string };
 

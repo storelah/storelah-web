@@ -16,7 +16,7 @@ import type { FieldType } from "@storelah/shared/domain/enums";
 
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE, useAppTheme } from "@/ui/tokens";
+import { RADII, SPACE, accentShows, controlInk, strongFill, useAppTheme, useInk } from "@/ui/tokens";
 
 const KEYBOARD: Partial<Record<FieldType, KeyboardTypeOptions>> = {
   number: "numbers-and-punctuation",
@@ -71,6 +71,10 @@ export function ChoiceChips<V extends string | boolean>({
   testID?: string;
 }) {
   const theme = useAppTheme();
+  // Drawn with the ground's neutrals (the page's white, or the band's black on a dark sheet such as an entry's detail),
+  // so the label and its chip always come from the same ink; the checked one is the strong fill, as a primary button.
+  const n = controlInk(useInk());
+  const checked = strongFill(theme, n);
   return (
     <View style={[styles.chips, style]} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {choices.map(({ value: choice, label: name }) => {
@@ -85,9 +89,14 @@ export function ChoiceChips<V extends string | boolean>({
             accessibilityLabel={name}
             accessibilityState={{ checked: on }}
             testID={testID ? `${testID}-${String(choice)}` : undefined}
-            style={[styles.chip, on ? { backgroundColor: theme.accent, borderColor: theme.accent } : null]}
+            style={[
+              styles.chip,
+              on
+                ? { backgroundColor: checked.bg, borderColor: checked.bg }
+                : { backgroundColor: n.bg, borderColor: n.lineStrong },
+            ]}
           >
-            <Text variant="label" system style={on ? { color: theme.accentInk } : undefined}>
+            <Text variant="label" system style={{ color: on ? checked.ink : n.ink }}>
               {name}
             </Text>
           </PressableScale>
@@ -117,6 +126,9 @@ export function QuickFill({
   disabled?: boolean;
   testID?: string;
 }) {
+  // The accent, or the ink where the accent would vanish on the ground (the default near-black on a dark sheet).
+  const theme = useAppTheme();
+  const n = controlInk(useInk());
   return (
     <PressableScale
       onPress={onPress}
@@ -127,7 +139,7 @@ export function QuickFill({
       testID={testID}
       style={styles.quick}
     >
-      <Text variant="label" system tone="accent">
+      <Text variant="label" system tone={accentShows(theme, n.bg) ? "accent" : "ink"}>
         {label}
       </Text>
     </PressableScale>
@@ -143,8 +155,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.lineStrong,
-    backgroundColor: COLORS.bg,
   },
   quick: { minHeight: 44, justifyContent: "center", paddingHorizontal: SPACE.xs },
 });
