@@ -11,13 +11,19 @@ import type { ReactNode } from "react";
 import type { CollectionWithFields } from "@/lib/apps";
 import type { Field } from "@/lib/db/schema";
 import type { PageFilter } from "@/lib/page-filters";
+import type { RelatedCol } from "@/lib/records-charts";
 import type { ComponentType, ConfigOf, FormConfig } from "@/lib/registry/components";
 
 /** live: the app page, data from the database. preview: a template page, data from sample entries. thumb: a gallery card's small picture of one. */
 export type ViewMode = "live" | "preview" | "thumb";
 
-/** What `load` gets: the page filters already narrowed to this component's collection. */
-export type LoadCtx<C> = { tenantId: string; col: CollectionWithFields; config: C; filters: PageFilter[]; today: string };
+export type { RelatedCol };
+
+/**
+ * What `load` gets: the page filters already narrowed to this component's collection, and `related` for a component
+ * that also reads other collections of the app (a heatmap's `also`).
+ */
+export type LoadCtx<C> = { tenantId: string; col: CollectionWithFields; config: C; filters: PageFilter[]; today: string; related: RelatedCol };
 
 export type RenderCtx<C> = {
   mode: ViewMode;

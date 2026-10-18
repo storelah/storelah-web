@@ -24,7 +24,7 @@ import { ComponentMenu } from "./ComponentMenu";
 import { Fit } from "./Fit";
 import { SortableBento, type BentoTile } from "./SortableBento";
 import { arrangeOverview, tileOf } from "./bento";
-import { viewFor, type ComponentView, type LoadCtx, type RenderCtx } from "./views";
+import { viewFor, type ComponentView, type LoadCtx, type RelatedCol, type RenderCtx } from "./views";
 
 type Comp = AppBundle["components"][number];
 
@@ -69,6 +69,11 @@ export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: 
   const colors = theme?.chart;
   const byKey = new Map(bundle.collections.map((c) => [c.key, c]));
   const today = localToday();
+  // Another collection a card also reads (a heatmap's `also`), with its own page filters.
+  const related: RelatedCol = (key) => {
+    const other = byKey.get(key);
+    return other ? { col: other, filters: filtersFor(other.id, filters) } : undefined;
+  };
 
   // A form whose collection also has a table in this view opens from that table instead of standing alone; filter
   // chips move up above the cards they narrow (bento.ts, shared with the template preview).
@@ -130,7 +135,7 @@ export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: 
     const sk = view.streamKey === "component" ? comp.id : `${comp.id}?${pageFilterKey(col.id, filters)}`;
     return (
       <Suspense key={sk} fallback={<Skeleton lines={lines} wide={wide} />}>
-        <Card view={view} load={{ tenantId, col, config, filters: own, today }} ctx={ctx} meta={{ type: comp.type, componentId: comp.id, collectionId: col.id }} wide={wide} />
+        <Card view={view} load={{ tenantId, col, config, filters: own, today, related }} ctx={ctx} meta={{ type: comp.type, componentId: comp.id, collectionId: col.id }} wide={wide} />
       </Suspense>
     );
   };

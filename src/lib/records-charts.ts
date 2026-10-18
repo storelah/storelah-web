@@ -3,6 +3,7 @@
  * grouped series). Each one is a thin shape over the shared loaders of src/lib/records.ts, so the SQL, its bounds and
  * the page filters stay in one place; this file only picks the query and fills what SQL leaves out (empty stages).
  */
+import { mergeHeatmapData } from "@storelah/shared/render/heatmap";
 import { addLocalDays, localToday } from "@/lib/format";
 import type { PageFilter } from "@/lib/page-filters";
 import {
@@ -22,6 +23,9 @@ import {
 import type { BurndownConfig, ChartConfig, ChartSeriesOptions, FunnelConfig, HeatmapConfig } from "@/lib/registry/components";
 
 type Col = RecordCol;
+
+/** Another collection of the app by key, with the page filters narrowed to it (undefined for an unknown key). */
+export type RelatedCol = (key: string) => { col: Col; filters: PageFilter[] } | undefined;
 
 /**
  * A chart, with its series split when `config.series` is set (bar and line; a pie ignores it): `grouped` holds the
@@ -54,18 +58,30 @@ export async function funnelStages(tenantId: string, col: Col, cfg: FunnelConfig
   return choices.map((c) => ({ label: c.label, value: byLabel.get(c.label) ?? 0 }));
 }
 
-/** A heatmap's cells: the last 365 days by day (year), or weekday x hour over all time (weekday_hour). */
+/**
+ * A heatmap's cells: the last 365 days by day (year), or weekday x hour over all time (weekday_hour). With `also`, each
+ * further collection (found through `related`, with its own page filters) is counted by its own date field and added
+ * into the same cells; one the app no longer has is skipped.
+ */
 export async function heatmapData(
   tenantId: string,
   col: Col,
   cfg: HeatmapConfig,
   filters?: PageFilter[],
+  related?: RelatedCol,
 ): Promise<{ days: DayBucket[]; cells: WeekdayHourBucket[] }> {
-  const opts = { dateField: cfg.dateField, aggregate: cfg.aggregate, field: cfg.field };
-  if (cfg.layout === "weekday_hour") return { days: [], cells: await weekdayHourBuckets(tenantId, col, opts, filters) };
   const today = localToday();
   const range = { from: addLocalDays(today, -364), to: addLocalDays(today, 1) };
-  return { days: await dayBuckets(tenantId, col, { ...opts, range }, filters), cells: [] };
+  const one = async (c: Col, dateField: string, f: PageFilter[] | undefined, field = cfg.field) => {
+    const opts = { dateField, aggregate: cfg.aggregate, field };
+    if (cfg.layout === "weekday_hour") return { days: [], cells: await weekdayHourBuckets(tenantId, c, opts, f) };
+    return { days: await dayBuckets(tenantId, c, { ...opts, range }, f), cells: [] };
+  };
+  const others = (cfg.also ?? []).flatMap((o) => {
+    const r = related?.(o.collection);
+    return r ? [one(r.col, o.dateField, r.filters, undefined)] : [];
+  });
+  return mergeHeatmapData(await Promise.all([one(col, cfg.dateField, filters), ...others]));
 }
 
 /** The span a burndown covers: the current week or month, or from..to (to inclusive), as a half-open DayRange. */

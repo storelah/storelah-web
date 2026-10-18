@@ -15,6 +15,7 @@
  */
 import type { CollectionDTO, FieldDTO } from "../domain/dto";
 import { addLocalDays } from "../format";
+import { mergeHeatmapData } from "../render/heatmap";
 import type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesPoint, Streak, TablePage, UpcomingRow, WeekdayHourBucket } from "../records/component-data";
 import {
   MAX_CUSTOM_ROWS,
@@ -311,8 +312,21 @@ export function previewFunnel(t: PreviewTable, cfg: FunnelConfig, today: string)
   return choicesOf(t, cfg.stage).map((c) => ({ label: c.label, value: byLabel.get(c.label) ?? 0 }));
 }
 
-/** heatmap: the last 365 days by day (year), or weekday x hour over all time (weekday_hour). */
-export function previewHeatmap(t: PreviewTable, cfg: HeatmapConfig, today: string): { days: DayBucket[]; cells: WeekdayHourBucket[] } {
+/**
+ * heatmap: the last 365 days by day (year), or weekday x hour over all time (weekday_hour). With `also`, the `others`
+ * tables (each by its own date field) count into the same cells.
+ */
+export function previewHeatmap(
+  t: PreviewTable,
+  cfg: HeatmapConfig,
+  today: string,
+  others: readonly { table: PreviewTable; dateField: string }[] = [],
+): { days: DayBucket[]; cells: WeekdayHourBucket[] } {
+  const one = (table: PreviewTable, dateField: string, field: string | undefined) => heatmapOf(table, { ...cfg, dateField, field }, today);
+  return mergeHeatmapData([one(t, cfg.dateField, cfg.field), ...others.map((o) => one(o.table, o.dateField, undefined))]);
+}
+
+function heatmapOf(t: PreviewTable, cfg: HeatmapConfig, today: string): { days: DayBucket[]; cells: WeekdayHourBucket[] } {
   if (cfg.layout === "year") {
     const range = { from: addLocalDays(today, -364), to: addLocalDays(today, 1) };
     return { days: dayBuckets(t, { dateField: cfg.dateField, aggregate: cfg.aggregate, field: cfg.field, range }), cells: [] };

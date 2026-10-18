@@ -20,8 +20,11 @@ export function planFieldRemoval(components: ComponentRef[], collectionKey: stri
   const plan: FieldRemovalPlan = { remove: [], update: [] };
   for (const component of components) {
     const m = moduleFor(component.type);
-    if (!m || !onCollection(component, collectionKey)) continue;
-    const effect = m.onFieldRemoved(component.config, fieldKey, remainingKeys);
+    if (!m) continue;
+    // A field of another collection it reads (a heatmap's `also`): the module decides too.
+    const effect = onCollection(component, collectionKey)
+      ? m.onFieldRemoved(component.config, fieldKey, remainingKeys)
+      : m.onRelatedFieldRemoved(component.config, collectionKey, fieldKey);
     if (effect === "remove") plan.remove.push(component);
     else if (effect !== "keep") plan.update.push({ component, config: effect.update as Record<string, unknown> });
   }

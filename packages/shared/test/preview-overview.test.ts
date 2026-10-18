@@ -47,7 +47,7 @@ test("a card carries exactly what previewComponentData computes for its type", a
   for (const card of previewOverview(spec, TODAY)) {
     const table = tables.get(card.col!.key)!;
     assert.ok(card.result.ok);
-    assert.deepEqual(card.result.data, previewComponentData(card.comp.type, table, card.comp.config, TODAY));
+    assert.deepEqual(card.result.data, previewComponentData(card.comp.type, table, card.comp.config, TODAY, tables));
   }
 });
 

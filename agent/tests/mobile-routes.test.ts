@@ -205,8 +205,9 @@ describe("mobile data routes: overview and single component data", { skip }, () 
       tenantIds.push(tenant.id);
     }
     const tenantId = tenantIds[0];
-    // Three defaults hold every type but calendar between them (custom included); each gets its sample entries.
-    for (const slug of ["shop-sales", "habits-meds", "trip-budget"]) {
+    // Three defaults hold every type but calendar between them (custom included); each gets its sample entries. The Gym
+    // adds a heatmap over two tables (`also`).
+    for (const slug of ["shop-sales", "habits-meds", "trip-budget", "gym-dashboard"]) {
       const d = DEFAULT_TEMPLATES.find((x) => x.slug === slug);
       assert.ok(d, `default template ${slug}`);
       const app = await applyBlueprint(tenantId, "test", toBlueprint(d.spec));
@@ -251,7 +252,11 @@ describe("mobile data routes: overview and single component data", { skip }, () 
     const view = lib.viewFor(comp.type)!;
     const col = bundle.collections.find((c) => c.key === lib.collectionOf(comp.config))!;
     if (!view.load) return null;
-    return view.load({ tenantId: tenantIds[0], col, config: comp.config, filters: lib.filtersFor(col.id, filters), today: lib.localToday() });
+    const related = (key: string) => {
+      const other = bundle.collections.find((c) => c.key === key);
+      return other ? { col: other, filters: lib.filtersFor(other.id, filters) } : undefined;
+    };
+    return view.load({ tenantId: tenantIds[0], col, config: comp.config, filters: lib.filtersFor(col.id, filters), today: lib.localToday(), related });
   }
 
   test("every seeded type: the overview and the single route give exactly what the view's load returns; a form gives null", async () => {

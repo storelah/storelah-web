@@ -81,7 +81,8 @@ export function lintComponent(
   const key = collectionOf(comp.config);
   const col = key ? collections.get(key) : undefined;
   if (!col) return [`${where}: unknown collection ${key}`];
-  return moduleFor(comp.type)!.lint(comp.config, col).map((e) => `${where}: ${e}`);
+  const m = moduleFor(comp.type)!;
+  return [...m.lint(comp.config, col), ...m.lintRelated(comp.config, collections)].map((e) => `${where}: ${e}`);
 }
 
 /** The rules across components (see the header). `where(i)` names component i in a message. */

@@ -30,6 +30,7 @@ const myr: FieldOpts = { currency: "MYR" };
 const now: FieldOpts = { defaultNow: true };
 const col = (key: string, label: string, description: string, fields: TemplateField[]): TemplateCollection => ({ key, label, description, fields });
 const c = (type: TemplateComponent["type"], title: string, config: Record<string, unknown>): TemplateComponent => ({ type, version: 1, title, config });
+const notes = (what = "Anything worth remembering") => f("note", "Note", "text", what);
 
 // ---- designed views --------------------------------------------------------------------------------------------------
 
@@ -157,47 +158,111 @@ const shopTodayView: CustomConfig = {
   ],
 };
 
+/** Gym running: this month's average pace (minutes per km, as no column holds it), the longest run and the latest runs. */
+const runningView: CustomConfig = {
+  collection: "runs",
+  wide: false,
+  queries: [
+    { name: "km", kind: "value", aggregate: "sum", field: "distance", period: "month" },
+    { name: "minutes", kind: "value", aggregate: "sum", field: "duration", period: "month" },
+    { name: "longest", kind: "value", aggregate: "max", field: "distance", period: "month" },
+    { name: "latest", kind: "rows", sort: { field: "date", direction: "desc" }, limit: 5 },
+  ],
+  blocks: [
+    { type: "stat", label: "Average pace", value: { op: "div", a: { query: "minutes" }, b: { query: "km" } }, format: "number", sub: "min per km this month", icon: "run" },
+    { type: "stat", label: "Longest run", value: { query: "longest" }, format: "auto", sub: "this month", icon: "trophy" },
+    { type: "divider" },
+    {
+      type: "repeat",
+      rows: "latest",
+      columns: 4,
+      layout: "strip",
+      items: [
+        { type: "text", text: "{date}", muted: true },
+        { type: "stat", label: "", value: { field: "distance" }, format: "auto" },
+        { type: "text", text: "{duration}" },
+      ],
+      empty: "No runs yet",
+    },
+  ],
+};
+
+/** Gym sessions, newest first: which workout, what was done and for how long. */
+const recentSessionsView: CustomConfig = {
+  collection: "workouts",
+  wide: false,
+  queries: [{ name: "latest", kind: "rows", sort: { field: "date", direction: "desc" }, limit: 5 }],
+  blocks: [
+    {
+      type: "repeat",
+      rows: "latest",
+      columns: 1,
+      items: [
+        { type: "heading", text: "{workout}" },
+        { type: "text", text: "{date} · {duration}", muted: true },
+        { type: "text", text: "{exercises}" },
+      ],
+      empty: "No gym sessions yet",
+    },
+  ],
+};
+
 // ---- the templates ---------------------------------------------------------------------------------------------------
 
 const gym: DefaultTemplate = {
   slug: "gym-dashboard",
   name: "Gym dashboard",
-  description: "Log every set and weigh-in by voice: weekly goal, streak, busiest hours, volume by muscle group and your weight trend.",
-  goodFor: "People who lift at a gym a few times a week, want a weekly session target and keep an eye on their body weight.",
+  description: "Runs and gym sessions in two tables, logged by voice: every day you exercised on one heatmap, this week's kilometres and sessions, and your running pace.",
+  goodFor: "People who run and also train at the gym, and want to see both on one page: how often they exercise, how far they run and what they train.",
   category: "health",
   spec: {
-    app: { name: "Gym", slug: "gym", description: "Workouts and weigh-ins, with a weekly goal and streak.", icon: "dumbbell", iconColor: "orange", color: "red", themed: true },
+    app: { name: "Gym", slug: "gym", description: "Runs and gym sessions, with exercise per day and this week's totals.", icon: "dumbbell", iconColor: "orange", color: "red", themed: true },
     collections: [
-      col("workouts", "Workouts", "One exercise done in a gym session: what, which muscles, sets, reps, weight and how long.", [
-        f("done_at", "When", "datetime", "When the exercise was done", now),
-        f("exercise", "Exercise", "text", "Name of the exercise, e.g. bench press"),
-        f("muscle", "Muscle group", "select", "Main muscle group worked", choices(["chest", "Chest"], ["back", "Back"], ["legs", "Legs"], ["shoulders", "Shoulders"], ["arms", "Arms"], ["core", "Core"])),
-        f("sets", "Sets", "number", "Number of sets", { unit: "sets" }),
-        f("reps", "Reps", "number", "Reps per set", { unit: "reps" }),
-        f("weight", "Weight", "number", "Weight lifted per rep in kg", { unit: "kg" }),
-        f("duration", "Duration", "number", "Minutes spent", { unit: "min" }),
-        f("calories", "Calories", "number", "Calories burned", { unit: "kcal" }),
-      ]),
-      col("weigh_ins", "Weigh-ins", "A body weight reading on the scale, with body fat if known.", [
-        f("date", "Date", "date", "Day of the reading", now),
-        f("body_weight", "Body weight", "number", "Body weight in kg", { unit: "kg" }),
-        f("body_fat", "Body fat", "number", "Body fat percentage", { unit: "%" }),
-      ]),
+      col(
+        "workouts",
+        "Workouts",
+        'One gym session, such as "leg day, 45 minutes" or "chest and triceps, bench press 4 sets of 8": the day, which workout, how many minutes, the exercises with sets and reps, and notes. Not a run.',
+        [
+          f("date", "Date", "date", "Day of the session", now),
+          f(
+            "workout",
+            "Workout",
+            "select",
+            'Which workout or muscle group, e.g. "leg day" is Legs, "push day" is Chest',
+            choices(["chest", "Chest"], ["back", "Back"], ["legs", "Legs"], ["shoulders", "Shoulders"], ["arms", "Arms"], ["core", "Core"], ["full_body", "Full body"]),
+          ),
+          f("duration", "Duration", "number", "Minutes the session took", { unit: "min" }),
+          f("exercises", "Exercises", "text", "Exercises done with their sets and reps, e.g. squats 4x8 at 80 kg, lunges 3x12"),
+          notes("Anything worth remembering about the session"),
+        ],
+      ),
+      col(
+        "runs",
+        "Runs",
+        'One run, outdoors or on a treadmill, such as "five K done, twenty-eight minutes" or "ran 10 km in an hour": the day, the distance in km, how many minutes it took, and notes. Not a gym session.',
+        [
+          f("date", "Date", "date", "Day of the run", now),
+          f("distance", "Distance", "number", 'Distance run in km: "five K" or "5k" is 5, a half marathon is 21.1', { unit: "km" }),
+          f("duration", "Duration", "number", 'Minutes the run took: "twenty-eight minutes" is 28, "an hour" is 60', { unit: "min" }),
+          notes("Anything worth remembering about the run, e.g. route or how it felt"),
+        ],
+      ),
     ],
     components: [
-      c("summary_card", "Workouts this week", { collection: "workouts", label: "Workouts this week", aggregate: "count", period: "week", compare: "previous" }),
-      c("summary_card", "Calories this week", { collection: "workouts", label: "Calories burned", aggregate: "sum", field: "calories", period: "week", compare: "previous" }),
-      c("goal", "Weekly sessions", { collection: "workouts", aggregate: "count", period: "week", target: 12, style: "ring", label: "Exercises" }),
-      c("streak", "Streak", { collection: "workouts", label: "workout" }),
-      c("filter_chips", "Muscle group", { collection: "workouts", field: "muscle" }),
-      c("chart", "Minutes per week by muscle", { collection: "workouts", kind: "bar", x: { field: "done_at", bucket: "week" }, y: { aggregate: "sum", field: "duration" }, series: "muscle", stack: "stacked" }),
-      c("heatmap", "When you train", { collection: "workouts", layout: "weekday_hour", dateField: "done_at", aggregate: "count" }),
-      c("leaderboard", "Most trained this month", { collection: "workouts", groupBy: "exercise", aggregate: "count", period: "month", limit: 5 }),
-      c("summary_card", "Average weight", { collection: "weigh_ins", label: "Average weight this month", aggregate: "avg", field: "body_weight", period: "month", compare: "previous", goodDirection: "down" }),
-      c("chart", "Weight trend", { collection: "weigh_ins", kind: "line", x: { field: "date", bucket: "day" }, y: { aggregate: "avg", field: "body_weight" } }),
-      c("form", "Log exercise", { collection: "workouts", submitLabel: "Log exercise" }),
-      c("form", "Weigh in", { collection: "weigh_ins", submitLabel: "Save weight" }),
-      c("table", "Recent exercises", { collection: "workouts", columns: ["done_at", "exercise", "muscle", "sets", "reps", "weight"], sort: { field: "done_at", direction: "desc" } }),
+      c("summary_card", "Km this week", { collection: "runs", label: "Km run this week", aggregate: "sum", field: "distance", period: "week", compare: "previous" }),
+      c("summary_card", "Runs this week", { collection: "runs", label: "Runs this week", aggregate: "count", period: "week", compare: "previous" }),
+      c("goal", "Gym sessions this week", { collection: "workouts", aggregate: "count", period: "week", target: 3, style: "ring", label: "Sessions" }),
+      c("heatmap", "Exercise per day", { collection: "workouts", layout: "year", dateField: "date", aggregate: "count", also: [{ collection: "runs", dateField: "date" }] }),
+      c("custom", "Running", runningView as unknown as Record<string, unknown>),
+      c("filter_chips", "Workout", { collection: "workouts", field: "workout" }),
+      c("chart", "Km per week", { collection: "runs", kind: "bar", x: { field: "date", bucket: "week" }, y: { aggregate: "sum", field: "distance" } }),
+      c("chart", "Gym minutes per week", { collection: "workouts", kind: "bar", x: { field: "date", bucket: "week" }, y: { aggregate: "sum", field: "duration" }, series: "workout", stack: "stacked" }),
+      c("leaderboard", "Most trained this month", { collection: "workouts", groupBy: "workout", aggregate: "count", period: "month", limit: 5 }),
+      c("custom", "Recent sessions", recentSessionsView as unknown as Record<string, unknown>),
+      c("form", "Log workout", { collection: "workouts", submitLabel: "Log workout" }),
+      c("form", "Log run", { collection: "runs", submitLabel: "Log run" }),
+      c("table", "Recent workouts", { collection: "workouts", columns: ["date", "workout", "duration", "exercises", "note"], sort: { field: "date", direction: "desc" } }),
+      c("table", "Recent runs", { collection: "runs", columns: ["date", "distance", "duration", "note"], sort: { field: "date", direction: "desc" } }),
     ],
   },
 };
@@ -387,7 +452,6 @@ const app = (name: string, slug: string, description: string, icon: TemplateSpec
   color,
   themed: true,
 });
-const notes = (what = "Anything worth remembering") => f("note", "Note", "text", what);
 
 const expenseTracker: DefaultTemplate = {
   slug: "expense-tracker",

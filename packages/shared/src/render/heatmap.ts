@@ -3,7 +3,7 @@
  * labels, the hour grid's values, and the words each cell is labelled with. Shading steps are ./heat-scale.ts's.
  */
 import type { FieldLike } from "../domain/dto";
-import type { WeekdayHourBucket } from "../records/component-data";
+import type { DayBucket, WeekdayHourBucket } from "../records/component-data";
 import type { HeatmapConfig } from "../registry/components";
 import { MONTHS, addLocalDays, shortNumber, shortValue } from "../format";
 
@@ -21,6 +21,31 @@ export function heatmapFormat(config: Pick<HeatmapConfig, "aggregate">, field?: 
   return {
     full: (v) => (sum && field ? shortValue(round(v), field).full : sum ? shortNumber(round(v)).full : `${v} ${v === 1 ? "entry" : "entries"}`),
     short: (v) => (sum && field ? shortValue(round(v), field).short : shortNumber(round(v)).short),
+  };
+}
+
+/**
+ * One heatmap's cells from several collections' (a heatmap with `also`): the same day, or the same weekday and hour,
+ * adds up, count and value alike. Days come back in date order, cells by weekday then hour.
+ */
+export function mergeHeatmapData(parts: readonly { days: DayBucket[]; cells: WeekdayHourBucket[] }[]): { days: DayBucket[]; cells: WeekdayHourBucket[] } {
+  if (parts.length === 1) return parts[0];
+  const days = new Map<string, DayBucket>();
+  const cells = new Map<number, WeekdayHourBucket>();
+  for (const part of parts) {
+    for (const d of part.days) {
+      const at = days.get(d.day);
+      days.set(d.day, at ? { day: d.day, count: at.count + d.count, value: Math.round((at.value + d.value) * 100) / 100 } : { ...d });
+    }
+    for (const c of part.cells) {
+      const key = c.weekday * 24 + c.hour;
+      const at = cells.get(key);
+      cells.set(key, at ? { ...at, count: at.count + c.count, value: Math.round((at.value + c.value) * 100) / 100 } : { ...c });
+    }
+  }
+  return {
+    days: [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)),
+    cells: [...cells.entries()].sort(([a], [b]) => a - b).map(([, c]) => c),
   };
 }
 
