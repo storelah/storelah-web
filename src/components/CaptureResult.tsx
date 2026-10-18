@@ -4,7 +4,7 @@ import { Chip, cx } from "@/components/ui";
 import { EntryFields } from "@/components/EntryFields";
 import { HeldConfirm } from "@/components/HeldConfirm";
 import { placeName } from "@/lib/held-reason";
-import type { Field } from "@/lib/db/schema";
+import { rowName } from "@storelah/shared/capture/held-places";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
 // The wire shape lives in the shared package (the Expo app reads the same JSON); re-exported for the web importers.
@@ -91,9 +91,5 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
   );
 }
 
-/** What to call a saved row: its first text value, else its first filled value. */
-export function rowName(fields: Field[], data: Record<string, unknown>) {
-  const text = fields.find((f) => f.type === "text" && data[f.key] != null && data[f.key] !== "");
-  const any = text ?? fields.find((f) => data[f.key] != null && data[f.key] !== "");
-  return any ? String(data[any.key]) : "Entry";
-}
+/** What to call a saved row: its first text value, else its first filled value (shared with the Expo app). */
+export { rowName };

@@ -1,0 +1,17 @@
+# Offline outbox, part 1, with the web server stopped: a typed entry cannot reach it, so its card waits ("Kept on this
+# phone") instead of failing. Then start the server again and run outbox/online.yaml:
+#   maestro test outbox/offline.yaml && <start the web server> && maestro test outbox/online.yaml
+appId: com.storelah.app
+name: Outbox keeps an entry offline
+tags: [outbox]
+---
+- tapOn:
+    id: "tab-apps"
+- runFlow:
+    file: ../subflows/type-capture.yaml
+    env:
+      TEXT: "kopi o two ringgit cash"
+- extendedWaitUntil:
+    visible: ".*Kept on this phone.*"
+    timeout: 30000
+- takeScreenshot: SIM-M5-outbox-waiting

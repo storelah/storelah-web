@@ -4,7 +4,11 @@
 //
 //  - It opens on a tap only (`start`): the permission is asked then, never ahead of time, and nothing is prepared
 //    before it. It closes in `stop`/`cancel`, which always put the audio session back (IDLE_AUDIO_MODE, deactivated
-//    so the music the recording paused comes back).
+//    so the music the recording paused comes back). Once allowed, it opens within OPEN_TIMEOUT_MS or the take fails,
+//    so a native opening that never answers cannot leave the recorder starting for good. Expo runs these native calls
+//    on one shared queue, so behind an opening that never answers every later one (the permission check, the session
+//    reset) waits too: none of them is awaited past OPEN_TIMEOUT_MS before a take is given up, and a failed take is
+//    reported before its session is put back.
 //  - No background recording. Leaving the app mid-recording is reported (`onInterrupted`), and a recording still
 //    starting when the app leaves never opens the microphone at all.
 //  - The system can cut a recording off without a word: a call or Siri pauses AVAudioRecorder (expo-audio sends no
@@ -32,6 +36,7 @@ import {
   METER_MS,
   MicrophoneDeniedError,
   meterLevel,
+  OPEN_TIMEOUT_MS,
   RECORDER_OPTIONS,
   RECORDING_AUDIO_MODE,
   type CaptureRecorder,
@@ -46,6 +51,12 @@ export { MicrophoneDeniedError, type CaptureRecorder, type RecordedClip } from "
 export type NativeRecorder = Pick<AudioRecorder, "prepareToRecordAsync" | "record" | "stop" | "getStatus" | "uri">;
 
 type Phase = "idle" | "starting" | "recording" | "stopping";
+
+/**
+ * How far an opening got: nothing set up ("none"), the audio session set for recording only ("session"), or the
+ * session set and a fresh file prepared ("prepared").
+ */
+type Opening = "none" | "session" | "prepared";
 
 export type CaptureRecorderEngine = CaptureRecorder & {
   /** expo-audio's status events (finished, errors, media services reset). */
@@ -68,8 +79,26 @@ function removeFile(uri: string | null) {
   }
 }
 
+/** The microphone did not open in time (OPEN_TIMEOUT_MS). */
+const openTimedOut = () => new Error(`the microphone did not open within ${OPEN_TIMEOUT_MS} ms`);
+
+/**
+ * `work`'s answer, or `null` once it has taken OPEN_TIMEOUT_MS: the native call behind it may never answer. A failure
+ * that comes in time is passed on.
+ */
+async function inTime<T>(work: Promise<T>): Promise<{ answer: T } | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    work.then((answer) => ({ answer })),
+    new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), OPEN_TIMEOUT_MS))),
+  ]).finally(() => clearTimeout(timer));
+}
+
 async function ensureMicrophone() {
-  let permission = await getRecordingPermissionsAsync();
+  // Only the check is timed: the prompt waits for the person.
+  const checked = await inTime(getRecordingPermissionsAsync());
+  if (!checked) throw openTimedOut();
+  let permission = checked.answer;
   if (!permission.granted && permission.canAskAgain) permission = await requestRecordingPermissionsAsync();
   if (!permission.granted) throw new MicrophoneDeniedError();
 }
@@ -146,15 +175,49 @@ export function createCaptureRecorder(native: NativeRecorder): CaptureRecorderEn
     return resetting;
   }
 
+  /**
+   * Sets the audio session for recording, then prepares a fresh file (passing the options makes expo-audio make one),
+   * unless the take is gone by the time the session answers (`wanted`). Checked between the two: the session call
+   * can answer long after a take was given up, and a late prepare would swap a new file in under the take recording
+   * by then on the same shared recorder.
+   */
+  async function prepare(wanted: () => boolean): Promise<Opening> {
+    await setAudioModeAsync(RECORDING_AUDIO_MODE);
+    if (!wanted()) return "session";
+    await native.prepareToRecordAsync(RECORDER_OPTIONS);
+    return "prepared";
+  }
+
+  /**
+   * A take given up on (OPEN_TIMEOUT_MS) whose opening answered after all: the file it prepared (if it got that far)
+   * is not kept, and the session it set for recording is put back, unless a later take is under way and owns both by
+   * now. Without a prepare, `native.uri` is still the previous take's file, which may be on its way to the server.
+   */
+  function openedLate(opening: Opening) {
+    if (opening === "none" || phase !== "idle") return;
+    if (opening === "prepared") removeFile(native.uri);
+    modeDirty = true;
+    void resetMode();
+  }
+
   async function open() {
     await ensureMicrophone();
-    // A reset still on its way must not land after the recording mode.
-    if (resetting) await resetting;
-    if (abandoned) return;
-    modeDirty = true;
-    await setAudioModeAsync(RECORDING_AUDIO_MODE);
-    // A fresh file for every recording (passing the options makes expo-audio create a new one).
-    await native.prepareToRecordAsync(RECORDER_OPTIONS);
+    let givenUp = false;
+    const wanted = () => !abandoned && !givenUp;
+    const preparing = (async (): Promise<Opening> => {
+      // A reset still on its way must not land after the recording mode.
+      if (resetting) await resetting;
+      if (!wanted()) return "none";
+      modeDirty = true;
+      return prepare(wanted);
+    })();
+    const opened = await inTime(preparing);
+    if (!opened) {
+      givenUp = true;
+      preparing.then(openedLate, () => {});
+      throw openTimedOut();
+    }
+    if (opened.answer !== "prepared") return;
     clipUri = native.uri;
     if (abandoned) return;
     native.record();
@@ -172,19 +235,21 @@ export function createCaptureRecorder(native: NativeRecorder): CaptureRecorderEn
     durationMs = 0;
     current = 0;
     const run = open().then(
-      async () => {
+      () => {
         if (phase === "recording") return;
         // Left the app while it was starting: nothing was recorded, nothing is kept.
         phase = "idle";
         removeFile(clipUri);
         clipUri = null;
-        if (modeDirty) await resetMode();
+        // Not awaited: behind a native call that never answers, the reset would not answer either.
+        if (modeDirty) void resetMode();
       },
-      async (e: unknown) => {
+      (e: unknown) => {
         phase = "idle";
         removeFile(clipUri);
         clipUri = null;
-        if (modeDirty) await resetMode();
+        // Reported first: behind an opening that never answered, the reset waits on the same native queue.
+        if (modeDirty) void resetMode();
         if (e instanceof MicrophoneDeniedError) throw e;
         throw Object.assign(new Error("it could not be opened"), { cause: e });
       },

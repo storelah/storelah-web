@@ -1,0 +1,33 @@
+// What follows a held capture settled in a sheet (the held sheet, or an entry's in Logs): its cached copy takes the
+// outcome, Logs and the app's data refetch, the dock card on it turns filed (or says how it ended) once it is read
+// again, and a discard closes the sheet. A reply that is still held changes nothing.
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+
+import type { CaptureQueue } from "@storelah/shared/capture/queue-core";
+import type { CaptureResponse } from "@storelah/shared/domain/dto";
+
+import { qk } from "@/lib/api/queries/keys";
+import { invalidateRecords } from "@/lib/api/queries/records";
+
+/** `cardKey`: the dock card the sheet was opened from; without one, every card on this capture is read again. */
+export function useSettleCapture(
+  captureId: string,
+  { queue, cardKey, onClose }: { queue: CaptureQueue | null; cardKey?: string; onClose: () => void },
+) {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (r: CaptureResponse) => {
+      if (r.capture.status === "needs_confirmation") return;
+      queryClient.setQueryData(qk.capture(captureId), r);
+      void queryClient.invalidateQueries({ queryKey: qk.captureLogs });
+      void invalidateRecords(queryClient, r.capture.collectionId ?? undefined);
+      const cards = cardKey
+        ? [cardKey]
+        : (queue?.snapshot() ?? []).filter((c) => c.captureId === captureId).map((c) => c.key);
+      for (const key of cards) void queue?.recheck(key);
+      if (r.capture.status === "discarded") onClose();
+    },
+    [queryClient, captureId, queue, cardKey, onClose],
+  );
+}

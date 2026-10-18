@@ -1,0 +1,48 @@
+# Text capture end to end: in the Money app, "Aa" → type → Send. A card above the orb follows the entry until it is
+# filed (it rests only a moment once ticked, as on the web), then the entry shows in the app's data, in its
+# Recordings and in Logs.
+appId: com.storelah.app
+name: Text capture
+tags: [capture]
+---
+- runFlow:
+    file: subflows/open-app.yaml
+    env:
+      SLUG: money
+- runFlow:
+    file: subflows/type-capture.yaml
+    env:
+      TEXT: "teh tarik three ringgit cash"
+- takeScreenshot: SIM-M5-text-sent
+- extendedWaitUntil:
+    notVisible:
+      id: "job-card-.*"
+    timeout: 60000
+# Maestro hides the keyboard after typing with a swipe, which can scroll the page under the header: back to the top.
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 80%
+          duration: 300
+- waitForAnimationToEnd
+- tapOn:
+    id: "app-view-data"
+- extendedWaitUntil:
+    visible: ".*teh tarik.*"
+    timeout: 30000
+- takeScreenshot: SIM-M5-text-in-app
+- tapOn:
+    id: "app-view-recordings"
+- extendedWaitUntil:
+    visible: ".*teh tarik three ringgit cash.*"
+    timeout: 20000
+- assertNotVisible: "Recordings did not load"
+- tapOn:
+    id: "tab-logs"
+- extendedWaitUntil:
+    visible: ".*teh tarik three ringgit cash.*"
+    timeout: 20000
+- assertNotVisible: "Your logs did not load"
+- takeScreenshot: SIM-M5-text-in-logs

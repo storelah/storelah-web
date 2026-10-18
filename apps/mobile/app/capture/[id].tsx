@@ -1,0 +1,25 @@
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback } from "react";
+
+import { CaptureDetail } from "@/features/logs/Detail";
+import { SessionPending } from "@/features/shell/SessionPending";
+import { useSession } from "@/lib/auth/session";
+
+// One Logs entry (formSheet, registered in app/_layout.tsx): storelah://capture/<captureId>, opened from a Logs row, an
+// app's Recordings row, or storelah://logs?entry=<id>. It sits outside (tabs), so it repeats the gate: any admitted
+// session may look (a read-only one too; the sheet keeps it from filing). Closing goes back; opened cold on a deep link
+// there is nothing behind it, so it replaces itself with Logs.
+export default function CaptureDetailScreen() {
+  const router = useRouter();
+  const { state } = useSession();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const captureId = typeof id === "string" ? id : "";
+  const close = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/logs");
+  }, [router]);
+
+  if (state === "loading") return <SessionPending />;
+  if ((state !== "ready" && state !== "readOnly") || captureId === "") return <Redirect href="/" />;
+  return <CaptureDetail captureId={captureId} onClose={close} />;
+}

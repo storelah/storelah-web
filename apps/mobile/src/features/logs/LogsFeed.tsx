@@ -1,62 +1,28 @@
 // The Logs feed (web logs/LogsFeed.tsx): what was said or typed, grouped by day like a phone's notifications, one row
 // per entry with an unread dot for what arrived since the last visit. Days are labelled against the server's clock
-// (`now` on the first /api/captures page). `entry` (storelah://logs?entry=<id>) scrolls to that row and highlights it;
-// opening an entry is the detail sheet's job (T41b). With `app` (an app id) it is that app's Recordings view: only its
-// entries, and no unread dots, since a visit to one app is not a visit to Logs.
+// (`now` on the first /api/captures page). A row opens its detail sheet (app/capture/[id].tsx). `entry`
+// (storelah://logs?entry=<id>) scrolls to that row, highlights it and opens it, once per link. With `app` (an app id)
+// it is that app's Recordings view: only its entries, no unread dots, since a visit to one app is not a visit to Logs.
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { AppState, RefreshControl, StyleSheet, View } from "react-native";
 
 import { timeOfDay } from "@storelah/shared/logs/days";
 
-import { AppIcon } from "@/features/apps/AppIcon";
+import { LINKS } from "@/lib/links";
 import { serverNow, useCaptures, type CapturesPage } from "@/lib/api/queries/captures";
 import { isUnread, useLogsVisit } from "@/store/logs-visit";
 import { Banner } from "@/ui/Banner";
-import type { IconName } from "@/ui/Icon";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { SPACE, type Tone } from "@/ui/tokens";
+import { SPACE } from "@/ui/tokens";
 
-import { DayHeader, LogRow, Tile, dayItems, type DayItem } from "./LogRow";
+import { DayHeader, LogRow, dayItems, type DayItem } from "./LogRow";
+import { describe, titleOf } from "./marks";
 
 export type CaptureRow = CapturesPage["rows"][number];
 type Item = DayItem<CaptureRow>;
-
-/** Each status as an icon shape, a tone and words, so it never rests on colour alone (web CaptureLog STATUS). */
-const STATUS: Record<string, { icon: IconName; tone: Tone; text: string }> = {
-  processing: { icon: "refresh", tone: "ink3", text: "Working on it" },
-  saved: { icon: "check", tone: "ok", text: "Saved" },
-  confirmed: { icon: "check", tone: "ok", text: "Saved" },
-  needs_confirmation: { icon: "help", tone: "warn", text: "Needs confirming" },
-  failed: { icon: "close", tone: "ink3", text: "Not saved" },
-  discarded: { icon: "minus", tone: "ink3", text: "Discarded" },
-};
-
-const isSaved = (c: CaptureRow) => c.status === "saved" || c.status === "confirmed";
-
-/** The row's tile, what it says aloud, and the words after the time (none when the app's icon already says it). */
-function describe(c: CaptureRow, highlighted: boolean): { lead: ReactElement; leadLabel: string; outcome: string } {
-  const s = STATUS[c.status] ?? STATUS.failed;
-  if (isSaved(c) && c.appSlug && c.appName) {
-    return {
-      lead: <AppIcon app={{ slug: c.appSlug, name: c.appName, icon: c.appIcon }} size={40} />,
-      leadLabel: `Saved to ${c.appName}`,
-      outcome: "",
-    };
-  }
-  return {
-    lead: <Tile icon={s.icon} tone={s.tone} onSurface={highlighted} testID={`log-${c.id}-tile`} />,
-    leadLabel: s.text,
-    outcome: s.text,
-  };
-}
-
-function titleOf(c: CaptureRow) {
-  if (c.transcript) return `“${c.transcript}”`;
-  return c.status === "processing" ? "Listening back…" : "Nothing heard";
-}
 
 const getItemType = (item: Item) => item.type;
 const keyExtractor = (item: Item) => item.key;
@@ -136,14 +102,31 @@ export function LogsFeed({
     }, [markVisited, refetch, scoped]),
   );
 
+  // Opening reads the router through a ref, so `open` (and with it renderItem) stays the same across renders: a new
+  // renderItem re-renders every row.
+  const router = useRouter();
+  const routerRef = useRef(router);
+  useEffect(() => {
+    routerRef.current = router;
+  });
+  const open = useCallback((id: string) => routerRef.current.push(LINKS.capture(id)), []);
+  // A link to an entry opens it at once, as the web arrives with it open: the sheet loads the entry itself, so it does
+  // not wait for the row's page. Once per link, so coming back to the tab does not open it again.
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!entry || opened.current === entry) return;
+    opened.current = entry;
+    open(entry);
+  }, [entry, open]);
+
   const listRef = useRef<FlashListRef<Item>>(null);
   const scrolledTo = useRef<string | null>(null);
   const entryIndex = entry ? items.findIndex((i) => i.type === "row" && i.row.id === entry) : -1;
   useEffect(() => {
     if (!entry || entryIndex < 0 || scrolledTo.current === entry) return;
     // Marked done before scrolling: FlashList v2's scrollToIndex always resolves (never rejects), so a re-render while
-    // the animated scroll is under way (a refetch, a page load, focus) must not start another one on top of it. The
-    // effect only runs once the entry's row is in `items`; until its page loads, entryIndex stays -1 and nothing scrolls.
+    // the animated scroll is under way (a refetch, a page load, focus) must not start another one on top of it. Nothing
+    // scrolls until the entry's row is in `items`: entryIndex stays -1 until its page loads.
     scrolledTo.current = entry;
     void listRef.current?.scrollToIndex({ index: entryIndex, animated: true, viewPosition: 0.5 });
   }, [entry, entryIndex]);
@@ -153,7 +136,7 @@ export function LogsFeed({
       if (item.type === "header") return <DayHeader label={item.label} />;
       const c = item.row;
       const highlighted = c.id === entry;
-      const { lead, leadLabel, outcome } = describe(c, highlighted);
+      const { lead, leadLabel, outcome } = describe(c, highlighted, `log-${c.id}-tile`);
       const time = timeOfDay(c.createdAt);
       return (
         <LogRow
@@ -164,10 +147,11 @@ export function LogsFeed({
           meta={outcome ? `${time} · ${outcome}` : time}
           unread={!scoped && isUnread(c.createdAt, visitStart)}
           highlighted={highlighted}
+          onPress={() => open(c.id)}
         />
       );
     },
-    [visitStart, entry, scoped],
+    [visitStart, entry, scoped, open],
   );
 
   // The spinner answers a pull only: a background refetch (an invalidation, a remount, Try Again) refreshes quietly.
@@ -182,10 +166,9 @@ export function LogsFeed({
   }, [refetch]);
 
   // After a failed page only Try Again asks again: the footer's banner changes the content size, which fires
-  // onEndReached, and retrying from there would loop on an outage.
+  // onEndReached, and retrying from there would loop on an outage. FlashList can fire it again before the render that
+  // says a page is loading, so a second call joins the page already on its way instead of cancelling and re-asking.
   const onEndReached = useCallback(() => {
-    // cancelRefetch false: a second call before the re-render (FlashList fires onEndReached again while the list
-    // settles) joins the page already on its way instead of cancelling it and asking again.
     if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage({ cancelRefetch: false });
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
