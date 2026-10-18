@@ -154,6 +154,15 @@ function moneyVocab(currency: string | undefined, locale: string | undefined): M
 }
 
 /**
+ * The words the parser reads as a currency said before its number ("RM 5", "USD 12", "rp 5000"): the tenant currency's
+ * code and symbols plus the built-in ones. The number-homophone repair reads it so it agrees with the parser on which
+ * currency words open an amount.
+ */
+export function moneyPrefixes(currency: string | undefined, locale?: string): ReadonlySet<string> {
+  return moneyVocab(currency, locale).prefix;
+}
+
+/**
  * Units a quantity can carry, mapped to a canonical key so a field's `options.unit` ("minutes", "km", "kg") can be
  * matched whatever was said ("minit", "mins", "kilometres").
  */
@@ -214,6 +223,9 @@ function numWord(w: string): NumWord | null {
   }
   return null;
 }
+
+/** A spoken number word the parser reads ("five", "fifty", "hundred", "lima"). */
+export const isNumberWord = (w: string): boolean => numWord(w) !== null;
 
 const WEEKDAYS: Record<string, number> = {
   sunday: 0, sun: 0, ahad: 0, monday: 1, mon: 1, isnin: 1, tuesday: 2, tue: 2, tues: 2, selasa: 2, wednesday: 3, wed: 3, rabu: 3,

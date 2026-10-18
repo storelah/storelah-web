@@ -11,6 +11,10 @@
  *    unit one of the tenant's number fields uses ("ate kg" when a field's unit is kg);
  *  - "tree" also before a tens word or digits ("tree fifty", a price said as "three fifty");
  *  - "tree", "free", "won" and "ate" also right after a currency word said before the number ("RM tree");
+ *  - never before a currency word that opens a number said right after it ("for RM 5", "Christmas tree USD 50", "I won
+ *    RM 50"): that currency is the amount's own prefix, so the word before it is the ordinary word. Digits after any
+ *    currency word count; a number word only after a prefix currency (the parser's own list), since "to ringgit fifty"
+ *    is the "two ringgit fifty" form;
  *  - never after an article or a possessive ("the tree", "a free ride"); the short function words (for, to, too) never
  *    before a time unit ("worked for hours" stays), and never right after a number or a currency word or within a few
  *    words of "from" ("100 ringgit to dollars", "from euro to dollars": a conversion), since there they are far more
@@ -19,7 +23,7 @@
  * Which words are currencies and units comes from the tenant's own schema (each currency field's ISO code, each number
  * field's unit) plus the common currency names, so the rule is the same for every app. Pure and fast.
  */
-import { currencyNames, CURRENCY_WORDS } from "./parse";
+import { currencyNames, CURRENCY_WORDS, isNumberWord, moneyPrefixes } from "./parse";
 
 export { CURRENCY_WORDS };
 
@@ -31,6 +35,8 @@ export type NumberContext = {
   enabled: boolean;
   /** Words that name money, lower-cased: the common names plus the tenant's own currencies. */
   currencies: Set<string>;
+  /** Currency words said before their number ("rm", "usd", "rp"), as the parser reads them (`moneyPrefixes`). */
+  prefixes: Set<string>;
   /** Words that name a unit of the tenant's number fields, lower-cased. */
   units: Set<string>;
   /** "won" is the Korean currency for a tenant that uses KRW: then it is never read as "one". */
@@ -71,6 +77,7 @@ const singular = (w: string) => (w.length > 3 && w.endsWith("s") && !w.endsWith(
  */
 export function numberContext(fields: readonly NumberFieldLike[], profile: { currency?: string; locale?: string } = {}): NumberContext {
   const currencies = new Set(COMMON_CURRENCIES);
+  const prefixes = new Set(moneyPrefixes(undefined));
   const fallback = (profile.currency || "MYR").toUpperCase();
   const units = new Set<string>();
   let enabled = false;
@@ -80,6 +87,7 @@ export function numberContext(fields: readonly NumberFieldLike[], profile: { cur
       enabled = true;
       const code = (f.options?.currency || fallback).toUpperCase();
       currencies.add(code.toLowerCase());
+      for (const w of moneyPrefixes(code, profile.locale)) prefixes.add(w);
       for (const w of CURRENCY_WORDS[code] ?? []) currencies.add(w);
       for (const w of currencyNames(code, profile.locale)) currencies.add(singular(w));
       if (code === "KRW") wonIsCurrency = true;
@@ -89,7 +97,7 @@ export function numberContext(fields: readonly NumberFieldLike[], profile: { cur
     }
   }
   if (wonIsCurrency) currencies.add("won");
-  return { enabled, currencies, units, wonIsCurrency };
+  return { enabled, currencies, prefixes, units, wonIsCurrency };
 }
 
 type Tok = { word: string; start: number; end: number };
@@ -117,6 +125,14 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
   const fixes: HomophoneFix[] = [];
   const isCurrency = (w: string) => ctx.currencies.has(w) || ctx.currencies.has(singular(w));
   const isUnit = (w: string) => ctx.units.has(w) || ctx.units.has(singular(w));
+  // The currency word at `c` opens a number said right after it ("RM 5", "USD twelve", "RM tree"): digits after any
+  // currency word, a number word (or a strong homophone of one) only after a prefix currency.
+  const opensAmount = (c: number) => {
+    const after = c + 1 < toks.length && adjacent(text, toks[c], toks[c + 1]) ? toks[c + 1].word : null;
+    if (!after) return false;
+    if (/^\p{N}/u.test(after)) return true;
+    return ctx.prefixes.has(toks[c].word) && (isNumberWord(after) || !!STRONG[after]);
+  };
   for (let i = 0; i < toks.length; i++) {
     const tok = toks[i];
     const word = tok.word;
@@ -132,7 +148,7 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
     if (weak && prev && (isCurrency(prev) || /^\p{N}/u.test(prev) || STRONG[prev] || WEAK[prev])) continue;
     if (weak && toks.slice(Math.max(0, i - 4), i).some((t) => t.word === "from")) continue;
     if (next) {
-      if (isCurrency(next)) number = true;
+      if (isCurrency(next)) number = !opensAmount(i + 1);
       else if (SCALES.has(next)) number = true;
       else if (strong && STRONG_SCALES.has(next)) number = true;
       else if (isUnit(next) && (strong || !TIME_UNITS.has(singular(next)))) number = true;

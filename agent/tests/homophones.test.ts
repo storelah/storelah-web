@@ -39,6 +39,33 @@ test("after a currency said first: RM tree", () => {
   assert.equal(fix("Lunch rm ate"), "Lunch rm eight");
 });
 
+test("never before a currency that opens a number said right after it: 'for RM 5' keeps its 'for'", () => {
+  // The currency is the amount's own prefix, so the word before it is the ordinary word, not a number.
+  const same: [string, ReturnType<typeof numberContext>][] = [
+    ["Nasi lemak for RM 5", money],
+    ["Sold a tote bag for RM 40", money],
+    ["Grab ride to RM 15", money],
+    ["Paid for RM5.50 parking", money],
+    ["Lunch for MYR 12", money],
+    ["Lunch for USD 12", dollars],
+    ["Christmas tree USD 50", dollars],
+    ["Got free USD 5 credit", dollars],
+    ["I won RM 50", money],
+    ["Snacks for RM twelve", money],
+    ["Snacks for usd twenty", dollars],
+    ["Parking for ringgit 5", money],
+  ];
+  for (const [s, ctx] of same) assert.equal(fix(s, ctx), s, s);
+  // The number said after the prefix currency is still repaired; only the word before it is left alone.
+  assert.equal(fix("Lunch for RM tree"), "Lunch for RM three");
+  // A spoken currency name followed by a number word is the "two ringgit fifty" form: still a number.
+  assert.equal(fix("Tolls to ringgit fifty"), "Tolls two ringgit fifty");
+  assert.equal(fix("Coffee tree dollars fifty", dollars), "Coffee three dollars fifty");
+  // And a currency said last, or before a break, is unchanged by this rule.
+  assert.equal(fix("Nasi lemak for RM"), "Nasi lemak four RM");
+  assert.equal(fix("Tip tree RM, 5 people"), "Tip three RM, 5 people");
+});
+
 test("before a unit of the tenant's own number fields", () => {
   assert.equal(fix("Squats tree kg", fitness), "Squats three kg");
   assert.equal(fix("Bench press for reps", fitness), "Bench press four reps");
