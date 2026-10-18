@@ -516,10 +516,11 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       sttFailed = true;
       sttInfo = { route: "openrouter", attempts: tr.attempts, hedged: tr.hedged, failures: tr.failures };
     } else {
-      // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): a leaked
-      // list of app and table names (any order), or a run of the key terms in the order they were sent, is removed,
-      // and a transcript that was nothing else becomes "Nothing was heard." below.
-      const heard = stripVocabularyEcho(stripVocabularyEcho(tr.text, names), sttTerms, { minRun: 4, ordered: true });
+      // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the key
+      // terms replayed from their head in the order they were sent (first, while the head is still whole), then a
+      // leaked list of app and table names in any order, are removed, and a transcript that was nothing else becomes
+      // "Nothing was heard." below. The person's own items (the key terms' tail) are never cut as an echo.
+      const heard = stripVocabularyEcho(stripVocabularyEcho(tr.text, sttTerms, { minRun: 4, ordered: true }), names);
       if (heard !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${heard ? "stripped it" : "nothing else was heard"}`);
       // Number homophones ("tree ringgit" → "three ringgit") where only a number makes sense, when the tenant has a
       // number or currency field to put it in (src/lib/ingest/homophones.ts).

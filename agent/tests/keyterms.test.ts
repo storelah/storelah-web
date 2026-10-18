@@ -143,6 +143,38 @@ test("echo strip (ordered): a run of the key terms in the order sent is removed;
   const own = "Harvested chard, kale, basil and cherry tomatoes";
   assert.equal(stripVocabularyEcho(own, terms, { minRun: 4, ordered: true }), own, "not in the hint's order");
   assert.equal(stripVocabularyEcho("Harvested basil and kale", terms, { minRun: 4, ordered: true }), "Harvested basil and kale");
+  // In the hint's order and side by side there, but not from its head: the person's own items, not an echo.
+  const tail = "Planted cherry tomatoes, basil, kale and chard";
+  assert.equal(stripVocabularyEcho(tail, terms, { minRun: 4, ordered: true }), tail);
+  // From the head but skipping a term: not a replay of the hint.
+  const skip = "Garden Journal, Plantings, Greenhouse, basil";
+  assert.equal(stripVocabularyEcho(skip, terms, { minRun: 4, ordered: true }), skip);
+  // A duplicate in the vocabulary does not break the run that follows it.
+  assert.equal(stripVocabularyEcho("Garden Journal, Plantings, North Bed, Greenhouse. Watered", ["Garden Journal", "Plantings", "plantings", "North Bed", "Greenhouse"], { minRun: 4, ordered: true }), "Watered");
   // Unordered (names only), as before.
   assert.equal(stripVocabularyEcho("Greenhouse, Plantings, Garden Journal. Watered", ["Garden Journal", "Plantings", "Greenhouse"]), "Watered");
+});
+
+test("echo strip (ordered): the person's usual items, said in the hint's own order, are kept (real key terms)", () => {
+  const groceries: KeytermTable = {
+    id: "gr1",
+    label: "Groceries",
+    app: { name: "Household" },
+    fields: [
+      { key: "item", type: "text" },
+      { key: "price", type: "currency", options: { currency: "MYR" } },
+    ],
+  };
+  // Four items twice each: equal counts, so the key terms list them side by side, alphabetically.
+  const records: KeytermRecord[] = ["Bread", "Butter", "Eggs", "Milk", "Bread", "Butter", "Eggs", "Milk"].map((item) => ({ collectionId: "gr1", data: { item } }));
+  const schema = schemaTerms([groceries]);
+  const known = new Set([...schema.names, ...schema.labels, ...schema.units].map((t) => t.toLowerCase()));
+  const terms = mergeTerms({ ...schema, ...frequentTerms([groceries], records, known) });
+  const at = (t: string) => terms.findIndex((x) => x.toLowerCase() === t);
+  assert.deepEqual(["bread", "butter", "eggs", "milk"].map(at), [0, 1, 2, 3].map((k) => at("bread") + k), "adjacent in the hint");
+  for (const said of ["Bought bread, butter, eggs and milk", "Groceries bread eggs milk 20 ringgit", "bread butter eggs milk"]) {
+    assert.equal(stripVocabularyEcho(said, terms, { minRun: 4, ordered: true }), said);
+  }
+  // The hint replayed from its head still goes.
+  assert.equal(stripVocabularyEcho(`${terms.slice(0, 5).join(", ")}. Bought milk`, terms, { minRun: 4, ordered: true }), "Bought milk");
 });

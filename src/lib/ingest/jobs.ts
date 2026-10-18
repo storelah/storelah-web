@@ -37,6 +37,7 @@
  * the claiming and the resume rules are tested in memory (agent/tests/capture-jobs.test.ts). The Postgres store and
  * the real processing step are in ./capture-jobs.ts.
  */
+import { failureCode } from "./capture-log";
 
 /** What the queue needs to know about a capture row. */
 export type JobRow = {
@@ -182,7 +183,8 @@ export function createCaptureJobs<X = undefined>(opts: JobsOptions<X>) {
         await opts.process(claimed, extra);
         return;
       } catch (e) {
-        lastError = (e as Error)?.message ?? String(e);
+        // A code, never the message: a failed query's message lists its bound values (transcripts, tenant ids).
+        lastError = failureCode(e) ?? "error";
         log(`capture ${row.id} attempt ${claimed.attempts} failed: ${lastError}`);
         expected = claimed.attempts;
         if (expected < maxAttempts) await sleep(retryDelayMs * 2 ** (expected - 1));

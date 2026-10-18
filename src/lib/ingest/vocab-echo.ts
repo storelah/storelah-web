@@ -61,12 +61,13 @@ type Phrase = { words: string[]; index: number };
 function phrasesOf(vocabulary: readonly string[]): Phrase[] {
   const seen = new Set<string>();
   const out: Phrase[] = [];
-  vocabulary.forEach((name, index) => {
+  vocabulary.forEach((name) => {
     const words = wordsOf(name);
     const key = words.join(" ");
     if (words.length === 0 || seen.has(key)) return;
     seen.add(key);
-    out.push({ words, index });
+    // The place among the distinct phrases, so "the next term of the hint" is index + 1 even past a duplicate.
+    out.push({ words, index: out.length });
   });
   // Longest first, so "Daily Spending Tracker" wins over "Spending".
   return out.sort((a, b) => b.words.length - a.words.length);
@@ -92,15 +93,20 @@ function matchAt(tokens: Token[], i: number, phrases: Phrase[]): Phrase | null {
  * Removes every leaked vocabulary list (≥ MIN_RUN names in a row) from `text`. Returns the rest, trimmed; "" when only
  * filler (or nothing) remains. A transcript with no such run comes back unchanged.
  *
- * `minRun` raises the run length; `ordered` counts a run only while its names come in the vocabulary's own order (an
- * echo repeats the hint as it was sent), for a long vocabulary of everyday words (the key terms' frequent words), where
- * a person may well say three of them in a row but not in the hint's order.
+ * `minRun` raises the run length. `ordered` is for a vocabulary that holds the person's own everyday words (the key
+ * terms, whose tail is what they write most, src/lib/ingest/keyterms.ts): a run counts only when it repeats the
+ * vocabulary as it was sent, from its first term, each next term the one right after the last (joiners allowed). An
+ * echo replays the hint from its head; a person listing their usual items ("bread, butter, eggs and milk") says terms
+ * from the hint's tail, which may well sit side by side there (ranked by count, ties alphabetical), so neither an
+ * increasing order nor adjacency alone may cut it.
  */
 export function stripVocabularyEcho(text: string, vocabulary: readonly string[], opts: { minRun?: number; ordered?: boolean } = {}): string {
   const minRun = Math.max(MIN_RUN, opts.minRun ?? MIN_RUN);
   if (!text || vocabulary.length < minRun) return text;
   const tokens = tokenize(text);
   const names = phrasesOf(vocabulary);
+  const byIndex: Phrase[] = [];
+  for (const p of names) byIndex[p.index] = p;
   const prefixes = PREFIXES.map((words, index) => ({ words, index }));
   const cuts: { start: number; end: number }[] = [];
   let i = 0;
@@ -113,15 +119,17 @@ export function stripVocabularyEcho(text: string, vocabulary: readonly string[],
     let last = j;
     let lastIndex = -1;
     while (j < tokens.length) {
-      const n = matchAt(tokens, j, names);
-      if (n && (!opts.ordered || n.index > lastIndex)) {
+      // Ordered: only the hint's next term (its first one to begin a run); otherwise any name.
+      const candidates = opts.ordered ? (byIndex[lastIndex + 1] ? [byIndex[lastIndex + 1]] : []) : names;
+      const n = matchAt(tokens, j, candidates);
+      if (n) {
         count += 1;
         j += n.words.length;
         last = j;
         lastIndex = n.index;
         continue;
       }
-      if (count > 0 && JOINERS.has(tokens[j].word) && matchAt(tokens, j + 1, names)) {
+      if (count > 0 && JOINERS.has(tokens[j].word) && matchAt(tokens, j + 1, candidates)) {
         j += 1;
         continue;
       }
