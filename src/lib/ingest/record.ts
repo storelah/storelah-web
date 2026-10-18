@@ -259,7 +259,7 @@ export function cleanTextSpan(transcript: string, parsed: ParsedValues): string 
   let s = transcript;
   // Cut spans from the end so earlier offsets stay valid.
   for (const c of [...parsed.candidates].sort((a, b) => b.span[0] - a.span[0])) s = `${s.slice(0, c.span[0])} ${s.slice(c.span[1])}`;
-  s = s.replace(FILLERS, " ").replace(/[,.;:!?]+/g, " ").replace(/\s+/g, " ").trim();
+  s = s.replace(FILLERS, (m: string, _w: string, at: number, all: string) => (fillerInName(all, m, at) ? m : " ")).replace(/[,.;:!?]+/g, " ").replace(/\s+/g, " ").trim();
   s = s.replace(LEAD, "").replace(TRAIL_TARGET, "");
   for (let k = 0; k < 4; k++) s = s.replace(DANGLING, "").replace(TRAIL_WHEN, "").trim();
   s = s.replace(VERB_ARTICLE, "");
@@ -269,9 +269,60 @@ export function cleanTextSpan(transcript: string, parsed: ParsedValues): string 
   return s.replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
+/**
+ * A pronoun right after a speaker verb ("I made it …", "I got this …"): the verb is the content then, not a preamble
+ * in front of the thing, so it stays.
+ */
+const OBJECT_PRONOUN = String.raw`(?:it|this|that|these|those|them|him|her|me|us|you)\b`;
+
+const SPEAKER_LEAD = new RegExp(String.raw`^i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\b`, "i");
+
+/** A word that can be part of a name or title: capitalised, and not the pronoun "I" (sentence case gives every speaker one). */
+const nameWord = (w: string | undefined) => !!w && w !== "I" && /^\p{Lu}/u.test(w);
+
+/**
+ * Whether `cut`, a discourse word or speaker phrase about to be removed, is part of a name or title instead: every word
+ * of it (the pronoun "I" aside) is capitalised and it runs into a capitalised `neighbour` with no comma or sentence
+ * end between. "Oh Seung Min", "So Ji Sub", "Ya Ling", "Okay Coffee", "Wang Ya" and "I Made It Bakery" are names and are
+ * kept; "so the menu", "Oh, the menu", "So I had" and "lunch, ok" are not. Lowercase text carries no such sign, so it is
+ * cleaned as before: a kept name word costs one extra word at worst, a cut one silently loses part of a name.
+ */
+function inName(cut: string, neighbour: string | undefined): boolean {
+  const said = cut.trim().replace(/[.!?]+$/, "");
+  if (/[,.;:!?]/.test(said)) return false;
+  // A lone "I" ("I Love Lamps") is judged by the word after it alone.
+  return said.split(/\s+/).filter((w) => w && w !== "I").every(nameWord) && nameWord(neighbour);
+}
+
+/** The word right after `at` with only spaces between, else undefined (a comma or sentence end breaks the run). */
+const nextWord = (s: string, at: number) => /^[ \t]+([^\s,.;:!?]+)/.exec(s.slice(at))?.[1];
+/** The word right before `at` with only spaces between and no punctuation after it, else undefined. */
+const prevWord = (s: string, at: number) => /(?:^|\s)([^\s,.;:!?]+)[ \t]+$/.exec(s.slice(0, at))?.[1];
+
+/** A filler matched in a transcript at `at` that belongs to a name next to it ("add Ya Ling", "Wang Ya called"). */
+function fillerInName(all: string, m: string, at: number): boolean {
+  return inName(m, nextWord(all, at + m.length)) || inName(m, prevWord(all, at));
+}
+
+/** `s` without the leading `re` match, unless that match is the start of a name ("Oh Seung Min"). */
+function cutLead(s: string, re: RegExp): string {
+  const m = re.exec(s);
+  if (!m || m.index !== 0) return s;
+  const rest = s.slice(m[0].length);
+  return inName(m[0], /^\s*([^\s,.;:!?]+)/.exec(rest)?.[1]) ? s : rest;
+}
+
+/** `s` without the trailing `re` match, unless that match is the end of a name ("Wang Ya"). */
+function cutTrail(s: string, re: RegExp): string {
+  const m = re.exec(s);
+  if (!m) return s;
+  const head = s.slice(0, m.index);
+  return inName(m[0], /(?:^|\s)([^\s,.;:!?]+)$/.exec(head)?.[1]) ? s : head;
+}
+
 const HESITATION = /(^|[\s,])(?:uh+|um+|umm+|erm+|er|hmm+|mm+)(?=$|[\s,.!?])/gi;
 const LEAD_DISCOURSE = new RegExp(
-  String.raw`^\s*(?:(?:so|okay|ok|oh|actually|basically|yeah|ya|and|just now|earlier)\b[\s,]*|(?:i\s+(?:said|mean|think|guess)|you know|let me see|let's see)\b[\s,]*|i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\s+(?=\S))`,
+  String.raw`^\s*(?:(?:so|okay|ok|oh|actually|basically|yeah|ya|and|just now|earlier)\b[\s,]*|(?:i\s+(?:said|mean|think|guess)|you know|let me see|let's see)\b[\s,]*|i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\s+(?!${OBJECT_PRONOUN})(?=\S))`,
   "i",
 );
 const TRAIL_DISCOURSE = /[\s,]+(?:lah|leh|lor|meh|ah|ya|yeah|okay|ok|you know|just now|earlier|already|a (?:moment|while|bit) ago|right now)\s*[.!?]*$/i;
@@ -288,11 +339,12 @@ export function cleanTextValue(value: string, note = false): string {
   if (!note) {
     for (let k = 0; k < 4; k++) {
       const before = s;
-      s = s.replace(LEAD_DISCOURSE, "").replace(TRAIL_DISCOURSE, "").replace(VERB_ARTICLE, "").trim();
+      s = cutLead(cutTrail(cutLead(s, LEAD_DISCOURSE), TRAIL_DISCOURSE), VERB_ARTICLE).trim();
       if (s === before) break;
     }
-    // "I phone case": a lone "I" left in front once its verb was misheard (only after the speaker verbs had their turn).
-    if (LONE_I.test(s)) s = s.replace(LONE_I, "");
+    // "I phone case": a lone "I" left in front once its verb was misheard (only after the speaker verbs had their turn;
+    // one still there was kept on purpose, "I made it …").
+    if (!SPEAKER_LEAD.test(s)) s = cutLead(s, LONE_I);
     s = s.replace(/^[\s,.;:!?-]+|[\s,;:-]+$/g, "").replace(/^["']|["']$/g, "").trim();
   }
   return s || original;

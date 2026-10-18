@@ -78,6 +78,30 @@ test("cleanTextValue: the model's text values as a person would type them", () =
   assert.equal(cleanTextValue("I said uh the second chapter drags", true), "I said the second chapter drags");
 });
 
+test("cleanTextValue never cuts a word off a name or title", () => {
+  // Discourse words that are also names ("Oh", "So", "Ya", "Okay") stay when they run into the next capitalised word.
+  for (const name of ["Oh Seung Min", "Oh So Young", "Ya Ling", "So Ji Sub", "Okay Coffee", "Wang Ya", "Lim Ah", "I Made It Bakery", "I Love Lamps", "And Co"]) {
+    assert.equal(cleanTextValue(name), name, name);
+  }
+  // A speaker verb with a pronoun after it is the content: "made it" is not a preamble.
+  assert.equal(cleanTextValue("I made it bakery"), "I made it bakery");
+  // The same words as discourse are still cut: lowercase, before a comma or before the pronoun "I".
+  assert.equal(cleanTextValue("Oh, Seung Min"), "Seung Min");
+  assert.equal(cleanTextValue("So I had the tasting menu"), "the tasting menu");
+  assert.equal(cleanTextValue("oh the blue one"), "the blue one");
+  assert.equal(cleanTextValue("Fried rice, ya"), "Fried rice");
+  assert.equal(cleanTextValue("Okay so the desk lamp"), "the desk lamp");
+});
+
+test("the transcript's text span keeps filler-like words inside a name", () => {
+  const CONTACTS = table([field("name", "Name", "text"), field("phone", "Phone", "text")]);
+  assert.equal(textOf(CONTACTS, "add Ya Ling"), "Ya Ling");
+  assert.equal(textOf(CONTACTS, "add So Ji Sub"), "So Ji Sub");
+  assert.equal(textOf(CONTACTS, "ok add Ya Ling"), "Ya Ling");
+  const t = "add contact Oh Seung Min phone 0123456789";
+  assert.deepEqual(polishRows(t, parseValues(t, ctx), CONTACTS.fields, [{ name: "Oh Seung Min", phone: "0123456789" }]), [{ name: "Oh Seung Min", phone: "0123456789" }]);
+});
+
 // ---------- numbers ----------
 
 test("spoken prices: two number words in a row are units and hundredths", () => {

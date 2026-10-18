@@ -747,8 +747,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     const suspects = decimalSuspects(target.fields, entries, transcript);
     if (suspects.length) {
       const h0 = Date.now();
-      const history = await fieldHistory(input.tenantId, target.id, suspects).catch((e: Error) => {
-        console.warn(`[capture] amount history not read: ${e.message}`);
+      const history = await fieldHistory(input.tenantId, target.id, suspects).catch((e: unknown) => {
+        console.warn(`[capture] amount history not read: ${failureCode(e)}`);
         return {};
       });
       stage("history", Date.now() - h0);

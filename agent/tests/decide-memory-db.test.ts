@@ -107,4 +107,20 @@ describe("memory and calibration read the person's own history", { skip }, () =>
     assert.equal(table.right[at(0.3)], 0, "a discarded hold is wrong");
     assert.equal(table.n.reduce((a, b) => a + b, 0), 3, "the failed and the saved captures are not counted");
   });
+
+  test("a failed lookup logs a code, never the query's bound transcript or tenant id", async () => {
+    const said = "Oh Seung Min owes forty for the private checkup";
+    const lines: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+    try {
+      // Not a uuid: the query fails in Postgres (22P02) with the transcript among its bound values.
+      assert.deepEqual(await lib.memory.similarEntries("not-a-tenant-id", said), []);
+    } finally {
+      console.warn = warn;
+    }
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /similar-entry lookup unavailable, continuing without memory: \w+:22P02$/);
+    assert.ok(!lines[0].includes("Seung Min") && !lines[0].includes("not-a-tenant-id"), lines[0]);
+  });
 });

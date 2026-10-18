@@ -19,6 +19,7 @@
 import { keyterms as clampTerms, KEYTERM_LIMITS } from "@/lib/ai/asr";
 import { currencyNames, CURRENCY_WORDS } from "./parse";
 import { FILLER_WORDS, wordsOf } from "./vocab-echo";
+import { failureCode } from "./capture-log";
 
 /** The tenant's locale profile as this module reads it: a money field without its own currency is in `currency`. */
 export type KeytermProfile = { currency?: string; locale?: string };
@@ -215,7 +216,7 @@ export function refreshKeyterms(
       done(phrases, words);
     })
     .catch((e: unknown) => {
-      console.warn(`[stt] key terms: recent words not read: ${e instanceof Error ? e.message : String(e)}`);
+      console.warn(`[stt] key terms: recent words not read: ${failureCode(e)}`);
       done(entry.phrases, entry.words);
     });
 }

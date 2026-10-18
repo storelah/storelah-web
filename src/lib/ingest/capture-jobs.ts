@@ -17,6 +17,7 @@ import { recordRequest, recordStep } from "@/lib/usage/queue";
 import { UNFILLED_PREFIX, type HeldPlaceOption } from "@/lib/held-reason";
 import { hasCaptureFollowers, publishCapture } from "./capture-events";
 import { readStage, readStageDetail } from "./stages";
+import { failureCode } from "./capture-log";
 import { createCaptureJobs, DEFAULTS, type CaptureStore, type JobRow, type NewJob } from "./jobs";
 
 /**
@@ -121,7 +122,7 @@ function publishFinal(tenantId: string, id: string) {
   if (!hasCaptureFollowers(id)) return;
   void captureView(tenantId, id)
     .then((view) => view && publishCapture(id, { type: "final", view }))
-    .catch((e: Error) => console.warn(`capture ${id}: final view not published: ${e.message}`));
+    .catch((e: unknown) => console.warn(`capture ${id}: final view not published: ${failureCode(e)}`));
 }
 
 /** A capture's stage timings (captures.timings) as latency steps, so the dashboard shows where one ingestion's time goes. */
@@ -154,7 +155,7 @@ function saveTranscript(row: JobRow, text: string) {
     .update(t.captures)
     .set({ transcript: text })
     .where(ownRow(row))
-    .catch((e: Error) => console.warn(`capture ${row.id}: transcript not saved early: ${e.message}`));
+    .catch((e: unknown) => console.warn(`capture ${row.id}: transcript not saved early: ${failureCode(e)}`));
 }
 
 /**
@@ -179,7 +180,7 @@ function stageWriter(row: JobRow) {
           .set({ stage, stageDetail, ...(routedTo ? { collectionId: routedTo } : {}) })
           .where(ownRow(row)),
       )
-      .catch((e: Error) => console.warn(`capture ${row.id}: stage ${stage} not saved: ${e.message}`));
+      .catch((e: unknown) => console.warn(`capture ${row.id}: stage ${stage} not saved: ${failureCode(e)}`));
   };
 }
 
@@ -290,7 +291,7 @@ export function startCaptureSweeper() {
     captureJobs()
       .resume(sweepLimit)
       .then((n) => n > 0 && console.info(`capture jobs: resumed ${n} unfinished capture(s)`))
-      .catch((e: Error) => console.warn(`capture jobs: resume sweep failed: ${e.message}`));
+      .catch((e: unknown) => console.warn(`capture jobs: resume sweep failed: ${failureCode(e)}`));
   setTimeout(sweep, firstSweepMs).unref?.();
   g.captureSweep = setInterval(sweep, sweepMs);
   g.captureSweep.unref?.();

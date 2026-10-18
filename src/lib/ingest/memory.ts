@@ -15,6 +15,7 @@
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import * as t from "@/lib/db/schema";
 import type { Field } from "@/lib/db/schema";
+import { failureCode } from "./capture-log";
 
 /** One of the person's past entries that reads like the new one. */
 export type PastEntry = {
@@ -49,7 +50,7 @@ let warned = false;
 const warnOnce = (what: string, e: unknown) => {
   if (warned) return;
   warned = true;
-  console.warn(`[capture] ${what} unavailable, continuing without memory: ${(e as Error).message}`);
+  console.warn(`[capture] ${what} unavailable, continuing without memory: ${failureCode(e)}`);
 };
 
 /** The person's past saved or confirmed captures most like `transcript`, most similar first. */

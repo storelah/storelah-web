@@ -26,6 +26,7 @@
  */
 import { sql } from "drizzle-orm";
 import type { CaptureConfig } from "./config";
+import { failureCode } from "./capture-log";
 
 export const BUCKETS = 10;
 
@@ -130,8 +131,8 @@ export function tenantCalibration(tenantId: string, cfg: Pick<CaptureConfig, "ca
   const cache = (g[KEY] ??= new Map());
   const hit = cache.get(tenantId);
   if (hit && now - hit.at < cfg.calibrationCacheMs) return hit.value;
-  const value = loadCalibration(tenantId).catch((e: Error) => {
-    console.warn(`[capture] calibration unavailable, using raw confidence: ${e.message}`);
+  const value = loadCalibration(tenantId).catch((e: unknown) => {
+    console.warn(`[capture] calibration unavailable, using raw confidence: ${failureCode(e)}`);
     cache.delete(tenantId);
     return null;
   });

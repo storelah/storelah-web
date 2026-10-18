@@ -11,6 +11,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
+import { failureCode } from "./capture-log";
 import { DEFAULT_LOCALE_PROFILE, LOCALE_HEADER, localeInZone, normalizeCurrency, normalizeLocale, normalizeTimeZone, profileFromDevice, TIME_ZONE_HEADER, type LocaleProfile } from "@storelah/shared/capture/locale";
 
 export type TenantLocale = LocaleProfile & {
@@ -58,7 +59,7 @@ export async function tenantLocale(tenantId: string): Promise<TenantLocale> {
     cache.set(tenantId, { value, at: Date.now() });
     return value;
   } catch (e) {
-    console.warn(`[locale] tenant profile not read, using the defaults: ${(e as Error).message}`);
+    console.warn(`[locale] tenant profile not read, using the defaults: ${failureCode(e)}`);
     return profileOf(undefined);
   }
 }
@@ -93,7 +94,7 @@ export async function adoptDeviceLocale(tenantId: string, device: { locale?: unk
       if (!hit?.value.seen) cache.delete(tenantId);
     }
   } catch (e) {
-    console.warn(`[locale] device profile not adopted: ${(e as Error).message}`);
+    console.warn(`[locale] device profile not adopted: ${failureCode(e)}`);
   }
 }
 

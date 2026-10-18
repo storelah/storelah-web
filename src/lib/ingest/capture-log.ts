@@ -119,14 +119,22 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
 /** Without the keys whose value is undefined (JSON drops them anyway; this keeps the object as it prints). */
 const compact = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
-/** A thrown error as a code (its class, plus an internal code or HTTP status when it carries one), never its message. */
+/**
+ * A thrown error as a code (its class, plus an internal code, its cause's code or an HTTP status when it carries one),
+ * never its message: a failed query's message (DrizzleQueryError) lists its bound values, the transcript and the
+ * tenant id among them. A database error reads as `DrizzleQueryError:57014` (the cause's SQLSTATE).
+ */
 export function failureCode(e: unknown): string | undefined {
   if (e === undefined || e === null) return undefined;
   if (!(e instanceof Error)) return "error";
   const extra = e as Error & { code?: unknown; status?: unknown; failures?: unknown };
-  const code = typeof extra.code === "string" ? extra.code : typeof extra.status === "number" ? `http_${extra.status}` : undefined;
+  const cause = (e.cause && typeof e.cause === "object" ? e.cause : {}) as { code?: unknown };
+  const code =
+    typeof extra.code === "string" ? extra.code : typeof cause.code === "string" ? cause.code : typeof extra.status === "number" ? `http_${extra.status}` : undefined;
   const failures = Array.isArray(extra.failures) ? `[${extra.failures.join(",")}]` : "";
-  return `${e.name || "Error"}${code ? `:${code}` : ""}${failures}`;
+  // DrizzleQueryError leaves `name` as "Error"; its class says which error it is.
+  const name = e.name && e.name !== "Error" ? e.name : e.constructor?.name || "Error";
+  return `${name}${code ? `:${code}` : ""}${failures}`;
 }
 
 export function captureLogEnabled(): boolean {

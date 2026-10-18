@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { DrizzleQueryError } from "drizzle-orm";
 import { captureLine, clipTranscript, failureCode, logCapture, tenantTag, TRANSCRIPT_CHARS } from "@/lib/ingest/capture-log";
 
 const obs = { tenantId: "8a3f0c1e-0000-4000-8000-000000000001", captureId: "cap-1", kind: "voice", stage: "saving", timings: { transcribe: 900, decide: 400 }, ms: 1600 };
@@ -83,6 +84,9 @@ test("a thrown attempt: status error, the stage it reached, a code and never the
   assert.ok(!JSON.stringify(line).includes("secret"));
   assert.equal(failureCode(Object.assign(new Error("x"), { status: 503 })), "Error:http_503");
   assert.equal(failureCode("nope"), "error");
+  // A failed query's message lists its bound values; the code is its class and the database's SQLSTATE only.
+  const query = new DrizzleQueryError("select … where transcript % $1", ["Oh Seung Min owes forty", "tenant-uuid"], Object.assign(new Error("canceling statement"), { code: "57014" }));
+  assert.equal(failureCode(query), "DrizzleQueryError:57014");
 });
 
 test("clipTranscript keeps one line; logCapture prints one JSON line and honours CAPTURE_LOG=off", () => {
