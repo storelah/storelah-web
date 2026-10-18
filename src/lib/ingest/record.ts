@@ -10,6 +10,7 @@ import type { Field } from "@/lib/db/schema";
 import { validateRecord } from "@/lib/registry/validate";
 import { NOT_MENTIONED, type Candidate, type JevAnswer, type ParsedValues, type RecordTable, type RecordThresholds, type ValueRole } from "./types";
 import { canonicalUnit, knownUnit } from "./parse";
+import { localDate, localIso } from "./clock";
 
 export type BuiltRecord = {
   /** One key per field of the table; null where nothing was said. */
@@ -26,6 +27,15 @@ export type BuiltRecord = {
 
 /** Today and now for date fields that default to now. Optional so callers without a clock (tests) get the system time. */
 export type Clock = { today: string; now: string };
+
+/**
+ * The clock of an entry: today and now in `timeZone` at `at`, the moment it was said (its capture's created_at), never
+ * the moment it is processed (a resumed job, a retry, an upload that waited in the outbox), so "today", "yesterday" and
+ * a date that defaults to now land on the day it was said.
+ */
+export function clockAt(timeZone: string, at: Date = new Date()): Clock {
+  return { today: localDate(timeZone, at), now: localIso(timeZone, at) };
+}
 
 /** Units that convert into each other: a "duration (minutes)" field takes "sejam" as 60. */
 const CONVERT: Record<string, Record<string, number>> = {

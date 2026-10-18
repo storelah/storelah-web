@@ -97,6 +97,15 @@ export function newItem(entry: NewEntry, key: string, now: number): OutboxItem {
   return { ...entry, key, createdAt: now, state: "pending", attempts: 0, nextAttemptAt: now, leaseUntil: 0 };
 }
 
+/**
+ * When the entry was made, as its upload sends it (`recordedAt`, ISO 8601): the server dates the capture, and reads
+ * "today" and "yesterday" in it, from this rather than from when the upload arrives (offline, or held back by a
+ * Retry-After). Undefined for an item without a usable createdAt (the server then dates it on arrival).
+ */
+export function recordedAt(item: Pick<OutboxItem, "createdAt">): string | undefined {
+  return Number.isFinite(item.createdAt) && item.createdAt > 0 ? new Date(item.createdAt).toISOString() : undefined;
+}
+
 /** Whether `userId` may see and send this item: its owner, or anyone for an entry stored before owners were recorded. */
 export const ownedBy = (item: Pick<OutboxItem, "owner">, userId: string) => !item.owner || item.owner === userId;
 

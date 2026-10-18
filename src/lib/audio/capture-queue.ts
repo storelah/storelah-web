@@ -29,7 +29,7 @@ import {
   type UploadReply,
 } from "@storelah/shared/capture/queue-core";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
-import { canKeepalive, OWNER_HEADER, type OutboxItem } from "./outbox-core";
+import { canKeepalive, OWNER_HEADER, recordedAt, type OutboxItem } from "./outbox-core";
 import { allItems, deleteItem, putItem, registerOutboxWorker, requestBackgroundSync, updateItem } from "./outbox";
 
 export { CAPTURE_CHANGED, NEEDS_NOTICE, type CaptureCard, type CaptureChangedDetail, type PendingRow } from "@storelah/shared/capture/queue-core";
@@ -62,9 +62,12 @@ async function upload(item: OutboxItem, owner: string): Promise<UploadReply> {
     form.append("audio", new Blob([item.audio ?? new ArrayBuffer(0)], { type: item.mime ?? "audio/wav" }), "capture.wav");
     if (item.appId) form.append("appId", item.appId);
     form.append("key", item.key);
+    const at = recordedAt(item);
+    if (at) form.append("recordedAt", at);
     body = form;
   } else {
-    body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key });
+    // recordedAt: the entry is dated from when it was made, not from when this upload arrives.
+    body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key, recordedAt: recordedAt(item) });
   }
   const res = await fetch("/api/capture", {
     method: "POST",

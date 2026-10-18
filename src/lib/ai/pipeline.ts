@@ -29,10 +29,9 @@ import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
-import { localDate as zonedDate, localIso as zonedIso } from "@/lib/ingest/clock";
 import { parseValues } from "@/lib/ingest/parse";
 import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
-import { buildRecord, type Clock } from "@/lib/ingest/record";
+import { buildRecord, clockAt, type Clock } from "@/lib/ingest/record";
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
@@ -108,6 +107,12 @@ export type CaptureInput = {
    * instead of inserting a new row. Records are inserted as usual.
    */
   captureId?: string;
+  /**
+   * When the entry was made (the accepted row's created_at, which the outbox's recordedAt sets): "today", "yesterday"
+   * and a date field's default are read from it, not from when this attempt runs (a resumed job, a retry, an entry that
+   * waited offline or out of quota), as confirmCapture reads them from cap.createdAt. Default: now.
+   */
+  recordedAt?: Date;
   /**
    * false: run every model step but write nothing (no records, no capture row, no upload) and return the capture that
    * would have been saved, with a placeholder id. For the benchmark and evals. Default true.
@@ -412,7 +417,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
 
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.
   const p0 = Date.now();
-  const clock: Clock = { today: zonedDate(cfg.timeZone), now: zonedIso(cfg.timeZone) };
+  const clock = clockAt(cfg.timeZone, input.recordedAt);
   const parsed = parseValues(transcript, { ...clock, timeZone: cfg.timeZone });
   const several = severalItems(transcript, parsed);
   const apps = groupByApp(collections);
@@ -828,8 +833,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
       via = "built";
     } else {
       if (!cap.transcript.trim()) return { ok: false as const, errors: ["Nothing to save"] };
-      const tz = captureConfig().timeZone;
-      const clock: Clock = { today: zonedDate(tz, cap.createdAt), now: zonedIso(tz, cap.createdAt) };
+      const clock = clockAt(captureConfig().timeZone, cap.createdAt);
       const extracted = await extractEntries(cap.transcript, col, clock.now);
       rows = mergeLabels(extracted.entries, {}).map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable);
       via = "extracted";

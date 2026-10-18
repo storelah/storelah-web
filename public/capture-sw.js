@@ -107,14 +107,17 @@ async function send(db, item) {
   if (!leased || leased.state !== "pending") return true;
   let body;
   let headers;
+  // When the entry was made (outbox-core recordedAt): the server dates it from this, not from when it arrives.
+  const recordedAt = item.createdAt > 0 ? new Date(item.createdAt).toISOString() : undefined;
   if (item.kind === "voice") {
     body = new FormData();
     body.append("audio", new Blob([item.audio || new ArrayBuffer(0)], { type: item.mime || "audio/wav" }), "capture.wav");
     if (item.appId) body.append("appId", item.appId);
     body.append("key", item.key);
+    if (recordedAt) body.append("recordedAt", recordedAt);
     headers = { "x-capture-key": item.key };
   } else {
-    body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key });
+    body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key, recordedAt });
     headers = { "content-type": "application/json", "x-capture-key": item.key };
   }
   if (item.owner) headers[OWNER] = item.owner;

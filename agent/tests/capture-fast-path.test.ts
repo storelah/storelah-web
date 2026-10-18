@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues } from "@/lib/ingest/parse";
-import { buildRecord, type Clock } from "@/lib/ingest/record";
+import { buildRecord, clockAt, type Clock } from "@/lib/ingest/record";
 import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import type { JevAnswer, RecordTable } from "@/lib/ingest/types";
@@ -61,6 +61,20 @@ function fast(table: RecordTable, text: string, answers: Record<string, JevAnswe
 }
 
 // ---------- Fast path: one item, no LLM ----------
+
+test("an entry is dated by when it was said, not when it is processed (a resumed job, an upload sent late)", () => {
+  // Said on 17 Oct at 13:00 in Kuala Lumpur (the capture's created_at), processed on 19 Oct.
+  const said = clockAt("Asia/Kuala_Lumpur", new Date("2026-10-17T05:00:00Z"));
+  assert.deepEqual(said, { today: "2026-10-17", now: "2026-10-17T13:00:00+08:00" });
+  const text = "Teh tarik RM2.50";
+  const built = buildRecord(EXPENSES, text, parseValues(text, { ...said, timeZone: "Asia/Kuala_Lumpur" }), {}, cfg, said);
+  assert.equal(built.data.date, "2026-10-17");
+  // "semalam" (yesterday) is the day before it was said.
+  const late = "beli barang dapur 45 hinggit semalam";
+  assert.equal(buildRecord(EXPENSES, late, parseValues(late, { ...said, timeZone: "Asia/Kuala_Lumpur" }), {}, cfg, said).data.date, "2026-10-16");
+  // Late at night in KL is still that local day, though UTC has not reached it.
+  assert.equal(clockAt("Asia/Kuala_Lumpur", new Date("2026-10-17T16:30:00Z")).today, "2026-10-18");
+});
 
 test("fast path: 'I spent 55 ringgit on KBBQ' fills amount, item, label and today's date", () => {
   const r = fast(EXPENSES, "I spent 55 ringgit on KBBQ.", { "label:c0:category": label("food") });

@@ -35,10 +35,12 @@ export type JobRow = {
   status: string;
   attempts: number;
   updatedAt: Date;
+  /** When the entry was made (its recordedAt when the upload sent one, else when it was accepted): the pipeline dates it from this. */
+  createdAt: Date;
 };
 
-/** A new capture as the route hands it over. */
-export type NewJob = Omit<JobRow, "id" | "status" | "attempts" | "updatedAt">;
+/** A new capture as the route hands it over; `createdAt` defaults to now. */
+export type NewJob = Omit<JobRow, "id" | "status" | "attempts" | "updatedAt" | "createdAt"> & { createdAt?: Date };
 
 export interface CaptureStore {
   /** The row for this tenant's idempotency key, if one was already accepted. */
