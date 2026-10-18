@@ -67,3 +67,17 @@ export function lastTable(tenantId: string): string | null {
 export function rememberLastTable(tenantId: string, collectionId: string): void {
   (gl[LAST] ??= new Map()).set(tenantId, collectionId);
 }
+
+/**
+ * Values derived from a cached schema object (a table's card for DECIDE, say), computed once per object. The schema
+ * cache hands out the same objects until it reloads, so this lives exactly as long as the cache entry it came from:
+ * a schema write drops the entry, the next load makes new objects, and their derived values are made afresh.
+ */
+const DERIVED = new WeakMap<object, Map<string, unknown>>();
+
+export function derived<T>(owner: object, key: string, make: () => T): T {
+  let byKey = DERIVED.get(owner);
+  if (!byKey) DERIVED.set(owner, (byKey = new Map()));
+  if (!byKey.has(key)) byKey.set(key, make());
+  return byKey.get(key) as T;
+}
