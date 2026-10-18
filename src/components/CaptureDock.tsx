@@ -16,6 +16,7 @@ import { MAX_TEXT_CHARS } from "@/lib/ingest/upload";
 import type { Field } from "@/lib/db/schema";
 import type { CaptureDTO } from "@storelah/shared/domain/dto";
 import { releaseMicrophone, startRecording, type Recorder } from "@/lib/audio/recorder";
+import { MIC_UNAVAILABLE, micProblem } from "@/lib/audio/mic-error";
 
 /**
  * A stop tap this soon after the start tap is ignored: it is a double tap or a bounce, not a finished entry.
@@ -159,7 +160,8 @@ export function CaptureDock({ appId, userId }: { appId?: string; /** The signed-
         active.current = false;
         opening.current = null;
         setPhase("idle");
-        setNote(`Microphone unavailable: ${(e as Error).message}`);
+        console.warn("[capture] microphone did not open:", e);
+        setNote(`${micProblem(e) ?? MIC_UNAVAILABLE} You can type instead.`);
       }
       return;
     }
@@ -200,7 +202,8 @@ export function CaptureDock({ appId, userId }: { appId?: string; /** The signed-
     try {
       blob = await rec.stop();
     } catch (e) {
-      setNote(`Couldn't save: ${(e as Error).message}`);
+      console.warn("[capture] recording could not be saved:", e);
+      setNote("Couldn't save that recording. Try again.");
       return;
     }
     void captureQueue.submit({ kind: "voice", audio: blob, appId });

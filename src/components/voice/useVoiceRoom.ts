@@ -31,6 +31,7 @@ import {
   type Participant,
   type RemoteParticipant,
 } from "livekit-client";
+import { MIC_UNAVAILABLE, micProblem } from "@/lib/audio/mic-error";
 import { BrowserSpeaker, type BrowserSpeechSettings, type SpeechLang, type SpeechSample, type VoiceOption } from "./browser-speech";
 import { INGEST_EVENTS_TOPIC, RPC, TTS_MODE_ATTRIBUTE, type IngestEvent, type RpcConfirm, type RpcReassign, type RpcRevise, type RpcSubmitText, type RpcUndo } from "../../../agent/contracts";
 import type { VoiceTokenRequest, VoiceTokenResponse } from "@/app/api/livekit/token/route";
@@ -333,7 +334,8 @@ export function useVoiceRoom() {
       if (next) startMeter(room);
       else stopMeter();
     } catch (e) {
-      setError(micError(e));
+      // Only the microphone can fail here, so the browser's own text is never shown.
+      setError(micProblem(e) ?? MIC_UNAVAILABLE);
     }
   }
 
@@ -405,8 +407,7 @@ export function useVoiceRoom() {
   };
 }
 
+/** A microphone error in plain words; anything else (the token, the join) keeps its own message. */
 function micError(e: unknown): string {
-  if (e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError")) return "Microphone access was blocked. Allow it in the browser and try again.";
-  if (e instanceof DOMException && e.name === "NotFoundError") return "No microphone found.";
-  return e instanceof Error ? e.message : String(e);
+  return micProblem(e) ?? (e instanceof Error ? e.message : String(e));
 }
