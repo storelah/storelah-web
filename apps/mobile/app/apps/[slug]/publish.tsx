@@ -5,9 +5,10 @@ import { SessionPending } from "@/features/shell/SessionPending";
 import { PublishSheet } from "@/features/structure/PublishTemplate";
 import { useSession } from "@/lib/auth/session";
 
-// The publish sheet (formSheet, registered in app/_layout.tsx) over an app's Settings: storelah://apps/<slug>/publish.
-// It sits outside (tabs), so it repeats the gate: only a signed-in, admitted, writable session publishes. Closing goes
-// back to the Settings view; opened cold on a deep link there is nothing behind it, so it replaces itself with it.
+// The publish sheet (formSheet, registered in features/shell/RootStack.tsx) over an app's Settings:
+// storelah://apps/<slug>/publish. It sits outside (tabs), so it repeats the gate: only a signed-in, admitted, writable
+// session publishes. Closing goes back to the Settings view; opened cold on a deep link there is nothing behind it, so
+// it replaces itself with it.
 export default function PublishScreen() {
   const router = useRouter();
   const { state } = useSession();

@@ -5,7 +5,7 @@ import { CaptureDetail } from "@/features/logs/Detail";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useSession } from "@/lib/auth/session";
 
-// One Logs entry (formSheet, registered in app/_layout.tsx): storelah://capture/<captureId>, opened from a Logs row, an
+// One Logs entry (formSheet, registered in features/shell/RootStack.tsx): storelah://capture/<captureId>, opened from a Logs row, an
 // app's Recordings row, or storelah://logs?entry=<id>. It sits outside (tabs), so it repeats the gate: any admitted
 // session may look (a read-only one too; the sheet keeps it from filing). Closing goes back; opened cold on a deep link
 // there is nothing behind it, so it replaces itself with Logs.

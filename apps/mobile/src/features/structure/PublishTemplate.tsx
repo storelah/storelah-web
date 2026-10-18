@@ -13,7 +13,8 @@ import { TEMPLATE_GOOD_FOR_MAX, type TemplateCategory } from "@storelah/shared/d
 import { TEMPLATE_CATEGORY_LABELS, categoryOptions } from "@storelah/shared/templates/gallery";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
-import { ApiFailure } from "@/lib/api/client";
+import { deleteCopy } from "@/features/templates/TemplateActions";
+import { failureText } from "@/lib/api/client";
 import { useAppBundle, type AppBundle } from "@/lib/api/queries/apps";
 import {
   useCreateTemplate,
@@ -35,9 +36,6 @@ import { OptionPills, TextField } from "./inputs";
 
 /** The publish sheet of an app, by slug. */
 export const publishHref = (slug: string) => `/apps/${encodeURIComponent(slug)}/publish` as Href;
-
-const failureText = (e: unknown, fallback: string): string =>
-  e instanceof ApiFailure ? [e.message, ...e.errors.filter((m) => m !== e.message)].join("\n") : fallback;
 
 /** The Settings view's row that opens the publish sheet. */
 export function PublishTemplateSection({ slug }: { slug: string }) {
@@ -203,7 +201,8 @@ function DraftReview({
     });
 
   const onDiscard = async () => {
-    const ok = await confirmDestructive("Discard This Draft?", "Your app stays as it is.", "Discard");
+    const copy = deleteCopy(t.name, true);
+    const ok = await confirmDestructive(copy.title, copy.message, copy.confirm);
     if (!ok) return;
     discard.mutate(t.slug, { onSuccess: onDiscarded, onError: () => haptic.error() });
   };

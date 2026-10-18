@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
 import { useCaptureQueue } from "@/features/capture/queue";
+import { failureText } from "@/lib/api/client";
 import { useCaptureView } from "@/lib/api/queries/captures";
 import { useSession } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";
@@ -19,7 +20,7 @@ import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
-import { failureText, HeldConfirm } from "./HeldConfirm";
+import { HeldConfirm } from "./HeldConfirm";
 import { CaptureResult } from "./CaptureResult";
 import { useSettleCapture } from "./settle";
 
@@ -84,7 +85,7 @@ export function HeldSheet({
           <Banner
             tone="bad"
             title="Couldn't load this entry"
-            message={failureText(view.error, "Check your connection, then try again.")}
+            message={failureText(view.error)}
             action={{ label: "Try Again", onPress: () => void view.refetch() }}
             testID="held-load-error"
           />
