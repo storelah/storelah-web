@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { CollectionWithFields } from "@/lib/apps";
+import { formEntryData } from "@/lib/form-entry";
 import type { FormConfig } from "@/lib/registry/components";
 import { Button, Card, CardTitle } from "@/components/ui";
 
@@ -34,7 +35,7 @@ export function FormComponent({
       const res = await fetch("/api/records", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ collectionId: collection.id, data: values }),
+        body: JSON.stringify({ collectionId: collection.id, data: formEntryData(collection.fields, values) }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? (json.errors ?? []).join("; "));
