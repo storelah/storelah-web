@@ -8,6 +8,8 @@ input ─▶ transcript ─▶ PARSE ─▶ DECIDE ─▶ BUILD (fast path) ─�
 
 Implementation: `src/lib/ai/pipeline.ts` (`runCapture`, `confirmCapture`, `discardCapture`), with the model-free parts in `src/lib/ingest/` (shared with the voice agent). Route: `POST /api/capture` (multipart `audio` WAV or JSON `{ text }`, optional `appId` to restrict routing to one app), processed in the background (see [Background processing](#background-processing)).
 
+Context the pipeline derives for itself, for any app (the tenant's locale, the schema's table cards and key terms, memory of past captures, per-tenant calibration, value clean-up, decimal recovery and dedup), and how those parts fit together: `docs/AI-ENGINEERING/INGEST-INTELLIGENCE.md`. In short: the tenant's currency, time zone and locale (`src/lib/ingest/locale.ts`, adopted from the device's `x-locale` / `x-time-zone` on its first capture, stored as `decision.locale`) drive the parser, the extraction prompt, the key terms and the homophone repair; after extraction, `src/lib/ingest/values.ts` cleans text values, splits "X and Y, N each", recovers a dropped decimal point on voice captures (`decision.decimalsRecovered`) and settles a near-identical capture saved into the same table within `CAPTURE_DEDUP_WINDOW_MS` onto the earlier one (`decision.duplicateOf`).
+
 ## `runCapture(input)`
 
 Required: `tenantId`, `kind`, `text` or `audio { buffer, mimeType, mediaKey }`. Optional:
