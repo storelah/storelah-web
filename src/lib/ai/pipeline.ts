@@ -21,18 +21,21 @@
  * should every attempt throw, the job's give-up holds the entry in the last table it was routed to.
  */
 import { Type } from "@sinclair/typebox";
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
+import { currencyName } from "@/lib/registry/fields";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { localDate as zonedDate, localIso as zonedIso } from "@/lib/ingest/clock";
 import { parseValues } from "@/lib/ingest/parse";
 import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
 import { buildRecord, type Clock } from "@/lib/ingest/record";
+import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
+import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, nearDuplicate, polishRows, recoverDecimals, type DecimalFix } from "@/lib/ingest/values";
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
@@ -259,7 +262,7 @@ type Extracted = { entries: Record<string, unknown>[]; ms: number; attempts: num
  * field of each. Select fields are included so items in one sentence can
  * differ ("nasi lemak and a Grab ride" = food + transport).
  */
-async function extractEntries(transcript: string, collection: Pick<CollectionCtx, "label" | "description" | "fields">, now: string): Promise<Extracted> {
+async function extractEntries(transcript: string, collection: Pick<CollectionCtx, "label" | "description" | "fields">, now: string, locale: TenantLocale): Promise<Extracted> {
   const started = Date.now();
   const props: Record<string, unknown> = {};
   for (const f of collection.fields) {
@@ -278,8 +281,8 @@ async function extractEntries(transcript: string, collection: Pick<CollectionCtx
   const schema = { type: "object", properties: { entries: { type: "array", minItems: 1, items: entry } }, required: ["entries"], additionalProperties: false };
   const { value, attempts } = await withUsageStep("extract", () => generateValidatedJson<{ entries: Record<string, unknown>[] }>({
     model: extractModel(),
-    system: extractSystemPrompt(now),
-    prompt: extractUserPrompt(collection, transcript),
+    system: extractSystemPrompt(now, { timeZone: locale.timeZone, currency: locale.currency, currencyName: currencyName(locale.currency, locale.locale) }),
+    prompt: extractUserPrompt(collection, transcript, { currency: locale.currency, locale: locale.locale }),
     schema,
     temperature: 0,
   }), "ingest");
@@ -309,6 +312,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   let language: string | undefined;
   let sttInfo: { route: string; model?: string; attempts: number; hedged: boolean; keyterms?: number; failures?: string[] } | undefined;
   let sttFailed = false;
+
+  // The tenant's currency, time zone and locale (cached per process; on a cold one it overlaps the schema read).
+  const localeRead = tenantLocale(input.tenantId);
 
   // The table this tenant saved into last: the guess a speculative extraction starts on. Read once per process.
   const recent = lastTable(input.tenantId) ? Promise.resolve(lastTable(input.tenantId)) : loadLastTable(input.tenantId).catch(() => null);
@@ -411,9 +417,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   if (collections.length === 0) return { capture: await finish(draft, { ...base(), status: "failed", error: "No app to save into yet." }) };
 
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.
+  const locale = await localeRead;
   const p0 = Date.now();
-  const clock: Clock = { today: zonedDate(cfg.timeZone), now: zonedIso(cfg.timeZone) };
-  const parsed = parseValues(transcript, { ...clock, timeZone: cfg.timeZone });
+  const clock: Clock = { today: zonedDate(locale.timeZone), now: zonedIso(locale.timeZone) };
+  const parsed = parseValues(transcript, { ...clock, timeZone: locale.timeZone, currency: locale.currency, locale: locale.locale });
   const several = severalItems(transcript, parsed);
   const apps = groupByApp(collections);
   stage("parse", Date.now() - p0);
@@ -429,7 +436,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   if (guess) {
     const pre = several ?? llmReason(recordTable(apps, guess), transcript, parsed, buildRecord(recordTable(apps, guess), transcript, parsed, null, cfg, clock), cfg);
     if (pre && (pre === several || SPECULATE_ON.has(pre))) {
-      speculative = { table: guess, reason: pre, result: extractEntries(transcript, guess, clock.now).catch((e: Error) => e) };
+      speculative = { table: guess, reason: pre, result: extractEntries(transcript, guess, clock.now, locale).catch((e: Error) => e) };
     }
   }
 
@@ -454,6 +461,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     model: decision.model,
     language,
     stt: sttInfo,
+    locale: { currency: locale.currency, timeZone: locale.timeZone, locale: locale.locale, ...(locale.seen ? {} : { default: true }) },
     app: decision.app ? { id: decision.app.id, name: decision.app.name } : null,
     appProbabilities: decision.appProbabilities,
     appConfidence: decision.appConfidence,
@@ -480,16 +488,20 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     if (!reason) return { rows: [built.data], built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0 };
     report("extracting");
     const spec = speculative?.table.id === col.id ? await speculative.result : null;
-    const extracted: Extracted | Error = spec && !(spec instanceof Error) ? spec : await extractEntries(transcript, col, clock.now).catch((e: Error) => e);
+    const extracted: Extracted | Error = spec && !(spec instanceof Error) ? spec : await extractEntries(transcript, col, clock.now, locale).catch((e: Error) => e);
     const path = spec && !(spec instanceof Error) ? ("llm-speculative" as const) : ("llm" as const);
     const wait = Date.now() - e0;
     if (extracted instanceof Error) {
       // The LLM failed: the fast-path record is still better than nothing when it has anything in it.
       console.warn(`extraction failed, keeping the fast-path record: ${extracted.message}`);
       if (isBlankRecord(built.data)) throw extracted;
-      return { rows: [built.data], built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0 };
+      // "X and Y, N each" still becomes one row per item without the model.
+      return { rows: polishRows(transcript, parsed, col.fields, [built.data]), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0 };
     }
-    return { rows: mergeLabels(extracted.entries, labels), built, path, reason, extracted, ms: extracted.ms, wait, attempts: extracted.attempts };
+    // The model's rows made right where the transcript can tell (src/lib/ingest/values.ts): text values without filler,
+    // "N each" lists one row per item, a repeated take one row.
+    const rows = polishRows(transcript, parsed, col.fields, mergeLabels(extracted.entries, labels));
+    return { rows, built, path, reason, extracted, ms: extracted.ms, wait, attempts: extracted.attempts };
   };
 
   // Held for confirmation (the record button opens a drawer to settle it by voice): "none of these" won but it is
@@ -574,7 +586,26 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
 
   // No confirmation step: whatever validates is saved. A value that fails its field's rule is dropped
   // (the row keeps its other values) rather than held for a human; a row with nothing left is skipped.
-  const entries = filled.map((row) => lenient(target.fields, withDefaults(target.fields, row, clock))).filter(usable);
+  let entries = filled.map((row) => lenient(target.fields, withDefaults(target.fields, row, clock))).filter(usable);
+  // A spoken price whose point speech-to-text dropped ("1569" for 15.69), judged against this person's own amounts in
+  // that field. Read only when a row holds such a number (a voice entry with a 3-5 digit whole number), so it is off
+  // the critical path of almost every capture.
+  if (input.kind === "voice" && decimalRecoveryOn()) {
+    const suspects = decimalSuspects(target.fields, entries, transcript);
+    if (suspects.length) {
+      const h0 = Date.now();
+      const history = await fieldHistory(input.tenantId, target.id, suspects).catch((e: Error) => {
+        console.warn(`[capture] amount history not read: ${e.message}`);
+        return {};
+      });
+      stage("history", Date.now() - h0);
+      const fixed = recoverDecimals(target.fields, entries, transcript, history);
+      if (fixed.fixes.length) {
+        entries = fixed.rows;
+        decisionJson.decimalsRecovered = fixed.fixes satisfies DecimalFix[];
+      }
+    }
+  }
   const usedLabels = Object.keys(decision.labels).filter((k) => entries.some((e) => e[k] === decision.labels[k].value));
   const confidence = Math.min(decision.targetConfidence, out.path === "fast" ? out.built.confidence : 1, ...usedLabels.map((k) => decision.labels[k].confidence));
 
@@ -699,21 +730,30 @@ async function writeOutcome(
   tx: Tx,
   d: Draft,
   values: Omit<typeof t.captures.$inferInsert, "timings">,
-  row: typeof t.captures.$inferInsert,
+  outcome: typeof t.captures.$inferInsert,
   records?: Record<string, unknown>[],
 ): Promise<t.Capture> {
-  if (records?.length) {
+  let row = outcome;
+  // The same entry sent again a moment ago: settled to the earlier capture (saved, pointing at its records and table)
+  // instead of saving the rows twice.
+  const twin = records?.length && values.status === "saved" ? await recentTwin(tx, d.input.tenantId, values.collectionId!, values.transcript ?? "", d.input.captureId) : null;
+  if (twin) {
+    console.info(`[capture] near-identical to capture ${twin.id} saved moments ago; not saved twice`);
+    row = { ...row, collectionId: twin.collectionId, entries: twin.entries, decision: { ...(values.decision ?? {}), duplicateOf: twin.id } };
+  } else if (records?.length) {
     const full = await tableRoomError(tx, d.input.tenantId, values.collectionId!, records.length);
     if (full) throw new TableFullError(full);
   }
-  const recordIds = records?.length
-    ? (
-        await tx
-          .insert(t.records)
-          .values(records.map((data) => ({ tenantId: d.input.tenantId, collectionId: values.collectionId!, data, source: d.input.kind })))
-          .returning({ id: t.records.id })
-      ).map((r) => r.id)
-    : [];
+  const recordIds = twin
+    ? twin.recordIds
+    : records?.length
+      ? (
+          await tx
+            .insert(t.records)
+            .values(records.map((data) => ({ tenantId: d.input.tenantId, collectionId: values.collectionId!, data, source: d.input.kind })))
+            .returning({ id: t.records.id })
+        ).map((r) => r.id)
+      : [];
   if (d.input.captureId) {
     // Only a row still being processed: one given up on or settled meanwhile keeps its outcome, and throwing rolls the
     // records above back (as confirmCapture's guarded update does).
@@ -764,6 +804,58 @@ function dryRun(input: CaptureInput, v: typeof t.captures.$inferInsert): t.Captu
     updatedAt: now,
     createdAt: now,
   };
+}
+
+/**
+ * The person's own earlier values of some numeric fields of one table (the latest 60 records): what decimal recovery
+ * compares a spoken whole number with.
+ */
+async function fieldHistory(tenantId: string, collectionId: string, keys: string[]): Promise<Record<string, number[]>> {
+  const rows = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ data: t.records.data })
+      .from(t.records)
+      .where(and(eq(t.records.tenantId, tenantId), eq(t.records.collectionId, collectionId)))
+      .orderBy(desc(t.records.createdAt))
+      .limit(60),
+  );
+  const out: Record<string, number[]> = Object.fromEntries(keys.map((k) => [k, [] as number[]]));
+  for (const r of rows) {
+    const data = (r.data ?? {}) as Record<string, unknown>;
+    for (const k of keys) {
+      const v = typeof data[k] === "number" ? (data[k] as number) : Number(data[k]);
+      if (data[k] != null && Number.isFinite(v)) out[k].push(v);
+    }
+  }
+  return out;
+}
+
+/**
+ * A capture saved a moment ago (CAPTURE_DEDUP_WINDOW_MS, 2 minutes) into the same table by the same tenant (one person
+ * per tenant) whose
+ * transcript is near-identical to this one (src/lib/ingest/values.ts nearDuplicate): the same entry sent twice (a
+ * repeated recording, a double tap). Read under a per-tenant transaction lock, so two copies processed at once take
+ * turns and the second sees the first.
+ */
+export async function recentTwin(tx: Tx, tenantId: string, collectionId: string, transcript: string, captureId: string | undefined) {
+  const windowMs = dedupWindowMs();
+  if (windowMs <= 0 || !transcript.trim()) return null;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`capture-dedup:${tenantId}`}))`);
+  const recent = await tx
+    .select({ id: t.captures.id, transcript: t.captures.transcript, recordIds: t.captures.recordIds, collectionId: t.captures.collectionId, entries: t.captures.entries })
+    .from(t.captures)
+    .where(
+      and(
+        eq(t.captures.tenantId, tenantId),
+        eq(t.captures.collectionId, collectionId),
+        inArray(t.captures.status, ["saved", "confirmed"]),
+        gt(t.captures.createdAt, sql`now() - make_interval(secs => ${windowMs / 1000})`),
+        ...(captureId ? [ne(t.captures.id, captureId)] : []),
+      ),
+    )
+    .orderBy(desc(t.captures.createdAt))
+    .limit(20);
+  return recent.find((r) => r.recordIds.length > 0 && r.collectionId && nearDuplicate(r.transcript, transcript)) ?? null;
 }
 
 /** The table this tenant last saved a capture into, from the database (once per process; then kept in memory). */
@@ -828,10 +920,11 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
       via = "built";
     } else {
       if (!cap.transcript.trim()) return { ok: false as const, errors: ["Nothing to save"] };
-      const tz = captureConfig().timeZone;
-      const clock: Clock = { today: zonedDate(tz, cap.createdAt), now: zonedIso(tz, cap.createdAt) };
-      const extracted = await extractEntries(cap.transcript, col, clock.now);
-      rows = mergeLabels(extracted.entries, {}).map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable);
+      const locale = await tenantLocale(tenantId);
+      const clock: Clock = { today: zonedDate(locale.timeZone, cap.createdAt), now: zonedIso(locale.timeZone, cap.createdAt) };
+      const extracted = await extractEntries(cap.transcript, col, clock.now, locale);
+      const parsed = parseValues(cap.transcript, { ...clock, timeZone: locale.timeZone, currency: locale.currency, locale: locale.locale });
+      rows = polishRows(cap.transcript, parsed, col.fields, mergeLabels(extracted.entries, {})).map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable);
       via = "extracted";
     }
   }

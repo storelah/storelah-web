@@ -33,15 +33,36 @@ export const FIELD_TYPE_SHORT_LABELS: Record<FieldType, string> = {
   select: "Choice",
 };
 
+/** The currency a money column reads in when it stores none and nothing else is known (the tenant default). */
+export const DEFAULT_CURRENCY = "MYR";
+
 /**
  * A column's options in a few words, as the Structure view lists them: a choice's labels, a money column's currency
- * (MYR when none is stored), a number's unit; null when there is nothing to say.
+ * (`defaultCurrency`, the tenant's, when none is stored), a number's unit; null when there is nothing to say.
  */
-export function fieldOptionsSummary(field: { type: FieldType; options?: FieldOptions | null }): string | null {
+export function fieldOptionsSummary(
+  field: { type: FieldType; options?: FieldOptions | null },
+  defaultCurrency: string = DEFAULT_CURRENCY,
+): string | null {
   const options = field.options ?? {};
   if (options.choices?.length) return options.choices.map((c) => c.label).join(", ");
-  if (field.type === "currency") return options.currency || "MYR";
+  if (field.type === "currency") return options.currency || defaultCurrency;
   return options.unit || null;
+}
+
+/** "USD" → "US dollars" in `locale` (Intl's plural name), else the code itself. */
+export function currencyName(code: string, locale = "en"): string {
+  try {
+    const parts = new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: code,
+      currencyDisplay: "name",
+    }).formatToParts(2);
+    const name = parts.find((p) => p.type === "currency")?.value;
+    return name && name.toUpperCase() !== code.toUpperCase() ? name : code;
+  } catch {
+    return code;
+  }
 }
 
 /** JSON Schema for a single field value. */
@@ -70,7 +91,11 @@ export function valueSchemaFor(field: Pick<Field, "type" | "options">): TSchema 
 /** The same schema, also accepting null: a value that was not given. */
 function nullable(schema: TSchema): TSchema {
   const { type, enum: allowed, ...rest } = schema as TSchema & { type?: string; enum?: unknown[] };
-  return { ...rest, type: [type ?? "string", "null"], ...(allowed ? { enum: [...allowed, null] } : {}) } as unknown as TSchema;
+  return {
+    ...rest,
+    type: [type ?? "string", "null"],
+    ...(allowed ? { enum: [...allowed, null] } : {}),
+  } as unknown as TSchema;
 }
 
 /**
@@ -112,8 +137,11 @@ export function pickAmountFieldKey(fields: Pick<Field, "key" | "type">[]): strin
   return (fields.find((f) => f.type === "currency") ?? fields.find((f) => f.type === "number"))?.key ?? null;
 }
 
-/** Human-readable description of a collection's fields, used in LLM prompts. */
-export function describeFields(fields: Field[]): string {
+/**
+ * Human-readable description of a collection's fields, used in LLM prompts. A money field without its own currency
+ * reads in `opts.currency` (the tenant's), named in `opts.locale`.
+ */
+export function describeFields(fields: Field[], opts: { currency?: string; locale?: string } = {}): string {
   return fields
     .map((f) => {
       const parts = [`- ${f.key} (${f.type}): ${f.label}`];
@@ -121,7 +149,11 @@ export function describeFields(fields: Field[]): string {
       if (f.type === "select" && f.options.choices?.length) {
         parts.push(`. Allowed values: ${f.options.choices.map((c) => c.value).join(", ")}`);
       }
-      if (f.type === "currency") parts.push(`. Currency ${f.options.currency ?? "MYR"}, digits only`);
+      if (f.type === "currency") {
+        const code = f.options.currency || opts.currency || DEFAULT_CURRENCY;
+        const name = currencyName(code, opts.locale);
+        parts.push(`. Currency ${code}${name !== code ? ` (${name})` : ""}, a plain number without symbols`);
+      }
       if (f.type === "number" && f.options.unit) parts.push(`. Unit ${f.options.unit}`);
       return parts.join("");
     })
