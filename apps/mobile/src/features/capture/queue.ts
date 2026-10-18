@@ -22,6 +22,7 @@ import {
   type UploadReply,
 } from "@storelah/shared/capture/queue-core";
 
+import { isOnline } from "@/lib/api/lifecycle";
 import { registerOutbox } from "@/lib/auth/sign-out";
 import { usePendingStore } from "@/store/pending";
 
@@ -43,7 +44,7 @@ export function onCaptureChanged(cb: (detail: CaptureChangedDetail) => void): ()
 function online(): Promise<void> {
   return new Promise((resolve) => {
     const sub = Network.addNetworkStateListener((s) => {
-      if (!s.isConnected || s.isInternetReachable === false) return;
+      if (!isOnline(s)) return;
       sub.remove();
       resolve();
     });
@@ -147,7 +148,7 @@ export function bindCaptureQueue(userId: string, o?: MobileQueueOptions): Captur
   const resume = () => void made.queue.resume().catch(() => {});
   const subs = [
     AppState.addEventListener("change", (s) => s === "active" && resume()),
-    Network.addNetworkStateListener((s) => s.isConnected && s.isInternetReachable !== false && resume()),
+    Network.addNetworkStateListener((s) => isOnline(s) && resume()),
   ];
   const unbridge = bridgePending(made.queue);
   const unregister = registerOutbox({

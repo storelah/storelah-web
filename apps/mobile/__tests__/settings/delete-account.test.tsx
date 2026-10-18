@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Alert } from "react-native";
+import * as AppleAuthentication from "expo-apple-authentication";
+import { ActionSheetIOS, Alert } from "react-native";
 
 import DeleteAccountScreen from "../../app/settings/delete-account";
 
@@ -9,15 +10,31 @@ import { useMe } from "@/lib/api/queries/me";
 import { authClient } from "@/lib/auth/client";
 import { registerOutbox } from "@/lib/auth/sign-out";
 
+// Node's crypto, typed here because the app's tsconfig has no Node types.
+type NodeCrypto = {
+  createHash(alg: string): { update(data: string): { digest(enc: "hex"): string } };
+  randomBytes(n: number): Uint8Array;
+};
+
 jest.mock("@/lib/auth/client", () => ({
   authClient: {
     getCookie: jest.fn(async () => ""),
     signOut: jest.fn(async () => ({})),
     deleteUser: jest.fn(),
     getSession: jest.fn(),
+    listAccounts: jest.fn(),
     signIn: { social: jest.fn() },
   },
 }));
+// signInWithApple hashes a random nonce; Node's crypto stands in for expo-crypto.
+jest.mock("expo-crypto", () => {
+  const nodeCrypto = jest.requireActual<NodeCrypto>("crypto");
+  return {
+    CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+    getRandomBytes: (n: number) => new Uint8Array(nodeCrypto.randomBytes(n)),
+    digestStringAsync: async (_alg: string, data: string) => nodeCrypto.createHash("sha256").update(data).digest("hex"),
+  };
+});
 jest.mock("@/lib/api/queries/me", () => ({ useMe: jest.fn() }));
 const mockReplace = jest.fn();
 jest.mock("expo-router", () => ({ router: { replace: (...a: unknown[]) => mockReplace(...a) } }));
@@ -25,18 +42,30 @@ jest.mock("expo-router", () => ({ router: { replace: (...a: unknown[]) => mockRe
 const deleteUser = authClient.deleteUser as unknown as jest.Mock;
 const social = authClient.signIn.social as unknown as jest.Mock;
 const getSession = authClient.getSession as unknown as jest.Mock;
+const listAccounts = authClient.listAccounts as unknown as jest.Mock;
+const signInAsync = AppleAuthentication.signInAsync as jest.Mock;
+const accounts = (...providers: string[]) => ({
+  data: providers.map((providerId, i) => ({ id: `a${i}`, providerId, accountId: `${providerId}-sub`, userId: "u1" })),
+  error: null,
+});
+const ORIGINAL_FLAG = process.env.EXPO_PUBLIC_APPLE_SIGNIN;
 const EXPIRED = { data: null, error: { code: "SESSION_EXPIRED", message: "Session expired.", status: 400 } };
 const OK = { data: { success: true }, error: null };
 
 let alert: jest.SpiedFunction<typeof Alert.alert>;
 beforeEach(() => {
   jest.clearAllMocks();
+  process.env.EXPO_PUBLIC_APPLE_SIGNIN = "1";
+  listAccounts.mockResolvedValue(accounts("google"));
   alert = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => {
     // Confirm a destructive Alert, or dismiss an informational one with its only button.
     (buttons?.find((b) => b.style === "destructive") ?? buttons?.[0])?.onPress?.();
   });
 });
-afterEach(() => alert.mockRestore());
+afterEach(() => {
+  alert.mockRestore();
+  process.env.EXPO_PUBLIC_APPLE_SIGNIN = ORIGINAL_FLAG;
+});
 
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -48,6 +77,11 @@ function show() {
 }
 
 const button = () => screen.getByTestId("delete-account");
+
+function confirmDelete() {
+  fireEvent.changeText(screen.getByTestId("delete-confirm"), "DELETE");
+  fireEvent.press(button());
+}
 
 describe("Delete account", () => {
   it("refuses in a read-only session", () => {
@@ -154,5 +188,143 @@ describe("Delete account", () => {
     // The user is told before the session ends.
     const told = alert.mock.invocationCallOrder[alert.mock.invocationCallOrder.length - 1]!;
     expect(told).toBeLessThan((authClient.signOut as jest.Mock).mock.invocationCallOrder[0]!);
+  });
+
+  describe("Apple account", () => {
+    it("confirms an Apple-only account with the Apple sheet, then deletes", async () => {
+      listAccounts.mockResolvedValue(accounts("apple"));
+      deleteUser.mockResolvedValueOnce(EXPIRED).mockResolvedValueOnce(OK);
+      social.mockResolvedValue({ data: { token: "t" }, error: null });
+      getSession.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
+      show();
+      confirmDelete();
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/sign-in"));
+      // The Apple sheet got the nonce's hash, and the server the identity token with the nonce: never Google.
+      expect(signInAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ nonce: expect.stringMatching(/^[0-9a-f]{64}$/) }),
+      );
+      expect(social).toHaveBeenCalledTimes(1);
+      expect(social).toHaveBeenCalledWith({
+        provider: "apple",
+        idToken: { token: "mock-identity-token", nonce: expect.any(String) },
+      });
+      expect(deleteUser).toHaveBeenCalledTimes(2);
+      expect(alert).toHaveBeenLastCalledWith(
+        "Account Deleted",
+        expect.any(String),
+        expect.any(Array),
+        expect.anything(),
+      );
+    });
+
+    it("leaves the user signed in with nothing deleted when the Apple sheet is closed", async () => {
+      listAccounts.mockResolvedValue(accounts("apple"));
+      deleteUser.mockResolvedValueOnce(EXPIRED);
+      signInAsync.mockRejectedValueOnce(Object.assign(new Error("canceled"), { code: "ERR_REQUEST_CANCELED" }));
+      show();
+      confirmDelete();
+      await waitFor(() => expect(signInAsync).toHaveBeenCalled());
+      await waitFor(() => expect(button()).toBeEnabled());
+      expect(deleteUser).toHaveBeenCalledTimes(1);
+      expect(social).not.toHaveBeenCalled();
+      expect(authClient.signOut).not.toHaveBeenCalled();
+      expect(mockReplace).not.toHaveBeenCalled();
+      expect(screen.queryByText("Not deleted")).toBeNull();
+    });
+
+    it("signs out without deleting when the Apple sheet signs in a different account", async () => {
+      listAccounts.mockResolvedValue(accounts("apple"));
+      deleteUser.mockResolvedValueOnce(EXPIRED);
+      social.mockResolvedValue({ data: { token: "t" }, error: null });
+      getSession.mockResolvedValue({ data: { user: { id: "someone-else" } }, error: null });
+      show();
+      confirmDelete();
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/sign-in"));
+      expect(deleteUser).toHaveBeenCalledTimes(1);
+      expect(authClient.signOut).toHaveBeenCalled();
+      expect(alert).toHaveBeenLastCalledWith(
+        "Nothing Was Deleted",
+        "That was a different Apple Account. Nothing was deleted.",
+        expect.any(Array),
+        expect.anything(),
+      );
+    });
+
+    it("asks for Apple again when the session is still expired", async () => {
+      listAccounts.mockResolvedValue(accounts("apple"));
+      deleteUser.mockResolvedValue(EXPIRED);
+      social.mockResolvedValue({ data: { token: "t" }, error: null });
+      getSession.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
+      show();
+      confirmDelete();
+      expect(await screen.findByText("Sign in with Apple again to confirm it's you.")).toBeOnTheScreen();
+      expect(deleteUser).toHaveBeenCalledTimes(2);
+      expect(mockReplace).not.toHaveBeenCalled();
+    });
+
+    it("can't confirm an Apple-only account where Sign in with Apple is off", async () => {
+      process.env.EXPO_PUBLIC_APPLE_SIGNIN = "";
+      listAccounts.mockResolvedValue(accounts("apple"));
+      deleteUser.mockResolvedValueOnce(EXPIRED);
+      show();
+      confirmDelete();
+      expect(await screen.findByText(/signs in with Apple, which isn't available here/)).toBeOnTheScreen();
+      expect(social).not.toHaveBeenCalled();
+      expect(signInAsync).not.toHaveBeenCalled();
+      expect(authClient.signOut).not.toHaveBeenCalled();
+    });
+
+    describe("linked to Google too", () => {
+      let sheet: jest.SpiedFunction<typeof ActionSheetIOS.showActionSheetWithOptions>;
+      const pick = (index: number) => sheet.mockImplementation((_options, callback) => callback(index));
+      beforeEach(() => {
+        listAccounts.mockResolvedValue(accounts("google", "apple"));
+        sheet = jest.spyOn(ActionSheetIOS, "showActionSheetWithOptions");
+        social.mockResolvedValue({ data: { token: "t" }, error: null });
+        getSession.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
+      });
+      afterEach(() => sheet.mockRestore());
+
+      it("offers both and confirms with the one picked", async () => {
+        pick(1);
+        deleteUser.mockResolvedValueOnce(EXPIRED).mockResolvedValueOnce(OK);
+        show();
+        confirmDelete();
+        await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/sign-in"));
+        expect(sheet).toHaveBeenCalledWith(
+          expect.objectContaining({
+            options: ["Confirm with Apple", "Confirm with Google", "Cancel"],
+            cancelButtonIndex: 2,
+          }),
+          expect.any(Function),
+        );
+        expect(social).toHaveBeenCalledWith(expect.objectContaining({ provider: "google" }));
+        expect(signInAsync).not.toHaveBeenCalled();
+        expect(deleteUser).toHaveBeenCalledTimes(2);
+      });
+
+      it("confirms with Apple when Apple is picked", async () => {
+        pick(0);
+        deleteUser.mockResolvedValueOnce(EXPIRED).mockResolvedValueOnce(OK);
+        show();
+        confirmDelete();
+        await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/sign-in"));
+        expect(signInAsync).toHaveBeenCalled();
+        expect(social).toHaveBeenCalledWith(expect.objectContaining({ provider: "apple" }));
+      });
+
+      it("does nothing when the choice is cancelled", async () => {
+        pick(2);
+        deleteUser.mockResolvedValueOnce(EXPIRED);
+        show();
+        confirmDelete();
+        await waitFor(() => expect(sheet).toHaveBeenCalled());
+        await waitFor(() => expect(button()).toBeEnabled());
+        expect(social).not.toHaveBeenCalled();
+        expect(signInAsync).not.toHaveBeenCalled();
+        expect(deleteUser).toHaveBeenCalledTimes(1);
+        expect(authClient.signOut).not.toHaveBeenCalled();
+      });
+    });
   });
 });

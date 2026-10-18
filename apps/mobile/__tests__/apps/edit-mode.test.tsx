@@ -4,7 +4,7 @@
 // refuses; Done, Android back and leaving the tab end edit mode, and the tab bar steps aside meanwhile.
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Alert, BackHandler, type AlertButton } from "react-native";
+import { Alert, BackHandler, RefreshControl, type AlertButton } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -243,6 +243,40 @@ describe("edit mode on the Apps screen", () => {
     touchOutside();
     expect(screen.queryByTestId("app-menu-gym")).toBeNull();
     expect(screen.getByTestId("edit-trash-bar")).toBeOnTheScreen();
+  });
+
+  it("pulling refetches GET /api/apps, with the spinner until it lands, and draws what changed on the web", async () => {
+    show();
+    let answer!: (res: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const pull = () => screen.UNSAFE_getByType(RefreshControl);
+    act(() => pull().props.onRefresh());
+    expect(pull().props.refreshing).toBe(true);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit | undefined];
+    expect(url.replace(/^https?:\/\/[^/]+/, "")).toBe("/api/apps");
+    expect(init?.method ?? "GET").toBe("GET");
+    await act(async () => answer(json(200, { apps: [...APPS, app("water", "Water")] })));
+    await waitFor(() => expect(pull().props.refreshing).toBe(false));
+    expect(screen.getByRole("button", { name: "Water" })).toBeOnTheScreen();
+  });
+
+  it("a failed pull still lets go of the spinner", async () => {
+    show();
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    const pull = () => screen.UNSAFE_getByType(RefreshControl);
+    act(() => pull().props.onRefresh());
+    await waitFor(() => expect(pull().props.refreshing).toBe(false));
+    expect(screen.getByRole("button", { name: "Gym" })).toBeOnTheScreen();
+  });
+
+  it("edit mode has no pull to refresh; Done brings it back", async () => {
+    show();
+    await hold("gym");
+    expect(screen.UNSAFE_queryByType(RefreshControl)).toBeNull();
+    touchOutside();
+    fireEvent.press(screen.getByRole("button", { name: "Done" }));
+    expect(screen.UNSAFE_getByType(RefreshControl)).toBeTruthy();
   });
 
   it("scrolling closes the menu", async () => {

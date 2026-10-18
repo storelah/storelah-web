@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
 
 import type { AppPatchRequest, ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
@@ -11,6 +12,20 @@ export type AppBundle = ResponseOf<"app">;
 /** GET /api/apps: the signed-in user's apps, each with its collections. */
 export function useApps() {
   return useQuery({ queryKey: qk.apps, queryFn: () => apiFetch<ResponseOf<"apps">>(routes.apps()) });
+}
+
+/**
+ * Pull to refresh on the Apps grid: refetches GET /api/apps (an app built, renamed or deleted on the web), and only
+ * it, not the bundles under it. `refreshing` holds the spinner until the answer lands or fails.
+ */
+export function useRefreshApps() {
+  const qc = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    void qc.invalidateQueries({ queryKey: qk.apps, exact: true }).finally(() => setRefreshing(false));
+  }, [qc]);
+  return { refreshing, refresh };
 }
 
 /** GET /api/apps/:slug: one app's bundle (collections, components, theme, views, today). */

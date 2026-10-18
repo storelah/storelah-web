@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { RootStack } from "@/features/shell/RootStack";
 import { ApiFailure } from "@/lib/api/client";
+import { LIFECYCLE_MUTATION_DEFAULTS, LIFECYCLE_QUERY_DEFAULTS, listenForAppLifecycle } from "@/lib/api/lifecycle";
 import { MAX_AGE_MS, usePersistedQueryCache } from "@/lib/api/persister";
 import { SessionProvider } from "@/lib/auth/session";
 
@@ -25,14 +26,21 @@ const FONTS = {
   "GeistMono-Medium": require("../assets/fonts/GeistMono-Medium.ttf"),
 };
 
+// Coming back to the app (from the background, not just "inactive") and a connection coming back refetch what is
+// mounted and stale (lib/api/lifecycle.ts): React Native has neither event TanStack Query listens for by default.
+listenForAppLifecycle();
+
 // A failure the server meant (4xx) is final; only a 503 or a network error is worth another try. Answers stay cached
 // as long as the persister keeps them (lib/api/persister.ts), so a screen opened later in the day still draws at once.
+// Offline, a request still goes out and fails (networkMode "always"), and reconnecting reads it again (lifecycle.ts).
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       gcTime: MAX_AGE_MS,
+      ...LIFECYCLE_QUERY_DEFAULTS,
       retry: (count, error) => (error instanceof ApiFailure ? error.action === "retry" && count < 3 : count < 2),
     },
+    mutations: LIFECYCLE_MUTATION_DEFAULTS,
   },
 });
 
