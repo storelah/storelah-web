@@ -104,13 +104,13 @@ export function GlassOrb({ size, live, level }: { size: number; live: boolean; l
   const shiftB = useDerivedValue(() => [{ translateX: -SWEEP * (1 - driftB.get()) }]);
 
   const bars = useDerivedValue(() => {
-    const path = Skia.Path.Make();
+    const builder = Skia.PathBuilder.Make();
     const voice = level.get();
     for (let i = 0; i < ORB_BARS.length; i++) {
       const r = orbBar(i, voice);
-      path.addRRect(Skia.RRectXY(Skia.XYWHRect(r.x, r.y, r.width, r.height), ORB_BAR_W / 2, ORB_BAR_W / 2));
+      builder.addRRect(Skia.RRectXY(Skia.XYWHRect(r.x, r.y, r.width, r.height), ORB_BAR_W / 2, ORB_BAR_W / 2));
     }
-    return path;
+    return builder.detach();
   });
 
   const r = size / 2;

@@ -1,0 +1,153 @@
+# Build with the builder (needs the web server's AI, Qwen): "+" on Apps → pick a template → its preview → Customise →
+# say how it will be used → the builder may ask questions (the first option is taken, Continue when it asks for several)
+# → "Your App Is Ready" with Open App → the new app opens on its Overview. Each run adds one more app;
+# `mobile-e2e-seed.ts --reseed` clears them.
+appId: com.storelah.app
+name: Build an app with the builder
+tags: [build, ai]
+---
+- runFlow: subflows/apps-top.yaml
+- tapOn:
+    id: "build-app"
+- extendedWaitUntil:
+    visible:
+      id: "build-screen"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible:
+      id: "build-pick-loading"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "template-card-expense-tracker"
+    direction: DOWN
+    # Not centerElement: a card on the last row never reaches the middle of the screen, and Maestro then reports it
+    # as not found although it is in full view.
+    timeout: 60000
+- tapOn:
+    id: "template-card-expense-tracker"
+- extendedWaitUntil:
+    visible:
+      id: "build-preview-customise"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible:
+      id: "build-preview-loading"
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: "build-preview-customise"
+- extendedWaitUntil:
+    visible:
+      id: "build-prompt-input"
+    timeout: 10000
+- tapOn:
+    id: "build-prompt-input"
+- inputText: "Coffee and lunch spending for one person, paid by cash or card. Keep it simple, no budgets."
+- tapOn:
+    id: "build-prompt-send"
+- extendedWaitUntil:
+    visible:
+      id: "build-conversation"
+    timeout: 10000
+- takeScreenshot: SIM-M6-build-chat-start
+# Up to ~5 min: answer each open question card with its first option (Continue when it asks for several) until the
+# app is ready; a failed turn fails the flow. A model can also ask in plain words, with no card: once the builder has
+# been idle (Send, not Stop, on its button) for two looks in a row, a typed reply asks it to go ahead, at most three
+# times.
+- evalScript: ${output.built = false}
+- evalScript: ${output.idle = 0}
+- evalScript: ${output.replies = 0}
+- repeat:
+    while:
+      true: ${!output.built}
+    times: 60
+    commands:
+      - assertNotVisible:
+          id: "build-chat-error"
+      - runFlow:
+          when:
+            visible:
+              id: "app-ready-open"
+          commands:
+            - evalScript: ${output.built = true}
+      - runFlow:
+          when:
+            visible:
+              id: "question-option-0"
+          commands:
+            - evalScript: ${output.idle = 0}
+            - takeScreenshot: SIM-M6-build-question
+            - tapOn:
+                id: "question-option-0"
+            - runFlow:
+                when:
+                  visible:
+                    id: "question-continue"
+                commands:
+                  - tapOn:
+                      id: "question-continue"
+      - runFlow:
+          when:
+            true: ${!output.built}
+            visible:
+              id: "build-prompt-send"
+              text: "Send"
+          commands:
+            - runFlow:
+                when:
+                  notVisible:
+                    id: "question-option-0"
+                commands:
+                  - evalScript: ${output.idle = output.idle + 1}
+      - runFlow:
+          when:
+            visible:
+              id: "build-prompt-send"
+              text: "Stop|Replying"
+          commands:
+            - evalScript: ${output.idle = 0}
+      - runFlow:
+          when:
+            true: ${!output.built && output.idle >= 2 && output.replies < 3}
+          commands:
+            - takeScreenshot: SIM-M6-build-plain-question
+            - tapOn:
+                id: "build-prompt-input"
+            - inputText: "About RM300 a month. That is everything: please build the app now."
+            - tapOn:
+                id: "build-prompt-send"
+            - evalScript: ${output.idle = 0}
+            - evalScript: ${output.replies = output.replies + 1}
+      - runFlow:
+          when:
+            true: ${!output.built}
+          file: subflows/pause.yaml
+          env:
+            SECONDS: "5"
+- assertTrue: ${output.built}
+- extendedWaitUntil:
+    notVisible:
+      id: "app-ready-loading"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: SIM-M6-build-ready
+- scrollUntilVisible:
+    element:
+      id: "app-ready-open"
+    direction: DOWN
+- tapOn:
+    id: "app-ready-open"
+- extendedWaitUntil:
+    visible:
+      id: "app-header"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible:
+      id: "skeleton-.*"
+    timeout: 30000
+- assertNotVisible:
+    id: "overview-error"
+- assertNotVisible:
+    id: "problem-.*"
+- takeScreenshot: SIM-M6-build-generated-app

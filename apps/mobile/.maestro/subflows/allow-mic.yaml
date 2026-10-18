@@ -1,0 +1,9 @@
+# Answers the system's microphone prompt with Allow when it shows (the first recording on a fresh install). The
+# simulator's microphone is the Mac's input.
+appId: com.storelah.app
+---
+- runFlow:
+    when:
+      visible: "Allow|OK"
+    commands:
+      - tapOn: "Allow|OK"

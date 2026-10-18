@@ -1,0 +1,8 @@
+# Waits ${SECONDS} seconds (Maestro has no sleep: a wait for something that never shows, allowed to time out).
+appId: com.storelah.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "maestro-pause-never-shown"
+    timeout: ${Number(SECONDS) * 1000}
+    optional: true

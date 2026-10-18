@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useMemo, type ReactNode } from "r
 import type { MeResponse } from "@storelah/shared/api/contracts";
 
 import { ApiFailure, onAuthLost } from "../api/client";
+import { clearPersistedQueryCache } from "../api/persister";
 import { useMe } from "../api/queries/me";
 import { qk } from "../api/queries/keys";
 import { sendConsent, useConsent } from "../consent";
@@ -43,13 +44,15 @@ type Session = {
 };
 
 /**
- * Wipes everything the last user left in the cache, for any change of who is signed in. The me query is reset, not
- * removed: SessionProvider's useMe observer stays attached, refetches with whatever cookie is stored now, and the next
- * sign-in's invalidate of qk.me reaches it.
+ * Wipes everything the last user left in the cache, for any change of who is signed in, and its copy on the phone
+ * (lib/api/persister.ts). The me query is reset, not removed: SessionProvider's useMe observer stays attached,
+ * refetches with whatever cookie is stored now, and the next sign-in's invalidate of qk.me reaches it.
  */
 export async function resetSessionCache(queryClient: QueryClient): Promise<void> {
   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== qk.me[0] });
+  const cleared = clearPersistedQueryCache();
   await queryClient.resetQueries({ queryKey: qk.me }).catch(() => {});
+  await cleared;
 }
 
 /**

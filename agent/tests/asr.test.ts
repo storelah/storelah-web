@@ -182,6 +182,40 @@ test("audioSeconds: from the WAV header's byte rate, or the MP3 byte length", ()
   assert.equal(audioSeconds(Buffer.from("RIFF"), "audio/wav"), 0);
 });
 
+test("audioSeconds: an iOS WAV (JUNK before fmt, FLLR before data) is read from its chunks", () => {
+  const chunk = (id: string, body: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.write(id, 0, "ascii");
+    head.writeUInt32LE(body.length, 4);
+    return Buffer.concat([head, body]);
+  };
+  const fmt = Buffer.alloc(16);
+  fmt.writeUInt16LE(1, 0); // PCM
+  fmt.writeUInt16LE(1, 2); // mono
+  fmt.writeUInt32LE(16_000, 4);
+  fmt.writeUInt32LE(32_000, 8); // byte rate
+  fmt.writeUInt16LE(2, 12);
+  fmt.writeUInt16LE(16, 14);
+  const samples = Buffer.alloc(32_000 * 19);
+  const body = Buffer.concat([
+    Buffer.from("WAVE", "ascii"),
+    chunk("JUNK", Buffer.alloc(28)),
+    chunk("fmt ", fmt),
+    chunk("FLLR", Buffer.alloc(4008)),
+    chunk("data", samples),
+  ]);
+  const head = Buffer.alloc(8);
+  head.write("RIFF", 0, "ascii");
+  head.writeUInt32LE(body.length, 4);
+  const wav = Buffer.concat([head, body]);
+  assert.equal(wav.readUInt32LE(28), 0, "the canonical byte-rate offset holds nothing in this layout");
+  assert.equal(audioSeconds(wav, "audio/wav"), 19);
+  assert.equal(sttPolicyFor(audioSeconds(wav, "audio/wav")).attemptTimeoutMs, STT_POLICY.attemptTimeoutMs + 60 * 19);
+  // A data size the recorder never patched (0) counts the bytes that are there.
+  wav.writeUInt32LE(0, wav.length - samples.length - 4);
+  assert.equal(audioSeconds(wav, "audio/wav"), 19);
+});
+
 test("keyterms: trimmed, deduplicated, over-long names dropped, at most 100", () => {
   const long = "x".repeat(KEYTERM_LIMITS.maxChars + 1);
   assert.deepEqual(keyterms(["  Work  Tasks ", "work tasks", "", long, "Expenses"]), ["Work Tasks", "Expenses"]);

@@ -16,10 +16,9 @@
 //    status listener sees errors and resets; both report through the same `onInterrupted`, once per recording. The
 //    owner (the dock) then sends what was said or throws it away (`MIN_SEND_MS`, src/store/dock.ts).
 //
-// Android: recorder.android.ts.
+// The permission, the opening timeout and deleting a take are shared with Android (microphone.ts); Android records
+// through recorder.android.ts.
 import {
-  getRecordingPermissionsAsync,
-  requestRecordingPermissionsAsync,
   setAudioModeAsync,
   setIsAudioActiveAsync,
   useAudioRecorder,
@@ -27,16 +26,15 @@ import {
   type RecorderState,
   type RecordingStatus,
 } from "expo-audio";
-import { File } from "expo-file-system";
 import { useEffect, useMemo, useRef } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
+import { askingForMicrophone, ensureMicrophone, inTime, openTimedOut, removeFile } from "./microphone";
 import {
   IDLE_AUDIO_MODE,
   METER_MS,
   MicrophoneDeniedError,
   meterLevel,
-  OPEN_TIMEOUT_MS,
   RECORDER_OPTIONS,
   RECORDING_AUDIO_MODE,
   type CaptureRecorder,
@@ -67,41 +65,6 @@ export type CaptureRecorderEngine = CaptureRecorder & {
    */
   attach(callbacks: RecorderCallbacks): () => void;
 };
-
-/** Deletes a recording file; one already gone (or never written) is fine. */
-function removeFile(uri: string | null) {
-  if (!uri) return;
-  try {
-    const file = new File(uri);
-    if (file.exists) file.delete();
-  } catch {
-    // Nothing to delete, or it went with the app's container: either way it is not kept.
-  }
-}
-
-/** The microphone did not open in time (OPEN_TIMEOUT_MS). */
-const openTimedOut = () => new Error(`the microphone did not open within ${OPEN_TIMEOUT_MS} ms`);
-
-/**
- * `work`'s answer, or `null` once it has taken OPEN_TIMEOUT_MS: the native call behind it may never answer. A failure
- * that comes in time is passed on.
- */
-async function inTime<T>(work: Promise<T>): Promise<{ answer: T } | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    work.then((answer) => ({ answer })),
-    new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), OPEN_TIMEOUT_MS))),
-  ]).finally(() => clearTimeout(timer));
-}
-
-async function ensureMicrophone() {
-  // Only the check is timed: the prompt waits for the person.
-  const checked = await inTime(getRecordingPermissionsAsync());
-  if (!checked) throw openTimedOut();
-  let permission = checked.answer;
-  if (!permission.granted && permission.canAskAgain) permission = await requestRecordingPermissionsAsync();
-  if (!permission.granted) throw new MicrophoneDeniedError();
-}
 
 /** The recorder over one expo-audio recorder. Exported for tests; the app uses `useCaptureRecorder`. */
 export function createCaptureRecorder(native: NativeRecorder): CaptureRecorderEngine {
@@ -298,8 +261,9 @@ export function createCaptureRecorder(native: NativeRecorder): CaptureRecorderEn
   }
 
   function onAppState(state: AppStateStatus) {
-    // Only "background": iOS turns "inactive" for the permission prompt and Control Center.
-    if (state === "background") {
+    // Only "background": iOS turns "inactive" for the permission prompt and Control Center. Leaving the app while that
+    // prompt is up does not end the take either: it opens once the prompt is answered, back in the app.
+    if (state === "background" && !askingForMicrophone()) {
       if (phase === "starting") abandoned = true;
       interrupted();
     }

@@ -444,6 +444,23 @@ describe("interruptions", () => {
     await rec.stop();
   });
 
+  it("leaving the app while the permission prompt is up does not end the take: it opens once the prompt is answered", async () => {
+    audio.__setPermission(false, true);
+    let answer: (v: unknown) => void = () => {};
+    (Audio.requestRecordingPermissionsAsync as jest.Mock).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const { rec, onInterrupted } = make();
+    const started = rec.start();
+    await flush();
+    appStateHandler?.("background");
+    answer({ granted: true, canAskAgain: true, status: "granted", expires: "never" });
+    await started;
+    expect(onInterrupted).not.toHaveBeenCalled();
+    expect(native.record).toHaveBeenCalledTimes(1);
+    await rec.stop();
+  });
+
   it("leaving the app while it is still starting never opens the microphone", async () => {
     let grant: (v: unknown) => void = () => {};
     (Audio.getRecordingPermissionsAsync as jest.Mock).mockImplementationOnce(
@@ -500,15 +517,5 @@ describe("useCaptureRecorder", () => {
     const first = result.current;
     rerender({});
     expect(result.current).toBe(first);
-  });
-});
-
-describe("Android", () => {
-  it("has no recorder until T38b: the dock hides the microphone", () => {
-    const { useCaptureRecorder: android } = jest.requireActual("@/features/capture/recorder.android") as {
-      useCaptureRecorder: typeof useCaptureRecorder;
-    };
-    const { result } = renderHook(() => android({ onInterrupted: () => {} }));
-    expect(result.current).toBeNull();
   });
 });

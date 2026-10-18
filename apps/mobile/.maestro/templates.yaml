@@ -1,0 +1,77 @@
+# Templates (Settings → Templates): the gallery lists the default templates under category chips; a card opens the
+# template's page with its preview and Customise / Use Template; Back returns to the gallery, then Settings and Logs.
+appId: com.storelah.app
+name: Templates gallery
+tags: [templates]
+---
+- tapOn:
+    id: "tab-logs"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-templates"
+    direction: DOWN
+- tapOn:
+    id: "settings-templates"
+- extendedWaitUntil:
+    visible:
+      id: "template-card-.*"
+    timeout: 30000
+- assertNotVisible:
+    id: "templates-loading"
+- assertNotVisible: "Templates did not load"
+- waitForAnimationToEnd
+- takeScreenshot: SIM-M6-templates
+- tapOn:
+    id: "template-card-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "template-screen"
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible:
+      id: "template-loading"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: SIM-M6-template-detail-top
+- scrollUntilVisible:
+    element:
+      id: "template-customise"
+    direction: DOWN
+    timeout: 30000
+- assertNotVisible:
+    id: "template-missing"
+- assertVisible:
+    id: "template-adopt"
+- waitForAnimationToEnd
+- takeScreenshot: SIM-M6-template-detail
+- tapOn:
+    id: "BackButton"
+- extendedWaitUntil:
+    visible:
+      id: "template-card-.*"
+    timeout: 10000
+# Scrolled: the large title folds into a bar that blurs the cards under it.
+- swipe:
+    start: 50%, 75%
+    end: 50%, 35%
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: SIM-M6-templates-scrolled
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible:
+      id: "settings-templates"
+    timeout: 10000
+- tapOn: "Back"
+# Settings is a screen over the tabs, whose bar stays in the hierarchy under it: wait for Settings itself to go, or the
+# next flow's tab tap can land on Settings while it is still leaving.
+- extendedWaitUntil:
+    notVisible:
+      id: "settings-voice"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "tab-logs"
+    timeout: 10000

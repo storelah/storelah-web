@@ -118,8 +118,16 @@ export function QuestionCard({
         </Text>
       </View>
       <View style={styles.rows} accessibilityRole={multiple ? undefined : "radiogroup"} accessibilityLabel={question}>
-        {options.map((o) => (
-          <Row key={o} label={o} on={isOn(o)} open={open} multiple={multiple} onPress={() => tap(o)} />
+        {options.map((o, i) => (
+          <Row
+            key={o}
+            label={o}
+            on={isOn(o)}
+            open={open}
+            multiple={multiple}
+            onPress={() => tap(o)}
+            testID={open ? `question-option-${i}` : undefined}
+          />
         ))}
         <Row
           label={!open && given.typed ? `${OTHER_LABEL}: ${given.typed}` : OTHER_LABEL}

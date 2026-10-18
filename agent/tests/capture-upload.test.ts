@@ -4,6 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { checkAudio, MAX_AUDIO_SECONDS, MAX_UPLOAD_BYTES, mp3Seconds, readCapped, sniffAudio, wavSeconds } from "@/lib/ingest/upload";
 
 /**
@@ -69,6 +70,13 @@ test("a WAV's length is the bytes present at the recorder's rate", () => {
   const broken = wav(1);
   broken.set([0x6a, 0x75, 0x6e, 0x6b], 12); // "junk" instead of "fmt "
   assert.equal(wavSeconds(broken), null);
+  // Two "fmt " chunks: which one a decoder reads is not ours to guess, so the WAV is refused.
+  const one = wav(1);
+  const twice = new Uint8Array(one.length + 24);
+  twice.set(one.subarray(0, 36));
+  twice.set(one.subarray(12, 36), 36);
+  twice.set(one.subarray(36), 60);
+  assert.equal(wavSeconds(twice), null);
 });
 
 test("only the recorder's WAV format is taken", () => {
@@ -150,6 +158,46 @@ test("the iPhone recorder's WAV, with its FLLR padding chunk, is taken", () => {
   const float = appleWav(1);
   new DataView(float.buffer).setUint16(20, 3, true);
   assert.equal(checkAudio(float).ok, false);
+});
+
+/**
+ * agent/tests/fixtures/android.wav: a take as the Android app writes it (apps/mobile/src/features/capture/
+ * recorder.android.ts, @siteed/expo-audio-studio 3.2.2 over AudioRecord at 16 kHz, mono, PCM 16-bit): the canonical
+ * 44-byte header with both sizes 0 (AudioFileHandler.writeWavHeader), the AudioRecord reads appended, and the sizes
+ * filled in when the take stops (updateWavHeader). This one (1.28 s) was made byte for byte the way that code writes
+ * it; a clip pulled from a phone replaces it as is (apps/mobile/README.md, "Android emulator").
+ */
+test("the Android recorder's WAV is taken", () => {
+  const b = new Uint8Array(readFileSync(new URL("./fixtures/android.wav", import.meta.url)));
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const text = (at: number) => String.fromCharCode(...b.subarray(at, at + 4));
+  // The canonical layout, no chunk between "fmt " and "data", its sizes filled in.
+  assert.deepEqual([text(0), text(8), text(12), text(36)], ["RIFF", "WAVE", "fmt ", "data"]);
+  assert.equal(v.getUint32(16, true), 16);
+  assert.equal(v.getUint32(4, true), b.length - 8);
+  assert.equal(v.getUint32(40, true), b.length - 44);
+  const seconds = (b.length - 44) / 32_000;
+  assert.ok(seconds > 0, "the take has samples");
+
+  assert.equal(sniffAudio(b), "wav");
+  assert.equal(wavSeconds(b), seconds);
+  assert.deepEqual(checkAudio(b), { ok: true, format: "wav", mime: "audio/wav", seconds });
+  // What the module writes at its other settings is refused: recorder-config.ts pins 16 kHz, mono, 16-bit.
+  for (const [rate, channels, bits] of [
+    [44_100, 1, 16],
+    [48_000, 1, 16],
+    [16_000, 2, 16],
+    [16_000, 1, 32],
+  ]) {
+    const other = b.slice();
+    const o = new DataView(other.buffer);
+    o.setUint16(22, channels, true);
+    o.setUint32(24, rate, true);
+    o.setUint32(28, (rate * channels * bits) / 8, true);
+    o.setUint16(32, (channels * bits) / 8, true);
+    o.setUint16(34, bits, true);
+    assert.equal(checkAudio(other).ok, false, `${rate} Hz, ${channels} channel(s), ${bits}-bit`);
+  }
 });
 
 test("an MP3's length is the sum of every frame", () => {

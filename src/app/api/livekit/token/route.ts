@@ -9,7 +9,7 @@ import { currentTenantId } from "@/lib/db/tenant";
 import { env } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { livekitConfigured, livekitEnv } from "../livekit-env";
-import { DEFAULT_TTL_SECONDS, durationSeconds, roomPrefix } from "../voice-session";
+import { DEFAULT_TTL_SECONDS, durationSeconds, livekitUnreachable, roomPrefix } from "../voice-session";
 
 export type VoiceTokenResponse = { url: string; token: string; room: string };
 /** Optional body: `captureId`, a held capture (needs_confirmation) the session opens on to settle where it goes. */
@@ -18,6 +18,8 @@ export type VoiceTokenRequest = { captureId?: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SESSION_OPEN = "A voice session is already open in another tab or on another device. Close it, then try again.";
+
+const SERVER_UNREACHABLE = "The voice server is not reachable right now. Try again in a moment.";
 
 /** Seconds a room with nobody left in it stays open, so a person who dropped off can rejoin. */
 const DEPARTURE_TIMEOUT_SECONDS = 20;
@@ -37,8 +39,9 @@ function tokenTtlSeconds(): number {
  * One voice session per user (./voice-session.ts): true when the user is in one of their rooms. Otherwise every room of
  * theirs is deleted, since the session starting now supersedes it: a room whose token was never used (the connect
  * failed, the page went away) neither blocks the person nor keeps its agent running, and a later join with that old
- * token makes an empty room with no agent. LiveKit unreachable: logged and treated as no session (the rate limit still
- * applies, and creating the room fails the request).
+ * token makes an empty room with no agent. A LiveKit error while listing is logged and treated as no session (the rate
+ * limit still applies, and creating the room fails the request); a server that cannot be reached at all ends the
+ * request with a 503 (POST).
  */
 async function sessionOpen(rooms: RoomServiceClient, userId: string): Promise<boolean> {
   let mine: string[];
@@ -52,6 +55,8 @@ async function sessionOpen(rooms: RoomServiceClient, userId: string): Promise<bo
       if (people.some((p) => p.identity === userId)) return true;
     }
   } catch (e) {
+    // Not reachable at all: creating the room fails the same way, so the request ends here (a 503, see POST).
+    if (livekitUnreachable(e)) throw e;
     console.error("[voice] could not list the user's rooms", e);
     return false;
   }
@@ -130,6 +135,12 @@ export async function POST(req: Request) {
     const body: VoiceTokenResponse = { url: lk.publicUrl, token: await at.toJwt(), room };
     return NextResponse.json(body, { headers: { "cache-control": "no-store" } });
   } catch (e) {
+    // LiveKit down or not answering: the service is unavailable (503, as with no server configured), not this request
+    // broken. Both clients show the message and keep Start Talking for another try.
+    if (livekitUnreachable(e)) {
+      console.warn(`[voice] LiveKit server not reachable: ${e instanceof Error ? e.message : String(e)}`);
+      return NextResponse.json({ error: SERVER_UNREACHABLE }, { status: 503, headers: { "cache-control": "no-store" } });
+    }
     // Never the raw error: it can name configuration (missing variables) or LiveKit internals.
     console.error("[voice] could not start a session", e);
     return NextResponse.json({ error: "Could not start a voice session. Try again." }, { status: 500 });

@@ -1,7 +1,8 @@
 #!/bin/sh
 # One-command iOS simulator dev: boot the simulator, build the native app if needed, start Metro, open the app.
 # Usage: sh scripts/ios-dev.sh [--rebuild]   (or from the repo root: pnpm mobile / pnpm mobile:rebuild)
-# Env: IOS_DEVICE = simulator name or UDID (default "iPhone 18 Pro").
+# Env: IOS_DEVICE = simulator name or UDID (default "iPhone 18 Pro"); METRO_PORT = Metro's port (default 8081, for
+# when another checkout's Metro holds it).
 # Manual steps and why: app-development/app-commands.md
 set -eu
 cd "$(dirname "$0")/.."
@@ -9,7 +10,7 @@ cd "$(dirname "$0")/.."
 . ./scripts/ios-device.sh
 
 BUNDLE_ID=com.storelah.app
-PORT=8081
+PORT=${METRO_PORT:-8081}
 APP_PATH=ios/build/Build/Products/Debug-iphonesimulator/Storelah.app
 LOG=ios/build/xcodebuild.log
 
@@ -39,6 +40,15 @@ launch_app() {
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
   # Skip the dev menu's one-time intro sheet so the app's own screen shows.
   xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" EXDevMenuIsOnboardingFinished -bool true >/dev/null 2>&1 || true
+  # An E2E build (EXPO_PUBLIC_E2E=1 in .env.local, driven by Maestro): no dev menu gestures. A long Maestro swipe can
+  # open the dev menu over the app, and the flow's next tap then lands on Reload, which restarts the app mid-flow.
+  # Nor its floating button, which sits over the header's top-right button (Apps' "+") on a fresh simulator.
+  # The menu stays a Cmd+D (or "m" in Metro) away.
+  if grep -qs '^EXPO_PUBLIC_E2E=1' .env.local; then
+    xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" EXDevMenuTouchGestureEnabled -bool false >/dev/null 2>&1 || true
+    xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" EXDevMenuMotionGestureEnabled -bool false >/dev/null 2>&1 || true
+    xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" EXDevMenuShowFloatingActionButton -bool false >/dev/null 2>&1 || true
+  fi
   xcrun simctl launch "$UDID" "$BUNDLE_ID" --initialUrl "http://localhost:$PORT" >/dev/null
 }
 
@@ -96,4 +106,12 @@ fi
   echo "Metro did not answer on port $PORT within 3 min: app not opened" >&2
 ) &
 
+# The simulator shares the Mac's network, so the app reaches the web app on localhost. Using Metro's LAN address
+# instead breaks Google sign-in: better-auth sets its OAuth state cookie on that host, but Google returns to
+# BETTER_AUTH_URL (http://localhost:3000), where the cookie is missing ("state_security_mismatch").
+# An API URL set in .env.local (an E2E run's web server on the test database) is kept: Expo lets the shell's env win
+# over .env files, so exporting the default here would override it.
+if [ -z "${EXPO_PUBLIC_API_URL:-}" ] && ! grep -qs '^EXPO_PUBLIC_API_URL=' .env.local; then
+  export EXPO_PUBLIC_API_URL=http://localhost:3000
+fi
 exec npx expo start --dev-client --port "$PORT"

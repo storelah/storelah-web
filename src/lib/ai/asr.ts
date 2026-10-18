@@ -44,6 +44,7 @@
  * (OpenRouter ignored it). No language hint, so Malay/English mixing is auto-detected.
  */
 import { env } from "@/lib/env";
+import { wavLayout } from "@/lib/ingest/upload";
 import { traced } from "./tracing";
 import { clip } from "@/lib/usage/payload";
 import { logModelCall } from "@/lib/usage/queue";
@@ -90,11 +91,21 @@ const STT_MAX_TIMEOUT_MS = 20_000;
 /**
  * Seconds of audio in a capture: from the WAV header's byte rate (the dock records 16 kHz 16-bit mono WAV), else the
  * byte length at 128 kbit/s for MP3. 0 when it cannot be told.
+ *
+ * The header's chunks are walked (wavLayout, the parser checkAudio uses too): iOS writes a JUNK chunk before "fmt " and
+ * an FLLR one before "data", so the byte rate is not at the canonical offset 28 there (read there, it is 0 and every
+ * long iOS clip got the short-clip timeout). Lenient, since scripts/stt-check.ts passes any WAV: a header whose chunks
+ * cannot be read falls back to that offset and the 44-byte canonical header.
  */
 export function audioSeconds(audio: Buffer, mimeType: Mime): number {
   if (mimeType === "audio/wav" && audio.length >= 44 && audio.toString("ascii", 0, 4) === "RIFF" && audio.toString("ascii", 8, 12) === "WAVE") {
-    const byteRate = audio.readUInt32LE(28);
-    if (byteRate > 0) return Math.max(0, audio.length - 44) / byteRate;
+    const layout = wavLayout(audio);
+    const { byteRate, dataStart, dataSize } = layout?.fmt
+      ? { byteRate: layout.fmt.byteRate, dataStart: layout.dataStart, dataSize: layout.dataSize }
+      : { byteRate: audio.readUInt32LE(28), dataStart: 44, dataSize: 0 };
+    // A recorder still writing (or one that never patched the size) leaves 0 or a size past the end.
+    const rest = Math.max(0, audio.length - dataStart);
+    if (byteRate > 0) return (dataSize > 0 && dataSize <= rest ? dataSize : rest) / byteRate;
   }
   if (mimeType === "audio/mpeg") return audio.length / 16_000;
   return 0;

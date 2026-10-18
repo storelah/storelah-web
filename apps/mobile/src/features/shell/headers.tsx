@@ -11,12 +11,19 @@ import { PressableScale } from "@/ui/Pressable";
  * The header material every tab and pushed native Stack spreads into its `screenOptions` (04-DESIGN-SYSTEM.md: native
  * headers, never a custom `header`). A large-title header on iOS is translucent with a clear background, and without a
  * blur effect its collapsed (scrolled) bar shows the content under it faintly through. The system chrome material blurs
- * that content out instead, and turns opaque on its own under Reduce Transparency. Opaque bars (no large title) are
- * unchanged. iOS 26's top scroll edge effect would layer over the material, so it is off. Android keeps its default
- * opaque header.
+ * that content out instead, and turns opaque on its own under Reduce Transparency. The blur is the scrolled bar's
+ * alone: at the top edge (the large title showing) the bar stays clear, since a material there hides the large title
+ * on iOS 27 (an empty grey band where "Settings" or "Logs" should be). iOS 26's top scroll edge effect would layer over
+ * the material, so it is off. Android keeps its default opaque header.
  */
 export const HEADER_MATERIAL: NativeStackNavigationOptions =
-  Platform.OS === "ios" ? { headerBlurEffect: "systemChromeMaterial", scrollEdgeEffects: { top: "hidden" } } : {};
+  Platform.OS === "ios"
+    ? {
+        headerBlurEffect: "systemChromeMaterial",
+        headerLargeStyle: { backgroundColor: "transparent" },
+        scrollEdgeEffects: { top: "hidden" },
+      }
+    : {};
 
 /** A 44pt icon button for a stack header (the gear here, the Logs legend's "i" in features/logs/Legend.tsx). */
 export function HeaderButton({

@@ -4,26 +4,11 @@ appId: com.storelah.app
 name: Held entry
 tags: [capture, held]
 ---
-# Twice: the first shows the tab, the second goes back to its grid from an open app.
-- tapOn:
-    id: "tab-apps"
-- tapOn:
-    id: "tab-apps"
-- runFlow:
-    file: subflows/type-capture.yaml
-    env:
-      TEXT: "twenty"
-- extendedWaitUntil:
-    visible:
-      id: "held-sheet"
-    timeout: 60000
-- extendedWaitUntil:
-    visible:
-      id: "held-question"
-    timeout: 20000
+- runFlow: subflows/held-capture.yaml
 - assertVisible:
     id: "held-discard"
-- takeScreenshot: SIM-M5-held-sheet
+- waitForAnimationToEnd
+- takeScreenshot: SIM-M6-held-sheet
 - tapOn:
     id: "held-place-.*"
     index: 0
@@ -33,9 +18,9 @@ tags: [capture, held]
     timeout: 20000
 - assertVisible:
     id: "capture-result-saved"
-- takeScreenshot: SIM-M5-held-saved
 # The sheet swaps the picker for the result: let it settle before tapping Done.
 - waitForAnimationToEnd
+- takeScreenshot: SIM-M6-held-saved
 - tapOn:
     id: "held-done"
 - extendedWaitUntil:
@@ -47,4 +32,4 @@ tags: [capture, held]
 - extendedWaitUntil:
     visible: ".*twenty.*"
     timeout: 20000
-- takeScreenshot: SIM-M5-held-in-logs
+- takeScreenshot: SIM-M6-held-in-logs

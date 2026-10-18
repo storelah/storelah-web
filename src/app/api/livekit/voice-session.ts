@@ -6,7 +6,8 @@
  * session is open while the user is in one of their rooms (named with roomPrefix); a new token is refused then. Any
  * other room of theirs (a token never used, a session they dropped out of) is deleted when a new one is issued, so it
  * neither blocks them nor keeps an agent running. The agent also deletes its room when the person leaves on purpose
- * (deleteRoomOnClose, agent/main.ts) or when its own limits end the session.
+ * (deleteRoomOnClose, agent/main.ts) or when its own limits end the session. A LiveKit server that cannot be reached
+ * makes the route answer 503 (livekitUnreachable), as a deployment with none configured does.
  */
 import { createHash } from "node:crypto";
 
@@ -24,4 +25,20 @@ export function durationSeconds(value: string): number | null {
   if (!m) return null;
   const seconds = Number(m[1]) * UNIT_SECONDS[m[2].toLowerCase()];
   return seconds > 0 ? seconds : null;
+}
+
+/** Codes of a LiveKit server that could not be reached (down, not resolvable, or not answering in time). */
+const UNREACHABLE_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT"]);
+
+/**
+ * True when a LiveKit API call failed because the server could not be reached, not because it refused the request:
+ * fetch's "fetch failed" TypeError with a network code in its cause (one AggregateError per address tried), or the
+ * request timeout's abort.
+ */
+export function livekitUnreachable(e: unknown): boolean {
+  if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) return true;
+  if (!(e instanceof TypeError)) return false;
+  const cause = (e as { cause?: { code?: unknown; errors?: { code?: unknown }[] } }).cause;
+  const codes = [cause?.code, ...(cause?.errors ?? []).map((x) => x?.code)];
+  return codes.some((c) => typeof c === "string" && UNREACHABLE_CODES.has(c));
 }

@@ -57,8 +57,15 @@ export function BuildPreview({ slug }: { slug: string }) {
   }
 
   return (
-    <View testID="build-preview" style={styles.root}>
-      <ScrollView contentContainerStyle={styles.content} accessibilityLabel={template?.name ?? "Template"}>
+    // One view the sheet holds (never flattened away): react-native-screens lays out a formSheet's ScrollView itself
+    // when it is one of the sheet's own subviews, with any sibling above it as a header, which left the template's
+    // overview unseen (zero height) beside the foot. Inside this view the ScrollView and the foot share it by flex.
+    <View testID="build-preview" collapsable={false} style={styles.root}>
+      <ScrollView
+        testID="build-preview-scroll"
+        contentContainerStyle={styles.content}
+        accessibilityLabel={template?.name ?? "Template"}
+      >
         <View style={styles.top}>
           <Text variant="caption" tone="ink3" style={styles.shrink}>
             Template

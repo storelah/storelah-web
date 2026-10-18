@@ -17,6 +17,7 @@ import {
   cardTitle,
 } from "@/features/capture/JobCardStack";
 import { DockVeil } from "@/features/capture/Veil";
+import { askingForMicrophone, ensureMicrophone } from "@/features/capture/microphone";
 import { warmCapture } from "@/features/capture/transport";
 import { FAILED_STAY_MS, FILED_REST_MS, MAX_RECORDING_MS, WARM_EVERY_MS, useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
@@ -224,6 +225,29 @@ describe("Dock with a recorder", () => {
     act(() => jest.advanceTimersByTime(500));
     act(() => appStateHandlers.forEach((h) => h("background")));
     expect(rec.finish).toHaveBeenLastCalledWith(true, null);
+  });
+
+  it("keeps recording through the permission dialog, which Android reports as leaving the app", async () => {
+    jest.useFakeTimers({ now: 10_000 });
+    (Audio as unknown as { __setPermission(granted: boolean, canAskAgain?: boolean): void }).__setPermission(false);
+    let answer: (v: unknown) => void = () => {};
+    (Audio.requestRecordingPermissionsAsync as jest.Mock).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const rec = { start: jest.fn(() => ensureMicrophone()), finish: jest.fn(async () => {}) } satisfies DockRecorder;
+    renderDock(rec);
+    await act(async () => activate(screen.getByRole("button", { name: "Record" })));
+    expect(askingForMicrophone()).toBe(true);
+    act(() => appStateHandlers.forEach((h) => h("background")));
+    await act(async () => answer({ granted: true, canAskAgain: true, status: "granted", expires: "never" }));
+    act(() => appStateHandlers.forEach((h) => h("active")));
+    expect(rec.finish).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Stop and send" })).toBeOnTheScreen();
+
+    // Leaving the app for real still ends the take.
+    act(() => jest.advanceTimersByTime(1_000));
+    act(() => appStateHandlers.forEach((h) => h("background")));
+    expect(rec.finish).toHaveBeenCalledWith(true, null);
   });
 
   it("cancels a recording on Android back", () => {
