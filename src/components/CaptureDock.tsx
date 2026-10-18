@@ -93,7 +93,7 @@ type Phase = "idle" | "recording";
  * It is rendered once, by the layout (DockHost in DockSlot.tsx), and sits in the middle of the floating tab bar
  * (TabBar) on every page and every screen size.
  */
-export function CaptureDock({ appId }: { appId?: string }) {
+export function CaptureDock({ appId, userId }: { appId?: string; /** The signed-in member: only their outbox entries are sent and shown. */ userId: string }) {
   const router = useRouter();
   const reduce = useReducedMotion();
   const [phase, setPhaseState] = useState<Phase>("idle");
@@ -247,10 +247,12 @@ export function CaptureDock({ appId }: { appId?: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [recording]);
 
-  // Unsent entries from an earlier visit go out now; captures that finished while away get their card.
+  // This member's queue (another account's entries in this browser's outbox are left for them). Their unsent entries
+  // from an earlier visit go out now; captures that finished while away get their card.
   useEffect(() => {
+    captureQueue.bind(userId);
     void captureQueue.resume();
-  }, []);
+  }, [userId]);
 
   // A capture reached its outcome (saved for real, held, failed): cards, charts and tables pick it up. Not at bin time:
   // a routed card bins before the entry is written.

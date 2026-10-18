@@ -39,7 +39,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-32 pt-8 sm:px-6">{children}</main>
           <TabBar admin={admin} />
           {/* The record button (voice orb and "Aa"). */}
-          <DockHost />
+          <DockHost userId={member.userId} />
         </DockProvider>
       </body>
     </html>

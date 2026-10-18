@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
+import { foreignOwner, OTHER_ACCOUNT_MESSAGE, OWNER_HEADER } from "@storelah/shared/capture/outbox-core";
 import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureJobs, pgCaptureStore } from "@/lib/ingest/capture-jobs";
@@ -34,6 +35,10 @@ export async function POST(req: Request) {
   const denied = await guardApi(req);
   if (denied) return denied;
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
+  // An entry from this browser's outbox made by another account (signed out since, or its session ended): never stored
+  // as this user's. 403 keeps it in the outbox for its owner's next sign-in (outbox-core classify). The service worker
+  // sends with whatever cookie the browser holds, so this is the check that holds it too.
+  if (foreignOwner(req.headers.get(OWNER_HEADER), userId)) return NextResponse.json({ error: OTHER_ACCOUNT_MESSAGE }, { status: 403 });
   // A resend of an entry already stored (its answer was lost, or it failed after the row was written) is not counted:
   // it creates nothing and calls no model, so it must not use up the allowance. The outbox sends its key in this header
   // as well as in the body. A typed entry is answered here; a recording goes on to capture(), which stores its bytes
