@@ -242,33 +242,57 @@ const num = (v: string | undefined, fallback: number) => {
 type Global = { captureJobs?: ReturnType<typeof createCaptureJobs<CaptureJobExtra>>; captureSweep?: ReturnType<typeof setInterval> };
 const g = globalThis as unknown as Global;
 
-/** This process's capture queue. CAPTURE_JOB_CONCURRENCY, CAPTURE_JOB_MAX_ATTEMPTS and CAPTURE_JOB_STALE_MS tune it. */
+/**
+ * This process's capture queue. CAPTURE_JOB_CONCURRENCY, CAPTURE_JOB_MAX_ATTEMPTS, CAPTURE_JOB_STALE_MS and
+ * CAPTURE_JOB_RETRY_MS tune it (src/lib/ingest/jobs.ts lists what the queue does and does not survive).
+ */
 export function captureJobs() {
   return (g.captureJobs ??= createCaptureJobs<CaptureJobExtra>({
     store: pgCaptureStore,
     process: processCapture,
-    concurrency: num(process.env.CAPTURE_JOB_CONCURRENCY, DEFAULTS.concurrency),
-    maxAttempts: num(process.env.CAPTURE_JOB_MAX_ATTEMPTS, DEFAULTS.maxAttempts),
-    staleMs: num(process.env.CAPTURE_JOB_STALE_MS, DEFAULTS.staleMs),
+    ...captureJobSettings(),
   }));
 }
 
-const SWEEP_MS = 60_000;
-const FIRST_SWEEP_MS = 5_000;
+/**
+ * The queue's and the resume sweep's settings from the environment (defaults in brackets):
+ *  - CAPTURE_JOB_CONCURRENCY [4]: jobs run at once in this process;
+ *  - CAPTURE_JOB_MAX_ATTEMPTS [3]: attempts before a capture is failed (or held in its routed table);
+ *  - CAPTURE_JOB_STALE_MS [180000]: a "processing" row untouched this long is picked up again by a sweep;
+ *  - CAPTURE_JOB_RETRY_MS [2000]: the first retry's delay after a thrown attempt (doubles each time);
+ *  - CAPTURE_JOB_SWEEP_MS [60000]: how often the sweep runs; CAPTURE_JOB_FIRST_SWEEP_MS [5000]: the first one after boot;
+ *  - CAPTURE_JOB_SWEEP_LIMIT [100]: rows one sweep picks up at most (oldest first).
+ * A value that is not a positive number keeps the default.
+ */
+export function captureJobSettings(e: Record<string, string | undefined> = process.env) {
+  return {
+    concurrency: num(e.CAPTURE_JOB_CONCURRENCY, DEFAULTS.concurrency),
+    maxAttempts: num(e.CAPTURE_JOB_MAX_ATTEMPTS, DEFAULTS.maxAttempts),
+    staleMs: num(e.CAPTURE_JOB_STALE_MS, DEFAULTS.staleMs),
+    retryDelayMs: num(e.CAPTURE_JOB_RETRY_MS, DEFAULTS.retryDelayMs),
+    sweepMs: num(e.CAPTURE_JOB_SWEEP_MS, SWEEP_DEFAULTS.sweepMs),
+    firstSweepMs: num(e.CAPTURE_JOB_FIRST_SWEEP_MS, SWEEP_DEFAULTS.firstSweepMs),
+    sweepLimit: Math.floor(num(e.CAPTURE_JOB_SWEEP_LIMIT, SWEEP_DEFAULTS.sweepLimit)),
+  };
+}
+
+export const SWEEP_DEFAULTS = { sweepMs: 60_000, firstSweepMs: 5_000, sweepLimit: 100 } as const;
 
 /**
- * Resumes abandoned captures shortly after boot, then once a minute (a job that hung, or one an instance that went
- * away had claimed). Idempotent: a second call does nothing. Timers are unref'd so they never keep a process alive.
+ * Resumes abandoned captures shortly after boot (CAPTURE_JOB_FIRST_SWEEP_MS), then every CAPTURE_JOB_SWEEP_MS (a job
+ * that hung, or one an instance that went away had claimed). Idempotent: a second call does nothing. Timers are
+ * unref'd so they never keep a process alive.
  */
 export function startCaptureSweeper() {
   if (g.captureSweep) return;
+  const { sweepMs, firstSweepMs, sweepLimit } = captureJobSettings();
   const sweep = () =>
     captureJobs()
-      .resume()
+      .resume(sweepLimit)
       .then((n) => n > 0 && console.info(`capture jobs: resumed ${n} unfinished capture(s)`))
       .catch((e: Error) => console.warn(`capture jobs: resume sweep failed: ${e.message}`));
-  setTimeout(sweep, FIRST_SWEEP_MS).unref?.();
-  g.captureSweep = setInterval(sweep, SWEEP_MS);
+  setTimeout(sweep, firstSweepMs).unref?.();
+  g.captureSweep = setInterval(sweep, sweepMs);
   g.captureSweep.unref?.();
 }
 

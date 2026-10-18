@@ -1,0 +1,94 @@
+/**
+ * The per-capture log line (src/lib/ingest/capture-log.ts) and the capture jobs' settings from the environment
+ * (src/lib/ingest/capture-jobs.ts captureJobSettings). No network, no database.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { captureLine, clipTranscript, failureCode, logCapture, tenantTag, TRANSCRIPT_CHARS } from "@/lib/ingest/capture-log";
+
+const obs = { tenantId: "8a3f0c1e-0000-4000-8000-000000000001", captureId: "cap-1", kind: "voice", stage: "saving", timings: { transcribe: 900, decide: 400 }, ms: 1600 };
+
+test("a saved capture: table, confidence, extract path, stt model and timings; tenant hashed; transcript clipped", () => {
+  const line = captureLine(obs, {
+    id: "cap-1",
+    kind: "voice",
+    status: "saved",
+    transcript: "Planted three tomato seedlings in the north bed after the rain stopped",
+    confidence: 0.91234,
+    recordIds: ["r1"],
+    decision: {
+      model: "jev-latest",
+      app: { id: "a", name: "Garden Journal" },
+      target: { collectionId: "c", key: "plantings", label: "Plantings" },
+      targetConfidence: 0.88,
+      calibratedConfidence: 0.93,
+      extractPath: "fast",
+      stt: { route: "openrouter", model: "x-ai/grok-stt-1.0", attempts: 2, hedged: false, keyterms: 12, homophones: ["tree->three"] },
+    },
+    timings: { transcribe: 910, decide: 410, total: 1580 },
+  });
+  assert.equal(line.evt, "capture");
+  assert.equal(line.tenant, tenantTag(obs.tenantId));
+  assert.ok(!JSON.stringify(line).includes(obs.tenantId), "never the tenant id itself");
+  assert.deepEqual([line.status, line.app, line.table, line.extractPath, line.records], ["saved", "Garden Journal", "Plantings", "fast", 1]);
+  assert.deepEqual([line.confidence, line.confidenceRaw, line.confidenceCalibrated], [0.912, 0.88, 0.93]);
+  assert.deepEqual(line.stt, { route: "openrouter", model: "x-ai/grok-stt-1.0", attempts: 2, keyterms: 12, homophones: ["tree->three"] });
+  assert.deepEqual(line.timings, { transcribe: 910, decide: 410, total: 1580 }, "the row's timings win");
+  assert.equal((line.transcript as string).length, TRANSCRIPT_CHARS + 1);
+});
+
+test("a held capture names its top suggestion and why it was held", () => {
+  const line = captureLine(obs, {
+    id: "cap-2",
+    kind: "text",
+    status: "needs_confirmation",
+    error: "Not sure where this goes",
+    decision: { targetConfidence: 0.41, suggestions: [{ appName: "Market Stall", label: "Sales" }], rescued: { extractPath: "llm" } },
+  });
+  assert.deepEqual([line.app, line.table, line.held, line.extractPath, line.reason], ["Market Stall", "Sales", "unsure", "llm", "Not sure where this goes"]);
+  const unfilled = captureLine(obs, { id: "cap-3", kind: "text", status: "needs_confirmation", decision: { unfilled: "nothing_found", target: { label: "Sessions" } } });
+  assert.equal(unfilled.held, "unfilled:nothing_found");
+});
+
+test("a thrown attempt: status error, the stage it reached, a code and never the message", () => {
+  class SttFailedError extends Error {
+    failures = ["timeout", "http_429"];
+    constructor() {
+      super("speech-to-text failed: Provider returned 429 secret");
+      this.name = "SttFailedError";
+    }
+  }
+  const line = captureLine({ ...obs, stage: "transcribing" }, null, new SttFailedError());
+  assert.deepEqual([line.status, line.stage, line.reason], ["error", "transcribing", "SttFailedError[timeout,http_429]"]);
+  assert.ok(!JSON.stringify(line).includes("secret"));
+  assert.equal(failureCode(Object.assign(new Error("x"), { status: 503 })), "Error:http_503");
+  assert.equal(failureCode("nope"), "error");
+});
+
+test("clipTranscript keeps one line; logCapture prints one JSON line and honours CAPTURE_LOG=off", () => {
+  assert.equal(clipTranscript("  a\n b  "), "a b");
+  const lines: string[] = [];
+  const [info, warn] = [console.info, console.warn];
+  console.info = (m: string) => void lines.push(m);
+  console.warn = (m: string) => void lines.push(m);
+  try {
+    logCapture(obs, { id: "cap-4", kind: "voice", status: "failed", error: "Nothing was heard." });
+    process.env.CAPTURE_LOG = "off";
+    logCapture(obs, { id: "cap-5", kind: "voice", status: "saved" });
+  } finally {
+    delete process.env.CAPTURE_LOG;
+    [console.info, console.warn] = [info, warn];
+  }
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^\[capture\] \{"evt":"capture",/);
+  assert.equal(JSON.parse(lines[0].slice("[capture] ".length)).reason, "Nothing was heard.");
+});
+
+test("captureJobSettings: the sweep and retry knobs come from the environment, bad values keep the defaults", async () => {
+  process.env.DATABASE_URL ??= "postgres://unused@127.0.0.1:1/unused";
+  const { captureJobSettings, SWEEP_DEFAULTS } = await import("@/lib/ingest/capture-jobs");
+  const { DEFAULTS } = await import("@/lib/ingest/jobs");
+  assert.deepEqual(captureJobSettings({}), { ...DEFAULTS, ...SWEEP_DEFAULTS });
+  const s = captureJobSettings({ CAPTURE_JOB_SWEEP_MS: "15000", CAPTURE_JOB_FIRST_SWEEP_MS: "1000", CAPTURE_JOB_SWEEP_LIMIT: "25.7", CAPTURE_JOB_RETRY_MS: "500", CAPTURE_JOB_STALE_MS: "-1" });
+  assert.deepEqual([s.sweepMs, s.firstSweepMs, s.sweepLimit, s.retryDelayMs, s.staleMs], [15_000, 1_000, 25, 500, DEFAULTS.staleMs]);
+});

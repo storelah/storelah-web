@@ -27,7 +27,9 @@ export type FieldOptions = {
 /**
  * "processing": accepted and stored (audio in S3), being worked on in the background (src/lib/ingest/jobs.ts); the
  * job moves it to saved / needs_confirmation / failed. A row stuck in it after a crash is picked up again on boot.
- * The column has no check constraint, so a new status needs no migration.
+ * The column has no check constraint, so a new status needs no migration. Older rows may also hold "handed_off" (a
+ * capture handed to the voice agent by the retired feat/voice-reply branch); no current code writes it, so it is not
+ * listed here (the api Capture contract, which checks against this list, does not accept such a row).
  */
 export const CAPTURE_STATUSES = [
   "processing",

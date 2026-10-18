@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 process.env.DATABASE_URL ??= "postgres://unused@127.0.0.1:1/unused";
 const { flushUsage, setUsagePrices, setUsageWriter } = await import("@/lib/usage/queue");
-const { audioSeconds, hedgedAttempts, keyterms, KEYTERM_LIMITS, STT_POLICY, SttFailedError, sttPolicyFor, transcribe } = await import("@/lib/ai/asr");
+const { audioSeconds, fallbackPolicyFor, hedgedAttempts, keyterms, KEYTERM_LIMITS, STT_FALLBACK_DEFAULT, STT_POLICY, SttFailedError, sttFallbackModel, sttPolicyFor, transcribe } = await import("@/lib/ai/asr");
 
 const policy = { attemptTimeoutMs: 120, hedgeAtMs: [40], maxCalls: 3 };
 const sleep = (ms: number, signal?: AbortSignal) =>
@@ -22,7 +22,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
   });
 
 const realFetch = globalThis.fetch;
-const ENV_NAMES = ["OPENROUTER_API_KEY", "OPENROUTER_STT_MODEL", "OPENROUTER_STT_KEYTERMS"] as const;
+const ENV_NAMES = ["OPENROUTER_API_KEY", "OPENROUTER_STT_MODEL", "OPENROUTER_STT_KEYTERMS", "OPENROUTER_STT_FALLBACK_MODEL", "OPENROUTER_STT_HINT_GRACE_MS"] as const;
 const saved = Object.fromEntries(ENV_NAMES.map((n) => [n, process.env[n]]));
 beforeEach(() => {
   setUsagePrices({});
@@ -30,6 +30,8 @@ beforeEach(() => {
   process.env.OPENROUTER_API_KEY = "test-key";
   delete process.env.OPENROUTER_STT_MODEL;
   delete process.env.OPENROUTER_STT_KEYTERMS;
+  delete process.env.OPENROUTER_STT_FALLBACK_MODEL;
+  delete process.env.OPENROUTER_STT_HINT_GRACE_MS;
 });
 afterEach(async () => {
   globalThis.fetch = realFetch;
@@ -235,7 +237,8 @@ function mockFetch(reply: (body: Body, n: number) => { status: number; json: unk
   return bodies;
 }
 
-test("transcribe: grok-stt-1.0 by default, no hint and no prompt field unless OPENROUTER_STT_KEYTERMS=true", async () => {
+test("transcribe: grok-stt-1.0 by default; no hint and no prompt field with OPENROUTER_STT_KEYTERMS=false", async () => {
+  process.env.OPENROUTER_STT_KEYTERMS = "false";
   const bodies = mockFetch(() => ({ status: 200, json: { text: " Nasi lemak five ringgit. ", language: "en", usage: { seconds: 2.4 } } }));
   const r = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Expenses", "Groceries"], policy);
   assert.equal(r.text, "Nasi lemak five ringgit.");
@@ -247,16 +250,55 @@ test("transcribe: grok-stt-1.0 by default, no hint and no prompt field unless OP
   assert.equal(bodies[0].provider, undefined);
 });
 
-test("transcribe: with OPENROUTER_STT_KEYTERMS=true the names go as xAI key terms", async () => {
-  process.env.OPENROUTER_STT_KEYTERMS = "true";
+test("transcribe: by default the terms go as xAI key terms on the first request", async () => {
   const bodies = mockFetch(() => ({ status: 200, json: { text: "Save five ringgit nasi lemak today." } }));
   const r = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Expenses", "Groceries"], policy);
   assert.equal(r.keyterms, 2);
   assert.deepEqual(bodies[0].provider, { options: { xai: { keyterm: ["Expenses", "Groceries"] } } });
 });
 
-test("transcribe: an empty answer to a hinted request drops the hint for the next attempt", async () => {
-  process.env.OPENROUTER_STT_KEYTERMS = "true";
+test("transcribe: with two requests at once only the first carries the hint, and its answer is preferred within the grace", async () => {
+  const bodies: Body[] = [];
+  globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as Body;
+    bodies.push(body);
+    // The plain request answers first; the hinted one 30 ms later, inside the grace.
+    await sleep(body.provider ? 40 : 10, init?.signal as AbortSignal);
+    return new Response(JSON.stringify({ text: body.provider ? "hinted answer" : "plain answer" }), { status: 200 });
+  }) as typeof fetch;
+  process.env.OPENROUTER_STT_HINT_GRACE_MS = "100";
+  const r = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Garden Log", "Seedlings"], { ...policy, parallel: 2, hedgeAtMs: [500] });
+  assert.equal(r.text, "hinted answer");
+  assert.equal(r.keyterms, 2);
+  assert.deepEqual(bodies.map((b) => !!b.provider), [true, false]);
+});
+
+test("transcribe: a plain answer wins once the grace is over (or at once when the hinted request comes back empty)", async () => {
+  globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as Body;
+    await sleep(body.provider ? 300 : 10, init?.signal as AbortSignal);
+    return new Response(JSON.stringify({ text: body.provider ? "hinted answer" : "plain answer" }), { status: 200 });
+  }) as typeof fetch;
+  process.env.OPENROUTER_STT_HINT_GRACE_MS = "30";
+  const t0 = Date.now();
+  const late = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Garden Log"], { ...policy, attemptTimeoutMs: 1_000, parallel: 2, hedgeAtMs: [800] });
+  assert.equal(late.text, "plain answer");
+  assert.equal(late.keyterms, 0);
+  assert.ok(Date.now() - t0 < 200, "waited the grace, not the hinted request");
+
+  globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as Body;
+    await sleep(body.provider ? 20 : 10, init?.signal as AbortSignal);
+    return new Response(JSON.stringify({ text: body.provider ? "" : "plain answer" }), { status: 200 });
+  }) as typeof fetch;
+  process.env.OPENROUTER_STT_HINT_GRACE_MS = "500";
+  const t1 = Date.now();
+  const empty = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Garden Log"], { ...policy, parallel: 2, hedgeAtMs: [800] });
+  assert.equal(empty.text, "plain answer");
+  assert.ok(Date.now() - t1 < 200, "an empty hinted answer releases the held plain one at once");
+});
+
+test("transcribe: an empty answer to a hinted request leaves the plain request to decide", async () => {
   const bodies = mockFetch((body) => ({ status: 200, json: { text: body.provider ? "" : "Nasi lemak five ringgit." } }));
   const r = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Expenses", "Daily Spending"], policy);
   assert.equal(r.text, "Nasi lemak five ringgit.");
@@ -265,7 +307,6 @@ test("transcribe: an empty answer to a hinted request drops the hint for the nex
 });
 
 test("transcribe: a hint rejected with a 4xx is dropped for the next attempt", async () => {
-  process.env.OPENROUTER_STT_KEYTERMS = "true";
   const bodies = mockFetch((body) => (body.provider ? { status: 400, json: { error: { message: "Provider returned 400", code: 400 } } } : { status: 200, json: { text: "nasi lemak" } }));
   const r = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Expenses"], policy);
   assert.equal(r.text, "nasi lemak");
@@ -275,12 +316,59 @@ test("transcribe: a hint rejected with a 4xx is dropped for the next attempt", a
 
 test("transcribe: a non-xAI OPENROUTER_STT_MODEL (a leftover MAI) is replaced by grok; maxEmpty (2) empty answers fail as unheard", async () => {
   process.env.OPENROUTER_STT_MODEL = "microsoft/mai-transcribe-2";
+  process.env.OPENROUTER_STT_FALLBACK_MODEL = "off";
   const bodies = mockFetch(() => ({ status: 200, json: { text: "" } }));
-  const err = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Expenses"], { ...policy, maxEmpty: STT_POLICY.maxEmpty }).catch((e: unknown) => e);
+  const err = await transcribe(Buffer.from("RIFF"), "audio/wav", [], { ...policy, maxEmpty: STT_POLICY.maxEmpty }).catch((e: unknown) => e);
   assert.ok(err instanceof SttFailedError);
   assert.deepEqual([err.failures, err.unheard], [["empty", "empty"], true]);
   assert.equal(bodies.length, 2);
   assert.ok(bodies.every((b) => b.model === "x-ai/grok-stt-1.0"));
+});
+
+test("transcribe: when grok hears nothing, one request goes to the fallback model, which is recorded", async () => {
+  const bodies = mockFetch((body) => ({ status: 200, json: { text: body.model.startsWith("x-ai/") ? "" : "Planted three seedlings" } }));
+  const r = await transcribe(Buffer.from("RIFF"), "audio/wav", [], { ...policy, maxEmpty: 2 });
+  assert.equal(r.text, "Planted three seedlings");
+  assert.deepEqual([r.model, r.fallbackFrom, r.primaryFailures, r.attempts], [STT_FALLBACK_DEFAULT, "x-ai/grok-stt-1.0", ["empty", "empty"], 3]);
+  assert.deepEqual(bodies.map((b) => b.model), ["x-ai/grok-stt-1.0", "x-ai/grok-stt-1.0", STT_FALLBACK_DEFAULT]);
+  assert.equal(bodies[2].provider, undefined, "the fallback gets no xAI hint");
+});
+
+test("transcribe: a fallback that hears nothing too keeps the capture unheard, with its own code", async () => {
+  process.env.OPENROUTER_STT_FALLBACK_MODEL = "some/other-stt";
+  mockFetch(() => ({ status: 200, json: { text: "" } }));
+  const err = await transcribe(Buffer.from("RIFF"), "audio/wav", [], { ...policy, maxEmpty: 2 }).catch((e: unknown) => e);
+  assert.ok(err instanceof SttFailedError);
+  assert.deepEqual([err.failures, err.unheard], [["empty", "empty", "fallback_empty"], true]);
+});
+
+test("transcribe: no fallback for a provider failure (the job retries it), nor when it is turned off", async () => {
+  const bodies = mockFetch(() => ({ status: 503, json: { error: "down" } }));
+  const err = await transcribe(Buffer.from("RIFF"), "audio/wav", [], policy).catch((e: unknown) => e);
+  assert.ok(err instanceof SttFailedError && !err.unheard);
+  assert.ok(bodies.every((b) => b.model === "x-ai/grok-stt-1.0"));
+  for (const off of ["off", "none", ""]) {
+    process.env.OPENROUTER_STT_FALLBACK_MODEL = off;
+    assert.equal(sttFallbackModel(), null, off);
+  }
+  delete process.env.OPENROUTER_STT_FALLBACK_MODEL;
+  assert.equal(sttFallbackModel(), STT_FALLBACK_DEFAULT);
+  assert.ok(fallbackPolicyFor(3).attemptTimeoutMs >= 8_000 && fallbackPolicyFor(3).maxCalls === 1);
+});
+
+test("hedgedAttempts: a held plain answer does not fire a hedge while it waits", async () => {
+  let calls = 0;
+  const out = await hedgedAttempts(
+    async (signal, i) => {
+      calls++;
+      await sleep(i === 0 ? 200 : 5, signal);
+      return { text: `answer ${i}` };
+    },
+    { attemptTimeoutMs: 500, parallel: 2, hedgeAtMs: [20], maxCalls: 3, preferGraceMs: 60 },
+    (i) => i === 0,
+  );
+  assert.equal(out.value.text, "answer 1");
+  assert.equal(calls, 2);
 });
 
 test("transcribe: a provider error is kept as http_<status>, never its message", async () => {
