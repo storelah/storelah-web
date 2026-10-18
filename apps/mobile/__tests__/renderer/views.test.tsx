@@ -225,9 +225,18 @@ describe("upcoming", () => {
 
   it("lists what is due with the shared relative labels and dates", () => {
     const rows = [
-      { id: "a", title: "Landlord", date: "2026-10-12", time: null, status: "due", overdue: true, subtitle: 1800 },
-      { id: "b", title: "Grocer", date: TODAY, time: "09:30", status: "due", overdue: false },
-      { id: "c", title: "", date: "2026-10-30", time: null, status: null, overdue: false },
+      {
+        id: "a",
+        title: "Landlord",
+        date: "2026-10-12",
+        time: null,
+        status: "due",
+        overdue: true,
+        total: 3,
+        subtitle: 1800,
+      },
+      { id: "b", title: "Grocer", date: TODAY, time: "09:30", status: "due", overdue: false, total: 3 },
+      { id: "c", title: "", date: "2026-10-30", time: null, status: null, overdue: false, total: 3 },
     ];
     draw("upcoming", rows, ctxFor(bills, config));
     expect(screen.getByText("1 overdue")).toBeOnTheScreen();

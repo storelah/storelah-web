@@ -12,6 +12,7 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
 import { useReduceTransparency } from "@/features/shell/useReduceTransparency";
 import { useDockPhase } from "@/store/dock";
+import { useHomeFocused } from "@/store/home";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { VEIL } from "@/ui/tokens";
 
@@ -26,7 +27,9 @@ const VEIL_OUT = FadeOut.duration(VEIL_OUT_MS).easing(EASE_OUT).reduceMotion(KEE
 export function DockVeil() {
   const recording = useDockPhase() === "recording";
   const reduceTransparency = useReduceTransparency();
-  if (!recording) return null;
+  // Home keeps its page while recording: its band turns into the listening card instead.
+  const home = useHomeFocused();
+  if (!recording || home) return null;
   const glass = Platform.OS === "ios" && !reduceTransparency;
   return (
     <Animated.View

@@ -12,7 +12,7 @@ tags: [auth]
     commands:
       - tapOn: "Open"
 - extendedWaitUntil:
-    visible: "Skip|Apps"
+    visible: "Skip|Storelah"
     timeout: 30000
 - runFlow:
     when:

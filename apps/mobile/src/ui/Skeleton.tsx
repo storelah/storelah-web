@@ -10,7 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { EASE_IN_OUT } from "./motion";
-import { COLORS, RADII } from "./tokens";
+import { RADII, useInk } from "./tokens";
 
 export type SkeletonProps = {
   width?: DimensionValue;
@@ -22,8 +22,12 @@ export type SkeletonProps = {
 const PULSE_MS = 900;
 const PULSE_LOW = 0.5;
 
-/** A placeholder block that pulses its opacity while content loads; static under Reduce Motion. */
+/**
+ * A placeholder block that pulses its opacity while content loads; static under Reduce Motion. Filled with the ink's
+ * `surface2`, so it reads on the page, a colour card or the dark band alike.
+ */
 export function Skeleton({ width = "100%", height = 16, radius = RADII.sm, style }: SkeletonProps) {
+  const ink = useInk();
   const reduced = useReducedMotion();
   const opacity = useSharedValue(1);
 
@@ -42,11 +46,11 @@ export function Skeleton({ width = "100%", height = 16, radius = RADII.sm, style
     <Animated.View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.block, { width, height, borderRadius: radius }, style, animated]}
+      style={[styles.block, { width, height, borderRadius: radius, backgroundColor: ink.surface2 }, style, animated]}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  block: { backgroundColor: COLORS.surface2, borderCurve: "continuous" },
+  block: { borderCurve: "continuous" },
 });

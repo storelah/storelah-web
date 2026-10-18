@@ -13,6 +13,7 @@ import { FONTS, SPACE } from "@/ui/tokens";
 
 import { figureStyles, Short } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
+import { useGlance } from "../glance";
 import { defineView, type ViewProps } from "./view";
 
 function SummaryCardView({
@@ -20,6 +21,7 @@ function SummaryCardView({
   ctx,
 }: ViewProps<ConfigOf<"summary_card">, ComponentDataByType["summary_card"]>) {
   const { config } = ctx;
+  const glance = useGlance();
   const field = ctx.field(config.field);
   // Shortened from 1,000 up so a long figure fits the tile, as on the web.
   const short = (n: number) => (config.aggregate === "count" || !field ? shortNumber(n) : shortValue(n, field));
@@ -33,10 +35,17 @@ function SummaryCardView({
       <Text variant="caption" tone="ink3" style={styles.eyebrow} numberOfLines={2}>
         {ctx.title}
       </Text>
-      <View style={styles.bottom}>
-        <Short {...shown} style={figureStyles.big} numberOfLines={1} adjustsFontSizeToFit testID="summary-value" />
+      <View style={glance ? styles.glanceBottom : styles.bottom}>
+        <Short
+          {...shown}
+          style={figureStyles.big}
+          numberOfLines={1}
+          // Not on a glance: Home's sheet fades its cards in, and iOS fits the text to the width it has mid-fade.
+          adjustsFontSizeToFit={!glance}
+          testID="summary-value"
+        />
         {delta && before ? (
-          <View style={styles.compare}>
+          <View style={[styles.compare, glance && styles.glanceCompare]}>
             <Chip tone={delta.tone} testID="summary-delta">
               {delta.text}
             </Chip>
@@ -49,9 +58,12 @@ function SummaryCardView({
             </Text>
           </View>
         ) : null}
-        <Text variant="caption" tone="ink3">
-          {sub}
-        </Text>
+        {/* A glance keeps one line under the figure: the comparison, or the period when there is none. */}
+        {glance && delta ? null : (
+          <Text variant="caption" tone="ink3" style={glance ? styles.glanceSub : undefined}>
+            {sub}
+          </Text>
+        )}
       </View>
     </ColorCard>
   );
@@ -65,5 +77,8 @@ export const summaryCardView = defineView("summary_card", {
 const styles = StyleSheet.create({
   eyebrow: { fontFamily: FONTS.medium },
   bottom: { marginTop: "auto", paddingTop: SPACE.xs, gap: SPACE.xs },
+  glanceBottom: { gap: 0 },
+  glanceCompare: { minHeight: 22, flexWrap: "nowrap" },
+  glanceSub: { lineHeight: 22 },
   compare: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: SPACE.xs },
 });

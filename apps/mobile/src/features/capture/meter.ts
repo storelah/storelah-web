@@ -47,12 +47,19 @@ export type WaveBar = { x: number; y: number; width: number; height: number; alp
 /**
  * The waveform's bars for `levels` (oldest first), `shift` (0..1) of the way to the next reading: each bar steps left
  * by `shift` of a slot, and the newest slides in from the right edge. Height follows the level (at least WAVE_MIN_H,
- * centred); so does the ink, from a quarter to full (web: `globalAlpha = 0.25 + l × 0.75`).
+ * centred); so does the ink, from a quarter to full (web: `globalAlpha = 0.25 + l × 0.75`). `gap` is the space between
+ * bars (Home's listening card draws thinner bars further apart).
  */
-export function waveBars(levels: readonly number[], shift: number, width: number, height: number): WaveBar[] {
+export function waveBars(
+  levels: readonly number[],
+  shift: number,
+  width: number,
+  height: number,
+  gap: number = WAVE_GAP,
+): WaveBar[] {
   "worklet";
-  const bar = (width - WAVE_GAP * (WAVE_BARS - 1)) / WAVE_BARS;
-  const slot = bar + WAVE_GAP;
+  const bar = (width - gap * (WAVE_BARS - 1)) / WAVE_BARS;
+  const slot = bar + gap;
   const offset = Math.min(1, Math.max(0, shift)) * slot;
   const out: WaveBar[] = [];
   const n = levels.length;

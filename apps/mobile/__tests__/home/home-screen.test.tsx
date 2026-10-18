@@ -1,0 +1,337 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { useEffect, type ReactNode } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+
+import { HomeScreen } from "@/features/home/HomeScreen";
+import { qk } from "@/lib/api/queries/keys";
+import { useHomeStore } from "@/store/home";
+
+const mockPush = jest.fn();
+const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush }),
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    mockUseEffect(() => effect(), [effect]);
+  },
+}));
+jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: "ready" }) }));
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "") } }));
+
+let mockPhase: "idle" | "recording" = "idle";
+let mockCards: CaptureCard[] = [];
+jest.mock("@/features/capture/Dock", () => {
+  const { makeMutable } = jest.requireActual<typeof import("react-native-reanimated")>("react-native-reanimated");
+  const meter = { level: makeMutable(0), levels: makeMutable([]), shift: makeMutable(1) };
+  return { useDock: () => ({ phase: mockPhase, queue: null, meter }) };
+});
+jest.mock("@/features/capture/queue", () => ({ useCaptureCards: () => mockCards }));
+
+const ISO = "2026-10-01T00:00:00Z";
+const field = (key: string, type: string, position: number, options: Record<string, unknown> = {}) => ({
+  id: key,
+  key,
+  label: key,
+  type,
+  options,
+  required: false,
+  description: "",
+  position,
+});
+const app = (slug: string, name: string, icon: string) => ({
+  id: `app-${slug}`,
+  slug,
+  name,
+  description: "",
+  color: null,
+  themed: false,
+  icon,
+  iconColor: null,
+  createdAt: ISO,
+});
+const expenses = {
+  id: "c-exp",
+  appId: "app-money",
+  key: "expenses",
+  label: "Expenses",
+  description: "",
+  dateFieldKey: "date",
+  position: 0,
+  createdAt: ISO,
+  fields: [
+    field("date", "date", 0),
+    field("item", "text", 1),
+    field("amount", "currency", 2, { currency: "MYR" }),
+    field("payment", "select", 3, { choices: [{ value: "cash", label: "Cash" }] }),
+  ],
+};
+const tasks = {
+  ...expenses,
+  id: "c-tasks",
+  appId: "app-todos",
+  key: "tasks",
+  dateFieldKey: null,
+  fields: [field("task", "text", 0), field("due", "date", 1), field("status", "select", 2)],
+};
+const comp = (id: string, type: string, config: Record<string, unknown>) => ({
+  id,
+  type,
+  version: 1,
+  title: id,
+  config,
+  position: 0,
+});
+const TODAY = "2026-10-16";
+
+let mockPending: { captureId: string; transcript: string }[] = [];
+let seedSummary = true;
+/** Money's Overview has a figure card, so its glance reads the batch (left unseeded). */
+let moneyGlance = false;
+function seed() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(qk.apps, {
+    apps: [
+      { ...app("money", "Money", "wallet"), collections: [expenses] },
+      { ...app("todos", "To-dos", "check"), collections: [tasks] },
+    ],
+  });
+  const bundle = (a: ReturnType<typeof app>, cols: unknown[], components: unknown[]) => ({
+    app: a,
+    collections: cols,
+    components,
+    theme: { name: null, chart: [], tokens: {} },
+    views: ["overview", "data"],
+    today: TODAY,
+  });
+  client.setQueryData(
+    qk.app("money"),
+    bundle(
+      app("money", "Money", "wallet"),
+      [expenses],
+      [comp("spent", moneyGlance ? "summary_card" : "table", { collection: "expenses" })],
+    ),
+  );
+  client.setQueryData(
+    qk.app("todos"),
+    bundle(
+      app("todos", "To-dos", "check"),
+      [tasks],
+      [
+        comp("next", "upcoming", {
+          collection: "tasks",
+          dateField: "due",
+          titleField: "task",
+          statusField: "status",
+          doneValue: "done",
+        }),
+      ],
+    ),
+  );
+  // The to-do list is the Upcoming card's own rows, from the Overview batch.
+  client.setQueryData(qk.appData("todos", []), {
+    components: {
+      next: {
+        ok: true,
+        data: [
+          {
+            id: "t1",
+            title: "Renew road tax",
+            date: "2026-10-17",
+            time: null,
+            status: "todo",
+            overdue: false,
+            total: 4,
+          },
+        ],
+      },
+    },
+    today: TODAY,
+    filters: [],
+  });
+  // Today's entries and the day's sum come with the table's summary (todayEntries on the server).
+  if (seedSummary)
+    client.setQueryData(qk.collectionSummary("c-exp"), {
+      total: 19,
+      pending: mockPending,
+      today: {
+        rows: [
+          { id: "r1", seq: 19, source: "form", data: { date: TODAY, item: "Teh tarik", amount: 2, payment: "cash" } },
+        ],
+        sum: 121,
+      },
+    });
+  client.setQueryData(qk.collectionSummary("c-tasks"), { total: 7, pending: [], today: { rows: [], sum: null } });
+  return client;
+}
+
+const metrics = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, bottom: 34, left: 0, right: 0 } };
+let client: QueryClient | null = null;
+function show() {
+  client = seed();
+  const qc = client;
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <SafeAreaProvider initialMetrics={metrics}>
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    </SafeAreaProvider>
+  );
+  return render(<HomeScreen />, { wrapper });
+}
+
+afterEach(() => {
+  client?.clear();
+  client = null;
+});
+
+beforeEach(() => {
+  mockPhase = "idle";
+  mockCards = [];
+  mockPending = [];
+  seedSummary = true;
+  moneyGlance = false;
+  mockPush.mockClear();
+  useHomeStore.setState({ focused: false, slug: null });
+});
+
+describe("Home", () => {
+  it("shows the first app's Today, and opens the app and its full list", () => {
+    show();
+    expect(useHomeStore.getState().focused).toBe(true);
+    expect(screen.getByRole("tab", { name: "Money", selected: true })).toBeOnTheScreen();
+    expect(screen.getByText("Teh tarik")).toBeOnTheScreen();
+    // The day's total is the server's sum over every entry of the day, not the rows the card lists.
+    expect(screen.getAllByText(/RM\s121\.00/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Cash")).toBeOnTheScreen();
+    fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/money");
+    fireEvent(screen.getByRole("link", { name: "All 19 in Money" }), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data");
+  });
+
+  it("selects another app from the switcher and lists its open tasks", () => {
+    show();
+    act(() => {
+      fireEvent(screen.getByRole("tab", { name: "To-dos" }), "accessibilityAction", {
+        nativeEvent: { actionName: "activate" },
+      });
+    });
+    expect(useHomeStore.getState().slug).toBe("todos");
+    expect(screen.getByRole("tab", { name: "To-dos", selected: true })).toBeOnTheScreen();
+    expect(screen.getByText("To do · 4 open")).toBeOnTheScreen();
+    // The sheet's glance draws the same Upcoming card: the Today card lists its rows too.
+    const today = within(screen.getByTestId("home-today"));
+    expect(today.getByText("Renew road tax")).toBeOnTheScreen();
+    expect(today.getByText("Tomorrow")).toBeOnTheScreen();
+    // The card's rows come from the Overview batch: the to-do table itself is never paged through.
+    expect(client?.getQueryState(qk.collectionRows("c-tasks"))).toBeUndefined();
+  });
+
+  it("draws a capture on its way as a row at the top of Today, with its step in a word", () => {
+    mockCards = [
+      {
+        key: "k1",
+        kind: "text",
+        heard: "teh tarik ringgit two",
+        state: "thinking",
+        stage: "understanding",
+        createdAt: 0,
+      },
+    ];
+    show();
+    expect(screen.getByText("“teh tarik ringgit two”")).toBeOnTheScreen();
+    expect(screen.getByText("Choosing app")).toBeOnTheScreen();
+  });
+
+  it("turns into the listening card while recording", () => {
+    mockPhase = "recording";
+    show();
+    expect(screen.getByTestId("home-listening")).toBeOnTheScreen();
+    expect(screen.getByTestId("home-listen-card")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-switcher")).toBeNull();
+    expect(screen.queryByTestId("home-today")).toBeNull();
+  });
+
+  it("keeps a routed capture as one row until its save lands, not also as a pending row", () => {
+    mockCards = [
+      {
+        key: "k1",
+        kind: "text",
+        heard: "teh tarik ringgit two",
+        state: "filed",
+        routed: true,
+        captureId: "cap-1",
+        stage: "routed",
+        stageDetail: { app: "Money", appSlug: "money" },
+        createdAt: 0,
+      },
+    ];
+    mockPending = [{ captureId: "cap-1", transcript: "teh tarik ringgit two" }];
+    show();
+    expect(screen.getAllByText("“teh tarik ringgit two”")).toHaveLength(1);
+    expect(screen.getByText("Saving")).toBeOnTheScreen();
+    expect(screen.queryByText("Filling in")).toBeNull();
+  });
+
+  it("lets the floating cards show captures while the Today card is not drawn", async () => {
+    show();
+    expect(useHomeStore.getState().inline).toBe(true);
+    // No apps yet (the starters): no Today card to draw the rows in.
+    act(() => client?.setQueryData(qk.apps, { apps: [] }));
+    await waitFor(() => expect(useHomeStore.getState().inline).toBe(false));
+    expect(screen.queryByTestId("home-today")).toBeNull();
+  });
+
+  it("heads Today without a total until its list is read, never a zero figure", () => {
+    seedSummary = false;
+    const before = globalThis.fetch;
+    globalThis.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    try {
+      show();
+      expect(screen.getByTestId("home-today")).toBeOnTheScreen();
+      expect(screen.getByText("Today")).toBeOnTheScreen();
+      expect(screen.queryByText(/RM 0\.00/)).toBeNull();
+      expect(screen.queryByText("Nothing yet today")).toBeNull();
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
+
+  it("says when today's entries did not load, instead of showing an empty day", async () => {
+    seedSummary = false;
+    const fetchMock = jest.fn(() => Promise.reject(new TypeError("offline")));
+    const before = globalThis.fetch;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      show();
+      await waitFor(() => expect(screen.getByText("Money did not load.")).toBeOnTheScreen());
+      expect(screen.queryByText("Nothing yet today")).toBeNull();
+      expect(screen.getByRole("button", { name: "Try Again" })).toBeOnTheScreen();
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
+
+  it("says when the glance cards did not load, instead of pulsing forever", async () => {
+    moneyGlance = true;
+    const fetchMock = jest.fn(() => Promise.reject(new TypeError("offline")));
+    const before = globalThis.fetch;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      show();
+      await waitFor(() => expect(screen.getByTestId("home-glance-error")).toBeOnTheScreen());
+      expect(screen.getByText("These cards did not load")).toBeOnTheScreen();
+      fetchMock.mockClear();
+      fireEvent(screen.getByRole("button", { name: "Try Again" }), "accessibilityAction", {
+        nativeEvent: { actionName: "activate" },
+      });
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
+});

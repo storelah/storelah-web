@@ -39,7 +39,8 @@ export function DeleteApp({ app }: { app: Pick<AppBundle["app"], "slug" | "name"
       onSuccess: () => {
         haptic.success();
         AccessibilityInfo.announceForAccessibility(`${app.name} deleted`);
-        // The page keeps drawing its cached bundle while it closes; with no screen left on it, that cache is collected.
+        // Back to Home (the Apps tab's first screen). The page keeps drawing its cached bundle while it closes; with no
+        // screen left on it, that cache is collected.
         router.navigate("/apps" as Href);
       },
       onError: (e) => {

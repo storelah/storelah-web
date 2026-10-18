@@ -386,6 +386,40 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
     assert.equal(await lib.collectionSummary(tenantIds[0], randomUUID()), null);
   });
 
+  test("collectionSummary's today: the newest of today's entries and the day's sum over every one of them", async () => {
+    const { t, eq, withTenant, localToday, addLocalDays } = lib;
+    const tenantId = tenantIds[0];
+    const today = localToday();
+    const spendId = await withTenant(tenantId, async (tx) => {
+      const [base] = await tx.select({ appId: t.collections.appId }).from(t.collections).where(eq(t.collections.id, collectionId));
+      const [col] = await tx
+        .insert(t.collections)
+        .values({ tenantId, appId: base.appId, key: "today_spend", label: "Spend", dateFieldKey: "date", position: 9 })
+        .returning({ id: t.collections.id });
+      await tx.insert(t.fields).values([
+        { tenantId, collectionId: col.id, key: "date", label: "Date", type: "date" as const, position: 0 },
+        { tenantId, collectionId: col.id, key: "item", label: "Item", type: "text" as const, position: 1 },
+        { tenantId, collectionId: col.id, key: "amount", label: "Amount", type: "currency" as const, position: 2 },
+      ]);
+      // Five of today's entries (more than the card shows), then older ones and an undated one, entered after them.
+      const rows = [
+        ...[1, 2, 3, 4, 5].map((n) => ({ date: today, item: `today ${n}`, amount: n })),
+        { date: addLocalDays(today, -1), item: "yesterday", amount: 100 },
+        { date: "", item: "undated", amount: 50 },
+      ];
+      for (const data of rows) await tx.insert(t.records).values({ tenantId, collectionId: col.id, data, source: "form" });
+      return col.id;
+    });
+    const body = await lib.collectionSummary(tenantId, spendId);
+    assert.ok(body);
+    assertShape(lib.CollectionSummaryResponse, wire(body), "collectionSummary");
+    assert.deepEqual(
+      body.today.rows.map((r) => r.data.item),
+      ["today 5", "today 4", "today 3"],
+    );
+    assert.equal(body.today.sum, 15);
+  });
+
   test("the captures page with the server's now matches CaptureLogPage; another tenant sees none of it", async () => {
     // The same body as src/app/api/captures/route.ts.
     const page = await lib.captureLog(tenantIds[0], {});

@@ -9,7 +9,7 @@ import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import AppsScreen from "../../app/(tabs)/apps/index";
+import AppsScreen from "../../app/(tabs)/apps/all_apps";
 import { editReducer, handlesBack, IDLE, onTrash, TRASH_PAD, type EditState } from "@/features/apps/EditMode";
 import { trashCaption } from "@/features/apps/EditModeTrash";
 import { qk } from "@/lib/api/queries/keys";

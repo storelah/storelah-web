@@ -211,7 +211,13 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
     },
   },
   componentData: { response: { type: "form", version: 1, data: null, today: day, filters: [] } },
-  collectionSummary: { response: { total: 4, pending: [{ captureId: uuid, transcript: "teh" }] } },
+  collectionSummary: {
+    response: {
+      total: 4,
+      pending: [{ captureId: uuid, transcript: "teh" }],
+      today: { rows: [{ id: uuid, seq: 4, data: { amount: 2 }, source: "voice" }], sum: 2 },
+    },
+  },
   conversations: { response: { conversations: [{ id: uuid, title: "Gym log", updatedAt: at }] } },
   conversation: {
     response: { id: uuid, title: "Gym log", templateSlug: null, messages: [{ id: "m1", role: "user" }] },

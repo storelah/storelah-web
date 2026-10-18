@@ -238,3 +238,44 @@ export function heatShade(
   }
   return { bg: mixHex(palette.data, palette.surface, mix / 100), ink: strong ? palette.dataInk : palette.ink2, strong };
 }
+
+/**
+ * Home (app/(tabs)/apps/index.tsx): a light sheet over a dark band. The band's inks re-declare the neutrals for dark
+ * ground (DarkInkProvider), so Text, Icon and Chip read correctly inside it without knowing where they sit.
+ */
+export const HOME = {
+  /** The band under the sheet, the Today card on it, and the raised fills inside (the "Aa" badge, a stop button). */
+  band: "#0a0a0a",
+  card: "#1c1c1e",
+  raised: "#2c2c2e",
+  /** The selected app's name in the switcher, and the work-in-progress arc of a capture row. */
+  active: "#5aa2f6",
+  /** The "Listening" word's sweep: a soft grey with a white highlight passing through it. */
+  shinyBase: "#b5b5b5",
+  shinyLight: "#ffffff",
+  /** The stop button's top highlight and its rim (the orb's halo stays around it). */
+  stopShine: "rgba(255, 255, 255, 0.10)",
+  stopRim: "#8fdcffb3",
+  /** A hairline on the dark ground (the "Aa" badge's edge). */
+  hairline: "rgba(255, 255, 255, 0.10)",
+} as const;
+
+/** The neutrals on the dark band: white ink, the band's own surfaces, status colours lifted to read on black. */
+export const DARK_INK: Ink = {
+  bg: HOME.band,
+  surface: HOME.card,
+  surface2: HOME.raised,
+  line: HOME.hairline,
+  lineStrong: "rgba(255, 255, 255, 0.18)",
+  ink: "#ffffff",
+  ink2: "#a1a1aa",
+  ink3: "#8b8b94",
+  ok: "#4ade80",
+  warn: "#fbbf24",
+  bad: "#f87171",
+};
+
+/** Re-declares the neutrals below it for the dark band (Home's switcher, Today card and tab bar). */
+export function DarkInkProvider({ children }: { children: ReactNode }) {
+  return createElement(InkContext.Provider, { value: DARK_INK }, children);
+}

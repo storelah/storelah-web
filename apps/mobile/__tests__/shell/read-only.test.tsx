@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import AppsScreen from "../../app/(tabs)/apps/index";
+import AppsScreen from "../../app/(tabs)/apps/all_apps";
 import LogsScreen from "../../app/(tabs)/logs/index";
 import { useSession, type SessionState } from "@/lib/auth/session";
 

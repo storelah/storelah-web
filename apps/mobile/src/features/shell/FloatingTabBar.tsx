@@ -2,14 +2,15 @@
 // the orb is an action, not a tab). Blurred glass on iOS; opaque on Android and under Reduce Transparency. Tab
 // switches never animate, so the selected capsule just moves.
 import { BlurView } from "expo-blur";
-import type { Tabs } from "expo-router";
+import { router, type Tabs } from "expo-router";
 import type { ComponentProps, ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { LINKS } from "@/lib/links";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { COLORS, DarkInkProvider, HOME, RADII, SPACE } from "@/ui/tokens";
 
 import { StaticOrb } from "./StaticOrb";
 import { useReduceTransparency } from "./useReduceTransparency";
@@ -23,6 +24,8 @@ export type FloatingTabBarProps = TabBarProps & {
   orb?: ReactNode;
   /** The tabs hold still and step back (while recording, so the page behind the veil never changes); the orb stays. */
   locked?: boolean;
+  /** "dark": on Home's dark band, the bar has no pill of its own: white and grey glyphs straight on the band. */
+  tone?: "light" | "dark";
 };
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
@@ -32,6 +35,13 @@ const TABS: Record<string, { label: string; icon: IconName }> = {
 
 export const ORB_SIZE = 56;
 export const TAB_BAR_HEIGHT = 64;
+/** The Apps tab's stack is on its first screen, Home (app/(tabs)/apps/index.tsx), or has not drawn yet. */
+export function atHome(route: TabBarProps["state"]["routes"][number]): boolean {
+  const nested = route.state;
+  if (!nested || nested.index == null) return true;
+  return nested.index === 0 && nested.routes[0]?.name === "index";
+}
+
 // The pill floats this far above the home indicator, or above the screen edge when there is none.
 export const dockBottom = (insetBottom: number) => Math.max(insetBottom, SPACE.sm + SPACE.xs);
 
@@ -51,10 +61,12 @@ export function FloatingTabBar({
   hidden = false,
   orb,
   locked = false,
+  tone = "light",
 }: FloatingTabBarProps) {
   const reduceTransparency = useReduceTransparency();
   if (hidden) return null;
-  const glass = Platform.OS === "ios" && !reduceTransparency;
+  const dark = tone === "dark";
+  const glass = Platform.OS === "ios" && !reduceTransparency && !dark;
 
   const tab = (name: string) => {
     const index = state.routes.findIndex((r) => r.name === name);
@@ -63,6 +75,11 @@ export function FloatingTabBar({
     const focused = state.index === index;
     const { label, icon } = TABS[name];
     const onPress = () => {
+      // Apps on Home: its grid. (Again on the grid or an app, the stack pops back to Home, as any tab's does.)
+      if (focused && name === "apps" && atHome(route)) {
+        router.push(LINKS.appsGrid);
+        return;
+      }
       const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
       if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
     };
@@ -73,20 +90,25 @@ export function FloatingTabBar({
         disabled={locked}
         accessibilityRole="tab"
         accessibilityLabel={label}
+        accessibilityHint={focused && name === "apps" && atHome(route) ? "Shows all apps" : undefined}
         accessibilityState={{ selected: focused }}
         testID={`tab-${name}`}
         style={styles.slot}
       >
-        <View style={[styles.capsule, focused && styles.capsuleOn, locked && styles.locked]}>
-          <Icon name={icon} size={24} tone={focused ? "ink" : "ink2"} strokeWidth={focused ? 2 : 1.7} />
+        <View style={[styles.capsule, focused && !dark && styles.capsuleOn, locked && styles.locked]}>
+          <Icon name={icon} size={24} tone={focused ? "ink" : dark ? "ink3" : "ink2"} strokeWidth={focused ? 2 : 1.7} />
         </View>
       </PressableScale>
     );
   };
 
-  return (
+  const bar = (
     <View pointerEvents="box-none" testID="tab-bar-dock" style={[styles.dock, { bottom: dockBottom(insets.bottom) }]}>
-      <View accessibilityRole="tablist" testID="tab-bar" style={[styles.pill, !glass && styles.opaque]}>
+      <View
+        accessibilityRole="tablist"
+        testID="tab-bar"
+        style={[styles.pill, dark ? styles.bare : !glass && styles.opaque]}
+      >
         {glass ? (
           // The glass is clipped to the pill on its own, so the orb can swell past the bar's edge (×1.25 recording).
           <View pointerEvents="none" style={styles.glass}>
@@ -116,6 +138,7 @@ export function FloatingTabBar({
       </View>
     </View>
   );
+  return dark ? <DarkInkProvider>{bar}</DarkInkProvider> : bar;
 }
 
 const styles = StyleSheet.create({
@@ -143,6 +166,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   opaque: { backgroundColor: COLORS.bg },
+  // The band's own black: unseen on Home's band, and still a ground for the light icons wherever the sheet runs
+  // under the bar (the starters, very large text).
+  bare: { borderWidth: 0, backgroundColor: HOME.band },
   slot: { flex: 1, alignItems: "center", justifyContent: "center" },
   locked: { opacity: 0.4 },
   capsule: {

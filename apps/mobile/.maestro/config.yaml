@@ -19,6 +19,7 @@ executionOrder:
   # By each flow's name (its `name:`), not its file name.
   flowsOrder:
     - "Sign in with a dev session"
+    - "Home pages through apps"
     - "Apps grid opens an app"
     - "Every view type renders"
     - "Add and delete entries"

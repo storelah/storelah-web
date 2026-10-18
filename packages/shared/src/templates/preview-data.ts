@@ -435,9 +435,10 @@ export function previewUpcoming(t: PreviewTable, cfg: UpcomingConfig, today: str
   const limit = cfg.limit ?? UPCOMING_DEFAULTS.limit;
   const from = dayStart(addLocalDays(today, -Math.max(0, Math.min(overdueDays, MAX_DAY_SPAN))));
   const datetime = fieldOf(t, cfg.dateField)?.type === "datetime";
-  return t.entries
+  const due = t.entries
     .map((e) => ({ e, ms: tsOf(t, e, cfg.dateField) }))
-    .filter(({ e, ms }) => ms !== null && ms >= from && !(cfg.statusField && cfg.doneValue != null && text(e.data[cfg.statusField]) === cfg.doneValue))
+    .filter(({ e, ms }) => ms !== null && ms >= from && !(cfg.statusField && cfg.doneValue != null && text(e.data[cfg.statusField]) === cfg.doneValue));
+  return due
     .sort((a, b) => a.ms! - b.ms! || a.e.seq - b.e.seq)
     .slice(0, Math.max(1, Math.min(limit, MAX_UPCOMING)))
     .map(({ e, ms }) => {
@@ -449,6 +450,7 @@ export function previewUpcoming(t: PreviewTable, cfg: UpcomingConfig, today: str
         time: datetime ? l.time : null,
         status: cfg.statusField ? text(e.data[cfg.statusField]) : null,
         overdue: l.day < today,
+        total: due.length,
         ...(cfg.subtitleField ? { subtitle: e.data[cfg.subtitleField] ?? null } : {}),
       };
     });
