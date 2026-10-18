@@ -52,6 +52,17 @@ export const tenants = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
+    /**
+     * The tenant's locale profile (src/lib/ingest/locale.ts): the currency a money field without its own reads in
+     * (ISO 4217), the time zone "today" and "now" are read in (IANA), and the language and region (BCP 47) that names
+     * the currency and orders dates. Defaults until a device tells otherwise: adopted from the first capture's device
+     * locale (x-locale, x-time-zone) while `locale_set_at` is null, then kept.
+     */
+    currency: text("currency").notNull().default("MYR"),
+    timeZone: text("time_zone").notNull().default("Asia/Kuala_Lumpur"),
+    locale: text("locale").notNull().default("en-MY"),
+    /** When the profile was set from a device (or by the person); null = still the defaults, never seen. */
+    localeSetAt: timestamp("locale_set_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   () => [
