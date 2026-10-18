@@ -16,6 +16,7 @@ import { CAPTURE_CHANGED, createCaptureQueue, type CaptureChangedDetail, type Ca
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { canKeepalive, type OutboxItem } from "./outbox-core";
 import { allItems, deleteItem, putItem, registerOutboxWorker, requestBackgroundSync, updateItem } from "./outbox";
+import { localeHeaders } from "@storelah/shared/capture/locale";
 
 export { CAPTURE_CHANGED, NEEDS_NOTICE, type CaptureCard, type CaptureChangedDetail, type PendingRow } from "@storelah/shared/capture/queue-core";
 
@@ -54,7 +55,8 @@ async function upload(item: OutboxItem) {
     method: "POST",
     // The key also as a header: the server answers a resend of a stored entry before counting it against the rate
     // limit (src/app/api/capture/route.ts).
-    headers: typeof body === "string" ? { "content-type": "application/json", "x-capture-key": item.key } : { "x-capture-key": item.key },
+    // The device's locale and time zone too: the tenant's first capture adopts them (src/lib/ingest/locale.ts).
+    headers: typeof body === "string" ? { "content-type": "application/json", "x-capture-key": item.key, ...localeHeaders() } : { "x-capture-key": item.key, ...localeHeaders() },
     body,
     // Small entries (every typed one, a second or two of audio) finish even if the page goes away mid-request.
     keepalive: canKeepalive(item),

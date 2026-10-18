@@ -70,7 +70,9 @@ export function buildRecord(
   const used = new Set<string>();
   const ambiguous: ValueRole[] = [];
   let confidence = 1;
-  const of = (role: ValueRole) => parsed.candidates.filter((c) => c.role === role);
+  // The values to place; the text span below still cuts them out of `parsed` as said.
+  const values = splitParts(table, parsed);
+  const of = (role: ValueRole) => values.candidates.filter((c) => c.role === role);
 
   /** One candidate of a role: the only one, or Jev's confident pick among several, else the role is ambiguous. */
   const pickOne = (role: ValueRole): Candidate | null => {
@@ -108,7 +110,7 @@ export function buildRecord(
   for (const f of numbers) {
     const fu = fieldUnit(f);
     if (!fu) continue;
-    const c = parsed.candidates.find((x) => x.role === "quantity" && !used.has(x.key) && (canonicalUnit(x.unit) === fu || CONVERT[fu]?.[canonicalUnit(x.unit) ?? ""] !== undefined));
+    const c = values.candidates.find((x) => x.role === "quantity" && !used.has(x.key) && (canonicalUnit(x.unit) === fu || CONVERT[fu]?.[canonicalUnit(x.unit) ?? ""] !== undefined));
     if (!c) continue;
     const cu = canonicalUnit(c.unit)!;
     data[f.key] = cu === fu ? c.value : Math.round((c.value as number) * CONVERT[fu][cu] * 1000) / 1000;
@@ -117,7 +119,7 @@ export function buildRecord(
   for (const f of numbers) {
     if (data[f.key] !== null) continue;
     const fu = fieldUnit(f);
-    const free = parsed.candidates.filter(
+    const free = values.candidates.filter(
       (x) => !used.has(x.key) && ((x.role === "quantity" && !claimed.has(canonicalUnit(x.unit) ?? "")) || (x.role === "number" && !fu)),
     );
     // A unit field never takes a bare number: "run 30" could be minutes or km.
@@ -179,8 +181,26 @@ export function buildRecord(
 
   const clean = dropInvalid(table.fields, data);
   const missing = table.requiredFieldKeys.filter((k) => clean[k] === null || clean[k] === undefined);
-  const unused = parsed.candidates.filter((c) => (c.role === "amount" || c.role === "number" || c.role === "quantity") && !used.has(c.key));
+  const unused = values.candidates.filter((c) => (c.role === "amount" || c.role === "number" || c.role === "quantity") && !used.has(c.key));
   return { data: clean, missing, confidence, ambiguous, unused };
+}
+
+/**
+ * A price said as two numbers ("sixty twelve", parsed as 60.12 with parts [60, 12]) is two values for a table with no
+ * money field and two or more number fields (weight and reps); anywhere else it stays one value.
+ */
+export function splitParts(table: Pick<RecordTable, "fields">, parsed: ParsedValues): ParsedValues {
+  if (!parsed.candidates.some((c) => c.parts)) return parsed;
+  if (table.fields.some((f) => f.type === "currency") || table.fields.filter((f) => f.type === "number").length < 2) return parsed;
+  const candidates = parsed.candidates.flatMap((c): Candidate[] => {
+    if (!c.parts) return [c];
+    const { parts, ...rest } = c;
+    return [
+      { ...rest, key: `${c.key}a`, role: "number", value: parts[0] },
+      { ...rest, key: `${c.key}b`, role: "number", value: parts[1] },
+    ];
+  });
+  return { ...parsed, candidates };
 }
 
 /** validateRecord on the whole row; when it fails, field by field, nulling each value its field rejects. */
@@ -195,9 +215,21 @@ export function dropInvalid(fields: Field[], data: Record<string, unknown>): Rec
   return out;
 }
 
-const FILLERS = /\b(uh+|um+|umm+|erm+|er|eh+|ah+|ahh+|hmm+|mm+|lah|leh|lor|loh|meh|mah|wor|ya|yeah|okay|ok|so|like|actually|basically|you know)\b/gi;
-const LEAD =
-  /^\s*(?:(?:hey|hi|please|tolong|can you|could you|boleh)\s+)*(?:i\s+(?:just\s+)?(?:spent|paid|bought|had|did|went|want to add|wanna add|need to add)|(?:i\s+)?(?:need|have|got|must)\s+to\s+(?:buy|get)|remind me to|(?:i\s+)?(?:spent|paid|add|log|record|save|catat|note|put|masukkan|simpan|tambah|buy)\b|(?:saya\s+|nak\s+|kena\s+)?(?:beli|bayar|belanja))\s*/i;
+const FILLERS = /\b(uh+|um+|umm+|erm+|er|eh+|ah+|ahh+|hmm+|mm+|lah|leh|lor|loh|meh|mah|wor|ya|yeah|okay|ok|so|like|actually|basically|you know|i mean|i said|i think|i guess|let me see|let's see)\b/gi;
+/**
+ * Generic verbs a speaker puts before the thing itself ("I ate …", "I got …", "I went …"): what they did, not what to
+ * store. Only after "I" at the start; a verb that IS the content ("ran", "read", "swam") is kept.
+ */
+const SPEAKER_VERBS = "spent|paid(?: for)?|bought|had|ate|drank|got|ordered|grabbed|took|did|went|made|want to add|wanna add|need to add";
+const LEAD = new RegExp(String.raw`^\s*(?:(?:hey|hi|please|tolong|can you|could you|boleh|just now|earlier)\s+)*(?:i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\b|(?:i\s+)?(?:need|have|got|must)\s+to\s+(?:buy|get)|remind me to|(?:i\s+)?(?:spent|paid|add|log|record|save|catat|note|put|masukkan|simpan|tambah|buy)\b|(?:saya\s+|nak\s+|kena\s+)?(?:beli|bayar|belanja))\s*`, "i");
+/** When-words left once the dates are cut: "fried rice just now", "lunch earlier", "paid already". */
+const TRAIL_WHEN = /\s+(?:just now|earlier|already|a (?:moment|while|bit) ago|right now|tadi|just|each|both|apiece)\s*$/i;
+const LONE_I = /^\s*i\s+(?=\S)/i;
+/**
+ * A transaction verb and its article in front of the thing: "sold a tote bag", "bought the lamp", "got some soap". The
+ * verb says what happened to the thing; the text field names the thing.
+ */
+const VERB_ARTICLE = new RegExp(String.raw`^\s*(?:i\s+)?(?:just\s+)?(?:bought|sold|got|ordered|received|sent|gave|returned|rented|borrowed|lent|paid for)\s+(?:a|an|the|some|my|one)\s+(?=\S)`, "i");
 const TRAIL_TARGET = /\s+(?:to|in|into|under|dalam|ke dalam)\s+(?:my\s+)?[\w\s-]{0,24}(?:list|to-?dos?|tasks?|notes?|expenses?|log|table)\s*$/i;
 const DANGLING = /^(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|it|it's|its|ke|di)\b\s*|\s*\b(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|ke|di|total|only|je|jer|saja|sahaja)$/i;
 /** Words that introduce how something was paid or what kind it was: "bayar cash", "paid by card", "guna tng". */
@@ -229,6 +261,39 @@ export function cleanTextSpan(transcript: string, parsed: ParsedValues): string 
   for (const c of [...parsed.candidates].sort((a, b) => b.span[0] - a.span[0])) s = `${s.slice(0, c.span[0])} ${s.slice(c.span[1])}`;
   s = s.replace(FILLERS, " ").replace(/[,.;:!?]+/g, " ").replace(/\s+/g, " ").trim();
   s = s.replace(LEAD, "").replace(TRAIL_TARGET, "");
-  for (let k = 0; k < 4; k++) s = s.replace(DANGLING, "").trim();
+  for (let k = 0; k < 4; k++) s = s.replace(DANGLING, "").replace(TRAIL_WHEN, "").trim();
+  s = s.replace(VERB_ARTICLE, "");
+  // "I fried rice": a lone "I" left in front once its verb was misheard or cut.
+  if (LONE_I.test(s)) s = s.replace(LONE_I, "");
+  for (let k = 0; k < 2; k++) s = s.replace(DANGLING, "").trim();
   return s.replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+const HESITATION = /(^|[\s,])(?:uh+|um+|umm+|erm+|er|hmm+|mm+)(?=$|[\s,.!?])/gi;
+const LEAD_DISCOURSE = new RegExp(
+  String.raw`^\s*(?:(?:so|okay|ok|oh|actually|basically|yeah|ya|and|just now|earlier)\b[\s,]*|(?:i\s+(?:said|mean|think|guess)|you know|let me see|let's see)\b[\s,]*|i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\s+(?=\S))`,
+  "i",
+);
+const TRAIL_DISCOURSE = /[\s,]+(?:lah|leh|lor|meh|ah|ya|yeah|okay|ok|you know|just now|earlier|already|a (?:moment|while|bit) ago|right now)\s*[.!?]*$/i;
+
+/**
+ * A text value as a person would type it: the hesitations ("uh", "um"), a leading discourse marker or speaker verb
+ * ("I said …", "so …", "I ate …"), a trailing when-word or particle ("… just now", "… lah") and the punctuation
+ * around it removed. Every other word is kept, inside and around; nothing is ever cut down to nothing (the value is
+ * returned as it was). `note`: a free-prose field keeps its sentence and loses the hesitations only.
+ */
+export function cleanTextValue(value: string, note = false): string {
+  const original = value.replace(/\s+/g, " ").trim();
+  let s = original.replace(HESITATION, "$1").replace(/\s+/g, " ").replace(/^[\s,]+/, "").trim();
+  if (!note) {
+    for (let k = 0; k < 4; k++) {
+      const before = s;
+      s = s.replace(LEAD_DISCOURSE, "").replace(TRAIL_DISCOURSE, "").replace(VERB_ARTICLE, "").trim();
+      if (s === before) break;
+    }
+    // "I phone case": a lone "I" left in front once its verb was misheard (only after the speaker verbs had their turn).
+    if (LONE_I.test(s)) s = s.replace(LONE_I, "");
+    s = s.replace(/^[\s,.;:!?-]+|[\s,;:-]+$/g, "").replace(/^["']|["']$/g, "").trim();
+  }
+  return s || original;
 }

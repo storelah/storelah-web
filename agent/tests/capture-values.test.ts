@@ -1,0 +1,282 @@
+/**
+ * The values a capture saves, made right from context the system has itself (src/lib/ingest/values.ts, parse.ts,
+ * record.ts, locale.ts): text without filler, spoken prices, the tenant's currency and date order, "N each" lists,
+ * repeated takes, decimals speech-to-text dropped, near-duplicate captures, and the tenant locale profile.
+ *
+ * The tables are deliberately varied and made up for the test (a plant log, a reading log, a mileage log, a client
+ * billing table, a lifting log, a shop till): every rule must hold for any table, not for one app.
+ * The database part (adopting a device locale, finding a near-duplicate capture) is skipped unless TEST_DATABASE_URL
+ * is set (see tenant-isolation.test.ts).
+ */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, test } from "node:test";
+import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
+import { parseValues, type ParseContext } from "@/lib/ingest/parse";
+import { buildRecord, cleanTextSpan, cleanTextValue, splitParts, type Clock } from "@/lib/ingest/record";
+import type { RecordTable } from "@/lib/ingest/types";
+import { collapseRepeats, decimalSuspects, nearDuplicate, polishRows, recoverDecimals, splitEach } from "@/lib/ingest/values";
+import { describeFields, fieldOptionsSummary } from "@storelah/shared/registry/fields";
+import { currencyForRegion, localeHeaders, normalizeLocale, normalizeTimeZone, profileFromDevice, regionOfTimeZone } from "@storelah/shared/capture/locale";
+import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
+
+const url = process.env.TEST_DATABASE_URL;
+const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
+if (url) process.env.DATABASE_URL = url;
+process.env.DATABASE_URL ??= "postgres://unused@127.0.0.1:1/unused";
+
+const clock: Clock = { today: "2026-10-06", now: "2026-10-06T12:00:00+08:00" };
+const ctx: ParseContext = { ...clock, timeZone: "Asia/Kuala_Lumpur" };
+const cfg = { label: 0.5, pick: 0.6 };
+
+let n = 0;
+function field(key: string, label: string, type: FieldType, options: FieldOptions = {}): Field {
+  return { id: `f${++n}`, tenantId: "t", collectionId: "c", key, label, type, required: false, options, description: "", position: n };
+}
+const table = (fields: Field[]): RecordTable => ({ key: "c0", requiredFieldKeys: [], fields });
+
+const PLANTS = table([field("plant", "Plant", "text"), field("water_ml", "Water", "number", { unit: "ml" }), field("when", "When", "datetime", { defaultNow: true })]);
+const READING = table([field("title", "Title", "text"), field("pages", "Pages", "number"), field("notes", "Notes", "text")]);
+const TILL = table([field("product", "Product", "text"), field("price", "Price", "currency"), field("sold_on", "Sold on", "date", { defaultNow: true })]);
+const LIFTS = table([field("lift", "Lift", "text"), field("weight", "Weight", "number"), field("reps", "Reps", "number")]);
+const BILLING = table([field("client", "Client", "text"), field("hours", "Hours", "number"), field("fee", "Fee", "currency", { currency: "USD" })]);
+
+const vals = (text: string, c: ParseContext = ctx) => parseValues(text, c).candidates.map((x) => ({ role: x.role, value: x.value, unit: x.unit }));
+const textOf = (t: RecordTable, text: string, c: ParseContext = ctx) => {
+  const built = buildRecord(t, text, parseValues(text, c), null, cfg, clock);
+  return built.data[t.fields.find((f) => f.type === "text")!.key];
+};
+
+// ---------- clean text ----------
+
+test("filler and discourse words leave the text field, content words stay", () => {
+  assert.equal(textOf(TILL, "I said scented candle 12"), "scented candle");
+  assert.equal(textOf(TILL, "scented candle just now 12"), "scented candle");
+  assert.equal(textOf(PLANTS, "uh I watered the fern 200 ml"), "watered the fern");
+  assert.match(String(textOf(READING, "I read 30 pages of Middlemarch")), /^read .*Middlemarch$/);
+  assert.equal(textOf(TILL, "um I got a phone case 25 earlier"), "phone case");
+  assert.equal(textOf(TILL, "I bought blue paint 30"), "blue paint");
+  // A lone leading "I" left by a misheard verb.
+  assert.equal(textOf(TILL, "I wool socks 9"), "wool socks");
+  // Words that look like fillers inside a name are kept.
+  assert.equal(textOf(TILL, "Well water filter 40"), "Well water filter");
+  assert.equal(textOf(LIFTS, "deadlift 120 5"), "deadlift");
+  // A transaction verb and its article name what happened to the thing, not the thing.
+  assert.equal(textOf(TILL, "sold a tote bag 14"), "tote bag");
+  assert.equal(textOf(TILL, "pen and notebook 3 each"), "pen and notebook");
+});
+
+test("cleanTextValue: the model's text values as a person would type them", () => {
+  assert.equal(cleanTextValue("I said scented candle"), "scented candle");
+  assert.equal(cleanTextValue("Scented candle just now"), "Scented candle");
+  assert.equal(cleanTextValue("um, phone case"), "phone case");
+  assert.equal(cleanTextValue("so I had the tasting menu"), "the tasting menu");
+  assert.equal(cleanTextValue("Acme Corp"), "Acme Corp");
+  assert.equal(cleanTextValue("bought the desk lamp"), "desk lamp");
+  assert.equal(cleanTextValue("I"), "I", "never cut down to nothing");
+  // A note keeps its sentence and only loses hesitations.
+  assert.equal(cleanTextValue("I said uh the second chapter drags", true), "I said the second chapter drags");
+});
+
+// ---------- numbers ----------
+
+test("spoken prices: two number words in a row are units and hundredths", () => {
+  assert.deepEqual(vals("spent fifteen sixty nine on a phone case"), [{ role: "amount", value: 15.69, unit: undefined }]);
+  assert.deepEqual(vals("phone case four fifty").map((x) => x.value), [4.5]);
+  // Into a money field as one price, as the only value said.
+  assert.equal(buildRecord(TILL, "phone case four fifty", parseValues("phone case four fifty", ctx), null, cfg, clock).data.price, 4.5);
+  // A unit after it means a quantity, not a price.
+  assert.deepEqual(vals("three sets twelve reps").map((x) => [x.role, x.value]), [["quantity", 3], ["quantity", 12]]);
+  // Digits are never joined.
+  assert.deepEqual(vals("deadlift 120 5").map((x) => x.value), [120, 5]);
+});
+
+test("a spoken price is two values for a table with two number fields and no money field", () => {
+  const parsed = parseValues("squat sixty twelve", ctx);
+  assert.deepEqual(splitParts(LIFTS, parsed).candidates.map((c) => c.value), [60, 12]);
+  // Never 60.12 kg: the weight takes 60 and the 12 is left over, which sends the entry to the LLM to place.
+  const built = buildRecord(LIFTS, "squat sixty twelve", parsed, null, cfg, clock);
+  assert.equal(built.data.weight, 60);
+  assert.deepEqual(built.unused?.map((c) => c.value), [12]);
+  // A money table keeps it as one price.
+  assert.equal(splitParts(TILL, parsed).candidates.length, 1);
+});
+
+test("the tenant's currency: code, symbol and name count as money words", () => {
+  const as = (currency: string, locale: string): ParseContext => ({ ...ctx, currency, locale });
+  assert.deepEqual(vals("parking £4", as("GBP", "en-GB")), [{ role: "amount", value: 4, unit: "£" }]);
+  assert.deepEqual(vals("parking 4 pounds", as("GBP", "en-GB")).map((x) => [x.role, x.value]), [["amount", 4]]);
+  assert.deepEqual(vals("museum ticket 12 euros", as("EUR", "fr-FR")).map((x) => [x.role, x.value]), [["amount", 12]]);
+  assert.deepEqual(vals("ticket €12", as("EUR", "de-DE")).map((x) => [x.role, x.value]), [["amount", 12]]);
+  assert.deepEqual(vals("bus 300 yen", as("JPY", "ja-JP")).map((x) => [x.role, x.value]), [["amount", 300]]);
+  assert.deepEqual(vals("kopi Rp 15000", as("IDR", "id-ID")).map((x) => [x.role, x.value]), [["amount", 15000]]);
+  assert.deepEqual(vals("taxi 250 rupees", as("INR", "en-IN")).map((x) => [x.role, x.value]), [["amount", 250]]);
+  // The built-in words still count for every tenant.
+  assert.deepEqual(vals("lunch 12 ringgit", as("USD", "en-US")).map((x) => [x.role, x.value]), [["amount", 12]]);
+  // Without a currency word a bare number stays a number.
+  assert.deepEqual(vals("parking 4", as("GBP", "en-GB")).map((x) => x.role), ["number"]);
+});
+
+test("the tenant's locale decides the order of a numeric date", () => {
+  assert.deepEqual(vals("dentist 3/4", { ...ctx, locale: "en-US" }).map((x) => x.value), ["2026-03-04"]);
+  assert.deepEqual(vals("dentist 3/4", { ...ctx, locale: "en-GB" }).map((x) => x.value), ["2026-04-03"]);
+  assert.deepEqual(vals("dentist 3/4").map((x) => x.value), ["2026-04-03"], "day first without a locale");
+});
+
+test("decimal recovery: a spoken whole number far above the person's usual amounts in that field", () => {
+  const history = { price: [3.5, 4, 6.2, 8, 9.9, 12, 15, 22, 28, 30] };
+  const rows = [{ product: "candle", price: 1569 }];
+  assert.deepEqual(decimalSuspects(TILL.fields, rows, "candle 1569"), ["price"]);
+  const fixed = recoverDecimals(TILL.fields, rows, "candle 1569", history);
+  assert.equal(fixed.rows[0].price, 15.69);
+  assert.deepEqual(fixed.fixes, [{ field: "price", from: 1569, to: 15.69 }]);
+  // Never: too little history, a field whose amounts are large, a round number, typed separators, "k".
+  assert.equal(recoverDecimals(TILL.fields, rows, "candle 1569", { price: [4, 5, 6] }).rows[0].price, 1569);
+  assert.equal(recoverDecimals(TILL.fields, rows, "candle 1569", { price: [900, 1200, 1500, 1800, 2100, 2400] }).rows[0].price, 1569);
+  assert.equal(recoverDecimals(TILL.fields, [{ price: 1500 }], "candle 1500", history).rows[0].price, 1500);
+  assert.equal(recoverDecimals(TILL.fields, [{ price: 1569 }], "candle 1,569", history).rows[0].price, 1569);
+  assert.equal(recoverDecimals(TILL.fields, [{ price: 1569 }], "candle 15.69", history).rows[0].price, 1569);
+  // The cents reading must itself be usual: 98.76 is not, for a field of 3 to 30.
+  assert.equal(recoverDecimals(TILL.fields, [{ price: 9876 }], "candle 9876", history).rows[0].price, 9876);
+  // Works on any numeric field, with that field's own history.
+  const water = recoverDecimals(PLANTS.fields, [{ plant: "fern", water_ml: 25050 }], "fern 25050", { water_ml: [150, 200, 220, 250, 300, 250] });
+  assert.equal(water.rows[0].water_ml, 250.5);
+});
+
+// ---------- lists and repeats ----------
+
+test("splitEach: 'X and Y, N each' and 'both N' are one row per item with N", () => {
+  const t1 = "scented candle and soap bar, ten each";
+  const rows1 = splitEach(t1, parseValues(t1, ctx), TILL.fields, [{ product: "scented candle and soap bar", price: 20 }]);
+  assert.deepEqual(rows1.map((r) => [r.product, r.price]), [["scented candle", 10], ["soap bar", 10]]);
+  const plants = table([field("plant", "Plant", "text"), field("water", "Water (ml)", "number")]);
+  const p2 = parseValues("fern and cactus both 150", ctx);
+  assert.deepEqual(splitEach("fern and cactus both 150", p2, plants.fields, [{ plant: "fern and cactus", water: 150 }]).map((r) => [r.plant, r.water]), [["fern", 150], ["cactus", 150]]);
+  // Rows that already match keep their names; a k × N value is corrected.
+  const t3 = "pen and notebook each 3";
+  assert.deepEqual(splitEach(t3, parseValues(t3, ctx), TILL.fields, [{ product: "pen", price: 6 }, { product: "notebook", price: 3 }]).map((r) => r.price), [3, 3]);
+  // No list, or no value next to the cue: unchanged.
+  const t4 = "two candles 10 each";
+  assert.deepEqual(splitEach(t4, parseValues(t4, ctx), TILL.fields, [{ product: "candles", price: 20 }]), [{ product: "candles", price: 20 }]);
+  const t5 = "candle and soap 20";
+  assert.deepEqual(splitEach(t5, parseValues(t5, ctx), TILL.fields, [{ product: "candle", price: 20 }]), [{ product: "candle", price: 20 }]);
+});
+
+test("collapseRepeats: one take said again is one row; two named things stay two", () => {
+  const row = { product: "rent", price: 300 };
+  assert.deepEqual(collapseRepeats("Paid 300 today. Paid 300 today. Paid 300 today.", [row, row, row]), [row]);
+  assert.deepEqual(collapseRepeats("paid 300 today paid 300 today", [row, row]), [row]);
+  assert.deepEqual(collapseRepeats("a candle and a candle", [{ product: "candle" }, { product: "candle" }]).length, 2);
+});
+
+test("polishRows cleans the model's text, splits 'each' lists and folds repeats", () => {
+  const t = "uh I said pen and notebook three each";
+  const out = polishRows(t, parseValues(t, ctx), TILL.fields, [{ product: "I said pen and notebook", price: 6 }]);
+  assert.deepEqual(out.map((r) => [r.product, r.price]), [["pen", 3], ["notebook", 3]]);
+});
+
+test("nearDuplicate: the same entry sent twice, never two different amounts", () => {
+  assert.equal(nearDuplicate("Paid 300 today", "paid 300 today."), true);
+  assert.equal(nearDuplicate("Paid 300 today", "Paid 300 today. Paid 300 today."), true);
+  assert.equal(nearDuplicate("watered the fern 200 ml this morning", "watered the fern uh 200 ml this morning"), true);
+  assert.equal(nearDuplicate("coffee 5", "coffee 6"), false);
+  assert.equal(nearDuplicate("read 30 pages", "read 30 pages of a different book tonight"), false);
+  assert.equal(nearDuplicate("", ""), false);
+});
+
+// ---------- locale profile ----------
+
+test("device locale: normalised, and the currency follows the time zone's region, else the locale's", () => {
+  assert.equal(normalizeLocale("en_us"), "en-US");
+  assert.equal(normalizeLocale("not a locale!"), null);
+  assert.equal(normalizeTimeZone("Europe/Paris"), "Europe/Paris");
+  assert.equal(normalizeTimeZone("Mars/Olympus"), null);
+  assert.equal(currencyForRegion("DE"), "EUR");
+  assert.equal(currencyForRegion("JP"), "JPY");
+  assert.equal(regionOfTimeZone("America/Chicago"), "US");
+  // A browser saying en-US in Kuala Lumpur pays in ringgit.
+  assert.deepEqual(profileFromDevice({ locale: "en-US", timeZone: "Asia/Kuala_Lumpur" }), { locale: "en-US", timeZone: "Asia/Kuala_Lumpur", currency: "MYR" });
+  assert.deepEqual(profileFromDevice({ locale: "fr-CA", timeZone: "UTC" }), { locale: "fr-CA", timeZone: "UTC", currency: "CAD" });
+  assert.deepEqual(profileFromDevice({ locale: "garbage!", timeZone: 7 }), {});
+  assert.deepEqual(localeHeaders({ locale: "en-GB", timeZone: "Europe/London" }), { "x-locale": "en-GB", "x-time-zone": "Europe/London" });
+});
+
+test("money fields and the EXTRACT prompt read in the tenant's currency and time zone", () => {
+  const usd = describeFields(TILL.fields, { currency: "GBP", locale: "en-GB" });
+  assert.match(usd, /price \(currency\): Price\. Currency GBP \(British pounds\)/);
+  // A field's own currency wins.
+  assert.match(describeFields(BILLING.fields, { currency: "EUR" }), /Currency USD/);
+  assert.match(describeFields(TILL.fields), /Currency MYR/, "MYR when nothing is known");
+  assert.equal(fieldOptionsSummary({ type: "currency", options: {} }, "JPY"), "JPY");
+  const prompt = extractSystemPrompt("2026-10-06T07:00:00-05:00", { timeZone: "America/Chicago", currency: "USD", currencyName: "US dollars" });
+  assert.match(prompt, /America\/Chicago/);
+  assert.match(prompt, /YYYY-MM-DDTHH:mm:ss-05:00/);
+  assert.match(prompt, /US dollars \(USD\)/);
+  assert.doesNotMatch(prompt, /Kuala_Lumpur|\+08:00|ringgit|nasi|coffee|invoice|gym/i, "no hard-coded locale or domain examples");
+});
+
+test("cleanTextSpan keeps working on the old shapes", () => {
+  const t = "uh I spent 12 ringgit on a desk lamp yesterday lah";
+  assert.equal(cleanTextSpan(t, parseValues(t, ctx)), "desk lamp");
+});
+
+// ---------- database ----------
+
+describe("tenant locale profile and near-duplicate captures (database)", { skip }, () => {
+  type Lib = { db: typeof import("@/lib/db/client").db; withTenant: typeof import("@/lib/db/client").withTenant; t: typeof import("@/lib/db/schema"); eq: typeof import("drizzle-orm").eq; locale: typeof import("@/lib/ingest/locale"); pipeline: typeof import("@/lib/ai/pipeline") };
+  let lib: Lib;
+  let tenantId: string;
+  let collectionId: string;
+
+  before(async () => {
+    const [client, t, drizzle, locale, pipeline] = await Promise.all([import("@/lib/db/client"), import("@/lib/db/schema"), import("drizzle-orm"), import("@/lib/ingest/locale"), import("@/lib/ai/pipeline")]);
+    lib = { db: client.db, withTenant: client.withTenant, t, eq: drizzle.eq, locale, pipeline };
+    const [tenant] = await lib.db.insert(t.tenants).values({ name: "values test" }).returning({ id: t.tenants.id });
+    tenantId = tenant.id;
+    collectionId = await lib.withTenant(tenantId, async (tx) => {
+      const [app] = await tx.insert(t.apps).values({ tenantId, slug: `till-${randomUUID().slice(0, 8)}`, name: "Till", prompt: "a till" }).returning({ id: t.apps.id });
+      const [col] = await tx.insert(t.collections).values({ tenantId, appId: app.id, key: "sales", label: "Sales" }).returning({ id: t.collections.id });
+      return col.id;
+    });
+  });
+
+  after(async () => {
+    if (!lib) return;
+    if (tenantId) await lib.db.delete(lib.t.tenants).where(lib.eq(lib.t.tenants.id, tenantId));
+    await lib.db.$client.end();
+  });
+
+  test("a new tenant reads the defaults, adopts the first device's profile once, then keeps it", async () => {
+    const { locale } = lib;
+    locale.invalidateTenantLocale(tenantId);
+    const before = await locale.tenantLocale(tenantId);
+    assert.equal(before.seen, false);
+    assert.equal(before.currency, "MYR");
+    assert.equal(before.locale, "en-MY");
+    await locale.adoptDeviceLocale(tenantId, { locale: "en-GB", timeZone: "Europe/London" });
+    locale.invalidateTenantLocale(tenantId);
+    const set = await locale.tenantLocale(tenantId);
+    assert.deepEqual({ ...set }, { currency: "GBP", timeZone: "Europe/London", locale: "en-GB", seen: true });
+    // A second device does not change it.
+    locale.invalidateTenantLocale(tenantId);
+    await locale.adoptDeviceLocale(tenantId, { locale: "ja-JP", timeZone: "Asia/Tokyo" });
+    locale.invalidateTenantLocale(tenantId);
+    assert.equal((await locale.tenantLocale(tenantId)).currency, "GBP");
+  });
+
+  test("a near-identical transcript saved in the same table a moment ago is found; an old or different one is not", async () => {
+    const { withTenant, t, pipeline } = lib;
+    const recordId = await withTenant(tenantId, async (tx) => {
+      const [rec] = await tx.insert(t.records).values({ tenantId, collectionId, data: { product: "rent" } }).returning({ id: t.records.id });
+      await tx.insert(t.captures).values({ tenantId, kind: "voice", status: "saved", transcript: "Paid 300 today.", collectionId, recordIds: [rec.id], entries: [{ product: "rent" }] });
+      await tx.insert(t.captures).values({ tenantId, kind: "voice", status: "saved", transcript: "Paid 45 for soap", collectionId, recordIds: [rec.id], entries: [], createdAt: new Date(Date.now() - 10 * 60_000) });
+      return rec.id;
+    });
+    const twin = await withTenant(tenantId, (tx) => pipeline.recentTwin(tx, tenantId, collectionId, "paid 300 today", undefined));
+    assert.ok(twin);
+    assert.deepEqual(twin.recordIds, [recordId]);
+    assert.equal(await withTenant(tenantId, (tx) => pipeline.recentTwin(tx, tenantId, collectionId, "paid 301 today", undefined)), null);
+    assert.equal(await withTenant(tenantId, (tx) => pipeline.recentTwin(tx, tenantId, collectionId, "paid 45 for soap", undefined)), null, "older than the window");
+    assert.equal(await withTenant(tenantId, (tx) => pipeline.recentTwin(tx, tenantId, randomUUID(), "paid 300 today", undefined)), null, "another table");
+  });
+});

@@ -18,6 +18,11 @@ export type Candidate = {
   span: [number, number];
   /** Currency or unit when said ("RM", "ringgit", "kg", "km"). */
   unit?: string;
+  /**
+   * A price said as two numbers ("fifteen sixty nine" = 15.69): the two numbers as said ([15, 69]), for a table where
+   * they are two values rather than one price (the record builder splits it there).
+   */
+  parts?: [number, number];
 };
 
 export type ParsedValues = {

@@ -19,6 +19,13 @@ export type ParseContext = {
   /** Local ISO time with offset, e.g. 2026-10-05T14:30:00+08:00 (the offset is reused for parsed times). */
   now: string;
   timeZone: string;
+  /**
+   * The tenant's currency (ISO 4217): its code, symbol and name (in `locale` and in English) are money words too, on
+   * top of the built-in ones. Absent: the built-in words only.
+   */
+  currency?: string;
+  /** The tenant's locale (BCP 47): names the currency and decides whether 3/4 is the 3rd of April or March 4th. */
+  locale?: string;
 };
 
 // ---------- Vocabulary ----------
@@ -27,6 +34,83 @@ export type ParseContext = {
 const MONEY_SUFFIX = new Set(["ringgit", "ringgits", "ringit", "hinggit", "ringget", "rinngit", "rm", "myr", "bucks", "buck", "dollar", "dollars", "sen", "cent", "cents"]);
 const MONEY_PREFIX = new Set(["rm", "myr", "$", "usd"]);
 const CENTS = new Set(["sen", "cent", "cents"]);
+/** Currency signs the tokenizer reads as a token of their own (letters such as "RM" or "Rp" are words). */
+const SIGNS = "$£€¥₹₩฿₱₫₺₦₽₪¢";
+
+type MoneyVocab = { suffix: Set<string>; prefix: Set<string> };
+const vocabs = new Map<string, MoneyVocab>();
+
+/** Lowercased last word of a currency name ("US dollars" → "dollars"); null for a name that is not words. */
+function lastWord(name: string | undefined): string | null {
+  const w = name?.toLowerCase().split(/\s+/).pop();
+  return w && /^[a-zà-ɏ]+$/.test(w) ? w : null;
+}
+
+/**
+ * The money words for a tenant's currency, built once per currency and locale: the built-in words plus the code
+ * ("usd"), the symbols Intl writes for it ("£", "rp", "kr"), and the last word of its singular and plural names in the
+ * tenant's locale and in English ("pound", "pounds", "rupiah", "euro", "euros").
+ */
+function moneyVocab(currency: string | undefined, locale: string | undefined): MoneyVocab {
+  const code = currency?.toUpperCase();
+  if (!code || !/^[A-Z]{3}$/.test(code)) return { suffix: MONEY_SUFFIX, prefix: MONEY_PREFIX };
+  const key = `${code}|${locale ?? ""}`;
+  const hit = vocabs.get(key);
+  if (hit) return hit;
+  const suffix = new Set(MONEY_SUFFIX);
+  const prefix = new Set(MONEY_PREFIX);
+  const add = (w: string | null, asPrefix: boolean) => {
+    if (!w) return;
+    suffix.add(w);
+    if (asPrefix) prefix.add(w);
+  };
+  add(code.toLowerCase(), true);
+  for (const loc of new Set([locale, "en"].filter((l): l is string => !!l))) {
+    for (const display of ["symbol", "narrowSymbol"] as const) {
+      try {
+        const sym = new Intl.NumberFormat(loc, { style: "currency", currency: code, currencyDisplay: display }).formatToParts(1).find((x) => x.type === "currency")?.value.toLowerCase();
+        // "$", "£", "rm", "rp"; "us$" or "s$" read as their "$".
+        const sign = sym && [...sym].find((ch) => SIGNS.includes(ch));
+        if (sign) add(sign, true);
+        else if (sym && /^[a-zà-ɏ]+$/.test(sym)) add(sym, true);
+      } catch {
+        // An engine without this currency's data: the code still counts.
+      }
+    }
+    try {
+      for (const n of [1, 2]) add(lastWord(new Intl.NumberFormat(loc, { style: "currency", currency: code, currencyDisplay: "name" }).formatToParts(n).find((x) => x.type === "currency")?.value), false);
+      const DN = (Intl as unknown as { DisplayNames?: new (l: string[], o: { type: string }) => { of(c: string): string | undefined } }).DisplayNames;
+      if (DN) add(lastWord(new DN([loc], { type: "currency" }).of(code)), false);
+    } catch {
+      // No names in this engine: the code and symbols still count.
+    }
+  }
+  // Never a currency on their own, whatever a name ends in.
+  for (const w of ["a", "an", "the", "of", "k"]) {
+    suffix.delete(w);
+    prefix.delete(w);
+  }
+  const v = { suffix, prefix };
+  vocabs.set(key, v);
+  return v;
+}
+
+const dateOrders = new Map<string, boolean>();
+/** Whether `locale` writes the month before the day (en-US: 3/4 = March 4th). Day first when unknown. */
+function monthFirst(locale: string | undefined): boolean {
+  if (!locale) return false;
+  let v = dateOrders.get(locale);
+  if (v === undefined) {
+    try {
+      const parts = new Intl.DateTimeFormat(locale, { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" }).formatToParts(new Date(Date.UTC(2001, 10, 22)));
+      v = parts.findIndex((x) => x.type === "month") < parts.findIndex((x) => x.type === "day");
+    } catch {
+      v = false;
+    }
+    dateOrders.set(locale, v);
+  }
+  return v;
+}
 
 /**
  * Units a quantity can carry, mapped to a canonical key so a field's `options.unit` ("minutes", "km", "kg") can be
@@ -112,7 +196,7 @@ const ONE_PRONOUN_BEFORE = new Set(["the", "that", "this", "which", "first", "se
 
 type Tok = { t: string; s: number; e: number; kind: "iso" | "dm" | "time" | "num" | "sym" | "word" };
 
-const TOKEN_RE = /(\d{4}-\d{2}-\d{2})|(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)(?!\d)|(\d{1,2}:\d{2})(?!\d)|(\d+(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)|(\$)|([a-zÀ-ɏ]+)/g;
+const TOKEN_RE = new RegExp(`(\\d{4}-\\d{2}-\\d{2})|(\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?)(?!\\d)|(\\d{1,2}:\\d{2})(?!\\d)|(\\d+(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)|([${SIGNS}])|([a-zÀ-ɏ]+)`, "g");
 
 function tokenize(lower: string): Tok[] {
   const out: Tok[] = [];
@@ -176,6 +260,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   const times: { h: number; m: number; s: number; e: number }[] = [];
   const offset = /([+-]\d{2}:\d{2}|Z)$/.exec(ctx.now)?.[1] ?? "Z";
   const year = Number(ctx.today.slice(0, 4));
+  const { suffix: MONEY_SUFFIX, prefix: MONEY_PREFIX } = moneyVocab(ctx.currency, ctx.locale);
+  // Said as money anywhere in the entry: a currency word or sign, or a money verb ("spent", "paid", "bayar").
+  const moneySaid = MONEY_CUES.test(lower) || toks.some((x) => (x.kind === "word" || x.kind === "sym") && (MONEY_SUFFIX.has(x.t) || MONEY_PREFIX.has(x.t)));
 
   const w = (i: number) => (i >= 0 && i < toks.length && !used[i] ? toks[i].t : undefined);
   const isWord = (i: number, ...words: string[]) => {
@@ -367,8 +454,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       return v ? { date: v, end: i + 1 } : null;
     }
     if (tok.kind === "dm") {
-      // Malaysian order: day/month(/year).
-      const [d, m, y] = t.split("/").map(Number);
+      // Day/month(/year), unless the tenant's locale writes the month first (en-US).
+      const [a, b, y] = t.split("/").map(Number);
+      const [d, m] = monthFirst(ctx.locale) ? [b, a] : [a, b];
       const v = ymd(y ? (y < 100 ? 2000 + y : y) : year, m, d);
       return v ? { date: v, end: i + 1 } : null;
     }
@@ -516,7 +604,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
         }
         // "RM 40 ringgit" says the currency twice
         if (isWord(e2, ...MONEY_SUFFIX) && !CENTS.has(toks[e2].t)) e2++;
-        push("amount", round2(value), i, e2, toks[i].t === "$" ? "$" : toks[i].t.toUpperCase());
+        push("amount", round2(value), i, e2, toks[i].kind === "sym" ? toks[i].t : toks[i].t.toUpperCase());
         i = e2 - 1;
         continue;
       }
@@ -554,6 +642,19 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (dec && tryMoney(dec)) continue;
     if (tryMoney(n)) continue;
 
+    // A price said as two numbers with nothing after them: "fifteen sixty nine", "four fifty". In an entry said as
+    // money it is the amount 15.69; otherwise a number that may still be two ("sixty twelve" = 60 kg, 12 reps): the
+    // record builder splits it back into `parts` for a table with no money field.
+    if (dec && wordsOnly(i, dec.end) && !(w(dec.end) && w(dec.end)! in UNITS)) {
+      const whole = n.value;
+      const cents = Math.round((dec.value - whole) * 100);
+      const [s0, e0] = span(i, dec.end);
+      drafts.push({ role: moneySaid ? "amount" : "number", value: round2(dec.value), text: src.slice(s0, e0), span: [s0, e0], parts: [whole, cents] });
+      mark(i, dec.end);
+      i = dec.end - 1;
+      continue;
+    }
+
     // Quantity with a unit: "5km", "3 sets", "45 minit", "2 jam", "3x", "half an hour"
     const u = w(n.end);
     if (u && u in UNITS && !(u === "x" && toks[n.end].s !== toks[n.end - 1].e && n.value > 20)) {
@@ -566,6 +667,12 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     }
     push("number", n.value, i, n.end);
     i = n.end - 1;
+  }
+
+  /** True when tokens a..b-1 are all words (number words, not digits). */
+  function wordsOnly(a: number, b: number): boolean {
+    for (let k = a; k < b; k++) if (toks[k].kind !== "word") return false;
+    return true;
   }
 
   /** True when token k starts a number (so "2 jam" reads as two hours, not as the time cue "jam"). */
@@ -583,7 +690,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   }
 
   // Currency context: a money verb makes bare numbers amounts when nothing else was said as money.
-  const moneyContext = drafts.some((c) => c.role === "amount") || MONEY_CUES.test(lower);
+  const moneyContext = drafts.some((c) => c.role === "amount") || moneySaid;
   if (!drafts.some((c) => c.role === "amount") && moneyContext) {
     for (const c of drafts) if (c.role === "number" && (c.value as number) > 0) c.role = "amount";
   }
