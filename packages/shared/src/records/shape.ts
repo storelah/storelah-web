@@ -12,7 +12,8 @@ export type DayRange = { from: string; to: string };
 
 /**
  * A calendar period in the app time zone, as a DayRange. `offset` moves it whole periods: 0 is the current one,
- * -1 the one before (last week, last month), for "vs previous period". Null for "all".
+ * -1 the one before (last week, last month), whole. "vs previous period" uses previousPeriodToDate instead, so a
+ * period so far is not set against a whole one. Null for "all".
  */
 export function periodRange(period: Period, offset = 0, today = localToday()): DayRange | null {
   if (period === "all") return null;
@@ -32,6 +33,21 @@ export function periodRange(period: Period, offset = 0, today = localToday()): D
 }
 
 const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
+
+/**
+ * The previous period cut at the same point today is in the current one, for "vs previous period": on 19 Oct the
+ * month so far is set against 1 to 19 Sep, not the whole of September (which a month to date nearly always trails, so
+ * every comparison read as a big drop early in the month). Counts today as elapsed, like periodElapsed; a previous
+ * period shorter than that ends at its own end (31 Mar against all of February). "today" is set against all of
+ * yesterday (ranges are whole days). Null for "all".
+ */
+export function previousPeriodToDate(period: Period, today = localToday()): DayRange | null {
+  const current = periodRange(period, 0, today);
+  const previous = periodRange(period, -1, today);
+  if (!current || !previous) return null;
+  const to = addLocalDays(previous.from, dayNumber(today) - dayNumber(current.from) + 1);
+  return { from: previous.from, to: to < previous.to ? to : previous.to };
+}
 
 /**
  * How far through the current period today is, 0..1, counting today as elapsed: the share of the target a goal that

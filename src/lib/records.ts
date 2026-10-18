@@ -36,6 +36,7 @@ import {
   OTHER_SERIES,
   PAGE_SIZE,
   periodRange,
+  previousPeriodToDate,
   round2,
   TODAY_ROWS,
   type DayRange,
@@ -103,8 +104,8 @@ export function rangeSql(range: DayRange | null, when: SQL = sql`occurred_at`): 
  * A period as a WHERE fragment on the collection's date, bounded on both ends: an entry dated after the period (a
  * to-do due next week, tomorrow's meal) is not this period's, so "Due this week" counts only this week.
  */
-function periodSql(period: Period | undefined, offset = 0): SQL {
-  return rangeSql(period ? periodRange(period, offset) : null);
+function periodSql(period: Period | undefined): SQL {
+  return rangeSql(period ? periodRange(period) : null);
 }
 
 /**
@@ -143,17 +144,19 @@ function aggregateSql(tenantId: string, col: Col, field: string | undefined, whe
 type AggregateRow = { count: number; sum: string | null; avg: string | null; min: string | null; max: string | null };
 
 /**
- * One aggregate over the period. Returns a single number. `offset` -1 gives the same figure for the previous
- * period (a KPI's "vs last month"); with "all" there is no previous period and the offset is ignored.
+ * One aggregate over the period. Returns a single number. `previous` gives the same figure for the previous period
+ * up to the same point (a KPI's "vs last month": 1 to 19 Sep on 19 Oct, previousPeriodToDate); with "all" there is
+ * no previous period and it is ignored.
  */
 export async function summaryValue(
   tenantId: string,
   col: Col,
   cfg: Pick<SummaryCardConfig, "aggregate" | "field" | "period">,
   filters?: PageFilter[],
-  offset = 0,
+  previous = false,
 ): Promise<number> {
-  const where = sql`${periodSql(cfg.period, offset)} ${pageWhere(col, filters)}`;
+  const period = previous && cfg.period ? rangeSql(previousPeriodToDate(cfg.period)) : periodSql(cfg.period);
+  const where = sql`${period} ${pageWhere(col, filters)}`;
   const { rows } = await withTenant(tenantId, (tx) => tx.execute<AggregateRow>(aggregateSql(tenantId, col, cfg.field, where)));
   return round2(rows[0]?.[cfg.aggregate]);
 }

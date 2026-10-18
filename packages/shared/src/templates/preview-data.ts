@@ -30,6 +30,7 @@ import {
   PAGE_SIZE,
   periodElapsed,
   periodRange,
+  previousPeriodToDate,
   round2,
   STREAK_STRIP_DAYS,
   type DayRange,
@@ -155,8 +156,8 @@ function choicePosition(t: PreviewTable, key: string, value: string | null): num
 const inRange = (ms: number | null, range: DayRange) => ms !== null && ms >= dayStart(range.from) && ms < dayStart(range.to);
 
 /** periodSql: the period bounded on both ends, so an entry dated after it does not count. */
-function inPeriod(e: PreviewEntry, period: Period | undefined, today: string, offset = 0): boolean {
-  const range = period ? periodRange(period, offset, today) : null;
+function inPeriod(e: PreviewEntry, period: Period | undefined, today: string): boolean {
+  const range = period ? periodRange(period, 0, today) : null;
   return !range || inRange(e.at, range);
 }
 
@@ -305,11 +306,12 @@ function narrow(t: PreviewTable, only: Only | undefined): PreviewTable {
 }
 
 
-/** summary_card: the figure over its period and, with compare "previous" (not over all), the previous period's. */
+/** summary_card: the figure over its period and, with compare "previous" (not over all), the previous period's up to the same point (summaryValue). */
 export function previewSummary(all: PreviewTable, cfg: SummaryCardConfig & SummaryCompareConfig, today: string): { value: number; previous: number | null } {
   const t = narrow(all, cfg.only);
-  const value = (offset: number) => round2(aggregate(t.entries.filter((e) => inPeriod(e, cfg.period, today, offset)), cfg.aggregate, cfg.field));
-  return { value: value(0), previous: cfg.compare === "previous" && cfg.period !== "all" ? value(-1) : null };
+  const total = (keep: (e: PreviewEntry) => boolean) => round2(aggregate(t.entries.filter(keep), cfg.aggregate, cfg.field));
+  const before = cfg.period === "all" ? null : previousPeriodToDate(cfg.period, today);
+  return { value: total((e) => inPeriod(e, cfg.period, today)), previous: cfg.compare === "previous" && before ? total((e) => inRange(e.at, before)) : null };
 }
 
 /** chart: plain buckets, or with `series` (bar and line) the buckets split into series. */

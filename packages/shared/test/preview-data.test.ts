@@ -98,3 +98,29 @@ test("the current period ends with the period: entries dated after it do not cou
   assert.equal(card("year"), 6);
   assert.equal(P.previewGoal(t, { collection: "todos", aggregate: "sum", field: "cost", period: "week", target: 100 }, MONDAY).value, 30);
 });
+
+// 19 Oct: RM 1072.40 so far this month; September was RM 1348.20 in all but only RM 704 by the 19th. "vs last month"
+// sets the month so far against 1 to 19 Sep, so spending reads as up, not as a drop against the whole of September.
+test("a summary's previous figure stops at the same point of the previous period", () => {
+  const DAY = "2026-10-19";
+  const EXPENSES = {
+    key: "expenses",
+    label: "Expenses",
+    description: "Each expense.",
+    fields: [
+      { key: "date", label: "Date", type: "date" as const, description: "", options: {} },
+      { key: "amount", label: "Amount", type: "number" as const, description: "", options: {} },
+    ],
+  };
+  const rows = [
+    { date: "2026-09-01", amount: 400 },
+    { date: "2026-09-19", amount: 304 },
+    { date: "2026-09-20", amount: 344.2 },
+    { date: "2026-09-30", amount: 300 },
+    { date: "2026-10-02", amount: 1000 },
+    { date: "2026-10-19", amount: 72.4 },
+  ];
+  const t = P.previewTables({ collections: [EXPENSES] }, { expenses: rows }, DAY).get("expenses")!;
+  const cfg = { collection: "expenses", label: "Spent this month", aggregate: "sum" as const, field: "amount", period: "month" as const, compare: "previous" as const, goodDirection: "down" as const };
+  assert.deepEqual(P.previewSummary(t, cfg, DAY), { value: 1072.4, previous: 704 });
+});

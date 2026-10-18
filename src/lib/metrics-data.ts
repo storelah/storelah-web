@@ -71,6 +71,6 @@ export async function leaderboardData(tenantId: string, col: RecordCol, cfg: Lea
 export async function summaryData(tenantId: string, col: FigureCol, cfg: SummaryCardConfig & SummaryCompareConfig, pageFilters?: PageFilter[]): Promise<SummaryData> {
   const filters = narrowed(col, cfg.only, pageFilters);
   const compare = cfg.compare === "previous" && cfg.period !== "all";
-  const [value, previous] = await Promise.all([summaryValue(tenantId, col, cfg, filters), compare ? summaryValue(tenantId, col, cfg, filters, -1) : Promise.resolve(null)]);
+  const [value, previous] = await Promise.all([summaryValue(tenantId, col, cfg, filters), compare ? summaryValue(tenantId, col, cfg, filters, true) : Promise.resolve(null)]);
   return { value, previous };
 }
