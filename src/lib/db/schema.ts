@@ -299,6 +299,8 @@ export const captures = pgTable(
     uniqueIndex("captures_tenant_client_key").on(t.tenantId, t.clientKey),
     // The resume sweep reads only unfinished rows; partial, so it stays tiny.
     index("captures_processing").on(t.updatedAt).where(sql`status = 'processing'`),
+    // Memory: past captures that read like a new one (pg_trgm `%`, src/lib/ingest/memory.ts). Migration 0003.
+    index("captures_transcript_trgm").using("gin", t.transcript.op("gin_trgm_ops")),
     tenantPolicy("captures", [["collection_id", "collections"]]),
   ],
 ).enableRLS();
