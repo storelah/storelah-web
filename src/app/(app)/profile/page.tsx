@@ -45,7 +45,8 @@ export default async function ProfilePage() {
             {user.name.slice(0, 1).toUpperCase()}
           </span>
         )}
-        <div className="min-w-0 flex-1">
+        {/* A 12rem basis, not flex-1's 0: on a phone the row then wraps (Log out drops below) instead of squeezing the name and email to a few letters. */}
+        <div className="min-w-0 grow basis-48">
           <p className="truncate text-lg tracking-tight text-ink">{user.name}</p>
           <p className="truncate text-sm text-ink-2">{user.email}</p>
         </div>
