@@ -7,18 +7,17 @@ import { DockSlot } from "@/components/DockSlot";
 import { readGallery, splitStarters } from "@/components/templates/gallery";
 import { StarterGrid } from "@/components/templates/StarterCard";
 import { listApps, listCollections } from "@/lib/apps";
-import { pageMember } from "@/lib/access";
+import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
   const { new: fresh } = await searchParams;
-  // Without a member (a session that ended since the layout's gate let them in) there is no workspace: the page shows
-  // as it would for a new member, with the starters to begin from.
-  const member = await pageMember();
-  const tenantId = member ? await currentTenantId() : null;
-  const [apps, collections] = tenantId ? await Promise.all([listApps(tenantId), listCollections(tenantId)]) : [[], []];
+  // The page gates itself: the layout's gate does not run again on a client-side navigation.
+  await requirePageAccess();
+  const tenantId = await currentTenantId();
+  const [apps, collections] = await Promise.all([listApps(tenantId), listCollections(tenantId)]);
   return (
     <div className="space-y-10">
       <div className="flex items-center justify-between gap-4">
