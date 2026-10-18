@@ -4,13 +4,17 @@ Flow: audio or text becomes a saved row (or a confirmation card). LangSmith proj
 
 | Step | Folder | Model | What is sent |
 | --- | --- | --- | --- |
-| 1 TRANSCRIBE | (code: `src/lib/ai/asr.ts`) | `x-ai/grok-stt-1.0` on OpenRouter, hedged, no fallback model | the WAV; no prompt, no key terms by default |
+| 1 TRANSCRIBE | (code: `src/lib/ai/asr.ts`) | `x-ai/grok-stt-1.0` on OpenRouter, hedged; `OPENROUTER_STT_FALLBACK_MODEL` (`microsoft/mai-transcribe-2`) once when every grok request came back empty | the WAV; the tenant's derived key terms (`src/lib/ingest/keyterms.ts`) on the first of the two parallel requests only |
+| 1b REPAIR | (code: `src/lib/ingest/homophones.ts`, `vocab-echo.ts`) | none | a leaked key-term list is stripped; number homophones ("tree pounds") repaired only before the tenant's currency words, scale words or units |
+| 1c PARSE | (code: `src/lib/ingest/parse.ts`) | none | numbers, money and dates read in the tenant's currency, time zone and date order (`src/lib/ingest/locale.ts`) |
 | 2 DECIDE | `DECIDE/questions.ts`, `DECIDE/cards.ts` | Jev (TypeSafe or Vercel AI Gateway) | one request: which table (one joint question over every app's tables plus none, each table as a card written from its schema, with its newest rows), each label value; the state carries the person's most similar past entries |
 | 2 DECIDE (fallback) | `DECIDE/fallback.ts` | Qwen (`QWEN_MODEL_EXTRACT`) | the same questions and past entries as JSON, when no Jev route is set or Jev failed |
-| 3 EXTRACT | `EXTRACT/system.ts`, `EXTRACT/user.ts` | Qwen (`QWEN_MODEL_EXTRACT`), JSON mode, temperature 0 | row-splitting and number/date rules; the table's fields; the transcript |
+| 3 EXTRACT | `EXTRACT/system.ts`, `EXTRACT/user.ts` | Qwen (`QWEN_MODEL_EXTRACT`), JSON mode, temperature 0 | general row-splitting, number, date and clean-text rules with the tenant's time zone and currency; the table's fields; the transcript; the table's earlier entries as reference (never copied) |
+| 3b VALUES | (code: `src/lib/ingest/values.ts`) | none | filler stripped from text values, "X and Y, N each" split, repeated sentences merged, a dropped decimal point recovered against the person's own range (voice only), a near-identical capture in the last 2 minutes not saved twice |
 | 4 VALIDATE / GATE | (code) | none | Ajv against the table's fields; auto-save when the calibrated confidence (`src/lib/ingest/calibration.ts`) is at or above `CAPTURE_AUTOSAVE_THRESHOLD` (0.6), else confirm |
-
 Steps 2 and 3 run concurrently when exactly one table is in play. Every Qwen call goes through `../PROMPTS-SHARED/JSON-REPAIR` for the JSON instruction and one repair round.
+
+Every capture ends with one `[capture] {"evt":"capture",...}` log line (`src/lib/ingest/capture-log.ts`): status, stage reached, table, raw and calibrated confidence, memory hits, dedup and decimal flags, the STT summary and timings. How the parts fit together, and what each one derives its context from: `docs/AI-ENGINEERING/INGEST-INTELLIGENCE.md`.
 
 ## Routing notes (2026-10-18): context instead of examples
 
