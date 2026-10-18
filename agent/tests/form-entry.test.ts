@@ -5,8 +5,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formEntryData } from "@/lib/form-entry";
-import { validateRecord } from "@/lib/registry/validate";
+import { formEntryData, givenValues } from "@/lib/form-entry";
+import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
 const FIELDS = [
   { key: "sold_at", type: "datetime", options: {}, required: false },
@@ -29,4 +29,14 @@ test("only date-and-time values change; blanks and text that is not a time go as
   const raw = { sold_at: "", day: "2026-10-19", item: "2026-10-19T08:30" };
   assert.deepEqual(formEntryData(FIELDS, raw), raw);
   assert.deepEqual(formEntryData(FIELDS, { sold_at: "yesterday" }), { sold_at: "yesterday" });
+});
+
+// POST /api/records checked "is anything filled in" on the raw keys, then the record check dropped the unknown ones:
+// { zzz: 1 } was saved as an entry with every field blank (bar a date that defaults to today).
+test("an entry with only keys that are not fields gives nothing, so it is refused as blank", () => {
+  assert.deepEqual(givenValues(FIELDS, { zzz: 1 }), {});
+  assert.equal(isBlankRecord(givenValues(FIELDS, { zzz: 1, other: "x" })), true);
+  assert.equal(isBlankRecord(givenValues(FIELDS, { item: "", price: null })), true);
+  assert.equal(isBlankRecord(givenValues(FIELDS, undefined)), true);
+  assert.deepEqual(givenValues(FIELDS, { zzz: 1, item: "nasi lemak", price: "", paid: false }), { item: "nasi lemak", paid: false });
 });

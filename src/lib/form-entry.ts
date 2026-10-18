@@ -20,3 +20,14 @@ export function formEntryData(
     ]),
   );
 }
+
+/**
+ * The values an entry posted to POST /api/records actually gives: only the collection's own fields, without the blanks
+ * an HTML form sends for "not provided" ("" or null). A key that is not a field is dropped here, before the "is anything
+ * filled in" check, since the record check drops it anyway; checking the raw keys let `{ zzz: 1 }` through as an entry
+ * with every field blank.
+ */
+export function givenValues(fields: readonly Pick<Field, "key">[], data: Readonly<Record<string, unknown>> | null | undefined): Record<string, unknown> {
+  const keys = new Set(fields.map((f) => f.key));
+  return Object.fromEntries(Object.entries(data ?? {}).filter(([k, v]) => keys.has(k) && v !== "" && v != null));
+}

@@ -7,7 +7,8 @@ import * as t from "@/lib/db/schema";
 import { currentTenantId } from "@/lib/db/tenant";
 import { limitErrorMessage, tableRoomError } from "@/lib/record-limits";
 import { isUuid, jsonObject } from "@/lib/route-checks";
-import { validateRecord } from "@/lib/registry/validate";
+import { givenValues } from "@/lib/form-entry";
+import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
 /** POST { collectionId, data } -> { id } — the typed-form path. Same validator as the voice path. */
 export async function POST(req: Request) {
@@ -23,10 +24,10 @@ export async function POST(req: Request) {
     const result = await withTenant(tenantId, async (tx) => {
       const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId)));
       if (fieldRows.length === 0) return null;
-      // Blank strings from an HTML form mean "not provided".
-      const cleaned = Object.fromEntries(Object.entries(data ?? {}).filter(([, v]) => v !== "" && v != null));
+      // Only this table's fields count; blank strings from an HTML form mean "not provided".
+      const cleaned = givenValues(fieldRows, data as Record<string, unknown> | null | undefined);
       // No field is mandatory, but an entry with nothing in it is not an entry.
-      if (Object.keys(cleaned).length === 0) return { ok: false as const, errors: ["Fill in at least one field."] };
+      if (isBlankRecord(cleaned)) return { ok: false as const, errors: ["Fill in at least one field."] };
       for (const f of fieldRows) {
         if ((f.type === "date" || f.type === "datetime") && cleaned[f.key] == null && f.options.defaultNow) {
           cleaned[f.key] = f.type === "date" ? localToday() : new Date().toISOString();
