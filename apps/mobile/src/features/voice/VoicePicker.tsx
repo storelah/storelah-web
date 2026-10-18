@@ -16,6 +16,7 @@ import {
 
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
+import { label } from "@/ui/copy";
 import { Icon } from "@/ui/Icon";
 import { ListDivider } from "@/ui/ListRow";
 import { PressableScale } from "@/ui/Pressable";
@@ -25,8 +26,8 @@ import { COLORS, SPACE } from "@/ui/tokens";
 import { DEVICE_REGION } from "./speaker";
 
 const LANGS: { lang: SpeechLang; label: string; none: string }[] = [
-  { lang: "en", label: "English Voice", none: "No English voice on this phone." },
-  { lang: "ms", label: "Malay Voice", none: "No Malay voice on this phone; Malay lines use the English voice." },
+  { lang: "en", label: label("English Voice"), none: "No English voice on this phone." },
+  { lang: "ms", label: label("Malay Voice"), none: "No Malay voice on this phone; Malay lines use the English voice." },
 ];
 
 export function VoicePicker({
@@ -53,7 +54,7 @@ export function VoicePicker({
     <View style={styles.section} testID="voice-picker">
       <View style={styles.head}>
         <Text variant="heading" style={styles.flex}>
-          Agent Voice
+          {label("Agent Voice")}
         </Text>
         {median != null ? (
           <Text variant="caption" tone="ink3" tabular testID="voice-latency">
@@ -126,7 +127,7 @@ export function VoicePicker({
         <ListDivider icons={false} />
         <View style={styles.row}>
           <View style={styles.flex}>
-            <Text variant="body">Mute Mic While It Speaks</Text>
+            <Text variant="body">{label("Mute Mic While It Speaks")}</Text>
             <Text variant="caption">Turn off when you use headphones, so you can talk over it.</Text>
           </View>
           <Switch

@@ -13,6 +13,7 @@ import { ApiFailure } from "@/lib/api/client";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useRemoveColumn } from "@/lib/api/queries/fields";
 import { confirmDestructive } from "@/ui/alerts";
+import { label } from "@/ui/copy";
 import { optionsOf } from "@/lib/validate";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
@@ -112,9 +113,10 @@ export function CollectionSchema({
   const onRemove = async (field: Field) => {
     setError(null);
     const ok = await confirmDestructive(
-      `Remove “${field.label}”?`,
+      label`Remove “${field.label}”?`,
       removalMessage(collection, field, bundle.components),
       "Remove Column",
+      { verbatim: true },
     );
     if (!ok) return;
     remove.mutate(field.id, {

@@ -15,6 +15,9 @@ tags: [build]
     notVisible:
       id: "build-pick-loading"
     timeout: 30000
+# Let the push and the list's first layout settle (Build covers the tabs, so the orb holds still and the screen can):
+# looked for mid-transition, the first card once read as partly under the header, and the scroll then went away from it.
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: "template-card-expense-tracker"

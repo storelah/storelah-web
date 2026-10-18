@@ -1,9 +1,9 @@
 // The capture cards stacked just above the orb (web CaptureDock JobCard): one per capture on its way, naming the step
 // the server is really on ("Working out what you said", "Filing in Expenses", "Saved to Money"), newest nearest the
-// orb. A filed card rests long enough for its tick to be read, then leaves (the fly into its app is T40b); a failure
-// stays FAILED_STAY_MS and can be dismissed sooner (informational only: nothing on it needs an action in time).
-import { memo, useEffect, useRef } from "react";
-import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, View } from "react-native";
+// orb. A filed card rests long enough for its tick to be read, then flies into its app's card or icon (fly.ts); a
+// failure stays FAILED_STAY_MS and can be dismissed sooner (informational only: nothing on it needs an action in time).
+import { memo, useEffect, useLayoutEffect, useRef } from "react";
+import { AccessibilityInfo, ActivityIndicator, Dimensions, Platform, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
 
 import { routedApp, stepLabel } from "@storelah/shared/capture/capture-stage";
@@ -15,8 +15,11 @@ import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { CARD_SHADOW, COLORS, RADII, SPACE } from "@/ui/tokens";
+import { binTarget, remeasureBinTarget } from "@/store/bin-targets";
 import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
+import type { WindowRect } from "@/ui/Menu";
 
+import { planFly, useFlight } from "./fly";
 import type { CaptureCard } from "./queue";
 
 /** At most this many cards show at once (the newest); older ones wait their turn below the fold of the stack. */
@@ -89,7 +92,7 @@ export function JobCardStack({ cards, onDismiss }: Props) {
           exiting={CARD_OUT}
           layout={reduced ? undefined : LinearTransition.duration(ENTER_MS).easing(EASE_OUT)}
         >
-          <JobCard card={card} onDismiss={onDismiss} />
+          <JobCard card={card} onDismiss={onDismiss} reduced={reduced} />
         </Animated.View>
       ))}
     </View>
@@ -122,22 +125,35 @@ export function cardLabel(card: CaptureCard, title: string | null, status: strin
     .join(". ");
 }
 
-const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; onDismiss: (key: string) => void }) {
+/** The app a card's entry went to: the saved table's app, or (routed, still being filled in) the step's. */
+export function cardAppSlug(card: CaptureCard): string | null {
+  return card.result?.collection?.appSlug ?? card.stageDetail?.appSlug ?? null;
+}
+
+type JobCardProps = { card: CaptureCard; onDismiss: (key: string) => void; reduced: boolean };
+
+const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps) {
   const filed = card.state === "filed";
   const failed = card.state === "failed";
   const title = cardTitle(card);
   const status = cardStatus(card);
+  const slug = cardAppSlug(card);
   const latest = useRef(onDismiss);
   useEffect(() => {
     latest.current = onDismiss;
   });
+  const self = useRef<View>(null);
+  /** Where the card sat when it was filed, in window coordinates (the start of its flight). */
+  const from = useRef<WindowRect | null>(null);
+  const { style: flying, launch } = useFlight();
 
   // The outcome is felt once, when it lands, and only for a capture made here and now. A card mounts again whenever
   // the stack comes back (after typing or recording) or scrolls into the visible few, so what was felt is remembered
   // by key, not by this mount. iOS has no live regions, so VoiceOver hears the outcome as the haptic plays (Android's
-  // polite live region on the card already speaks it).
+  // polite live region on the card already speaks it). A layout effect, so the haptic plays in the frame that first
+  // draws the tick; the landing in the app plays none.
   const outcome = failed && card.error ? `${status}. ${card.error}` : status;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (card.late || (!filed && !failed) || felt.has(card.key)) return;
     felt.add(card.key);
     if (filed) haptic.success();
@@ -145,12 +161,28 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
     if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(outcome);
   }, [filed, failed, card.late, card.key, outcome]);
 
-  // Filed: rest so the tick can be read, then leave. Failed: stay long enough to read, then clear.
+  // Failed: stay long enough to read, then clear.
   useEffect(() => {
-    if (!filed && !failed) return;
-    const timer = setTimeout(() => dismiss(card.key, latest.current), filed ? FILED_REST_MS : FAILED_STAY_MS);
+    if (!failed) return;
+    const timer = setTimeout(() => dismiss(card.key, latest.current), FAILED_STAY_MS);
     return () => clearTimeout(timer);
-  }, [filed, failed, card.key]);
+  }, [failed, card.key]);
+
+  // Filed: rest so the tick can be read, then fly into the app (or lift away when it is not on screen) and leave. Both
+  // ends are measured as the tick shows, so the flight starts on time from where the card and its app really are.
+  useEffect(() => {
+    if (!filed) return;
+    self.current?.measureInWindow((x, y, width, height) => {
+      from.current = width > 0 && height > 0 ? { x, y, width, height } : null;
+    });
+    if (slug) remeasureBinTarget(slug);
+    const timer = setTimeout(() => {
+      const target = binTarget(slug);
+      const plan = planFly({ reduced, from: from.current, to: target?.rect ?? null, window: Dimensions.get("window") });
+      launch(plan, target?.pulse ?? null, () => dismiss(card.key, latest.current));
+    }, FILED_REST_MS);
+    return () => clearTimeout(timer);
+  }, [filed, slug, reduced, card.key, launch]);
 
   // What the card says, read as one element. The Dismiss button stays its own element beside it: inside an
   // `accessible` view VoiceOver never reaches a child control.
@@ -159,7 +191,7 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
   const kept = card.waiting ? WAITING_NOTE : null;
 
   return (
-    <View style={styles.card} testID={`job-card-${card.key}`}>
+    <Animated.View ref={self} collapsable={false} style={[styles.card, flying]} testID={`job-card-${card.key}`}>
       <View
         style={styles.body}
         accessible
@@ -209,7 +241,7 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
           <Icon name="close" size={14} tone="ink3" strokeWidth={2} />
         </PressableScale>
       ) : null}
-    </View>
+    </Animated.View>
   );
 });
 

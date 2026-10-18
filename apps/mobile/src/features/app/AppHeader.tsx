@@ -1,11 +1,12 @@
 // The top of an app page (web AppHeader.tsx). The native header carries the back button, the app's name as a large
 // title, and the palette button; under it sit the app's icon (for a writable session it opens the name and icon sheet,
 // as the web's icon beside the title does) and its description (two lines, unfolding on tap), then the appearance
-// panel while the palette is open.
+// panel while the palette is open. The icon is where an entry filed into this app flies to after a capture.
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { AppIcon } from "@/features/apps/AppIcon";
+import { BinTarget } from "@/features/capture/BinTarget";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
@@ -48,18 +49,20 @@ export function AppHeader({
   return (
     <View testID="app-header" style={styles.header}>
       <View style={styles.intro}>
-        {onEditIdentity ? (
-          <PressableScale
-            onPress={onEditIdentity}
-            accessibilityRole="button"
-            accessibilityLabel="Edit name and icon"
-            testID="app-identity"
-          >
+        <BinTarget slug={app.slug}>
+          {onEditIdentity ? (
+            <PressableScale
+              onPress={onEditIdentity}
+              accessibilityRole="button"
+              accessibilityLabel="Edit name and icon"
+              testID="app-identity"
+            >
+              <AppIcon app={app} size={ICON} />
+            </PressableScale>
+          ) : (
             <AppIcon app={app} size={ICON} />
-          </PressableScale>
-        ) : (
-          <AppIcon app={app} size={ICON} />
-        )}
+          )}
+        </BinTarget>
         {description ? (
           <PressableScale
             onPress={() => setAbout((o) => !o)}

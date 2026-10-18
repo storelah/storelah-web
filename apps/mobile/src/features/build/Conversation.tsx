@@ -11,7 +11,7 @@ import { Stack, useNavigation, useRoute } from "expo-router";
 import type { NavigationProp, RouteProp } from "expo-router/react-navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
-import { KeyboardChatScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
+import { KeyboardChatScrollView, KeyboardController, KeyboardStickyView } from "react-native-keyboard-controller";
 import type Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -21,7 +21,7 @@ import { ApiFailure } from "@/lib/api/client";
 import { useConversation, type Conversation as SavedConversation } from "@/lib/api/queries/conversations";
 import { qk } from "@/lib/api/queries/keys";
 import { useTemplate } from "@/lib/api/queries/templates";
-import { HeaderButton } from "@/features/shell/headers";
+import { HeaderButton, headerTitle } from "@/features/shell/headers";
 import { useBuildPick, type TemplateChoice } from "@/store/build-pick";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
@@ -236,11 +236,20 @@ function Conversation({
   }, []);
 
   const built = hasBuilt(messages);
+  // The app landing while the keyboard is up (the person had just replied): the keyboard goes, so the finished app's
+  // card and its Open App show above the composer instead of sitting out of sight under the header. Not on a reopened
+  // conversation, which was built before it opened. Through the keyboard controller, which moves the composer and the
+  // chat with it (RN's Keyboard.dismiss here left the composer standing where the keyboard had been).
+  const builtBefore = useRef(built);
+  useEffect(() => {
+    if (built && !builtBefore.current) void KeyboardController.dismiss();
+    builtBefore.current = built;
+  }, [built]);
   return (
     <View style={styles.root} testID="build-conversation">
       <Stack.Screen
         options={{
-          title: built ? "Your App Is Ready" : "Creating Your App",
+          title: headerTitle(built ? "Your App Is Ready" : "Creating Your App"),
           headerLargeTitleEnabled: false,
           headerRight: () => <HeaderButton icon="edit" label="New Chat" onPress={startOver} />,
         }}

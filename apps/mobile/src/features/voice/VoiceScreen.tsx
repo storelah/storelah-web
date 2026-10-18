@@ -14,6 +14,7 @@ import { Chip, type ChipTone } from "@/ui/Chip";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Screen } from "@/ui/Screen";
+import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
 
@@ -171,7 +172,7 @@ export function VoiceScreen({
       ) : null}
 
       <View style={styles.entries}>
-        <Text variant="heading">This Session</Text>
+        <Text variant="heading">{label("This Session")}</Text>
         {v.events.length === 0 ? (
           <Text variant="body" tone="ink3" testID="voice-empty">
             Entries you say or type in this session appear here, with the table they went to.

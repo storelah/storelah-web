@@ -19,6 +19,7 @@ import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
+import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
 import { PortalScope } from "@/ui/Portal";
@@ -132,7 +133,7 @@ export function AppPage({
       <PortalScope bottomInset={tabBarInset}>
         {screen}
         {bundle && view === "recordings" ? (
-          <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} />
+          <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} onScrollEnd={remeasureBinTargets} />
         ) : (
           // Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard.
           <KeyboardAwareScrollView
@@ -145,6 +146,9 @@ export function AppPage({
             contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
             scrollIndicatorInsets={{ bottom: tabBarInset }}
             scrollEnabled={!dragging}
+            // The header's icon moved: a filed capture's flight aims at where it rests now.
+            onScrollEndDrag={remeasureBinTargets}
+            onMomentumScrollEnd={remeasureBinTargets}
             refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
           >
             {top}

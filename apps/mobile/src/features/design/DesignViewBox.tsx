@@ -13,6 +13,7 @@ import { activeTheme } from "@storelah/shared/theme/palettes";
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useDesignView } from "@/lib/api/queries/views";
+import { label } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
@@ -39,14 +40,14 @@ export function AddComponentButton({ slug }: { slug: string }) {
     <PressableScale
       onPress={() => router.push(designHref(slug))}
       accessibilityRole="button"
-      accessibilityLabel="Add Component"
+      accessibilityLabel={label("Add Component")}
       accessibilityHint="Describe a view and AI designs it from your tables"
       testID="add-component"
       style={styles.add}
     >
       <Icon name="add" size={18} tone="ink2" strokeWidth={2} />
       <Text variant="label" tone="ink2" system>
-        Add Component
+        {label("Add Component")}
       </Text>
     </PressableScale>
   );
@@ -128,7 +129,7 @@ export function DesignViewBox({ slug, onClose }: { slug: string; onClose: () => 
       >
         <View style={styles.header}>
           <Text variant="title" style={styles.grow}>
-            Add Component
+            {label("Add Component")}
           </Text>
           <PressableScale
             onPress={onClose}

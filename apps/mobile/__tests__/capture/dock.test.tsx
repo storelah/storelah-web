@@ -25,6 +25,8 @@ import { haptic } from "@/ui/haptics";
 
 // The dock reaches the API client through the records invalidation; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+// The orb is drawn here without the tab bar's navigator: the tabs show (orb-awake.test.tsx covers a covered tab bar).
+jest.mock("@/features/capture/orbAwake", () => ({ useOrbAwake: () => true }));
 jest.mock("@/lib/auth/session", () => ({
   useSession: () => ({ state: "ready", me: { user: { id: "user-a" } } }),
 }));

@@ -18,11 +18,13 @@ import { MENU_WIDTH, placeMenu } from "@/ui/Menu";
 import { SPACE } from "@/ui/tokens";
 
 const mockPush = jest.fn();
-let mockOnFocus: (() => void | (() => void)) | null = null;
+// Every focus effect the screen has asked for (edit mode's, each card's flight target): a test focuses them all and
+// blurs them all, as leaving the tab does.
+const mockFocusEffects = new Set<() => void | (() => void)>();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
   useFocusEffect: (effect: () => void | (() => void)) => {
-    mockOnFocus = effect;
+    mockFocusEffects.add(effect);
   },
 }));
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -283,8 +285,8 @@ describe("edit mode on the Apps screen", () => {
   it("leaving the tab ends edit mode", async () => {
     show();
     await hold("gym");
-    const blur = mockOnFocus?.();
-    act(() => (typeof blur === "function" ? blur() : undefined));
+    const blurs = [...mockFocusEffects].map((focus) => focus());
+    act(() => blurs.forEach((blur) => (typeof blur === "function" ? blur() : undefined)));
     expect(screen.queryByTestId("edit-trash-bar")).toBeNull();
   });
 

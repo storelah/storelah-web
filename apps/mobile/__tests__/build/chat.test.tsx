@@ -3,13 +3,15 @@
 // answered question sent on by itself, the 400/409/429 refusals in the server's words, and a conversation reopened
 // from GET /api/conversations/:id (read afresh each time Build opens it).
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { fetch as expoFetch } from "expo/fetch";
 import * as Haptics from "expo-haptics";
 import { useEffect, useState, type ReactNode } from "react";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { CHAT_BUSY, CHAT_TOO_LONG } from "@storelah/shared/ai/prompt-limits";
+import { BUILD_AI_DISCLOSURE } from "@storelah/shared/build/disclosure";
 
 import {
   ASSISTANT_ID,
@@ -25,7 +27,7 @@ import {
 } from "../../test-utils/build-stream";
 
 import { BuildFlow, savedMessages } from "@/features/build/Conversation";
-import { canRetry, type BuildChatMessage } from "@/features/build/chat";
+import { BuildChat, canRetry, type BuildChatMessage } from "@/features/build/chat";
 import {
   buildFetch,
   buildRequestBody,
@@ -325,6 +327,10 @@ describe("fixture replay", () => {
     expect(screen.getByLabelText("Exercise, text")).toBeOnTheScreen();
     expect(screen.getByLabelText("Weight, number, kg")).toBeOnTheScreen();
     expect(screen.getByText(QUESTION.question)).toBeOnTheScreen();
+    // AI made what is on screen: said under the proposed tables, and once under the reply (it ends on its question).
+    await waitFor(() => expect(screen.getAllByText(BUILD_AI_DISCLOSURE)).toHaveLength(2));
+    expect(within(screen.getByTestId("build-part-structure")).getByText(BUILD_AI_DISCLOSURE)).toBeOnTheScreen();
+    expect(within(screen.getByTestId("build-user-turn")).queryByText(BUILD_AI_DISCLOSURE)).toBeNull();
     // The route names the new conversation, as the web's URL does; the chat on screen stays the one started.
     expect(mockReplaceParams).toHaveBeenCalledWith({ c: CHAT_ID });
     expect(reads(CHAT_ID)).toBe(0);
@@ -338,6 +344,9 @@ describe("fixture replay", () => {
     expect(builds[0].headers.get("cookie")).toBe("storelah.session=abc");
 
     // Tapping an answer completes the tool call; the next request goes without another send.
+    const dismiss = jest.mocked(KeyboardController.dismiss);
+    dismiss.mockClear();
+    expect(dismiss).not.toHaveBeenCalled();
     await answer();
     expect(await screen.findByTestId("build-part-app")).toBeOnTheScreen();
     expect(builds).toHaveLength(2);
@@ -348,11 +357,17 @@ describe("fixture replay", () => {
     expect(screen.getByText(`Built ${BUILT.name}`)).toBeOnTheScreen();
     // The build landing while the chat is open is felt once.
     expect(hapticCount("notification:success")).toBe(1);
+    // and puts the keyboard away, so the finished app's card and Open App are in view.
+    expect(dismiss).toHaveBeenCalledTimes(1);
     // The finished app is drawn from its exported spec, like a template card.
     expect(screen.getByText("Stores workouts")).toBeOnTheScreen();
     expect(await screen.findByTestId("build-part-view")).toBeOnTheScreen();
     expect(screen.getByText(VIEW.title)).toBeOnTheScreen();
     expect(screen.getByText("Your gym log is ready.")).toBeOnTheScreen();
+    // The tables, the finished app and the reply's last words each say AI made them; the person's words never do.
+    await waitFor(() => expect(screen.getAllByText(BUILD_AI_DISCLOSURE)).toHaveLength(3));
+    expect(within(screen.getByTestId("build-part-app")).getByText(BUILD_AI_DISCLOSURE)).toBeOnTheScreen();
+    expect(within(screen.getByTestId("build-user-turn")).queryByText(BUILD_AI_DISCLOSURE)).toBeNull();
     // The answered question stays as a record, closed.
     expect(screen.getByLabelText(QUESTION.options[1])).toBeDisabled();
     // The header says the app is ready; "Open App" closes Build onto it.
@@ -363,6 +378,59 @@ describe("fixture replay", () => {
     expect(mockDismissTo).toHaveBeenCalledWith("/apps/gym-log");
     // Opening it is navigation, not another outcome.
     expect(hapticCount("notification:success")).toBe(1);
+  });
+});
+
+describe("disclosure", () => {
+  const user = (id: string, text: string): BuildChatMessage => ({ id, role: "user", parts: [{ type: "text", text }] });
+  const builder = (id: string, ...parts: BuildChatMessage["parts"]): BuildChatMessage => ({
+    id,
+    role: "assistant",
+    parts,
+  });
+  const chat = (messages: BuildChatMessage[], busy = false) =>
+    show(<BuildChat messages={messages} addToolOutput={jest.fn()} busy={busy} />);
+
+  it("says once, under the builder's newest reply, that AI made it, and never under the person's words", () => {
+    chat([user("u1", "Track my lifts")]);
+    expect(screen.queryByText(BUILD_AI_DISCLOSURE)).toBeNull();
+
+    chat([
+      user("u1", "Track my lifts"),
+      builder("a1", { type: "step-start" }, { type: "text", text: "Here is a first idea." }),
+      user("u2", "Add the weight"),
+      builder("a2", { type: "text", text: "Weight is in." }),
+    ]);
+    expect(screen.getAllByText(BUILD_AI_DISCLOSURE)).toHaveLength(1);
+    for (const turn of screen.getAllByTestId("build-user-turn")) {
+      expect(within(turn).queryByText(BUILD_AI_DISCLOSURE)).toBeNull();
+    }
+    // It is plain caption text VoiceOver reaches, with Dynamic Type on.
+    const line = screen.getByTestId("build-ai-disclosure");
+    expect(line).not.toHaveProp("accessibilityElementsHidden", true);
+    expect(line).toHaveProp("allowFontScaling", true);
+  });
+
+  it("stays on the reply before while the person waits, and waits for a reply to finish arriving", () => {
+    const before = builder("a1", { type: "text", text: "Here is a first idea." });
+    chat([before, user("u2", "Add the weight")], true);
+    expect(screen.getAllByText(BUILD_AI_DISCLOSURE)).toHaveLength(1);
+
+    chat([before, user("u2", "Add the weight"), builder("a2", { type: "text", text: "Weight" })], true);
+    expect(screen.queryByText(BUILD_AI_DISCLOSURE)).toBeNull();
+  });
+
+  it("is not said under a failed build, where nothing was made to check", () => {
+    chat([
+      user("u1", "Track my lifts"),
+      builder(
+        "a1",
+        { type: "text", text: "Building it now." },
+        { type: "tool-build_app", toolCallId: "b1", state: "output-error", input: { brief: "x" }, errorText: "Down" },
+      ),
+    ]);
+    expect(screen.getByText("Could not build the app")).toBeOnTheScreen();
+    expect(screen.queryByText(BUILD_AI_DISCLOSURE)).toBeNull();
   });
 });
 
@@ -554,14 +622,17 @@ describe("reopen", () => {
   };
 
   it("reopens a conversation named by the route, with its template, and goes on from it", async () => {
+    const dismiss = jest.mocked(KeyboardController.dismiss);
+    dismiss.mockClear();
     serve({ [`GET /api/conversations/${SAVED_ID}`]: () => json(200, saved) });
     replies = [() => streamResponse(FIRST_REPLY)];
     show(<Routed c={SAVED_ID} />);
     expect(screen.getByTestId("build-reopening")).toBeOnTheScreen();
     expect(await screen.findByText("Track my lifts")).toBeOnTheScreen();
     expect(await screen.findByTestId("build-part-app")).toBeOnTheScreen();
-    // An app built before the chat was reopened is not felt again.
+    // An app built before the chat was reopened is not felt again, nor does it take the keyboard away.
     expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+    expect(dismiss).not.toHaveBeenCalled();
     // A tool step that never finished shows as stopped in a reopened conversation, not working.
     expect(screen.getByText("The view was not finished")).toBeOnTheScreen();
     // Its app was built: the header says so.

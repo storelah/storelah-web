@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, ty
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { label as platformLabel } from "./copy";
 import { Icon, type IconName } from "./Icon";
 import { QUICK_FADE_IN, QUICK_FADE_OUT } from "./motion";
 import { Portal, usePortalFrame, type PortalFrame } from "./Portal";
@@ -50,6 +51,7 @@ export function placeMenu({
 }
 
 export type MenuItem = {
+  /** Written in title case; shown in sentence case on Android (ui/copy.ts). */
   label: string;
   icon: IconName;
   onPress: () => void;
@@ -96,6 +98,7 @@ export function Menu({ label, title, subtitle, items, style, onDismiss, testID }
       ) : null}
       {items.map((item, i) => {
         const tone = item.disabled ? "ink3" : item.destructive ? "bad" : "ink";
+        const text = platformLabel(item.label);
         return (
           <View key={item.label}>
             {i > 0 || title ? <View style={styles.divider} /> : null}
@@ -104,12 +107,12 @@ export function Menu({ label, title, subtitle, items, style, onDismiss, testID }
               disabled={item.disabled}
               feedback="opacity"
               accessibilityRole="menuitem"
-              accessibilityLabel={item.label}
+              accessibilityLabel={text}
               testID={item.testID}
               style={styles.row}
             >
               <Text tone={tone} style={styles.rowLabel} numberOfLines={1}>
-                {item.label}
+                {text}
               </Text>
               <Icon name={item.icon} size={18} tone={tone} strokeWidth={1.8} />
             </PressableScale>

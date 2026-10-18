@@ -25,6 +25,7 @@ import {
 import { confirmDestructive } from "@/ui/alerts";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
+import { label } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
@@ -43,7 +44,7 @@ export function PublishTemplateSection({ slug }: { slug: string }) {
   return (
     <View style={styles.section} testID="publish-template">
       <View style={styles.text}>
-        <Text variant="heading">Publish as a Template</Text>
+        <Text variant="heading">{label("Publish as a Template")}</Text>
         <Text tone="ink2">Anyone can start an app from its tables and views. Your entries stay private.</Text>
       </View>
       <Button
@@ -58,11 +59,12 @@ export function PublishTemplateSection({ slug }: { slug: string }) {
 
 type Draft = { template: TemplateDetail["template"]; warnings: string[]; skipped: string[] };
 
+/** The sheet's own title, the app's copy: sentence case on Android like a stack header's (ui/copy.ts). */
 function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <View style={styles.header}>
       <Text variant="title" style={styles.grow}>
-        {title}
+        {label(title)}
       </Text>
       <PressableScale
         onPress={onClose}
@@ -202,7 +204,7 @@ function DraftReview({
 
   const onDiscard = async () => {
     const copy = deleteCopy(t.name, true);
-    const ok = await confirmDestructive(copy.title, copy.message, copy.confirm);
+    const ok = await confirmDestructive(copy.title, copy.message, copy.confirm, { verbatim: true });
     if (!ok) return;
     discard.mutate(t.slug, { onSuccess: onDiscarded, onError: () => haptic.error() });
   };
@@ -271,7 +273,8 @@ export function PublishSheet({ slug, onClose }: { slug: string; onClose: () => v
       <Banner
         tone="ok"
         testID="publish-done"
-        title={`“${draft.template.name}” is published`}
+        title={label`“${draft.template.name}” is published`}
+        verbatim
         message="Anyone can start an app from it in Templates. It is listed under Your Templates in your profile."
         action={{ label: "Done", onPress: onClose }}
       />

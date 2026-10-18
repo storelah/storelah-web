@@ -3,17 +3,21 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 import { Card } from "./Card";
 
+import { label as platformLabel } from "./copy";
 import { ICON_SIZE, Icon, type IconName } from "./Icon";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
 import { COLORS, SPACE, type Tone } from "./tokens";
 
 export type ListRowProps = {
+  /** Written in title case; shown in sentence case on Android (ui/copy.ts). */
   title: string;
+  /** Show `title` exactly as given: user content such as a template's name. */
+  verbatim?: boolean;
   subtitle?: string;
   icon?: IconName;
   iconTone?: Tone;
-  /** A short value on the trailing edge (a count, a status). */
+  /** A short value on the trailing edge (a count, a status): the app's own copy, cased like `title`. */
   value?: string;
   /** Pressable rows show a chevron (unless `accessory` is `none`) and announce as buttons (or `link` when they leave the app). */
   onPress?: () => void;
@@ -28,11 +32,12 @@ export type ListRowProps = {
 };
 
 export function ListRow({
-  title,
+  title: written,
+  verbatim = false,
   subtitle,
   icon,
   iconTone = "ink2",
-  value,
+  value: writtenValue,
   onPress,
   accessibilityRole = "button",
   accessibilityHint,
@@ -41,6 +46,8 @@ export function ListRow({
   busy = false,
   testID,
 }: ListRowProps) {
+  const title = verbatim ? written : platformLabel(written);
+  const value = writtenValue ? platformLabel(writtenValue) : undefined;
   const body = (
     <>
       {icon ? <Icon name={icon} tone={destructive ? "bad" : iconTone} /> : null}

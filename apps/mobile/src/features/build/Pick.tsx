@@ -10,6 +10,7 @@ import { TemplateCard, TemplateCardSkeleton } from "@/features/templates/Templat
 import type { Template } from "@/features/templates/preview";
 import type { TemplateChoice } from "@/store/build-pick";
 import { Button } from "@/ui/Button";
+import { label } from "@/ui/copy";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
@@ -58,7 +59,7 @@ export function PickSkeleton() {
 export function PickEmpty() {
   return (
     <Text testID="build-pick-empty" tone="ink2" style={styles.empty}>
-      No templates yet. Browse All for more.
+      {label("No templates yet. Browse All for more.")}
     </Text>
   );
 }
@@ -68,17 +69,17 @@ export function PickHeading({ onBrowse }: { onBrowse: () => void }) {
   return (
     <View style={styles.heading}>
       <Text variant="heading" style={styles.headingText}>
-        Pick a Template
+        {label("Pick a Template")}
       </Text>
       <PressableScale
         onPress={onBrowse}
         accessibilityRole="link"
-        accessibilityLabel="Browse All Templates"
+        accessibilityLabel={label("Browse All Templates")}
         testID="build-browse"
         style={styles.browse}
       >
         <Text variant="label" system tone="accent">
-          Browse All
+          {label("Browse All")}
         </Text>
         <Icon name="chevronRight" size={16} tone="accent" strokeWidth={2} />
       </PressableScale>
