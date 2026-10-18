@@ -100,13 +100,11 @@ export function rangeSql(range: DayRange | null, when: SQL = sql`occurred_at`): 
 }
 
 /**
- * A period as a WHERE fragment on the collection's date. The current period (offset 0) is open-ended, as it has
- * always been: an entry dated later this period, or after it, still counts. Other periods are bounded on both ends.
+ * A period as a WHERE fragment on the collection's date, bounded on both ends: an entry dated after the period (a
+ * to-do due next week, tomorrow's meal) is not this period's, so "Due this week" counts only this week.
  */
 function periodSql(period: Period | undefined, offset = 0): SQL {
-  const range = period ? periodRange(period, offset) : null;
-  if (!range) return sql``;
-  return offset === 0 ? sql`and occurred_at >= ${dayStart(range.from).toISOString()}::timestamptz` : rangeSql(range);
+  return rangeSql(period ? periodRange(period, offset) : null);
 }
 
 /**

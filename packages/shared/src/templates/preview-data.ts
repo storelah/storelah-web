@@ -5,7 +5,7 @@
  * returning exactly what that type's view loads live (src/components/renderer/views/<type>.tsx: its `load` calls the
  * SQL one). previewComponentData (preview-overview.ts) picks each type's function here.
  *
- * Same semantics as the SQL: periods in the app time zone (the current period open-ended, a previous one bounded),
+ * Same semantics as the SQL: periods in the app time zone (bounded on both ends),
  * buckets by local day / Monday of the week / month, select values labelled by their choice label and ordered by
  * choice, the same caps (90 date buckets, 50 value buckets, MAX_SERIES with "Other", 20 upcoming, 12 columns of at
  * most 10 cards, 24 custom rows), empty aggregates as 0, figures rounded to cents. A collection's date (occurred_at)
@@ -154,11 +154,10 @@ function choicePosition(t: PreviewTable, key: string, value: string | null): num
 
 const inRange = (ms: number | null, range: DayRange) => ms !== null && ms >= dayStart(range.from) && ms < dayStart(range.to);
 
-/** periodSql: the current period open-ended (from its start on), any other bounded on both ends. */
+/** periodSql: the period bounded on both ends, so an entry dated after it does not count. */
 function inPeriod(e: PreviewEntry, period: Period | undefined, today: string, offset = 0): boolean {
   const range = period ? periodRange(period, offset, today) : null;
-  if (!range) return true;
-  return offset === 0 ? e.at >= dayStart(range.from) : inRange(e.at, range);
+  return !range || inRange(e.at, range);
 }
 
 type Aggregate = ChartConfig["y"]["aggregate"];

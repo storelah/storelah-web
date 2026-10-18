@@ -75,3 +75,26 @@ test("a figure's only counts one kind of entry: coffee is not water", () => {
   const streak = P.previewStreak(t, { collection: "drinks", field: "amount", min: 2000, only }, TODAY);
   assert.deepEqual(streak.streak, { best: 1, current: 1, lastDay: "2026-10-14" }, "the 2.5 l of coffee on the 13th is not a day at target");
 });
+
+// A to-do list on Monday 19 Oct: three due this week, the rest later. "Due this week" is three, not every future one.
+test("the current period ends with the period: entries dated after it do not count", () => {
+  const MONDAY = "2026-10-19";
+  const TODOS = {
+    key: "todos",
+    label: "To-dos",
+    description: "Each task.",
+    fields: [
+      { key: "due", label: "Due", type: "date" as const, description: "", options: {} },
+      { key: "cost", label: "Cost", type: "number" as const, description: "", options: {} },
+    ],
+  };
+  const due = ["2026-10-19", "2026-10-21", "2026-10-22", "2026-10-26", "2026-10-30", "2026-11-03", "2027-01-05"];
+  const t = P.previewTables({ collections: [TODOS] }, { todos: due.map((d) => ({ due: d, cost: 10 })) }, MONDAY).get("todos")!;
+  const card = (period: "today" | "week" | "month" | "year") =>
+    P.previewSummary(t, { collection: "todos", label: "Due", aggregate: "count", period }, MONDAY).value;
+  assert.equal(card("week"), 3);
+  assert.equal(card("today"), 1);
+  assert.equal(card("month"), 5);
+  assert.equal(card("year"), 6);
+  assert.equal(P.previewGoal(t, { collection: "todos", aggregate: "sum", field: "cost", period: "week", target: 100 }, MONDAY).value, 30);
+});
