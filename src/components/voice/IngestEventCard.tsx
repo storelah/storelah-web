@@ -11,19 +11,19 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon, Undo02Icon } from "@hugeicons/core-free-icons";
 import type { IngestEvent, IngestEventStatus } from "../../../agent/contracts";
 import { Button, Chip, cx } from "@/components/ui";
+import { timeOfDay } from "@storelah/shared/logs/days";
+import { INGEST_STATUS_LABEL, pct, topAlternatives } from "@storelah/shared/voice/session";
 
-const STATUS: Record<IngestEventStatus, { label: string; tone: "ok" | "warn" | "neutral" }> = {
-  saved: { label: "Saved", tone: "ok" },
-  confirmed: { label: "Confirmed", tone: "ok" },
-  updated: { label: "Updated", tone: "ok" },
-  moved: { label: "Moved", tone: "ok" },
-  needs_clarification: { label: "Needs an answer", tone: "warn" },
-  undone: { label: "Undone", tone: "neutral" },
+const TONE: Record<IngestEventStatus, "ok" | "warn" | "neutral"> = {
+  saved: "ok",
+  confirmed: "ok",
+  updated: "ok",
+  moved: "ok",
+  needs_clarification: "warn",
+  undone: "neutral",
 };
 
 export type TableOption = { key: string; label: string };
-
-const pct = (p: number) => `${Math.round(p * 100)}%`;
 
 function formatValue(v: unknown): string {
   if (v == null || v === "") return "—";
@@ -63,12 +63,14 @@ export function IngestEventCard({
 }) {
   const [busy, setBusy] = useState<"confirm" | "undo" | "move" | null>(null);
   const [target, setTarget] = useState("");
-  const status = STATUS[event.status] ?? STATUS.saved;
+  const status = event.status in TONE ? event.status : "saved";
   const fields = Object.entries(event.fields ?? {});
-  const alternatives = [...(event.alternatives ?? [])].sort((a, b) => b.probability - a.probability);
+  const alternatives = topAlternatives(event);
   const moveTo = tables.filter((t) => t.key !== event.table_key);
   const live = event.status !== "undone" && event.status !== "needs_clarification";
-  const time = new Date(event.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  // "4:41 pm" in APP_TZ, as Logs shows the same entry; blank for an unreadable `at` (timeOfDay throws on one).
+  const at = new Date(event.at);
+  const time = Number.isNaN(at.getTime()) ? "" : timeOfDay(at);
 
   async function run(kind: "confirm" | "undo" | "move", action: () => Promise<void>) {
     setBusy(kind);
@@ -83,7 +85,7 @@ export function IngestEventCard({
   return (
     <li className={cx("surface space-y-4 p-4 sm:p-5", event.status === "undone" && "opacity-60")}>
       <header className="flex flex-wrap items-center gap-2">
-        <Chip tone={status.tone}>{status.label}</Chip>
+        <Chip tone={TONE[status]}>{INGEST_STATUS_LABEL[status]}</Chip>
         <h3 className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{event.table ?? "No table yet"}</h3>
         <time dateTime={event.at} className="text-xs text-ink-3 tabular-nums">
           {time}
@@ -110,7 +112,7 @@ export function IngestEventCard({
           </p>
           {alternatives.length > 0 && (
             <ul className="space-y-1.5">
-              {alternatives.slice(0, 4).map((a) => (
+              {alternatives.map((a) => (
                 <Bar key={a.table_key} label={a.table} p={a.probability} picked={a.table_key === event.table_key} />
               ))}
             </ul>

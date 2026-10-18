@@ -29,25 +29,25 @@ import { HeldConfirm, HeldHeading } from "@/components/HeldConfirm";
 import { Distribution, tableChoices } from "@/components/Distribution";
 import { Button, cx } from "@/components/ui";
 import { heldMissing } from "@/lib/held-reason";
-import { useVoiceRoom, type AgentState } from "@/components/voice/useVoiceRoom";
+import { useVoiceRoom } from "@/components/voice/useVoiceRoom";
 import type { CaptureCard } from "@/lib/audio/capture-queue";
-import { heldTurnId, type IngestColumn, type IngestEvent } from "../../agent/contracts";
-
-/** A table the entry could go to, with the decision model's probability for it. */
-type Option = { collectionId: string; table: string; app: string; p: number };
-/** The table the entry would be saved to now, and its columns. */
-type Place = { collectionId: string; table: string; app: string; columns: IngestColumn[] };
+import { heldTurnId, type IngestEvent } from "../../agent/contracts";
+import type { TableOption } from "@storelah/shared/capture/distribution";
+import { HELD_AGENT_STATE_LABEL, lastSaid, shownAgentState } from "@storelah/shared/voice/session";
+import {
+  changedValues,
+  eventOptions,
+  eventPlace,
+  pickedPlace,
+  settleEvent,
+  settledBy,
+  settleFromCapture,
+  unsentEdits,
+  type SettlePlace,
+} from "@storelah/shared/voice/held-settle";
 
 /** Edits are sent to the agent this long after the last keystroke. */
 const SEND_EDITS_MS = 500;
-
-const AGENT_STATE: Record<AgentState, string> = {
-  initializing: "Starting",
-  idle: "Listening",
-  listening: "Listening",
-  thinking: "Thinking",
-  speaking: "Speaking",
-};
 
 export function HeldCaptureDrawer({ card, onSettled, onClose }: { card: CaptureCard | null; onSettled: () => void; onClose: () => void }) {
   const open = !!card?.captureId && !!card.result;
@@ -69,27 +69,16 @@ export function HeldCaptureDrawer({ card, onSettled, onClose }: { card: CaptureC
   );
 }
 
-/** The held capture as the pipeline left it: its suggested tables, its own table, and the entry built for it. */
-function fromCapture(result: CaptureResponse): { options: Option[]; place: Place | null; data: Record<string, unknown> } {
-  const suggestions = (result.capture.decision as { suggestions?: { collectionId: string; label: string; appName: string; probability: number }[] } | null)?.suggestions ?? [];
-  const c = result.collection;
-  return {
-    options: suggestions.map((s) => ({ collectionId: s.collectionId, table: s.label, app: s.appName, p: s.probability })),
-    place: c ? { collectionId: c.id, table: c.label, app: c.appName, columns: c.fields } : null,
-    data: result.capture.entries?.[0] ?? {},
-  };
-}
-
 function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captureId: string; kind: CaptureCard["kind"]; heard: string; result: CaptureResponse; onSettled: () => void }) {
   // The card's words, else the transcript the server kept (a card can reach here before it has the words).
   const heard = heardNow || result.capture.transcript;
   const title = (result.collection && heldMissing(result.capture, result.collection.fields)?.question) || "Which app is this for?";
   const { audioRef, ...v } = useVoiceRoom();
   const turnId = heldTurnId(captureId);
-  const [initial] = useState(() => fromCapture(result));
+  const [initial] = useState(() => settleFromCapture(result));
   const [options, setOptions] = useState(initial.options);
   /** A table tapped, shown at once until the agent's answer for it arrives. */
-  const [picked, setPicked] = useState<Place | null>(null);
+  const [picked, setPicked] = useState<SettlePlace | null>(null);
   /** Values typed here and not yet echoed back by the agent: they show over its copy of the entry. */
   const [edits, setEdits] = useState<Record<string, unknown>>({});
   const [saving, setSaving] = useState(false);
@@ -102,8 +91,8 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
   });
 
   // The agent's word on this entry (one event per turn id; each replaces the last).
-  const event = v.events.find((e) => e.turn_id === turnId) ?? null;
-  const settled = event?.status === "saved" || event?.status === "confirmed";
+  const event = settleEvent(v.events, captureId);
+  const settled = settledBy(event);
   useEffect(() => {
     if (settled) latest.current.onSettled();
   }, [settled]);
@@ -113,10 +102,11 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
   const [seen, setSeen] = useState<IngestEvent | null>(null);
   if (event !== seen) {
     setSeen(event);
-    if (event?.alternatives.length) setOptions(event.alternatives.map((a) => ({ collectionId: a.collection_id, table: a.table, app: a.app, p: a.probability })));
+    const ranked = eventOptions(event);
+    if (ranked) setOptions(ranked);
     if (event?.collection_id) setPicked(null);
   }
-  const named = event?.collection_id && event.table ? { collectionId: event.collection_id, table: event.table, app: event.app ?? "", columns: event.columns } : null;
+  const named = eventPlace(event);
   const place = picked ?? named ?? initial.place;
   const draft = { ...(named ? event!.fields : initial.data), ...edits };
 
@@ -124,10 +114,10 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
 
   const ready = v.phase === "connected" && !!v.agent;
 
-  function pick(o: Option) {
+  function pick(o: TableOption) {
     if (!ready || o.collectionId === place?.collectionId) return;
     // At once on screen; the agent answers with the entry rebuilt for that table and its columns.
-    setPicked({ collectionId: o.collectionId, table: o.table, app: o.app, columns: result.suggestionFields?.[o.collectionId] ?? [] });
+    setPicked(pickedPlace(result, o));
     // Values belong to a table: unsent edits for the old one are dropped.
     if (sendTimer.current) clearTimeout(sendTimer.current);
     patch.current = {};
@@ -144,12 +134,12 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
     if (!Object.keys(data).length) return Promise.resolve();
     return latest.current.revise({ turn_id: turnId, data: data as Record<string, string | number | boolean | null> }).then(() =>
       // Echoed back in the agent's event now: drop what was sent unless it was typed over meanwhile.
-      setEdits((cur) => Object.fromEntries(Object.entries(cur).filter(([k, val]) => !(k in data) || data[k] !== val))),
+      setEdits((cur) => unsentEdits(cur, data)),
     );
   }
 
   function edit(next: Record<string, unknown>) {
-    const changed = Object.fromEntries(Object.entries(next).filter(([k, val]) => val !== draft[k]));
+    const changed = changedValues(next, draft);
     Object.assign(patch.current, changed);
     setEdits((cur) => ({ ...cur, ...changed }));
     if (sendTimer.current) clearTimeout(sendTimer.current);
@@ -197,10 +187,8 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
   }
 
   const choices = tableChoices(options);
-  const state: AgentState | null = v.speech.speaking ? "speaking" : (v.agent?.state ?? null);
-  const lastAgent = [...v.lines].reverse().find((l) => l.who === "agent");
-  const lastYou = [...v.lines].reverse().find((l) => l.who === "you");
-  const said = lastYou && (!lastAgent || v.lines.indexOf(lastYou) > v.lines.indexOf(lastAgent)) ? lastYou : lastAgent;
+  const state = shownAgentState(v.agent?.state ?? null, v.speech.speaking);
+  const said = lastSaid(v.lines);
 
   return (
     <>
@@ -240,7 +228,7 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
           </button>
           <Level level={v.micOn ? v.level : 0} />
           <div className="min-w-0 flex-1" aria-live="polite">
-            <p className="text-xs text-ink-3">{ready ? (state ? AGENT_STATE[state] : "Listening") : "Connecting…"}</p>
+            <p className="text-xs text-ink-3">{ready ? (state ? HELD_AGENT_STATE_LABEL[state] : "Listening") : "Connecting…"}</p>
             <p className="truncate text-sm text-ink">{said ? (said.who === "you" ? `“${said.text}”` : said.text) : " "}</p>
           </div>
         </div>

@@ -1,4 +1,4 @@
-// The held sheet (web HeldCaptureDrawer, without its voice session: that is T46): a formSheet over the app
+// The held sheet (web HeldCaptureDrawer): a formSheet over the app
 // (app/held/[id].tsx) that settles a capture held for confirmation. It opens on the dock card's copy of the capture
 // when it came from one (no spinner first) and reads it fresh. Settled here (saved or discarded), the dock card is
 // read again so it turns filed, Logs and the app's data refetch, and the sheet shows how it ended with Done; a discard
@@ -11,13 +11,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
 import { useCaptureQueue } from "@/features/capture/queue";
+import { HeldVoiceSettle } from "@/features/voice/HeldVoiceSettle";
+import { voiceAvailability } from "@/features/voice/livekit";
 import { failureText } from "@/lib/api/client";
-import { useCaptureView } from "@/lib/api/queries/captures";
+import { getCaptureView, useCaptureView } from "@/lib/api/queries/captures";
 import { useSession } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
+import { Icon } from "@/ui/Icon";
+import { PressableScale } from "@/ui/Pressable";
 import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
+import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
 import { HeldConfirm } from "./HeldConfirm";
@@ -28,10 +33,13 @@ export function HeldSheet({
   captureId,
   cardKey,
   onClose,
+  voice = voiceAvailability().ok,
 }: {
   captureId: string;
   cardKey?: string;
   onClose: () => void;
+  /** This build can open a voice session (LiveKit present, not Expo Go). */
+  voice?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { me } = useSession();
@@ -58,6 +66,45 @@ export function HeldSheet({
   const kind = card?.kind ?? (result?.capture.kind === "text" ? "text" : "voice");
   const held = result?.capture.status === "needs_confirmation";
 
+  const [talking, setTalking] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+
+  /** The agent filed it: read the capture again (the confirm can land a moment after the agent's event). */
+  const settledByVoice = useCallback(async () => {
+    for (let i = 0; i < SETTLE_READS; i++) {
+      const now = await getCaptureView(captureId).catch(() => null);
+      if (now && now.capture.status !== "needs_confirmation") {
+        setTalking(false);
+        onChange(now);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, SETTLE_READ_GAP_MS));
+    }
+    setTalking(false);
+    void view.refetch();
+  }, [captureId, onChange, view]);
+
+  const onVoiceUnavailable = useCallback((why: string) => {
+    setTalking(false);
+    setVoiceNote(why);
+  }, []);
+
+  const talk = voice ? (
+    <PressableScale
+      onPress={() => {
+        setVoiceNote(null);
+        setTalking(true);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel="Talk"
+      accessibilityHint="Opens a voice session: say where this goes"
+      testID="held-talk"
+      style={styles.talk}
+    >
+      <Icon name="mic" size={16} tone="ink2" strokeWidth={1.8} />
+    </PressableScale>
+  ) : null;
+
   const close = <SheetClose onPress={onClose} testID="held-close" accessibilityHint="Leaves it waiting in Logs" />;
 
   return (
@@ -70,8 +117,36 @@ export function HeldSheet({
       testID="held-sheet"
     >
       {result ? (
-        held ? (
-          <HeldConfirm result={result} heard={heard} kind={kind} onChange={onChange} aside={close} />
+        held && talking ? (
+          <HeldVoiceSettle
+            captureId={captureId}
+            result={result}
+            heard={heard}
+            kind={kind}
+            aside={close}
+            onSettled={() => void settledByVoice()}
+            onUnavailable={onVoiceUnavailable}
+          />
+        ) : held ? (
+          <View style={styles.done}>
+            <HeldConfirm
+              result={result}
+              heard={heard}
+              kind={kind}
+              onChange={onChange}
+              aside={
+                <View style={styles.asideRow}>
+                  {talk}
+                  {close}
+                </View>
+              }
+            />
+            {voiceNote ? (
+              <Text variant="caption" tone="ink3" testID="held-voice-note">
+                {voiceNote} Pick the app instead.
+              </Text>
+            ) : null}
+          </View>
         ) : (
           <View style={styles.done}>
             <View style={styles.doneHead}>{close}</View>
@@ -102,10 +177,25 @@ export function HeldSheet({
   );
 }
 
+/** The talk button matches the sheet's close button beside it (ui/SheetClose.tsx). */
+const TALK = 30;
+/** Reads of the capture after the agent filed it, and the gap between them, before falling back to the picker. */
+const SETTLE_READS = 3;
+const SETTLE_READ_GAP_MS = 700;
+
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: COLORS.bg },
   content: { paddingHorizontal: SPACE.lg - 4, paddingTop: SPACE.lg },
   done: { gap: SPACE.md },
   doneHead: { flexDirection: "row", justifyContent: "flex-end" },
+  asideRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   loading: { gap: SPACE.sm + 4 },
+  talk: {
+    width: TALK,
+    height: TALK,
+    borderRadius: TALK / 2,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.surface,
+  },
 });

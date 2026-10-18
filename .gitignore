@@ -62,6 +62,9 @@ next-env.d.ts
 /apps/mobile/.expo/
 /apps/mobile/ios/
 /apps/mobile/android/
+# Local Expo modules are Gradle subprojects: their cache and build output land in the module folder
+/apps/mobile/modules/*/android/.gradle/
+/apps/mobile/modules/*/android/build/
 /apps/mobile/dist/
 /apps/mobile/web-build/
 /apps/mobile/expo-env.d.ts
