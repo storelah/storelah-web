@@ -6,7 +6,7 @@ import { DATED, defineComponent, Key, lintKit, lintOnly, NUMERIC, ONLY_PROPS } f
 export const StreakV1 = Type.Object(
   {
     collection: Key,
-    /** What a day of the streak is called, e.g. "workout", "day of journaling". Shown as "12 days". Optional. */
+    /** What a counted day is called, e.g. "workout day" ("12 workout days"), "day at 2 L" ("12 days at 2 L"). Optional. */
     label: Type.Optional(Type.String({ maxLength: 40 })),
     /** With `min`: a day counts only when this number field's total for the day reaches `min` (e.g. water ≥ 2000 ml). */
     field: Type.Optional(Key),

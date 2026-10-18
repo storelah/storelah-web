@@ -10,6 +10,19 @@ export const streakDayName = (day: string) => `${Number(day.slice(8, 10))} ${MON
 /** "day" or "days" after a count. */
 export const streakDays = (n: number) => (n === 1 ? "day" : "days");
 
+/**
+ * The words after the figure, from the config's `label` (what a counted day is called): a label that names the day
+ * takes the count on that word ("day at 2 L" -> "days at 2 L", "workout day" -> "workout days", "day" -> "days"); any
+ * other label describes the days ("workout" -> "workout days"); no label is just "days".
+ */
+export function streakUnit(n: number, label?: string): string {
+  const days = streakDays(n);
+  const said = label?.trim();
+  if (!said) return days;
+  const day = /\bdays?\b/i;
+  return day.test(said) ? said.replace(day, days) : `${said} ${days}`;
+}
+
 /** The rule of a minimum-per-day streak ("2,000 ml or more a day"), or null for an entry-a-day streak. */
 export function streakRule(
   config: Pick<StreakConfig, "field" | "min">,
