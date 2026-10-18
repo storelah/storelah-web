@@ -3,7 +3,9 @@
  *
  *   severalItems   does the utterance describe more than one row? (then the LLM extracts; the fast path fills one row)
  *   llmReason      for one row, why the fast path's record is not good enough (null = save the fast-path record)
- *   tableScores    every real table's probability from Jev's routing answers (app × table), best first
+ *   tableScores    every real table's probability from Jev's routing answer, best first
+ *   fillability    how well a table's fields can take the values the parsers found (a schema-only signal)
+ *   fuseRoute      Jev's distribution combined with fill-ability and the person's own memory: the decision
  *   rescue         "none of these" won, but is this probably an entry anyway? (then hold it for confirmation)
  */
 import type { Field } from "@/lib/db/schema";
@@ -11,7 +13,8 @@ import { isBlankRecord } from "@/lib/registry/validate";
 import type { BuiltRecord } from "./record";
 import { cleanTextSpan } from "./record";
 import type { CaptureConfig } from "./config";
-import type { JevAnswer, ParsedValues, RecordTable } from "./types";
+import { looksLikeIngest } from "./parse";
+import type { Candidate, JevAnswer, ParsedValues, RecordTable } from "./types";
 
 /** Words that join items in a list: "nasi lemak and teh tarik", "roti dan kopi", "also", "then", "each". */
 const LIST_WORDS = /\b(and|dan|also|plus|then|pastu|lepastu|lepas tu|serta|each|both|another|every one|all of them)\b/i;
@@ -80,21 +83,127 @@ export function llmReason(table: RecordTable, transcript: string, parsed: Parsed
   return null;
 }
 
+/** Option key meaning "no table fits", offered on the routing question (re-exported by DECIDE/questions.ts as NONE). */
+export const NONE_KEY = "none_of_these";
+
 /** The routing shape `tableScores` reads: apps (keys a0, a1, …) and their tables (keys c0, c1, …). */
 export type RoutingApps = { key: string; tables: { key: string }[] }[];
 
+export type TableScore = { appKey: string; tableKey: string; p: number };
+
 /**
- * Each real table's probability, best first: P(app) × P(table | app) from the `app` and `table:<app>` answers. With one
- * app P(app) = 1. A table whose question was not answered scores 0.
+ * Each real table's probability, best first. From the joint `route` question (every table of every app plus "none of
+ * these", one distribution) when it was asked; else, for decisions stored before it existed, P(app) × P(table | app)
+ * from the `app` and `table:<app>` answers (with one app P(app) = 1). A table with no answer scores 0.
  */
-export function tableScores(apps: RoutingApps, answers: Record<string, JevAnswer>): { appKey: string; tableKey: string; p: number }[] {
-  const out: { appKey: string; tableKey: string; p: number }[] = [];
+export function tableScores(apps: RoutingApps, answers: Record<string, JevAnswer>): TableScore[] {
+  const out: TableScore[] = [];
+  const route = answers.route;
   for (const a of apps) {
     const pApp = apps.length > 1 ? (answers.app?.probabilities[a.key] ?? 0) : 1;
     const t = answers[`table:${a.key}`];
-    for (const x of a.tables) out.push({ appKey: a.key, tableKey: x.key, p: Math.round(pApp * (t?.probabilities[x.key] ?? 0) * 100) / 100 });
+    for (const x of a.tables) {
+      const p = route ? (route.probabilities[x.key] ?? 0) : pApp * (t?.probabilities[x.key] ?? 0);
+      out.push({ appKey: a.key, tableKey: x.key, p: Math.round(p * 100) / 100 });
+    }
   }
   return out.sort((x, y) => y.p - x.p);
+}
+
+/** How much each kind of parsed value counts towards fill-ability: a date word ("today") is often incidental. */
+const SIGNAL_WEIGHT: Record<string, number> = { amount: 1, number: 1, quantity: 1, date: 0.5, datetime: 0.5, text: 1 };
+
+const sameUnit = (a: string, b: string) => {
+  const x = a.toLowerCase().replace(/s$/, "");
+  const y = b.toLowerCase().replace(/s$/, "");
+  return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x));
+};
+
+/**
+ * How well a table's fields can take what the utterance carries, 0..1, from the schema alone: every parsed value (an
+ * amount, a number, a quantity with its unit, a date) and the leftover words (`span`) is a signal, scored by the best
+ * field for it (an amount fits a money field fully and a plain number field partly; a quantity fits a number field
+ * in the same unit fully; words fit a text field). "Fried rice three" (a number and two words) fits a table with a
+ * money and a text field fully, and a text-only table half. Null when there is nothing to fit (no values, no words).
+ */
+export function fillability(fields: Pick<Field, "type" | "options">[], parsed: ParsedValues, span: string): number | null {
+  const has = (type: Field["type"]) => fields.some((f) => f.type === type);
+  const signals: { w: number; s: number }[] = [];
+  for (const c of parsed.candidates) {
+    let s = 0;
+    if (c.role === "amount") s = has("currency") ? 1 : has("number") ? 0.6 : 0;
+    else if (c.role === "number") s = has("currency") || has("number") ? 1 : 0;
+    else if (c.role === "quantity") {
+      const numbers = fields.filter((f) => f.type === "number");
+      s = numbers.some((f) => c.unit && f.options?.unit && sameUnit(c.unit, f.options.unit)) ? 1 : numbers.some((f) => !f.options?.unit) ? 0.7 : numbers.length ? 0.4 : has("currency") ? 0.2 : 0;
+    } else s = has("date") || has("datetime") ? 1 : 0;
+    signals.push({ w: SIGNAL_WEIGHT[c.role] ?? 1, s });
+  }
+  if (span.trim()) signals.push({ w: SIGNAL_WEIGHT.text, s: has("text") ? 1 : has("select") ? 0.5 : 0 });
+  const w = signals.reduce((a, x) => a + x.w, 0);
+  return w > 0 ? Math.round((signals.reduce((a, x) => a + x.w * x.s, 0) / w) * 100) / 100 : null;
+}
+
+export type RouteEvidence = {
+  /** Option key (table or NONE_KEY) -> Jev's probability. */
+  jev: Record<string, number>;
+  /** Table key -> fill-ability (null: nothing to fit). */
+  fill: Record<string, number | null>;
+  /** Table key -> share of the person's similar past entries filed there (memory.ts memoryShares). */
+  memory: Record<string, number>;
+  /** The utterance carries values (an amount, a number, a quantity, a date) and is not a question. */
+  entryLike: boolean;
+};
+
+export type FusedRoute = {
+  /** Option key -> fused probability (sums to 1), best first. */
+  probabilities: Record<string, number>;
+  /** "None of these" was discounted because some table can take every value said. */
+  noneDiscounted: boolean;
+};
+
+/**
+ * The routing decision as a product of experts, renormalised. Each table's Jev probability is multiplied by its
+ * fill-ability factor, 1 + CAPTURE_FILL_WEIGHT × (fill − 0.5) (0.5 to 1.5 at weight 1), and its memory factor,
+ * 1 + CAPTURE_MEMORY_WEIGHT × share. "None of these" is multiplied by CAPTURE_NONE_DISCOUNT when the utterance carries
+ * values and some table can take all of them (a plain entry is not vetoed for being short or verbless), and by
+ * 1 − share/2 of the best memory match (the person filed entries like this before). Greetings, questions and tests
+ * carry no values and match no past entry, so for them "none" keeps Jev's weight.
+ */
+export function fuseRoute(ev: RouteEvidence, cfg: Pick<CaptureConfig, "fillWeight" | "memoryWeight" | "noneDiscount">): FusedRoute {
+  const raw: Record<string, number> = {};
+  const fills = Object.values(ev.fill).filter((f): f is number => f != null);
+  const maxFill = fills.length ? Math.max(...fills) : 0;
+  const maxMemory = Math.max(0, ...Object.values(ev.memory));
+  const noneDiscounted = ev.entryLike && maxFill >= 0.99 && cfg.noneDiscount < 1;
+  for (const [key, p] of Object.entries(ev.jev)) {
+    if (key === NONE_KEY) {
+      raw[key] = p * (noneDiscounted ? cfg.noneDiscount : 1) * (1 - maxMemory / 2);
+      continue;
+    }
+    const fill = ev.fill[key];
+    const fillFactor = fill == null ? 1 : Math.max(0.05, 1 + cfg.fillWeight * (fill - 0.5));
+    raw[key] = p * fillFactor * (1 + cfg.memoryWeight * (ev.memory[key] ?? 0));
+  }
+  const total = Object.values(raw).reduce((a, b) => a + b, 0);
+  const probabilities = Object.fromEntries(
+    Object.entries(raw)
+      .map(([k, v]) => [k, total > 0 ? Math.round((v / total) * 1000) / 1000 : 0] as const)
+      .sort((a, b) => b[1] - a[1]),
+  );
+  return { probabilities, noneDiscounted };
+}
+
+/** A question still held for confirmation only when its best table got at least this (vs "none of these"). */
+const QUESTION_RESCUE = 0.5;
+
+/**
+ * A question to the assistant, by the parsers' own rule (parse.ts looksLikeIngest: a question never looks like an entry,
+ * even with an amount in it). Probed with a stand-in amount so the question words stay defined in one place.
+ */
+export function isQuestion(transcript: string): boolean {
+  const probe: Candidate = { key: "q", role: "amount", value: 1, text: "", span: [0, 0] };
+  return !looksLikeIngest(transcript.toLowerCase(), [probe]);
 }
 
 /**
@@ -103,7 +212,10 @@ export function tableScores(apps: RoutingApps, answers: Record<string, JevAnswer
  * not a question) and the best table got at least CAPTURE_RESCUE_FLOOR (0.05). Chit-chat ("thank you", "can you hear
  * me?") has no values and near-zero tables, so it still fails.
  */
-export function rescue(best: number, parsed: ParsedValues, cfg: Pick<CaptureConfig, "rescueTable" | "rescueFloor">): boolean {
+export function rescue(best: number, parsed: ParsedValues, cfg: Pick<CaptureConfig, "rescueTable" | "rescueFloor">, transcript?: string): boolean {
+  // A question to the assistant is not held as an entry unless a table was nearly as likely as "none": the joint route
+  // question gives tables more mass than app × table did, and "what did I read yesterday" is not an entry to confirm.
+  if (transcript !== undefined && isQuestion(transcript)) return best >= QUESTION_RESCUE;
   if (best >= cfg.rescueTable) return true;
   return parsed.looksLikeIngest && best >= cfg.rescueFloor;
 }

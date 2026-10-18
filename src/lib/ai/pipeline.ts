@@ -6,8 +6,12 @@
  *
  * PARSE reads amounts, numbers, quantities and dates out of the transcript deterministically (src/lib/ingest/parse.ts,
  * shared with the voice agent). DECIDE answers the questions that have a closed set of answers in ONE Jev request:
- * which collection ("bin") the entry belongs to, the value of every select field ("labels"), and which parsed amount
- * or date is THE one when several were said, each with a probability distribution. BUILD fills one record from those
+ * which collection ("bin") the entry belongs to (one joint question over every app's tables plus "none of these"), the
+ * value of every select field ("labels"), and which parsed amount or date is THE one when several were said, each with
+ * a probability distribution. It reads context the system derives itself: each table's card (from its schema), the
+ * newest rows, and the person's similar past entries (src/lib/ingest/memory.ts); its route distribution is fused with
+ * fill-ability and memory (plan.ts fuseRoute) and the winner's confidence calibrated per tenant (calibration.ts) before
+ * the auto-save gate (CAPTURE_AUTOSAVE_THRESHOLD). BUILD fills one record from those
  * (src/lib/ingest/record.ts); EXTRACT, the Qwen LLM, is called only when the fast path is not good enough: several
  * items in one utterance, text the span cannot fill sensibly, or a value it cannot place (src/lib/ingest/plan.ts).
  * When it is needed it starts speculatively, in parallel with Jev, on the most likely table. VALIDATE applies the
@@ -31,8 +35,10 @@ import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-
 import { captureConfig } from "@/lib/ingest/config";
 import { localDate as zonedDate, localIso as zonedIso } from "@/lib/ingest/clock";
 import { parseValues } from "@/lib/ingest/parse";
-import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
-import { buildRecord, type Clock } from "@/lib/ingest/record";
+import { fillability, fuseRoute, llmReason, rescue, severalItems, type TableScore } from "@/lib/ingest/plan";
+import { buildRecord, cleanTextSpan, type Clock } from "@/lib/ingest/record";
+import { calibrate, tenantCalibration, type Calibrated, type CalibrationTable } from "@/lib/ingest/calibration";
+import { extractContext, memoryShares, recentRows, similarEntries, within, type PastEntry, type RecentRows } from "@/lib/ingest/memory";
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
@@ -45,7 +51,7 @@ import { traced } from "./tracing";
 import { withUsageStep } from "@/lib/usage/context";
 import { extractModel, generateValidatedJson } from "./qwen";
 import { fallbackUserPrompt, FALLBACK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/fallback";
-import { buildQuestions, NONE, UNKNOWN, type AppCtx } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
+import { buildQuestions, decideState, NONE, pastEntriesBlock, UNKNOWN, type AppCtx, type DecideContext } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
 import { extractUserPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/user";
 
@@ -60,14 +66,26 @@ export type Answers = Record<string, Answer>;
 export type Decision = {
   model: string;
   app: t.App | null;
-  /** App name -> probability. Asked only when more than one app is in play. */
+  /** App name -> probability: the fused route's mass per app (and "none of these"), when more than one app is in play. */
   appProbabilities: Record<string, number>;
+  /** Kept for the stored shape; the joint route question has no separate app level (null). */
   appConfidence: number | null;
-  /** Table label -> probability, within the chosen app. */
+  /** Table label -> fused probability, within the chosen app. */
   targetProbabilities: Record<string, number>;
+  /** Jev's own confidence statistic for the route question. */
   tableConfidence: number | null;
-  /** The lower of the app and table confidences (1 when a level did not need asking). */
+  /**
+   * The confidence the auto-save gate compares with CAPTURE_AUTOSAVE_THRESHOLD: the winning table's fused probability
+   * (`rawConfidence`) mapped through the tenant's calibration curve (calibration.ts; the raw value with thin history).
+   */
   targetConfidence: number;
+  /** The winning table's fused probability before calibration (the best real table's when "none of these" won). */
+  rawConfidence: number;
+  calibration: Calibrated;
+  /** Every real table, best first, by fused probability: the held suggestions come from here. */
+  scores: TableScore[];
+  /** The evidence behind the route: Jev's distribution, fill-ability, memory shares, the fused result. */
+  route: { jev: Record<string, number>; fill: Record<string, number | null>; memory: Record<string, number>; fused: Record<string, number>; noneDiscounted: boolean };
   target: CollectionCtx | null;
   /** fieldKey -> decision, only for the chosen table's select fields. */
   labels: Record<string, LabelDecision>;
@@ -173,36 +191,50 @@ function recordTable(apps: AppCtx[], col: CollectionCtx): RecordTable {
   return { key, fields: col.fields, requiredFieldKeys: col.fields.filter((f) => f.required).map((f) => f.key) };
 }
 
-/** Walks the answered questions down the chosen path: app -> table -> labels. */
-function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number): Decision {
-  const relabel = (probs: Record<string, number>, name: (key: string) => string | undefined) =>
-    Object.fromEntries(Object.entries(probs).map(([k, p]) => [name(k) ?? (k === NONE ? "none of these" : k), p]));
+/** What resolve() weighs besides Jev's answers: the utterance, the person's memory, the tenant's calibration. */
+type Evidence = { transcript: string; parsed: ParsedValues; similar: PastEntry[]; calibration: CalibrationTable | null };
 
-  let app: AppCtx | null = apps[0] ?? null;
-  let appConfidence: number | null = null;
-  let appProbabilities: Record<string, number> = {};
+/**
+ * From the answered questions to the decision: the route question's distribution fused with fill-ability and memory
+ * (plan.ts fuseRoute), the winner (a table, or none), its calibrated confidence, then the winner's labels.
+ */
+function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number, ev: Evidence): Decision {
+  const cfg = captureConfig();
+  const tables = apps.flatMap((a) => a.tables.map((x) => ({ ...x, app: a })));
+  const span = cleanTextSpan(ev.transcript, ev.parsed);
+  const jev: Record<string, number> = {};
+  for (const x of tables) jev[x.key] = answers.route?.probabilities[x.key] ?? 0;
+  jev[NONE] = answers.route?.probabilities[NONE] ?? (answers.route ? 0 : 1);
+  const fill = Object.fromEntries(tables.map((x) => [x.key, fillability(x.col.fields, ev.parsed, span)]));
+  const memory = memoryShares(ev.similar, (id) => tables.find((x) => x.col.id === id)?.key);
+  const fused = fuseRoute({ jev, fill, memory, entryLike: ev.parsed.looksLikeIngest }, cfg);
+
+  const scores: TableScore[] = tables
+    .map((x) => ({ appKey: x.app.key, tableKey: x.key, p: Math.round((fused.probabilities[x.key] ?? 0) * 100) / 100 }))
+    .sort((a, b) => b.p - a.p);
+  const winnerKey = Object.keys(fused.probabilities)[0];
+  const winner = winnerKey && winnerKey !== NONE && (fused.probabilities[winnerKey] ?? 0) > 0 ? tables.find((x) => x.key === winnerKey) ?? null : null;
+  const bestTable = tables.find((x) => x.key === scores[0]?.tableKey);
+  const raw = bestTable ? (fused.probabilities[bestTable.key] ?? 0) : 0;
+  // Calibrated only for a decision that would be saved; a "none" win is held or failed by the rescue rule on raw scores.
+  const calibration = winner ? calibrate(raw, ev.calibration, cfg) : { raw, value: raw, n: 0, applied: false };
+
+  const app = winner?.app ?? null;
+  const target = winner?.col ?? null;
+  const appProbabilities: Record<string, number> = {};
   if (apps.length > 1) {
-    const a = answers.app;
-    app = a ? (apps.find((x) => x.key === a.choice) ?? null) : null;
-    appConfidence = a?.confidence ?? 0;
-    appProbabilities = relabel(a?.probabilities ?? {}, (k) => apps.find((x) => x.key === k)?.app.name);
+    for (const x of tables) appProbabilities[x.app.app.name] = Math.round(((appProbabilities[x.app.app.name] ?? 0) + (fused.probabilities[x.key] ?? 0)) * 1000) / 1000;
+    appProbabilities["none of these"] = fused.probabilities[NONE] ?? 0;
   }
-
-  let target: CollectionCtx | null = null;
-  let tableConfidence: number | null = null;
-  let targetProbabilities: Record<string, number> = {};
-  if (app) {
-    const a = answers[`table:${app.key}`];
-    target = a ? (app.tables.find((x) => x.key === a.choice)?.col ?? null) : null;
-    tableConfidence = a?.confidence ?? 0;
-    targetProbabilities = relabel(a?.probabilities ?? {}, (k) => app!.tables.find((x) => x.key === k)?.col.label);
-  }
+  const inApp = app ?? bestTable?.app ?? null;
+  const targetProbabilities: Record<string, number> = {};
+  for (const x of inApp?.tables ?? []) targetProbabilities[x.col.label] = fused.probabilities[x.key] ?? 0;
+  targetProbabilities["none of these"] = fused.probabilities[NONE] ?? 0;
 
   const labels: Record<string, LabelDecision> = {};
-  if (app && target) {
-    const tkey = app.tables.find((x) => x.col.id === target!.id)!.key;
-    for (const f of target.fields) {
-      const a = answers[`label:${tkey}:${f.key}`];
+  if (winner) {
+    for (const f of winner.col.fields) {
+      const a = answers[`label:${winner.key}:${f.key}`];
       const allowed = new Set((f.options.choices ?? []).map((c) => c.value));
       if (a && a.choice !== UNKNOWN && allowed.has(a.choice)) labels[f.key] = { value: a.choice, confidence: a.confidence, probabilities: a.probabilities };
     }
@@ -212,10 +244,14 @@ function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number): D
     model,
     app: app?.app ?? null,
     appProbabilities,
-    appConfidence,
+    appConfidence: null,
     targetProbabilities,
-    tableConfidence,
-    targetConfidence: Math.min(appConfidence ?? 1, tableConfidence ?? 1),
+    tableConfidence: answers.route?.confidence ?? null,
+    targetConfidence: calibration.value,
+    rawConfidence: raw,
+    calibration,
+    scores,
+    route: { jev, fill, memory, fused: fused.probabilities, noneDiscounted: fused.noneDiscounted },
     target,
     labels,
     answers,
@@ -223,10 +259,10 @@ function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number): D
   };
 }
 
-async function decideWithJev(transcript: string, apps: AppCtx[], parsed: ParsedValues): Promise<Decision> {
-  const res = await askJev(transcript, buildQuestions(apps, parsed));
+async function decideWithJev(transcript: string, apps: AppCtx[], parsed: ParsedValues, ctx: DecideContext, ev: Evidence): Promise<Decision> {
+  const res = await askJev(decideState(transcript, pastEntriesBlock(apps, ctx.similar)), buildQuestions(apps, parsed, ctx));
   const answers: Answers = Object.fromEntries(Object.entries(res.answers).map(([k, a]) => [k, { choice: a.choice, probabilities: a.probabilities, confidence: a.confidence }]));
-  return resolve(answers, apps, res.model, res.ms);
+  return resolve(answers, apps, res.model, res.ms, ev);
 }
 
 const FallbackSchema = Type.Object(
@@ -236,20 +272,31 @@ const FallbackSchema = Type.Object(
   { additionalProperties: false },
 );
 
-/** The same questions answered by Qwen when no Jev route is configured. Self-reported confidence: less calibrated, no distribution. */
-async function decideWithQwen(transcript: string, apps: AppCtx[], parsed: ParsedValues): Promise<Decision> {
+/**
+ * The same questions answered by Qwen when no Jev route is configured. Self-reported confidence: less calibrated, no
+ * distribution, so the route question's distribution is the choice at its confidence and the rest spread evenly over
+ * the other options (the fusion then has something to weigh).
+ */
+async function decideWithQwen(transcript: string, apps: AppCtx[], parsed: ParsedValues, ctx: DecideContext, ev: Evidence): Promise<Decision> {
   const started = Date.now();
-  const questions = buildQuestions(apps, parsed);
+  const questions = buildQuestions(apps, parsed, ctx);
   const { value } = await generateValidatedJson<{ answers: Record<string, { choice: string; confidence: number }> }>({
     model: extractModel(),
     system: FALLBACK_SYSTEM_PROMPT,
-    prompt: fallbackUserPrompt(transcript, questions),
+    prompt: fallbackUserPrompt(transcript, questions, pastEntriesBlock(apps, ctx.similar)),
     schema: FallbackSchema,
     temperature: 0,
     lint: (v) => Object.entries(v.answers).flatMap(([k, a]) => (questions[k] && !(a.choice in questions[k].criteria) ? [`answers.${k}.choice must be one of ${Object.keys(questions[k].criteria).join(", ")}`] : [])),
   });
-  const answers: Answers = Object.fromEntries(Object.entries(value.answers).map(([k, a]) => [k, { choice: a.choice, probabilities: { [a.choice]: a.confidence }, confidence: a.confidence }]));
-  return resolve(answers, apps, `qwen-fallback:${env.dashscope().extractModel}`, Date.now() - started);
+  const answers: Answers = Object.fromEntries(
+    Object.entries(value.answers).map(([k, a]) => {
+      const options = Object.keys(questions[k]?.criteria ?? {}).filter((o) => o !== a.choice);
+      const probabilities =
+        k === "route" && options.length ? { [a.choice]: a.confidence, ...Object.fromEntries(options.map((o) => [o, (1 - a.confidence) / options.length])) } : { [a.choice]: a.confidence };
+      return [k, { choice: a.choice, probabilities, confidence: a.confidence }];
+    }),
+  );
+  return resolve(answers, apps, `qwen-fallback:${env.dashscope().extractModel}`, Date.now() - started, ev);
 }
 
 type Extracted = { entries: Record<string, unknown>[]; ms: number; attempts: number };
@@ -259,7 +306,7 @@ type Extracted = { entries: Record<string, unknown>[]; ms: number; attempts: num
  * field of each. Select fields are included so items in one sentence can
  * differ ("nasi lemak and a Grab ride" = food + transport).
  */
-async function extractEntries(transcript: string, collection: Pick<CollectionCtx, "label" | "description" | "fields">, now: string): Promise<Extracted> {
+async function extractEntries(transcript: string, collection: Pick<CollectionCtx, "label" | "description" | "fields">, now: string, context?: string | null): Promise<Extracted> {
   const started = Date.now();
   const props: Record<string, unknown> = {};
   for (const f of collection.fields) {
@@ -279,7 +326,8 @@ async function extractEntries(transcript: string, collection: Pick<CollectionCtx
   const { value, attempts } = await withUsageStep("extract", () => generateValidatedJson<{ entries: Record<string, unknown>[] }>({
     model: extractModel(),
     system: extractSystemPrompt(now),
-    prompt: extractUserPrompt(collection, transcript),
+    // The person's own earlier entries in this table (memory.ts extractContext), when there are any.
+    prompt: context ? `${extractUserPrompt(collection, transcript)}\n\n${context}` : extractUserPrompt(collection, transcript),
     schema,
     temperature: 0,
   }), "ingest");
@@ -341,6 +389,13 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   });
   stage("listCollections", Date.now() - lc);
   timings.listCollectionsCached = hit ? 1 : 0;
+
+  // Context from the person's own data, read while speech-to-text runs: the newest rows of every table (memory.ts) and
+  // the tenant's calibration curve (calibration.ts, cached in process). Neither is on the critical path; the similar-
+  // entry lookup needs the transcript and starts once it is known (below).
+  const perTable = collections.length <= 8 ? 2 : collections.length <= 20 ? 1 : 0;
+  const recentP: Promise<RecentRows> = cfg.memory ? recentRows(input.tenantId, collections.map((c) => c.id), perTable) : Promise.resolve(new Map());
+  const calibrationP = tenantCalibration(input.tenantId, cfg);
 
   // The audio is stored in parallel with transcription; the capture row waits for it (storage timing = upload time
   // when the pipeline uploads, else the time spent waiting for the caller's upload).
@@ -410,6 +465,17 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", ...(sttInfo ? { decision: { stt: sttInfo } } : {}), error: "Nothing was heard." }) };
   if (collections.length === 0) return { capture: await finish(draft, { ...base(), status: "failed", error: "No app to save into yet." }) };
 
+  // MEMORY: the person's past entries that read like this one (pg_trgm), awaited with the rows above for at most
+  // CAPTURE_MEMORY_BUDGET_MS so it never costs a capture more than that; a slower read is dropped for this capture.
+  const m0 = Date.now();
+  const similarP: Promise<PastEntry[]> = cfg.memory ? similarEntries(input.tenantId, transcript) : Promise.resolve([]);
+  const deadline = m0 + cfg.memoryBudgetMs;
+  const similar = await within(similarP, deadline - Date.now(), []);
+  const recentRowsByTable = await within(recentP, deadline - Date.now(), new Map() as RecentRows);
+  stage("memory", Date.now() - m0);
+  const memoryCtx: DecideContext = { similar, recent: recentRowsByTable };
+  const contextFor = (col: CollectionCtx) => extractContext(col, similar, recentRowsByTable);
+
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.
   const p0 = Date.now();
   const clock: Clock = { today: zonedDate(cfg.timeZone), now: zonedIso(cfg.timeZone) };
@@ -429,23 +495,28 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   if (guess) {
     const pre = several ?? llmReason(recordTable(apps, guess), transcript, parsed, buildRecord(recordTable(apps, guess), transcript, parsed, null, cfg, clock), cfg);
     if (pre && (pre === several || SPECULATE_ON.has(pre))) {
-      speculative = { table: guess, reason: pre, result: extractEntries(transcript, guess, clock.now).catch((e: Error) => e) };
+      speculative = { table: guess, reason: pre, result: extractEntries(transcript, guess, clock.now, contextFor(guess)).catch((e: Error) => e) };
     }
   }
 
-  // DECIDE ("understanding"): the one Jev request answers the table and the labels together. Jev when a route is
-  // configured; if that call fails (no credits, outage, timeout) the capture still completes on the Qwen fallback and
-  // the decision records why.
+  // DECIDE ("understanding"): the one Jev request answers the table and the labels together, with the tables' cards
+  // and the person's memory as context; its route distribution is then fused with fill-ability and memory and the
+  // winner's confidence calibrated (resolve). Jev when a route is configured; if that call fails (no credits, outage,
+  // timeout) the capture still completes on the Qwen fallback and the decision records why.
   report("understanding");
+  // Loading since the schema arrived (cached per tenant after that); a read that failed or is still running when the
+  // memory budget is spent means raw confidence for this capture.
+  const calibrationTable = await within(calibrationP, Math.max(0, deadline - Date.now()), null);
+  const evidence: Evidence = { transcript, parsed, similar, calibration: calibrationTable };
   const decision = await withUsageStep("decide", () =>
     jevAvailable()
-      ? decideWithJev(transcript, apps, parsed).catch(async (e: Error) => {
+      ? decideWithJev(transcript, apps, parsed, memoryCtx, evidence).catch(async (e: Error) => {
           console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
-          const d = await decideWithQwen(transcript, apps, parsed);
+          const d = await decideWithQwen(transcript, apps, parsed, memoryCtx, evidence);
           // The decision is shown in Notifications: it says that Jev failed, never the provider's message (logged above).
           return { ...d, model: `${d.model} (Jev unavailable)` };
         })
-      : decideWithQwen(transcript, apps, parsed),
+      : decideWithQwen(transcript, apps, parsed, memoryCtx, evidence),
   "ingest");
   stage("decide", decision.ms);
   const decided = Date.now();
@@ -461,6 +532,12 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     targetProbabilities: decision.targetProbabilities,
     tableConfidence: decision.tableConfidence,
     targetConfidence: decision.targetConfidence,
+    rawConfidence: decision.rawConfidence,
+    calibration: decision.calibration,
+    route: decision.route,
+    ...(similar.length
+      ? { memory: similar.map((e) => ({ transcript: e.transcript.slice(0, 80), collectionId: e.collectionId, similarity: Math.round(e.similarity * 100) / 100, strong: e.strong })) }
+      : {}),
     labels: decision.labels,
     answers: decision.answers,
     parsed: parsed.candidates.map(({ role, value, text, unit }) => ({ role, value, text, ...(unit ? { unit } : {}) })),
@@ -480,7 +557,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     if (!reason) return { rows: [built.data], built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0 };
     report("extracting");
     const spec = speculative?.table.id === col.id ? await speculative.result : null;
-    const extracted: Extracted | Error = spec && !(spec instanceof Error) ? spec : await extractEntries(transcript, col, clock.now).catch((e: Error) => e);
+    const extracted: Extracted | Error = spec && !(spec instanceof Error) ? spec : await extractEntries(transcript, col, clock.now, contextFor(col)).catch((e: Error) => e);
     const path = spec && !(spec instanceof Error) ? ("llm-speculative" as const) : ("llm" as const);
     const wait = Date.now() - e0;
     if (extracted instanceof Error) {
@@ -493,12 +570,12 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   };
 
   // Held for confirmation (the record button opens a drawer to settle it by voice): "none of these" won but it is
-  // probably an entry anyway, or a table won without enough confidence (under CAPTURE_HOLD_BELOW).
-  const scores = tableScores(apps, decision.answers);
+  // probably an entry anyway, or a table won without enough calibrated confidence (under CAPTURE_AUTOSAVE_THRESHOLD).
+  const scores = decision.scores;
   const best = scores[0];
-  const unsure = !!decision.target && decision.targetConfidence < cfg.holdBelow && !!best && best.p > 0;
+  const unsure = !!decision.target && decision.targetConfidence < cfg.autosave && !!best && best.p > 0;
   if (!decision.target || unsure) {
-    if (best && best.p > 0 && (unsure || rescue(best.p, parsed, cfg))) {
+    if (best && best.p > 0 && (unsure || rescue(best.p, parsed, cfg, transcript))) {
       const tableOf = (key: string) => apps.flatMap((a) => a.tables).find((x) => x.key === key)!.col;
       const top = scores.slice(0, 2).filter((s) => s.p > 0);
       filing(tableOf(top[0].tableKey));

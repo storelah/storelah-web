@@ -178,8 +178,6 @@ export const env = {
    */
   prereleaseGate: () => process.env.PRERELEASE_GATE?.trim().toLowerCase() !== "off",
 
-  captureAutosaveThreshold: () => Number(optional("CAPTURE_AUTOSAVE_THRESHOLD", "0.8")),
-
   /**
    * Per-user limits on the routes that spend money on models (src/lib/rate-limit.ts). Two layers:
    *  - burst, per action and minute (internal, against scripts and stuck clients): `capture` covers recordings, typed
