@@ -6,6 +6,7 @@ import { writeAudit } from "@/lib/admin/audit";
 import { clearSimulationCookie, readSimulationClaims, setSimulationCookie } from "@/lib/admin/simulation";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
+import { jsonObject } from "@/lib/route-checks";
 
 /** Starts are rare and audited; a cap per admin stops a script from flooding the audit trail. In memory: one instance. */
 const WINDOW_MS = 10 * 60 * 1000;
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
   const me = await currentSessionIds();
   if (!me) return NextResponse.json({ error: SIGN_IN_MESSAGE }, { status: 401 });
 
-  const body = (await req.json().catch(() => ({}))) as { userId?: unknown; reason?: unknown };
+  const body = ((await jsonObject(req)) ?? {}) as { userId?: unknown; reason?: unknown };
   const userId = typeof body.userId === "string" ? body.userId : "";
   const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
   if (!userId) return NextResponse.json({ error: "Choose a user." }, { status: 400 });

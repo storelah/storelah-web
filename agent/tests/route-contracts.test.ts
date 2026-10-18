@@ -7,7 +7,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { captureAction, isSeq, isTimestampText, isUuid, newFieldInput, orderIds } from "@/lib/route-checks";
+import { captureAction, isSeq, isTimestampText, isUuid, jsonObject, newFieldInput, orderIds } from "@/lib/route-checks";
 
 const OLD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -116,6 +116,24 @@ describe("ids and cursor values are checked before a SQL cast", () => {
     assert.deepEqual(newFieldInput({ label: "x", type: "text" }), { label: "x", type: "text" });
     for (const bad of [null, "x", [], {}, { label: 5, type: "text" }, { label: "x" }, { label: "x", type: "select", choices: "a,b" }, { label: "x", type: "select", choices: [1, 2] }, { label: "x", type: "number", unit: 123 }, { label: "x", type: "currency", currency: 1 }, { label: "x", type: "text", description: {} }]) {
       assert.equal(newFieldInput(bad), null, JSON.stringify(bad));
+    }
+  });
+});
+
+// A body that is not a JSON object made PATCH /api/apps/[slug] and POST /api/apps/[slug]/views throw (bad JSON, or `"name"
+// in null`), and every route that read `(await req.json().catch(() => ({}))).x` threw on a literal `null`: a 500 the web
+// and Expo clients retry. Each route reads its body with jsonObject and answers null with a 400 (or reads `?? {}`).
+describe("jsonObject: the body when it is a JSON object, else null", () => {
+  const req = (body?: string) => new Request("http://localhost/api/x", { method: "POST", body });
+
+  test("an object comes back as it is", async () => {
+    assert.deepEqual(await jsonObject(req('{"name":"Money","themed":false}')), { name: "Money", themed: false });
+    assert.deepEqual(await jsonObject(req("{}")), {});
+  });
+
+  test("no body, bad JSON, null, text, a number or a list is null, never a throw", async () => {
+    for (const bad of [undefined, "", "{bad", "not json", "garbage", "null", '"x"', "5", "true", "[]", '["confirm"]']) {
+      assert.equal(await jsonObject(req(bad)), null, String(bad));
     }
   });
 });

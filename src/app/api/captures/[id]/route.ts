@@ -4,7 +4,7 @@ import { confirmCapture, discardCapture, NOT_HELD } from "@/lib/ai/pipeline";
 import { rateLimit } from "@/lib/rate-limit";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { currentTenantId } from "@/lib/db/tenant";
-import { captureAction } from "@/lib/route-checks";
+import { captureAction, jsonObject } from "@/lib/route-checks";
 import { captureView } from "@/lib/ingest/capture-jobs";
 import { withUsageRequest } from "@/lib/usage/context";
 
@@ -40,7 +40,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
   const { id } = await ctx.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
-  const body = ((await req.json().catch(() => ({}))) ?? {}) as { entries?: Record<string, unknown>[]; collectionId?: string };
+  const body = ((await jsonObject(req)) ?? {}) as { entries?: Record<string, unknown>[]; collectionId?: string };
   const action = captureAction(body);
   if (!action) return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   // Confirming can run the extraction model, so it counts with the captures (src/lib/rate-limit.ts); discarding is free.

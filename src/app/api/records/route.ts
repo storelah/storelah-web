@@ -6,7 +6,7 @@ import { localToday } from "@/lib/format";
 import * as t from "@/lib/db/schema";
 import { currentTenantId } from "@/lib/db/tenant";
 import { limitErrorMessage, tableRoomError } from "@/lib/record-limits";
-import { isUuid } from "@/lib/route-checks";
+import { isUuid, jsonObject } from "@/lib/route-checks";
 import { validateRecord } from "@/lib/registry/validate";
 
 /** POST { collectionId, data } -> { id } — the typed-form path. Same validator as the voice path. */
@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
   const tenantId = await currentTenantId();
-  const body = (await req.json().catch(() => null)) as { collectionId?: unknown; data?: unknown } | null;
+  const body = (await jsonObject(req)) as { collectionId?: unknown; data?: unknown } | null;
   const collectionId = body?.collectionId;
   const data = body?.data;
   if (!isUuid(collectionId)) return NextResponse.json({ error: "Table not found" }, { status: 404 });

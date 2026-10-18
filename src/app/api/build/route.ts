@@ -17,6 +17,7 @@ import { withUsageRequest } from "@/lib/usage/context";
 import { recordRequest } from "@/lib/usage/queue";
 import { UserFacingError } from "@/lib/user-facing-error";
 import { buildChatSystemPrompt, type ChatBase } from "@/prompts/PROMPTS-BUILD-CHAT/CHAT/system";
+import { jsonObject } from "@/lib/route-checks";
 
 export const maxDuration = 300;
 
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
   if (denied) return denied;
   // One build-chat reply (build.chat_reply), timed from here until its stream ends, tools included.
   const started = Date.now();
-  const body = (await req.json().catch(() => ({}))) as { id?: unknown; message?: unknown; messages?: unknown; model?: unknown; template?: unknown };
+  const body = ((await jsonObject(req)) ?? {}) as { id?: unknown; message?: unknown; messages?: unknown; model?: unknown; template?: unknown };
   const { id, model, template } = body;
   if (!isConversationId(id)) return NextResponse.json({ error: "Start a new conversation." }, { status: 400 });
   const choice = await chooseBuildModel(model);

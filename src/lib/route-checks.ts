@@ -8,6 +8,16 @@ import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { AddFieldRequest, CaptureActionRequest, ComponentOrderRequest, UUID_PATTERN } from "@storelah/shared/api/contracts";
 
+/**
+ * The request's JSON body when it is an object (`{...}`), else null: no body, not JSON, or JSON that is `null`, text, a
+ * number or a list. Read every route body with it: `req.json()` alone throws on bad JSON, and reading a property of a
+ * `null` body throws too, and either came back a 500 the clients retry. A route answers null with a 400, or reads `?? {}`.
+ */
+export async function jsonObject(req: Request): Promise<Record<string, unknown> | null> {
+  const body: unknown = await req.json().catch(() => null);
+  return body !== null && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+}
+
 /** PUT /api/apps/[slug]/components/order: the 1-200 component ids (UUIDs, either case), or null when the body is not that. */
 export function orderIds(body: unknown): string[] | null {
   return Value.Check(ComponentOrderRequest, body) ? body.ids : null;
