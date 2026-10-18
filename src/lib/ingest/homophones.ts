@@ -10,7 +10,9 @@
  *  - before a currency word ("tree ringgit", "for dollars"), a scale word ("to hundred", "tree thousand", "won k") or a
  *    unit one of the tenant's number fields uses ("ate kg" when a field's unit is kg);
  *  - "tree" also before a tens word or digits ("tree fifty", a price said as "three fifty");
- *  - "tree", "free", "won" and "ate" also right after a currency word said before the number ("RM tree");
+ *  - "tree", "free", "won" and "ate" also right after a prefix currency, one said before its number ("RM tree"), never
+ *    after a currency name said after its number ("Dollar Tree", "20 dollars ate at the mall" stay), and such a name
+ *    is not money for the word before it either ("went to Dollar Tree");
  *  - never before a currency word that opens a number said right after it ("for RM 5", "Christmas tree USD 50", "I won
  *    RM 50"): that currency is the amount's own prefix, so the word before it is the ordinary word. Digits after any
  *    currency word count; a number word only after a prefix currency (the parser's own list), since "to ringgit fifty"
@@ -133,6 +135,10 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
     if (/^\p{N}/u.test(after)) return true;
     return ctx.prefixes.has(toks[c].word) && (isNumberWord(after) || !!STRONG[after]);
   };
+  // The currency name at `c` is part of a name ("Dollar Tree"): a name said after its number is never followed by a
+  // number, so a strong homophone right after it is the ordinary word, and the currency word does not count as money.
+  const inName = (c: number) =>
+    !ctx.prefixes.has(toks[c].word) && c + 1 < toks.length && adjacent(text, toks[c], toks[c + 1]) && !!STRONG[toks[c + 1].word];
   for (let i = 0; i < toks.length; i++) {
     const tok = toks[i];
     const word = tok.word;
@@ -147,15 +153,19 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
     // A conversion or a range ("100 ringgit to dollars", "from 5 to 10"): the weak words are the preposition there.
     if (weak && prev && (isCurrency(prev) || /^\p{N}/u.test(prev) || STRONG[prev] || WEAK[prev])) continue;
     if (weak && toks.slice(Math.max(0, i - 4), i).some((t) => t.word === "from")) continue;
+    // Right after a currency name said after its number ("20 dollars ate at", "Dollar Tree 12"), the word is the
+    // ordinary one: that currency closes an amount or names something, it never opens one (only prefixes do).
+    if (strong && prev && isCurrency(prev) && !ctx.prefixes.has(prev)) continue;
     if (next) {
-      if (isCurrency(next)) number = !opensAmount(i + 1);
+      if (isCurrency(next)) number = !opensAmount(i + 1) && !inName(i + 1);
       else if (SCALES.has(next)) number = true;
       else if (strong && STRONG_SCALES.has(next)) number = true;
       else if (isUnit(next) && (strong || !TIME_UNITS.has(singular(next)))) number = true;
       else if (word === "tree" && (TENS.has(next) || /^\p{N}/u.test(next))) number = true;
     }
-    // "RM tree": a currency said before the number. Only the strong homophones ("USD to MYR" keeps its "to").
-    if (!number && strong && prev && isCurrency(prev) && !(word === "won" && prev === "won")) number = true;
+    // "RM tree": a prefix currency said before the number (the parser's list, as in `opensAmount`). Only the strong
+    // homophones ("USD to MYR" keeps its "to").
+    if (!number && strong && prev && ctx.prefixes.has(prev) && !(word === "won" && prev === "won")) number = true;
     if (!number) continue;
     const to = strong ?? weak;
     fixes.push({ from: text.slice(tok.start, tok.end), to: withCase(text.slice(tok.start, tok.end), to), index: tok.start });

@@ -37,6 +37,21 @@ test("before a scale word, and tree before a tens word or digits (a price said a
 test("after a currency said first: RM tree", () => {
   assert.equal(fix("Lunch RM tree"), "Lunch RM three");
   assert.equal(fix("Lunch rm ate"), "Lunch rm eight");
+  assert.equal(fix("Lunch USD tree", dollars), "Lunch USD three");
+});
+
+test("never after a currency name said after its number: 'Dollar Tree' stays a store", () => {
+  for (const ctx of [money, dollars]) {
+    for (const s of [
+      "Spent 12 dollars at Dollar Tree",
+      "Dollar Tree 12 dollars",
+      "Bought snacks at Dollar Tree",
+      "Went to Dollar Tree for soap, 5 dollars",
+      "Lunch 20 dollars ate at the mall",
+      "Ten bucks free shipping",
+      "50 ringgit tree planting",
+    ]) assert.equal(fix(s, ctx), s, s);
+  }
 });
 
 test("never before a currency that opens a number said right after it: 'for RM 5' keeps its 'for'", () => {
