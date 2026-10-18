@@ -33,7 +33,7 @@ If one of these arrives, adopt LangGraph for that flow only, keep the prompts in
 ## What improves alignment and latency instead (in order)
 
 1. Golden set: 30 to 50 real captures with the expected table, labels and values, run through `runCapture` in CI on every prompt or model change. Seed it from the `captures` table.
-2. Threshold tuning: use the stored Jev distributions to set `CAPTURE_AUTOSAVE_THRESHOLD` per level (app, table, label) from measured error rates, instead of one global 0.8.
+2. Threshold tuning: routing confidence is now calibrated per tenant from capture history (`src/lib/ingest/calibration.ts`) before the one `CAPTURE_AUTOSAVE_THRESHOLD` gate; labels are not calibrated yet.
 3. Blueprint quality: the "bayar tng" case was a field without an e-wallet choice. Add a lint rule or a prompt rule that payment-method fields in Malaysian apps include cash, card and e-wallet.
 4. Extraction speed: trim the extraction prompt to the fields the transcript can plausibly fill, and stream the reply so the card can render early.
 5. Transcription quality: run the 30-utterance Malay set in `docs/research/stt-test-set.md` against Qwen3-ASR and record WER and slot accuracy.

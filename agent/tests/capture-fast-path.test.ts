@@ -212,17 +212,17 @@ function appsOf(): AppCtx[] {
 test("questions: pick:amount is asked in the same request when several amounts were said, never otherwise", () => {
   const two = buildQuestions(appsOf(), parseValues("parking RM3 for the RM40 dinner", ctx));
   assert.deepEqual(Object.keys(two["pick:amount"].criteria).sort(), ["c0", "c1"]);
-  assert.ok(two.app && Object.keys(two).some((k) => k.startsWith("label:")));
+  assert.ok(two.route && Object.keys(two).some((k) => k.startsWith("label:")));
   const one = buildQuestions(appsOf(), parseValues("lunch 12 ringgit", ctx));
   assert.equal(one["pick:amount"], undefined);
   assert.equal(buildQuestions(appsOf())["pick:amount"], undefined);
 });
 
-test("questions: 'none of these' on a table question refuses money statements like 'X owes me 1000'", () => {
+test("questions: 'none of these' is narrow: never for a short, verbless statement of a value", () => {
   const q = buildQuestions(appsOf());
-  const none = q["table:a0"].criteria[NONE] as { not?: string };
-  assert.match(none.not ?? "", /owes me/);
-  assert.match(q["table:a0"].instructions, /owed or billed/);
+  const none = q.route.criteria[NONE] as { not?: string };
+  assert.match(none.not ?? "", /states a fact or a value/);
+  assert.match(q.route.instructions, /plain statement of a fact or a value/);
 });
 
 // ---------- Schema cache ----------

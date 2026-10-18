@@ -26,10 +26,32 @@ export type CaptureConfig = {
    */
   rescueFloor: number;
   /**
-   * A table won, but the decision's confidence (the lower of the app's and the table's) is under this: held for
-   * confirmation with the top two tables instead of saved, so the person settles it (CAPTURE_HOLD_BELOW; 0 = never).
+   * The auto-save gate: a table won, and its calibrated confidence (src/lib/ingest/calibration.ts) must reach this for
+   * the entry to be saved without a question; under it the entry is held for confirmation with the top two tables
+   * (CAPTURE_AUTOSAVE_THRESHOLD; 0 = never hold). CAPTURE_HOLD_BELOW, its old name, is still read when it is unset.
    */
-  holdBelow: number;
+  autosave: number;
+  /** How strongly fill-ability (can the table's fields take the parsed values?) moves a table's score (CAPTURE_FILL_WEIGHT; 0 = off). */
+  fillWeight: number;
+  /** How strongly the person's own similar past entries move a table's score (CAPTURE_MEMORY_WEIGHT; 0 = off). */
+  memoryWeight: number;
+  /**
+   * "None of these" is multiplied by this when the utterance carries values (an amount, a number, a date) and some table
+   * can take all of them, so a plain entry is not vetoed for being short or verbless (CAPTURE_NONE_DISCOUNT; 1 = off).
+   */
+  noneDiscount: number;
+  /** Retrieve similar past captures and recent rows as context for DECIDE and EXTRACT (CAPTURE_MEMORY; "false" = off). */
+  memory: boolean;
+  /** The longest the memory lookup may hold up DECIDE; slower lookups are dropped for this capture (CAPTURE_MEMORY_BUDGET_MS). */
+  memoryBudgetMs: number;
+  /** Map raw routing confidence through the tenant's own history before the auto-save gate (CAPTURE_CALIBRATION; "false" = off). */
+  calibration: boolean;
+  /** Settled captures a tenant needs before its history moves the confidence at all (CAPTURE_CALIBRATION_MIN). */
+  calibrationMin: number;
+  /** Pseudo-count pulling each confidence bucket towards the raw value, so thin buckets barely move it (CAPTURE_CALIBRATION_PRIOR). */
+  calibrationPrior: number;
+  /** How long a tenant's calibration table is reused in process (CAPTURE_CALIBRATION_CACHE_MS). */
+  calibrationCacheMs: number;
   /** Longest cleaned transcript span (in words) the fast path puts into a short text field such as an item or title (CAPTURE_SPAN_WORDS). */
   spanWords: number;
   /** Longest span (in words) for a note-like text field (notes, description, details) (CAPTURE_NOTE_WORDS). */
@@ -46,7 +68,16 @@ export function captureConfig(): CaptureConfig {
     pick: num("CAPTURE_T_PICK", 0.6),
     rescueTable: num("CAPTURE_RESCUE_TABLE", 0.2),
     rescueFloor: num("CAPTURE_RESCUE_FLOOR", 0.05),
-    holdBelow: num("CAPTURE_HOLD_BELOW", 0.6),
+    autosave: num("CAPTURE_AUTOSAVE_THRESHOLD", num("CAPTURE_HOLD_BELOW", 0.6)),
+    fillWeight: num("CAPTURE_FILL_WEIGHT", 1),
+    memoryWeight: num("CAPTURE_MEMORY_WEIGHT", 1.5),
+    noneDiscount: num("CAPTURE_NONE_DISCOUNT", 0.35),
+    memory: process.env.CAPTURE_MEMORY !== "false",
+    memoryBudgetMs: num("CAPTURE_MEMORY_BUDGET_MS", 150),
+    calibration: process.env.CAPTURE_CALIBRATION !== "false",
+    calibrationMin: num("CAPTURE_CALIBRATION_MIN", 20),
+    calibrationPrior: num("CAPTURE_CALIBRATION_PRIOR", 8),
+    calibrationCacheMs: num("CAPTURE_CALIBRATION_CACHE_MS", 600_000),
     spanWords: num("CAPTURE_SPAN_WORDS", 8),
     noteWords: num("CAPTURE_NOTE_WORDS", 40),
     schemaCacheMs: num("CAPTURE_SCHEMA_CACHE_MS", 45_000),
