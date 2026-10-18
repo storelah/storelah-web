@@ -78,13 +78,12 @@ export function useAppAppearance(slug: string) {
   });
 }
 
-/** What the identity editor changes: how the app appears on the home screen. */
-export type AppIdentity = { name: string; icon: string };
+/** What the identity editor changes: the app's name. Mobile never sends an icon, so the stored one stays as it is. */
+export type AppIdentity = { name: string };
 
 /**
- * PATCH /api/apps/:slug {name, icon} (web AppIdentityEditor): the sheet waits for the server (a name it refuses keeps
- * the sheet open with the reason), then the cached bundle and the apps grid take the new name and icon at once and
- * refetch behind it.
+ * PATCH /api/apps/:slug {name} (web AppIdentityEditor): the sheet waits for the server (a name it refuses keeps the
+ * sheet open with the reason), then the cached bundle and the apps grid take the new name at once and refetch behind it.
  */
 export function useAppIdentity(slug: string) {
   const qc = useQueryClient();
@@ -94,11 +93,9 @@ export function useAppIdentity(slug: string) {
     onSuccess: (_res, identity) => {
       // The server folds runs of spaces; the refetch below brings its exact spelling.
       const name = identity.name.trim().replace(/\s+/g, " ");
-      qc.setQueryData<AppBundle>(qk.app(slug), (b) => (b ? { ...b, app: { ...b.app, name, icon: identity.icon } } : b));
+      qc.setQueryData<AppBundle>(qk.app(slug), (b) => (b ? { ...b, app: { ...b.app, name } } : b));
       qc.setQueryData<ResponseOf<"apps">>(qk.apps, (list) =>
-        list
-          ? { ...list, apps: list.apps.map((a) => (a.slug === slug ? { ...a, name, icon: identity.icon } : a)) }
-          : list,
+        list ? { ...list, apps: list.apps.map((a) => (a.slug === slug ? { ...a, name } : a)) } : list,
       );
       void qc.invalidateQueries({ queryKey: qk.app(slug), exact: true });
       void qc.invalidateQueries({ queryKey: qk.apps, exact: true });

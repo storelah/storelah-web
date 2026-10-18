@@ -8,8 +8,9 @@ import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { upcomingRelative } from "@storelah/shared/render/upcoming";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
-import { cardStatus, entryName, sendingLabel } from "@/features/capture/JobCardStack";
+import { cardStatus, entryName } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
 
 type Comp = AppBundle["components"][number];
@@ -23,16 +24,28 @@ const FIGURES = new Set(["summary_card", "goal", "streak"]);
  */
 const DETAILS = new Set(["burndown", "upcoming", "goal", "streak", "summary_card"]);
 
+/** The most figures in a row the sheet shows, and the most cards in all. */
+const GLANCE_FIGURES = 3;
+const GLANCE_MAX = 4;
+
 /**
  * The Overview cards Home's sheet shows for an app, in the app's order of importance for a glance: its first figure
- * (a summary, a goal, a streak), then the first card after it that pictures its data (a budget line, what is due, a
- * chart). Two at most; fewer when the app has fewer.
+ * (a summary, a goal, a streak) and the figures straight after it (an Overview that opens on several headline numbers
+ * shows up to three of them), then the first card that pictures its data (a budget line, what is due). With one
+ * figure and nothing to picture it, the next figure. Four at most; fewer when the app has fewer. A tall glance stops at
+ * the sheet's cap and scrolls inside it (features/home/layout.ts).
  */
 export function glanceComponents(components: readonly Comp[]): Comp[] {
-  const figure = components.find((c) => FIGURES.has(c.type));
-  const detail = components.find((c) => c !== figure && DETAILS.has(c.type) && !FIGURES.has(c.type));
-  const rest = components.find((c) => c !== figure && c !== detail && DETAILS.has(c.type));
-  return [figure, detail ?? rest].filter((c): c is Comp => c != null);
+  const start = components.findIndex((c) => FIGURES.has(c.type));
+  const figures: Comp[] = [];
+  for (let i = start; i >= 0 && i < components.length && figures.length < GLANCE_FIGURES; i++) {
+    if (!FIGURES.has(components[i].type)) break;
+    figures.push(components[i]);
+  }
+  const detail = components.find((c) => DETAILS.has(c.type) && !FIGURES.has(c.type));
+  const rest =
+    detail || figures.length !== 1 ? undefined : components.find((c) => c !== figures[0] && DETAILS.has(c.type));
+  return [...figures, detail ?? rest].filter((c): c is Comp => c != null).slice(0, GLANCE_MAX);
 }
 
 const collectionKey = (c: Comp): string | undefined => {
@@ -150,28 +163,18 @@ export function homeDate(day: string): { weekday: string; month: string; day: st
 }
 
 /**
- * A capture row's status word on Home, shorter than the floating card's sentence (cardStatus): "Thinking" until the
- * server knows what was said, "Choosing app" while the decision model picks the app and table, "Saving" once it has,
- * then how it ended. Waiting to send says why, as the card does.
+ * Routed and not saved yet: the entry is in its table for good but still being filled in (the queue adds the capture's
+ * `result` to the same card once the save lands). The floating card has already said "Saved to Money" and flown off;
+ * Home keeps its row, ring and all, until the entry itself is listed.
+ */
+export const stillSaving = (card: CaptureCard) => card.state === "filed" && !!card.routed && !card.result;
+
+/**
+ * A capture row's status on Home, in the floating card's own words (cardStatus), so an entry reads the same wherever it
+ * is shown: why it waits to be sent, the step the server is really on ("Understanding what you want", "Choosing where to
+ * save"), then how it ended, in the words its Notifications row uses ("Saved to Expenses", "Choose where to save",
+ * "Discarded", "Couldn't save"). Still saving, the row says so as Notifications does ("Saving…").
  */
 export function homeStage(card: CaptureCard): string {
-  switch (card.state) {
-    case "sending":
-      return sendingLabel(card);
-    case "thinking":
-      switch (card.stage) {
-        case "understanding":
-        case "deciding":
-        case "filing":
-          return "Choosing app";
-        case "routed":
-        case "extracting":
-        case "saving":
-          return "Saving";
-        default:
-          return "Thinking";
-      }
-    default:
-      return cardStatus(card);
-  }
+  return stillSaving(card) ? NOTIFICATION_STATUS.working : cardStatus(card);
 }

@@ -47,7 +47,7 @@ sequenceDiagram
     B->>API: GET /api/captures/:id/events (each step pushed; polling GET /api/captures/:id as the fallback)
     alt Confident
         J-->>B: Routed: the card says "Saved to Money" and flies into the app
-        J->>DB: Insert record, capture "saved" (values not fillable: "needs_confirmation", Missing details)
+        J->>DB: Insert record, capture "saved" (values not fillable: "needs_confirmation", Add details)
     else Unsure (confidence under CAPTURE_HOLD_BELOW, or "none of these" but it looks like an entry)
         J->>DB: Capture "needs_confirmation" with the top two tables
     end

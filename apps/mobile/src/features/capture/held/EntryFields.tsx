@@ -24,7 +24,7 @@ import {
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
+import { cardLook, COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
 export type Column = Pick<FieldLike, "key" | "label" | "type" | "options">;
 type Row = Record<string, unknown>;
@@ -47,6 +47,8 @@ export function EntryFields({
 }) {
   const several = rows.length > 1;
   const canEdit = editable && !!onChange;
+  // The page's white table on a grey key column, or on a dark ground (an entry's detail) its card grey and raised grey.
+  const look = cardLook(useInk());
   return (
     <View style={styles.entries} testID={testID}>
       {rows.map((row, n) => (
@@ -69,15 +71,15 @@ export function EntryFields({
               ) : null}
             </View>
           ) : null}
-          <View style={styles.table}>
+          <View style={[styles.table, { borderColor: look.line }]}>
             {fields.map((f, i) => (
-              <View key={f.key} style={[styles.line, i > 0 && styles.divider]}>
-                <View style={styles.keyCell}>
+              <View key={f.key} style={[styles.line, i > 0 && [styles.divider, { borderTopColor: look.line }]]}>
+                <View style={[styles.keyCell, { backgroundColor: look.inset, borderRightColor: look.line }]}>
                   <Text variant="caption" tone="ink3" style={styles.keyText}>
                     {f.label}
                   </Text>
                 </View>
-                <View style={styles.valueCell}>
+                <View style={[styles.valueCell, { backgroundColor: look.fill }]}>
                   <Value
                     field={f}
                     value={row[f.key]}

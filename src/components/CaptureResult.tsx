@@ -6,28 +6,32 @@ import { HeldConfirm } from "@/components/HeldConfirm";
 import { placeName } from "@/lib/held-reason";
 import { rowName } from "@storelah/shared/capture/held-places";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
+import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
 // The wire shape lives in the shared package (the Expo app reads the same JSON); re-exported for the web importers.
 export type { CaptureResponse };
 
+/** Each status in words, the words its Notifications row uses (NOTIFICATION_STATUS, shared with the Expo app). */
 const STATUS: Record<string, { text: string; tone: "ok" | "warn" | "neutral" }> = {
-  processing: { text: "Working on it", tone: "neutral" },
+  processing: { text: NOTIFICATION_STATUS.working, tone: "neutral" },
   saved: { text: "Saved automatically", tone: "ok" },
-  needs_confirmation: { text: "Please confirm", tone: "warn" },
-  confirmed: { text: "Saved", tone: "ok" },
-  discarded: { text: "Discarded", tone: "neutral" },
-  failed: { text: "Not saved", tone: "neutral" },
+  needs_confirmation: { text: NOTIFICATION_STATUS.choose, tone: "warn" },
+  confirmed: { text: NOTIFICATION_STATUS.saved, tone: "ok" },
+  discarded: { text: NOTIFICATION_STATUS.discarded, tone: "neutral" },
+  failed: { text: NOTIFICATION_STATUS.failed, tone: "neutral" },
 };
 
 /**
  * A capture's outcome: what was saved, or why not. A held one (needs_confirmation) is the one-tap picker (HeldConfirm:
  * "Which app is this for?", or the voice agent's question about a missing detail). `embedded` drops the card's own
- * surface and close button (the Logs entry card).
+ * surface and close button (the Notifications entry card).
  */
 export function CaptureResult({ result, onChange, onClose, embedded }: { result: CaptureResponse; onChange: (r: CaptureResponse) => void; onClose?: () => void; embedded?: boolean }) {
   const { capture } = result;
   const collection = result.collection;
   const status = STATUS[capture.status] ?? STATUS.failed;
+  // A discarded capture keeps the reason it was held for, which no longer applies: only a failure's reason is said.
+  const reason = capture.status === "discarded" ? null : capture.error;
   const close = embedded || !onClose ? null : (
     <button
       onClick={onClose}
@@ -81,7 +85,7 @@ export function CaptureResult({ result, onChange, onClose, embedded }: { result:
       <p className="mt-3 text-sm text-ink-2">
         Heard: <span className="text-ink">“{capture.transcript}”</span>
       </p>
-      {capture.error && <p className="mt-1 text-sm text-ink-2">{capture.error}</p>}
+      {reason && <p className="mt-1 text-sm text-ink-2">{reason}</p>}
       {collection && capture.status !== "failed" && (
         <div className="mt-4">
           <EntryFields fields={collection.fields} rows={capture.entries ?? []} editable={false} onChange={() => {}} />

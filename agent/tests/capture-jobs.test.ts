@@ -164,7 +164,7 @@ test("a throwing attempt is retried with backoff, then the capture is failed wit
   assert.equal(r.status, "failed");
   assert.equal(r.attempts, 3);
   assert.equal(r.error, giveUpReason(3));
-  // The raw error stays in the server log, never on the row the Logs page shows.
+  // The raw error stays in the server log, never on the row the Notifications page shows.
   assert.doesNotMatch(r.error ?? "", /speech-to-text timed out/);
 });
 

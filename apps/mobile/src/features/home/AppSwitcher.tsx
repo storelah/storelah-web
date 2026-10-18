@@ -1,8 +1,10 @@
-// Home's app switcher: the person's apps in a row of big names, in the apps grid's order, the selected one in blue
-// with its glyph before it. It follows `progress` (the selected index, fractional mid-swipe) on the UI thread: the row
-// slides so the selected name sits near the left edge with the one before it peeking in, the glyph moves along and the
-// colours cross over. Swiping anywhere on Home drives `progress` (HomeScreen); a tap on a name selects it.
-import { useCallback, useState } from "react";
+// Home's app switcher: the person's apps in a row of big names, in the apps grid's order, the selected one bright white
+// and the others a muted white that blends into the band. Names only, no icons: brightness and position carry the
+// selection, no extra colour. It follows `progress` (the selected index,
+// fractional mid-swipe) on the UI thread: the row slides so the selected name sits near the left edge with the one
+// before it peeking in, and the colours cross over. Swiping anywhere on Home drives `progress` (HomeScreen); a tap on
+// a name selects it. A saved entry's paper ball lands in its app's name, which lights up blue as it does (BinFlight.tsx).
+import { useCallback, useRef, useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   Extrapolation,
@@ -12,24 +14,24 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 
-import type { AppIconApp } from "@/features/apps/AppIcon";
+import type { AppsResponse } from "@storelah/shared/api/contracts";
+
 import { useDisplayPrefs } from "@/ui/display-prefs";
 import { PressableScale } from "@/ui/Pressable";
 import { DARK_INK, FONTS, HOME, SPACE } from "@/ui/tokens";
 
-import { AppGlyph } from "./AppGlyph";
+import { NameShine, useBinName } from "./BinFlight";
 
 /** Space between two names. */
 const GAP = SPACE.xl;
-/** The glyph's box and the space after it: the selected name moves right by both. */
-const GLYPH = 28;
-const GLYPH_GAP = SPACE.sm + SPACE.xs;
-const SHIFT = GLYPH + GLYPH_GAP;
-/** How far in from the left the selected app's glyph sits once the row has scrolled (the name before it peeks in). */
+/** How far in from the left the selected name sits once the row has scrolled (the name before it peeks in). */
 const PEEK = 64;
 
+/** What the switcher reads of an app: its key and its name. */
+type SwitcherApp = Pick<AppsResponse["apps"][number], "slug" | "name">;
+
 type Props = {
-  apps: readonly AppIconApp[];
+  apps: readonly SwitcherApp[];
   /** The selected index; fractional while a swipe is between two apps. */
   progress: SharedValue<number>;
   selected: number;
@@ -71,8 +73,16 @@ export function AppSwitcher({ apps, progress, selected, onSelect }: Props) {
   );
 }
 
+/**
+ * The names' inks: the selected one the band's plain white, the others a muted white that blends into the band
+ * (stepped up under Increase Contrast, as the house Text's quiet tones are). Brightness alone marks the selection.
+ */
+export function switcherInks(increaseContrast: boolean): { selected: string; rest: string } {
+  return { selected: DARK_INK.ink, rest: increaseContrast ? HOME.idleStrong : HOME.idle };
+}
+
 type ItemProps = {
-  app: AppIconApp;
+  app: SwitcherApp;
   index: number;
   progress: SharedValue<number>;
   selected: boolean;
@@ -81,28 +91,21 @@ type ItemProps = {
 };
 
 function SwitcherItem({ app, index, progress, selected, onSelect, onMeasure }: ItemProps) {
-  // Every name from the selected one on sits SHIFT further right, leaving the glyph its room before the selected one.
-  const shifted = useAnimatedStyle(() => ({
-    transform: [{ translateX: SHIFT * Math.min(1, Math.max(0, index - progress.get() + 1)) }],
-  }));
   const near = (p: number) => {
     "worklet";
     return Math.max(0, 1 - Math.abs(p - index));
   };
-  // Under Increase Contrast the other names step up a tone, as the house Text's quiet tones do.
   const { increaseContrast } = useDisplayPrefs();
-  const rest = increaseContrast ? DARK_INK.ink2 : DARK_INK.ink3;
+  const { rest, selected: lit } = switcherInks(increaseContrast);
   const name = useAnimatedStyle(() => ({
-    color: interpolateColor(near(progress.get()), [0, 1], [rest, HOME.active]),
+    color: interpolateColor(near(progress.get()), [0, 1], [rest, lit]),
   }));
-  const glyph = useAnimatedStyle(() => ({ opacity: near(progress.get()) }));
   const onLayout = (e: LayoutChangeEvent) => onMeasure(index, Math.round(e.nativeEvent.layout.x));
+  const self = useRef<View>(null);
+  useBinName(app.slug, self);
 
   return (
-    <Animated.View onLayout={onLayout} style={[styles.item, shifted]}>
-      <Animated.View pointerEvents="none" style={[styles.glyph, glyph]}>
-        <AppGlyph app={app} size={22} />
-      </Animated.View>
+    <View ref={self} collapsable={false} onLayout={onLayout} style={styles.item}>
       <PressableScale
         onPress={() => onSelect(index)}
         accessibilityRole="tab"
@@ -114,7 +117,8 @@ function SwitcherItem({ app, index, progress, selected, onSelect, onMeasure }: I
           {app.name}
         </Animated.Text>
       </PressableScale>
-    </Animated.View>
+      <NameShine slug={app.slug} name={app.name} />
+    </View>
   );
 }
 
@@ -123,14 +127,5 @@ const styles = StyleSheet.create({
   clip: { flexDirection: "row", overflow: "hidden", minHeight: 36 },
   row: { flexDirection: "row", alignItems: "center", gap: GAP, flexShrink: 0 },
   item: { flexShrink: 0 },
-  glyph: {
-    position: "absolute",
-    left: -SHIFT,
-    top: 0,
-    bottom: 0,
-    width: GLYPH,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   name: { fontFamily: FONTS.semibold, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
 });

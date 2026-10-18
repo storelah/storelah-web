@@ -98,7 +98,7 @@ export type CaptureDTO = {
   createdAt: IsoString;
 };
 
-/** One row of the Logs (GET /api/captures): the capture and where it was filed. */
+/** One row of Notifications (GET /api/captures): the capture and where it was filed. */
 export type CaptureLogRowDTO = CaptureDTO & {
   appName: string | null;
   appSlug: string | null;
@@ -139,7 +139,7 @@ export type StageDetail = {
   collectionId?: string | null;
 };
 
-/** A capture as the dock and the Logs entry card show it (GET /api/captures/:id, its events stream, POST confirm). */
+/** A capture as the dock and the Notifications entry card show it (GET /api/captures/:id, its events stream, POST confirm). */
 export type CaptureResponse = {
   capture: CaptureDTO;
   /** The step a "processing" capture is on now (captures.stage), null before the first step and once it is final. */

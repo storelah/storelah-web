@@ -12,13 +12,13 @@ import type { AppViewName } from "@storelah/shared/app/views";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { LogsFeed } from "@/features/logs/LogsFeed";
-import { identityHref } from "@/features/structure/IdentityEditor";
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
+import { TileRegistryContext } from "@/renderer/tile-registry";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
@@ -26,14 +26,14 @@ import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
 import { AppThemeProvider, RADII, SPACE } from "@/ui/tokens";
 
-import { AppHeader, PaletteButton } from "./AppHeader";
+import { AppHeader, BarTitle, PaletteButton, useBarTitle } from "./AppHeader";
+import { useScrollAnchor } from "./scroll-anchor";
 import { ViewBody } from "./ViewBody";
 import { ViewSwitcher } from "./ViewSwitcher";
 
 function Loading() {
   return (
     <View testID="app-loading" style={styles.loading}>
-      <Skeleton width={52} height={52} radius={RADII.md} />
       <Skeleton height={44} radius={RADII.pill} />
       <Skeleton height={160} radius={RADII.lg} />
       <Skeleton height={160} radius={RADII.lg} />
@@ -76,12 +76,40 @@ export function AppPage({
   // before the server's resolved tokens come back.
   const theme = useMemo(() => (app ? activeTheme(app) : null), [app]);
   const canEdit = state === "ready";
+  // The Overview opens on the card it was left on, or the one Home's sheet was showing (scroll-anchor.ts).
+  const {
+    registry: tiles,
+    frame,
+    content,
+    scroll,
+    onLayout: onScrollLayout,
+    onContentSizeChange,
+    onScrollBeginDrag,
+    onScrollEnd: saveAnchor,
+  } = useScrollAnchor(slug, view === "overview");
+  // The name comes back in the bar once the title row has scrolled under it.
+  const bar = useBarTitle();
+  const { measure: measureTitle, shown: titleShown } = bar;
+  const name = app?.name ?? "";
+  const barTitle = useCallback(() => <BarTitle name={name} shown={titleShown} />, [name, titleShown]);
+  const onScrollBegin = useCallback(() => {
+    // Whatever moved above the title since (a notice, a banner) is caught before the page moves.
+    measureTitle();
+    onScrollBeginDrag();
+  }, [measureTitle, onScrollBeginDrag]);
+  const onScrollEnd = useCallback(() => {
+    remeasureBinTargets();
+    saveAnchor();
+  }, [saveAnchor]);
 
   const screen = (
     <Stack.Screen
       options={{
-        title: app?.name ?? "",
-        headerLargeTitleEnabled: true,
+        // The app's name is the page's own title row (AppHeader), next to its description toggle; the bar shows it
+        // small only once that row has scrolled under it (BarTitle). `title` names the screen for the back menu.
+        title: name,
+        headerTitle: barTitle,
+        headerLargeTitleEnabled: false,
         headerBackTitle: "Apps",
         headerRight:
           app && canEdit
@@ -115,14 +143,9 @@ export function AppPage({
         )
       ) : null}
       {app ? (
-        <>
-          <AppHeader
-            app={app}
-            paletteOpen={paletteOpen && canEdit}
-            onEditIdentity={canEdit ? () => router.push(identityHref(app.slug)) : undefined}
-          />
+        <AppHeader app={app} paletteOpen={paletteOpen && canEdit} titleRef={bar.titleRef} onTitleLayout={measureTitle}>
           <ViewSwitcher value={view} onChange={onView} />
-        </>
+        </AppHeader>
       ) : null}
     </View>
   );
@@ -133,36 +156,53 @@ export function AppPage({
       <PortalScope bottomInset={tabBarInset}>
         {screen}
         {bundle && view === "recordings" ? (
-          <LogsFeed app={bundle.app.id} bottomInset={tabBarInset} header={top} onScrollEnd={remeasureBinTargets} />
+          <LogsFeed
+            app={bundle.app.id}
+            bottomInset={tabBarInset}
+            header={top}
+            onScroll={bar.onScrollJS}
+            onScrollEnd={remeasureBinTargets}
+          />
         ) : (
-          // Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard.
-          <KeyboardAwareScrollView
-            testID="app-scroll"
-            bottomOffset={SPACE.lg}
-            keyboardShouldPersistTaps="handled"
-            // A form's multiline field has no return key to close the keyboard: dragging the page does.
-            keyboardDismissMode="interactive"
-            contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={[styles.content, { paddingBottom: tabBarInset }]}
-            scrollIndicatorInsets={{ bottom: tabBarInset }}
-            scrollEnabled={!dragging}
-            // The header's icon moved: a filed capture's flight aims at where it rests now.
-            onScrollEndDrag={remeasureBinTargets}
-            onMomentumScrollEnd={remeasureBinTargets}
-            refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
-          >
-            {top}
-            {bundle && view !== "recordings" ? (
-              <ViewBody
-                view={view}
-                bundle={bundle}
-                f={f}
-                onFilters={onFilters}
-                canEdit={canEdit}
-                onDragging={setDragging}
-              />
-            ) : null}
-          </KeyboardAwareScrollView>
+          <View ref={frame} collapsable={false} style={styles.frame}>
+            {/* Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard. */}
+            <KeyboardAwareScrollView
+              ref={scroll as never}
+              testID="app-scroll"
+              bottomOffset={SPACE.lg}
+              keyboardShouldPersistTaps="handled"
+              // A form's multiline field has no return key to close the keyboard: dragging the page does.
+              keyboardDismissMode="interactive"
+              contentInsetAdjustmentBehavior="automatic"
+              contentContainerStyle={{ paddingBottom: tabBarInset }}
+              scrollIndicatorInsets={{ bottom: tabBarInset }}
+              scrollEnabled={!dragging}
+              onLayout={onScrollLayout}
+              onContentSizeChange={onContentSizeChange}
+              onScroll={bar.onScroll}
+              onScrollBeginDrag={onScrollBegin}
+              // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
+              onScrollEndDrag={onScrollEnd}
+              onMomentumScrollEnd={onScrollEnd}
+              refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+            >
+              <View ref={content} collapsable={false} style={styles.content}>
+                {top}
+                {bundle && view !== "recordings" ? (
+                  <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
+                    <ViewBody
+                      view={view}
+                      bundle={bundle}
+                      f={f}
+                      onFilters={onFilters}
+                      canEdit={canEdit}
+                      onDragging={setDragging}
+                    />
+                  </TileRegistryContext.Provider>
+                ) : null}
+              </View>
+            </KeyboardAwareScrollView>
+          </View>
         )}
       </PortalScope>
     </AppThemeProvider>
@@ -171,6 +211,8 @@ export function AppPage({
 
 const styles = StyleSheet.create({
   top: { gap: SPACE.lg, paddingBottom: SPACE.sm },
-  content: { padding: SPACE.md, gap: SPACE.md },
+  frame: { flex: 1 },
+  // The scroll view pads the end by the tab bar's inset.
+  content: { padding: SPACE.md, paddingBottom: 0, gap: SPACE.md },
   loading: { gap: SPACE.lg },
 });

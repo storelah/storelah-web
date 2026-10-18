@@ -227,7 +227,7 @@ describe("edit mode on the Apps screen", () => {
       expect(screen.getByRole("button", { name: `Delete ${name}` })).toBeOnTheScreen();
     expect(useAppsEdit.getState().editing).toBe(true);
 
-    // In edit mode a tap edits the app's name and icon instead of opening it.
+    // In edit mode a tap renames the app instead of opening it.
     fireEvent.press(screen.getByRole("button", { name: "Reading" }));
     expect(mockPush).toHaveBeenCalledWith("/apps/reads/identity");
 
@@ -297,10 +297,10 @@ describe("edit mode on the Apps screen", () => {
     expect(useAppsEdit.getState().editing).toBe(false);
   });
 
-  it("the menu edits the name and icon", async () => {
+  it("the menu renames the app", async () => {
     show();
     await hold("gym");
-    fireEvent.press(screen.getByRole("menuitem", { name: "Edit Name & Icon" }));
+    fireEvent.press(screen.getByRole("menuitem", { name: "Rename App" }));
     expect(mockPush).toHaveBeenCalledWith("/apps/gym/identity");
   });
 
@@ -395,7 +395,7 @@ describe("edit mode on the Apps screen", () => {
     show();
     const card = screen.getByRole("button", { name: "Gym" });
     expect(card.props.accessibilityActions.map((a: { label?: string }) => a.label)).toEqual(
-      expect.arrayContaining(["Edit Name & Icon", "Delete App"]),
+      expect.arrayContaining(["Rename App", "Delete App"]),
     );
     fireEvent(card, "accessibilityAction", { nativeEvent: { actionName: "delete" } });
     expect(alerts.at(-1)?.title).toBe("Delete “Gym”?");

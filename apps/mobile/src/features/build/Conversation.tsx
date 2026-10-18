@@ -162,12 +162,12 @@ function BuildHeader() {
   return <Stack.Screen options={{ title: "Build", headerLargeTitleEnabled: true, headerRight: undefined }} />;
 }
 
-/** The template chip of a reopened conversation: its name and icon once read. */
+/** The template chip of a reopened conversation: its name once read. */
 function useTemplateChoice(given: TemplateChoice | undefined, slug: string | null | undefined): TemplateChoice | null {
   const one = useTemplate(given ? "" : (slug ?? ""));
   if (given) return given;
   const t = one.data?.template;
-  return t ? { slug: t.slug, name: t.name, icon: t.icon } : null;
+  return t ? { slug: t.slug, name: t.name } : null;
 }
 
 function Conversation({

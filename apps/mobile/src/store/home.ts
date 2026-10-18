@@ -1,6 +1,6 @@
 // Home (app/(tabs)/apps/index.tsx): which app its pager shows, and whether Home is the screen in front. The capture dock
 // reads `focused` to draw its states inside Home (the listening card, the capture rows in Today) instead of floating
-// them over the page, and the tab bar reads it to take Home's dark ground.
+// them over the page; `useScrollAnchors` keeps where each app was scrolled to, so its sheet and its page open there.
 import { create } from "zustand";
 
 type HomeState = {
@@ -27,7 +27,10 @@ export const useHomeStore = create<HomeState>()((set) => ({
   setFocused: (focused) => set((s) => (s.focused === focused ? s : { focused })),
   select: (slug) => set((s) => (s.slug === slug ? s : { slug })),
   setInline: (inline) => set((s) => (s.inline === inline ? s : { inline })),
-  reset: () => set({ slug: null }),
+  reset: () => {
+    useScrollAnchors.setState({ anchors: {} });
+    set({ slug: null });
+  },
 }));
 
 /** Home is in front (the dock draws its states inside it). */
@@ -38,4 +41,32 @@ export function useHomeFocused(): boolean {
 /** Home is in front and its Today card draws the capture rows (the floating stack steps aside). */
 export function useHomeRows(): boolean {
   return useHomeStore((s) => s.focused && s.inline);
+}
+
+/**
+ * Where an app was last scrolled to, by the card at the top: the Overview card's id and how far into it (0..1). Home's
+ * sheet writes it when its glance is scrolled, the app page when it is; each opens at it, so the app page opens on
+ * what the sheet was showing and the sheet comes back to what the page was showing.
+ */
+export type ScrollAnchor = { id: string; frac: number };
+
+type ScrollAnchors = {
+  /** By app slug. */
+  anchors: Record<string, ScrollAnchor | undefined>;
+  setAnchor: (slug: string, anchor: ScrollAnchor | null) => void;
+};
+
+export const useScrollAnchors = create<ScrollAnchors>()((set) => ({
+  anchors: {},
+  setAnchor: (slug, anchor) =>
+    set((s) => {
+      const was = s.anchors[slug];
+      if (was?.id === anchor?.id && Math.abs((was?.frac ?? 0) - (anchor?.frac ?? 0)) < 0.01) return s;
+      return { anchors: { ...s.anchors, [slug]: anchor ?? undefined } };
+    }),
+}));
+
+/** The anchor of `slug` right now, read once (an opening screen scrolls to it; it does not follow later writes). */
+export function scrollAnchorOf(slug: string): ScrollAnchor | undefined {
+  return useScrollAnchors.getState().anchors[slug];
 }

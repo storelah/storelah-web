@@ -1,7 +1,7 @@
 // The capture detail sheet (T41b): it opens on the row's cached copy and reads the capture fresh, shows a saved entry's
-// stored rows folded, a held entry's picker (not for a read-only account; settled there, its dock card is read again),
+// stored rows at once (no toggle), a held entry's picker (not for a read-only account; settled there, its dock card is read again),
 // and the recording as a pill whose player is handed the session Cookie header, since the native player fetches
-// GET /api/captures/:id/audio itself. The icon legend explains every mark the rows draw.
+// GET /api/captures/:id/audio itself. Its header names the app and status as the entry's row does.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import * as Audio from "expo-audio";
@@ -12,7 +12,6 @@ import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import type { CaptureResponse, FieldDTO } from "@storelah/shared/domain/dto";
 
 import { CaptureDetail } from "@/features/logs/Detail";
-import { LegendButton, LogsLegend } from "@/features/logs/Legend";
 import { clock, MiniPlayer } from "@/features/logs/MiniPlayer";
 import { qk } from "@/lib/api/queries/keys";
 import type { SessionState } from "@/lib/auth/session";
@@ -262,7 +261,7 @@ describe("capture detail sheet", () => {
       pageParams: [null],
     });
 
-  it("opens on the cached row, then shows the saved rows folded under View stored data and the player", async () => {
+  it("opens on the cached row, then shows the saved rows at once and the player", async () => {
     let release!: () => void;
     fetchMock.mockImplementationOnce(
       () =>
@@ -276,49 +275,48 @@ describe("capture detail sheet", () => {
     show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />, seedLogs);
     // The header is there before the fresh copy arrives: no spinner first.
     expect(screen.getByTestId("capture-detail-title")).toHaveTextContent("“nasi lemak twelve”");
+    // Filed: the app's name, and no status beside it.
+    expect(screen.getByTestId("capture-detail-app")).toHaveProp("accessibilityLabel", "Money");
     expect(screen.getByTestId("mini-player")).toBeOnTheScreen();
     await waitFor(() => expect(path(0)).toBe("/api/captures/cap-1"));
 
+    // Until the fresh copy arrives, the table's place is held.
+    expect(screen.getByTestId("capture-detail-stored-loading")).toBeOnTheScreen();
     await act(async () => release());
-    expect(screen.queryByTestId("capture-detail-stored")).toBeNull();
-    activate(screen.getByTestId("capture-detail-stored-toggle"));
+    // Shown at once, with no toggle and no "app › table" line: the app's name is the header's.
     const stored = await screen.findByTestId("capture-detail-stored");
-    expect(within(stored).getByText("Money › Expenses")).toBeOnTheScreen();
+    expect(screen.queryByTestId("capture-detail-stored-toggle")).toBeNull();
+    expect(screen.queryByText("View saved data")).toBeNull();
+    expect(within(stored).queryByText("Money › Expenses")).toBeNull();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(within(stored).getByText("nasi lemak")).toBeOnTheScreen();
   });
 
-  /** A dock card the capture came back held on: it tells the person to confirm it in Logs, so in this sheet. */
+  /** A dock card the capture came back held on: it tells the person it waits in Notifications, so in this sheet. */
   const heldCard = (key: string, captureId: string): CaptureCard => ({
     key,
     kind: "voice",
     heard: "nasi lemak twelve",
     state: "failed",
     held: true,
-    error: "Not sure where this goes: confirm it in Logs.",
+    needs: "choose",
+    error: "It's waiting for you in Notifications.",
     captureId,
     createdAt: 1,
   });
 
-  it("shows a held entry's picker, and closes once it is discarded there", async () => {
+  it("shows a held entry's picker: which app, and nothing else", async () => {
     mockCards = [heldCard("k1", "cap-1")];
-    const onClose = jest.fn();
     respond(200, HELD);
-    show(<CaptureDetail captureId="cap-1" onClose={onClose} />);
-    expect(await screen.findByTestId("held-question")).toBeOnTheScreen();
-    expect(screen.getByTestId("capture-detail-meta")).toHaveTextContent(/· Needs confirming$/);
-    const invalidate = jest.spyOn(client, "invalidateQueries");
-    respond(200, { ok: true });
-    activate(screen.getByTestId("held-discard"));
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
-    expect(url).toMatch(/\/api\/captures\/cap-1$/);
-    expect(JSON.parse(String(init.body))).toEqual({ action: "discard" });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.captureLogs });
-    // Its dock card stops asking for it: read again, it says how it ended.
-    expect(mockRecheck).toHaveBeenCalledWith("k1");
+    show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />);
+    expect(await screen.findByTestId("held-question")).toHaveTextContent("Which app?");
+    // Not sure where it goes: it is not filed under the app it leans to, and asks for a choice.
+    expect(screen.getByTestId("capture-detail-app")).toHaveProp("accessibilityLabel", "Unsaved, Choose where to save");
+    expect(screen.getByTestId("capture-detail-status-needs", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.queryByTestId("held-discard")).toBeNull();
   });
 
-  it("files a held entry in one tap, stays open on it saved, and reads that entry's dock card again", async () => {
+  it("a choice closes the sheet and saves in the background, reading that entry's dock card again", async () => {
     const sending: CaptureCard = { key: "k3", kind: "text", heard: "kopi two", state: "sending", createdAt: 2 };
     mockCards = [heldCard("k1", "cap-1"), heldCard("k2", "cap-2"), sending];
     const onClose = jest.fn();
@@ -332,18 +330,16 @@ describe("capture detail sheet", () => {
       entries: [{ item: "nasi lemak" }],
       fields: [field("item", "text", "Item")],
     });
-    activate(await screen.findByTestId("held-place-col-1"));
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+    activate(await screen.findByTestId("held-app-Money"));
+    expect(onClose).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(mockRecheck).toHaveBeenCalledWith("k1"));
     // Only the card on this capture: another entry's card is left as it is.
     expect(mockRecheck).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(url).toMatch(/\/api\/captures\/cap-1$/);
     expect(JSON.parse(String(init.body))).toMatchObject({ action: "confirm", collectionId: "col-1" });
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("held-question")).toBeNull();
-    activate(screen.getByTestId("capture-detail-stored-toggle"));
-    const stored = await screen.findByTestId("capture-detail-stored");
-    expect(within(stored).getByText("Money › Expenses")).toBeOnTheScreen();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.captureLogs });
   });
 
   it("keeps a read-only account from filing a held entry, and never binds the queue the dock leaves off", async () => {
@@ -374,24 +370,5 @@ describe("capture detail sheet", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     // Let the fresh read land inside the test, not after it.
     await waitFor(() => expect(client.getQueryState(qk.capture("cap-1"))?.status).toBe("success"));
-  });
-});
-
-describe("icon legend", () => {
-  it("explains every mark a row can lead with, and closes", () => {
-    const onClose = jest.fn();
-    show(<LogsLegend onClose={onClose} />);
-    for (const key of ["saved", "needs_confirmation", "failed", "processing", "discarded", "saved-gone", "unread"]) {
-      expect(screen.getByTestId(`logs-legend-${key}`)).toBeOnTheScreen();
-    }
-    expect(screen.getByLabelText(/^Needs you\. /)).toBeOnTheScreen();
-    activate(screen.getByTestId("logs-legend-close"));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("opens from the Logs header's i", () => {
-    show(<LegendButton />);
-    activate(screen.getByRole("button", { name: "What these icons mean" }));
-    expect(mockPush).toHaveBeenCalledWith("/capture/legend");
   });
 });

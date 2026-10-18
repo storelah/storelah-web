@@ -11,7 +11,7 @@ P0 = Tier A overnight. P1 = Tier B tonight if time allows. P2 = follow-up. **[si
 | AI consent (new) | `(auth)/consent` before first capture/voice/build | P0 kv / P1 server | gate blocks capture until accepted; copy names Grok via OpenRouter, Qwen/DashScope, Jev |
 | Privacy policy (new) | link on sign-in and Settings | P0 | opens `/privacy` |
 | Sign in with Apple (new) | native button behind `EXPO_PUBLIC_APPLE_SIGNIN` | P1 | hidden when off; iOS only; nonce passed |
-| Shell, header, tab bar (`TabBar.tsx:42-89`, `PhoneHeader.tsx`) | FloatingTabBar Apps · GlassOrb · Logs; Settings = gear on Logs; Build = "+" on Apps | P0 | three labelled targets; orb ≥44 pt; no tab animation; bar hidden while chatting |
+| Shell, header, tab bar (`TabBar.tsx:42-89`, `PhoneHeader.tsx`) | FloatingTabBar Apps · GlassOrb · Notifications; Settings = gear on Notifications; Build = "+" on Apps | P0 | three labelled targets; orb ≥44 pt; no tab animation; bar hidden while chatting |
 | Heartbeat (`ActivityHeartbeat.tsx:13-27`) | `lib/activity.ts` | P1 | fake timers: `POST /api/activity` every 60 s, flushed on background |
 | Onboarding (`auth/Onboarding.tsx:8-39`) | 4 steps + consent, kv `storelah:onboarded` | P1 | shown once; skippable |
 
@@ -30,7 +30,7 @@ P0 = Tier A overnight. P1 = Tier B tonight if time allows. P2 = follow-up. **[si
 | Reorder, delete component (`SortableBento.tsx`, `ComponentMenu.tsx`) | long-press | P1 | `PUT order` body matches contract |
 | Design view + ViewPreview (`DesignViewBox.tsx`, `ViewPreview.tsx`) | `apps/[slug]/design` | P1 | round-trip mocked; AI disclosure line |
 | My data, delete/undo, add entry (`DataTables.tsx`, `TableComponent.tsx`, `FormComponent.tsx`) | `DataTables`, `views/table`, `form` | P0 | `summary` drives total + pending; undo via `batchId`; shared `validateRecord` (coercing) before `POST /api/records` |
-| Recordings (`CaptureLog.tsx`) | Logs rows with `app=` | P0 | mocked page |
+| Recordings (`notifications/NotificationsFeed.tsx` with `appId`) | Notifications rows with `app=` | P0 | mocked page |
 | Structure, publish, delete app (`SchemaEditor.tsx`, `PublishTemplateSection.tsx`, `DeleteAppSection.tsx`) | `features/structure/*` | P1 | `planFieldRemoval` dependents; typed name |
 
 ## Capture
@@ -46,12 +46,12 @@ P0 = Tier A overnight. P1 = Tier B tonight if time allows. P2 = follow-up. **[si
 | Held capture (`HeldCaptureDrawer.tsx`, `HeldConfirm.tsx`) | `held/[id]` formSheet | P0 | ranked places, "Another app…", editable entries, missing-detail variant, Discard; bodies match contract; auto-open on `needs_confirmation` |
 | Held voice settle (`HeldCaptureDrawer.tsx:136-186`) | same sheet, dev build | P1 | hidden in Expo Go; mocked `Room` |
 
-## Logs, chats, settings
+## Notifications, chats, settings
 
 | Web feature | Native | P | Acceptance |
 |---|---|---|---|
-| Logs feed (`LogsFeed.tsx`, `logs/days.ts:12-42`) | `(tabs)/logs/index` | P0 | shared `groupByDay(items, at)` + `dayLabel(key, now)` with server `now`; status tiles; unread dot; paging; pull to refresh; `storelah://logs?entry=` |
-| Logs detail + MiniPlayer (`LogsFeed.tsx:109-217`, `MiniPlayer.tsx`) | `capture/[id]` formSheet | P0 | player sends Cookie header |
+| Notifications feed (`notifications/NotificationsFeed.tsx`, `notifications/days.ts`; was the Logs feed) | `(tabs)/notifications/index` | P0 | shared `groupByDay(items, at)` + `dayLabel(key, now)` with server `now`; rows named for their app (or "Unsaved") with one status from the shared `notificationOf`; unread dot; paging; pull to refresh; `storelah://notifications?entry=` (`storelah://logs?entry=` redirects) |
+| Notifications detail + MiniPlayer (`NotificationsFeed.tsx`, `MiniPlayer.tsx`) | `capture/[id]` formSheet | P0 | player sends Cookie header |
 | Chats (`chats/page.tsx:17-59`) | `chats/index` | P0 | opens `build?c=` |
 | Settings (`profile/page.tsx:23-88`, `UsageQuotas.tsx`) | `settings/index` | P0 | usage bars from `/api/me`; "Your templates"; Admin row (`Linking.openURL`) for admins (`profile/page.tsx:29`); sign out |
 | Delete account (new) | `settings/delete-account` → `authClient.deleteUser()` | P0 | typed "DELETE"; warns published templates are removed; re-auth path on stale session |

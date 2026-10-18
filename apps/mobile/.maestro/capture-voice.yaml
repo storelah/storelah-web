@@ -4,7 +4,7 @@
 # is a record button again and the take goes on as a card above the orb, which ends "Saved to …", or, when the app was
 # unclear, the held sheet opens and is left for later (Close).
 # The simulator records the Mac's input: say an entry aloud while it records, e.g. from a terminal:
-# say "gym, leg press three sets of ten at eighty kilos". Silence ends "Not saved", and a Mac that has not allowed the
+# say "gym, leg press three sets of ten at eighty kilos". Silence ends "Couldn't save", and a Mac that has not allowed the
 # Simulator its microphone gives the take up after OPEN_TIMEOUT_MS (5 s, recorder.ts) with "Microphone unavailable…":
 # either fails the flow.
 # Timing: the orb never stops moving, so a tap that looks for its target waits ~3.5 s for the screen to settle; the
@@ -66,7 +66,7 @@ tags: [capture, voice, mic]
                   - evalScript: ${output.voice = 'held'}
             - runFlow:
                 when:
-                  visible: ".*(Not saved|Microphone unavailable).*"
+                  visible: ".*(Couldn't save|Microphone unavailable).*"
                 commands:
                   - evalScript: ${output.voice = 'failed'}
             - runFlow:
@@ -82,10 +82,10 @@ tags: [capture, voice, mic]
             true: ${output.voice == 'held'}
           commands:
             - waitForAnimationToEnd
-            - assertVisible:
-                id: "held-close"
-            - tapOn:
-                id: "held-close"
+            - swipe:
+                from:
+                  id: "held-question"
+                direction: DOWN
             - extendedWaitUntil:
                 visible:
                   id: "tab-apps"

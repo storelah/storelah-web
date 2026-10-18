@@ -15,6 +15,22 @@ export type { ThemeTokens };
 /** Spacing in pt: `gap` between things, `padding` within them. */
 export const SPACE = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
 
+/**
+ * A card drawn as a glance on Home's top sheet (renderer/glance.ts): its inset at the sides (`pad`) and at its top and
+ * foot (`padY`, less by the leading its first and last lines carry, so the words sit as far from every edge), the
+ * sheet's one step (`stack`: between its cards, and between them and the rows above and below), the gap between the
+ * parts inside a card, the gap between a chip and the words beside it, a chip's height, and one listed row.
+ */
+export const GLANCE = {
+  pad: SPACE.md,
+  padY: SPACE.sm + SPACE.xs,
+  stack: SPACE.sm + SPACE.xs,
+  gap: SPACE.sm,
+  chipGap: 6,
+  chip: 22,
+  row: 46,
+} as const;
+
 /** Type sizes in pt. Hierarchy comes from weight and colour, not from more sizes. */
 export const TYPE = { xs: 11, sm: 12, md: 14, lg: 16, xl: 24, xxl: 30 } as const;
 
@@ -81,6 +97,16 @@ export function toneColor(tone: Tone, theme: ThemeTokens, ink: Ink = BASE_INK): 
 
 /** WCAG AA for body text, which HIG accessibility.md asks of text up to 17 pt. */
 export const MIN_TEXT_CONTRAST = 4.5;
+/** WCAG AA for a graphic that carries meaning (a bar's fill, an action's colour against its ground). */
+export const MIN_GRAPHIC_CONTRAST = 3;
+
+/**
+ * Whether the palette's accent shows on `ground` (3:1). The default accent is near-black, so on the dark band (Settings,
+ * Notifications) a fill or an action in it would vanish; there it takes the ink instead.
+ */
+export function accentShows(theme: ThemeTokens, ground: string): boolean {
+  return contrast(theme.accent, ground) >= MIN_GRAPHIC_CONTRAST;
+}
 
 const readable = new Map<string, string>();
 
@@ -248,8 +274,14 @@ export const HOME = {
   band: "#0a0a0a",
   card: "#1c1c1e",
   raised: "#2c2c2e",
-  /** The selected app's name in the switcher, and the work-in-progress arc of a capture row. */
+  /** The work-in-progress arc of a capture row (the switcher's selected name is the band's plain white ink). */
   active: "#5aa2f6",
+  /**
+   * The switcher's other names: white at 35 % on the band (3.1:1 on #0a0a0a, the large-text floor for its 30 pt
+   * semibold), and at 55 % under Increase Contrast (6.3:1). White, not the band's blue-grey ink3, so they blend.
+   */
+  idle: "rgba(255, 255, 255, 0.35)",
+  idleStrong: "rgba(255, 255, 255, 0.55)",
   /** The "Listening" word's sweep: a soft grey with a white highlight passing through it. */
   shinyBase: "#b5b5b5",
   shinyLight: "#ffffff",
@@ -258,6 +290,14 @@ export const HOME = {
   stopRim: "#8fdcffb3",
   /** A hairline on the dark ground (the "Aa" badge's edge). */
   hairline: "rgba(255, 255, 255, 0.10)",
+  /**
+   * The bottom scroll edge where a list on the band runs under the floating bar (Notifications, TabBarEdge): the band's
+   * black (rgb 10, 10, 10), clear a little above the bar, at about half strength by the bar's top edge, and solid by
+   * its foot and below it.
+   */
+  edge: "linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, rgba(10, 10, 10, 0.14) 12%, rgba(10, 10, 10, 0.45) 25%, rgba(10, 10, 10, 0.8) 45%, rgba(10, 10, 10, 0.96) 70%, #0a0a0a 100%)",
+  /** The foot of the sheet's glance when it scrolls (past its height cap): the cards fade into the sheet's white. */
+  sheetEdge: "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)",
 } as const;
 
 /** The neutrals on the dark band: white ink, the band's own surfaces, status colours lifted to read on black. */
@@ -275,7 +315,34 @@ export const DARK_INK: Ink = {
   bad: "#f87171",
 };
 
-/** Re-declares the neutrals below it for the dark band (Home's switcher, Today card and tab bar). */
+/** Whether `ink` is the dark band's: for the few looks no ink token carries (a scroll indicator, the keyboard). */
+export const onDark = (ink: Ink): boolean => ink === DARK_INK;
+
+/** A Card's look: its fill and edge, its shadow, and `inset`, the fill of a well inside it (an avatar's circle). */
+export type CardLook = { fill: string; line: string; shadow: string | undefined; inset: string };
+
+/** On the page (and on a colour card): white, a hairline, the one card shadow, `surface` for what sits inside. */
+const CARD_LIGHT: CardLook = { fill: COLORS.bg, line: COLORS.line, shadow: CARD_SHADOW, inset: COLORS.surface };
+/**
+ * On the dark band: Home's card grey (the Today card's), the band's hairline and no shadow (none shows on black), and
+ * the raised grey for what sits inside it.
+ */
+const CARD_DARK: CardLook = { fill: HOME.card, line: HOME.hairline, shadow: undefined, inset: HOME.raised };
+
+/** How a Card is drawn where `ink` is: the page's white card, or the band's grey one. */
+export function cardLook(ink: Ink): CardLook {
+  return onDark(ink) ? CARD_DARK : CARD_LIGHT;
+}
+
+/** Re-declares the neutrals below it for the dark band (Home's switcher, Today card and tab bar, Notifications, Settings). */
 export function DarkInkProvider({ children }: { children: ReactNode }) {
   return createElement(InkContext.Provider, { value: DARK_INK }, children);
+}
+
+/**
+ * The page's neutrals, or the dark band's with `dark`. For a view that switches ground in place (the floating bar):
+ * the provider stays in the tree either way, so a switch re-colours what is below it instead of mounting it again.
+ */
+export function InkProvider({ dark, children }: { dark: boolean; children: ReactNode }) {
+  return createElement(InkContext.Provider, { value: dark ? DARK_INK : BASE_INK }, children);
 }

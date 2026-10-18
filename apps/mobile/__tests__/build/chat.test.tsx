@@ -93,7 +93,7 @@ const reads = (id: string) =>
       pathOf(url) === `/api/conversations/${id}` && (init?.method ?? "GET") === "GET",
   ).length;
 
-const gym = { slug: "gym", name: "Gym log", icon: null };
+const gym = { slug: "gym", name: "Gym log" };
 
 function serve(over: Record<string, () => Response> = {}) {
   const handle = async (url: string, init: RequestInit = {}) => {

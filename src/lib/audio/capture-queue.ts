@@ -6,7 +6,7 @@
  *   outbox      IndexedDB (./outbox), with the service worker's Background Sync as the background sender
  *   upload      POST /api/capture (keepalive when small, the key also as the x-capture-key header)
  *   follow      GET /api/captures/:id/events (EventSource), polled at GET /api/captures/:id when it is unavailable
- *   emit        a `capture:changed` window event: the Logs page refreshes; on `detail.final` the record button does
+ *   emit        a `capture:changed` window event: the Notifications page refreshes; on `detail.final` the record button does
  *   clock       timers, the `online` event and the tab's visibility
  *
  * `resume()` (on load, when the connection returns, when the tab becomes visible) sends what the outbox still holds and
@@ -17,7 +17,7 @@ import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { canKeepalive, type OutboxItem } from "./outbox-core";
 import { allItems, deleteItem, putItem, registerOutboxWorker, requestBackgroundSync, updateItem } from "./outbox";
 
-export { CAPTURE_CHANGED, UNFILLED_NOTICE, type CaptureCard, type CaptureChangedDetail, type PendingRow } from "@storelah/shared/capture/queue-core";
+export { CAPTURE_CHANGED, NEEDS_NOTICE, type CaptureCard, type CaptureChangedDetail, type PendingRow } from "@storelah/shared/capture/queue-core";
 
 /** One promise per wait for the next `online` event / the tab becoming visible, shared by every waiter. */
 let nextOnline: Promise<void> | null = null;

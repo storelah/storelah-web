@@ -9,10 +9,12 @@
  *          ─▶ "routed": card "filed" at once (it flies into its app) while the server fills it in (a pending row)
  *          ─▶ final: "filed" | "failed" ─▶ removed from the outbox, `emit({ final: true })`
  *
- * "Routed" means a table won with confidence: the card says saved and the table shows a muted "Filling in…" row until
- * the real save lands. Should it end held or failed after all, a card of its own says so (UNFILLED_NOTICE when its
- * details could not be filled in). `resume()` sends what the outbox still holds and follows what was sent but not seen
- * finished: that is how captures that finished while the person was away are reported.
+ * "failed" is any ending without a save; how it reads is its Notifications row's (unsavedOf in capture-stage.ts): waiting
+ * on the person (`needs`, with NEEDS_NOTICE), discarded by them (`discarded`), or a real failure with the server's
+ * reason. "Routed" means a table won with confidence: the card says saved and the table shows a muted "Saving…" row
+ * until the real save lands. Should it end held or failed after all, a card of its own says so. `resume()` sends what
+ * the outbox still holds and follows what was sent but not seen finished: that is how captures that finished while the
+ * person was away are reported.
  */
 import type { CaptureResponse, CaptureStep, StageDetail } from "../domain/dto";
 import { afterUpload, classify, due, expired, heldBack, isFinal, isHeldBack, LEASE_MS, newItem, newKey, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
@@ -35,6 +37,16 @@ export type CaptureCard = {
   error?: string;
   /** The pipeline was not sure where it goes (needs_confirmation): not saved yet; settled in the held drawer. */
   held?: boolean;
+  /**
+   * Ended waiting on the person rather than failed (needs_confirmation): "choose" where to save it (`held`), or add
+   * "details" its app could not fill in. Not saved yet, but not a failure: the card says so (unsavedOf).
+   */
+  needs?: "choose" | "details";
+  /**
+   * Ended discarded: the person threw it away (a held entry, in the held drawer or from Notifications). Not saved, by
+   * their own choice, so not a failure either: the card says "Discarded", quietly (unsavedOf).
+   */
+  discarded?: boolean;
   /** When it was recorded (ms). */
   createdAt: number;
   /** Shown as filed at "routed", before the save itself: the final state still decides how it ends. */
@@ -50,8 +62,8 @@ export type CaptureChangedDetail = { final: boolean };
 /** An entry routed into a table and not saved yet, shown there as a muted row being filled in. */
 export type PendingRow = { captureId: string; collectionId: string; heard: string };
 
-/** What a card says when an entry it had already shown as saved could not be filled in after all. */
-export const UNFILLED_NOTICE = "Couldn't fill in the details — check Logs.";
+/** The note on a card that ended waiting on the person (`needs`): where to finish it. */
+export const NEEDS_NOTICE = "It's waiting for you in Notifications.";
 
 /** A stream that has said nothing for this long (not even the state it sends on connect) is given up for polling. */
 export const STREAM_SILENCE_MS = 3_000;
@@ -282,7 +294,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
       if (res.status === 404) {
         await store.delete(key);
         forgetPending(captureId);
-        setCard(key, { kind, createdAt, state: "failed", error: "This entry is no longer there." });
+        setCard(key, { kind, createdAt, state: "failed", held: false, needs: undefined, discarded: false, error: "This entry is no longer there." });
         return;
       }
       if (res.status === 401 || res.status === 403) return; // signed out: picked up again on the next open
@@ -322,7 +334,10 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
   /**
    * A capture's final state on its card. Saved where a routed card said: nothing changes on it. Any other ending of a
    * routed entry gets a card of its own (`<key>:final`), since the routed one may be mid-flight. A card never shown as
-   * routed settles in place. Held for its details after routing: UNFILLED_NOTICE; held for its app: the held drawer.
+   * routed settles in place. Held (for its app, or for details after routing) ends waiting on the person: `needs` and
+   * NEEDS_NOTICE, and held for its app also opens the held drawer. Discarded (a held entry the person threw away, read
+   * again by `recheck`) ends `discarded`, with nothing more to say. Only a real failure carries a reason: the server's.
+   * Every ending sets all of these, so nothing of an earlier one (a held card settled later) stays on the card.
    */
   function settle(key: string, kind: Kind, createdAt: number, captureId: string, view: CaptureResponse) {
     const status = view.capture.status as string;
@@ -338,10 +353,12 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
       return;
     }
     const at = wasRouted ? `${key}:final` : key;
-    const unfilled = status === "needs_confirmation" && !!(view.capture.decision as { unfilled?: string }).unfilled;
-    const held = status === "needs_confirmation" && !unfilled ? "Not sure where this goes: confirm it in Logs." : null;
-    const error = filed ? undefined : unfilled ? UNFILLED_NOTICE : (held ?? view.capture.error ?? "This was not saved.");
-    setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: !!held, result: view, error });
+    const waiting = status === "needs_confirmation";
+    const unfilled = waiting && !!(view.capture.decision as { unfilled?: string }).unfilled;
+    const needs = waiting ? (unfilled ? "details" : "choose") : undefined;
+    const discarded = status === "discarded";
+    const error = filed || discarded ? undefined : waiting ? NEEDS_NOTICE : (view.capture.error ?? undefined);
+    setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: needs === "choose", needs, discarded, result: view, error });
     announce(true);
   }
 

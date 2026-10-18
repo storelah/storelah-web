@@ -1,6 +1,6 @@
 /**
  * The decision model's distribution over the places an entry could go, as one bar of segments (web Distribution.tsx,
- * the Expo app's held sheet and Logs detail draw it the same way): largest first, small or surplus options merged into
+ * the Expo app's held sheet and Notifications detail draw it the same way): largest first, small or surplus options merged into
  * "other" (the chosen one never is), and `tableChoices` naming the tables a held entry offers.
  */
 

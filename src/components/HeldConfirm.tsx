@@ -14,19 +14,17 @@
  * those inputs, Save, and a small "Saving to" line naming the app.
  *
  * Used by the record button's sheet (HeldCaptureDrawer: `sheet`, `title` its Drawer.Title, `heard`, `aside` the voice
- * button) and the Logs entry (through CaptureResult, without the heading's "You said": the row shows it). In a sheet the
+ * button) and the Notifications entry (through CaptureResult, without the heading's "You said": the row shows it). In a sheet the
  * heading stays at the top and Discard (with Save) at the foot while the middle scrolls.
  */
 import { useRef, useState, type ElementType, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon, ArrowRight01Icon, GridViewIcon, Loading03Icon } from "@hugeicons/core-free-icons";
-import { AppIcon } from "@/components/AppIcon";
+import { ArrowDown01Icon, ArrowRight01Icon, Loading03Icon } from "@hugeicons/core-free-icons";
 import { EntryFields, FieldInput } from "@/components/EntryFields";
 import type { CaptureResponse } from "@/components/CaptureResult";
 import { Button, Disclosure, cx } from "@/components/ui";
-import { appIconOf } from "@/lib/app-icons";
 import { heldMissing, placeName } from "@/lib/held-reason";
-import { confirmBody, DISCARD_BODY, offeredPlaces, otherPlaces, placeFields, type PickPlace, type Rows } from "@storelah/shared/capture/held-places";
+import { confirmBody, DISCARD_BODY, HELD_FAILED, offeredPlaces, otherPlaces, placeFields, type PickPlace, type Rows } from "@storelah/shared/capture/held-places";
 import type { Field } from "@/lib/db/schema";
 
 /** A place as the picker draws it (offeredPlaces, shared with the Expo app's held sheet). */
@@ -79,22 +77,19 @@ export function HeldConfirm({
     inFlight.current = true;
     setSaving(busy);
     setError(null);
-    try {
-      const res = await fetch(`/api/captures/${capture.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      const json = (await res.json()) as { error?: string; errors?: string[]; collectionId?: string; entries?: Rows; fields?: Field[] };
-      if (!res.ok) throw new Error(json.error ?? json.errors?.join("; ") ?? "Could not save it.");
-      return json;
-    } catch (e) {
-      // Saved or discarded elsewhere meanwhile (another tab, the voice agent): show how it ended instead of the error.
-      const now = await fetch(`/api/captures/${capture.id}`, { cache: "no-store" })
-        .then((r) => (r.ok ? (r.json() as Promise<CaptureResponse>) : null))
-        .catch(() => null);
-      inFlight.current = false;
-      setSaving(null);
-      if (now && now.capture.status !== "needs_confirmation") onChange(now);
-      else setError((e as Error).message);
-      return null;
-    }
+    const res = await fetch(`/api/captures/${capture.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    const json = res ? ((await res.json().catch(() => null)) as { error?: string; errors?: string[]; collectionId?: string; entries?: Rows; fields?: Field[] } | null) : null;
+    if (res?.ok && json) return json;
+    // Saved or discarded elsewhere meanwhile (another tab, the voice agent): show how it ended instead of the error.
+    const now = await fetch(`/api/captures/${capture.id}`, { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<CaptureResponse>) : null))
+      .catch(() => null);
+    inFlight.current = false;
+    setSaving(null);
+    if (now && now.capture.status !== "needs_confirmation") onChange(now);
+    // The server's reason when it gave one (a full table); with no answer, what to do about it, as the Expo app says it.
+    else setError(json?.error || json?.errors?.join("; ") || (busy === "discard" ? HELD_FAILED.discard : HELD_FAILED.confirm));
+    return null;
   }
 
   /** One tap: saved into that table. The rows edited here go with it; else the server uses or builds its own. */
@@ -145,7 +140,6 @@ export function HeldConfirm({
     const filledIn = (f: Field) => row[f.key] != null && row[f.key] !== "";
     // A routed entry the pipeline could not fill in needs one value to be worth saving; the agent's question, all of them.
     const answered = missing.any ? fields.some(filledIn) : fields.every(filledIn);
-    const { icon } = appIconOf({ slug: col.appSlug, name: col.appName, icon: col.appIcon, iconColor: col.appIconColor });
     return wrap(
       <>
         {heading(missing.question)}
@@ -161,7 +155,6 @@ export function HeldConfirm({
             </div>
             <p className="flex items-center gap-2 text-xs text-ink-3">
               Saving to
-              <AppIcon icon={icon} size={18} />
               <span className="min-w-0 truncate text-ink-2">{placeName(col.appName, col.label)}</span>
             </p>
             <Disclosure label="What will be saved" open={showFields} onToggle={() => setShowFields((o) => !o)}>
@@ -187,10 +180,9 @@ export function HeldConfirm({
 
   // Every other table of the person's, grouped by app, for "Another app…".
   const others = otherPlaces(result, offered);
-  const choice = (p: Place, opts: { icon?: boolean; name?: string } = {}) => (
+  const choice = (p: Place, opts: { name?: string } = {}) => (
     <Choice
       key={p.collectionId}
-      icon={opts.icon === false ? undefined : <AppIcon icon={appIconOf({ slug: p.appSlug, name: p.appName, icon: p.appIcon, iconColor: p.appIconColor }).icon} size={32} />}
       name={opts.name ?? (p.appName || p.label)}
       sub={opts.name ? undefined : p.appName && p.label !== p.appName ? p.label : undefined}
       saving={saving === p.collectionId}
@@ -208,11 +200,6 @@ export function HeldConfirm({
             {offered.map((p) => choice(p))}
             {others.length > 0 && (
               <Choice
-                icon={
-                  <span className="flex h-8 w-8 items-center justify-center text-ink-3">
-                    <HugeiconsIcon icon={GridViewIcon} size={20} strokeWidth={1.8} />
-                  </span>
-                }
                 name="Another app…"
                 expanded={more}
                 disabled={!!saving}
@@ -226,11 +213,8 @@ export function HeldConfirm({
                     choice(app.tables[0])
                   ) : (
                     <div key={app.appId} className="space-y-1.5">
-                      <p className="flex items-center gap-2 px-1 pt-1 text-xs text-ink-3">
-                        <AppIcon icon={appIconOf({ slug: app.appSlug, name: app.appName, icon: app.appIcon, iconColor: app.appIconColor }).icon} size={18} />
-                        {app.appName}
-                      </p>
-                      {app.tables.map((p) => choice(p, { icon: false, name: p.label }))}
+                      <p className="px-1 pt-1 text-xs text-ink-3">{app.appName}</p>
+                      {app.tables.map((p) => choice(p, { name: p.label }))}
                     </div>
                   ),
                 )}
@@ -309,9 +293,11 @@ export function HeldHeading({
   );
 }
 
-/** A place to tap, at least 56px tall: its icon, its name and (muted) its table. While it saves, it says so. */
+/**
+ * A place to tap, at least 56px tall: its name and (muted) its table, in words only (no app icons, as in the Expo app's
+ * held sheet). While it saves, it says so.
+ */
 function Choice({
-  icon,
   name,
   sub,
   saving,
@@ -319,7 +305,6 @@ function Choice({
   disabled,
   onPick,
 }: {
-  icon?: ReactNode;
   name: string;
   sub?: string;
   saving?: boolean;
@@ -336,13 +321,11 @@ function Choice({
       aria-expanded={expanded}
       aria-busy={saving || undefined}
       className={cx(
-        "flex min-h-14 w-full items-center gap-3 rounded-[var(--radius-md)] bg-surface px-3 py-2 text-left transition outline-none",
+        "flex min-h-14 w-full items-center gap-3 rounded-[var(--radius-md)] bg-surface px-4 py-2 text-left transition outline-none",
         "hover:bg-surface-2 focus-visible:ring-4 focus-visible:ring-surface-2 active:scale-[0.98] active:bg-surface-2",
         saving ? "bg-surface-2" : "disabled:opacity-50",
-        !icon && "pl-4",
       )}
     >
-      {icon}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base leading-snug text-ink">{name}</span>
         {sub && <span className="block truncate text-sm leading-snug text-ink-3">{sub}</span>}

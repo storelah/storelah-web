@@ -9,7 +9,7 @@ import { compareChip, SUMMARY_PERIOD, SUMMARY_PREVIOUS } from "@storelah/shared/
 
 import { Chip } from "@/ui/Chip";
 import { Text } from "@/ui/Text";
-import { FONTS, SPACE } from "@/ui/tokens";
+import { FONTS, GLANCE, SPACE } from "@/ui/tokens";
 
 import { figureStyles, Short } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
@@ -78,7 +78,13 @@ const styles = StyleSheet.create({
   eyebrow: { fontFamily: FONTS.medium },
   bottom: { marginTop: "auto", paddingTop: SPACE.xs, gap: SPACE.xs },
   glanceBottom: { gap: 0 },
-  glanceCompare: { minHeight: 22, flexWrap: "nowrap" },
-  glanceSub: { lineHeight: 22 },
-  compare: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: SPACE.xs },
+  glanceCompare: { minHeight: GLANCE.chip, flexWrap: "nowrap" },
+  glanceSub: { lineHeight: GLANCE.chip },
+  compare: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: GLANCE.chipGap,
+    rowGap: SPACE.xs,
+  },
 });

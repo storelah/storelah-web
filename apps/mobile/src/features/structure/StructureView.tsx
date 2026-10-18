@@ -1,46 +1,36 @@
 // The app page's Settings view (web SchemaEditor + PublishTemplateSection + DeleteAppSection on the Structure tab):
-// the app's name and icon, every table with its columns (add and remove them), the components built on them with
+// the app's name, every table with its columns (add and remove them), the components built on them with
 // whether each still checks out, then sharing the app as a template and deleting it. A read-only session sees the
 // structure without the controls that change it.
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
-import { AppIcon } from "@/features/apps/AppIcon";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { Card } from "@/ui/Card";
 import { Chip } from "@/ui/Chip";
-import { Icon } from "@/ui/Icon";
-import { PressableScale } from "@/ui/Pressable";
+import { ListRow, ListSection } from "@/ui/ListRow";
 import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { COLORS, SPACE } from "@/ui/tokens";
 
 import { CollectionSchema } from "./CollectionSchema";
 import { DeleteApp } from "./DeleteApp";
 import { identityHref } from "./IdentityEditor";
 import { PublishTemplateSection } from "./PublishTemplate";
 
+/** The app's name, opening the rename sheet. */
 function IdentityRow({ app }: { app: AppBundle["app"] }) {
   const router = useRouter();
   return (
-    <PressableScale
-      onPress={() => router.push(identityHref(app.slug))}
-      accessibilityRole="button"
-      accessibilityLabel={`Name and icon, ${app.name}`}
-      accessibilityHint="Changes how the app appears on the Apps tab"
-      feedback="opacity"
-      testID="structure-identity"
-      style={styles.identity}
-    >
-      <AppIcon app={app} size={44} />
-      <View style={styles.grow}>
-        <Text variant="label">{label("Name and Icon")}</Text>
-        <Text variant="caption" tone="ink2" numberOfLines={1}>
-          {app.name}
-        </Text>
-      </View>
-      <Icon name="chevronRight" size={16} tone="ink3" />
-    </PressableScale>
+    <ListSection icons={false}>
+      <ListRow
+        title="Name"
+        subtitle={app.name}
+        onPress={() => router.push(identityHref(app.slug))}
+        accessibilityHint="Renames the app"
+        testID="structure-identity"
+      />
+    </ListSection>
   );
 }
 
@@ -105,19 +95,6 @@ const styles = StyleSheet.create({
   view: { gap: SPACE.lg },
   section: { gap: SPACE.sm },
   grow: { flex: 1, minWidth: 0 },
-  identity: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SPACE.md,
-    minHeight: 64,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
-    borderRadius: RADII.lg,
-    borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.bg,
-  },
   list: { paddingVertical: SPACE.xs },
   component: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, minHeight: 52, paddingVertical: SPACE.sm },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: COLORS.line },

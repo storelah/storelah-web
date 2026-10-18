@@ -12,6 +12,8 @@ import { bentoPlace, bentoPlan, type BentoPlan, type TileSize } from "@storelah/
 
 import { SPACE } from "@/ui/tokens";
 
+import { useTileRef } from "./tile-registry";
+
 export type BentoTile = { id: string; size: TileSize; node: ReactNode };
 
 /** The gap between tiles, both ways. */
@@ -63,8 +65,11 @@ function Tile({
   lifted?: boolean;
   onLayout?: (e: LayoutChangeEvent) => void;
 }) {
+  const ref = useTileRef(tile.id);
   return (
     <View
+      ref={ref}
+      collapsable={false}
       testID={`bento-tile-${tile.id}`}
       onLayout={onLayout}
       style={[styles.tile, { flex: span }, lifted && styles.raised]}

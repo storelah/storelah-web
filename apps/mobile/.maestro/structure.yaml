@@ -1,5 +1,5 @@
-# The app's Settings view (structure): name and icon, tables and columns, components, publish, delete. The identity
-# sheet opens from it and closes again.
+# The app's Settings view (structure): name, tables and columns, components, publish, delete. The rename sheet opens
+# from it (a name field only: no icon is shown or picked on mobile) and closes again.
 appId: com.storelah.app
 name: App structure (Settings view)
 tags: [apps, structure]
@@ -52,6 +52,8 @@ tags: [apps, structure]
 - waitForAnimationToEnd
 - assertVisible:
     id: "identity-name"
+- assertNotVisible:
+    id: "identity-icon-.*"
 - takeScreenshot: SIM-M4-identity-sheet
 - tapOn:
     id: "identity-cancel"

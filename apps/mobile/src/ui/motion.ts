@@ -11,6 +11,13 @@ export const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 export const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 /** The iOS sheet curve. */
 export const EASE_SHEET = Easing.bezier(0.32, 0.72, 0, 1);
+/** UIKit's own ease-in-out (UIViewAnimationCurveEaseInOut): for motion kept in step with a native transition. */
+export const EASE_UIKIT = Easing.bezier(0.42, 0, 0.58, 1);
+/**
+ * An app page fading in out of Home's sheet (app/(tabs)/apps/_layout.tsx sets it as the push's `animationDuration`):
+ * the native fade reports no progress, so what moves with it is timed to the same length and curve (EASE_UIKIT).
+ */
+export const SHEET_FADE_MS = 350;
 /** Track and ring grow (web `.track-grow`). */
 export const EASE_GROW = Easing.bezier(...MOTION.grow.easing);
 export const GROW_MS = MOTION.grow.durationMs;

@@ -154,7 +154,7 @@ describe("one Build at a time", () => {
     ["un-picked with ✕", () => fireEvent.press(screen.getByTestId("build-unpick"))],
     [
       "another one picked from its preview",
-      () => act(() => useBuildPick.getState().choose({ slug: "todo-list", name: "To-do list", icon: null }, "choose")),
+      () => act(() => useBuildPick.getState().choose({ slug: "todo-list", name: "To-do list" }, "choose")),
     ],
   ])("picks the template it opened with again after it was %s", async (_how, move) => {
     const view = renderRouter(routes, { initialUrl: "/build?template=gym", wrapper: Wrapper });
@@ -187,14 +187,14 @@ describe("one Build at a time", () => {
 });
 
 describe("adopt", () => {
-  // The signed-in shell as app/(tabs) lays it out: Apps (its grid, then an app's page) beside Logs.
+  // The signed-in shell as app/(tabs) lays it out: Apps (its grid, then an app's page) beside Notifications.
   const withTabs = {
     ...routes,
     "(tabs)/_layout": () => <Tabs screenOptions={{ headerShown: false }} />,
     "(tabs)/apps/_layout": () => <Stack />,
     "(tabs)/apps/index": () => <Text>apps grid</Text>,
     "(tabs)/apps/[slug]": () => <Text>app page</Text>,
-    "(tabs)/logs/index": () => <Text>logs</Text>,
+    "(tabs)/notifications/index": () => <Text>notifications</Text>,
   };
 
   it("closes Build into the new app on the Apps tab", async () => {

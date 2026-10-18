@@ -1,5 +1,5 @@
 /**
- * Day grouping for the Logs page, in the app's time zone (APP_TZ) so the server, every browser and the Expo app agree
+ * Day grouping for the Notifications page, in the app's time zone (APP_TZ) so the server, every browser and the Expo app agree
  * on which day an entry belongs to. Labels are assembled by hand from numeric parts for the same reason as
  * formatDateTime; the parts come from format's makeFormat, whose formatter is built once (and falls back to the fixed
  * offset where an engine lacks `formatToParts`).

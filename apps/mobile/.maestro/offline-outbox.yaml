@@ -1,5 +1,5 @@
 # The offline outbox: with no connection a typed capture is kept on the phone ("Waiting for a connection"), and it is
-# sent by itself once the connection is back, then shows in Logs. Android emulator only: Maestro's setAirplaneMode does
+# sent by itself once the connection is back, then shows in Notifications. Android emulator only: Maestro's setAirplaneMode does
 # not exist on iOS, and the iOS simulator shares the Mac's network (on iOS, outbox/ covers the same path by hand with
 # the web server stopped, and the queue-core and outbox jest tests cover the queue). On iOS this flow does nothing.
 appId: com.storelah.app
@@ -28,7 +28,7 @@ tags: [capture, outbox, android]
           timeout: 120000
       - takeScreenshot: SIM-M6-outbox-sent
       - tapOn:
-          id: "tab-logs"
+          id: "tab-notifications"
       - extendedWaitUntil:
           visible: ".*plank 2 minutes.*"
           timeout: 20000

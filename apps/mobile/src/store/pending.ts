@@ -1,6 +1,6 @@
 // Pending rows (web captureQueue.pending): captures this phone has just routed into a table and that are still being
 // filled in. The capture flow adds one the moment it knows the table and settles it when the save lands (or fails), so
-// "My data" shows a "Filling in…" row at once instead of looking empty until the server lists the capture too
+// "My data" shows a "Saving…" row at once instead of looking empty until the server lists the capture too
 // (GET /api/collections/[id]/summary `pending`). The two lists are merged by capture id.
 import { create } from "zustand";
 
@@ -36,7 +36,7 @@ export function useRoutedEntries(): RoutedEntry[] {
 }
 
 /**
- * The "Filling in…" rows of one table, newest first: this phone's routed captures, then the server's that are not
+ * The "Saving…" rows of one table, newest first: this phone's routed captures, then the server's that are not
  * among them (web TableComponent's `ghosts`).
  */
 export function mergePending(

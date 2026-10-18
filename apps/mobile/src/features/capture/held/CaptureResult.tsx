@@ -1,11 +1,13 @@
 // A capture's outcome (web CaptureResult.tsx): what was saved, or why not. A held one (needs_confirmation) is the
-// one-tap picker (HeldConfirm). A saved one names its entries and where they went; any other ending says how it ended
-// (a status with its own icon shape, never colour alone), what was heard, why, and the entry as it stood.
+// choose-where-to-save picker (HeldConfirm). A saved one names its entries and where they went; any other ending says how it ended
+// (in its Notifications row's words, a status with its own icon shape, never colour alone), what was heard, why it
+// failed, and the entry as it stood.
 import { StyleSheet, View } from "react-native";
 
 import { placeName } from "@storelah/shared/capture/held-reason";
-import { rowName } from "@storelah/shared/capture/held-places";
+import { rowName, type PickPlace } from "@storelah/shared/capture/held-places";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
+import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
 import { Icon, type IconName } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
@@ -14,14 +16,17 @@ import { SPACE, type Tone } from "@/ui/tokens";
 import { EntryFields } from "./EntryFields";
 import { HeldConfirm } from "./HeldConfirm";
 
-/** Each status in words, with an icon shape and a tone (web CaptureResult STATUS). */
+/**
+ * Each status in words, the words its Notifications row uses (NOTIFICATION_STATUS), with an icon shape and a tone
+ * (web CaptureResult STATUS).
+ */
 export const CAPTURE_STATUS: Record<string, { text: string; icon: IconName; tone: Tone }> = {
-  processing: { text: "Working on it", icon: "refresh", tone: "ink3" },
+  processing: { text: NOTIFICATION_STATUS.working, icon: "refresh", tone: "ink3" },
   saved: { text: "Saved automatically", icon: "checkCircle", tone: "ok" },
-  needs_confirmation: { text: "Please confirm", icon: "help", tone: "warn" },
-  confirmed: { text: "Saved", icon: "checkCircle", tone: "ok" },
-  discarded: { text: "Discarded", icon: "minus", tone: "ink3" },
-  failed: { text: "Not saved", icon: "error", tone: "ink3" },
+  needs_confirmation: { text: NOTIFICATION_STATUS.choose, icon: "help", tone: "warn" },
+  confirmed: { text: NOTIFICATION_STATUS.saved, icon: "checkCircle", tone: "ok" },
+  discarded: { text: NOTIFICATION_STATUS.discarded, icon: "minus", tone: "ink3" },
+  failed: { text: NOTIFICATION_STATUS.failed, icon: "error", tone: "ink3" },
 };
 
 /** "2 entries saved to Money › Expenses". */
@@ -34,11 +39,14 @@ export function savedSummary(result: CaptureResponse): string {
 export function CaptureResult({
   result,
   onChange,
+  onPick,
   heard,
   kind,
 }: {
   result: CaptureResponse;
   onChange: (r: CaptureResponse) => void;
+  /** A held one's choice of place (HeldConfirm). */
+  onPick: (place: PickPlace) => void;
   heard?: string;
   kind?: "voice" | "text";
 }) {
@@ -46,7 +54,7 @@ export function CaptureResult({
   const collection = result.collection;
 
   if (capture.status === "needs_confirmation") {
-    return <HeldConfirm result={result} onChange={onChange} heard={heard} kind={kind} />;
+    return <HeldConfirm result={result} onChange={onChange} onPick={onPick} heard={heard} kind={kind} />;
   }
 
   if (capture.status === "saved" || capture.status === "confirmed") {
@@ -69,6 +77,8 @@ export function CaptureResult({
   }
 
   const status = CAPTURE_STATUS[capture.status] ?? CAPTURE_STATUS.failed;
+  // A discarded capture keeps the reason it was held for, which no longer applies: only a failure's reason is said.
+  const reason = capture.status === "discarded" ? null : capture.error;
   return (
     <View style={styles.block} testID={`capture-result-${capture.status}`}>
       <View style={styles.row}>
@@ -87,9 +97,9 @@ export function CaptureResult({
           Heard: <Text tone="ink">“{capture.transcript}”</Text>
         </Text>
       ) : null}
-      {capture.error ? (
+      {reason ? (
         <Text variant="body" tone="ink2">
-          {capture.error}
+          {reason}
         </Text>
       ) : null}
       {collection && capture.status !== "failed" && (capture.entries?.length ?? 0) > 0 ? (

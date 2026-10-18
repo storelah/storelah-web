@@ -6,8 +6,12 @@ const nextConfig: NextConfig = {
   // @storelah/shared exports TypeScript source.
   transpilePackages: ["@storelah/shared"],
   async redirects() {
-    // Template pages lived under the docs before the gallery got its own page.
-    return [{ source: "/docs/templates/:slug", destination: "/templates/:slug", permanent: true }];
+    return [
+      // Template pages lived under the docs before the gallery got its own page.
+      { source: "/docs/templates/:slug", destination: "/templates/:slug", permanent: true },
+      // Notifications was called Logs. The query (?entry=, ?tab=) is passed on.
+      { source: "/logs", destination: "/notifications", permanent: true },
+    ];
   },
 };
 

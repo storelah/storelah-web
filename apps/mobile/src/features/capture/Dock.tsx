@@ -31,7 +31,7 @@ import { Icon } from "@/ui/Icon";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION, QUICK_FADE_IN, QUICK_FADE_OUT, SPRING_SETTLE } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE, useInk } from "@/ui/tokens";
+import { COLORS, DARK_INK, DarkInkProvider, RADII, SPACE } from "@/ui/tokens";
 import {
   ARMED_SCALE,
   MAX_RECORDING_MS,
@@ -46,7 +46,6 @@ import { useDockTargetAppId } from "@/store/dock-target";
 import { useHomeFocused, useHomeRows } from "@/store/home";
 
 import { GlassOrb } from "./GlassOrb";
-import { HomeOrbFace } from "./HomeOrbFace";
 import { useOrbAwake } from "./orbAwake";
 import { useHeldAutoOpen } from "./held/auto-open";
 import { JobCardStack } from "./JobCardStack";
@@ -136,7 +135,7 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
     void rec.finish(effect === "send", recordingFor.current).catch((e: unknown) => {
       const message = e instanceof Error ? e.message : "the recording was lost";
       haptic.error();
-      useDockStore.getState().dispatch({ type: "micFailed", message: `Not saved: ${message}` });
+      useDockStore.getState().dispatch({ type: "micFailed", message: `Couldn't save: ${message}` });
     });
   }, []);
 
@@ -201,7 +200,7 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
     [perform],
   );
 
-  // An accepted capture shows in Logs; one that reached its outcome changes app data, tables and summaries too.
+  // An accepted capture shows in Notifications; one that reached its outcome changes app data, tables and summaries too.
   useEffect(
     () =>
       onCaptureChanged(({ final }) => {
@@ -229,7 +228,6 @@ export function DockOrb() {
   const recording = phase === "recording";
   // On Home the recording orb is a stop button (its listening card shows the voice), and the badge stays, dimmed.
   const home = useHomeFocused();
-  const ink = useInk();
   const scale = useSharedValue(1);
   const level = meter.level;
 
@@ -267,9 +265,8 @@ export function DockOrb() {
         >
           {home && recording ? (
             <StopFace size={ORB_SIZE} />
-          ) : home ? (
-            <HomeOrbFace size={ORB_SIZE} />
           ) : (
+            // The same glass orb on every page, as the bar is (FloatingTabBar).
             <GlassOrb size={ORB_SIZE} live={recording} level={level} awake={awake} />
           )}
         </PressableScale>
@@ -281,13 +278,12 @@ export function DockOrb() {
           accessibilityRole="button"
           accessibilityLabel={phase === "typing" ? "Back to voice" : "Type instead"}
           testID="dock-type"
-          style={[
-            styles.badge,
-            { backgroundColor: home ? ink.surface2 : ink.bg, borderColor: ink.line },
-            recording && styles.dim,
-          ]}
+          style={[styles.badge, recording && styles.dim]}
         >
-          <Icon name="text" size={16} tone={home ? "ink" : "ink2"} strokeWidth={1.8} />
+          <View pointerEvents="none" style={styles.badgeFill} />
+          <DarkInkProvider>
+            <Icon name="text" size={16} tone="ink2" strokeWidth={1.8} />
+          </DarkInkProvider>
         </PressableScale>
       ) : null}
     </View>
@@ -370,7 +366,18 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
+  },
+  badgeFill: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: DARK_INK.bg,
+    borderColor: DARK_INK.line,
   },
   dim: { opacity: 0.4 },
   above: {

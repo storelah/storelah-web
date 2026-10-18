@@ -3,7 +3,7 @@
 /**
  * One entry the voice agent saved or asked about (an IngestEvent, agent/contracts.ts): its status, the table, the
  * values, how sure the router was, and the other tables it weighed, as small probability bars in the same greys and
- * green as the Logs page's distributions. Actions go back to the agent as RPCs: Confirm a pending entry, Undo a saved
+ * green as the Notifications page's distributions. Actions go back to the agent as RPCs: Confirm a pending entry, Undo a saved
  * one, or move it to another table.
  */
 import { useState } from "react";
@@ -68,7 +68,7 @@ export function IngestEventCard({
   const alternatives = topAlternatives(event);
   const moveTo = tables.filter((t) => t.key !== event.table_key);
   const live = event.status !== "undone" && event.status !== "needs_clarification";
-  // "4:41 pm" in APP_TZ, as Logs shows the same entry; blank for an unreadable `at` (timeOfDay throws on one).
+  // "4:41 pm" in APP_TZ, as Notifications shows the same entry; blank for an unreadable `at` (timeOfDay throws on one).
   const at = new Date(event.at);
   const time = Number.isNaN(at.getTime()) ? "" : timeOfDay(at);
 

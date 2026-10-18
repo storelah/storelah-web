@@ -180,7 +180,7 @@ export type { PendingEntry };
 
 /**
  * The entries on their way into a table, newest first: captures the job has routed there (collection_id written at
- * "routed") and is still filling in. The table shows each as a muted "Filling in…" row until it is saved, so an app
+ * "routed") and is still filling in. The table shows each as a muted "Saving…" row until it is saved, so an app
  * the card just flew into does not look empty.
  */
 export async function pendingEntries(tenantId: string, collectionId: string): Promise<PendingEntry[]> {

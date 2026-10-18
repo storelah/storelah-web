@@ -5,7 +5,6 @@
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { AppIcon } from "@/features/apps/AppIcon";
 import { TemplateCard, TemplateCardSkeleton } from "@/features/templates/TemplateCard";
 import type { Template } from "@/features/templates/preview";
 import type { TemplateChoice } from "@/store/build-pick";
@@ -107,7 +106,6 @@ export function Chosen({
   return (
     <View testID="build-chosen" style={styles.chosen}>
       <View style={styles.chosenHead}>
-        <AppIcon app={picked} size={48} />
         <View style={styles.chosenName}>
           <Text variant="caption" tone="ink3">
             Template

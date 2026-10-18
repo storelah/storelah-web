@@ -1,5 +1,5 @@
-// The last visit to Logs, for the unread dots (web LogsFeed `useLastVisit`). Kept in kv as `storelah:logsVisit` so it
-// survives a restart; Logs marks it as soon as it is shown and again on blur and on going to the background, keeping
+// The last visit to Notifications, for the unread dots (web LogsFeed `useLastVisit`). Kept in kv as `storelah:logsVisit` so it
+// survives a restart; Notifications marks it as soon as it is shown and again on blur and on going to the background, keeping
 // its own copy of the previous value so entries that were new when the visit began stay new for that visit.
 import { create } from "zustand";
 

@@ -12,7 +12,7 @@ export { tableChoices } from "@storelah/shared/capture/distribution";
  * are merged into "other" (the chosen one never is). Shows why an entry went where it went, or why it went nowhere
  * (a wide "none of these"). Hidden when the level was not asked (one app in play).
  *
- * Used by the Logs entry details, and by a held entry's confirm card and drawer, where `onPick` turns each named option
+ * Used by the Notifications entry details, and by a held entry's confirm card and drawer, where `onPick` turns each named option
  * in the legend into a button that chooses it.
  */
 export function Distribution({

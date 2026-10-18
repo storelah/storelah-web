@@ -11,7 +11,7 @@ import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
+import { FONTS, RADII, SPACE, TYPE, onDark, textOn, useInk } from "@/ui/tokens";
 
 export const CONFIRM_WORD = "DELETE";
 const FAILED = "Your account wasn't deleted. Try again.";
@@ -100,6 +100,7 @@ export async function deleteAccount(userId: string): Promise<void> {
 
 export function DeleteAccount({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
+  const ink = useInk();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,14 +150,15 @@ export function DeleteAccount({ userId }: { userId: string }) {
       <TextInput
         accessibilityLabel={`Type ${CONFIRM_WORD} to confirm`}
         placeholder={CONFIRM_WORD}
-        placeholderTextColor={PLACEHOLDER}
+        placeholderTextColor={textOn(ink.ink3, ink)}
+        keyboardAppearance={onDark(ink) ? "dark" : "default"}
         autoCapitalize="characters"
         autoCorrect={false}
         autoComplete="off"
         value={typed}
         onChangeText={setTyped}
         editable={!busy}
-        style={styles.input}
+        style={[styles.input, { borderColor: ink.lineStrong, color: ink.ink }]}
         testID="delete-confirm"
       />
       {error ? <Banner tone="bad" title="Not deleted" message={error} /> : null}
@@ -177,11 +179,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: SPACE.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.lineStrong,
     borderRadius: RADII.md,
     borderCurve: "continuous",
     fontFamily: FONTS.regular,
     fontSize: TYPE.lg,
-    color: COLORS.ink,
   },
 });

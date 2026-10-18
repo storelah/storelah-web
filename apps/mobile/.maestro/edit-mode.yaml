@@ -1,4 +1,4 @@
-# The Apps grid's edit mode: hold a card to get its menu (Edit Name & Icon, Delete App), close it, then Done.
+# The Apps grid's edit mode: hold a card to get its menu (Rename App, Delete App), close it, then Done.
 appId: com.storelah.app
 name: Apps grid edit mode
 tags: [apps, edit]

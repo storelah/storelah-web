@@ -35,6 +35,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // A voice session (app/voice, the held sheet's mic) keeps talking with the app in the background. Dock captures
       // still end when the app leaves the foreground (features/capture).
       UIBackgroundModes: ["audio"],
+      // Development builds only: expo-dev-menu's floating "Dev tools" gear defaults to the top right, just under the
+      // status bar, where it lands on Notifications' own gear and reads as a second one. The menu still opens with a
+      // shake or ⌃D.
+      EXDevMenuShowFloatingActionButton: false,
     },
     privacyManifests: {
       NSPrivacyAccessedAPITypes: [

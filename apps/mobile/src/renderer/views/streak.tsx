@@ -10,10 +10,11 @@ import { streakBest, streakChip, streakDayName, streakDays, streakRule } from "@
 import { Chip } from "@/ui/Chip";
 import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
-import { RADII, SPACE, TYPE, useAppTheme, useInk } from "@/ui/tokens";
+import { GLANCE, RADII, SPACE, TYPE, useAppTheme, useInk } from "@/ui/tokens";
 
 import { CardTitle, figureStyles } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
+import { useGlance } from "../glance";
 import { defineView, type ViewProps } from "./view";
 
 function StreakView({
@@ -28,10 +29,11 @@ function StreakView({
   const rule = streakRule(config, ctx.field(config.field));
   const unit = `${streakDays(streak.current)}${config.label ? ` of ${config.label}` : ""}`;
   const met = days.filter((d) => d.met).length;
+  const glance = useGlance();
   return (
     <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
       <CardTitle title={ctx.title} hint={rule ?? undefined} />
-      <View style={styles.row}>
+      <View style={[styles.row, glance && styles.glanceRow]}>
         <View style={styles.flame}>
           <View
             style={[
@@ -60,7 +62,7 @@ function StreakView({
       </View>
 
       <View
-        style={styles.strip}
+        style={[styles.strip, glance && styles.glanceStrip]}
         accessible
         accessibilityLabel={`Last ${days.length} days: ${met} of ${days.length} counted`}
         testID="streak-strip"
@@ -107,12 +109,17 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   unit: { fontSize: TYPE.md },
   strip: { marginTop: "auto", paddingTop: SPACE.md, gap: SPACE.sm },
+  // On a glance the card sets its own spacing (renderer/glance.ts): a little under the title, a gap before the days.
+  glanceRow: { marginTop: SPACE.xs },
+  glanceStrip: { marginTop: 0, paddingTop: GLANCE.gap, gap: SPACE.xs },
   dots: { flexDirection: "row", gap: 3 },
   cell: { flex: 1, alignItems: "center", justifyContent: "center" },
-  dot: { width: "100%", maxWidth: 18, aspectRatio: 1, borderRadius: RADII.pill },
+  // Capped both ways: with the width alone capped, the height still came from the uncapped width (an oval).
+  dot: { width: "100%", maxWidth: 18, maxHeight: 18, aspectRatio: 1, borderRadius: RADII.pill },
   ring: {
     width: "100%",
     maxWidth: 22,
+    maxHeight: 22,
     aspectRatio: 1,
     padding: 1.5,
     borderWidth: 1.5,

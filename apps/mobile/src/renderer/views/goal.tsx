@@ -10,15 +10,17 @@ import { GOAL_METER, GOAL_PERIOD, goalPace, goalStatus } from "@storelah/shared/
 
 import { Chip } from "@/ui/Chip";
 import { Text } from "@/ui/Text";
-import { FONTS, SPACE, TYPE } from "@/ui/tokens";
+import { FONTS, GLANCE, SPACE, TYPE } from "@/ui/tokens";
 
 import { CardTitle, figureStyles } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
+import { useGlance } from "../glance";
 import { Gauge, Ring, Track } from "../Meters";
 import { defineView, type ViewProps } from "./view";
 
 function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, ComponentDataByType["goal"]>) {
   const { config } = ctx;
+  const glance = useGlance();
   const field = config.aggregate !== "count" ? ctx.field(config.field) : undefined;
   const style = config.style ?? "bar";
   const direction = config.direction ?? "up";
@@ -108,8 +110,8 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
     );
   } else {
     body = (
-      <View style={styles.bar}>
-        <View style={styles.barHead}>
+      <View style={[styles.bar, glance && styles.glanceBar]}>
+        <View style={[styles.barHead, glance && styles.glanceHead]}>
           <View style={styles.grow}>
             {label}
             <Text numberOfLines={1}>
@@ -122,7 +124,7 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
               >{` ${direction === "down" ? "of" : "/"} ${amount(config.target)}`}</Text>
             </Text>
           </View>
-          {chip ? <View style={styles.chip}>{chip}</View> : null}
+          {chip ? <View style={glance ? undefined : styles.chip}>{chip}</View> : null}
         </View>
         <Track ratio={status.ratio} tone={meter} marker={marker} />
         <Text variant="caption" tone="ink3">
@@ -135,7 +137,12 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
   return (
     <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
       <CardTitle title={ctx.title} hint={GOAL_PERIOD[config.period]} />
-      <View style={styles.bottom} accessible accessibilityLabel={spoken} testID="goal-body">
+      <View
+        style={glance ? styles.glanceBottom : styles.bottom}
+        accessible
+        accessibilityLabel={spoken}
+        testID="goal-body"
+      >
         {body}
       </View>
     </ColorCard>
@@ -170,4 +177,9 @@ const styles = StyleSheet.create({
   bar: { gap: SPACE.md - 4 },
   barHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: SPACE.md - 4 },
   chip: { paddingBottom: 6 },
+  // On a glance the card sets its own spacing (renderer/glance.ts): the figure a little under the title, its chip
+  // level with its top as the budget card's is, and the track a glance gap below.
+  glanceBottom: { marginTop: SPACE.xs },
+  glanceBar: { gap: GLANCE.gap },
+  glanceHead: { alignItems: "flex-start" },
 });

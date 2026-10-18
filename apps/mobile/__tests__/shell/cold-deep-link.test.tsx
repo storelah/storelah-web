@@ -9,6 +9,7 @@ import Home from "../../app/index";
 import TabsLayout from "../../app/(tabs)/_layout";
 import SettingsLayout from "../../app/settings/_layout";
 import ChatsScreen from "../../app/chats/index";
+import LogsRedirect from "../../app/logs";
 import type { SessionState } from "@/lib/auth/session";
 
 // The session is a tiny external store, so a test can move it from "loading" to an answer like /api/me would.
@@ -43,7 +44,11 @@ Object.assign(require("react-native-reanimated"), { useReducedMotion: () => fals
 jest.mock("@/ui/Pressable", () => ({
   PressableScale: jest.requireActual<typeof import("react-native")>("react-native").Pressable,
 }));
-jest.mock("@/features/shell/FloatingTabBar", () => ({ FloatingTabBar: () => null, useFloatingTabBarInset: () => 0 }));
+jest.mock("@/features/shell/FloatingTabBar", () => ({
+  ...jest.requireActual("@/features/shell/FloatingTabBar"),
+  FloatingTabBar: () => null,
+  useFloatingTabBarInset: () => 0,
+}));
 jest.mock("@/lib/activity", () => ({ useActivityHeartbeat: () => {} }));
 jest.mock("@/features/capture/Dock", () => ({
   DockProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -58,9 +63,9 @@ jest.mock("@/features/logs/ChatsList", () => ({
   },
 }));
 
-function LogsScreen() {
+function NotificationsScreen() {
   const { entry } = useLocalSearchParams<{ entry?: string }>();
-  return <Text>{`logs entry:${entry ?? "none"}`}</Text>;
+  return <Text>{`notifications entry:${entry ?? "none"}`}</Text>;
 }
 
 const routes = {
@@ -69,7 +74,8 @@ const routes = {
   "sign-in": () => <Text>sign-in</Text>,
   "(tabs)/_layout": TabsLayout,
   "(tabs)/apps/index": () => <Text>apps</Text>,
-  "(tabs)/logs/index": LogsScreen,
+  "(tabs)/notifications/index": NotificationsScreen,
+  logs: LogsRedirect,
   "settings/_layout": SettingsLayout,
   "settings/index": () => <Text>settings</Text>,
   "settings/delete-account": () => <Text>delete-account</Text>,
@@ -82,16 +88,27 @@ beforeEach(() => {
 });
 
 describe("cold start on a deep link", () => {
-  it("keeps storelah://logs?entry=42 while /api/me loads, then shows that entry", async () => {
-    const router = renderRouter(routes, { initialUrl: "/logs?entry=42" });
+  it("keeps storelah://notifications?entry=42 while /api/me loads, then shows that entry", async () => {
+    const router = renderRouter(routes, { initialUrl: "/notifications?entry=42" });
     expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
-    expect(router.getPathname()).toBe("/logs");
+    expect(router.getPathname()).toBe("/notifications");
 
     await answer("ready");
-    expect(router.getPathname()).toBe("/logs");
+    expect(router.getPathname()).toBe("/notifications");
     expect(router.getSearchParams()).toEqual({ entry: "42" });
-    expect(screen.getByText("logs entry:42")).toBeOnTheScreen();
+    expect(screen.getByText("notifications entry:42")).toBeOnTheScreen();
     expect(screen.queryByText("apps")).toBeNull();
+  });
+
+  it("takes the older storelah://logs?entry=42 to Notifications with the same entry", async () => {
+    const router = renderRouter(routes, { initialUrl: "/logs?entry=42" });
+    expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
+    expect(router.getPathname()).toBe("/notifications");
+
+    await answer("ready");
+    expect(router.getPathname()).toBe("/notifications");
+    expect(router.getSearchParams()).toEqual({ entry: "42" });
+    expect(screen.getByText("notifications entry:42")).toBeOnTheScreen();
   });
 
   it.each([
@@ -107,7 +124,7 @@ describe("cold start on a deep link", () => {
   });
 
   it("still sends a signed-out answer back through the gate to sign-in", async () => {
-    const router = renderRouter(routes, { initialUrl: "/logs?entry=42" });
+    const router = renderRouter(routes, { initialUrl: "/notifications?entry=42" });
     await answer("signedOut");
     expect(router.getPathname()).toBe("/sign-in");
     expect(screen.getByText("sign-in")).toBeOnTheScreen();

@@ -21,7 +21,7 @@ export type HeldEntry = {
   alternatives: Alternative[];
 };
 
-/** Null when the capture is gone or no longer waiting (confirmed or discarded meanwhile, say from Logs). */
+/** Null when the capture is gone or no longer waiting (confirmed or discarded meanwhile, say from Notifications). */
 export async function loadHeldCapture(tenantId: string, captureId: string, schema: SchemaSnapshot): Promise<HeldEntry | null> {
   const [cap] = await withTenant(tenantId, (tx) =>
     tx

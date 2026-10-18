@@ -1,22 +1,28 @@
 /**
  * The capture queue (packages/shared/src/capture/queue-core.ts) on a fake store, transport, event stream and clock:
  * every card state (sending, waiting offline / limited / signed out, thinking, routed then filed, held, filed, failed,
- * UNFILLED_NOTICE), resume of what the outbox still holds, expiry, the stream-to-poll fallback and pending rows.
+ * NEEDS_NOTICE, discarded, each ending read as its Notifications row), resume of what the outbox still holds, expiry,
+ * the stream-to-poll fallback and pending rows.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCaptureQueue, MAX_STREAMS, STREAM_SILENCE_MS, UNFILLED_NOTICE, type CaptureLook, type UploadReply } from "../src/capture/queue-core";
+import { createCaptureQueue, MAX_STREAMS, NEEDS_NOTICE, STREAM_SILENCE_MS, type CaptureLook, type UploadReply } from "../src/capture/queue-core";
+import { unsavedOf } from "../src/capture/capture-stage";
 import { MAX_AGE_MS, newItem, type OutboxItem } from "../src/capture/outbox-core";
 import type { CaptureResponse } from "../src/domain/dto";
+import { notificationOf } from "../src/logs/notification";
 
 const T0 = 1_700_000_000_000;
 const flush = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
 };
 
-function view(status: string, extra: Partial<CaptureResponse> & { transcript?: string; decision?: Record<string, unknown>; error?: string } = {}): CaptureResponse {
-  const { transcript = "nasi lemak five ringgit", decision = {}, error = null, ...rest } = extra;
-  return { capture: { id: "c1", status, transcript, decision, error } as unknown as CaptureResponse["capture"], ...rest };
+function view(
+  status: string,
+  extra: Partial<CaptureResponse> & { transcript?: string; decision?: Record<string, unknown>; error?: string; collectionId?: string } = {},
+): CaptureResponse {
+  const { transcript = "nasi lemak five ringgit", decision = {}, error = null, collectionId = null, ...rest } = extra;
+  return { capture: { id: "c1", status, transcript, decision, error, collectionId } as unknown as CaptureResponse["capture"], ...rest };
 }
 
 function setup(opts: { stream?: boolean } = {}) {
@@ -233,7 +239,7 @@ test("queue: routed turns the card filed and adds a pending row until the save l
   assert.deepEqual(t.events, [false, true]);
 });
 
-test("queue: routed then held for its details gets its own quiet card with UNFILLED_NOTICE", async () => {
+test("queue: routed then held for its details gets its own quiet card that needs details", async () => {
   const t = setup();
   uploads(t, accepted);
   await t.q.submit({ kind: "text", text: "x" });
@@ -244,7 +250,8 @@ test("queue: routed then held for its details gets its own quiet card with UNFIL
   const last = t.q.snapshot()[1];
   assert.equal(last.key, `${key}:final`);
   assert.equal(last.state, "failed");
-  assert.equal(last.error, UNFILLED_NOTICE);
+  assert.equal(last.error, NEEDS_NOTICE);
+  assert.equal(last.needs, "details");
   assert.equal(last.held, false);
   assert.deepEqual(t.q.pending(), []);
 });
@@ -257,7 +264,9 @@ test("queue: held (not sure where it goes) and failed settle in place; recheck s
   await t.push(view("needs_confirmation"));
   assert.equal(t.card().state, "failed");
   assert.equal(t.card().held, true);
-  assert.match(t.card().error ?? "", /confirm it in Logs/);
+  assert.equal(t.card().needs, "choose");
+  assert.equal(t.card().error, NEEDS_NOTICE);
+  assert.doesNotMatch(t.card().error ?? "", /confirm|held/i);
   t.looks.push({ status: 200, view: view("confirmed") });
   await t.q.recheck(t.card().key);
   assert.equal(t.card().state, "filed");
@@ -270,6 +279,61 @@ test("queue: held (not sure where it goes) and failed settle in place; recheck s
   await f.push(view("failed", { error: "Model down." }));
   assert.equal(f.card().state, "failed");
   assert.equal(f.card().error, "Model down.");
+  assert.equal(f.card().needs, undefined);
+});
+
+test("queue: a held entry the person discards (in the held drawer, or from Notifications) reads Discarded, not as a failure", async () => {
+  const t = setup();
+  uploads(t, accepted);
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(0);
+  // The server keeps the held reason on the capture when it is discarded.
+  const reason = "Not sure where this goes: Spend looks closest (40%). Check it and save, or pick another table.";
+  await t.push(view("needs_confirmation", { error: reason }));
+  assert.equal(t.card().needs, "choose");
+  t.looks.push({ status: 200, view: view("discarded", { error: reason }) });
+  await t.q.recheck(t.card().key);
+  const c = t.card();
+  assert.equal(c.state, "failed");
+  assert.equal(c.discarded, true);
+  assert.equal(c.needs, undefined);
+  assert.equal(c.held, false);
+  // Nothing more to say: not the held reason, not a failure's.
+  assert.equal(c.error, undefined);
+  assert.deepEqual(unsavedOf(c), { state: "discarded", text: "Discarded" });
+});
+
+test("queue: a card that ends without a save reads as its Notifications row: the same state and the same words", async () => {
+  const spend = { id: "col", key: "k", label: "Spend", appSlug: "money", appName: "Money", fields: [] };
+  const endings = [
+    view("needs_confirmation"),
+    view("needs_confirmation", { decision: { unfilled: "nothing_found" }, collectionId: "col", collection: spend }),
+    view("discarded"),
+    view("failed", { error: "Model down." }),
+    // A status this client does not know yet.
+    view("expired"),
+  ];
+  for (const v of endings) {
+    const t = setup();
+    uploads(t, accepted);
+    await t.q.submit({ kind: "text", text: "x" });
+    await t.advance(0);
+    await t.push(v);
+    const { capture, collection } = v;
+    const row = notificationOf({ status: capture.status, appName: collection?.appName ?? null, collectionId: capture.collectionId, decision: capture.decision, entries: capture.entries });
+    assert.deepEqual(unsavedOf(t.card()), { state: row.state, text: row.status }, capture.status);
+  }
+});
+
+test("queue: a failure the server gave no reason for says only that it couldn't save", async () => {
+  const t = setup();
+  uploads(t, accepted);
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(0);
+  await t.push(view("failed"));
+  assert.equal(t.card().state, "failed");
+  assert.equal(t.card().error, undefined);
+  assert.deepEqual(unsavedOf(t.card()), { state: "failed", text: "Couldn't save" });
 });
 
 test("queue: a stream silent for 3 s is given up for polling", async () => {

@@ -1,8 +1,8 @@
 /**
  * The places a held capture's picker offers (web HeldConfirm.tsx and the Expo app's held sheet): the places it was
  * offered (heldPlaces) under their current names and icons, each with the entry built for it, and every other table of
- * the person's grouped by app for "Another app…". Also how a saved entry is named (rowName) and the request bodies the
- * picker sends (POST /api/captures/:id, CaptureActionRequest).
+ * the person's grouped by app for "Another app…". Also how a saved entry is named (rowName), the request bodies the
+ * picker sends (POST /api/captures/:id, CaptureActionRequest) and what it says when one gets no answer (HELD_FAILED).
  */
 import type { CaptureResponse, FieldLike, HeldPlaceOption } from "../domain/dto";
 import { heldPlaces } from "./held-reason";
@@ -98,11 +98,50 @@ export function otherPlaces(result: CaptureResponse, offered: readonly PickPlace
   return groupByApp((result.places ?? []).filter((p) => !offered.some((o) => o.collectionId === p.collectionId)));
 }
 
+/**
+ * The held drawer's "Which app?" list (the Expo app): every app of the person's, the apps of the offered places first
+ * (most likely first), then the rest in the order the server lists them. Each app holds all its tables, its offered
+ * ones first and carrying the entry built for them. Before the person's places are known, the offered places alone.
+ */
+export function pickApps(result: CaptureResponse): PlaceApp[] {
+  const offered = offeredPlaces(result);
+  const all = result.places ?? [];
+  const appOf = (p: PickPlace) => all.find((o) => o.collectionId === p.collectionId)?.appId || p.appSlug || p.appName;
+  const apps: PlaceApp[] = [];
+  const add = (appId: string, p: PickPlace) => {
+    let app = apps.find((a) => a.appId === appId);
+    if (!app) {
+      app = {
+        appId,
+        appName: p.appName,
+        appSlug: p.appSlug,
+        appIcon: p.appIcon,
+        appIconColor: p.appIconColor,
+        tables: [],
+      };
+      apps.push(app);
+    }
+    if (!app.tables.some((t) => t.collectionId === p.collectionId)) app.tables.push(p);
+  };
+  for (const p of offered) add(appOf(p), p);
+  for (const app of groupByApp(all)) for (const t of app.tables) add(app.appId, t);
+  return apps;
+}
+
 /** POST /api/captures/:id to save a held capture into a table, with the rows as edited (empty: the server builds them). */
 export const confirmBody = (collectionId: string, entries: Rows = []) =>
   ({ action: "confirm", collectionId, entries }) as const;
 /** POST /api/captures/:id to throw a held capture away. */
 export const DISCARD_BODY = { action: "discard" } as const;
+
+/**
+ * What the picker says when a save or a discard fails and the server gave no reason of its own (no answer came back),
+ * the same on the web and in the Expo app. A reason the server did give is shown as it is.
+ */
+export const HELD_FAILED = {
+  confirm: "Couldn't save. Check your connection, then try again.",
+  discard: "Couldn't discard. Check your connection, then try again.",
+} as const;
 
 /** What to call a saved row: its first filled text value, else its first filled value. */
 export function rowName(fields: readonly Pick<FieldLike, "key" | "type">[], data: Record<string, unknown>): string {

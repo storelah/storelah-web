@@ -1,6 +1,7 @@
-// The app's navigation: one floating pill, Apps · orb · Logs (04-DESIGN-SYSTEM.md, the one deviation from NativeTabs:
-// the orb is an action, not a tab). Blurred glass on iOS; opaque on Android and under Reduce Transparency. Tab
-// switches never animate, so the selected capsule just moves.
+// The app's navigation: one floating pill, Apps · orb · Notifications (04-DESIGN-SYSTEM.md, the one deviation from NativeTabs:
+// the orb is an action, not a tab). One look on every page, Notifications' own: blurred glass in the dark chrome
+// material on iOS, the dark ground's raised surface on Android and under Reduce Transparency, edged with the dark
+// hairline. So switching tabs or pushing a page never changes the bar; the selected capsule just moves.
 import { BlurView } from "expo-blur";
 import { router, type Tabs } from "expo-router";
 import type { ComponentProps, ReactNode } from "react";
@@ -10,7 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LINKS } from "@/lib/links";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
-import { COLORS, DarkInkProvider, HOME, RADII, SPACE } from "@/ui/tokens";
+import { DARK_INK, DarkInkProvider, HOME, RADII, SPACE } from "@/ui/tokens";
 
 import { StaticOrb } from "./StaticOrb";
 import { useReduceTransparency } from "./useReduceTransparency";
@@ -24,13 +25,11 @@ export type FloatingTabBarProps = TabBarProps & {
   orb?: ReactNode;
   /** The tabs hold still and step back (while recording, so the page behind the veil never changes); the orb stays. */
   locked?: boolean;
-  /** "dark": on Home's dark band, the bar has no pill of its own: white and grey glyphs straight on the band. */
-  tone?: "light" | "dark";
 };
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
   apps: { label: "Apps", icon: "apps" },
-  logs: { label: "Logs", icon: "logs" },
+  notifications: { label: "Notifications", icon: "notifications" },
 };
 
 export const ORB_SIZE = 56;
@@ -38,8 +37,10 @@ export const TAB_BAR_HEIGHT = 64;
 /** The Apps tab's stack is on its first screen, Home (app/(tabs)/apps/index.tsx), or has not drawn yet. */
 export function atHome(route: TabBarProps["state"]["routes"][number]): boolean {
   const nested = route.state;
-  if (!nested || nested.index == null) return true;
-  return nested.index === 0 && nested.routes[0]?.name === "index";
+  if (!nested?.routes?.length) return true;
+  // A partial state (a deep link, before the stack draws) has no index: its last screen is the one in front.
+  const index = nested.index ?? nested.routes.length - 1;
+  return index === 0 && nested.routes[0]?.name === "index";
 }
 
 // The pill floats this far above the home indicator, or above the screen edge when there is none.
@@ -50,8 +51,36 @@ export const dockBottom = (insetBottom: number) => Math.max(insetBottom, SPACE.s
  * scroll indicator by this much so the last row clears the pill (HIG: content is never obscured by bars).
  */
 export function useFloatingTabBarInset() {
+  return useFloatingTabBarHeight() + SPACE.sm;
+}
+
+/** From the screen's foot to the bar's top edge: the pill and the space under it. Home's band gaps end there. */
+export function useFloatingTabBarHeight() {
   const { bottom } = useSafeAreaInsets();
-  return TAB_BAR_HEIGHT + dockBottom(bottom) + SPACE.sm;
+  return TAB_BAR_HEIGHT + dockBottom(bottom);
+}
+
+/** How far above the bar's inset the rows of a list drawn with TabBarEdge begin to fade. */
+const EDGE_LEAD = SPACE.lg;
+
+/**
+ * The bottom inset of a list drawn with TabBarEdge: the bar's, plus the fade above it, so the last row comes to rest
+ * clear of both and nothing at rest is dimmed.
+ */
+export function useTabBarEdgeInset() {
+  return useFloatingTabBarInset() + EDGE_LEAD;
+}
+
+/**
+ * The bottom scroll edge of a list on the band's black that runs under the bar (Notifications): the rows fade into the
+ * black as they come down to the bar and are gone below it, instead of running crisp up to its glass and on to the
+ * screen's edge (HIG Liquid Glass: content fades where it meets a bar, never collides with it). The list pads its end
+ * by useTabBarEdgeInset. The screen draws the edge over its list, so the recording veil covers it with the page;
+ * touches pass through to the rows.
+ */
+export function TabBarEdge() {
+  const height = useTabBarEdgeInset();
+  return <View pointerEvents="none" testID="tab-bar-edge" style={[styles.edgeFade, { height }]} />;
 }
 
 export function FloatingTabBar({
@@ -61,12 +90,10 @@ export function FloatingTabBar({
   hidden = false,
   orb,
   locked = false,
-  tone = "light",
 }: FloatingTabBarProps) {
   const reduceTransparency = useReduceTransparency();
+  const glass = Platform.OS === "ios" && !reduceTransparency;
   if (hidden) return null;
-  const dark = tone === "dark";
-  const glass = Platform.OS === "ios" && !reduceTransparency && !dark;
 
   const tab = (name: string) => {
     const index = state.routes.findIndex((r) => r.name === name);
@@ -83,6 +110,7 @@ export function FloatingTabBar({
       const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
       if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
     };
+    const weight = focused ? 2 : 1.7;
     return (
       <PressableScale
         key={route.key}
@@ -95,31 +123,33 @@ export function FloatingTabBar({
         testID={`tab-${name}`}
         style={styles.slot}
       >
-        <View style={[styles.capsule, focused && !dark && styles.capsuleOn, locked && styles.locked]}>
-          <Icon name={icon} size={24} tone={focused ? "ink" : dark ? "ink3" : "ink2"} strokeWidth={focused ? 2 : 1.7} />
+        <View style={[styles.capsule, locked && styles.locked]}>
+          {focused ? <View pointerEvents="none" testID={`tab-${name}-capsule`} style={styles.capsuleFill} /> : null}
+          <View testID={`tab-${name}-glyph`}>
+            <DarkInkProvider>
+              <Icon name={icon} size={24} tone={focused ? "ink" : "ink2"} strokeWidth={weight} />
+            </DarkInkProvider>
+          </View>
         </View>
       </PressableScale>
     );
   };
 
-  const bar = (
+  return (
     <View pointerEvents="box-none" testID="tab-bar-dock" style={[styles.dock, { bottom: dockBottom(insets.bottom) }]}>
-      <View
-        accessibilityRole="tablist"
-        testID="tab-bar"
-        style={[styles.pill, dark ? styles.bare : !glass && styles.opaque]}
-      >
-        {glass ? (
-          // The glass is clipped to the pill on its own, so the orb can swell past the bar's edge (×1.25 recording).
-          <View pointerEvents="none" style={styles.glass}>
+      <View accessibilityRole="tablist" testID="tab-bar" style={styles.pill}>
+        {/* The glass (or, without it, the opaque pill) with its hairline edge, clipped to the pill on its own so the
+              orb can swell past the bar's edge (×1.25 recording). */}
+        <View pointerEvents="none" testID="tab-bar-glass" style={[styles.layer, styles.edge, !glass && styles.opaque]}>
+          {glass ? (
             <BlurView
               testID="tab-bar-blur"
               intensity={60}
-              tint="systemChromeMaterialLight"
+              tint="systemChromeMaterialDark"
               style={StyleSheet.absoluteFill}
             />
-          </View>
-        ) : null}
+          ) : null}
+        </View>
         {tab("apps")}
         <View style={styles.slot}>
           {orb ?? (
@@ -134,11 +164,10 @@ export function FloatingTabBar({
             </PressableScale>
           )}
         </View>
-        {tab("logs")}
+        {tab("notifications")}
       </View>
     </View>
   );
-  return dark ? <DarkInkProvider>{bar}</DarkInkProvider> : bar;
 }
 
 const styles = StyleSheet.create({
@@ -150,12 +179,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: SPACE.md,
-    borderRadius: RADII.pill,
-    borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.line,
   },
-  glass: {
+  layer: {
     position: "absolute",
     top: 0,
     right: 0,
@@ -165,10 +190,11 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     overflow: "hidden",
   },
-  opaque: { backgroundColor: COLORS.bg },
-  // The band's own black: unseen on Home's band, and still a ground for the light icons wherever the sheet runs
-  // under the bar (the starters, very large text).
-  bare: { borderWidth: 0, backgroundColor: HOME.band },
+  // The dark ground's hairline edge. Opaque, the pill takes the dark ground's raised surface: lighter than the ground,
+  // as a dark interface's elevated layer is (HIG Dark Mode), so over a black list it never reads as a black strip.
+  edge: { borderWidth: StyleSheet.hairlineWidth, borderColor: DARK_INK.line },
+  opaque: { backgroundColor: DARK_INK.surface },
+  edgeFade: { position: "absolute", left: 0, right: 0, bottom: 0, experimental_backgroundImage: HOME.edge },
   slot: { flex: 1, alignItems: "center", justifyContent: "center" },
   locked: { opacity: 0.4 },
   capsule: {
@@ -179,5 +205,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  capsuleOn: { backgroundColor: COLORS.surface2 },
+  capsuleFill: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
+    backgroundColor: DARK_INK.surface2,
+  },
 });

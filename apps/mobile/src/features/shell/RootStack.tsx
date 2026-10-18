@@ -5,6 +5,10 @@ import { Stack } from "expo-router";
 import { HEADER_MATERIAL } from "@/features/shell/headers";
 import { useStackMotion } from "@/ui/motion";
 import { sheet, sheetDetentHaptics } from "@/ui/sheet";
+import { HOME } from "@/ui/tokens";
+
+/** Every entry's sheet shares one id, so whichever entry is pushed, the open sheet is the one that shows it. */
+const oneEntrySheet = () => "capture";
 
 export function RootStack() {
   const motion = useStackMotion();
@@ -18,11 +22,21 @@ export function RootStack() {
           pick instead. */}
       <Stack.Screen name="build" dangerouslySingular />
       <Stack.Screen name="apps/[slug]/design" options={sheet([0.6, 1])} />
-      <Stack.Screen name="apps/[slug]/identity" options={sheet([0.75, 1])} />
+      <Stack.Screen name="apps/[slug]/identity" options={sheet([0.6, 1])} />
       <Stack.Screen name="apps/[slug]/publish" options={sheet([1])} />
       <Stack.Screen name="held/[id]" options={sheet([0.6, 1])} />
-      <Stack.Screen name="capture/[id]" options={sheet([0.5, 1])} />
-      <Stack.Screen name="capture/legend" options={sheet([0.6, 1])} />
+      {/* One entry sheet at a time: a row pushes this route per tap, so taps landing while one is opening or open
+          (quick taps, the same row twice, another row) would each stack another sheet. Singular, a second push brings
+          the open sheet forward on the new entry instead. It fits its contents, on the detail's dark ground. */}
+      <Stack.Screen
+        name="capture/[id]"
+        dangerouslySingular={oneEntrySheet}
+        options={{
+          ...sheet([1]),
+          sheetAllowedDetents: "fitToContents",
+          contentStyle: { backgroundColor: HOME.card },
+        }}
+      />
     </Stack>
   );
 }

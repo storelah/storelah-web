@@ -1,11 +1,13 @@
 // Home's Today card: what the selected app holds for today (today's entries with their sum, or a to-do app's open
-// tasks), the capture rows of what is being filed right now on top, and a link to everything ("19 >", the app's data).
-// The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page:
-// a ring and the words heard while the server works ("Thinking", "Choosing app"), then gone once filed, leaving the
-// entry in the list (a "Filling in" row first while its values are filled in). Their haptics and VoiceOver
-// announcements are the floating cards' own (useCardOutcome); a failure stays FAILED_STAY_MS and can be dismissed.
-import { memo, useEffect, useMemo, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+// tasks), the capture rows of what is being saved right now on top, and a link to everything ("19 >", the app's data).
+// The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page, in
+// the floating card's own words (homeStage): a ring, what was heard and the step the server is on ("Understanding what
+// you want", "Choosing where to save", then "Saving…" once it is in its table), a tick once saved, then gone, leaving
+// the entry in the list. An entry still being saved with no card here (sent from elsewhere) reads "Saving…" too. Their
+// look, haptics and VoiceOver announcements are the floating cards' own (ENDING_LOOK, useCardOutcome); one that ended
+// without a save stays FAILED_STAY_MS and can be dismissed.
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   Easing,
   cancelAnimation,
@@ -18,26 +20,42 @@ import Animated, {
 import Svg, { Circle } from "react-native-svg";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
-import { cardLabel, cardTitle, dismissCard, useCardOutcome } from "@/features/capture/JobCardStack";
+import {
+  cardAppSlug,
+  cardEnding,
+  cardLabel,
+  cardTitle,
+  dismissCard,
+  ENDING_LOOK,
+  useCardOutcome,
+} from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
 import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
+import { FreshRemoveButton, useRemoveFresh } from "@/renderer/FreshRemove";
 import { FILED_REST_MS } from "@/store/dock";
+import { useFreshRow } from "@/store/fresh";
 import { mergePending, useRoutedEntries } from "@/store/pending";
 import { label as platformLabel } from "@/ui/copy";
 import { Icon } from "@/ui/Icon";
-import { FADE_IN } from "@/ui/motion";
+import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { FONTS, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
+import { QuietToast } from "@/ui/Toast";
+import { FONTS, GLANCE, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
-import { homeStage, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
+import { useBinHandOff } from "./BinFlight";
+import { rowsThatFit } from "./layout";
+import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
 
-const ROW_HEIGHT = 46;
+const ROW_HEIGHT = GLANCE.row;
+/** The card's foot under its last row. */
+const CARD_FOOT = SPACE.sm;
 /** The longest a filed row waits for the list to show its entry. */
 const LIST_WAIT_MS = 4_000;
 
@@ -48,13 +66,33 @@ type Props = {
   onDismiss: (key: string) => void;
   /** Opens the app's full list (its data view). */
   onOpenAll: () => void;
+  /**
+   * The height the card may take (pt): under the sheet, above the tab bar. It lists as many whole rows as fit, never a
+   * row cut in half; unknown, up to TODAY_ROWS.
+   */
+  room?: number;
 };
 
-export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: Props) {
+/**
+ * How many rows the card has room for: from `room`, less its head and foot as drawn (they grow with the text size), in
+ * rows as tall as its first one is drawn. At least one, so a capture on its way always shows.
+ */
+function useRowRoom(room: number | undefined) {
+  const [head, setHead] = useState(48);
+  const [row, setRow] = useState<number>(ROW_HEIGHT);
+  const onHead = useCallback((e: LayoutChangeEvent) => setHead(e.nativeEvent.layout.height), []);
+  const onRow = useCallback((e: LayoutChangeEvent) => setRow(Math.max(ROW_HEIGHT, e.nativeEvent.layout.height)), []);
+  const rows = room == null ? TODAY_ROWS : rowsThatFit(room - head - CARD_FOOT, row, 1, TODAY_ROWS);
+  return { rows, onHead, onRow };
+}
+
+export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, room: space }: Props) {
+  const { rows, onHead, onRow } = useRowRoom(space);
   const summary = useCollectionSummary(collection.id);
   const { list, loading, failed: failedRead, listAt, retry } = useTodayRead(bundle, collection, summary);
   const routed = useRoutedEntries();
-  // A capture with its own row is not also a "Filling in" row.
+  const fresh = useRemoveFresh(collection.id);
+  // A capture with its own row is not also a pending row.
   const busy = new Set(cards.map((c) => c.captureId).filter(Boolean));
   const pending = mergePending(collection.id, routed, summary.data?.pending).filter((p) => !busy.has(p.captureId));
   // A routed entry that then ended another way (held, or not filled in) gets a card of its own (`<key>:final`): the
@@ -64,10 +102,11 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
       if (c.routed && !c.result && cards.some((o) => o.key === `${c.key}:final`)) dismissCard(c.key, onDismiss);
   }, [cards, onDismiss]);
   // Newest first, as the list below them.
-  const jobs = [...cards].reverse().slice(0, TODAY_ROWS);
-  const room = Math.max(0, TODAY_ROWS - jobs.length);
+  const jobs = [...cards].reverse().slice(0, rows);
+  const room = Math.max(0, rows - jobs.length);
   const ghosts = pending.slice(0, room);
-  const items = list.items.slice(0, Math.max(0, room - ghosts.length));
+  // An entry just removed with its × leaves at once, before the list is read again.
+  const items = list.items.filter((i) => !fresh.gone.has(i.id)).slice(0, Math.max(0, room - ghosts.length));
   const total = summary.data?.total;
   // Until the list is read it is built from nothing: no total and no empty line ("0 open", "RM 0.00") before it lands.
   const read = !loading && !failedRead;
@@ -75,7 +114,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
 
   return (
     <View style={styles.card} testID="home-today">
-      <View style={styles.head}>
+      <View style={styles.head} onLayout={onHead}>
         <Text style={styles.headText} tone="ink3" numberOfLines={1} accessibilityRole="header">
           {list.label}
           {list.total && read ? (
@@ -99,13 +138,19 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
           </PressableScale>
         ) : null}
       </View>
-      {jobs.map((card) => (
-        <JobRow key={card.key} card={card} onDismiss={onDismiss} listAt={listAt} />
+      {jobs.map((card, i) => (
+        <JobRow
+          key={card.key}
+          card={card}
+          onDismiss={onDismiss}
+          listAt={listAt}
+          onLayout={i === 0 ? onRow : undefined}
+        />
       ))}
       {ghosts.map((p) => (
-        <Row key={p.captureId} lead={<Ring />} title={`“${p.transcript}”`} meta="Filling in" />
+        <Row key={p.captureId} lead={<Ring />} title={`“${p.transcript}”`} meta={NOTIFICATION_STATUS.working} />
       ))}
-      {loading ? <Placeholder /> : null}
+      {loading ? <Placeholder rows={Math.min(2, rows)} /> : null}
       {failedRead ? (
         <View style={styles.row} testID="home-today-error">
           <Text tone="ink3" style={styles.text} numberOfLines={2}>
@@ -123,14 +168,21 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll }: P
           </PressableScale>
         </View>
       ) : null}
-      {items.map((item) => (
-        <ItemRow key={item.id} item={item} todo={list.kind === "todo"} />
+      {items.map((item, i) => (
+        <ItemRow
+          key={item.id}
+          item={item}
+          todo={list.kind === "todo"}
+          onRemove={fresh.remove}
+          onLayout={i === 0 && jobs.length === 0 ? onRow : undefined}
+        />
       ))}
       {empty ? (
         <View style={styles.row}>
           <Text tone="ink3">{list.kind === "todo" ? "Nothing open" : "Nothing yet today"}</Text>
         </View>
       ) : null}
+      {fresh.toast ? <QuietToast message={fresh.toast} testID="home-today-toast" /> : null}
     </View>
   );
 }
@@ -180,40 +232,61 @@ function useTodayRead(
  * The card while the selected app is still loading: its capture rows (so a capture in progress keeps its row when Home
  * moves to another app) over a placeholder for the list.
  */
-export function TodayCardLoading({ cards, onDismiss }: Pick<Props, "cards" | "onDismiss">) {
-  const jobs = [...cards].reverse().slice(0, TODAY_ROWS);
+export function TodayCardLoading({ cards, onDismiss, room: space }: Pick<Props, "cards" | "onDismiss" | "room">) {
+  const { rows, onHead } = useRowRoom(space);
+  const jobs = [...cards].reverse().slice(0, rows);
   return (
     <View style={styles.card} testID="home-today-loading-card">
-      <View style={styles.head} />
+      <View style={styles.head} onLayout={onHead} />
       {jobs.map((card) => (
         <JobRow key={card.key} card={card} onDismiss={onDismiss} listAt={0} />
       ))}
-      {jobs.length < TODAY_ROWS ? <Placeholder /> : null}
+      {jobs.length < rows ? <Placeholder rows={Math.min(2, rows - jobs.length)} /> : null}
     </View>
   );
 }
 
-const ItemRow = memo(function ItemRow({ item, todo }: { item: TodayItem; todo: boolean }) {
+type ItemRowProps = {
+  item: TodayItem;
+  todo: boolean;
+  /** Removes the entry: offered by its × for a moment after a capture saved it (store/fresh.ts). */
+  onRemove: (id: string) => void;
+  onLayout?: (e: LayoutChangeEvent) => void;
+};
+
+const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRowProps) {
+  const fresh = useFreshRow(item.id);
+  const amount = item.trailing ? (
+    todo ? (
+      // Late reads in the words ("2d overdue"), as the design keeps every due label quiet on the band.
+      <Text style={styles.due} tone="ink2" numberOfLines={1} accessible={false}>
+        {item.trailing}
+      </Text>
+    ) : (
+      <Text tabular numberOfLines={1} accessible={false}>
+        {item.trailing}
+      </Text>
+    )
+  ) : null;
   return (
-    <Animated.View entering={FADE_IN}>
+    <Animated.View
+      entering={FADE_IN}
+      exiting={fresh ? FADE_OUT : undefined}
+      onLayout={onLayout}
+      testID={`home-today-row-${item.id}`}
+    >
       <Row
         lead={todo ? <Icon name="circle" size={20} tone="ink3" strokeWidth={1.5} /> : null}
         title={item.title}
         meta={item.meta}
         trailingLabel={item.trailing}
         trailing={
-          item.trailing ? (
-            todo ? (
-              // Late reads in the words ("2d overdue"), as the design keeps every due label quiet on the band.
-              <Text style={styles.due} tone="ink2" numberOfLines={1} accessible={false}>
-                {item.trailing}
-              </Text>
-            ) : (
-              <Text tabular numberOfLines={1} accessible={false}>
-                {item.trailing}
-              </Text>
-            )
-          ) : null
+          <>
+            {amount}
+            {fresh ? (
+              <FreshRemoveButton onPress={() => onRemove(item.id)} testID={`home-today-remove-${item.id}`} />
+            ) : null}
+          </>
         }
       />
     </Animated.View>
@@ -226,43 +299,57 @@ type JobRowProps = {
   onDismiss: (key: string) => void;
   /** When the list below last came back from the server (ms): the row stays until it has, after the save. */
   listAt: number;
+  /** The first row reports its height: the card counts its room in rows that tall. */
+  onLayout?: (e: LayoutChangeEvent) => void;
 };
 
-const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
+const JobRow = memo(function JobRow({ card, onDismiss, listAt, onLayout }: JobRowProps) {
   // Routed: the entry is in its table but still being filled in. The row stays (the floating card flies off here) so
-  // nothing blinks out before the entry itself lands in the list; it ticks once the save is final (the queue then adds
-  // the capture's `result` to the same card).
-  const routed = card.state === "filed" && !!card.routed && !card.result;
+  // nothing blinks out before the entry itself lands in the list; it ticks once the save is final.
+  const routed = stillSaving(card);
   const filed = card.state === "filed" && !routed;
   const failed = card.state === "failed";
-  const status = routed ? "Saving" : homeStage(card);
+  /** How it ended, drawn as the floating card draws it; a routed row is still on its way here. */
+  const ending = routed ? null : cardEnding(card);
+  const status = homeStage(card);
   const outcome = failed && card.error ? `${status}. ${card.error}` : status;
-  // Felt and announced when the row draws its tick, not when the card is routed (it still shows "Saving" then).
+  // Felt and announced when the row draws its tick, not when the card is routed (it still says "Saving…" then).
   const latest = useCardOutcome(routed ? { ...card, state: "thinking" } : card, outcome, onDismiss);
   // Filed: the tick rests long enough to be read, then the row gives way to the entry itself, once the list has been
   // read again since the save (so the entry is there to take its place), or after LIST_WAIT_MS whatever happens.
+  // As it goes, its paper crumples and flies into the app's name in the switcher (BinFlight.tsx).
   const filedAt = useRef<number | null>(null);
+  const reduced = useReducedMotion();
+  const { ref: self, bin } = useBinHandOff();
+  const title = cardTitle(card) ?? (card.kind === "voice" ? "Recording" : "Entry");
+  const slug = cardAppSlug(card);
   useEffect(() => {
     if (!filed) return;
     filedAt.current ??= Date.now();
     const listed = listAt >= filedAt.current;
-    const timer = setTimeout(() => dismissCard(card.key, latest.current), listed ? FILED_REST_MS : LIST_WAIT_MS);
+    const leave = () =>
+      void bin({ key: card.key, slug, title, reduced }).finally(() => dismissCard(card.key, latest.current));
+    const timer = setTimeout(leave, listed ? FILED_REST_MS : LIST_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [filed, listAt, card.key, latest]);
-  const lead = filed ? (
-    <Icon name="checkCircle" size={20} tone="ok" strokeWidth={2} />
-  ) : failed ? (
-    <Icon name="error" size={20} tone="bad" strokeWidth={2} />
+  }, [filed, listAt, card.key, latest, bin, slug, title, reduced]);
+  const lead = ending ? (
+    <Icon name={ENDING_LOOK[ending].icon} size={20} tone={ENDING_LOOK[ending].tone} strokeWidth={2} />
   ) : (
     <Ring />
   );
   return (
-    <Animated.View entering={FADE_IN} testID={`job-card-${card.key}`}>
+    <Animated.View
+      ref={self}
+      collapsable={false}
+      entering={FADE_IN}
+      testID={`job-card-${card.key}`}
+      onLayout={onLayout}
+    >
       <Row
         lead={lead}
         title={cardTitle(card) ?? (card.kind === "voice" ? "Recording" : "Entry")}
         meta={failed && card.error ? `${status}. ${card.error}` : status}
-        metaTone={failed ? "bad" : "ink3"}
+        metaTone={ending === "failed" ? "bad" : "ink3"}
         // Everything the floating card would say (its waiting and late notes too), read as one element.
         label={cardLabel(card, cardTitle(card), status)}
         testID={`job-card-body-${card.key}`}
@@ -354,10 +441,10 @@ function Ring() {
   );
 }
 
-function Placeholder() {
+function Placeholder({ rows = 2 }: { rows?: number }) {
   return (
     <View testID="home-today-loading">
-      {[0, 1].map((i) => (
+      {Array.from({ length: rows }, (_, i) => i).map((i) => (
         <View key={i} style={styles.row}>
           <View style={styles.lead} />
           <Skeleton height={14} radius={RADII.sm} style={styles.bar} />
@@ -367,12 +454,12 @@ function Placeholder() {
   );
 }
 
-// The list is short (TODAY_ROWS) and never scrolls: plain views, no list virtualisation.
+// The list is short (as many rows as fit, TODAY_ROWS at most) and never scrolls: plain views, no list virtualisation.
 const styles = StyleSheet.create({
   card: {
     marginHorizontal: SPACE.md,
     paddingHorizontal: SPACE.md,
-    paddingBottom: SPACE.sm,
+    paddingBottom: CARD_FOOT,
     borderRadius: RADII.lg,
     borderCurve: "continuous",
     backgroundColor: HOME.card,

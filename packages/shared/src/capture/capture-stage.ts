@@ -1,9 +1,12 @@
 /**
- * A capture job's step in words, as the record button's capture card shows it (src/components/CaptureDock.tsx). Pure
- * (no React, no network), so it is tested alone (agent/tests/capture-stages.test.ts).
+ * A capture job's step in words, and how its card reads once it ended without a save, as the record button's capture
+ * card shows them (src/components/CaptureDock.tsx, the Expo app's features/capture/JobCardStack.tsx). Pure (no React,
+ * no network), so it is tested alone (agent/tests/capture-stages.test.ts, packages/shared/test/capture-stage.test.ts).
  */
 
 import type { CaptureStep, StageDetail } from "../domain/dto";
+import { NOTIFICATION_STATUS, type NotificationState } from "../logs/notification";
+import type { CaptureCard } from "./queue-core";
 
 /**
  * A capture job's step (CaptureStep: a CAPTURE_STAGES value, or "deciding", the name an older job wrote) and what it is
@@ -17,9 +20,10 @@ const placeOf = (d: StageDetail | null | undefined) => d?.table || d?.app || nul
 export const routedApp = (d: StageDetail | null | undefined) => d?.app || d?.table || null;
 
 /**
- * The step in words, saying what the system is actually doing (never a guess ahead of it): "Working out what you said",
- * "Understanding what you want", "Filing in Expenses", "Saved to Money" (routed: the app it went to), "Filling in the
- * details", "Saving to Expenses".
+ * The step in words, saying what the system is actually doing (never a guess ahead of it), in everyday words: "Working
+ * out what you said", "Understanding what you want", "Choosing where to save", "Saved to Money" (routed: the app it
+ * went to), "Filling in the details", "Saving to Expenses"; before the first step is known, "Saving…", the word a
+ * Notifications row uses for an entry still on its way (NOTIFICATION_STATUS.working).
  */
 export function stepLabel(stage: CaptureStep | null | undefined, detail?: StageDetail | null): string {
   const place = placeOf(detail);
@@ -30,14 +34,29 @@ export function stepLabel(stage: CaptureStep | null | undefined, detail?: StageD
     case "deciding":
       return "Understanding what you want";
     case "filing":
-      return place ? `Filing in ${place}` : "Choosing where it goes";
+      return "Choosing where to save";
     case "routed":
       return `Saved to ${routedApp(detail) ?? "your app"}`;
     case "extracting":
       return "Filling in the details";
     case "saving":
-      return place ? `Saving to ${place}` : "Saving";
+      return place ? `Saving to ${place}` : NOTIFICATION_STATUS.working;
     default:
-      return "Working on it";
+      return NOTIFICATION_STATUS.working;
   }
+}
+
+/** A card that ended without a save, as its Notifications row has it: the row's state, and its words. */
+export type Unsaved = { state: Extract<NotificationState, "needs" | "discarded" | "failed">; text: string };
+
+/**
+ * How a card that ended without a save (state "failed") reads, in its Notifications row's state and words
+ * (NOTIFICATION_STATUS), so the card and the row never differ: what it waits on the person for ("needs": "Choose where
+ * to save", "Add details"; the queue's `needs`), that they "discarded" it ("Discarded"), else that it "failed"
+ * ("Couldn't save"). Only a failure says it failed, and only a failure is drawn as one (red, an error haptic).
+ */
+export function unsavedOf(card: Pick<CaptureCard, "needs" | "discarded">): Unsaved {
+  if (card.needs) return { state: "needs", text: card.needs === "details" ? NOTIFICATION_STATUS.details : NOTIFICATION_STATUS.choose };
+  if (card.discarded) return { state: "discarded", text: NOTIFICATION_STATUS.discarded };
+  return { state: "failed", text: NOTIFICATION_STATUS.failed };
 }

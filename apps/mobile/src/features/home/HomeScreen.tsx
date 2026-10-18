@@ -8,11 +8,30 @@
 //
 // Swiping sideways anywhere on Home moves between apps: a pan drives `progress` (the selected index, fractional
 // mid-swipe) on the UI thread and settles on the nearest app with the finger's velocity; the switcher follows it.
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+//
+// The band keeps the design's fixed spacing (features/home/layout.ts HOME_BAND): the switcher 20 pt under the sheet, the
+// Today card 12 pt under it, and the card's foot 24 pt over the orb's top. The sheet is as tall as the selected app's
+// glance, up to its cap, and the Today card lists as many whole rows as fit between it and the orb; whatever the card
+// leaves (a short list, or less than a row) grows the sheet, so nothing collects between the card and the bar.
+//
+// "Open", or the glance pulled up past its end, opens the app page out of the sheet: the page fades in while the
+// sheet's white grows down over the band, both driven by Home's own transition progress, which also turns the tab bar
+// from the band's look to the glass in step (features/shell/home-shown.ts).
+import { useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, {
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+import { useReanimatedTransitionProgress } from "react-native-screens/reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { localToday } from "@storelah/shared/format";
@@ -21,7 +40,13 @@ import { Starters } from "@/features/apps/Starters";
 import { cardAppSlug } from "@/features/capture/JobCardStack";
 import { useDock } from "@/features/capture/Dock";
 import { useCaptureCards } from "@/features/capture/queue";
-import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
+import {
+  ORB_SIZE,
+  TAB_BAR_HEIGHT,
+  useFloatingTabBarHeight,
+  useFloatingTabBarInset,
+} from "@/features/shell/FloatingTabBar";
+import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { useSession } from "@/lib/auth/session";
@@ -29,11 +54,13 @@ import { LINKS } from "@/lib/links";
 import { useHomeRows, useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
-import { SPRING_SETTLE, SPRING_SNAP } from "@/ui/motion";
+import { EASE_UIKIT, SHEET_FADE_MS, SPRING_SETTLE, SPRING_SNAP } from "@/ui/motion";
 import { COLORS, DarkInkProvider, HOME, SPACE } from "@/ui/tokens";
 
 import { AppSwitcher } from "./AppSwitcher";
+import { BinLayer } from "./BinFlight";
 import { ListenCard, ListeningHeader } from "./Listening";
+import { HOME_BAND, orbReach, sheetFloor, todayRoom } from "./layout";
 import { TodayCard, TodayCardLoading } from "./TodayCard";
 import { glanceComponents, homeCollection } from "./today";
 import { TopSheet } from "./TopSheet";
@@ -48,9 +75,64 @@ const FLING_MS = 120;
 const NO_APPS: never[] = [];
 const NO_CARDS: never[] = [];
 
+/** How far the sheet's white grows over the band for a full pull (the rest comes with the page's transition). */
+const PULL_SHARE = 0.3;
+
+/**
+ * Home's own stack transition, 0..1 of Home on screen, or null outside a native stack (tests). A screen in the stack
+ * gets it from the Apps stack's ReanimatedScreenProvider (app/(tabs)/apps/_layout.tsx).
+ */
+function useHomeTransition() {
+  try {
+    return useReanimatedTransitionProgress();
+  } catch {
+    return null;
+  }
+}
+
+type TransitionEvent = { data?: { closing?: boolean } };
+const UIKIT_FADE = { duration: SHEET_FADE_MS, easing: EASE_UIKIT };
+
+/**
+ * Hands Home's transition to `homeShown`, on the UI thread, frame by frame: Home disappearing under a page (closing)
+ * counts down, reappearing counts up, the back swipe's progress included. Every transition opens with a start event
+ * (0), the moment the native transition begins: from it `homeShown` runs toward the transition's end on its own, timed
+ * as a fade is, because a fade (an app opened from the sheet, every push under Reduce Motion) reports no frames, only a
+ * jump from its start to its end as it begins, which is not taken. A transition that reports frames takes over from its
+ * first one. When a transition ends, its end is set outright (also for one shown without animation: a tab switch).
+ */
+function useReportHomeShown(homeShown: SharedValue<number>, onHidden: () => void) {
+  const transition = useHomeTransition();
+  useAnimatedReaction(
+    () => (transition ? { p: transition.progress.get(), closing: transition.closing.get() } : null),
+    (now, was) => {
+      if (!now || !was) return;
+      if (now.p <= 0) {
+        if (was.p > 0 || was.closing !== now.closing) homeShown.set(withTiming(now.closing ? 0 : 1, UIKIT_FADE));
+        return;
+      }
+      if (now.p >= 1 && was.p <= 0) return;
+      homeShown.set(now.closing ? 1 - now.p : now.p);
+    },
+  );
+  const navigation = useNavigation();
+  useEffect(
+    () =>
+      navigation.addListener("transitionEnd" as never, (e: TransitionEvent) => {
+        homeShown.set(e.data?.closing ? 0 : 1);
+        if (e.data?.closing) onHidden();
+      }),
+    [navigation, homeShown, onHidden],
+  );
+}
+
 export function HomeScreen() {
   const router = useRouter();
   const tabBarInset = useFloatingTabBarInset();
+  const barHeight = useFloatingTabBarHeight();
+  const { height: screen } = useWindowDimensions();
+  const reduced = useReducedMotion();
+  const homeShown = useHomeShown();
   const { state: session } = useSession();
   const setFocused = useHomeStore((s) => s.setFocused);
   useFocusEffect(
@@ -73,7 +155,7 @@ export function HomeScreen() {
 
   const { phase, queue, meter } = useDock();
   const recording = phase === "recording";
-  // The capture rows are Home's only while it draws them: under a pushed screen (or on Logs) the floating cards have
+  // The capture rows are Home's only while it draws them: under a pushed screen (or on Notifications) the floating cards have
   // them, and a hidden row must not dismiss a card that is still flying to its tile.
   const here = useHomeRows();
   const all = useCaptureCards(queue);
@@ -165,8 +247,58 @@ export function HomeScreen() {
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
   const today = bundle.data?.today ?? localToday();
   const slug = app?.slug;
-  const open = useCallback(() => slug && router.push(LINKS.app(slug)), [router, slug]);
   const openAll = useCallback(() => slug && router.push(LINKS.app(slug, "data")), [router, slug]);
+
+  // Opening the app out of the sheet. `pull` is the glance pulled past its end (TopSheet writes it); once the page is
+  // asked for, the white keeps what the pull gave it and grows with Home's transition until Home is out of sight.
+  const pull = useSharedValue(0);
+  const latch = useSharedValue(0);
+  const opening = useSharedValue(false);
+  const grow = useDerivedValue(() => {
+    if (reduced) return 0;
+    const held = Math.max(pull.get(), latch.get()) * PULL_SHARE;
+    return opening.get() ? Math.max(held, 1 - homeShown.get()) : held;
+  }, [reduced]);
+  // Out of sight under the page (its transition has ended): the sheet is itself again for the way back.
+  const onHidden = useCallback(() => {
+    opening.set(false);
+    latch.set(0);
+  }, [opening, latch]);
+  useReportHomeShown(homeShown, onHidden);
+  const open = useCallback(() => {
+    if (!slug || opening.get()) return;
+    opening.set(true);
+    router.push(LINKS.appFromSheet(slug));
+  }, [router, slug, opening]);
+  const leave = useDerivedValue(() => (opening.get() ? 1 - homeShown.get() : 0));
+  const bandStyle = useAnimatedStyle(() => ({ opacity: 1 - grow.get() }));
+
+  // Today's room: the band under the sheet (at its own height for this app) down to the orb's top, less the switcher
+  // and the band's fixed gaps. The card's measured height then sets the sheet's floor: what the card leaves grows it.
+  const [sheetH, setSheetH] = useState<number | null>(null);
+  const [switcherH, setSwitcherH] = useState(36);
+  const [noticeH, setNoticeH] = useState(0);
+  const [cardH, setCardH] = useState<number | null>(null);
+  const reach = screen - orbReach(barHeight, TAB_BAR_HEIGHT, ORB_SIZE) - noticeH;
+  const room = sheetH == null ? undefined : todayRoom(reach - sheetH, switcherH);
+  // The page itself scrolls only when it is taller than the screen (very large text, the starters): otherwise a drag
+  // up on the sheet is the glance's (its own scroll, then its pull into the app page), never the page's.
+  const [pageH, setPageH] = useState({ content: 0, view: 0 });
+  const overflows = pageH.content > pageH.view + 1;
+  const onPageSize = useCallback((_w: number, h: number) => setPageH((p) => ({ ...p, content: h })), []);
+  const onPageLayout = useCallback((e: LayoutChangeEvent) => {
+    const view = e.nativeEvent.layout.height;
+    setPageH((p) => ({ ...p, view }));
+  }, []);
+  const onSwitcher = useCallback((e: LayoutChangeEvent) => setSwitcherH(e.nativeEvent.layout.height), []);
+  // The listening card stands in for Today while recording: the sheet holds still under it.
+  const onCard = useCallback(
+    (e: LayoutChangeEvent) => {
+      if (!recording) setCardH(e.nativeEvent.layout.height);
+    },
+    [recording],
+  );
+  const onNotice = useCallback((e: LayoutChangeEvent) => setNoticeH(e.nativeEvent.layout.height), []);
 
   const noApps = data != null && apps.length === 0;
   // The Today card draws the capture rows (a loading shell of it too, while the app's bundle comes); while it cannot
@@ -174,6 +306,8 @@ export function HomeScreen() {
   // floating stack only shows while idle anyway, and flipping it would flash the stack over Home as a recording ends.
   const loadingApp = !!app && bundle.isPending;
   const inline = (!!bundle.data && !!collection) || loadingApp;
+  // Only under a card: the starters or a failure keep the sheet at its own height.
+  const floor = cardH != null && (inline || recording) ? sheetFloor(reach, switcherH, cardH) : 0;
   const setInline = useHomeStore((s) => s.setInline);
   useEffect(() => {
     setInline(inline);
@@ -183,17 +317,31 @@ export function HomeScreen() {
       <ScrollView
         testID="home-scroll"
         // While recording the page holds still, as the veil keeps every other page (the recording ends where it began).
-        scrollEnabled={!recording}
+        scrollEnabled={!recording && overflows}
+        onContentSizeChange={onPageSize}
+        onLayout={onPageLayout}
         style={styles.screen}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingBottom: tabBarInset }}
+        // At least the screen's height, so the band runs down to the bar and its gaps can share what is left.
+        contentContainerStyle={[styles.content, { paddingBottom: barHeight }]}
         scrollIndicatorInsets={{ bottom: tabBarInset }}
         showsVerticalScrollIndicator={false}
       >
         {/* The sheet's white continues above it when the page is pulled down. */}
         <View pointerEvents="none" style={styles.overscroll} />
-        <View pointerEvents={recording ? "none" : "auto"}>
-          <TopSheet bundle={bundle.data} appName={app?.name ?? null} onOpen={app ? open : null} today={today}>
+        <View pointerEvents={recording ? "none" : "auto"} style={styles.sheetLayer}>
+          <TopSheet
+            bundle={bundle.data}
+            appName={app?.name ?? null}
+            onOpen={app ? open : null}
+            today={today}
+            onHeight={setSheetH}
+            floor={floor}
+            pull={pull}
+            latch={latch}
+            grow={grow}
+            leave={leave}
+          >
             {/* A failed refetch over cached data keeps the data (Today does the same); only nothing at all is a failure. */}
             {isError && !data ? (
               <Banner
@@ -216,18 +364,22 @@ export function HomeScreen() {
         </View>
         {/* Inset on the band, and only when there is one: no empty padding shifts the band. */}
         {session === "readOnly" ? (
-          <View style={styles.notice}>
+          <View style={styles.notice} onLayout={onNotice}>
             <ReadOnlyNotice />
           </View>
         ) : null}
         <DarkInkProvider>
-          <View style={styles.band}>
-            {recording ? (
-              <ListeningHeader />
-            ) : apps.length > 0 ? (
-              <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} />
-            ) : null}
-            <View style={styles.card}>
+          <Animated.View style={[styles.band, bandStyle]}>
+            <View style={styles.aboveSwitcher} testID="home-band-gap" />
+            <View onLayout={onSwitcher}>
+              {recording ? (
+                <ListeningHeader />
+              ) : apps.length > 0 ? (
+                <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} />
+              ) : null}
+            </View>
+            <View style={styles.belowSwitcher} testID="home-band-gap" />
+            <View onLayout={onCard} testID="home-today-slot">
               {recording ? (
                 <ListenCard meter={meter} />
               ) : bundle.data && collection ? (
@@ -237,12 +389,16 @@ export function HomeScreen() {
                   cards={cards}
                   onDismiss={dismiss}
                   onOpenAll={openAll}
+                  room={room}
                 />
               ) : loadingApp ? (
-                <TodayCardLoading cards={cards} onDismiss={dismiss} />
+                <TodayCardLoading cards={cards} onDismiss={dismiss} room={room} />
               ) : null}
             </View>
-          </View>
+            <View style={styles.foot} testID="home-band-gap" />
+            {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
+            <BinLayer stopped={recording} />
+          </Animated.View>
         </DarkInkProvider>
       </ScrollView>
     </GestureDetector>
@@ -252,7 +408,14 @@ export function HomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: HOME.band },
   overscroll: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000, backgroundColor: COLORS.bg },
-  band: { paddingTop: SPACE.lg - SPACE.xs },
+  // Over the band: the sheet's white grows down over it into the app page.
+  sheetLayer: { zIndex: 1 },
+  content: { flexGrow: 1 },
+  // Fills the screen under the sheet down to the bar's top edge. The gaps above and below the switcher are fixed; the
+  // foot runs from the card to the bar (the sheet's floor keeps it at HOME_BAND.aboveOrb over the orb).
+  band: { flexGrow: 1 },
+  aboveSwitcher: { height: HOME_BAND.aboveSwitcher },
+  belowSwitcher: { height: HOME_BAND.belowSwitcher },
+  foot: { flexGrow: 1, flexShrink: 0, flexBasis: HOME_BAND.aboveOrb - (TAB_BAR_HEIGHT - ORB_SIZE) / 2 },
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
-  card: { marginTop: SPACE.sm + SPACE.xs },
 });

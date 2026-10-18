@@ -10,7 +10,7 @@ import { upcomingDayText, upcomingRelative } from "@storelah/shared/render/upcom
 
 import { Chip } from "@/ui/Chip";
 import { Text } from "@/ui/Text";
-import { FONTS, RADII, SPACE, useInk } from "@/ui/tokens";
+import { FONTS, GLANCE, RADII, SPACE, useInk } from "@/ui/tokens";
 
 import { CardTitle } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
   listOnColor: { gap: 6 },
   glanceList: { gap: 0 },
   glanceText: { flex: 1, minWidth: 0 },
-  glanceRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, minHeight: 46 },
+  glanceRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, minHeight: GLANCE.row },
   row: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,12 +1,11 @@
 // The capture detail route (app/capture/[id].tsx) sits outside the tab shell, so it repeats the session gate: any
 // admitted account may look (a read-only one too), anything else goes back through the gate. Closed after a cold open
-// on a deep link, it lands on Logs.
+// on a deep link, it lands on Notifications.
 import { router, Stack } from "expo-router";
 import { act, renderRouter, screen } from "expo-router/testing-library";
 import { Text } from "react-native";
 
 import CaptureDetailScreen from "../../app/capture/[id]";
-import LogsLegendScreen from "../../app/capture/legend";
 import type { SessionState } from "@/lib/auth/session";
 
 let mockState: SessionState = "ready";
@@ -22,19 +21,11 @@ jest.mock("@/features/logs/Detail", () => ({
   },
 }));
 
-jest.mock("@/features/logs/Legend", () => ({
-  LogsLegend: () => {
-    const { Text: RNText } = jest.requireActual<typeof import("react-native")>("react-native");
-    return <RNText>legend</RNText>;
-  },
-}));
-
 const routes = {
   _layout: () => <Stack screenOptions={{ headerShown: false }} />,
   index: () => <Text>gate</Text>,
-  logs: () => <Text>logs</Text>,
+  notifications: () => <Text>notifications</Text>,
   "capture/[id]": CaptureDetailScreen,
-  "capture/legend": LogsLegendScreen,
 };
 
 beforeEach(() => {
@@ -58,21 +49,15 @@ describe("capture detail route", () => {
   );
 
   it("goes back to where it was opened from", async () => {
-    const app = renderRouter(routes, { initialUrl: "/logs" });
+    const app = renderRouter(routes, { initialUrl: "/notifications" });
     await act(() => router.push("/capture/cap-1"));
     await act(async () => screen.getByText("detail cap-1").props.onPress());
-    expect(app.getPathname()).toBe("/logs");
+    expect(app.getPathname()).toBe("/notifications");
   });
 
-  it("lands on Logs when closed after a cold open", async () => {
+  it("lands on Notifications when closed after a cold open", async () => {
     const app = renderRouter(routes, { initialUrl: "/capture/cap-1" });
     await act(async () => screen.getByText("detail cap-1").props.onPress());
-    expect(app.getPathname()).toBe("/logs");
-  });
-
-  it("routes the legend to its own sheet, not to an entry called legend", () => {
-    renderRouter(routes, { initialUrl: "/capture/legend" });
-    expect(screen.getByText("legend")).toBeOnTheScreen();
-    expect(screen.queryByText("detail legend")).toBeNull();
+    expect(app.getPathname()).toBe("/notifications");
   });
 });

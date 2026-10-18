@@ -209,11 +209,12 @@ describe("pick grid", () => {
 
   it("rings the picked card and offers Create App and Customise; ✕ un-picks", async () => {
     serve();
-    useBuildPick.setState({ picked: { slug: "gym", name: "Gym log", icon: null }, mode: "choose" });
+    useBuildPick.setState({ picked: { slug: "gym", name: "Gym log" }, mode: "choose" });
     show(<BuildScreen />);
     await screen.findByTestId("build-pick-picked-gym");
     expect(screen.getByTestId("build-chosen")).toBeOnTheScreen();
     expect(screen.getByLabelText("Gym log (picked), Storelah · Adopted 12 times")).toBeOnTheScreen();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     fireEvent.press(screen.getByTestId("build-chosen-preview"));
     expect(mockPush).toHaveBeenCalledWith("/build/preview/gym");
     fireEvent.press(screen.getByTestId("build-unpick"));
@@ -226,7 +227,7 @@ describe("pick grid", () => {
     mockRoute.params = { template: "budget", c: "chat-1" };
     const view = show(<BuildScreen template="budget" />);
     await screen.findByTestId("build-chosen");
-    expect(useBuildPick.getState().picked).toEqual({ slug: "budget", name: "Budget", icon: null });
+    expect(useBuildPick.getState().picked).toEqual({ slug: "budget", name: "Budget" });
     expect(calls()).not.toContain("GET /api/templates/budget");
     // Applied, the param comes off (on the next frame), so the next /build?template=budget into this one Build is a
     // change (build-singular.test.tsx); the route's other params stay.
@@ -237,7 +238,7 @@ describe("pick grid", () => {
     mockRoute.params = { template: "my-gym" };
     show(<BuildScreen template="my-gym" />);
     await screen.findByTestId("build-chosen");
-    expect(useBuildPick.getState().picked).toEqual({ slug: "my-gym", name: "My gym", icon: null });
+    expect(useBuildPick.getState().picked).toEqual({ slug: "my-gym", name: "My gym" });
     expect(calls()).toContain("GET /api/templates/my-gym");
     await waitFor(() => expect(mockReplaceParams).toHaveBeenCalledWith({}));
   });
@@ -263,7 +264,7 @@ describe("pick grid", () => {
 
   it("forgets the pick when Build closes", async () => {
     serve();
-    useBuildPick.setState({ picked: { slug: "gym", name: "Gym log", icon: null }, mode: "choose" });
+    useBuildPick.setState({ picked: { slug: "gym", name: "Gym log" }, mode: "choose" });
     const view = show(<BuildScreen />);
     await screen.findByTestId("build-chosen");
     view.unmount();
@@ -274,7 +275,7 @@ describe("pick grid", () => {
 describe("adopt", () => {
   it("makes the app as it is, then closes Build into the new app", async () => {
     serve();
-    useBuildPick.setState({ picked: { slug: "gym", name: "Gym log", icon: null }, mode: "choose" });
+    useBuildPick.setState({ picked: { slug: "gym", name: "Gym log" }, mode: "choose" });
     show(<BuildScreen />);
     fireEvent.press(await screen.findByTestId("build-create"));
     expect(await screen.findByText("Making your app from Gym log")).toBeOnTheScreen();
@@ -292,7 +293,7 @@ describe("adopt", () => {
 
   it("says why it could not, tries again, or goes back to the grid", async () => {
     serve({ "POST /api/templates/gym/adopt": () => json(400, { error: "You already have 20 apps." }) });
-    useBuildPick.setState({ picked: { slug: "gym", name: "Gym log", icon: null }, mode: "choose" });
+    useBuildPick.setState({ picked: { slug: "gym", name: "Gym log" }, mode: "choose" });
     show(<BuildScreen />);
     fireEvent.press(await screen.findByTestId("build-create"));
     await screen.findByText("You already have 20 apps.");
@@ -308,7 +309,7 @@ describe("adopt", () => {
   it("lets a read-only session look but not make an app", async () => {
     (useSession as jest.Mock).mockReturnValue({ state: "readOnly" });
     serve();
-    useBuildPick.setState({ picked: { slug: "gym", name: "Gym log", icon: null }, mode: "customise" });
+    useBuildPick.setState({ picked: { slug: "gym", name: "Gym log" }, mode: "customise" });
     show(<BuildScreen />);
     await screen.findByTestId("build-pick-picked-gym");
     expect(screen.getByTestId("read-only-notice")).toBeOnTheScreen();
@@ -325,6 +326,7 @@ describe("preview sheet", () => {
     show(<BuildPreview slug="gym" />);
     await screen.findByText("Gym log");
     expect(screen.getByText("What you'll store")).toBeOnTheScreen();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.getByText("Shown with sample entries")).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId("build-preview-use"));
     expect(useBuildPick.getState()).toMatchObject({ picked: { slug: "gym", name: "Gym log" }, mode: "choose" });
@@ -360,7 +362,7 @@ describe("preview sheet", () => {
 });
 
 describe("prompt", () => {
-  const picked = { slug: "gym", name: "Gym log", icon: null };
+  const picked = { slug: "gym", name: "Gym log" };
 
   it("sends the trimmed words once there are some, then clears the box", async () => {
     serve();
@@ -408,6 +410,7 @@ describe("prompt", () => {
     await screen.findByTestId("build-prompt");
     expect(screen.queryByTestId("build-chosen")).toBeNull();
     expect(screen.getByTestId("build-prompt-template")).toBeOnTheScreen();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     await screen.findByTestId("build-model-button");
     fireEvent.press(screen.getByTestId("build-prompt-unpick"));
     await waitFor(() => expect(screen.queryByTestId("build-prompt")).toBeNull());

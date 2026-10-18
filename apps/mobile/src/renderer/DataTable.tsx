@@ -1,18 +1,20 @@
 // A table of entries (web TableComponent.tsx), shared by the table view and "My data": a card with the title, the
 // "Add Entry" toggle that opens the collection's form in place, a grid of the columns that scrolls sideways on its own,
-// "Filling in…" rows for captures still on their way in, and the count with "Load More" under it. With `selection`,
+// "Saving…" rows for captures still on their way in, and the count with "Load More" under it. With `selection`,
 // tapping rows selects them and a Delete button appears; Undo for a delete is a banner that stays until dismissed
 // (04-DESIGN-SYSTEM.md: no timed UI carrying actions). The data and the delete live with the caller.
-import { memo, useCallback, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Animated from "react-native-reanimated";
 
 import type { PendingEntry } from "@storelah/shared/domain/dto";
 import { formatValue } from "@storelah/shared/format";
+import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import type { FormConfig } from "@storelah/shared/registry/components";
 
 import type { TableRow } from "@/lib/api/queries/rows";
 import { optionsOf } from "@/lib/validate";
+import { useFreshRow } from "@/store/fresh";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
@@ -21,14 +23,18 @@ import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
+import { QuietToast } from "@/ui/Toast";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
+import { FreshRemoveButton, useRemoveFresh } from "./FreshRemove";
 import { EntryForm } from "./views/form";
 import type { Collection, Field } from "./views/view";
 
 const ID_W = 64;
 const COL_W = 168;
 const SOURCE_W = 92;
+/** A new row's × (FreshRemoveButton). */
+const REMOVE_SIZE = 28;
 
 // Hoisted once (04-DESIGN-SYSTEM.md): Hermes without full Intl falls back to plain digits.
 const COUNT = (() => {
@@ -52,17 +58,41 @@ export function countLine(shown: number, total: number, selected: number): strin
   return `${fmtCount(total)} ${total === 1 ? "entry" : "entries"}`;
 }
 
+/** Where a row sits in the grid (pt from its top), so its × can be drawn over the grid's visible right edge. */
+type RowSpot = { y: number; height: number };
+
 const GridRow = memo(function GridRow({
   row,
   fields,
   selected,
   onToggle,
+  leaving,
+  onFresh,
 }: {
   row: TableRow;
   fields: readonly Field[];
   selected: boolean;
   onToggle?: (id: string) => void;
+  /** Removed with its ×: it fades out as it goes. */
+  leaving: boolean;
+  /** Reports where the row is while it offers its × (store/fresh.ts), and null once it no longer does. */
+  onFresh: (id: string, spot: RowSpot | null) => void;
 }) {
+  const fresh = useFreshRow(row.id);
+  const spot = useRef<RowSpot | null>(null);
+  const onLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const { y, height } = e.nativeEvent.layout;
+      spot.current = { y, height };
+      if (fresh) onFresh(row.id, spot.current);
+    },
+    [fresh, onFresh, row.id],
+  );
+  useEffect(() => {
+    if (!fresh) return;
+    if (spot.current) onFresh(row.id, spot.current);
+    return () => onFresh(row.id, null);
+  }, [fresh, onFresh, row.id]);
   const cells = (
     <>
       <View style={[styles.cell, styles.id]}>
@@ -90,34 +120,44 @@ const GridRow = memo(function GridRow({
       </View>
     </>
   );
-  if (!onToggle) return <View style={styles.row}>{cells}</View>;
+  const exiting = leaving ? FADE_OUT : undefined;
+  if (!onToggle)
+    return (
+      <Animated.View exiting={exiting} onLayout={onLayout} style={styles.row}>
+        {cells}
+      </Animated.View>
+    );
   const label = [
     `Entry ${row.seq}`,
     ...fields.map((f) => `${f.label}: ${cellText(row.data[f.key], f) || "empty"}`),
   ].join(", ");
   return (
-    <PressableScale
-      onPress={() => onToggle(row.id)}
-      feedback="opacity"
-      haptic="selection"
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={selected ? "Deselects this entry" : "Selects this entry"}
-      accessibilityState={{ selected }}
-      testID={`row-${row.id}`}
-      style={[styles.row, selected ? styles.selected : null]}
-    >
-      {cells}
-    </PressableScale>
+    <Animated.View exiting={exiting} onLayout={onLayout}>
+      <PressableScale
+        onPress={() => onToggle(row.id)}
+        feedback="opacity"
+        haptic="selection"
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={selected ? "Deselects this entry" : "Selects this entry"}
+        accessibilityState={{ selected }}
+        testID={`row-${row.id}`}
+        style={[styles.row, selected ? styles.selected : null]}
+      >
+        {cells}
+      </PressableScale>
+    </Animated.View>
   );
 });
 
+/** A capture still on its way into this table, worded as its Notifications row ("Saving…"), with what was said. */
 function PendingRow({ entry }: { entry: PendingEntry }) {
+  const text = `${NOTIFICATION_STATUS.working}${entry.transcript ? ` “${entry.transcript}”` : ""}`;
   return (
     <View
       style={styles.row}
       accessible
-      accessibilityLabel={`Filling in${entry.transcript ? `: ${entry.transcript}` : ""}`}
+      accessibilityLabel={text}
       accessibilityState={{ busy: true }}
       testID={`pending-${entry.captureId}`}
     >
@@ -126,7 +166,7 @@ function PendingRow({ entry }: { entry: PendingEntry }) {
       </View>
       <View style={[styles.cell, styles.pending]}>
         <Text tone="ink3" numberOfLines={3}>
-          {`Filling in…${entry.transcript ? ` “${entry.transcript}”` : ""}`}
+          {text}
         </Text>
       </View>
     </View>
@@ -184,6 +224,18 @@ export function DataTable({
   const closeForm = useCallback(() => setAdding(false), []);
   const selected = selection?.selected.size ?? 0;
   const width = ID_W + fields.length * COL_W + SOURCE_W;
+  // New rows a capture just saved: each offers an × on the grid's right edge, wherever it has scrolled to.
+  const fresh = useRemoveFresh(col.id);
+  const [spots, setSpots] = useState<Readonly<Record<string, RowSpot>>>({});
+  const onFresh = useCallback((id: string, spot: RowSpot | null) => {
+    setSpots((s) => {
+      if (spot) return s[id]?.y === spot.y && s[id]?.height === spot.height ? s : { ...s, [id]: spot };
+      if (!(id in s)) return s;
+      const next = { ...s };
+      delete next[id];
+      return next;
+    });
+  }, []);
 
   return (
     <Card testID={testID} style={styles.card}>
@@ -262,10 +314,20 @@ export function DataTable({
                 fields={fields}
                 selected={selection?.selected.has(r.id) ?? false}
                 onToggle={selection?.onToggle}
+                leaving={fresh.gone.has(r.id)}
+                onFresh={onFresh}
               />
             ))}
           </View>
         </ScrollView>
+        {Object.entries(spots).map(([id, spot]) => (
+          <FreshRemoveButton
+            key={id}
+            onPress={() => fresh.remove(id)}
+            style={[styles.remove, { top: spot.y + (spot.height - REMOVE_SIZE) / 2 }]}
+            testID={`row-remove-${id}`}
+          />
+        ))}
         {loading ? (
           <View style={styles.loading} testID={`${testID}-loading`}>
             {[90, 76, 62].map((w) => (
@@ -298,6 +360,7 @@ export function DataTable({
           {error}
         </Text>
       ) : null}
+      {fresh.toast ? <QuietToast message={fresh.toast} testID={`${testID}-toast`} /> : null}
     </Card>
   );
 }
@@ -329,6 +392,12 @@ const styles = StyleSheet.create({
   selected: { backgroundColor: COLORS.surface },
   small: { fontSize: 12 },
   cellText: { fontSize: 14, lineHeight: 20 },
+  remove: {
+    position: "absolute",
+    right: SPACE.xs,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.bg,
+  },
   tick: { width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   loading: { gap: SPACE.sm, padding: SPACE.md },
   empty: { textAlign: "center", paddingVertical: SPACE.xl },

@@ -12,7 +12,6 @@ import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
 import CircleIcon from "@hugeicons/core-free-icons/CircleIcon";
-import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 import Comment01Icon from "@hugeicons/core-free-icons/Comment01Icon";
 import DashboardSquare01Icon from "@hugeicons/core-free-icons/DashboardSquare01Icon";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
@@ -26,6 +25,7 @@ import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import MicOff01Icon from "@hugeicons/core-free-icons/MicOff01Icon";
 import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+import Notification01Icon from "@hugeicons/core-free-icons/Notification01Icon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
 import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
 import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
@@ -64,13 +64,13 @@ export const ICONS = {
   fire: FireIcon,
   help: HelpCircleIcon,
   info: InformationCircleIcon,
-  logs: Clock01Icon,
   mic: Mic01Icon,
   micOff: MicOff01Icon,
   minus: MinusSignIcon,
   more: MoreHorizontalIcon,
   moveEarlier: ArrowUp02Icon,
   moveLater: ArrowDown02Icon,
+  notifications: Notification01Icon,
   palette: PaintBoardIcon,
   pause: PauseIcon,
   play: PlayIcon,

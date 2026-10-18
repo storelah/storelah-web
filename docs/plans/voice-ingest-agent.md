@@ -58,7 +58,7 @@ Agents work in the same tree on disjoint files, do not install packages (already
 
 ## Observability
 
-Per turn, one JSON line: `end_of_speech`, `jev_done`, `db_done`, `first_tts_audio` (ms offsets), route, intent, table probabilities, timeout/error flags. `pnpm agent:latency` prints p50/p95 per route (A = save, C = llm). Saved/clarified turns also land in `captures` (with timings), so the existing Logs page shows voice-agent entries.
+Per turn, one JSON line: `end_of_speech`, `jev_done`, `db_done`, `first_tts_audio` (ms offsets), route, intent, table probabilities, timeout/error flags. `pnpm agent:latency` prints p50/p95 per route (A = save, C = llm). Saved/clarified turns also land in `captures` (with timings), so the existing Notifications page (formerly Logs) shows voice-agent entries.
 
 ## Verification
 
@@ -86,4 +86,4 @@ Deviations found while building:
 - Qwen chat models think by default; the agent LLM sends `enable_thinking: false` (`agent/llm/qwen-llm.ts`), else no answer within 8 s.
 - `StopResponse` does not cancel the preemptive generation in agents-js 1.9.1 (`agent_activity` returns before touching it); the agent cancels it through the private `cancelPreemptiveGeneration`, guarded. Recheck on SDK upgrades.
 - Spoken templates are English with amounts as words ("12 ringgit"): Qwen TTS reads "RM12" badly and has no Malay voice.
-- Undo marks the agent's capture `discarded`, so the Logs page matches.
+- Undo marks the agent's capture `discarded`, so the Notifications page matches.

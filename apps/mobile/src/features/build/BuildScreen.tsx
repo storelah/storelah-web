@@ -54,11 +54,7 @@ type BuildParams = { index: { template?: string } };
 export type Adoption = { state: "working" | "error"; template: TemplateChoice; error?: string };
 
 const keyOf = (t: Template) => t.slug;
-const choiceOf = (t: Pick<Template, "slug" | "name" | "icon">): TemplateChoice => ({
-  slug: t.slug,
-  name: t.name,
-  icon: t.icon,
-});
+const choiceOf = (t: Pick<Template, "slug" | "name">): TemplateChoice => ({ slug: t.slug, name: t.name });
 
 /** The app being made from the template, or why it could not be (web BuildPrompt's Thinking, in the same words). */
 function AdoptionCard({ adoption, onRetry }: { adoption: Adoption; onRetry: () => void }) {
@@ -96,7 +92,7 @@ function AdoptionCard({ adoption, onRetry }: { adoption: Adoption; onRetry: () =
 }
 
 /**
- * The ?template= pick, once read: the template's name and icon come with it. Unknown slugs pick nothing.
+ * The ?template= pick, once read: the template's name comes with it. Unknown slugs pick nothing.
  * Applied, the param is taken off Build's route. Build is singular (RootStack.tsx): a later /build?template=<slug>
  * brings this same screen forward with that param, and only a changed param picks again, so after an un-pick or
  * another pick, "Customise Template" on the same template must come in as a change.

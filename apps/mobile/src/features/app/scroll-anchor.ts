@@ -1,0 +1,119 @@
+// Where an app page's Overview is scrolled to, kept per app (store/home.ts `useScrollAnchors`) by the card at the top:
+// opened from Home's sheet the page comes up on the card the sheet was showing, at the height the sheet showed it
+// (just under the header, where the glance's top is on Home); scrolled and left, it comes back there next time, and
+// Home's sheet follows it too. The tiles say where they are through a TileRegistry (renderer/tile-registry.ts).
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { anchorAt, type CardBox } from "@/features/home/layout";
+import type { TileRegistry } from "@/renderer/tile-registry";
+import { scrollAnchorOf, useScrollAnchors } from "@/store/home";
+import { GLASS_BUTTON_HEIGHT } from "@/ui/GlassButton";
+import { SPACE } from "@/ui/tokens";
+
+/** How long after the page opens a late layout (the cards' data landing) still moves it to its anchor. */
+const RESTORE_MS = 1500;
+
+type Scrollable = { scrollTo: (to: { y: number; animated?: boolean }) => void };
+
+/** Measures a view against another, as a promise (null when it cannot be measured). */
+function boxOf(view: View, host: View): Promise<{ y: number; height: number } | null> {
+  return new Promise((resolve) => {
+    view.measureLayout(
+      host,
+      (_x, y, _w, height) => resolve({ y, height }),
+      () => resolve(null),
+    );
+  });
+}
+
+function windowY(view: View): Promise<number> {
+  return new Promise((resolve) => view.measureInWindow((_x, y) => resolve(y)));
+}
+
+/**
+ * The page's side of the anchor. `enabled` is the Overview being shown. Hand `frame` to a view around the scroll
+ * view, `content` to the view that holds everything scrolled, `registry` to the tiles (TileRegistryContext), and the
+ * handlers to the scroll view.
+ */
+export function useScrollAnchor(slug: string, enabled: boolean) {
+  const { top } = useSafeAreaInsets();
+  // The glance's top on Home: under the status bar, the sheet's header row and the space above the glance.
+  const line = top + GLASS_BUTTON_HEIGHT + SPACE.sm;
+  const registry = useMemo<TileRegistry>(() => new Map(), []);
+  const frame = useRef<View>(null);
+  const content = useRef<View>(null);
+  const scroll = useRef<Scrollable>(null);
+  // Read once, as the page opens: later writes are this page's own.
+  const [opened] = useState(() => scrollAnchorOf(slug));
+  const anchor = useRef(opened);
+  const restoring = useRef(enabled && !!opened);
+  const sizes = useRef({ content: 0, view: 0 });
+  const setAnchor = useScrollAnchors((s) => s.setAnchor);
+
+  useEffect(() => {
+    if (!restoring.current) return;
+    const timer = setTimeout(() => (restoring.current = false), RESTORE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const restore = useCallback(async () => {
+    const a = anchor.current;
+    const tile = a ? registry.get(a.id) : undefined;
+    const host = content.current;
+    const outer = frame.current;
+    if (!restoring.current || !a || !tile || !host || !outer) return;
+    const [box, hostY, frameY] = await Promise.all([boxOf(tile, host), windowY(host), windowY(outer)]);
+    if (!box || !restoring.current) return;
+    // The content's top is at hostY on screen: scrolled by `offset` from the frame's top. The anchor's point goes up
+    // to the line; never past the end of the page.
+    const offset = frameY - hostY;
+    const end = Math.max(0, sizes.current.content - sizes.current.view);
+    const target = Math.min(end, offset + hostY + box.y + a.frac * box.height - line);
+    if (target > offset + 0.5) scroll.current?.scrollTo({ y: target, animated: false });
+  }, [registry, line]);
+
+  /** Where the page came to rest: the card at the line, or nothing at the top (above the first card). */
+  const save = useCallback(async () => {
+    const host = content.current;
+    if (!enabled || !host) return;
+    const hostY = await windowY(host);
+    const measured = await Promise.all(
+      [...registry.entries()].map(async ([id, view]) => {
+        const box = await boxOf(view, host);
+        return box ? { id, ...box } : null;
+      }),
+    );
+    const boxes = measured.filter((b): b is CardBox => b != null);
+    const at = line - hostY;
+    const first = Math.min(...boxes.map((b) => b.y));
+    setAnchor(slug, boxes.length === 0 || at <= first ? null : anchorAt(boxes, at));
+  }, [enabled, registry, line, setAnchor, slug]);
+
+  const onContentSizeChange = useCallback(
+    (_w: number, h: number) => {
+      sizes.current.content = h;
+      void restore();
+    },
+    [restore],
+  );
+  const onLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      sizes.current.view = e.nativeEvent.layout.height;
+      void restore();
+    },
+    [restore],
+  );
+  const onScrollBeginDrag = useCallback(() => {
+    restoring.current = false;
+  }, []);
+  const onScrollEnd = useCallback(
+    (_e?: NativeSyntheticEvent<NativeScrollEvent>) => {
+      void save();
+    },
+    [save],
+  );
+
+  return { registry, frame, content, scroll, onContentSizeChange, onLayout, onScrollBeginDrag, onScrollEnd };
+}

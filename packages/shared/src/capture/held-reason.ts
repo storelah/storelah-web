@@ -12,7 +12,8 @@
  *    unclear (`missing`, `question`: "How much was it?").
  *
  * So there are two kinds: "place" (pick an app; also older captures held before suggestions were stored) and
- * "missing" (answer the agent's question, or fill in a routed entry's details). `short` is the Logs row's words.
+ * "missing" (answer the agent's question, or fill in a routed entry's details). A Notifications row words them
+ * (logs/notification.ts, NOTIFICATION_STATUS).
  */
 import type { FieldLike } from "../domain/dto";
 
@@ -35,7 +36,7 @@ type Decision = {
   question?: string;
 };
 
-export type HeldReason = { kind: "place" | "missing"; short: string };
+export type HeldReason = { kind: "place" | "missing" };
 
 /** A place a held capture offers, best first. `entries`: the entry as it would be saved there, when it was built. */
 export type HeldPlace = { collectionId: string; appName: string; label: string; probability: number; entries?: Record<string, unknown>[] };
@@ -70,7 +71,7 @@ export function heldPlaces(capture: CaptureLike): HeldPlace[] {
  *    is enough to save it);
  *  - the voice agent's (the agent's `missing`; for an unclear date, which it does not list, the table's date fields),
  *    with its question.
- * Null for every other hold. Without `fields` (a Logs row, which does not load its table's columns) both still count,
+ * Null for every other hold. Without `fields` (a Notifications row, which does not load its table's columns) both still count,
  * with no keys.
  */
 export function heldMissing(capture: CaptureLike, fields?: FieldLike[]): { keys: string[]; question: string; any?: boolean } | null {
@@ -95,9 +96,9 @@ export function heldMissing(capture: CaptureLike, fields?: FieldLike[]): { keys:
   return { keys, question };
 }
 
-/** The kind of hold and its words: "missing" exactly when heldMissing finds details to ask for, else "place". */
+/** The kind of hold: "missing" exactly when heldMissing finds details to ask for, else "place". */
 export function heldReason(capture: CaptureLike, fields?: FieldLike[]): HeldReason {
-  return heldMissing(capture, fields) ? { kind: "missing", short: "Missing details" } : { kind: "place", short: "Pick an app" };
+  return { kind: heldMissing(capture, fields) ? "missing" : "place" };
 }
 
 const humanise = (key: string) => key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());

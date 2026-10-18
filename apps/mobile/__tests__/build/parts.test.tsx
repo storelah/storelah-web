@@ -189,6 +189,7 @@ describe("AppReady", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     await act(async () => answer(json(200, { spec, warnings: [], skipped: [] })));
     expect(await screen.findByTestId("build-part-app")).toBeOnTheScreen();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     const stores = spec.collections.map((c) => c.label.toLowerCase()).join(", ");
     expect(screen.getByText(`Stores ${stores}`)).toBeOnTheScreen();
     // The card says AI made the app, as part of it.

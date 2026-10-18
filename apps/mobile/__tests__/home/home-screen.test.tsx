@@ -1,21 +1,41 @@
+import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
+import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
+import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
+import { HugeiconsIcon } from "@hugeicons/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { useEffect, type ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { HomeScreen } from "@/features/home/HomeScreen";
+import { TopSheet } from "@/features/home/TopSheet";
 import { qk } from "@/lib/api/queries/keys";
 import { useHomeStore } from "@/store/home";
 
 const mockPush = jest.fn();
 const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
+const mockListeners: Record<string, ((e: { data?: { closing?: boolean } }) => void)[]> = {};
+const mockNavigation = {
+  addListener: (type: string, cb: (e: { data?: { closing?: boolean } }) => void) => {
+    (mockListeners[type] ??= []).push(cb);
+    return () => {
+      mockListeners[type] = mockListeners[type].filter((l) => l !== cb);
+    };
+  },
+};
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
+  useNavigation: () => mockNavigation,
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockUseEffect(() => effect(), [effect]);
   },
+}));
+// An iPhone's 393 × 852 pt screen (the sheet's cap and Today's room are measured against it).
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }),
 }));
 jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: "ready" }) }));
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "") } }));
@@ -86,6 +106,8 @@ const comp = (id: string, type: string, config: Record<string, unknown>) => ({
 const TODAY = "2026-10-16";
 
 let mockPending: { captureId: string; transcript: string }[] = [];
+/** Today's entries the summary returns (one by default). */
+let todayRows: { id: string; seq: number; source: string; data: Record<string, unknown> }[] | null = null;
 let seedSummary = true;
 /** Money's Overview has a figure card, so its glance reads the batch (left unseeded). */
 let moneyGlance = false;
@@ -156,7 +178,7 @@ function seed() {
       total: 19,
       pending: mockPending,
       today: {
-        rows: [
+        rows: todayRows ?? [
           { id: "r1", seq: 19, source: "form", data: { date: TODAY, item: "Teh tarik", amount: 2, payment: "cash" } },
         ],
         sum: 121,
@@ -182,6 +204,7 @@ function show() {
 afterEach(() => {
   client?.clear();
   client = null;
+  jest.restoreAllMocks();
 });
 
 beforeEach(() => {
@@ -190,6 +213,7 @@ beforeEach(() => {
   mockPending = [];
   seedSummary = true;
   moneyGlance = false;
+  todayRows = null;
   mockPush.mockClear();
   useHomeStore.setState({ focused: false, slug: null });
 });
@@ -199,6 +223,9 @@ describe("Home", () => {
     show();
     expect(useHomeStore.getState().focused).toBe(true);
     expect(screen.getByRole("tab", { name: "Money", selected: true })).toBeOnTheScreen();
+    // The switcher is names only: no app icon or glyph beside the selected one.
+    expect(within(screen.getByTestId("home-switcher")).UNSAFE_queryAllByType(HugeiconsIcon)).toHaveLength(0);
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.getByText("Teh tarik")).toBeOnTheScreen();
     // The day's total is the server's sum over every entry of the day, not the rows the card lists.
     expect(screen.getAllByText(/RM\s121\.00/).length).toBeGreaterThan(0);
@@ -206,11 +233,60 @@ describe("Home", () => {
     fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
-    expect(mockPush).toHaveBeenLastCalledWith("/apps/money");
+    // Out of the sheet: the page fades in over it (app/(tabs)/apps/_layout.tsx reads `from`).
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/money?from=sheet");
     fireEvent(screen.getByRole("link", { name: "All 19 in Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data");
+  });
+
+  it("lists as many of today's entries as fit under the sheet, fewer as the sheet grows to its cap", () => {
+    // An 852 pt screen: the sheet's own parts take 175 pt (59 status bar, 44 header, 12 + 8 above and below the
+    // glance, 48 date row, 4 foot), so its cap (55 %, 468.6 pt) leaves the glance 293.6 pt.
+    todayRows = Array.from({ length: 8 }, (_, i) => ({
+      id: `r${i}`,
+      seq: 20 - i,
+      source: "form",
+      data: { date: TODAY, item: `Entry ${i}`, amount: 2, payment: "cash" },
+    }));
+    show();
+    const listed = () => within(screen.getByTestId("home-today")).queryAllByText(/^Entry \d$/).length;
+    const glance = (height: number) =>
+      act(() => {
+        fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
+      });
+    // A short glance (120 pt): 852 − 295 sheet − 94 down to the orb's top = 463 pt of band, less the 36 pt switcher
+    // and the 20, 12 and 24 pt gaps: 371 pt, less the card's head and foot: 6 rows.
+    glance(120);
+    expect(listed()).toBe(6);
+    expect(screen.queryByTestId("home-glance-edge")).toBeNull();
+    // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 3 whole rows, never half of a fourth.
+    glance(600);
+    expect(listed()).toBe(3);
+    expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
+  });
+
+  it("keeps the band's spacing fixed and grows the sheet so a short card ends 24 pt over the orb", () => {
+    show();
+    const gaps = screen.getAllByTestId("home-band-gap");
+    // Sheet to switcher 20 pt, switcher to card 12 pt; the foot runs to the bar's top edge, 20 pt at least (the orb
+    // sits 4 pt into the 64 pt pill).
+    expect(gaps).toHaveLength(3);
+    expect(gaps[0]).toHaveStyle({ height: 20 });
+    expect(gaps[1]).toHaveStyle({ height: 12 });
+    expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 20 });
+    // The page runs to the bar's top edge (64 pt pill over the 34 pt home indicator), not to the inset rows clear.
+    expect(screen.getByTestId("home-scroll").props.contentContainerStyle).toEqual(
+      expect.arrayContaining([{ flexGrow: 1 }, { paddingBottom: 98 }]),
+    );
+    act(() => {
+      fireEvent(screen.getByTestId("home-today-slot"), "layout", { nativeEvent: { layout: { height: 150 } } });
+      fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height: 120 } } });
+    });
+    // 852 − 94 down to the orb = 758; less 20 + 36 + 12, the 150 pt card and 24: the sheet is held at 516 pt, over its
+    // own 295 (how the sheet shares that out is sheetFill's, features/home/layout.ts).
+    expect(screen.UNSAFE_getByType(TopSheet).props.floor).toBe(516);
   });
 
   it("selects another app from the switcher and lists its open tasks", () => {
@@ -231,7 +307,7 @@ describe("Home", () => {
     expect(client?.getQueryState(qk.collectionRows("c-tasks"))).toBeUndefined();
   });
 
-  it("draws a capture on its way as a row at the top of Today, with its step in a word", () => {
+  it("draws a capture on its way as a row at the top of Today, with its step in the floating card's words", () => {
     mockCards = [
       {
         key: "k1",
@@ -244,7 +320,36 @@ describe("Home", () => {
     ];
     show();
     expect(screen.getByText("“teh tarik ringgit two”")).toBeOnTheScreen();
-    expect(screen.getByText("Choosing app")).toBeOnTheScreen();
+    expect(screen.getByText("Understanding what you want")).toBeOnTheScreen();
+  });
+
+  it("marks how a capture on Today ended as the floating card does, and only a failure as one", () => {
+    const ended = (key: string, heard: string, over: Partial<CaptureCard>): CaptureCard => ({
+      key,
+      kind: "text",
+      heard,
+      state: "failed",
+      createdAt: 0,
+      ...over,
+    });
+    mockCards = [
+      ended("n", "twenty", { held: true, needs: "choose", error: NEEDS_NOTICE }),
+      ended("x", "teh o", { discarded: true }),
+      ended("f", "zxq", { error: "Nothing was heard." }),
+    ];
+    show();
+    const marks = (key: string) =>
+      within(screen.getByTestId(`job-card-${key}`))
+        .UNSAFE_getAllByType(HugeiconsIcon)
+        .map((i) => i.props.icon);
+    expect(marks("n")).toContain(HelpCircleIcon);
+    expect(marks("x")).toContain(MinusSignIcon);
+    expect(marks("f")).toContain(CancelCircleIcon);
+    expect(marks("n")).not.toContain(CancelCircleIcon);
+    expect(marks("x")).not.toContain(CancelCircleIcon);
+    expect(screen.getByText(`Choose where to save. ${NEEDS_NOTICE}`)).toBeOnTheScreen();
+    expect(within(screen.getByTestId("job-card-x")).getByText("Discarded")).toBeOnTheScreen();
+    expect(screen.getByText("Couldn't save. Nothing was heard.")).toBeOnTheScreen();
   });
 
   it("turns into the listening card while recording", () => {
@@ -273,8 +378,16 @@ describe("Home", () => {
     mockPending = [{ captureId: "cap-1", transcript: "teh tarik ringgit two" }];
     show();
     expect(screen.getAllByText("“teh tarik ringgit two”")).toHaveLength(1);
-    expect(screen.getByText("Saving")).toBeOnTheScreen();
-    expect(screen.queryByText("Filling in")).toBeNull();
+    // Still being saved, as its Notifications row says it, on its one row (no "Saved" yet: it has not landed).
+    expect(screen.getAllByText("Saving…")).toHaveLength(1);
+    expect(screen.queryByText(/^Saved/)).toBeNull();
+  });
+
+  it("words an entry still being saved from elsewhere as its own capture's row would", () => {
+    mockPending = [{ captureId: "cap-2", transcript: "kopi o one fifty" }];
+    show();
+    expect(screen.getByText("“kopi o one fifty”")).toBeOnTheScreen();
+    expect(screen.getByText("Saving…")).toBeOnTheScreen();
   });
 
   it("lets the floating cards show captures while the Today card is not drawn", async () => {

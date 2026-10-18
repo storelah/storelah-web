@@ -29,7 +29,7 @@ Native binds in `apps/mobile/src/ui/tokens.ts`; lint forbids hex literals elsewh
 - Native `Stack` per tab, native headers, `headerLargeTitleEnabled` on lists. Never a custom `header`.
 - `presentation:"formSheet"` with detents + grabber on iOS (≤3 detents, no grabber on Android). One sheet at a time. `animationMatchesGesture:true` with any custom `animation`.
 - Tab switches never animate.
-- Floating pill with centre orb is the one documented deviation from NativeTabs. `expo-blur` on iOS; opaque on Android and under Reduce Transparency. Hidden while chatting.
+- Floating pill with centre orb is the one documented deviation from NativeTabs. `expo-blur` on iOS; opaque on Android and under Reduce Transparency. Hidden while chatting. Its look follows the ground under it (`tone`): the light chrome material on the light pages; on Notifications' black, whose list scrolls under it, the dark chrome material edged with the dark ground's faint hairline (the dark raised surface when opaque) over a bottom scroll edge (`TabBarEdge`: rows fade into the black as they reach the bar); on Home's band, which holds still, no pill at all.
 - Context menus: `Link.Menu` on iOS, ActionSheet on Android. No zeego unless needed.
 - Android hardware back: cancel recording, exit edit mode, close sheets.
 - Press feedback: same scale on both platforms (custom design, no ripple).

@@ -1,25 +1,36 @@
-// The Logs feed (web logs/LogsFeed.tsx): what was said or typed, grouped by day like a phone's notifications, one row
-// per entry with an unread dot for what arrived since the last visit. Days are labelled against the server's clock
-// (`now` on the first /api/captures page). A row opens its detail sheet (app/capture/[id].tsx). `entry`
-// (storelah://logs?entry=<id>) scrolls to that row, highlights it and opens it, once per link. With `app` (an app id)
-// it is that app's Recordings view: only its entries, no unread dots, since a visit to one app is not a visit to Logs.
+// The Notifications feed (web notifications/NotificationsFeed.tsx): what was said or typed, grouped by day like a
+// phone's notifications, one text row per entry named for the app it went into ("Unsaved" when none) with one quiet
+// status, and an unread dot for what arrived since the last visit. Days are labelled against the server's clock (`now`
+// on the first /api/captures page). A row opens its detail sheet (app/capture/[id].tsx). `entry`
+// (storelah://notifications?entry=<id>) scrolls to that row, highlights it and opens it, once per link. With `app` (an
+// app id) it is that app's Recordings view: only its entries, so no app name on each, and no unread dots, since a visit
+// to one app is not a visit to Notifications. Its colours follow the ink it is drawn in (dark on Notifications).
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { AppState, RefreshControl, StyleSheet, View } from "react-native";
+import {
+  AppState,
+  RefreshControl,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 
 import { timeOfDay } from "@storelah/shared/logs/days";
+import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
 
+import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
 import { LINKS } from "@/lib/links";
 import { serverNow, useCaptures, type CapturesPage } from "@/lib/api/queries/captures";
 import { isUnread, useLogsVisit } from "@/store/logs-visit";
 import { Banner } from "@/ui/Banner";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { SPACE } from "@/ui/tokens";
+import { SPACE, useInk } from "@/ui/tokens";
 
 import { DayHeader, LogRow, dayItems, type DayItem } from "./LogRow";
-import { describe, titleOf } from "./marks";
+import { notificationOf, titleOf } from "./marks";
 import { useWatchCaptures } from "./watch";
 
 export type CaptureRow = CapturesPage["rows"][number];
@@ -33,6 +44,7 @@ export function LogsFeed({
   app,
   bottomInset,
   header,
+  onScroll,
   onScrollEnd,
 }: {
   entry?: string;
@@ -40,10 +52,13 @@ export function LogsFeed({
   app?: string;
   bottomInset: number;
   header?: ReactElement;
+  /** Every scroll frame (the app page's bar title follows it). */
+  onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
   /** The list came to rest (a drag or its momentum ended). */
   onScrollEnd?: () => void;
 }) {
   const scoped = app != null;
+  const ink = useInk();
   const {
     data,
     isPending,
@@ -56,6 +71,7 @@ export function LogsFeed({
     dataUpdatedAt,
   } = useCaptures({ app });
   const markVisited = useLogsVisit((s) => s.markVisited);
+  const saves = useHeldSaves((s) => s.saves);
   // The last visit as it stood when this visit began: it drives this visit's dots, so recording the visit below does
   // not clear them while the screen is open.
   const [visitStart, setVisitStart] = useState(() => useLogsVisit.getState().lastVisit);
@@ -138,27 +154,31 @@ export function LogsFeed({
     void listRef.current?.scrollToIndex({ index: entryIndex, animated: true, viewPosition: 0.5 });
   }, [entry, entryIndex]);
 
+  const extraData = useMemo(() => ({ visitStart, saves }), [visitStart, saves]);
   const renderItem = useCallback(
     ({ item }: { item: Item }) => {
       if (item.type === "header") return <DayHeader label={item.label} />;
       const c = item.row;
-      const highlighted = c.id === entry;
-      const { lead, leadLabel, outcome } = describe(c, highlighted, `log-${c.id}-tile`);
-      const time = timeOfDay(c.createdAt);
+      const n = notificationOf(c);
+      // A choice made in the held drawer, still saving in the background (or just saved, or failed): its own words.
+      const save = saves[c.id];
+      const saving = save ? heldSaveLine(save) : null;
       return (
         <LogRow
           testID={`log-${c.id}`}
-          lead={lead}
-          leadLabel={leadLabel}
+          label={scoped ? undefined : save && save.state !== "failed" ? save.appName : n.app}
           title={titleOf(c)}
-          meta={outcome ? `${time} · ${outcome}` : time}
+          meta={timeOfDay(c.createdAt)}
+          status={saving ?? (n.status ? { state: n.state, text: n.status } : undefined)}
+          action={save?.state === "failed" ? { label: "Try again", onPress: save.retry } : undefined}
           unread={!scoped && isUnread(c.createdAt, visitStart)}
-          highlighted={highlighted}
+          highlighted={c.id === entry}
+          divider={!item.last}
           onPress={() => open(c.id)}
         />
       );
     },
-    [visitStart, entry, scoped, open],
+    [visitStart, entry, scoped, open, saves],
   );
 
   // The spinner answers a pull only: a background refetch (an invalidation, a remount, Try Again) refreshes quietly.
@@ -198,12 +218,14 @@ export function LogsFeed({
       renderItem={renderItem}
       getItemType={getItemType}
       keyExtractor={keyExtractor}
-      extraData={visitStart}
+      extraData={extraData}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       onScrollEndDrag={onScrollEnd}
       onMomentumScrollEnd={onScrollEnd}
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} />}
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: bottomInset }}
       scrollIndicatorInsets={{ bottom: bottomInset }}
@@ -214,14 +236,14 @@ export function LogsFeed({
           {isError && !isFetchNextPageError ? (
             <Banner
               tone="bad"
-              title={scoped ? "Recordings did not load" : "Your logs did not load"}
+              title={scoped ? NOTIFICATION_LOAD_FAILED.recordings : NOTIFICATION_LOAD_FAILED.list}
               message="Check your connection, then try again."
               action={{ label: "Try Again", onPress: () => void refetch() }}
             />
           ) : null}
         </View>
       }
-      // Paging says it is working, or that it failed, so the end of the loaded pages never reads as the end of the log.
+      // Paging says it is working, or that it failed, so the end of the loaded pages never reads as the end of the list.
       // Try Again asks for the failed page only; onEndReached would not fire again until the content changes.
       ListFooterComponent={
         isFetchingNextPage ? (
@@ -233,7 +255,7 @@ export function LogsFeed({
             <Banner
               tone="bad"
               testID="logs-more-error"
-              title="More logs did not load"
+              title={NOTIFICATION_LOAD_FAILED.more}
               message="Check your connection, then try again."
               action={{ label: "Try Again", onPress: () => loadMore() }}
             />
@@ -250,7 +272,7 @@ export function LogsFeed({
         ) : data ? (
           <Text tone="ink2" style={styles.pad}>
             {scoped
-              ? "Nothing said yet. Tap the orb and talk; it files into this app."
+              ? "Nothing said yet. Tap the orb and talk; it saves into this app."
               : "Everything you say or type will be listed here. Tap the orb and talk."}
           </Text>
         ) : null

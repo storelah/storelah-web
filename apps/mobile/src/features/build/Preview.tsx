@@ -1,5 +1,5 @@
 // A template looked at from Build before it is chosen (web TemplatePreviewSheet.tsx + templatePreview): the same
-// overview as its own page (icon, byline, what it is good for, stores and shows, the Overview drawn from sample
+// overview as its own page (name, byline, what it is good for, stores and shows, the Overview drawn from sample
 // entries), in a sheet over Build so the person never leaves it. Its foot holds the two ways on: "Use This Template"
 // (picked, back to Build's Create App / Customise) and "Customise" (picked, straight to the prompt). Both stay off
 // until the template has loaded; a template the reader cannot see says so. The "x" at the top right closes it in every
@@ -9,7 +9,6 @@ import { useMemo } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AppIcon } from "@/features/apps/AppIcon";
 import { bylineOf } from "@/features/templates/TemplateCard";
 import { TemplateAbout } from "@/features/templates/TemplateDetail";
 import { TemplatePreview } from "@/features/templates/TemplatePreview";
@@ -28,7 +27,6 @@ import { COLORS, RADII, SPACE } from "@/ui/tokens";
 function Loading() {
   return (
     <View testID="build-preview-loading" style={styles.loading}>
-      <Skeleton width={56} height={56} radius={RADII.md} />
       <Skeleton width="60%" height={28} />
       <Skeleton height={96} radius={RADII.lg} />
       <Skeleton height={220} radius={RADII.lg} />
@@ -51,7 +49,7 @@ export function BuildPreview({ slug }: { slug: string }) {
 
   function pick(mode: PickMode) {
     if (!template) return;
-    const choice: TemplateChoice = { slug: template.slug, name: template.name, icon: template.icon };
+    const choice: TemplateChoice = { slug: template.slug, name: template.name };
     choose(choice, mode);
     router.back();
   }
@@ -94,15 +92,12 @@ export function BuildPreview({ slug }: { slug: string }) {
         {template ? (
           <>
             <View style={styles.head}>
-              <AppIcon app={template} size={56} />
-              <View style={styles.headLines}>
-                <Text variant="title" numberOfLines={2}>
-                  {template.name}
-                </Text>
-                <Text variant="caption" tone="ink2" tabular numberOfLines={1}>
-                  {bylineOf(template)}
-                </Text>
-              </View>
+              <Text variant="title" numberOfLines={2}>
+                {template.name}
+              </Text>
+              <Text variant="caption" tone="ink2" tabular numberOfLines={1}>
+                {bylineOf(template)}
+              </Text>
             </View>
             {template.goodFor && template.description ? <Text tone="ink2">{template.description}</Text> : null}
             {spec ? (
@@ -148,8 +143,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, marginBottom: -SPACE.sm },
   shrink: { flex: 1 },
   loading: { gap: SPACE.md },
-  head: { flexDirection: "row", alignItems: "center", gap: SPACE.md },
-  headLines: { flex: 1, minWidth: 0, gap: SPACE.xs },
+  head: { gap: SPACE.xs },
   sample: { marginBottom: -SPACE.sm },
   foot: {
     flexDirection: "row",

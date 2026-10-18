@@ -1,13 +1,14 @@
-# Capture detail: a Logs row opens its entry in a sheet. The saved leg press entry ("Capture a typed entry") shows what
-# was typed under the app it went into, and folds what it stored behind "View stored data". A held entry opens on the
+# Capture detail: a Notifications row opens its entry in a sheet. The saved leg press entry ("Capture a typed entry") shows what
+# was typed under the app it went into, and folds what it stored behind "View saved data". A held entry opens on the
 # same picker as the held sheet: "twenty" again ("Held entry" saved the first one), its held sheet closed with the "x",
-# which leaves it waiting in Logs as the newest row.
+# which leaves it waiting in Notifications as the newest row. Its row and the sheet's header read "Unsaved" and
+# "Choose where to save" (it names no app), one line read out whole: the status is matched inside that label.
 appId: com.storelah.app
 name: Capture detail
-tags: [capture, logs]
+tags: [capture, notifications]
 ---
 - tapOn:
-    id: "tab-logs"
+    id: "tab-notifications"
 - extendedWaitUntil:
     visible: ".*leg press 3 sets.*"
     timeout: 20000
@@ -36,37 +37,37 @@ tags: [capture, logs]
       id: "capture-detail"
     timeout: 10000
 
-# A held entry, left held: its sheet opens by itself and is closed with the "x".
+# A held entry, left held: its sheet opens by itself and is swiped away.
 - runFlow: subflows/held-capture.yaml
 - waitForAnimationToEnd
-- tapOn:
-    id: "held-close"
+- swipe:
+    from:
+      id: "held-question"
+    direction: DOWN
 - extendedWaitUntil:
     notVisible:
       id: "held-sheet"
     timeout: 10000
 - tapOn:
-    id: "tab-logs"
+    id: "tab-notifications"
 - extendedWaitUntil:
-    visible: ".*twenty.*Needs confirming.*"
+    visible: ".*twenty.*Choose where to save.*"
     timeout: 20000
-- tapOn: ".*twenty.*Needs confirming.*"
+- tapOn: ".*twenty.*Choose where to save.*"
 - extendedWaitUntil:
     visible:
       id: "capture-detail"
     timeout: 10000
 - assertVisible:
-    id: "capture-detail-meta"
-    text: ".*Needs confirming.*"
+    id: "capture-detail-app"
+    text: "Unsaved, Choose where to save"
 - extendedWaitUntil:
     visible:
       id: "held-picker"
     timeout: 20000
 - assertVisible:
-    id: "held-place-.*"
+    id: "held-app-.*"
     index: 0
-- assertVisible:
-    id: "held-discard"
 - waitForAnimationToEnd
 - takeScreenshot: SIM-M6-detail-held
 - tapOn:

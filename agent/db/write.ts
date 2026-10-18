@@ -83,7 +83,7 @@ export type WriteRecordInput = {
   /** Router answers, probabilities, intent, model, …: stored as the capture's decision JSON (plus `agent: true`). */
   routeInfo: Record<string, unknown>;
   confidence: number;
-  /** ms per stage; stored on the capture so the Logs page can show latency. */
+  /** ms per stage; stored on the capture so the Notifications page can show latency. */
   timings: Record<string, number>;
   /**
    * The turn whose clarification this save answers. Its needs_confirmation capture is flipped to confirmed with the
@@ -155,7 +155,7 @@ export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordR
   });
 }
 
-/** The audit row for a turn the agent asked about. Shows on the Logs page as "needs confirming". Idempotent per turn. */
+/** The audit row for a turn the agent asked about. Shows on the Notifications page as "needs confirming". Idempotent per turn. */
 export async function recordClarification(input: {
   tenantId: string;
   sessionId: string;
@@ -211,7 +211,7 @@ export async function undoRecord(tenantId: string, recordId: string): Promise<Un
   if (!row) return null;
   const res = await trashRecords(tenantId, row.collectionId, [recordId]);
   if (!res) return null;
-  // The capture that saved it would still read "saved" on the Logs page; it is discarded now, and saved again on redo.
+  // The capture that saved it would still read "saved" on the Notifications page; it is discarded now, and saved again on redo.
   await setCaptureStatus(tenantId, recordId, "discarded");
   return { recordId, collectionId: row.collectionId, batchId: res.batchId, data: row.data };
 }
@@ -301,7 +301,7 @@ export async function moveRecord(tenantId: string, recordId: string, toCollectio
     if (!data) return null;
     await tx.delete(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId)));
     await tx.insert(t.records).values({ id: recordId, tenantId, collectionId: toCollectionId, data, source: row.source, createdAt: row.createdAt });
-    // Keep the Logs page truthful: the capture that saved it now points at the new table.
+    // Keep the Notifications page truthful: the capture that saved it now points at the new table.
     await tx
       .update(t.captures)
       .set({ collectionId: toCollectionId, entries: [data] })

@@ -26,7 +26,7 @@ A second way in for entries, next to the capture pipeline (`capture-pipeline.md`
 3. `decideRoute` (pure, `agent/router/`) turns the answers plus the deterministic parse (amounts, dates, quantities in English and Malay) into a route: **save** (write, say "Saved 40 to Expenses.", stop), **clarify** (keep a pending record, ask one short question), **correct** (undo / change a value / move the last record), or **llm** (questions and chat, answered by Qwen with read-only SQL tools). Thresholds are `AGENT_T_*`.
 4. Jev error or timeout: ingest-looking input clarifies, anything else goes to the LLM. Nothing waits indefinitely.
 
-Writes go through `withTenant` (RLS), with record id = UUIDv5(session, turn, table) and `on conflict do nothing`, so a retried turn never doubles a row. Undo uses the record trash. Saved and clarified turns are also written to `captures`, so they show on the Logs page.
+Writes go through `withTenant` (RLS), with record id = UUIDv5(session, turn, table) and `on conflict do nothing`, so a retried turn never doubles a row. Undo uses the record trash. Saved and clarified turns are also written to `captures`, so they show on the Notifications page.
 
 ## What is logged per turn
 

@@ -1,5 +1,5 @@
 # The live voice session (dev build with LiveKit; web server with the voice agent running): Settings → Voice → Start
-# Talking → the agent's first line, "Ready.", appears in the transcript → End Session → back to Logs.
+# Talking → the agent's first line, "Ready.", appears in the transcript → End Session → back to Notifications.
 appId: com.storelah.app
 name: Voice session gets ready
 tags: [voice, livekit]
@@ -11,7 +11,7 @@ tags: [voice, livekit]
       true: ${typeof LIVEKIT !== 'undefined' && LIVEKIT == '1'}
     commands:
       - tapOn:
-          id: "tab-logs"
+          id: "tab-notifications"
       - tapOn: "Settings"
       - scrollUntilVisible:
           element:
@@ -49,5 +49,5 @@ tags: [voice, livekit]
           timeout: 10000
       - extendedWaitUntil:
           visible:
-            id: "tab-logs"
+            id: "tab-notifications"
           timeout: 10000

@@ -62,9 +62,9 @@ jest.config.js     preset jest-expo; moduleNameMapper @storelah/shared/(.*);
                    transformIgnorePatterns node_modules/(?!(\.pnpm|react-native|@react-native|expo|@expo|@storelah|...));
                    mocks: expo-audio, expo-sqlite (memory), expo-secure-store, @livekit/react-native, skia (shipped mock),
                    expo-haptics, expo-apple-authentication
-scripts/           gates.sh, sync-app-icons.mjs (public/app-icons → assets), fetch-fonts.mjs
+scripts/           gates.sh, fetch-fonts.mjs
 .maestro/          Maestro flows (config.yaml orders them; subflows/ shared steps): sign-in, apps-grid, app-views, records,
-                   structure, edit-mode, logs, settings, sign-out; later capture-text, capture-voice, offline-outbox,
+                   structure, edit-mode, notifications, settings, sign-out; later capture-text, capture-voice, offline-outbox,
                    build-adopt, voice-ready
 MOTION.md          every animation: purpose, ingredients, feel-check
 app/
@@ -72,7 +72,7 @@ app/
   index.tsx        redirect by session state
   (auth)/sign-in.tsx, invite.tsx, consent.tsx
   (tabs)/_layout.tsx                     Tabs + FloatingTabBar (animation none)
-  (tabs)/apps/index.tsx, (tabs)/apps/[slug].tsx (view=overview|data|recordings|structure), (tabs)/logs/index.tsx
+  (tabs)/apps/index.tsx, (tabs)/apps/[slug].tsx (view=overview|data|recordings|structure), (tabs)/notifications/index.tsx (logs.tsx redirects the old storelah://logs links)
   apps/[slug]/{identity,design}.tsx, capture/[id].tsx, held/[id].tsx          formSheets
   build/index.tsx, build/preview/[slug].tsx, chats/index.tsx, settings/{index,delete-account}.tsx,
   templates/{index,[slug]}.tsx, voice/index.tsx (dev build), dev/session.tsx (EXPO_PUBLIC_E2E=1 && __DEV__), +not-found.tsx
@@ -93,11 +93,11 @@ __tests__/
 | Area | Pattern |
 |---|---|
 | Root | `Stack`; `index` redirects by session state `loading|signedOut|needsCode|needsConsent|ready|readOnly` |
-| Tabs | custom `Tabs` + FloatingTabBar: Apps · GlassOrb · Logs; `animation:"none"`; hidden while chatting (documented deviation from NativeTabs: the orb is an action) |
+| Tabs | custom `Tabs` + FloatingTabBar: Apps · GlassOrb · Notifications (was Logs); `animation:"none"`; hidden while chatting (documented deviation from NativeTabs: the orb is an action) |
 | Per tab | native `Stack`, native headers, `headerLargeTitleEnabled` on lists |
 | Sheets | `presentation:"formSheet"`, ≤3 detents, grabber iOS only; identity, design, capture detail, held, build preview |
-| Entry points | Build via "+" on Apps; Settings via gear on Logs; Chats/Templates/Admin from Settings (`TabBar.tsx:11-13`, `logs/page.tsx:31-42`) |
-| Deep links | `storelah://logs?entry=<id>`, `storelah://apps/<slug>?view=&f=`, `storelah://build?c=`, `storelah://dev/session?cookie=` (E2E dev only) |
+| Entry points | Build via "+" on Apps; Settings via gear on Notifications; Chats/Templates/Admin from Settings (`TabBar.tsx:11-13`, `notifications/page.tsx`) |
+| Deep links | `storelah://notifications?entry=<id>` (`storelah://logs?entry=<id>` still lands there), `storelah://apps/<slug>?view=&f=`, `storelah://build?c=`, `storelah://dev/session?cookie=` (E2E dev only) |
 | Android back | cancels live recording, exits edit mode, closes sheets (`BackHandler` in reducers, tested) |
 
 ## Data and state

@@ -75,7 +75,7 @@ export type JobsOptions<X> = {
 export const DEFAULTS = { concurrency: 4, maxAttempts: 3, staleMs: 3 * 60_000, retryDelayMs: 2_000 } as const;
 
 /**
- * Why a capture was given up on, as the Logs page shows it. Never the raw error: a provider's or the database's message
+ * Why a capture was given up on, as the Notifications page shows it. Never the raw error: a provider's or the database's message
  * can carry internals (hosts, model ids, request ids), so it stays in the server log (each failed attempt is logged).
  */
 export function giveUpReason(attempts: number, interrupted = false): string {

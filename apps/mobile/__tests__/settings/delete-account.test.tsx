@@ -9,6 +9,7 @@ import { DeleteAccount } from "@/features/profile/DeleteAccount";
 import { useMe } from "@/lib/api/queries/me";
 import { authClient } from "@/lib/auth/client";
 import { registerOutbox } from "@/lib/auth/sign-out";
+import { DARK_INK, DarkInkProvider, PLACEHOLDER } from "@/ui/tokens";
 
 // Node's crypto, typed here because the app's tsconfig has no Node types.
 type NodeCrypto = {
@@ -84,6 +85,24 @@ function confirmDelete() {
 }
 
 describe("Delete account", () => {
+  it("draws its field in the band's inks under Settings' dark layout, and in the page's elsewhere", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DarkInkProvider>
+          <DeleteAccount userId="u1" />
+        </DarkInkProvider>
+      </QueryClientProvider>,
+    );
+    const field = screen.getByTestId("delete-confirm");
+    expect(field).toHaveStyle({ borderColor: DARK_INK.lineStrong, color: DARK_INK.ink });
+    expect(field.props.placeholderTextColor).toBe(DARK_INK.ink3);
+    expect(field.props.keyboardAppearance).toBe("dark");
+    screen.unmount();
+    show();
+    expect(screen.getByTestId("delete-confirm").props.placeholderTextColor).toBe(PLACEHOLDER);
+    expect(screen.getByTestId("delete-confirm").props.keyboardAppearance).toBe("default");
+  });
+
   it("refuses in a read-only session", () => {
     (useMe as jest.Mock).mockReturnValue({ data: { user: { id: "u1" }, readOnly: true } });
     render(

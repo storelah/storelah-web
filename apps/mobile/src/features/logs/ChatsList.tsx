@@ -1,4 +1,4 @@
-// The user's chats with the builder (web chats/page.tsx), grouped by day in the same rows as Logs; each reopens on
+// The user's chats with the builder (web chats/page.tsx), grouped by day in the same rows as Notifications; each reopens on
 // Build. Days are labelled against when the list was fetched, never the clock at render time.
 import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
@@ -39,6 +39,7 @@ export function ChatsList() {
           lead={<Tile icon="chats" />}
           title={c.title || "Untitled"}
           meta={`Updated ${timeOfDay(c.updatedAt)}`}
+          divider={!item.last}
           onPress={() => router.push(LINKS.chat(c.id))}
         />
       );

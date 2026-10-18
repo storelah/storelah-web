@@ -2,7 +2,7 @@
 
 /**
  * Edit how an app appears on the home screen: its name and icon (each icon brings its own colour), with a live preview.
- * A bottom sheet (Vaul, like the Logs drawer): the preview and the Save button stay in view while the
+ * A bottom sheet (Vaul, like the Notifications drawer): the preview and the Save button stay in view while the
  * icon list scrolls, so it never runs past the screen. Opened from the long-press menu on the apps grid,
  * by tapping an app while the grid shakes, and from the icon beside an app's title.
  */

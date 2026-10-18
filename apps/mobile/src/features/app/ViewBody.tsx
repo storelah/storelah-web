@@ -1,6 +1,6 @@
 // The views of the app page under its header: the Overview (the renderer, over the batch data query, then "Add
 // Component" for a writable session), My data (every table's entries, with add, delete and undo: DataTables) and
-// Settings (the structure editor: name and icon, columns, components, publish, delete); Recordings has its own feed.
+// Settings (the structure editor: name, columns, components, publish, delete); Recordings has its own feed.
 import type { AppViewName } from "@storelah/shared/app/views";
 
 import { AddComponentButton } from "@/features/design/DesignViewBox";

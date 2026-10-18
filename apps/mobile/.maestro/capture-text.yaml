@@ -1,7 +1,7 @@
 # Typed capture end to end: in the Gym app, "Type instead" beside the orb → type → send. A card above the orb follows
-# the entry ("Working out what you said", "Filing in …") until it is saved: "Saved to Gym" while its values are still
+# the entry ("Working out what you said", "Choosing where to save") until it is saved: "Saved to Gym" while its values are still
 # being filled in, then "Saved to Workouts" (the table) once they are, as on the web; it rests only a moment once
-# ticked. Then the entry shows in the app's data, in its Recordings and at the top of Logs. Needs the
+# ticked. Then the entry shows in the app's data, in its Recordings and at the top of Notifications. Needs the
 # web server's AI (Qwen) configured.
 appId: com.storelah.app
 name: Capture a typed entry
@@ -16,7 +16,7 @@ tags: [capture]
     env:
       TEXT: "Gym: leg press 3 sets of 10 at 80kg"
 # The fast path can file a short entry within a second or two, and the ticked card rests only a moment: the card is
-# looked at while it is there, and what proves the save is the entry in the app's data, Recordings and Logs below.
+# looked at while it is there, and what proves the save is the entry in the app's data, Recordings and Notifications below.
 - extendedWaitUntil:
     visible:
       id: "job-card-body-.*"
@@ -30,17 +30,17 @@ tags: [capture]
     commands:
       # The card's status is read as part of its label, so match anywhere in it.
       - extendedWaitUntil:
-          visible: ".*(Saved to (Gym|Workouts)|Not saved).*"
+          visible: ".*(Saved to (Gym|Workouts)|Couldn't save).*"
           timeout: 90000
           optional: true
       - takeScreenshot: SIM-M6-capture-text-saved
-# A failed entry keeps its card ("Not saved"); a filed one ticks and leaves on its own.
-- assertNotVisible: ".*Not saved.*"
+# A failed entry keeps its card ("Couldn't save"); a filed one ticks and leaves on its own.
+- assertNotVisible: ".*Couldn't save.*"
 - extendedWaitUntil:
     notVisible:
       id: "job-card-.*"
     timeout: 90000
-- assertNotVisible: ".*Not saved.*"
+- assertNotVisible: ".*Couldn't save.*"
 # Maestro hides the keyboard after typing with a swipe, which can scroll the page under the header: back to the top.
 - repeat:
     times: 2
@@ -62,11 +62,11 @@ tags: [capture]
 - extendedWaitUntil:
     visible: ".*leg press 3 sets of 10 at 80kg.*"
     timeout: 20000
-- assertNotVisible: "Recordings did not load"
+- assertNotVisible: "Couldn't load recordings"
 - tapOn:
-    id: "tab-logs"
+    id: "tab-notifications"
 - extendedWaitUntil:
     visible: ".*leg press 3 sets of 10 at 80kg.*"
     timeout: 20000
-- assertNotVisible: "Your logs did not load"
+- assertNotVisible: "Couldn't load notifications"
 - takeScreenshot: SIM-M6-capture-text-logs

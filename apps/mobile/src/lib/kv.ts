@@ -8,7 +8,7 @@ type KvSchema = {
   "storelah:onboarded": boolean;
   /** Who gave the AI processing consent on this device, and when (ISO). Consent is personal, so it is per user. */
   "storelah:consent": { userId: string; at: string };
-  /** ISO time of the last visit to Logs (unread badge). */
+  /** ISO time of the last visit to Notifications (unread badge). */
   "storelah:logsVisit": string;
   "storelah:buildModel": string;
   /** The voice session's speech settings: a voice per language and the echo guard (shared BrowserSpeechSettings). */
