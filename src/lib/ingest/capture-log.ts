@@ -57,9 +57,12 @@ export function clipTranscript(text: string | null | undefined): string | undefi
 }
 
 /**
- * The fields of one line. Confidence: `confidence` is what decided (the row's), `confidenceRaw` the decision model's
- * own (decision.targetConfidence, or decision.rawConfidence when a calibration step recorded one), and
- * `confidenceCalibrated` when the decision holds a calibrated value. Unknown parts are left out, not null.
+ * The fields of one line. Confidence: `confidence` is what decided (the row's), `confidenceRaw` the fused route's own
+ * (decision.rawConfidence; decision.targetConfidence on rows from before calibration), and `confidenceCalibrated` when
+ * the tenant's curve was applied (decision.calibration.applied, src/lib/ingest/calibration.ts). `memory` counts the
+ * similar past entries DECIDE saw, `noneDiscounted` marks a "none of these" that fill-ability outweighed, `duplicateOf`
+ * and `decimals` the values step's dedup and decimal recovery (src/lib/ingest/values.ts). Unknown parts are left out,
+ * not null.
  */
 export function captureLine(obs: CaptureObservation, capture: LoggedCapture | null, failure?: unknown): Record<string, unknown> {
   const d = obj(capture?.decision);
@@ -67,6 +70,8 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
   const target = obj(d.target);
   const app = obj(d.app);
   const rescued = obj(d.rescued);
+  const calibration = obj(d.calibration);
+  const route = obj(d.route);
   const suggestions = Array.isArray(d.suggestions) ? (d.suggestions as Record<string, unknown>[]) : [];
   const timings = { ...obs.timings, ...(obj(capture?.timings) as Record<string, number>) };
   const top = suggestions[0];
@@ -82,7 +87,11 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
     held: capture?.status === "needs_confirmation" ? (str(d.unfilled) ? `unfilled:${String(d.unfilled)}` : "unsure") : undefined,
     confidence: round3(capture?.confidence),
     confidenceRaw: round3(d.rawConfidence ?? d.targetConfidence),
-    confidenceCalibrated: round3(d.calibratedConfidence ?? d.calibrated),
+    confidenceCalibrated: calibration.applied === true ? round3(calibration.value) : round3(d.calibratedConfidence),
+    memory: Array.isArray(d.memory) && d.memory.length ? d.memory.length : undefined,
+    noneDiscounted: route.noneDiscounted === true || undefined,
+    duplicateOf: str(d.duplicateOf),
+    decimals: Array.isArray(d.decimalsRecovered) && d.decimalsRecovered.length ? d.decimalsRecovered.length : undefined,
     decideModel: str(d.model),
     extractPath: str(d.extractPath) ?? str(rescued.extractPath),
     extractReason: str(d.extractReason) ?? str(rescued.extractReason),

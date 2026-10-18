@@ -56,6 +56,13 @@ test("schemaTerms: app and table names, then option labels, then spoken currency
   assert.deepEqual(s.units, ["seedlings", "euro"], "short units (kg) and codes (eur) are not hints");
 });
 
+test("schemaTerms: a money field without its own currency is named in the tenant's currency (Intl when not listed)", () => {
+  const LEDGER: KeytermTable = { id: "l1", label: "Charges", app: { name: "Ledger" }, fields: [{ key: "amount", type: "currency" }] };
+  assert.deepEqual(schemaTerms([LEDGER], { currency: "GBP", locale: "en-GB" }).units, ["pound", "quid"]);
+  assert.ok(schemaTerms([LEDGER], { currency: "PLN", locale: "en" }).units.some((w) => w.startsWith("zlot")), "a currency CURRENCY_WORDS lacks");
+  assert.deepEqual(schemaTerms([SHOP], { currency: "GBP" }).units, ["euro"], "the field's own currency wins");
+});
+
 test("frequentTerms: repeated short values as phrases, then words counted once per record", () => {
   const rec = (collectionId: string, data: Record<string, unknown>): KeytermRecord => ({ collectionId, data });
   const records = [

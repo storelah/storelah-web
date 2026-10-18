@@ -111,6 +111,8 @@ test("the tenant's currency: code, symbol and name count as money words", () => 
   assert.deepEqual(vals("bus 300 yen", as("JPY", "ja-JP")).map((x) => [x.role, x.value]), [["amount", 300]]);
   assert.deepEqual(vals("kopi Rp 15000", as("IDR", "id-ID")).map((x) => [x.role, x.value]), [["amount", 15000]]);
   assert.deepEqual(vals("taxi 250 rupees", as("INR", "en-IN")).map((x) => [x.role, x.value]), [["amount", 250]]);
+  // Everyday names Intl does not know come from the shared table of spoken currency names.
+  assert.deepEqual(vals("parking 4 quid", as("GBP", "en-GB")).map((x) => [x.role, x.value]), [["amount", 4]]);
   // The built-in words still count for every tenant.
   assert.deepEqual(vals("lunch 12 ringgit", as("USD", "en-US")).map((x) => [x.role, x.value]), [["amount", 12]]);
   // Without a currency word a bare number stays a number.

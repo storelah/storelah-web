@@ -430,15 +430,16 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const listing = listCollectionsCached(input.tenantId, input.appId);
   if (fresh && !stt) {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // The tenant's profile is read alongside (it names a money field's currency when the field stores none).
     const early = await Promise.race([
-      listing.then(
-        (r) => r.collections,
+      Promise.all([listing, localeRead]).then(
+        ([r, loc]) => ({ collections: r.collections, loc }),
         () => null,
       ),
       new Promise<null>((ok) => (timer = setTimeout(() => ok(null), keytermWaitMs()))),
     ]);
     clearTimeout(timer);
-    sttTerms = early ? termsFromSchema(early) : [];
+    sttTerms = early ? termsFromSchema(early.collections, early.loc) : [];
     stt = startStt(fresh, sttTerms);
   }
   const { collections, hit } = await listing.catch(async (e: unknown) => {
@@ -452,7 +453,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   stage("listCollections", Date.now() - lc);
   timings.listCollectionsCached = hit ? 1 : 0;
   // The next capture's hint: the schema's terms now, the person's frequent words read in the background (cached).
-  if (hintOn && collections.length > 0) void refreshKeyterms(input.tenantId, input.appId, collections, (tables) => loadRecentTexts(input.tenantId, tables));
+  if (hintOn && collections.length > 0)
+    void localeRead.then((loc) => refreshKeyterms(input.tenantId, input.appId, collections, (tables) => loadRecentTexts(input.tenantId, tables), Date.now, loc));
 
   // Context from the person's own data, read while speech-to-text runs: the newest rows of every table (memory.ts) and
   // the tenant's calibration curve (calibration.ts, cached in process). Neither is on the critical path; the similar-
@@ -520,7 +522,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       if (heard !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${heard ? "stripped it" : "nothing else was heard"}`);
       // Number homophones ("tree ringgit" → "three ringgit") where only a number makes sense, when the tenant has a
       // number or currency field to put it in (src/lib/ingest/homophones.ts).
-      const repaired = repairNumberHomophones(heard, numberContext(collections.flatMap((c) => c.fields)));
+      const repaired = repairNumberHomophones(heard, numberContext(collections.flatMap((c) => c.fields), await localeRead));
       transcript = repaired.text;
       language = tr.language;
       input.onTranscript?.(transcript, language);

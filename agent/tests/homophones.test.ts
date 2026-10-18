@@ -106,3 +106,14 @@ test("the fixes list says what changed and where", () => {
   assert.equal(said.slice(r.fixes[1].index, r.fixes[1].index + 4), "tree", "indices are into the text as heard");
   assert.equal(r.text, "Parking four ringgit and tolls three ringgit");
 });
+
+test("a money field without its own currency reads in the tenant's, named by Intl when the table of names lacks it", () => {
+  // No currency stored on the field: the tenant profile decides (src/lib/ingest/locale.ts), not a built-in default.
+  const zloty = numberContext([{ type: "currency" }], { currency: "PLN", locale: "pl-PL" });
+  assert.equal(repairNumberHomophones("Bread tree zloty", zloty).text, "Bread three zloty");
+  const pounds = numberContext([{ type: "currency" }], { currency: "GBP", locale: "en-GB" });
+  assert.equal(repairNumberHomophones("Coffee to pounds", pounds).text, "Coffee two pounds");
+  // A field that stores its own currency keeps it whatever the tenant's is.
+  const yen = numberContext([{ type: "currency", options: { currency: "JPY" } }], { currency: "GBP" });
+  assert.equal(repairNumberHomophones("Tea tree yen", yen).text, "Tea three yen");
+});

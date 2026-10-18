@@ -17,8 +17,11 @@
  * Pure parts (schemaTerms, frequentTerms, mergeTerms) are exported for the tests; the loader is passed in.
  */
 import { keyterms as clampTerms, KEYTERM_LIMITS } from "@/lib/ai/asr";
-import { CURRENCY_WORDS } from "./homophones";
+import { currencyNames, CURRENCY_WORDS } from "./parse";
 import { FILLER_WORDS, wordsOf } from "./vocab-echo";
+
+/** The tenant's locale profile as this module reads it: a money field without its own currency is in `currency`. */
+export type KeytermProfile = { currency?: string; locale?: string };
 
 /** A table as this module reads it (a subset of what listCollections returns). */
 export type KeytermTable = {
@@ -53,7 +56,8 @@ const STOPWORDS = new Set(
 );
 
 /** Names of apps and tables, then option labels, then currencies and units, each list in schema order. */
-export function schemaTerms(tables: readonly KeytermTable[]): { names: string[]; labels: string[]; units: string[] } {
+export function schemaTerms(tables: readonly KeytermTable[], profile: KeytermProfile = {}): { names: string[]; labels: string[]; units: string[] } {
+  const fallback = (profile.currency || "MYR").toUpperCase();
   const names: string[] = [];
   const labels: string[] = [];
   const units: string[] = [];
@@ -63,9 +67,10 @@ export function schemaTerms(tables: readonly KeytermTable[]): { names: string[];
     for (const f of t.fields) {
       if (f.type === "select") for (const c of f.options?.choices ?? []) labels.push(c.label || c.value);
       if (f.type === "currency") {
-        const code = (f.options?.currency || "MYR").toUpperCase();
-        // Only the spoken names: codes ("myr") and the cent words are not what speech-to-text needs help with.
-        const said = (CURRENCY_WORDS[code] ?? []).filter((w) => w.length > 3 && w !== code.toLowerCase() && !/^(cents|pence|bucks|sen)$/.test(w));
+        const code = (f.options?.currency || fallback).toUpperCase();
+        // Only the spoken names: codes ("myr") and the cent words are not what speech-to-text needs help with. A
+        // currency the table does not list is named by Intl in the tenant's locale.
+        const said = (CURRENCY_WORDS[code] ?? currencyNames(code, profile.locale)).filter((w) => w.length > 3 && w !== code.toLowerCase() && !/^(cents|pence|bucks|sen)$/.test(w));
         units.push(...said);
       }
       if (f.type === "number" && f.options?.unit && f.options.unit.length > 2) units.push(f.options.unit);
@@ -135,8 +140,8 @@ export function mergeTerms(groups: { names: string[]; labels: string[]; units: s
 }
 
 /** The schema terms alone (no records): what a first capture on a cold process sends. */
-export function termsFromSchema(tables: readonly KeytermTable[]): string[] {
-  return mergeTerms(schemaTerms(tables));
+export function termsFromSchema(tables: readonly KeytermTable[], profile: KeytermProfile = {}): string[] {
+  return mergeTerms(schemaTerms(tables, profile));
 }
 
 /** A tenant's cached hint: the schema's terms as of `schemaKey`, and the frequent ones read at `at`. */
@@ -185,9 +190,10 @@ export function refreshKeyterms(
   tables: readonly KeytermTable[],
   loadRecent: (tables: readonly KeytermTable[]) => Promise<KeytermRecord[]>,
   now: () => number = Date.now,
+  profile: KeytermProfile = {},
 ): Promise<void> {
   const key = cacheKey(tenantId, appId);
-  const schema = schemaTerms(tables);
+  const schema = schemaTerms(tables, profile);
   const schemaKey = JSON.stringify(schema);
   const prev = cache().get(key);
   let entry: Entry = prev ?? { schemaKey: "", schema, phrases: [], words: [], terms: [], at: 0, refreshing: false };

@@ -47,6 +47,68 @@ function lastWord(name: string | undefined): string | null {
 }
 
 /**
+ * Spoken names of currencies by ISO 4217 code, including the everyday ones Intl does not know ("quid", "bucks"):
+ * generic locale data, not any one app's vocabulary. The parser, the number-homophone repair and the key terms read it.
+ */
+export const CURRENCY_WORDS: Record<string, string[]> = {
+  MYR: ["ringgit", "rm", "sen"],
+  SGD: ["dollar", "sgd", "cents"],
+  USD: ["dollar", "usd", "bucks", "cents"],
+  AUD: ["dollar", "aud", "cents"],
+  CAD: ["dollar", "cad", "cents"],
+  NZD: ["dollar", "nzd", "cents"],
+  HKD: ["dollar", "hkd", "cents"],
+  TWD: ["dollar", "ntd", "twd"],
+  EUR: ["euro", "eur", "cents"],
+  GBP: ["pound", "quid", "pence", "gbp"],
+  JPY: ["yen", "jpy"],
+  CNY: ["yuan", "rmb", "renminbi", "cny"],
+  INR: ["rupee", "inr"],
+  IDR: ["rupiah", "idr"],
+  PHP: ["peso", "php"],
+  THB: ["baht", "thb"],
+  VND: ["dong", "vnd"],
+  KRW: ["won", "krw"],
+  BND: ["dollar", "bnd"],
+  CHF: ["franc", "chf"],
+  AED: ["dirham", "aed"],
+  SAR: ["riyal", "sar"],
+  PKR: ["rupee", "pkr"],
+  BDT: ["taka", "bdt"],
+  LKR: ["rupee", "lkr"],
+};
+
+const names = new Map<string, string[]>();
+/**
+ * The spoken names of a currency from Intl, lower-cased: the last word of its singular and plural names in `locale` and
+ * in English ("pound", "pounds", "zloty", "euros"). Built once per currency and locale; empty for an unknown code or an
+ * engine without the data. Shared by the parser, the number-homophone repair and the speech-to-text key terms.
+ */
+export function currencyNames(currency: string | undefined, locale?: string): string[] {
+  const code = currency?.toUpperCase();
+  if (!code || !/^[A-Z]{3}$/.test(code)) return [];
+  const key = `${code}|${locale ?? ""}`;
+  const hit = names.get(key);
+  if (hit) return hit;
+  const out = new Set<string>();
+  const add = (w: string | null) => {
+    if (w && !["a", "an", "the", "of", "k"].includes(w)) out.add(w);
+  };
+  for (const loc of new Set([locale, "en"].filter((l): l is string => !!l))) {
+    try {
+      for (const n of [1, 2]) add(lastWord(new Intl.NumberFormat(loc, { style: "currency", currency: code, currencyDisplay: "name" }).formatToParts(n).find((x) => x.type === "currency")?.value));
+      const DN = (Intl as unknown as { DisplayNames?: new (l: string[], o: { type: string }) => { of(c: string): string | undefined } }).DisplayNames;
+      if (DN) add(lastWord(new DN([loc], { type: "currency" }).of(code)));
+    } catch {
+      // No names in this engine: the code and symbols still count.
+    }
+  }
+  const list = [...out];
+  names.set(key, list);
+  return list;
+}
+
+/**
  * The money words for a tenant's currency, built once per currency and locale: the built-in words plus the code
  * ("usd"), the symbols Intl writes for it ("£", "rp", "kr"), and the last word of its singular and plural names in the
  * tenant's locale and in English ("pound", "pounds", "rupiah", "euro", "euros").
@@ -77,14 +139,9 @@ function moneyVocab(currency: string | undefined, locale: string | undefined): M
         // An engine without this currency's data: the code still counts.
       }
     }
-    try {
-      for (const n of [1, 2]) add(lastWord(new Intl.NumberFormat(loc, { style: "currency", currency: code, currencyDisplay: "name" }).formatToParts(n).find((x) => x.type === "currency")?.value), false);
-      const DN = (Intl as unknown as { DisplayNames?: new (l: string[], o: { type: string }) => { of(c: string): string | undefined } }).DisplayNames;
-      if (DN) add(lastWord(new DN([loc], { type: "currency" }).of(code)), false);
-    } catch {
-      // No names in this engine: the code and symbols still count.
-    }
   }
+  for (const w of currencyNames(code, locale)) add(w, false);
+  for (const w of CURRENCY_WORDS[code] ?? []) add(w, false);
   // Never a currency on their own, whatever a name ends in.
   for (const w of ["a", "an", "the", "of", "k"]) {
     suffix.delete(w);

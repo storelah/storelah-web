@@ -20,8 +20,11 @@ test("a saved capture: table, confidence, extract path, stt model and timings; t
       model: "jev-latest",
       app: { id: "a", name: "Garden Journal" },
       target: { collectionId: "c", key: "plantings", label: "Plantings" },
-      targetConfidence: 0.88,
-      calibratedConfidence: 0.93,
+      targetConfidence: 0.93,
+      rawConfidence: 0.88,
+      calibration: { raw: 0.88, value: 0.93, n: 40, applied: true },
+      route: { noneDiscounted: true },
+      memory: [{ transcript: "Planted two", collectionId: "c", similarity: 0.6, strong: true }],
       extractPath: "fast",
       stt: { route: "openrouter", model: "x-ai/grok-stt-1.0", attempts: 2, hedged: false, keyterms: 12, homophones: ["tree->three"] },
     },
@@ -32,9 +35,26 @@ test("a saved capture: table, confidence, extract path, stt model and timings; t
   assert.ok(!JSON.stringify(line).includes(obs.tenantId), "never the tenant id itself");
   assert.deepEqual([line.status, line.app, line.table, line.extractPath, line.records], ["saved", "Garden Journal", "Plantings", "fast", 1]);
   assert.deepEqual([line.confidence, line.confidenceRaw, line.confidenceCalibrated], [0.912, 0.88, 0.93]);
+  assert.deepEqual([line.memory, line.noneDiscounted], [1, true]);
   assert.deepEqual(line.stt, { route: "openrouter", model: "x-ai/grok-stt-1.0", attempts: 2, keyterms: 12, homophones: ["tree->three"] });
   assert.deepEqual(line.timings, { transcribe: 910, decide: 410, total: 1580 }, "the row's timings win");
   assert.equal((line.transcript as string).length, TRANSCRIPT_CHARS + 1);
+});
+
+test("raw confidence only when the curve was not applied; dedup and decimal recovery are flagged", () => {
+  const line = captureLine(obs, {
+    id: "cap-9",
+    kind: "voice",
+    status: "saved",
+    decision: {
+      targetConfidence: 0.7,
+      rawConfidence: 0.7,
+      calibration: { raw: 0.7, value: 0.7, n: 0, applied: false },
+      duplicateOf: "cap-8",
+      decimalsRecovered: [{ field: "price", from: 1569, to: 15.69 }],
+    },
+  });
+  assert.deepEqual([line.confidenceRaw, line.confidenceCalibrated, line.duplicateOf, line.decimals], [0.7, undefined, "cap-8", 1]);
 });
 
 test("a held capture names its top suggestion and why it was held", () => {

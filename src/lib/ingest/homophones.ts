@@ -19,6 +19,9 @@
  * Which words are currencies and units comes from the tenant's own schema (each currency field's ISO code, each number
  * field's unit) plus the common currency names, so the rule is the same for every app. Pure and fast.
  */
+import { currencyNames, CURRENCY_WORDS } from "./parse";
+
+export { CURRENCY_WORDS };
 
 /** A field as this step reads it: its type and options (a currency field's code, a number field's unit). */
 export type NumberFieldLike = { type: string; options?: { currency?: string; unit?: string } | null };
@@ -36,34 +39,6 @@ export type NumberContext = {
 
 export type HomophoneFix = { from: string; to: string; index: number };
 
-/** Spoken names of currencies by ISO 4217 code: generic locale data, not any one app's vocabulary. */
-export const CURRENCY_WORDS: Record<string, string[]> = {
-  MYR: ["ringgit", "rm", "sen"],
-  SGD: ["dollar", "sgd", "cents"],
-  USD: ["dollar", "usd", "bucks", "cents"],
-  AUD: ["dollar", "aud", "cents"],
-  CAD: ["dollar", "cad", "cents"],
-  NZD: ["dollar", "nzd", "cents"],
-  HKD: ["dollar", "hkd", "cents"],
-  TWD: ["dollar", "ntd", "twd"],
-  EUR: ["euro", "eur", "cents"],
-  GBP: ["pound", "quid", "pence", "gbp"],
-  JPY: ["yen", "jpy"],
-  CNY: ["yuan", "rmb", "renminbi", "cny"],
-  INR: ["rupee", "inr"],
-  IDR: ["rupiah", "idr"],
-  PHP: ["peso", "php"],
-  THB: ["baht", "thb"],
-  VND: ["dong", "vnd"],
-  KRW: ["won", "krw"],
-  BND: ["dollar", "bnd"],
-  CHF: ["franc", "chf"],
-  AED: ["dirham", "aed"],
-  SAR: ["riyal", "sar"],
-  PKR: ["rupee", "pkr"],
-  BDT: ["taka", "bdt"],
-  LKR: ["rupee", "lkr"],
-};
 
 /** Understood whatever the tenant's currency: the names people use most. */
 const COMMON_CURRENCIES = ["dollar", "bucks", "buck", "cents", "cent", "ringgit", "rm"];
@@ -89,18 +64,24 @@ const WEAK: Record<string, string> = { for: "four", fore: "four", to: "two", too
 /** A word without a plural "s" ("dollars" → "dollar", "kgs" → "kg"); short words stay. */
 const singular = (w: string) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
 
-/** Builds the context from the tenant's tables' fields: the currencies and units they use. */
-export function numberContext(fields: readonly NumberFieldLike[]): NumberContext {
+/**
+ * Builds the context from the tenant's tables' fields: the currencies and units they use. A money field without its
+ * own currency reads in the tenant's (`profile.currency`, src/lib/ingest/locale.ts), and the tenant's currency is
+ * named as Intl names it in their locale, so a currency missing from CURRENCY_WORDS is still understood.
+ */
+export function numberContext(fields: readonly NumberFieldLike[], profile: { currency?: string; locale?: string } = {}): NumberContext {
   const currencies = new Set(COMMON_CURRENCIES);
+  const fallback = (profile.currency || "MYR").toUpperCase();
   const units = new Set<string>();
   let enabled = false;
   let wonIsCurrency = false;
   for (const f of fields) {
     if (f.type === "currency") {
       enabled = true;
-      const code = (f.options?.currency || "MYR").toUpperCase();
+      const code = (f.options?.currency || fallback).toUpperCase();
       currencies.add(code.toLowerCase());
       for (const w of CURRENCY_WORDS[code] ?? []) currencies.add(w);
+      for (const w of currencyNames(code, profile.locale)) currencies.add(singular(w));
       if (code === "KRW") wonIsCurrency = true;
     } else if (f.type === "number") {
       enabled = true;
