@@ -55,6 +55,7 @@ import { useHomeRows, useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
 import { EASE_UIKIT, SHEET_FADE_MS, SPRING_SETTLE, SPRING_SNAP } from "@/ui/motion";
+import { CapTextScale } from "@/ui/Text";
 import { COLORS, DarkInkProvider, HOME, SPACE } from "@/ui/tokens";
 
 import { AppSwitcher } from "./AppSwitcher";
@@ -312,96 +313,100 @@ export function HomeScreen() {
   useEffect(() => {
     setInline(inline);
   }, [inline, setInline]);
+  // Home is laid out in shares of the screen (the sheet's cap, the band, rows that fit over the orb), so its words grow
+  // with Dynamic Type only to TEXT_SCALE_CAP: past that they were cut off. The app page and the lists keep the full range.
   return (
-    <GestureDetector gesture={pan}>
-      <ScrollView
-        testID="home-scroll"
-        // While recording the page holds still, as the veil keeps every other page (the recording ends where it began).
-        scrollEnabled={!recording && overflows}
-        onContentSizeChange={onPageSize}
-        onLayout={onPageLayout}
-        style={styles.screen}
-        contentInsetAdjustmentBehavior="never"
-        // At least the screen's height, so the band runs down to the bar and its gaps can share what is left.
-        contentContainerStyle={[styles.content, { paddingBottom: barHeight }]}
-        scrollIndicatorInsets={{ bottom: tabBarInset }}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* The sheet's white continues above it when the page is pulled down. */}
-        <View pointerEvents="none" style={styles.overscroll} />
-        <View pointerEvents={recording ? "none" : "auto"} style={styles.sheetLayer}>
-          <TopSheet
-            bundle={bundle.data}
-            appName={app?.name ?? null}
-            onOpen={app ? open : null}
-            today={today}
-            onHeight={setSheetH}
-            floor={floor}
-            pull={pull}
-            latch={latch}
-            grow={grow}
-            leave={leave}
-          >
-            {/* A failed refetch over cached data keeps the data (Today does the same); only nothing at all is a failure. */}
-            {isError && !data ? (
-              <Banner
-                tone="bad"
-                title="Your apps did not load"
-                message="Check your connection, then try again."
-                action={{ label: "Try Again", onPress: () => void refetch() }}
-              />
-            ) : noApps ? (
-              <Starters />
-            ) : bundle.isError && !bundle.data ? (
-              <Banner
-                tone="bad"
-                title={`${app?.name ?? "This app"} did not load`}
-                message="Check your connection, then try again."
-                action={{ label: "Try Again", onPress: () => void bundle.refetch() }}
-              />
-            ) : undefined}
-          </TopSheet>
-        </View>
-        {/* Inset on the band, and only when there is one: no empty padding shifts the band. */}
-        {session === "readOnly" ? (
-          <View style={styles.notice} onLayout={onNotice}>
-            <ReadOnlyNotice />
-          </View>
-        ) : null}
-        <DarkInkProvider>
-          <Animated.View style={[styles.band, bandStyle]}>
-            <View style={styles.aboveSwitcher} testID="home-band-gap" />
-            <View onLayout={onSwitcher}>
-              {recording ? (
-                <ListeningHeader />
-              ) : apps.length > 0 ? (
-                <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} />
-              ) : null}
-            </View>
-            <View style={styles.belowSwitcher} testID="home-band-gap" />
-            <View onLayout={onCard} testID="home-today-slot">
-              {recording ? (
-                <ListenCard meter={meter} />
-              ) : bundle.data && collection ? (
-                <TodayCard
-                  bundle={bundle.data}
-                  collection={collection}
-                  cards={cards}
-                  onDismiss={dismiss}
-                  onOpenAll={openAll}
-                  room={room}
+    <CapTextScale>
+      <GestureDetector gesture={pan}>
+        <ScrollView
+          testID="home-scroll"
+          // While recording the page holds still, as the veil keeps every other page (the recording ends where it began).
+          scrollEnabled={!recording && overflows}
+          onContentSizeChange={onPageSize}
+          onLayout={onPageLayout}
+          style={styles.screen}
+          contentInsetAdjustmentBehavior="never"
+          // At least the screen's height, so the band runs down to the bar and its gaps can share what is left.
+          contentContainerStyle={[styles.content, { paddingBottom: barHeight }]}
+          scrollIndicatorInsets={{ bottom: tabBarInset }}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* The sheet's white continues above it when the page is pulled down. */}
+          <View pointerEvents="none" style={styles.overscroll} />
+          <View pointerEvents={recording ? "none" : "auto"} style={styles.sheetLayer}>
+            <TopSheet
+              bundle={bundle.data}
+              appName={app?.name ?? null}
+              onOpen={app ? open : null}
+              today={today}
+              onHeight={setSheetH}
+              floor={floor}
+              pull={pull}
+              latch={latch}
+              grow={grow}
+              leave={leave}
+            >
+              {/* A failed refetch over cached data keeps the data (Today does the same); only nothing at all is a failure. */}
+              {isError && !data ? (
+                <Banner
+                  tone="bad"
+                  title="Your apps did not load"
+                  message="Check your connection, then try again."
+                  action={{ label: "Try Again", onPress: () => void refetch() }}
                 />
-              ) : loadingApp ? (
-                <TodayCardLoading cards={cards} onDismiss={dismiss} room={room} />
-              ) : null}
+              ) : noApps ? (
+                <Starters />
+              ) : bundle.isError && !bundle.data ? (
+                <Banner
+                  tone="bad"
+                  title={`${app?.name ?? "This app"} did not load`}
+                  message="Check your connection, then try again."
+                  action={{ label: "Try Again", onPress: () => void bundle.refetch() }}
+                />
+              ) : undefined}
+            </TopSheet>
+          </View>
+          {/* Inset on the band, and only when there is one: no empty padding shifts the band. */}
+          {session === "readOnly" ? (
+            <View style={styles.notice} onLayout={onNotice}>
+              <ReadOnlyNotice />
             </View>
-            <View style={styles.foot} testID="home-band-gap" />
-            {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
-            <BinLayer stopped={recording} />
-          </Animated.View>
-        </DarkInkProvider>
-      </ScrollView>
-    </GestureDetector>
+          ) : null}
+          <DarkInkProvider>
+            <Animated.View style={[styles.band, bandStyle]}>
+              <View style={styles.aboveSwitcher} testID="home-band-gap" />
+              <View onLayout={onSwitcher}>
+                {recording ? (
+                  <ListeningHeader />
+                ) : apps.length > 0 ? (
+                  <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} />
+                ) : null}
+              </View>
+              <View style={styles.belowSwitcher} testID="home-band-gap" />
+              <View onLayout={onCard} testID="home-today-slot">
+                {recording ? (
+                  <ListenCard meter={meter} />
+                ) : bundle.data && collection ? (
+                  <TodayCard
+                    bundle={bundle.data}
+                    collection={collection}
+                    cards={cards}
+                    onDismiss={dismiss}
+                    onOpenAll={openAll}
+                    room={room}
+                  />
+                ) : loadingApp ? (
+                  <TodayCardLoading cards={cards} onDismiss={dismiss} room={room} />
+                ) : null}
+              </View>
+              <View style={styles.foot} testID="home-band-gap" />
+              {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
+              <BinLayer stopped={recording} />
+            </Animated.View>
+          </DarkInkProvider>
+        </ScrollView>
+      </GestureDetector>
+    </CapTextScale>
   );
 }
 

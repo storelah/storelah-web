@@ -18,6 +18,7 @@ import type { AppsResponse } from "@storelah/shared/api/contracts";
 
 import { useDisplayPrefs } from "@/ui/display-prefs";
 import { PressableScale } from "@/ui/Pressable";
+import { TEXT_SCALE_CAP } from "@/ui/Text";
 import { DARK_INK, FONTS, HOME, SPACE } from "@/ui/tokens";
 
 import { NameShine, useBinName } from "./BinFlight";
@@ -113,7 +114,12 @@ function SwitcherItem({ app, index, progress, selected, onSelect, onMeasure }: I
         accessibilityState={{ selected }}
         testID={`home-app-${app.slug}`}
       >
-        <Animated.Text allowFontScaling maxFontSizeMultiplier={2} numberOfLines={1} style={[styles.name, name]}>
+        <Animated.Text
+          allowFontScaling
+          maxFontSizeMultiplier={TEXT_SCALE_CAP}
+          numberOfLines={1}
+          style={[styles.name, name]}
+        >
           {app.name}
         </Animated.Text>
       </PressableScale>
