@@ -20,6 +20,7 @@ import { SPACE } from "@/ui/tokens";
 
 import { DayHeader, LogRow, dayItems, type DayItem } from "./LogRow";
 import { describe, titleOf } from "./marks";
+import { useWatchCaptures } from "./watch";
 
 export type CaptureRow = CapturesPage["rows"][number];
 type Item = DayItem<CaptureRow>;
@@ -62,6 +63,9 @@ export function LogsFeed({
   const rows = useMemo(() => data?.pages.flatMap((p) => p.rows) ?? [], [data]);
   const now = serverNow(data) ?? new Date(dataUpdatedAt).toISOString();
   const items = useMemo(() => dayItems(rows, (c) => c.createdAt, new Date(now)), [rows, now]);
+  // Entries still being worked on (here, on the web or another device) flip to their outcome while the screen is open.
+  const processing = useMemo(() => rows.filter((c) => c.status === "processing").map((c) => c.id), [rows]);
+  useWatchCaptures(processing);
 
   // As on the web (useLastVisit), the visit is recorded as soon as the screen is shown, so it does not depend on how
   // it is left: a phone usually leaves a tab by going to the background or being killed, which never blurs it. It is

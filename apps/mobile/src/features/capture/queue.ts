@@ -171,6 +171,20 @@ export function bindCaptureQueue(userId: string, o?: MobileQueueOptions): Captur
   return made.queue;
 }
 
+/** Whether the bound queue follows this capture (and announces its outcome), so a list need not follow it too. */
+export function isFollowing(captureId: string): boolean {
+  return bound?.queue.isFollowing(captureId) ?? false;
+}
+
+/**
+ * Follows one capture over GET /api/captures/:id/events on one of the bound queue's stream slots (shared by the dock
+ * and the lists: past MAX_STREAMS a capture is polled instead; ended by the queue's close on sign-out or an account
+ * switch). Returns the close, or null (no queue bound, or no slot free): poll instead.
+ */
+export function openCaptureStream(...args: Parameters<CaptureQueue["openCaptureStream"]>): (() => void) | null {
+  return bound?.queue.openCaptureStream(...args) ?? null;
+}
+
 /** Drops the bound queue (sign-out, account switch). Its cards go with it. */
 export function unbindCaptureQueue(): void {
   unbind();

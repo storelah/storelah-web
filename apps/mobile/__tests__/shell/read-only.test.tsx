@@ -19,6 +19,7 @@ jest.mock("@/lib/api/queries/captures", () => ({
   serverNow: () => undefined,
   useCaptures: () => ({ data: undefined, isPending: true, isError: false, refetch: jest.fn(), dataUpdatedAt: 0 }),
 }));
+jest.mock("@/features/logs/watch", () => ({ useWatchCaptures: jest.fn() }));
 jest.mock("@/lib/api/queries/templates", () => ({ useTemplates: jest.fn() }));
 jest.mock("@/lib/api/queries/apps", () => ({
   useApps: () => ({ data: undefined, isPending: true, isError: false, refetch: jest.fn() }),
