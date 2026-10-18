@@ -39,6 +39,9 @@ import { putObject } from "@/lib/storage/s3";
 import { UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
+import { keytermWaitMs, peekKeyterms, RECENT_PER_TABLE, refreshKeyterms, termsFromSchema, type KeytermRecord, type KeytermTable } from "@/lib/ingest/keyterms";
+import { numberContext, repairNumberHomophones } from "@/lib/ingest/homophones";
+import { failureCode, logCapture, warnStage, type CaptureObservation } from "@/lib/ingest/capture-log";
 import { stageReporter } from "@/lib/ingest/stages";
 import { askJev, jevAvailable } from "./jev";
 import { traced } from "./tracing";
@@ -287,7 +290,37 @@ async function extractEntries(transcript: string, collection: Pick<CollectionCtx
 }
 
 /** One capture, end to end, as one LangSmith run in STORELAH-INGEST-DATA-AND-BIN. */
-export const runCapture = traced("ingest-capture", runCaptureInner, { project: "ingest" });
+export const runCapture = traced("ingest-capture", observedCapture, { project: "ingest" });
+
+/**
+ * runCaptureInner with its outcome logged: one structured line per capture (src/lib/ingest/capture-log.ts), with the
+ * stage it reached and its timings, also when the attempt throws (the job retries it).
+ */
+async function observedCapture(input: CaptureInput): Promise<CaptureResult> {
+  const began = Date.now();
+  const obs: CaptureObservation = { tenantId: input.tenantId, captureId: input.captureId, kind: input.kind, stage: null, timings: {}, ms: 0, dryRun: input.persist === false };
+  const watched: CaptureInput = {
+    ...input,
+    onStage: (name, ms) => {
+      obs.timings[name] = ms;
+      input.onStage?.(name, ms);
+    },
+    onStageStart: (stage, detail) => {
+      obs.stage = stage;
+      input.onStageStart?.(stage, detail);
+    },
+  };
+  try {
+    const result = await runCaptureInner(watched);
+    obs.ms = Date.now() - began;
+    logCapture(obs, result.capture);
+    return result;
+  } catch (e) {
+    obs.ms = Date.now() - began;
+    logCapture(obs, null, e);
+    throw e;
+  }
+}
 
 /** Why the LLM extracted (or would have) when the pre-Jev guess is used: only reasons Jev's labels cannot fix. */
 const SPECULATE_ON = new Set(["a value went into no field", "several text fields", "long text"]);
@@ -307,40 +340,63 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const report = stageReporter(onStageStart ? (s) => onStageStart(s.stage, s.detail) : undefined);
   let transcript = input.text?.trim() ?? "";
   let language: string | undefined;
-  let sttInfo: { route: string; model?: string; attempts: number; hedged: boolean; keyterms?: number; failures?: string[] } | undefined;
+  let sttInfo:
+    | { route: string; model?: string; attempts: number; hedged: boolean; keyterms?: number; failures?: string[]; fallbackFrom?: string; primaryFailures?: string[]; homophones?: string[] }
+    | undefined;
   let sttFailed = false;
 
   // The table this tenant saved into last: the guess a speculative extraction starts on. Read once per process.
   const recent = lastTable(input.tenantId) ? Promise.resolve(lastTable(input.tenantId)) : loadLastTable(input.tenantId).catch(() => null);
 
-  // Speech-to-text starts at once unless it takes the apps' and tables' names as key terms (OPENROUTER_STT_KEYTERMS,
-  // off by default): then it waits for them below. Hedged and bounded (asr.ts): at most 3 paid requests per attempt,
-  // ~2.2 s each on a short clip. A clip that came back empty fails the capture below with a plain reason (decision.stt.failures
-  // keeps internal codes only; the provider's text stays in the server log and the usage log). Any other failure is
-  // thrown, so the job retries the capture with backoff (src/lib/ingest/jobs.ts).
+  // Speech-to-text starts at once. With the key-term hint (on unless OPENROUTER_STT_KEYTERMS=false) it carries the
+  // tenant's terms (src/lib/ingest/keyterms.ts), cached per process, fresh or stale; only the first capture of a tenant
+  // in this process waits for the apps and tables, at most CAPTURE_KEYTERMS_WAIT_MS, then starts with what it has.
+  // Hedged and bounded (asr.ts): at most 3 paid requests per attempt (plus one to the fallback model when grok heard
+  // nothing), ~2.2 s each on a short clip. A clip that came back empty fails the capture below with a plain reason
+  // (decision.stt.failures keeps internal codes only; the provider's text stays in the server log and the usage log).
+  // Any other failure is thrown, so the job retries the capture with backoff (src/lib/ingest/jobs.ts).
   const fresh = input.kind === "voice" && !input.heard?.trim() ? input.audio : undefined;
   if (input.kind === "voice" && !input.heard?.trim() && !input.audio) throw new Error("voice capture needs audio");
   let t0 = Date.now();
-  const startStt = (audio: NonNullable<CaptureInput["audio"]>, names: string[]) => {
+  const startStt = (audio: NonNullable<CaptureInput["audio"]>, terms: string[]) => {
     report("transcribing");
     t0 = Date.now();
-    return withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, names), "ingest").catch((e: unknown) => e as Error);
+    return withUsageStep("asr", () => transcribe(audio.buffer, audio.mimeType, terms), "ingest").catch((e: unknown) => e as Error);
   };
-  let stt: Promise<Transcription | Error> | null = fresh && !sttUsesVocabulary() ? startStt(fresh, []) : null;
+  const hintOn = sttUsesVocabulary();
+  let sttTerms: string[] = fresh && hintOn ? (peekKeyterms(input.tenantId, input.appId) ?? []) : [];
+  let stt: Promise<Transcription | Error> | null = fresh && (!hintOn || sttTerms.length > 0) ? startStt(fresh, sttTerms) : null;
 
-  // The apps' and tables' names: the speaker's own vocabulary (the key-term hint, when on) and the tables to file
-  // into. Cached per tenant for CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm
-  // process; on a cold one it now overlaps speech-to-text.
+  // The apps' and tables' names: the speaker's own vocabulary and the tables to file into. Cached per tenant for
+  // CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm process; on a cold one it
+  // overlaps speech-to-text.
   const lc = Date.now();
-  const { collections, hit } = await listCollectionsCached(input.tenantId, input.appId).catch(async (e: unknown) => {
+  const listing = listCollectionsCached(input.tenantId, input.appId);
+  if (fresh && !stt) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const early = await Promise.race([
+      listing.then(
+        (r) => r.collections,
+        () => null,
+      ),
+      new Promise<null>((ok) => (timer = setTimeout(() => ok(null), keytermWaitMs()))),
+    ]);
+    clearTimeout(timer);
+    sttTerms = early ? termsFromSchema(early) : [];
+    stt = startStt(fresh, sttTerms);
+  }
+  const { collections, hit } = await listing.catch(async (e: unknown) => {
     // Speech-to-text is not left running unobserved: its answer is saved on the row first (onTranscript), so the job's
-    // retry reuses it instead of paying for it again. It was started without names, so there is no echo to strip.
+    // retry reuses it instead of paying for it again.
     const tr = await stt;
-    if (tr && !(tr instanceof Error) && tr.text) input.onTranscript?.(tr.text, tr.language);
+    const text = tr && !(tr instanceof Error) ? stripVocabularyEcho(tr.text, sttTerms, { minRun: 4, ordered: true }) : "";
+    if (text) input.onTranscript?.(text, tr && !(tr instanceof Error) ? tr.language : undefined);
     throw e;
   });
   stage("listCollections", Date.now() - lc);
   timings.listCollectionsCached = hit ? 1 : 0;
+  // The next capture's hint: the schema's terms now, the person's frequent words read in the background (cached).
+  if (hintOn && collections.length > 0) void refreshKeyterms(input.tenantId, input.appId, collections, (tables) => loadRecentTexts(input.tenantId, tables));
 
   // The audio is stored in parallel with transcription; the capture row waits for it (storage timing = upload time
   // when the pipeline uploads, else the time spent waiting for the caller's upload).
@@ -380,24 +436,40 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     sttInfo = { route: "reused", attempts: 0, hedged: false };
   } else if (fresh) {
     const names = vocabularyNames(collections);
-    stt ??= startStt(fresh, names);
+    stt ??= startStt(fresh, sttTerms);
     const tr = await stt;
-    // The whole wait, from the first request to the winning answer (hedge and retries included).
+    // The whole wait, from the first request to the winning answer (hedge, retries and the fallback included).
     stage("transcribe", Date.now() - t0);
     if (tr instanceof Error) {
       // A rate-limit burst, an outage, timeouts or a missing key: the job retries with backoff from the stored audio.
-      if (!(tr instanceof SttFailedError && tr.unheard)) throw tr;
-      console.warn(`[capture] speech-to-text heard nothing: ${tr.message}`);
+      if (!(tr instanceof SttFailedError && tr.unheard)) {
+        warnStage("transcribe", { tenantId: input.tenantId, captureId: input.captureId }, { reason: failureCode(tr), ms: timings.transcribe });
+        throw tr;
+      }
+      warnStage("transcribe", { tenantId: input.tenantId, captureId: input.captureId }, { reason: "unheard", failures: tr.failures, attempts: tr.attempts, ms: timings.transcribe });
       sttFailed = true;
       sttInfo = { route: "openrouter", attempts: tr.attempts, hedged: tr.hedged, failures: tr.failures };
     } else {
-      // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the leaked
-      // list is removed, and a transcript that was nothing else becomes "Nothing was heard." below.
-      transcript = stripVocabularyEcho(tr.text, names);
-      if (transcript !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${transcript ? "stripped it" : "nothing else was heard"}`);
+      // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): a leaked
+      // list of app and table names (any order), or a run of the key terms in the order they were sent, is removed,
+      // and a transcript that was nothing else becomes "Nothing was heard." below.
+      const heard = stripVocabularyEcho(stripVocabularyEcho(tr.text, names), sttTerms, { minRun: 4, ordered: true });
+      if (heard !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${heard ? "stripped it" : "nothing else was heard"}`);
+      // Number homophones ("tree ringgit" → "three ringgit") where only a number makes sense, when the tenant has a
+      // number or currency field to put it in (src/lib/ingest/homophones.ts).
+      const repaired = repairNumberHomophones(heard, numberContext(collections.flatMap((c) => c.fields)));
+      transcript = repaired.text;
       language = tr.language;
       input.onTranscript?.(transcript, language);
-      sttInfo = { route: tr.route, model: tr.model, attempts: tr.attempts, hedged: tr.hedged, keyterms: tr.keyterms };
+      sttInfo = {
+        route: tr.route,
+        model: tr.model,
+        attempts: tr.attempts,
+        hedged: tr.hedged,
+        keyterms: tr.keyterms,
+        ...(tr.fallbackFrom ? { fallbackFrom: tr.fallbackFrom, primaryFailures: tr.primaryFailures } : {}),
+        ...(repaired.fixes.length ? { homophones: repaired.fixes.map((f) => `${f.from}->${f.to}`) } : {}),
+      };
     }
   }
 
@@ -764,6 +836,27 @@ function dryRun(input: CaptureInput, v: typeof t.captures.$inferInsert): t.Captu
     updatedAt: now,
     createdAt: now,
   };
+}
+
+/**
+ * The newest records of each table with a text field (RECENT_PER_TABLE each), for the key terms' frequent words.
+ * Runs in the background (refreshKeyterms), never on a capture's critical path; uses records_collection_occurred.
+ */
+async function loadRecentTexts(tenantId: string, tables: readonly KeytermTable[]): Promise<KeytermRecord[]> {
+  if (tables.length === 0) return [];
+  return withTenant(tenantId, async (tx) => {
+    const out: KeytermRecord[] = [];
+    for (const table of tables) {
+      const rows = await tx
+        .select({ data: t.records.data })
+        .from(t.records)
+        .where(and(eq(t.records.tenantId, tenantId), eq(t.records.collectionId, table.id)))
+        .orderBy(desc(t.records.occurredAt))
+        .limit(RECENT_PER_TABLE);
+      for (const r of rows) out.push({ collectionId: table.id, data: r.data });
+    }
+    return out;
+  });
 }
 
 /** The table this tenant last saved a capture into, from the database (once per process; then kept in memory). */
