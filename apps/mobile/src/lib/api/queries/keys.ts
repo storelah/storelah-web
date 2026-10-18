@@ -7,6 +7,8 @@ export const qk = {
   apps: ["apps"] as const,
   app: (slug: string) => ["apps", slug] as const,
   appData: (slug: string, f?: Filters) => ["apps", slug, "data", f ?? []] as const,
+  /** An app as a template spec (GET /api/apps/:slug/spec): Build's finished-app card. */
+  appSpec: (slug: string) => ["apps", slug, "spec"] as const,
   /** Prefix of everything cached for every component. */
   components: ["components"] as const,
   /** Prefix of everything cached for one component (its data and its table rows). */
