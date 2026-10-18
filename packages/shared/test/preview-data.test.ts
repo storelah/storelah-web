@@ -43,3 +43,35 @@ test("previewCollection keeps field order and picks the date field", async () =>
   );
   assert.ok(col.dateFieldKey === null || c.fields.some((f) => f.key === col.dateFieldKey));
 });
+
+// A drinks table that logs water and coffee, with a 2-litre water target: the figures count only what `only` keeps.
+const DRINKS = {
+  key: "drinks",
+  label: "Drinks",
+  description: "Each drink.",
+  fields: [
+    { key: "when", label: "When", type: "datetime" as const, description: "", options: {} },
+    { key: "amount", label: "Amount", type: "number" as const, description: "", options: {} },
+    { key: "type", label: "Type", type: "select" as const, description: "", options: { choices: [{ value: "water", label: "Water" }, { value: "coffee", label: "Coffee" }] } },
+  ],
+};
+
+test("a figure's only counts one kind of entry: coffee is not water", () => {
+  const at = (day: string) => `${day}T09:00:00+08:00`;
+  const records = {
+    drinks: [
+      { when: at(TODAY), amount: 300, type: "coffee" },
+      { when: at(TODAY), amount: 500, type: "water" },
+      { when: at("2026-10-14"), amount: 2000, type: "water" },
+      { when: at("2026-10-13"), amount: 2500, type: "coffee" },
+    ],
+  };
+  const t = P.previewTables({ collections: [DRINKS] }, records, TODAY).get("drinks")!;
+  const only = { field: "type", values: ["water"] };
+  const goal = { collection: "drinks", aggregate: "sum" as const, field: "amount", period: "today" as const, target: 2000 };
+  assert.equal(P.previewGoal(t, goal, TODAY).value, 800, "without only, every drink counts");
+  assert.equal(P.previewGoal(t, { ...goal, only }, TODAY).value, 500);
+  assert.equal(P.previewSummary(t, { collection: "drinks", label: "Water today", aggregate: "sum", field: "amount", period: "today", only }, TODAY).value, 500);
+  const streak = P.previewStreak(t, { collection: "drinks", field: "amount", min: 2000, only }, TODAY);
+  assert.deepEqual(streak.streak, { best: 1, current: 1, lastDay: "2026-10-14" }, "the 2.5 l of coffee on the 13th is not a day at target");
+});

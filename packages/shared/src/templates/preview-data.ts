@@ -36,6 +36,8 @@ import {
 } from "../records/shape";
 import { KANBAN_DEFAULTS, UPCOMING_DEFAULTS, type BurndownConfig, type CalendarConfig, type ChartConfig, type ChartSeriesOptions, type FilterChipsConfig, type FunnelConfig, type GoalConfig, type HeatmapConfig, type KanbanConfig, type LeaderboardConfig, type StreakConfig, type SummaryCardConfig, type SummaryCompareConfig, type TableConfig, type UpcomingConfig } from "../registry/components";
 import type { CustomFilter, CustomQuery } from "../registry/custom";
+import type { Only } from "../registry/module";
+import { onlyFilters } from "../records/filters";
 import { pickDateFieldKey } from "../registry/fields";
 import type { Period } from "../registry/vocab";
 import type { SampleRow } from "./sample";
@@ -292,8 +294,21 @@ function dayBuckets(t: PreviewTable, opts: { dateField: string; range: DayRange;
 
 // ---- the components --------------------------------------------------------------------------------------------------
 
+/**
+ * The table with only the entries a figure's `only` keeps: pageWhere over onlyFilters, in memory (a select's text is one
+ * of the values; a boolean's "false" also keeps an entry where the box was never ticked).
+ */
+function narrow(t: PreviewTable, only: Only | undefined): PreviewTable {
+  const [f] = onlyFilters(t.col, only);
+  if (!f) return t;
+  const keep = (v: unknown) => (f.kind === "boolean" ? f.values.includes(text(v) === "true" ? "true" : "false") : f.values.includes(text(v) ?? ""));
+  return { ...t, entries: t.entries.filter((e) => keep(e.data[f.field])) };
+}
+
+
 /** summary_card: the figure over its period and, with compare "previous" (not over all), the previous period's. */
-export function previewSummary(t: PreviewTable, cfg: SummaryCardConfig & SummaryCompareConfig, today: string): { value: number; previous: number | null } {
+export function previewSummary(all: PreviewTable, cfg: SummaryCardConfig & SummaryCompareConfig, today: string): { value: number; previous: number | null } {
+  const t = narrow(all, cfg.only);
   const value = (offset: number) => round2(aggregate(t.entries.filter((e) => inPeriod(e, cfg.period, today, offset)), cfg.aggregate, cfg.field));
   return { value: value(0), previous: cfg.compare === "previous" && cfg.period !== "all" ? value(-1) : null };
 }
@@ -344,13 +359,15 @@ export function previewBurndown(t: PreviewTable, cfg: BurndownConfig, today: str
 }
 
 /** goal: the figure over its period, and how far through the period today is (unless `pace: false`). */
-export function previewGoal(t: PreviewTable, cfg: GoalConfig, today: string): { value: number; pace: number | null } {
+export function previewGoal(all: PreviewTable, cfg: GoalConfig, today: string): { value: number; pace: number | null } {
+  const t = narrow(all, cfg.only);
   const value = round2(aggregate(t.entries.filter((e) => inPeriod(e, cfg.period, today)), cfg.aggregate, cfg.field));
   return { value, pace: cfg.pace === false ? null : periodElapsed(cfg.period, today) };
 }
 
 /** streak: runs of days with an entry (or a day's total reaching `min`) up to today, and the last 14 days' dots. */
-export function previewStreak(t: PreviewTable, cfg: StreakConfig, today: string): { streak: Streak; days: { day: string; met: boolean }[]; today: string } {
+export function previewStreak(all: PreviewTable, cfg: StreakConfig, today: string): { streak: Streak; days: { day: string; met: boolean }[]; today: string } {
+  const t = narrow(all, cfg.only);
   const threshold = cfg.field && cfg.min != null ? { field: cfg.field, min: cfg.min } : null;
   // streakDays: the window of MAX_DAY_SPAN days up to today, by the collection's date.
   const window = { from: addLocalDays(today, 1 - MAX_DAY_SPAN), to: addLocalDays(today, 1) };
