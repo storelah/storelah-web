@@ -5,19 +5,17 @@
 // what was chosen (shared givenAnswer).
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 
 import { MAX_CHAT_ANSWER_CHARS } from "@storelah/shared/ai/prompt-limits";
 import { givenAnswer, OTHER, OTHER_LABEL, questionAnswer } from "@storelah/shared/build/question";
 
 import { Button } from "@/ui/Button";
 import { Icon } from "@/ui/Icon";
-import { EASE_OUT } from "@/ui/motion";
+import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
-
-const ENTER = FadeIn.duration(180).easing(EASE_OUT);
+import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
 
 /** The round (one answer) or square (several) mark in front of a row; filled with the accent when on. */
 function Mark({ on, multiple }: { on: boolean; multiple: boolean }) {
@@ -132,13 +130,13 @@ export function QuestionCard({
           testID="question-other"
         />
         {open && otherOn ? (
-          <Animated.View entering={ENTER}>
+          <Animated.View entering={FADE_IN}>
             <TextInput
               autoFocus
               value={typed}
               onChangeText={setTyped}
               placeholder="Type your answer"
-              placeholderTextColor={COLORS.ink3}
+              placeholderTextColor={PLACEHOLDER}
               accessibilityLabel="Your own answer"
               returnKeyType="send"
               submitBehavior="blurAndSubmit"

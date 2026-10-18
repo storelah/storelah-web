@@ -12,6 +12,7 @@ import { CartesianChart, useChartPressState, type ChartBounds, type PointsArray 
 import type { ChartInk } from "@storelah/shared/theme/chart";
 
 import { haptic } from "@/ui/haptics";
+import { EASE_IN_OUT } from "@/ui/motion";
 import { useInk } from "@/ui/tokens";
 
 import { CHART_HEIGHT, tickIndices, type PlotRow, type YKey } from "./model";
@@ -24,7 +25,7 @@ export function useChartFont(size = 11) {
 }
 
 /** A data change re-shapes the series over 300 ms; under Reduce Motion they jump. */
-export type PlotAnimation = { type: "timing"; duration: number } | undefined;
+export type PlotAnimation = { type: "timing"; duration: number; easing: typeof EASE_IN_OUT } | undefined;
 
 export type PlotDraw = {
   points: Record<YKey, PointsArray>;
@@ -34,6 +35,8 @@ export type PlotDraw = {
 
 /** Room above the plot for the press readout. */
 const READOUT = 18;
+
+const CHART_MORPH: PlotAnimation = { type: "timing", duration: 300, easing: EASE_IN_OUT };
 
 export function CartesianPlot({
   rows,
@@ -70,7 +73,8 @@ export function CartesianPlot({
   // The readout in the card's ink: near-black on white, white on a colour card.
   const readoutColor = useInk().ink;
   const reduced = useReducedMotion();
-  const animate: PlotAnimation = reduced ? undefined : { type: "timing", duration: 300 };
+  // New data morphs the drawn paths in place (on-screen movement: EASE_IN_OUT); under Reduce Motion they redraw.
+  const animate: PlotAnimation = reduced ? undefined : CHART_MORPH;
   // The press state is made once per set of series: the caller keys this plot by its y keys.
   const [init] = useState(() => ({
     x: 0,

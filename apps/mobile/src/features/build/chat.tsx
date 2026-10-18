@@ -11,15 +11,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { lastAssistantMessageIsCompleteWithToolCalls, type ChatAddToolOutputFunction } from "ai";
 import { memo, useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { buildAppSteps, DESIGN_VIEW_STEPS, hasBuilt, waiting } from "@storelah/shared/build/chat";
 
 import { qk } from "@/lib/api/queries/keys";
 import { useBuildModel } from "@/store/build-model";
 import { Banner } from "@/ui/Banner";
+import { useOutcomeHaptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
-import { EASE_OUT } from "@/ui/motion";
+import { FADE_IN } from "@/ui/motion";
 import { Text } from "@/ui/Text";
 import { COLORS, SPACE } from "@/ui/tokens";
 
@@ -32,8 +33,6 @@ import { chatFailure, createBuildTransport, type BuildChatMessage, type ChatFail
 export type { BuildChatMessage };
 type AddToolOutput = ChatAddToolOutputFunction<BuildChatMessage>;
 type Part = BuildChatMessage["parts"][number];
-
-const ENTER = FadeIn.duration(200).easing(EASE_OUT);
 
 /**
  * The chat with the builder. `id` names the conversation (a UUID; the server saves it under that id after each
@@ -138,12 +137,14 @@ function AssistantPart({
   addToolOutput,
   last,
   live,
+  drawnBefore,
 }: {
   message: BuildChatMessage;
   part: Part;
   addToolOutput: AddToolOutput;
   last: boolean;
   live: boolean;
+  drawnBefore: ReadonlySet<string>;
 }) {
   switch (part.type) {
     case "text":
@@ -173,24 +174,8 @@ function AssistantPart({
         />
       );
 
-    case "tool-build_app": {
-      const steps = buildAppSteps(message, part.toolCallId);
-      if (part.state === "output-error") return <Thinking label="Could not build the app" working={false} failed />;
-      if (part.state !== "output-available") {
-        return live ? (
-          <Thinking label="Building your app" steps={steps} />
-        ) : (
-          <Thinking label="The build stopped before it finished" working={false} failed />
-        );
-      }
-      const app = part.output;
-      return (
-        <View style={styles.stack}>
-          <Thinking label={`Built ${app.name}`} working={false} />
-          <AppReady name={app.name} slug={app.slug} tables={app.tables} />
-        </View>
-      );
-    }
+    case "tool-build_app":
+      return <BuildAppPart message={message} part={part} live={live} arriving={!drawnBefore.has(part.toolCallId)} />;
 
     case "tool-design_view":
       if (part.state === "output-error") {
@@ -209,6 +194,45 @@ function AssistantPart({
       return null;
   }
 }
+
+/**
+ * The build's stages, then the new app. Its outcome is felt once, in the frame it lands while the person watches
+ * (`arriving`: the step was not on screen when the chat opened); a reopened conversation's finished build stays silent.
+ */
+function BuildAppPart({
+  message,
+  part,
+  live,
+  arriving,
+}: {
+  message: BuildChatMessage;
+  part: Extract<Part, { type: "tool-build_app" }>;
+  live: boolean;
+  arriving: boolean;
+}) {
+  useOutcomeHaptic(
+    part.state === "output-available" ? "success" : part.state === "output-error" ? "error" : null,
+    arriving,
+  );
+  const steps = buildAppSteps(message, part.toolCallId);
+  if (part.state === "output-error") return <Thinking label="Could not build the app" working={false} failed />;
+  if (part.state !== "output-available") {
+    return live ? (
+      <Thinking label="Building your app" steps={steps} />
+    ) : (
+      <Thinking label="The build stopped before it finished" working={false} failed />
+    );
+  }
+  const app = part.output;
+  return (
+    <View style={styles.stack}>
+      <Thinking label={`Built ${app.name}`} working={false} />
+      <AppReady name={app.name} slug={app.slug} tables={app.tables} />
+    </View>
+  );
+}
+
+const toolCallIdOf = (p: Part): string[] => ("toolCallId" in p ? [p.toolCallId] : []);
 
 /** The person's words, in a bubble on the right. */
 const UserTurn = memo(function UserTurn({ message }: { message: BuildChatMessage }) {
@@ -258,6 +282,8 @@ export function BuildChat({
   onReload?: () => void;
 }) {
   const last = messages.at(-1);
+  // The tool steps already there when the chat opened (a reopened conversation): their outcomes are not news.
+  const [drawnBefore] = useState(() => new Set(messages.flatMap((m) => m.parts.flatMap(toolCallIdOf))));
   const thinking = busy && (!last || last.role === "user" || waiting(last));
   const action =
     onRetry && canRetry(messages, failure)
@@ -267,24 +293,28 @@ export function BuildChat({
         : undefined;
   return (
     <View style={styles.chat} testID="build-chat">
-      {messages.map((m) =>
-        m.role === "user" ? (
-          <UserTurn key={m.id} message={m} />
-        ) : (
-          <Animated.View key={m.id} entering={ENTER} style={styles.stack}>
-            {m.parts.map((p, i) => (
-              <AssistantPart
-                key={`${m.id}-${i}`}
-                message={m}
-                part={p}
-                addToolOutput={addToolOutput}
-                last={m === last}
-                live={busy && m === last}
-              />
-            ))}
-          </Animated.View>
-        ),
-      )}
+      {/* A reopened conversation is already there: only turns that arrive while it is open fade in. */}
+      <LayoutAnimationConfig skipEntering>
+        {messages.map((m) =>
+          m.role === "user" ? (
+            <UserTurn key={m.id} message={m} />
+          ) : (
+            <Animated.View key={m.id} entering={FADE_IN} style={styles.stack}>
+              {m.parts.map((p, i) => (
+                <AssistantPart
+                  key={`${m.id}-${i}`}
+                  message={m}
+                  part={p}
+                  addToolOutput={addToolOutput}
+                  last={m === last}
+                  live={busy && m === last}
+                  drawnBefore={drawnBefore}
+                />
+              ))}
+            </Animated.View>
+          ),
+        )}
+      </LayoutAnimationConfig>
       {thinking ? <Thinking label="Thinking" /> : null}
       {failure && !busy ? (
         <Banner

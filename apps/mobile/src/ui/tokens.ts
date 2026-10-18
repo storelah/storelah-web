@@ -5,7 +5,7 @@ import { createContext, createElement, useContext, useMemo, type ReactNode } fro
 import { ON_COLOR_SHADE_ALPHA, SHADE_MIX, onColorTokens } from "@storelah/shared/render/color-card";
 import { heatMix } from "@storelah/shared/render/heat-scale";
 import { mixHex } from "@storelah/shared/theme/chart";
-import { resolveThemeTokens, type AppTheme, type ThemeTokens } from "@storelah/shared/theme/palettes";
+import { contrast, resolveThemeTokens, type AppTheme, type ThemeTokens } from "@storelah/shared/theme/palettes";
 import { COLORS, MOTION, RADII } from "@storelah/shared/theme/tokens";
 
 export { COLORS, MOTION, RADII };
@@ -77,6 +77,48 @@ export function toneColor(tone: Tone, theme: ThemeTokens, ink: Ink = BASE_INK): 
     default:
       return ink[tone];
   }
+}
+
+/** WCAG AA for body text, which HIG accessibility.md asks of text up to 17 pt. */
+export const MIN_TEXT_CONTRAST = 4.5;
+
+const readable = new Map<string, string>();
+
+/**
+ * `color` as text on the page's neutrals: deepened toward ink in 5 % steps until it reads at 4.5:1 on `surface2`, the
+ * darkest ground text sits on. ink3, ok and warn are tuned for icons, dots and fills (3:1); as small text they fall
+ * short (ink3 3.4:1 on white), so text gets the nearest shade of the same hue that passes. Colours that already pass,
+ * and anything that is not `#rrggbb`, come back unchanged.
+ */
+export function readableText(color: string): string {
+  const hit = readable.get(color);
+  if (hit) return hit;
+  let out = color;
+  for (let keep = 0.95; keep > 0 && contrast(out, COLORS.surface2) < MIN_TEXT_CONTRAST; keep -= 0.05) {
+    out = mixHex(color, COLORS.ink, keep);
+  }
+  readable.set(color, out);
+  return out;
+}
+
+/** Placeholder text in inputs: ink3 deepened to read at 4.5:1 on every ground an input sits on. */
+export const PLACEHOLDER = readableText(COLORS.ink3);
+
+/**
+ * A text tone's colour. On the page, every tone that sits on the neutrals is held to 4.5:1 (`readableText`); the inks
+ * drawn on a strong fill (`accentInk`, `onStrong`) and a colour card's re-declared inks are already matched to their
+ * fill. Under Increase Contrast the quiet tones step up one (ink3 to ink2, ink2 to ink).
+ */
+export function textColor(tone: Tone, theme: ThemeTokens, ink: Ink = BASE_INK, increaseContrast = false): string {
+  const stepped = increaseContrast && tone === "ink3" ? "ink2" : increaseContrast && tone === "ink2" ? "ink" : tone;
+  const color = toneColor(stepped, theme, ink);
+  if (ink !== BASE_INK || stepped === "accentInk" || stepped === "onStrong") return color;
+  return readableText(color);
+}
+
+/** `color` as text where `ink` is drawn: held to 4.5:1 on the page, left as the colour card chose it on a fill. */
+export function textOn(color: string, ink: Ink): string {
+  return ink === BASE_INK ? readableText(color) : color;
 }
 
 /** `surface2` → `--color-surface-2`, `lineStrong` → `--color-line-strong`: the web's custom property names. */

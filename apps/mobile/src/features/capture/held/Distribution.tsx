@@ -8,7 +8,7 @@ import Animated, { LinearTransition, useReducedMotion } from "react-native-reani
 
 import { distributionSegments, NONE_LABEL, OTHER_LABEL } from "@storelah/shared/capture/distribution";
 
-import { EASE_OUT } from "@/ui/motion";
+import { EASE_IN_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, RADII, SPACE } from "@/ui/tokens";
@@ -35,7 +35,7 @@ export function Distribution({
   const reduced = useReducedMotion();
   const segments = distributionSegments(probabilities, chosen, !!onPick);
   if (!segments) return null;
-  const layout = reduced ? undefined : LinearTransition.duration(RESHARE_MS).easing(EASE_OUT);
+  const layout = reduced ? undefined : LinearTransition.duration(RESHARE_MS).easing(EASE_IN_OUT);
   const summary = segments.map((x) => `${x.label} ${x.percent}%`).join(", ");
   return (
     <View style={styles.wrap} testID={testID}>

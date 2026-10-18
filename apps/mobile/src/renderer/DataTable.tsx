@@ -5,7 +5,7 @@
 // (04-DESIGN-SYSTEM.md: no timed UI carrying actions). The data and the delete live with the caller.
 import { memo, useCallback, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 
 import type { PendingEntry } from "@storelah/shared/domain/dto";
 import { formatValue } from "@storelah/shared/format";
@@ -17,6 +17,7 @@ import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Icon } from "@/ui/Icon";
+import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
@@ -224,7 +225,7 @@ export function DataTable({
       ) : null}
 
       {adding && addForm ? (
-        <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={styles.form}>
+        <Animated.View entering={FADE_IN} exiting={FADE_OUT} style={styles.form}>
           <EntryForm config={addForm.config} col={col} today={today} onSaved={closeForm} testID={`${testID}-form`} />
         </Animated.View>
       ) : null}

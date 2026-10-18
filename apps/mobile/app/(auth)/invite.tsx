@@ -13,7 +13,7 @@ import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE } from "@/ui/tokens";
+import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
 
 const GENERIC = "Something went wrong. Try again.";
 // The waitlist route answers with codes, not sentences (src/components/landing/WaitlistForm.tsx has the same copy).
@@ -81,7 +81,7 @@ export default function Invite() {
       <TextInput
         accessibilityLabel="Invite code"
         placeholder="Invite code"
-        placeholderTextColor={COLORS.ink3}
+        placeholderTextColor={PLACEHOLDER}
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="go"
@@ -100,7 +100,7 @@ export default function Invite() {
       <TextInput
         accessibilityLabel="Email address"
         placeholder="you@example.com"
-        placeholderTextColor={COLORS.ink3}
+        placeholderTextColor={PLACEHOLDER}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="email"

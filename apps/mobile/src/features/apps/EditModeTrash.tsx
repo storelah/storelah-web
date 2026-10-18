@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/ui/Button";
 import { Icon } from "@/ui/Icon";
-import { SPRING_SETTLE } from "@/ui/motion";
+import { EASE_OUT, SPRING_SETTLE } from "@/ui/motion";
 import { Text } from "@/ui/Text";
 import { COLORS, SPACE } from "@/ui/tokens";
 
@@ -75,8 +75,8 @@ export function EditModeTrash({
 
   return (
     <Animated.View
-      entering={reduced ? undefined : FadeInDown.duration(ENTER_MS)}
-      exiting={reduced ? undefined : FadeOutDown.duration(200)}
+      entering={reduced ? undefined : FadeInDown.duration(ENTER_MS).easing(EASE_OUT)}
+      exiting={reduced ? undefined : FadeOutDown.duration(200).easing(EASE_OUT)}
       testID="edit-trash-bar"
       style={[styles.bar, { paddingBottom: bottom + SPACE.md }]}
     >

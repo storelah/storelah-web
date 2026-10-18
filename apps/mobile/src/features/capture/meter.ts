@@ -105,7 +105,7 @@ export function useVoiceMeter(source: LevelSource | null, active: boolean, reduc
     });
     return () => {
       off();
-      level.set(withTiming(0, { duration: METER_MS }));
+      level.set(withTiming(0, { duration: METER_MS, easing: Easing.linear }));
       levels.set(SILENCE as number[]);
       shift.set(1);
     };

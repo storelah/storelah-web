@@ -24,7 +24,7 @@ import {
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE } from "@/ui/tokens";
+import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
 
 export type Column = Pick<FieldLike, "key" | "label" | "type" | "options">;
 type Row = Record<string, unknown>;
@@ -251,7 +251,7 @@ export function FieldValueInput({
         onBlur={onDone}
         autoFocus={autoFocus}
         placeholder={TYPED_FORMAT[field.type]}
-        placeholderTextColor={COLORS.ink3}
+        placeholderTextColor={PLACEHOLDER}
         {...typing}
         accessibilityLabel={field.label}
         testID={testID ? `${testID}-input` : undefined}

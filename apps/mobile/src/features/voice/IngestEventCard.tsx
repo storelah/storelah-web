@@ -12,6 +12,7 @@ import { INGEST_STATUS_LABEL, pct, topAlternatives } from "@storelah/shared/voic
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Chip, type ChipTone } from "@/ui/Chip";
+import { useDisplayPrefs } from "@/ui/display-prefs";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
@@ -55,6 +56,8 @@ export const IngestEventCard = memo(function IngestEventCard({
 }) {
   const [busy, setBusy] = useState<Busy>(null);
   const [moving, setMoving] = useState(false);
+  // An undone card steps back (its actions are gone); under Increase Contrast it keeps full strength, its chip says so.
+  const { increaseContrast } = useDisplayPrefs();
   const status = event.status in TONE ? event.status : "saved";
   const fields = Object.entries(event.fields ?? {});
   const alternatives = topAlternatives(event);
@@ -74,7 +77,10 @@ export const IngestEventCard = memo(function IngestEventCard({
   }
 
   return (
-    <Card style={event.status === "undone" ? styles.undone : null} testID={`voice-event-${event.turn_id}`}>
+    <Card
+      style={event.status === "undone" && !increaseContrast ? styles.undone : null}
+      testID={`voice-event-${event.turn_id}`}
+    >
       <View style={styles.head}>
         <Chip tone={TONE[status]}>{INGEST_STATUS_LABEL[status]}</Chip>
         <Text variant="label" numberOfLines={1} style={styles.flex}>

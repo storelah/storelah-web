@@ -1,10 +1,11 @@
 // How Storelah works, in four steps (web auth/Onboarding.tsx). Shown once per device; Skip ends it at any step.
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/ui/Button";
+import { FADE_IN } from "@/ui/motion";
 import { Text } from "@/ui/Text";
 import { COLORS, SPACE } from "@/ui/tokens";
 
@@ -28,7 +29,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         <Button label="Skip" variant="ghost" onPress={onDone} />
       </View>
       {/* Explanation: each step fades in so the change of drawing reads as a new step. */}
-      <Animated.View key={step} entering={FadeIn.duration(200)} style={styles.body}>
+      <Animated.View key={step} entering={FADE_IN} style={styles.body}>
         <StepArt step={step + 1} />
         <Text variant="caption" tone="ink3">{`Step ${step + 1} of ${STEPS.length}`}</Text>
         <Text variant="title">{STEPS[step]}</Text>

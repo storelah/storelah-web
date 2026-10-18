@@ -12,7 +12,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import { scheduleOnRN } from "react-native-worklets";
 
 import { haptic, type HapticKind } from "./haptics";
-import { EASE_OUT, PRESS_DIM, PRESS_IN_MS, PRESS_OUT_MS, PRESS_SCALE } from "./motion";
+import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION, PRESS_DIM, PRESS_IN_MS, PRESS_OUT_MS, PRESS_SCALE } from "./motion";
 
 /**
  * The smallest touch target, in pt. A smaller visual gets the difference as hit slop on both the view (so UIKit and
@@ -22,6 +22,10 @@ import { EASE_OUT, PRESS_DIM, PRESS_IN_MS, PRESS_OUT_MS, PRESS_SCALE } from "./m
 export const MIN_TARGET = 44;
 
 const ACTIVATE = [{ name: "activate" as const }];
+
+// Under Reduce Motion the press is a dim (opacity), which keeps its fade.
+const PRESS_IN = { duration: PRESS_IN_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION };
+const PRESS_OUT = { duration: PRESS_OUT_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION };
 
 export type PressableScaleProps = {
   onPress: () => void;
@@ -89,14 +93,14 @@ export function PressableScale({
         .hitSlop(slop)
         .withTestId(testID ?? accessibilityLabel)
         .onBegin(() => {
-          pressed.set(withTiming(1, { duration: PRESS_IN_MS, easing: EASE_OUT }));
+          pressed.set(withTiming(1, PRESS_IN));
           if (commitOnPressIn) scheduleOnRN(commit);
         })
         .onEnd((_e, success) => {
           if (success && !commitOnPressIn) scheduleOnRN(commit);
         })
         .onFinalize(() => {
-          pressed.set(withTiming(0, { duration: PRESS_OUT_MS, easing: EASE_OUT }));
+          pressed.set(withTiming(0, PRESS_OUT));
         }),
     [disabled, slop, testID, accessibilityLabel, pressed, commit, commitOnPressIn],
   );

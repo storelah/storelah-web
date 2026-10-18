@@ -2,13 +2,13 @@
 // tints the app's components only (tabs, buttons, charts); the canvas stays white. Switched off, the app looks plain
 // and the colour shows only on its card. Changes apply at once and roll back if the save fails.
 import { StyleSheet, Switch, View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 
 import { APP_COLORS, type AppColor } from "@storelah/shared/domain/enums";
 import { APP_THEMES } from "@storelah/shared/theme/palettes";
 
 import { useAppAppearance, type AppBundle } from "@/lib/api/queries/apps";
-import { EASE_OUT } from "@/ui/motion";
+import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE, useAppTheme } from "@/ui/tokens";
@@ -23,12 +23,7 @@ export function AppAppearance({ app }: { app: AppBundle["app"] }) {
 
   return (
     // State indication, occasional: a short fade in on opening, opacity only (Reduce Motion keeps it).
-    <Animated.View
-      entering={FadeIn.duration(200).easing(EASE_OUT)}
-      exiting={FadeOut.duration(150).easing(EASE_OUT)}
-      testID="app-appearance"
-      style={styles.panel}
-    >
+    <Animated.View entering={FADE_IN} exiting={FADE_OUT} testID="app-appearance" style={styles.panel}>
       <View style={styles.group}>
         <Text variant="label">Colour</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel="App colour" style={styles.swatches}>

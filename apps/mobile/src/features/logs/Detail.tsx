@@ -7,7 +7,7 @@
 import { useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut, useReducedMotion } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { placeName } from "@storelah/shared/capture/held-reason";
@@ -25,6 +25,7 @@ import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { Banner } from "@/ui/Banner";
 import { Icon } from "@/ui/Icon";
+import { FADE_IN, QUICK_FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
@@ -176,9 +177,7 @@ function Header({ subject, aside }: { subject: Subject; aside: ReactNode }) {
  * (captures.entries; later edits in the app are not reflected).
  */
 function StoredData({ view, failed }: { view: CaptureResponse | undefined; failed: boolean }) {
-  const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
-  const fade = reduced ? FadeIn.duration(1) : FadeIn.duration(180);
   return (
     <View style={styles.disclosure}>
       <PressableScale
@@ -200,8 +199,8 @@ function StoredData({ view, failed }: { view: CaptureResponse | undefined; faile
       </PressableScale>
       {open ? (
         <Animated.View
-          entering={fade}
-          exiting={FadeOut.duration(100)}
+          entering={FADE_IN}
+          exiting={QUICK_FADE_OUT}
           style={styles.disclosureBody}
           testID="capture-detail-stored"
         >

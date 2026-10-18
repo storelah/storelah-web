@@ -3,7 +3,8 @@ import { Redirect, Stack } from "expo-router";
 import { BackToTabs, HEADER_MATERIAL } from "@/features/shell/headers";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useSession } from "@/lib/auth/session";
-import { sheet } from "@/ui/sheet";
+import { useStackMotion } from "@/ui/motion";
+import { sheet, sheetDetentHaptics } from "@/ui/sheet";
 import { COLORS } from "@/ui/tokens";
 
 // Build is pushed over the tabs from the "+" on Apps, so the tab bar and the capture dock are not on screen while a
@@ -15,6 +16,7 @@ export const unstable_settings = { anchor: "index" };
 
 export default function BuildLayout() {
   const { state } = useSession();
+  const motion = useStackMotion();
   // Outside (tabs), so it repeats the tabs' gate: wait while /api/me loads (a cold deep link such as
   // storelah://build?c=), and send a lost session back through app/index.tsx.
   if (state === "loading") return <SessionPending />;
@@ -24,9 +26,11 @@ export default function BuildLayout() {
     <Stack
       screenOptions={{
         ...HEADER_MATERIAL,
+        ...motion,
         contentStyle: { backgroundColor: COLORS.bg },
         headerBackButtonDisplayMode: "minimal",
       }}
+      screenListeners={sheetDetentHaptics}
     >
       <Stack.Screen
         name="index"

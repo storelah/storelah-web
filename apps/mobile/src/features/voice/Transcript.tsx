@@ -3,10 +3,11 @@
 // scroll back to the bottom.
 import { memo, useCallback, useRef } from "react";
 import { ScrollView, StyleSheet, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
-import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 
 import type { TranscriptLine } from "@storelah/shared/voice/session";
 
+import { FADE_IN } from "@/ui/motion";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
@@ -40,12 +41,9 @@ export const Transcript = memo(function Transcript({ lines }: { lines: Transcrip
       testID="voice-transcript"
     >
       {lines.map((l) => (
-        <Animated.View
-          key={l.id}
-          entering={reduced ? undefined : FadeIn.duration(160)}
-          style={l.final ? null : styles.partial}
-        >
-          <Text variant="body" tone={l.who === "you" ? "ink" : "ink2"}>
+        // A line still being heard is quieter (ink3, held to 4.5:1 like all text), not faded: a faded line fell to 3:1.
+        <Animated.View key={l.id} entering={FADE_IN}>
+          <Text variant="body" tone={!l.final ? "ink3" : l.who === "you" ? "ink" : "ink2"}>
             <Text variant="label" tone="ink3">
               {l.who === "you" ? "You  " : "Agent  "}
             </Text>
@@ -60,5 +58,4 @@ export const Transcript = memo(function Transcript({ lines }: { lines: Transcrip
 const styles = StyleSheet.create({
   box: { maxHeight: 240, flexGrow: 0, borderRadius: RADII.md, backgroundColor: COLORS.surface },
   content: { gap: SPACE.xs + 2, padding: SPACE.sm + 4 },
-  partial: { opacity: 0.6 },
 });

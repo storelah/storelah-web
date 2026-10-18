@@ -3,6 +3,7 @@ import { Redirect, Stack } from "expo-router";
 import { BackToTabs, HEADER_MATERIAL } from "@/features/shell/headers";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useSession } from "@/lib/auth/session";
+import { useStackMotion } from "@/ui/motion";
 import { COLORS } from "@/ui/tokens";
 
 // Settings is pushed over the tabs from the gear on Logs. Its first screen has nothing below it in this stack, so it
@@ -13,6 +14,7 @@ export const unstable_settings = { anchor: "index" };
 
 export default function SettingsLayout() {
   const { state } = useSession();
+  const motion = useStackMotion();
   // Settings sits outside (tabs), so it repeats the tabs' gate. While /api/me is loading (a cold deep link) it waits
   // in place; a lost session (or one that needs a code or consent) goes back through app/index.tsx instead of leaving
   // a skeleton screen with a live Delete Account row.
@@ -23,6 +25,7 @@ export default function SettingsLayout() {
     <Stack
       screenOptions={{
         ...HEADER_MATERIAL,
+        ...motion,
         contentStyle: { backgroundColor: COLORS.bg },
         headerBackButtonDisplayMode: "minimal",
       }}

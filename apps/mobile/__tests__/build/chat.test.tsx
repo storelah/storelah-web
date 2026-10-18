@@ -5,6 +5,7 @@
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { fetch as expoFetch } from "expo/fetch";
+import * as Haptics from "expo-haptics";
 import { useEffect, useState, type ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -307,6 +308,8 @@ describe("transport", () => {
   });
 });
 
+const hapticCount = (Haptics as unknown as { __count: (kind: string) => number }).__count;
+
 describe("fixture replay", () => {
   it("draws every part of a recorded conversation, and an answered question goes on by itself", async () => {
     serve();
@@ -343,6 +346,8 @@ describe("fixture replay", () => {
     expect(answered).toMatchObject({ state: "output-available", output: QUESTION.options[1] });
 
     expect(screen.getByText(`Built ${BUILT.name}`)).toBeOnTheScreen();
+    // The build landing while the chat is open is felt once.
+    expect(hapticCount("notification:success")).toBe(1);
     // The finished app is drawn from its exported spec, like a template card.
     expect(screen.getByText("Stores workouts")).toBeOnTheScreen();
     expect(await screen.findByTestId("build-part-view")).toBeOnTheScreen();
@@ -356,6 +361,8 @@ describe("fixture replay", () => {
     );
     fireEvent.press(screen.getByTestId("app-ready-open"));
     expect(mockDismissTo).toHaveBeenCalledWith("/apps/gym-log");
+    // Opening it is navigation, not another outcome.
+    expect(hapticCount("notification:success")).toBe(1);
   });
 });
 
@@ -553,6 +560,8 @@ describe("reopen", () => {
     expect(screen.getByTestId("build-reopening")).toBeOnTheScreen();
     expect(await screen.findByText("Track my lifts")).toBeOnTheScreen();
     expect(await screen.findByTestId("build-part-app")).toBeOnTheScreen();
+    // An app built before the chat was reopened is not felt again.
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
     // A tool step that never finished shows as stopped in a reopened conversation, not working.
     expect(screen.getByText("The view was not finished")).toBeOnTheScreen();
     // Its app was built: the header says so.

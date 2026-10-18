@@ -15,7 +15,7 @@ import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE } from "@/ui/tokens";
+import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
 
 import { Level, MicToggle } from "./controls";
 import { IngestEventCard } from "./IngestEventCard";
@@ -139,7 +139,7 @@ export function VoiceScreen({
               editable={canAct && !sending}
               maxLength={MAX_TEXT_CHARS}
               placeholder={canAct ? "Or type an entry…" : "Start a session to type an entry"}
-              placeholderTextColor={COLORS.ink3}
+              placeholderTextColor={PLACEHOLDER}
               accessibilityLabel="Type an entry"
               testID="voice-text"
               style={styles.input}

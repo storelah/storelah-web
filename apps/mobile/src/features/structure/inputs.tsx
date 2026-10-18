@@ -5,7 +5,7 @@ import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import { haptic } from "@/ui/haptics";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
+import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
 
 export type TextFieldProps = Omit<TextInputProps, "style" | "placeholderTextColor"> & {
   label: string;
@@ -23,7 +23,7 @@ export function TextField({ label, hint, multiline, testID, ...input }: TextFiel
       <TextInput
         accessibilityLabel={label}
         accessibilityHint={hint}
-        placeholderTextColor={COLORS.ink3}
+        placeholderTextColor={PLACEHOLDER}
         multiline={multiline}
         testID={testID}
         style={[styles.input, multiline && styles.multiline]}

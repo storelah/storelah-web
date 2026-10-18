@@ -2,11 +2,13 @@ import { Stack } from "expo-router";
 
 import { BuildAppButton } from "@/features/apps/BuildAppButton";
 import { HEADER_MATERIAL } from "@/features/shell/headers";
+import { useStackMotion } from "@/ui/motion";
 import { COLORS } from "@/ui/tokens";
 
 export default function AppsLayout() {
+  const motion = useStackMotion();
   return (
-    <Stack screenOptions={{ ...HEADER_MATERIAL, contentStyle: { backgroundColor: COLORS.bg } }}>
+    <Stack screenOptions={{ ...HEADER_MATERIAL, ...motion, contentStyle: { backgroundColor: COLORS.bg } }}>
       <Stack.Screen
         name="index"
         options={{ title: "Apps", headerLargeTitleEnabled: true, headerRight: () => <BuildAppButton /> }}

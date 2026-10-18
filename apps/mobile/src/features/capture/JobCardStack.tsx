@@ -3,7 +3,7 @@
 // orb. A filed card rests long enough for its tick to be read, then leaves (the fly into its app is T40b); a failure
 // stays FAILED_STAY_MS and can be dismissed sooner (informational only: nothing on it needs an action in time).
 import { memo, useEffect, useRef } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
 
 import { routedApp, stepLabel } from "@storelah/shared/capture/capture-stage";
@@ -11,7 +11,7 @@ import type { FieldDTO } from "@storelah/shared/domain/dto";
 
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
-import { EASE_OUT } from "@/ui/motion";
+import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { CARD_SHADOW, COLORS, RADII, SPACE } from "@/ui/tokens";
@@ -24,6 +24,9 @@ export const MAX_VISIBLE_CARDS = 3;
 
 const ENTER_MS = 200;
 const EXIT_MS = 120;
+/** Opacity only, so it stays under Reduce Motion; the reflow (`layout`) does not. */
+const CARD_IN = FadeIn.duration(ENTER_MS).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
+const CARD_OUT = FadeOut.duration(EXIT_MS).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
 
 /** The words on a card still on its way to the server: kept in the outbox, so it is safe to close the app. */
 export function sendingLabel(card: Pick<CaptureCard, "waiting" | "kind">): string {
@@ -82,8 +85,8 @@ export function JobCardStack({ cards, onDismiss }: Props) {
       {shown.map((card) => (
         <Animated.View
           key={card.key}
-          entering={reduced ? FadeIn.duration(ENTER_MS) : FadeIn.duration(ENTER_MS).easing(EASE_OUT)}
-          exiting={FadeOut.duration(EXIT_MS)}
+          entering={CARD_IN}
+          exiting={CARD_OUT}
           layout={reduced ? undefined : LinearTransition.duration(ENTER_MS).easing(EASE_OUT)}
         >
           <JobCard card={card} onDismiss={onDismiss} />
@@ -100,11 +103,11 @@ const dismiss = (key: string, onDismiss: (key: string) => void) => {
   onDismiss(key);
 };
 
-/** Words shown under the status line; one card is one accessible element, so its label carries them all. */
+/** Words shown under the status line; the card body is one accessible element, so its label carries them all. */
 export const WAITING_NOTE = "Kept on this phone; it is sent as soon as it can be.";
 export const LATE_NOTE = "While you were away";
 
-/** Everything the card shows, in order, as VoiceOver reads it: the card is a single element. */
+/** Everything the card body shows, in order, as VoiceOver reads it (Dismiss stays its own element beside it). */
 export function cardLabel(card: CaptureCard, title: string | null, status: string): string {
   const ended = card.state === "filed" || card.state === "failed";
   return [
@@ -131,13 +134,16 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
 
   // The outcome is felt once, when it lands, and only for a capture made here and now. A card mounts again whenever
   // the stack comes back (after typing or recording) or scrolls into the visible few, so what was felt is remembered
-  // by key, not by this mount.
+  // by key, not by this mount. iOS has no live regions, so VoiceOver hears the outcome as the haptic plays (Android's
+  // polite live region on the card already speaks it).
+  const outcome = failed && card.error ? `${status}. ${card.error}` : status;
   useEffect(() => {
     if (card.late || (!filed && !failed) || felt.has(card.key)) return;
     felt.add(card.key);
     if (filed) haptic.success();
     else haptic.error();
-  }, [filed, failed, card.late, card.key]);
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(outcome);
+  }, [filed, failed, card.late, card.key, outcome]);
 
   // Filed: rest so the tick can be read, then leave. Failed: stay long enough to read, then clear.
   useEffect(() => {
@@ -146,16 +152,22 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
     return () => clearTimeout(timer);
   }, [filed, failed, card.key]);
 
+  // What the card says, read as one element. The Dismiss button stays its own element beside it: inside an
+  // `accessible` view VoiceOver never reaches a child control.
+  const late = card.late && (filed || failed) ? LATE_NOTE : null;
+  const limited = card.waiting === "limited" && card.error ? card.error : null;
+  const kept = card.waiting ? WAITING_NOTE : null;
+
   return (
-    <View
-      style={styles.card}
-      testID={`job-card-${card.key}`}
-      accessible
-      accessibilityRole="summary"
-      accessibilityLabel={cardLabel(card, title, status)}
-      accessibilityLiveRegion="polite"
-    >
-      <View style={styles.body}>
+    <View style={styles.card} testID={`job-card-${card.key}`}>
+      <View
+        style={styles.body}
+        accessible
+        accessibilityRole="summary"
+        accessibilityLabel={cardLabel(card, title, status)}
+        accessibilityLiveRegion="polite"
+        testID={`job-card-body-${card.key}`}
+      >
         {title ? (
           <Text variant="label" numberOfLines={1}>
             {title}
@@ -174,15 +186,15 @@ const JobCard = memo(function JobCard({ card, onDismiss }: { card: CaptureCard; 
           </Text>
         </View>
         {failed && card.error ? <Text variant="caption">{card.error}</Text> : null}
-        {card.late && (filed || failed) ? (
+        {late ? (
           <Text variant="caption" tone="ink3">
-            {LATE_NOTE}
+            {late}
           </Text>
         ) : null}
-        {card.waiting === "limited" && card.error ? <Text variant="caption">{card.error}</Text> : null}
-        {card.waiting ? (
+        {limited ? <Text variant="caption">{limited}</Text> : null}
+        {kept ? (
           <Text variant="caption" tone="ink3">
-            {WAITING_NOTE}
+            {kept}
           </Text>
         ) : null}
       </View>
