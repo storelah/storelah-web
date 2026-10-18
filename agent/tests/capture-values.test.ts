@@ -1,11 +1,11 @@
 /**
  * The values a capture saves, made right from context the system has itself (src/lib/ingest/values.ts, parse.ts,
  * record.ts, locale.ts): text without filler, spoken prices, the tenant's currency and date order, "N each" lists,
- * repeated takes, decimals speech-to-text dropped, near-duplicate captures, and the tenant locale profile.
+ * repeated takes, decimals speech-to-text dropped, the same entry sent twice, and the tenant locale profile.
  *
  * The tables are deliberately varied and made up for the test (a plant log, a reading log, a mileage log, a client
  * billing table, a lifting log, a shop till): every rule must hold for any table, not for one app.
- * The database part (adopting a device locale, finding a near-duplicate capture) is skipped unless TEST_DATABASE_URL
+ * The database part (adopting a device locale, finding the same entry sent twice) is skipped unless TEST_DATABASE_URL
  * is set (see tenant-isolation.test.ts).
  */
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues, type ParseContext } from "@/lib/ingest/parse";
 import { buildRecord, cleanTextSpan, cleanTextValue, splitParts, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
-import { collapseRepeats, decimalSuspects, nearDuplicate, polishRows, recoverDecimals, splitEach } from "@/lib/ingest/values";
+import { collapseRepeats, decimalSuspects, polishRows, recoverDecimals, sameEntry, splitEach } from "@/lib/ingest/values";
 import { describeFields, fieldOptionsSummary } from "@storelah/shared/registry/fields";
 import { currencyForRegion, localeHeaders, normalizeLocale, normalizeTimeZone, profileFromDevice, regionOfTimeZone } from "@storelah/shared/capture/locale";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
@@ -177,13 +177,14 @@ test("polishRows cleans the model's text, splits 'each' lists and folds repeats"
   assert.deepEqual(out.map((r) => [r.product, r.price]), [["pen", 3], ["notebook", 3]]);
 });
 
-test("nearDuplicate: the same entry sent twice, never two different amounts", () => {
-  assert.equal(nearDuplicate("Paid 300 today", "paid 300 today."), true);
-  assert.equal(nearDuplicate("Paid 300 today", "Paid 300 today. Paid 300 today."), true);
-  assert.equal(nearDuplicate("watered the fern 200 ml this morning", "watered the fern uh 200 ml this morning"), true);
-  assert.equal(nearDuplicate("coffee 5", "coffee 6"), false);
-  assert.equal(nearDuplicate("read 30 pages", "read 30 pages of a different book tonight"), false);
-  assert.equal(nearDuplicate("", ""), false);
+test("sameEntry: only the identical entry, never a similar one", () => {
+  assert.equal(sameEntry("Paid 300 today", "paid 300 today."), true);
+  assert.equal(sameEntry("Bench press 60 kg, 10 reps", "bench press 60 kg 10 reps"), true);
+  assert.equal(sameEntry("watered the fern 200 ml this morning", "watered the fern uh 200 ml this morning"), true, "a hesitation is not a word");
+  assert.equal(sameEntry("Paid 300 today", "Paid 300 today. Paid 300 today."), false);
+  assert.equal(sameEntry("drank a glass of water", "drank a glass of water just now"), false);
+  assert.equal(sameEntry("coffee 5", "coffee 6"), false);
+  assert.equal(sameEntry("", ""), false);
 });
 
 // ---------- locale profile ----------
@@ -266,19 +267,27 @@ describe("tenant locale profile and near-duplicate captures (database)", { skip 
     assert.equal((await locale.tenantLocale(tenantId)).currency, "GBP");
   });
 
-  test("a near-identical transcript saved in the same table a moment ago is found; an old or different one is not", async () => {
+  test("the same entry accepted seconds apart is found; one a minute apart, similar, of another kind or table is not", async () => {
     const { withTenant, t, pipeline } = lib;
-    const recordId = await withTenant(tenantId, async (tx) => {
+    const ago = (ms: number) => new Date(Date.now() - ms);
+    const { recordId, later } = await withTenant(tenantId, async (tx) => {
       const [rec] = await tx.insert(t.records).values({ tenantId, collectionId, data: { product: "rent" } }).returning({ id: t.records.id });
-      await tx.insert(t.captures).values({ tenantId, kind: "voice", status: "saved", transcript: "Paid 300 today.", collectionId, recordIds: [rec.id], entries: [{ product: "rent" }] });
-      await tx.insert(t.captures).values({ tenantId, kind: "voice", status: "saved", transcript: "Paid 45 for soap", collectionId, recordIds: [rec.id], entries: [], createdAt: new Date(Date.now() - 10 * 60_000) });
-      return rec.id;
+      await tx.insert(t.captures).values({ tenantId, kind: "text", status: "saved", transcript: "Paid 300 today.", collectionId, recordIds: [rec.id], entries: [{ product: "rent" }], createdAt: ago(3_000) });
+      // The same set of an exercise, a minute earlier: a second entry the person meant.
+      await tx.insert(t.captures).values({ tenantId, kind: "text", status: "saved", transcript: "Bench press 60 kg, 10 reps", collectionId, recordIds: [rec.id], entries: [], createdAt: ago(60_000) });
+      // Accepted now (still processing) with the bench press entry: the window is measured from its acceptance.
+      const [cap] = await tx.insert(t.captures).values({ tenantId, kind: "text", status: "processing", transcript: "", collectionId }).returning({ id: t.captures.id });
+      return { recordId: rec.id, later: cap.id };
     });
-    const twin = await withTenant(tenantId, (tx) => pipeline.recentTwin(tx, tenantId, collectionId, "paid 300 today", undefined));
+    const twin = await withTenant(tenantId, (tx) => pipeline.recentResend(tx, tenantId, collectionId, "text", "paid 300 today", undefined));
     assert.ok(twin);
     assert.deepEqual(twin.recordIds, [recordId]);
-    assert.equal(await withTenant(tenantId, (tx) => pipeline.recentTwin(tx, tenantId, collectionId, "paid 301 today", undefined)), null);
-    assert.equal(await withTenant(tenantId, (tx) => pipeline.recentTwin(tx, tenantId, collectionId, "paid 45 for soap", undefined)), null, "older than the window");
-    assert.equal(await withTenant(tenantId, (tx) => pipeline.recentTwin(tx, tenantId, randomUUID(), "paid 300 today", undefined)), null, "another table");
+    const find = (kind: "voice" | "text", transcript: string, table = collectionId, captureId?: string) => withTenant(tenantId, (tx) => pipeline.recentResend(tx, tenantId, table, kind, transcript, captureId));
+    assert.equal(await find("text", "paid 300 today", collectionId, later).then((r) => r?.id), twin.id, "accepted seconds after it");
+    assert.equal(await find("text", "paid 301 today"), null);
+    assert.equal(await find("text", "paid 300 today for the flat"), null, "similar, not the same");
+    assert.equal(await find("text", "bench press 60 kg 10 reps", collectionId, later), null, "a minute apart");
+    assert.equal(await find("voice", "paid 300 today"), null, "another kind");
+    assert.equal(await find("text", "paid 300 today", randomUUID()), null, "another table");
   });
 });

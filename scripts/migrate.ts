@@ -13,6 +13,11 @@
  * Before migration 0001 (UNIQUE auth_users.tenant_id) can run, no tenant may have two users. When one does, it stops
  * with the counts and the remedy (scripts/split-shared-tenants.ts) instead of failing on a unique violation.
  *
+ * Migration statements wait at most DB_MIGRATE_LOCK_TIMEOUT (10s) for a table lock, so an ALTER TABLE queued behind a
+ * long transaction fails the step (the old deployment keeps serving; retry the deploy) instead of stalling every reader
+ * of that table. After drizzle's transaction, the indexes of scripts/migrate-plan.ts CONCURRENT_INDEXES are built with
+ * CREATE INDEX CONCURRENTLY, which does not block writes and cannot run inside that transaction.
+ *
  * Holds a session advisory lock throughout, so two deploys at once take turns. Connects with DATABASE_DIRECT_URL
  * (DDL and the lock need a real session, not PgBouncer), else DATABASE_URL. Prints counts and object names only.
  *
@@ -27,7 +32,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
-import { classify, describeDbError, pendingAfter, type LastRow } from "./migrate-plan";
+import { classify, CONCURRENT_INDEXES, describeDbError, migrateLockTimeout, pendingAfter, type LastRow } from "./migrate-plan";
 
 const MIGRATIONS_FOLDER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../drizzle");
 const BASELINE_TAG = "0000_baseline";
@@ -103,6 +108,8 @@ async function main(): Promise<number> {
     }
 
     if (dryRun) {
+      const missing = await missingIndexes(client);
+      if (missing.length) log(`dry run: would build ${missing.length} index(es) concurrently afterwards: ${missing.join(", ")}.`);
       if (state.kind === "legacy") log(`dry run: would record ${BASELINE_TAG} as applied (created_at ${baseline.folderMillis}) without running it.`);
       log("dry run: nothing was changed.");
       return 0;
@@ -127,12 +134,42 @@ async function main(): Promise<number> {
       log(`recorded ${BASELINE_TAG} as applied: this database was migrated with the old 0000-0030 chain, which the baseline equals.`);
     }
 
+    // Only for drizzle's transaction (the advisory lock above may wait as long as it takes).
+    const lockTimeout = migrateLockTimeout(process.env.DB_MIGRATE_LOCK_TIMEOUT);
+    await client.query(`set lock_timeout = '${lockTimeout}'`);
     await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
     log(pending.length ? `applied ${pending.length} migration(s).` : "nothing to apply.");
+    // A concurrent build waits for older transactions to finish but blocks no reads or writes meanwhile.
+    await client.query("set lock_timeout = 0");
+    await buildConcurrentIndexes(client);
     return 0;
   } finally {
     await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => {});
     await client.end();
+  }
+}
+
+/** The CONCURRENT_INDEXES that are missing or invalid, by name. */
+async function missingIndexes(client: Client): Promise<string[]> {
+  const names = CONCURRENT_INDEXES.map((i) => i.name);
+  const { rows } = await client.query<{ name: string }>(
+    `select c.relname as name from pg_index i join pg_class c on c.oid = i.indexrelid join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = any($1::text[]) and i.indisvalid`,
+    [names],
+  );
+  const valid = new Set(rows.map((r) => r.name));
+  return names.filter((n) => !valid.has(n));
+}
+
+/** Builds each missing CONCURRENT_INDEXES entry; an invalid leftover of an interrupted build is dropped first. */
+async function buildConcurrentIndexes(client: Client): Promise<void> {
+  const missing = new Set(await missingIndexes(client));
+  for (const index of CONCURRENT_INDEXES) {
+    if (!missing.has(index.name)) continue;
+    const started = Date.now();
+    await client.query(`drop index concurrently if exists "public"."${index.name}"`);
+    await client.query(index.create);
+    log(`built index ${index.name} on ${index.table} concurrently (${Date.now() - started} ms).`);
   }
 }
 

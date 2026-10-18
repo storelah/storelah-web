@@ -6,7 +6,7 @@
  *   splitEach        "X and Y, N each" / "both N" is one row per item with N each, never one row of the total
  *   collapseRepeats  the same sentence said again ("paid 300 today. paid 300 today.") is one row, not two
  *   recoverDecimals  "1569" heard for a price in a field whose amounts are 3 to 30 is 15.69 (speech-to-text drops the point)
- *   nearDuplicate    a transcript near-identical to one saved a moment ago is the same entry sent twice
+ *   sameEntry        the identical entry accepted again seconds apart (a double tap) is the same entry sent twice
  */
 import type { Field } from "@/lib/db/schema";
 import type { Candidate, ParsedValues } from "./types";
@@ -23,8 +23,11 @@ function envNum(name: string, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-/** How far back a near-identical transcript counts as the same entry sent again (CAPTURE_DEDUP_WINDOW_MS; 0 = off). */
-export const dedupWindowMs = () => envNum("CAPTURE_DEDUP_WINDOW_MS", 120_000);
+/**
+ * How close together two identical entries must have been accepted to count as one entry sent twice
+ * (CAPTURE_DEDUP_WINDOW_MS; 0 = off). Seconds, not minutes: identical entries a minute apart are normal in many apps.
+ */
+export const dedupWindowMs = () => envNum("CAPTURE_DEDUP_WINDOW_MS", 10_000);
 /** Whether a spoken whole number far above a field's usual amounts is read as a price whose point was lost (CAPTURE_DECIMAL_RECOVERY; 0 = off). */
 export const decimalRecoveryOn = () => envNum("CAPTURE_DECIMAL_RECOVERY", 1) !== 0;
 
@@ -113,11 +116,6 @@ function period(words: string[]): string[] {
   return words;
 }
 
-/** The transcript with an exact repetition of itself folded to one take; otherwise the normalised words. */
-function foldedWords(text: string): string[] {
-  return period(normalizeTranscript(text).split(" ").filter(Boolean));
-}
-
 /**
  * The same sentence said several times ("Paid 300 today. Paid 300 today.") describes one row: identical rows are
  * folded to one when the transcript is a repetition of one take. Two identical rows from a transcript that names two
@@ -136,37 +134,17 @@ export function collapseRepeats(transcript: string, rows: Row[]): Row[] {
   });
 }
 
-// ---------- near-duplicate captures ----------
-
-function editDistance(a: string[], b: string[]): number {
-  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    let diag = prev[0];
-    prev[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const tmp = prev[j];
-      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
-      diag = tmp;
-    }
-  }
-  return prev[b.length];
-}
+// ---------- resent captures ----------
 
 /**
- * Whether two transcripts are the same entry: the same numbers in the same order, and the same words once punctuation,
- * hesitations and a repeated take are gone, allowing one word in eight to differ (a mishearing on the second take).
- * Never for two different amounts ("coffee 5" and "coffee 6"), never for an empty transcript.
+ * Whether two transcripts are the same entry sent again (a double tap on Send, the same text submitted twice): the same
+ * words once case, punctuation and hesitations are gone. Nothing looser: a near-identical entry a minute later is as
+ * likely a second entry the person meant (another set of the same exercise, another glass of water, another latte
+ * sold), so it is saved. Never for an empty transcript.
  */
-export function nearDuplicate(a: string, b: string): boolean {
-  const wa = foldedWords(a);
-  const wb = foldedWords(b);
-  if (wa.length === 0 || wb.length === 0) return false;
-  const nums = (w: string[]) => w.filter((x) => /\d/.test(x)).join(" ");
-  if (nums(wa) !== nums(wb)) return false;
-  if (wa.join(" ") === wb.join(" ")) return true;
-  const longer = Math.max(wa.length, wb.length);
-  if (longer < 3) return false;
-  return editDistance(wa, wb) <= Math.floor(longer / 8);
+export function sameEntry(a: string, b: string): boolean {
+  const na = normalizeTranscript(a);
+  return na !== "" && na === normalizeTranscript(b);
 }
 
 // ---------- decimals lost by speech-to-text ----------

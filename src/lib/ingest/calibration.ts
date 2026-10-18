@@ -5,7 +5,10 @@
  * the auto-save gate needs is "how often was a decision this sure actually right, for this person". From the captures
  * table, each settled capture is one observation of (raw confidence, right?):
  *
- *   saved                       right (filed without a question and left there)
+ *   saved                       not counted: filed without a question, and nothing yet records a saved row being moved
+ *                               or deleted, so every one would read as right. Counting them made the gate feed itself:
+ *                               the buckets at the threshold filled with "right", interpolation lifted the values just
+ *                               under it over it, those were saved, and so counted as right in turn.
  *   confirmed                   right when the person saved it into the table it was held under (the top suggestion),
  *                               wrong when they picked another one: a correction
  *   discarded                   wrong (it was held as an entry and the person threw it away), unless it was a routed
@@ -14,7 +17,9 @@
  *
  * Observations fall into ten buckets of raw confidence. Each bucket's rate is shrunk towards the raw value by a
  * pseudo-count (CAPTURE_CALIBRATION_PRIOR), made monotone (pool-adjacent violators), and the curve is interpolated
- * between bucket centres. With fewer than CAPTURE_CALIBRATION_MIN observations the raw value is used as is.
+ * between bucket centres. With fewer than CAPTURE_CALIBRATION_MIN observations the raw value is used as is. A raw value
+ * under the auto-save gate (CAPTURE_AUTOSAVE_THRESHOLD) is lifted over it only when its own bucket's calibrated rate is
+ * over it, never by interpolating towards a neighbouring bucket.
  *
  * Read with one aggregate query per tenant, cached in process (CAPTURE_CALIBRATION_CACHE_MS), and started in parallel
  * with transcription and DECIDE, so it adds nothing to a capture's critical path.
@@ -61,8 +66,11 @@ export function curve(table: CalibrationTable, prior: number): number[] {
   return isotonic(rates, table.n.map((n) => n + prior));
 }
 
-/** Maps a raw confidence through the tenant's curve; the raw value when the history is too thin. */
-export function calibrate(raw: number, table: CalibrationTable | null, cfg: Pick<CaptureConfig, "calibrationMin" | "calibrationPrior">): Calibrated {
+/**
+ * Maps a raw confidence through the tenant's curve; the raw value when the history is too thin. A value under the
+ * auto-save gate stays under it unless its own bucket's calibrated rate is over the gate too.
+ */
+export function calibrate(raw: number, table: CalibrationTable | null, cfg: Pick<CaptureConfig, "calibrationMin" | "calibrationPrior" | "autosave">): Calibrated {
   const n = table ? table.n.reduce((a, b) => a + b, 0) : 0;
   if (!table || n < cfg.calibrationMin || !Number.isFinite(raw)) return { raw, value: raw, n: 0, applied: false };
   const ys = curve(table, cfg.calibrationPrior);
@@ -70,7 +78,9 @@ export function calibrate(raw: number, table: CalibrationTable | null, cfg: Pick
   const lo = Math.max(0, Math.min(BUCKETS - 1, Math.floor(x)));
   const hi = Math.min(BUCKETS - 1, lo + 1);
   const f = Math.min(1, Math.max(0, x - lo));
-  const value = Math.round((ys[lo] * (1 - f) + ys[hi] * f) * 1000) / 1000;
+  let value = Math.round((ys[lo] * (1 - f) + ys[hi] * f) * 1000) / 1000;
+  // Crossing the gate upwards takes evidence at this confidence, not a neighbour's.
+  if (raw < cfg.autosave && value >= cfg.autosave && ys[bucketOf(raw)] < cfg.autosave) value = Math.max(raw, Math.floor(cfg.autosave * 1000 - 1) / 1000);
   return { raw, value, n, applied: true };
 }
 
@@ -88,7 +98,6 @@ export async function loadCalibration(tenantId: string): Promise<CalibrationTabl
             confidence
           ) as raw,
           case
-            when status = 'saved' then true
             when status = 'confirmed' then
               coalesce(decision->'settled'->>'collectionId', collection_id::text)
                 = coalesce(decision->'suggestions'->0->>'collectionId', decision->'target'->>'collectionId')
@@ -96,7 +105,7 @@ export async function loadCalibration(tenantId: string): Promise<CalibrationTabl
           end as ok
         from captures
         where tenant_id = ${tenantId}::uuid
-          and status in ('saved', 'confirmed', 'discarded')
+          and status in ('confirmed', 'discarded')
           and created_at > now() - interval '180 days'
           and (decision ? 'suggestions' or jsonb_typeof(decision->'target') = 'object')
       ) x

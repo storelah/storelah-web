@@ -22,7 +22,7 @@ type Col = Awaited<ReturnType<typeof listCollections>>[number];
 
 const ctx = { today: "2026-10-06", now: "2026-10-06T12:00:00+00:00", timeZone: "UTC" };
 const fuseCfg = { fillWeight: 1, memoryWeight: 1.5, noneDiscount: 0.35 };
-const calCfg = { calibrationMin: 20, calibrationPrior: 8 };
+const calCfg = { calibrationMin: 20, calibrationPrior: 8, autosave: 0.6 };
 
 let n = 0;
 const id = () => `00000000-0000-4000-9000-${String(++n).padStart(12, "0")}`;
@@ -203,6 +203,22 @@ test("calibration: decisions that were often corrected get lowered", () => {
   const t = history([...repeat(15, [0.75, false] as [number, boolean]), ...repeat(10, [0.75, true] as [number, boolean])]);
   const c = calibrate(0.75, t, calCfg);
   assert.ok(c.value < 0.6, `lowered to ${c.value}`);
+});
+
+test("calibration: a raw value under the gate crosses it only on its own bucket's evidence, not a neighbour's", () => {
+  // Half right just under the gate, always right just over it: interpolation alone would lift 0.57 and 0.58 over 0.6.
+  const ok = (raw: number, k: number, right: boolean) => repeat(k, [raw, right] as [number, boolean]);
+  const t = history([...ok(0.55, 5, true), ...ok(0.55, 5, false), ...ok(0.65, 30, true), ...ok(0.75, 30, true)]);
+  for (const raw of [0.57, 0.58, 0.59]) {
+    const c = calibrate(raw, t, calCfg);
+    assert.ok(c.value < 0.6, `${raw} -> ${c.value}`);
+    assert.ok(c.value >= raw, `${raw} -> ${c.value}`);
+  }
+  // A bucket whose own held entries were confirmed nearly every time does cross it.
+  const confirmed = history([...ok(0.55, 28, true), ...ok(0.55, 1, false), ...ok(0.85, 10, true)]);
+  assert.ok(calibrate(0.55, confirmed, calCfg).value >= 0.6);
+  // Over the gate already: never held back by the guard.
+  assert.ok(calibrate(0.65, t, calCfg).value >= 0.6);
 });
 
 test("calibration: the curve is monotone and stays within [0, 1]", () => {

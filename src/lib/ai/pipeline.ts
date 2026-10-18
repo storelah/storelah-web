@@ -25,7 +25,7 @@
  * should every attempt throw, the job's give-up holds the entry in the last table it was routed to.
  */
 import { Type } from "@sinclair/typebox";
-import { and, asc, desc, eq, gt, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
@@ -39,7 +39,7 @@ import { parseValues } from "@/lib/ingest/parse";
 import { fillability, fuseRoute, llmReason, rescue, severalItems, type TableScore } from "@/lib/ingest/plan";
 import { buildRecord, cleanTextSpan, type Clock } from "@/lib/ingest/record";
 import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
-import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, nearDuplicate, polishRows, recoverDecimals, type DecimalFix } from "@/lib/ingest/values";
+import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, polishRows, recoverDecimals, sameEntry, type DecimalFix } from "@/lib/ingest/values";
 import { calibrate, tenantCalibration, type Calibrated, type CalibrationTable } from "@/lib/ingest/calibration";
 import { extractContext, memoryShares, recentRows, similarEntries, within, type PastEntry, type RecentRows } from "@/lib/ingest/memory";
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
@@ -887,11 +887,11 @@ async function writeOutcome(
   records?: Record<string, unknown>[],
 ): Promise<t.Capture> {
   let row = outcome;
-  // The same entry sent again a moment ago: settled to the earlier capture (saved, pointing at its records and table)
-  // instead of saving the rows twice.
-  const twin = records?.length && values.status === "saved" ? await recentTwin(tx, d.input.tenantId, values.collectionId!, values.transcript ?? "", d.input.captureId) : null;
+  // The identical entry accepted again seconds apart (a double tap): settled to the earlier capture (saved, pointing at
+  // its records and table) instead of saving the rows twice. A similar entry outside that is saved as its own.
+  const twin = records?.length && values.status === "saved" ? await recentResend(tx, d.input.tenantId, values.collectionId!, d.input.kind, values.transcript ?? "", d.input.captureId) : null;
   if (twin) {
-    console.info(`[capture] near-identical to capture ${twin.id} saved moments ago; not saved twice`);
+    console.info(`[capture] the same entry as capture ${twin.id}, accepted seconds apart; not saved twice`);
     row = { ...row, collectionId: twin.collectionId, entries: twin.entries, decision: { ...(values.decision ?? {}), duplicateOf: twin.id } };
   } else if (records?.length) {
     const full = await tableRoomError(tx, d.input.tenantId, values.collectionId!, records.length);
@@ -984,16 +984,20 @@ async function fieldHistory(tenantId: string, collectionId: string, keys: string
 }
 
 /**
- * A capture saved a moment ago (CAPTURE_DEDUP_WINDOW_MS, 2 minutes) into the same table by the same tenant (one person
- * per tenant) whose
- * transcript is near-identical to this one (src/lib/ingest/values.ts nearDuplicate): the same entry sent twice (a
- * repeated recording, a double tap). Read under a per-tenant transaction lock, so two copies processed at once take
- * turns and the second sees the first.
+ * The same entry sent twice: a capture of the same kind, saved into the same table by the same tenant (one person per
+ * tenant), accepted within CAPTURE_DEDUP_WINDOW_MS (10 s) of this one, with the same transcript (src/lib/ingest/values.ts
+ * sameEntry). A double tap on Send, say; a retransmit of one entry already shares its client key (POST /api/capture).
+ * Measured between the two acceptances, not to now, so a slow transcription does not stretch the window. Anything
+ * looser (a near-identical entry, a minute later) is a second entry the person may well mean, and is saved. Read under a
+ * per-tenant transaction lock, so two copies processed at once take turns and the second sees the first.
  */
-export async function recentTwin(tx: Tx, tenantId: string, collectionId: string, transcript: string, captureId: string | undefined) {
+export async function recentResend(tx: Tx, tenantId: string, collectionId: string, kind: CaptureInput["kind"], transcript: string, captureId: string | undefined) {
   const windowMs = dedupWindowMs();
   if (windowMs <= 0 || !transcript.trim()) return null;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`capture-dedup:${tenantId}`}))`);
+  // When this capture was accepted (its row's created_at, by the database's clock); now for one without a row.
+  const at = captureId ? sql`coalesce((select c.created_at from captures c where c.tenant_id = ${tenantId} and c.id = ${captureId}), now())` : sql`now()`;
+  const span = sql`make_interval(secs => ${windowMs / 1000})`;
   const recent = await tx
     .select({ id: t.captures.id, transcript: t.captures.transcript, recordIds: t.captures.recordIds, collectionId: t.captures.collectionId, entries: t.captures.entries })
     .from(t.captures)
@@ -1001,14 +1005,16 @@ export async function recentTwin(tx: Tx, tenantId: string, collectionId: string,
       and(
         eq(t.captures.tenantId, tenantId),
         eq(t.captures.collectionId, collectionId),
+        eq(t.captures.kind, kind),
         inArray(t.captures.status, ["saved", "confirmed"]),
-        gt(t.captures.createdAt, sql`now() - make_interval(secs => ${windowMs / 1000})`),
+        gt(t.captures.createdAt, sql`${at} - ${span}`),
+        lt(t.captures.createdAt, sql`${at} + ${span}`),
         ...(captureId ? [ne(t.captures.id, captureId)] : []),
       ),
     )
     .orderBy(desc(t.captures.createdAt))
     .limit(20);
-  return recent.find((r) => r.recordIds.length > 0 && r.collectionId && nearDuplicate(r.transcript, transcript)) ?? null;
+  return recent.find((r) => r.recordIds.length > 0 && r.collectionId && sameEntry(r.transcript, transcript)) ?? null;
 }
 
 /**

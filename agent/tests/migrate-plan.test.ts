@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { classify, describeDbError, LEGACY_TAIL, pendingAfter } from "../../scripts/migrate-plan";
+import { classify, CONCURRENT_INDEXES, describeDbError, LEGACY_TAIL, migrateLockTimeout, pendingAfter } from "../../scripts/migrate-plan";
 
 const drizzleDir = path.resolve(import.meta.dirname, "../../drizzle");
 const journal = JSON.parse(fs.readFileSync(path.join(drizzleDir, "meta/_journal.json"), "utf8")) as { entries: { tag: string; when: number }[] };
@@ -68,4 +68,24 @@ test("database errors are described with code and object names, without the deta
   assert.match(text, /constraint=auth_users_tenant_id_unique/);
   assert.doesNotMatch(text, /secret-value/);
   assert.doesNotMatch(text, /params/);
+});
+
+test("concurrent indexes: declared in the schema, built only after drizzle's transaction, never inside a migration", () => {
+  const schema = fs.readFileSync(path.resolve(import.meta.dirname, "../../src/lib/db/schema.ts"), "utf8");
+  const migrations = journal.entries.map((e) => fs.readFileSync(path.join(drizzleDir, `${e.tag}.sql`), "utf8")).join("\n");
+  for (const index of CONCURRENT_INDEXES) {
+    assert.match(schema, new RegExp(`index\\("${index.name}"\\)`), `${index.name} is declared in schema.ts`);
+    assert.match(index.create, /^CREATE INDEX CONCURRENTLY IF NOT EXISTS /);
+    assert.ok(index.create.includes(`"${index.name}"`) && index.create.includes(`ON "${index.table}"`));
+    assert.doesNotMatch(migrations, new RegExp(`CREATE INDEX[^;]*"${index.name}"`), `${index.name} is not built inside the migrator's transaction`);
+  }
+});
+
+test("the migration lock timeout: a Postgres duration, else 10s", () => {
+  assert.equal(migrateLockTimeout(undefined), "10s");
+  assert.equal(migrateLockTimeout(""), "10s");
+  assert.equal(migrateLockTimeout("5s"), "5s");
+  assert.equal(migrateLockTimeout("1500ms"), "1500ms");
+  assert.equal(migrateLockTimeout("0"), "0");
+  assert.equal(migrateLockTimeout("5s'; drop table x; --"), "10s");
 });

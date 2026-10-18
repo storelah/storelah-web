@@ -96,15 +96,15 @@ describe("memory and calibration read the person's own history", { skip }, () =>
     assert.equal((await lib.memory.recentRows(other, [visits], 2)).size, 0, "another tenant's table reads as empty");
   });
 
-  test("calibration: saved = right, confirmed into the held table = right, another table or discarded = wrong", async () => {
+  test("calibration: confirmed into the held table = right, another table or discarded = wrong, auto-saved not counted", async () => {
     const table = await lib.calibration.loadCalibration(tenantId);
     const at = (raw: number) => lib.calibration.bucketOf(raw);
-    assert.equal(table.n[at(0.85)], 1);
-    assert.equal(table.right[at(0.85)], 1);
+    assert.equal(table.n[at(0.85)], 0, "an automatic save is no evidence either way");
+    assert.equal(table.n[at(0.95)], 0, "an automatic save is no evidence either way");
     assert.equal(table.n[at(0.45)], 2, "0.45 and 0.42 share a bucket");
     assert.equal(table.right[at(0.45)], 1, "the correction into another table is wrong");
     assert.equal(table.n[at(0.3)], 1);
     assert.equal(table.right[at(0.3)], 0, "a discarded hold is wrong");
-    assert.equal(table.n.reduce((a, b) => a + b, 0), 5, "the failed capture is not counted");
+    assert.equal(table.n.reduce((a, b) => a + b, 0), 3, "the failed and the saved captures are not counted");
   });
 });

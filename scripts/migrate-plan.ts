@@ -81,3 +81,31 @@ export function describeDbError(e: unknown): string {
   }
   return lines.length ? lines.join("\n  caused by: ") : String(e);
 }
+
+/**
+ * Indexes built after drizzle's migration transaction, with CREATE INDEX CONCURRENTLY (which cannot run inside a
+ * transaction): drizzle runs every pending migration in ONE transaction, so a plain CREATE INDEX there blocks writes to
+ * its table for the whole build, and holds every lock the earlier migrations of the batch took until it ends. Each is
+ * declared in src/lib/db/schema.ts (and so in the drizzle snapshot) like any index; its migration creates what it
+ * needs (an extension) and leaves the index to this list. Idempotent: an index already there and valid is skipped, an
+ * invalid one (a build that was interrupted) is dropped and built again.
+ */
+export const CONCURRENT_INDEXES: { name: string; table: string; create: string }[] = [
+  {
+    // Migration 0004 (pg_trgm): memory's similar past captures (src/lib/ingest/memory.ts).
+    name: "captures_transcript_trgm",
+    table: "captures",
+    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS "captures_transcript_trgm" ON "captures" USING gin ("transcript" gin_trgm_ops)',
+  },
+];
+
+/**
+ * How long a migration statement may wait for a table lock before the step fails (DB_MIGRATE_LOCK_TIMEOUT, Postgres
+ * interval syntax; default 10s; 0 waits forever). An ALTER TABLE queued behind a long transaction otherwise stalls every
+ * reader of that table while it waits; failing the pre-deploy instead leaves the old deployment serving, and the
+ * deploy can simply be retried.
+ */
+export function migrateLockTimeout(raw: string | undefined): string {
+  const v = raw?.trim();
+  return v && /^\d+\s*(ms|s|min)?$/.test(v) ? v : "10s";
+}
