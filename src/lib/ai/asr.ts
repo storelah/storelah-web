@@ -46,10 +46,8 @@
  * dropped. The old top-level `prompt` field is not sent (OpenRouter ignored it). No language hint, so Malay/English
  * mixing is auto-detected.
  *
- * Empty transcripts: when every grok request came back empty (`unheard`), ONE request goes to
- * OPENROUTER_STT_FALLBACK_MODEL (default microsoft/mai-transcribe-2, the model captures used before grok; "off"
- * disables it) with a longer timeout (MAI answers in ~5 s) before the capture fails. The Transcription then names the
- * fallback as `model` and grok as `fallbackFrom`; a fallback that hears nothing too adds `fallback_<code>` failures.
+ * Empty transcripts: when every grok request came back empty (`unheard`), the capture fails as unheard. There is no
+ * second speech-to-text vendor (docs/decisions/adr-002-vendors.md: grok on OpenRouter, no fallback).
  */
 import { env } from "@/lib/env";
 import { wavLayout } from "@/lib/ingest/upload";
@@ -72,10 +70,6 @@ export type Transcription = {
   hedged: boolean;
   /** How many key terms were sent with the winning request (0: none). */
   keyterms: number;
-  /** Set when the fallback model produced the text: the primary model, which heard nothing. */
-  fallbackFrom?: string;
-  /** The primary model's failure codes, when the fallback produced the text. */
-  primaryFailures?: string[];
 };
 
 /** The capture's reason when no attempt produced a transcript. Plain on purpose: no provider text reaches the card. */
@@ -324,26 +318,12 @@ export function hintGraceMs(): number {
   return process.env.OPENROUTER_STT_HINT_GRACE_MS && Number.isFinite(n) && n >= 0 ? n : 150;
 }
 
-/** The model tried once when grok heard nothing (OPENROUTER_STT_FALLBACK_MODEL; "off" or "none" disables it). */
-export const STT_FALLBACK_DEFAULT = "microsoft/mai-transcribe-2";
-export function sttFallbackModel(): string | null {
-  const v = (process.env.OPENROUTER_STT_FALLBACK_MODEL ?? STT_FALLBACK_DEFAULT).trim();
-  return !v || v === "off" || v === "none" || v === "false" ? null : v;
-}
-
-/** The fallback's one request: slower models (MAI answers in ~5 s) get a longer timeout than the hedged grok requests. */
-export function fallbackPolicyFor(seconds: number): SttPolicy {
-  const base = sttPolicyFor(seconds);
-  return { attemptTimeoutMs: Math.min(STT_MAX_TIMEOUT_MS, Math.max(8_000, base.attemptTimeoutMs * 2)), hedgeAtMs: [], maxCalls: 1, maxEmpty: 1 };
-}
-
 /**
  * `vocabulary`: words the speaker is likely to say that a general model mishears (the tenant's key terms,
  * src/lib/ingest/keyterms.ts). Sent as xAI key terms on the FIRST request only, unless OPENROUTER_STT_KEYTERMS=false:
  * the parallel request and any hedge go without them, so a hint that makes grok return nothing (seen with app names,
  * 2026-10-14) costs no extra wait. The hinted answer is preferred: a plain answer that comes first waits up to
- * hintGraceMs() for it. When every grok request came back empty, one request to sttFallbackModel() is tried before
- * the capture fails as unheard; `model` then names the fallback and `fallbackFrom` the model that heard nothing.
+ * hintGraceMs() for it. When every grok request came back empty, the capture fails as unheard (no fallback vendor).
  */
 async function transcribeInner(audio: Buffer, mimeType: Mime, vocabulary?: readonly string[], policy: SttPolicy = sttPolicyFor(audioSeconds(audio, mimeType))): Promise<Transcription> {
   const { apiKey, model, keyterms: hintOn } = env.stt();
@@ -351,45 +331,19 @@ async function transcribeInner(audio: Buffer, mimeType: Mime, vocabulary?: reado
   const terms = provider ? keyterms(vocabulary) : [];
   const hinted = (index: number) => terms.length > 0 && index === 0;
   const started = Date.now();
-  try {
-    const out = await hedgedAttempts<Answer>(
-      async (signal, index) => {
-        const hint = hinted(index);
-        const answer = await requestOpenRouter(audio, mimeType, apiKey, model, hint && provider ? { provider, terms } : null, signal);
-        // The hint can make grok return nothing at all: that empty answer does not count toward maxEmpty (it says
-        // nothing about the clip); the plain requests decide.
-        if (hint && !answer.text) throw new SttAttemptError("empty_hint", "empty transcript with the key-term hint");
-        return answer;
-      },
-      terms.length > 0 ? { ...policy, preferGraceMs: policy.preferGraceMs ?? hintGraceMs() } : policy,
-      terms.length > 0 ? hinted : undefined,
-    );
-    return { text: out.value.text, language: out.value.language, ms: Date.now() - started, route: "openrouter", model, attempts: out.attempts, hedged: out.hedged, keyterms: out.value.keyterms };
-  } catch (e) {
-    const fallback = sttFallbackModel();
-    if (!(e instanceof SttFailedError) || !e.unheard || !fallback || fallback === model) throw e;
-    // Grok heard nothing: one request to another model before the capture fails as unheard. Its failure keeps the
-    // capture unheard (the job would only ask grok again), with its own code added.
-    console.warn(`[stt] ${model} heard nothing after ${e.attempts} request(s); trying ${fallback}`);
-    try {
-      const out = await hedgedAttempts<Answer>((signal) => requestOpenRouter(audio, mimeType, apiKey, fallback, null, signal), fallbackPolicyFor(audioSeconds(audio, mimeType)));
-      return {
-        text: out.value.text,
-        language: out.value.language,
-        ms: Date.now() - started,
-        route: "openrouter",
-        model: fallback,
-        attempts: e.attempts + out.attempts,
-        hedged: e.hedged,
-        keyterms: 0,
-        fallbackFrom: model,
-        primaryFailures: e.failures,
-      };
-    } catch (f) {
-      const codes = f instanceof SttFailedError ? f.failures : [failureCode(f)];
-      throw new SttFailedError(e.attempts + codes.length, e.hedged, [...e.failures, ...codes.map((c) => `fallback_${c}`)], true);
-    }
-  }
+  const out = await hedgedAttempts<Answer>(
+    async (signal, index) => {
+      const hint = hinted(index);
+      const answer = await requestOpenRouter(audio, mimeType, apiKey, model, hint && provider ? { provider, terms } : null, signal);
+      // The hint can make grok return nothing at all: that empty answer does not count toward maxEmpty (it says
+      // nothing about the clip); the plain requests decide.
+      if (hint && !answer.text) throw new SttAttemptError("empty_hint", "empty transcript with the key-term hint");
+      return answer;
+    },
+    terms.length > 0 ? { ...policy, preferGraceMs: policy.preferGraceMs ?? hintGraceMs() } : policy,
+    terms.length > 0 ? hinted : undefined,
+  );
+  return { text: out.value.text, language: out.value.language, ms: Date.now() - started, route: "openrouter", model, attempts: out.attempts, hedged: out.hedged, keyterms: out.value.keyterms };
 }
 
 class SttHttpError extends SttAttemptError {

@@ -160,15 +160,65 @@ export function regionOfTimeZone(timeZone: string | null | undefined): string | 
   return zoneMap.get(timeZone) ?? null;
 }
 
+type LocaleCtor = new (tag: string, options?: { region?: string }) => { toString(): string };
+
 /**
- * The profile a device's locale and time zone imply: its locale, its time zone, and the currency of the region its
- * time zone lies in (else its locale's region). A part the device did not give (or gave invalid) is left out.
+ * The locale with the region its time zone lies in ("en-US" in Asia/Kuala_Lumpur → "en-MY"; "zh-Hant-TW" in
+ * Asia/Hong_Kong → "zh-Hant-HK"). A browser's language is often "en-US" wherever its owner lives, while the time zone
+ * follows where the device is, and the locale orders numeric dates and names the currency, so the zone's region wins
+ * when it is known, as it does for the currency. Unchanged when the zone's region is unknown or already the locale's.
+ */
+export function localeInZone(locale: string, timeZone: string | null | undefined): string {
+  const zone = regionOfTimeZone(timeZone);
+  if (!zone || regionOf(locale) === zone) return locale;
+  try {
+    const L = (Intl as unknown as { Locale?: LocaleCtor }).Locale;
+    if (L) return normalizeLocale(new L(locale, { region: zone }).toString()) ?? locale;
+  } catch {
+    // An engine without Intl.Locale options: the language with the zone's region below.
+  }
+  const language = /^[A-Za-z]{2,3}/.exec(locale)?.[0];
+  return (language && normalizeLocale(`${language}-${zone}`)) || locale;
+}
+
+const dateOrders = new Map<string, boolean>();
+
+/**
+ * Whether `locale` writes the month before the day in a numeric date (en-US and ja-JP: 3/4 is March 4th; en-GB and
+ * en-MY: the 3rd of April). Day first when unknown or when this engine cannot say.
+ */
+export function monthFirst(locale: string | null | undefined): boolean {
+  if (!locale) return false;
+  let v = dateOrders.get(locale);
+  if (v === undefined) {
+    try {
+      const parts = new Intl.DateTimeFormat(locale, {
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        timeZone: "UTC",
+      }).formatToParts(new Date(Date.UTC(2001, 10, 22)));
+      const month = parts.findIndex((x) => x.type === "month");
+      const day = parts.findIndex((x) => x.type === "day");
+      v = month >= 0 && day >= 0 && month < day;
+    } catch {
+      v = false;
+    }
+    dateOrders.set(locale, v);
+  }
+  return v;
+}
+
+/**
+ * The profile a device's locale and time zone imply: its locale with the region of its time zone (localeInZone), its
+ * time zone, and the currency of the region its time zone lies in (else its locale's region). A part the device did
+ * not give (or gave invalid) is left out.
  */
 export function profileFromDevice(raw: { locale?: unknown; timeZone?: unknown }): Partial<LocaleProfile> {
   const out: Partial<LocaleProfile> = {};
   const locale = normalizeLocale(raw.locale);
   const timeZone = normalizeTimeZone(raw.timeZone);
-  if (locale) out.locale = locale;
+  if (locale) out.locale = localeInZone(locale, timeZone);
   if (timeZone) out.timeZone = timeZone;
   const currency =
     currencyForRegion(regionOfTimeZone(timeZone)) ?? (locale ? currencyForRegion(regionOf(locale)) : null);

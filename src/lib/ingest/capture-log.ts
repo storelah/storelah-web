@@ -103,7 +103,6 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
           attempts: typeof stt.attempts === "number" ? stt.attempts : undefined,
           hedged: stt.hedged === true || undefined,
           keyterms: typeof stt.keyterms === "number" && stt.keyterms > 0 ? stt.keyterms : undefined,
-          fallbackFrom: str(stt.fallbackFrom),
           failures: Array.isArray(stt.failures) && stt.failures.length ? stt.failures : undefined,
           homophones: Array.isArray(stt.homophones) && stt.homophones.length ? stt.homophones : undefined,
         })

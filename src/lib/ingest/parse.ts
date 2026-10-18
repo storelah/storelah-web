@@ -11,6 +11,7 @@
  * Shared by the voice agent (agent/extract/parse.ts re-exports it) and the web capture pipeline's fast path
  * (src/lib/ai/pipeline.ts), so a number or a date reads the same whichever way it was captured.
  */
+import { monthFirst } from "@storelah/shared/capture/locale";
 import type { Candidate, ParsedValues, ValueRole } from "./types";
 
 export type ParseContext = {
@@ -149,23 +150,6 @@ function moneyVocab(currency: string | undefined, locale: string | undefined): M
   }
   const v = { suffix, prefix };
   vocabs.set(key, v);
-  return v;
-}
-
-const dateOrders = new Map<string, boolean>();
-/** Whether `locale` writes the month before the day (en-US: 3/4 = March 4th). Day first when unknown. */
-function monthFirst(locale: string | undefined): boolean {
-  if (!locale) return false;
-  let v = dateOrders.get(locale);
-  if (v === undefined) {
-    try {
-      const parts = new Intl.DateTimeFormat(locale, { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" }).formatToParts(new Date(Date.UTC(2001, 10, 22)));
-      v = parts.findIndex((x) => x.type === "month") < parts.findIndex((x) => x.type === "day");
-    } catch {
-      v = false;
-    }
-    dateOrders.set(locale, v);
-  }
   return v;
 }
 

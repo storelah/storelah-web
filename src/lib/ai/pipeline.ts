@@ -39,6 +39,7 @@ import { parseValues } from "@/lib/ingest/parse";
 import { fillability, fuseRoute, llmReason, rescue, severalItems, type TableScore } from "@/lib/ingest/plan";
 import { buildRecord, cleanTextSpan, type Clock } from "@/lib/ingest/record";
 import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
+import { monthFirst } from "@storelah/shared/capture/locale";
 import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, polishRows, recoverDecimals, sameEntry, type DecimalFix } from "@/lib/ingest/values";
 import { calibrate, tenantCalibration, type Calibrated, type CalibrationTable } from "@/lib/ingest/calibration";
 import { extractContext, memoryShares, recentRows, similarEntries, within, type PastEntry, type RecentRows } from "@/lib/ingest/memory";
@@ -331,7 +332,7 @@ async function extractEntries(transcript: string, collection: Pick<CollectionCtx
   const schema = { type: "object", properties: { entries: { type: "array", minItems: 1, items: entry } }, required: ["entries"], additionalProperties: false };
   const { value, attempts } = await withUsageStep("extract", () => generateValidatedJson<{ entries: Record<string, unknown>[] }>({
     model: extractModel(),
-    system: extractSystemPrompt(now, { timeZone: locale.timeZone, currency: locale.currency, currencyName: currencyName(locale.currency, locale.locale) }),
+    system: extractSystemPrompt(now, { timeZone: locale.timeZone, currency: locale.currency, currencyName: currencyName(locale.currency, locale.locale), monthFirst: monthFirst(locale.locale) }),
     // The person's own earlier entries in this table (memory.ts extractContext), when there are any.
     prompt: context
       ? `${extractUserPrompt(collection, transcript, { currency: locale.currency, locale: locale.locale })}\n\n${context}`
@@ -394,7 +395,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   let transcript = input.text?.trim() ?? "";
   let language: string | undefined;
   let sttInfo:
-    | { route: string; model?: string; attempts: number; hedged: boolean; keyterms?: number; failures?: string[]; fallbackFrom?: string; primaryFailures?: string[]; homophones?: string[] }
+    | { route: string; model?: string; attempts: number; hedged: boolean; keyterms?: number; failures?: string[]; homophones?: string[] }
     | undefined;
   let sttFailed = false;
 
@@ -532,7 +533,6 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
         attempts: tr.attempts,
         hedged: tr.hedged,
         keyterms: tr.keyterms,
-        ...(tr.fallbackFrom ? { fallbackFrom: tr.fallbackFrom, primaryFailures: tr.primaryFailures } : {}),
         ...(repaired.fixes.length ? { homophones: repaired.fixes.map((f) => `${f.from}->${f.to}`) } : {}),
       };
     }

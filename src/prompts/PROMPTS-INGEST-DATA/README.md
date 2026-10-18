@@ -4,7 +4,7 @@ Flow: audio or text becomes a saved row (or a confirmation card). LangSmith proj
 
 | Step | Folder | Model | What is sent |
 | --- | --- | --- | --- |
-| 1 TRANSCRIBE | (code: `src/lib/ai/asr.ts`) | `x-ai/grok-stt-1.0` on OpenRouter, hedged; `OPENROUTER_STT_FALLBACK_MODEL` (`microsoft/mai-transcribe-2`) once when every grok request came back empty | the WAV; the tenant's derived key terms (`src/lib/ingest/keyterms.ts`) on the first of the two parallel requests only |
+| 1 TRANSCRIBE | (code: `src/lib/ai/asr.ts`) | `x-ai/grok-stt-1.0` on OpenRouter, hedged, no fallback vendor (an empty result from every request fails as unheard) | the WAV; the tenant's derived key terms (`src/lib/ingest/keyterms.ts`) on the first of the two parallel requests only |
 | 1b REPAIR | (code: `src/lib/ingest/homophones.ts`, `vocab-echo.ts`) | none | a leaked key-term list is stripped; number homophones ("tree pounds") repaired only before the tenant's currency words, scale words or units |
 | 1c PARSE | (code: `src/lib/ingest/parse.ts`) | none | numbers, money and dates read in the tenant's currency, time zone and date order (`src/lib/ingest/locale.ts`) |
 | 2 DECIDE | `DECIDE/questions.ts`, `DECIDE/cards.ts` | Jev (TypeSafe or Vercel AI Gateway) | one request: which table (one joint question over every app's tables plus none, each table as a card written from its schema, with its newest rows), each label value; the state carries the person's most similar past entries |

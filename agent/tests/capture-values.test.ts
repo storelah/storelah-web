@@ -17,7 +17,7 @@ import { buildRecord, cleanTextSpan, cleanTextValue, splitParts, type Clock } fr
 import type { RecordTable } from "@/lib/ingest/types";
 import { collapseRepeats, decimalSuspects, polishRows, recoverDecimals, sameEntry, splitEach } from "@/lib/ingest/values";
 import { describeFields, fieldOptionsSummary } from "@storelah/shared/registry/fields";
-import { currencyForRegion, localeHeaders, normalizeLocale, normalizeTimeZone, profileFromDevice, regionOfTimeZone } from "@storelah/shared/capture/locale";
+import { currencyForRegion, localeHeaders, localeInZone, monthFirst, normalizeLocale, normalizeTimeZone, profileFromDevice, regionOfTimeZone } from "@storelah/shared/capture/locale";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -197,11 +197,25 @@ test("device locale: normalised, and the currency follows the time zone's region
   assert.equal(currencyForRegion("DE"), "EUR");
   assert.equal(currencyForRegion("JP"), "JPY");
   assert.equal(regionOfTimeZone("America/Chicago"), "US");
-  // A browser saying en-US in Kuala Lumpur pays in ringgit.
-  assert.deepEqual(profileFromDevice({ locale: "en-US", timeZone: "Asia/Kuala_Lumpur" }), { locale: "en-US", timeZone: "Asia/Kuala_Lumpur", currency: "MYR" });
+  // A browser saying en-US in Kuala Lumpur pays in ringgit and writes dates day first: the zone's region wins.
+  assert.deepEqual(profileFromDevice({ locale: "en-US", timeZone: "Asia/Kuala_Lumpur" }), { locale: "en-MY", timeZone: "Asia/Kuala_Lumpur", currency: "MYR" });
   assert.deepEqual(profileFromDevice({ locale: "fr-CA", timeZone: "UTC" }), { locale: "fr-CA", timeZone: "UTC", currency: "CAD" });
   assert.deepEqual(profileFromDevice({ locale: "garbage!", timeZone: 7 }), {});
   assert.deepEqual(localeHeaders({ locale: "en-GB", timeZone: "Europe/London" }), { "x-locale": "en-GB", "x-time-zone": "Europe/London" });
+});
+
+test("the locale takes its time zone's region, so an en-US browser elsewhere never flips numeric dates", () => {
+  assert.equal(localeInZone("en-US", "Asia/Kuala_Lumpur"), "en-MY");
+  assert.equal(localeInZone("en", "Asia/Singapore"), "en-SG");
+  assert.equal(localeInZone("zh-Hant-TW", "Asia/Hong_Kong"), "zh-Hant-HK", "the script is kept");
+  assert.equal(localeInZone("en-US", "America/Chicago"), "en-US", "already the zone's region");
+  assert.equal(localeInZone("en-US", "UTC"), "en-US", "a zone with no region leaves it");
+  assert.equal(localeInZone("en-GB", null), "en-GB");
+  assert.equal(monthFirst("en-US"), true);
+  assert.equal(monthFirst("ja-JP"), true);
+  assert.equal(monthFirst("en-MY"), false);
+  assert.equal(monthFirst("en-GB"), false);
+  assert.equal(monthFirst(undefined), false);
 });
 
 test("money fields and the EXTRACT prompt read in the tenant's currency and time zone", () => {
@@ -211,8 +225,10 @@ test("money fields and the EXTRACT prompt read in the tenant's currency and time
   assert.match(describeFields(BILLING.fields, { currency: "EUR" }), /Currency USD/);
   assert.match(describeFields(TILL.fields), /Currency MYR/, "MYR when nothing is known");
   assert.equal(fieldOptionsSummary({ type: "currency", options: {} }, "JPY"), "JPY");
-  const prompt = extractSystemPrompt("2026-10-06T07:00:00-05:00", { timeZone: "America/Chicago", currency: "USD", currencyName: "US dollars" });
+  const prompt = extractSystemPrompt("2026-10-06T07:00:00-05:00", { timeZone: "America/Chicago", currency: "USD", currencyName: "US dollars", monthFirst: true });
   assert.match(prompt, /America\/Chicago/);
+  assert.match(prompt, /month first: 3\/4 is the 4th of March/);
+  assert.match(extractSystemPrompt("2026-10-06T07:00:00+01:00", { timeZone: "Europe/London", currency: "GBP", currencyName: "British pounds", monthFirst: false }), /day first: 3\/4 is the 3rd of April/);
   assert.match(prompt, /YYYY-MM-DDTHH:mm:ss-05:00/);
   assert.match(prompt, /US dollars \(USD\)/);
   assert.doesNotMatch(prompt, /Kuala_Lumpur|\+08:00|ringgit|nasi|coffee|invoice|gym/i, "no hard-coded locale or domain examples");
@@ -265,6 +281,14 @@ describe("tenant locale profile and near-duplicate captures (database)", { skip 
     await locale.adoptDeviceLocale(tenantId, { locale: "ja-JP", timeZone: "Asia/Tokyo" });
     locale.invalidateTenantLocale(tenantId);
     assert.equal((await locale.tenantLocale(tenantId)).currency, "GBP");
+  });
+
+  test("a profile stored verbatim (en-US adopted in Kuala Lumpur) reads in the zone's region, so numeric dates stay day first", () => {
+    const { profileOf } = lib.locale;
+    const stored = profileOf({ currency: "MYR", timeZone: "Asia/Kuala_Lumpur", locale: "en-US", localeSetAt: new Date() });
+    assert.equal(stored.locale, "en-MY");
+    assert.deepEqual(vals("dentist 3/4", { ...ctx, locale: stored.locale }).map((x) => x.value), ["2026-04-03"]);
+    assert.equal(profileOf({ currency: "USD", timeZone: "America/New_York", locale: "en-US", localeSetAt: new Date() }).locale, "en-US", "a US tenant still reads month first");
   });
 
   test("the same entry accepted seconds apart is found; one a minute apart, similar, of another kind or table is not", async () => {

@@ -12,6 +12,8 @@ export type ExtractLocale = {
   currency: string;
   /** The currency's name in the tenant's locale ("Malaysian ringgits"), or the code. */
   currencyName: string;
+  /** Whether the tenant's locale writes the month before the day in a numeric date (monthFirst, shared locale.ts). */
+  monthFirst: boolean;
 };
 
 export const extractSystemPrompt = (now: string, locale: ExtractLocale) => {
@@ -27,6 +29,6 @@ Values:
 - Money: a plain number without symbol or code, in ${money} unless the field names another currency.
 - Text: the words that name the thing, as said (never translated or paraphrased), without what is not part of it: hesitations, discourse words ("I said", "I mean", "you know"), a leading "I" with a generic verb (had, got, bought, paid, went), the field's values said elsewhere in the row, and time words ("just now", "earlier") when they only say when. Keep every word of the name itself.
 - Choice: one of the allowed values, or null.
-- Dates and times: ISO 8601 (date: YYYY-MM-DD, datetime: YYYY-MM-DDTHH:mm:ss${offset}), resolved relative to now = ${now}, already local time in ${locale.timeZone}; relative words in any language (yesterday, tomorrow, earlier today, last Monday) count from now. If the entry does not say when, return null for date fields (the system fills in now).
+- Dates and times: ISO 8601 (date: YYYY-MM-DD, datetime: YYYY-MM-DDTHH:mm:ss${offset}), resolved relative to now = ${now}, already local time in ${locale.timeZone}; relative words in any language (yesterday, tomorrow, earlier today, last Monday) count from now. If the entry does not say when, return null for date fields (the system fills in now). A numeric date with the day and month both written as numbers (3/4, 3.4) is ${locale.monthFirst ? "month first: 3/4 is the 4th of March" : "day first: 3/4 is the 3rd of April"}.
 - Use null for any field the entry does not mention. Never invent values.`;
 };

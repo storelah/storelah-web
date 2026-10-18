@@ -11,7 +11,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { DEFAULT_LOCALE_PROFILE, LOCALE_HEADER, normalizeCurrency, normalizeLocale, normalizeTimeZone, profileFromDevice, TIME_ZONE_HEADER, type LocaleProfile } from "@storelah/shared/capture/locale";
+import { DEFAULT_LOCALE_PROFILE, LOCALE_HEADER, localeInZone, normalizeCurrency, normalizeLocale, normalizeTimeZone, profileFromDevice, TIME_ZONE_HEADER, type LocaleProfile } from "@storelah/shared/capture/locale";
 
 export type TenantLocale = LocaleProfile & {
   /** True once a device (or the person) set the profile; false while it is the defaults. */
@@ -28,14 +28,20 @@ function fallbackTimeZone(): string {
   return normalizeTimeZone(process.env.CAPTURE_TIME_ZONE) ?? DEFAULT_LOCALE_PROFILE.timeZone;
 }
 
-/** A tenant row's profile, every value checked (a bad stored value falls back to the default). */
+/**
+ * A tenant row's profile, every value checked (a bad stored value falls back to the default). The locale takes the
+ * region of the profile's time zone (localeInZone), so a profile adopted from an "en-US" browser in Kuala Lumpur before
+ * the adoption did the same still reads numeric dates day first.
+ */
 export function profileOf(row: { currency: string; timeZone: string; locale: string; localeSetAt: Date | null } | undefined): TenantLocale {
   if (!row) return { ...DEFAULT_LOCALE_PROFILE, timeZone: fallbackTimeZone(), seen: false };
   const seen = row.localeSetAt !== null;
+  const timeZone = (seen ? normalizeTimeZone(row.timeZone) : null) ?? fallbackTimeZone();
+  const locale = normalizeLocale(row.locale) ?? DEFAULT_LOCALE_PROFILE.locale;
   return {
     currency: normalizeCurrency(row.currency) ?? DEFAULT_LOCALE_PROFILE.currency,
-    timeZone: (seen ? normalizeTimeZone(row.timeZone) : null) ?? fallbackTimeZone(),
-    locale: normalizeLocale(row.locale) ?? DEFAULT_LOCALE_PROFILE.locale,
+    timeZone,
+    locale: seen ? localeInZone(locale, timeZone) : locale,
     seen,
   };
 }

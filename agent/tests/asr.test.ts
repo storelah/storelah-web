@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 process.env.DATABASE_URL ??= "postgres://unused@127.0.0.1:1/unused";
 const { flushUsage, setUsagePrices, setUsageWriter } = await import("@/lib/usage/queue");
-const { audioSeconds, fallbackPolicyFor, hedgedAttempts, keyterms, KEYTERM_LIMITS, STT_FALLBACK_DEFAULT, STT_POLICY, SttFailedError, sttFallbackModel, sttPolicyFor, transcribe } = await import("@/lib/ai/asr");
+const { audioSeconds, hedgedAttempts, keyterms, KEYTERM_LIMITS, STT_POLICY, SttFailedError, sttPolicyFor, transcribe } = await import("@/lib/ai/asr");
 
 const policy = { attemptTimeoutMs: 120, hedgeAtMs: [40], maxCalls: 3 };
 const sleep = (ms: number, signal?: AbortSignal) =>
@@ -22,7 +22,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
   });
 
 const realFetch = globalThis.fetch;
-const ENV_NAMES = ["OPENROUTER_API_KEY", "OPENROUTER_STT_MODEL", "OPENROUTER_STT_KEYTERMS", "OPENROUTER_STT_FALLBACK_MODEL", "OPENROUTER_STT_HINT_GRACE_MS"] as const;
+const ENV_NAMES = ["OPENROUTER_API_KEY", "OPENROUTER_STT_MODEL", "OPENROUTER_STT_KEYTERMS", "OPENROUTER_STT_HINT_GRACE_MS"] as const;
 const saved = Object.fromEntries(ENV_NAMES.map((n) => [n, process.env[n]]));
 beforeEach(() => {
   setUsagePrices({});
@@ -30,7 +30,6 @@ beforeEach(() => {
   process.env.OPENROUTER_API_KEY = "test-key";
   delete process.env.OPENROUTER_STT_MODEL;
   delete process.env.OPENROUTER_STT_KEYTERMS;
-  delete process.env.OPENROUTER_STT_FALLBACK_MODEL;
   delete process.env.OPENROUTER_STT_HINT_GRACE_MS;
 });
 afterEach(async () => {
@@ -316,7 +315,6 @@ test("transcribe: a hint rejected with a 4xx is dropped for the next attempt", a
 
 test("transcribe: a non-xAI OPENROUTER_STT_MODEL (a leftover MAI) is replaced by grok; maxEmpty (2) empty answers fail as unheard", async () => {
   process.env.OPENROUTER_STT_MODEL = "microsoft/mai-transcribe-2";
-  process.env.OPENROUTER_STT_FALLBACK_MODEL = "off";
   const bodies = mockFetch(() => ({ status: 200, json: { text: "" } }));
   const err = await transcribe(Buffer.from("RIFF"), "audio/wav", [], { ...policy, maxEmpty: STT_POLICY.maxEmpty }).catch((e: unknown) => e);
   assert.ok(err instanceof SttFailedError);
@@ -325,35 +323,16 @@ test("transcribe: a non-xAI OPENROUTER_STT_MODEL (a leftover MAI) is replaced by
   assert.ok(bodies.every((b) => b.model === "x-ai/grok-stt-1.0"));
 });
 
-test("transcribe: when grok hears nothing, one request goes to the fallback model, which is recorded", async () => {
-  const bodies = mockFetch((body) => ({ status: 200, json: { text: body.model.startsWith("x-ai/") ? "" : "Planted three seedlings" } }));
-  const r = await transcribe(Buffer.from("RIFF"), "audio/wav", [], { ...policy, maxEmpty: 2 });
-  assert.equal(r.text, "Planted three seedlings");
-  assert.deepEqual([r.model, r.fallbackFrom, r.primaryFailures, r.attempts], [STT_FALLBACK_DEFAULT, "x-ai/grok-stt-1.0", ["empty", "empty"], 3]);
-  assert.deepEqual(bodies.map((b) => b.model), ["x-ai/grok-stt-1.0", "x-ai/grok-stt-1.0", STT_FALLBACK_DEFAULT]);
-  assert.equal(bodies[2].provider, undefined, "the fallback gets no xAI hint");
-});
-
-test("transcribe: a fallback that hears nothing too keeps the capture unheard, with its own code", async () => {
-  process.env.OPENROUTER_STT_FALLBACK_MODEL = "some/other-stt";
-  mockFetch(() => ({ status: 200, json: { text: "" } }));
+test("transcribe: no second vendor; when grok hears nothing the capture fails as unheard, and a provider failure is thrown for the job to retry", async () => {
+  const silent = mockFetch(() => ({ status: 200, json: { text: "" } }));
   const err = await transcribe(Buffer.from("RIFF"), "audio/wav", [], { ...policy, maxEmpty: 2 }).catch((e: unknown) => e);
   assert.ok(err instanceof SttFailedError);
-  assert.deepEqual([err.failures, err.unheard], [["empty", "empty", "fallback_empty"], true]);
-});
-
-test("transcribe: no fallback for a provider failure (the job retries it), nor when it is turned off", async () => {
-  const bodies = mockFetch(() => ({ status: 503, json: { error: "down" } }));
-  const err = await transcribe(Buffer.from("RIFF"), "audio/wav", [], policy).catch((e: unknown) => e);
-  assert.ok(err instanceof SttFailedError && !err.unheard);
-  assert.ok(bodies.every((b) => b.model === "x-ai/grok-stt-1.0"));
-  for (const off of ["off", "none", ""]) {
-    process.env.OPENROUTER_STT_FALLBACK_MODEL = off;
-    assert.equal(sttFallbackModel(), null, off);
-  }
-  delete process.env.OPENROUTER_STT_FALLBACK_MODEL;
-  assert.equal(sttFallbackModel(), STT_FALLBACK_DEFAULT);
-  assert.ok(fallbackPolicyFor(3).attemptTimeoutMs >= 8_000 && fallbackPolicyFor(3).maxCalls === 1);
+  assert.deepEqual([err.failures, err.unheard], [["empty", "empty"], true]);
+  assert.ok(silent.every((b) => b.model === "x-ai/grok-stt-1.0"));
+  const down = mockFetch(() => ({ status: 503, json: { error: "down" } }));
+  const err2 = await transcribe(Buffer.from("RIFF"), "audio/wav", [], policy).catch((e: unknown) => e);
+  assert.ok(err2 instanceof SttFailedError && !err2.unheard);
+  assert.ok(down.every((b) => b.model === "x-ai/grok-stt-1.0"));
 });
 
 test("hedgedAttempts: a held plain answer does not fire a hedge while it waits", async () => {
