@@ -44,15 +44,22 @@ export function fieldOptionsSummary(field: { type: FieldType; options?: FieldOpt
   return options.unit || null;
 }
 
+/**
+ * The largest size a number or amount may have (a trillion either way). Totals, averages and the day's sum add these
+ * up in Postgres and come back through `round2`, so an unbounded value (1e308) overflowed to Infinity and reached the
+ * client as null, blanking a summary card. Bounded here, every entry path (form, voice, LLM) refuses it.
+ */
+export const MAX_FIELD_NUMBER = 1_000_000_000_000;
+
 /** JSON Schema for a single field value. */
 export function valueSchemaFor(field: Pick<Field, "type" | "options">): TSchema {
   switch (field.type) {
     case "text":
       return Type.String({ maxLength: 2000 });
     case "number":
-      return Type.Number();
+      return Type.Number({ minimum: -MAX_FIELD_NUMBER, maximum: MAX_FIELD_NUMBER });
     case "currency":
-      return Type.Number({ minimum: 0 });
+      return Type.Number({ minimum: 0, maximum: MAX_FIELD_NUMBER });
     case "date":
       return Type.String({ format: "date" });
     case "datetime":

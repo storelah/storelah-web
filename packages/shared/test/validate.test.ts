@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 
+import { MAX_FIELD_NUMBER } from "../src/registry/fields";
 import { lintComponent, type RuleCollection } from "../src/registry/rules";
 import type { FieldLike } from "../src/domain/dto";
 import {
@@ -62,6 +63,15 @@ test("validateRecord reports every error as Ajv words it", () => {
       "/kind must be equal to one of the allowed values",
     ],
   });
+});
+
+test("validateRecord refuses a number or amount past a trillion, so totals stay finite", () => {
+  const fields: FieldLike[] = [...FIELDS, { key: "qty", label: "Qty", type: "number", options: {} }];
+  assert.deepEqual(validateRecord(fields, { amount: 1e308, qty: -1e13 }), {
+    ok: false,
+    errors: [`/amount must be <= ${MAX_FIELD_NUMBER}`, `/qty must be >= ${-MAX_FIELD_NUMBER}`],
+  });
+  assert.equal(validateRecord(fields, { amount: MAX_FIELD_NUMBER, qty: -MAX_FIELD_NUMBER }).ok, true);
 });
 
 test("strict validation stops at the first error", () => {
