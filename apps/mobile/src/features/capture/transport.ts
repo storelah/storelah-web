@@ -4,10 +4,13 @@
 // connections open while someone speaks. A typed entry goes as JSON; a recording goes from its file as multipart
 // (expo-file-system's uploadAsync, in a background session on iOS so leaving the app mid-upload does not cut it).
 // A thrown request is "no connection" to the queue; a 401 also ends the session, as every other API call does.
+// Every upload carries the phone's locale and time zone (x-locale, x-time-zone, from Intl): the tenant's first capture
+// adopts them as its currency, time zone and locale.
 import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
 
 import { routes } from "@storelah/shared/api/routes";
+import { localeHeaders } from "@storelah/shared/capture/locale";
 import type { CaptureLook, UploadReply } from "@storelah/shared/capture/queue-core";
 import type { OutboxItem } from "@storelah/shared/capture/outbox-core";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
@@ -56,7 +59,11 @@ export async function uploadCapture(item: OutboxItem): Promise<UploadReply> {
 }
 
 async function uploadText(item: OutboxItem): Promise<UploadReply> {
-  const headers = await authHeaders({ "content-type": "application/json", accept: "application/json" });
+  const headers = await authHeaders({
+    "content-type": "application/json",
+    accept: "application/json",
+    ...localeHeaders(),
+  });
   headers.set(CAPTURE_KEY_HEADER, item.key);
   const res = await fetch(`${API_URL}${routes.capture()}`, {
     method: "POST",
@@ -85,7 +92,7 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
   if (!uri || !info?.exists) return MISSING_RECORDING;
   if (await knownOffline()) return { status: 0, json: null };
 
-  const headers = await authHeaders({ accept: "application/json" });
+  const headers = await authHeaders({ accept: "application/json", ...localeHeaders() });
   headers.set(CAPTURE_KEY_HEADER, item.key);
   const plain: Record<string, string> = {};
   headers.forEach((value, name) => (plain[name] = value));
