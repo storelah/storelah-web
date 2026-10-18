@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream } from "ai";
+import { convertToModelMessages, createUIMessageStream, isStepCount, streamText, toUIMessageStream } from "ai";
 import { guardApi, requireAccess } from "@/lib/access";
 import { listApps } from "@/lib/apps";
 import { buildChatTools, lastStructure, type BuildChatMessage } from "@/lib/ai/build-chat";
-import { modelWindow, nextHistory, replyGate } from "@/lib/ai/build-history";
+import { modelWindow, nextHistory, replyGate, replyResponse } from "@/lib/ai/build-history";
 import { MAX_CHAT_OUTPUT_TOKENS, MAX_CHAT_STEPS } from "@/lib/ai/prompt-limits";
 import { chooseBuildModel } from "@/lib/ai/build-models";
 import { rateLimit } from "@/lib/rate-limit";
@@ -48,7 +48,9 @@ function chatErrorText(e: unknown): string {
  * long message or conversation; then the turn counts against the Build quota (429 past it or the burst limit). The
  * model sees only the recent turns (modelWindow), writes at most MAX_CHAT_OUTPUT_TOKENS per step and takes at most
  * MAX_CHAT_STEPS steps (src/lib/ai/prompt-limits.ts).
- * `id` names the conversation; the whole conversation is saved when each reply ends, so it can be reopened.
+ * `id` names the conversation; the whole conversation is saved when each reply ends, so it can be reopened. A reply
+ * runs to its end even when the person closes or refreshes the page mid-reply (replyResponse), so a build that
+ * finishes after they left is saved finished.
  * `template` is the slug of the template the conversation starts from: required for a new conversation (templates come
  * first), saved with it on the first reply, and from then on the saved one wins, so a conversation keeps its base.
  * Conversations from before templates came first have none and continue without one.
@@ -120,10 +122,11 @@ export async function POST(req: Request) {
         writer.merge(toUIMessageStream({ stream: result.stream, onError: chatErrorText }));
       },
       onError: chatErrorText,
-      // Saved even when a tool failed, so the conversation reopens as the person saw it.
+      // Saved even when a tool failed, so the conversation reopens as the person saw it; saved when the reply has
+      // really ended, also after the person left (replyResponse), so a finished build reopens with its app.
       onEnd: async ({ messages: all, outcome }) => {
         try {
-          // Aborted / cancelled replies (the person stopped it or left) are not a latency; a failed one is an error.
+          // An aborted or cancelled reply is not a latency; a failed one is an error.
           if (outcome.status === "completed" || outcome.status === "failed") {
             recordRequest("build.chat_reply", Date.now() - started, { error: outcome.status === "failed", context: { requestId: id, userId, tenantId, flow: "build_chat" } });
           }
@@ -135,7 +138,7 @@ export async function POST(req: Request) {
       },
     })));
     handedOver = true;
-    return createUIMessageStreamResponse({ stream });
+    return replyResponse(stream);
   } finally {
     if (!handedOver) replies.leave(userId, hold);
   }

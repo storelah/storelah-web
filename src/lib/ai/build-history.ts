@@ -14,9 +14,10 @@
  * On top of that, per turn: modelWindow() trims what the model is shown to the recent turns, and replyGate() lets one
  * reply run at a time per person (so a double send is refused while the first reply runs, and a retry after a failed or
  * stopped reply goes through). The route caps output tokens and steps (prompt-limits.ts) and counts the turn against
- * the Build quota.
+ * the Build quota. replyResponse() sends the reply and runs it to its end even when the person leaves mid-reply.
  */
 import { randomUUID } from "node:crypto";
+import { consumeStream, createUIMessageStreamResponse, type UIMessageChunk } from "ai";
 import type { BuildChatMessage } from "./build-chat";
 import {
   CHAT_BUSY,
@@ -129,4 +130,14 @@ export function replyGate(staleMs: number) {
     },
     message: CHAT_BUSY,
   };
+}
+
+/**
+ * The response for one reply. The reply runs to its end on the server even when the browser goes away (tab closed,
+ * page refreshed): a copy of the stream is read here as well, so the person leaving does not cancel it. Without that
+ * the reply's onEnd ran at the disconnect and saved a build_app call still in progress, while the tool went on to
+ * create the app: the reopened conversation said the build stopped, with no "Open app", and the person built it again.
+ */
+export function replyResponse(stream: ReadableStream<UIMessageChunk>): Response {
+  return createUIMessageStreamResponse({ stream, consumeSseStream: ({ stream: copy }) => void consumeStream({ stream: copy }) });
 }
