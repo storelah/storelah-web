@@ -308,10 +308,12 @@ type Tok = { t: string; s: number; e: number; kind: "iso" | "dm" | "time" | "num
 /** A number as written: "1,234.50", "12.5", "12". */
 const NUM = "\\d+(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?";
 /**
- * A number as a locale that writes its decimals after a comma writes it, read before the forms above: "1.234,50" and
- * "3,5" / "2,50" (a comma then one or two digits; three digits stay a thousands group, as speech-to-text writes them).
+ * A number as a locale that writes its decimals after a comma writes it, read before the forms above: "1.234,50",
+ * "25.000" / "1.250.000" (the point is its thousands group, so dot groups of three with no comma after are a whole
+ * number) and "3,5" / "2,50" (a comma then one or two digits; three digits stay a thousands group, as speech-to-text
+ * writes them).
  */
-const COMMA_NUM = "\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d+,\\d{1,2}(?!\\d)";
+const COMMA_NUM = "\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:\\.\\d{3})+(?![.,]?\\d)|\\d+,\\d{1,2}(?!\\d)";
 const tokenRe = (num: string) => new RegExp(`(\\d{4}-\\d{2}-\\d{2})|(\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?)(?!\\d)|(\\d{1,2}:\\d{2})(?!\\d)|(${num})|([${SIGNS}])|([a-zÀ-ɏ]+)`, "g");
 const TOKEN_RE = tokenRe(NUM);
 const COMMA_TOKEN_RE = tokenRe(`${COMMA_NUM}|${NUM}`);

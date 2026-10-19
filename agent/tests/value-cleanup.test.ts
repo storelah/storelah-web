@@ -294,6 +294,10 @@ test("a decimal written after a comma is one number: read in the tenant's locale
     ["Kaffee 2,5 Euro", at("de-DE", "EUR"), SHOP, { product: "Kaffee", price: 2.5 }, "price", 2.5],
     ["kopi 2,50 €", at("id-ID", "EUR"), SHOP, { product: "kopi", price: 2.5 }, "price", 2.5],
     ["Miete 1.234,50 €", at("de-DE", "EUR"), SHOP, { product: "Miete", price: 1234.5 }, "price", 1234.5],
+    // The point is that locale's thousands group: dot groups of three with no comma after are one whole number.
+    ["kopi Rp25.000", at("id-ID", "IDR"), SHOP, { product: "kopi", price: 25000 }, "price", 25000],
+    ["Kaffee 12.500 Euro", at("de-DE", "EUR"), SHOP, { product: "Kaffee", price: 12500 }, "price", 12500],
+    ["sewa 1.250.000 rupiah", at("id-ID", "IDR"), SHOP, { product: "sewa", price: 1250000 }, "price", 1250000],
   ];
   for (const [text, c, t, row, key, v] of cases) {
     const p = parseValues(text, c);
@@ -309,6 +313,9 @@ test("a decimal written after a comma is one number: read in the tenant's locale
   assert.deepEqual(of("rent 1,234 ringgit", "amount"), [1234]);
   assert.deepEqual(of("Miete 1,500 Euro", "amount", at("de-DE", "EUR")), [1500]);
   assert.deepEqual(of("Miete 12.5 Euro", "amount", at("de-DE", "EUR")), [12.5]);
+  // The fast path builds the whole amount, not a thousandth of it.
+  assert.equal(built(SHOP, "kopi Rp25.000", at("id-ID", "IDR")).price, 25000);
+  assert.equal(built(SHOP, "Kaffee 12.500 Euro", at("de-DE", "EUR")).price, 12500);
   // Two numbers said apart with a space after the comma are still two.
   const apart = "Kaffee 22 Euro, 5 Euro";
   assert.equal(groundNumbers(SHOP.fields, [{ product: "Kaffee", price: 22.5 }], parseValues(apart, at("de-DE", "EUR")), [], apart).rows[0].price, 5);
