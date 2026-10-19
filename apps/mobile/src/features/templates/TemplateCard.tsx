@@ -45,7 +45,9 @@ function TemplateCardImpl({
     <PressableScale
       onPress={() => onOpen(template.slug)}
       accessibilityRole="button"
-      accessibilityLabel={`${template.name}${picked ? " (picked)" : ""}, ${template.description}, ${credit}, ${meta.uses}`}
+      accessibilityLabel={[template.name + (picked ? " (picked)" : ""), template.description, credit, meta.uses]
+        .filter(Boolean)
+        .join(", ")}
       accessibilityHint={hint}
       accessibilityState={picked ? { selected: true } : undefined}
       testID={`template-card-${template.slug}`}
@@ -72,7 +74,14 @@ function TemplateCardImpl({
             <StorelahAvatar size={AVATAR} testID="storelah-mark" />
           ) : (
             <View style={styles.initial}>
-              <Text variant="caption" tone="ink2" style={styles.initialText}>
+              {/* One letter in a fixed 20 pt circle: it stays put at large text sizes, as an app tile's name does. */}
+              <Text
+                variant="caption"
+                tone="ink2"
+                allowFontScaling={false}
+                style={styles.initialText}
+                testID="author-initial"
+              >
                 {author.initial}
               </Text>
             </View>

@@ -183,6 +183,8 @@ describe("gallery", () => {
     // Someone's own template is credited to them by name and initial, never with Storelah's avatar or the badge.
     expect(screen.getByText("Ada", HIDDEN)).toBeOnTheScreen();
     expect(screen.getByText("A", HIDDEN)).toBeOnTheScreen();
+    // One letter in a fixed circle: it does not grow with Dynamic Type.
+    expect(screen.getByTestId("author-initial", HIDDEN).props.allowFontScaling).toBe(false);
     expect(screen.queryByText("Storelah", HIDDEN)).toBeNull();
     expect(screen.queryAllByTestId("storelah-mark", HIDDEN)).toHaveLength(0);
     expect(screen.queryAllByTestId("verified-badge", HIDDEN)).toHaveLength(0);
@@ -195,6 +197,16 @@ describe("gallery", () => {
     await screen.findByText("To-dos");
     expect(screen.getByText("Gym")).toBeOnTheScreen();
     expect(screen.queryByTestId("chip-health")).toBeNull();
+  });
+
+  it("leaves an empty description out of a card's label", async () => {
+    const plain = template({ slug: "todo-list", name: "To-dos", description: "", adoptCount: 32 });
+    fetchMock.mockResolvedValue(json(200, { templates: [plain], mine: [] }));
+    show(<Gallery />);
+    await screen.findByText("To-dos");
+    expect(screen.getByTestId("template-card-todo-list").props.accessibilityLabel).toBe(
+      "To-dos, by Storelah, verified, 32 uses",
+    );
   });
 
   it("says when the gallery could not load and tries again", async () => {

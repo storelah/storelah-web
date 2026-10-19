@@ -230,16 +230,19 @@ function PieBody({
         </PolarChart>
         {total != null ? (
           <View style={styles.center} pointerEvents="none">
+            {/* Sized to the hole (fitFontSize), so it never grows with Dynamic Type; the legend keeps the scalable
+                figures. Bold Text leaves it as it is: Geist has no weight above SemiBold. */}
             <Text
               variant="title"
               tabular
               numberOfLines={1}
+              allowFontScaling={false}
               style={{ fontSize: size, lineHeight: Math.round(size * 1.2) }}
               testID="pie-total"
             >
               {total}
             </Text>
-            <Text variant="caption" tone="ink3">
+            <Text variant="caption" tone="ink3" allowFontScaling={false} testID="pie-total-label">
               total
             </Text>
           </View>

@@ -158,6 +158,9 @@ describe("chart", () => {
     for (const s of slices) expect(screen.getByText(s.label)).toBeOnTheScreen();
     const total = slices.reduce((t, s) => t + s.amount, 0);
     expect(screen.getByTestId("pie-total")).toHaveTextContent(donutCenterValue(total, amount));
+    // Sized to fit the hole, so neither line grows with Dynamic Type.
+    expect(screen.getByTestId("pie-total").props.allowFontScaling).toBe(false);
+    expect(screen.getByTestId("pie-total-label").props.allowFontScaling).toBe(false);
     expect(screen.getByLabelText(/^Pie chart: /)).toBeOnTheScreen();
   });
 
