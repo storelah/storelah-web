@@ -81,12 +81,18 @@ export function learnedLeads(field: string, said: SaidRows[], min = 1): Set<stri
  * or reads as a name already; otherwise, in order:
  *   - a person field: the capitalised name it starts with ("Ali owes me for the logo job" → "Ali"), or a past value of
  *     the field it contains;
- *   - leading words this person always says before a value of the field (learnedLeads) are cut;
+ *   - leading words this person always says before a value of the field (learnedLeads) are cut, with the determiner
+ *     they leave in front ("watered all the succulents" → "succulents" once "watered" is a lead);
  *   - a leading verb with its determiner is cut ("watered the monstera", "watered all the succulents"), and then what
  *     follows the named thing ("basil some water" → "basil"). A capitalised name after the determiner keeps it
- *     ("read The Hobbit" → "The Hobbit").
+ *     ("read The Hobbit" → "The Hobbit"). When the entry itself (`transcript`) says that first word right after a
+ *     determiner ("gave the basil some water"), it is the named thing, not a verb: only what follows it is cut.
  */
-export function nounPhrase(value: string, field: Pick<Field, "type" | "key" | "label">, past: { values?: string[]; leads?: Set<string> } = {}): string {
+export function nounPhrase(
+  value: string,
+  field: Pick<Field, "type" | "key" | "label">,
+  past: { values?: string[]; leads?: Set<string>; transcript?: string } = {},
+): string {
   const original = value.replace(/\s+/g, " ").trim();
   if (!namesThing(field) || !/\s/.test(original)) return original;
   let s = original;
@@ -112,9 +118,17 @@ export function nounPhrase(value: string, field: Pick<Field, "type" | "key" | "l
     s = s.slice(m[0].length);
     cut = true;
   }
+  // The determiner a cut lead left in front ("all the succulents"), unless it opens a capitalised title.
+  if (cut) s = s.replace(new RegExp(String.raw`^${DETERMINER}\s+(?=\p{Ll})`, "iu"), "");
   // A verb and its determiner: "watered the monstera", "repotted all the succulents".
   const vd = VERB_DET.exec(s);
   const after = vd ? s.slice(vd[0].length) : "";
+  // The entry says this first word right after a determiner ("gave the basil some water"): it is the thing named.
+  const named = vd && past.transcript ? new RegExp(String.raw`(?:^|[^\p{L}])${DETERMINER}\s+${escapeRe(vd[1])}(?![\p{L}])`, "iu").test(past.transcript) : false;
+  if (vd && named) {
+    s = s.replace(AFTER_NOUN, "").trim();
+    return s || original;
+  }
   if (vd && !PREPOSITION.test(vd[1]) && !new RegExp(`^${DETERMINER}$`, "i").test(vd[1]) && !TIME_WORD.test(after)) {
     const rest = after;
     // "read The Hobbit": a capitalised name after "the" keeps its article.
@@ -132,15 +146,15 @@ function escapeRe(s: string) {
 
 /**
  * Every name field of the rows as its noun phrase (nounPhrase), with what the person's past entries of this table
- * teach: the values they stored in that field and the words they said in front of them.
+ * teach (the values they stored in that field and the words they said in front of them) and what this entry said.
  */
-export function nameFields(fields: Field[], rows: Row[], said: SaidRows[] = [], recent: Row[] = []): Row[] {
+export function nameFields(fields: Field[], rows: Row[], said: SaidRows[] = [], recent: Row[] = [], transcript?: string): Row[] {
   const names = fields.filter(namesThing);
   if (names.length === 0) return rows;
   const ctx = new Map(
     names.map((f) => {
       const values = [...said.flatMap((e) => e.rows), ...recent].map((r) => r[f.key]).filter((v): v is string => typeof v === "string" && v.trim() !== "");
-      return [f.key, { values: [...new Set(values)], leads: learnedLeads(f.key, said) }];
+      return [f.key, { values: [...new Set(values)], leads: learnedLeads(f.key, said), transcript }];
     }),
   );
   return rows.map((r) => {

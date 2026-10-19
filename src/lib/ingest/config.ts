@@ -48,6 +48,11 @@ export type CaptureConfig = {
    */
   currencyMismatch: number;
   /**
+   * A money table whose money goes the other way than the entry says (it pays money out; the entry says money comes to
+   * the person: "<name> owes me <amount>") is multiplied by this (CAPTURE_DIRECTION_MISMATCH; 1 = off).
+   */
+  directionMismatch: number;
+  /**
    * "None of these" is multiplied by this when the utterance carries values (an amount, a number, a date) and some table
    * can take all of them, so a plain entry is not vetoed for being short or verbless (CAPTURE_NONE_DISCOUNT; 1 = off).
    */
@@ -94,6 +99,7 @@ export function captureConfig(): CaptureConfig {
     habitWeight: num("CAPTURE_HABIT_WEIGHT", 1),
     affinityWeight: num("CAPTURE_AFFINITY_WEIGHT", 1.5),
     currencyMismatch: num("CAPTURE_CURRENCY_MISMATCH", 0.25),
+    directionMismatch: num("CAPTURE_DIRECTION_MISMATCH", 0.35),
     memory: process.env.CAPTURE_MEMORY !== "false",
     memoryBudgetMs: num("CAPTURE_MEMORY_BUDGET_MS", 150),
     habitsCacheMs: num("CAPTURE_HABITS_CACHE_MS", 300_000),

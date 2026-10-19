@@ -22,7 +22,7 @@ import {
   type PastEntry,
 } from "@/lib/ingest/memory";
 import { canonicalUnit, parseValues } from "@/lib/ingest/parse";
-import { fillability, fuseRoute, namesSubject, NONE_KEY, subjectGate, subjectWords, thinEntry, withoutProformOnes } from "@/lib/ingest/plan";
+import { fillability, fuseRoute, habitDisagrees, namesSubject, NONE_KEY, nothingToRecord, routeOutcome, saidDirection, subjectGate, subjectWords, thinEntry, withoutProformOnes } from "@/lib/ingest/plan";
 import { cleanTextSpan } from "@/lib/ingest/record";
 import { attachCurrency, currencyFit, currencyField, saidCurrency, withCurrency } from "@/lib/ingest/said-currency";
 import { moneyDirection, tableCard } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/cards";
@@ -78,8 +78,9 @@ test("a 'one' after a determiner names a thing, it does not count one", () => {
 
 test("namesSubject: words that name something, not pronouns, articles or a trailing stand-in", () => {
   for (const s of ["teapot", "blue teapot", "Priya", "penny black"]) assert.ok(namesSubject(s), s);
-  for (const s of ["", "it", "this one", "striped one", "that thing", "the", "me"]) assert.ok(!namesSubject(s), s);
+  for (const s of ["", "it", "this one", "striped one", "that thing", "the", "me", "-", "- ,"]) assert.ok(!namesSubject(s), s);
   assert.deepEqual(subjectWords("the blue teapot"), ["blue", "teapot"]);
+  assert.deepEqual(subjectWords("-"), []);
 });
 
 test("subject gate: a bare number or a stand-in never saves into a table that names its entries", () => {
@@ -99,6 +100,25 @@ test("subject gate: a quantity in the table's own unit names what was measured; 
   assert.equal(subjectGate(NIGHTS.fields, spanOf("slept badly 5"), parse("slept badly 5")), null);
 });
 
+test("subject gate: the names of the place it goes are not what the entry is about", () => {
+  const places = [studio.name, SALES.label];
+  assert.equal(subjectGate(SALES.fields, spanOf("For studio, sales,"), parse("For studio, sales,"), [], places), "no subject");
+  assert.equal(subjectGate(SALES.fields, spanOf("studio sale 60"), parse("studio sale 60"), [], places), "no subject");
+  assert.equal(subjectGate(SALES.fields, spanOf("sold a teapot 60"), parse("sold a teapot 60"), [], places), null);
+  assert.equal(subjectGate(SALES.fields, spanOf("studio teapot 60"), parse("studio teapot 60"), [], places), null);
+  // A table that names nothing keeps its own rule (a lone app name there asks for the details as before).
+  assert.equal(subjectGate(NIGHTS.fields, spanOf("sleep"), parse("sleep"), [], [sleep.name, NIGHTS.label]), null);
+});
+
+test("money said to come to the speaker, and the fit of a table that pays money out", () => {
+  for (const t of ["Priya owes me 60", "owes me ten pounds", "the gallery paid me 300", "Mum sent us 50"]) assert.equal(saidDirection(t), "in", t);
+  for (const t of ["paid 60 for clay", "I owe Priya 60", "lunch 12", "remind Priya about the invoice"]) assert.equal(saidDirection(t), null, t);
+  // Supplies pays out, Lessons takes in: the fit factor moves "owes me" to the table that records it.
+  const jev = { s: 0.6, l: 0.3, [NONE_KEY]: 0.1 };
+  const fused = fuseRoute({ jev, fill: { s: 1, l: 1 }, memory: {}, fit: { s: 0.35, l: 1 }, entryLike: true }, fuseCfg);
+  assert.ok(fused.probabilities.l > fused.probabilities.s);
+});
+
 test("thin entry: one unfamiliar word and a bare number is held; two words, a familiar word or a currency is not", () => {
   const seen = { affinity: {}, similar: [] as { transcript: string }[] };
   assert.ok(thinEntry(parse("Priya 60"), spanOf("Priya 60"), seen));
@@ -106,6 +126,29 @@ test("thin entry: one unfamiliar word and a bare number is held; two words, a fa
   assert.ok(!thinEntry(parse("Priya 60 pounds"), spanOf("Priya 60 pounds"), seen));
   assert.ok(!thinEntry(parse("Priya 60"), spanOf("Priya 60"), { affinity: { c3: 0.4 }, similar: [] }));
   assert.ok(!thinEntry(parse("Priya 60"), spanOf("Priya 60"), { affinity: {}, similar: [{ transcript: "priya 55 maths" }] }));
+});
+
+test("habits disagree when most entries said this way went to another table and the winner got little of them", () => {
+  assert.equal(habitDisagrees({ c0: 0.6, c3: 0.1 }, "c3"), true);
+  assert.equal(habitDisagrees({ c0: 0.6, c3: 0.1 }, "c0"), false);
+  // No habit, a weak one, or a winner with a fair share of it: the decision stands.
+  assert.equal(habitDisagrees({}, "c3"), false);
+  assert.equal(habitDisagrees(undefined, "c3"), false);
+  assert.equal(habitDisagrees({ c0: 0.4, c3: 0.1 }, "c3"), false);
+  assert.equal(habitDisagrees({ c0: 0.6, c3: 0.35 }, "c3"), false);
+});
+
+test("nothing to record: no value and no word that names anything, or a question with no value in it", () => {
+  for (const t of ["To-", "uh, it", "yes", "-", "how much did I spend on stamps this week", "what did I sell yesterday", "which dog did I walk today", "berapa banyak saya belanja"]) {
+    assert.ok(nothingToRecord(t, parse(t)), t);
+  }
+  for (const t of ["the blue one", "three", "teapot", "when I have time, glaze the vase", "can you add the vase tomorrow", "how much is 60 for the vase", "yesterday"]) {
+    assert.ok(!nothingToRecord(t, parse(t)), t);
+  }
+  // However sure a table looks, such an utterance is not saved or held.
+  const cfg = { autosave: 0.6, rescueTable: 0.2, rescueFloor: 0.05 };
+  assert.equal(routeOutcome({ target: true, targetConfidence: 0.9, best: 0.9 }, parse("To-"), cfg, "To-"), "none");
+  assert.equal(routeOutcome({ target: true, targetConfidence: 0.9, best: 0.9 }, parse("teapot 60"), cfg, "teapot 60"), "routed");
 });
 
 // ---------- A currency named next to its amount ----------

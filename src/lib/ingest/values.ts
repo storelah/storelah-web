@@ -7,8 +7,11 @@
  *   collapseRepeats  the same sentence said again ("paid 300 today. paid 300 today.") is one row, not two
  *   recoverDecimals  "1569" heard for a price in a field whose amounts are 3 to 30 is 15.69 (speech-to-text drops the point)
  *   sameEntry        the identical entry accepted again seconds apart (a double tap) is the same entry sent twice
- *   groundNumbers    a number the entry never said is not copied from the person's earlier rows, and two numbers said
- *                    apart are never fused into one decimal ("22 ringgit coffee, 5 ringgit" is not 22.05)
+ *   groundNumbers    a number the entry never said is not copied from the person's earlier rows, two numbers said
+ *                    apart are never fused into one decimal ("22 ringgit coffee, 5 ringgit" is not 22.05 or 22.5), and
+ *                    a fraction nobody said is not added to a said number ("<item> 14 and a <item> 2" is not 14.5)
+ *   oneTake          an utterance that is one take said again ("<item> ten, <item> ten") is read as that one take
+ *   keepPlaced       the one value the record builder placed is kept when the model's one row dropped every number
  *   nameFields       a field that names a thing or a person holds the noun phrase, not the action (names.ts)
  */
 import type { Field } from "@/lib/db/schema";
@@ -101,11 +104,30 @@ export type TablePast = { said?: SaidRows[]; recent?: Row[] };
  */
 export function polishRows(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[], past: TablePast = {}): Row[] {
   const pastRows = [...(past.said ?? []).flatMap((e) => e.rows), ...(past.recent ?? [])];
-  const grounded = groundNumbers(fields, cleanTextFields(fields, rows), parsed, pastRows).rows;
-  return collapseRepeats(transcript, splitEach(transcript, parsed, fields, nameFields(fields, grounded, past.said, past.recent)));
+  const grounded = groundNumbers(fields, cleanTextFields(fields, rows), parsed, pastRows, transcript).rows;
+  return collapseRepeats(transcript, splitEach(transcript, parsed, fields, nameFields(fields, grounded, past.said, past.recent, transcript)));
+}
+
+// ---------- values the model dropped ----------
+
+/**
+ * The value the record builder placed from what the entry said, kept when the model's one row holds no number at all
+ * ("put <amount> into <a goal>" read with every money field empty): the model may leave out a value it was not shown,
+ * never one the entry says. Several rows, or a row with any number, are the model's reading and stay as they are.
+ */
+export function keepPlaced(fields: Field[], rows: Row[], built: Row): Row[] {
+  if (rows.length !== 1) return rows;
+  const nums = fields.filter(numeric);
+  if (nums.some((f) => rows[0][f.key] != null)) return rows;
+  const placed = nums.filter((f) => typeof built[f.key] === "number" && Number.isFinite(built[f.key]));
+  if (placed.length === 0) return rows;
+  return [{ ...rows[0], ...Object.fromEntries(placed.map((f) => [f.key, built[f.key]])) }];
 }
 
 // ---------- numbers the entry never said ----------
+
+/** A spoken decimal point or a fraction right after a number: "point five", "perpuluhan lima", "1/2", "½". */
+const DECIMAL_AFTER = /^\s*(?:point|perpuluhan|titik|dot|half|quarter|setengah|suku|[½¼¾]|\d+\/\d+)/i;
 
 /** Unit conversions a field may apply to a said number (ml/l, g/kg, m/km, min/h, km/mi, cents): still that number. */
 const FACTORS = [1, 1000, 1 / 1000, 60, 1 / 60, 3600, 1 / 3600, 100, 1 / 100, 1.609344, 1 / 1.609344];
@@ -118,20 +140,26 @@ function said(v: number, parsed: ParsedValues): boolean {
   );
 }
 
-export type NumberFix = { field: string; from: number; to: number | null; why: "copied" | "fused" };
+export type NumberFix = { field: string; from: number; to: number | null; why: "copied" | "fused" | "fraction" };
 
 /**
  * The LLM's numbers checked against what the entry says, for the two mistakes it makes from its context:
  *  - copied: a number the entry never says (in any unit) that is the same field's value in one of the person's earlier
  *    rows of this table is that row's value, not this entry's ("put 50 into the trip jar" keeping the jar's old target
  *    and balance): it becomes null;
- *  - fused: a number with hundredths that is two numbers said apart, its whole part and its hundredths as separate
- *    values ("22 ringgit coffee, 5 ringgit" read as 22.05): it becomes the later one said, as a correction replaces
- *    what it corrects. A price said as one ("twelve fifty") is one parsed value already and is never touched.
+ *  - fused: a number with hundredths or tenths that is two numbers said apart, its whole part and its decimals as
+ *    separate values ("22 ringgit coffee, 5 ringgit" read as 22.05 or 22.5): it becomes the later one said, as a
+ *    correction replaces what it corrects. A price said as one ("twelve fifty", "two and a half") is one parsed value
+ *    already and is never touched;
+ *  - fraction: a number whose whole part was said, and which no row holds, plus a fraction nobody said ("<item> 14
+ *    and a <item> 2" read as 14.5): it becomes the number said.
  */
-export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues, past: Row[] = []): { rows: Row[]; fixes: NumberFix[] } {
+export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues, past: Row[] = [], transcript = ""): { rows: Row[]; fixes: NumberFix[] } {
   const fixes: NumberFix[] = [];
   const nums = parsed.candidates.filter((c) => typeof c.value === "number" && (c.role === "amount" || c.role === "number" || c.role === "quantity"));
+  // A number said with its decimals or fraction right after it ("one point five", "1 1/2") that the parser read apart:
+  // the model's decimal is what was said.
+  const decimalAfter = (c: Candidate) => DECIMAL_AFTER.test(transcript.slice(c.span[1]));
   const out = rows.map((r) => {
     let row = r;
     for (const f of fields) {
@@ -147,11 +175,20 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
       const cents = Math.round((v - whole) * 100);
       if (cents <= 0 || Math.abs(whole + cents / 100 - v) > 1e-9) continue;
       const a = nums.find((c) => c.value === whole);
-      const b = nums.find((c) => c.value === cents && c.key !== a?.key);
-      if (!a || !b) continue;
-      const later = a.span[0] > b.span[0] ? a : b;
-      row = { ...row, [f.key]: later.value };
-      fixes.push({ field: f.key, from: v, to: later.value as number, why: "fused" });
+      if (a && decimalAfter(a)) continue;
+      // The decimals as said apart: hundredths ("22 … 5" as 22.05) or tenths ("22 … 5" as 22.5).
+      const b = nums.find((c) => c.key !== a?.key && (c.value === cents || (cents % 10 === 0 && c.value === cents / 10)));
+      if (a && b) {
+        const later = a.span[0] > b.span[0] ? a : b;
+        row = { ...row, [f.key]: later.value };
+        fixes.push({ field: f.key, from: v, to: later.value as number, why: "fused" });
+        continue;
+      }
+      // A fraction added to a said number that no row holds as it was said.
+      if (a && !rows.some((x) => fields.some((g) => numeric(g) && x[g.key] === whole))) {
+        row = { ...row, [f.key]: whole };
+        fixes.push({ field: f.key, from: v, to: whole, why: "fraction" });
+      }
     }
     return row;
   });
@@ -179,6 +216,26 @@ function period(words: string[]): string[] {
     if (words.every((w, i) => w === words[i % p])) return words.slice(0, p);
   }
   return words;
+}
+
+/**
+ * The first take of an utterance that is one take said again ("<item> ten, <item> ten", "Paid 300 today. Paid 300
+ * today."), as it was said (its case and inner punctuation kept); the utterance itself otherwise. A take is at least two
+ * words and one of them has letters, so "ten ten" or "one one" (a number said twice) is left alone. Read before the
+ * values are parsed, so the repeated number is not taken for a second value (a second item, a second money field).
+ */
+export function oneTake(transcript: string): string {
+  const toks: { word: string; end: number }[] = [];
+  const re = /\S+/g;
+  for (let m = re.exec(transcript); m; m = re.exec(transcript)) {
+    const word = normalizeTranscript(m[0]);
+    if (word) for (const w of word.split(" ")) toks.push({ word: w, end: m.index + m[0].length });
+  }
+  const take = period(toks.map((t) => t.word));
+  if (take.length === toks.length || take.length < 2 || !take.some((w) => /\p{L}/u.test(w))) return transcript;
+  // The take must end at a token boundary of the original (a word split by normalising stays whole).
+  if (toks[take.length - 1].end === toks[take.length]?.end) return transcript;
+  return transcript.slice(0, toks[take.length - 1].end).replace(/[\s,;:.!?-]+$/u, "").trim() || transcript;
 }
 
 /**

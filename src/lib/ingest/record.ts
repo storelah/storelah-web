@@ -25,6 +25,9 @@ export type BuiltRecord = {
   unused?: Candidate[];
 };
 
+/** A money field that holds a planned amount (what is aimed for or allowed), not what happened: read from its own name. */
+const PLANNED = /\b(?:target|goal|budget|limit|plan|planned|estimate|estimated|quota|cap|max|maximum|minimum)\b/i;
+
 /** Today and now for date fields that default to now. Optional so callers without a clock (tests) get the system time. */
 export type Clock = { today: string; now: string };
 
@@ -106,8 +109,10 @@ export function buildRecord(
     return null;
   };
 
-  // Money: the first currency field takes the amount; a lone bare number counts when nothing was said as money ("lunch 12").
-  const money = table.fields.find((f) => f.type === "currency");
+  // Money: the first currency field takes the amount (the first that holds what happened, not a planned amount such as a
+  // target or a budget, when the table has both); a lone bare number counts when nothing was said as money ("lunch 12").
+  const moneyFields = table.fields.filter((f) => f.type === "currency");
+  const money = moneyFields.find((f) => !PLANNED.test(`${f.key.replace(/_/g, " ")} ${f.label}`)) ?? moneyFields[0];
   if (money) {
     let c = pickOne("amount");
     if (!c && !ambiguous.includes("amount") && of("amount").length === 0) {
@@ -235,7 +240,9 @@ const FILLERS = /\b(uh+|um+|umm+|erm+|er|eh+|ah+|ahh+|hmm+|mm+|lah|leh|lor|loh|m
  * store. Only after "I" at the start; a verb that IS the content ("ran", "read", "swam") is kept.
  */
 const SPEAKER_VERBS = "spent|paid(?: for)?|bought|had|ate|drank|got|ordered|grabbed|took|did|went|made|want to add|wanna add|need to add";
-const LEAD = new RegExp(String.raw`^\s*(?:(?:hey|hi|please|tolong|can you|could you|boleh|just now|earlier)\s+)*(?:i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\b|(?:i\s+)?(?:need|have|got|must)\s+to\s+(?:buy|get)|remind me to|(?:i\s+)?(?:spent|paid|add|log|record|save|catat|note|put|masukkan|simpan|tambah|buy)\b|(?:saya\s+|nak\s+|kena\s+)?(?:beli|bayar|belanja))\s*`, "i");
+/** A reminder's preamble: what the person asks to be reminded of follows it ("remind me to …", "jangan lupa …"). */
+const REMINDER = String.raw`(?:remind me to|(?:do not|don't|dont)\s+forget\s+to|remember to|jangan lupa(?:\s+(?:nak|untuk))?)`;
+const LEAD = new RegExp(String.raw`^\s*(?:(?:hey|hi|please|tolong|can you|could you|boleh|just now|earlier)\s+)*(?:i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\b|(?:i\s+)?(?:need|have|got|must)\s+to\s+(?:buy|get)|${REMINDER}|(?:i\s+)?(?:spent|paid|add|log|record|save|catat|note|put|masukkan|simpan|tambah|buy)\b|(?:saya\s+|nak\s+|kena\s+)?(?:beli|bayar|belanja))\s*`, "i");
 /** When-words left once the dates are cut: "fried rice just now", "lunch earlier", "paid already". */
 const TRAIL_WHEN = /\s+(?:just now|earlier|already|a (?:moment|while|bit) ago|right now|tadi|just|each|both|apiece)\s*$/i;
 const LONE_I = /^\s*i\s+(?=\S)/i;
@@ -245,7 +252,7 @@ const LONE_I = /^\s*i\s+(?=\S)/i;
  */
 const VERB_ARTICLE = new RegExp(String.raw`^\s*(?:i\s+)?(?:just\s+)?(?:bought|sold|got|ordered|received|sent|gave|returned|rented|borrowed|lent|paid for)\s+(?:a|an|the|some|my|one)\s+(?=\S)`, "i");
 const TRAIL_TARGET = /\s+(?:to|in|into|under|dalam|ke dalam)\s+(?:my\s+)?[\w\s-]{0,24}(?:list|to-?dos?|tasks?|notes?|expenses?|log|table)\s*$/i;
-const DANGLING = /^(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|it|it's|its|ke|di)\b\s*|\s*\b(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|ke|di|total|only|je|jer|saja|sahaja)$/i;
+const DANGLING = /^(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|it's|it|its|ke|di)\b\s*|\s*\b(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|ke|di|total|only|je|jer|saja|sahaja)$/i;
 /** Words that introduce how something was paid or what kind it was: "bayar cash", "paid by card", "guna tng". */
 const LABEL_CUE = "(?:paid|pay|bayar|by|with|via|using|guna|pakai|in|on)";
 
@@ -269,10 +276,17 @@ function stripLabels(span: string, labels: string[]): string {
  * command ("I spent", "add", "catat") cut out: "uh I spent 12 ringgit on nasi lemak yesterday lah" → "nasi lemak".
  * Kept short and literal; it is what the first text field (item, note, title) is filled with.
  */
+/** A word that hedges the value right after it ("about 200ml", "almost fifty ringgit"): it goes with the value. */
+const APPROX = /(?:^|[\s,])(?:about|around|roughly|approximately|approx\.?|almost|nearly|exactly|only|just|lebih kurang|kira-kira|sekitar|hampir)\s*$/i;
+
 export function cleanTextSpan(transcript: string, parsed: ParsedValues): string {
   let s = transcript;
-  // Cut spans from the end so earlier offsets stay valid.
-  for (const c of [...parsed.candidates].sort((a, b) => b.span[0] - a.span[0])) s = `${s.slice(0, c.span[0])} ${s.slice(c.span[1])}`;
+  // Cut spans from the end so earlier offsets stay valid; a hedge right before a value goes with it.
+  for (const c of [...parsed.candidates].sort((a, b) => b.span[0] - a.span[0])) {
+    const hedge = APPROX.exec(s.slice(0, c.span[0]));
+    const from = hedge ? hedge.index + (/^[\s,]/.test(hedge[0]) ? 1 : 0) : c.span[0];
+    s = `${s.slice(0, from)} ${s.slice(c.span[1])}`;
+  }
   s = s.replace(FILLERS, (m: string, _w: string, at: number, all: string) => (fillerInName(all, m, at) ? m : " ")).replace(/[,.;:!?]+/g, " ").replace(/\s+/g, " ").trim();
   s = s.replace(LEAD, "").replace(TRAIL_TARGET, "");
   for (let k = 0; k < 4; k++) s = s.replace(DANGLING, "").replace(TRAIL_WHEN, "").trim();
@@ -280,6 +294,8 @@ export function cleanTextSpan(transcript: string, parsed: ParsedValues): string 
   // "I fried rice": a lone "I" left in front once its verb was misheard or cut.
   if (LONE_I.test(s)) s = s.replace(LONE_I, "");
   for (let k = 0; k < 2; k++) s = s.replace(DANGLING, "").trim();
+  // Nothing but punctuation left ("To-" once "to" is cut) names nothing.
+  if (!/[\p{L}\p{N}]/u.test(s)) return "";
   return s.replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
@@ -336,7 +352,7 @@ function cutTrail(s: string, re: RegExp): string {
 
 const HESITATION = /(^|[\s,])(?:uh+|um+|umm+|erm+|er|hmm+|mm+)(?=$|[\s,.!?])/gi;
 const LEAD_DISCOURSE = new RegExp(
-  String.raw`^\s*(?:(?:so|okay|ok|oh|actually|basically|yeah|ya|and|just now|earlier)\b[\s,]*|(?:i\s+(?:said|mean|think|guess)|you know|let me see|let's see)\b[\s,]*|i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\s+(?!${OBJECT_PRONOUN})(?=\S))`,
+  String.raw`^\s*(?:(?:so|okay|ok|oh|actually|basically|yeah|ya|and|just now|earlier)\b[\s,]*|(?:i\s+(?:said|mean|think|guess)|you know|let me see|let's see)\b[\s,]*|(?:please\s+)?${REMINDER}\s+(?=\S)|i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\s+(?!${OBJECT_PRONOUN})(?=\S))`,
   "i",
 );
 const TRAIL_DISCOURSE = /[\s,]+(?:lah|leh|lor|meh|ah|ya|yeah|okay|ok|you know|just now|earlier|already|a (?:moment|while|bit) ago|right now)\s*[.!?]*$/i;
@@ -361,5 +377,7 @@ export function cleanTextValue(value: string, note = false): string {
     if (!SPEAKER_LEAD.test(s)) s = cutLead(s, LONE_I);
     s = s.replace(/^[\s,.;:!?-]+|[\s,;:-]+$/g, "").replace(/^["']|["']$/g, "").trim();
   }
+  // A value of punctuation only ("-") says nothing.
+  if (!/[\p{L}\p{N}]/u.test(original)) return "";
   return s || original;
 }

@@ -36,13 +36,13 @@ import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
-import { captureScopes, fillability, fuseRoute, llmReason, namesSubject, routeOutcome, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
+import { captureScopes, fillability, fuseRoute, habitDisagrees, llmReason, namesSubject, nothingToRecord, routeOutcome, saidDirection, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
 import { attachCurrency, currencyFit, saidCurrency, withCurrency } from "@/lib/ingest/said-currency";
 import { buildRecord, cleanTextSpan, clockAt, type Clock } from "@/lib/ingest/record";
 import { canonicalUnit } from "@/lib/ingest/parse";
 import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
 import { monthFirst } from "@storelah/shared/capture/locale";
-import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, polishRows, recoverDecimals, sameEntry, type DecimalFix, type TablePast } from "@/lib/ingest/values";
+import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, keepPlaced, oneTake, polishRows, recoverDecimals, sameEntry, type DecimalFix, type TablePast } from "@/lib/ingest/values";
 import { nameFields } from "@/lib/ingest/names";
 import { calibrate, tenantCalibration, type Calibrated, type CalibrationTable } from "@/lib/ingest/calibration";
 import {
@@ -69,7 +69,7 @@ import { UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { keytermWaitMs, peekKeyterms, RECENT_PER_TABLE, refreshKeyterms, termsFromSchema, type KeytermRecord, type KeytermTable } from "@/lib/ingest/keyterms";
-import { numberContext, repairNumberHomophones } from "@/lib/ingest/homophones";
+import { numberContext, repairFromPast, repairNumberHomophones } from "@/lib/ingest/homophones";
 import { failureCode, logCapture, warnStage, type CaptureObservation } from "@/lib/ingest/capture-log";
 import { stageReporter } from "@/lib/ingest/stages";
 import { askJev, jevAvailable } from "./jev";
@@ -78,6 +78,7 @@ import { withUsageStep } from "@/lib/usage/context";
 import { extractModel, generateValidatedJson } from "./qwen";
 import { fallbackUserPrompt, FALLBACK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/fallback";
 import { buildQuestions, decideState, NONE, pastEntriesBlock, UNKNOWN, type AppCtx, type DecideContext } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
+import { moneyDirection } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/cards";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
 import { extractUserPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/user";
 
@@ -270,7 +271,14 @@ function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number, ev
   const habit = byKey(ev.habit);
   const affinity = byKey(ev.affinity);
   const cur = ev.currency;
-  const fit = cur ? Object.fromEntries(tables.map((x) => [x.key, currencyFit(x.col.fields, cur.code, cur.tenant, cfg.currencyMismatch)])) : {};
+  // What a table cannot take: money in another currency it does not record, or money going the other way than the
+  // entry says ("<name> owes me <amount>" into a table that pays money out).
+  const way = saidDirection(ev.transcript);
+  const against = (col: CollectionCtx) => {
+    const d = way ? moneyDirection(col) : null;
+    return d && d !== way ? cfg.directionMismatch : 1;
+  };
+  const fit = Object.fromEntries(tables.map((x) => [x.key, (cur ? currencyFit(x.col.fields, cur.code, cur.tenant, cfg.currencyMismatch) : 1) * against(x.col)]));
   const fused = fuseRoute({ jev, fill, memory, habit, affinity, fit, entryLike: ev.parsed.looksLikeIngest }, cfg);
 
   const scores: TableScore[] = tables
@@ -615,13 +623,20 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   }
 
   const draft: Draft = { input, persist, stored, timings, total, media: () => mediaKey, report, routed: null };
+  // What was heard (or typed), as it is stored and shown; `transcript` below is what is read for the entry.
+  let heardText: string | null = null;
   // collectionId: null unless the outcome names its table, so a table an earlier attempt routed to (kept on the row for
   // the job's give-up) never sticks to an outcome without one.
-  const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript, collectionId: null });
+  const base = () => ({ tenantId: input.tenantId, kind: input.kind, mediaKey, transcript: heardText ?? transcript, collectionId: null });
 
   if (sttFailed) return { capture: await finish(draft, { ...base(), status: "failed", decision: { stt: sttInfo }, error: STT_FAILED_MESSAGE }) };
   if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", ...(sttInfo ? { decision: { stt: sttInfo } } : {}), error: "Nothing was heard." }) };
   if (collections.length === 0) return { capture: await finish(draft, { ...base(), status: "failed", error: "No app to save into yet." }) };
+
+  // One take said again ("<item> ten, <item> ten") is read as that take, so its number is not taken twice (a second
+  // item, a second money field); the transcript is stored as it was heard (values.ts oneTake).
+  heardText = transcript;
+  transcript = oneTake(transcript);
 
   // MEMORY: the person's past entries that read like this one (pg_trgm), awaited with the rows above for at most
   // CAPTURE_MEMORY_BUDGET_MS so it never costs a capture more than that; a slower read is dropped for this capture.
@@ -631,6 +646,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const similar = await within(similarP, deadline - Date.now(), []);
   const recentRowsByTable = await within(recentP, deadline - Date.now(), new Map() as RecentRows);
   stage("memory", Date.now() - m0);
+  // A phrase that ends in a number's homophone and says no number, which the person saved before with a number in that
+  // place ("<words> tree" after "<words> 7"), is read with that number (homophones.ts repairFromPast).
+  const pastFix = repairFromPast(transcript, similar.map((e) => e.transcript));
+  if (pastFix.fixes.length) transcript = pastFix.text;
   const memoryCtx: DecideContext = { similar, recent: recentRowsByTable };
   const contextFor = (col: CollectionCtx) => extractContext(col, similar, recentRowsByTable);
   // The same past entries as values: what the polish checks the model's rows against (values.ts polishRows).
@@ -717,7 +736,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   let decideMs = decision.ms;
   // Recorded inside an app, but none of its tables fit (it would fail): asked again among all of the person's tables,
   // so an entry said on the wrong app goes to the table it fits instead of failing as matching none of their apps.
-  const widened = scopes.length > 1 && outcomeOf(decision) === "none";
+  // Not for what gives nothing to record: no table would take it.
+  const widened = scopes.length > 1 && outcomeOf(decision) === "none" && !nothingToRecord(transcript, parsed);
   if (widened) {
     collections = scopes[1];
     apps = groupByApp(collections);
@@ -759,6 +779,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     answers: decision.answers,
     parsed: parsed.candidates.map(({ role, value, text, unit }) => ({ role, value, text, ...(unit ? { unit } : {}) })),
     ...(said ? { currency: said.code } : {}),
+    ...(transcript !== heardText ? { read: transcript } : {}),
+    ...(pastFix.fixes.length ? { pastHomophones: pastFix.fixes.map((f) => `${f.from}->${f.to}`) } : {}),
     ...(storageError ? { storageError } : {}),
     ...(widened ? { widenedFrom: input.appId } : {}),
   };
@@ -776,7 +798,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     const past = pastOf(col);
     const reason = several ?? llmReason(table, transcript, parsed, built, cfg) ?? (built.missing.length ? "missing required" : null);
     // A name field holds the noun phrase, not the action said about it (names.ts).
-    if (!reason) return { rows: nameFields(col.fields, [built.data], past.said, past.recent), built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0 };
+    if (!reason) return { rows: nameFields(col.fields, [built.data], past.said, past.recent, transcript), built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0 };
     report("extracting");
     const spec = speculative?.table.id === col.id ? await speculative.result : null;
     const extracted: Extracted | Error = spec && !(spec instanceof Error) ? spec : await extractEntries(transcript, col, clock.now, locale, contextFor(col)).catch((e: Error) => e);
@@ -791,8 +813,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     }
     // The model's rows made right where the transcript can tell (src/lib/ingest/values.ts): text values without filler,
     // "N each" lists one row per item, a repeated take one row, name fields their noun phrase, no number the entry
-    // did not say copied from the earlier rows the model was shown, and the currency the entry named on each row.
-    const rows = polishRows(transcript, parsed, col.fields, mergeLabels(extracted.entries, labels), past).map((r) => withCurrency(col.fields, r, said?.code ?? null));
+    // did not say copied from the earlier rows the model was shown, the value the record builder placed kept when the
+    // model's one row dropped every number, and the currency the entry named on each row.
+    const rows = keepPlaced(col.fields, polishRows(transcript, parsed, col.fields, mergeLabels(extracted.entries, labels), past), built.data).map((r) => withCurrency(col.fields, r, said?.code ?? null));
     return { rows, built, path, reason, extracted, ms: extracted.ms, wait, attempts: extracted.attempts };
   };
 
@@ -803,11 +826,17 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // An entry that names nothing ("three", "the blue one") is never saved without a question, however sure the table
   // is: it is held there for the person to say what it was (plan.ts subjectGate).
   const routedOutcome = outcomeOf(decision);
-  const noSubject = routedOutcome === "routed" && decision.target ? subjectGate(decision.target.fields, span, parsed) : null;
+  const noSubject = routedOutcome === "routed" && decision.target ? subjectGate(decision.target.fields, span, parsed, [], [decision.target.app.name, decision.target.label]) : null;
   // One word the person's data has never seen and a bare number ("<name> 300"): what the number is depends on what the
-  // word is, so it is saved only when the decision model itself was sure (plan.ts thinEntry).
-  const winnerJev = decision.target ? (decision.route.jev[Object.keys(decision.route.fused)[0]] ?? 0) : 0;
-  const thin = routedOutcome === "routed" && !noSubject && thinEntry(parsed, span, { affinity: affinity.shares, similar }) && winnerJev < cfg.thinSure;
+  // word is, so it is saved only when the decision model itself was sure and the person's habits do not point to another
+  // table for entries said this way (plan.ts thinEntry, habitDisagrees).
+  const winnerKey = Object.keys(decision.route.fused)[0];
+  const winnerJev = decision.target ? (decision.route.jev[winnerKey] ?? 0) : 0;
+  const thin =
+    routedOutcome === "routed" &&
+    !noSubject &&
+    thinEntry(parsed, span, { affinity: affinity.shares, similar }) &&
+    (winnerJev < cfg.thinSure || habitDisagrees(decision.route.habit, winnerKey));
   const outcome = noSubject || thin ? "held" : routedOutcome;
   const unsure = outcome === "held" && !!decision.target;
   if (outcome !== "routed" || !decision.target) {
@@ -828,6 +857,13 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
         return { collectionId: col.id, key: col.key, label: col.label, appId: col.app.id, appName: col.app.name, appSlug: col.app.slug, probability: s.p, entries: rows };
       });
       const target = tableOf(top[0].tableKey);
+      // "None of these" won and nothing the entry said fits the closest table either (its rows hold only what the table
+      // fills in itself, such as today's date): there is nothing to confirm, so it is not an entry. A table that won,
+      // under the gate or gated (names nothing, too thin), keeps the entry for the person to settle.
+      if (!decision.target && !suggestions[0].entries.some((r) => saysSomething(target.fields, r))) {
+        decisionJson.nothingToSave = { collectionId: target.id, extractPath: first.path };
+        return { capture: await finish(draft, { ...base(), status: "failed", decision: decisionJson, confidence: decision.targetConfidence, error: "This did not match any of your apps." }) };
+      }
       decisionJson.suggestions = suggestions;
       decisionJson.rescued = {
         best: best.p,
@@ -991,6 +1027,12 @@ function lenient(fields: t.Field[], row: Record<string, unknown>): Record<string
 }
 
 const usable = (row: Record<string, unknown> | null): row is Record<string, unknown> => row !== null && !isBlankRecord(row);
+
+/** Whether a row holds anything the entry said: a value besides a date the table fills in itself (defaultNow). */
+function saysSomething(fields: t.Field[], row: Record<string, unknown>): boolean {
+  const own = new Set(fields.filter((f) => (f.type === "date" || f.type === "datetime") && f.options.defaultNow).map((f) => f.key));
+  return !isBlankRecord(Object.fromEntries(Object.entries(row).filter(([k]) => !own.has(k))));
+}
 
 function ctxOf(col: CollectionCtx): NonNullable<CaptureResult["collection"]> {
   return { id: col.id, key: col.key, label: col.label, appSlug: col.app.slug, appName: col.app.name, fields: col.fields };

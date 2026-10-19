@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { numberContext, repairNumberHomophones, type NumberFieldLike } from "@/lib/ingest/homophones";
+import { numberContext, repairFromPast, repairNumberHomophones, type NumberFieldLike } from "@/lib/ingest/homophones";
 
 const money = numberContext([{ type: "text" }, { type: "currency", options: { currency: "MYR" } }]);
 const dollars = numberContext([{ type: "currency", options: { currency: "USD" } }]);
@@ -158,4 +158,24 @@ test("a money field without its own currency reads in the tenant's, named by Int
   // A field that stores its own currency keeps it whatever the tenant's is.
   const yen = numberContext([{ type: "currency", options: { currency: "JPY" } }], { currency: "GBP" });
   assert.equal(repairNumberHomophones("Tea tree yen", yen).text, "Tea three yen");
+});
+
+test("fire is five before a currency, a scale word or after a prefix currency; an ordinary fire stays", () => {
+  assert.equal(fix("soap and fire ringgit candles"), "soap and five ringgit candles");
+  assert.equal(fix("Fire hundred for the deposit"), "Five hundred for the deposit");
+  assert.equal(fix("RM fire"), "RM five");
+  for (const s of ["Fire drill at the office", "the fire ringgit sign", "fire extinguisher 50 ringgit", "campfire ringgit"]) assert.equal(fix(s), s, s);
+});
+
+test("a phrase ending in a homophone reads as the number the person said in that place before", () => {
+  const past = ["soto ayam 7", "teh o ais 2"];
+  assert.equal(repairFromPast("soto ayam tree", past).text, "soto ayam three");
+  assert.equal(repairFromPast("Soto ayam Tree.", past).text, "Soto ayam Three.");
+  assert.deepEqual(repairFromPast("soto ayam tree", past).fixes, [{ from: "tree", to: "three", index: 10 }]);
+  // Only the same words with a number in that place, only a phrase without a number, only at its end.
+  assert.equal(repairFromPast("soto tree", past).text, "soto tree");
+  assert.equal(repairFromPast("lemon tree", past).text, "lemon tree");
+  assert.equal(repairFromPast("soto ayam tree 5", past).text, "soto ayam tree 5");
+  assert.equal(repairFromPast("soto ayam tree", ["soto ayam special"]).text, "soto ayam tree");
+  assert.equal(repairFromPast("soto ayam", past).text, "soto ayam");
 });

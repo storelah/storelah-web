@@ -177,6 +177,18 @@ export type RouteEvidence = {
   entryLike: boolean;
 };
 
+/** Money said to come to the speaker: someone owes, pays, gives, sends or transfers it to "me" / "us". */
+const TO_SPEAKER = /\b(?:owes?|owed|owing|paid|pays|pay|gave|gives|give|sent|sends|transferred|transfers)\s+(?:me|us)\b/i;
+
+/**
+ * Which way the entry says its money goes: "in" when it comes to the speaker ("<name> owes me <amount>", "paid me
+ * back"), else null (most entries are the person's own spending and say nothing about it). Read against a money
+ * table's own direction (DECIDE/cards.ts moneyDirection): a table that pays money out does not take money owed to them.
+ */
+export function saidDirection(transcript: string): "in" | null {
+  return TO_SPEAKER.test(transcript) ? "in" : null;
+}
+
 export type FusedRoute = {
   /** Option key -> fused probability (sums to 1), best first. */
   probabilities: Record<string, number>;
@@ -250,9 +262,28 @@ export function rescue(best: number, parsed: ParsedValues, cfg: Pick<CaptureConf
 }
 
 /**
+ * A question that asks about the person's data instead of telling it: an interrogative opening a question ("how much
+ * …", "what did …", "when is …", "berapa …"). "When I get home, call mum" and "when I have time, …" open a clause, not a
+ * question, and "can you add …" is a request; none of them counts.
+ */
+const ASKS =
+  /^\s*(?:how\s+(?:much|many|often|long|far)\b|(?:what|when|where|which|who|why|how)\s+(?:(?!(?:i|we|you|he|she|they|it)\b)[\p{L}'’]+\s+)?(?:is|are|was|were|did|do|does|have|has|had|will|would|should|can|could)\b|(?:berapa|siapa|kenapa|mengapa)\b)/iu;
+
+/**
+ * An utterance that gives nothing to record: no value (amount, number, quantity, date) and no word that names anything
+ * once fillers, pronouns and punctuation are gone ("uh, it", "yes", a lone "-"); or a question about the person's data
+ * with no value in it to store ("how much did I spend this week"). Neither is an entry, however sure a table looks.
+ */
+export function nothingToRecord(transcript: string, parsed: ParsedValues): boolean {
+  if (parsed.candidates.length === 0 && subjectWords(cleanTextSpan(transcript, parsed)).length === 0) return true;
+  return ASKS.test(transcript) && !parsed.candidates.some((c) => c.role === "amount" || c.role === "number" || c.role === "quantity");
+}
+
+/**
  * What a capture's decision comes to: "routed" (a table won with calibrated confidence CAPTURE_AUTOSAVE_THRESHOLD or
  * more: saved there), "held" (no table clearly won, but the best one is worth asking about: a winner under the
- * threshold, or `rescue`) or "none" (fails). `best` is the best real table's fused score (0 when there is none).
+ * threshold, or `rescue`) or "none" (fails: also whatever gives nothing to record, `nothingToRecord`). `best` is the
+ * best real table's fused score (0 when there is none).
  */
 export function routeOutcome(
   d: { target: boolean; targetConfidence: number; best: number },
@@ -260,6 +291,7 @@ export function routeOutcome(
   cfg: Pick<CaptureConfig, "autosave" | "rescueTable" | "rescueFloor">,
   transcript?: string,
 ): "routed" | "held" | "none" {
+  if (transcript !== undefined && nothingToRecord(transcript, parsed)) return "none";
   const unsure = d.target && d.targetConfidence < cfg.autosave && d.best > 0;
   if (d.target && !unsure) return "routed";
   return d.best > 0 && (unsure || rescue(d.best, parsed, cfg, transcript)) ? "held" : "none";
@@ -312,15 +344,15 @@ const EMPTY = new Set(
  * a person's name, a book title do.
  */
 export function namesSubject(span: string): boolean {
-  const ws = span.toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
+  const ws = span.toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter((w) => /[\p{L}\p{N}]/u.test(w));
   if (ws.length === 0) return false;
   if (PROFORM.test(ws[ws.length - 1])) return false;
   return ws.some((w) => !EMPTY.has(w));
 }
 
-/** The words of a span that name something (not pronouns, articles or particles), lower-cased, in order. */
+/** The words of a span that name something (not pronouns, articles or particles; a word has a letter), lower-cased, in order. */
 export function subjectWords(span: string): string[] {
-  return span.toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter((w) => w && !EMPTY.has(w) && !/^\d/.test(w));
+  return span.toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter((w) => w && /\p{L}/u.test(w) && !EMPTY.has(w) && !/^\d/.test(w));
 }
 
 /** A text field that names what an entry is (item, title, client, plant): short text, not prose (notes, details). */
@@ -328,25 +360,36 @@ export function subjectFields<F extends Pick<Field, "key" | "label" | "type">>(f
   return fields.filter((f) => f.type === "text" && !isNoteLike(f));
 }
 
+/** A word without a plural "s", lower-cased: "Invoices" and "invoice" are one word. */
+const stem = (w: string) => {
+  const x = w.toLowerCase();
+  return x.length > 3 && x.endsWith("s") && !x.endsWith("ss") ? x.slice(0, -1) : x;
+};
+
 /**
  * Why an entry routed to `fields` must not be saved without a question, or null when it may be. An entry has to say
  * what it is about: when the table names its entries (a short text field: an item, a title, a client), the words must
- * name something (`namesSubject`), and the rows to be saved must not hold a stand-in there ("blue one"). A table that
- * names nothing (only numbers, dates, choices) takes values that carry their own meaning: a quantity in one of its
- * units, an amount said with its currency, a date; a bare number alone ("three") is not enough anywhere.
+ * name something (`namesSubject`) other than the place it goes (`places`: the table's own name and its app's, which
+ * would only end up as the entry's name), and the rows to be saved must not hold a stand-in there ("blue one"). A table
+ * that names nothing (only numbers, dates, choices) takes values that carry their own meaning: a quantity in one of
+ * its units, an amount said with its currency, a date; a bare number alone ("three") is not enough anywhere.
  */
 export function subjectGate(
   fields: Pick<Field, "key" | "label" | "type" | "options">[],
   span: string,
   parsed: ParsedValues,
   rows: Record<string, unknown>[] = [],
+  places: readonly string[] = [],
 ): "no subject" | null {
   const named = subjectFields(fields);
+  // Only the names of the place it goes ("<app>, <table>"): the entry says where, not what.
+  const place = new Set(places.flatMap(subjectWords).map(stem));
+  const onlyPlace = place.size > 0 && subjectWords(span).every((w) => place.has(stem(w)));
   if (named.length > 0) {
     // A unit the table counts in names what was measured ("500ml" for a table with a drink and an amount in ml).
     const units = fields.filter((f) => f.type === "number").map(fieldUnit).filter((u): u is string => !!u);
     const measured = parsed.candidates.some((c) => c.role === "quantity" && units.includes(canonicalUnit(c.unit) ?? ""));
-    if (!namesSubject(span) && !measured) return "no subject";
+    if ((!namesSubject(span) || onlyPlace) && !measured) return "no subject";
     for (const row of rows) {
       const said = named.map((f) => row[f.key]).filter((v): v is string => typeof v === "string" && v.trim() !== "");
       if (said.length > 0 && !said.some(namesSubject)) return "no subject";
@@ -371,4 +414,17 @@ export function thinEntry(parsed: ParsedValues, span: string, seen: { affinity: 
   if (words.length !== 1) return false;
   if (Object.values(seen.affinity).some((v) => v > 0)) return false;
   return !seen.similar.some((e) => e.transcript.toLowerCase().split(/[^\p{L}\p{N}'-]+/u).includes(words[0]));
+}
+
+/**
+ * Whether the person's habits point away from the table that won: most of their past entries said in this shape (at
+ * least half) went to another table, and the winner got under half of that table's share. For a thin entry the
+ * decision model's certainty is then a guess against the person's own record ("<name> 300" filed as money owed to
+ * them by a person who files that shape as their spending), so it is asked, not saved.
+ */
+export function habitDisagrees(habit: Record<string, number> | undefined, winner: string): boolean {
+  const shares = Object.entries(habit ?? {});
+  if (shares.length === 0) return false;
+  const [top, share] = shares.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return top !== winner && share >= 0.5 && (habit?.[winner] ?? 0) < share / 2;
 }

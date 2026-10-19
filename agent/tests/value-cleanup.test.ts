@@ -11,11 +11,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues, type ParseContext } from "@/lib/ingest/parse";
-import { buildRecord, type Clock } from "@/lib/ingest/record";
+import { buildRecord, cleanTextSpan, cleanTextValue, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
 import { numberContext, repairNumberHomophones } from "@/lib/ingest/homophones";
 import { learnedLeads, nameFields, namesPerson, namesThing, nounPhrase } from "@/lib/ingest/names";
-import { groundNumbers, polishRows } from "@/lib/ingest/values";
+import { groundNumbers, keepPlaced, oneTake, polishRows } from "@/lib/ingest/values";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
 
 const clock: Clock = { today: "2026-10-06", now: "2026-10-06T12:00:00+08:00" };
@@ -188,6 +188,34 @@ test("the words a person always says before a value are learned from their own p
   assert.equal(rows[0].herb, "pokok kunyit");
   // Without that history the words are left as said.
   assert.equal(nameFields(HERBS.fields, [{ herb: "siram pokok kunyit" }])[0].herb, "siram pokok kunyit");
+  // A lead cut leaves no determiner in front of the name.
+  const misted = [{ transcript: "misted the fern", rows: [{ herb: "fern" }] }];
+  assert.equal(nameFields(HERBS.fields, [{ herb: "misted all the orchids" }], misted)[0].herb, "orchids");
+});
+
+test("a first word the entry says right after a determiner is the thing named, not a verb", () => {
+  const herb = HERBS.fields[0];
+  // The record builder cut "gave the" already: "orchid" opens the value, and the entry says "the orchid".
+  assert.equal(nounPhrase("orchid some fertiliser", herb, { transcript: "gave the orchid some fertiliser, about 50ml" }), "orchid");
+  assert.equal(nameFields(HERBS.fields, [{ herb: "orchid some fertiliser" }], [], [], "gave the orchid some fertiliser")[0].herb, "orchid");
+  // Said as a verb (no determiner before it), it is still cut as one.
+  assert.equal(nounPhrase("misted the fern", herb, { transcript: "misted the fern" }), "fern");
+  // A name with no determiner after its first word is left whole.
+  assert.equal(nounPhrase("thai basil with lime", herb, { transcript: "bought a thai basil with lime" }), "thai basil with lime");
+});
+
+test("a hedge goes with its value, a reminder's preamble is not the task, punctuation alone names nothing", () => {
+  const span = (t: string) => cleanTextSpan(t, parseValues(t, ctx));
+  assert.equal(span("misted the fern, about 200ml"), "misted the fern");
+  assert.equal(span("candle almost twenty ringgit"), "candle");
+  assert.equal(span("don't forget to renew the parking permit tomorrow"), "renew the parking permit");
+  assert.equal(span("jangan lupa hantar borang esok"), "hantar borang");
+  assert.equal(span("To-"), "");
+  assert.equal(cleanTextValue("Don't forget to renew the parking permit"), "renew the parking permit");
+  assert.equal(cleanTextValue("remind me to call the plumber"), "call the plumber");
+  assert.equal(cleanTextValue("-"), "");
+  // "about" inside a name, away from a value, stays.
+  assert.equal(span("book about birds 12 ringgit"), "book about birds");
 });
 
 // ---------- the model's numbers checked against what was said ----------
@@ -213,6 +241,49 @@ test("two numbers said apart are never one decimal; the later one is the item's"
   // A price said as one ("twelve fifty") is one parsed value and is left alone.
   const one = "candle twelve fifty ringgit";
   assert.deepEqual(groundNumbers(SHOP.fields, [{ product: "candle", price: 12.5 }], parseValues(one, ctx)).rows[0].price, 12.5);
+  // Fused as tenths ("thirty one … six" read as 31.6) is the same mistake.
+  const tenths = groundNumbers(SHOP.fields, [{ product: "soap", price: 31.6 }, { product: "candles", price: 9 }], parsed);
+  assert.deepEqual(tenths.rows.map((r) => r.price), [6, 9]);
+  assert.equal(tenths.fixes[0].why, "fused");
+});
+
+test("a fraction nobody said is not added to a said number", () => {
+  const t = "candle 14 and a mug 2";
+  const out = groundNumbers(SHOP.fields, [{ product: "candle", price: 14.5 }, { product: "mug", price: 2 }], parseValues(t, ctx), [], t);
+  assert.deepEqual(out.rows.map((r) => r.price), [14, 2]);
+  assert.deepEqual(out.fixes, [{ field: "price", from: 14.5, to: 14, why: "fraction" }]);
+  // Said with its fraction, it is kept.
+  const half = "candle 14 and a half";
+  assert.equal(groundNumbers(SHOP.fields, [{ product: "candle", price: 14.5 }], parseValues(half, ctx)).rows[0].price, 14.5);
+  // A decimal the parser read apart ("one point five", "1 1/2") is the model's to read.
+  for (const t of ["candle one point five", "candle 1 1/2"]) {
+    assert.equal(groundNumbers(SHOP.fields, [{ product: "candle", price: 1.5 }], parseValues(t, ctx), [], t).rows[0].price, 1.5, t);
+  }
+  // A whole part another row already holds as said is not taken twice.
+  const both = "candle 14 and mug 14";
+  assert.deepEqual(groundNumbers(SHOP.fields, [{ product: "candle", price: 14 }, { product: "mug", price: 14.5 }], parseValues(both, ctx)).rows.map((r) => r.price), [14, 14.5]);
+});
+
+test("one take said again is read once; a number said twice or two things named alike are not a repeat", () => {
+  assert.equal(oneTake("Soap ten, soap ten,"), "Soap ten");
+  assert.equal(oneTake("Paid 300 today. Paid 300 today."), "Paid 300 today");
+  assert.equal(oneTake("ten ten"), "ten ten");
+  assert.equal(oneTake("a candle and a candle"), "a candle and a candle");
+  assert.equal(oneTake("soap ten, soap ten, soap ten"), "soap ten");
+  assert.equal(oneTake("soap ten soap"), "soap ten soap");
+});
+
+test("the value the record builder placed is kept when the model's one row dropped every number", () => {
+  const t = "put thirty into the camera pot";
+  const fast = built(POTS, t);
+  // Of a goal and what was saved, an amount said on its own is what was saved.
+  assert.equal(fast.saved, 30);
+  assert.equal(fast.goal, null);
+  assert.deepEqual(keepPlaced(POTS.fields, [{ pot: "camera", goal: null, saved: null }], fast), [{ pot: "camera", goal: null, saved: 30 }]);
+  // A row with a number of its own, or several rows, are the model's reading.
+  assert.deepEqual(keepPlaced(POTS.fields, [{ pot: "camera", goal: 500, saved: null }], fast), [{ pot: "camera", goal: 500, saved: null }]);
+  const two = [{ pot: "camera", goal: null, saved: null }, { pot: "bike", goal: null, saved: null }];
+  assert.deepEqual(keepPlaced(POTS.fields, two, fast), two);
 });
 
 test("polishRows applies the name and number checks to the model's rows", () => {

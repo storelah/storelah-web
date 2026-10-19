@@ -29,6 +29,10 @@
  *
  * Which words are currencies and units comes from the tenant's own schema (each currency field's ISO code, each number
  * field's unit) plus the common currency names, so the rule is the same for every app. Pure and fast.
+ *
+ * `repairFromPast` reads the person's own entries instead: a phrase that ends in a strong homophone and says no number
+ * ("<words> tree") is the phrase they saved before with a number in that place ("<words> 7"). It runs on
+ * every capture (a typed entry may come from a dictation keyboard), since what it needs is their own past wording.
  */
 import { currencyNames, CURRENCY_WORDS, isNumberWord, moneyPrefixes } from "./parse";
 
@@ -75,7 +79,7 @@ const BLOCKERS = new Set(["a", "an", "the", "this", "that", "these", "those", "m
  * The homophones: `strong` ones are rarely the word itself before a currency or unit, and also read after a currency
  * word said first; `weak` ones (prepositions) are changed only before a currency or a scale word, or a non-time unit.
  */
-const STRONG: Record<string, string> = { tree: "three", free: "three", won: "one", ate: "eight" };
+const STRONG: Record<string, string> = { tree: "three", free: "three", won: "one", ate: "eight", fire: "five" };
 const WEAK: Record<string, string> = { for: "four", fore: "four", to: "two", too: "two", tu: "two" };
 /** Strong homophones read as a number at the end of a phrase that names something ("chicken rice tree"). */
 const PHRASE_END = new Set(["tree", "ate"]);
@@ -201,4 +205,30 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
     from = f.index + f.from.length;
   }
   return { text: out + text.slice(from), fixes };
+}
+
+/** A token that is a number: digits, or a number word the parser reads. */
+const numberToken = (w: string) => /^\p{N}/u.test(w) || isNumberWord(w);
+
+/**
+ * The last word of `text` read as a number when it is a strong homophone ("tree", "free", "won", "ate", "fire"), the
+ * text says no number yet, and one of the person's past entries (`past`, their saved or confirmed transcripts that read
+ * like this one) is the same words with a number in that place: "<words> tree" after "<words> 7". The
+ * person's own wording decides, never a list of items. Unchanged otherwise.
+ */
+export function repairFromPast(text: string, past: readonly string[]): { text: string; fixes: HomophoneFix[] } {
+  const toks = tokens(text);
+  const last = toks[toks.length - 1];
+  const to = last ? STRONG[last.word] : undefined;
+  if (!last || !to || toks.length < 2 || toks.some((t) => numberToken(t.word))) return { text, fixes: [] };
+  if (!/^[\s.,!?]*$/.test(text.slice(last.end))) return { text, fixes: [] };
+  const head = toks.slice(0, -1).map((t) => t.word);
+  const said = past.some((p) => {
+    const pt = tokens(p);
+    return pt.length > head.length && head.every((w, i) => pt[i].word === w) && numberToken(pt[head.length].word);
+  });
+  if (!said) return { text, fixes: [] };
+  const from = text.slice(last.start, last.end);
+  const fix = { from, to: withCase(from, to), index: last.start };
+  return { text: text.slice(0, last.start) + fix.to + text.slice(last.end), fixes: [fix] };
 }
