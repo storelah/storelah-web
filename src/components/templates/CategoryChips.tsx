@@ -1,6 +1,6 @@
 /**
- * The category chips over a template gallery: "All", then each category that has templates, then "Yours" when the
- * reader has any. One row that scrolls sideways on a phone (bleeding to the screen edges) and wraps on wider screens.
+ * The category chips over a template gallery: "All", then "Yours" when the reader has
+ * templates of their own. One row that scrolls sideways on a phone (bleeding to the screen edges) and wraps on wider screens.
  * Either links (`hrefFor`, the /templates page, which filters on ?category=) or buttons (`onSelect`, the Build page's
  * shelf, which filters in place). No state of its own, so it renders on the server or inside a client component.
  */
