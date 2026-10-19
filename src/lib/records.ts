@@ -75,6 +75,8 @@ function inCollection(tenantId: string, collectionId: string): SQL {
 /** A field's value as text / as JSON / as a number (null when it is not a number). */
 const text = (key: string) => sql`data->>${key}::text`;
 const json = (key: string) => sql`data->${key}::text`;
+/** A location field's words: its `label`, or the value itself when it was stored as plain text. */
+const placeText = (key: string) => sql`coalesce(${json(key)}->>'label', case when jsonb_typeof(${json(key)}) = 'string' then ${text(key)} end)`;
 const num = (key: string) => sql`case when jsonb_typeof(${json(key)}) = 'number' then (${text(key)})::numeric end`;
 
 /**
@@ -636,11 +638,15 @@ export async function groupedRows(
 /** One filter as a WHERE fragment. Numbers compare as numbers, dates as timestamps, everything else as text; values are bound. */
 function filterSql(col: Col, f: CustomFilter): SQL {
   const field = col.fields.find((x) => x.key === f.field);
-  if (f.op === "is_empty") return sql`coalesce(${text(f.field)}, '') = ''`;
-  if (f.op === "not_empty") return sql`coalesce(${text(f.field)}, '') <> ''`;
+  // A place compares by its words only, never its stored JSON (which holds the coordinates); one stored as plain text
+  // (older values) by that text.
+  const words = field?.type === "location" ? placeText(f.field) : text(f.field);
+  if (f.op === "is_empty") return sql`coalesce(${words}, '') = ''`;
+  if (f.op === "not_empty") return sql`coalesce(${words}, '') <> ''`;
   const v = f.value ?? "";
-  if (f.op === "contains") return sql`${text(f.field)} ilike ${`%${String(v).replace(/[%_\\]/g, (c) => `\\${c}`)}%`}`;
+  if (f.op === "contains") return sql`${words} ilike ${`%${String(v).replace(/[%_\\]/g, (c) => `\\${c}`)}%`}`;
   const cmp = { eq: sql`=`, neq: sql`<>`, gt: sql`>`, gte: sql`>=`, lt: sql`<`, lte: sql`<=` }[f.op];
+  if (field?.type === "location") return f.op === "neq" ? sql`${words} is distinct from ${String(v)}` : sql`${words} ${cmp} ${String(v)}`;
   const numeric = field && (field.type === "number" || field.type === "currency");
   const dated = field && (field.type === "date" || field.type === "datetime");
   if (numeric) return sql`${num(f.field)} ${cmp} ${Number(v)}::numeric`;

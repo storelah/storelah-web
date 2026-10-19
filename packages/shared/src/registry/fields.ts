@@ -86,11 +86,7 @@ export function valueSchemaFor(field: Pick<Field, "type" | "options">): TSchema 
 /** The same schema, also accepting null: a value that was not given. */
 function nullable(schema: TSchema): TSchema {
   const { type, enum: allowed, ...rest } = schema as TSchema & { type?: string; enum?: unknown[] };
-  return {
-    ...rest,
-    type: [type ?? "string", "null"],
-    ...(allowed ? { enum: [...allowed, null] } : {}),
-  } as unknown as TSchema;
+  return { ...rest, type: [type ?? "string", "null"], ...(allowed ? { enum: [...allowed, null] } : {}) } as unknown as TSchema;
 }
 
 /**
@@ -143,8 +139,7 @@ export function describeFields(fields: Field[]): string {
       }
       if (f.type === "currency") parts.push(`. Currency ${f.options.currency ?? "MYR"}, digits only`);
       if (f.type === "number" && f.options.unit) parts.push(`. Unit ${f.options.unit}`);
-      if (f.type === "location")
-        parts.push(". A place: the name as said, e.g. KLCC Park; null unless a place was said");
+      if (f.type === "location") parts.push(". A place: the name as said, e.g. KLCC Park; null unless a place was said");
       return parts.join("");
     })
     .join("\n");

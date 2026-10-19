@@ -56,8 +56,8 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       import("@/lib/ingest/capture-jobs"),
       import("@/lib/record-trash"),
     ]);
-    const [write, heldSession] = await Promise.all([import("../db/write"), import("../session/held")]);
-    return { db, withTenant, t, ...drizzle, ...locate, pipeline, jobs, trash, write, heldSession };
+    const [write, heldSession, records] = await Promise.all([import("../db/write"), import("../session/held"), import("@/lib/records")]);
+    return { db, withTenant, t, ...drizzle, ...locate, pipeline, jobs, trash, write, heldSession, records };
   }
   let lib: Lib;
   let tenantId: string;
@@ -238,5 +238,19 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     );
     assert.equal(await lib.locateCapture(tenantId, captureId, TITIWANGSA), 0);
     assert.equal((await recordData(recordIds[0])).where, null);
+  });
+  test("a custom view's filter on a place matches its words, never its coordinates", async () => {
+    const kiara = await saved(runsId, [{ distance: 9, where: { label: "Bukit Kiara Trail", lat: 3.1425, lng: 101.6316 } }]);
+    assert.ok(kiara.recordIds.length);
+    const fields = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.fields).where(lib.eq(lib.t.fields.collectionId, runsId)));
+    const col = { id: runsId, dateFieldKey: null, fields };
+    const count = async (op: "contains" | "eq", value: string) => {
+      const out = await lib.records.customData(tenantId, col as never, [{ name: "n", kind: "value", aggregate: "count", filters: [{ field: "where", op, value }] }] as never);
+      return (out.n as { value: number }).value;
+    };
+    assert.equal(await count("contains", "kiara"), 1);
+    assert.equal(await count("contains", "101.6316"), 0, "coordinates are not words");
+    assert.equal(await count("contains", "label"), 0, "nor the JSON's keys");
+    assert.equal(await count("eq", "Bukit Kiara Trail"), 1);
   });
 });

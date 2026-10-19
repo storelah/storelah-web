@@ -15,26 +15,8 @@ import { seededSpecs } from "./seeded";
 const TODAY = "2026-10-15";
 
 const collections = new Map<string, RuleCollection>([
-  [
-    "workouts",
-    {
-      key: "workouts",
-      fields: [
-        { key: "date", type: "date", options: {} },
-        { key: "duration", type: "number", options: {} },
-      ],
-    },
-  ],
-  [
-    "runs",
-    {
-      key: "runs",
-      fields: [
-        { key: "date", type: "date", options: {} },
-        { key: "distance", type: "number", options: {} },
-      ],
-    },
-  ],
+  ["workouts", { key: "workouts", fields: [{ key: "date", type: "date", options: {} }, { key: "duration", type: "number", options: {} }] }],
+  ["runs", { key: "runs", fields: [{ key: "date", type: "date", options: {} }, { key: "distance", type: "number", options: {} }] }],
   ["swims", { key: "swims", fields: [{ key: "at", type: "datetime", options: {} }] }],
 ]);
 const heatmap = (config: Record<string, unknown>) => ({
@@ -47,46 +29,17 @@ const lint = (config: Record<string, unknown>) => lintComponent(heatmap(config),
 test("a heatmap may count more collections, each by a date field of its own", () => {
   assert.deepEqual(lint({}), []);
   assert.deepEqual(lint({ also: [{ collection: "runs", dateField: "date" }] }), []);
-  assert.deepEqual(
-    lint({
-      also: [
-        { collection: "runs", dateField: "date" },
-        { collection: "swims", dateField: "at" },
-      ],
-    }),
-    [],
-  );
+  assert.deepEqual(lint({ also: [{ collection: "runs", dateField: "date" }, { collection: "swims", dateField: "at" }] }), []);
 });
 
 test("also is checked against the app's other collections", () => {
-  assert.deepEqual(lint({ also: [{ collection: "rides", dateField: "date" }] }), [
-    "c: also[0]: unknown collection rides",
-  ]);
-  assert.deepEqual(lint({ also: [{ collection: "runs", dateField: "when" }] }), [
-    "c: also[0].dateField references unknown field when",
-  ]);
-  assert.deepEqual(lint({ also: [{ collection: "runs", dateField: "distance" }] }), [
-    "c: also[0].dateField must be a date or datetime field (distance is number)",
-  ]);
-  assert.deepEqual(lint({ also: [{ collection: "workouts", dateField: "date" }] }), [
-    "c: also[0]: collection workouts is counted twice",
-  ]);
+  assert.deepEqual(lint({ also: [{ collection: "rides", dateField: "date" }] }), ["c: also[0]: unknown collection rides"]);
+  assert.deepEqual(lint({ also: [{ collection: "runs", dateField: "when" }] }), ["c: also[0].dateField references unknown field when"]);
+  assert.deepEqual(lint({ also: [{ collection: "runs", dateField: "distance" }] }), ["c: also[0].dateField must be a date or datetime field (distance is number)"]);
+  assert.deepEqual(lint({ also: [{ collection: "workouts", dateField: "date" }] }), ["c: also[0]: collection workouts is counted twice"]);
+  assert.deepEqual(lint({ layout: "weekday_hour", dateField: "date", also: [{ collection: "swims", dateField: "at" }] }).length, 1, "the main date field still needs an hour");
   assert.deepEqual(
-    lint({ layout: "weekday_hour", dateField: "date", also: [{ collection: "swims", dateField: "at" }] }).length,
-    1,
-    "the main date field still needs an hour",
-  );
-  assert.deepEqual(
-    lintComponent(
-      heatmap({
-        collection: "swims",
-        layout: "weekday_hour",
-        dateField: "at",
-        also: [{ collection: "runs", dateField: "date" }],
-      }),
-      collections,
-      "c",
-    ),
+    lintComponent(heatmap({ collection: "swims", layout: "weekday_hour", dateField: "at", also: [{ collection: "runs", dateField: "date" }] }), collections, "c"),
     ["c: also[0].dateField must be a datetime field for layout weekday_hour (a date has no hour) (date is date)"],
   );
   assert.deepEqual(lint({ aggregate: "sum", field: "duration", also: [{ collection: "runs", dateField: "date" }] }), [
@@ -95,56 +48,26 @@ test("also is checked against the app's other collections", () => {
 });
 
 test("removing a date field another collection's heatmap counts drops that collection, never the card", () => {
-  const two = {
-    id: "h",
-    type: "heatmap",
-    title: "Exercise",
-    config: heatmap({
-      also: [
-        { collection: "runs", dateField: "date" },
-        { collection: "swims", dateField: "at" },
-      ],
-    }).config,
-  };
+  const two = { id: "h", type: "heatmap", title: "Exercise", config: heatmap({ also: [{ collection: "runs", dateField: "date" }, { collection: "swims", dateField: "at" }] }).config };
   const plan = planFieldRemoval([two], "runs", "date", ["distance"]);
   assert.deepEqual(plan.remove, []);
-  assert.deepEqual(
-    plan.update.map((u) => u.config.also),
-    [[{ collection: "swims", dateField: "at" }]],
-  );
+  assert.deepEqual(plan.update.map((u) => u.config.also), [[{ collection: "swims", dateField: "at" }]]);
 
   const one = { ...two, config: heatmap({ also: [{ collection: "runs", dateField: "date" }] }).config };
   const [update] = planFieldRemoval([one], "runs", "date", ["distance"]).update;
   assert.ok(!("also" in update.config), "the last one goes with its key");
-  assert.deepEqual(
-    planFieldRemoval([one], "runs", "distance", ["date"]),
-    { remove: [], update: [] },
-    "a field it does not read changes nothing",
-  );
-  assert.deepEqual(
-    planFieldRemoval([one], "workouts", "date", ["duration"]).remove.map((c) => c.id),
-    ["h"],
-    "its own date field still removes it",
-  );
+  assert.deepEqual(planFieldRemoval([one], "runs", "distance", ["date"]), { remove: [], update: [] }, "a field it does not read changes nothing");
+  assert.deepEqual(planFieldRemoval([one], "workouts", "date", ["duration"]).remove.map((c) => c.id), ["h"], "its own date field still removes it");
 });
 
 test("cells from several collections add up per day and per weekday hour", () => {
   const d = (day: string, n: number): DayBucket => ({ day, count: n, value: n });
   const h = (weekday: number, hour: number, n: number): WeekdayHourBucket => ({ weekday, hour, count: n, value: n });
-  assert.deepEqual(
-    mergeHeatmapData([
-      { days: [d("2026-10-02", 1), d("2026-10-01", 2)], cells: [] },
-      { days: [d("2026-10-01", 1)], cells: [] },
-    ]).days,
-    [d("2026-10-01", 3), d("2026-10-02", 1)],
-  );
-  assert.deepEqual(
-    mergeHeatmapData([
-      { days: [], cells: [h(2, 7, 1)] },
-      { days: [], cells: [h(1, 18, 2), h(2, 7, 1)] },
-    ]).cells,
-    [h(1, 18, 2), h(2, 7, 2)],
-  );
+  assert.deepEqual(mergeHeatmapData([{ days: [d("2026-10-02", 1), d("2026-10-01", 2)], cells: [] }, { days: [d("2026-10-01", 1)], cells: [] }]).days, [
+    d("2026-10-01", 3),
+    d("2026-10-02", 1),
+  ]);
+  assert.deepEqual(mergeHeatmapData([{ days: [], cells: [h(2, 7, 1)] }, { days: [], cells: [h(1, 18, 2), h(2, 7, 1)] }]).cells, [h(1, 18, 2), h(2, 7, 2)]);
   const alone = { days: [d("2026-10-01", 1)], cells: [] };
   assert.equal(mergeHeatmapData([alone]), alone, "one collection comes back as it was");
 });
@@ -180,8 +103,7 @@ test("the seeded Gym template has separate Workouts and Runs tables, and one hea
   // Every sample entry of both tables in the last year is counted on its day.
   const records = sampleRecords(spec, TODAY);
   const expected = new Map<string, number>();
-  for (const row of [...records.workouts, ...records.runs])
-    expected.set(String(row.date), (expected.get(String(row.date)) ?? 0) + 1);
+  for (const row of [...records.workouts, ...records.runs]) expected.set(String(row.date), (expected.get(String(row.date)) ?? 0) + 1);
   const days = (heat.result.data as { days: DayBucket[] }).days;
   assert.deepEqual(new Map(days.map((b) => [b.day, b.count])), expected);
   // This week's figures open the page (Home's glance shows the first ones).

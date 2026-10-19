@@ -15,6 +15,7 @@
  */
 import type { CollectionDTO, FieldDTO } from "../domain/dto";
 import { addLocalDays } from "../format";
+import { locationText } from "../location";
 import { mergeHeatmapData } from "../render/heatmap";
 import type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesPoint, Streak, TablePage, UpcomingRow, WeekdayHourBucket } from "../records/component-data";
 import {
@@ -558,7 +559,8 @@ function sortEntries(t: PreviewTable, entries: PreviewEntry[], sort: { field: st
 
 /** filterSql: numbers compare as numbers, dates as instants, booleans as JSON, everything else as text. */
 function matches(t: PreviewTable, e: PreviewEntry, f: CustomFilter): boolean {
-  const raw = text(e.data[f.field]);
+  // A place by its words only (filterSql's placeText), never its JSON.
+  const raw = fieldOf(t, f.field)?.type === "location" ? locationText(e.data[f.field]) || null : text(e.data[f.field]);
   if (f.op === "is_empty") return (raw ?? "") === "";
   if (f.op === "not_empty") return (raw ?? "") !== "";
   const v = f.value ?? "";

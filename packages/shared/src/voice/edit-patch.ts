@@ -1,35 +1,47 @@
 /**
  * The held voice drawer's unsent edits (web HeldCaptureDrawer, Expo HeldVoiceSettle): what was typed and not yet sent
  * to the agent with ingest.revise. Edits belong to one table: picking another `clear()`s them and starts a new
- * generation. A revise that fails gives its edits back (`restore`) only while that table is still the one picked, so
- * an old table's values never ride along with the new table's next revise.
+ * generation. A revise that fails gives its edits back (`restore`) only while that table is still the one picked, and
+ * only the values no later send has carried and nothing typed since has replaced: a correction already sent (5, then
+ * 6) is never overwritten by the older send failing late.
  */
-export type EditBatch = { data: Record<string, unknown>; generation: number };
+export type EditBatch = { data: Record<string, unknown>; generation: number; seq: number };
 
 export function createEditPatch() {
   let pending: Record<string, unknown> = {};
   let generation = 0;
+  let seq = 0;
+  /** key -> the latest batch that carried it. */
+  let lastTaken = new Map<string, number>();
   return {
     /** Adds typed values (newer ones win). */
     add(changed: Record<string, unknown>): void {
       Object.assign(pending, changed);
     },
-    /** Takes everything pending, to send, with the generation it belongs to. */
+    /** Takes everything pending, to send, with the generation it belongs to and its place in the order of sends. */
     take(): EditBatch {
       const data = pending;
       pending = {};
-      return { data, generation };
+      seq += 1;
+      for (const k of Object.keys(data)) lastTaken.set(k, seq);
+      return { data, generation, seq };
     },
-    /** A failed send: its edits are pending again (values typed since win), unless another table was picked meanwhile. */
+    /**
+     * A failed send: each of its values is pending again unless another table was picked meanwhile, a later send
+     * carried that key, or a newer value for it is pending. True when anything came back.
+     */
     restore(batch: EditBatch): boolean {
       if (batch.generation !== generation) return false;
-      pending = { ...batch.data, ...pending };
+      const back = Object.entries(batch.data).filter(([k]) => !(k in pending) && (lastTaken.get(k) ?? 0) <= batch.seq);
+      if (back.length === 0) return false;
+      pending = { ...Object.fromEntries(back), ...pending };
       return true;
     },
     /** Another table was picked: the edits are dropped, and any send still in flight can no longer restore its own. */
     clear(): void {
       pending = {};
       generation += 1;
+      lastTaken = new Map();
     },
     /** What is pending now (tests). */
     peek(): Readonly<Record<string, unknown>> {
