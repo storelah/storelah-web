@@ -10,6 +10,17 @@ import { compactNumber, compactValue } from "../format";
 export const donutCenterValue = (total: number, field?: Pick<FieldLike, "type" | "options">): string =>
   field ? compactValue(total, field) : compactNumber(total);
 
+/**
+ * The figure a donut's centre shows for slices `values` under `aggregate`, or null when a total means nothing: only a
+ * sum or a count adds up across slices (a sum of averages, minimums or maximums is no "total"). A count carries no
+ * currency or unit; a sum carries the field's.
+ */
+export function donutCenter(aggregate: string, values: readonly number[], field?: Pick<FieldLike, "type" | "options">): string | null {
+  if (aggregate !== "sum" && aggregate !== "count") return null;
+  const total = values.reduce((t, v) => t + Math.max(0, v), 0);
+  return donutCenterValue(total, aggregate === "count" ? undefined : field);
+}
+
 /** The centre figure's largest and smallest font size, px, and the room kept between it and the ring. */
 export const DONUT_CENTER_FONT = { max: 24, min: 11, padding: 8 } as const;
 

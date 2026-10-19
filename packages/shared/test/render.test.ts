@@ -13,7 +13,7 @@ import { goalPace, goalStatus } from "../src/render/goal";
 import { heatLevel, heatMix, heatThresholds } from "../src/render/heat-scale";
 import { heatDayName, heatmapFormat, hourGrid, spanLabel, yearGrid } from "../src/render/heatmap";
 import { kanbanDate, kanbanTotal } from "../src/render/kanban";
-import { donutCenterValue, fitFontSize, scaledMeasure } from "../src/render/donut";
+import { donutCenter, donutCenterValue, fitFontSize, scaledMeasure } from "../src/render/donut";
 import { compareChip, summaryPeriodHint } from "../src/render/summary";
 import { fullTableConfig } from "../src/render/table";
 import { upcomingDayText, upcomingRelative } from "../src/render/upcoming";
@@ -289,4 +289,14 @@ test("fitFontSize: the largest size whose line fits the hole, never under the mi
   // Nothing fits a tiny hole: the minimum.
   assert.equal(fitFontSize(nine, 20), 11);
   assert.equal(fitFontSize(nine, 20, { min: 9 }), 9);
+});
+
+test("donutCenter: a total only for a sum or a count", () => {
+  const myr: Pick<FieldLike, "type" | "options"> = { type: "currency", options: { currency: "MYR" } };
+  assert.equal(sp(donutCenter("sum", [500, 309], myr)!), "RM 809");
+  // A count is entries, never ringgit, even when the chart names a currency field.
+  assert.equal(donutCenter("count", [3, 4], myr), "7");
+  assert.equal(donutCenter("avg", [450, 300], myr), null);
+  assert.equal(donutCenter("min", [1, 2]), null);
+  assert.equal(donutCenter("max", [1, 2]), null);
 });

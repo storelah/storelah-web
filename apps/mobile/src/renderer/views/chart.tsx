@@ -12,7 +12,7 @@ import type { FieldLike } from "@storelah/shared/domain/dto";
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
-import { donutCenterValue, fitFontSize, scaledMeasure } from "@storelah/shared/render/donut";
+import { donutCenter, fitFontSize, scaledMeasure } from "@storelah/shared/render/donut";
 import { chartInk, seriesColors } from "@storelah/shared/theme/chart";
 
 import { Text } from "@/ui/Text";
@@ -205,13 +205,15 @@ function PieBody({
   field?: Pick<FieldLike, "type" | "options">;
 }) {
   const slices = pieSlices(model, colors).filter((s) => s.amount > 0);
-  const total = donutCenterValue(
-    slices.reduce((t, s) => t + s.amount, 0),
+  // Only a sum or a count has a total (donutCenter): an average or a minimum per slice leaves the hole empty.
+  const total = donutCenter(
+    model.aggregate,
+    slices.map((s) => s.amount),
     field,
   );
   const font = useFont(SEMIBOLD, REF_SIZE);
   // Until the face loads, a generous estimate (0.62 em a character) so the first frame never overflows.
-  const width = font ? font.measureText(total).width : total.length * REF_SIZE * 0.62;
+  const width = total == null ? 0 : font ? font.measureText(total).width : total.length * REF_SIZE * 0.62;
   const size = fitFontSize(scaledMeasure(width, REF_SIZE), PIE_SIZE * PIE_HOLE);
   return (
     <View style={styles.pie}>
@@ -226,20 +228,22 @@ function PieBody({
             )}
           </Pie.Chart>
         </PolarChart>
-        <View style={styles.center} pointerEvents="none">
-          <Text
-            variant="title"
-            tabular
-            numberOfLines={1}
-            style={{ fontSize: size, lineHeight: Math.round(size * 1.2) }}
-            testID="pie-total"
-          >
-            {total}
-          </Text>
-          <Text variant="caption" tone="ink3">
-            total
-          </Text>
-        </View>
+        {total != null ? (
+          <View style={styles.center} pointerEvents="none">
+            <Text
+              variant="title"
+              tabular
+              numberOfLines={1}
+              style={{ fontSize: size, lineHeight: Math.round(size * 1.2) }}
+              testID="pie-total"
+            >
+              {total}
+            </Text>
+            <Text variant="caption" tone="ink3">
+              total
+            </Text>
+          </View>
+        ) : null}
       </View>
       <Legend items={slices.map((s) => ({ label: s.label, color: s.color, note: `${s.share}%` }))} />
     </View>

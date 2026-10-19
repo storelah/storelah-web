@@ -7,7 +7,7 @@ import { CardTitle } from "@/components/ui";
 import { cardFill, ColorCard, GlassWell } from "./color-card";
 import { dayLabels, shortValue } from "@/lib/format";
 import { bucketLabel } from "@storelah/shared/records/shape";
-import { donutCenterValue } from "@storelah/shared/render/donut";
+import { donutCenter } from "@storelah/shared/render/donut";
 import { DonutCenter } from "./DonutCenter";
 import { EChart } from "./EChart";
 import {
@@ -113,14 +113,16 @@ export function ChartComponent({
           ],
         };
   // A pie's total sits in its hole, compact ("RM 809", "RM 1.2K") and sized to fit; the tooltips keep the exact figures.
+  // Only a sum or a count has a total (donutCenter): an average or a minimum per slice leaves the hole empty.
+  const center = config.kind === "pie" && !split ? donutCenter(config.y.aggregate, series.map((s) => s.value), field) : null;
   const total = series.reduce((t, s) => t + Math.max(0, s.value), 0);
   const plot = (height: number) =>
-    config.kind === "pie" && !split ? (
+    center != null ? (
       <div className="relative">
         <EChart option={option} height={height} />
         <DonutCenter
-          value={donutCenterValue(total, field)}
-          full={field ? shortValue(total, field).full : String(total)}
+          value={center}
+          full={field && config.y.aggregate !== "count" ? shortValue(total, field).full : String(total)}
           height={height}
           centerY={PIE.centerY}
           holeRatio={PIE.hole}
