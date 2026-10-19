@@ -1,6 +1,7 @@
-// The Build screen (web src/app/(app)/build/page.tsx + BuildPrompt.tsx). Templates come first: Storelah's own, starters
-// first, as the pick grid; a card opens the template's preview in a sheet (app/build/preview/[slug].tsx) with "Use
-// This Template" and "Customise". Picked, the template stands at the top with two ways on:
+// The Build screen (web src/app/(app)/build/page.tsx + BuildPrompt.tsx). Templates come first: Storelah's six
+// featured ones (FEATURED_TEMPLATE_SLUGS), in that order, as the pick grid; a card opens the template's preview in a
+// sheet (app/build/preview/[slug].tsx) with "Use This Template" and "Customise". Picked, the template stands at the
+// top with two ways on:
 //  - "Create App": the template is used as it is (POST /api/templates/:slug/adopt, the same request as "Use Template"
 //    on its page); the screen shows the app being made, then Build closes and the new app opens in the Apps tab.
 //  - "Customise": the prompt comes up on the keyboard with the template as a chip, the text box and the model picker.

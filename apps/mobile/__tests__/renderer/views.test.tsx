@@ -120,6 +120,38 @@ describe("summary_card", () => {
     expect(screen.queryByTestId("summary-delta")).toBeNull();
     expect(screen.queryByText("count · all time")).toBeNull();
   });
+
+  it("shows the period as a small hint only when the title does not name it", () => {
+    const config: ConfigOf<"summary_card"> = {
+      collection: "bills",
+      label: "Spent",
+      aggregate: "sum",
+      field: "amount",
+      period: "month",
+    };
+    const data = { value: 120, previous: null };
+    draw("summary_card", data, ctxFor(bills, config, { title: "Total spent" }));
+    expect(screen.getByTestId("summary-period")).toHaveTextContent("This month");
+    screen.unmount();
+    draw("summary_card", data, ctxFor(bills, config, { title: "Spent this month" }));
+    expect(screen.queryByTestId("summary-period")).toBeNull();
+  });
+
+  it("draws New as a neutral chip with no arrow when there is no previous period", () => {
+    const config: ConfigOf<"summary_card"> = {
+      collection: "bills",
+      label: "Spent",
+      aggregate: "sum",
+      field: "amount",
+      period: "month",
+      compare: "previous",
+      goodDirection: "down",
+    };
+    draw("summary_card", { value: 809, previous: 0 }, ctxFor(bills, config, { title: "Spent this month" }));
+    expect(screen.getByTestId("summary-delta")).toHaveTextContent("New");
+    expect(screen.queryByText(/▲|▼/)).toBeNull();
+    expect(compareChip(809, 0, "down").tone).toBe("neutral");
+  });
 });
 
 describe("streak", () => {

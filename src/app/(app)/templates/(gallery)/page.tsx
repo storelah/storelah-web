@@ -43,7 +43,7 @@ export default async function TemplatesPage({ searchParams }: PageProps<"/templa
           ))}
         </div>
       ) : (
-        <NothingYet>Templates people publish from their apps will be listed here.</NothingYet>
+        <NothingYet>No templates here yet.</NothingYet>
       )}
     </div>
   );

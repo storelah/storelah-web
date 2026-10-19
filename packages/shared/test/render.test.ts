@@ -28,7 +28,8 @@ import { goalPace, goalStatus } from "../src/render/goal";
 import { heatLevel, heatMix, heatThresholds } from "../src/render/heat-scale";
 import { heatDayName, heatmapFormat, hourGrid, spanLabel, yearGrid } from "../src/render/heatmap";
 import { kanbanDate, kanbanTotal } from "../src/render/kanban";
-import { compareChip } from "../src/render/summary";
+import { donutCenter, donutCenterValue, fitFontSize, scaledMeasure } from "../src/render/donut";
+import { compareChip, summaryPeriodHint } from "../src/render/summary";
 import { fullTableConfig } from "../src/render/table";
 import { upcomingDayText, upcomingRelative } from "../src/render/upcoming";
 
@@ -284,8 +285,6 @@ test("goal, summary and burn-down verdicts", () => {
   assert.equal(goalPace({ period: "month" }, 0.4), 0.4);
 
   assert.deepEqual(compareChip(5, 5), { tone: "neutral", text: "No change" });
-  assert.deepEqual(compareChip(5, 0), { tone: "ok", text: "▲ New" });
-  assert.deepEqual(compareChip(4, 5, "down"), { tone: "ok", text: "▼ 20%" });
   assert.deepEqual(compareChip(200, 1), { tone: "ok", text: "▲ >999%" });
 
   const range = { from: "2026-10-01", to: "2026-11-01" };
@@ -386,4 +385,64 @@ test("fullTableConfig: every field, newest first by the date field", () => {
     limit: 50,
   });
   assert.equal(fullTableConfig({ key: "notes", fields: [FIELDS[0]] }).sort, undefined);
+});
+
+test("compareChip: New is neutral, and the colour follows the metric's polarity", () => {
+  // No previous period to compare with: grey, no arrow, whichever way is good.
+  assert.deepEqual(compareChip(809, 0, "down"), { tone: "neutral", text: "New" });
+  assert.deepEqual(compareChip(5, 0), { tone: "neutral", text: "New" });
+  // Lower is better (spending): up is red ▲, down is green ▼.
+  assert.deepEqual(compareChip(6, 5, "down"), { tone: "bad", text: "▲ 20%" });
+  assert.deepEqual(compareChip(4, 5, "down"), { tone: "ok", text: "▼ 20%" });
+  // Higher is better (the default): up is green ▲, down is red ▼.
+  assert.deepEqual(compareChip(6, 5, "up"), { tone: "ok", text: "▲ 20%" });
+  assert.deepEqual(compareChip(6, 5), { tone: "ok", text: "▲ 20%" });
+  assert.deepEqual(compareChip(4, 5), { tone: "bad", text: "▼ 20%" });
+});
+
+test("summaryPeriodHint: the period only when the title does not name it", () => {
+  assert.equal(summaryPeriodHint("Spent this month", "month"), undefined);
+  assert.equal(summaryPeriodHint("Total spent", "month"), "This month");
+  assert.equal(summaryPeriodHint("Entries", "week"), "This week");
+  assert.equal(summaryPeriodHint("Entries", "all"), "All time");
+  assert.equal(summaryPeriodHint("Total spent", "all"), undefined);
+  assert.equal(summaryPeriodHint("Calories today", "today"), undefined);
+  assert.equal(summaryPeriodHint("Entries", undefined), undefined);
+});
+
+test("donutCenterValue: compact, no cents", () => {
+  const myr: Pick<FieldLike, "type" | "options"> = { type: "currency", options: { currency: "MYR" } };
+  assert.equal(sp(donutCenterValue(809, myr)), "RM 809");
+  assert.equal(sp(donutCenterValue(809.4, myr)), "RM 809");
+  assert.equal(sp(donutCenterValue(1234.5, myr)), "RM 1.2K");
+  assert.equal(sp(donutCenterValue(12345, myr)), "RM 12K");
+  assert.equal(sp(donutCenterValue(9960, myr)), "RM 10K");
+  assert.equal(donutCenterValue(42), "42");
+  assert.equal(donutCenterValue(3456, { type: "number", options: { unit: "kg" } }), "3.5K kg");
+});
+
+test("fitFontSize: the largest size whose line fits the hole, never under the minimum", () => {
+  // 10 px a character at size 20 (0.5 em): "RM 809.00" (9 characters) is 90 px at 20 px.
+  const nine = scaledMeasure(90, 20);
+  // A 160 px hole: the chord at 24 px is sqrt(160² - 28.8²) ≈ 157 px, less 16 px padding ≈ 141: 24 fits.
+  assert.equal(fitFontSize(nine, 160), 24);
+  // A 90 px hole: shrink until the text fits the chord.
+  const size = fitFontSize(nine, 90);
+  assert.ok(size < 24 && size > 11);
+  const h = size * 1.2;
+  assert.ok(nine(size) <= Math.sqrt(90 * 90 - h * h) - 16);
+  assert.ok(nine(size + 1) > Math.sqrt(90 * 90 - (size + 1) * 1.2 * (size + 1) * 1.2) - 16);
+  // Nothing fits a tiny hole: the minimum.
+  assert.equal(fitFontSize(nine, 20), 11);
+  assert.equal(fitFontSize(nine, 20, { min: 9 }), 9);
+});
+
+test("donutCenter: a total only for a sum or a count", () => {
+  const myr: Pick<FieldLike, "type" | "options"> = { type: "currency", options: { currency: "MYR" } };
+  assert.equal(sp(donutCenter("sum", [500, 309], myr)!), "RM 809");
+  // A count is entries, never ringgit, even when the chart names a currency field.
+  assert.equal(donutCenter("count", [3, 4], myr), "7");
+  assert.equal(donutCenter("avg", [450, 300], myr), null);
+  assert.equal(donutCenter("min", [1, 2]), null);
+  assert.equal(donutCenter("max", [1, 2]), null);
 });

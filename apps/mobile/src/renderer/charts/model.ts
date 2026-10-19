@@ -3,6 +3,7 @@
 // text summary VoiceOver reads in place of the canvas (04-DESIGN-SYSTEM.md: "Charts get a text summary").
 import { dayLabels } from "@storelah/shared/format";
 import type { GroupedSeries, SeriesPoint } from "@storelah/shared/records/component-data";
+import { bucketLabel } from "@storelah/shared/records/shape";
 import type { ConfigOf } from "@storelah/shared/registry/components";
 import type { burndownPace } from "@storelah/shared/render/burndown";
 import { funnelBandColor, funnelShare } from "@storelah/shared/render/funnel";
@@ -45,6 +46,8 @@ export type PlotSeries = { key: YKey; label: string; values: number[]; color: st
 
 export type ChartModel = {
   kind: "bar" | "line" | "pie";
+  /** The aggregate plotted (sum, count, avg, min, max): a pie shows a centre total only for a sum or a count. */
+  aggregate: string;
   /** Bars of several series: one column split into them (stacked) or side by side (grouped). */
   layout: "single" | "stacked" | "grouped" | "lines";
   full: string[];
@@ -64,7 +67,8 @@ export function chartModel(
   colors: string[],
 ): ChartModel {
   const split = data.grouped && config.kind !== "pie" ? data.grouped : undefined;
-  const raw = split ? split.labels : data.series.map((s) => s.label);
+  // Entries without a category read "Not set", never "(none)" (bucketLabel).
+  const raw = (split ? split.labels : data.series.map((s) => s.label)).map(bucketLabel);
   const { full, short } = axisLabels(raw);
   const color = (k: number) => colors[k % colors.length];
   const series: PlotSeries[] = split
@@ -85,7 +89,7 @@ export function chartModel(
         ? "grouped"
         : "stacked";
   const empty = split ? split.labels.length === 0 || split.series.length === 0 : data.series.length === 0;
-  return { kind: config.kind, layout, full, short, series, rows, empty };
+  return { kind: config.kind, aggregate: config.y.aggregate, layout, full, short, series, rows, empty };
 }
 
 /** What a press on bucket `i` reads out: its full name, then each series' exact value (named when there are several). */

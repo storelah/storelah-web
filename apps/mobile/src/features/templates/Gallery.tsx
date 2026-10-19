@@ -85,7 +85,7 @@ export function Gallery({ initialCategory }: { initialCategory?: string }) {
     </View>
   ) : query.data ? (
     <Text tone="ink3" style={styles.empty}>
-      Templates people publish from their apps will be listed here.
+      No templates here yet.
     </Text>
   ) : null;
 

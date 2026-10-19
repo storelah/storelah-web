@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CHART_SCHEME, DEFAULT_SERIES, ON_COLOR_SERIES, chartInk, heatShades, mixHex, seriesColors } from "../src/theme/chart";
+import { CHART_SCHEME, DEFAULT_SERIES, ON_COLOR_SERIES, REFERENCE_LINE, chartInk, heatShades, mixHex, seriesColors } from "../src/theme/chart";
 import { DEFAULT_DATA_THEME } from "../src/theme/palettes";
 
 test("seriesColors: on colour always white; otherwise the app's, or the default blue", () => {
@@ -30,4 +30,11 @@ test("mixHex: keeps a share of the first colour, leaves other notations alone", 
   assert.equal(mixHex("#2563eb", "#ffffff", 0), "#ffffff");
   assert.equal(mixHex("red", "#ffffff", 0.5), "red");
   assert.equal(mixHex("#2563eb", "white", 0.5), "#2563eb");
+});
+
+test("reference lines: a light neutral, thinner than the data line, dashed", () => {
+  assert.equal(CHART_SCHEME.light.reference, "#b8bcc6");
+  assert.equal(CHART_SCHEME.onColor.reference, "rgba(255,255,255,0.45)");
+  assert.ok(REFERENCE_LINE.width >= 1 && REFERENCE_LINE.width <= 1.25);
+  assert.deepEqual(REFERENCE_LINE.dash, [5, 5]);
 });

@@ -7,6 +7,7 @@ import { Area, Bar, BarGroup, Line, StackedBar } from "victory-native";
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentType, ConfigOf } from "@storelah/shared/registry/components";
 import { burndownSeries, burndownVerdict } from "@storelah/shared/render/burndown";
+import { donutCenterValue } from "@storelah/shared/render/donut";
 import { funnelConversion, funnelTint as tint } from "@storelah/shared/render/funnel";
 import {
   previewBurndown,
@@ -156,8 +157,22 @@ describe("chart", () => {
     const slices = pieSlices(chartModel(config, data, DEFAULT_SERIES), DEFAULT_SERIES).filter((s) => s.amount > 0);
     for (const s of slices) expect(screen.getByText(s.label)).toBeOnTheScreen();
     const total = slices.reduce((t, s) => t + s.amount, 0);
-    expect(screen.getByText(money(total).short)).toBeOnTheScreen();
+    expect(screen.getByTestId("pie-total")).toHaveTextContent(donutCenterValue(total, amount));
     expect(screen.getByLabelText(/^Pie chart: /)).toBeOnTheScreen();
+  });
+
+  it("puts a total in the pie's hole only for a sum or a count", () => {
+    const count: ConfigOf<"chart"> = { ...bar, kind: "pie", y: { aggregate: "count" } };
+    const counted = previewChart(bills, count, TODAY);
+    draw("chart", counted, ctxFor(bills, count));
+    const entries = counted.series.reduce((t, s) => t + s.value, 0);
+    expect(screen.getByTestId("pie-total")).toHaveTextContent(String(entries));
+    expect(screen.getByTestId("pie-total")).not.toHaveTextContent(/RM/);
+    screen.unmount();
+    const avg: ConfigOf<"chart"> = { ...bar, kind: "pie", y: { aggregate: "avg", field: "amount" } };
+    draw("chart", previewChart(bills, avg, TODAY), ctxFor(bills, avg));
+    expect(screen.queryByTestId("pie-total")).toBeNull();
+    expect(screen.queryByText("total")).toBeNull();
   });
 
   it("says so when there is nothing to draw", () => {
