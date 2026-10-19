@@ -305,11 +305,43 @@ const ONE_PRONOUN_BEFORE = new Set(["the", "that", "this", "which", "first", "se
 
 type Tok = { t: string; s: number; e: number; kind: "iso" | "dm" | "time" | "num" | "sym" | "word" };
 
-const TOKEN_RE = new RegExp(`(\\d{4}-\\d{2}-\\d{2})|(\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?)(?!\\d)|(\\d{1,2}:\\d{2})(?!\\d)|(\\d+(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)|([${SIGNS}])|([a-zÀ-ɏ]+)`, "g");
+/** A number as written: "1,234.50", "12.5", "12". */
+const NUM = "\\d+(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?";
+/**
+ * A number as a locale that writes its decimals after a comma writes it, read before the forms above: "1.234,50" and
+ * "3,5" / "2,50" (a comma then one or two digits; three digits stay a thousands group, as speech-to-text writes them).
+ */
+const COMMA_NUM = "\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d+,\\d{1,2}(?!\\d)";
+const tokenRe = (num: string) => new RegExp(`(\\d{4}-\\d{2}-\\d{2})|(\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?)(?!\\d)|(\\d{1,2}:\\d{2})(?!\\d)|(${num})|([${SIGNS}])|([a-zÀ-ɏ]+)`, "g");
+const TOKEN_RE = tokenRe(NUM);
+const COMMA_TOKEN_RE = tokenRe(`${COMMA_NUM}|${NUM}`);
 
-function tokenize(lower: string): Tok[] {
+const commaLocales = new Map<string, boolean>();
+/** Whether `locale` writes decimals after a comma ("3,5" is three and a half in de-DE, fr-FR, id-ID), from Intl. */
+export function decimalComma(locale: string | undefined): boolean {
+  if (!locale) return false;
+  const hit = commaLocales.get(locale);
+  if (hit !== undefined) return hit;
+  let comma = false;
+  try {
+    comma = new Intl.NumberFormat(locale).formatToParts(1.1).find((p) => p.type === "decimal")?.value === ",";
+  } catch {
+    // An unknown tag or no Intl data: read the point as the decimal, as before.
+  }
+  commaLocales.set(locale, comma);
+  return comma;
+}
+
+const COMMA_WHOLE = new RegExp(`^(?:${COMMA_NUM})$`);
+/** The value of a number token: a comma is a thousands group, unless the locale writes decimals after it. */
+function numValue(t: string, comma: boolean): number {
+  if (comma && COMMA_WHOLE.test(t)) return Number(t.replace(/\./g, "").replace(",", "."));
+  return Number(t.replace(/,/g, ""));
+}
+
+function tokenize(lower: string, comma = false): Tok[] {
   const out: Tok[] = [];
-  for (const m of lower.matchAll(TOKEN_RE)) {
+  for (const m of lower.matchAll(comma ? COMMA_TOKEN_RE : TOKEN_RE)) {
     const kind = m[1] ? "iso" : m[2] ? "dm" : m[3] ? "time" : m[4] ? "num" : m[5] ? "sym" : "word";
     out.push({ t: m[0], s: m.index!, e: m.index! + m[0].length, kind });
   }
@@ -377,7 +409,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   const lower = text.toLowerCase();
   // toLowerCase can change the length of a few non-ASCII letters; spans then index the lowercased copy.
   const src = lower.length === text.length ? text : lower;
-  const toks = tokenize(lower);
+  const comma = decimalComma(ctx.locale);
+  const toks = tokenize(lower, comma);
   const used = new Array<boolean>(toks.length).fill(false);
   const drafts: Draft[] = [];
   const times: { h: number; m: number; s: number; e: number }[] = [];
@@ -407,7 +440,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     const tok = toks[i];
     if (!tok || used[i]) return null;
     if (tok.kind === "num") {
-      let value = Number(tok.t.replace(/,/g, ""));
+      let value = numValue(tok.t, comma);
       let end = i + 1;
       const nx = toks[end];
       if (nx && !used[end] && nx.kind === "word") {

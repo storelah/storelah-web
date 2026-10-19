@@ -286,6 +286,34 @@ test("two numbers said apart are never one decimal; the later one is the item's"
   assert.equal(tenths.fixes[0].why, "fused");
 });
 
+test("a decimal written after a comma is one number: read in the tenant's locale, and never unfused", () => {
+  const at = (locale: string, currency: string): ParseContext => ({ ...ctx, locale, currency });
+  const STOCK = table([field("item", "Item", "text"), field("qty", "Quantity", "number", { unit: "kg" })]);
+  const cases: [string, ParseContext, RecordTable, Record<string, unknown>, string, number][] = [
+    ["Kartoffeln 3,5 kg", at("de-DE", "EUR"), STOCK, { item: "Kartoffeln", qty: 3.5 }, "qty", 3.5],
+    ["Kaffee 2,5 Euro", at("de-DE", "EUR"), SHOP, { product: "Kaffee", price: 2.5 }, "price", 2.5],
+    ["kopi 2,50 €", at("id-ID", "EUR"), SHOP, { product: "kopi", price: 2.5 }, "price", 2.5],
+    ["Miete 1.234,50 €", at("de-DE", "EUR"), SHOP, { product: "Miete", price: 1234.5 }, "price", 1234.5],
+  ];
+  for (const [text, c, t, row, key, v] of cases) {
+    const p = parseValues(text, c);
+    assert.ok(p.candidates.some((x) => x.value === v), `${text}: parsed as one number`);
+    // And a parser told another locale (the tenant's profile not adopted yet) still never makes it the later digits.
+    for (const q of [p, parseValues(text, ctx)]) {
+      const g = groundNumbers(t.fields, [row], q, [], text);
+      assert.equal(g.rows[0][key], v, text);
+      assert.deepEqual(g.fixes, [], text);
+    }
+  }
+  // A point locale reads the comma as thousands, as before; three digits after a comma stay thousands everywhere.
+  assert.deepEqual(of("rent 1,234 ringgit", "amount"), [1234]);
+  assert.deepEqual(of("Miete 1,500 Euro", "amount", at("de-DE", "EUR")), [1500]);
+  assert.deepEqual(of("Miete 12.5 Euro", "amount", at("de-DE", "EUR")), [12.5]);
+  // Two numbers said apart with a space after the comma are still two.
+  const apart = "Kaffee 22 Euro, 5 Euro";
+  assert.equal(groundNumbers(SHOP.fields, [{ product: "Kaffee", price: 22.5 }], parseValues(apart, at("de-DE", "EUR")), [], apart).rows[0].price, 5);
+});
+
 test("a fraction nobody said is not added to a said number", () => {
   const t = "candle 14 and a mug 2";
   const out = groundNumbers(SHOP.fields, [{ product: "candle", price: 14.5 }, { product: "mug", price: 2 }], parseValues(t, ctx), [], t);

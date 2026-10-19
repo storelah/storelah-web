@@ -9,6 +9,7 @@ import { limitErrorMessage, tableRoomError } from "@/lib/record-limits";
 import { isUuid, jsonObject } from "@/lib/route-checks";
 import { givenValues } from "@/lib/form-entry";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
+import { failureCode } from "@/lib/ingest/capture-log";
 
 /** POST { collectionId, data } -> { id } — the typed-form path. Same validator as the voice path. */
 export async function POST(req: Request) {
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
     // A full table is said as it is; anything else is logged, never sent raw (a database error carries the SQL).
     const limit = limitErrorMessage(e);
     if (limit) return NextResponse.json({ error: limit }, { status: 400 });
-    console.error(`[records] could not save an entry in ${collectionId}`, e);
+    console.error(`[records] could not save an entry in ${collectionId}: ${failureCode(e)}`);
     return NextResponse.json({ error: "Could not save it. Try again." }, { status: 500 });
   }
 }

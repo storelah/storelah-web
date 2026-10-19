@@ -110,6 +110,22 @@ test("subject gate: the names of the place it goes are not what the entry is abo
   assert.equal(subjectGate(NIGHTS.fields, spanOf("sleep"), parse("sleep"), [], [sleep.name, NIGHTS.label]), null);
 });
 
+test("subject gate: a place name the person has saved as an entry's name in that table names what it is", () => {
+  const stampApp = app("Stamps");
+  const SEALS = col(stampApp, "Stamps", "", [["stamp", "Stamp", "text"], ["cost", "Cost", "currency"]]);
+  const places = [stampApp.name, SEALS.label];
+  const t = "stamp 3 pounds";
+  // Nothing of theirs says so yet: held, as for any entry that only names the place.
+  assert.equal(subjectGate(SEALS.fields, spanOf(t), parse(t), [], places), "no subject");
+  // Their own rows there hold it as a name (the newest rows, or a similar entry saved there): it names the entry.
+  assert.equal(subjectGate(SEALS.fields, spanOf(t), parse(t), [], places, [{ stamp: "first class stamps", cost: 4 }]), null);
+  // A word only in a field that does not name the entry (a number, a note) does not count.
+  assert.equal(subjectGate(SEALS.fields, spanOf(t), parse(t), [], places, [{ stamp: "airmail", cost: 4, notes: "stamp" }]), "no subject");
+  // The studio's sales still hold "studio sale 60" when no sale was ever named that.
+  const sales = [studio.name, SALES.label];
+  assert.equal(subjectGate(SALES.fields, spanOf("studio sale 60"), parse("studio sale 60"), [], sales, [{ piece: "teapot", price: 45 }]), "no subject");
+});
+
 test("thin entry: one unfamiliar word and a bare number is held; two words, a familiar word or a currency is not", () => {
   const seen = { affinity: {}, similar: [] as { transcript: string }[] };
   assert.ok(thinEntry(parse("Priya 60"), spanOf("Priya 60"), seen));

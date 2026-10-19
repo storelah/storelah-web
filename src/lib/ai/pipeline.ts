@@ -820,9 +820,14 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const scores = decision.scores;
   const best = scores[0];
   // An entry that names nothing ("three", "the blue one") is never saved without a question, however sure the table
-  // is: it is held there for the person to say what it was (plan.ts subjectGate).
+  // is: it is held there for the person to say what it was (plan.ts subjectGate). Naming only the place it goes counts
+  // as naming nothing, unless the person's own rows there hold that word as an entry's name.
   const routedOutcome = outcomeOf(decision);
-  const noSubject = routedOutcome === "routed" && decision.target ? subjectGate(decision.target.fields, span, parsed, [], [decision.target.app.name, decision.target.label]) : null;
+  const ownRows = (col: CollectionCtx) => {
+    const past = pastOf(col);
+    return [...(past.recent ?? []), ...(past.said ?? []).flatMap((e) => e.rows)];
+  };
+  const noSubject = routedOutcome === "routed" && decision.target ? subjectGate(decision.target.fields, span, parsed, [], [decision.target.app.name, decision.target.label], ownRows(decision.target)) : null;
   // One word the person's data has never seen and a bare number ("<name> 300"): what the number is depends on what the
   // word is, so it is saved only when the decision model itself was sure and the person's habits do not point to another
   // table for entries said this way (plan.ts thinEntry, habitDisagrees).

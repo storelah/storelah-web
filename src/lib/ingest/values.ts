@@ -130,8 +130,12 @@ export function keepPlaced(fields: Field[], rows: Row[], built: Row): Row[] {
 
 // ---------- numbers the entry never said ----------
 
-/** A spoken decimal point or a fraction right after a number: "point five", "perpuluhan lima", "1/2", "½". */
-const DECIMAL_AFTER = /^\s*(?:point|perpuluhan|titik|dot|half|quarter|setengah|suku|[½¼¾]|\d+\/\d+)/i;
+/**
+ * A spoken decimal point or a fraction right after a number ("point five", "perpuluhan lima", "1/2", "½"), or its
+ * decimals written onto it: a comma or point then one or two digits, no space ("3,5", "2,50"). That is one number
+ * however the parser split it (a locale it was not told reads decimals after a comma).
+ */
+const DECIMAL_AFTER = /^(?:\s*(?:point|perpuluhan|titik|dot|half|quarter|setengah|suku|[½¼¾]|\d+\/\d+)|[.,]\d{1,2}(?!\d))/i;
 
 /** A fraction said anywhere: a fraction word, a fraction sign or a slash fraction ("and a half", "three quarter", "½", "1/2"). */
 const FRACTION = /\b(?:half|halves|quarters?|thirds?|setengah|separuh|suku)\b|[½¼¾⅓⅔]|\d+\s*\/\s*\d+/i;
@@ -178,8 +182,8 @@ export type NumberFix = { field: string; from: number; to: number | null; why: "
 export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues, past: Row[] = [], transcript = ""): { rows: Row[]; fixes: NumberFix[] } {
   const fixes: NumberFix[] = [];
   const nums = parsed.candidates.filter((c) => typeof c.value === "number" && (c.role === "amount" || c.role === "number" || c.role === "quantity"));
-  // A number said with its decimals or fraction right after it ("one point five", "1 1/2") that the parser read apart:
-  // the model's decimal is what was said.
+  // A number said with its decimals or fraction right after it ("one point five", "1 1/2", "3,5") that the parser read
+  // apart: the model's decimal is what was said.
   const decimalAfter = (c: Candidate) => DECIMAL_AFTER.test(transcript.slice(c.span[1]));
   // The next number said right after `a` (at most a unit word or "and" between, no comma) in a smaller unit, read
   // together with it as one measure: `v` is a's whole plus that count of the smaller unit.

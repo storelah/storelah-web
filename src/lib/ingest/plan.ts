@@ -368,7 +368,9 @@ const stem = (w: string) => {
  * Why an entry routed to `fields` must not be saved without a question, or null when it may be. An entry has to say
  * what it is about: when the table names its entries (a short text field: an item, a title, a client), the words must
  * name something (`namesSubject`) other than the place it goes (`places`: the table's own name and its app's, which
- * would only end up as the entry's name), and the rows to be saved must not hold a stand-in there ("blue one"). A table
+ * would only end up as the entry's name), unless the person's own rows in that table (`own`: its newest rows, the
+ * similar entries saved there) hold that word in a field that names the entry, as a table named after the one thing
+ * it tracks does; and the rows to be saved must not hold a stand-in there ("blue one"). A table
  * that names nothing (only numbers, dates, choices) takes values that carry their own meaning: a quantity in one of
  * its units, an amount said with its currency, a date; a bare number alone ("three") is not enough anywhere.
  */
@@ -378,11 +380,14 @@ export function subjectGate(
   parsed: ParsedValues,
   rows: Record<string, unknown>[] = [],
   places: readonly string[] = [],
+  own: readonly Record<string, unknown>[] = [],
 ): "no subject" | null {
   const named = subjectFields(fields);
-  // Only the names of the place it goes ("<app>, <table>"): the entry says where, not what.
+  // Only the names of the place it goes ("<app>, <table>"): the entry says where, not what. A place word the person
+  // has saved as an entry's name in this table names what it is.
   const place = new Set(places.flatMap(subjectWords).map(stem));
-  const onlyPlace = place.size > 0 && subjectWords(span).every((w) => place.has(stem(w)));
+  const owned = new Set(own.flatMap((r) => named.map((f) => r[f.key])).filter((v): v is string => typeof v === "string").flatMap(subjectWords).map(stem));
+  const onlyPlace = place.size > 0 && subjectWords(span).every((w) => place.has(stem(w)) && !owned.has(stem(w)));
   if (named.length > 0) {
     // A unit the table counts in names what was measured ("500ml" for a table with a drink and an amount in ml).
     const units = fields.filter((f) => f.type === "number").map(fieldUnit).filter((u): u is string => !!u);
