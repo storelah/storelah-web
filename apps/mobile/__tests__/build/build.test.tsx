@@ -213,7 +213,7 @@ describe("pick grid", () => {
     show(<BuildScreen />);
     await screen.findByTestId("build-pick-picked-gym-dashboard");
     expect(screen.getByTestId("build-chosen")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Gym log (picked), Track it, 12 uses")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Gym log (picked), Track it, by Storelah, verified, 12 uses")).toBeOnTheScreen();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     fireEvent.press(screen.getByTestId("build-chosen-preview"));
     expect(mockPush).toHaveBeenCalledWith("/build/preview/gym-dashboard");

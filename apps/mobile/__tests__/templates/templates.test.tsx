@@ -154,13 +154,19 @@ describe("gallery", () => {
     ]);
     expect(screen.queryByText("Habit tracker")).toBeNull();
     expect(screen.queryByText("Budget")).toBeNull();
-    // Name, one small line, then the meta row: Storelah's mark and the uses, never the word "Storelah" or "Adopted".
+    // Name, one small line, then the meta row: Storelah's avatar, its name and the verified badge, then the uses.
     expect(screen.getByText("Runs and gym sessions")).toBeOnTheScreen();
     expect(screen.getByText("14 uses")).toBeOnTheScreen();
     expect(screen.getByText("1 use")).toBeOnTheScreen();
     expect(screen.getByText("New")).toBeOnTheScreen();
     expect(screen.getAllByTestId("storelah-mark", HIDDEN)).toHaveLength(3);
-    expect(screen.queryByText(/Storelah|Adopted|Stores /)).toBeNull();
+    expect(screen.getAllByText("Storelah", HIDDEN)).toHaveLength(3);
+    expect(screen.getAllByTestId("verified-badge", HIDDEN)).toHaveLength(3);
+    expect(screen.getAllByLabelText("Verified", HIDDEN)).toHaveLength(3);
+    expect(screen.getByTestId("template-card-gym-dashboard").props.accessibilityLabel).toBe(
+      "Gym, Runs and gym sessions, by Storelah, verified, 14 uses",
+    );
+    expect(screen.queryByText(/Adopted|Stores /)).toBeNull();
     // Six cards need no category chips; with nothing of the reader's own there is no "Yours" either.
     expect(screen.queryByTestId("template-chips")).toBeNull();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
@@ -174,6 +180,12 @@ describe("gallery", () => {
     const first = show(<Gallery initialCategory="yours" />);
     await screen.findByText("My gym");
     expect(screen.getByText("Draft")).toBeOnTheScreen();
+    // Someone's own template is credited to them by name and initial, never with Storelah's avatar or the badge.
+    expect(screen.getByText("Ada", HIDDEN)).toBeOnTheScreen();
+    expect(screen.getByText("A", HIDDEN)).toBeOnTheScreen();
+    expect(screen.queryByText("Storelah", HIDDEN)).toBeNull();
+    expect(screen.queryAllByTestId("storelah-mark", HIDDEN)).toHaveLength(0);
+    expect(screen.queryAllByTestId("verified-badge", HIDDEN)).toHaveLength(0);
     expect(screen.queryByText("Gym")).toBeNull();
     fireEvent.press(screen.getByTestId("chip-all"));
     await screen.findByText("Gym");

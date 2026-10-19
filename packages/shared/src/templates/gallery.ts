@@ -53,14 +53,22 @@ export function usesLabel(count: number): string {
 
 type Credited = { isDefault: boolean; authorName: string; status: string; adoptCount: number };
 
+/** The name Storelah's own templates are credited to on a card, next to its avatar and the verified badge. */
+export const STORELAH_AUTHOR = "Storelah";
+
 /**
- * A card's meta row: on the left Storelah's mark for one of its own, else the author's initial; on the right
- * "Draft" or how often it was used (usesLabel).
+ * Who a card credits: Storelah (`official`, with its avatar and the verified badge) for one of its own templates, a
+ * template with no workspace (`isDefault`); for anyone else's, their name as they gave it and its initial, never a
+ * badge, even when they named themselves "Storelah".
  */
-export function cardMeta(t: Credited): { mark: "storelah" | "initial"; initial: string; uses: string } {
+export type CardAuthor = { name: string; official: boolean; initial: string };
+
+/** A card's meta row: the author on the left (CardAuthor), on the right "Draft" or how often it was used (usesLabel). */
+export function cardMeta(t: Credited): { author: CardAuthor; uses: string } {
+  const official = t.isDefault;
+  const name = official ? STORELAH_AUTHOR : t.authorName.trim() || "Someone";
   return {
-    mark: t.isDefault ? "storelah" : "initial",
-    initial: t.authorName.trim().slice(0, 1).toUpperCase() || "?",
+    author: { name, official, initial: official ? "S" : t.authorName.trim().slice(0, 1).toUpperCase() || "?" },
     uses: t.status === "draft" ? "Draft" : usesLabel(t.adoptCount),
   };
 }

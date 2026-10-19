@@ -17,7 +17,7 @@ export function NewAppCard({ spec }: { spec: TemplateSpec }) {
   return (
     <div className="max-w-md space-y-3">
       {/* No memoKey: an app's spec can change, unlike a published template's. */}
-      <div className="overflow-hidden rounded-[var(--radius-lg)] border border-line bg-bg">
+      <div className="overflow-hidden rounded-[var(--radius-sm)] border border-line-strong bg-bg">
         <TemplatePreview spec={spec} today={localToday()} variant="thumb" />
       </div>
       <div className="flex items-center gap-3 px-0.5">
