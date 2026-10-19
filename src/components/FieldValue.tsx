@@ -6,7 +6,7 @@
  * The link stops the click there, so a row that opens or selects on click does not also react.
  */
 import { HugeiconsIcon } from "@hugeicons/react";
-import { MapPinIcon } from "@hugeicons/core-free-icons";
+import { Location01Icon } from "@hugeicons/core-free-icons";
 import { asLocation, mapsUrl } from "@storelah/shared/location";
 import { cx } from "@/components/ui";
 import type { Field } from "@/lib/db/schema";
@@ -31,7 +31,7 @@ export function LocationLink({ value, empty = null, className }: { value: unknow
       title="Open in Google Maps"
       className={cx("inline-flex max-w-full items-start gap-1 text-ink underline decoration-line underline-offset-2 transition hover:decoration-ink-3", className)}
     >
-      <HugeiconsIcon icon={MapPinIcon} size={14} strokeWidth={1.8} className="mt-[3px] shrink-0 text-ink-3" aria-hidden />
+      <HugeiconsIcon icon={Location01Icon} size={14} strokeWidth={1.8} className="mt-[3px] shrink-0 text-ink-3" aria-hidden />
       <span className="min-w-0 break-words">{loc.label}</span>
     </a>
   );

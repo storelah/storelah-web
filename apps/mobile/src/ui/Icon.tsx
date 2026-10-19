@@ -18,11 +18,11 @@ import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import DragDropVerticalIcon from "@hugeicons/core-free-icons/DragDropVerticalIcon";
 import Edit02Icon from "@hugeicons/core-free-icons/Edit02Icon";
 import FireIcon from "@hugeicons/core-free-icons/FireIcon";
+import GpsSignal01Icon from "@hugeicons/core-free-icons/GpsSignal01Icon";
 import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
 import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import Location01Icon from "@hugeicons/core-free-icons/Location01Icon";
 import Logout01Icon from "@hugeicons/core-free-icons/Logout01Icon";
-import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import MicOff01Icon from "@hugeicons/core-free-icons/MicOff01Icon";
 import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
@@ -66,8 +66,8 @@ export const ICONS = {
   fire: FireIcon,
   help: HelpCircleIcon,
   info: InformationCircleIcon,
-  locate: Location01Icon,
-  mapPin: MapPinIcon,
+  locate: GpsSignal01Icon,
+  mapPin: Location01Icon,
   mic: Mic01Icon,
   micOff: MicOff01Icon,
   minus: MinusSignIcon,
