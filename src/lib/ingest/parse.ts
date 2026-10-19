@@ -176,7 +176,7 @@ const UNITS: Record<string, string> = {
   min: "min", mins: "min", minute: "min", minutes: "min", minit: "min",
   hour: "h", hours: "h", hr: "h", hrs: "h", jam: "h",
   x: "x", times: "x", kali: "x",
-  l: "l", liter: "l", liters: "l", litre: "l", litres: "l", ml: "ml",
+  l: "l", liter: "l", liters: "l", litre: "l", litres: "l", ml: "ml", mls: "ml", milliliter: "ml", milliliters: "ml", millilitre: "ml", millilitres: "ml",
   pcs: "pcs", piece: "pcs", pieces: "pcs", biji: "pcs", bungkus: "pack", pack: "pack", packs: "pack", packet: "pack", packets: "pack",
   cup: "cups", cups: "cups", cawan: "cups", gelas: "cups", glass: "cups", glasses: "cups",
   page: "pages", pages: "pages", step: "steps", steps: "steps", lap: "laps", laps: "laps",
@@ -439,6 +439,12 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     return null;
   }
 
+  /** True when token k is a currency said before its number ("RM", "MYR") and a number follows it: "RM5", "rm 30". */
+  function startsPrefixedAmount(k: number): boolean {
+    const t = w(k);
+    return !!t && MONEY_PREFIX.has(t) && readNumber(k + 1) !== null;
+  }
+
   /** "twelve fifty", "12 50" right after a money cue: ringgit and sen said without the words. */
   function readSpokenDecimal(first: Num): Num | null {
     if (!Number.isInteger(first.value) || first.value >= 1000) return null;
@@ -457,6 +463,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     let h: number;
     let m = 0;
     let end: number;
+    let half = false;
     if (tok.kind === "time") {
       [h, m] = tok.t.split(":").map(Number);
       end = i + 1;
@@ -481,18 +488,22 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (ap === "pm" || ap === "petang" || ap === "malam" || (ap === "p" && toks[end + 1]?.t === "m")) {
       if (h < 12) h += 12;
       end += ap === "p" ? 2 : 1;
+      half = true;
     } else if (ap === "am" || ap === "pagi" || (ap === "a" && toks[end + 1]?.t === "m" && toks[end + 1]?.s === toks[end].e + 1)) {
       if (h === 12) h = 0;
       end += ap === "a" ? 2 : 1;
+      half = true;
     } else if (ap === "tengah" && toks[end + 1]?.t === "hari") {
       if (h < 6) h += 12;
       end += 2;
+      half = true;
     } else if (!cued && tok.kind !== "time") return null;
     // "at 3", "jam 3" with no half of the day: 1 to 6 o'clock is the afternoon far more often than before dawn.
     else if (tok.kind !== "time" && h >= 1 && h <= 6) h += 12;
-    // "at 40 ringgit", "jam 2 kg": a money word or unit after it means it was not a time.
+    // "at 40 ringgit", "jam 2 kg": a money word or unit after a bare number means it was not a time. Not when am/pm
+    // already made it one ("at 1pm RM12"), nor when the word is a currency said before the next amount ("at 3 rm10").
     const after = toks[end]?.t;
-    if (after && (MONEY_SUFFIX.has(after) || after in UNITS)) return null;
+    if (!half && after && (MONEY_SUFFIX.has(after) || after in UNITS) && !startsPrefixedAmount(end)) return null;
     return { h, m, end };
   }
 
@@ -655,8 +666,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
           value += c.value;
           e2 = c.end;
         }
-        // "RM 40 ringgit" says the currency twice
-        if (isWord(e2, ...MONEY_SUFFIX) && !CENTS.has(toks[e2].t)) e2++;
+        // "RM 40 ringgit" says the currency twice ("RM5 RM10" is two amounts, not one)
+        if (isWord(e2, ...MONEY_SUFFIX) && !CENTS.has(toks[e2].t) && !startsPrefixedAmount(e2)) e2++;
         push("amount", round2(value), i, e2, toks[i].kind === "sym" ? toks[i].t : toks[i].t.toUpperCase());
         i = e2 - 1;
         continue;
@@ -671,6 +682,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     const tryMoney = (num: Num): boolean => {
       const suf = w(num.end);
       if (!suf || !MONEY_SUFFIX.has(suf)) return false;
+      // "for 2 RM 45.50", "kopi 2 RM5": the RM leads the next number, so the 2 before it is a count, not ringgit.
+      if (startsPrefixedAmount(num.end)) return false;
       let value = num.value;
       let end = num.end + 1;
       if (CENTS.has(suf)) value = value / 100;

@@ -7,8 +7,8 @@
  *  - a burst limit per ACTION (capture, build, generate, design, voice), per minute: internal, it only stops a script
  *    or a stuck client from firing requests in a loop;
  *  - a weekly QUOTA per user-facing kind of work, the one the person sees on Settings: "Build" (the Build chat, one-shot
- *    app builds, designed views) and "Ingest" (captures, confirming a held capture, voice sessions). The week starts
- *    Monday 00:00 in Kuala Lumpur.
+ *    app builds, designed views) and "Entries" (the `ingest` quota: captures, confirming a held capture, voice
+ *    sessions). The week starts Monday 00:00 in Kuala Lumpur.
  *
  * Fixed windows: a rule "30 per 60 s" counts hits in the window that `now` falls in and refuses the 31st until the next
  * one starts. A request refused by its burst limit does not use up the week. A limit of 0 switches that rule off.
@@ -23,7 +23,8 @@ export type RateAction = (typeof RATE_ACTIONS)[number];
 export const QUOTAS = ["build", "ingest"] as const;
 export type Quota = (typeof QUOTAS)[number];
 export const QUOTA_OF: Record<RateAction, Quota> = { build: "build", generate: "build", design: "build", capture: "ingest", voice: "ingest" };
-export const QUOTA_LABEL: Record<Quota, string> = { build: "Build", ingest: "Ingest" };
+/** The names the person sees on Settings and in the quota-used message: plain words, so "ingest" stays internal. */
+export const QUOTA_LABEL: Record<Quota, string> = { build: "Build", ingest: "Entries" };
 
 /**
  * One window rule. `offsetSeconds` shifts where windows start (windows start at epoch + offset + k × length), so a week

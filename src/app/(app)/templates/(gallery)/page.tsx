@@ -7,6 +7,7 @@ import { ALL, galleryView, readGallery } from "@/components/templates/gallery";
 import { TEMPLATES_INTRO, templatesHref } from "@/components/templates/links";
 import { TemplateCard } from "@/components/templates/TemplateCard";
 import { NothingYet, PageTitle } from "@/components/ui";
+import { requirePageAccess } from "@/lib/access";
 import { localToday } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Templates · storelah" };
@@ -20,6 +21,8 @@ export const dynamic = "force-dynamic";
  * (/templates/[slug]), with "Customise template" and "Use template". The components docs (/docs) hang off here.
  */
 export default async function TemplatesPage({ searchParams }: PageProps<"/templates">) {
+  // The page gates itself: the layout's gate does not run again on a client-side navigation.
+  await requirePageAccess();
   const [{ category }, { published, mine }] = await Promise.all([searchParams, readGallery()]);
   const { chips, active, shown } = galleryView(published, mine, typeof category === "string" ? category : ALL);
   const today = localToday();

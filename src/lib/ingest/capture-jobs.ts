@@ -47,6 +47,7 @@ const jobColumns = {
   status: t.captures.status,
   attempts: t.captures.attempts,
   updatedAt: t.captures.updatedAt,
+  createdAt: t.captures.createdAt,
 };
 
 const asJob = (r: Omit<JobRow, "kind"> & { kind: string }): JobRow => ({ ...r, kind: r.kind === "voice" ? "voice" : "text" });
@@ -212,6 +213,8 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
       audio,
       appId: row.appId ?? undefined,
       captureId: row.id,
+      // Dated from when it was made, not from this attempt (a resumed job, a retry, an entry sent late from the outbox).
+      recordedAt: row.createdAt,
       queuedMs,
       // The request's own timings belong to the first attempt only (a retry or a resumed job has no request).
       receiveMs: row.attempts === 1 ? extra?.receiveMs : undefined,

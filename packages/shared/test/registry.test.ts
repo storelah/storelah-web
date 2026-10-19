@@ -115,3 +115,33 @@ test("lintPage asks for a form on every collection", () => {
   const page = FIXTURES.filter((f) => f.type === "form" || f.type === "table").map(({ type, config }) => ({ type, version: latestVersion(type), config }));
   assert.deepEqual(lintPage(page, cols, where), []);
 });
+
+test("goal, streak and summary_card: only narrows to one kind of entry, and a label naming one kind needs it", () => {
+  const drinks: RuleCollection = {
+    key: "drinks",
+    fields: [
+      { key: "when", type: "datetime", options: {} },
+      { key: "amount", type: "number", options: {} },
+      { key: "type", type: "select", options: { choices: [{ value: "water", label: "Water" }, { value: "coffee", label: "Coffee" }] } },
+      { key: "cold", type: "boolean", options: {} },
+    ],
+  };
+  const lint = (type: ComponentType, config: Record<string, unknown>) =>
+    lintComponent({ type, version: latestVersion(type), config: { collection: "drinks", ...config } }, new Map([["drinks", drinks]]), "c0", typeboxCheck);
+  const goal = { aggregate: "sum", field: "amount", period: "today", target: 2000 };
+  const water = { field: "type", values: ["water"] };
+
+  assert.deepEqual(lint("goal", { ...goal, label: "Water", only: water }), []);
+  assert.deepEqual(lint("streak", { field: "amount", min: 2000, label: "Days at 2 L", only: water }), []);
+  assert.deepEqual(lint("summary_card", { label: "Cold drinks", aggregate: "count", period: "week", only: { field: "cold", values: ["true"] } }), []);
+  assert.deepEqual(lint("goal", { ...goal, label: "Drinks" }), [], "a label naming no choice counts every entry");
+  assert.deepEqual(lint("summary_card", { label: "Water and coffee today", aggregate: "sum", field: "amount", period: "today" }), [], "every choice named is every entry");
+
+  assert.deepEqual(lint("goal", { ...goal, label: "Water" }), [
+    'c0: label "Water" names water of type, but the figure counts every entry; set only {"field":"type","values":["water"]} to count just those, or rename the label',
+  ]);
+  assert.match(lint("summary_card", { label: "Coffee this week", aggregate: "count", period: "week" }).join("\n"), /set only \{"field":"type","values":\["coffee"\]\}/);
+  assert.deepEqual(lint("goal", { ...goal, only: { field: "amount", values: ["1"] } }), ["c0: only.field must be a select or boolean field (amount is number)"]);
+  assert.deepEqual(lint("goal", { ...goal, only: { field: "type", values: ["tea"] } }), ["c0: only.values: tea is not a value of type (water, coffee)"]);
+  assert.deepEqual(lint("streak", { only: { field: "type", values: ["water", "coffee"] } }), ["c0: only lists every value of type; leave only out to count every entry"]);
+});

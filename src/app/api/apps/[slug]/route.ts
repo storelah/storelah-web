@@ -5,6 +5,7 @@ import { appBundleResponse, deleteApp, getAppBundle, updateAppAppearance } from 
 import { APP_COLORS, type AppColor } from "@/lib/db/schema";
 import { currentTenantId } from "@/lib/db/tenant";
 import { isAppIconKey, isIconColorKey } from "@/lib/app-icons";
+import { jsonObject } from "@/lib/route-checks";
 
 /**
  * GET -> {app, collections, components, theme: {name, chart, tokens}, views, today}: what the app page draws from; 404
@@ -29,7 +30,8 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/apps/[slug]">)
   const denied = await guardApi();
   if (denied) return denied;
   const { slug } = await ctx.params;
-  const body = (await req.json()) as { color?: string | null; themed?: unknown; name?: unknown; icon?: unknown; iconColor?: unknown };
+  const body = (await jsonObject(req)) as { color?: string | null; themed?: unknown; name?: unknown; icon?: unknown; iconColor?: unknown } | null;
+  if (!body) return NextResponse.json({ error: "Nothing to change" }, { status: 400 });
   const patch: { color?: AppColor | null; themed?: boolean; name?: string; icon?: string; iconColor?: string } = {};
   if ("name" in body) {
     const name = typeof body.name === "string" ? body.name.trim().replace(/\s+/g, " ") : "";
@@ -67,7 +69,7 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/apps/[slug]">
   const denied = await guardApi();
   if (denied) return denied;
   const { slug } = await ctx.params;
-  const { name } = (await req.json().catch(() => ({}))) as { name?: string };
+  const { name } = ((await jsonObject(req)) ?? {}) as { name?: string };
   const tenantId = await currentTenantId();
   const bundle = await getAppBundle(tenantId, slug);
   if (!bundle) return NextResponse.json({ error: "Not found" }, { status: 404 });

@@ -32,12 +32,12 @@ import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { currencyName } from "@/lib/registry/fields";
+import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
-import { localDate as zonedDate, localIso as zonedIso } from "@/lib/ingest/clock";
 import { parseValues } from "@/lib/ingest/parse";
-import { fillability, fuseRoute, llmReason, rescue, severalItems, type TableScore } from "@/lib/ingest/plan";
-import { buildRecord, cleanTextSpan, type Clock } from "@/lib/ingest/record";
+import { captureScopes, fillability, fuseRoute, llmReason, routeOutcome, severalItems, type TableScore } from "@/lib/ingest/plan";
+import { buildRecord, cleanTextSpan, clockAt, type Clock } from "@/lib/ingest/record";
 import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
 import { monthFirst } from "@storelah/shared/capture/locale";
 import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, polishRows, recoverDecimals, sameEntry, type DecimalFix } from "@/lib/ingest/values";
@@ -119,7 +119,10 @@ export type CaptureInput = {
     /** Store the audio at `mediaKey` from here, in parallel with transcription (instead of the caller doing it first). */
     upload?: boolean;
   };
-  /** Restrict routing to one app (when capturing from inside an app page). */
+  /**
+   * The app the entry was recorded in: its tables are tried first, and the entry goes to another app's table when none
+   * of them fit (captureScopes). An app that no longer exists is ignored.
+   */
   appId?: string;
   /**
    * A voice capture's transcript from an earlier attempt of the same job (saved on the row as soon as speech-to-text
@@ -133,6 +136,12 @@ export type CaptureInput = {
    * instead of inserting a new row. Records are inserted as usual.
    */
   captureId?: string;
+  /**
+   * When the entry was made (the accepted row's created_at, which the outbox's recordedAt sets): "today", "yesterday"
+   * and a date field's default are read from it, not from when this attempt runs (a resumed job, a retry, an entry that
+   * waited offline or out of quota), as confirmCapture reads them from cap.createdAt. Default: now.
+   */
+  recordedAt?: Date;
   /**
    * false: run every model step but write nothing (no records, no capture row, no upload) and return the capture that
    * would have been saved, with a placeholder id. For the benchmark and evals. Default true.
@@ -428,13 +437,14 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm process; on a cold one it
   // overlaps speech-to-text.
   const lc = Date.now();
-  const listing = listCollectionsCached(input.tenantId, input.appId);
+  // Every table of the tenant's (recording inside an app only biases where the entry goes: captureScopes below).
+  const listing = listCollectionsCached(input.tenantId);
   if (fresh && !stt) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     // The tenant's profile is read alongside (it names a money field's currency when the field stores none).
     const early = await Promise.race([
       Promise.all([listing, localeRead]).then(
-        ([r, loc]) => ({ collections: r.collections, loc }),
+        ([r, loc]) => ({ collections: captureScopes(r.collections, input.appId)[0], loc }),
         () => null,
       ),
       new Promise<null>((ok) => (timer = setTimeout(() => ok(null), keytermWaitMs()))),
@@ -443,7 +453,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     sttTerms = early ? termsFromSchema(early.collections, early.loc) : [];
     stt = startStt(fresh, sttTerms);
   }
-  const { collections, hit } = await listing.catch(async (e: unknown) => {
+  const { collections: all, hit } = await listing.catch(async (e: unknown) => {
     // Speech-to-text is not left running unobserved: its answer is saved on the row first (onTranscript), so the job's
     // retry reuses it instead of paying for it again.
     const tr = await stt;
@@ -453,15 +463,20 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   });
   stage("listCollections", Date.now() - lc);
   timings.listCollectionsCached = hit ? 1 : 0;
+  // Inside an app: its tables first, then all of them when none fit (below).
+  const scopes = captureScopes(all, input.appId);
+  let collections = scopes[0];
   // The next capture's hint: the schema's terms now, the person's frequent words read in the background (cached).
-  if (hintOn && collections.length > 0)
-    void localeRead.then((loc) => refreshKeyterms(input.tenantId, input.appId, collections, (tables) => loadRecentTexts(input.tenantId, tables), Date.now, loc));
+  if (hintOn && collections.length > 0) {
+    const hinted = collections;
+    void localeRead.then((loc) => refreshKeyterms(input.tenantId, input.appId, hinted, (tables) => loadRecentTexts(input.tenantId, tables), Date.now, loc));
+  }
 
   // Context from the person's own data, read while speech-to-text runs: the newest rows of every table (memory.ts) and
   // the tenant's calibration curve (calibration.ts, cached in process). Neither is on the critical path; the similar-
   // entry lookup needs the transcript and starts once it is known (below).
-  const perTable = collections.length <= 8 ? 2 : collections.length <= 20 ? 1 : 0;
-  const recentP: Promise<RecentRows> = cfg.memory ? recentRows(input.tenantId, collections.map((c) => c.id), perTable) : Promise.resolve(new Map());
+  const rowsPerTable = (n: number) => (n <= 8 ? 2 : n <= 20 ? 1 : 0);
+  const recentP: Promise<RecentRows> = cfg.memory ? recentRows(input.tenantId, collections.map((c) => c.id), rowsPerTable(collections.length)) : Promise.resolve(new Map());
   const calibrationP = tenantCalibration(input.tenantId, cfg);
 
   // The audio is stored in parallel with transcription; the capture row waits for it (storage timing = upload time
@@ -524,7 +539,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       if (heard !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${heard ? "stripped it" : "nothing else was heard"}`);
       // Number homophones ("tree ringgit" → "three ringgit") where only a number makes sense, when the tenant has a
       // number or currency field to put it in (src/lib/ingest/homophones.ts).
-      const repaired = repairNumberHomophones(heard, numberContext(collections.flatMap((c) => c.fields), await localeRead));
+      const repaired = repairNumberHomophones(heard, numberContext(all.flatMap((c) => c.fields), await localeRead));
       transcript = repaired.text;
       language = tr.language;
       input.onTranscript?.(transcript, language);
@@ -562,10 +577,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.
   const locale = await localeRead;
   const p0 = Date.now();
-  const clock: Clock = { today: zonedDate(locale.timeZone), now: zonedIso(locale.timeZone) };
+  const clock = clockAt(locale.timeZone, input.recordedAt);
   const parsed = parseValues(transcript, { ...clock, timeZone: locale.timeZone, currency: locale.currency, locale: locale.locale });
   const several = severalItems(transcript, parsed);
-  const apps = groupByApp(collections);
+  let apps = groupByApp(collections);
   stage("parse", Date.now() - p0);
 
   // Speculative extraction: when the LLM will be needed whatever Jev says about labels, start it now on the most
@@ -592,17 +607,41 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // memory budget is spent means raw confidence for this capture.
   const calibrationTable = await within(calibrationP, Math.max(0, deadline - Date.now()), null);
   const evidence: Evidence = { transcript, parsed, similar, calibration: calibrationTable };
-  const decision = await withUsageStep("decide", () =>
-    jevAvailable()
-      ? decideWithJev(transcript, apps, parsed, memoryCtx, evidence).catch(async (e: Error) => {
-          console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
-          const d = await decideWithQwen(transcript, apps, parsed, memoryCtx, evidence);
-          // The decision is shown in Notifications: it says that Jev failed, never the provider's message (logged above).
-          return { ...d, model: `${d.model} (Jev unavailable)` };
-        })
-      : decideWithQwen(transcript, apps, parsed, memoryCtx, evidence),
-  "ingest");
-  stage("decide", decision.ms);
+  const decide = (among: AppCtx[]) =>
+    withUsageStep("decide", () =>
+      jevAvailable()
+        ? decideWithJev(transcript, among, parsed, memoryCtx, evidence).catch(async (e: Error) => {
+            console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
+            const d = await decideWithQwen(transcript, among, parsed, memoryCtx, evidence);
+            // The decision is shown in Notifications: it says that Jev failed, never the provider's message (logged above).
+            return { ...d, model: `${d.model} (Jev unavailable)` };
+          })
+        : decideWithQwen(transcript, among, parsed, memoryCtx, evidence),
+    "ingest");
+  // Routed, held or none from the fused scores and the calibrated confidence (plan.ts routeOutcome).
+  const outcomeOf = (d: Decision) => routeOutcome({ target: !!d.target, targetConfidence: d.targetConfidence, best: d.scores[0]?.p ?? 0 }, parsed, cfg, transcript);
+  let decision = await decide(apps);
+  let decideMs = decision.ms;
+  // Recorded inside an app, but none of its tables fit (it would fail): asked again among all of the person's tables,
+  // so an entry said on the wrong app goes to the table it fits instead of failing as matching none of their apps.
+  const widened = scopes.length > 1 && outcomeOf(decision) === "none";
+  if (widened) {
+    collections = scopes[1];
+    apps = groupByApp(collections);
+    // The other tables' newest rows join the memory context, within the same budget as the first read.
+    const seen = new Set(scopes[0].map((c) => c.id));
+    const others = collections.filter((c) => !seen.has(c.id)).map((c) => c.id);
+    if (cfg.memory && others.length > 0) {
+      const m1 = Date.now();
+      const more = await within(recentRows(input.tenantId, others, rowsPerTable(collections.length)), cfg.memoryBudgetMs, new Map() as RecentRows);
+      for (const [id, rows] of more) recentRowsByTable.set(id, rows);
+      timings.memoryWidened = Date.now() - m1;
+    }
+    decision = await decide(apps);
+    decideMs += decision.ms;
+    timings.decideWidened = 1;
+  }
+  stage("decide", decideMs);
   const decided = Date.now();
   // Stored with the capture: the chosen path and every distribution Jev returned (each sums to ~1).
   const decisionJson: Record<string, unknown> = {
@@ -627,6 +666,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     answers: decision.answers,
     parsed: parsed.candidates.map(({ role, value, text, unit }) => ({ role, value, text, ...(unit ? { unit } : {}) })),
     ...(storageError ? { storageError } : {}),
+    ...(widened ? { widenedFrom: input.appId } : {}),
   };
 
   // A held entry from here on: filed in its closest table (filing), its values filled in (the fast path, or the LLM:
@@ -662,9 +702,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // probably an entry anyway, or a table won without enough calibrated confidence (under CAPTURE_AUTOSAVE_THRESHOLD).
   const scores = decision.scores;
   const best = scores[0];
-  const unsure = !!decision.target && decision.targetConfidence < cfg.autosave && !!best && best.p > 0;
-  if (!decision.target || unsure) {
-    if (best && best.p > 0 && (unsure || rescue(best.p, parsed, cfg, transcript))) {
+  const outcome = outcomeOf(decision);
+  const unsure = outcome === "held" && !!decision.target;
+  if (outcome !== "routed" || !decision.target) {
+    if (outcome === "held") {
       const tableOf = (key: string) => apps.flatMap((a) => a.tables).find((x) => x.key === key)!.col;
       const top = scores.slice(0, 2).filter((s) => s.p > 0);
       filing(tableOf(top[0].tableKey));
@@ -1058,9 +1099,9 @@ async function loadLastTable(tenantId: string): Promise<string | null> {
  * which can be any of their tables, not only one the pipeline suggested ("Another app…"). Holds from the voice agent
  * settle the same way, including one that never had a table (it asked "Expenses or Workouts?").
  *
- * The rows saved are, in order: `entries` as the person saw and edited them (validated strictly; errors are returned),
- * else the rows already built for that table (its suggestion's, or the held rows when it is the table they were built
- * for), else a fresh EXTRACT of the transcript for that table, dated from when it was said and validated leniently as
+ * The rows saved are, in order: `entries` as the person saw and edited them (validated strictly; errors are returned;
+ * rows sent that give no value for any of the table's fields are refused as blank), else the rows already built for
+ * that table (its suggestion's, or the held rows when it is the table they were built for), else a fresh EXTRACT of the transcript for that table, dated from when it was said and validated leniently as
  * the pipeline does. The capture then reads "confirmed" with its records and table, like any capture saved after a
  * question. The extraction runs outside the transaction; the write re-checks the capture is still held, so a capture
  * settled meanwhile (by the voice agent, or another tab) is not saved twice.
@@ -1086,7 +1127,9 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
 
   let rows: Record<string, unknown>[];
   let via: "edited" | "built" | "extracted";
-  const sent = entries.filter((e) => !isBlankRecord(e));
+  // Only the table's own values count: a row of unknown keys gives nothing, as an all-blank row does.
+  const sent = editedRows(col.fields, entries);
+  if (!sent) return { ok: false as const, errors: ["Fill in at least one field."] };
   if (sent.length) {
     const results = sent.map((data) => validateRecord(col.fields, data));
     const errors = results.flatMap((v, n) => (v.ok ? [] : v.errors.map((e) => (sent.length > 1 ? `row ${n + 1}: ${e}` : e))));
@@ -1102,7 +1145,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     } else {
       if (!cap.transcript.trim()) return { ok: false as const, errors: ["Nothing to save"] };
       const locale = await tenantLocale(tenantId);
-      const clock: Clock = { today: zonedDate(locale.timeZone, cap.createdAt), now: zonedIso(locale.timeZone, cap.createdAt) };
+      const clock = clockAt(locale.timeZone, cap.createdAt);
       const extracted = await extractEntries(cap.transcript, col, clock.now, locale);
       const parsed = parseValues(cap.transcript, { ...clock, timeZone: locale.timeZone, currency: locale.currency, locale: locale.locale });
       rows = polishRows(cap.transcript, parsed, col.fields, mergeLabels(extracted.entries, {})).map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable);
@@ -1146,6 +1189,25 @@ export async function discardCapture(tenantId: string, captureId: string) {
 
 /** The error for a capture that is no longer held (saved, discarded or never held): shown to the person as it is. */
 export const NOT_HELD = "Capture is not awaiting confirmation";
+
+/**
+ * Whether a capture of this workspace is held: "held" (needs_confirmation), "settled" (saved, discarded, still being
+ * worked on or failed) or null when the workspace has no such capture (another workspace's id finds nothing, RLS).
+ * POST /api/captures/[id] reads it before counting a confirm against the weekly Ingest quota, so a request that would
+ * be refused anyway (not found: 404; not held: 400 NOT_HELD) uses none of it. confirmCapture and discardCapture still
+ * re-check, for a capture settled in between.
+ */
+export async function heldCaptureState(tenantId: string, captureId: string): Promise<"held" | "settled" | null> {
+  const [cap] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ status: t.captures.status })
+      .from(t.captures)
+      .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId)))
+      .limit(1),
+  );
+  if (!cap) return null;
+  return cap.status === "needs_confirmation" ? "held" : "settled";
+}
 
 /** The names a speaker uses for their own apps and tables (the speech-to-text hint). Empty when there are none. */
 function vocabularyNames(collections: CollectionCtx[]): string[] {

@@ -23,6 +23,9 @@ export const MOBILE_APP_BUNDLE_ID = "com.storelah.app";
 
 type AuthConfig = ReturnType<typeof env.auth>;
 
+/** Where a sign-in that fails before its own errorCallbackURL is known goes: the landing page. */
+export const SIGN_IN_ERROR_URL = "/";
+
 /** Origins besides our own that may start a sign-in and be redirected back to: the app, and dev builds outside production. */
 export function trustedOrigins(c: Pick<AuthConfig, "mobileDevOrigins">): string[] {
   return [MOBILE_APP_ORIGIN, ...c.mobileDevOrigins];
@@ -64,6 +67,10 @@ export const auth = betterAuth({
   // One person, one account (auth_users.tenant_id is unique): signing in with Google or Apple under the same verified
   // email joins the existing user instead of making a second one.
   account: { accountLinking: { enabled: true, trustedProviders: ["google", "apple"] } },
+  // A cancelled or failed sign-in (?error=access_denied, state_mismatch, ...) lands on the landing page, which says so in
+  // plain words (src/lib/sign-in-error.ts), instead of Better Auth's developer error page at /api/auth/error. The web
+  // sign-ins pass their own errorCallbackURL to keep `?next=`; this covers the rest (an unreadable state, the app).
+  onAPIError: { errorURL: SIGN_IN_ERROR_URL },
   user: {
     additionalFields: {
       // Set only by admit() (src/lib/prerelease-pass.ts: POST /api/prerelease/pass, GET /api/prerelease/claim), never from client input.

@@ -120,17 +120,18 @@ export default function PrivacyPage() {
         <section className="mt-10">
           <h2 className={sectionTitle}>Deleting your account</h2>
           {/*
-            Deletion is by email until the self-serve flow ships: deleteUser (T14) and the mobile Settings "Delete account"
-            (T27). Add the in-app sentence in the PR that ships that feature. The scope below must match what
-            account-delete.test.ts (R12) asserts once deleteUser lands; until then it describes what we do by hand.
+            The in-app path is the mobile Settings "Delete Account" (apps/mobile/app/settings/delete-account.tsx), which calls
+            Better Auth's deleteUser (src/lib/auth.ts). The scope below must match what account-delete.test.ts asserts
+            (src/lib/account-delete.ts); an emailed request is handled the same way.
           */}
           <p className={body}>
-            To delete your account, email{" "}
+            To delete your account in the storelah app, open Settings and tap Delete account. You may be asked to sign in
+            again to confirm it&apos;s you. You can also email{" "}
             <a href="mailto:team@storelah.com" className={link}>
               team@storelah.com
             </a>{" "}
-            from the address you sign in with and we will delete it for you. That removes your workspace (apps and
-            entries), your recordings and their transcripts, and clears the details stored with your usage records.
+            from the address you sign in with and we will delete it for you. Either way, that removes your workspace (apps
+            and entries), your recordings and their transcripts, and clears the details stored with your usage records.
             Aggregate usage counts, which no longer contain what you said or saved, are kept.
           </p>
         </section>

@@ -9,9 +9,13 @@ import { NEED_FIELD, NEED_ORDER, NEED_PLAYBOOK } from "@/prompts/PROMPTS-SHARED/
 
 /** How queries are written. */
 const QUERIES_TEXT = `queries: named reads of ONE collection (the "collection" key). Each query is one of:
-   - kind "value": one number. aggregate (sum, count, avg, min, max) of a numeric field (no field for count).
+   - kind "value": one number. aggregate (sum, count, avg, min, max) of a numeric field (no field for count) over the individual
+     entries: max is the single largest entry (the biggest one sale), never the best group.
    - kind "series": one number per group. groupBy {field, bucket}: bucket "value" groups by the field's value (good for select fields), "day" / "week" / "month" group a date field.
    - kind "rows": individual entries (newest first unless sort is given), up to 24.
+   For the best or worst group ("the channel with the highest average sale", "the busiest day", "the muscle group trained least"),
+   write a series query and read its highest or lowest group with {"series": name, "pick": "top" | "bottom"} (see values);
+   {name.top} / {name.bottom} in text writes that group's name (e.g. "Phone order").
    Any query may add period (today, week, month, year, all) and up to 4 filters {field, op, value}.
    Filter ops: eq, neq, gt, gte, lt, lte, contains, is_empty, not_empty. Select fields compare by their choice value.`;
 
@@ -30,7 +34,8 @@ A view has three parts.
    - hero {value, format?, icon?, eyebrow?, aside?, caption?}: the one big number the view is about, drawn large with an icon
      beside it; eyebrow is a small line above (e.g. "{today}"), aside sits top right (a short verdict like "On track" or "2 overdue"),
      caption sits under it. Use at most one, first.
-   - heading {text} and text {text, muted?}. Text may contain {query_name} for a value query, and {today} for today's date.
+   - heading {text} and text {text, muted?}. Text may contain {query_name} for a value query, {series_name.top} or
+     {series_name.bottom} for the name of a series query's highest or lowest group, and {today} for today's date.
    - stat {label, value, format?, sub?, icon?}: a headline number. Consecutive stats sit side by side.
    - icon {icon, tone?, cases?}: an icon in a round chip. Inside repeat items, "cases" pick the icon per entry:
      [{"field": "status", "equals": "overdue", "icon": "alert", "tone": "bad"}, {"field": "status", "equals": "paid", "icon": "check", "tone": "ok"}].
@@ -44,7 +49,10 @@ A view has three parts.
      like the hourly forecast on a weather card: a short text on top, an icon, a number below. Use 3 items per strip tile at most.
      Inside items, text may contain {field_key} and values may be {"field": key}.
    A value is {"number": n}, {"query": name} (a value query), {"field": key} (inside repeat items only),
-   or one arithmetic step {"op": add|sub|mul|div|min|max, "a": ..., "b": ...} whose operands are any of the first three.
+   {"series": name, "pick": "top" | "bottom"} (the number of a series query's highest or lowest group),
+   or one arithmetic step {"op": add|sub|mul|div|min|max, "a": ..., "b": ...} whose operands are any of the first four.
+   Every number must be what its label says: a label about a group ("Top channel", "Highest avg sale") takes a series pick, and
+   names the group with {series_name.top}.
    format: auto (the field's own money or unit format), number, currency, percent (expects a ratio: 0.4 shows 40%).
    A money placeholder is already shown with its currency (RM 1,000.00): never write RM, MYR or a symbol next to it in captions or labels.
    icons: ${VIEW_ICONS.join(", ")}.
@@ -62,6 +70,8 @@ How to design:
   - what is left: one calc step, e.g. {"op": "sub", "a": {"number": 1200}, "b": {"query": "spent_month"}};
   - a target or pace: a progress ring or bar against the target; a badge when behind ("Behind pace");
   - a balance across a split (muscle groups, categories): bars over a series grouped by the split field, so the least and most stand out;
+  - the best or worst of a split (top channel by average sale, busiest day): a hero of {"series": "avg_by_channel", "pick": "top"}
+    with aside "{avg_by_channel.top}", over bars of the same series; never a value query's max, which is one single entry;
   - per-thing status (each goal, plant, medicine): a repeat block with icon cases for status (done -> check ok, overdue -> alert bad).
 - Design it like a purpose-built widget for this one situation, not a dashboard of charts. Think of a weather card: one bold
   colour, one big number with an icon, a one-word verdict in the corner, and a strip of small tiles whose icons change with the data.

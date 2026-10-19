@@ -12,6 +12,7 @@ import {
   classify,
   due,
   expired,
+  foreignOwner,
   heldBack,
   isFinal,
   isHeldBack,
@@ -19,6 +20,7 @@ import {
   MAX_AGE_MS,
   newItem,
   newKey,
+  ownedBy,
   pollDelay,
   retryDelay,
   type OutboxItem,
@@ -159,4 +161,18 @@ test("polling is quick at first and eases off; only processing keeps it going", 
   );
   assert.equal(isFinal("processing"), false);
   for (const s of ["saved", "failed", "needs_confirmation", "confirmed", "discarded"]) assert.equal(isFinal(s), true);
+});
+
+test("an entry is its owner's: sent only as them, refused under another account", () => {
+  const mine = { ...text("lunch nine fifty"), owner: "user-a" };
+  assert.ok(ownedBy(mine, "user-a"));
+  assert.ok(!ownedBy(mine, "user-b"));
+  assert.ok(ownedBy(text("stored before owners"), "user-b")); // no owner recorded: as before
+  // The server's check on OWNER_HEADER: a different signed-in user is refused; no header is the old behaviour.
+  assert.ok(foreignOwner("user-a", "user-b"));
+  assert.ok(!foreignOwner("user-a", "user-a"));
+  assert.ok(!foreignOwner(null, "user-b"));
+  assert.ok(!foreignOwner("", "user-b"));
+  // A refusal (403) keeps the entry pending for its owner's next sign-in.
+  assert.equal(afterUpload(mine, classify(403, { error: "other account" }), T0).state, "pending");
 });
