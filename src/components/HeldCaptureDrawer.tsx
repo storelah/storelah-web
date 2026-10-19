@@ -134,7 +134,7 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
     const batch = patch.take();
     const { data } = batch;
     if (!Object.keys(data).length) return Promise.resolve();
-    return latest.current.revise({ turn_id: turnId, data: reviseData(data) }).then(
+    return patch.track(latest.current.revise({ turn_id: turnId, data: reviseData(data) })).then(
       // Echoed back in the agent's event now: drop what was sent unless it was typed over meanwhile.
       () => setEdits((cur) => unsentEdits(cur, data)),
       (e: unknown) => {
@@ -158,6 +158,8 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
     setSaving(true);
     setProblem(null);
     try {
+      // A send still on its way settles first: if it fails, its edits are pending again and go with this flush.
+      await patch.idle();
       await flushEdits();
       await v.confirm(turnId);
     } catch (e) {

@@ -41,3 +41,24 @@ test("a failed send restores nothing a newer pending value replaces", () => {
   assert.equal(p.restore(a), false);
   assert.deepEqual(p.peek(), { distance: 7 });
 });
+
+test("Save waits for a send in flight: a late failure is restored and sent again before the confirm", async () => {
+  const p = createEditPatch();
+  const order: string[] = [];
+  p.add({ distance: 5 });
+  const batch = p.take();
+  let fail!: () => void;
+  const send = new Promise<void>((_, reject) => (fail = () => reject(new Error("Timed out."))));
+  void p.track(send).catch(() => {
+    p.restore(batch);
+    order.push("restored");
+  });
+  const save = (async () => {
+    await p.idle();
+    order.push(`flush ${JSON.stringify(p.take().data)}`);
+    order.push("confirm");
+  })();
+  fail();
+  await save;
+  assert.deepEqual(order, ["restored", 'flush {"distance":5}', "confirm"]);
+});

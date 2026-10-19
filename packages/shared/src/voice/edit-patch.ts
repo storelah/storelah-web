@@ -13,7 +13,22 @@ export function createEditPatch() {
   let seq = 0;
   /** key -> the latest batch that carried it. */
   let lastTaken = new Map<string, number>();
+  const inFlight = new Set<Promise<unknown>>();
   return {
+    /** A send on its way: `idle()` waits for it. Returns the same promise. */
+    track<T>(send: Promise<T>): Promise<T> {
+      inFlight.add(send);
+      const done = () => void inFlight.delete(send);
+      send.then(done, done);
+      return send;
+    },
+    /**
+     * Resolves once every tracked send has settled (failed ones included). Save waits for this before it flushes and
+     * confirms, so a send that fails late is restored and sent again before the confirm, never after it.
+     */
+    async idle(): Promise<void> {
+      while (inFlight.size) await Promise.allSettled([...inFlight]);
+    },
     /** Adds typed values (newer ones win). */
     add(changed: Record<string, unknown>): void {
       Object.assign(pending, changed);

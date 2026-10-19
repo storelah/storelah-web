@@ -86,6 +86,8 @@ export function periodRange(period: Period, today: string, nDays = 7): { from: s
 
 const text = (key: string) => sql`data->>${key}::text`;
 const json = (key: string) => sql`data->${key}::text`;
+/** A place's words: its label, or the value itself for one stored as plain text (src/lib/records.ts placeText). */
+const placeText = (key: string) => sql`coalesce(${json(key)}->>'label', case when jsonb_typeof(${json(key)}) = 'string' then ${text(key)} end)`;
 const num = (key: string) => sql`case when jsonb_typeof(${json(key)}) = 'number' then (${text(key)})::numeric end`;
 
 function rangeSql(range: { from: string | null; to: string | null }, tz: string): SQL {
@@ -123,7 +125,7 @@ function filterSql(table: TableCtx, f: Filter): { sql: SQL } | { error: string }
   }
   if (field.type === "location") {
     // A place matches on its words: "KLCC" finds "KLCC Park, Kuala Lumpur".
-    return { sql: sql`and (${json(field.key)}->>'label') ilike ${`%${String(f.equals).replace(/[\\%_]/g, "\\$&")}%`}` };
+    return { sql: sql`and ${placeText(field.key)} ilike ${`%${String(f.equals).replace(/[\\%_]/g, "\\$&")}%`}` };
   }
   return { sql: sql`and lower(${text(field.key)}) = lower(${String(f.equals)})` };
 }
@@ -204,13 +206,13 @@ export async function getSummary(
 
   const bucket = (DATE_BUCKETS as readonly string[]).includes(args.group_by) ? (args.group_by as (typeof DATE_BUCKETS)[number]) : null;
   const groupField = bucket ? null : resolveField(table, args.group_by);
-  if (!bucket && !groupField) return `Cannot group by "${args.group_by}". Use day, week, month or one of: ${table.fields.filter((f) => f.type === "select" || f.type === "text" || f.type === "boolean").map((f) => f.key).join(", ")}.`;
+  if (!bucket && !groupField) return `Cannot group by "${args.group_by}". Use day, week, month or one of: ${table.fields.filter((f) => f.type === "select" || f.type === "text" || f.type === "boolean" || f.type === "location").map((f) => f.key).join(", ")}.`;
   let x: SQL;
   if (bucket || (groupField && (groupField.type === "date" || groupField.type === "datetime"))) {
     const local = sql`(occurred_at at time zone ${deps.timeZone})`;
     x = bucket === "month" ? sql`to_char(${local}, 'YYYY-MM')` : bucket === "week" ? sql`to_char(date_trunc('week', ${local}), 'YYYY-MM-DD')` : sql`to_char(${local}, 'YYYY-MM-DD')`;
   } else {
-    x = sql`coalesce(${text(groupField!.key)}, '(none)')`;
+    x = sql`coalesce(${groupField!.type === "location" ? placeText(groupField!.key) : text(groupField!.key)}, '(none)')`;
   }
   const { rows } = await withTenant(deps.tenantId, (tx) =>
     tx.execute<{ x: string; value: string | null; n: number }>(sql`
@@ -256,7 +258,7 @@ export function buildTools(deps: ToolDeps) {
         n_days: z.number().optional().describe("Only with period last_n_days"),
         metric: z.enum(METRICS),
         field: z.string().optional().describe("Number field to aggregate; defaults to the table's amount"),
-        group_by: z.string().optional().describe("A choice/text field key, or day, week, month"),
+        group_by: z.string().optional().describe("A choice, text or place field key, or day, week, month"),
         filters: z.array(FilterSchema).optional(),
       }),
       execute: async (args) => safe("get_summary", () => getSummary(deps, args)),

@@ -36,7 +36,7 @@ export const leaderboard = defineComponent({
   lint: (cfg, col) => {
     const { errors, need, aggregate } = lintKit(col);
     aggregate(cfg.aggregate, cfg.field);
-    need(cfg.groupBy, "groupBy", ["select", "text"], "a select or text field");
+    need(cfg.groupBy, "groupBy", ["select", "text", "location"], "a select, text or place field");
     return errors;
   },
   fieldKeys: (cfg) => [cfg.groupBy, cfg.field],

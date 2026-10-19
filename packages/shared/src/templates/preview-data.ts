@@ -119,6 +119,8 @@ const dayStart = (day: string) => Date.parse(`${day}T00:00:00+08:00`);
 function text(v: unknown): string | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "string") return v;
+  // A place (the only object a record holds) by its words, as records.ts placeText reads it: never its coordinates.
+  if (typeof v === "object" && !Array.isArray(v)) return locationText(v) || null;
   return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
@@ -559,8 +561,7 @@ function sortEntries(t: PreviewTable, entries: PreviewEntry[], sort: { field: st
 
 /** filterSql: numbers compare as numbers, dates as instants, booleans as JSON, everything else as text. */
 function matches(t: PreviewTable, e: PreviewEntry, f: CustomFilter): boolean {
-  // A place by its words only (filterSql's placeText), never its JSON.
-  const raw = fieldOf(t, f.field)?.type === "location" ? locationText(e.data[f.field]) || null : text(e.data[f.field]);
+  const raw = text(e.data[f.field]);
   if (f.op === "is_empty") return (raw ?? "") === "";
   if (f.op === "not_empty") return (raw ?? "") !== "";
   const v = f.value ?? "";

@@ -253,4 +253,31 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     assert.equal(await count("contains", "label"), 0, "nor the JSON's keys");
     assert.equal(await count("eq", "Bukit Kiara Trail"), 1);
   });
+  test("charts group by a place's words and tables sort by them, never by the coordinates", async () => {
+    const { visitsId, fields } = await lib.withTenant(tenantId, async (tx) => {
+      // An app of its own: the Gym app above is at its 3 tables.
+      const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `visits-${randomUUID().slice(0, 8)}`, name: "Visits", prompt: "visits" }).returning({ appId: lib.t.apps.id });
+      const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.appId, key: "visits", label: "Visits" }).returning();
+      const fields = await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 0 }]).returning();
+      await tx.insert(lib.t.records).values([
+        { tenantId, collectionId: col.id, data: { where: { label: "KLCC Park", lat: 3.1554, lng: 101.7145 } } },
+        { tenantId, collectionId: col.id, data: { where: { label: "KLCC Park", lat: 3.1561, lng: 101.7139 } } },
+        { tenantId, collectionId: col.id, data: { where: { label: "Bukit Kiara", lat: 3.2, lng: 101.63 } } },
+      ]);
+      return { visitsId: col.id, fields };
+    });
+    const col = { id: visitsId, dateFieldKey: null, fields };
+    const points = await lib.records.chartSeries(tenantId, col as never, { collection: "visits", kind: "bar", x: { field: "where", bucket: "value" }, y: { aggregate: "count" } } as never);
+    assert.deepEqual(
+      Object.fromEntries(points.map((p) => [p.label, p.value])),
+      { "KLCC Park": 2, "Bukit Kiara": 1 },
+      "one bucket per place, labelled by its words",
+    );
+    const page = await lib.records.tablePage(tenantId, col as never, { collection: "visits", columns: ["where"], sort: { field: "where", direction: "asc" } } as never);
+    assert.deepEqual(
+      page.rows.map((r) => (r.data.where as { label: string }).label),
+      ["Bukit Kiara", "KLCC Park", "KLCC Park"],
+      "sorted by the words (by latitude it would start with KLCC Park)",
+    );
+  });
 });

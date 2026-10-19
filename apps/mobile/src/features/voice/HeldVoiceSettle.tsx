@@ -143,7 +143,7 @@ export function HeldVoiceSettle({
     const { data } = batch;
     if (!Object.keys(data).length) return;
     try {
-      await s.revise({ turn_id: turnId, data: reviseData(data) });
+      await patch.track(s.revise({ turn_id: turnId, data: reviseData(data) }));
     } catch (e) {
       // Refused or not sent: the edits stay pending (typed-over values win), so Save does not drop them; unless
       // another table was picked meanwhile, whose entry they do not belong to.
@@ -166,6 +166,8 @@ export function HeldVoiceSettle({
     setSaving(true);
     setProblem(null);
     try {
+      // A send still on its way settles first: if it fails, its edits are pending again and go with this flush.
+      await patch.idle();
       await flushEdits();
       await s.confirm(turnId);
     } catch (e) {
