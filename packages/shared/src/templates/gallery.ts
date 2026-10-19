@@ -68,7 +68,7 @@ export function cardMeta(t: Credited): { author: CardAuthor; uses: string } {
   const official = t.isDefault;
   const name = official ? STORELAH_AUTHOR : t.authorName.trim() || "Someone";
   return {
-    author: { name, official, initial: official ? "S" : t.authorName.trim().slice(0, 1).toUpperCase() || "?" },
+    author: { name, official, initial: official ? "S" : (Array.from(t.authorName.trim())[0] ?? "").toUpperCase() || "?" },
     uses: t.status === "draft" ? "Draft" : usesLabel(t.adoptCount),
   };
 }

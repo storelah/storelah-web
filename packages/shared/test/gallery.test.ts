@@ -100,6 +100,8 @@ test("cardMeta credits someone's template to them by name, never verified; Draft
     official: false,
     initial: "?",
   });
+  // A name that starts with an emoji keeps the whole character, not half of it.
+  assert.equal(cardMeta({ ...credited, isDefault: false, authorName: "😀 Ada" }).author.initial, "😀");
   // Calling yourself Storelah does not make a template official.
   assert.equal(cardMeta({ ...credited, isDefault: false, authorName: "Storelah" }).author.official, false);
 });
