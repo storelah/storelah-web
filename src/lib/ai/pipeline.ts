@@ -272,7 +272,10 @@ async function extractEntries(transcript: string, collection: Pick<CollectionCtx
           : choices.length
             ? { enum: [...choices, null] }
             : { type: ["string", "null"] };
-    props[f.key] = { ...base, description: `${f.label}. ${f.description}` };
+    // A place is extracted as the words said ("KLCC Park"); validateRecord stores it as { label }, and the device's
+    // coordinates are attached afterwards only when it is the same place (src/lib/ingest/locate.ts).
+    const place = f.type === "location" ? " The place as the person named it, e.g. KLCC Park; null unless a place was said. Never guess one." : "";
+    props[f.key] = { ...base, description: `${f.label}. ${f.description}${place}` };
   }
   const entry = { type: "object", properties: props, required: collection.fields.map((f) => f.key), additionalProperties: false };
   const schema = { type: "object", properties: { entries: { type: "array", minItems: 1, items: entry } }, required: ["entries"], additionalProperties: false };
@@ -290,7 +293,7 @@ async function extractEntries(transcript: string, collection: Pick<CollectionCtx
 export const runCapture = traced("ingest-capture", runCaptureInner, { project: "ingest" });
 
 /** Why the LLM extracted (or would have) when the pre-Jev guess is used: only reasons Jev's labels cannot fix. */
-const SPECULATE_ON = new Set(["a value went into no field", "several text fields", "long text"]);
+const SPECULATE_ON = new Set(["a value went into no field", "several text fields", "long text", "place said"]);
 
 async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const cfg = captureConfig();

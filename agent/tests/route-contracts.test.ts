@@ -7,7 +7,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { captureAction, orderIds } from "@/lib/route-checks";
+import { captureAction, devicePosition, orderIds } from "@/lib/route-checks";
 
 const OLD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -84,5 +84,14 @@ describe("capture action: shared contract equals the old inline check", () => {
   test("null body: was a 500 (throw), now a 400 (null), the one intended difference", () => {
     assert.throws(() => oldCaptureAction(null), TypeError);
     assert.equal(captureAction(null), null);
+  });
+  test("locate: a new action, with the device position checked whole", () => {
+    const location = { lat: 3.1789, lng: 101.7036, accuracy: 12, label: "Taman Tasik Titiwangsa" };
+    assert.equal(captureAction({ action: "locate", location }), "locate");
+    assert.deepEqual(devicePosition({ action: "locate", location }), location);
+    assert.deepEqual(devicePosition({ location: { lat: 3, lng: 101 } }), { lat: 3, lng: 101 }, "the place's words are optional");
+    assert.equal(devicePosition({ location: { lat: 91, lng: 0 } }), null, "out of range");
+    assert.equal(devicePosition({ location: { lat: "3", lng: 101 } }), null, "not a number");
+    assert.equal(devicePosition({}), null);
   });
 });

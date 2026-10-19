@@ -10,6 +10,7 @@ import { AccessibilityInfo, ActivityIndicator, Dimensions, Platform, StyleSheet,
 import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
 
 import { routedApp, stepLabel, unsavedOf, type Unsaved } from "@storelah/shared/capture/capture-stage";
+import { rowName } from "@storelah/shared/capture/held-places";
 import type { FieldDTO } from "@storelah/shared/domain/dto";
 
 import { haptic } from "@/ui/haptics";
@@ -49,11 +50,9 @@ function sendingLabel(card: Pick<CaptureCard, "waiting" | "kind">): string {
   }
 }
 
-/** An entry's name (web CaptureResult rowName): its first filled text field, else its first filled field. */
+/** An entry's name: the shared rowName (web CaptureResult), so a run reads as its place, not its note. */
 export function entryName(fields: readonly Pick<FieldDTO, "key" | "type">[], data: Record<string, unknown>): string {
-  const filled = (f: Pick<FieldDTO, "key" | "type">) => data[f.key] != null && data[f.key] !== "";
-  const pick = fields.find((f) => f.type === "text" && filled(f)) ?? fields.find(filled);
-  return pick ? String(data[pick.key]) : "Entry";
+  return rowName(fields, data);
 }
 
 /** The card's first line: the saved entries once filed, else what was heard or typed. */

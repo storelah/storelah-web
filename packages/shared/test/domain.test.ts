@@ -24,7 +24,7 @@ import {
 // The database columns hold these exact strings: a changed tuple changes stored data, so each is pinned here.
 test("the enum tuples are the stored values", () => {
   assert.deepEqual(APP_COLORS, ["red", "yellow", "green", "blue", "purple"]);
-  assert.deepEqual(FIELD_TYPES, ["text", "number", "currency", "date", "datetime", "boolean", "select"]);
+  assert.deepEqual(FIELD_TYPES, ["text", "number", "currency", "date", "datetime", "boolean", "select", "location"]);
   assert.deepEqual(CAPTURE_STATUSES, ["processing", "saved", "needs_confirmation", "confirmed", "discarded", "failed"]);
   assert.deepEqual(CAPTURE_STAGES, ["transcribing", "understanding", "filing", "routed", "extracting", "saving"]);
   assert.deepEqual(USER_ROLES, ["user", "admin"]);

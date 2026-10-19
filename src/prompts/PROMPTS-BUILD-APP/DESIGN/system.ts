@@ -71,6 +71,8 @@ Rules:
 - no field is mandatory: fields have no "required" property, and an entry that leaves a field out stores null for it. Design every table so a row with only one value filled in still makes sense.
 - every collection has exactly one "date" or "datetime" field with options.defaultNow = true, so entries can be charted over time.
 - money fields use type "currency" with options.currency (default "MYR" for Malaysian users).
+- use one "location" field (a place, shown with a map link) only when where it happened matters to the need: a run, a meal or spend out,
+  a site visit. New entries in a table with one are tagged with where the phone was, so never add one where a place means nothing.
 - categorical fields use type "select" with 3 to 8 choices; choice values are lowercase snake_case; add a short description per choice when the meaning is not obvious. These choices are what a decision model uses to label voice entries, so make them mutually exclusive and cover the common cases (add an "other" choice).
 - give every field a one-line description that tells an extraction model how to fill it from a spoken sentence.
 - component configs must validate against the registry schema of their type and reference only collections/fields you defined.

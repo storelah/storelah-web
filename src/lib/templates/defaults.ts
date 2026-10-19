@@ -160,7 +160,7 @@ const shopTodayView: CustomConfig = {
   ],
 };
 
-/** Gym running: this month's average pace (minutes per km, as no column holds it), the longest run and the latest runs. */
+/** Gym running: this month's average pace (minutes per km, as no column holds it), the longest run and the latest runs, each with where it was. */
 const runningView: CustomConfig = {
   collection: "runs",
   wide: false,
@@ -183,6 +183,7 @@ const runningView: CustomConfig = {
         { type: "text", text: "{date}", muted: true },
         { type: "stat", label: "", value: { field: "distance" }, format: "auto" },
         { type: "text", text: "{duration}" },
+        { type: "text", text: "{where}", muted: true },
       ],
       empty: "No runs yet",
     },
@@ -203,6 +204,7 @@ const recentSessionsView: CustomConfig = {
         { type: "heading", text: "{workout}" },
         { type: "text", text: "{date} · {duration}", muted: true },
         { type: "text", text: "{exercises}" },
+        { type: "text", text: "{gym}", muted: true },
       ],
       empty: "No gym sessions yet",
     },
@@ -261,7 +263,7 @@ const gym: DefaultTemplate = {
       col(
         "workouts",
         "Workouts",
-        'One gym session, such as "leg day, 45 minutes" or "chest and triceps, bench press 4 sets of 8": the day, which workout, how many minutes, the exercises with sets and reps, and notes. Not a run.',
+        'One gym session, such as "leg day, 45 minutes" or "chest and triceps at Anytime Fitness, bench press 4 sets of 8": the day, which workout, how many minutes, the exercises with sets and reps, which gym, and notes. Not a run.',
         [
           f("date", "Date", "date", "Day of the session", now),
           f(
@@ -273,18 +275,20 @@ const gym: DefaultTemplate = {
           ),
           f("duration", "Duration", "number", "Minutes the session took", { unit: "min" }),
           f("exercises", "Exercises", "text", "Exercises done with their sets and reps, e.g. squats 4x8 at 80 kg, lunges 3x12"),
+          f("gym", "Gym", "location", 'Which gym, as said, e.g. "Anytime Fitness Bangsar"; otherwise where the phone was'),
           notes("Anything worth remembering about the session"),
         ],
       ),
       col(
         "runs",
         "Runs",
-        'One run, outdoors or on a treadmill, such as "five K done, twenty-eight minutes" or "ran 10 km in an hour": the day, the distance in km, how many minutes it took, and notes. Not a gym session.',
+        'One run, outdoors or on a treadmill, such as "five K done, twenty-eight minutes" or "ran 10 km at KLCC Park in an hour": the day, the distance in km, how many minutes it took, where, and notes. Not a gym session.',
         [
           f("date", "Date", "date", "Day of the run", now),
           f("distance", "Distance", "number", 'Distance run in km: "five K" or "5k" is 5, a half marathon is 21.1', { unit: "km" }),
           f("duration", "Duration", "number", 'Minutes the run took: "twenty-eight minutes" is 28, "an hour" is 60', { unit: "min" }),
-          notes("Anything worth remembering about the run, e.g. route or how it felt"),
+          f("where", "Where", "location", 'Where the run was, as said, e.g. "Titiwangsa Lake" or "KLCC Park"; otherwise where the phone was'),
+          notes("Anything else worth remembering, e.g. how it felt"),
         ],
       ),
     ],
@@ -301,8 +305,8 @@ const gym: DefaultTemplate = {
       c("custom", "Recent sessions", recentSessionsView as unknown as Record<string, unknown>),
       c("form", "Log workout", { collection: "workouts", submitLabel: "Log workout" }),
       c("form", "Log run", { collection: "runs", submitLabel: "Log run" }),
-      c("table", "Recent workouts", { collection: "workouts", columns: ["date", "workout", "duration", "exercises", "note"], sort: { field: "date", direction: "desc" } }),
-      c("table", "Recent runs", { collection: "runs", columns: ["date", "distance", "duration", "note"], sort: { field: "date", direction: "desc" } }),
+      c("table", "Recent workouts", { collection: "workouts", columns: ["date", "workout", "duration", "exercises", "gym", "note"], sort: { field: "date", direction: "desc" } }),
+      c("table", "Recent runs", { collection: "runs", columns: ["date", "distance", "duration", "where", "note"], sort: { field: "date", direction: "desc" } }),
     ],
   },
 };
@@ -316,12 +320,13 @@ const finance: DefaultTemplate = {
   spec: {
     app: { name: "Money", slug: "money", description: "Spending, bills and savings jars.", icon: "wallet", iconColor: "green", color: "green", themed: true },
     collections: [
-      col("expenses", "Expenses", "Money spent on one thing: what, how much, which category and how it was paid.", [
+      col("expenses", "Expenses", "Money spent on one thing: what, how much, which category, how it was paid and where.", [
         f("date", "Date", "date", "Day of the spend", now),
         f("item", "Item", "text", "What was bought"),
         f("amount", "Amount", "currency", "Amount in ringgit, digits only", myr),
         f("category", "Category", "select", "Spending category", choices(["food", "Food"], ["transport", "Transport"], ["bills", "Bills"], ["shopping", "Shopping"], ["fun", "Fun"], ["health", "Health"])),
         f("payment", "Paid by", "select", "How it was paid", choices(["card", "Card"], ["ewallet", "E-wallet"], ["cash", "Cash"])),
+        f("where", "Where", "location", 'Where it was spent, as said, e.g. "Village Park"; otherwise where the phone was'),
       ]),
       col("bills", "Bills", "A bill to pay by a due date: who, how much, and whether it is paid.", [
         f("payee", "Bill", "text", "Who the bill is from, e.g. TNB"),
@@ -351,7 +356,7 @@ const finance: DefaultTemplate = {
       c("form", "Add expense", { collection: "expenses", submitLabel: "Add expense" }),
       c("form", "Add bill", { collection: "bills", submitLabel: "Add bill" }),
       c("form", "Add jar", { collection: "jars", submitLabel: "Save jar" }),
-      c("table", "Recent spending", { collection: "expenses", columns: ["date", "item", "amount", "category", "payment"], sort: { field: "date", direction: "desc" } }),
+      c("table", "Recent spending", { collection: "expenses", columns: ["date", "item", "amount", "category", "payment", "where"], sort: { field: "date", direction: "desc" } }),
     ],
   },
 };

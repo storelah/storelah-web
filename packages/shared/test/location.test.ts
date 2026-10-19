@@ -1,0 +1,189 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { rowName } from "../src/capture/held-places";
+import type { FieldLike } from "../src/domain/dto";
+import { formatValue } from "../src/format";
+import {
+  asLocation,
+  coordsText,
+  deviceLocation,
+  fillLocation,
+  locationText,
+  mapsUrl,
+  placeLabel,
+  samePlace,
+  shouldLocate,
+  wantsLocation,
+} from "../src/location";
+import { describeFields } from "../src/registry/fields";
+import { validateRecord } from "../src/registry/validate";
+
+const RUNS: FieldLike[] = [
+  { key: "date", label: "Date", type: "date", options: { defaultNow: true } },
+  { key: "distance", label: "Distance", type: "number", options: { unit: "km" } },
+  { key: "where", label: "Where", type: "location", options: {} },
+  { key: "note", label: "Note", type: "text", options: {} },
+];
+const TITIWANGSA = { lat: 3.1789, lng: 101.7036, accuracy: 12.4, label: "Taman Tasik Titiwangsa, Kuala Lumpur" };
+
+test("a location value: words, coordinates or both; anything else is no location", () => {
+  assert.deepEqual(asLocation("  KLCC Park "), { label: "KLCC Park" });
+  assert.deepEqual(asLocation({ label: "Home", lat: "3.1", lng: 101.5, accuracy: 9.6 }), {
+    label: "Home",
+    lat: 3.1,
+    lng: 101.5,
+    accuracy: 10,
+  });
+  assert.deepEqual(
+    asLocation({ lat: 3.1789, lng: 101.7036 }),
+    { label: "3.17890, 101.70360", lat: 3.1789, lng: 101.7036 },
+    "no words: the coordinates as text",
+  );
+  assert.deepEqual(
+    asLocation({ label: "Bad", lat: 91, lng: 0 }),
+    { label: "Bad" },
+    "coordinates out of range are dropped",
+  );
+  for (const nothing of [null, undefined, "", "   ", 5, [], {}, { lat: 3 }]) assert.equal(asLocation(nothing), null);
+  assert.equal(coordsText(3.1789, 101.7036), "3.17890, 101.70360");
+});
+
+test("the Google Maps link: coordinates when there are some, else the words as a search", () => {
+  assert.equal(
+    mapsUrl({ label: "Titiwangsa", lat: 3.1789, lng: 101.7036 }),
+    "https://www.google.com/maps/search/?api=1&query=3.1789%2C101.7036",
+  );
+  assert.equal(
+    mapsUrl("Village Park, Damansara"),
+    "https://www.google.com/maps/search/?api=1&query=Village%20Park%2C%20Damansara",
+  );
+  assert.equal(mapsUrl(null), null);
+});
+
+test("a location field validates as { label, lat?, lng?, accuracy? }; typed words become a label", () => {
+  const typed = validateRecord(RUNS, { distance: 5, where: "KLCC Park" });
+  assert.ok(typed.ok);
+  assert.deepEqual(typed.value.where, { label: "KLCC Park" });
+
+  const device = validateRecord(RUNS, {
+    where: { label: "Titiwangsa", lat: "3.1789", lng: 101.7036, extra: "dropped" },
+  });
+  assert.ok(device.ok);
+  assert.deepEqual(device.value.where, { label: "Titiwangsa", lat: 3.1789, lng: 101.7036 });
+
+  const empty = validateRecord(RUNS, { distance: 5, where: "" });
+  assert.ok(empty.ok);
+  assert.equal(empty.value.where, null, "no place is null, like any other empty value");
+
+  assert.equal(validateRecord(RUNS, { where: 42 }).ok, false, "a number is not a place");
+  assert.equal(validateRecord(RUNS, { where: "x".repeat(400) }).ok, true, "a long label is cut, not refused");
+  assert.match(describeFields(RUNS as never), /where \(location\): Where\. A place/);
+});
+
+test("formatValue and rowName read a place as its words: a run is named by where it was, not its note", () => {
+  assert.equal(formatValue({ label: "KLCC Park", lat: 3.15, lng: 101.71 }, RUNS[2]), "KLCC Park");
+  assert.equal(locationText("Titiwangsa"), "Titiwangsa");
+  const run = {
+    date: "2026-10-19",
+    distance: 5,
+    where: { label: "Titiwangsa Lake", lat: 3.1789, lng: 101.7036 },
+    note: "Not bad",
+  };
+  assert.equal(rowName(RUNS, run), "Titiwangsa Lake");
+  assert.equal(rowName(RUNS, { ...run, where: null }), "Not bad", "no place: the note still names it");
+  const expense: FieldLike[] = [
+    { key: "item", label: "Item", type: "text", options: {} },
+    { key: "where", label: "Where", type: "location", options: {} },
+  ];
+  assert.equal(
+    rowName(expense, { item: "Nasi lemak", where: { label: "Village Park" } }),
+    "Nasi lemak",
+    "a named entry keeps its name",
+  );
+});
+
+test("fillLocation: the device fills an empty place; a place said keeps its words, with coordinates only when it is the same place", () => {
+  const empty = fillLocation(RUNS, { distance: 5, where: null }, TITIWANGSA);
+  assert.deepEqual(empty?.where, {
+    label: "Taman Tasik Titiwangsa, Kuala Lumpur",
+    lat: 3.1789,
+    lng: 101.7036,
+    accuracy: 12,
+  });
+
+  const said = fillLocation(RUNS, { where: { label: "Titiwangsa lake" } }, TITIWANGSA);
+  assert.deepEqual(
+    said?.where,
+    { label: "Titiwangsa lake", lat: 3.1789, lng: 101.7036, accuracy: 12 },
+    "same place: its words, the device's coordinates",
+  );
+
+  assert.equal(
+    fillLocation(RUNS, { where: { label: "KLCC Park" } }, TITIWANGSA),
+    null,
+    "a different place stays without coordinates",
+  );
+  assert.equal(
+    fillLocation(RUNS, { where: { label: "Titiwangsa" } }, { lat: 3.1789, lng: 101.7036 }),
+    null,
+    "no device place (the web): a place said stays as said",
+  );
+  assert.equal(
+    fillLocation(RUNS, { where: { label: "Here", lat: 1, lng: 2 } }, TITIWANGSA),
+    null,
+    "coordinates already there are kept",
+  );
+  assert.equal(
+    fillLocation([{ key: "note", type: "text" }], { note: "x" }, TITIWANGSA),
+    null,
+    "no location field, nothing attached",
+  );
+
+  assert.deepEqual(
+    deviceLocation({ lat: 3.1789, lng: 101.7036 }),
+    { label: "3.17890, 101.70360", lat: 3.1789, lng: 101.7036 },
+    "the web, without a geocoder",
+  );
+});
+
+test("samePlace: a distinctive word in common, never just 'park' or 'Kuala Lumpur'", () => {
+  assert.ok(samePlace("KLCC Park", "KLCC, Kuala Lumpur"));
+  assert.ok(samePlace("Titiwangsa", "Taman Tasik Titiwangsa, Kuala Lumpur"));
+  assert.ok(!samePlace("Bukit Kiara park", "KLCC Park, Kuala Lumpur"));
+  assert.ok(!samePlace("Kuala Lumpur", "Kuala Lumpur"));
+});
+
+test("shouldLocate: only a table with a place, an entry without coordinates, made in the last 10 minutes", () => {
+  const now = Date.parse("2026-10-19T08:00:00Z");
+  const fields = RUNS.map(({ key, type }) => ({ key, type }));
+  assert.ok(shouldLocate(fields, [{ where: null }], now - 5_000, now));
+  assert.ok(
+    shouldLocate(fields, [{ where: { label: "Titiwangsa" } }], now - 5_000, now),
+    "a place said may still get its coordinates",
+  );
+  assert.ok(!shouldLocate(fields, [{ where: { label: "x", lat: 1, lng: 2 } }], now - 5_000, now));
+  assert.ok(
+    !shouldLocate(fields, [{ where: null }], now - 11 * 60_000, now),
+    "sent long after it was made: where the phone is now is not where it was",
+  );
+  assert.ok(!shouldLocate([{ key: "item", type: "text" }], [{ item: "x" }], now, now), "no location field: never asks");
+  assert.ok(!wantsLocation(undefined));
+});
+
+test("placeLabel: a reverse geocode as one line, the street when the name is only a number", () => {
+  assert.equal(
+    placeLabel({ name: "Taman Tasik Titiwangsa", city: "Kuala Lumpur", district: null }),
+    "Taman Tasik Titiwangsa, Kuala Lumpur",
+  );
+  assert.equal(
+    placeLabel({ name: "12", streetNumber: "12", street: "Jalan Ampang", city: "Kuala Lumpur" }),
+    "Jalan Ampang, Kuala Lumpur",
+  );
+  assert.equal(
+    placeLabel({ name: "KLCC", district: "KLCC", city: "Kuala Lumpur" }),
+    "KLCC, Kuala Lumpur",
+    "an area the name already says is skipped",
+  );
+  assert.equal(placeLabel({}), null, "nothing known: the caller falls back to coordinates");
+});

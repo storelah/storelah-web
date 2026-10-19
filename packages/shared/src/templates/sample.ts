@@ -13,9 +13,10 @@
  * text comes from a small word bank chosen by the field's name.
  */
 import { APP_TZ } from "../format";
+import type { LocationValue } from "../location";
 import type { TemplateCollection, TemplateField, TemplateSpec } from "./spec";
 
-export type SampleValue = string | number | boolean | null;
+export type SampleValue = string | number | boolean | null | LocationValue;
 export type SampleRow = Record<string, SampleValue>;
 
 // ---- randomness ------------------------------------------------------------------------------------------------------
@@ -50,7 +51,12 @@ type Rng = ReturnType<typeof rng>;
 /** YYYY-MM-DD of a Date in the app's time zone, or the string as given. */
 function dayOf(today: Date | string): string {
   if (typeof today === "string") return today.slice(0, 10);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: APP_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(today);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: APP_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(today);
 }
 
 function addDays(day: string, n: number): string {
@@ -82,7 +88,8 @@ function numberRange(f: TemplateField, context: string): Range {
   if (/fat|%|percent/.test(w)) return { min: 12, max: 32, step: 0.1 };
   if (/rep/.test(w)) return { min: 5, max: 15, step: 1 };
   if (/\bsets?\b/.test(w)) return { min: 2, max: 5, step: 1 };
-  if (/body|weigh_in|bodyweight/.test(w) || (/weight/.test(w) && /weigh|body/.test(context))) return { min: 60, max: 85, step: 0.1, drift: true };
+  if (/body|weigh_in|bodyweight/.test(w) || (/weight/.test(w) && /weigh|body/.test(context)))
+    return { min: 60, max: 85, step: 0.1, drift: true };
   if (/kg|lb|weight|load/.test(w)) return { min: 10, max: 120, step: 2.5 };
   if (/kcal|calor/.test(w)) return { min: 120, max: 800, step: 10 };
   if (/step/.test(w)) return { min: 3000, max: 14000, step: 100 };
@@ -107,7 +114,8 @@ function currencyRange(f: TemplateField, context: string): Range {
   if (/target|budget|goal|limit/.test(w)) return { min: 500, max: 10000, step: 100 };
   if (/saved|balance|deposit/.test(w)) return { min: 100, max: 8000, step: 50 };
   if (/rent|salary|income/.test(w)) return { min: 800, max: 4500, step: 50 };
-  if (/value|deal|quote|order|invoice/.test(w) || /order|catering|invoice|deal/.test(context)) return { min: 80, max: 2500, step: 10 };
+  if (/value|deal|quote|order|invoice/.test(w) || /order|catering|invoice|deal/.test(context))
+    return { min: 80, max: 2500, step: 10 };
   if (/bill/.test(context)) return { min: 30, max: 400, step: 0.1 };
   return { min: 3, max: 220, step: 0.1 };
 }
@@ -125,30 +133,183 @@ function amount(r: Rng, range: Range, u = r.next()): number {
 
 // ---- text ------------------------------------------------------------------------------------------------------------
 
-const FOOD = ["Nasi lemak ayam", "Teh tarik", "Roti canai set", "Mee goreng", "Kopi ais", "Char kuey teow", "Kuih set", "Milo ais", "Nasi kerabu", "Curry puff x4"];
-const TRIP = ["Hotel night", "Grab ride", "Char kuey teow", "Ferry ticket", "Museum entry", "Cendol", "Souvenirs", "Train ticket", "Dinner by the beach", "Snorkelling trip"];
-const SPEND = ["Groceries", "Grab ride", "Lunch", "Petrol", "Coffee", "Netflix", "Pharmacy", "Books", "Movie night", "Phone top-up", "Dinner out", "Parking"];
+/** Places a sample location field picks from (a template preview's map links point at real spots in Kuala Lumpur). */
+const SAMPLE_PLACES = [
+  { label: "Taman Tasik Titiwangsa, Kuala Lumpur", lat: 3.1789, lng: 101.7036 },
+  { label: "KLCC Park, Kuala Lumpur", lat: 3.1554, lng: 101.7145 },
+  { label: "Taman Tasik Perdana, Kuala Lumpur", lat: 3.1427, lng: 101.6847 },
+  { label: "Bukit Kiara, Kuala Lumpur", lat: 3.1425, lng: 101.6316 },
+  { label: "Village Park, Damansara Utama", lat: 3.1366, lng: 101.6213 },
+] as const;
+const FOOD = [
+  "Nasi lemak ayam",
+  "Teh tarik",
+  "Roti canai set",
+  "Mee goreng",
+  "Kopi ais",
+  "Char kuey teow",
+  "Kuih set",
+  "Milo ais",
+  "Nasi kerabu",
+  "Curry puff x4",
+];
+const TRIP = [
+  "Hotel night",
+  "Grab ride",
+  "Char kuey teow",
+  "Ferry ticket",
+  "Museum entry",
+  "Cendol",
+  "Souvenirs",
+  "Train ticket",
+  "Dinner by the beach",
+  "Snorkelling trip",
+];
+const SPEND = [
+  "Groceries",
+  "Grab ride",
+  "Lunch",
+  "Petrol",
+  "Coffee",
+  "Netflix",
+  "Pharmacy",
+  "Books",
+  "Movie night",
+  "Phone top-up",
+  "Dinner out",
+  "Parking",
+];
 
 const BANK: [RegExp, readonly string[] | ((context: string) => readonly string[])][] = [
-  [/exercise|lift|movement/, ["Bench press", "Squat", "Deadlift", "Overhead press", "Pull-ups", "Barbell row", "Lunges", "Plank", "Bicep curl", "Leg press"]],
+  [
+    /exercise|lift|movement/,
+    [
+      "Bench press",
+      "Squat",
+      "Deadlift",
+      "Overhead press",
+      "Pull-ups",
+      "Barbell row",
+      "Lunges",
+      "Plank",
+      "Bicep curl",
+      "Leg press",
+    ],
+  ],
   [/medic|pill|drug|tablet/, ["Metformin", "Vitamin D", "Amlodipine", "Omega-3", "Melatonin"]],
   [/(^| )time( |$)|time_of_day|slot/, ["8:00", "13:00", "19:00", "22:30"]],
-  [/customer|client|buyer|guest/, ["Aisyah", "Mr Tan", "Kumar & Sons", "Siti Catering", "Lee Hardware", "Wei Ling", "Pn. Rosmah", "Daniel"]],
-  [/payee|bill|biller|provider|subscription/, ["TNB electricity", "Unifi internet", "Phone plan", "Netflix", "Rent", "Water bill", "Car insurance"]],
+  [
+    /customer|client|buyer|guest/,
+    ["Aisyah", "Mr Tan", "Kumar & Sons", "Siti Catering", "Lee Hardware", "Wei Ling", "Pn. Rosmah", "Daniel"],
+  ],
+  [
+    /payee|bill|biller|provider|subscription/,
+    ["TNB electricity", "Unifi internet", "Phone plan", "Netflix", "Rent", "Water bill", "Car insurance"],
+  ],
   [/city|place|location|where|area/, ["George Town", "Batu Ferringhi", "Balik Pulau", "Ayer Itam", "Tanjung Bungah"]],
-  [/todo|task|chore/, ["Send the invoice", "Book the dentist", "Renew road tax", "Reply to the landlord", "Pay the credit card", "Plan the team lunch", "Fix the tap", "Update CV"]],
-  [/activity|plan/, ["Street art walk", "Penang Hill", "Night market", "Kek Lok Si", "Beach day", "Food tour", "Peranakan museum", "Botanic gardens"]],
+  [
+    /todo|task|chore/,
+    [
+      "Send the invoice",
+      "Book the dentist",
+      "Renew road tax",
+      "Reply to the landlord",
+      "Pay the credit card",
+      "Plan the team lunch",
+      "Fix the tap",
+      "Update CV",
+    ],
+  ],
+  [
+    /activity|plan/,
+    [
+      "Street art walk",
+      "Penang Hill",
+      "Night market",
+      "Kek Lok Si",
+      "Beach day",
+      "Food tour",
+      "Peranakan museum",
+      "Botanic gardens",
+    ],
+  ],
   [/goal|jar|fund/, ["Japan trip", "House deposit", "New laptop", "Mum's birthday", "Emergency fund", "Wedding gift"]],
   [/plant/, ["Monstera", "Basil", "Snake plant", "Pothos", "Chilli", "Bougainvillea"]],
   [/habit/, ["Drink water", "Morning walk", "Read 20 pages", "Meditate", "Stretch"]],
-  [/note|comment|remark|memo/, ["Felt strong", "Busy day", "Quick one", "With friends", "Rainy", "Good session", "Tired but done", "New personal best"]],
+  [
+    /note|comment|remark|memo/,
+    [
+      "Felt strong",
+      "Busy day",
+      "Quick one",
+      "With friends",
+      "Rainy",
+      "Good session",
+      "Tired but done",
+      "New personal best",
+    ],
+  ],
   [/merchant|shop|store|vendor/, ["Jaya Grocer", "Mydin", "Shopee", "7-Eleven", "Petronas", "Watsons", "Tealive"]],
-  [/book/, ["Atomic Habits", "The Midnight Library", "Sapiens", "Project Hail Mary", "Educated", "The Psychology of Money", "Klara and the Sun", "Deep Work"]],
-  [/author|writer/, ["James Clear", "Matt Haig", "Yuval Noah Harari", "Andy Weir", "Tara Westover", "Morgan Housel", "Kazuo Ishiguro", "Cal Newport"]],
-  [/food|dish|meal/, ["Oats with banana", "Chicken rice", "Nasi lemak", "Salad bowl", "Fried noodles", "Apple", "Yoghurt", "Fish and rice", "Sandwich", "Soup"]],
+  [
+    /book/,
+    [
+      "Atomic Habits",
+      "The Midnight Library",
+      "Sapiens",
+      "Project Hail Mary",
+      "Educated",
+      "The Psychology of Money",
+      "Klara and the Sun",
+      "Deep Work",
+    ],
+  ],
+  [
+    /author|writer/,
+    [
+      "James Clear",
+      "Matt Haig",
+      "Yuval Noah Harari",
+      "Andy Weir",
+      "Tara Westover",
+      "Morgan Housel",
+      "Kazuo Ishiguro",
+      "Cal Newport",
+    ],
+  ],
+  [
+    /food|dish|meal/,
+    [
+      "Oats with banana",
+      "Chicken rice",
+      "Nasi lemak",
+      "Salad bowl",
+      "Fried noodles",
+      "Apple",
+      "Yoghurt",
+      "Fish and rice",
+      "Sandwich",
+      "Soup",
+    ],
+  ],
   [/thing|asset|vehicle|equipment/, ["Car", "Aircon", "Motorbike", "Water filter", "Monstera", "Washing machine"]],
-  [/job|service|maintenance|repair/, ["Oil change", "Aircon service", "Tyre check", "Replace filter", "Water the plants", "Battery check", "Deep clean", "Repot"]],
-  [/item|product|what|name|title|description|desc/, (context) => (/trip|travel|holiday/.test(context) ? TRIP : /sale|shop|kedai|order|menu|stall/.test(context) ? FOOD : SPEND)],
+  [
+    /job|service|maintenance|repair/,
+    [
+      "Oil change",
+      "Aircon service",
+      "Tyre check",
+      "Replace filter",
+      "Water the plants",
+      "Battery check",
+      "Deep clean",
+      "Repot",
+    ],
+  ],
+  [
+    /item|product|what|name|title|description|desc/,
+    (context) =>
+      /trip|travel|holiday/.test(context) ? TRIP : /sale|shop|kedai|order|menu|stall/.test(context) ? FOOD : SPEND,
+  ],
 ];
 
 function text(r: Rng, f: TemplateField, context: string, index: number): string | null {
@@ -240,25 +401,47 @@ function sampleCollection(spec: Pick<TemplateSpec, "app">, c: TemplateCollection
     for (let day = -59; day <= 0; day++) {
       // Before the last week, now and then a day off (not for a shop), made up for on the other days.
       const off = !shop && day < -6 && r.chance(0.25);
-      const n = day === 0 ? (shop ? Math.round(rate * 0.8) : 2) : off ? 0 : Math.max(day >= -6 ? 1 : 0, Math.round((shop || day >= -6 ? rate : rate / 0.75) * r.between(0.6, 1.4)));
+      const n =
+        day === 0
+          ? shop
+            ? Math.round(rate * 0.8)
+            : 2
+          : off
+            ? 0
+            : Math.max(day >= -6 ? 1 : 0, Math.round((shop || day >= -6 ? rate : rate / 0.75) * r.between(0.6, 1.4)));
       for (let k = 0; k < n; k++) offsets.push(day);
     }
   } else {
-    offsets = Array.from({ length: r.int(8, 20) }, () => (planned ? r.int(-40, 25) : -r.int(1, 59))).sort((a, b) => a - b);
+    offsets = Array.from({ length: r.int(8, 20) }, () => (planned ? r.int(-40, 25) : -r.int(1, 59))).sort(
+      (a, b) => a - b,
+    );
   }
   const count = offsets.length;
   // Where each field's values fall in their range: the golden-ratio sequence from a per-field start, so the entries
   // of any week cover the range evenly instead of clumping by chance.
-  const spread = (f: TemplateField, index: number) => (((hash(f.key) / 4294967296 + index * 0.6180339887) % 1) * 0.9 + r.next() * 0.1);
+  const spread = (f: TemplateField, index: number) =>
+    ((hash(f.key) / 4294967296 + index * 0.6180339887) % 1) * 0.9 + r.next() * 0.1;
 
-  const target = c.fields.find((f) => (f.type === "currency" || f.type === "number") && /target|goal|limit/.test(words(f)));
-  const progress = c.fields.find((f) => f !== target && (f.type === "currency" || f.type === "number") && /saved|current|progress|so_far/.test(words(f)));
+  const target = c.fields.find(
+    (f) => (f.type === "currency" || f.type === "number") && /target|goal|limit/.test(words(f)),
+  );
+  const progress = c.fields.find(
+    (f) =>
+      f !== target && (f.type === "currency" || f.type === "number") && /saved|current|progress|so_far/.test(words(f)),
+  );
 
   // A pipeline's stages, dealt out so each later stage has fewer entries (shares L, L-1 … 1) and every stage has one.
   const stages = new Map(
     c.fields
       .filter((f) => f.type === "select" && PIPELINE.test(words(f)) && (f.options.choices ?? []).length > 0)
-      .map((f) => [f.key, pipeline(r, (f.options.choices ?? []).map((ch) => ch.value), count)]),
+      .map((f) => [
+        f.key,
+        pipeline(
+          r,
+          (f.options.choices ?? []).map((ch) => ch.value),
+          count,
+        ),
+      ]),
   );
 
   return offsets.map((offset, index) => {
@@ -292,11 +475,16 @@ function sampleCollection(spec: Pick<TemplateSpec, "app">, c: TemplateCollection
           const range = numberRange(f, context);
           // Body weight drifts down over the two months, with day-to-day noise.
           if (range.drift) row[f.key] = round(75 - (offset / 60) * 3 + r.between(-0.6, 0.6), range.step);
-          else row[f.key] = range.step >= 1 && range.max <= 30 ? r.int(range.min, range.max) : amount(r, range, spread(f, index));
+          else
+            row[f.key] =
+              range.step >= 1 && range.max <= 30 ? r.int(range.min, range.max) : amount(r, range, spread(f, index));
           break;
         }
         case "text":
           row[f.key] = text(r, f, context, index);
+          break;
+        case "location":
+          row[f.key] = { ...r.pick(SAMPLE_PLACES) };
           break;
       }
     }
@@ -313,7 +501,10 @@ function sampleCollection(spec: Pick<TemplateSpec, "app">, c: TemplateCollection
  * Sample entries for every table of a spec, keyed by collection key, oldest first. Values are what a record stores
  * (records.data): date "YYYY-MM-DD", datetime ISO with +08:00, select the choice value, numbers as numbers.
  */
-export function sampleRecords(spec: Pick<TemplateSpec, "app" | "collections">, today: Date | string): Record<string, SampleRow[]> {
+export function sampleRecords(
+  spec: Pick<TemplateSpec, "app" | "collections">,
+  today: Date | string,
+): Record<string, SampleRow[]> {
   const day = dayOf(today);
   return Object.fromEntries(spec.collections.map((c) => [c.key, sampleCollection(spec, c, day)]));
 }

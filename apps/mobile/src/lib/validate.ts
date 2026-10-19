@@ -4,6 +4,7 @@
 // empty entry refused, date fields that default to now filled, then the coercing record check. The server stays
 // authoritative: what it answers is mapped onto the same inline errors.
 import type { FieldOptions, FieldType } from "@storelah/shared/domain/enums";
+import type { LocationValue } from "@storelah/shared/location";
 import { setValidators, typeboxCoercing, typeboxStrict, validateRecord } from "@storelah/shared/registry/validate";
 
 setValidators({ strict: typeboxStrict, coercing: typeboxCoercing });
@@ -23,7 +24,7 @@ export function optionsOf(field: { options: unknown }): FieldOptions {
 }
 
 /** What the form holds for one field: typed text, a switch, a chosen value, or nothing yet. */
-export type RawValue = string | boolean | null | undefined;
+export type RawValue = string | boolean | LocationValue | null | undefined;
 
 /** The whole-entry message when nothing was filled in (the server's own words). */
 export const EMPTY_ENTRY = "Fill in at least one field.";
@@ -105,6 +106,8 @@ export function hintFor(field: Pick<EntryField, "type">): string {
       return "Choose yes or no.";
     case "text":
       return "Keep it under 2,000 characters.";
+    case "location":
+      return "Type the place, or use your current location.";
   }
 }
 

@@ -7,6 +7,7 @@
  */
 import { addDays, APP_TZ, makeClock, type WallTime } from "./clock";
 import type { FieldLike } from "./domain/dto";
+import { locationText } from "./location";
 
 /** The one time zone the product runs in for now (kept with the clock that reads it). */
 export { APP_TZ };
@@ -50,7 +51,11 @@ export function makeFormat(intl: IntlLike = Intl) {
         () =>
           new intl.NumberFormat("en-MY", {
             ...(o.currency ? { style: "currency", currency: o.currency } : {}),
-            ...(o.compact ? { notation: "compact", maximumFractionDigits: 1 } : o.currency ? {} : { maximumFractionDigits: 2 }),
+            ...(o.compact
+              ? { notation: "compact", maximumFractionDigits: 1 }
+              : o.currency
+                ? {}
+                : { maximumFractionDigits: 2 }),
           }),
       );
       // An engine that ignores compact notation prints the full "1,234" (currency codes like KRW carry K/M/B letters).
@@ -139,6 +144,8 @@ export function formatValue(value: unknown, field?: Pick<FieldLike, "type" | "op
       return field.options.choices?.find((c) => c.value === value)?.label ?? String(value);
     case "datetime":
       return formatDateTime(String(value));
+    case "location":
+      return locationText(value);
     default:
       return String(value);
   }
@@ -151,7 +158,10 @@ export const SHORT_FROM = 1000;
  * A number for a component: shortened with K, M or B from SHORT_FROM up, so long figures never overflow a tile, and the
  * full figure for the tooltip. `currency` adds the currency; `unit` follows the number. Below SHORT_FROM both are the same.
  */
-export function shortNumber(value: number, { currency, unit }: { currency?: string; unit?: string } = {}): { short: string; full: string } {
+export function shortNumber(
+  value: number,
+  { currency, unit }: { currency?: string; unit?: string } = {},
+): { short: string; full: string } {
   const big = Math.abs(value) >= SHORT_FROM;
   const fmt = (compact: boolean) => number(value, { currency, compact });
   const withUnit = (s: string) => (unit ? `${s} ${unit}` : s);
@@ -160,10 +170,22 @@ export function shortNumber(value: number, { currency, unit }: { currency?: stri
 }
 
 /** formatValue for a component: number and currency fields shortened (shortNumber), every other type as formatValue. */
-export function shortValue(value: unknown, field?: Pick<FieldLike, "type" | "options">): { short: string; full: string } {
+export function shortValue(
+  value: unknown,
+  field?: Pick<FieldLike, "type" | "options">,
+): { short: string; full: string } {
   const n = Number(value);
-  if (field && (field.type === "number" || field.type === "currency") && value != null && value !== "" && Number.isFinite(n)) {
-    return shortNumber(n, field.type === "currency" ? { currency: field.options.currency ?? "MYR" } : { unit: field.options.unit });
+  if (
+    field &&
+    (field.type === "number" || field.type === "currency") &&
+    value != null &&
+    value !== "" &&
+    Number.isFinite(n)
+  ) {
+    return shortNumber(
+      n,
+      field.type === "currency" ? { currency: field.options.currency ?? "MYR" } : { unit: field.options.unit },
+    );
   }
   const s = formatValue(value, field);
   return { short: s, full: s };

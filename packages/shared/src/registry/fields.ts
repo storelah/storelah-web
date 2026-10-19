@@ -8,6 +8,7 @@
 import { Type, type TSchema } from "@sinclair/typebox";
 import type { FieldLike } from "../domain/dto";
 import type { FieldOptions, FieldType } from "../domain/enums";
+import { LOCATION_LABEL_MAX } from "../location";
 
 /** A field row as the registry reads it: the wire shape plus the reserved `required` flag and the description. */
 type Field = FieldLike & { required?: boolean; description?: string };
@@ -20,6 +21,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   datetime: "Date and time",
   boolean: "Yes / no",
   select: "Choice",
+  location: "Place",
 };
 
 /** The shorter names the Structure view (web SchemaEditor, the phone's Settings view) gives the types. */
@@ -31,6 +33,7 @@ export const FIELD_TYPE_SHORT_LABELS: Record<FieldType, string> = {
   datetime: "Date & time",
   boolean: "Yes / no",
   select: "Choice",
+  location: "Place",
 };
 
 /**
@@ -64,13 +67,29 @@ export function valueSchemaFor(field: Pick<Field, "type" | "options">): TSchema 
       // `enum` gives one readable error ("must be equal to one of the allowed values") instead of one per literal.
       return values.length > 0 ? Type.Unsafe<string>({ type: "string", enum: values }) : Type.String();
     }
+    case "location":
+      // { label, lat?, lng?, accuracy? } (../location.ts). A typed or spoken place arrives as a string and is turned
+      // into { label } by validateRecord before this check.
+      return Type.Object(
+        {
+          label: Type.String({ minLength: 1, maxLength: LOCATION_LABEL_MAX }),
+          lat: Type.Optional(Type.Number({ minimum: -90, maximum: 90 })),
+          lng: Type.Optional(Type.Number({ minimum: -180, maximum: 180 })),
+          accuracy: Type.Optional(Type.Number({ minimum: 0 })),
+        },
+        { additionalProperties: false },
+      );
   }
 }
 
 /** The same schema, also accepting null: a value that was not given. */
 function nullable(schema: TSchema): TSchema {
   const { type, enum: allowed, ...rest } = schema as TSchema & { type?: string; enum?: unknown[] };
-  return { ...rest, type: [type ?? "string", "null"], ...(allowed ? { enum: [...allowed, null] } : {}) } as unknown as TSchema;
+  return {
+    ...rest,
+    type: [type ?? "string", "null"],
+    ...(allowed ? { enum: [...allowed, null] } : {}),
+  } as unknown as TSchema;
 }
 
 /**
@@ -123,6 +142,8 @@ export function describeFields(fields: Field[]): string {
       }
       if (f.type === "currency") parts.push(`. Currency ${f.options.currency ?? "MYR"}, digits only`);
       if (f.type === "number" && f.options.unit) parts.push(`. Unit ${f.options.unit}`);
+      if (f.type === "location")
+        parts.push(". A place: the name as said, e.g. KLCC Park; null unless a place was said");
       return parts.join("");
     })
     .join("\n");

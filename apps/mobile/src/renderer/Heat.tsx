@@ -4,6 +4,8 @@
 import { useCallback } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { heatLegendLabels } from "@storelah/shared/render/heat-scale";
+
 import { Text } from "@/ui/Text";
 import { SPACE, TYPE, heatShade, useAppTheme, useInk, type HeatShade } from "@/ui/tokens";
 
@@ -25,18 +27,22 @@ export function useHeatShade(fill: string | undefined): (level: number, count: n
   );
 }
 
-/** "Less", an empty swatch, one swatch per step labelled with its lowest value ("1.2K+"), "More". */
+/** "Less", an empty swatch, one swatch per step labelled with its lowest value ("1.2K+", or "1", "2", "3", "4+" for counts), "More". */
 export function HeatLegend({
   steps,
   fmt,
   fill,
   swatch = 14,
+  whole = false,
 }: {
   steps: number[];
   fmt: (v: number) => string;
   fill?: string;
   swatch?: number;
+  /** Counts: consecutive steps read as their own number (1, 2, 3, 4+) instead of "1+", "2+". */
+  whole?: boolean;
 }) {
+  const labels = heatLegendLabels(steps, fmt, whole);
   const ink = useInk();
   const shade = useHeatShade(fill);
   const box = { width: swatch, height: swatch };
@@ -62,11 +68,11 @@ export function HeatLegend({
           0
         </Text>
       </View>
-      {steps.map((t, i) => (
+      {steps.map((_, i) => (
         <View key={i} style={styles.swatch}>
           <View style={[styles.box, box, { backgroundColor: shade(i + 1, steps.length)?.bg }]} />
           <Text variant="caption" tone="ink3" tabular style={styles.small}>
-            {`${fmt(t)}+`}
+            {labels[i]}
           </Text>
         </View>
       ))}

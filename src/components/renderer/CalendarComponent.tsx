@@ -6,7 +6,7 @@ import type { CalendarConfig } from "@/lib/registry/components";
 import { CALENDAR_WEEKDAYS as WEEKDAYS, calendarMonth, calendarThresholds as thresholds } from "@storelah/shared/render/calendar";
 import { CardTitle, cx } from "@/components/ui";
 import { cardFill, ColorCard } from "./color-card";
-import { heatLevel, heatMix, heatStyle } from "./heat-scale";
+import { heatLegendLabels, heatLevel, heatMix, heatStyle } from "./heat-scale";
 
 /**
  * The current month, in one of two styles (config.style):
@@ -77,7 +77,7 @@ export function CalendarComponent({
             );
           })}
         </div>
-        <Legend steps={steps} fmt={fmtShort} />
+        <Legend steps={steps} fmt={fmtShort} whole={!sum} />
       </ColorCard>
     );
   }
@@ -127,13 +127,14 @@ function Today({ day, inverse }: { day: number; inverse?: boolean }) {
   );
 }
 
-function Legend({ steps, fmt }: { steps: number[]; fmt: (v: number) => string }) {
+function Legend({ steps, fmt, whole }: { steps: number[]; fmt: (v: number) => string; whole: boolean }) {
+  const labels = heatLegendLabels(steps, fmt, whole);
   return (
     <div className="mt-4 flex flex-wrap items-end justify-end gap-x-1.5 gap-y-2 text-[11px] text-ink-3">
       <span className="pb-0.5 pr-1">Less</span>
       <Swatch label="0" />
-      {steps.map((t, i) => (
-        <Swatch key={i} label={`${fmt(t)}+`} style={heatStyle(i + 1, steps.length)} />
+      {steps.map((_, i) => (
+        <Swatch key={i} label={labels[i]} style={heatStyle(i + 1, steps.length)} />
       ))}
       <span className="pb-0.5 pl-1">More</span>
     </div>

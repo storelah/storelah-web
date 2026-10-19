@@ -123,7 +123,7 @@ function CalendarView({ data: days, ctx }: ViewProps<ConfigOf<"calendar">, Compo
       ) : null}
       {heat ? (
         <View style={styles.legend}>
-          <HeatLegend steps={steps} fmt={fmtShort} fill={fill} />
+          <HeatLegend steps={steps} fmt={fmtShort} fill={fill} whole={!sum} />
         </View>
       ) : null}
     </ColorCard>

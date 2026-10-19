@@ -14,6 +14,7 @@
  */
 import { CAPTURE_CHANGED, createCaptureQueue, type CaptureChangedDetail, type CaptureLook } from "@storelah/shared/capture/queue-core";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
+import { attachBrowserLocation } from "./device-location";
 import { canKeepalive, type OutboxItem } from "./outbox-core";
 import { allItems, deleteItem, putItem, registerOutboxWorker, requestBackgroundSync, updateItem } from "./outbox";
 
@@ -86,6 +87,7 @@ const queue = createCaptureQueue({
   clock: { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), online, visible },
   randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
   wake: () => void requestBackgroundSync(),
+  settled: (captureId, view, createdAt) => void attachBrowserLocation(captureId, view, createdAt).catch(() => {}),
 });
 
 let started = false;

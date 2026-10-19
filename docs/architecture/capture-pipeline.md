@@ -132,6 +132,15 @@ record / type
 
 **Latency.** `ack.web_capture` is the handler time to the 202 (upload received, S3 put, row inserted): what the person waits before they can carry on. It is deliberately not under `ingest.*`, so the dashboard's ingestion figure stays end-to-end processing time (`ingest.web_voice` / `ingest.web_text`: request start → job finished, queue wait included; a resumed job is timed from its attempt).
 
+## Location
+
+For a table with a `location` field (Gym › Runs "Where", Workouts "Gym", Finance › Expenses "Where"):
+
+- **Said.** A place said with a cue word ("at KLCC Park", "kat Titiwangsa", "di Bangsar", "in Bangsar") sends the entry to the extraction (`llmReason` "place said", also a speculation reason): the fast path would put it in the note. The extraction schema asks for the place as the person named it, null unless one was said; `validateRecord` stores it as `{ label }`, no coordinates.
+- **Device.** Once a capture settles, the client (the shared queue's `settled` hook) checks `shouldLocate`: the table has a location field, an entry lacks coordinates, and the capture was made within the last 10 minutes (an entry sent from the outbox hours later is left alone). Only then does it ask for the position: the phone with expo-location (foreground "when in use" permission, asked at the first such capture; the place's words from the phone's own `reverseGeocodeAsync`), the web with `navigator.geolocation` (no geocoder, so the label is "lat, lng"). It posts `POST /api/captures/:id { action: "locate", location: { lat, lng, accuracy?, label? } }`.
+- **Server** (`src/lib/ingest/locate.ts`, `fillLocation`): an empty place gets the device's place and coordinates; a place said keeps its words and gets the coordinates only when the device's place shares a distinctive word with it (`samePlace`, no geocoding service); coordinates already there stay. Saved and confirmed captures update their records (only the location keys, `data || patch`) and the capture's `entries`; a held capture updates its rows and each suggestion's rows. A table without a location field stores nothing, and the position is not kept anywhere but the entry.
+- Refused permission, no fix within 10 s or no location services: the entry stays saved without a place. Nothing ever blocks the capture.
+
 ## What is logged per capture
 
 `decision` (model, language, STT route, target with probabilities relabelled as table names, labels, every answer with its distribution, parsed values, extract path and reason, suggestions), `extraction` (the LLM's raw rows, or `{ fast: row }`), `entries`, `record_ids`, `confidence`, `status`, `error`, `timings` (`queued`, `listCollections`, `storage`, `transcribe`, `parse`, `recent`, `decide`, `extract`, `extractWait`, `total`, …).

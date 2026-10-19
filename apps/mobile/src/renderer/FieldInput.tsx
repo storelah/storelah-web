@@ -10,7 +10,7 @@ import { optionsOf, type EntryField, type RawValue } from "@/lib/validate";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
 
-import { ChoiceChips, QUICK_FILL, QuickFill, TYPED_FORMAT, typingProps } from "./field-controls";
+import { ChoiceChips, QUICK_FILL, QuickFill, TYPED_FORMAT, typingProps, UseLocation } from "./field-controls";
 
 export type FieldInputProps = {
   field: EntryField & { description?: string };
@@ -132,6 +132,45 @@ function TypedInput({ field, onChange, today, error, editable = true, testID }: 
   );
 }
 
+/**
+ * A place: its words, typed, and "Use current location" under them (the phone's position and its place's words, kept
+ * with the coordinates). Typing again after that drops the coordinates: they belonged to the old place.
+ */
+function PlaceInput({ field, onChange, error, editable = true, testID }: FieldInputProps) {
+  const [seed, setSeed] = useState({ n: 0, text: "" });
+  const [typed, setTyped] = useState("");
+  return (
+    <View style={styles.place}>
+      <TextInput
+        key={seed.n}
+        defaultValue={seed.text}
+        onChangeText={(text) => {
+          setTyped(text);
+          onChange(field.key, text);
+        }}
+        editable={editable}
+        placeholder={field.description || "Where, e.g. KLCC Park"}
+        placeholderTextColor={PLACEHOLDER}
+        {...typingProps(field.type)}
+        accessibilityLabel={fieldLabel(field)}
+        accessibilityHint={error}
+        testID={testID}
+        style={[styles.input, error ? styles.inputBad : null]}
+      />
+      <UseLocation
+        typed={typed}
+        disabled={!editable}
+        onPlace={(place) => {
+          setTyped(place.label);
+          setSeed((s) => ({ n: s.n + 1, text: place.label }));
+          onChange(field.key, place);
+        }}
+        testID={testID ? `${testID}-locate` : undefined}
+      />
+    </View>
+  );
+}
+
 function FieldInputImpl(props: FieldInputProps) {
   const { field, error, testID } = props;
   const editable = props.editable ?? true;
@@ -140,6 +179,8 @@ function FieldInputImpl(props: FieldInputProps) {
       <Choices field={field} onChange={props.onChange} editable={editable} testID={testID} />
     ) : field.type === "boolean" ? (
       <YesNo field={field} onChange={props.onChange} editable={editable} testID={testID} />
+    ) : field.type === "location" ? (
+      <PlaceInput {...props} editable={editable} />
     ) : (
       <TypedInput {...props} editable={editable} />
     );
@@ -153,7 +194,11 @@ function FieldInputImpl(props: FieldInputProps) {
         <Text variant="caption" tone="bad" accessibilityRole="alert" testID={testID ? `${testID}-error` : undefined}>
           {error}
         </Text>
-      ) : field.description && field.type !== "text" && field.type !== "date" && field.type !== "datetime" ? (
+      ) : field.description &&
+        field.type !== "text" &&
+        field.type !== "date" &&
+        field.type !== "datetime" &&
+        field.type !== "location" ? (
         <Text variant="caption" tone="ink3">
           {field.description}
         </Text>
@@ -186,4 +231,5 @@ const styles = StyleSheet.create({
   inputBad: { borderColor: COLORS.bad, borderWidth: 1 },
   switchRow: { flexDirection: "row", alignItems: "center", minHeight: 44, gap: SPACE.sm },
   grow: { flex: 1 },
+  place: { gap: SPACE.xs },
 });

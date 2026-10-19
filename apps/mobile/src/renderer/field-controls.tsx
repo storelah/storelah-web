@@ -12,8 +12,13 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import type { FieldType } from "@storelah/shared/domain/enums";
+import { useState } from "react";
 
+import type { FieldType } from "@storelah/shared/domain/enums";
+import { deviceLocation, type LocationValue } from "@storelah/shared/location";
+
+import { phonePosition } from "@/features/capture/location";
+import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE, useAppTheme } from "@/ui/tokens";
@@ -134,7 +139,62 @@ export function QuickFill({
   );
 }
 
+/**
+ * "Use current location" under a place's text: asks for "when in use" permission the first time, then hands back where
+ * the phone is, with its place's words from the phone's reverse geocoder (or the coordinates). Words already typed are
+ * kept as the place's name (`typed`). A refusal or no fix says so in a line and leaves the field as it was.
+ */
+export function UseLocation({
+  typed,
+  onPlace,
+  disabled = false,
+  testID,
+}: {
+  typed?: string | null;
+  onPlace: (place: LocationValue) => void;
+  disabled?: boolean;
+  testID?: string;
+}) {
+  const [state, setState] = useState<"idle" | "busy" | "none">("idle");
+  const find = async () => {
+    setState("busy");
+    const pos = await phonePosition();
+    if (!pos) {
+      setState("none");
+      return;
+    }
+    setState("idle");
+    const place = deviceLocation(pos);
+    onPlace(typed?.trim() ? { ...place, label: typed.trim() } : place);
+  };
+  return (
+    <View style={styles.locate}>
+      <PressableScale
+        onPress={() => void find()}
+        haptic="selection"
+        disabled={disabled || state === "busy"}
+        accessibilityRole="button"
+        accessibilityLabel="Use current location"
+        testID={testID}
+        style={styles.locateButton}
+      >
+        <Icon name="locate" size={14} tone="accent" />
+        <Text variant="label" system tone="accent">
+          {state === "busy" ? "Finding you…" : "Use current location"}
+        </Text>
+      </PressableScale>
+      {state === "none" ? (
+        <Text variant="caption" tone="ink3">
+          Location is off for Storelah. Type the place instead.
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  locate: { gap: SPACE.xs },
+  locateButton: { flexDirection: "row", alignItems: "center", gap: SPACE.xs, minHeight: 36, alignSelf: "flex-start" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm },
   chip: {
     minHeight: 36,

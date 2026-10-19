@@ -3,7 +3,8 @@
 // Next 16 route file may export only its handlers. Fixture tests: agent/tests/route-contracts.test.ts.
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { CaptureActionRequest, ComponentOrderRequest } from "@storelah/shared/api/contracts";
+import { CaptureActionRequest, ComponentOrderRequest, DevicePositionBody } from "@storelah/shared/api/contracts";
+import type { DevicePosition } from "@storelah/shared/location";
 
 /** PUT /api/apps/[slug]/components/order: the 1-200 component ids (UUIDs, either case), or null when the body is not that. */
 export function orderIds(body: unknown): string[] | null {
@@ -16,7 +17,13 @@ export function orderIds(body: unknown): string[] | null {
  */
 const CaptureAction = Type.Object({ action: Type.Union(CaptureActionRequest.anyOf.map((v) => v.properties.action)) });
 
-/** "confirm" or "discard", or null when the body has no such `action`. */
-export function captureAction(body: unknown): "confirm" | "discard" | null {
+/** "confirm", "discard" or "locate", or null when the body has no such `action`. */
+export function captureAction(body: unknown): "confirm" | "discard" | "locate" | null {
   return Value.Check(CaptureAction, body) ? body.action : null;
+}
+
+/** The device position of a "locate" body, checked whole (DevicePositionBody), or null. */
+export function devicePosition(body: unknown): DevicePosition | null {
+  const loc = (body as { location?: unknown } | null)?.location;
+  return Value.Check(DevicePositionBody, loc) ? loc : null;
 }

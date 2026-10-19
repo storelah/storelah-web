@@ -17,6 +17,10 @@ const APPLE_SIGNIN = ["1", "true"].includes((process.env.EXPO_PUBLIC_APPLE_SIGNI
 const MIC_PURPOSE =
   "Storelah listens only while you record an entry or talk in a voice session, so it can turn what you say into entries in your apps.";
 
+// Foreground "when in use" only, asked the first time an entry goes into a table that keeps a place (a Run's "Where",
+// an expense's "Where"): src/features/capture/location.ts. Never in the background, never for any other table.
+const LOCATION_PURPOSE = "Storelah tags entries with where you were, like where you ate or ran.";
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "Storelah",
@@ -77,6 +81,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-audio", { microphonePermission: MIC_PURPOSE }],
     "expo-secure-store",
     "expo-sqlite",
+    [
+      "expo-location",
+      {
+        locationWhenInUsePermission: LOCATION_PURPOSE,
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        motionUsagePermission: false,
+        isIosBackgroundLocationEnabled: false,
+        isAndroidBackgroundLocationEnabled: false,
+        isAndroidForegroundServiceEnabled: false,
+      },
+    ],
     // Listed before expo-apple-authentication on purpose: mods registered earlier run later, so this one sees (and
     // drops, unless APPLE_SIGNIN is on) the entitlement expo-apple-authentication always writes.
     "./plugins/with-apple-signin-gate",

@@ -1,0 +1,76 @@
+"use client";
+
+/**
+ * The input for a place (a `location` field): its words, typed, plus "Use current location", which asks the browser
+ * for where it is (navigator.geolocation, the browser's own permission prompt) and keeps the coordinates. There is no
+ * geocoding service on the web, so a place found this way reads as its coordinates ("3.17890, 101.70360") unless words
+ * were typed first. Typing new words after that drops the coordinates: they belonged to the old place.
+ */
+import { useState } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Location01Icon } from "@hugeicons/core-free-icons";
+import { asLocation, deviceLocation } from "@storelah/shared/location";
+import { cx } from "@/components/ui";
+import { browserPosition } from "@/lib/audio/device-location";
+
+export function LocationInput({
+  value,
+  onChange,
+  onDone,
+  autoFocus,
+  className,
+  placeholder,
+}: {
+  value: unknown;
+  onChange: (v: unknown) => void;
+  onDone?: () => void;
+  autoFocus?: boolean;
+  className?: string;
+  placeholder?: string;
+}) {
+  const loc = asLocation(value);
+  const [state, setState] = useState<"idle" | "busy" | "denied">("idle");
+
+  async function useHere() {
+    setState("busy");
+    const pos = await browserPosition();
+    if (!pos) {
+      setState("denied");
+      return;
+    }
+    setState("idle");
+    const typed = loc?.label && loc.lat === undefined ? loc.label : null;
+    onChange({ ...deviceLocation(pos), ...(typed ? { label: typed } : {}) });
+    onDone?.();
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <input
+        autoFocus={autoFocus}
+        className={className}
+        type="text"
+        placeholder={placeholder ?? "Where, e.g. KLCC Park"}
+        value={loc?.label ?? ""}
+        onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
+        onBlur={(e) => {
+          // Leaving for the button keeps the input open until the place arrives.
+          if ((e.relatedTarget as HTMLElement | null)?.dataset.locate) return;
+          onDone?.();
+        }}
+        onKeyDown={onDone && ((e) => e.key === "Enter" && e.currentTarget.blur())}
+      />
+      <button
+        type="button"
+        data-locate="1"
+        onClick={useHere}
+        disabled={state === "busy"}
+        className={cx("inline-flex items-center gap-1.5 text-xs text-ink-2 transition hover:text-ink disabled:opacity-60")}
+      >
+        <HugeiconsIcon icon={Location01Icon} size={13} strokeWidth={1.8} aria-hidden />
+        {state === "busy" ? "Finding you…" : loc?.lat !== undefined ? "Update to current location" : "Use current location"}
+      </button>
+      {state === "denied" && <p className="text-xs text-ink-3">Location is off for this site. Type the place instead.</p>}
+    </div>
+  );
+}

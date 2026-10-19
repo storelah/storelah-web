@@ -11,7 +11,7 @@ import { UndoToast, type UndoToastState } from "@/components/ui/UndoToast";
 import type { CollectionWithFields, PendingEntry } from "@/lib/apps";
 import { captureQueue } from "@/lib/audio/capture-queue";
 import { useWatchCaptures } from "@/lib/audio/use-live-captures";
-import { formatValue } from "@/lib/format";
+import { FieldValue } from "@/components/FieldValue";
 import type { TablePage, TableRow } from "@/lib/records";
 import type { FormConfig, TableConfig } from "@/lib/registry/components";
 import { Button, Card, CardTitle, cx } from "@/components/ui";
@@ -263,7 +263,7 @@ export function TableComponent({
                     // Long values wrap downwards instead of being cut off: a column is at least 12rem and at most 20rem wide,
                     // and a word longer than that (a link, a code) breaks rather than widening the table.
                     <td key={f.key} className="min-w-48 max-w-80 px-4 py-3 align-top whitespace-normal break-words text-ink">
-                      {formatValue(r.data[f.key], f)}
+                      <FieldValue field={f} value={r.data[f.key]} />
                     </td>
                   ))}
                   <td className={`${cell} text-xs text-ink-3`}>{r.source}</td>

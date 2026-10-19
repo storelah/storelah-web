@@ -8,7 +8,7 @@
 import type { CSSProperties } from "react";
 import { heatMix } from "@storelah/shared/render/heat-scale";
 
-export { heatLevel, heatMix, heatThresholds } from "@storelah/shared/render/heat-scale";
+export { heatLegendLabels, heatLevel, heatMix, heatThresholds } from "@storelah/shared/render/heat-scale";
 
 /**
  * The fill of a level above 0: the data colour mixed into the surface, with readable ink on the dark shades. A colour

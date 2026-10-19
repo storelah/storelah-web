@@ -12,6 +12,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { APP_TZ, wallTime, zonedInstant } from "@storelah/shared/clock";
 import type { FieldLike } from "@storelah/shared/domain/dto";
 import { formatValue, localToday } from "@storelah/shared/format";
+import { locationText } from "@storelah/shared/location";
 
 import {
   ChoiceChips,
@@ -19,8 +20,10 @@ import {
   QuickFill,
   TYPED_FORMAT,
   typingProps,
+  UseLocation,
   type ChipChoice,
 } from "@/renderer/field-controls";
+import { LocationLink } from "@/renderer/LocationLink";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
@@ -122,7 +125,14 @@ function Value({
       Empty
     </Text>
   );
-  if (!editable) return shown;
+  if (!editable) {
+    // A saved place opens in Google Maps.
+    return field.type === "location" && text ? (
+      <LocationLink value={value} textStyle={styles.valueText} testID={`${testID}-map`} />
+    ) : (
+      shown
+    );
+  }
   if (!editing) {
     return (
       <PressableScale
@@ -179,12 +189,14 @@ export function storedValue(field: Pick<Column, "type">, text: string): unknown 
   const t = text.trim();
   if (t === "") return null;
   if (field.type === "datetime") return zonedInstant(APP_TZ, t.replace(" ", "T")) ?? t;
+  // A place typed in words: the server stores it as { label } (new words drop the old place's coordinates).
   return text;
 }
 
 /** The text a stored value is edited as. */
 function editText(field: Pick<Column, "type">, value: unknown): string {
   if (value == null) return "";
+  if (field.type === "location") return locationText(value);
   return field.type === "datetime" ? appZoneStamp(value) : String(value);
 }
 
@@ -245,7 +257,7 @@ export function FieldValueInput({
   };
   const quick = QUICK_FILL[field.type];
   const typing = typingProps(field.type);
-  return (
+  const input = (
     <View style={styles.inputRow}>
       <TextInput
         value={draft.text}
@@ -267,6 +279,21 @@ export function FieldValueInput({
           testID={testID ? `${testID}-quick` : undefined}
         />
       ) : null}
+    </View>
+  );
+  if (field.type !== "location") return input;
+  return (
+    <View style={styles.place}>
+      {input}
+      <UseLocation
+        typed={draft.text}
+        onPlace={(place) => {
+          setDraft({ text: place.label, stored: place });
+          onChange(place);
+          onDone?.();
+        }}
+        testID={testID ? `${testID}-locate` : undefined}
+      />
     </View>
   );
 }
@@ -325,4 +352,5 @@ const styles = StyleSheet.create({
   },
   multiline: { minHeight: 64, textAlignVertical: "top" },
   chips: { paddingVertical: SPACE.xs },
+  place: { gap: SPACE.xs },
 });

@@ -28,6 +28,7 @@ import { savedRecords, useFreshStore } from "@/store/fresh";
 import { usePendingStore } from "@/store/pending";
 
 import { followCapture } from "./follow";
+import { locateCapture } from "./location";
 import { createOutboxStore, type OutboxStore } from "./outbox-store";
 import { getCapture, uploadCapture } from "./transport";
 
@@ -73,6 +74,8 @@ export const MOBILE_CLOCK: CaptureQueueDeps["clock"] = {
 
 export type MobileQueueOptions = Partial<Pick<CaptureQueueDeps, "transport" | "follow" | "clock" | "randomBytes">> & {
   store?: OutboxStore;
+  /** Attaches the phone's position to a settled capture whose table keeps a place (./location.ts); true when it did. */
+  locate?: typeof locateCapture;
 };
 
 /** What a closed queue's network answers: signed out, so a sender or poller still waiting stops and keeps its entry. */
@@ -90,6 +93,7 @@ export function createMobileQueue(userId: string, o: MobileQueueOptions = {}) {
   const store = o.store ?? createOutboxStore(userId);
   const transport = o.transport ?? { upload: uploadCapture, get: getCapture };
   const follow = o.follow ?? followCapture;
+  const locate = o.locate ?? locateCapture;
   let closed = false;
   const streams = new Set<() => void>();
   const queue = createCaptureQueue({
@@ -117,6 +121,15 @@ export function createMobileQueue(userId: string, o: MobileQueueOptions = {}) {
     },
     clock: o.clock ?? MOBILE_CLOCK,
     randomBytes: o.randomBytes ?? ((n) => Crypto.getRandomBytes(n)),
+    // A table with a place: the phone's position once the entry is in, then the data refreshes to show it.
+    settled: (captureId, view, createdAt) => {
+      if (closed) return;
+      void locate(captureId, view, createdAt)
+        .then((located) => {
+          if (located && !closed) changed.forEach((cb) => cb({ final: true }));
+        })
+        .catch(() => {});
+    },
   });
   const close = () => {
     closed = true;

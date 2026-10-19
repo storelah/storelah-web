@@ -224,6 +224,13 @@ export const CaptureLogPage = Type.Object({
   now: Type.Optional(Iso),
 });
 /** §4.2 #10: `action` checked by this schema, message "Unknown action.". */
+/** Where the device is, as POST /api/captures/:id { action: "locate" } sends it; `label` is the phone's own reverse geocode. */
+export const DevicePositionBody = Type.Object({
+  lat: Type.Number({ minimum: -90, maximum: 90 }),
+  lng: Type.Number({ minimum: -180, maximum: 180 }),
+  accuracy: Type.Optional(Type.Number({ minimum: 0 })),
+  label: Type.Optional(Type.Union([Type.String({ maxLength: 300 }), Type.Null()])),
+});
 export const CaptureActionRequest = Type.Union([
   Type.Object({
     action: Type.Literal("confirm"),
@@ -231,8 +238,12 @@ export const CaptureActionRequest = Type.Union([
     collectionId: Type.Optional(Type.String()),
   }),
   Type.Object({ action: Type.Literal("discard") }),
+  // A saved or held capture's table has a location field: the device's position where it was made (../location.ts).
+  Type.Object({ action: Type.Literal("locate"), location: DevicePositionBody }),
 ]);
 export const CaptureActionResponse = Type.Union([
+  // "locate": how many entries got a place (0 when the table has no location field or every entry had one).
+  Type.Object({ ok: Type.Literal(true), located: Type.Integer({ minimum: 0 }) }),
   Ok,
   Type.Object({
     ok: Type.Literal(true),

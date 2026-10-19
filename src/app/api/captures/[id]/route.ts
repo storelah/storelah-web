@@ -4,7 +4,8 @@ import { confirmCapture, discardCapture, NOT_HELD } from "@/lib/ai/pipeline";
 import { rateLimit } from "@/lib/rate-limit";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { currentTenantId } from "@/lib/db/tenant";
-import { captureAction } from "@/lib/route-checks";
+import { captureAction, devicePosition } from "@/lib/route-checks";
+import { locateCapture } from "@/lib/ingest/locate";
 import { captureView } from "@/lib/ingest/capture-jobs";
 import { withUsageRequest } from "@/lib/usage/context";
 
@@ -29,10 +30,12 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/captures/[id]">
 }
 
 /**
- * POST { action: "confirm", entries?, collectionId? } | { action: "discard" }.
+ * POST { action: "confirm", entries?, collectionId? } | { action: "discard" } | { action: "locate", location }.
  * `collectionId`: the table to save into, any of the person's (default: the one the capture was held under).
  * `entries`: the rows as the person edited them; left out, the server uses the rows built for that table or extracts
  * them from the transcript (confirmCapture), so that model call is logged as data ingestion for this user.
+ * "locate": the device's position `{ lat, lng, accuracy?, label? }`, sent once the capture was filed into a table with a
+ * location field; its entries' empty places are filled (src/lib/ingest/locate.ts) -> { ok: true, located }.
  */
 export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">) {
   const denied = await guardApi();
@@ -49,6 +52,11 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
     if (limited) return limited;
   }
   try {
+    if (action === "locate") {
+      const pos = devicePosition(body);
+      if (!pos) return NextResponse.json({ error: "Location missing." }, { status: 400 });
+      return NextResponse.json({ ok: true, located: await locateCapture(tenantId, id, pos) });
+    }
     if (action === "discard") {
       await discardCapture(tenantId, id);
       return NextResponse.json({ ok: true });

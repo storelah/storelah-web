@@ -17,7 +17,21 @@
  * person was away are reported.
  */
 import type { CaptureResponse, CaptureStep, StageDetail } from "../domain/dto";
-import { afterUpload, classify, due, expired, heldBack, isFinal, isHeldBack, LEASE_MS, newItem, newKey, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
+import {
+  afterUpload,
+  classify,
+  due,
+  expired,
+  heldBack,
+  isFinal,
+  isHeldBack,
+  LEASE_MS,
+  newItem,
+  newKey,
+  pollDelay,
+  type NewEntry,
+  type OutboxItem,
+} from "./outbox-core";
 
 export type CaptureCard = {
   key: string;
@@ -71,7 +85,11 @@ export const STREAM_SILENCE_MS = 3_000;
 export const MAX_STREAMS = 3;
 
 /** An answer from the server: `status` 0 when there was none (no connection). */
-export type UploadReply = { status: number; json: { captureId?: unknown; error?: unknown } | null; retryAfter?: string | null };
+export type UploadReply = {
+  status: number;
+  json: { captureId?: unknown; error?: unknown } | null;
+  retryAfter?: string | null;
+};
 export type CaptureLook = { status: number; view: CaptureResponse | null };
 
 export type CaptureQueueDeps = {
@@ -88,12 +106,22 @@ export type CaptureQueueDeps = {
     get(captureId: string): Promise<CaptureLook>;
   };
   /** Opens the capture's event stream: `error(closed)` on a drop (closed: for good). Null when there is none. */
-  follow: { open(captureId: string, on: { message: (data: string) => void; error: (closed: boolean) => void }): (() => void) | null };
+  follow: {
+    open(
+      captureId: string,
+      on: { message: (data: string) => void; error: (closed: boolean) => void },
+    ): (() => void) | null;
+  };
   emit(event: CaptureChangedDetail): void;
   clock: { now(): number; sleep(ms: number): Promise<void>; online(): Promise<void>; visible(): Promise<void> };
   randomBytes(n: number): Uint8Array;
   /** Asks the platform to send the outbox in the background (Background Sync); optional. */
   wake?(): void;
+  /**
+   * A capture reached its outcome (saved, held, failed, discarded), with the view and when it was made: the platform
+   * attaches the device's position when its table keeps a place (../location.ts shouldLocate). Optional, never awaited.
+   */
+  settled?(captureId: string, view: CaptureResponse, createdAt: number): void;
 };
 
 export type SubmitEntry =
@@ -106,8 +134,14 @@ type Kind = CaptureCard["kind"];
 
 /** A voice entry as the outbox keeps it: the bytes themselves (web), or the file they are in (phone). */
 async function voiceEntry(entry: Extract<SubmitEntry, { kind: "voice" }>): Promise<NewEntry> {
-  if ("file" in entry) return { kind: "voice", audioUri: entry.file.uri, mime: entry.file.type || "audio/wav", appId: entry.appId };
-  return { kind: "voice", audio: await entry.audio.arrayBuffer(), mime: entry.audio.type || "audio/wav", appId: entry.appId };
+  if ("file" in entry)
+    return { kind: "voice", audioUri: entry.file.uri, mime: entry.file.type || "audio/wav", appId: entry.appId };
+  return {
+    kind: "voice",
+    audio: await entry.audio.arrayBuffer(),
+    mime: entry.audio.type || "audio/wav",
+    appId: entry.appId,
+  };
 }
 const EMPTY: CaptureCard[] = [];
 const NO_PENDING: PendingRow[] = [];
@@ -130,7 +164,9 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
   /** Every change replaces the array, so useSyncExternalStore sees a new snapshot and never a mutated old one. */
   const changed = () => listeners.forEach((l) => l());
   function setCard(key: string, next: Partial<CaptureCard> & Pick<CaptureCard, "kind" | "createdAt">) {
-    cards = cards.some((c) => c.key === key) ? cards.map((c) => (c.key === key ? { ...c, ...next } : c)) : [...cards, { key, heard: "", state: "sending", ...next }];
+    cards = cards.some((c) => c.key === key)
+      ? cards.map((c) => (c.key === key ? { ...c, ...next } : c))
+      : [...cards, { key, heard: "", state: "sending", ...next }];
     changed();
   }
   function setPending(next: PendingRow[]) {
@@ -138,14 +174,18 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     changed();
   }
   const announce = (final = false) => deps.emit({ final });
-  const waitFor = (ms: number, online = false) => (online ? Promise.race([clock.sleep(Math.max(0, ms)), clock.online()]) : clock.sleep(Math.max(0, ms)));
+  const waitFor = (ms: number, online = false) =>
+    online ? Promise.race([clock.sleep(Math.max(0, ms)), clock.online()]) : clock.sleep(Math.max(0, ms));
 
   /**
    * Follows one capture's event stream on one of this queue's slots: each message's data goes to `message`; `giveUp` is
    * called once (the stream closed, its slot given back) when it failed for good or said nothing for STREAM_SILENCE_MS
    * (after connecting, or while it reconnects). Returns the close (no `giveUp` after it), or null: poll instead.
    */
-  function openCaptureStream(id: string, on: { message: (data: string) => void; giveUp: () => void }): (() => void) | null {
+  function openCaptureStream(
+    id: string,
+    on: { message: (data: string) => void; giveUp: () => void },
+  ): (() => void) | null {
     if (streams >= MAX_STREAMS) return null;
     let open = true;
     let silence = 0;
@@ -194,10 +234,18 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
         // Inside the server's Retry-After: wait it out first (coming back online does not end it).
         while (isHeldBack(item, clock.now())) await waitFor((item.limitedUntil ?? 0) - clock.now());
         // Claim it for a while so a background sender leaves it alone; give up if someone else finished it meanwhile.
-        const leased = await store.update(item.key, (cur) => (cur.state === "pending" ? { ...cur, leaseUntil: clock.now() + LEASE_MS } : null));
+        const leased = await store.update(item.key, (cur) =>
+          cur.state === "pending" ? { ...cur, leaseUntil: clock.now() + LEASE_MS } : null,
+        );
         if (leased && leased.state !== "pending") {
           if (leased.state === "uploaded" && leased.captureId) {
-            setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "thinking", waiting: undefined, captureId: leased.captureId });
+            setCard(item.key, {
+              kind: item.kind,
+              createdAt: item.createdAt,
+              state: "thinking",
+              waiting: undefined,
+              captureId: leased.captureId,
+            });
             void follow(item.key, leased.captureId, item.kind, item.createdAt);
           }
           return;
@@ -210,22 +258,46 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
         if (outcome.kind === "accepted") {
           // The audio is on the server now; only the capture id is kept, to follow it.
           await store.update(item.key, (cur) => (cur.state === "pending" ? next : null));
-          setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "thinking", waiting: undefined, captureId: outcome.captureId });
+          setCard(item.key, {
+            kind: item.kind,
+            createdAt: item.createdAt,
+            state: "thinking",
+            waiting: undefined,
+            captureId: outcome.captureId,
+          });
           announce();
           void follow(item.key, outcome.captureId, item.kind, item.createdAt);
           return;
         }
         if (outcome.kind === "rejected") {
           await store.delete(item.key);
-          setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "failed", error: outcome.reason, waiting: undefined });
+          setCard(item.key, {
+            kind: item.kind,
+            createdAt: item.createdAt,
+            state: "failed",
+            error: outcome.reason,
+            waiting: undefined,
+          });
           return;
         }
         await store.update(item.key, (cur) => (cur.state === "pending" ? next : null));
         if (outcome.kind === "signed-out") {
-          setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: "signed-out", error: outcome.reason });
+          setCard(item.key, {
+            kind: item.kind,
+            createdAt: item.createdAt,
+            state: "sending",
+            waiting: "signed-out",
+            error: outcome.reason,
+          });
           return; // kept; sent on the next open once signed in
         }
-        setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: outcome.limited ? "limited" : "offline", error: outcome.reason });
+        setCard(item.key, {
+          kind: item.kind,
+          createdAt: item.createdAt,
+          state: "sending",
+          waiting: outcome.limited ? "limited" : "offline",
+          error: outcome.reason,
+        });
         deps.wake?.();
         await waitFor(next.nextAttemptAt - clock.now(), true);
         item = next;
@@ -294,7 +366,15 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
       if (res.status === 404) {
         await store.delete(key);
         forgetPending(captureId);
-        setCard(key, { kind, createdAt, state: "failed", held: false, needs: undefined, discarded: false, error: "This entry is no longer there." });
+        setCard(key, {
+          kind,
+          createdAt,
+          state: "failed",
+          held: false,
+          needs: undefined,
+          discarded: false,
+          error: "This entry is no longer there.",
+        });
         return;
       }
       if (res.status === 401 || res.status === 403) return; // signed out: picked up again on the next open
@@ -304,7 +384,13 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
   }
 
   /** One state of a followed capture on its card. Final: outbox item deleted, card settled (true). Routed: filed at once. */
-  async function apply(key: string, captureId: string, kind: Kind, createdAt: number, view: CaptureResponse): Promise<boolean> {
+  async function apply(
+    key: string,
+    captureId: string,
+    kind: Kind,
+    createdAt: number,
+    view: CaptureResponse,
+  ): Promise<boolean> {
     const heard = view.capture.transcript;
     if (isFinal(view.capture.status)) {
       await store.delete(key);
@@ -315,10 +401,20 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     const stage = view.stage ?? null;
     const stageDetail = view.stageDetail ?? null;
     const routedTo = isRouted(stage) ? (stageDetail?.collectionId ?? view.collection?.id ?? null) : null;
-    if (routedTo && !pending.some((p) => p.captureId === captureId)) setPending([...pending, { captureId, collectionId: routedTo, heard }]);
+    if (routedTo && !pending.some((p) => p.captureId === captureId))
+      setPending([...pending, { captureId, collectionId: routedTo, heard }]);
     // Routed: shown as saved from now on, so later steps change nothing on the card. Once dismissed it is not brought back.
     if (routedTo && card && !card.routed) {
-      setCard(key, { kind, createdAt, heard: heard || card.heard, captureId, stage, stageDetail: { ...stageDetail, appSlug: stageDetail?.appSlug ?? view.collection?.appSlug }, state: "filed", routed: true });
+      setCard(key, {
+        kind,
+        createdAt,
+        heard: heard || card.heard,
+        captureId,
+        stage,
+        stageDetail: { ...stageDetail, appSlug: stageDetail?.appSlug ?? view.collection?.appSlug },
+        state: "filed",
+        routed: true,
+      });
       return false;
     }
     if (!card || card.routed) return false;
@@ -344,9 +440,11 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     const heard = view.capture.transcript;
     const filed = status === "saved" || status === "confirmed";
     const card = cards.find((c) => c.key === key);
-    const routedTo = pending.find((p) => p.captureId === captureId)?.collectionId ?? card?.stageDetail?.collectionId ?? null;
+    const routedTo =
+      pending.find((p) => p.captureId === captureId)?.collectionId ?? card?.stageDetail?.collectionId ?? null;
     const wasRouted = !!routedTo || !!card?.routed;
     forgetPending(captureId);
+    deps.settled?.(captureId, view, createdAt);
     if (filed && wasRouted && (!routedTo || view.collection?.id === routedTo)) {
       if (card) setCard(key, { kind, createdAt, heard, captureId, result: view, state: "filed" });
       announce(true);
@@ -358,7 +456,20 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     const needs = waiting ? (unfilled ? "details" : "choose") : undefined;
     const discarded = status === "discarded";
     const error = filed || discarded ? undefined : waiting ? NEEDS_NOTICE : (view.capture.error ?? undefined);
-    setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: needs === "choose", needs, discarded, result: view, error });
+    setCard(at, {
+      kind,
+      createdAt,
+      heard,
+      captureId,
+      stage: null,
+      stageDetail: null,
+      state: filed ? "filed" : "failed",
+      held: needs === "choose",
+      needs,
+      discarded,
+      result: view,
+      error,
+    });
     announce(true);
   }
 
@@ -390,7 +501,12 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     async submit(entry: SubmitEntry) {
       const now = clock.now();
       const key = newKey(deps.randomBytes);
-      setCard(key, { kind: entry.kind, createdAt: now, heard: entry.kind === "text" ? entry.text : "", state: "sending" });
+      setCard(key, {
+        kind: entry.kind,
+        createdAt: now,
+        heard: entry.kind === "text" ? entry.text : "",
+        state: "sending",
+      });
       const body: NewEntry = entry.kind === "text" ? entry : await voiceEntry(entry);
       // Leased from the start, so a background sender woken below waits for this upload.
       const item = { ...newItem(body, key, now), leaseUntil: now + LEASE_MS };
@@ -411,24 +527,56 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
         }
         const shown = cards.some((c) => c.key === item.key);
         if (item.state === "rejected") {
-          if (!shown) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "failed", error: item.error, late: true });
+          if (!shown)
+            setCard(item.key, {
+              kind: item.kind,
+              createdAt: item.createdAt,
+              heard: item.text ?? "",
+              state: "failed",
+              error: item.error,
+              late: true,
+            });
           await store.delete(item.key);
         } else if (item.state === "uploaded" && item.captureId) {
           // Already followed here: its follower reports it.
           if (following.has(item.key)) continue;
-          if (!shown) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "thinking", late: true, captureId: item.captureId });
+          if (!shown)
+            setCard(item.key, {
+              kind: item.kind,
+              createdAt: item.createdAt,
+              heard: item.text ?? "",
+              state: "thinking",
+              late: true,
+              captureId: item.captureId,
+            });
           void follow(item.key, item.captureId, item.kind, item.createdAt);
         }
       }
       // Unsent entries go now, whatever retry delay they were waiting out; not those inside the server's Retry-After.
       for (const item of due(items, now, true)) {
         if (expired(item, now)) continue;
-        if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", late: true });
+        if (!cards.some((c) => c.key === item.key))
+          setCard(item.key, {
+            kind: item.kind,
+            createdAt: item.createdAt,
+            heard: item.text ?? "",
+            state: "sending",
+            late: true,
+          });
         void upload(item);
       }
       for (const item of heldBack(items, now)) {
         if (expired(item, now) || uploading.has(item.key)) continue;
-        if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", waiting: "limited", error: item.error, late: true });
+        if (!cards.some((c) => c.key === item.key))
+          setCard(item.key, {
+            kind: item.kind,
+            createdAt: item.createdAt,
+            heard: item.text ?? "",
+            state: "sending",
+            waiting: "limited",
+            error: item.error,
+            late: true,
+          });
         void upload(item);
       }
     },

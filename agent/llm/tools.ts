@@ -14,6 +14,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/lib/db/client";
 import type { Field } from "@/lib/db/schema";
+import { locationText } from "@storelah/shared/location";
 import type { SchemaSnapshot, TableCtx } from "../contracts";
 import { addDays, localDate } from "../session/clock";
 
@@ -120,6 +121,10 @@ function filterSql(table: TableCtx, f: Filter): { sql: SQL } | { error: string }
   if (field.type === "date" || field.type === "datetime") {
     return { sql: sql`and left(${text(field.key)}, 10) = ${String(f.equals).slice(0, 10)}` };
   }
+  if (field.type === "location") {
+    // A place matches on its words: "KLCC" finds "KLCC Park, Kuala Lumpur".
+    return { sql: sql`and (${json(field.key)}->>'label') ilike ${`%${String(f.equals).replace(/[\\%_]/g, "\\$&")}%`}` };
+  }
   return { sql: sql`and lower(${text(field.key)}) = lower(${String(f.equals)})` };
 }
 
@@ -133,6 +138,7 @@ function speakValue(field: Field, v: unknown): string {
   if (field.type === "currency") return `${field.options.currency ?? ""} ${round2(v)}`.trim();
   if (field.type === "number") return `${round2(v)}${field.options.unit ? ` ${field.options.unit}` : ""}`;
   if (field.type === "boolean") return v ? "yes" : "no";
+  if (field.type === "location") return locationText(v).slice(0, 80);
   return String(v).slice(0, 80);
 }
 
