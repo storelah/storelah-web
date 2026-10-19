@@ -10,6 +10,8 @@ import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { qk } from "@/lib/api/queries/keys";
 import { invalidateRecords } from "@/lib/api/queries/records";
 
+import { locateCapture } from "../location";
+
 /**
  * The settle itself, outside React, so a save that goes on after its sheet has closed (held/save.ts) ends the same way.
  * `cardKey`: the dock card the sheet was opened from; without one, every card on this capture is read again.
@@ -28,7 +30,23 @@ export function settleCapture(
     ? [cardKey]
     : (queue?.snapshot() ?? []).filter((c) => c.captureId === captureId).map((c) => c.key);
   for (const key of cards) void queue?.recheck(key);
+  // Saved from any surface (the held sheet, Notifications, after the card was dismissed or the app restarted): its records
+  // get the phone's place now, under the same rules as a capture saved straight away (asked once, a table with a place,
+  // within LOCATE_WINDOW_MS of when it was made). A dock card read again above asks too; the second ask is a no-op.
+  if (r.capture.status === "saved" || r.capture.status === "confirmed") {
+    const locate = deps.locate ?? locateCapture;
+    void locate(captureId, r, Date.parse(String(r.capture.createdAt)))
+      .then((located) => {
+        if (!located) return;
+        void queryClient.invalidateQueries({ queryKey: qk.capture(captureId) });
+        void invalidateRecords(queryClient, r.capture.collectionId ?? undefined);
+      })
+      .catch(() => {});
+  }
 }
+
+/** Replaceable pieces of the settle, for tests. */
+export const deps: { locate?: typeof locateCapture } = {};
 
 export function useSettleCapture(
   captureId: string,

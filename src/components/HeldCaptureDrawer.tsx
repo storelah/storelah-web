@@ -31,7 +31,7 @@ import { Button, cx } from "@/components/ui";
 import { heldMissing } from "@/lib/held-reason";
 import { useVoiceRoom } from "@/components/voice/useVoiceRoom";
 import type { CaptureCard } from "@/lib/audio/capture-queue";
-import { heldTurnId, type IngestEvent } from "../../agent/contracts";
+import { heldTurnId, reviseData, type IngestEvent } from "../../agent/contracts";
 import type { TableOption } from "@storelah/shared/capture/distribution";
 import { HELD_AGENT_STATE_LABEL, lastSaid, shownAgentState } from "@storelah/shared/voice/session";
 import {
@@ -132,9 +132,14 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
     const data = patch.current;
     patch.current = {};
     if (!Object.keys(data).length) return Promise.resolve();
-    return latest.current.revise({ turn_id: turnId, data: data as Record<string, string | number | boolean | null> }).then(() =>
+    return latest.current.revise({ turn_id: turnId, data: reviseData(data) }).then(
       // Echoed back in the agent's event now: drop what was sent unless it was typed over meanwhile.
-      setEdits((cur) => unsentEdits(cur, data)),
+      () => setEdits((cur) => unsentEdits(cur, data)),
+      (e: unknown) => {
+        // Refused or not sent: the edits stay pending (typed-over values win), so Save does not drop them.
+        patch.current = { ...data, ...patch.current };
+        throw e;
+      },
     );
   }
 

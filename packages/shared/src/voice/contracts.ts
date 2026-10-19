@@ -4,6 +4,7 @@
  * state, routes, turn logs) stay in agent/contracts.ts, which re-exports everything here. No LiveKit imports.
  */
 import type { FieldLike } from "../domain/dto";
+import { asLocation, type LocationValue } from "../location";
 
 // ---------- Jev ----------
 
@@ -72,7 +73,25 @@ export type RpcUndo = { record_id: string };
 export type RpcReassign = { record_id: string; table: string };
 export type RpcSubmitText = { text: string };
 /** The person picked the table (`collection_id`) and/or edited values of the entry waiting on `turn_id`. */
-export type RpcRevise = { turn_id: string; collection_id?: string; data?: Record<string, unknown> };
+export type RpcRevise = { turn_id: string; collection_id?: string; data?: Record<string, RpcReviseValue> };
+/** A value the held drawer can send: what a field holds, a place included (the agent's Revise schema accepts these). */
+export type RpcReviseValue = string | number | boolean | null | LocationValue;
+
+/**
+ * The held drawer's edits as RpcRevise.data: primitives as they are, a place (an object) as its location value; anything
+ * else is left out rather than sent for the agent to reject (which would drop the whole revise).
+ */
+export function reviseData(values: Readonly<Record<string, unknown>>): Record<string, RpcReviseValue> {
+  const out: Record<string, RpcReviseValue> = {};
+  for (const [k, v] of Object.entries(values)) {
+    if (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = v;
+    else if (v && typeof v === "object" && !Array.isArray(v)) {
+      const place = asLocation(v);
+      if (place) out[k] = place;
+    }
+  }
+  return out;
+}
 export type RpcResponse = { ok: true; event?: IngestEvent } | { ok: false; error: string };
 
 /** The turn id a held capture's entry goes by in its session (agent/session/held.ts); the page matches events on it. */

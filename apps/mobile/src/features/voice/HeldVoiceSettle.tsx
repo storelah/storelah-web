@@ -11,7 +11,7 @@ import { StyleSheet, View } from "react-native";
 import { tableChoices, type TableOption } from "@storelah/shared/capture/distribution";
 import { heldMissing } from "@storelah/shared/capture/held-reason";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
-import { heldTurnId, type IngestEvent } from "@storelah/shared/voice/contracts";
+import { heldTurnId, reviseData, type IngestEvent } from "@storelah/shared/voice/contracts";
 import {
   changedValues,
   eventOptions,
@@ -140,7 +140,13 @@ export function HeldVoiceSettle({
     const data = patch.current;
     patch.current = {};
     if (!Object.keys(data).length) return;
-    await s.revise({ turn_id: turnId, data });
+    try {
+      await s.revise({ turn_id: turnId, data: reviseData(data) });
+    } catch (e) {
+      // Refused or not sent: the edits stay pending (typed-over values win), so Save does not drop them.
+      patch.current = { ...data, ...patch.current };
+      throw e;
+    }
     // Echoed back in the agent's event now: drop what was sent unless it was typed over meanwhile.
     setEdits((cur) => unsentEdits(cur, data));
   }

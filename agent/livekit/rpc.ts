@@ -10,6 +10,7 @@
  */
 import { RpcError, type Room, type RpcInvocationData } from "@livekit/rtc-node";
 import { z } from "zod";
+import { LOCATION_LABEL_MAX } from "@storelah/shared/location";
 import { RPC, type IngestEvent, type PendingRecord, type RpcResponse, type TableCtx } from "../contracts";
 import { AlreadySettledError, moveRecord, undoRecord, writeRecord } from "../db/write";
 import { UUID_RE } from "../db/uuid";
@@ -30,10 +31,24 @@ const Confirm = z.object({ turn_id: z.string().min(1).max(64) });
 const Undo = z.object({ record_id: z.string().regex(UUID_RE) });
 const Reassign = z.object({ record_id: z.string().regex(UUID_RE), table: z.string().min(1).max(200) });
 const SubmitText = z.object({ text: z.string().trim().min(1).max(MAX_TEXT_CHARS) });
+/**
+ * A place set with "Use current location" in the held drawer (the `location` field type, @storelah/shared/location):
+ * the same shape and bounds as the record schema and DevicePositionBody. The capture row never keeps its coordinates
+ * (writeRecord stores rows through captureRowEntries); the record does.
+ */
+const Place = z
+  .object({
+    label: z.string().trim().min(1).max(LOCATION_LABEL_MAX),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+    accuracy: z.number().min(0).optional(),
+    said: z.boolean().optional(),
+  })
+  .strict();
 const Revise = z.object({
   turn_id: z.string().min(1).max(64),
   collection_id: z.string().regex(UUID_RE).optional(),
-  data: z.record(z.string(), z.union([z.string().max(MAX_TEXT_CHARS), z.number(), z.boolean(), z.null()])).optional(),
+  data: z.record(z.string(), z.union([z.string().max(MAX_TEXT_CHARS), z.number(), z.boolean(), z.null(), Place])).optional(),
 });
 
 const ok = (event?: IngestEvent): RpcResponse => (event ? { ok: true, event } : { ok: true });

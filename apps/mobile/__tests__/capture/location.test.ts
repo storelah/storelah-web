@@ -103,3 +103,36 @@ describe("locateCapture", () => {
     expect(post).not.toHaveBeenCalled();
   });
 });
+
+describe("settleCapture locates a held capture saved from any surface", () => {
+  // Required after the mocks above: settle.ts pulls the API client in.
+  const { settleCapture, deps } =
+    require("@/features/capture/held/settle") as typeof import("@/features/capture/held/settle");
+  const client = () => ({ setQueryData: jest.fn(), invalidateQueries: jest.fn(async () => {}) }) as never;
+
+  afterEach(() => {
+    deps.locate = undefined;
+  });
+
+  it("asks for the place once saved, even with no dock card for it (Notifications, after a restart)", async () => {
+    const locate = jest.fn(async () => true);
+    deps.locate = locate;
+    const saved = view(RUNS, [{ where: null }]);
+    (saved.capture as { status: string; createdAt: string }).status = "confirmed";
+    (saved.capture as { createdAt: string }).createdAt = "2026-10-19T08:00:00.000Z";
+    const queue = { snapshot: () => [], recheck: jest.fn() } as never;
+    settleCapture(client(), "c9", saved, { queue });
+    expect(locate).toHaveBeenCalledWith("c9", saved, Date.parse("2026-10-19T08:00:00.000Z"));
+  });
+
+  it("does not ask while it is still held, nor for a discarded one", () => {
+    const locate = jest.fn(async () => true);
+    deps.locate = locate;
+    for (const status of ["needs_confirmation", "discarded"]) {
+      const v = view(RUNS, [{ where: null }]);
+      (v.capture as { status: string }).status = status;
+      settleCapture(client(), "c10", v, { queue: null });
+    }
+    expect(locate).not.toHaveBeenCalled();
+  });
+});

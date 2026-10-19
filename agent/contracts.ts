@@ -95,6 +95,7 @@ export {
   TTS_MODE_ATTRIBUTE,
   RPC,
   heldTurnId,
+  reviseData,
 } from "@storelah/shared/voice/contracts";
 export type {
   Intent,
@@ -109,6 +110,7 @@ export type {
   RpcReassign,
   RpcSubmitText,
   RpcRevise,
+  RpcReviseValue,
   RpcResponse,
   DispatchMetadata,
 } from "@storelah/shared/voice/contracts";

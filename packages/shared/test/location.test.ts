@@ -247,3 +247,18 @@ test("capture-row copies keep no device place; Notifications reads the place fro
     "only the place comes from the record; a deleted record leaves the row as saved",
   );
 });
+
+test("reviseData: the held drawer sends a place as a location value, never an unsupported shape", async () => {
+  const { reviseData } = await import("../src/voice/contracts");
+  assert.deepEqual(
+    reviseData({
+      distance: "5",
+      done: true,
+      gone: null,
+      where: { label: " Titiwangsa ", lat: 3.1789, lng: 101.7036, extra: 1 },
+      list: [1],
+      bad: {},
+    }),
+    { distance: "5", done: true, gone: null, where: { label: "Titiwangsa", lat: 3.1789, lng: 101.7036 } },
+  );
+});

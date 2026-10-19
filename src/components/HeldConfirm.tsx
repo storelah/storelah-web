@@ -24,6 +24,7 @@ import { EntryFields, FieldInput } from "@/components/EntryFields";
 import type { CaptureResponse } from "@/components/CaptureResult";
 import { Button, Disclosure, cx } from "@/components/ui";
 import { heldMissing, placeName } from "@/lib/held-reason";
+import { attachBrowserLocation } from "@/lib/audio/device-location";
 import { confirmBody, DISCARD_BODY, HELD_FAILED, offeredPlaces, otherPlaces, placeFields, type PickPlace, type Rows } from "@storelah/shared/capture/held-places";
 import type { Field } from "@/lib/db/schema";
 
@@ -96,12 +97,16 @@ export function HeldConfirm({
   async function saveTo(place: Place) {
     const json = await post(confirmBody(place.collectionId, edits[place.collectionId]), place.collectionId);
     if (!json) return;
-    onChange({
+    const saved: CaptureResponse = {
       ...result,
       // The table's fields from the server: a table picked from "Another app…" has none here.
       collection: { id: place.collectionId, key: "", label: place.label, appSlug: place.appSlug, appName: place.appName, appIcon: place.appIcon, appIconColor: place.appIconColor, fields: json.fields ?? fieldsOf(place.collectionId) },
       capture: { ...capture, status: "confirmed", collectionId: place.collectionId, entries: json.entries ?? rowsOf(place) },
-    });
+    };
+    onChange(saved);
+    // Saved here (the dock's sheet or Notifications): its records get the browser's place now, under the same rules as a
+    // capture saved straight away (a table with a place, within LOCATE_WINDOW_MS, asked once).
+    void attachBrowserLocation(capture.id, saved, new Date(String(capture.createdAt)).getTime()).catch(() => {});
   }
 
   async function discard() {
