@@ -80,15 +80,28 @@ test("usesLabel says how often a template was used in plain words", () => {
 
 const credited = { isDefault: true, authorName: "Storelah", status: "published", adoptCount: 14 };
 
-test("cardMeta: Storelah's mark and the uses, or an author's initial; Draft for a draft", () => {
-  assert.deepEqual(cardMeta(credited), { mark: "storelah", initial: "S", uses: "14 uses" });
+test("cardMeta credits Storelah's own templates to Storelah, verified, with the uses", () => {
+  assert.deepEqual(cardMeta(credited), {
+    author: { name: "Storelah", official: true, initial: "S" },
+    uses: "14 uses",
+  });
+  // A default is Storelah's whatever its author column says.
+  assert.equal(cardMeta({ ...credited, authorName: "seed" }).author.name, "Storelah");
+});
+
+test("cardMeta credits someone's template to them by name, never verified; Draft for a draft", () => {
   assert.deepEqual(cardMeta({ ...credited, isDefault: false, authorName: " ada ", adoptCount: 1 }), {
-    mark: "initial",
-    initial: "A",
+    author: { name: "ada", official: false, initial: "A" },
     uses: "1 use",
   });
   assert.equal(cardMeta({ ...credited, isDefault: false, status: "draft" }).uses, "Draft");
-  assert.equal(cardMeta({ ...credited, isDefault: false, authorName: "  " }).initial, "?");
+  assert.deepEqual(cardMeta({ ...credited, isDefault: false, authorName: "  " }).author, {
+    name: "Someone",
+    official: false,
+    initial: "?",
+  });
+  // Calling yourself Storelah does not make a template official.
+  assert.equal(cardMeta({ ...credited, isDefault: false, authorName: "Storelah" }).author.official, false);
 });
 
 test("bylineOf never names Storelah", () => {

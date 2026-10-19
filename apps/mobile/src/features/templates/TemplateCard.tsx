@@ -1,13 +1,13 @@
 // A template in the gallery (web src/components/templates/TemplateCard.tsx): its name in large type, one small line
-// on what it is for, a picture of its Overview drawn from sample entries, and a meta row with Storelah's mark on the
-// left (an author's initial for someone's own) and how often it was used on the right ("14 uses", or "Draft"). The
-// whole card opens the template's page.
-import { Image } from "expo-image";
+// on what it is for, a picture of its Overview drawn from sample entries, and a meta row with who made it on the left
+// (Storelah's avatar, its name and the verified badge for one of its own; someone's initial and name, never a badge,
+// for theirs) and how often it was used on the right ("14 uses", or "Draft"). The whole card opens the template's page.
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { bylineOf as sharedByline, cardMeta } from "@storelah/shared/templates/gallery";
 
+import { StorelahAvatar, VerifiedBadge } from "@/ui/BrandMarks";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
@@ -16,8 +16,7 @@ import { COLORS, FONTS, RADII, SPACE } from "@/ui/tokens";
 import { specKey, specOf, type Template } from "./preview";
 import { TemplatePreview, THUMB_ASPECT } from "./TemplatePreview";
 
-const SPHERE = require("../../../assets/brand/sphere.png");
-const MARK = 18;
+const AVATAR = 20;
 
 /** The line under a template's name on its page and in Build's preview: "14 uses", "Ada · 3 uses" or "Draft by Ada". */
 export function bylineOf(t: Pick<Template, "isDefault" | "authorName" | "status" | "adoptCount">): string {
@@ -40,11 +39,13 @@ function TemplateCardImpl({
 }) {
   const spec = specOf(template);
   const meta = cardMeta(template);
+  const { author } = meta;
+  const credit = `by ${author.name}${author.official ? ", verified" : ""}`;
   return (
     <PressableScale
       onPress={() => onOpen(template.slug)}
       accessibilityRole="button"
-      accessibilityLabel={`${template.name}${picked ? " (picked)" : ""}, ${template.description}, ${meta.uses}`}
+      accessibilityLabel={`${template.name}${picked ? " (picked)" : ""}, ${template.description}, ${credit}, ${meta.uses}`}
       accessibilityHint={hint}
       accessibilityState={picked ? { selected: true } : undefined}
       testID={`template-card-${template.slug}`}
@@ -66,15 +67,21 @@ function TemplateCardImpl({
         <View style={styles.blank} />
       )}
       <View style={styles.meta}>
-        {meta.mark === "storelah" ? (
-          <Image source={SPHERE} style={styles.mark} contentFit="contain" accessible={false} testID="storelah-mark" />
-        ) : (
-          <View style={[styles.mark, styles.initial]}>
-            <Text variant="caption" tone="ink2" style={styles.initialText}>
-              {meta.initial}
-            </Text>
-          </View>
-        )}
+        <View style={styles.author}>
+          {author.official ? (
+            <StorelahAvatar size={AVATAR} testID="storelah-mark" />
+          ) : (
+            <View style={styles.initial}>
+              <Text variant="caption" tone="ink2" style={styles.initialText}>
+                {author.initial}
+              </Text>
+            </View>
+          )}
+          <Text variant="caption" tone="ink2" numberOfLines={1} style={styles.authorName}>
+            {author.name}
+          </Text>
+          {author.official ? <VerifiedBadge size={14} testID="verified-badge" /> : null}
+        </View>
         <Text variant="caption" tone="ink3" tabular numberOfLines={1}>
           {meta.uses}
         </Text>
@@ -94,7 +101,7 @@ export function TemplateCardSkeleton() {
         <Skeleton width="70%" height={12} />
       </View>
       <View style={styles.frame}>
-        <Skeleton height="100%" radius={RADII.lg} />
+        <Skeleton height="100%" radius={RADII.sm} />
       </View>
     </View>
   );
@@ -108,15 +115,26 @@ const styles = StyleSheet.create({
   blank: {
     width: "100%",
     aspectRatio: THUMB_ASPECT,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.sm,
     borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
     backgroundColor: COLORS.surface,
   },
-  meta: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 2 },
-  mark: { width: MARK, height: MARK },
+  meta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: SPACE.sm,
+    paddingHorizontal: 2,
+  },
+  author: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+  authorName: { fontFamily: FONTS.medium, flexShrink: 1 },
   initial: {
-    borderRadius: MARK / 2,
-    backgroundColor: COLORS.surface,
+    width: AVATAR,
+    height: AVATAR,
+    borderRadius: AVATAR / 2,
+    backgroundColor: COLORS.surface2,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -26,6 +26,8 @@
   --color-track: #f6f6f7;
   --color-track-ink: #52525b;
   --color-track-ink-hover: #0a0a0a;
+  /* Storelah's own blue (the sphere's lit band): its avatar and the verified badge on its official templates. */
+  --color-brand: #185aff;
   --color-ok: #16a34a;
   --color-warn: #d97706;
   --color-bad: #dc2626;
