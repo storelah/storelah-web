@@ -183,6 +183,26 @@ export function saidNumbers(transcript: string): Set<number> {
   return out;
 }
 
+/** Similar past entries and rows of each shown to EXTRACT; recent rows shown to it. */
+const SHOWN_ENTRIES = 3;
+const SHOWN_ROWS = 2;
+
+/**
+ * The similar past entries of one table as EXTRACT is shown them: what each said and its stored rows without the
+ * numbers it did not say (a jar's target, a running total came from somewhere else: shown, they get copied into the new
+ * row). The only past numbers the model can have copied, so the polish checks its rows against these (values.ts).
+ */
+export function shownEntries(col: { id: string; fields: Pick<Field, "key" | "type">[] }, similar: PastEntry[]): { transcript: string; rows: Record<string, unknown>[] }[] {
+  const numeric = new Set(col.fields.filter((f) => f.type === "number" || f.type === "currency").map((f) => f.key));
+  return similar
+    .filter((x) => x.collectionId === col.id)
+    .slice(0, SHOWN_ENTRIES)
+    .map((e) => {
+      const said = saidNumbers(e.transcript);
+      return { transcript: e.transcript, rows: e.values.slice(0, SHOWN_ROWS).map((r) => withoutKeys(r, (k, v) => numeric.has(k) && !said.has(Number(v)))) };
+    });
+}
+
 /**
  * The EXTRACT model's view of the person's own entries in one table: similar past entries (what they said and what was
  * stored, without numbers they did not say) and the newest rows (without their numbers), so it follows their wording,
@@ -191,15 +211,12 @@ export function saidNumbers(transcript: string): Set<number> {
 export function extractContext(col: { id: string; fields: Field[] }, similar: PastEntry[], recent: RecentRows): string | null {
   const lines: string[] = [];
   const numeric = new Set(col.fields.filter((f) => f.type === "number" || f.type === "currency").map((f) => f.key));
-  for (const e of similar.filter((x) => x.collectionId === col.id).slice(0, 3)) {
-    // A number the past entry did not say (a jar's target, a running total) came from somewhere else: shown, it gets
-    // copied into the new row.
-    const said = saidNumbers(e.transcript);
-    const rows = e.values.slice(0, 2).map((r) => summarizeRow(col.fields, withoutKeys(r, (k, v) => numeric.has(k) && !said.has(Number(v))))).filter(Boolean);
+  for (const e of shownEntries(col, similar)) {
+    const rows = e.rows.map((r) => summarizeRow(col.fields, r)).filter(Boolean);
     if (rows.length) lines.push(`- said "${e.transcript.slice(0, 120)}" -> saved ${rows.join(" | ")}`);
   }
   // The newest rows show wording, units and choices; their numbers belong to other entries and are left out.
-  for (const r of (recent.get(col.id) ?? []).slice(0, 2)) {
+  for (const r of (recent.get(col.id) ?? []).slice(0, SHOWN_ROWS)) {
     const s = summarizeRow(col.fields, withoutKeys(r, (k) => numeric.has(k)));
     if (s) lines.push(`- recent row: ${s}`);
   }

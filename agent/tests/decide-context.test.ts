@@ -9,7 +9,7 @@ import { test } from "node:test";
 import type { listCollections } from "@/lib/apps";
 import type { App, Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { BUCKETS, bucketOf, calibrate, curve, emptyTable, isotonic, type CalibrationTable } from "@/lib/ingest/calibration";
-import { extractContext, memoryShares, summarizeRow, within, type PastEntry } from "@/lib/ingest/memory";
+import { extractContext, memoryShares, shownEntries, summarizeRow, within, type PastEntry } from "@/lib/ingest/memory";
 import { parseValues } from "@/lib/ingest/parse";
 import { fillability, fuseRoute, isQuestion, NONE_KEY, rescue, tableScores } from "@/lib/ingest/plan";
 import { cleanTextSpan } from "@/lib/ingest/record";
@@ -257,6 +257,10 @@ test("memory: rows summarised in the table's own labels; extract context only fo
   assert.doesNotMatch(context, /Dune/);
   assert.match(context, /never copy a value/);
   assert.equal(extractContext(HABIT, similar, new Map()), null);
+  // What EXTRACT is shown of a similar entry is its rows without the numbers it did not say; the polish checks these.
+  const shown = shownEntries(BILLS, [past(BILLS.id, "acme three hundred", 0.7, true, [{ client: "Acme", fee: 300 }, { client: "Acme", fee: 999 }])]);
+  assert.deepEqual(shown, [{ transcript: "acme three hundred", rows: [{ client: "Acme", fee: 300 }, { client: "Acme" }] }]);
+  assert.deepEqual(shownEntries(BILLS, similar.slice(1)), []);
 });
 
 test("within: a slow read is dropped at the deadline, a failed one becomes the fallback", async () => {

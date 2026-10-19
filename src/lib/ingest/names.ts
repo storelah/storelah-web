@@ -43,6 +43,8 @@ const AFTER_NOUN = new RegExp(String.raw`\s+(?:${DETERMINER}|for|with|to|from|at
 const SPEAKER_VERB = /^(?:spent|paid|pay|bought|had|got|gave|sent|lent|borrowed|owe|owes|owed|received|told|met|called|asked|charged|billed|invoiced)$/i;
 
 const isTitleCase = (s: string) => s.split(/\s+/).every((w) => !/\p{L}/u.test(w) || /^\p{Lu}/u.test(w) || /^(?:of|the|a|an|and|in|on|to|for|with)$/i.test(w));
+/** A title ("The Hobbit", "Into the Wild"): title case, and more than one capitalised word. */
+const isTitle = (s: string) => isTitleCase(s) && /^\p{Lu}/u.test(s) && s.split(/\s+/).length > 1 && s.split(/\s+/).filter((w) => /^\p{Lu}/u.test(w)).length > 1;
 
 type FieldLike = Pick<Field, "type" | "key" | "label"> & { description?: string | null };
 
@@ -85,10 +87,13 @@ export function learnedLeads(field: string, said: SaidRows[], min = 2): Set<stri
   return new Set([...seen].filter(([, vs]) => vs.size >= min).map(([w]) => w));
 }
 
-/** A stored value that is itself "<verb> <determiner> <thing>": the person keeps the action in this field. */
+/**
+ * A stored value that is itself "<verb> <determiner> <thing>", written either way ("fix the fence", "Fix the fence"):
+ * the person keeps the action in this field. A title ("Into the Wild") is a name, not an action.
+ */
 const holdsAction = (v: string) => {
   const m = VERB_DET.exec(v.trim());
-  return !!m && !PREPOSITION.test(m[1]) && !new RegExp(`^${DETERMINER}$`, "i").test(m[1]) && !TIME_WORD.test(v.trim().slice(m[0].length)) && !/^\p{Lu}/u.test(v.trim());
+  return !!m && !PREPOSITION.test(m[1]) && !new RegExp(`^${DETERMINER}$`, "i").test(m[1]) && !TIME_WORD.test(v.trim().slice(m[0].length)) && !isTitle(v.trim());
 };
 
 /** An entry whose stored value came after "<verb> <determiner>" in what was said: the person's own entries show the cut. */
@@ -147,7 +152,7 @@ export function nounPhrase(
     const v = /^(\p{L}+)\s+(\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*){0,2})(?=$|\s)/u.exec(s);
     if (v && SPEAKER_VERB.test(v[1])) return v[2];
   }
-  if (isTitleCase(s) && /^\p{Lu}/u.test(s) && s.split(/\s+/).length > 1 && s.split(/\s+/).filter((w) => /^\p{Lu}/u.test(w)).length > 1) return original;
+  if (isTitle(s)) return original;
   // Words this person says before a value of the field ("siram" before "pokok cili").
   const leads = past.leads ?? new Set<string>();
   let cut = false;

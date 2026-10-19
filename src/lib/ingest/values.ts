@@ -96,16 +96,19 @@ export function cleanTextFields(fields: Field[], rows: Row[]): Row[] {
   });
 }
 
-/** The person's earlier entries of the table, as the pipeline read them for the EXTRACT context (memory.ts). */
-export type TablePast = { said?: SaidRows[]; recent?: Row[] };
+/**
+ * The person's earlier entries of the table, as the pipeline read them for the EXTRACT context (memory.ts): the similar
+ * entries and the newest rows (their wording, for the name fields), and the rows EXTRACT was shown with their numbers
+ * (memory.ts shownEntries), the only past numbers the model can have copied.
+ */
+export type TablePast = { said?: SaidRows[]; recent?: Row[]; shown?: Row[] };
 
 /**
  * The LLM's rows made right where the transcript can tell: text values cleaned and name fields cut to their noun
  * phrase, numbers the entry never said dropped or unfused, "each" lists split, repeated takes folded.
  */
 export function polishRows(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[], past: TablePast = {}): Row[] {
-  const pastRows = [...(past.said ?? []).flatMap((e) => e.rows), ...(past.recent ?? [])];
-  const grounded = groundNumbers(fields, cleanTextFields(fields, rows), parsed, pastRows, transcript).rows;
+  const grounded = groundNumbers(fields, cleanTextFields(fields, rows), parsed, past.shown ?? [], transcript).rows;
   return collapseRepeats(transcript, splitEach(transcript, parsed, fields, nameFields(fields, grounded, past.said, past.recent, transcript)));
 }
 
@@ -130,6 +133,12 @@ export function keepPlaced(fields: Field[], rows: Row[], built: Row): Row[] {
 /** A spoken decimal point or a fraction right after a number: "point five", "perpuluhan lima", "1/2", "½". */
 const DECIMAL_AFTER = /^\s*(?:point|perpuluhan|titik|dot|half|quarter|setengah|suku|[½¼¾]|\d+\/\d+)/i;
 
+/**
+ * A count said in words the parser does not read as a number ("a couple of", "a pair of", "half a dozen", "twice"): the
+ * model's number for it was said, whatever the earlier rows hold. Grammar words, not items.
+ */
+const COUNT_WORD = /\b(?:couple|pairs?|dozens?|twice|thrice|double|triple|twins?|both|half|sepasang|pasang|sedozen|separuh|setengah)\b/i;
+
 /** How many of the smaller unit make one of the larger one in a compound measure ("2 h 30 min", "3 kg 200 g", "5 ft 6 in"). */
 const SUBUNITS = [60, 100, 1000, 12, 16];
 
@@ -148,9 +157,10 @@ export type NumberFix = { field: string; from: number; to: number | null; why: "
 
 /**
  * The LLM's numbers checked against what the entry says, for the two mistakes it makes from its context:
- *  - copied: a number the entry never says (in any unit) that is the same field's value in one of the person's earlier
- *    rows of this table is that row's value, not this entry's ("put 50 into the trip jar" keeping the jar's old target
- *    and balance): it becomes null;
+ *  - copied: a number the entry never says (in any unit) that is the same field's value in one of the earlier rows the
+ *    model was shown (`past`) is that row's value, not this entry's ("put 50 into the trip jar" keeping the jar's old
+ *    target and balance): it becomes null. Not when the entry says a count in words the parser does not read ("a
+ *    couple of", "half a dozen"): small counts repeat in a table, and the model's reading of it is what was said;
  *  - fused: a number with hundredths or tenths that is two numbers said apart, its whole part and its decimals as
  *    separate values ("22 ringgit coffee, 5 ringgit" read as 22.05 or 22.5): it becomes the later one said, as a
  *    correction replaces what it corrects. A price said as one ("twelve fifty", "two and a half") is one parsed value
@@ -178,13 +188,14 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
     const n = b.value as number;
     return SUBUNITS.some((k) => n > 0 && n < k && Math.abs((a.value as number) + n / k - v) <= 1e-6 * Math.max(1, Math.abs(v)));
   };
+  const countWord = COUNT_WORD.test(transcript);
   const out = rows.map((r) => {
     let row = r;
     for (const f of fields) {
       const v = r[f.key];
       // 0 is the model's reading of "free" or "none", not a copy.
       if (!numeric(f) || typeof v !== "number" || !Number.isFinite(v) || v === 0 || said(v, parsed)) continue;
-      if (past.some((p) => p[f.key] === v)) {
+      if (!countWord && past.some((p) => p[f.key] === v)) {
         row = { ...row, [f.key]: null };
         fixes.push({ field: f.key, from: v, to: null, why: "copied" });
         continue;

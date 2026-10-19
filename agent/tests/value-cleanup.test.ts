@@ -177,6 +177,11 @@ test("a field that holds what to do keeps its verb: its description, its label, 
   // The person's own entries decide: stored as said, the action stays even where the table measures something.
   const LOG = [field("title", "Title", "text"), field("minutes", "Minutes", "number")];
   assert.equal(nameFields(LOG, [{ title: "call the bank" }], [], [{ title: "email the landlord" }])[0].title, "call the bank");
+  // Written with a capital (a form, the model's own rows), they are still actions; a title is not.
+  const JOBS = [field("item", "Item", "text"), field("cost", "Cost", "currency")];
+  assert.equal(nameFields(JOBS, [{ item: "Fix the gate" }], [], [{ item: "Fix the fence" }, { item: "Paint the wall" }])[0].item, "Fix the gate");
+  assert.equal(nameFields(JOBS, [{ item: "fix the gate" }], [], [{ item: "fix the fence" }])[0].item, "fix the gate");
+  assert.equal(nameFields(JOBS, [{ item: "bought the gate" }], [], [{ item: "Read The Hobbit" }])[0].item, "gate");
   // Stored cut, they teach the cut even in a table that measures nothing.
   const cutBefore = [{ transcript: "visited the museum", rows: [{ title: "museum" }] }];
   assert.equal(nameFields(NOTES, [{ title: "toured the castle" }], cutBefore)[0].title, "castle");
@@ -248,6 +253,23 @@ test("a number the entry never said is not copied from the person's earlier rows
   assert.deepEqual(groundNumbers(HERBS.fields, [{ herb: "mint", water_ml: 1500 }], parseValues(w, ctx), [{ water_ml: 1500 }]).rows, [{ herb: "mint", water_ml: 1500 }]);
   // A number nobody had before is the model's own reading and is kept.
   assert.deepEqual(groundNumbers(POTS.fields, [{ pot: "bike", goal: 950 }], parseValues("bike pot", ctx), past).rows, [{ pot: "bike", goal: 950 }]);
+  // A count said in words the parser does not read is said, whatever the earlier rows hold.
+  const FRUIT = table([field("item", "Item", "text"), field("qty", "Qty", "number"), field("price", "Price", "currency")]);
+  const before = [{ item: "mango", qty: 2, price: 4 }, { item: "eggs", qty: 6, price: 7 }];
+  for (const [t, qty] of [["bought a couple of mangoes for RM5", 2], ["a pair of socks RM12", 2], ["half a dozen eggs RM7", 6]] as const) {
+    const out = groundNumbers(FRUIT.fields, [{ item: "x", qty, price: Number(/\d+/.exec(t)![0]) }], parseValues(t, ctx), before, t);
+    assert.equal(out.rows[0].qty, qty, t);
+  }
+});
+
+test("polishRows checks copies only against the numbers the model was shown", () => {
+  const FRUIT = table([field("item", "Item", "text"), field("qty", "Qty", "number"), field("price", "Price", "currency")]);
+  const t = "mangoes RM5";
+  // The newest rows reach EXTRACT without their numbers: a value they hold cannot have been copied from them.
+  const recent = [{ item: "mango", qty: 3, price: 4 }];
+  assert.equal(polishRows(t, parseValues(t, ctx), FRUIT.fields, [{ item: "mangoes", qty: 3, price: 5 }], { recent })[0].qty, 3);
+  // A similar entry's number it said was shown, and is not this entry's.
+  assert.equal(polishRows(t, parseValues(t, ctx), FRUIT.fields, [{ item: "mangoes", qty: 3, price: 5 }], { recent, shown: [{ item: "mango", qty: 3, price: 4 }] })[0].qty, null);
 });
 
 test("two numbers said apart are never one decimal; the later one is the item's", () => {
@@ -329,7 +351,7 @@ test("polishRows applies the name and number checks to the model's rows", () => 
   const out = polishRows(t, parseValues(t, ctx), HERBS.fields, [{ herb: "watered the rosemary", water_ml: 250, when: null }]);
   assert.equal(out[0].herb, "rosemary");
   const j = "put thirty into the camera pot";
-  const rows = polishRows(j, parseValues(j, ctx), POTS.fields, [{ pot: "camera", goal: 2000, saved: 450 }], { recent: [{ pot: "camera", goal: 2000, saved: 450 }] });
+  const rows = polishRows(j, parseValues(j, ctx), POTS.fields, [{ pot: "camera", goal: 2000, saved: 450 }], { shown: [{ pot: "camera", goal: 2000, saved: 450 }] });
   assert.deepEqual(rows, [{ pot: "camera", goal: null, saved: null }]);
 });
 

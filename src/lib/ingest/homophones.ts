@@ -193,13 +193,15 @@ const numberToken = (w: string) => /^\p{N}/u.test(w) || isNumberWord(w);
  * The last word of `text` read as a number when it is a strong homophone ("tree", "free", "won", "ate", "fire"), the
  * text says no number yet, and one of the person's past entries (`past`, their saved or confirmed transcripts that read
  * like this one) is the same words with a number in that place: "<words> tree" after "<words> 7". The
- * person's own wording decides, never a list of items. Unchanged otherwise.
+ * person's own wording decides, never a list of items. At least two words must lead to it: one shared word ("<name>
+ * ate" after "<name> 120 ml") says nothing about the phrase being the same. A speech-to-text repair: the pipeline runs
+ * it on a voice capture only, as a typed word is what was meant. Unchanged otherwise.
  */
 export function repairFromPast(text: string, past: readonly string[]): { text: string; fixes: HomophoneFix[] } {
   const toks = tokens(text);
   const last = toks[toks.length - 1];
   const to = last ? STRONG[last.word] : undefined;
-  if (!last || !to || toks.length < 2 || toks.some((t) => numberToken(t.word))) return { text, fixes: [] };
+  if (!last || !to || toks.length < 3 || toks.some((t) => numberToken(t.word))) return { text, fixes: [] };
   if (!/^[\s.,!?]*$/.test(text.slice(last.end))) return { text, fixes: [] };
   const head = toks.slice(0, -1).map((t) => t.word);
   const said = past.some((p) => {

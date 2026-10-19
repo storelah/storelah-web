@@ -53,6 +53,7 @@ import {
   habitShares,
   memoryShares,
   recentRows,
+  shownEntries,
   similarEntries,
   subjectWeighted,
   tenantHabits,
@@ -639,9 +640,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const similar = await within(similarP, deadline - Date.now(), []);
   const recentRowsByTable = await within(recentP, deadline - Date.now(), new Map() as RecentRows);
   stage("memory", Date.now() - m0);
-  // A phrase that ends in a number's homophone and says no number, which the person saved before with a number in that
-  // place ("<words> tree" after "<words> 7"), is read with that number (homophones.ts repairFromPast).
-  const pastFix = repairFromPast(transcript, similar.map((e) => e.transcript));
+  // A heard phrase that ends in a number's homophone and says no number, which the person saved before with a number in
+  // that place ("<words> tree" after "<words> 7"), is read with that number (homophones.ts repairFromPast). Voice only,
+  // like the other speech-to-text repairs: a typed word cannot be a mishearing.
+  const pastFix = input.kind === "voice" ? repairFromPast(transcript, similar.map((e) => e.transcript)) : { text: transcript, fixes: [] };
   if (pastFix.fixes.length) transcript = pastFix.text;
   const memoryCtx: DecideContext = { similar, recent: recentRowsByTable };
   const contextFor = (col: CollectionCtx) => extractContext(col, similar, recentRowsByTable);
@@ -649,6 +651,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const pastOf = (col: CollectionCtx): TablePast => ({
     said: similar.filter((e) => e.collectionId === col.id).map((e) => ({ transcript: e.transcript, rows: e.values })),
     recent: recentRowsByTable.get(col.id) ?? [],
+    shown: shownEntries(col, similar).flatMap((e) => e.rows),
   });
 
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.

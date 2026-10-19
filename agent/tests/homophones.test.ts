@@ -174,6 +174,9 @@ test("a phrase ending in a homophone reads as the number the person said in that
   assert.deepEqual(repairFromPast("soto ayam tree", past).fixes, [{ from: "tree", to: "three", index: 10 }]);
   // Only the same words with a number in that place, only a phrase without a number, only at its end.
   assert.equal(repairFromPast("soto tree", past).text, "soto tree");
+  // One shared word in front is not the same phrase.
+  assert.equal(repairFromPast("soto tree", ["soto 7"]).text, "soto tree");
+  assert.equal(repairFromPast("Baby ate", ["baby 120 ml"]).text, "Baby ate");
   assert.equal(repairFromPast("lemon tree", past).text, "lemon tree");
   assert.equal(repairFromPast("soto ayam tree 5", past).text, "soto ayam tree 5");
   assert.equal(repairFromPast("soto ayam tree", ["soto ayam special"]).text, "soto ayam tree");
