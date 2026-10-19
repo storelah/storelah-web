@@ -343,7 +343,12 @@ describe("uploadCapture", () => {
     expect(headers.get("x-client")).toBe("ios");
     expect(headers.get("cookie")).toBe("better-auth.session_token=abc");
     expect(headers.get("content-type")).toBe("application/json");
-    expect(JSON.parse(init.body as string)).toEqual({ text: "nasi lemak", appId: "app-1", key: "key-12345" });
+    expect(JSON.parse(init.body as string)).toEqual({
+      text: "nasi lemak",
+      appId: "app-1",
+      key: "key-12345",
+      recordedAt: 1,
+    });
   });
 
   it("ends the session on a 401 (as apiFetch does) and still hands the queue the answer", async () => {
@@ -367,7 +372,7 @@ describe("uploadCapture", () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     await uploadCapture(item("key-12345"));
     const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
-    expect(JSON.parse(init.body as string)).toEqual({ text: "nasi lemak", key: "key-12345" });
+    expect(JSON.parse(init.body as string)).toEqual({ text: "nasi lemak", key: "key-12345", recordedAt: 1 });
   });
 });
 
@@ -410,7 +415,8 @@ describe("uploadCapture (a recording)", () => {
     fsMock.uploadAsync.mockResolvedValueOnce({ status: 202, body: '{"captureId":"c7"}', headers: {} });
     expect(await uploadCapture(voice())).toEqual({ status: 202, json: { captureId: "c7" }, retryAfter: null });
     const options = fsMock.uploadAsync.mock.calls[0][2] as FileSystem.UploadOptionsMultipart;
-    expect(options.parameters).toEqual({ key: "key-12345" });
+    // recordedAt: when it was recorded, so a late upload is never tagged with where the phone is by then.
+    expect(options.parameters).toEqual({ key: "key-12345", recordedAt: "1" });
   });
 
   it("deletes the copy of the recording the upload leaves, whether it is answered or fails", async () => {
