@@ -17,6 +17,11 @@
  *    RM 50"): that currency is the amount's own prefix, so the word before it is the ordinary word. Digits after any
  *    currency word count; a number word only after a prefix currency (the parser's own list), since "to ringgit fifty"
  *    is the "two ringgit fifty" form;
+ *  - "tree" and "ate" also as the last word of a phrase that names something and has no number yet ("chicken rice
+ *    tree", "teh tarik ate, and ..."), for a tenant with a money field: that is where an entry's price goes. Never after
+ *    a pronoun or a determined noun ("I ate", "the dog ate"),
+ *    and never when the word is in the person's own vocabulary (their apps, tables, categories and the words they
+ *    write: a plant log with a "lemon tree" keeps it);
  *  - never after an article or a possessive ("the tree", "a free ride"); the short function words (for, to, too) never
  *    before a time unit ("worked for hours" stays), and never right after a number or a currency word or within a few
  *    words of "from" ("100 ringgit to dollars", "from euro to dollars": a conversion), since there they are far more
@@ -43,6 +48,10 @@ export type NumberContext = {
   units: Set<string>;
   /** "won" is the Korean currency for a tenant that uses KRW: then it is never read as "one". */
   wonIsCurrency: boolean;
+  /** The tenant has a money field: a phrase that names something then usually ends in its price. */
+  money?: boolean;
+  /** The words the person uses themselves, lower-cased (their key terms): a homophone among them is never read at a phrase end. */
+  vocabulary?: Set<string>;
 };
 
 export type HomophoneFix = { from: string; to: string; index: number };
@@ -68,6 +77,10 @@ const BLOCKERS = new Set(["a", "an", "the", "this", "that", "these", "those", "m
  */
 const STRONG: Record<string, string> = { tree: "three", free: "three", won: "one", ate: "eight" };
 const WEAK: Record<string, string> = { for: "four", fore: "four", to: "two", too: "two", tu: "two" };
+/** Strong homophones read as a number at the end of a phrase that names something ("chicken rice tree"). */
+const PHRASE_END = new Set(["tree", "ate"]);
+/** Words before a phrase-end homophone that make it the verb or the noun ("I ate", "they ate", "who ate"). */
+const SUBJECTS = new Set(["i", "we", "you", "he", "she", "they", "it", "who", "everyone", "everybody", "someone", "somebody", "nobody", "and", "or", "of", "for", "to", "in", "on", "at", "with", "from", "by"]);
 
 /** A word without a plural "s" ("dollars" → "dollar", "kgs" → "kg"); short words stay. */
 const singular = (w: string) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
@@ -77,7 +90,7 @@ const singular = (w: string) => (w.length > 3 && w.endsWith("s") && !w.endsWith(
  * own currency reads in the tenant's (`profile.currency`, src/lib/ingest/locale.ts), and the tenant's currency is
  * named as Intl names it in their locale, so a currency missing from CURRENCY_WORDS is still understood.
  */
-export function numberContext(fields: readonly NumberFieldLike[], profile: { currency?: string; locale?: string } = {}): NumberContext {
+export function numberContext(fields: readonly NumberFieldLike[], profile: { currency?: string; locale?: string } = {}, vocabulary: Iterable<string> = []): NumberContext {
   const currencies = new Set(COMMON_CURRENCIES);
   const prefixes = new Set(moneyPrefixes(undefined));
   const fallback = (profile.currency || "MYR").toUpperCase();
@@ -99,7 +112,10 @@ export function numberContext(fields: readonly NumberFieldLike[], profile: { cur
     }
   }
   if (wonIsCurrency) currencies.add("won");
-  return { enabled, currencies, prefixes, units, wonIsCurrency };
+  const words = new Set<string>();
+  for (const term of vocabulary) for (const w of tokens(term)) words.add(w.word);
+  const money = fields.some((f) => f.type === "currency");
+  return { enabled, currencies, prefixes, units, wonIsCurrency, money, vocabulary: words };
 }
 
 type Tok = { word: string; start: number; end: number };
@@ -166,6 +182,13 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
     // "RM tree": a prefix currency said before the number (the parser's list, as in `opensAmount`). Only the strong
     // homophones ("USD to MYR" keeps its "to").
     if (!number && strong && prev && ctx.prefixes.has(prev) && !(word === "won" && prev === "won")) number = true;
+    // "chicken rice tree": the last word of a phrase that names something and says no number yet, where its amount goes.
+    const det = i > 1 && adjacent(text, toks[i - 2], toks[i - 1]) ? toks[i - 2].word : null;
+    if (!number && ctx.money && PHRASE_END.has(word) && !next && prev && /^\p{L}+$/u.test(prev) && !SUBJECTS.has(prev) && !(det && BLOCKERS.has(det)) && !isCurrency(prev) && !ctx.vocabulary?.has(word)) {
+      let k = i - 1;
+      while (k > 0 && adjacent(text, toks[k - 1], toks[k])) k--;
+      number = !toks.slice(k, i).some((t) => /^\p{N}/u.test(t.word) || isNumberWord(t.word) || STRONG[t.word] || isCurrency(t.word));
+    }
     if (!number) continue;
     const to = strong ?? weak;
     fixes.push({ from: text.slice(tok.start, tok.end), to: withCase(text.slice(tok.start, tok.end), to), index: tok.start });

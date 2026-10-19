@@ -79,6 +79,34 @@ export const CURRENCY_WORDS: Record<string, string[]> = {
   LKR: ["rupee", "lkr"],
 };
 
+/** Everyday qualifiers people put before a currency name that Intl's English names do not carry ("american dollars"). */
+const QUALIFIER_ALIASES: Record<string, string> = { american: "USD", aussie: "AUD", sing: "SGD" };
+let qualifiers: Map<string, string> | null = null;
+/**
+ * The words that say WHICH currency a shared name is ("US dollars", "Singapore dollars", "Hong Kong dollars",
+ * "Japanese yen"), lower-cased, mapped to the ISO code: everything before the last word of each currency's English name
+ * from Intl (and that phrase's last word alone, "korean" for "south korean"), plus a few everyday aliases. Built once.
+ */
+function currencyQualifiers(): Map<string, string> {
+  if (qualifiers) return qualifiers;
+  const out = new Map<string, string>(Object.entries(QUALIFIER_ALIASES));
+  const DN = (Intl as unknown as { DisplayNames?: new (l: string[], o: { type: string }) => { of(c: string): string | undefined } }).DisplayNames;
+  for (const code of Object.keys(CURRENCY_WORDS)) {
+    try {
+      const words = (DN ? new DN(["en"], { type: "currency" }).of(code) : undefined)?.toLowerCase().split(/\s+/) ?? [];
+      if (words.length < 2 || !words.every((x) => /^[a-z]+$/.test(x))) continue;
+      const q = words.slice(0, -1);
+      if (!out.has(q.join(" "))) out.set(q.join(" "), code);
+      const tail = q[q.length - 1];
+      if (q.length > 1 && tail.length >= 4 && !out.has(tail)) out.set(tail, code);
+    } catch {
+      // No names in this engine: only the aliases count.
+    }
+  }
+  qualifiers = out;
+  return out;
+}
+
 const names = new Map<string, string[]>();
 /**
  * The spoken names of a currency from Intl, lower-cased: the last word of its singular and plural names in `locale` and
@@ -203,6 +231,34 @@ const EN_TEENS: Record<string, number> = { ten: 10, eleven: 11, twelve: 12, thir
 const EN_TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 const MS_UNITS: Record<string, number> = { kosong: 0, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, lapan: 8, sembilan: 9 };
 
+/** Words that read 0. A lone one next to other words is part of a name ("kopi o kosong", "coke zero"), not a value. */
+const ZERO_WORDS = new Set(["zero", "kosong"]);
+/** Spoken fractions, English and Malay: "dua setengah", "two and a half", "three quarters of an hour", "suku jam". */
+const HALF_WORDS = ["half", "setengah", "separuh"];
+const QUARTER_WORDS = ["quarter", "quarters", "suku"];
+/** Ordinal words for a day of the month ("by the thirtieth", "on the twenty first"). Units combine with twenty/thirty. */
+const ORDINALS: Record<string, number> = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10,
+  eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17,
+  eighteenth: 18, nineteenth: 19, twentieth: 20, thirtieth: 30,
+};
+/**
+ * Words said before a day of the month and which one they mean: "by the 30th" is the next 30th (a deadline), "on the
+ * 1st" the most recent one (an entry is mostly about what happened, as with a bare weekday), "since the 5th" a past one.
+ */
+const DAY_CUES: Record<string, "next" | "bare"> = { on: "bare", pada: "bare", since: "bare", from: "bare", by: "next", due: "next", before: "next", until: "next", till: "next", sebelum: "next" };
+/**
+ * Words that can follow a day of the month in the same phrase ("the 15th at 3pm", "the 30th please"). Any other word
+ * makes the ordinal a rank, not a date ("the 2nd floor", "the 3rd set").
+ */
+const AFTER_DAY = new Set(["at", "around", "about", "jam", "pukul", "morning", "afternoon", "evening", "night", "pagi", "petang", "malam", "this", "next", "and", "dan", "then", "please", "lah", "ok", "okay", "yeah", "ya"]);
+/** Words that never belong to a name next to a number: function words, pronouns, money verbs and list words. */
+const FUNCTION_WORDS = new Set([
+  "and", "or", "dan", "atau", "the", "a", "an", "of", "for", "to", "at", "in", "on", "with", "by", "from", "untuk", "pada", "ke", "di", "dari", "dengan",
+  "is", "was", "are", "i", "me", "my", "we", "you", "it", "saya", "aku", "each", "both", "per", "total", "about", "around", "only", "je", "jer", "lagi",
+  "more", "another", "plus", "then", "also", "point", "said", "say",
+]);
+
 type NumWord = { kind: "unit" | "teen" | "tens" | "hundred" | "thousand" | "puluh" | "belas" | "dozen"; n: number };
 
 function numWord(w: string): NumWord | null {
@@ -290,6 +346,20 @@ function weekdayDate(today: string, wd: number, mode: "last" | "next" | "bare" |
   return addDays(today, -(mode === "last" ? back || 7 : back));
 }
 
+/**
+ * The date of day `day` of a month near today: "next" is the first one on or after today (a deadline: "by the 30th"),
+ * "bare" the most recent one on or before today. A month without that day (the 31st in a short month) is skipped.
+ */
+function dayOfMonth(today: string, day: number, mode: "next" | "bare"): string | null {
+  const [y, m] = today.split("-").map(Number);
+  for (let k = 0; k <= 12; k++) {
+    const idx = m - 1 + (mode === "next" ? k : -k);
+    const v = ymd(y + Math.floor(idx / 12), (((idx % 12) + 12) % 12) + 1, day);
+    if (v && (mode === "next" ? v >= today : v <= today)) return v;
+  }
+  return null;
+}
+
 // ---------- Parser ----------
 
 type Draft = Omit<Candidate, "key">;
@@ -358,7 +428,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     let j = i;
     // "a hundred", "a dozen", "a half", "an hour" (no: "an" only before half/hundred/thousand/dozen)
     let lead = 0;
-    if ((tok.t === "a" || tok.t === "an") && toks[i + 1] && !used[i + 1] && ["hundred", "thousand", "dozen", "half"].includes(toks[i + 1].t)) {
+    if ((tok.t === "a" || tok.t === "an") && toks[i + 1] && !used[i + 1] && ["hundred", "thousand", "dozen", "half", "quarter"].includes(toks[i + 1].t)) {
       lead = 1;
       j = i + 1;
     }
@@ -367,7 +437,12 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       if (isWord(end, "a", "an") && toks[end + 1] && (toks[end + 1].t in UNITS)) end++; // "half an hour"
       return { value: 0.5, end };
     }
-    if (toks[j].t === "one" && (ONE_PRONOUN_BEFORE.has(toks[i - 1]?.t ?? "") || toks[j + 1]?.t === "of")) return null;
+    // "suku jam", "a quarter kilo", "a quarter of an hour": a quarter of the unit said after it (never alone).
+    if (toks[j].t === "suku" || toks[j].t === "quarter") {
+      const end = ofA(j + 1);
+      return unitAt(end) ? { value: 0.25, end } : null;
+    }
+    if (toks[j].t === "one" && (ONE_PRONOUN_BEFORE.has(toks[i - 1]?.t ?? "") || toks[j + 1]?.t === "of" || (!lead && describedOne(i)))) return null;
     let total = 0;
     let group = lead;
     let last: NumWord["kind"] | null = lead ? "unit" : null;
@@ -422,11 +497,68 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     return withHalf(total + group, end);
   }
 
-  /** "one and a half", "dua setengah": add the half. */
+  /**
+   * "one and a half", "dua setengah", "two and a quarter": add the fraction. "three quarters of an hour", "tiga suku
+   * jam": that many quarters of the unit said after them (only before a unit: "jam dua suku" is a quarter past two).
+   */
   function withHalf(value: number, end: number): Num {
-    if (isWord(end, "and", "dan") && isWord(end + 1, "a") && isWord(end + 2, "half")) return { value: value + 0.5, end: end + 3 };
+    if (isWord(end, "and", "dan") && isWord(end + 1, "a") && isWord(end + 2, "half", "quarter")) return { value: value + (toks[end + 2].t === "half" ? 0.5 : 0.25), end: end + 3 };
     if (isWord(end, "setengah", "half")) return { value: value + 0.5, end: end + 1 };
+    if (Number.isInteger(value) && value >= 1 && value <= 3 && isWord(end, ...QUARTER_WORDS)) {
+      const k = ofA(end + 1);
+      if (unitAt(k)) return { value: value / 4, end: k };
+    }
     return { value, end };
+  }
+
+  /** Past an "of a" / "of an" at k ("a quarter of an hour"), when a unit follows it; else k. */
+  function ofA(k: number): number {
+    if (isWord(k, "of") && isWord(k + 1, "a", "an") && unitAt(k + 2)) return k + 2;
+    return k;
+  }
+
+  /** True when token k is a unit word ("jam", "kg", "hour"). */
+  function unitAt(k: number): boolean {
+    const x = w(k);
+    return x !== undefined && x in UNITS;
+  }
+
+  /**
+   * "one" right after a describing word that follows a determiner ("the blue one", "a big one", "that other one"):
+   * the pronoun, not the number.
+   */
+  function describedOne(i: number): boolean {
+    const det = toks[i - 2]?.t;
+    return !!det && ["the", "that", "this", "a", "an", "my", "your", "which", "another"].includes(det) && nameWordAt(i - 1, i);
+  }
+
+  /**
+   * A fraction said after a whole amount and its currency ("dua ringgit setengah" = 2.5, "five dollars and a quarter"),
+   * unless a word follows it in the same phrase that it describes instead ("five dollars half price").
+   */
+  function fractionAfter(k: number): Num | null {
+    let value = 0;
+    let end = k;
+    if (isWord(k, ...HALF_WORDS)) [value, end] = [0.5, k + 1];
+    else if (isWord(k, "suku")) [value, end] = [0.25, k + 1];
+    else if (isWord(k, "and", "dan") && isWord(k + 1, "a") && isWord(k + 2, "half", "quarter")) [value, end] = [toks[k + 2].t === "half" ? 0.5 : 0.25, k + 3];
+    else return null;
+    const nx = toks[end];
+    if (nx && !used[end] && nx.kind === "word" && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s)) && !FUNCTION_WORDS.has(nx.t) && !AFTER_DAY.has(nx.t) && !readDate(end)) return null;
+    return { value, end };
+  }
+
+  /**
+   * True when token k is a plain word that can be part of a name, in the same phrase as token `from` (no comma or full
+   * stop between): not a number, unit, currency, function word or money verb.
+   */
+  function nameWordAt(k: number, from: number): boolean {
+    const tok = toks[k];
+    if (!tok || used[k] || tok.kind !== "word") return false;
+    const [a, b] = k < from ? [toks[k].e, toks[from].s] : [toks[from].e, toks[k].s];
+    if (/[,.;:!?]/.test(lower.slice(a, b))) return false;
+    const x = tok.t;
+    return !numWord(x) && !(x in UNITS) && !MONEY_SUFFIX.has(x) && !MONEY_PREFIX.has(x) && !FUNCTION_WORDS.has(x) && !MONEY_CUES.test(x) && !(x in ORDINALS) && !HALF_WORDS.includes(x) && !QUARTER_WORDS.includes(x);
   }
 
   /** "12 ringgit 50 sen", "12 ringgit 50": the sen part after a whole amount. */
@@ -479,6 +611,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       if (isWord(end, "o") && isWord(end + 1, "clock")) end += 2;
       else if (isWord(end, "setengah", "half")) {
         m = 30;
+        end++;
+      } else if (isWord(end, "suku")) {
+        m = 15;
         end++;
       }
     }
@@ -546,6 +681,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       if ((t === "pagi" || t === "petang" || t === "tengahari") && isWord(i + 1, "tadi", "ni", "ini")) return { date: today, end: i + 2 };
       if (t === "tengah" && isWord(i + 1, "hari") && isWord(i + 2, "tadi")) return { date: today, end: i + 3 };
       if (t === "tadi" && !(toks[i - 1]?.t === "pagi" || toks[i - 1]?.t === "petang")) return { date: today, end: i + 1 };
+      // A day of the month: "by the 30th", "on the 1st", "due the twenty first", "the 15th at 3pm", "30 haribulan".
+      const dm = dayOfMonthAt(i);
+      if (dm) return dm;
       // weekdays: "last monday", "next friday", "this saturday", "isnin lepas", "jumaat depan", "hari rabu", "due friday"
       if ((t === "last" || t === "next" || t === "this" || t === "on" || t === "hari" || t === "due" || t === "by" || t === "coming") && toks[i + 1] && !used[i + 1] && toks[i + 1].t in WEEKDAYS && !isAmbiguousDay(i + 1)) {
         const mode = t === "last" ? "last" : t === "next" || t === "due" || t === "by" || t === "coming" ? "next" : t === "this" ? "this" : "bare";
@@ -587,6 +725,60 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     return null;
   }
 
+  /** A day of the month said as an ordinal at token k: "30th", "1st", "thirtieth", "twenty first". */
+  function readOrdinalDay(k: number): { day: number; end: number } | null {
+    const tok = toks[k];
+    if (!tok || used[k]) return null;
+    if (tok.kind === "num") {
+      const sfx = toks[k + 1];
+      if (!/^\d{1,2}$/.test(tok.t) || !sfx || used[k + 1] || sfx.s !== tok.e || !["st", "nd", "rd", "th"].includes(sfx.t)) return null;
+      const day = Number(tok.t);
+      return day >= 1 && day <= 31 ? { day, end: k + 2 } : null;
+    }
+    if (tok.kind !== "word") return null;
+    if (tok.t in ORDINALS) return { day: ORDINALS[tok.t], end: k + 1 };
+    const next = w(k + 1);
+    if ((tok.t === "twenty" || tok.t === "thirty") && next && ORDINALS[next] <= 9) {
+      const day = EN_TENS[tok.t] + ORDINALS[next];
+      return day <= 31 ? { day, end: k + 2 } : null;
+    }
+    return null;
+  }
+
+  /**
+   * A day of the month at token i, with the month it is in: after a cue ("by the 30th", "on the 1st", "due the
+   * twentieth"), "the" and digits ("the 15th"), or Malay "30 haribulan" / "30 hb". A month said after it is used ("on
+   * the 3rd of october"); otherwise the cue decides which month (DAY_CUES). Only where a date can end the phrase: "the
+   * 2nd floor" and "the 3rd set" are ranks.
+   */
+  function dayOfMonthAt(i: number): { date: string; end: number } | null {
+    const t = toks[i].t;
+    let od: { day: number; end: number } | null = null;
+    let mode: "next" | "bare" = "bare";
+    if (t in DAY_CUES) {
+      od = readOrdinalDay(isWord(i + 1, "the") ? i + 2 : i + 1);
+      mode = DAY_CUES[t];
+    } else if (t === "the" && toks[i + 1]?.kind === "num") od = readOrdinalDay(i + 1);
+    else if (toks[i].kind === "num" && /^\d{1,2}$/.test(t)) {
+      const day = Number(t);
+      const end = isWord(i + 1, "haribulan", "hb") ? i + 2 : isWord(i + 1, "hari") && isWord(i + 2, "bulan") ? i + 3 : 0;
+      if (end && day >= 1 && day <= 31) od = { day, end };
+    }
+    if (!od) return null;
+    let k = od.end;
+    if (isWord(k, "of")) k++;
+    const mo = w(k);
+    if (mo && mo in MONTHS) {
+      const yr = toks[k + 1]?.kind === "num" && /^\d{4}$/.test(toks[k + 1].t) && !used[k + 1] ? Number(toks[k + 1].t) : null;
+      const v = ymd(yr ?? year, MONTHS[mo], od.day);
+      return v ? { date: v, end: yr ? k + 2 : k + 1 } : null;
+    }
+    const nx = toks[od.end];
+    if (nx && nx.kind === "word" && !used[od.end] && !/[,.;:!?]/.test(lower.slice(toks[od.end - 1].e, nx.s)) && !AFTER_DAY.has(nx.t) && !MONEY_PREFIX.has(nx.t) && !MONEY_SUFFIX.has(nx.t)) return null;
+    const date = dayOfMonth(ctx.today, od.day, mode);
+    return date ? { date, end: od.end } : null;
+  }
+
   /** Short weekday names that are also ordinary words ("sat on", "sun"): only with a cue before them. */
   function isAmbiguousDay(k: number) {
     const t = toks[k].t;
@@ -611,6 +803,29 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     }
     return { date: weekdayDate(ctx.today, wd, mode), end };
   }
+
+  /**
+   * "US dollars", "Singapore dollars", "Japanese yen" at token k: a qualifier that names the currency (currencyQualifiers)
+   * and then a currency word, read as one currency word of that code.
+   */
+  function qualifiedAt(k: number): { code: string; end: number } | null {
+    const Q = currencyQualifiers();
+    for (const len of [2, 1]) {
+      const words = toks.slice(k, k + len);
+      if (words.length < len || words.some((x, d) => used[k + d] || x.kind !== "word")) continue;
+      const code = Q.get(words.map((x) => x.t).join(" "));
+      const name = w(k + len);
+      if (!code || !name) continue;
+      const own = new Set([...currencyNames(code, "en"), ...(CURRENCY_WORDS[code] ?? [])]);
+      if (MONEY_SUFFIX.has(name) || own.has(name)) return { code, end: k + len + 1 };
+    }
+    return null;
+  }
+
+  // Said with a currency word or sign (not only made money by a money verb): what the lone-number rule below reads.
+  let explicitAmount = false;
+  // Plain numbers read from one number word, with their token: maybe part of a name ("kopi o kosong") after all.
+  const lone: { d: Draft; k: number }[] = [];
 
   // ---------- Scan ----------
   for (let i = 0; i < toks.length; i++) {
@@ -646,6 +861,12 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       continue;
     }
 
+    // "the 2nd floor", "3rd set": a rank is part of the words, not a value (a date said this way was read above).
+    if (toks[i].kind === "num" && /^\d+$/.test(t) && toks[i + 1]?.s === toks[i].e && ["st", "nd", "rd", "th"].includes(toks[i + 1].t)) {
+      i++;
+      continue;
+    }
+
     // One-word Malay quantities: "sejam", "sekilo"
     if (t in SE_UNITS) {
       const [v, u] = SE_UNITS[t];
@@ -668,7 +889,10 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
         }
         // "RM 40 ringgit" says the currency twice ("RM5 RM10" is two amounts, not one)
         if (isWord(e2, ...MONEY_SUFFIX) && !CENTS.has(toks[e2].t) && !startsPrefixedAmount(e2)) e2++;
-        push("amount", round2(value), i, e2, toks[i].kind === "sym" ? toks[i].t : toks[i].t.toUpperCase());
+        // "US$20", "S$5": the qualifier written against the sign names the currency.
+        const q = toks[i].kind === "sym" && i > 0 && !used[i - 1] && toks[i - 1].e === toks[i].s ? currencyQualifiers().get(toks[i - 1].t) : undefined;
+        explicitAmount = true;
+        push("amount", round2(value), q ? i - 1 : i, e2, q ?? (toks[i].kind === "sym" ? toks[i].t : toks[i].t.toUpperCase()));
         i = e2 - 1;
         continue;
       }
@@ -680,14 +904,24 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     // Money with the currency after: "45 hinggit", "twelve bucks", "50 sen", "twelve fifty ringgit"
     const dec = readSpokenDecimal(n);
     const tryMoney = (num: Num): boolean => {
-      const suf = w(num.end);
-      if (!suf || !MONEY_SUFFIX.has(suf)) return false;
-      // "for 2 RM 45.50", "kopi 2 RM5": the RM leads the next number, so the 2 before it is a count, not ringgit.
-      if (startsPrefixedAmount(num.end)) return false;
-      let value = num.value;
+      let suf = w(num.end);
       let end = num.end + 1;
+      // "20 US dollars", "50 Singapore dollars": the qualifier and the name are one currency word of that code.
+      const q = suf && !MONEY_SUFFIX.has(suf) ? qualifiedAt(num.end) : null;
+      if (q) {
+        suf = q.code;
+        end = q.end;
+      } else if (!suf || !MONEY_SUFFIX.has(suf)) return false;
+      // "for 2 RM 45.50", "kopi 2 RM5": the RM leads the next number, so the 2 before it is a count, not ringgit.
+      else if (startsPrefixedAmount(num.end)) return false;
+      let value = num.value;
+      const f = CENTS.has(suf) ? null : fractionAfter(end);
       if (CENTS.has(suf)) value = value / 100;
-      else {
+      else if (f) {
+        // "dua ringgit setengah": two and a half ringgit.
+        value += f.value;
+        end = f.end;
+      } else {
         const c = readCents(end);
         if (c) {
           value += c.value;
@@ -701,6 +935,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
           }
         }
       }
+      explicitAmount = true;
       push("amount", round2(value), i, end, suf);
       i = end - 1;
       return true;
@@ -732,7 +967,16 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       }
     }
     push("number", n.value, i, n.end);
+    if (n.end === i + 1 && toks[i].kind === "word") lone.push({ d: drafts[drafts.length - 1], k: i });
     i = n.end - 1;
+  }
+
+  // A number word inside a name is part of the name, not a value: a zero word next to a name word ("kopi o kosong",
+  // "coke zero"), and, when the entry says its amount with a currency, any lone number word with name words on both
+  // sides (a name that starts with one, "seven up", is not caught). Its words stay in the text.
+  for (const { d, k } of lone) {
+    const inName = ZERO_WORDS.has(toks[k].t) ? nameWordAt(k - 1, k) || nameWordAt(k + 1, k) : explicitAmount && nameWordAt(k - 1, k) && nameWordAt(k + 1, k);
+    if (inName) drafts.splice(drafts.indexOf(d), 1);
   }
 
   /** True when tokens a..b-1 are all words (number words, not digits). */

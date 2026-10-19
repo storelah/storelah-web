@@ -40,7 +40,8 @@ import { captureScopes, fillability, fuseRoute, llmReason, routeOutcome, several
 import { buildRecord, cleanTextSpan, clockAt, type Clock } from "@/lib/ingest/record";
 import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
 import { monthFirst } from "@storelah/shared/capture/locale";
-import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, polishRows, recoverDecimals, sameEntry, type DecimalFix } from "@/lib/ingest/values";
+import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, polishRows, recoverDecimals, sameEntry, type DecimalFix, type TablePast } from "@/lib/ingest/values";
+import { nameFields } from "@/lib/ingest/names";
 import { calibrate, tenantCalibration, type Calibrated, type CalibrationTable } from "@/lib/ingest/calibration";
 import { extractContext, memoryShares, recentRows, similarEntries, within, type PastEntry, type RecentRows } from "@/lib/ingest/memory";
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
@@ -538,8 +539,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       const heard = stripVocabularyEcho(stripVocabularyEcho(tr.text, sttTerms, { minRun: 4, ordered: true }), names);
       if (heard !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${heard ? "stripped it" : "nothing else was heard"}`);
       // Number homophones ("tree ringgit" → "three ringgit") where only a number makes sense, when the tenant has a
-      // number or currency field to put it in (src/lib/ingest/homophones.ts).
-      const repaired = repairNumberHomophones(heard, numberContext(all.flatMap((c) => c.fields), await localeRead));
+      // number or currency field to put it in (src/lib/ingest/homophones.ts). The person's key terms are their own
+      // words: one of them is never read as a number at the end of a phrase.
+      const repaired = repairNumberHomophones(heard, numberContext(all.flatMap((c) => c.fields), await localeRead, sttTerms));
       transcript = repaired.text;
       language = tr.language;
       input.onTranscript?.(transcript, language);
@@ -573,6 +575,11 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   stage("memory", Date.now() - m0);
   const memoryCtx: DecideContext = { similar, recent: recentRowsByTable };
   const contextFor = (col: CollectionCtx) => extractContext(col, similar, recentRowsByTable);
+  // The same past entries as values: what the polish checks the model's rows against (values.ts polishRows).
+  const pastOf = (col: CollectionCtx): TablePast => ({
+    said: similar.filter((e) => e.collectionId === col.id).map((e) => ({ transcript: e.transcript, rows: e.values })),
+    recent: recentRowsByTable.get(col.id) ?? [],
+  });
 
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.
   const locale = await localeRead;
@@ -678,8 +685,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     const e0 = Date.now();
     const table = recordTable(apps, col);
     const built = buildRecord(table, transcript, parsed, decision.answers, cfg, clock);
+    const past = pastOf(col);
     const reason = several ?? llmReason(table, transcript, parsed, built, cfg) ?? (built.missing.length ? "missing required" : null);
-    if (!reason) return { rows: [built.data], built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0 };
+    // A name field holds the noun phrase, not the action said about it (names.ts).
+    if (!reason) return { rows: nameFields(col.fields, [built.data], past.said, past.recent), built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0 };
     report("extracting");
     const spec = speculative?.table.id === col.id ? await speculative.result : null;
     const extracted: Extracted | Error = spec && !(spec instanceof Error) ? spec : await extractEntries(transcript, col, clock.now, locale, contextFor(col)).catch((e: Error) => e);
@@ -690,11 +699,12 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       console.warn(`extraction failed, keeping the fast-path record: ${extracted.message}`);
       if (isBlankRecord(built.data)) throw extracted;
       // "X and Y, N each" still becomes one row per item without the model.
-      return { rows: polishRows(transcript, parsed, col.fields, [built.data]), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0 };
+      return { rows: polishRows(transcript, parsed, col.fields, [built.data], past), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0 };
     }
     // The model's rows made right where the transcript can tell (src/lib/ingest/values.ts): text values without filler,
-    // "N each" lists one row per item, a repeated take one row.
-    const rows = polishRows(transcript, parsed, col.fields, mergeLabels(extracted.entries, labels));
+    // "N each" lists one row per item, a repeated take one row, name fields their noun phrase, and no number the entry
+    // did not say copied from the earlier rows the model was shown.
+    const rows = polishRows(transcript, parsed, col.fields, mergeLabels(extracted.entries, labels), past);
     return { rows, built, path, reason, extracted, ms: extracted.ms, wait, attempts: extracted.attempts };
   };
 
