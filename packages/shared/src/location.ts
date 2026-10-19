@@ -257,3 +257,45 @@ export const typePlace = (text: string): PlaceDraft => ({ text, stored: text ===
 export function syncPlaceDraft(draft: PlaceDraft, value: unknown): PlaceDraft {
   return Object.is(draft.stored, value) ? draft : placeDraft(value);
 }
+
+/**
+ * A row with every device place taken out (a location value that has coordinates becomes null), for the copies kept on a
+ * capture row: the place lives only in the entry itself (POST /api/captures/:id "locate"). A place the person said
+ * (words, no coordinates) stays, as the transcript holds it anyway.
+ */
+export function stripDevicePlaces(row: Record<string, unknown>): Record<string, unknown> {
+  let changed = false;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) {
+    const coords =
+      !!v &&
+      typeof v === "object" &&
+      !Array.isArray(v) &&
+      isNum((v as { lat?: unknown }).lat) &&
+      isNum((v as { lng?: unknown }).lng);
+    out[k] = coords ? null : v;
+    if (coords) changed = true;
+  }
+  return changed ? out : row;
+}
+
+/**
+ * A saved capture's rows as Notifications shows them: each row's location values taken from its record as it is now
+ * (`records[i]` is the record of `rows[i]`, null once deleted), so a place attached after the save shows, and goes with
+ * the entry when it is deleted.
+ */
+export function withRecordPlaces(
+  fields: readonly { key: string; type: string }[],
+  rows: readonly Record<string, unknown>[],
+  records: readonly (Record<string, unknown> | null | undefined)[],
+): Record<string, unknown>[] {
+  const keys = fields.filter((f) => f.type === "location").map((f) => f.key);
+  if (keys.length === 0) return [...rows];
+  return rows.map((row, i) => {
+    const rec = records[i];
+    if (!rec) return row;
+    const out = { ...row };
+    for (const k of keys) if (k in rec) out[k] = rec[k];
+    return out;
+  });
+}

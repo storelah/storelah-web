@@ -12,6 +12,7 @@ import { runCapture, type CaptureInput, type CaptureResult, type CaptureSuggesti
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { getObjectBytes } from "@/lib/storage/s3";
+import { wantsLocation, withRecordPlaces } from "@storelah/shared/location";
 import { withUsageContext, type UsageContext } from "@/lib/usage/context";
 import { recordRequest, recordStep } from "@/lib/usage/queue";
 import { UNFILLED_PREFIX, type HeldPlaceOption } from "@/lib/held-reason";
@@ -309,7 +310,20 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
       .where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, cap.collectionId)))
       .limit(1);
     if (!col) return { capture: cap, suggestionFields, places, stage, stageDetail, transcript };
-    return { capture: cap, collection: { ...col, fields: fieldsOf(col.id) }, suggestionFields, places, stage, stageDetail, transcript };
+    const fields = fieldsOf(col.id);
+    // A saved entry's place lives in its record only (src/lib/ingest/locate.ts): read from there, so a deleted entry
+    // takes its place with it.
+    const saved = cap.status === "saved" || cap.status === "confirmed";
+    let capture = cap;
+    if (saved && cap.recordIds.length && wantsLocation(fields)) {
+      const recs = await tx
+        .select({ id: t.records.id, data: t.records.data })
+        .from(t.records)
+        .where(and(eq(t.records.tenantId, tenantId), inArray(t.records.id, cap.recordIds)));
+      const byId = new Map(recs.map((r) => [r.id, r.data as Record<string, unknown>]));
+      capture = { ...cap, entries: withRecordPlaces(fields, cap.entries ?? [], cap.recordIds.map((id) => byId.get(id) ?? null)) };
+    }
+    return { capture, collection: { ...col, fields }, suggestionFields, places, stage, stageDetail, transcript };
   });
 }
 

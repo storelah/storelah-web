@@ -27,6 +27,7 @@ import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
+import { stripDevicePlaces } from "@storelah/shared/location";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { localDate as zonedDate, localIso as zonedIso } from "@/lib/ingest/clock";
@@ -825,7 +826,9 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     via = "edited";
   } else {
     const suggested = ((cap.decision as { suggestions?: CaptureSuggestion[] }).suggestions ?? []).find((sg) => sg.collectionId === col.id)?.entries ?? [];
-    const built = (suggested.length ? suggested : col.id === cap.collectionId ? (cap.entries ?? []) : []).filter((r) => !isBlankRecord(r));
+    // The held table's own rows first: they carry a device place attached after the capture was held (locate.ts).
+    const held = col.id === cap.collectionId ? (cap.entries ?? []) : [];
+    const built = (held.length ? held : suggested).filter((r) => !isBlankRecord(r));
     if (built.length) {
       rows = built.map((r) => lenient(col.fields, r)).filter(usable);
       via = "built";
@@ -850,7 +853,8 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     const recordIds = recs.map((r) => r.id);
     const [done] = await tx
       .update(t.captures)
-      .set({ status: "confirmed", entries: rows, recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via } }, updatedAt: sql`now()` })
+      // The capture row keeps no device place: it lives in the records only (Notifications reads it from there).
+      .set({ status: "confirmed", entries: rows.map(stripDevicePlaces), recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via } }, updatedAt: sql`now()` })
       .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
       .returning({ id: t.captures.id });
     // Settled meanwhile: throwing rolls the records back.
@@ -863,13 +867,15 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
 
 /** Sets a held capture aside. Only a held one: a capture saved meanwhile (in another tab) keeps its records. */
 export async function discardCapture(tenantId: string, captureId: string) {
-  const done = await withTenant(tenantId, (tx) =>
-    tx
+  const done = await withTenant(tenantId, async (tx) => {
+    const [cap] = await tx.select({ entries: t.captures.entries }).from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId))).limit(1);
+    return tx
       .update(t.captures)
-      .set({ status: "discarded", updatedAt: sql`now()` })
+      // A device place attached while it was held goes with it: it was never saved anywhere else.
+      .set({ status: "discarded", entries: (cap?.entries ?? []).map(stripDevicePlaces), updatedAt: sql`now()` })
       .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
-      .returning({ id: t.captures.id }),
-  );
+      .returning({ id: t.captures.id });
+  });
   if (done.length === 0) throw new Error(NOT_HELD);
 }
 

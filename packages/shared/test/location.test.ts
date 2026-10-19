@@ -15,8 +15,10 @@ import {
   placeLabel,
   samePlace,
   shouldLocate,
+  stripDevicePlaces,
   syncPlaceDraft,
   typePlace,
+  withRecordPlaces,
   wantsLocation,
 } from "../src/location";
 import { describeFields } from "../src/registry/fields";
@@ -212,4 +214,28 @@ test("a place input keeps the text as typed: 'KLCC Park' typed key by key keeps 
   assert.equal(syncPlaceDraft(draft, here).text, "Taman Tasik Titiwangsa");
   assert.equal(syncPlaceDraft(draft, undefined).text, "");
   assert.equal(typePlace("").stored, null, "an emptied input is no place");
+});
+
+test("capture-row copies keep no device place; Notifications reads the place from the record", () => {
+  const row = { distance: 5, where: { label: "Titiwangsa", lat: 3.1789, lng: 101.7036 }, note: "x" };
+  assert.deepEqual(stripDevicePlaces(row), { distance: 5, where: null, note: "x" });
+  const said = { where: { label: "KLCC Park" } };
+  assert.equal(stripDevicePlaces(said), said, "a place said (no coordinates) stays");
+  const fields = [
+    { key: "distance", type: "number" },
+    { key: "where", type: "location" },
+  ];
+  const rows = [
+    { distance: 5, where: null },
+    { distance: 3, where: { label: "KLCC Park" } },
+  ];
+  const records = [{ distance: 6, where: { label: "Titiwangsa", lat: 3.1789, lng: 101.7036 } }, null];
+  assert.deepEqual(
+    withRecordPlaces(fields, rows, records),
+    [
+      { distance: 5, where: { label: "Titiwangsa", lat: 3.1789, lng: 101.7036 } },
+      { distance: 3, where: { label: "KLCC Park" } },
+    ],
+    "only the place comes from the record; a deleted record leaves the row as saved",
+  );
 });

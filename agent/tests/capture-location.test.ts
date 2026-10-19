@@ -47,13 +47,16 @@ test("a place said for a table that keeps one goes to the extraction; no place s
 describe("locate: the device's place on a capture's entries", { skip }, () => {
   type Lib = Awaited<ReturnType<typeof load>>;
   async function load() {
-    const [{ db, withTenant }, t, drizzle, locate] = await Promise.all([
+    const [{ db, withTenant }, t, drizzle, locate, pipeline, jobs, trash] = await Promise.all([
       import("@/lib/db/client"),
       import("@/lib/db/schema"),
       import("drizzle-orm"),
       import("@/lib/ingest/locate"),
+      import("@/lib/ai/pipeline"),
+      import("@/lib/ingest/capture-jobs"),
+      import("@/lib/record-trash"),
     ]);
-    return { db, withTenant, t, ...drizzle, ...locate };
+    return { db, withTenant, t, ...drizzle, ...locate, pipeline, jobs, trash };
   }
   let lib: Lib;
   let tenantId: string;
@@ -99,14 +102,74 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
   const recordData = (id: string) =>
     lib.withTenant(tenantId, async (tx) => (await tx.select({ data: lib.t.records.data }).from(lib.t.records).where(lib.eq(lib.t.records.id, id)))[0].data as Record<string, unknown>);
 
-  test("a saved run without a place gets the phone's place and coordinates, in the record and the capture", async () => {
+  /** The capture row as stored, and whether any of its rows (or suggestion rows) still holds coordinates. */
+  async function captureRow(id: string) {
+    const [cap] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.captures).where(lib.eq(lib.t.captures.id, id)));
+    return { cap, coords: /"lat"|"lng"/.test(JSON.stringify([cap.entries, cap.decision])) };
+  }
+  const viewPlace = async (id: string) =>
+    ((await lib.jobs.captureView(tenantId, id))?.capture.entries?.[0] as { where?: unknown } | undefined)?.where ?? null;
+
+  test("a saved run gets the place in its record only; Notifications reads it from there, and it goes with the entry", async () => {
     const { captureId, recordIds } = await saved(runsId, [{ distance: 5, where: null }]);
     assert.equal(await lib.locateCapture(tenantId, captureId, TITIWANGSA), 1);
     assert.deepEqual((await recordData(recordIds[0])).where, { label: TITIWANGSA.label, lat: 3.1789, lng: 101.7036, accuracy: 12 });
     assert.equal((await recordData(recordIds[0])).distance, 5, "the other values are untouched");
-    const [cap] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.captures).where(lib.eq(lib.t.captures.id, captureId)));
-    assert.equal((cap.entries[0] as { where: { label: string } }).where.label, TITIWANGSA.label);
+    assert.equal((await captureRow(captureId)).coords, false, "never stored on the capture row");
+    assert.deepEqual(await viewPlace(captureId), { label: TITIWANGSA.label, lat: 3.1789, lng: 101.7036, accuracy: 12 }, "the detail's Where link");
     assert.equal(await lib.locateCapture(tenantId, captureId, TITIWANGSA), 0, "a second call changes nothing");
+    // Scenario B: the run is deleted. Nothing of its place is left on the capture or in what Notifications shows.
+    await lib.trash.trashRecords(tenantId, runsId, recordIds);
+    assert.equal((await captureRow(captureId)).coords, false);
+    assert.equal(await viewPlace(captureId), null);
+  });
+
+  test("a held capture's place is dropped when it is discarded (scenario A)", async () => {
+    const [cap] = await lib.withTenant(tenantId, (tx) =>
+      tx
+        .insert(lib.t.captures)
+        .values({
+          tenantId,
+          kind: "text",
+          status: "needs_confirmation",
+          transcript: "ran 5k",
+          collectionId: runsId,
+          entries: [{ distance: 5, where: null }],
+          decision: { suggestions: [{ collectionId: runsId, entries: [{ distance: 5, where: null }] }] },
+        })
+        .returning(),
+    );
+    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 1);
+    const held = await captureRow(cap.id);
+    assert.equal((held.cap.entries[0] as { where: { lat: number } }).where.lat, 3.1789, "kept in the rows saving would write");
+    assert.doesNotMatch(JSON.stringify(held.cap.decision), /"lat"/, "suggestion rows get no place");
+    await lib.pipeline.discardCapture(tenantId, cap.id);
+    const after = await captureRow(cap.id);
+    assert.equal(after.cap.status, "discarded");
+    assert.equal(after.coords, false, "no coordinates left on a discarded capture");
+  });
+
+  test("a held capture saved later moves its place into the record and leaves none on the capture row", async () => {
+    const [cap] = await lib.withTenant(tenantId, (tx) =>
+      tx
+        .insert(lib.t.captures)
+        .values({
+          tenantId,
+          kind: "text",
+          status: "needs_confirmation",
+          transcript: "ran 4k",
+          collectionId: runsId,
+          entries: [{ distance: 4, where: null }],
+          decision: { suggestions: [{ collectionId: runsId, entries: [{ distance: 4, where: null }] }] },
+        })
+        .returning(),
+    );
+    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 1);
+    const res = await lib.pipeline.confirmCapture(tenantId, cap.id, []);
+    assert.ok(res.ok);
+    assert.equal(((await recordData(res.recordIds[0])).where as { lat: number }).lat, 3.1789);
+    assert.equal((await captureRow(cap.id)).coords, false);
+    assert.equal(((await viewPlace(cap.id)) as { lat: number }).lat, 3.1789);
   });
 
   test("a place said elsewhere keeps its words and gets no coordinates", async () => {
@@ -146,14 +209,5 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
         .returning(),
     );
     assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 1);
-  });
-
-  test("a held capture's rows get the place, so saving it later keeps it", async () => {
-    const [cap] = await lib.withTenant(tenantId, (tx) =>
-      tx.insert(lib.t.captures).values({ tenantId, kind: "text", status: "needs_confirmation", transcript: "ran 5k", collectionId: runsId, entries: [{ distance: 5, where: null }] }).returning(),
-    );
-    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 1);
-    const [after] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.captures).where(lib.eq(lib.t.captures.id, cap.id)));
-    assert.equal((after.entries[0] as { where: { lat: number } }).where.lat, 3.1789);
   });
 });
