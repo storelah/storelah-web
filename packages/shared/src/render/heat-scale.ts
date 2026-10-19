@@ -11,19 +11,17 @@ import { SHADE_MIX } from "./color-card";
  * active cells (value > 0) are split at their quartiles rather than at quarters of the largest, so one huge day in a
  * year does not leave every other day in the palest shade. Whole numbers for counts, so one entry always shows.
  */
-/** Counts whose 75th percentile is at most this read as one shade per count (1, 2, 3, 4+). */
-const SMALL_COUNT = 6;
-
 export function heatThresholds(given: number[] | undefined, values: number[], whole: boolean): number[] {
   if (given?.length) return given.slice(0, HEAT_SHADES);
   const floor = whole ? 1 : 0.01;
   const active = values.filter((v) => v > 0).sort((a, b) => a - b);
   if (active.length === 0) return [floor];
   const at = (q: number) => active[Math.min(active.length - 1, Math.floor(q * active.length))];
-  // Counts that are mostly small (sessions, check-ins: a few a day) get one shade per count, 1, 2, 3 and 4 or more,
-  // so a day with two workouts looks different from a day with one. Quartiles would put 1, 1, 1 and 2 at the same
-  // steps and the map would read as done / not done.
-  if (whole && at(0.75) <= SMALL_COUNT) return Array.from({ length: HEAT_SHADES }, (_, i) => i + 1);
+  // Counts that are mostly small (sessions, check-ins: at most HEAT_SHADES on three days in four) get one shade per
+  // count, 1, 2, 3 and 4 or more, so a day with two workouts looks different from a day with one. Quartiles would put
+  // 1, 1, 1 and 2 at the same steps and the map would read as done / not done. Busier tables (most days 4 to 6) keep
+  // quartile steps, so 4, 5 and 6 still look different.
+  if (whole && at(0.75) <= HEAT_SHADES) return Array.from({ length: HEAT_SHADES }, (_, i) => i + 1);
   const raw = [floor, at(0.25), at(0.5), at(0.75)].slice(0, HEAT_SHADES);
   const steps = raw.map((t) => (whole ? Math.max(1, Math.ceil(t)) : Math.max(floor, Math.round(t * 100) / 100)));
   return steps.filter((t, i) => i === 0 || t > steps[i - 1]);

@@ -55,3 +55,22 @@ test("heatLevel and heatMix", () => {
   assert.equal(heatMix(1, 1), 100, "the darkest level is the full data colour");
   assert.equal(heatMix(4, 4), 100);
 });
+
+test("heatThresholds: busier tables (most days 4 to 6) keep quartile steps, so 4, 5 and 6 look different", () => {
+  const days = [2, 4, 5, 5, 6, 6, 6];
+  const steps = heatThresholds(undefined, days, true);
+  assert.deepEqual(steps, [1, 4, 5, 6]);
+  assert.deepEqual(
+    days.map((v) => heatLevel(v, steps)),
+    [1, 2, 3, 3, 4, 4, 4],
+  );
+  assert.deepEqual(
+    heatLegendLabels(steps, String, true),
+    ["1+", "4", "5", "6+"],
+    "the legend says what each shade means",
+  );
+  // The Gym's exercise per day (1 to 3 sessions most days) still reads 1, 2, 3, 4+.
+  const gym = heatThresholds(undefined, [1, 1, 2, 1, 3, 2, 1, 1, 4, 2], true);
+  assert.deepEqual(gym, [1, 2, 3, 4]);
+  assert.deepEqual(heatLegendLabels(gym, String, true), ["1", "2", "3", "4+"]);
+});
