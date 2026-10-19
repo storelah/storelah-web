@@ -224,7 +224,9 @@ export function placeLabel(a: {
   const name = clean(a.name);
   const street = clean(a.street);
   // iOS names an address by its number and street ("12 Jalan Ampang"): the street reads better on its own.
-  const first = name && name !== clean(a.streetNumber) && !/^\d+[a-z]?$/i.test(name) ? name : street;
+  // An address named by its number ("84", "84, Jalan Kuantan") reads better as the street alone.
+  const numbered = !name || name === clean(a.streetNumber) || /^\d+[a-z]?(?:$|[,\s])/i.test(name);
+  const first = numbered && street ? street : name || street;
   const area = [clean(a.district), clean(a.city), clean(a.subregion), clean(a.region)].find(
     (s) => s && s !== first && !first.includes(s),
   );

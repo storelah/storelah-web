@@ -185,5 +185,10 @@ test("placeLabel: a reverse geocode as one line, the street when the name is onl
     "KLCC, Kuala Lumpur",
     "an area the name already says is skipped",
   );
+  assert.equal(
+    placeLabel({ name: "84, Jalan Kuantan", streetNumber: "84", street: "Jalan Kuantan", city: "Kuala Lumpur" }),
+    "Jalan Kuantan, Kuala Lumpur",
+    "the simulator's geocoder: number and street",
+  );
   assert.equal(placeLabel({}), null, "nothing known: the caller falls back to coordinates");
 });

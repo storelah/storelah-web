@@ -16,6 +16,8 @@ import { apiPost } from "@/lib/api/client";
 const FIX_MS = 10_000;
 /** A last known fix this recent is good enough (the phone was just used to record). */
 const RECENT_MS = 60_000;
+/** The oldest last known fix used when no fresh one comes in time (shouldLocate's window). */
+const STALE_MS = 10 * 60_000;
 
 /** `p`, or null once `ms` pass first; the timer is cleared either way. */
 function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
@@ -51,9 +53,13 @@ export async function reversePlace(lat: number, lng: number): Promise<string | n
 export async function phonePosition({ ask = true }: { ask?: boolean } = {}): Promise<DevicePosition | null> {
   try {
     if (!(await permitted(ask))) return null;
-    const last = await Location.getLastKnownPositionAsync({ maxAge: RECENT_MS }).catch(() => null);
+    // A fix from the last minute, else a fresh one; when none comes in time (indoors, or a simulator that only reports
+    // a change), the last fix from the past 10 minutes, the window a capture is located in at all.
+    const recent = (maxAge: number) => Location.getLastKnownPositionAsync({ maxAge }).catch(() => null);
     const fix =
-      last ?? (await within(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), FIX_MS));
+      (await recent(RECENT_MS)) ??
+      (await within(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), FIX_MS)) ??
+      (await recent(STALE_MS));
     if (!fix) return null;
     const { latitude: lat, longitude: lng, accuracy } = fix.coords;
     return { lat, lng, accuracy: accuracy ?? undefined, label: await reversePlace(lat, lng) };

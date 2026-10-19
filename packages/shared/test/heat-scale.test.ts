@@ -15,7 +15,7 @@ test("heatThresholds: whole numbers round up and never repeat", () => {
     [1, 2, 3, 4],
     "small counts: one shade per count",
   );
-  assert.deepEqual(heatThresholds(undefined, [1.5, 2.5, 3.5, 4.5], true), [1, 3, 4, 5]);
+  assert.deepEqual(heatThresholds(undefined, [3.5, 7.5, 9.5, 12.5], true), [1, 8, 10, 13]);
   assert.deepEqual(heatThresholds(undefined, [0.123, 0.456, 0.789, 1.5], false), [0.01, 0.46, 0.79, 1.5]);
 });
 
