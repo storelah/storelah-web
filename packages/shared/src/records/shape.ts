@@ -58,6 +58,13 @@ export const MAX_SERIES = 6;
 /** The key of the rolled-up series. Not a valid field value key (it has parentheses), so it never collides. */
 export const OTHER_SERIES = "(other)";
 
+/** The bucket the reads group entries without a value under (a chart's category, a kanban column's key). */
+export const NONE_BUCKET = "(none)";
+/** How a grouping names that bucket on screen: "Other", never "(none)". */
+export const NONE_LABEL = "Other";
+/** A grouping's label as shown: the empty bucket reads "Other"; every other label as it is. */
+export const bucketLabel = (label: string): string => (label === NONE_BUCKET ? NONE_LABEL : label);
+
 /** A table's first page, and the most a page may hold. */
 export const PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 100;

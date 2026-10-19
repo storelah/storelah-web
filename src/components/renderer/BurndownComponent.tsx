@@ -8,6 +8,7 @@ import type { BurndownConfig } from "@/lib/registry/components";
 import { CardTitle, Chip, cx } from "@/components/ui";
 import { cardFill, ColorCard, GlassWell, ON_COLOR_STATUS } from "./color-card";
 import { EChart } from "./EChart";
+import { REFERENCE_LINE } from "@storelah/shared/theme/chart";
 import { axisTooltip, baseOption, CHART_GRID, CHART_HEIGHT, categoryAxis, chartInk, DEFAULT_SERIES, lineArea, seriesColors, valueAxis } from "./echarts-base";
 
 export { burndownPace } from "@storelah/shared/render/burndown";
@@ -61,7 +62,8 @@ export function BurndownComponent({
     yAxis: { ...valueAxis(ink), max: (v: { max: number }) => Math.max(v.max, config.budget) },
     series: [
       { name: "Spent", type: "line", data: actual, showSymbol: false, ...lineArea(onColor), itemStyle: { color: lineColor }, lineStyle: { color: lineColor, width: 2.5 } },
-      { name: "Even pace", type: "line", data: ideal, showSymbol: false, itemStyle: { color: ink.label }, lineStyle: { color: ink.label, type: paceDash(config.paceStyle) ?? "solid", width: 1.5 } },
+      // A target, not data: a light neutral, thin and dashed, behind the running total.
+      { name: "Even pace", type: "line", data: ideal, showSymbol: false, z: 1, itemStyle: { color: ink.reference }, lineStyle: { color: ink.reference, type: paceDash(config.paceStyle) ?? "solid", width: REFERENCE_LINE.width } },
     ],
   };
   const verdict = burndownVerdict(pace, config.budget, (v) => fmt(v).short);

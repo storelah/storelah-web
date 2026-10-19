@@ -3,6 +3,7 @@
 // text summary VoiceOver reads in place of the canvas (04-DESIGN-SYSTEM.md: "Charts get a text summary").
 import { dayLabels } from "@storelah/shared/format";
 import type { GroupedSeries, SeriesPoint } from "@storelah/shared/records/component-data";
+import { bucketLabel } from "@storelah/shared/records/shape";
 import type { ConfigOf } from "@storelah/shared/registry/components";
 import type { burndownPace } from "@storelah/shared/render/burndown";
 import { funnelBandColor, funnelShare } from "@storelah/shared/render/funnel";
@@ -64,7 +65,8 @@ export function chartModel(
   colors: string[],
 ): ChartModel {
   const split = data.grouped && config.kind !== "pie" ? data.grouped : undefined;
-  const raw = split ? split.labels : data.series.map((s) => s.label);
+  // Entries without a category read "Other", never "(none)" (bucketLabel).
+  const raw = (split ? split.labels : data.series.map((s) => s.label)).map(bucketLabel);
   const { full, short } = axisLabels(raw);
   const color = (k: number) => colors[k % colors.length];
   const series: PlotSeries[] = split

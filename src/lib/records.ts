@@ -32,6 +32,7 @@ import {
   MAX_SERIES,
   MAX_UPCOMING,
   MAX_VALUE_BUCKETS,
+  NONE_LABEL,
   OTHER_SERIES,
   PAGE_SIZE,
   periodRange,
@@ -283,7 +284,8 @@ export type GroupedSeriesQuery = SeriesQuery & {
 /**
  * GROUP BY x bucket and series field. The buckets kept are the same as seriesSql's (newest 90 dates, or the first 50
  * values in `order`); within them the largest series (by entry count, or by sum for a sum) are kept and the rest
- * become "Other", so at most 90 x 6 rows come back.
+ * become "Other", so at most 90 x 6 rows come back. Entries without a series value are "Other" too (one legend entry,
+ * never a separate "(none)").
  */
 function groupedSeriesSql(tenantId: string, col: Col, q: GroupedSeriesQuery, where: SQL) {
   const byDate = q.x.bucket !== "value";
@@ -293,7 +295,7 @@ function groupedSeriesSql(tenantId: string, col: Col, q: GroupedSeriesQuery, whe
   const weight = q.y.aggregate === "sum" ? sql`abs(coalesce(sum(v), 0))` : sql`count(*)`;
   return sql`
     with base as (
-      select ${bucketSql(col, q.x)} as x, coalesce(${text(q.series)}, '(none)') as s, ${y} as v
+      select ${bucketSql(col, q.x)} as x, coalesce(${text(q.series)}, ${OTHER_SERIES}) as s, ${y} as v
       from records where ${inCollection(tenantId, col.id)} ${where}
     ),
     xs as (
@@ -617,7 +619,7 @@ export async function groupedRows(
   for (const [value, label] of labels) groups.set(value, { value, label, count: 0, rows: [] });
   for (const r of rows) {
     if (!groups.has(r.g)) {
-      const label = r.g === null ? "(none)" : field?.type === "boolean" ? (r.g === "true" ? "Yes" : "No") : r.g;
+      const label = r.g === null ? NONE_LABEL : field?.type === "boolean" ? (r.g === "true" ? "Yes" : "No") : r.g;
       groups.set(r.g, { value: r.g, label, count: 0, rows: [] });
     }
     const group = groups.get(r.g)!;

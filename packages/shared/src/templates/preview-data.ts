@@ -27,6 +27,7 @@ import {
   MAX_SERIES,
   MAX_UPCOMING,
   MAX_VALUE_BUCKETS,
+  NONE_LABEL,
   OTHER_SERIES,
   PAGE_SIZE,
   periodElapsed,
@@ -235,7 +236,7 @@ function groupedSeries(t: PreviewTable, q: SeriesQuery & { series: string; maxSe
   const scoped = t.entries.filter((e) => inPeriod(e, q.period, today));
   const xs = orderBuckets(t, q, groupBy(t, scoped, q), q.limit);
   const keep = Math.max(1, Math.min(q.maxSeries ?? MAX_SERIES, MAX_SERIES) - 1);
-  const base = xs.flatMap((g) => g.entries.map((e) => ({ x: g.x, s: text(e.data[q.series]) ?? "(none)", e })));
+  const base = xs.flatMap((g) => g.entries.map((e) => ({ x: g.x, s: text(e.data[q.series]) ?? OTHER_SERIES, e })));
   // Rank the series by weight (the sum's size for a sum, else the entry count), then by key.
   const weights = new Map<string, PreviewEntry[]>();
   for (const b of base) weights.set(b.s, [...(weights.get(b.s) ?? []), b.e]);
@@ -491,7 +492,7 @@ export function previewKanban(t: PreviewTable, cfg: KanbanConfig): { groups: Row
   for (const c of choicesOf(t, cfg.groupField)) groups.set(c.value, { value: c.value, label: c.label, count: 0, rows: [] });
   for (const g of present) {
     const es = byValue.get(g)!;
-    if (!groups.has(g)) groups.set(g, { value: g, label: g === null ? "(none)" : field?.type === "boolean" ? (g === "true" ? "Yes" : "No") : g, count: 0, rows: [] });
+    if (!groups.has(g)) groups.set(g, { value: g, label: g === null ? NONE_LABEL : field?.type === "boolean" ? (g === "true" ? "Yes" : "No") : g, count: 0, rows: [] });
     const sorted = [...es].sort(cfg.order === "date_asc" ? (a, b) => a.at - b.at || a.seq - b.seq : (a, b) => b.seq - a.seq);
     const group = groups.get(g)!;
     group.count = es.length;

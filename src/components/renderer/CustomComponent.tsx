@@ -239,7 +239,15 @@ function block(ctx: Ctx, b: CustomBlock): ReactNode {
       const { config, series } = chartOf(ctx, b);
       return onWell(
         ctx,
-        <ChartComponent bare onColor={ctx.well} title={b.title} config={config} series={series} colors={ctx.well ? ON_COLOR_SERIES : ctx.colors} />,
+        <ChartComponent
+          bare
+          onColor={ctx.well}
+          title={b.title}
+          config={config}
+          series={series}
+          colors={ctx.well ? ON_COLOR_SERIES : ctx.colors}
+          field={config.y.aggregate !== "count" && config.y.field ? ctx.fields.get(config.y.field) : undefined}
+        />,
       );
     }
     case "repeat": {

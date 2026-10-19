@@ -26,7 +26,7 @@ const attempt = <T>(make: () => T): T | null => {
 /** Hand-written number text for an engine whose NumberFormat throws: "RM 1,234.50", "1.2K", "-1,234.57". */
 function plainNumber(value: number, { currency, compact }: NumberOpts): string {
   const abs = Math.abs(value);
-  const [div, suffix] = compact ? (abs >= 1e9 ? [1e9, "B"] : abs >= 1e6 ? [1e6, "M"] : [1e3, "K"]) : [1, ""];
+  const [div, suffix] = compact ? (abs >= 1e9 ? [1e9, "B"] : abs >= 1e6 ? [1e6, "M"] : abs >= 1e3 ? [1e3, "K"] : [1, ""]) : [1, ""];
   const [int, frac] = (abs / div).toFixed(compact ? 1 : 2).split(".");
   const fraction = currency && !compact ? `.${frac}` : Number(frac) ? `.${frac.replace(/0+$/, "")}` : "";
   const prefix = currency ? `${currency === "MYR" ? "RM" : currency} ` : "";
@@ -157,6 +157,33 @@ export function shortNumber(value: number, { currency, unit }: { currency?: stri
   const withUnit = (s: string) => (unit ? `${s} ${unit}` : s);
   const full = withUnit(fmt(false));
   return { short: big ? withUnit(fmt(true)) : full, full };
+}
+
+/**
+ * `value` rounded for a compact figure: to a whole number below 1,000 (no cents), then to two significant figures
+ * within its K, M or B group (1,234 -> 1,200; 12,345 -> 12,000; 123,456 -> 123,000).
+ */
+export function compactRound(value: number): number {
+  const abs = Math.abs(value);
+  if (abs < SHORT_FROM) return Math.round(value);
+  const group = 10 ** (3 * Math.floor(Math.log10(abs) / 3));
+  const step = abs / group >= 10 ? group : group / 10;
+  return Math.round(value / step) * step;
+}
+
+/**
+ * A figure for a tight spot (a donut's centre): always compact and never with cents, "RM 809", "RM 1.2K", "RM 12K",
+ * "3.4K kg". The exact figure belongs in a tooltip or legend.
+ */
+export function compactNumber(value: number, { currency, unit }: { currency?: string; unit?: string } = {}): string {
+  const s = number(compactRound(value), { currency, compact: true });
+  return unit ? `${s} ${unit}` : s;
+}
+
+/** compactNumber for a component's field: currency with its currency, a number with its unit. */
+export function compactValue(value: number, field?: Pick<FieldLike, "type" | "options">): string {
+  if (field?.type === "currency") return compactNumber(value, { currency: field.options.currency ?? "MYR" });
+  return compactNumber(value, field?.type === "number" ? { unit: field.options.unit } : {});
 }
 
 /** formatValue for a component: number and currency fields shortened (shortNumber), every other type as formatValue. */

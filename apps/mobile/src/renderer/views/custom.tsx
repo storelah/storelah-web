@@ -388,7 +388,14 @@ function ChartBlock({ ctx, b }: { ctx: Ctx; b: Extract<CustomBlock, { type: "cha
       {model.empty ? (
         <ChartEmpty>No data yet.</ChartEmpty>
       ) : (
-        <ChartPlot model={model} colors={colors} fmt={fmt} onColor={ctx.well} gap={ctx.fill ?? COLORS.bg} />
+        <ChartPlot
+          model={model}
+          colors={colors}
+          fmt={fmt}
+          onColor={ctx.well}
+          gap={ctx.fill ?? COLORS.bg}
+          field={field}
+        />
       )}
     </View>,
   );
