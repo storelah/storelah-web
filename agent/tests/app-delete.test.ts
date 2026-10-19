@@ -3,7 +3,8 @@
  * filed into its tables or sent from inside it, with their audio in the bucket. No FK does this (captures.collection_id
  * is ON DELETE SET NULL, captures.app_id has none), so before the fix they stayed in Notifications as "Unsaved" entries
  * marked saved, with a table that "no longer exists". A held capture that was only suggested one of its tables is kept
- * (it can still go to another app), and nothing of another app is touched.
+ * (it can still go to another app), and nothing of another app is touched, including a capture recorded inside the
+ * deleted app but filed into another app's table (its app_id stays the app it was recorded in).
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -59,6 +60,7 @@ describe("deleting an app removes its recordings", { skip }, () => {
         fromInside: await capture({ status: "failed", appId: reading.id, mediaKey: `${tenantId}/captures/inside.m4a` }),
         held: await capture({ status: "needs_confirmation", collectionId: reading.collectionId }),
         otherApp: await capture({ kind: "voice", mediaKey: `${tenantId}/captures/other.m4a`, collectionId: other.collectionId }),
+        filedElsewhere: await capture({ kind: "voice", appId: reading.id, mediaKey: `${tenantId}/captures/elsewhere.m4a`, collectionId: other.collectionId }),
       };
       return { reading, other, ids };
     });
@@ -83,6 +85,7 @@ describe("deleting an app removes its recordings", { skip }, () => {
     const left = await captureIds();
     assert.ok(!left.includes(ids.saved) && !left.includes(ids.fromInside), "the app's captures are gone");
     assert.ok(left.includes(ids.held) && left.includes(ids.otherApp), "the held capture and the other app's capture stay");
+    assert.ok(left.includes(ids.filedElsewhere), "a capture recorded here but filed into another app's table stays");
     assert.equal(await lib.apps.getAppBundle(tenantId, reading.slug), null);
   });
 });
