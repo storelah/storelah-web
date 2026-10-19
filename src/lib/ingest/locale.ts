@@ -70,14 +70,17 @@ export function invalidateTenantLocale(tenantId: string) {
 }
 
 /**
- * Adopts the device's locale as the tenant's profile when the tenant has never had one (locale_set_at null): one
- * guarded UPDATE by primary key on the owner connection (the tenant row has no update policy for app_user; the tenant
- * id comes from the session, as the capture route's every write). A tenant already set is a cache hit and no query.
+ * Adopts the device's locale and time zone as the tenant's profile when the tenant has never had one (locale_set_at
+ * null) and the device reported both: one guarded UPDATE by primary key on the owner connection (the tenant row has
+ * no update policy for app_user; the tenant id comes from the session, as the capture route's every write). A tenant already set is a cache hit and no query.
  * Never throws: a capture is never refused over its locale.
  */
 export async function adoptDeviceLocale(tenantId: string, device: { locale?: unknown; timeZone?: unknown }): Promise<void> {
   const profile = profileFromDevice(device);
-  if (!profile.locale && !profile.timeZone) return;
+  // Only a device that reported both is adopted: the lock (locale_set_at) would otherwise keep the default for the one
+  // it left out (a locale without a time zone fixed "today" to the default zone for good). The next capture that
+  // reports both sets it.
+  if (!profile.locale || !profile.timeZone) return;
   if (cache.get(tenantId)?.value.seen) return;
   try {
     const [row] = await db

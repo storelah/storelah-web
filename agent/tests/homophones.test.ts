@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { numberContext, repairFromPast, repairNumberHomophones, type NumberFieldLike } from "@/lib/ingest/homophones";
+import { currencyNames } from "@/lib/ingest/parse";
 
 const money = numberContext([{ type: "text" }, { type: "currency", options: { currency: "MYR" } }]);
 const dollars = numberContext([{ type: "currency", options: { currency: "USD" } }]);
@@ -177,6 +178,24 @@ test("a money field without its own currency reads in the tenant's, named by Int
   // A field that stores its own currency keeps it whatever the tenant's is.
   const yen = numberContext([{ type: "currency", options: { currency: "JPY" } }], { currency: "GBP" });
   assert.equal(repairNumberHomophones("Tea tree yen", yen).text, "Tea three yen");
+});
+
+test("a currency's name in the tenant's locale gives its noun, never its country (Ringgit Malaysia → ringgit)", () => {
+  const cases: [string, string, string[], string[]][] = [
+    ["ms-MY", "MYR", ["ringgit"], ["malaysia"]],
+    ["id-ID", "IDR", ["rupiah"], ["indonesia"]],
+    ["ms-BN", "BND", ["dolar"], ["brunei"]],
+    ["en-MY", "MYR", ["ringgit", "ringgits"], ["malaysian"]],
+    ["es-MX", "MXN", ["peso", "pesos"], ["mexicano", "mexicanos", "mexican"]],
+    ["fr-FR", "EUR", ["euro", "euros"], []],
+  ];
+  for (const [locale, code, has, not] of cases) {
+    const words = currencyNames(code, locale);
+    for (const w of has) assert.ok(words.includes(w), `${locale} ${code} has ${w}: ${words.join(",")}`);
+    for (const w of not) assert.ok(!words.includes(w), `${locale} ${code} never ${w}: ${words.join(",")}`);
+    const ctx = numberContext([{ type: "currency" }], { currency: code, locale });
+    for (const s of ["Tiket flight to Malaysia RM 500", "Saved for Malaysia", "Trip to Indonesia", "Going to Brunei"]) assert.equal(repairNumberHomophones(s, ctx).text, s, `${locale}: ${s}`);
+  }
 });
 
 test("fire is five before a currency, a scale word or after a prefix currency; an ordinary fire stays", () => {

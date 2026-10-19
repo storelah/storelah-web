@@ -41,10 +41,83 @@ const SIGNS = "$£€¥₹₩฿₱₫₺₦₽₪¢";
 type MoneyVocab = { suffix: Set<string>; prefix: Set<string> };
 const vocabs = new Map<string, MoneyVocab>();
 
-/** Lowercased last word of a currency name ("US dollars" → "dollars"); null for a name that is not words. */
-function lastWord(name: string | undefined): string | null {
-  const w = name?.toLowerCase().split(/\s+/).pop();
-  return w && /^[a-zà-ɏ]+$/.test(w) ? w : null;
+type DisplayNamesCtor = new (l: string[], o: { type: string }) => { of(c: string): string | undefined };
+const displayNames = () => (Intl as unknown as { DisplayNames?: DisplayNamesCtor }).DisplayNames;
+/** Lowercase without accents, for comparing a currency qualifier with a region name ("México" → "mexico"). */
+const fold = (w: string) => w.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+const regionWordSets = new Map<string, Set<string>>();
+/**
+ * Every word of every region's name in `locale` and in English, folded ("malaysia", "indonesia", "brunei", "états-unis",
+ * "pilipinas"): a currency name's word that is one of these is the country it belongs to, never the currency. Built
+ * once per locale from Intl (all two-letter codes it names); empty in an engine without region names.
+ */
+function regionWords(locale: string | undefined): Set<string> {
+  const key = locale ?? "";
+  const hit = regionWordSets.get(key);
+  if (hit) return hit;
+  const out = new Set<string>();
+  const DN = displayNames();
+  for (const loc of new Set([locale, "en"].filter((l): l is string => !!l))) {
+    try {
+      const names = DN ? new DN([loc], { type: "region" }) : null;
+      if (!names) break;
+      for (let a = 65; a <= 90; a++) {
+        for (let b = 65; b <= 90; b++) {
+          const code = String.fromCharCode(a, b);
+          if (code === "ZZ" || code === "XA" || code === "XB") continue;
+          const name = names.of(code);
+          if (name && name.toUpperCase() !== code) for (const w of name.split(/\s+/)) out.add(fold(w));
+        }
+      }
+    } catch {
+      // An engine without region names: no word is known to be a country.
+    }
+  }
+  regionWordSets.set(key, out);
+  return out;
+}
+
+/** Whether a word is a region's name or part of one in `locale` or English ("malaysia", "brunei"); see regionWords. */
+export function isRegionWord(word: string, locale?: string): boolean {
+  return regionWords(locale).has(fold(word));
+}
+
+/**
+ * The currency noun of a currency's name, lowercased: "ringgit" of "Ringgit Malaysia", "rupiah" of "Rupiah Indonesia",
+ * "dolar" of "Dolar Brunei", "pesos" of "Mexican pesos" and of "pesos mexicanos". A word is the country qualifier when
+ * it is a region's name (any region, in `locale` or English), its region code ("US"), or shares its first four letters
+ * with a word of the currency's own region's name ("Malaysian", "mexicano", "estadounidense", "Schweizer"). With the
+ * qualifier last the noun is the first word, with it first the noun is the last word; an English name with no qualifier
+ * found ("British pounds") ends in its noun. Otherwise, or for a name that is not words, null: no word beats a wrong one.
+ */
+function currencyNoun(name: string | undefined, code: string, locale: string): string | null {
+  const words = name?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
+  if (!words.length) return null;
+  const region = code.slice(0, 2);
+  let own: string[] = [];
+  try {
+    const DN = displayNames();
+    for (const loc of [locale, "en"]) {
+      const n = DN ? new DN([loc], { type: "region" }).of(region) : undefined;
+      if (n && n.toUpperCase() !== region) own = own.concat(n.split(/[\s-]+/).map(fold).filter((w) => w.length >= 4));
+    }
+  } catch {
+    // No region names: only the region code marks a qualifier.
+  }
+  const qualifier = (w: string) => {
+    const f = fold(w);
+    if (isRegionWord(f, locale) || f === region.toLowerCase()) return true;
+    return words.length > 1 && f.length >= 4 && own.some((r) => r.slice(0, 4) === f.slice(0, 4));
+  };
+  const first = words[0];
+  const last = words[words.length - 1];
+  let noun: string | null = null;
+  if (words.length === 1) noun = qualifier(first) ? null : first;
+  else if (qualifier(last) && !qualifier(first)) noun = first;
+  else if (qualifier(first) && !qualifier(last)) noun = last;
+  else if (!qualifier(first) && !qualifier(last) && /^en\b/i.test(locale)) noun = last;
+  return noun && /^[a-zà-ɏ]+$/.test(noun) ? noun : null;
 }
 
 /**
@@ -109,8 +182,8 @@ function currencyQualifiers(): Map<string, string> {
 
 const names = new Map<string, string[]>();
 /**
- * The spoken names of a currency from Intl, lower-cased: the last word of its singular and plural names in `locale` and
- * in English ("pound", "pounds", "zloty", "euros"). Built once per currency and locale; empty for an unknown code or an
+ * The spoken names of a currency from Intl, lower-cased: the noun of its singular and plural names in `locale` and in
+ * English ("pound", "pounds", "zloty", "euros", "ringgit" of "Ringgit Malaysia"; never the country, see currencyNoun). Built once per currency and locale; empty for an unknown code or an
  * engine without the data. Shared by the parser, the number-homophone repair and the speech-to-text key terms.
  */
 export function currencyNames(currency: string | undefined, locale?: string): string[] {
@@ -125,9 +198,9 @@ export function currencyNames(currency: string | undefined, locale?: string): st
   };
   for (const loc of new Set([locale, "en"].filter((l): l is string => !!l))) {
     try {
-      for (const n of [1, 2]) add(lastWord(new Intl.NumberFormat(loc, { style: "currency", currency: code, currencyDisplay: "name" }).formatToParts(n).find((x) => x.type === "currency")?.value));
-      const DN = (Intl as unknown as { DisplayNames?: new (l: string[], o: { type: string }) => { of(c: string): string | undefined } }).DisplayNames;
-      if (DN) add(lastWord(new DN([loc], { type: "currency" }).of(code)));
+      for (const n of [1, 2]) add(currencyNoun(new Intl.NumberFormat(loc, { style: "currency", currency: code, currencyDisplay: "name" }).formatToParts(n).find((x) => x.type === "currency")?.value, code, loc));
+      const DN = displayNames();
+      if (DN) add(currencyNoun(new DN([loc], { type: "currency" }).of(code), code, loc));
     } catch {
       // No names in this engine: the code and symbols still count.
     }
@@ -139,8 +212,8 @@ export function currencyNames(currency: string | undefined, locale?: string): st
 
 /**
  * The money words for a tenant's currency, built once per currency and locale: the built-in words plus the code
- * ("usd"), the symbols Intl writes for it ("£", "rp", "kr"), and the last word of its singular and plural names in the
- * tenant's locale and in English ("pound", "pounds", "rupiah", "euro", "euros").
+ * ("usd"), the symbols Intl writes for it ("£", "rp", "kr"), and the noun of its singular and plural names
+ * (currencyNoun) in the tenant's locale and in English ("pound", "pounds", "rupiah", "euro", "euros").
  */
 function moneyVocab(currency: string | undefined, locale: string | undefined): MoneyVocab {
   const code = currency?.toUpperCase();

@@ -141,6 +141,18 @@ test("the tenant's currency: code, symbol and name count as money words", () => 
   assert.deepEqual(vals("lunch 12 ringgit", as("USD", "en-US")).map((x) => [x.role, x.value]), [["amount", 12]]);
   // Without a currency word a bare number stays a number.
   assert.deepEqual(vals("parking 4", as("GBP", "en-GB")).map((x) => x.role), ["number"]);
+  // The country in a currency's local name (ms "Ringgit Malaysia", id "Rupiah Indonesia", ms "Dolar Brunei") is never a
+  // money word; the noun still is.
+  for (const [currency, locale] of [["MYR", "ms-MY"], ["IDR", "id-ID"], ["BND", "ms-BN"], ["MYR", "en-MY"], ["MXN", "es-MX"], ["EUR", "fr-FR"]]) {
+    for (const t of ["hadiah 5 Malaysia", "hadiah 5 Indonesia", "hadiah 5 Brunei", "regalo 5 mexicano"]) {
+      assert.ok(!vals(t, as(currency, locale)).some((x) => x.role === "amount"), `${locale}: ${t}`);
+    }
+    const flight = vals("Tiket flight to Malaysia RM 500", as(currency, locale));
+    if (currency === "MYR") assert.deepEqual(flight.filter((x) => x.role === "amount").map((x) => x.value), [500], locale);
+  }
+  assert.deepEqual(vals("nasi 5 ringgit", as("MYR", "ms-MY")).map((x) => [x.role, x.value]), [["amount", 5]]);
+  assert.deepEqual(vals("kopi 10 rupiah", as("IDR", "id-ID")).map((x) => [x.role, x.value]), [["amount", 10]]);
+  assert.deepEqual(vals("taco 30 pesos", as("MXN", "es-MX")).map((x) => [x.role, x.value]), [["amount", 30]]);
 });
 
 test("a decimal-comma locale reads space-grouped thousands as one number, never two numbers said apart", () => {
@@ -313,6 +325,11 @@ describe("tenant locale profile and near-duplicate captures (database)", { skip 
     assert.equal(before.seen, false);
     assert.equal(before.currency, "MYR");
     assert.equal(before.locale, "en-MY");
+    // A device that reports only one of the two locks nothing: the next one that reports both still sets the profile.
+    await locale.adoptDeviceLocale(tenantId, { locale: "ja-JP" });
+    await locale.adoptDeviceLocale(tenantId, { timeZone: "Asia/Tokyo" });
+    locale.invalidateTenantLocale(tenantId);
+    assert.equal((await locale.tenantLocale(tenantId)).seen, false);
     await locale.adoptDeviceLocale(tenantId, { locale: "en-GB", timeZone: "Europe/London" });
     locale.invalidateTenantLocale(tenantId);
     const set = await locale.tenantLocale(tenantId);

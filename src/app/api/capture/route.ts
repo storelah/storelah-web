@@ -5,6 +5,7 @@ import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureJobs, pgCaptureStore } from "@/lib/ingest/capture-jobs";
 import type { JobRow, NewJob } from "@/lib/ingest/jobs";
+import { failureCode } from "@/lib/ingest/capture-log";
 import { adoptDeviceLocale, deviceLocaleOf } from "@/lib/ingest/locale";
 import { checkAudio, MAX_JSON_BYTES, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES, readCapped, recordedAtOf, TEXT_TOO_LONG } from "@/lib/ingest/upload";
 import { rateLimit } from "@/lib/rate-limit";
@@ -146,7 +147,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
     if (uploaded) await uploaded;
     return accepted(row, created, ack);
   } catch (e) {
-    console.error("[capture] could not accept an entry", e);
+    console.error(`[capture] could not accept an entry: ${failureCode(e)}`);
     ack(true);
     // Never the raw error (it can name storage or database internals); the outbox sends the entry again.
     return NextResponse.json({ error: "Could not take that entry yet. It will be sent again." }, { status: 500 });

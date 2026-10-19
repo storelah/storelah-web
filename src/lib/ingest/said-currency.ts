@@ -17,7 +17,7 @@
  * words ("pesos" in a Mexican peso workspace) never names a foreign currency.
  */
 import type { Field } from "@/lib/db/schema";
-import { CURRENCY_WORDS, currencyNames } from "./parse";
+import { CURRENCY_WORDS, currencyNames, isRegionWord } from "./parse";
 import type { Candidate, ParsedValues } from "./types";
 
 export type SaidCurrency = { code: string; span: [number, number]; candidateKey: string };
@@ -45,7 +45,8 @@ function lexicon(locale?: string): Lexicon {
   const clash = new Set<string>();
   const add = (phrase: string, code: string) => {
     const p = phrase.toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ").trim();
-    if (!p || AMBIGUOUS.has(p)) return;
+    // A country on its own ("malaysia") is never a currency's name, whatever a name's last word is.
+    if (!p || AMBIGUOUS.has(p) || (!p.includes(" ") && isRegionWord(p, locale))) return;
     const had = phrases.get(p);
     if (had && had !== code) clash.add(p);
     else phrases.set(p, code);
