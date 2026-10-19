@@ -16,7 +16,7 @@ export default function TemplatesLoading() {
               <div className="h-4 w-1/2 rounded-full bg-surface-2" />
               <div className="h-3 w-2/3 rounded-full bg-surface" />
             </div>
-            <div className="aspect-[16/10] w-full rounded-[var(--radius-lg)] border border-line bg-surface" />
+            <div className="aspect-[16/10] w-full rounded-[var(--radius-sm)] border border-line-strong bg-surface" />
           </div>
         ))}
       </div>

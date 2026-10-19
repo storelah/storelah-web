@@ -86,7 +86,7 @@ export function AppReady({ name, slug, tables = [] }: { name: string; slug: stri
         testID="app-ready-loading"
       >
         <View style={styles.frame}>
-          <Skeleton height="100%" radius={RADII.lg} />
+          <Skeleton height="100%" radius={RADII.sm} />
         </View>
         <View style={styles.meta}>
           <View style={styles.lines}>
