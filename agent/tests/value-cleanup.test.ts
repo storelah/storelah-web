@@ -298,6 +298,26 @@ test("a fraction nobody said is not added to a said number", () => {
   for (const t of ["candle one point five", "candle 1 1/2"]) {
     assert.equal(groundNumbers(SHOP.fields, [{ product: "candle", price: 1.5 }], parseValues(t, ctx), [], t).rows[0].price, 1.5, t);
   }
+  // A fraction said after the number and its unit, or before the unit, is said however the parser read it: as its own
+  // value ("and a half", "three quarter"), as a date ("1/2") or not at all ("½", "and a quarter").
+  const STUDY = table([field("subject", "Subject", "text"), field("hours", "Hours", "number", { unit: "h" })]);
+  const STOCK = table([field("item", "Item", "text"), field("qty", "Quantity", "number")]);
+  const saidFractions: [RecordTable, string, Record<string, unknown>[], string, number][] = [
+    [STUDY, "maths 2 hours and a half, physics 1 hour", [{ subject: "maths", hours: 2.5 }, { subject: "physics", hours: 1 }], "hours", 2.5],
+    [STOCK, "chicken 1 kilo and a half", [{ item: "chicken", qty: 1.5 }], "qty", 1.5],
+    [STUDY, "worked six and three quarter hours", [{ subject: "work", hours: 6.75 }], "hours", 6.75],
+    [STOCK, "used 1 and 1/2 cups", [{ item: "flour", qty: 1.5 }], "qty", 1.5],
+    [STOCK, "sugar 2 and ½ cups", [{ item: "sugar", qty: 2.5 }], "qty", 2.5],
+    [STOCK, "rice 2 kg and a quarter", [{ item: "rice", qty: 2.25 }], "qty", 2.25],
+    [STOCK, "jogged 1 jam setengah", [{ item: "jog", qty: 1.5 }], "qty", 1.5],
+  ];
+  for (const [t, text, rows, key, v] of saidFractions) {
+    const p = parseValues(text, ctx);
+    const g = groundNumbers(t.fields, rows, p, [], text);
+    assert.equal(g.rows[0][key], v, text);
+    assert.deepEqual(g.fixes, [], text);
+    assert.equal(polishRows(text, p, t.fields, rows)[0][key], v, text);
+  }
   // A whole part another row already holds as said is not taken twice.
   const both = "candle 14 and mug 14";
   assert.deepEqual(groundNumbers(SHOP.fields, [{ product: "candle", price: 14 }, { product: "mug", price: 14.5 }], parseValues(both, ctx)).rows.map((r) => r.price), [14, 14.5]);

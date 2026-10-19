@@ -133,6 +133,9 @@ export function keepPlaced(fields: Field[], rows: Row[], built: Row): Row[] {
 /** A spoken decimal point or a fraction right after a number: "point five", "perpuluhan lima", "1/2", "½". */
 const DECIMAL_AFTER = /^\s*(?:point|perpuluhan|titik|dot|half|quarter|setengah|suku|[½¼¾]|\d+\/\d+)/i;
 
+/** A fraction said anywhere: a fraction word, a fraction sign or a slash fraction ("and a half", "three quarter", "½", "1/2"). */
+const FRACTION = /\b(?:half|halves|quarters?|thirds?|setengah|separuh|suku)\b|[½¼¾⅓⅔]|\d+\s*\/\s*\d+/i;
+
 /**
  * A count said in words the parser does not read as a number ("a couple of", "a pair of", "half a dozen", "twice"): the
  * model's number for it was said, whatever the earlier rows hold. Grammar words, not items.
@@ -166,7 +169,9 @@ export type NumberFix = { field: string; from: number; to: number | null; why: "
  *    correction replaces what it corrects. A price said as one ("twelve fifty", "two and a half") is one parsed value
  *    already and is never touched;
  *  - fraction: a number whose whole part was said, and which no row holds, plus a fraction nobody said ("<item> 14
- *    and a <item> 2" read as 14.5): it becomes the number said.
+ *    and a <item> 2" read as 14.5): it becomes the number said. A fraction said after the whole part, up to the end of
+ *    the next value said, is the model's to add, however the parser read it ("<N> <unit> and a half" as N and 0.5,
+ *    "<N> and three quarter <unit>" as N and 0.75, "<N> and 1/2" as a date, "<N> and ½" as nothing).
  * A compound measure in a number field (a number, then right after it a smaller count of a smaller unit: "2 hours 30
  * minutes" = 2.5, "3 kg 200 g" = 3.2) is said as the model reads it and is never touched.
  */
@@ -187,6 +192,13 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
     if (/[,;:.!?]/.test(gap) || gap.split(/\s+/).filter(Boolean).length > (/\b(?:and|dan)\b/i.test(gap) ? 2 : 1)) return false;
     const n = b.value as number;
     return SUBUNITS.some((k) => n > 0 && n < k && Math.abs((a.value as number) + n / k - v) <= 1e-6 * Math.max(1, Math.abs(v)));
+  };
+  // A fraction said after `a`, before the end of the next value said: its own parsed value, or a fraction the parser
+  // read as something else (a date for "1/2") or not at all.
+  const fractionAfter = (a: Candidate, frac: number) => {
+    const next = parsed.candidates.filter((c) => c.span[0] >= a.span[1]).sort((x, y) => x.span[0] - y.span[0])[0];
+    if (next && typeof next.value === "number" && Math.abs(next.value - frac) <= 1e-9) return true;
+    return FRACTION.test(transcript.slice(a.span[1], next ? next.span[1] : undefined));
   };
   const countWord = COUNT_WORD.test(transcript);
   const out = rows.map((r) => {
@@ -213,8 +225,8 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
         fixes.push({ field: f.key, from: v, to: later.value as number, why: "fused" });
         continue;
       }
-      // A fraction added to a said number that no row holds as it was said.
-      if (a && !rows.some((x) => fields.some((g) => numeric(g) && x[g.key] === whole))) {
+      // A fraction nobody said added to a said number that no row holds as it was said.
+      if (a && !fractionAfter(a, v - whole) && !rows.some((x) => fields.some((g) => numeric(g) && x[g.key] === whole))) {
         row = { ...row, [f.key]: whole };
         fixes.push({ field: f.key, from: v, to: whole, why: "fraction" });
       }

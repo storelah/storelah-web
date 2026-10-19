@@ -28,8 +28,8 @@
  * A homophone at the end of a phrase, with nothing after it ("<words> tree"), is never read as a number here: the
  * next word is what decides, and there is none, so "bought a Christmas tree" or "the baby ate" could only be told
  * apart by a list of words. `repairFromPast` reads the person's own entries instead: such a phrase is read as a
- * number only when it is the phrase they saved before with a number in that place ("<words> 7"). It runs on every
- * capture (a typed entry may come from a dictation keyboard), since what it needs is their own past wording.
+ * number only when it is the phrase they saved before with a number in that place ("<words> 7"). It runs on voice
+ * captures only: it repairs what speech-to-text heard, and a typed word is what was meant.
  */
 import { currencyNames, CURRENCY_WORDS, isNumberWord, moneyPrefixes } from "./parse";
 
