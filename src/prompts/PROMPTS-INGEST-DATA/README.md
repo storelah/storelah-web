@@ -22,6 +22,14 @@ Every capture ends with one `[capture] {"evt":"capture",...}` log line (`src/lib
 - One joint routing question over (app, table) pairs plus "none of these", replacing "which app" then "which table": the app level's "none" vetoed entries the table level took. Its distribution is fused in code with fill-ability and memory (`src/lib/ingest/plan.ts` `fuseRoute`), and "none" is discounted when the words carry values that some table can take in full.
 - The winner's fused probability is calibrated per tenant from capture history before the auto-save gate.
 
+## Routing notes (2026-10-20): the person's habits, money direction, the subject gate
+
+- The DECIDE state also lists the person's records that share the entry's words ("Sales has "green teapot"") and, when a bare number was said, where their entries said the same way went (their habit: `<item> <number>` is a price for someone who logs prices). Both also weigh in `fuseRoute` (`CAPTURE_HABIT_WEIGHT`, `CAPTURE_AFFINITY_WEIGHT`). Similar past entries count for the subject words they share, not for shared numbers and currency words.
+- A money table's card says which way its money goes when its schema's words tell (`cards.ts` `moneyDirection`): generic money roles and table names (Client, Borrower, Invoices, Income take money in; Payee, Vendor, Expenses, Bills pay it out). Without it, `<someone> owes me <amount>` was read as a subject none of the tables records, or as spending.
+- An amount in a currency named from locale data ("20 US dollars") discounts tables that would store it as other money (`CAPTURE_CURRENCY_MISMATCH`) and fills a currency field.
+- No auto-save for an entry that names nothing ("three", "the blue one") or for one unfamiliar word with a bare number unless Jev itself was sure (`plan.ts` `subjectGate`, `thinEntry`): held in the best table instead.
+- The EXTRACT reference no longer shows numbers a past entry did not say, nor the newest rows' numbers: a jar's target from the last row was copied into the next one.
+
 ## Routing notes (2026-10-05)
 
 - "None of these" is defined narrowly. Offered as "not a data entry at all", it absorbed to-dos dictated as wishes ("For work tasks, I want to add…": 98% none in production). The questions now say that wishes, requests and to-dos are entries, follow an app the person names, and keep "none" for speech not meant to be stored. On a replay of 30 production transcripts against the same apps, every work-task entry but a misheard one now files into Work Tasks (67–94%), spending entries are unchanged (94–100%), and the correct rejections stay rejected (no gym or notes app, chit-chat, garbled transcripts).

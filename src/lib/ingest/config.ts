@@ -36,12 +36,31 @@ export type CaptureConfig = {
   /** How strongly the person's own similar past entries move a table's score (CAPTURE_MEMORY_WEIGHT; 0 = off). */
   memoryWeight: number;
   /**
+   * How strongly the shape of the person's past entries moves a table's score: entries said the same way (the same kinds
+   * of values, with or without words) went there before (CAPTURE_HABIT_WEIGHT; 0 = off).
+   */
+  habitWeight: number;
+  /** How strongly the person's own records whose text reads like this entry's words move a table's score (CAPTURE_AFFINITY_WEIGHT; 0 = off). */
+  affinityWeight: number;
+  /**
+   * A table whose money fields are in another currency than the one the entry named, with no field recording the
+   * currency, is multiplied by this: it would store the amount as the wrong money (CAPTURE_CURRENCY_MISMATCH; 1 = off).
+   */
+  currencyMismatch: number;
+  /**
    * "None of these" is multiplied by this when the utterance carries values (an amount, a number, a date) and some table
    * can take all of them, so a plain entry is not vetoed for being short or verbless (CAPTURE_NONE_DISCOUNT; 1 = off).
    */
   noneDiscount: number;
   /** Retrieve similar past captures and recent rows as context for DECIDE and EXTRACT (CAPTURE_MEMORY; "false" = off). */
   memory: boolean;
+  /**
+   * An entry of one unfamiliar word and a bare number (plan.ts thinEntry) is saved without a question only when the
+   * decision model gave its table at least this much itself (CAPTURE_THIN_SURE; 0 = never hold for it).
+   */
+  thinSure: number;
+  /** How long a tenant's habits (past captures' shapes, their records' words) are reused in process (CAPTURE_HABITS_CACHE_MS). */
+  habitsCacheMs: number;
   /** The longest the memory lookup may hold up DECIDE; slower lookups are dropped for this capture (CAPTURE_MEMORY_BUDGET_MS). */
   memoryBudgetMs: number;
   /** Map raw routing confidence through the tenant's own history before the auto-save gate (CAPTURE_CALIBRATION; "false" = off). */
@@ -72,8 +91,13 @@ export function captureConfig(): CaptureConfig {
     fillWeight: num("CAPTURE_FILL_WEIGHT", 1),
     memoryWeight: num("CAPTURE_MEMORY_WEIGHT", 1.5),
     noneDiscount: num("CAPTURE_NONE_DISCOUNT", 0.35),
+    habitWeight: num("CAPTURE_HABIT_WEIGHT", 1),
+    affinityWeight: num("CAPTURE_AFFINITY_WEIGHT", 1.5),
+    currencyMismatch: num("CAPTURE_CURRENCY_MISMATCH", 0.25),
     memory: process.env.CAPTURE_MEMORY !== "false",
     memoryBudgetMs: num("CAPTURE_MEMORY_BUDGET_MS", 150),
+    habitsCacheMs: num("CAPTURE_HABITS_CACHE_MS", 300_000),
+    thinSure: num("CAPTURE_THIN_SURE", 0.85),
     calibration: process.env.CAPTURE_CALIBRATION !== "false",
     calibrationMin: num("CAPTURE_CALIBRATION_MIN", 20),
     calibrationPrior: num("CAPTURE_CALIBRATION_PRIOR", 8),
