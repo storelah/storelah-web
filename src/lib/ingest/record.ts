@@ -212,14 +212,16 @@ export function buildRecord(
 }
 
 /**
- * A price said as two numbers ("sixty twelve", parsed as 60.12 with parts [60, 12]) is two values for a table with no
- * money field and two or more number fields (weight and reps); anywhere else it stays one value.
+ * Two number words read as one price ("sixty twelve", parsed as 60.12 with parts [60, 12]) are one value only where a
+ * price goes: a table with a money field. Anywhere else they are two values ("squat sixty twelve" = 60 and 12, "slept
+ * seven thirty" is never 7.3), except an entry said as money (an amount) with one number field to take it.
  */
 export function splitParts(table: Pick<RecordTable, "fields">, parsed: ParsedValues): ParsedValues {
   if (!parsed.candidates.some((c) => c.parts)) return parsed;
-  if (table.fields.some((f) => f.type === "currency") || table.fields.filter((f) => f.type === "number").length < 2) return parsed;
+  if (table.fields.some((f) => f.type === "currency")) return parsed;
+  const severalNumbers = table.fields.filter((f) => f.type === "number").length >= 2;
   const candidates = parsed.candidates.flatMap((c): Candidate[] => {
-    if (!c.parts) return [c];
+    if (!c.parts || (c.role === "amount" && !severalNumbers)) return [c];
     const { parts, ...rest } = c;
     return [
       { ...rest, key: `${c.key}a`, role: "number", value: parts[0] },

@@ -15,7 +15,7 @@ import { isBlankRecord } from "@/lib/registry/validate";
 import type { BuiltRecord } from "./record";
 import { cleanTextSpan, fieldUnit } from "./record";
 import type { CaptureConfig } from "./config";
-import { canonicalUnit, looksLikeIngest } from "./parse";
+import { canonicalUnit, looksLikeIngest, singular } from "./parse";
 import type { Candidate, JevAnswer, ParsedValues, RecordTable } from "./types";
 
 /** Words that join items in a list: "nasi lemak and teh tarik", "roti dan kopi", "also", "then", "each". */
@@ -115,12 +115,6 @@ export function tableScores(apps: RoutingApps, answers: Record<string, JevAnswer
 /** How much each kind of parsed value counts towards fill-ability: a date word ("today") is often incidental. */
 const SIGNAL_WEIGHT: Record<string, number> = { amount: 1, number: 1, quantity: 1, date: 0.5, datetime: 0.5, text: 1 };
 
-const sameUnit = (a: string, b: string) => {
-  const x = a.toLowerCase().replace(/s$/, "");
-  const y = b.toLowerCase().replace(/s$/, "");
-  return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x));
-};
-
 /**
  * How well a table's fields can take what the utterance carries, 0..1, from the schema alone: every parsed value (an
  * amount, a number, a quantity with its unit, a date) and the leftover words (`span`) is a signal, scored by the best
@@ -140,7 +134,9 @@ export function fillability(fields: Pick<Field, "key" | "label" | "type" | "opti
     else if (c.role === "number") s = has("currency") || unitless ? 1 : has("number") ? 0.5 : 0;
     else if (c.role === "quantity") {
       const numbers = fields.filter((f) => f.type === "number");
-      s = numbers.some((f) => c.unit && f.options?.unit && sameUnit(c.unit, f.options.unit)) ? 1 : numbers.some((f) => !f.options?.unit) ? 0.7 : numbers.length ? 0.4 : has("currency") ? 0.2 : 0;
+      // The same unit as the record builder reads it (buildRecord): the canonical unit said against the field's own.
+      const said = canonicalUnit(c.unit);
+      s = numbers.some((f) => !!said && fieldUnit(f) === said) ? 1 : numbers.some((f) => !fieldUnit(f)) ? 0.7 : numbers.length ? 0.4 : has("currency") ? 0.2 : 0;
     } else s = has("date") || has("datetime") ? 1 : 0;
     signals.push({ w: SIGNAL_WEIGHT[c.role] ?? 1, s });
   }
@@ -354,10 +350,7 @@ export function subjectFields<F extends Pick<Field, "key" | "label" | "type">>(f
 }
 
 /** A word without a plural "s", lower-cased: "Invoices" and "invoice" are one word. */
-const stem = (w: string) => {
-  const x = w.toLowerCase();
-  return x.length > 3 && x.endsWith("s") && !x.endsWith("ss") ? x.slice(0, -1) : x;
-};
+const stem = (w: string) => singular(w.toLowerCase());
 
 /**
  * Why an entry routed to `fields` must not be saved without a question, or null when it may be. An entry has to say

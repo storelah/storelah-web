@@ -43,6 +43,31 @@ const AFTER_NOUN = new RegExp(String.raw`\s+(?:${DETERMINER}|for|with|to|from|at
 /** Speaker verbs that are never a name even when capitalised at the start ("Paid Ali", "Got Jeff …"). */
 const SPEAKER_VERB = /^(?:spent|paid|pay|bought|had|got|gave|sent|lent|borrowed|owe|owes|owed|received|told|met|called|asked|charged|billed|invoiced)$/i;
 
+/**
+ * Words that start what is said ABOUT a person after their name, not the rest of a name: pronouns, prepositions,
+ * articles, auxiliaries, conjunctions and time words, English and Malay ("Ali owes me", "Mei Ling for the logo", "Jeff
+ * still", "Ah Kow dah bayar"). Grammar words, not anyone's items.
+ */
+const CLAUSE_WORD = new Set([
+  "me", "us", "him", "her", "them", "you", "i", "it", "we", "they", "he", "she", "for", "to", "from", "about", "at", "on",
+  "in", "with", "by", "and", "but", "or", "the", "a", "an", "some", "is", "was", "are", "were", "has", "have", "had",
+  "will", "would", "can", "could", "should", "did", "does", "do", "said", "says", "still", "already", "just", "also",
+  "again", "today", "yesterday", "tomorrow", "tonight", "sudah", "dah", "belum", "akan", "nak", "mahu", "kata", "untuk",
+  "dari", "dengan", "kepada", "pada", "hutang", "bayar", "beli", "bagi", "kasi", "pinjam", "saya", "aku", "kami",
+]);
+
+/**
+ * Whether the lower-case words after a capitalised name start a clause about that person ("owes me for the poster",
+ * "paid 50", "booked the hall") rather than finish the name ("Grab food", "Shell station"): a grammar word or speaker
+ * verb first, or a past-tense verb ("-ed"), or a present-tense "-s" verb followed by a pronoun, article or preposition.
+ */
+function startsClause(rest: string): boolean {
+  const [first = "", second = ""] = rest.toLowerCase().split(/\s+/);
+  if (CLAUSE_WORD.has(first) || SPEAKER_VERB.test(first)) return true;
+  if (/^\p{L}{3,}ed$/u.test(first)) return true;
+  return /^\p{L}{3,}s$/u.test(first) && !first.endsWith("ss") && CLAUSE_WORD.has(second);
+}
+
 const isTitleCase = (s: string) => s.split(/\s+/).every((w) => !/\p{L}/u.test(w) || /^\p{Lu}/u.test(w) || /^(?:of|the|a|an|and|in|on|to|for|with)$/i.test(w));
 /** A title ("The Hobbit", "Into the Wild"): title case, and more than one capitalised word. */
 const isTitle = (s: string) => isTitleCase(s) && /^\p{Lu}/u.test(s) && s.split(/\s+/).length > 1 && s.split(/\s+/).filter((w) => /^\p{Lu}/u.test(w)).length > 1;
@@ -124,8 +149,8 @@ export function verbCut(fields: Field[], field: string, said: SaidRows[] = [], v
 /**
  * The noun phrase a name field should hold. Unchanged when it is one word, a title ("The Hobbit", "Into the Wild"),
  * or reads as a name already; otherwise, in order:
- *   - a person field: the capitalised name it starts with ("Ali owes me for the logo job" → "Ali"), or a past value of
- *     the field it contains;
+ *   - a person field: the capitalised name it starts with when what follows is said about that person ("Ali owes me
+ *     for the logo job" → "Ali", but "Grab food" stays), or a past value of the field it contains;
  *   - leading words this person always says before a value of the field (learnedLeads) are cut, with the determiner
  *     they leave in front ("watered all the succulents" → "succulents" once "watered" is a lead);
  *   - unless `verbCut` is false (verbCut()), a leading verb with its determiner is cut ("watered the monstera"), and then what
@@ -148,7 +173,9 @@ export function nounPhrase(
       return s.slice(at, at + known.length);
     }
     const m = /^((?:\p{Lu}[\p{L}'’.-]*)(?:\s+\p{Lu}[\p{L}'’.-]*){0,2})\s+(\p{Ll}.*)$/u.exec(s);
-    if (m && m[1] !== "I" && !SPEAKER_VERB.test(m[1].split(/\s+/)[0])) return m[1];
+    // The capitalised name it starts with, cut only where what follows is said about the person ("Mei Ling owes me"),
+    // never inside a name made of a brand and a noun ("Grab food", "Shell station").
+    if (m && m[1] !== "I" && !SPEAKER_VERB.test(m[1].split(/\s+/)[0]) && startsClause(m[2])) return m[1];
     // "Paid Ali", "lent Jeff Tan the drill": a speaker verb, then the person's capitalised name.
     const v = /^(\p{L}+)\s+(\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*){0,2})(?=$|\s)/u.exec(s);
     if (v && SPEAKER_VERB.test(v[1])) return v[2];

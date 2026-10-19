@@ -9,7 +9,7 @@ import { test } from "node:test";
 import type { listCollections } from "@/lib/apps";
 import type { App, Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { BUCKETS, bucketOf, calibrate, curve, emptyTable, isotonic, type CalibrationTable } from "@/lib/ingest/calibration";
-import { extractContext, memoryShares, shownEntries, summarizeRow, within, type PastEntry } from "@/lib/ingest/memory";
+import { extractContext, memoryShares, shownEntries, summarizeRow, warnOnce, within, type PastEntry } from "@/lib/ingest/memory";
 import { parseValues } from "@/lib/ingest/parse";
 import { fillability, fuseRoute, isQuestion, NONE_KEY, rescue, tableScores } from "@/lib/ingest/plan";
 import { cleanTextSpan } from "@/lib/ingest/record";
@@ -107,6 +107,18 @@ test("fill-ability: a quantity fits a number field in its unit better than one i
   const a = fillOf(PLANTS, "fern 2 litres");
   const b = fillOf(LOG, "fern 2 litres");
   assert.ok(a !== null && b !== null && a > b, `${a} > ${b}`);
+});
+
+test("fill-ability: a quantity fits a unit field only in that same unit, read as the record builder reads it", () => {
+  const unitTable = (unit: string) => col(app("Log"), "Entries", "", [["what", "What", "text"], ["amount", "Amount", "number", { unit }]]);
+  // A one-letter unit is not a prefix of another unit: metres are not minutes, grams not glasses, litres not laps.
+  assert.equal(fillOf(unitTable("m"), "swim 30 minutes"), 0.7);
+  assert.equal(fillOf(unitTable("g"), "water 2 glasses"), 0.7);
+  assert.equal(fillOf(unitTable("l"), "pool 3 laps"), 0.7);
+  // A unit said in another of its names is the same unit.
+  assert.equal(fillOf(unitTable("km"), "run 5 kilometres"), 1);
+  assert.equal(fillOf(unitTable("kg"), "rice 3 kilos"), 1);
+  assert.equal(fillOf(unitTable("minutes"), "swim 30 mins"), 1);
 });
 
 test("fill-ability: nothing to fit is neutral (null), not a mismatch", () => {
@@ -308,4 +320,20 @@ test("questions: the fixed wording carries no app-, domain- or locale-specific e
   for (const word of ["ringgit", "RM", "nasi", "coffee", "gym", "invoice", "Jeff", "owes", "Malay", "Manglish", "lah", "workout", "purchase", "grocer", "Kuala"]) {
     assert.doesNotMatch(fixed, new RegExp(`\\b${word}`, "i"), word);
   }
+});
+
+test("memory warnings: each different failure is logged once, a repeat of the same one is not", () => {
+  const lines: string[] = [];
+  const warn = console.warn;
+  console.warn = (msg: string) => void lines.push(msg);
+  try {
+    const timeout = Object.assign(new Error("x"), { code: "ETIMEDOUT" });
+    warnOnce("probe lookup", timeout);
+    warnOnce("probe lookup", timeout);
+    warnOnce("probe lookup", Object.assign(new Error("y"), { code: "42P01" }));
+    warnOnce("probe lookup", new TypeError("z"));
+  } finally {
+    console.warn = warn;
+  }
+  assert.deepEqual(lines.map((l) => l.replace(/^.*: /, "")), ["Error:ETIMEDOUT", "Error:42P01", "TypeError"]);
 });

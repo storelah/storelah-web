@@ -28,7 +28,12 @@ const numeric = (f: Pick<Field, "type">) => f.type === "currency" || f.type === 
 
 /** A value said for every item: "N each", "each N", "both N", "N apiece", "N for each", Malay "setiap satu", "masing-masing". */
 const EACH = /\b(each|both|apiece|per item|for each|every one|setiap satu|masing-masing|masing masing|satu-satu)\b/i;
-const LIST_SPLIT = /\s*(?:,|&|\band\b|\bdan\b|\bplus\b|\bwith\b|\bserta\b)\s*/i;
+/**
+ * The words and signs that separate the items of a list. Never "with" or "plus": they join a part to its item
+ * ("coffee with milk", "nasi lemak with egg") as often as they add another one.
+ */
+const LIST_SPLIT = /\s*(?:,|&|\band\b|\bdan\b|\bserta\b)\s*/i;
+const LIST_WORDS = /\s*(?:&|\band\b|\bdan\b|\bserta\b)\s*/gi;
 
 /**
  * "Fried rice and noodles, ten each" (or "both ten", "each ten") names k ≥ 2 items with one value N for every one. The
@@ -55,6 +60,12 @@ export function splitEach(transcript: string, parsed: ParsedValues, fields: Fiel
   if (!num) return rows;
   const text = fields.find((f) => f.type === "text" && !isNoteLike(f));
   if (rows.length >= k) return rows.map((r) => (r[num.key] === n * k ? { ...r, [num.key]: n } : r));
+  // More rows than the model gave only when the number of items is certain: the model's own total says k × N, "both"
+  // says two, or the list has at most one joining word ("A, B and C"); a second "and" may sit inside a name
+  // ("mac and cheese and fries"), so the model's rows stay, with a k × N value corrected to N.
+  const joiners = words.match(LIST_WORDS)?.length ?? 0;
+  const certain = rows.some((r) => r[num.key] === n * k) || (/^both$/i.test(cue[0]) && k === 2) || joiners <= 1;
+  if (!certain) return rows;
   const base = rows.find((r) => r[num.key] === n * k || r[num.key] === n) ?? rows[0];
   return names.map((name) => ({ ...base, [num.key]: n, ...(text ? { [text.key]: name } : {}) }));
 }

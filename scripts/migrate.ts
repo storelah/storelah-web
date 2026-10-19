@@ -18,7 +18,10 @@
  * of that table. After drizzle's transaction, the indexes of scripts/migrate-plan.ts CONCURRENT_INDEXES are built with
  * CREATE INDEX CONCURRENTLY, which does not block writes and cannot run inside that transaction.
  *
- * Holds a session advisory lock throughout, so two deploys at once take turns. Connects with DATABASE_DIRECT_URL
+ * Holds a session advisory lock while it reads and migrates, so two deploys at once take turns, and releases it before
+ * the concurrent index builds: CREATE INDEX CONCURRENTLY waits for every older transaction, including another deploy's
+ * session waiting for that lock, which would wait forever for this one. The builds take a second lock with a try
+ * instead: a deploy that finds it held leaves the (idempotent) builds to the one holding it. Connects with DATABASE_DIRECT_URL
  * (DDL and the lock need a real session, not PgBouncer), else DATABASE_URL. Prints counts and object names only.
  *
  * Usage: pnpm db:migrate            adopt (when needed) and migrate
@@ -38,6 +41,8 @@ const MIGRATIONS_FOLDER = path.resolve(path.dirname(fileURLToPath(import.meta.ur
 const BASELINE_TAG = "0000_baseline";
 /** An arbitrary, fixed key for pg_advisory_lock: "storelah db:migrate". */
 const LOCK_KEY = 7_340_211_905;
+/** Another fixed key, taken with a try, for the concurrent index builds after the migration lock is released. */
+const INDEX_LOCK_KEY = 7_340_211_906;
 
 const log = (msg: string) => console.log(`db:migrate: ${msg}`);
 
@@ -60,8 +65,10 @@ async function main(): Promise<number> {
 
   const client = new Client({ connectionString });
   await client.connect();
+  let locked = false;
   try {
     await client.query("select pg_advisory_lock($1)", [LOCK_KEY]);
+    locked = true;
 
     const hasTable = async (qualified: string) =>
       (await client.query<{ ok: boolean }>("select to_regclass($1) is not null as ok", [qualified])).rows[0].ok;
@@ -139,12 +146,24 @@ async function main(): Promise<number> {
     await client.query(`set lock_timeout = '${lockTimeout}'`);
     await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
     log(pending.length ? `applied ${pending.length} migration(s).` : "nothing to apply.");
+    // Released before the concurrent builds (see the header): a deploy waiting for it would never let them finish.
+    await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]);
+    locked = false;
     // A concurrent build waits for older transactions to finish but blocks no reads or writes meanwhile.
     await client.query("set lock_timeout = 0");
-    await buildConcurrentIndexes(client);
+    const got = (await client.query<{ ok: boolean }>("select pg_try_advisory_lock($1) as ok", [INDEX_LOCK_KEY])).rows[0].ok;
+    if (!got) {
+      log("another deploy is building the concurrent indexes; leaving them to it.");
+      return 0;
+    }
+    try {
+      await buildConcurrentIndexes(client);
+    } finally {
+      await client.query("select pg_advisory_unlock($1)", [INDEX_LOCK_KEY]).catch(() => {});
+    }
     return 0;
   } finally {
-    await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => {});
+    if (locked) await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => {});
     await client.end();
   }
 }

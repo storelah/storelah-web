@@ -286,6 +286,11 @@ const UNITS: Record<string, string> = {
 /** One-word Malay quantities: "sejam" = one hour, "sekilo" = one kilo. */
 const SE_UNITS: Record<string, [number, string]> = { sejam: [1, "h"], sekilo: [1, "kg"], seminit: [1, "min"] };
 
+/** A word without a plural "s" ("dollars" → "dollar", "kgs" → "kg"); words of three letters or fewer and "-ss" words stay. Case is kept. */
+export function singular(w: string): string {
+  return w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
+}
+
 /** Canonical unit key for a said unit or a field's `options.unit`; unknown units are returned lowercased. */
 export function canonicalUnit(unit: string | undefined | null): string | null {
   if (!unit) return null;
@@ -1062,11 +1067,18 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (tryMoney(n)) continue;
 
     // A price said as two numbers with nothing after them: "fifteen sixty nine", "four fifty". In an entry said as
-    // money it is the amount 15.69; otherwise a number that may still be two ("sixty twelve" = 60 kg, 12 reps): the
-    // record builder splits it back into `parts` for a table with no money field.
+    // money it is the amount 15.69; otherwise a number that may still be two ("sixty twelve" = 60 kg, 12 reps, "slept
+    // seven thirty"): the record builder splits it back into `parts` for a table with no money field (splitParts).
+    // Two words that say a year ("road tax twenty twenty six", "nineteen ninety") are never a price: no value is
+    // read from them, and they stay in the entry's words.
     if (dec && wordsOnly(i, dec.end) && !(w(dec.end) && w(dec.end)! in UNITS)) {
       const whole = n.value;
       const cents = Math.round((dec.value - whole) * 100);
+      if ((whole === 19 || whole === 20) && whole * 100 + cents >= year - 100 && whole * 100 + cents <= year + 10) {
+        mark(i, dec.end);
+        i = dec.end - 1;
+        continue;
+      }
       const [s0, e0] = span(i, dec.end);
       drafts.push({ role: moneySaid ? "amount" : "number", value: round2(dec.value), text: src.slice(s0, e0), span: [s0, e0], parts: [whole, cents] });
       mark(i, dec.end);

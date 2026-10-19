@@ -220,3 +220,17 @@ test("a phrase ending in a homophone reads as the number the person said in that
   assert.equal(repairFromPast("soto ayam tree", ["soto ayam special"]).text, "soto ayam tree");
   assert.equal(repairFromPast("soto ayam", past).text, "soto ayam");
 });
+
+test("a currency word that opens a name is not money for the word before it when another number is the amount", () => {
+  assert.equal(fix("went to dollar store spent 12 dollars", dollars), "went to dollar store spent 12 dollars");
+  assert.equal(fix("for dollar store 8", dollars), "for dollar store 8");
+  assert.equal(fix("tree euro shop items 20 euro", numberContext([{ type: "currency", options: { currency: "EUR" } }])), "tree euro shop items 20 euro");
+  // No other number: the homophone is the amount, whatever follows.
+  assert.equal(fix("soap and fire ringgit candles"), "soap and five ringgit candles");
+  assert.equal(fix("Parking for ringgit"), "Parking four ringgit");
+  // A word after the currency that cannot be a noun, or a number: still the amount.
+  assert.equal(fix("Tree ringgit for parking, 2 hours"), "Three ringgit for parking, 2 hours");
+  assert.equal(fix("Tolls to ringgit fifty and parking 3 ringgit"), "Tolls two ringgit fifty and parking 3 ringgit");
+  assert.equal(fix("Lunch RM tree, tea 2 ringgit"), "Lunch RM three, tea 2 ringgit");
+  assert.equal(fix("Lunch tree ringgit, tea 2 ringgit"), "Lunch three ringgit, tea 2 ringgit");
+});

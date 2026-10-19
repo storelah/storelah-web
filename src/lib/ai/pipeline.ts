@@ -68,9 +68,9 @@ import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
 import { amountQuestion, UNFILLED_PREFIX, type AmountReading, type Unfilled } from "@/lib/held-reason";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
-import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
+import { cleanHeard, stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { keytermWaitMs, peekKeyterms, RECENT_PER_TABLE, refreshKeyterms, termsFromSchema, type KeytermRecord, type KeytermTable } from "@/lib/ingest/keyterms";
-import { numberContext, repairFromPast, repairNumberHomophones } from "@/lib/ingest/homophones";
+import { numberContext, repairFromPast } from "@/lib/ingest/homophones";
 import { failureCode, logCapture, warnStage, type CaptureObservation } from "@/lib/ingest/capture-log";
 import { stageReporter } from "@/lib/ingest/stages";
 import { askJev, jevAvailable } from "./jev";
@@ -513,7 +513,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   }
   const { collections: all, hit } = await listing.catch(async (e: unknown) => {
     // Speech-to-text is not left running unobserved: its answer is saved on the row first (onTranscript), so the job's
-    // retry reuses it instead of paying for it again.
+    // retry reuses it instead of paying for it again. The key terms it was sent are stripped here (only this attempt
+    // knows them); the cleaning that needs the schema this read failed to give (the leaked app and table names, the
+    // number homophones) runs when the retry reuses it (clean, below).
     const tr = await stt;
     const text = tr && !(tr instanceof Error) ? stripVocabularyEcho(tr.text, sttTerms, { minRun: 4, ordered: true }) : "";
     if (text) input.onTranscript?.(text, tr && !(tr instanceof Error) ? tr.language : undefined);
@@ -569,14 +571,25 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     if (!input.audio?.upload) stage("storage", Date.now() - w);
   };
 
+  // What speech-to-text heard, made readable with the schema (vocab-echo.ts cleanHeard): a leaked list of app and table
+  // names in any order is removed, then number homophones ("tree ringgit" → "three ringgit") are repaired where only a
+  // number makes sense, when the tenant has a number or currency field to put it in. A homophone that ends the phrase
+  // is left to the person's own past wording (repairFromPast, below). Idempotent: a retry that reuses an earlier
+  // attempt's transcript runs it again, so one saved before the schema could be read is cleaned the same way.
+  const clean = async (text: string) => {
+    const out = cleanHeard(text, vocabularyNames(collections), numberContext(all.flatMap((c) => c.fields), await localeRead));
+    if (out.echo) console.warn(`[capture] ASR returned its vocabulary hint; ${out.text ? "stripped it" : "nothing else was heard"}`);
+    return out;
+  };
+
   if (input.kind === "voice" && input.heard?.trim()) {
     // A retry: the transcript of the earlier attempt is reused (no paid request, and no transcribe timing, which would
     // drag the speech-to-text latency figures toward 0).
-    transcript = input.heard.trim();
+    const repaired = await clean(input.heard.trim());
+    transcript = repaired.text;
     input.onTranscript?.(transcript);
-    sttInfo = { route: "reused", attempts: 0, hedged: false };
+    sttInfo = { route: "reused", attempts: 0, hedged: false, ...(repaired.fixes.length ? { homophones: repaired.fixes.map((f) => `${f.from}->${f.to}`) } : {}) };
   } else if (fresh) {
-    const names = vocabularyNames(collections);
     stt ??= startStt(fresh, sttTerms);
     const tr = await stt;
     // The whole wait, from the first request to the winning answer (hedge and retries included).
@@ -592,15 +605,12 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       sttInfo = { route: "openrouter", attempts: tr.attempts, hedged: tr.hedged, failures: tr.failures };
     } else {
       // The ASR sometimes returns its own vocabulary hint as the transcript (on noise or a near-silent clip): the key
-      // terms replayed from their head in the order they were sent (first, while the head is still whole), then a
-      // leaked list of app and table names in any order, are removed, and a transcript that was nothing else becomes
-      // "Nothing was heard." below. The person's own items (the key terms' tail) are never cut as an echo.
-      const heard = stripVocabularyEcho(stripVocabularyEcho(tr.text, sttTerms, { minRun: 4, ordered: true }), names);
-      if (heard !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${heard ? "stripped it" : "nothing else was heard"}`);
-      // Number homophones ("tree ringgit" → "three ringgit") where only a number makes sense, when the tenant has a
-      // number or currency field to put it in (src/lib/ingest/homophones.ts). A homophone that ends the phrase is left
-      // to the person's own past wording (repairFromPast, below).
-      const repaired = repairNumberHomophones(heard, numberContext(all.flatMap((c) => c.fields), await localeRead));
+      // terms replayed from their head in the order they were sent (first, while the head is still whole), then the
+      // schema's cleaning (cleanHeard), and a transcript that was nothing else becomes "Nothing was heard." below. The
+      // person's own items (the key terms' tail) are never cut as an echo.
+      const ordered = stripVocabularyEcho(tr.text, sttTerms, { minRun: 4, ordered: true });
+      if (ordered !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${ordered ? "stripped it" : "nothing else was heard"}`);
+      const repaired = await clean(ordered);
       transcript = repaired.text;
       language = tr.language;
       input.onTranscript?.(transcript, language);
@@ -718,9 +728,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     withUsageStep("decide", () =>
       jevAvailable()
         ? decideWithJev(transcript, among, parsed, memoryCtx, evidence).catch(async (e: Error) => {
-            console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
+            console.warn(`Jev failed, falling back to Qwen: ${failureCode(e)}`);
             const d = await decideWithQwen(transcript, among, parsed, memoryCtx, evidence);
-            // The decision is shown in Notifications: it says that Jev failed, never the provider's message (logged above).
+            // The decision is shown in Notifications: it says that Jev failed, never the provider's message (nor is the log).
             return { ...d, model: `${d.model} (Jev unavailable)` };
           })
         : decideWithQwen(transcript, among, parsed, memoryCtx, evidence),
@@ -801,7 +811,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     const wait = Date.now() - e0;
     if (extracted instanceof Error) {
       // The LLM failed: the fast-path record is still better than nothing when it has anything in it.
-      console.warn(`extraction failed, keeping the fast-path record: ${extracted.message}`);
+      console.warn(`extraction failed, keeping the fast-path record: ${failureCode(extracted)}`);
       if (isBlankRecord(built.data)) throw extracted;
       // "X and Y, N each" still becomes one row per item without the model.
       return { rows: polishRows(transcript, parsed, col.fields, [built.data], past), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0 };

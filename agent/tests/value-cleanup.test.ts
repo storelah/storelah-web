@@ -198,6 +198,14 @@ test("a person field holds the person's name", () => {
   assert.equal(nounPhrase("Mei Ling owes me for the poster", client), "Mei Ling");
   assert.equal(nounPhrase("Paid Rahim", client), "Rahim");
   assert.equal(nounPhrase("mei ling owes me", client, { values: ["Mei Ling"] }), "mei ling");
+  // Cut only before what is said about the person; a brand and its noun, or a multi-word name, is the whole name.
+  assert.equal(nounPhrase("Grab food", client), "Grab food");
+  assert.equal(nounPhrase("Shell station", client), "Shell station");
+  assert.equal(nounPhrase("Tan Ah Kow", client), "Tan Ah Kow");
+  assert.equal(nounPhrase("Jeff paid 50", client), "Jeff");
+  assert.equal(nounPhrase("Ali booked the hall", client), "Ali");
+  assert.equal(nounPhrase("Siti wants the logo redone", client), "Siti");
+  assert.equal(nounPhrase("Ah Kow dah bayar", client), "Ah Kow");
 });
 
 test("the words a person always says before a value are learned from their own past entries", () => {

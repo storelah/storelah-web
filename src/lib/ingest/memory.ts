@@ -52,11 +52,14 @@ const MAX_LOOKUP_CHARS = 300;
 /** The database client, loaded on first use so the pure helpers here (and the prompts importing them) need no database. */
 const db = () => import("@/lib/db/client");
 
-let warned = false;
-const warnOnce = (what: string, e: unknown) => {
-  if (warned) return;
-  warned = true;
-  console.warn(`[capture] ${what} unavailable, continuing without memory: ${failureCode(e)}`);
+/** The failures already logged, by lookup and failure code: each different failure is logged once per process. */
+const warned = new Set<string>();
+export const warnOnce = (what: string, e: unknown) => {
+  const code = failureCode(e) ?? "error";
+  const key = `${what}|${code}`;
+  if (warned.has(key)) return;
+  warned.add(key);
+  console.warn(`[capture] ${what} unavailable, continuing without memory: ${code}`);
 };
 
 /** The person's past saved or confirmed captures most like `transcript`, most similar first. */

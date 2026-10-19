@@ -14,6 +14,8 @@
  *
  * Pure and fast (one tokenizer pass per call); shared by the agent and the web pipeline.
  */
+import { repairNumberHomophones, type HomophoneFix, type NumberContext } from "./homophones";
+
 
 /** Names in a row that make a leaked list (a person rarely says three of their table names back to back). */
 export const MIN_RUN = 3;
@@ -158,4 +160,16 @@ export function stripVocabularyEcho(text: string, vocabulary: readonly string[],
     .replace(/\s+([,.;:!?])/g, "$1")
     .trim();
   return isFillerOnly(rest) ? "" : rest;
+}
+
+/**
+ * What speech-to-text heard, made readable with the tenant's schema: a leaked list of its app and table names (`names`,
+ * any order) is removed, then number homophones are repaired (homophones.ts repairNumberHomophones with `numbers`).
+ * The key terms the request was sent with are stripped before this, by the attempt that sent them. Idempotent, so a
+ * transcript saved before the schema could be read and reused by the job's retry is cleaned the same way then.
+ */
+export function cleanHeard(text: string, names: readonly string[], numbers: NumberContext): { text: string; echo: boolean; fixes: HomophoneFix[] } {
+  const heard = stripVocabularyEcho(text, names);
+  const repaired = repairNumberHomophones(heard, numbers);
+  return { text: repaired.text, echo: heard !== text, fixes: repaired.fixes };
 }

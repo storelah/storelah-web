@@ -126,6 +126,24 @@ test("a spoken price is two values for a table with two number fields and no mon
   assert.equal(splitParts(TILL, parsed).candidates.length, 1);
 });
 
+test("two number words are one price only next to money or into a money field, never a year or a time", () => {
+  const ROAD = table([field("item", "Item", "text"), field("cost", "Cost", "currency")]);
+  // A year: no value, the words stay.
+  assert.deepEqual(vals("road tax twenty twenty six"), []);
+  const road = buildRecord(ROAD, "road tax twenty twenty six", parseValues("road tax twenty twenty six", ctx), null, cfg, clock);
+  assert.equal(road.data.cost, null);
+  assert.match(String(road.data.item), /twenty twenty six/);
+  assert.deepEqual(vals("bought it in nineteen ninety"), []);
+  // A time said without money, into a table with no money field: never 7.3.
+  const SLEEP = table([field("note", "Note", "text"), field("slept", "Slept", "number")]);
+  const slept = buildRecord(SLEEP, "slept seven thirty", parseValues("slept seven thirty", ctx), null, cfg, clock);
+  assert.notEqual(slept.data.slept, 7.3);
+  // Into a money field, or said as money: the price.
+  assert.equal(buildRecord(TILL, "coffee seven thirty", parseValues("coffee seven thirty", ctx), null, cfg, clock).data.price, 7.3);
+  assert.deepEqual(vals("paid twenty fifty for parking").map((x) => [x.role, x.value]), [["amount", 20.5]]);
+  assert.deepEqual(vals("twenty twenty ringgit").map((x) => [x.role, x.value]), [["amount", 20.2]]);
+});
+
 test("the tenant's currency: code, symbol and name count as money words", () => {
   const as = (currency: string, locale: string): ParseContext => ({ ...ctx, currency, locale });
   assert.deepEqual(vals("parking £4", as("GBP", "en-GB")), [{ role: "amount", value: 4, unit: "£" }]);
@@ -210,6 +228,25 @@ test("splitEach: 'X and Y, N each' and 'both N' are one row per item with N", ()
   assert.deepEqual(splitEach(t4, parseValues(t4, ctx), TILL.fields, [{ product: "candles", price: 20 }]), [{ product: "candles", price: 20 }]);
   const t5 = "candle and soap 20";
   assert.deepEqual(splitEach(t5, parseValues(t5, ctx), TILL.fields, [{ product: "candle", price: 20 }]), [{ product: "candle", price: 20 }]);
+});
+
+test("splitEach: 'with' and 'plus' join a part to its item; never more rows than the model gave unless the count is certain", () => {
+  const each = (t: string, rows: Record<string, unknown>[]) => splitEach(t, parseValues(t, ctx), TILL.fields, rows).map((r) => [r.product, r.price]);
+  const t1 = "coffee with milk and toast, 5 each";
+  assert.deepEqual(each(t1, [{ product: "coffee with milk and toast", price: 10 }]), [["coffee with milk", 5], ["toast", 5]]);
+  assert.deepEqual(each(t1, [{ product: "coffee with milk", price: 5 }, { product: "toast", price: 5 }]), [["coffee with milk", 5], ["toast", 5]]);
+  const t2 = "nasi lemak with egg and teh tarik, 5 ringgit each";
+  const rows2 = each(t2, [{ product: "nasi lemak with egg and teh tarik", price: 10 }]);
+  assert.deepEqual(rows2, [["nasi lemak with egg", 5], ["teh tarik", 5]]);
+  assert.equal(rows2.reduce((a, r) => a + (r[1] as number), 0), 10);
+  const t3 = "toast plus jam and tea, 4 each";
+  assert.equal(each(t3, [{ product: "toast plus jam and tea", price: 8 }]).length, 2);
+  // Two joining words: one may be inside a name, so the model's two rows stay two.
+  const t4 = "mac and cheese and fries, 5 each";
+  assert.deepEqual(each(t4, [{ product: "mac and cheese", price: 5 }, { product: "fries", price: 5 }]), [["mac and cheese", 5], ["fries", 5]]);
+  assert.deepEqual(each(t4, [{ product: "mac and cheese and fries", price: 5 }]), [["mac and cheese and fries", 5]]);
+  // The model's own total says three items: then three.
+  assert.equal(each(t4, [{ product: "mac and cheese and fries", price: 15 }]).length, 3);
 });
 
 test("collapseRepeats: one take said again is one row; two named things stay two", () => {

@@ -178,3 +178,20 @@ test("echo strip (ordered): the person's usual items, said in the hint's own ord
   // The hint replayed from its head still goes.
   assert.equal(stripVocabularyEcho(`${terms.slice(0, 5).join(", ")}. Bought milk`, terms, { minRun: 4, ordered: true }), "Bought milk");
 });
+
+test("cleanHeard: a transcript saved before the schema was read is cleaned on reuse the same way, and cleaning twice changes nothing", async () => {
+  const { cleanHeard } = await import("@/lib/ingest/vocab-echo");
+  const { numberContext } = await import("@/lib/ingest/homophones");
+  const names = ["Daily Spending", "Expenses", "Groceries", "Car Log", "Fuel"];
+  const numbers = numberContext([{ type: "text" }, { type: "currency", options: { currency: "MYR" } }]);
+  // As saved by an attempt whose listing read failed: only the key terms it was sent were stripped.
+  const saved = "Daily Spending, Expenses, Groceries, Car Log. Fried rice tree ringgit";
+  const once = cleanHeard(saved, names, numbers);
+  assert.equal(once.text, "Fried rice three ringgit");
+  assert.equal(once.echo, true);
+  assert.deepEqual(once.fixes.map((f) => `${f.from}->${f.to}`), ["tree->three"]);
+  const twice = cleanHeard(once.text, names, numbers);
+  assert.equal(twice.text, once.text);
+  assert.equal(twice.echo, false);
+  assert.deepEqual(twice.fixes, []);
+});

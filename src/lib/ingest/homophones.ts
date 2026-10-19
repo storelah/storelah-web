@@ -17,6 +17,9 @@
  *    RM 50"): that currency is the amount's own prefix, so the word before it is the ordinary word. Digits after any
  *    currency word count; a number word only after a prefix currency (the parser's own list), since "to ringgit fifty"
  *    is the "two ringgit fifty" form;
+ *  - never before a currency word that opens a name ("went to dollar store, spent 12 dollars", "for dollar store 8"):
+ *    when a word that can be a noun follows the currency word and the sentence says another number, that number is
+ *    the amount; with no other number ("soap and fire ringgit candles") the homophone is still the amount;
  *  - never after an article or a possessive ("the tree", "a free ride"); the short function words (for, to, too) never
  *    before a time unit ("worked for hours" stays), and never right after a number or a currency word or within a few
  *    words of "from" ("100 ringgit to dollars", "from euro to dollars": a conversion), since there they are far more
@@ -32,7 +35,7 @@
  * captures only: it repairs what speech-to-text heard, and a typed word is what was meant.
  */
 import { DEFAULT_LOCALE_PROFILE } from "@storelah/shared/capture/locale";
-import { currencyNames, CURRENCY_WORDS, isNumberWord, moneyPrefixes } from "./parse";
+import { currencyNames, CURRENCY_WORDS, isNumberWord, moneyPrefixes, singular } from "./parse";
 import { EVERYDAY_CURRENCY_WORDS } from "./said-currency";
 
 export { CURRENCY_WORDS };
@@ -74,14 +77,22 @@ const TIME_UNITS = new Set(["second", "sec", "minute", "min", "hour", "hr", "day
 const BLOCKERS = new Set(["a", "an", "the", "this", "that", "these", "those", "my", "your", "his", "her", "its", "our", "their", "some", "any", "every", "no"]);
 
 /**
+ * Words that cannot be the noun of a name, said right after a currency word: prepositions, conjunctions, articles,
+ * time words and particles ("tree ringgit for parking", "to dollars each", "for ringgit lah"). A currency word followed
+ * by any other word may be the start of a name ("Dollar store", "Euro shop").
+ */
+const NOT_A_NOUN = new Set([
+  ...BLOCKERS, "for", "to", "too", "at", "on", "in", "of", "and", "or", "but", "with", "from", "by", "each", "both", "per",
+  "apiece", "only", "just", "already", "total", "altogether", "today", "yesterday", "tonight", "tomorrow", "now", "then",
+  "again", "also", "please", "lah", "la", "je", "saja", "untuk", "dan", "di", "ke", "pada", "dengan", "tadi", "semalam", "esok",
+]);
+
+/**
  * The homophones: `strong` ones are rarely the word itself before a currency or unit, and also read after a currency
  * word said first; `weak` ones (prepositions) are changed only before a currency or a scale word, or a non-time unit.
  */
 const STRONG: Record<string, string> = { tree: "three", free: "three", won: "one", ate: "eight", fire: "five" };
 const WEAK: Record<string, string> = { for: "four", fore: "four", to: "two", too: "two", tu: "two" };
-
-/** A word without a plural "s" ("dollars" → "dollar", "kgs" → "kg"); short words stay. */
-const singular = (w: string) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
 
 /**
  * Builds the context from the tenant's tables' fields: the currencies and units they use. A money field without its
@@ -154,6 +165,15 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
   // number, so a strong homophone right after it is the ordinary word, and the currency word does not count as money.
   const inName = (c: number) =>
     !ctx.prefixes.has(toks[c].word) && c + 1 < toks.length && adjacent(text, toks[c], toks[c + 1]) && !!STRONG[toks[c + 1].word];
+  // The currency word at `c` may open a name ("to dollar store", "for Euro shop"): a word that can be a noun follows it
+  // in the same phrase. Then a homophone before it is read as a number only when the sentence says no other number:
+  // "went to dollar store spent 12 dollars" and "for dollar store 8" say their amount elsewhere.
+  const numberAt = (k: number) => /^\p{N}/u.test(toks[k].word) || isNumberWord(toks[k].word);
+  const opensName = (c: number) => {
+    const after = c + 1 < toks.length && adjacent(text, toks[c], toks[c + 1]) ? toks[c + 1].word : null;
+    if (!after || NOT_A_NOUN.has(after) || numberAt(c + 1) || STRONG[after] || WEAK[after] || isCurrency(after)) return false;
+    return toks.some((t, k) => k !== c - 1 && numberAt(k));
+  };
   for (let i = 0; i < toks.length; i++) {
     const tok = toks[i];
     const word = tok.word;
@@ -175,7 +195,7 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
     // ordinary one: that currency closes an amount or names something, it never opens one (only prefixes do).
     if (strong && prev && isCurrency(prev) && !ctx.prefixes.has(prev)) continue;
     if (next) {
-      if (isCurrency(next)) number = !opensAmount(i + 1) && !inName(i + 1);
+      if (isCurrency(next)) number = !opensAmount(i + 1) && !inName(i + 1) && !opensName(i + 1);
       else if (SCALES.has(next)) number = true;
       else if (strong && STRONG_SCALES.has(next)) number = true;
       else if (isUnit(next) && (strong || !TIME_UNITS.has(singular(next)))) number = true;
