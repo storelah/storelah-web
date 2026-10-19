@@ -27,6 +27,7 @@ import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
+import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
@@ -813,9 +814,9 @@ async function loadLastTable(tenantId: string): Promise<string | null> {
  * which can be any of their tables, not only one the pipeline suggested ("Another app…"). Holds from the voice agent
  * settle the same way, including one that never had a table (it asked "Expenses or Workouts?").
  *
- * The rows saved are, in order: `entries` as the person saw and edited them (validated strictly; errors are returned),
- * else the rows already built for that table (its suggestion's, or the held rows when it is the table they were built
- * for), else a fresh EXTRACT of the transcript for that table, dated from when it was said and validated leniently as
+ * The rows saved are, in order: `entries` as the person saw and edited them (validated strictly; errors are returned;
+ * rows sent that give no value for any of the table's fields are refused as blank), else the rows already built for
+ * that table (its suggestion's, or the held rows when it is the table they were built for), else a fresh EXTRACT of the transcript for that table, dated from when it was said and validated leniently as
  * the pipeline does. The capture then reads "confirmed" with its records and table, like any capture saved after a
  * question. The extraction runs outside the transaction; the write re-checks the capture is still held, so a capture
  * settled meanwhile (by the voice agent, or another tab) is not saved twice.
@@ -841,7 +842,9 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
 
   let rows: Record<string, unknown>[];
   let via: "edited" | "built" | "extracted";
-  const sent = entries.filter((e) => !isBlankRecord(e));
+  // Only the table's own values count: a row of unknown keys gives nothing, as an all-blank row does.
+  const sent = editedRows(col.fields, entries);
+  if (!sent) return { ok: false as const, errors: ["Fill in at least one field."] };
   if (sent.length) {
     const results = sent.map((data) => validateRecord(col.fields, data));
     const errors = results.flatMap((v, n) => (v.ok ? [] : v.errors.map((e) => (sent.length > 1 ? `row ${n + 1}: ${e}` : e))));

@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formEntryData, givenValues } from "@/lib/form-entry";
+import { editedRows, formEntryData, givenValues } from "@/lib/form-entry";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
 const FIELDS = [
@@ -39,4 +39,20 @@ test("an entry with only keys that are not fields gives nothing, so it is refuse
   assert.equal(isBlankRecord(givenValues(FIELDS, { item: "", price: null })), true);
   assert.equal(isBlankRecord(givenValues(FIELDS, undefined)), true);
   assert.deepEqual(givenValues(FIELDS, { zzz: 1, item: "nasi lemak", price: "", paid: false }), { item: "nasi lemak", paid: false });
+});
+
+// POST /api/captures/[id] confirm dropped blank rows on the raw keys, then the record check dropped the unknown ones:
+// [{ foo: "bar" }] was saved as an entry with every field blank and the held capture was marked confirmed.
+test("a confirm's rows count only the table's own values; rows sent that give none are refused (null)", () => {
+  assert.equal(editedRows(FIELDS, [{ foo: "bar" }]), null);
+  assert.equal(editedRows(FIELDS, [{ foo: "bar" }, { item: "", price: null }]), null);
+  assert.equal(editedRows(FIELDS, [{}]), null);
+  // None sent: the server builds the rows.
+  assert.deepEqual(editedRows(FIELDS, []), []);
+  // A row that gives nothing is left out beside one that does; unknown keys and blanks are dropped from it.
+  assert.deepEqual(editedRows(FIELDS, [{ foo: "bar" }, { zzz: 1, item: "parking", price: "5", paid: false }]), [{ item: "parking", price: "5", paid: false }]);
+  const [row] = editedRows(FIELDS, [{ foo: "bar", item: "parking" }]) ?? [];
+  const v = validateRecord([...FIELDS], row);
+  assert.equal(v.ok, true);
+  assert.deepEqual(v.ok && v.value, { sold_at: null, day: null, item: "parking", price: null, paid: null });
 });

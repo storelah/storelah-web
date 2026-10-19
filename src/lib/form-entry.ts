@@ -31,3 +31,14 @@ export function givenValues(fields: readonly Pick<Field, "key">[], data: Readonl
   const keys = new Set(fields.map((f) => f.key));
   return Object.fromEntries(Object.entries(data ?? {}).filter(([k, v]) => keys.has(k) && v !== "" && v != null));
 }
+
+/**
+ * The rows a person sent to settle a held capture (POST /api/captures/[id] confirm), each as givenValues makes it (only
+ * the table's own fields, blanks dropped), with the rows that give nothing left out. null when rows were sent but none
+ * gives a value: confirmCapture refuses that as blank. Checking the raw rows let `[{ foo: "bar" }]` through, and the
+ * record check then saved it as an entry with every field blank and marked the capture confirmed.
+ */
+export function editedRows(fields: readonly Pick<Field, "key">[], entries: readonly Readonly<Record<string, unknown>>[]): Record<string, unknown>[] | null {
+  const rows = entries.map((e) => givenValues(fields, e)).filter((r) => Object.keys(r).length > 0);
+  return entries.length > 0 && rows.length === 0 ? null : rows;
+}
