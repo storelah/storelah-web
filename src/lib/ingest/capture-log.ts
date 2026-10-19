@@ -84,7 +84,14 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
     stage: obs.stage ?? (capture ? "done" : "start"),
     app: str(app.name) ?? str(top?.appName),
     table: str(target.label) ?? str(top?.label),
-    held: capture?.status === "needs_confirmation" ? (str(d.unfilled) ? `unfilled:${String(d.unfilled)}` : "unsure") : undefined,
+    held:
+      capture?.status === "needs_confirmation"
+        ? str(d.unfilled)
+          ? `unfilled:${String(d.unfilled)}`
+          : Array.isArray(d.decimalsRecovered) && d.decimalsRecovered.length
+            ? "decimals"
+            : "unsure"
+        : undefined,
     confidence: round3(capture?.confidence),
     confidenceRaw: round3(d.rawConfidence ?? d.targetConfidence),
     confidenceCalibrated: calibration.applied === true ? round3(calibration.value) : round3(d.calibratedConfidence),

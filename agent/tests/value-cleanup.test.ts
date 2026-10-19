@@ -260,6 +260,18 @@ test("a number the entry never said is not copied from the person's earlier rows
     const out = groundNumbers(FRUIT.fields, [{ item: "x", qty, price: Number(/\d+/.exec(t)![0]) }], parseValues(t, ctx), before, t);
     assert.equal(out.rows[0].qty, qty, t);
   }
+  // The count word names its count only: a price nobody said is still a copy ("double espresso" says no price).
+  const CAFE = table([field("drink", "Drink", "text"), field("price", "Price", "currency")]);
+  const espresso = "double espresso";
+  const copied = groundNumbers(CAFE.fields, [{ drink: "double espresso", price: 9 }], parseValues(espresso, ctx), [{ drink: "latte", price: 9 }], espresso);
+  assert.equal(copied.rows[0].price, null);
+  assert.deepEqual(copied.fixes, [{ field: "price", from: 9, to: null, why: "copied" }]);
+  // A count field holding a number other than the one the word names is still checked.
+  const six = "a couple of eggs";
+  assert.equal(groundNumbers(FRUIT.fields, [{ item: "eggs", qty: 6 }], parseValues(six, ctx), before, six).rows[0].qty, null);
+  // The count the word names is kept.
+  const eggs = "a couple of eggs";
+  assert.equal(groundNumbers(FRUIT.fields, [{ item: "eggs", qty: 2 }], parseValues(eggs, ctx), before, eggs).rows[0].qty, 2);
 });
 
 test("polishRows checks copies only against the numbers the model was shown", () => {

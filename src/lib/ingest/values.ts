@@ -141,10 +141,25 @@ const DECIMAL_AFTER = /^(?:\s*(?:point|perpuluhan|titik|dot|half|quarter|setenga
 const FRACTION = /\b(?:half|halves|quarters?|thirds?|setengah|separuh|suku)\b|[½¼¾⅓⅔]|\d+\s*\/\s*\d+/i;
 
 /**
- * A count said in words the parser does not read as a number ("a couple of", "a pair of", "half a dozen", "twice"): the
- * model's number for it was said, whatever the earlier rows hold. Grammar words, not items.
+ * The counts said in words the parser does not read as a number ("a couple of", "a pair of", "half a dozen", "twice"):
+ * a plain number field holding one of them was said, whatever the earlier rows hold. Grammar words, not items. Each
+ * word names its own count only, so "double espresso" says 2 and nothing about a price.
  */
-const COUNT_WORD = /\b(?:couple|pairs?|dozens?|twice|thrice|double|triple|twins?|both|half|sepasang|pasang|sedozen|separuh|setengah)\b/i;
+const HALF_DOZEN = /\b(?:half|setengah|separuh)\s+(?:a\s+)?dozens?\b/gi;
+const COUNT_WORDS: [RegExp, number][] = [
+  [/\b(?:couple|pairs?|both|double|twice|twins?|sepasang|pasang)\b/i, 2],
+  [/\b(?:thrice|triple)\b/i, 3],
+  [/\b(?:dozens?|sedozen)\b/i, 12],
+  [/\b(?:half|setengah|separuh)\b/i, 0.5],
+];
+
+function countsSaid(transcript: string): Set<number> {
+  const counts = new Set<number>();
+  const rest = transcript.replace(HALF_DOZEN, " ");
+  if (rest !== transcript) counts.add(6);
+  for (const [re, n] of COUNT_WORDS) if (re.test(rest)) counts.add(n);
+  return counts;
+}
 
 /** How many of the smaller unit make one of the larger one in a compound measure ("2 h 30 min", "3 kg 200 g", "5 ft 6 in"). */
 const SUBUNITS = [60, 100, 1000, 12, 16];
@@ -166,8 +181,9 @@ export type NumberFix = { field: string; from: number; to: number | null; why: "
  * The LLM's numbers checked against what the entry says, for the two mistakes it makes from its context:
  *  - copied: a number the entry never says (in any unit) that is the same field's value in one of the earlier rows the
  *    model was shown (`past`) is that row's value, not this entry's ("put 50 into the trip jar" keeping the jar's old
- *    target and balance): it becomes null. Not when the entry says a count in words the parser does not read ("a
- *    couple of", "half a dozen"): small counts repeat in a table, and the model's reading of it is what was said;
+ *    target and balance): it becomes null. Not a plain number field holding the count a word the parser does not
+ *    read names ("a couple of" 2, "half a dozen" 6): small counts repeat in a table, and the model's reading of it is
+ *    what was said. A money field, or any other value, is still checked ("double espresso" says no price);
  *  - fused: a number with hundredths or tenths that is two numbers said apart, its whole part and its decimals as
  *    separate values ("22 ringgit coffee, 5 ringgit" read as 22.05 or 22.5): it becomes the later one said, as a
  *    correction replaces what it corrects. A price said as one ("twelve fifty", "two and a half") is one parsed value
@@ -204,14 +220,15 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
     if (next && typeof next.value === "number" && Math.abs(next.value - frac) <= 1e-9) return true;
     return FRACTION.test(transcript.slice(a.span[1], next ? next.span[1] : undefined));
   };
-  const countWord = COUNT_WORD.test(transcript);
+  const counts = countsSaid(transcript);
   const out = rows.map((r) => {
     let row = r;
     for (const f of fields) {
       const v = r[f.key];
       // 0 is the model's reading of "free" or "none", not a copy.
       if (!numeric(f) || typeof v !== "number" || !Number.isFinite(v) || v === 0 || said(v, parsed)) continue;
-      if (!countWord && past.some((p) => p[f.key] === v)) {
+      const countSaid = f.type === "number" && counts.has(v);
+      if (!countSaid && past.some((p) => p[f.key] === v)) {
         row = { ...row, [f.key]: null };
         fixes.push({ field: f.key, from: v, to: null, why: "copied" });
         continue;

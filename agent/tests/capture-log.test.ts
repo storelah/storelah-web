@@ -69,6 +69,8 @@ test("a held capture names its top suggestion and why it was held", () => {
   assert.deepEqual([line.app, line.table, line.held, line.extractPath, line.reason], ["Market Stall", "Sales", "unsure", "llm", "Not sure where this goes"]);
   const unfilled = captureLine(obs, { id: "cap-3", kind: "text", status: "needs_confirmation", decision: { unfilled: "nothing_found", target: { label: "Sessions" } } });
   assert.equal(unfilled.held, "unfilled:nothing_found");
+  const decimals = captureLine(obs, { id: "cap-4", kind: "voice", status: "needs_confirmation", decision: { decimalsRecovered: [{ field: "price", from: 1569, to: 15.69 }] } });
+  assert.equal(decimals.held, "decimals");
 });
 
 test("a thrown attempt: status error, the stage it reached, a code and never the message", () => {
