@@ -8,7 +8,7 @@ import { test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues } from "@/lib/ingest/parse";
 import { buildRecord, clockAt, type Clock } from "@/lib/ingest/record";
-import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
+import { captureScopes, llmReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import type { JevAnswer, RecordTable } from "@/lib/ingest/types";
 import { buildQuestions, NONE, type AppCtx } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
@@ -227,6 +227,33 @@ test("rescue: an utterance with an amount is held even when the best table is lo
 test("rescue: chit-chat and questions still fail", () => {
   for (const text of ["Thank you.", "Hello, can you hear me?", "What's up?"]) assert.equal(rescue(0.05, parseValues(text, ctx), cfg), false, text);
   assert.equal(rescue(0.1, parseValues("how much did I spend on food this week", ctx), cfg), false);
+});
+
+test("routeOutcome: routed when a table wins confidently, held when unsure or rescued, else none", () => {
+  const c = { ...cfg, holdBelow: 0.6 };
+  const entry = parseValues("bench press 3 sets 60kg", ctx);
+  assert.equal(routeOutcome({ target: true, targetConfidence: 0.9, best: 0.9 }, entry, c), "routed");
+  assert.equal(routeOutcome({ target: true, targetConfidence: 0.4, best: 0.4 }, entry, c), "held");
+  assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0.08 }, entry, c), "held");
+  assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0 }, entry, c), "none");
+  assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0.05 }, parseValues("Thank you.", ctx), c), "none");
+});
+
+// Recorded on /apps/money, "bench press 3 sets 60kg" failed as "This did not match any of your apps." because only
+// Money's tables were ever asked about; an entry queued in an app deleted before it went out failed as "No app to save
+// into yet." although the person had other apps.
+test("captureScopes: an in-app entry tries its app first, then every table; a missing app is ignored", () => {
+  const tables = [
+    { id: "expenses", appId: "money" },
+    { id: "bills", appId: "money" },
+    { id: "workouts", appId: "gym" },
+  ];
+  const ids = (scopes: { id: string }[][]) => scopes.map((s) => s.map((c) => c.id));
+  assert.deepEqual(ids(captureScopes(tables, "money")), [["expenses", "bills"], ["expenses", "bills", "workouts"]]);
+  assert.deepEqual(ids(captureScopes(tables, "deleted-app")), [["expenses", "bills", "workouts"]]);
+  assert.deepEqual(ids(captureScopes(tables)), [["expenses", "bills", "workouts"]]);
+  assert.deepEqual(ids(captureScopes(tables.slice(0, 2), "money")), [["expenses", "bills"]]);
+  assert.deepEqual(captureScopes([], "money"), [[]]);
 });
 
 test("tableScores: P(app) × P(table | app), best first", () => {

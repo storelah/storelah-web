@@ -35,13 +35,13 @@ export async function listApps(tenantId: string) {
 }
 
 /**
- * `listCollections` for the capture pipeline, from a short per-tenant cache (src/lib/ingest/schema-cache.ts) that the
- * write paths of apps, tables and fields invalidate. The whole tenant is cached; `appId` filters it in memory, keeping
- * the same order as `listCollections(tenantId, appId)`.
+ * `listCollections(tenantId)` for the capture pipeline, from a short per-tenant cache (src/lib/ingest/schema-cache.ts)
+ * that the write paths of apps, tables and fields invalidate. Always the whole tenant: an entry recorded inside an app
+ * can still belong to another one (src/lib/ingest/plan.ts captureScopes).
  */
-export async function listCollectionsCached(tenantId: string, appId?: string): Promise<{ collections: Awaited<ReturnType<typeof listCollections>>; hit: boolean }> {
+export async function listCollectionsCached(tenantId: string): Promise<{ collections: Awaited<ReturnType<typeof listCollections>>; hit: boolean }> {
   const { value, hit } = await cachedSchema(tenantId, captureConfig().schemaCacheMs, () => listCollections(tenantId));
-  return { collections: appId ? value.filter((c) => c.appId === appId) : value, hit };
+  return { collections: value, hit };
 }
 
 /** All collections (with fields) across the tenant's apps, for the capture pipeline's routing question. */

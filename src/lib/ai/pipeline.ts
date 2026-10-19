@@ -30,7 +30,7 @@ import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
-import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
+import { captureScopes, llmReason, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
 import { buildRecord, clockAt, type Clock } from "@/lib/ingest/record";
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
@@ -93,7 +93,10 @@ export type CaptureInput = {
     /** Store the audio at `mediaKey` from here, in parallel with transcription (instead of the caller doing it first). */
     upload?: boolean;
   };
-  /** Restrict routing to one app (when capturing from inside an app page). */
+  /**
+   * The app the entry was recorded in: its tables are tried first, and the entry goes to another app's table when none
+   * of them fit (captureScopes). An app that no longer exists is ignored.
+   */
   appId?: string;
   /**
    * A voice capture's transcript from an earlier attempt of the same job (saved on the row as soon as speech-to-text
@@ -337,7 +340,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // into. Cached per tenant for CAPTURE_SCHEMA_CACHE_MS and dropped by every schema write, so this is ~0 ms on a warm
   // process; on a cold one it now overlaps speech-to-text.
   const lc = Date.now();
-  const { collections, hit } = await listCollectionsCached(input.tenantId, input.appId).catch(async (e: unknown) => {
+  const { collections: all, hit } = await listCollectionsCached(input.tenantId).catch(async (e: unknown) => {
     // Speech-to-text is not left running unobserved: its answer is saved on the row first (onTranscript), so the job's
     // retry reuses it instead of paying for it again. It was started without names, so there is no echo to strip.
     const tr = await stt;
@@ -346,6 +349,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   });
   stage("listCollections", Date.now() - lc);
   timings.listCollectionsCached = hit ? 1 : 0;
+  // Inside an app: its tables first, then all of them when none fit (below).
+  const scopes = captureScopes(all, input.appId);
+  let collections = scopes[0];
 
   // The audio is stored in parallel with transcription; the capture row waits for it (storage timing = upload time
   // when the pipeline uploads, else the time spent waiting for the caller's upload).
@@ -420,7 +426,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const clock = clockAt(cfg.timeZone, input.recordedAt);
   const parsed = parseValues(transcript, { ...clock, timeZone: cfg.timeZone });
   const several = severalItems(transcript, parsed);
-  const apps = groupByApp(collections);
+  let apps = groupByApp(collections);
   stage("parse", Date.now() - p0);
 
   // Speculative extraction: when the LLM will be needed whatever Jev says about labels, start it now on the most
@@ -442,17 +448,32 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // configured; if that call fails (no credits, outage, timeout) the capture still completes on the Qwen fallback and
   // the decision records why.
   report("understanding");
-  const decision = await withUsageStep("decide", () =>
-    jevAvailable()
-      ? decideWithJev(transcript, apps, parsed).catch(async (e: Error) => {
-          console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
-          const d = await decideWithQwen(transcript, apps, parsed);
-          // The decision is shown in Notifications: it says that Jev failed, never the provider's message (logged above).
-          return { ...d, model: `${d.model} (Jev unavailable)` };
-        })
-      : decideWithQwen(transcript, apps, parsed),
-  "ingest");
-  stage("decide", decision.ms);
+  const decide = (among: AppCtx[]) =>
+    withUsageStep("decide", () =>
+      jevAvailable()
+        ? decideWithJev(transcript, among, parsed).catch(async (e: Error) => {
+            console.warn(`Jev failed, falling back to Qwen: ${e.message}`);
+            const d = await decideWithQwen(transcript, among, parsed);
+            // The decision is shown in Notifications: it says that Jev failed, never the provider's message (logged above).
+            return { ...d, model: `${d.model} (Jev unavailable)` };
+          })
+        : decideWithQwen(transcript, among, parsed),
+    "ingest");
+  const outcomeOf = (d: Decision, among: AppCtx[]) =>
+    routeOutcome({ target: !!d.target, targetConfidence: d.targetConfidence, best: tableScores(among, d.answers)[0]?.p ?? 0 }, parsed, cfg);
+  let decision = await decide(apps);
+  let decideMs = decision.ms;
+  // Recorded inside an app, but none of its tables fit (it would fail): asked again among all of the person's tables,
+  // so "bench press 3 sets 60kg" said on Money goes to Gym's Workouts instead of failing as matching none of their apps.
+  const widened = scopes.length > 1 && outcomeOf(decision, apps) === "none";
+  if (widened) {
+    collections = scopes[1];
+    apps = groupByApp(collections);
+    decision = await decide(apps);
+    decideMs += decision.ms;
+    timings.decideWidened = 1;
+  }
+  stage("decide", decideMs);
   const decided = Date.now();
   // Stored with the capture: the chosen path and every distribution Jev returned (each sums to ~1).
   const decisionJson: Record<string, unknown> = {
@@ -470,6 +491,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     answers: decision.answers,
     parsed: parsed.candidates.map(({ role, value, text, unit }) => ({ role, value, text, ...(unit ? { unit } : {}) })),
     ...(storageError ? { storageError } : {}),
+    ...(widened ? { widenedFrom: input.appId } : {}),
   };
 
   // A held entry from here on: filed in its closest table (filing), its values filled in (the fast path, or the LLM:
@@ -501,9 +523,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // probably an entry anyway, or a table won without enough confidence (under CAPTURE_HOLD_BELOW).
   const scores = tableScores(apps, decision.answers);
   const best = scores[0];
-  const unsure = !!decision.target && decision.targetConfidence < cfg.holdBelow && !!best && best.p > 0;
-  if (!decision.target || unsure) {
-    if (best && best.p > 0 && (unsure || rescue(best.p, parsed, cfg))) {
+  const outcome = outcomeOf(decision, apps);
+  const unsure = outcome === "held" && !!decision.target;
+  if (outcome !== "routed" || !decision.target) {
+    if (outcome === "held") {
       const tableOf = (key: string) => apps.flatMap((a) => a.tables).find((x) => x.key === key)!.col;
       const top = scores.slice(0, 2).filter((s) => s.p > 0);
       filing(tableOf(top[0].tableKey));
