@@ -1,6 +1,8 @@
 /**
  * Storelah's default templates, seeded by scripts/templates-seed.ts (tenant_id null, author "Storelah"): the specific
- * templates (a worked case each, the gallery's main content) and, at the end, the starters (general bases). Each is a
+ * templates (a worked case each) and, at the end, the starters (general bases). The galleries list only six of them
+ * (FEATURED_TEMPLATE_SLUGS in packages/shared/src/templates/gallery.ts: Gym, To-dos, Work list, Finance, Medication,
+ * Booth orders); the rest stay seeded and published, so apps made from them and links to them keep working. Each is a
  * full TemplateSpec that passes lintBlueprint and the registry with no warnings, built to show the newer components
  * (goal, streak, leaderboard, heatmap, burndown, funnel, upcoming, kanban, filter chips, charts with series, summary
  * cards with a comparison) plus one designed view where it adds something no component draws.
@@ -207,12 +209,50 @@ const recentSessionsView: CustomConfig = {
   ],
 };
 
+/** Booth orders today: takings and orders side by side, what is still unpaid (red once any is), and today's pickups. */
+const boothTodayView: CustomConfig = {
+  collection: "orders",
+  wide: false,
+  look: { style: "hero", color: "yellow", alert: { when: { value: { query: "unpaid" }, op: "gt", than: { number: 0 } }, color: "red", text: "Unpaid orders" } },
+  queries: [
+    { name: "revenue", kind: "value", aggregate: "sum", field: "amount", period: "today" },
+    { name: "orders", kind: "value", aggregate: "count", period: "today" },
+    { name: "unpaid", kind: "value", aggregate: "count", filters: [{ field: "pay_status", op: "eq", value: "unpaid" }] },
+    { name: "owed", kind: "value", aggregate: "sum", field: "amount", filters: [{ field: "pay_status", op: "eq", value: "unpaid" }] },
+    { name: "pickups", kind: "rows", period: "today", sort: { field: "ordered_at", direction: "asc" }, limit: 8 },
+  ],
+  blocks: [
+    { type: "hero", value: { query: "revenue" }, format: "auto", icon: "cash", eyebrow: "{today}", aside: "All paid", caption: "taken today from {orders} orders" },
+    { type: "stat", label: "Unpaid", value: { query: "unpaid" }, format: "number", icon: "alert" },
+    { type: "stat", label: "Still owed", value: { query: "owed" }, format: "auto", icon: "money" },
+    {
+      type: "repeat",
+      rows: "pickups",
+      columns: 4,
+      layout: "strip",
+      items: [
+        { type: "text", text: "{time}" },
+        {
+          type: "icon",
+          icon: "clock",
+          cases: [
+            { field: "pay_status", equals: "paid", icon: "check", tone: "ok" },
+            { field: "pay_status", equals: "unpaid", icon: "alert", tone: "bad" },
+          ],
+        },
+        { type: "text", text: "{customer}", muted: true },
+      ],
+      empty: "No orders today",
+    },
+  ],
+};
+
 // ---- the templates ---------------------------------------------------------------------------------------------------
 
 const gym: DefaultTemplate = {
   slug: "gym-dashboard",
-  name: "Gym dashboard",
-  description: "Runs and gym sessions in two tables, logged by voice: every day you exercised on one heatmap, this week's kilometres and sessions, and your running pace.",
+  name: "Gym",
+  description: "Runs and gym sessions, and every day you trained.",
   goodFor: "People who run and also train at the gym, and want to see both on one page: how often they exercise, how far they run and what they train.",
   category: "health",
   spec: {
@@ -269,8 +309,8 @@ const gym: DefaultTemplate = {
 
 const finance: DefaultTemplate = {
   slug: "personal-finance",
-  name: "Personal finance",
-  description: "Spending against a monthly budget, where it goes, bills coming up and savings jars filling up.",
+  name: "Finance",
+  description: "Spending against a budget, bills and savings.",
   goodFor: "Anyone living on a monthly budget who also has bills to pay on time and a few things to save up for.",
   category: "money",
   spec: {
@@ -439,6 +479,80 @@ const habits: DefaultTemplate = {
   },
 };
 
+const workList: DefaultTemplate = {
+  slug: "work-list",
+  name: "Work list",
+  description: "Work tasks by client, due date and status.",
+  goodFor: "Anyone juggling work for several projects or clients who wants to see what is due this week and what is stuck.",
+  category: "business",
+  spec: {
+    app: { name: "Work", slug: "work", description: "Work tasks by client, due date and status.", icon: "laptop", iconColor: "blue", color: "blue", themed: true },
+    collections: [
+      col(
+        "tasks",
+        "Tasks",
+        'One piece of work, such as "send the Acme proposal by Friday, high priority": what it is, the client or project, the due date, how urgent and where it is.',
+        [
+          f("task", "Task", "text", "What needs doing"),
+          f("client", "Client", "text", "Which client or project it is for, e.g. Acme"),
+          f("due", "Due", "date", "Day it is due"),
+          f("priority", "Priority", "select", "How urgent", choices(["high", "High"], ["medium", "Medium"], ["low", "Low"])),
+          f("status", "Status", "select", "Where it is", choices(["todo", "To do"], ["doing", "Doing"], ["waiting", "Waiting"], ["done", "Done"])),
+          notes("Anything worth remembering about the task"),
+        ],
+      ),
+    ],
+    components: [
+      c("summary_card", "Due this week", { collection: "tasks", label: "Due this week", aggregate: "count", period: "week", compare: "previous", goodDirection: "down" }),
+      c("upcoming", "Due next", { collection: "tasks", dateField: "due", titleField: "task", subtitleField: "client", statusField: "status", doneValue: "done", overdueDays: 14, limit: 8 }),
+      c("kanban", "By status", { collection: "tasks", groupField: "status", titleField: "task", subtitleField: "client", dateField: "due", order: "date_asc", perColumn: 5 }),
+      c("leaderboard", "By client", { collection: "tasks", groupBy: "client", aggregate: "count", limit: 6 }),
+      c("filter_chips", "Priority", { collection: "tasks", field: "priority" }),
+      c("chart", "Tasks by status", { collection: "tasks", kind: "pie", x: { field: "status", bucket: "value" }, y: { aggregate: "count" } }),
+      c("form", "Add task", { collection: "tasks", submitLabel: "Add task" }),
+      c("table", "All tasks", { collection: "tasks", columns: ["due", "task", "client", "priority", "status"], sort: { field: "due", direction: "asc" } }),
+    ],
+  },
+};
+
+const boothOrders: DefaultTemplate = {
+  slug: "booth-orders",
+  name: "Booth orders",
+  description: "Orders at your stall: today's sales and who still owes.",
+  goodFor: "A market stall, booth or pop-up that takes orders ahead or on the day, and needs to know who has paid and what sells.",
+  category: "business",
+  spec: {
+    app: { name: "Booth", slug: "booth", description: "Orders at the booth: today's takings, unpaid orders and top items.", icon: "shopping", iconColor: "amber", color: "yellow", themed: true },
+    collections: [
+      col(
+        "orders",
+        "Orders",
+        'One order at the booth, such as "Aina, 2 boxes of kuih, RM 24, paid, pick up at 3pm": who ordered, what and how many, the amount, whether it is paid, the pickup time and where the order is.',
+        [
+          f("ordered_at", "Ordered", "datetime", "When the order was taken", now),
+          f("customer", "Customer", "text", "Who ordered"),
+          f("item", "Item", "text", "What was ordered"),
+          f("qty", "Qty", "number", "How many", { unit: "pcs" }),
+          f("amount", "Amount", "currency", "Order total in ringgit, digits only", myr),
+          f("pay_status", "Paid", "select", "Paid yet or not", choices(["unpaid", "Not paid"], ["paid", "Paid"])),
+          f("time", "Pickup", "text", "When it is picked up, e.g. 15:00"),
+          f("status", "Status", "select", "Where the order is", choices(["new", "New"], ["ready", "Ready"], ["done", "Collected"])),
+        ],
+      ),
+    ],
+    components: [
+      c("custom", "Today at the booth", boothTodayView as unknown as Record<string, unknown>),
+      c("summary_card", "Sales this week", { collection: "orders", label: "Sales this week", aggregate: "sum", field: "amount", period: "week", compare: "previous" }),
+      c("kanban", "Orders", { collection: "orders", groupField: "status", titleField: "customer", subtitleField: "item", amountField: "amount", sumField: "amount", order: "date_asc", perColumn: 5 }),
+      c("leaderboard", "Top items this month", { collection: "orders", groupBy: "item", aggregate: "sum", field: "qty", period: "month", limit: 5 }),
+      c("chart", "Sales per day", { collection: "orders", kind: "bar", x: { field: "ordered_at", bucket: "day" }, y: { aggregate: "sum", field: "amount" }, series: "pay_status", stack: "stacked" }),
+      c("filter_chips", "Status", { collection: "orders", field: "status" }),
+      c("form", "New order", { collection: "orders", submitLabel: "Save order" }),
+      c("table", "All orders", { collection: "orders", columns: ["ordered_at", "customer", "item", "qty", "amount", "pay_status", "time", "status"], sort: { field: "ordered_at", direction: "desc" } }),
+    ],
+  },
+};
+
 // ---- starters --------------------------------------------------------------------------------------------------------
 // General bases, listed on the Build page: one or two tables of a few plain fields, a form, a table and two to four
 // overview cards. Named for the kind of thing tracked, never for one person's numbers (a target is a round default
@@ -538,8 +652,8 @@ const savingsGoals: DefaultTemplate = {
 
 const todoList: DefaultTemplate = {
   slug: "todo-list",
-  name: "To-do list",
-  description: "Tasks by due date and status: what is overdue and what is next.",
+  name: "To-dos",
+  description: "Tasks by due date: what is overdue and what is next.",
   goodFor: "Keeping on top of tasks at work, at home or for a project, so nothing slips past its due date.",
   category: "other",
   starter: true,
@@ -581,7 +695,7 @@ const habitTracker: DefaultTemplate = {
       ]),
     ],
     components: [
-      c("streak", "Streak", { collection: "check_ins", label: "day" }),
+      c("streak", "Streak", { collection: "check_ins" }),
       c("goal", "This week", { collection: "check_ins", aggregate: "count", period: "week", target: 14, style: "ring", label: "Check-ins" }),
       c("heatmap", "A year of check-ins", { collection: "check_ins", layout: "year", dateField: "done_at", aggregate: "count" }),
       c("leaderboard", "Most kept this month", { collection: "check_ins", groupBy: "habit", aggregate: "count", period: "month", limit: 5 }),
@@ -611,7 +725,7 @@ const workoutLog: DefaultTemplate = {
     ],
     components: [
       c("goal", "Workouts this week", { collection: "workouts", aggregate: "count", period: "week", target: 4, style: "ring", label: "Workouts" }),
-      c("streak", "Streak", { collection: "workouts", label: "workout day" }),
+      c("streak", "Workout streak", { collection: "workouts", label: "workouts" }),
       c("summary_card", "Minutes this week", { collection: "workouts", label: "Minutes this week", aggregate: "sum", field: "duration", period: "week", compare: "previous" }),
       c("chart", "Minutes per week", { collection: "workouts", kind: "bar", x: { field: "done_at", bucket: "week" }, y: { aggregate: "sum", field: "duration" }, series: "type", stack: "stacked" }),
       c("form", "Log workout", { collection: "workouts", submitLabel: "Log workout" }),
@@ -691,7 +805,7 @@ const waterTracker: DefaultTemplate = {
     ],
     components: [
       c("goal", "Today", { collection: "drinks", aggregate: "sum", field: "amount", period: "today", target: 2000, style: "ring", label: "Drunk", card: "color" }),
-      c("streak", "Days at target", { collection: "drinks", label: "day at 2 L", field: "amount", min: 2000 }),
+      c("streak", "Days at target", { collection: "drinks", field: "amount", min: 2000 }),
       c("chart", "Per day", { collection: "drinks", kind: "bar", x: { field: "drank_at", bucket: "day" }, y: { aggregate: "sum", field: "amount" } }),
       c("form", "Add drink", { collection: "drinks", submitLabel: "Add drink" }),
       c("table", "Today's drinks", { collection: "drinks", columns: ["drank_at", "amount"], sort: { field: "drank_at", direction: "desc" } }),
@@ -701,8 +815,8 @@ const waterTracker: DefaultTemplate = {
 
 const medicationSchedule: DefaultTemplate = {
   slug: "medication-schedule",
-  name: "Medication schedule",
-  description: "Each dose and whether it was taken: what is still due today.",
+  name: "Medication",
+  description: "Each dose, and what is still to take today.",
   goodFor: "Anyone taking medicine or supplements on a schedule, or looking after someone who does.",
   category: "health",
   starter: true,
@@ -717,6 +831,7 @@ const medicationSchedule: DefaultTemplate = {
       ]),
     ],
     components: [
+      c("custom", "Today's pills", pillScheduleView as unknown as Record<string, unknown>),
       c("upcoming", "Still to take", { collection: "doses", dateField: "date", titleField: "medicine", subtitleField: "time", statusField: "status", doneValue: "taken", overdueDays: 1, limit: 8 }),
       c("summary_card", "Doses this week", { collection: "doses", label: "Doses this week", aggregate: "count", period: "week", compare: "previous" }),
       c("chart", "Taken and missed", { collection: "doses", kind: "bar", x: { field: "date", bucket: "week" }, y: { aggregate: "count" }, series: "status", stack: "stacked" }),
@@ -799,7 +914,10 @@ export const STARTER_TEMPLATES: DefaultTemplate[] = [
 ];
 
 /** The specific templates (the gallery's own), in listing order. */
-export const SPECIFIC_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits];
+export const SPECIFIC_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits, workList, boothOrders];
 
-/** Everything the seed writes: the specific templates, then the starters. */
-export const DEFAULT_TEMPLATES: DefaultTemplate[] = [...SPECIFIC_TEMPLATES, ...STARTER_TEMPLATES];
+/**
+ * Everything the seed writes: the specific templates, then the starters, then the two added with the featured six
+ * (Work list, Booth orders), last so the apps scripts/mobile-e2e-seed.ts makes from the others keep their order.
+ */
+export const DEFAULT_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits, ...STARTER_TEMPLATES, workList, boothOrders];

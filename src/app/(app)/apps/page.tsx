@@ -4,7 +4,7 @@ import { ButtonLink, PageTitle } from "@/components/ui";
 import { AppsGrid } from "@/components/AppsGrid";
 import { BuildAppButton } from "@/components/BuildAppButton";
 import { DockSlot } from "@/components/DockSlot";
-import { readGallery, splitStarters } from "@/components/templates/gallery";
+import { featured, readGallery } from "@/components/templates/gallery";
 import { StarterGrid } from "@/components/templates/StarterCard";
 import { listApps, listCollections } from "@/lib/apps";
 import { pageMember } from "@/lib/access";
@@ -42,19 +42,19 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
 }
 
 /**
- * No apps yet (a new account):Storelah's starters to begin from, the same ones the Build page lists,
+ * No apps yet (a new account): Storelah's six featured templates to begin from, the same ones the Build page lists,
  * each opening the Build page with it picked, and a way on to the whole gallery.
  */
 async function NoAppsYet() {
-  const { starters } = splitStarters((await readGallery({ mine: false })).published);
+  const starters = featured((await readGallery({ mine: false })).published);
   return (
     <section aria-labelledby="no-apps-heading" className="space-y-5">
       <div className="space-y-1">
         <h2 id="no-apps-heading" className="text-xl font-normal tracking-tight text-ink sm:text-2xl">
-          Start with a starter
+          Start with a template
         </h2>
         <p className="max-w-xl text-sm leading-relaxed text-ink-2">
-          No apps yet. Pick a starter, then create it as it is or customise it.
+          No apps yet. Pick a template, then create it as it is or customise it.
         </p>
       </div>
       {starters.length > 0 && <StarterGrid starters={starters} hrefOf={(slug) => `/build?template=${encodeURIComponent(slug)}`} />}

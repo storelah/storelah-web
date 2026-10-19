@@ -1,8 +1,6 @@
-/** The pure half of a summary card (web: SummaryCard.tsx): period wording and the comparison chip. */
+/** The pure half of a summary card (web: SummaryCard.tsx): the comparison's wording and its chip. */
 import type { SummaryCardConfig, SummaryCompareConfig } from "../registry/components";
 
-/** What the figure covers, after the aggregate: "sum · this month". */
-export const SUMMARY_PERIOD: Record<SummaryCardConfig["period"], string> = { today: "today", week: "this week", month: "this month", year: "this year", all: "all time" };
 /** The period a comparison is against: "vs last month". */
 export const SUMMARY_PREVIOUS: Record<SummaryCardConfig["period"], string> = { today: "yesterday", week: "last week", month: "last month", year: "last year", all: "" };
 

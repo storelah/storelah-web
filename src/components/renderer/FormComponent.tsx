@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { CollectionWithFields } from "@/lib/apps";
 import type { FormConfig } from "@/lib/registry/components";
 import { Button, Card, CardTitle } from "@/components/ui";
+import { labelBesides } from "@storelah/shared/render/titles";
 
 /** Standalone it renders as a card; `embedded` drops the card so a table can host it. */
 export function FormComponent({
@@ -51,7 +52,7 @@ export function FormComponent({
 
   const form = (
     <form onSubmit={submit} className="space-y-5">
-      {!embedded && <CardTitle hint={collection.label}>{title}</CardTitle>}
+      {!embedded && <CardTitle hint={labelBesides(collection.label, title)}>{title}</CardTitle>}
       <div className="grid gap-4 sm:grid-cols-2">
         {fields.map((f) => (
           <div key={f.key} className={f.type === "text" ? "sm:col-span-2" : ""}>

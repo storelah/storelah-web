@@ -46,3 +46,6 @@ export function burndownVerdict(pace: ReturnType<typeof burndownPace>, budget: n
   if (pace.tone === "warn") return `On pace to overspend by ${short(pace.projected - budget)}`;
   return pace.elapsed === 0 ? "Not started" : "On track";
 }
+
+/** The corner hint: the budget's amount, with the word "budget" only when the title does not already say it. */
+export const burndownHint = (amount: string, title: string) => (/\bbudget\b/i.test(title) ? amount : `${amount} budget`);

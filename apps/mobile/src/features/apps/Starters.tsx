@@ -1,10 +1,10 @@
-// No apps yet (web apps/page.tsx NoAppsYet + StarterCard): Storelah's starters, each opening Build with it picked,
-// and a way on to the whole gallery.
+// No apps yet (web apps/page.tsx NoAppsYet + StarterCard): Storelah's six featured templates, each opening Build with
+// it picked, and a way on to the whole gallery.
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
 import type { TemplatesResponse } from "@storelah/shared/api/contracts";
-import { splitStarters } from "@storelah/shared/templates/gallery";
+import { featured } from "@storelah/shared/templates/gallery";
 
 import { useTemplates } from "@/lib/api/queries/templates";
 import { LINKS } from "@/lib/links";
@@ -35,7 +35,7 @@ function StarterCard({ template }: { template: Starter }) {
       onPress={() => router.push(LINKS.buildFrom(template.slug))}
       accessibilityRole="button"
       accessibilityLabel={template.name}
-      accessibilityHint="Builds an app from this starter"
+      accessibilityHint="Builds an app from this template"
       testID={`starter-${template.slug}`}
       style={styles.card}
     >
@@ -52,12 +52,12 @@ function StarterCard({ template }: { template: Starter }) {
 export function Starters() {
   const router = useRouter();
   const { data, isPending, isError, refetch } = useTemplates();
-  const starters = data ? splitStarters(data.templates).starters : [];
+  const starters = data ? featured(data.templates) : [];
   return (
     <View style={styles.section}>
       <View style={styles.intro}>
-        <Text variant="heading">{label("Start with a starter")}</Text>
-        <Text tone="ink2">No apps yet. Pick a starter, then create it as it is or customise it.</Text>
+        <Text variant="heading">{label("Start with a template")}</Text>
+        <Text tone="ink2">No apps yet. Pick a template, then create it as it is or customise it.</Text>
       </View>
       {isPending ? (
         <View testID="starters-loading" style={styles.grid}>
@@ -72,7 +72,7 @@ export function Starters() {
       {isError ? (
         <Banner
           tone="warn"
-          title="Starters did not load"
+          title="Templates did not load"
           action={{ label: "Try Again", onPress: () => void refetch() }}
         />
       ) : null}

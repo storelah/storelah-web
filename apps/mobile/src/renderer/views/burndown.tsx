@@ -9,7 +9,7 @@ import { Area, Line } from "victory-native";
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
-import { burndownSeries, burndownVerdict, paceDash } from "@storelah/shared/render/burndown";
+import { burndownHint, burndownSeries, burndownVerdict, paceDash } from "@storelah/shared/render/burndown";
 import { chartInk, seriesColors } from "@storelah/shared/theme/chart";
 
 import { Chip } from "@/ui/Chip";
@@ -59,7 +59,7 @@ function BurndownView({
   const dash = paceDash(config.paceStyle);
   return (
     <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
-      <CardTitle title={ctx.title} hint={`${fmt(config.budget).short} budget`} />
+      <CardTitle title={ctx.title} hint={burndownHint(fmt(config.budget).short, ctx.title)} />
       <View
         style={glance ? styles.glanceHead : styles.head}
         accessible

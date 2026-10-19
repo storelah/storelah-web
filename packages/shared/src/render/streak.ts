@@ -3,12 +3,23 @@ import type { FieldLike } from "../domain/dto";
 import { formatValue, MONTHS } from "../format";
 import type { Streak } from "../records/component-data";
 import type { StreakConfig } from "../registry/components";
+import { repeatsTitle } from "./titles";
 
 /** "5 Oct", from the date's own numbers (never Intl text, which differs between server, browser and phone). */
 export const streakDayName = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 
 /** "day" or "days" after a count. */
 export const streakDays = (n: number) => (n === 1 ? "day" : "days");
+
+/**
+ * What follows the count: "days", or "days of workouts" with a label that adds something. A label that only says
+ * "day" ("8 days of day") or repeats the title ("Active days" over "active day") is left out.
+ */
+export function streakUnit(n: number, label: string | undefined, title: string): string {
+  const extra = label?.trim();
+  const adds = !!extra && !/^days?$/i.test(extra) && !repeatsTitle(extra, title);
+  return `${streakDays(n)}${adds ? ` of ${extra}` : ""}`;
+}
 
 /** The rule of a minimum-per-day streak ("2,000 ml or more a day"), or null for an entry-a-day streak. */
 export function streakRule(

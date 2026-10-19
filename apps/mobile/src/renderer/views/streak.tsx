@@ -5,7 +5,7 @@ import { StyleSheet, View } from "react-native";
 
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
-import { streakBest, streakChip, streakDayName, streakDays, streakRule } from "@storelah/shared/render/streak";
+import { streakBest, streakChip, streakDayName, streakRule, streakUnit } from "@storelah/shared/render/streak";
 
 import { Chip } from "@/ui/Chip";
 import { Icon } from "@/ui/Icon";
@@ -27,7 +27,7 @@ function StreakView({
   const live = streak.current > 0;
   const chip = streakChip(streak, today);
   const rule = streakRule(config, ctx.field(config.field));
-  const unit = `${streakDays(streak.current)}${config.label ? ` of ${config.label}` : ""}`;
+  const unit = streakUnit(streak.current, config.label, ctx.title);
   const met = days.filter((d) => d.met).length;
   const glance = useGlance();
   return (

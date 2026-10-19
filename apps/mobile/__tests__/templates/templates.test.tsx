@@ -118,49 +118,80 @@ describe("preview from the shared preview-data", () => {
 });
 
 describe("gallery", () => {
-  const starter = template({ slug: "todo-list", name: "To-do list", starter: true, category: "habits" });
-  const money = template({ slug: "budget", name: "Budget", category: "money", isDefault: false, authorName: "Ada" });
-  const mine = template({ slug: "mine", name: "My gym", status: "draft", isMine: true, isDefault: false });
-
-  it("reads the detailed list, draws the cards and opens a template", async () => {
-    fetchMock.mockResolvedValue(json(200, { templates: [money, starter], mine: [] }));
-    show(<Gallery />);
-    expect(screen.getByTestId("templates-loading", HIDDEN)).toBeTruthy();
-    await screen.findByText("To-do list");
-    expect(calls()).toEqual(["GET /api/templates?detail=1"]);
-    expect(screen.getByText("Ada · Adopted 12 times")).toBeOnTheScreen();
-    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
-    fireEvent.press(screen.getByTestId("chip-money"));
-    await waitFor(() => expect(screen.queryByText("To-do list")).toBeNull());
-    fireEvent.press(screen.getByTestId("template-card-budget"));
-    expect(mockPush).toHaveBeenCalledWith("/templates/budget");
+  const gym = template({ slug: "gym-dashboard", name: "Gym", description: "Runs and gym sessions", adoptCount: 14 });
+  const todos = template({ slug: "todo-list", name: "To-dos", description: "Tasks by due date", adoptCount: 1 });
+  const booth = template({
+    slug: "booth-orders",
+    name: "Booth orders",
+    description: "Orders at your stall",
+    adoptCount: 0,
+  });
+  // A default left out of the gallery, and someone else's published template.
+  const hidden = template({ slug: "habit-tracker", name: "Habit tracker" });
+  const community = template({ slug: "budget", name: "Budget", isDefault: false, authorName: "Ada" });
+  const mine = template({
+    slug: "mine",
+    name: "My gym",
+    status: "draft",
+    isMine: true,
+    isDefault: false,
+    authorName: "Ada",
   });
 
-  it("opens on the chip it was asked for, lists the reader's own under Yours, and falls back to All", async () => {
+  it("says what a template is and lists only the featured ones, each card with its name, line and uses", async () => {
+    fetchMock.mockResolvedValue(json(200, { templates: [community, hidden, booth, todos, gym], mine: [] }));
+    show(<Gallery />);
+    expect(screen.getByTestId("templates-loading", HIDDEN)).toBeTruthy();
+    await screen.findByText("Gym");
+    expect(calls()).toEqual(["GET /api/templates?detail=1"]);
+    expect(
+      screen.getByText("Ready-made apps. Pick one and start adding. Each comes with its tables and charts."),
+    ).toBeOnTheScreen();
+    expect(screen.getAllByTestId(/^template-card-/).map((n) => n.props.testID)).toEqual([
+      "template-card-gym-dashboard",
+      "template-card-todo-list",
+      "template-card-booth-orders",
+    ]);
+    expect(screen.queryByText("Habit tracker")).toBeNull();
+    expect(screen.queryByText("Budget")).toBeNull();
+    // Name, one small line, then the meta row: Storelah's mark and the uses, never the word "Storelah" or "Adopted".
+    expect(screen.getByText("Runs and gym sessions")).toBeOnTheScreen();
+    expect(screen.getByText("14 uses")).toBeOnTheScreen();
+    expect(screen.getByText("1 use")).toBeOnTheScreen();
+    expect(screen.getByText("New")).toBeOnTheScreen();
+    expect(screen.getAllByTestId("storelah-mark", HIDDEN)).toHaveLength(3);
+    expect(screen.queryByText(/Storelah|Adopted|Stores /)).toBeNull();
+    // Six cards need no category chips; with nothing of the reader's own there is no "Yours" either.
+    expect(screen.queryByTestId("template-chips")).toBeNull();
+    expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
+    fireEvent.press(screen.getByTestId("template-card-todo-list"));
+    expect(mockPush).toHaveBeenCalledWith("/templates/todo-list");
+  });
+
+  it("opens on Yours when asked, switches back to All, and falls back to All for an old category link", async () => {
     // A fresh response per read: the gallery is drawn twice.
-    fetchMock.mockImplementation(async () => json(200, { templates: [money, starter], mine: [mine] }));
+    fetchMock.mockImplementation(async () => json(200, { templates: [gym, todos], mine: [mine] }));
     const first = show(<Gallery initialCategory="yours" />);
     await screen.findByText("My gym");
-    expect(screen.queryByText("Budget")).toBeNull();
-    fireEvent.press(screen.getByTestId("chip-starters"));
-    await screen.findByText("To-do list");
+    expect(screen.getByText("Draft")).toBeOnTheScreen();
+    expect(screen.queryByText("Gym")).toBeNull();
+    fireEvent.press(screen.getByTestId("chip-all"));
+    await screen.findByText("Gym");
     expect(screen.queryByText("My gym")).toBeNull();
-    expect(screen.queryByText("Budget")).toBeNull();
     first.unmount();
-    // A chip with nothing in it (no travel template) is not offered: the gallery lists everything.
-    show(<Gallery initialCategory="travel" />);
-    await screen.findByText("Budget");
-    expect(screen.getByText("To-do list")).toBeOnTheScreen();
-    expect(screen.queryByTestId("chip-travel")).toBeNull();
+    show(<Gallery initialCategory="health" />);
+    await screen.findByText("To-dos");
+    expect(screen.getByText("Gym")).toBeOnTheScreen();
+    expect(screen.queryByTestId("chip-health")).toBeNull();
   });
 
   it("says when the gallery could not load and tries again", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
     show(<Gallery />);
     await screen.findByText("Templates did not load");
-    fetchMock.mockResolvedValue(json(200, { templates: [starter], mine: [] }));
+    fetchMock.mockResolvedValue(json(200, { templates: [todos], mine: [] }));
     fireEvent.press(screen.getByText("Try Again"));
-    await screen.findByText("To-do list");
+    await screen.findByText("To-dos");
   });
 });
 
@@ -181,7 +212,7 @@ describe("template page and actions", () => {
   it("shows what it stores and shows, and makes an app from it in one tap", async () => {
     const t = template();
     open(t);
-    await screen.findByText("Storelah · Adopted 12 times");
+    await screen.findByText("12 uses");
     expect(screen.getByText("What you'll store")).toBeOnTheScreen();
     expect(screen.getByText("Shown with sample entries")).toBeOnTheScreen();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
@@ -226,7 +257,7 @@ describe("template page and actions", () => {
   it("offers no actions to a read-only session", async () => {
     (useSession as jest.Mock).mockReturnValue({ state: "readOnly" });
     open(template());
-    await screen.findByText("Storelah · Adopted 12 times");
+    await screen.findByText("12 uses");
     expect(screen.queryByTestId("template-adopt")).toBeNull();
     expect(screen.queryByTestId("template-customise")).toBeNull();
   });

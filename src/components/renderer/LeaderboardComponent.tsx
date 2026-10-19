@@ -12,6 +12,7 @@ import { Short } from "@/components/ui/Short";
 import { shortNumber, shortValue } from "@/lib/format";
 import { Track } from "./meters";
 import { LEADERBOARD_PERIOD as PERIOD, leaderLabel, leaderRatios } from "@storelah/shared/render/leaderboard";
+import { periodHint } from "@storelah/shared/render/titles";
 
 export function LeaderboardComponent({
   title,
@@ -33,7 +34,7 @@ export function LeaderboardComponent({
   const shown = (n: number) => (config.aggregate === "count" || !field ? shortNumber(n) : shortValue(n, field));
   return (
     <ColorCard fill={cardFill(config.card, colors)} className="flex flex-col">
-      <CardTitle hint={PERIOD[config.period ?? "all"]}>{title}</CardTitle>
+      <CardTitle hint={periodHint(title, config.period ?? "all", PERIOD)}>{title}</CardTitle>
       {points.length === 0 ? (
         <p className="py-6 text-center text-sm text-ink-3">No entries yet.</p>
       ) : (

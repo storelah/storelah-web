@@ -1,4 +1,4 @@
-# Templates (Settings → Templates): the gallery lists the default templates under category chips; a card opens the
+# Templates (Settings → Templates): the gallery lists Storelah's six featured templates (no category chips); a card opens the
 # template's page with its preview and Customise / Use Template; Back returns to the gallery, then Settings and Notifications.
 appId: com.storelah.app
 name: Templates gallery
@@ -20,6 +20,9 @@ tags: [templates]
 - assertNotVisible:
     id: "templates-loading"
 - assertNotVisible: "Templates did not load"
+# Gym leads the six featured templates.
+- assertVisible:
+    id: "template-card-gym-dashboard"
 - waitForAnimationToEnd
 - takeScreenshot: SIM-M6-templates
 - tapOn:

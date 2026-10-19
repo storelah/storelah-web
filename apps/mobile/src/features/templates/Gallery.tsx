@@ -1,6 +1,6 @@
-// The template gallery (web src/app/(app)/templates/(gallery)/page.tsx): whole apps to start from, each drawn as a
-// TemplateCard: Storelah's starters first, then its specific templates, then the community's. Chips filter by category
-// ("All" by default); "Starters" narrows to Storelah's general bases; "Yours" lists the reader's own, drafts included.
+// The template gallery (web src/app/(app)/templates/(gallery)/page.tsx): ready-made apps to start from, each drawn as a
+// TemplateCard: Storelah's six featured templates (FEATURED_TEMPLATE_SLUGS), under a line that says what a template is.
+// When the reader has templates of their own, "All" and "Yours" chips switch between the six and theirs (drafts included).
 // The list comes with each template's spec (`?detail=1`) so the thumbs are drawn on the phone from sample entries.
 // One column on a phone, two from a wide screen.
 import { FlashList } from "@shopify/flash-list";

@@ -2,7 +2,7 @@
 
 import type { Field } from "@/lib/db/schema";
 import { dayLabels, shortNumber, shortValue } from "@/lib/format";
-import { burndownSeries, burndownVerdict, paceDash } from "@storelah/shared/render/burndown";
+import { burndownHint, burndownSeries, burndownVerdict, paceDash } from "@storelah/shared/render/burndown";
 import type { DayBucket, DayRange } from "@/lib/records";
 import type { BurndownConfig } from "@/lib/registry/components";
 import { CardTitle, Chip, cx } from "@/components/ui";
@@ -67,7 +67,7 @@ export function BurndownComponent({
   const verdict = burndownVerdict(pace, config.budget, (v) => fmt(v).short);
   return (
     <ColorCard fill={fill}>
-      <CardTitle hint={`${fmt(config.budget).short} budget`}>{title}</CardTitle>
+      <CardTitle hint={burndownHint(fmt(config.budget).short, title)}>{title}</CardTitle>
       <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className={cx("text-3xl font-normal tracking-tight", pace.tone === "bad" ? "text-bad" : "text-ink")} title={fmt(pace.left).full}>

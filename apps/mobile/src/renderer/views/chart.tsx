@@ -9,7 +9,6 @@ import { Area, Bar, BarGroup, Line, Pie, PolarChart, StackedBar } from "victory-
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
-import { chartHint } from "@storelah/shared/render/chart";
 import { chartInk, seriesColors } from "@storelah/shared/theme/chart";
 
 import { Text } from "@/ui/Text";
@@ -32,7 +31,8 @@ function ChartView({ data, ctx }: ViewProps<ConfigOf<"chart">, ComponentDataByTy
   const model = useMemo(() => chartModel(config, data, colors), [config, data, colors]);
   return (
     <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
-      <CardTitle title={ctx.title} hint={chartHint(config, model.layout !== "single")} />
+      {/* The title says what is plotted and the legend names the series: no "sum of amount by date (week)" hint. */}
+      <CardTitle title={ctx.title} />
       {model.empty ? (
         <ChartEmpty>No data yet.</ChartEmpty>
       ) : (

@@ -2,7 +2,6 @@
 
 import type { GroupedSeries } from "@/lib/records";
 import type { ChartConfig, ChartSeriesOptions } from "@/lib/registry/components";
-import { chartHint } from "@storelah/shared/render/chart";
 import { CardTitle } from "@/components/ui";
 import { cardFill, ColorCard, GlassWell } from "./color-card";
 import { dayLabels } from "@/lib/format";
@@ -112,11 +111,8 @@ export function ChartComponent({
   }
   return (
     <ColorCard fill={fill}>
-      <CardTitle
-        hint={chartHint(config, !!split)}
-      >
-        {title}
-      </CardTitle>
+      {/* The title says what is plotted and the legend names the series: no "sum of amount by date (week)" hint. */}
+      <CardTitle>{title}</CardTitle>
       {empty ? (
         <p className="py-10 text-center text-sm text-ink-3">No data yet.</p>
       ) : (
