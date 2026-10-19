@@ -314,8 +314,8 @@ export function tenantHabits(tenantId: string, cfg: { memory: boolean; habitsCac
 
 /**
  * What kinds of values an entry carries, ignoring the values themselves and the dates (often incidental): `exact` keeps
- * an amount said as money apart from a bare number, `coarse` does not. "nasi lemak 5" and "roti 3" share both;
- * "laksa 9 ringgit" shares the coarse one. Words count only when they name something (plan.ts namesSubject).
+ * an amount said as money apart from a bare number, `coarse` does not. Two entries said as "<item> <number>" share
+ * both; "<item> <number> <currency>" shares only the coarse one. Words count only when they name something (plan.ts namesSubject).
  */
 export type EntryShape = { exact: string; coarse: string };
 

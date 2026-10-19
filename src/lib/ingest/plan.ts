@@ -13,9 +13,9 @@
 import type { Field } from "@/lib/db/schema";
 import { isBlankRecord } from "@/lib/registry/validate";
 import type { BuiltRecord } from "./record";
-import { cleanTextSpan } from "./record";
+import { cleanTextSpan, fieldUnit } from "./record";
 import type { CaptureConfig } from "./config";
-import { canonicalUnit, knownUnit, looksLikeIngest } from "./parse";
+import { canonicalUnit, looksLikeIngest } from "./parse";
 import type { Candidate, JevAnswer, ParsedValues, RecordTable } from "./types";
 
 /** Words that join items in a list: "nasi lemak and teh tarik", "roti dan kopi", "also", "then", "each". */
@@ -110,11 +110,6 @@ export function tableScores(apps: RoutingApps, answers: Record<string, JevAnswer
     }
   }
   return out.sort((x, y) => y.p - x.p);
-}
-
-/** The unit a number field counts in: its `options.unit`, else the unit its key or label names ("Pages", "Reps"). */
-function fieldUnit(f: Pick<Field, "key" | "label" | "options">): string | null {
-  return canonicalUnit(f.options?.unit) ?? knownUnit(f.key) ?? knownUnit(f.label);
 }
 
 /** How much each kind of parsed value counts towards fill-ability: a date word ("today") is often incidental. */

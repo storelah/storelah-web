@@ -56,8 +56,11 @@ export type NumberContext = {
 export type HomophoneFix = { from: string; to: string; index: number };
 
 
-/** Understood whatever the tenant's currency: the names people use most. */
-const COMMON_CURRENCIES = ["dollar", "bucks", "buck", "cents", "cent", "ringgit", "rm"];
+/**
+ * Understood whatever the tenant's currency: the generic money words people use most. The tenant's own currency words
+ * ("ringgit", "rm" for MYR) come from their locale profile in numberContext.
+ */
+const COMMON_CURRENCIES = ["dollar", "bucks", "buck", "cents", "cent"];
 
 /** Words that scale a number ("two hundred"). The strong homophones also take a few that are names too ("Grand"). */
 const SCALES = new Set(["hundred", "thousand", "k", "million"]);
@@ -92,15 +95,19 @@ export function numberContext(fields: readonly NumberFieldLike[], profile: { cur
   const units = new Set<string>();
   let enabled = false;
   let wonIsCurrency = false;
+  const addCurrency = (code: string) => {
+    currencies.add(code.toLowerCase());
+    for (const w of moneyPrefixes(code, profile.locale)) prefixes.add(w);
+    for (const w of CURRENCY_WORDS[code] ?? []) currencies.add(w);
+    for (const w of currencyNames(code, profile.locale)) currencies.add(singular(w));
+    if (code === "KRW") wonIsCurrency = true;
+  };
+  // The tenant's own currency is money to them whatever their fields store ("ringgit" for a Malaysian tenant).
+  addCurrency(fallback);
   for (const f of fields) {
     if (f.type === "currency") {
       enabled = true;
-      const code = (f.options?.currency || fallback).toUpperCase();
-      currencies.add(code.toLowerCase());
-      for (const w of moneyPrefixes(code, profile.locale)) prefixes.add(w);
-      for (const w of CURRENCY_WORDS[code] ?? []) currencies.add(w);
-      for (const w of currencyNames(code, profile.locale)) currencies.add(singular(w));
-      if (code === "KRW") wonIsCurrency = true;
+      addCurrency((f.options?.currency || fallback).toUpperCase());
     } else if (f.type === "number") {
       enabled = true;
       for (const w of (f.options?.unit ?? "").toLowerCase().split(/[^\p{L}]+/u)) if (w) units.add(singular(w));

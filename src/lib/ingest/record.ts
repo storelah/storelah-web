@@ -81,8 +81,8 @@ function chosenP(a: JevAnswer | undefined): number {
  * The unit a number field counts in: its `options.unit`, else the unit its key or label names when that is a unit word
  * ("sets", "reps", "laps"), so "3 sets of 12 reps" fills both fields of a workout table that declared no units.
  */
-function fieldUnit(f: Field): string | null {
-  return canonicalUnit(f.options.unit) ?? knownUnit(f.key) ?? knownUnit(f.label);
+export function fieldUnit(f: Pick<Field, "key" | "label" | "options">): string | null {
+  return canonicalUnit(f.options?.unit) ?? knownUnit(f.key) ?? knownUnit(f.label);
 }
 
 export function buildRecord(
@@ -263,7 +263,8 @@ const DANGLING = /^(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an
 /** Words that introduce how something was paid or what kind it was: "bayar cash", "paid by card", "guna tng". */
 const LABEL_CUE = "(?:paid|pay|bayar|by|with|via|using|guna|pakai|in|on)";
 
-function escapeRe(s: string) {
+/** Escapes a string for use as a literal inside a RegExp. */
+export function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 

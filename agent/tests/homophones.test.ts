@@ -131,6 +131,15 @@ test("for and to never change before a currency name that is also an everyday wo
   assert.equal(fix("Paid for dollars", dollars), "Paid four dollars");
 });
 
+test("the tenant's own currency words come from its locale, not a fixed list", () => {
+  const gbp = numberContext([{ type: "currency" }], { currency: "GBP", locale: "en-GB" });
+  const myr = numberContext([{ type: "number", options: { unit: "kg" } }], { currency: "MYR", locale: "en-MY" });
+  assert.ok(!gbp.currencies.has("ringgit"));
+  assert.equal(fix("Bread tree ringgit", gbp), "Bread tree ringgit");
+  assert.ok(myr.currencies.has("ringgit") && myr.currencies.has("rm"));
+  assert.equal(fix("Bread tree ringgit", myr), "Bread three ringgit");
+});
+
 test("a punctuation mark breaks the phrase", () => {
   assert.equal(fix("Saved for. Ringgit later"), "Saved for. Ringgit later");
 });

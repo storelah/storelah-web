@@ -11,6 +11,7 @@
  */
 import type { Field } from "@/lib/db/schema";
 import { isNoteLike } from "./plan";
+import { escapeRe } from "./record";
 
 type Row = Record<string, unknown>;
 
@@ -183,10 +184,6 @@ export function nounPhrase(
   }
   if (cut) s = s.replace(AFTER_NOUN, "").trim();
   return s || original;
-}
-
-function escapeRe(s: string) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /**
