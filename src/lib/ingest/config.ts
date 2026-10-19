@@ -3,9 +3,9 @@
  * them without a code change. Read on every capture (cheap), so a changed env applies on the next request in dev.
  */
 
-/** A number from the environment: `fallback` when it is unset, blank, not a number or below `min`. */
-export function envNum(name: string, fallback: number, min = -Infinity): number {
-  const raw = process.env[name];
+/** A number from the environment (`env`, process.env by default): `fallback` when it is unset, blank, not a number or below `min`. */
+export function envNum(name: string, fallback: number, min = -Infinity, env: Record<string, string | undefined> = process.env): number {
+  const raw = env[name];
   if (raw === undefined || raw.trim() === "") return fallback;
   const n = Number(raw);
   return Number.isFinite(n) && n >= min ? n : fallback;
@@ -78,8 +78,6 @@ export type CaptureConfig = {
   noteWords: number;
   /** How long the per-tenant list of apps, tables and fields is reused before it is read again (CAPTURE_SCHEMA_CACHE_MS; 0 = off). */
   schemaCacheMs: number;
-  /** Time zone of "today", "now" and relative dates (CAPTURE_TIME_ZONE). */
-  timeZone: string;
   /**
    * How close together two identical entries must have been accepted to count as one entry sent twice
    * (CAPTURE_DEDUP_WINDOW_MS; 0 = off). Seconds, not minutes: identical entries a minute apart are normal in many apps.
@@ -113,7 +111,6 @@ export function captureConfig(): CaptureConfig {
     spanWords: envNum("CAPTURE_SPAN_WORDS", 8),
     noteWords: envNum("CAPTURE_NOTE_WORDS", 40),
     schemaCacheMs: envNum("CAPTURE_SCHEMA_CACHE_MS", 45_000),
-    timeZone: process.env.CAPTURE_TIME_ZONE || "Asia/Kuala_Lumpur",
     dedupWindowMs: envNum("CAPTURE_DEDUP_WINDOW_MS", 10_000),
     decimalRecovery: envNum("CAPTURE_DECIMAL_RECOVERY", 1) !== 0,
   };

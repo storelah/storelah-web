@@ -4,8 +4,8 @@
  * the stage it reached when the attempt threw (the job retries it; see src/lib/ingest/jobs.ts).
  *
  * The line carries no personal data beyond the first TRANSCRIPT_CHARS characters of the transcript: the tenant is a
- * short hash of its id, and the provider's own error text is never included (the error field is the capture's plain
- * reason, or the thrown error's class and code). CAPTURE_LOG=off silences it (benchmarks, evals).
+ * short hash of its id, and no error text is ever included: `reason` is a fixed code (the held kind, a failed
+ * capture's code from failedCode, or the thrown error's class and code from failureCode). CAPTURE_LOG=off silences it (benchmarks, evals).
  *
  * Pure: the line is built from the capture row and what the wrapper observed (captureLine), and printed by logCapture.
  */
@@ -75,6 +75,7 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
   const suggestions = Array.isArray(d.suggestions) ? (d.suggestions as Record<string, unknown>[]) : [];
   const timings = { ...obs.timings, ...(obj(capture?.timings) as Record<string, number>) };
   const top = suggestions[0];
+  const held = capture?.status === "needs_confirmation" ? heldKind(d) : undefined;
   const line: Record<string, unknown> = {
     evt: "capture",
     captureId: capture?.id ?? obs.captureId,
@@ -84,14 +85,7 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
     stage: obs.stage ?? (capture ? "done" : "start"),
     app: str(app.name) ?? str(top?.appName),
     table: str(target.label) ?? str(top?.label),
-    held:
-      capture?.status === "needs_confirmation"
-        ? str(d.unfilled)
-          ? `unfilled:${String(d.unfilled)}`
-          : Array.isArray(d.decimalsRecovered) && d.decimalsRecovered.length
-            ? "decimals"
-            : "unsure"
-        : undefined,
+    held,
     confidence: round3(capture?.confidence),
     confidenceRaw: round3(d.rawConfidence ?? d.targetConfidence),
     confidenceCalibrated: calibration.applied === true ? round3(calibration.value) : round3(d.calibratedConfidence),
@@ -116,11 +110,33 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
       : undefined,
     timings,
     ms: obs.ms,
-    reason: str(capture?.error) ?? failureCode(failure),
+    // A fixed code, never the row's error text: a held entry's question names the person's own amounts.
+    reason: held ?? (capture?.status === "failed" ? failedCode(capture.error) : undefined) ?? failureCode(failure),
     transcript: clipTranscript(capture?.transcript),
     dryRun: obs.dryRun || undefined,
   };
   return compact(line);
+}
+
+/** Why an entry was held, as a fixed code: `unfilled:<why>`, `decimals` (a number heard without its point) or `unsure`. */
+function heldKind(d: Record<string, unknown>): string {
+  if (str(d.unfilled)) return `unfilled:${String(d.unfilled)}`;
+  return Array.isArray(d.decimalsRecovered) && d.decimalsRecovered.length ? "decimals" : "unsure";
+}
+
+/**
+ * A failed capture's reason as a fixed code, from the pipeline's own fixed messages (src/lib/ai/pipeline.ts, asr.ts
+ * STT_FAILED_MESSAGE, the limits' messages); anything else is plain `failed`, so no row text ever reaches the log.
+ */
+const FAILED_CODES: [RegExp, string][] = [
+  [/^Couldn't hear that/, "stt_failed"],
+  [/^Nothing was heard/, "nothing_heard"],
+  [/^No app to save into/, "no_apps"],
+  [/did not match any of your apps/, "no_match"],
+  [/^This table (is full|only has room)|^A table can have at most|^An app can have at most/, "limit"],
+];
+export function failedCode(error: string | null | undefined): string {
+  return (error && FAILED_CODES.find(([re]) => re.test(error))?.[1]) || "failed";
 }
 
 /** Without the keys whose value is undefined (JSON drops them anyway; this keeps the object as it prints). */

@@ -143,6 +143,18 @@ test("the tenant's currency: code, symbol and name count as money words", () => 
   assert.deepEqual(vals("parking 4", as("GBP", "en-GB")).map((x) => x.role), ["number"]);
 });
 
+test("a decimal-comma locale reads space-grouped thousands as one number, never two numbers said apart", () => {
+  const fr: ParseContext = { ...ctx, currency: "EUR", locale: "fr-FR" };
+  assert.deepEqual(vals("loyer 1 200,50 euros", fr).map((x) => [x.role, x.value]), [["amount", 1200.5]]);
+  assert.deepEqual(vals("loyer 1\u00a0200,50 euros", fr).map((x) => [x.role, x.value]), [["amount", 1200.5]]);
+  assert.deepEqual(vals("1\u202f234,50 €", fr).map((x) => [x.role, x.value]), [["amount", 1234.5]]);
+  assert.deepEqual(vals("1 234,50 €", fr).map((x) => [x.role, x.value]), [["amount", 1234.5]]);
+  assert.deepEqual(vals("loyer 1 234 €", fr).map((x) => [x.role, x.value]), [["amount", 1234]]);
+  // Two small numbers said one after the other stay two, and so do groups with no decimal comma or currency sign.
+  assert.deepEqual(vals("table 2 3 chaises", fr).map((x) => x.value), [2, 3]);
+  assert.deepEqual(vals("lot 4 200 pommes", fr).map((x) => x.value), [4, 200]);
+});
+
 test("the tenant's locale decides the order of a numeric date", () => {
   assert.deepEqual(vals("dentist 3/4", { ...ctx, locale: "en-US" }).map((x) => x.value), ["2026-03-04"]);
   assert.deepEqual(vals("dentist 3/4", { ...ctx, locale: "en-GB" }).map((x) => x.value), ["2026-04-03"]);
@@ -220,6 +232,11 @@ test("device locale: normalised, and the currency follows the time zone's region
   assert.equal(normalizeTimeZone("Mars/Olympus"), null);
   assert.equal(currencyForRegion("DE"), "EUR");
   assert.equal(currencyForRegion("JP"), "JPY");
+  // Bulgaria joined the euro on 1 January 2026; Zimbabwe has used the ZiG (ZWG) since 2024.
+  assert.equal(currencyForRegion("BG"), "EUR");
+  assert.equal(currencyForRegion("ZW"), "ZWG");
+  assert.equal(profileFromDevice({ locale: "bg-BG", timeZone: "Europe/Sofia" }).currency, "EUR");
+  assert.equal(profileFromDevice({ locale: "en-US", timeZone: "Europe/Sofia" }).currency, "EUR");
   assert.equal(regionOfTimeZone("America/Chicago"), "US");
   // A browser saying en-US in Kuala Lumpur pays in ringgit and writes dates day first: the zone's region wins.
   assert.deepEqual(profileFromDevice({ locale: "en-US", timeZone: "Asia/Kuala_Lumpur" }), { locale: "en-MY", timeZone: "Asia/Kuala_Lumpur", currency: "MYR" });

@@ -18,6 +18,7 @@ import { UNFILLED_PREFIX, type HeldPlaceOption } from "@/lib/held-reason";
 import { hasCaptureFollowers, publishCapture } from "./capture-events";
 import { readStage, readStageDetail } from "./stages";
 import { failureCode } from "./capture-log";
+import { envNum } from "./config";
 import { createCaptureJobs, DEFAULTS, type CaptureStore, type JobRow, type NewJob } from "./jobs";
 
 /**
@@ -238,11 +239,6 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
   });
 }
 
-const num = (v: string | undefined, fallback: number) => {
-  const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? n : fallback;
-};
-
 type Global = { captureJobs?: ReturnType<typeof createCaptureJobs<CaptureJobExtra>>; captureSweep?: ReturnType<typeof setInterval> };
 const g = globalThis as unknown as Global;
 
@@ -266,17 +262,18 @@ export function captureJobs() {
  *  - CAPTURE_JOB_RETRY_MS [2000]: the first retry's delay after a thrown attempt (doubles each time);
  *  - CAPTURE_JOB_SWEEP_MS [60000]: how often the sweep runs; CAPTURE_JOB_FIRST_SWEEP_MS [5000]: the first one after boot;
  *  - CAPTURE_JOB_SWEEP_LIMIT [100]: rows one sweep picks up at most (oldest first).
- * A value that is not a positive number keeps the default.
+ * A value that is not a number of at least 1 keeps the default (envNum, src/lib/ingest/config.ts).
  */
 export function captureJobSettings(e: Record<string, string | undefined> = process.env) {
+  const num = (name: string, fallback: number) => envNum(name, fallback, 1, e);
   return {
-    concurrency: num(e.CAPTURE_JOB_CONCURRENCY, DEFAULTS.concurrency),
-    maxAttempts: num(e.CAPTURE_JOB_MAX_ATTEMPTS, DEFAULTS.maxAttempts),
-    staleMs: num(e.CAPTURE_JOB_STALE_MS, DEFAULTS.staleMs),
-    retryDelayMs: num(e.CAPTURE_JOB_RETRY_MS, DEFAULTS.retryDelayMs),
-    sweepMs: num(e.CAPTURE_JOB_SWEEP_MS, SWEEP_DEFAULTS.sweepMs),
-    firstSweepMs: num(e.CAPTURE_JOB_FIRST_SWEEP_MS, SWEEP_DEFAULTS.firstSweepMs),
-    sweepLimit: Math.floor(num(e.CAPTURE_JOB_SWEEP_LIMIT, SWEEP_DEFAULTS.sweepLimit)),
+    concurrency: num("CAPTURE_JOB_CONCURRENCY", DEFAULTS.concurrency),
+    maxAttempts: num("CAPTURE_JOB_MAX_ATTEMPTS", DEFAULTS.maxAttempts),
+    staleMs: num("CAPTURE_JOB_STALE_MS", DEFAULTS.staleMs),
+    retryDelayMs: num("CAPTURE_JOB_RETRY_MS", DEFAULTS.retryDelayMs),
+    sweepMs: num("CAPTURE_JOB_SWEEP_MS", SWEEP_DEFAULTS.sweepMs),
+    firstSweepMs: num("CAPTURE_JOB_FIRST_SWEEP_MS", SWEEP_DEFAULTS.firstSweepMs),
+    sweepLimit: Math.floor(num("CAPTURE_JOB_SWEEP_LIMIT", SWEEP_DEFAULTS.sweepLimit)),
   };
 }
 

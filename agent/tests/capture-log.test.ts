@@ -66,11 +66,14 @@ test("a held capture names its top suggestion and why it was held", () => {
     error: "Not sure where this goes",
     decision: { targetConfidence: 0.41, suggestions: [{ appName: "Market Stall", label: "Sales" }], rescued: { extractPath: "llm" } },
   });
-  assert.deepEqual([line.app, line.table, line.held, line.extractPath, line.reason], ["Market Stall", "Sales", "unsure", "llm", "Not sure where this goes"]);
+  assert.deepEqual([line.app, line.table, line.held, line.extractPath, line.reason], ["Market Stall", "Sales", "unsure", "llm", "unsure"]);
   const unfilled = captureLine(obs, { id: "cap-3", kind: "text", status: "needs_confirmation", decision: { unfilled: "nothing_found", target: { label: "Sessions" } } });
   assert.equal(unfilled.held, "unfilled:nothing_found");
-  const decimals = captureLine(obs, { id: "cap-4", kind: "voice", status: "needs_confirmation", decision: { decimalsRecovered: [{ field: "price", from: 1569, to: 15.69 }] } });
-  assert.equal(decimals.held, "decimals");
+  assert.equal(unfilled.reason, "unfilled:nothing_found");
+  const decimals = captureLine(obs, { id: "cap-4", kind: "voice", status: "needs_confirmation", error: "Was the amount 15.69 or 1569?", decision: { decimalsRecovered: [{ field: "price", from: 1569, to: 15.69 }] } });
+  assert.deepEqual([decimals.held, decimals.reason], ["decimals", "decimals"]);
+  // The hold's question names the person's amounts; the line never carries it.
+  assert.doesNotMatch(JSON.stringify(decimals), /1569|15\.69|Was the amount/);
 });
 
 test("a thrown attempt: status error, the stage it reached, a code and never the message", () => {
@@ -91,6 +94,19 @@ test("a thrown attempt: status error, the stage it reached, a code and never the
   assert.equal(failureCode(query), "DrizzleQueryError:57014");
 });
 
+test("a failed capture logs a fixed code, never its text", async () => {
+  process.env.DATABASE_URL ??= "postgres://unused@127.0.0.1:1/unused";
+  const { STT_FAILED_MESSAGE } = await import("@/lib/ai/asr");
+  const { TABLE_FULL_MESSAGE } = await import("@storelah/shared/domain/limits");
+  const reason = (error: string) => captureLine(obs, { id: "cap-f", kind: "voice", status: "failed", error }).reason;
+  assert.equal(reason(STT_FAILED_MESSAGE), "stt_failed");
+  assert.equal(reason("No app to save into yet."), "no_apps");
+  assert.equal(reason("This did not match any of your apps."), "no_match");
+  assert.equal(reason(TABLE_FULL_MESSAGE), "limit");
+  assert.equal(reason("This table only has room for 3 more entries (10,000 max)."), "limit");
+  assert.equal(reason("Rent 1234 for Oh Seung Min"), "failed");
+});
+
 test("clipTranscript keeps one line; logCapture prints one JSON line and honours CAPTURE_LOG=off", () => {
   assert.equal(clipTranscript("  a\n b  "), "a b");
   const lines: string[] = [];
@@ -107,7 +123,7 @@ test("clipTranscript keeps one line; logCapture prints one JSON line and honours
   }
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^\[capture\] \{"evt":"capture",/);
-  assert.equal(JSON.parse(lines[0].slice("[capture] ".length)).reason, "Nothing was heard.");
+  assert.equal(JSON.parse(lines[0].slice("[capture] ".length)).reason, "nothing_heard");
 });
 
 test("captureJobSettings: the sweep and retry knobs come from the environment, bad values keep the defaults", async () => {

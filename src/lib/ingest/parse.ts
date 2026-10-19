@@ -307,13 +307,22 @@ type Tok = { t: string; s: number; e: number; kind: "iso" | "dm" | "time" | "num
 
 /** A number as written: "1,234.50", "12.5", "12". */
 const NUM = "\\d+(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?";
+const GROUP_SPACE = "[ \\u00a0\\u202f]";
 /**
- * A number as a locale that writes its decimals after a comma writes it, read before the forms above: "1.234,50",
+ * Thousands groups split by a space, a no-break space or a narrow no-break space ("1 200,50", "1 234,50 €", "€ 1 234"),
+ * as fr-FR and others write them. Only exact groups of three with a decimal comma or a currency sign next to them, so
+ * two numbers said one after the other ("2 3", "table 4 200 grams") stay two.
+ */
+const SPACED_NUM =
+  `\\d{1,3}(?:${GROUP_SPACE}\\d{3})+(?:,\\d{1,2}(?!\\d)|(?=${GROUP_SPACE}?[${SIGNS}]))` +
+  `|(?<=[${SIGNS}]${GROUP_SPACE}?)\\d{1,3}(?:${GROUP_SPACE}\\d{3})+(?![\\d.,]|${GROUP_SPACE}\\d)`;
+/**
+ * A number as a locale that writes its decimals after a comma writes it, read before NUM: "1.234,50",
  * "25.000" / "1.250.000" (the point is its thousands group, so dot groups of three with no comma after are a whole
  * number) and "3,5" / "2,50" (a comma then one or two digits; three digits stay a thousands group, as speech-to-text
- * writes them).
+ * writes them), and the space-grouped forms of SPACED_NUM.
  */
-const COMMA_NUM = "\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:\\.\\d{3})+(?![.,]?\\d)|\\d+,\\d{1,2}(?!\\d)";
+const COMMA_NUM = `${SPACED_NUM}|` + "\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:\\.\\d{3})+(?![.,]?\\d)|\\d+,\\d{1,2}(?!\\d)";
 const tokenRe = (num: string) => new RegExp(`(\\d{4}-\\d{2}-\\d{2})|(\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?)(?!\\d)|(\\d{1,2}:\\d{2})(?!\\d)|(${num})|([${SIGNS}])|([a-zÀ-ɏ]+)`, "g");
 const TOKEN_RE = tokenRe(NUM);
 const COMMA_TOKEN_RE = tokenRe(`${COMMA_NUM}|${NUM}`);
@@ -336,7 +345,8 @@ export function decimalComma(locale: string | undefined): boolean {
 
 const COMMA_WHOLE = new RegExp(`^(?:${COMMA_NUM})$`);
 /** The value of a number token: a comma is a thousands group, unless the locale writes decimals after it. */
-function numValue(t: string, comma: boolean): number {
+function numValue(raw: string, comma: boolean): number {
+  const t = comma ? raw.replace(/[ \u00a0\u202f]/g, "") : raw;
   if (comma && COMMA_WHOLE.test(t)) return Number(t.replace(/\./g, "").replace(",", "."));
   return Number(t.replace(/,/g, ""));
 }
