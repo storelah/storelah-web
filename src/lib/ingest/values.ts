@@ -7,11 +7,15 @@
  *   collapseRepeats  the same sentence said again ("paid 300 today. paid 300 today.") is one row, not two
  *   recoverDecimals  "1569" heard for a price in a field whose amounts are 3 to 30 is 15.69 (speech-to-text drops the point)
  *   sameEntry        the identical entry accepted again seconds apart (a double tap) is the same entry sent twice
+ *   groundNumbers    a number the entry never said is not copied from the person's earlier rows, and two numbers said
+ *                    apart are never fused into one decimal ("22 ringgit coffee, 5 ringgit" is not 22.05)
+ *   nameFields       a field that names a thing or a person holds the noun phrase, not the action (names.ts)
  */
 import type { Field } from "@/lib/db/schema";
 import type { Candidate, ParsedValues } from "./types";
 import { isNoteLike } from "./plan";
 import { cleanTextSpan, cleanTextValue } from "./record";
+import { nameFields, type SaidRows } from "./names";
 
 type Row = Record<string, unknown>;
 const numeric = (f: Pick<Field, "type">) => f.type === "currency" || f.type === "number";
@@ -88,9 +92,70 @@ export function cleanTextFields(fields: Field[], rows: Row[]): Row[] {
   });
 }
 
-/** The LLM's rows made right where the transcript can tell: text values cleaned, "each" lists split, repeated takes folded. */
-export function polishRows(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[]): Row[] {
-  return collapseRepeats(transcript, splitEach(transcript, parsed, fields, cleanTextFields(fields, rows)));
+/** The person's earlier entries of the table, as the pipeline read them for the EXTRACT context (memory.ts). */
+export type TablePast = { said?: SaidRows[]; recent?: Row[] };
+
+/**
+ * The LLM's rows made right where the transcript can tell: text values cleaned and name fields cut to their noun
+ * phrase, numbers the entry never said dropped or unfused, "each" lists split, repeated takes folded.
+ */
+export function polishRows(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[], past: TablePast = {}): Row[] {
+  const pastRows = [...(past.said ?? []).flatMap((e) => e.rows), ...(past.recent ?? [])];
+  const grounded = groundNumbers(fields, cleanTextFields(fields, rows), parsed, pastRows).rows;
+  return collapseRepeats(transcript, splitEach(transcript, parsed, fields, nameFields(fields, grounded, past.said, past.recent)));
+}
+
+// ---------- numbers the entry never said ----------
+
+/** Unit conversions a field may apply to a said number (ml/l, g/kg, m/km, min/h, km/mi, cents): still that number. */
+const FACTORS = [1, 1000, 1 / 1000, 60, 1 / 60, 3600, 1 / 3600, 100, 1 / 100, 1.609344, 1 / 1.609344];
+
+/** Whether `v` is a number the entry said (a parsed candidate or one of its parts), possibly in another unit. */
+function said(v: number, parsed: ParsedValues): boolean {
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
+  return parsed.candidates.some(
+    (c) => (typeof c.value === "number" && FACTORS.some((f) => near(c.value as number, v / f) || near((c.value as number) * f, v))) || (c.parts ?? []).some((p) => near(p, v)),
+  );
+}
+
+export type NumberFix = { field: string; from: number; to: number | null; why: "copied" | "fused" };
+
+/**
+ * The LLM's numbers checked against what the entry says, for the two mistakes it makes from its context:
+ *  - copied: a number the entry never says (in any unit) that is the same field's value in one of the person's earlier
+ *    rows of this table is that row's value, not this entry's ("put 50 into the trip jar" keeping the jar's old target
+ *    and balance): it becomes null;
+ *  - fused: a number with hundredths that is two numbers said apart, its whole part and its hundredths as separate
+ *    values ("22 ringgit coffee, 5 ringgit" read as 22.05): it becomes the later one said, as a correction replaces
+ *    what it corrects. A price said as one ("twelve fifty") is one parsed value already and is never touched.
+ */
+export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues, past: Row[] = []): { rows: Row[]; fixes: NumberFix[] } {
+  const fixes: NumberFix[] = [];
+  const nums = parsed.candidates.filter((c) => typeof c.value === "number" && (c.role === "amount" || c.role === "number" || c.role === "quantity"));
+  const out = rows.map((r) => {
+    let row = r;
+    for (const f of fields) {
+      const v = r[f.key];
+      // 0 is the model's reading of "free" or "none", not a copy.
+      if (!numeric(f) || typeof v !== "number" || !Number.isFinite(v) || v === 0 || said(v, parsed)) continue;
+      if (past.some((p) => p[f.key] === v)) {
+        row = { ...row, [f.key]: null };
+        fixes.push({ field: f.key, from: v, to: null, why: "copied" });
+        continue;
+      }
+      const whole = Math.trunc(v);
+      const cents = Math.round((v - whole) * 100);
+      if (cents <= 0 || Math.abs(whole + cents / 100 - v) > 1e-9) continue;
+      const a = nums.find((c) => c.value === whole);
+      const b = nums.find((c) => c.value === cents && c.key !== a?.key);
+      if (!a || !b) continue;
+      const later = a.span[0] > b.span[0] ? a : b;
+      row = { ...row, [f.key]: later.value };
+      fixes.push({ field: f.key, from: v, to: later.value as number, why: "fused" });
+    }
+    return row;
+  });
+  return { rows: out, fixes };
 }
 
 // ---------- repeats ----------

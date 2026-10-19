@@ -25,10 +25,15 @@ Rows:
 - A detail said once for several things (when, how, a shared choice) applies to every row.
 - A value said for every listed thing ("N each", "each N", "both N") gives each thing its own row with N. Never add values up into one row and never multiply them.
 Values:
-- Numbers as digits, whatever language the number words are in. Two number words in a row where a price is meant, the second between ten and ninety-nine, are units and hundredths: "<units> <hundredths>" = units.hundredths.
+- Numbers as digits, whatever language the number words are in. Two number words in a row where a price is meant, the second between ten and ninety-nine, are units and hundredths: "<units> <hundredths>" = units.hundredths. Numbers with anything between them (a currency word, a comma, an item) are separate values: never join them into one decimal.
+- A spoken fraction adds to the number before it, in any language ("<N> and a half", "<N> <currency> <half>" = N.5; a quarter = .25).
+- A number word that is part of a name (a drink, a product, a place) stays in the text and is not a value when the amount is said elsewhere.
+- Only numbers this entry says: never take a value from the earlier entries shown below, even for a field this entry leaves empty (use null).
 - Money: a plain number without symbol or code, in ${money} unless the field names another currency.
 - Text: the words that name the thing, as said (never translated or paraphrased), without what is not part of it: hesitations, discourse words ("I said", "I mean", "you know"), a leading "I" with a generic verb (had, got, bought, paid, went), the field's values said elsewhere in the row, and time words ("just now", "earlier") when they only say when. Keep every word of the name itself.
+- A text field whose label names a thing or a person (not a task, an activity or notes) holds only the noun phrase that names it: no verb said about it, no article or quantifier in front ("all", "some", "the"), nothing said after it about something else. A person field holds the person's name only.
 - Choice: one of the allowed values, or null.
+- A day of the month said as an ordinal ("by the <Nth>", "on the <Nth>") is a date in this or the next month (the next one for a deadline), never a number.
 - Dates and times: ISO 8601 (date: YYYY-MM-DD, datetime: YYYY-MM-DDTHH:mm:ss${offset}), resolved relative to now = ${now}, already local time in ${locale.timeZone}; relative words in any language (yesterday, tomorrow, earlier today, last Monday) count from now. If the entry does not say when, return null for date fields (the system fills in now). A numeric date with the day and month both written as numbers (3/4, 3.4) is ${locale.monthFirst ? "month first: 3/4 is the 4th of March" : "day first: 3/4 is the 3rd of April"}.
 - Use null for any field the entry does not mention. Never invent values.`;
 };

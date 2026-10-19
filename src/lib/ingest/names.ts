@@ -1,0 +1,151 @@
+/**
+ * Text fields that NAME something (a thing or a person: an item, a plant, a client) hold the noun phrase that names it,
+ * not the action said about it: "watered the monstera" → "monstera", "gave the basil some water" → "basil", "Ali owes
+ * me for the logo job" → "Ali" (a person field). Which fields name things is read from the field itself (its type, key
+ * and label), and the action words come from grammar (a verb before a determiner) and from the person's own past
+ * entries (the words they said in front of a value they stored), never from a list of any one app's verbs or items.
+ *
+ * A field that says what happened (a task, an activity, notes) keeps its verbs: "submit the tax form" is the task.
+ * Pure; the pipeline passes in the table's past entries (src/lib/ingest/memory.ts). Tested in capture-values.test.ts.
+ */
+import type { Field } from "@/lib/db/schema";
+import { isNoteLike } from "./plan";
+
+type Row = Record<string, unknown>;
+
+/** A past entry of the table: what was said and the rows it was saved as. */
+export type SaidRows = { transcript: string; rows: Row[] };
+
+/** Labels of a field whose value is an action or an account of what happened, not a name: it keeps its verbs. */
+const ACTION_FIELD = /\b(task|tasks|to-?dos?|activity|activities|action|actions|chore|chores|what|doing|did|event|events|habit|plan|step|instructions?|goal)\b/i;
+/** Labels of a field that holds a person (or an organisation acting as one): it keeps the person's name only. */
+const PERSON_FIELD = /\b(who|whom|person|people|client|customer|buyer|seller|payer|payee|debtor|creditor|friend|contact|borrower|lender|owner|guest|member|student|patient|tenant|landlord|employee|staff)\b/i;
+
+/**
+ * Articles and quantifiers, English and Malay: the word that opens a noun phrase after its verb. Not "this", "that",
+ * "every": after a noun they open a time phrase as often ("groceries this week", "gym every day").
+ */
+const DETERMINER = String.raw`(?:the|a|an|some|my|our|his|her|their|all(?: the| of the| my| our)?|both(?: the| my)?|semua|kesemua)`;
+/** A time phrase after a determiner ("rent the whole month", "coffee a day"): the words before it are the name. */
+const TIME_WORD = /^(?:whole\s+)?(?:day|days|week|weeks|month|months|year|years|morning|afternoon|evening|night|time|hari|minggu|bulan|tahun)\b/i;
+/** Words that start a title or name and are followed by a determiner as part of it ("Into the Wild", "Under the Dome"). */
+const PREPOSITION = /^(?:into|in|on|at|of|for|to|from|with|by|under|over|after|before|beyond|through|around|across|behind|about|against|among|between|during|inside|outside|without|within|upon|across)$/i;
+const VERB_DET = new RegExp(String.raw`^(\p{L}+)\s+${DETERMINER}\s+(?=\p{L})`, "iu");
+/** What follows the named thing inside a verb phrase: a second object or a prepositional phrase ("basil some water"). */
+const AFTER_NOUN = new RegExp(String.raw`\s+(?:${DETERMINER}|for|with|to|from|at|in|on|into|about|using|untuk|dengan|ke|dari|kepada|pada)\s+.*$`, "iu");
+/** Speaker verbs that are never a name even when capitalised at the start ("Paid Ali", "Got Jeff …"). */
+const SPEAKER_VERB = /^(?:spent|paid|pay|bought|had|got|gave|sent|lent|borrowed|owe|owes|owed|received|told|met|called|asked|charged|billed|invoiced)$/i;
+
+const isTitleCase = (s: string) => s.split(/\s+/).every((w) => !/\p{L}/u.test(w) || /^\p{Lu}/u.test(w) || /^(?:of|the|a|an|and|in|on|to|for|with)$/i.test(w));
+
+/** Whether a field names a thing or a person (and so holds a noun phrase), from its type, key and label. */
+export function namesThing(f: Pick<Field, "type" | "key" | "label">): boolean {
+  if (f.type !== "text" || isNoteLike(f)) return false;
+  const label = `${f.key.replace(/_/g, " ")} ${f.label}`;
+  return !ACTION_FIELD.test(label);
+}
+
+/** Whether a field holds a person (a client, a payee, who owes). */
+export function namesPerson(f: Pick<Field, "type" | "key" | "label">): boolean {
+  return namesThing(f) && PERSON_FIELD.test(`${f.key.replace(/_/g, " ")} ${f.label}`);
+}
+
+/**
+ * The words the person says in front of a value of this field (lower-cased), learned from their past entries: said
+ * "siram pokok cili" and stored "pokok cili" teaches "siram". Only words at the very start of what was said, before the
+ * stored value, and only a word seen in front of at least `min` different values (one entry is not a habit).
+ */
+export function learnedLeads(field: string, said: SaidRows[], min = 1): Set<string> {
+  const seen = new Map<string, Set<string>>();
+  for (const e of said) {
+    const t = e.transcript.toLowerCase();
+    for (const r of e.rows) {
+      const v = typeof r[field] === "string" ? (r[field] as string).trim().toLowerCase() : "";
+      if (!v) continue;
+      const at = t.indexOf(v);
+      if (at <= 0) continue;
+      const before = t.slice(0, at).replace(/[^\p{L}\s]+/gu, " ").trim().split(/\s+/).filter(Boolean);
+      // One or two words in front at most: anything longer is a sentence, not a habit of speech.
+      if (before.length === 0 || before.length > 2) continue;
+      for (const w of before) {
+        if (!seen.has(w)) seen.set(w, new Set());
+        seen.get(w)!.add(v);
+      }
+    }
+  }
+  return new Set([...seen].filter(([, vs]) => vs.size >= min).map(([w]) => w));
+}
+
+/**
+ * The noun phrase a name field should hold. Unchanged when it is one word, a title ("The Hobbit", "Into the Wild"),
+ * or reads as a name already; otherwise, in order:
+ *   - a person field: the capitalised name it starts with ("Ali owes me for the logo job" → "Ali"), or a past value of
+ *     the field it contains;
+ *   - leading words this person always says before a value of the field (learnedLeads) are cut;
+ *   - a leading verb with its determiner is cut ("watered the monstera", "watered all the succulents"), and then what
+ *     follows the named thing ("basil some water" → "basil"). A capitalised name after the determiner keeps it
+ *     ("read The Hobbit" → "The Hobbit").
+ */
+export function nounPhrase(value: string, field: Pick<Field, "type" | "key" | "label">, past: { values?: string[]; leads?: Set<string> } = {}): string {
+  const original = value.replace(/\s+/g, " ").trim();
+  if (!namesThing(field) || !/\s/.test(original)) return original;
+  let s = original;
+  if (namesPerson(field)) {
+    const known = (past.values ?? []).filter((v) => v && new RegExp(String.raw`(?:^|\s)${escapeRe(v)}(?=$|[\s,.;:!?'’])`, "i").test(s)).sort((a, b) => b.length - a.length)[0];
+    if (known) {
+      const at = s.toLowerCase().indexOf(known.toLowerCase());
+      return s.slice(at, at + known.length);
+    }
+    const m = /^((?:\p{Lu}[\p{L}'’.-]*)(?:\s+\p{Lu}[\p{L}'’.-]*){0,2})\s+(\p{Ll}.*)$/u.exec(s);
+    if (m && m[1] !== "I" && !SPEAKER_VERB.test(m[1].split(/\s+/)[0])) return m[1];
+    // "Paid Ali", "lent Jeff Tan the drill": a speaker verb, then the person's capitalised name.
+    const v = /^(\p{L}+)\s+(\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*){0,2})(?=$|\s)/u.exec(s);
+    if (v && SPEAKER_VERB.test(v[1])) return v[2];
+  }
+  if (isTitleCase(s) && /^\p{Lu}/u.test(s) && s.split(/\s+/).length > 1 && s.split(/\s+/).filter((w) => /^\p{Lu}/u.test(w)).length > 1) return original;
+  // Words this person says before a value of the field ("siram" before "pokok cili").
+  const leads = past.leads ?? new Set<string>();
+  let cut = false;
+  for (let k = 0; k < 2; k++) {
+    const m = /^(\p{L}+)\s+(?=\S)/u.exec(s);
+    if (!m || !leads.has(m[1].toLowerCase())) break;
+    s = s.slice(m[0].length);
+    cut = true;
+  }
+  // A verb and its determiner: "watered the monstera", "repotted all the succulents".
+  const vd = VERB_DET.exec(s);
+  const after = vd ? s.slice(vd[0].length) : "";
+  if (vd && !PREPOSITION.test(vd[1]) && !new RegExp(`^${DETERMINER}$`, "i").test(vd[1]) && !TIME_WORD.test(after)) {
+    const rest = after;
+    // "read The Hobbit": a capitalised name after "the" keeps its article.
+    const article = /^the\s/i.test(vd[0].slice(vd[1].length).trim() + " ") && /^\p{Lu}/u.test(rest) ? vd[0].slice(vd[1].length).trim() + " " : "";
+    s = article + rest;
+    cut = true;
+  }
+  if (cut) s = s.replace(AFTER_NOUN, "").trim();
+  return s || original;
+}
+
+function escapeRe(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Every name field of the rows as its noun phrase (nounPhrase), with what the person's past entries of this table
+ * teach: the values they stored in that field and the words they said in front of them.
+ */
+export function nameFields(fields: Field[], rows: Row[], said: SaidRows[] = [], recent: Row[] = []): Row[] {
+  const names = fields.filter(namesThing);
+  if (names.length === 0) return rows;
+  const ctx = new Map(
+    names.map((f) => {
+      const values = [...said.flatMap((e) => e.rows), ...recent].map((r) => r[f.key]).filter((v): v is string => typeof v === "string" && v.trim() !== "");
+      return [f.key, { values: [...new Set(values)], leads: learnedLeads(f.key, said) }];
+    }),
+  );
+  return rows.map((r) => {
+    const out = { ...r };
+    for (const f of names) if (typeof out[f.key] === "string") out[f.key] = nounPhrase(out[f.key] as string, f, ctx.get(f.key));
+    return out;
+  });
+}
