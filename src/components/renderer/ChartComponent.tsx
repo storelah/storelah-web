@@ -35,7 +35,7 @@ import {
  * `grouped`: with `config.series`, the buckets split into up to six series (groupedSeries): a bar chart stacks them
  * (or sets them side by side with `stack: "grouped"`), a line chart draws one line each; a legend names them.
  * `field`: the plotted number or currency field (none for a count): a pie's centre total and tooltips carry its
- * currency or unit. Entries without a category read "Other" (bucketLabel), never "(none)".
+ * currency or unit. Entries without a category read "Not set" (bucketLabel), never "(none)".
  */
 /** A pie ring's geometry: its centre (a share of the height) and its hole (the inner radius, a share of half the smaller side). */
 const PIE = { centerY: 0.44, hole: 0.5 } as const;

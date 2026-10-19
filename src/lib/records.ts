@@ -32,6 +32,8 @@ import {
   MAX_SERIES,
   MAX_UPCOMING,
   MAX_VALUE_BUCKETS,
+  bucketLabel,
+  NONE_BUCKET,
   NONE_LABEL,
   OTHER_SERIES,
   PAGE_SIZE,
@@ -284,8 +286,8 @@ export type GroupedSeriesQuery = SeriesQuery & {
 /**
  * GROUP BY x bucket and series field. The buckets kept are the same as seriesSql's (newest 90 dates, or the first 50
  * values in `order`); within them the largest series (by entry count, or by sum for a sum) are kept and the rest
- * become "Other", so at most 90 x 6 rows come back. Entries without a series value are "Other" too (one legend entry,
- * never a separate "(none)").
+ * become "Other", so at most 90 x 6 rows come back. Entries without a series value are their own series, "Not set"
+ * (bucketLabel), never merged with "Other" or a real "Other" choice.
  */
 function groupedSeriesSql(tenantId: string, col: Col, q: GroupedSeriesQuery, where: SQL) {
   const byDate = q.x.bucket !== "value";
@@ -295,7 +297,7 @@ function groupedSeriesSql(tenantId: string, col: Col, q: GroupedSeriesQuery, whe
   const weight = q.y.aggregate === "sum" ? sql`abs(coalesce(sum(v), 0))` : sql`count(*)`;
   return sql`
     with base as (
-      select ${bucketSql(col, q.x)} as x, coalesce(${text(q.series)}, ${OTHER_SERIES}) as s, ${y} as v
+      select ${bucketSql(col, q.x)} as x, coalesce(${text(q.series)}, ${NONE_BUCKET}) as s, ${y} as v
       from records where ${inCollection(tenantId, col.id)} ${where}
     ),
     xs as (
@@ -341,7 +343,7 @@ export async function groupedSeries(tenantId: string, col: Col, q: GroupedSeries
   const keys = [...bySeries.keys()].sort((a, b) => rank(a) - rank(b) || (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || a.localeCompare(b));
   return {
     labels: xs.map((x) => xLabel.get(x) ?? x),
-    series: keys.map((k) => ({ key: k, label: k === OTHER_SERIES ? "Other" : (sLabel.get(k) ?? k), values: bySeries.get(k)! })),
+    series: keys.map((k) => ({ key: k, label: k === OTHER_SERIES ? "Other" : (sLabel.get(k) ?? bucketLabel(k)), values: bySeries.get(k)! })),
   };
 }
 

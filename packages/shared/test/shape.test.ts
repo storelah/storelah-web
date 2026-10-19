@@ -22,8 +22,8 @@ test("periodElapsed counts today as elapsed", () => {
   assert.equal(round2(null), 0);
 });
 
-test("bucketLabel: the empty bucket reads Other", () => {
-  assert.equal(bucketLabel("(none)"), "Other");
+test("bucketLabel: the empty bucket reads Not set, a real Other stays Other", () => {
+  assert.equal(bucketLabel("(none)"), "Not set");
   assert.equal(bucketLabel("Food"), "Food");
   assert.equal(bucketLabel("Other"), "Other");
 });

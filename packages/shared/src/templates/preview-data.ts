@@ -27,6 +27,8 @@ import {
   MAX_SERIES,
   MAX_UPCOMING,
   MAX_VALUE_BUCKETS,
+  bucketLabel,
+  NONE_BUCKET,
   NONE_LABEL,
   OTHER_SERIES,
   PAGE_SIZE,
@@ -236,7 +238,7 @@ function groupedSeries(t: PreviewTable, q: SeriesQuery & { series: string; maxSe
   const scoped = t.entries.filter((e) => inPeriod(e, q.period, today));
   const xs = orderBuckets(t, q, groupBy(t, scoped, q), q.limit);
   const keep = Math.max(1, Math.min(q.maxSeries ?? MAX_SERIES, MAX_SERIES) - 1);
-  const base = xs.flatMap((g) => g.entries.map((e) => ({ x: g.x, s: text(e.data[q.series]) ?? OTHER_SERIES, e })));
+  const base = xs.flatMap((g) => g.entries.map((e) => ({ x: g.x, s: text(e.data[q.series]) ?? NONE_BUCKET, e })));
   // Rank the series by weight (the sum's size for a sum, else the entry count), then by key.
   const weights = new Map<string, PreviewEntry[]>();
   for (const b of base) weights.set(b.s, [...(weights.get(b.s) ?? []), b.e]);
@@ -271,7 +273,7 @@ function groupedSeries(t: PreviewTable, q: SeriesQuery & { series: string; maxSe
   const keys = [...bySeries.keys()].sort((a, b) => rank(a) - rank(b) || (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || a.localeCompare(b));
   return {
     labels: labels.map((x) => xLabel.get(x) ?? x),
-    series: keys.map((k) => ({ key: k, label: k === OTHER_SERIES ? "Other" : (sLabel.get(k) ?? k), values: bySeries.get(k)! })),
+    series: keys.map((k) => ({ key: k, label: k === OTHER_SERIES ? "Other" : (sLabel.get(k) ?? bucketLabel(k)), values: bySeries.get(k)! })),
   };
 }
 

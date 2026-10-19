@@ -65,7 +65,7 @@ export function chartModel(
   colors: string[],
 ): ChartModel {
   const split = data.grouped && config.kind !== "pie" ? data.grouped : undefined;
-  // Entries without a category read "Other", never "(none)" (bucketLabel).
+  // Entries without a category read "Not set", never "(none)" (bucketLabel).
   const raw = (split ? split.labels : data.series.map((s) => s.label)).map(bucketLabel);
   const { full, short } = axisLabels(raw);
   const color = (k: number) => colors[k % colors.length];
