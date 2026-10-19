@@ -24,7 +24,7 @@ tenants ─┬─ apps ─┬─ collections ─┬─ fields
 
 Field types: `text`, `number`, `currency`, `date`, `datetime`, `boolean`, `select`, `location`. Options: `choices[{value,label,description}]` for select (value is stable, label cosmetic), `unit`, `currency` (ISO 4217), `defaultNow` for date fields.
 
-A `location` value is `{ label, lat?, lng?, accuracy? }` (`packages/shared/src/location.ts`): the place in words, plus the device's coordinates when it gave them. A place typed or said arrives as a string and `validateRecord` stores it as `{ label }`. Every surface shows the label with a map pin and links it to Google Maps (`mapsUrl`: the coordinates, else the label as a search). `fields.type` has no check constraint, so the new type needed no migration. How the device's position gets there: [capture pipeline, Location](capture-pipeline.md#location).
+A `location` value is `{ label, lat?, lng?, accuracy?, said? }` (`said`: the words are the person's own, the coordinates the device's) (`packages/shared/src/location.ts`): the place in words, plus the device's coordinates when it gave them. A place typed or said arrives as a string and `validateRecord` stores it as `{ label }`. Every surface shows the label with a map pin and links it to Google Maps (`mapsUrl`: the coordinates, else the label as a search). `fields.type` has no check constraint, so the new type needed no migration. How the device's position gets there: [capture pipeline, Location](capture-pipeline.md#location).
 
 ## Why rows, not DDL
 

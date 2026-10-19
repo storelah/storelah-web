@@ -27,7 +27,7 @@ import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
-import { stripDevicePlaces } from "@storelah/shared/location";
+import { captureRowEntries } from "@storelah/shared/location";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { localDate as zonedDate, localIso as zonedIso } from "@/lib/ingest/clock";
@@ -674,7 +674,9 @@ type Draft = {
  * row when `captureId` was given, else a new row. With persist: false nothing is written and the would-be capture is
  * returned with a placeholder id.
  */
-async function finish(d: Draft, values: Omit<typeof t.captures.$inferInsert, "timings">, records?: Record<string, unknown>[]): Promise<t.Capture> {
+async function finish(d: Draft, given: Omit<typeof t.captures.$inferInsert, "timings">, records?: Record<string, unknown>[]): Promise<t.Capture> {
+  // The capture row never holds a device place (captureRowEntries): only the records do.
+  const values = { ...given, ...(given.entries ? { entries: captureRowEntries(given.entries) } : {}) };
   if (records?.length) d.report("saving");
   await d.stored();
   // A final row has no current step (its status says the rest).
@@ -826,7 +828,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     via = "edited";
   } else {
     const suggested = ((cap.decision as { suggestions?: CaptureSuggestion[] }).suggestions ?? []).find((sg) => sg.collectionId === col.id)?.entries ?? [];
-    // The held table's own rows first: they carry a device place attached after the capture was held (locate.ts).
+    // The held table's own rows first (what the held picker showed for it), else the suggestion's copy.
     const held = col.id === cap.collectionId ? (cap.entries ?? []) : [];
     const built = (held.length ? held : suggested).filter((r) => !isBlankRecord(r));
     if (built.length) {
@@ -854,7 +856,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     const [done] = await tx
       .update(t.captures)
       // The capture row keeps no device place: it lives in the records only (Notifications reads it from there).
-      .set({ status: "confirmed", entries: rows.map(stripDevicePlaces), recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via } }, updatedAt: sql`now()` })
+      .set({ status: "confirmed", entries: captureRowEntries(rows), recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via } }, updatedAt: sql`now()` })
       .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
       .returning({ id: t.captures.id });
     // Settled meanwhile: throwing rolls the records back.
@@ -871,8 +873,8 @@ export async function discardCapture(tenantId: string, captureId: string) {
     const [cap] = await tx.select({ entries: t.captures.entries }).from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId))).limit(1);
     return tx
       .update(t.captures)
-      // A device place attached while it was held goes with it: it was never saved anywhere else.
-      .set({ status: "discarded", entries: (cap?.entries ?? []).map(stripDevicePlaces), updatedAt: sql`now()` })
+      // Rewritten through captureRowEntries like every capture-row write, so no device place can stay behind.
+      .set({ status: "discarded", entries: captureRowEntries(cap?.entries), updatedAt: sql`now()` })
       .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
       .returning({ id: t.captures.id });
   });

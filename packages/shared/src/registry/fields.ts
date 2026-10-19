@@ -76,6 +76,7 @@ export function valueSchemaFor(field: Pick<Field, "type" | "options">): TSchema 
           lat: Type.Optional(Type.Number({ minimum: -90, maximum: 90 })),
           lng: Type.Optional(Type.Number({ minimum: -180, maximum: 180 })),
           accuracy: Type.Optional(Type.Number({ minimum: 0 })),
+          said: Type.Optional(Type.Boolean()),
         },
         { additionalProperties: false },
       );

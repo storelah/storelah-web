@@ -14,6 +14,7 @@ import {
   placeDraft,
   placeLabel,
   samePlace,
+  captureRowEntries,
   shouldLocate,
   stripDevicePlaces,
   syncPlaceDraft,
@@ -120,7 +121,7 @@ test("fillLocation: the device fills an empty place; a place said keeps its word
   const said = fillLocation(RUNS, { where: { label: "Titiwangsa lake" } }, TITIWANGSA);
   assert.deepEqual(
     said?.where,
-    { label: "Titiwangsa lake", lat: 3.1789, lng: 101.7036, accuracy: 12 },
+    { label: "Titiwangsa lake", lat: 3.1789, lng: 101.7036, accuracy: 12, said: true },
     "same place: its words, the device's coordinates",
   );
 
@@ -221,6 +222,13 @@ test("capture-row copies keep no device place; Notifications reads the place fro
   assert.deepEqual(stripDevicePlaces(row), { distance: 5, where: null, note: "x" });
   const said = { where: { label: "KLCC Park" } };
   assert.equal(stripDevicePlaces(said), said, "a place said (no coordinates) stays");
+  assert.deepEqual(
+    stripDevicePlaces({ where: { label: "Titiwangsa lake", lat: 3.1789, lng: 101.7036, said: true } }),
+    { where: { label: "Titiwangsa lake" } },
+    "the person's own words stay, the device's coordinates go",
+  );
+  assert.deepEqual(captureRowEntries([row, said]), [{ distance: 5, where: null, note: "x" }, said]);
+  assert.deepEqual(captureRowEntries(null), []);
   const fields = [
     { key: "distance", type: "number" },
     { key: "where", type: "location" },

@@ -18,6 +18,8 @@ export type LocationValue = {
   lng?: number;
   /** Metres, as the device reported it. */
   accuracy?: number;
+  /** The words are the person's own (said or typed), the coordinates the device's: copies drop only the coordinates. */
+  said?: boolean;
 };
 
 /** A position from the device, with the place it reverse-geocoded to when it could (the phone only). */
@@ -62,6 +64,7 @@ export function asLocation(value: unknown): LocationValue | null {
     out.lng = lng;
     const accuracy = num(v.accuracy);
     if (accuracy !== undefined && accuracy >= 0) out.accuracy = Math.round(accuracy);
+    if (v.said === true && typed) out.said = true;
   }
   return out;
 }
@@ -179,7 +182,7 @@ export function fillLocation(
       out[f.key] = deviceLocation(pos);
       changed = true;
     } else if (!hasCoords(current) && pos.label && samePlace(current.label, pos.label)) {
-      out[f.key] = { ...deviceLocation(pos), label: current.label };
+      out[f.key] = { ...deviceLocation(pos), label: current.label, said: true };
       changed = true;
     }
   }
@@ -259,24 +262,35 @@ export function syncPlaceDraft(draft: PlaceDraft, value: unknown): PlaceDraft {
 }
 
 /**
- * A row with every device place taken out (a location value that has coordinates becomes null), for the copies kept on a
- * capture row: the place lives only in the entry itself (POST /api/captures/:id "locate"). A place the person said
- * (words, no coordinates) stays, as the transcript holds it anyway.
+ * A row with every device place taken out, for the copies kept on a capture row: the place lives only in the entry
+ * itself (POST /api/captures/:id "locate"). A location with coordinates becomes null, or just its words when the words
+ * were the person's own (`said`); a place said with no coordinates stays, as the transcript holds it anyway.
  */
 export function stripDevicePlaces(row: Record<string, unknown>): Record<string, unknown> {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return row;
   let changed = false;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(row)) {
-    const coords =
-      !!v &&
-      typeof v === "object" &&
-      !Array.isArray(v) &&
-      isNum((v as { lat?: unknown }).lat) &&
-      isNum((v as { lng?: unknown }).lng);
-    out[k] = coords ? null : v;
+    const loc = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+    const coords = !!loc && (isNum(loc.lat) || isNum(loc.lng));
+    out[k] = coords
+      ? loc.said === true && typeof loc.label === "string" && loc.label
+        ? { label: loc.label }
+        : null
+      : v;
     if (coords) changed = true;
   }
   return changed ? out : row;
+}
+
+/**
+ * The rows as every writer stores them on a capture row (captures.entries, and copies such as extraction data): no
+ * device place ever, whatever path writes them (the web pipeline, the held picker, the voice agent's saves and moves).
+ */
+export function captureRowEntries(
+  rows: readonly Record<string, unknown>[] | null | undefined,
+): Record<string, unknown>[] {
+  return (rows ?? []).map(stripDevicePlaces);
 }
 
 /**

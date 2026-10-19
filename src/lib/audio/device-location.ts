@@ -26,6 +26,9 @@ const done = new Set<string>();
  * sends the browser's position to POST /api/captures/:id { action: "locate" }, then refreshes the page's data.
  */
 export async function attachBrowserLocation(captureId: string, view: CaptureResponse, createdAt: number): Promise<void> {
+  // Only a saved entry: a held one is located once it is saved (it settles again then), never on the capture row.
+  const status = view.capture.status as string;
+  if (status !== "saved" && status !== "confirmed") return;
   if (done.has(captureId)) return;
   if (!shouldLocate(view.collection?.fields, view.capture.entries ?? [], createdAt, Date.now())) return;
   done.add(captureId);

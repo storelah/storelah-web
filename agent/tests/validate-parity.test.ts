@@ -53,6 +53,7 @@ const records: [string, Record<string, unknown>][] = [
   ["a place with extra keys", { place: { label: "Home", lat: 3.1, lng: 101.5, extra: true } }],
   ["a place out of range keeps its words", { place: { label: "Bad", lat: 99, lng: 0 } }],
   ["a number is not a place", { place: 42 }],
+  ["a said place with the device's coordinates", { place: { label: "Titiwangsa", lat: 3.1789, lng: 101.7036, said: true } }],
 ];
 
 const UNION_OBJECT = Type.Union([

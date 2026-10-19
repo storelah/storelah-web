@@ -87,6 +87,16 @@ describe("locateCapture", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it("a held capture is not located until it is saved", async () => {
+    const post = jest.fn(async () => ({ located: 1 }));
+    const held = view(RUNS, [{ where: null }]);
+    (held.capture as { status: string }).status = "needs_confirmation";
+    expect(await locateCapture("c5", held, now, post)).toBe(false);
+    expect(Location.getForegroundPermissionsAsync).not.toHaveBeenCalled();
+    // Saved later: it settles again and is located then.
+    expect(await locateCapture("c5", view(RUNS, [{ where: null }]), now, post)).toBe(true);
+  });
+
   it("an entry sent long after it was made is left without a place", async () => {
     const post = jest.fn(async () => ({ located: 1 }));
     expect(await locateCapture("c4", view(RUNS, [{ where: null }]), now - 60 * 60_000, post)).toBe(false);

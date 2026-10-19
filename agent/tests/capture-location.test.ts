@@ -56,7 +56,8 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       import("@/lib/ingest/capture-jobs"),
       import("@/lib/record-trash"),
     ]);
-    return { db, withTenant, t, ...drizzle, ...locate, pipeline, jobs, trash };
+    const [write, heldSession] = await Promise.all([import("../db/write"), import("../session/held")]);
+    return { db, withTenant, t, ...drizzle, ...locate, pipeline, jobs, trash, write, heldSession };
   }
   let lib: Lib;
   let tenantId: string;
@@ -124,52 +125,98 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     assert.equal(await viewPlace(captureId), null);
   });
 
-  test("a held capture's place is dropped when it is discarded (scenario A)", async () => {
-    const [cap] = await lib.withTenant(tenantId, (tx) =>
-      tx
-        .insert(lib.t.captures)
-        .values({
-          tenantId,
-          kind: "text",
-          status: "needs_confirmation",
-          transcript: "ran 5k",
-          collectionId: runsId,
-          entries: [{ distance: 5, where: null }],
-          decision: { suggestions: [{ collectionId: runsId, entries: [{ distance: 5, where: null }] }] },
-        })
-        .returning(),
+  const heldCapture = (rows: Record<string, unknown>[], extra: Record<string, unknown> = {}) =>
+    lib.withTenant(tenantId, async (tx) =>
+      (
+        await tx
+          .insert(lib.t.captures)
+          .values({ tenantId, kind: "voice", status: "needs_confirmation", transcript: "ran", collectionId: runsId, entries: rows, decision: { suggestions: [{ collectionId: runsId, entries: rows }] }, ...extra })
+          .returning()
+      )[0],
     );
-    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 1);
-    const held = await captureRow(cap.id);
-    assert.equal((held.cap.entries[0] as { where: { lat: number } }).where.lat, 3.1789, "kept in the rows saving would write");
-    assert.doesNotMatch(JSON.stringify(held.cap.decision), /"lat"/, "suggestion rows get no place");
+  const runsTable = async (collectionId = runsId) => {
+    const [col] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.collections).where(lib.eq(lib.t.collections.id, collectionId)));
+    const fields = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.fields).where(lib.eq(lib.t.fields.collectionId, collectionId)));
+    return { collectionId, collectionKey: col.key, key: col.key, label: col.label, app: { id: col.appId, name: "Gym", slug: "gym" }, fields } as never;
+  };
+
+  test("a held capture is never located, and discarding it leaves no place (scenario A)", async () => {
+    const cap = await heldCapture([{ distance: 5, where: null }]);
+    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 0, "held: located only once saved");
+    assert.equal((await captureRow(cap.id)).coords, false);
     await lib.pipeline.discardCapture(tenantId, cap.id);
     const after = await captureRow(cap.id);
     assert.equal(after.cap.status, "discarded");
-    assert.equal(after.coords, false, "no coordinates left on a discarded capture");
+    assert.equal(after.coords, false);
   });
 
-  test("a held capture saved later moves its place into the record and leaves none on the capture row", async () => {
-    const [cap] = await lib.withTenant(tenantId, (tx) =>
-      tx
-        .insert(lib.t.captures)
-        .values({
-          tenantId,
-          kind: "text",
-          status: "needs_confirmation",
-          transcript: "ran 4k",
-          collectionId: runsId,
-          entries: [{ distance: 4, where: null }],
-          decision: { suggestions: [{ collectionId: runsId, entries: [{ distance: 4, where: null }] }] },
-        })
-        .returning(),
-    );
-    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 1);
+  test("a held capture saved in the picker is located then: the record gets the place, the capture row none", async () => {
+    const cap = await heldCapture([{ distance: 4, where: null }]);
     const res = await lib.pipeline.confirmCapture(tenantId, cap.id, []);
     assert.ok(res.ok);
+    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 1, "confirmed: its record is located");
     assert.equal(((await recordData(res.recordIds[0])).where as { lat: number }).lat, 3.1789);
     assert.equal((await captureRow(cap.id)).coords, false);
     assert.equal(((await viewPlace(cap.id)) as { lat: number }).lat, 3.1789);
+    await lib.trash.trashRecords(tenantId, runsId, res.recordIds);
+    assert.equal((await captureRow(cap.id)).coords, false);
+    assert.equal(await viewPlace(cap.id), null);
+  });
+
+  test("held, then saved by the voice agent (writeRecord): no coordinates on the capture row, before or after trashing", async () => {
+    const cap = await heldCapture([{ distance: 5, where: null }]);
+    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 0);
+    const table = await runsTable();
+    const held = await lib.heldSession.loadHeldCapture(tenantId, cap.id, { tables: [table] } as never);
+    assert.ok(held, "the voice session picks the held capture up");
+    assert.doesNotMatch(JSON.stringify(held), /"lat"/, "seeded without a device place");
+    // Even a session that carries a device place in what it saves (any future path) stores none on the capture row.
+    const data = { distance: 5, where: { label: "Titiwangsa Lake", lat: 3.1789, lng: 101.7036, said: true } };
+    const res = await lib.write.writeRecord({
+      tenantId, sessionId: randomUUID(), turnId: held.pending.turnId, table, data, source: "voice", transcript: "ran 5k",
+      routeInfo: {}, confidence: 1, timings: {}, answersTurnId: held.pending.turnId, heldCaptureId: cap.id,
+    } as never);
+    const row = await captureRow(cap.id);
+    assert.equal(row.cap.status, "confirmed");
+    assert.equal(row.coords, false);
+    assert.deepEqual((row.cap.entries[0] as { where: unknown }).where, { label: "Titiwangsa Lake" }, "the person's words stay");
+    assert.equal(((await recordData(res.recordId)).where as { lat: number }).lat, 3.1789, "the record keeps the place");
+    await lib.trash.trashRecords(tenantId, runsId, [res.recordId]);
+    assert.equal((await captureRow(cap.id)).coords, false);
+    assert.doesNotMatch(JSON.stringify(await viewPlace(cap.id)), /"lat"/);
+  });
+
+  test("moving a located record (voice agent) puts no coordinates on the capture row, and patches only its own row", async () => {
+    const { captureId, recordIds } = await saved(runsId, [{ distance: 5, where: null }, { distance: 2, where: null }]);
+    assert.equal(await lib.locateCapture(tenantId, captureId, TITIWANGSA), 2);
+    const walks = await lib.withTenant(tenantId, async (tx) => {
+      const [app] = await tx.select({ appId: lib.t.collections.appId }).from(lib.t.collections).where(lib.eq(lib.t.collections.id, runsId));
+      const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.appId, key: `walks_${randomUUID().slice(0, 6)}`, label: "Walks", position: 2 }).returning();
+      await tx.insert(lib.t.fields).values([
+        { tenantId, collectionId: col.id, key: "distance", label: "Distance", type: "number", position: 0 },
+        { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+      ]);
+      return col.id;
+    });
+    const moved = await lib.write.moveRecord(tenantId, recordIds[0], walks, await runsTable(walks));
+    assert.ok(moved);
+    assert.equal(((moved.data.where ?? {}) as { lat?: number }).lat, 3.1789, "the moved record keeps its place");
+    const row = await captureRow(captureId);
+    assert.equal(row.coords, false);
+    assert.equal(row.cap.entries.length, 2, "the other row is kept");
+    assert.equal((row.cap.entries[1] as { distance: number }).distance, 2);
+    await lib.trash.trashRecords(tenantId, walks, [recordIds[0]]);
+    assert.equal((await captureRow(captureId)).coords, false);
+  });
+
+  test("a capture row written before this change is read without its device places", async () => {
+    const [cap] = await lib.withTenant(tenantId, (tx) =>
+      tx
+        .insert(lib.t.captures)
+        .values({ tenantId, kind: "text", status: "discarded", transcript: "old", collectionId: runsId, entries: [{ distance: 1, where: { label: "Home", lat: 3.1, lng: 101.5 } }] })
+        .returning(),
+    );
+    assert.equal(await viewPlace(cap.id), null);
   });
 
   test("a place said elsewhere keeps its words and gets no coordinates", async () => {
@@ -191,23 +238,5 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     );
     assert.equal(await lib.locateCapture(tenantId, captureId, TITIWANGSA), 0);
     assert.equal((await recordData(recordIds[0])).where, null);
-  });
-
-  test("a held capture whose suggestions lack their rows is located without a crash", async () => {
-    const [cap] = await lib.withTenant(tenantId, (tx) =>
-      tx
-        .insert(lib.t.captures)
-        .values({
-          tenantId,
-          kind: "text",
-          status: "needs_confirmation",
-          transcript: "ran",
-          collectionId: runsId,
-          entries: [{ distance: 2, where: null }],
-          decision: { suggestions: [{ collectionId: runsId }, { collectionId: notesId, entries: null }, null] },
-        })
-        .returning(),
-    );
-    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 1);
   });
 });

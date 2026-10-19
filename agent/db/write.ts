@@ -16,6 +16,7 @@ import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { restoreRecords, trashRecords } from "@/lib/record-trash";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
+import { captureRowEntries, stripDevicePlaces } from "@storelah/shared/location";
 import { agentConfig } from "../config";
 import type { PendingRecord, TableCtx, TurnSource, WriteResult } from "../contracts";
 import { localDate } from "../session/clock";
@@ -122,7 +123,7 @@ export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordR
       const clarifyId = input.heldCaptureId ?? clarifyCaptureIdFor(input.sessionId, input.answersTurnId);
       const updated = await tx
         .update(t.captures)
-        .set({ status: "confirmed", entries: [data], recordIds: [recordId], collectionId: table.collectionId, confidence: input.confidence, error: null })
+        .set({ status: "confirmed", entries: captureRowEntries([data]), recordIds: [recordId], collectionId: table.collectionId, confidence: input.confidence, error: null })
         .where(and(eq(t.captures.tenantId, input.tenantId), eq(t.captures.id, clarifyId), eq(t.captures.status, "needs_confirmation")))
         .returning({ id: t.captures.id });
       const [held] = updated.length ? [] : await tx.select({ status: t.captures.status }).from(t.captures).where(and(eq(t.captures.tenantId, input.tenantId), eq(t.captures.id, clarifyId))).limit(1);
@@ -141,8 +142,8 @@ export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordR
         kind: input.source,
         transcript: input.transcript,
         decision,
-        extraction: { data: input.data },
-        entries: [data],
+        extraction: { data: stripDevicePlaces(input.data) },
+        entries: captureRowEntries([data]),
         confidence: input.confidence,
         status: "saved",
         collectionId: table.collectionId,
@@ -176,8 +177,8 @@ export async function recordClarification(input: {
         kind: input.source,
         transcript: input.pending.transcript,
         decision: { ...input.routeInfo, agent: true, sessionId: input.sessionId, turnId: input.pending.turnId, question: input.pending.question, missing: input.pending.missing, candidateKeys: input.pending.candidateKeys },
-        extraction: { data: input.pending.data },
-        entries: [input.pending.data],
+        extraction: { data: stripDevicePlaces(input.pending.data) },
+        entries: captureRowEntries([input.pending.data]),
         confidence: input.confidence,
         status: "needs_confirmation",
         collectionId: input.table?.collectionId ?? null,
@@ -301,11 +302,20 @@ export async function moveRecord(tenantId: string, recordId: string, toCollectio
     if (!data) return null;
     await tx.delete(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId)));
     await tx.insert(t.records).values({ id: recordId, tenantId, collectionId: toCollectionId, data, source: row.source, createdAt: row.createdAt });
-    // Keep the Notifications page truthful: the capture that saved it now points at the new table.
-    await tx
-      .update(t.captures)
-      .set({ collectionId: toCollectionId, entries: [data] })
+    // Keep the Notifications page truthful: the capture that saved it now points at the new table, and its copy of this
+    // row (only this one: a capture can hold several) reads as moved. Never a device place on the capture row.
+    const caps = await tx
+      .select({ id: t.captures.id, entries: t.captures.entries, recordIds: t.captures.recordIds })
+      .from(t.captures)
       .where(and(eq(t.captures.tenantId, tenantId), sql`${recordId}::uuid = any(${t.captures.recordIds})`, inArray(t.captures.status, ["saved", "confirmed"])));
+    for (const c of caps) {
+      const at = c.recordIds.indexOf(recordId);
+      const entries = c.recordIds.length <= 1 ? [data] : (c.entries ?? []).map((e, i) => (i === at ? data : e));
+      await tx
+        .update(t.captures)
+        .set({ collectionId: toCollectionId, entries: captureRowEntries(entries) })
+        .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, c.id)));
+    }
     return { recordId, fromCollectionId: row.collectionId, data, dropped: mapped.dropped };
   });
 }

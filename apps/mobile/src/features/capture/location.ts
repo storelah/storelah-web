@@ -81,6 +81,9 @@ export async function locateCapture(
   createdAt: number,
   post: (path: string, body: unknown) => Promise<{ located?: number }> = apiPost,
 ): Promise<boolean> {
+  // Only a saved entry: a held one is located once it is saved (it settles again then), never on the capture row.
+  const status = view.capture.status as string;
+  if (status !== "saved" && status !== "confirmed") return false;
   if (done.has(captureId)) return false;
   if (!shouldLocate(view.collection?.fields, view.capture.entries ?? [], createdAt, Date.now())) return false;
   done.add(captureId);
