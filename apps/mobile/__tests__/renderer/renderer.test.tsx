@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { StyleSheet } from "react-native";
 
 import { bentoPlan, type TileSize } from "@storelah/shared/layout/bento";
@@ -143,6 +143,40 @@ describe("bento", () => {
     const tiles = sizes.map((size, i) => ({ id: `t${i}`, size, node: <Text>{`tile ${i}`}</Text> }));
     show(<Bento tiles={tiles} columns={4} />);
     for (let i = 0; i < sizes.length; i++) expect(screen.getByText(`tile ${i}`)).toBeTruthy();
+  });
+
+  // A tile moved to the other lane used to remount, measure afresh at another height and move back, every frame (the
+  // Medication template's card swapped "Today's pills" and "Still to take" without end).
+  it("moves a tile between lanes without remounting it, and shows a run once it is measured", () => {
+    const mounts: Record<string, number> = {};
+    function Counted({ id }: { id: string }) {
+      useEffect(() => {
+        mounts[id] = (mounts[id] ?? 0) + 1;
+      }, [id]);
+      return <Text>{id}</Text>;
+    }
+    const sizes: TileSize[] = ["m", "m", "m"];
+    const tiles = sizes.map((size, i) => ({ id: `t${i}`, size, node: <Counted id={`t${i}`} /> }));
+    show(<Bento tiles={tiles} columns={4} />);
+    const run = () => StyleSheet.flatten(screen.getByTestId("bento-run-0").props.style);
+    const left = (k: number) => StyleSheet.flatten(screen.getByTestId(`bento-item-${k}`).props.style).left;
+    const measure = (heights: number[]) =>
+      heights.forEach((height, i) =>
+        fireEvent(screen.getByTestId(`bento-tile-t${i}`), "layout", {
+          nativeEvent: { layout: { width: 300, height } },
+        }),
+      );
+
+    expect(run().opacity).toBe(0);
+    measure([300, 50, 50]);
+    expect(run().opacity).toBeUndefined();
+    const before = [0, 1, 2].map(left);
+    measure([50, 300, 50]);
+    const after = [0, 1, 2].map(left);
+    expect(after).not.toEqual(before);
+    measure([50, 300, 50]);
+    expect([0, 1, 2].map(left)).toEqual(after);
+    expect(mounts).toEqual({ t0: 1, t1: 1, t2: 1 });
   });
 });
 

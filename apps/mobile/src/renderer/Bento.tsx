@@ -4,11 +4,12 @@
 //
 // A phone has one lane of two columns, so the plan is a column of rows: a pair sits side by side and both stretch to
 // the taller (flex `stretch`), every other tile fills the row. Wider screens (two lanes) place each run of lane items
-// with `bentoPlace` from the tiles' measured heights, so a short tile tucks under a tall one beside it.
+// with `bentoPlace` from the tiles' measured heights, so a short tile tucks under a tall one beside it, each item
+// positioned in its run's box so that changing lanes never remounts it (Lanes).
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 
-import { bentoPlace, bentoPlan, type BentoPlan, type TileSize } from "@storelah/shared/layout/bento";
+import { bentoPlace, bentoPlan, type BentoPlace, type BentoPlan, type TileSize } from "@storelah/shared/layout/bento";
 
 import { SPACE } from "@/ui/tokens";
 
@@ -94,13 +95,19 @@ function Rows({ plan, tiles, lift }: { plan: BentoPlan; tiles: BentoTile[]; lift
 }
 
 /**
- * Two lanes: each run of lane items (up to a full-width one) is a row of lane columns, each item in the lane
- * `bentoPlace` gives it from the measured heights (1 until measured: left to right). Full-width items stand alone.
+ * Two lanes: each run of lane items (up to a full-width one) is one box, each item placed in it absolutely at the lane
+ * and row `bentoPlace` gives it from the measured heights. Full-width items stand alone.
+ *
+ * Every item of a run stays a child of the same box under the same key, so moving it to the other lane is a change of
+ * style, never a remount (as the web's grid, which only restyles its tiles). A remount would measure the tile afresh:
+ * its first frame is drawn before its own measurements (a Fit's scale, a custom grid's columns), at another height,
+ * and that height would place it back, so the run would swap lanes on every frame. A run shows once its tiles are
+ * measured, so its first frame, with every item at the top, is never seen.
  */
 function Lanes({ plan, tiles, lift }: { plan: BentoPlan; tiles: BentoTile[]; lift: Lift }) {
   const [heights, setHeights] = useState<Record<string, number>>({});
   const measure = useCallback((id: string, h: number) => {
-    setHeights((prev) => (Math.abs((prev[id] ?? 0) - h) < 1 ? prev : { ...prev, [id]: h }));
+    setHeights((prev) => (prev[id] !== undefined && Math.abs(prev[id] - h) < 1 ? prev : { ...prev, [id]: h }));
   }, []);
   const places = bentoPlace(
     plan,
@@ -115,10 +122,14 @@ function Lanes({ plan, tiles, lift }: { plan: BentoPlan; tiles: BentoTile[]; lif
     else segments.push({ full, items: [k] });
   });
 
-  const row = (k: number) => {
+  const row = (k: number, style?: ViewStyle) => {
     const item = plan.items[k];
     return (
-      <View key={item.tiles.map((t) => tiles[t].id).join()} style={[styles.row, lift(item.tiles)]}>
+      <View
+        key={item.tiles.map((t) => tiles[t].id).join()}
+        testID={style ? `bento-item-${k}` : undefined}
+        style={[styles.row, style, lift(item.tiles)]}
+      >
         {item.tiles.map((t) => (
           <Tile
             key={tiles[t].id}
@@ -134,28 +145,43 @@ function Lanes({ plan, tiles, lift }: { plan: BentoPlan; tiles: BentoTile[]; lif
 
   return segments.map((seg) => {
     if (seg.full) return row(seg.items[0]);
-    const lanes = Array.from({ length: plan.lanes }, (_, l) =>
-      seg.items
-        .filter((k) => Math.floor(places[plan.items[k].tiles[0]].col / plan.width) === l)
-        .sort((a, b) => places[plan.items[a].tiles[0]].row - places[plan.items[b].tiles[0]].row),
-    );
-    const tilesOf = (items: number[]) => items.flatMap((k) => plan.items[k].tiles);
+    const placeOf = (k: number) => places[plan.items[k].tiles[0]];
+    const top = Math.min(...seg.items.map((k) => placeOf(k).row));
+    const bottom = Math.max(...seg.items.map((k) => placeOf(k).row + placeOf(k).rows));
+    const tilesOf = seg.items.flatMap((k) => plan.items[k].tiles);
+    const measured = tilesOf.every((t) => heights[tiles[t].id] !== undefined);
     return (
-      <View key={seg.items.join()} style={[styles.row, lift(tilesOf(seg.items))]}>
-        {lanes.map((items, l) => (
-          <View key={l} style={[styles.lane, lift(tilesOf(items))]}>
-            {items.map(row)}
-          </View>
-        ))}
+      <View
+        key={seg.items.join()}
+        testID={`bento-run-${seg.items[0]}`}
+        style={[{ height: Math.max(0, bottom - top - BENTO_GAP) }, !measured && styles.unmeasured, lift(tilesOf)]}
+      >
+        {seg.items.map((k) => row(k, laneBox(placeOf(k), plan.items[k].lanes, plan, top)))}
       </View>
     );
   });
 }
 
+/**
+ * An item's box in its run: `lanes` lanes wide from its place's lane, `top` the run's first row. Fractions of the
+ * run's width less a share of the gaps, so no width has to be measured first.
+ */
+function laneBox(place: BentoPlace, lanes: number, plan: BentoPlan, top: number): ViewStyle {
+  const lane = Math.floor(place.col / plan.width);
+  return {
+    position: "absolute",
+    top: place.row - top,
+    left: `${(lane / plan.lanes) * 100}%`,
+    width: `${(lanes / plan.lanes) * 100}%`,
+    paddingLeft: (BENTO_GAP * lane) / plan.lanes,
+    paddingRight: (BENTO_GAP * (plan.lanes - lane - lanes)) / plan.lanes,
+  };
+}
+
 const styles = StyleSheet.create({
   grid: { gap: BENTO_GAP },
   row: { flexDirection: "row", gap: BENTO_GAP, alignItems: "stretch" },
-  lane: { flex: 1, gap: BENTO_GAP, minWidth: 0 },
+  unmeasured: { opacity: 0 },
   tile: { minWidth: 0, flexBasis: 0 },
   raised: { zIndex: 10 },
 });
