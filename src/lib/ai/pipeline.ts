@@ -36,7 +36,7 @@ import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
-import { captureScopes, fillability, fuseRoute, habitDisagrees, llmReason, namesSubject, nothingToRecord, routeOutcome, saidDirection, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
+import { captureScopes, fillability, fuseRoute, habitDisagrees, asksWithoutValue, llmReason, namesSubject, nothingToRecord, routeOutcome, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
 import { attachCurrency, currencyFit, saidCurrency, withCurrency } from "@/lib/ingest/said-currency";
 import { buildRecord, cleanTextSpan, clockAt, type Clock } from "@/lib/ingest/record";
 import { canonicalUnit } from "@/lib/ingest/parse";
@@ -78,7 +78,6 @@ import { withUsageStep } from "@/lib/usage/context";
 import { extractModel, generateValidatedJson } from "./qwen";
 import { fallbackUserPrompt, FALLBACK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/fallback";
 import { buildQuestions, decideState, NONE, pastEntriesBlock, UNKNOWN, type AppCtx, type DecideContext } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
-import { moneyDirection } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/cards";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
 import { extractUserPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/user";
 
@@ -271,14 +270,8 @@ function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number, ev
   const habit = byKey(ev.habit);
   const affinity = byKey(ev.affinity);
   const cur = ev.currency;
-  // What a table cannot take: money in another currency it does not record, or money going the other way than the
-  // entry says ("<name> owes me <amount>" into a table that pays money out).
-  const way = saidDirection(ev.transcript);
-  const against = (col: CollectionCtx) => {
-    const d = way ? moneyDirection(col) : null;
-    return d && d !== way ? cfg.directionMismatch : 1;
-  };
-  const fit = Object.fromEntries(tables.map((x) => [x.key, (cur ? currencyFit(x.col.fields, cur.code, cur.tenant, cfg.currencyMismatch) : 1) * against(x.col)]));
+  // What a table cannot take: money in another currency it does not record.
+  const fit = Object.fromEntries(tables.map((x) => [x.key, cur ? currencyFit(x.col.fields, cur.code, cur.tenant, cfg.currencyMismatch) : 1]));
   const fused = fuseRoute({ jev, fill, memory, habit, affinity, fit, entryLike: ev.parsed.looksLikeIngest }, cfg);
 
   const scores: TableScore[] = tables
@@ -837,6 +830,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     !noSubject &&
     thinEntry(parsed, span, { affinity: affinity.shares, similar }) &&
     (winnerJev < cfg.thinSure || habitDisagrees(decision.route.habit, winnerKey));
+  // A question with no value in it is held in the table that won, never saved without asking (plan.ts asksWithoutValue).
+  const asked = routedOutcome === "held" && !!decision.target && asksWithoutValue(transcript, parsed);
   const outcome = noSubject || thin ? "held" : routedOutcome;
   const unsure = outcome === "held" && !!decision.target;
   if (outcome !== "routed" || !decision.target) {
@@ -870,7 +865,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
         looksLikeEntry: parsed.looksLikeIngest,
         extractPath: first.path,
         ...(first.reason ? { extractReason: first.reason } : {}),
-        ...(unsure && !noSubject && !thin ? { lowConfidence: decision.targetConfidence } : {}),
+        ...(unsure && !noSubject && !thin && !asked ? { lowConfidence: decision.targetConfidence } : {}),
+        ...(asked ? { asksWithoutValue: true } : {}),
         ...(noSubject ? { noSubject: true } : {}),
         ...(thin ? { thinEntry: true } : {}),
       };

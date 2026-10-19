@@ -67,7 +67,7 @@ test("cards: each field by what it holds, with the schema's own currency, unit a
   assert.equal(describeField(HABIT.fields[1]), "yes or no (Kept)");
   assert.equal(describeField(LOG.fields[2]), "a short text (Thoughts)");
   const card = tableCard(BILLS);
-  assert.match(card, /^Charges \(Ledger app, What clients owe me\.\): Work billed to a client\. An entry has a short text \(Client\); a money amount in EUR \(Fee\); State: one of Open, Paid\. Its amounts are money owed or paid TO the person by someone else\.$/);
+  assert.match(card, /^Charges \(Ledger app, What clients owe me\.\): Work billed to a client\. An entry has a short text \(Client\); a money amount in EUR \(Fee\); State: one of Open, Paid\.$/);
 });
 
 test("cards: no currency is invented when the schema stores none, and long choice lists are summarised", () => {

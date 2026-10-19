@@ -177,18 +177,6 @@ export type RouteEvidence = {
   entryLike: boolean;
 };
 
-/** Money said to come to the speaker: someone owes, pays, gives, sends or transfers it to "me" / "us". */
-const TO_SPEAKER = /\b(?:owes?|owed|owing|paid|pays|pay|gave|gives|give|sent|sends|transferred|transfers)\s+(?:me|us)\b/i;
-
-/**
- * Which way the entry says its money goes: "in" when it comes to the speaker ("<name> owes me <amount>", "paid me
- * back"), else null (most entries are the person's own spending and say nothing about it). Read against a money
- * table's own direction (DECIDE/cards.ts moneyDirection): a table that pays money out does not take money owed to them.
- */
-export function saidDirection(transcript: string): "in" | null {
-  return TO_SPEAKER.test(transcript) ? "in" : null;
-}
-
 export type FusedRoute = {
   /** Option key -> fused probability (sums to 1), best first. */
   probabilities: Record<string, number>;
@@ -270,19 +258,28 @@ const ASKS =
   /^\s*(?:how\s+(?:much|many|often|long|far)\b|(?:what|when|where|which|who|why|how)\s+(?:(?!(?:i|we|you|he|she|they|it)\b)[\p{L}'’]+\s+)?(?:is|are|was|were|did|do|does|have|has|had|will|would|should|can|could)\b|(?:berapa|siapa|kenapa|mengapa)\b)/iu;
 
 /**
+ * An utterance phrased as a question with no value in it to store ("how much did I spend this week", "who is picking
+ * up the kids on friday"). It may ask about the person's data, or be a question they keep as an entry (a table of free
+ * text takes it), so the decision model and the schema choose: never auto-saved, held in the table that won, failed
+ * when "none of these" did (routeOutcome).
+ */
+export function asksWithoutValue(transcript: string, parsed: ParsedValues): boolean {
+  return ASKS.test(transcript) && !parsed.candidates.some((c) => c.role === "amount" || c.role === "number" || c.role === "quantity");
+}
+
+/**
  * An utterance that gives nothing to record: no value (amount, number, quantity, date) and no word that names anything
- * once fillers, pronouns and punctuation are gone ("uh, it", "yes", a lone "-"); or a question about the person's data
- * with no value in it to store ("how much did I spend this week"). Neither is an entry, however sure a table looks.
+ * once fillers, pronouns and punctuation are gone ("uh, it", "yes", a lone "-"). Not an entry, however sure a table looks.
  */
 export function nothingToRecord(transcript: string, parsed: ParsedValues): boolean {
-  if (parsed.candidates.length === 0 && subjectWords(cleanTextSpan(transcript, parsed)).length === 0) return true;
-  return ASKS.test(transcript) && !parsed.candidates.some((c) => c.role === "amount" || c.role === "number" || c.role === "quantity");
+  return parsed.candidates.length === 0 && subjectWords(cleanTextSpan(transcript, parsed)).length === 0;
 }
 
 /**
  * What a capture's decision comes to: "routed" (a table won with calibrated confidence CAPTURE_AUTOSAVE_THRESHOLD or
  * more: saved there), "held" (no table clearly won, but the best one is worth asking about: a winner under the
- * threshold, or `rescue`) or "none" (fails: also whatever gives nothing to record, `nothingToRecord`). `best` is the
+ * threshold, or `rescue`; or a table won a question with no value in it, `asksWithoutValue`) or "none" (fails: also
+ * whatever gives nothing to record, `nothingToRecord`, and such a question when "none of these" won). `best` is the
  * best real table's fused score (0 when there is none).
  */
 export function routeOutcome(
@@ -292,6 +289,7 @@ export function routeOutcome(
   transcript?: string,
 ): "routed" | "held" | "none" {
   if (transcript !== undefined && nothingToRecord(transcript, parsed)) return "none";
+  if (transcript !== undefined && asksWithoutValue(transcript, parsed)) return d.target ? "held" : "none";
   const unsure = d.target && d.targetConfidence < cfg.autosave && d.best > 0;
   if (d.target && !unsure) return "routed";
   return d.best > 0 && (unsure || rescue(d.best, parsed, cfg, transcript)) ? "held" : "none";

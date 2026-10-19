@@ -22,10 +22,10 @@ import {
   type PastEntry,
 } from "@/lib/ingest/memory";
 import { canonicalUnit, parseValues } from "@/lib/ingest/parse";
-import { fillability, fuseRoute, habitDisagrees, namesSubject, NONE_KEY, nothingToRecord, routeOutcome, saidDirection, subjectGate, subjectWords, thinEntry, withoutProformOnes } from "@/lib/ingest/plan";
+import { fillability, fuseRoute, habitDisagrees, asksWithoutValue, namesSubject, NONE_KEY, nothingToRecord, routeOutcome, subjectGate, subjectWords, thinEntry, withoutProformOnes } from "@/lib/ingest/plan";
 import { cleanTextSpan } from "@/lib/ingest/record";
 import { attachCurrency, currencyFit, currencyField, saidCurrency, withCurrency } from "@/lib/ingest/said-currency";
-import { moneyDirection, tableCard } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/cards";
+import { tableCard } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/cards";
 import { pastEntriesBlock, type AppCtx } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
 
 type Col = Awaited<ReturnType<typeof listCollections>>[number];
@@ -110,15 +110,6 @@ test("subject gate: the names of the place it goes are not what the entry is abo
   assert.equal(subjectGate(NIGHTS.fields, spanOf("sleep"), parse("sleep"), [], [sleep.name, NIGHTS.label]), null);
 });
 
-test("money said to come to the speaker, and the fit of a table that pays money out", () => {
-  for (const t of ["Priya owes me 60", "owes me ten pounds", "the gallery paid me 300", "Mum sent us 50"]) assert.equal(saidDirection(t), "in", t);
-  for (const t of ["paid 60 for clay", "I owe Priya 60", "lunch 12", "remind Priya about the invoice"]) assert.equal(saidDirection(t), null, t);
-  // Supplies pays out, Lessons takes in: the fit factor moves "owes me" to the table that records it.
-  const jev = { s: 0.6, l: 0.3, [NONE_KEY]: 0.1 };
-  const fused = fuseRoute({ jev, fill: { s: 1, l: 1 }, memory: {}, fit: { s: 0.35, l: 1 }, entryLike: true }, fuseCfg);
-  assert.ok(fused.probabilities.l > fused.probabilities.s);
-});
-
 test("thin entry: one unfamiliar word and a bare number is held; two words, a familiar word or a currency is not", () => {
   const seen = { affinity: {}, similar: [] as { transcript: string }[] };
   assert.ok(thinEntry(parse("Priya 60"), spanOf("Priya 60"), seen));
@@ -138,17 +129,29 @@ test("habits disagree when most entries said this way went to another table and 
   assert.equal(habitDisagrees({ c0: 0.6, c3: 0.35 }, "c3"), false);
 });
 
-test("nothing to record: no value and no word that names anything, or a question with no value in it", () => {
-  for (const t of ["To-", "uh, it", "yes", "-", "how much did I spend on stamps this week", "what did I sell yesterday", "which dog did I walk today", "berapa banyak saya belanja"]) {
-    assert.ok(nothingToRecord(t, parse(t)), t);
-  }
-  for (const t of ["the blue one", "three", "teapot", "when I have time, glaze the vase", "can you add the vase tomorrow", "how much is 60 for the vase", "yesterday"]) {
+test("nothing to record: no value and no word that names anything", () => {
+  for (const t of ["To-", "uh, it", "yes", "-"]) assert.ok(nothingToRecord(t, parse(t)), t);
+  for (const t of ["the blue one", "three", "teapot", "yesterday", "how much did I spend on stamps this week", "who is picking up the kids on friday"]) {
     assert.ok(!nothingToRecord(t, parse(t)), t);
   }
   // However sure a table looks, such an utterance is not saved or held.
   const cfg = { autosave: 0.6, rescueTable: 0.2, rescueFloor: 0.05 };
   assert.equal(routeOutcome({ target: true, targetConfidence: 0.9, best: 0.9 }, parse("To-"), cfg, "To-"), "none");
   assert.equal(routeOutcome({ target: true, targetConfidence: 0.9, best: 0.9 }, parse("teapot 60"), cfg, "teapot 60"), "routed");
+});
+
+test("a question with no value in it: held in the table that won, failed when none of these won", () => {
+  const asks = ["how much did I spend on stamps this week", "what did I sell yesterday", "which dog did I walk today", "berapa banyak saya belanja", "What should I get Mum for her birthday", "who is picking up the kids on friday", "How often should I water the fern"];
+  for (const t of asks) assert.ok(asksWithoutValue(t, parse(t)), t);
+  for (const t of ["when I have time, glaze the vase", "can you add the vase tomorrow", "how much is 60 for the vase", "teapot 60"]) assert.ok(!asksWithoutValue(t, parse(t)), t);
+  const cfg = { autosave: 0.6, rescueTable: 0.2, rescueFloor: 0.05 };
+  for (const t of asks) {
+    // A table of free text the decision chose with confidence keeps it, for the person to confirm; never auto-saved.
+    assert.equal(routeOutcome({ target: true, targetConfidence: 0.95, best: 0.95 }, parse(t), cfg, t), "held", t);
+    assert.equal(routeOutcome({ target: true, targetConfidence: 0.4, best: 0.4 }, parse(t), cfg, t), "held", t);
+    // "None of these" won: not rescued as an entry.
+    assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0.45 }, parse(t), cfg, t), "none", t);
+  }
 });
 
 // ---------- A currency named next to its amount ----------
@@ -193,17 +196,10 @@ test("fused route: the fit factor moves an amount in another currency to the tab
   assert.equal(Object.keys(fitted.probabilities)[0], "c1");
 });
 
-// ---------- Which way a money table's money goes ----------
+// ---------- Money table cards ----------
 
-test("money direction from the schema's own words, and said on the card", () => {
-  assert.equal(moneyDirection(LESSONS), "in");
-  assert.equal(moneyDirection(SUPPLIES), "out");
-  assert.equal(moneyDirection(SALES), "in");
-  assert.equal(moneyDirection(TRIPS), null);
-  assert.equal(moneyDirection(STAMPS), null);
-  assert.match(tableCard(LESSONS), /money owed or paid TO the person/);
-  assert.match(tableCard(SUPPLIES), /money the person pays out/);
-  assert.doesNotMatch(tableCard(TRIPS), /owed|pays out/);
+test("a money table's card states only its schema, no direction read from role or table words", () => {
+  for (const t of [LESSONS, SUPPLIES, SALES, TRIPS, STAMPS]) assert.doesNotMatch(tableCard(t), /owed|pays out|paid TO/, t.label);
 });
 
 // ---------- Fill-ability ----------
