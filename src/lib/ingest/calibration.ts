@@ -11,8 +11,13 @@
  *                               under it over it, those were saved, and so counted as right in turn.
  *   confirmed                   right when the person saved it into the table it was held under (the top suggestion),
  *                               wrong when they picked another one: a correction
- *   discarded                   wrong (it was held as an entry and the person threw it away), unless it was a routed
- *                               entry held only for missing details (decision.unfilled), which says nothing about routing
+ *   discarded                   wrong (it was held as an entry and the person threw it away), unless it was held for a
+ *                               reason that is not where it goes, so throwing it away says the entry was unwanted, not
+ *                               that the table was wrong: a routed entry held for missing details (decision.unfilled) or
+ *                               for a number that reads two ways (decision.decimalsRecovered), a question with no value in
+ *                               it (decision.rescued.asksWithoutValue), or an entry that names nothing
+ *                               (decision.rescued.noSubject). A thin entry (rescued.thinEntry) still counts: it is held
+ *                               because the person's habits or the decision model doubt the table
  *   failed / processing / held  not counted
  *
  * Observations fall into ten buckets of raw confidence. Each bucket's rate is shrunk towards the raw value by a
@@ -102,7 +107,9 @@ export async function loadCalibration(tenantId: string): Promise<CalibrationTabl
             when status = 'confirmed' then
               coalesce(decision->'settled'->>'collectionId', collection_id::text)
                 = coalesce(decision->'suggestions'->0->>'collectionId', decision->'target'->>'collectionId')
-            when status = 'discarded' and not (decision ? 'unfilled') then false
+            when status = 'discarded'
+              and not (decision ? 'unfilled' or decision ? 'decimalsRecovered')
+              and not coalesce(decision->'rescued' ? 'asksWithoutValue' or decision->'rescued' ? 'noSubject', false) then false
           end as ok
         from captures
         where tenant_id = ${tenantId}::uuid

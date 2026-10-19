@@ -25,9 +25,17 @@ export type Unfilled = "nothing_found" | "no_usable_values" | "extract_failed" |
 /** How a routed entry's hold reason starts (captures.error); the rest says what went wrong. */
 export const UNFILLED_PREFIX = "Couldn't fill in the details.";
 
+/**
+ * A spoken whole number the pipeline also read as hundredths ("1299" heard, 12.99 the person's usual amount there):
+ * `decision.decimalsRecovered`. Both readings are plausible, so the entry is held in its table with the hundredths
+ * reading filled in and a question naming both.
+ */
+export type AmountReading = { field: string; from: number; to: number };
+
 type Decision = {
   agent?: boolean;
   unfilled?: Unfilled;
+  decimalsRecovered?: AmountReading[];
   reason?: string;
   suggestions?: { collectionId: string; appName: string; label: string; probability: number; entries?: Record<string, unknown>[] }[];
   alternatives?: { collectionId: string; tableKey: string; table: string; app: string; probability: number }[];
@@ -64,11 +72,21 @@ export function heldPlaces(capture: CaptureLike): HeldPlace[] {
   return [...offered].sort((a, b) => b.probability - a.probability).filter((p, n, list) => list.findIndex((o) => o.collectionId === p.collectionId) === n);
 }
 
+/** "Was the amount 12.99 or 1299?": both readings of a number heard without its point (the first one, when several). */
+export function amountQuestion(readings: readonly AmountReading[], fields?: readonly Pick<FieldLike, "key" | "label">[]): string {
+  const r = readings[0];
+  if (!r) return "What was the amount?";
+  const label = fields?.find((f) => f.key === r.field)?.label?.trim().toLowerCase();
+  return `Was ${label ? `the ${label}` : "it"} ${r.to.toFixed(2)} or ${r.from}?`;
+}
+
 /**
- * A hold on a known table, waiting on details: those fields' keys and the question. Two kinds:
+ * A hold on a known table, waiting on details: those fields' keys and the question. Three kinds:
  *  - the pipeline's routed entry it could not fill in (`decision.unfilled`): the fields the held row leaves empty, or
  *    every field when its values were there but could not be saved (invalid, or the table full), and `any` (one value
  *    is enough to save it);
+ *  - the pipeline's routed entry with a number that reads two ways (`decision.decimalsRecovered`): those fields, and a
+ *    question naming both readings (amountQuestion);
  *  - the voice agent's (the agent's `missing`; for an unclear date, which it does not list, the table's date fields),
  *    with its question.
  * Null for every other hold. Without `fields` (a Notifications row, which does not load its table's columns) both still count,
@@ -84,6 +102,10 @@ export function heldMissing(capture: CaptureLike, fields?: FieldLike[]): { keys:
     const checkAll = d.unfilled === "no_usable_values" || d.unfilled === "table_full" || !empty.length;
     const keys = (checkAll ? (fields ?? []) : empty).map((f) => f.key);
     return { keys, question: "What should be saved?", any: true };
+  }
+  if (d.decimalsRecovered?.length && capture.collectionId && !d.suggestions?.length && !d.agent) {
+    const keys = [...new Set(d.decimalsRecovered.map((r) => r.field))];
+    return { keys, question: amountQuestion(d.decimalsRecovered, fields) };
   }
   if (!d.agent || !capture.collectionId || (d.candidateKeys?.length ?? 0) > 1) return null;
   const unclearDate = !d.missing?.length && d.reason === "ambiguous_value";

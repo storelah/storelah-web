@@ -40,3 +40,12 @@ test("held places: suggestions best first, one per table; an older hold offers i
   assert.equal(placeName("Money", "Expenses"), "Money › Expenses");
   assert.equal(placeName("Expenses", "Expenses"), "Expenses");
 });
+
+test("held reason: a routed number that reads two ways ('1299' or 12.99) asks which, naming both readings", () => {
+  const capture = { decision: { decimalsRecovered: [{ field: "amount", from: 1299, to: 12.99 }] }, collectionId: "col-1", entries: [{ item: "phone", amount: 12.99 }] };
+  assert.deepEqual(heldReason(capture), { kind: "missing" });
+  assert.deepEqual(heldMissing(capture, fields), { keys: ["amount"], question: "Was the amount 12.99 or 1299?" });
+  assert.equal(heldMissing({ ...capture, decision: { decimalsRecovered: [{ field: "amount", from: 1850, to: 18.5 }] } })?.question, "Was it 18.50 or 1850?");
+  // Not a hold on a known table: nothing to ask.
+  assert.equal(heldMissing({ ...capture, collectionId: null }), null);
+});

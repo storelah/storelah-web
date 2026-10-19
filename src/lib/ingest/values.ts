@@ -5,7 +5,8 @@
  *
  *   splitEach        "X and Y, N each" / "both N" is one row per item with N each, never one row of the total
  *   collapseRepeats  the same sentence said again ("paid 300 today. paid 300 today.") is one row, not two
- *   recoverDecimals  "1569" heard for a price in a field whose amounts are 3 to 30 is 15.69 (speech-to-text drops the point)
+ *   recoverDecimals  "1569" heard for a price in a field whose amounts are 3 to 30 may be 15.69 (speech-to-text drops the
+ *                    point); the pipeline holds such an entry to ask which reading, never saving either on a guess
  *   sameEntry        the identical entry accepted again seconds apart (a double tap) is the same entry sent twice
  *   groundNumbers    a number the entry never said is not copied from the person's earlier rows, two numbers said
  *                    apart are never fused into one decimal ("22 ringgit coffee, 5 ringgit" is not 22.05 or 22.5), and
@@ -298,7 +299,9 @@ function suspect(v: unknown, transcript: string): v is number {
  * when the person's own history for that field says so: at least `minHistory` earlier values, the number above ten
  * times their 90th percentile, and the number / 100 inside their usual range (a third of the 10th percentile to
  * three times the 90th). A genuinely large amount in a field that usually holds large amounts is never touched, nor
- * one whose cents reading would itself be unusual. Returns the rows (corrected) and what was changed.
+ * one whose cents reading would itself be unusual. Returns the rows (with the hundredths reading) and what was changed.
+ * A real large amount ("rent 1850", a new phone) passes the same test, so a change here is only ever a second reading:
+ * the pipeline holds the entry and asks which one (held-reason.ts amountQuestion).
  */
 export function recoverDecimals(fields: Field[], rows: Row[], transcript: string, history: Record<string, number[]>, minHistory = 5): { rows: Row[]; fixes: DecimalFix[] } {
   const fixes: DecimalFix[] = [];

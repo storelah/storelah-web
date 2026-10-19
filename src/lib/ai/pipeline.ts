@@ -65,7 +65,7 @@ import {
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
-import { UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
+import { amountQuestion, UNFILLED_PREFIX, type AmountReading, type Unfilled } from "@/lib/held-reason";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { keytermWaitMs, peekKeyterms, RECENT_PER_TABLE, refreshKeyterms, termsFromSchema, type KeytermRecord, type KeytermTable } from "@/lib/ingest/keyterms";
@@ -598,9 +598,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       const heard = stripVocabularyEcho(stripVocabularyEcho(tr.text, sttTerms, { minRun: 4, ordered: true }), names);
       if (heard !== tr.text) console.warn(`[capture] ASR returned its vocabulary hint; ${heard ? "stripped it" : "nothing else was heard"}`);
       // Number homophones ("tree ringgit" → "three ringgit") where only a number makes sense, when the tenant has a
-      // number or currency field to put it in (src/lib/ingest/homophones.ts). The person's key terms are their own
-      // words: one of them is never read as a number at the end of a phrase.
-      const repaired = repairNumberHomophones(heard, numberContext(all.flatMap((c) => c.fields), await localeRead, sttTerms));
+      // number or currency field to put it in (src/lib/ingest/homophones.ts). A homophone that ends the phrase is left
+      // to the person's own past wording (repairFromPast, below).
+      const repaired = repairNumberHomophones(heard, numberContext(all.flatMap((c) => c.fields), await localeRead));
       transcript = repaired.text;
       language = tr.language;
       input.onTranscript?.(transcript, language);
@@ -931,9 +931,11 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // No confirmation step: whatever validates is saved. A value that fails its field's rule is dropped
   // (the row keeps its other values) rather than held for a human; a row with nothing left is skipped.
   let entries = filled.map((row) => lenient(target.fields, withDefaults(target.fields, row, clock))).filter(usable);
-  // A spoken price whose point speech-to-text dropped ("1569" for 15.69), judged against this person's own amounts in
-  // that field. Read only when a row holds such a number (a voice entry with a 3-5 digit whole number), so it is off
-  // the critical path of almost every capture.
+  // A spoken price whose point speech-to-text may have dropped ("1569" for 15.69), judged against this person's own
+  // amounts in that field. Read only when a row holds such a number (a voice entry with a 3-5 digit whole number), so it
+  // is off the critical path of almost every capture. "Rent 1850" in a field of small amounts reads the same way as
+  // "fifteen sixty nine", so a number that reads both ways is never saved on a guess: the entry is held below.
+  let readings: DecimalFix[] = [];
   if (input.kind === "voice" && decimalRecoveryOn()) {
     const suspects = decimalSuspects(target.fields, entries, transcript);
     if (suspects.length) {
@@ -946,7 +948,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       const fixed = recoverDecimals(target.fields, entries, transcript, history);
       if (fixed.fixes.length) {
         entries = fixed.rows;
-        decisionJson.decimalsRecovered = fixed.fixes satisfies DecimalFix[];
+        readings = fixed.fixes;
+        decisionJson.decimalsRecovered = fixed.fixes satisfies AmountReading[];
       }
     }
   }
@@ -961,6 +964,22 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       entries: filled,
       confidence,
       collectionId: target.id,
+    });
+    return { capture, collection: ctxOf(target) };
+  }
+
+  // Both readings of a number heard without its point: held in this table with the person's usual reading filled in and
+  // a question naming both ("Was the amount 12.99 or 1299?", held-reason.ts amountQuestion), never saved on a guess.
+  if (readings.length) {
+    const capture = await finish(draft, {
+      ...base(),
+      status: "needs_confirmation",
+      decision: decisionJson,
+      extraction,
+      entries,
+      confidence,
+      collectionId: target.id,
+      error: amountQuestion(readings, target.fields),
     });
     return { capture, collection: ctxOf(target) };
   }

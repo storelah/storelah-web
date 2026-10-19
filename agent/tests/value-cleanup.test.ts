@@ -129,20 +129,11 @@ const money = numberContext([{ type: "text" }, { type: "currency", options: { cu
 const garden = numberContext([{ type: "text" }, { type: "number", options: { unit: "ml" } }]);
 const fix = (text: string, c = money) => repairNumberHomophones(text, c).text;
 
-test("'tree' / 'ate' at the end of a phrase that names something and says no number is its amount", () => {
-  assert.equal(fix("kaya toast tree"), "kaya toast three");
-  assert.equal(fix("Curry puff tree."), "Curry puff three.");
-  assert.equal(fix("laksa ate, cendol two ringgit"), "laksa eight, cendol two ringgit");
-  // A verb or a noun there: after a pronoun or a determined noun, or with a number already in the phrase.
-  assert.equal(fix("we ate"), "we ate");
-  assert.equal(fix("the puppy ate"), "the puppy ate");
-  assert.equal(fix("planted a tree"), "planted a tree");
-  assert.equal(fix("toast 5 tree"), "toast 5 tree");
-  // No money field: nothing is priced, so the word stays.
-  assert.equal(fix("pear tree", garden), "pear tree");
-  // The person's own words: a tenant who writes "apple tree" keeps it.
-  const own = numberContext([{ type: "text" }, { type: "currency" }], { currency: "MYR" }, ["Apple tree", "Orchard"]);
-  assert.equal(fix("apple tree", own), "apple tree");
+test("a homophone that ends the phrase stays the word: only the word after it, or the person's own past wording, makes it a number", () => {
+  for (const said of ["Bought Christmas tree", "Planted lemon tree", "Baby ate", "kaya toast tree", "Curry puff tree.", "we ate", "the puppy ate"]) assert.equal(fix(said), said);
+  for (const said of ["pear tree"]) assert.equal(fix(said, garden), said);
+  // Before a currency word it is still the number.
+  assert.equal(fix("laksa ate ringgit, cendol two ringgit"), "laksa eight ringgit, cendol two ringgit");
 });
 
 // ---------- name fields ----------
