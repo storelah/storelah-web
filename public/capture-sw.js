@@ -106,9 +106,10 @@ async function send(db, item) {
     body.append("audio", new Blob([item.audio || new ArrayBuffer(0)], { type: item.mime || "audio/wav" }), "capture.wav");
     if (item.appId) body.append("appId", item.appId);
     body.append("key", item.key);
+    body.append("recordedAt", String(item.createdAt));
     headers = { "x-capture-key": item.key };
   } else {
-    body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key });
+    body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key, recordedAt: item.createdAt });
     headers = { "content-type": "application/json", "x-capture-key": item.key };
   }
   let status = 0;

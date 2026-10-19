@@ -94,6 +94,7 @@ export const Capture = Type.Object({
   /** Where its recording is stored; set for a voice capture whose audio GET /api/captures/[id]/audio can play. */
   mediaKey: Type.Optional(Nullable(Type.String())),
   updatedAt: Iso,
+  recordedAt: Type.Optional(Nullable(Iso)),
   createdAt: Iso,
 });
 /** GET /api/captures/[id], each SSE `data:` of its events stream, POST discard aside. */

@@ -47,9 +47,11 @@ async function upload(item: OutboxItem) {
     form.append("audio", new Blob([item.audio ?? new ArrayBuffer(0)], { type: item.mime ?? "audio/wav" }), "capture.wav");
     if (item.appId) form.append("appId", item.appId);
     form.append("key", item.key);
+    // When it was recorded: a capture uploaded late is never tagged with where the browser is by then (locate.ts).
+    form.append("recordedAt", String(item.createdAt));
     body = form;
   } else {
-    body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key });
+    body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key, recordedAt: item.createdAt });
   }
   const res = await fetch("/api/capture", {
     method: "POST",

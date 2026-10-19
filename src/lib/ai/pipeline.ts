@@ -765,6 +765,7 @@ function dryRun(input: CaptureInput, v: typeof t.captures.$inferInsert): t.Captu
     timings: v.timings ?? {},
     clientKey: null,
     appId: input.appId ?? null,
+    recordedAt: null,
     userId: null,
     attempts: 0,
     updatedAt: now,

@@ -44,6 +44,7 @@ const jobColumns = {
   appId: t.captures.appId,
   userId: t.captures.userId,
   clientKey: t.captures.clientKey,
+  recordedAt: t.captures.recordedAt,
   status: t.captures.status,
   attempts: t.captures.attempts,
   updatedAt: t.captures.updatedAt,

@@ -25,6 +25,7 @@ import type { CaptureResponse } from "@/components/CaptureResult";
 import { Button, Disclosure, cx } from "@/components/ui";
 import { heldMissing, placeName } from "@/lib/held-reason";
 import { attachBrowserLocation } from "@/lib/audio/device-location";
+import { capturedAt } from "@storelah/shared/location";
 import { confirmBody, DISCARD_BODY, HELD_FAILED, offeredPlaces, otherPlaces, placeFields, type PickPlace, type Rows } from "@storelah/shared/capture/held-places";
 import type { Field } from "@/lib/db/schema";
 
@@ -106,7 +107,8 @@ export function HeldConfirm({
     onChange(saved);
     // Saved here (the dock's sheet or Notifications): its records get the browser's place now, under the same rules as a
     // capture saved straight away (a table with a place, within LOCATE_WINDOW_MS, asked once).
-    void attachBrowserLocation(capture.id, saved, new Date(String(capture.createdAt)).getTime()).catch(() => {});
+    // When it was recorded (recordedAt), not uploaded: an entry sent from the outbox later is never located.
+    void attachBrowserLocation(capture.id, saved, capturedAt(capture)).catch(() => {});
   }
 
   async function discard() {

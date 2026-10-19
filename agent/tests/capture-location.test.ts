@@ -280,4 +280,29 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       "sorted by the words (by latitude it would start with KLCC Park)",
     );
   });
+  test("a held capture recorded long ago but uploaded just now is not located when it is saved (recorded_at)", async () => {
+    const cap = await heldCapture([{ distance: 5, where: null }], { recordedAt: new Date(Date.now() - 2 * 3600_000) });
+    const res = await lib.pipeline.confirmCapture(tenantId, cap.id, []);
+    assert.ok(res.ok);
+    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 0, "where the phone is now is not where it was recorded");
+    assert.equal((await recordData(res.recordIds[0])).where, null);
+    // The same capture recorded a moment ago is located.
+    const fresh = await heldCapture([{ distance: 3, where: null }], { recordedAt: new Date(Date.now() - 60_000) });
+    const ok = await lib.pipeline.confirmCapture(tenantId, fresh.id, []);
+    assert.ok(ok.ok);
+    assert.equal(await lib.locateCapture(tenantId, fresh.id, TITIWANGSA), 1);
+  });
+
+  test("the upload route's store keeps the recording time it was given", async () => {
+    const { pgCaptureStore } = lib.jobs;
+    const at = new Date(Date.now() - 30 * 60_000);
+    const { row } = await pgCaptureStore.insert({ tenantId, userId: null, kind: "text", mediaKey: null, transcript: "ran 2k", appId: null, clientKey: `k${randomUUID().slice(0, 12)}`, recordedAt: at });
+    assert.equal(row.recordedAt?.getTime(), at.getTime());
+  });
+
+  test("a stale value elsewhere in the record does not cost it its place", async () => {
+    const { captureId, recordIds } = await saved(runsId, [{ distance: "not a number", where: null }]);
+    assert.equal(await lib.locateCapture(tenantId, captureId, TITIWANGSA), 1);
+    assert.equal(((await recordData(recordIds[0])).where as { lat: number }).lat, 3.1789);
+  });
 });

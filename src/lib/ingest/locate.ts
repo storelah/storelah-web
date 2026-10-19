@@ -12,18 +12,22 @@
  * LOCATE_WINDOW_MS ago) gets nothing.
  */
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { fillLocation, LOCATE_WINDOW_MS, wantsLocation, type DevicePosition } from "@storelah/shared/location";
+import { capturedAt, fillLocation, LOCATE_WINDOW_MS, wantsLocation, type DevicePosition } from "@storelah/shared/location";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { validateRecord } from "@/lib/registry/validate";
 
 type Fields = Pick<t.Field, "key" | "type" | "options" | "required">[];
 
-/** The row with the position attached and validated, or null when it does not change. */
+/**
+ * The row's location values with the position attached and validated, or null when none changes. Only the location
+ * fields are checked: a stale value elsewhere in the row (a choice since removed) must not cost it its place.
+ */
 function located(fields: Fields, row: Record<string, unknown>, pos: DevicePosition): Record<string, unknown> | null {
-  const next = fillLocation(fields, row, pos);
+  const places = fields.filter((f) => f.type === "location");
+  const next = fillLocation(places, row, pos);
   if (!next) return null;
-  const v = validateRecord(fields, next);
+  const v = validateRecord(places, Object.fromEntries(places.map((f) => [f.key, next[f.key]])));
   return v.ok ? v.value : null;
 }
 
@@ -33,7 +37,8 @@ export async function locateCapture(tenantId: string, captureId: string, pos: De
     const [cap] = await tx.select().from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId))).limit(1);
     // Only while where the device is now is still where the capture was made (the client's own window, shouldLocate):
     // a position sent for an older capture is ignored.
-    if (!cap || Date.now() - cap.createdAt.getTime() > LOCATE_WINDOW_MS) return 0;
+    // When it was recorded, not uploaded (recorded_at): an entry sent from the outbox later is not located at all.
+    if (!cap || Date.now() - capturedAt(cap) > LOCATE_WINDOW_MS) return 0;
     if ((cap.status !== "saved" && cap.status !== "confirmed") || !cap.collectionId || cap.recordIds.length === 0) return 0;
     const fields = await tx
       .select({ key: t.fields.key, type: t.fields.type, options: t.fields.options, required: t.fields.required })

@@ -195,6 +195,15 @@ export function fillLocation(
  */
 export const LOCATE_WINDOW_MS = 10 * 60_000;
 
+/**
+ * When a capture was made, in ms: its recording time when the client sent one (captures.recorded_at), else when the
+ * server took it. Only for the LOCATE_WINDOW_MS check: an entry uploaded late from the outbox is never tagged with
+ * where the device is by then.
+ */
+export function capturedAt(c: { recordedAt?: string | Date | null; createdAt: string | Date }): number {
+  return new Date(c.recordedAt ?? c.createdAt).getTime();
+}
+
 /** Whether any of these fields is a location: only then is the device's position ever asked for. */
 export const wantsLocation = (fields: readonly { type: string }[] | null | undefined): boolean =>
   !!fields?.some((f) => f.type === "location");

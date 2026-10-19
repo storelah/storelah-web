@@ -7,7 +7,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { captureAction, devicePosition, orderIds } from "@/lib/route-checks";
+import { captureAction, devicePosition, orderIds, recordedAtOf } from "@/lib/route-checks";
 
 const OLD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -93,5 +93,20 @@ describe("capture action: shared contract equals the old inline check", () => {
     assert.equal(devicePosition({ location: { lat: 91, lng: 0 } }), null, "out of range");
     assert.equal(devicePosition({ location: { lat: "3", lng: 101 } }), null, "not a number");
     assert.equal(devicePosition({}), null);
+  });
+});
+
+describe("POST /api/capture recordedAt: the client's recording time, clamped", () => {
+  const now = Date.parse("2026-10-19T09:00:00Z");
+  test("a past time as given, a number or digits", () => {
+    assert.equal(recordedAtOf(now - 2 * 3600_000, now)?.getTime(), now - 2 * 3600_000);
+    assert.equal(recordedAtOf(String(now - 60_000), now)?.getTime(), now - 60_000);
+  });
+  test("never later than now, never earlier than the outbox keeps an entry", () => {
+    assert.equal(recordedAtOf(now + 3600_000, now)?.getTime(), now);
+    assert.equal(recordedAtOf(0 + 1e12, now)?.getTime(), now - 15 * 86_400_000);
+  });
+  test("anything else is no time", () => {
+    for (const v of [undefined, null, "", "yesterday", "12", {}, Number.NaN, "2026-10-19T09:00:00Z"]) assert.equal(recordedAtOf(v, now), null);
   });
 });

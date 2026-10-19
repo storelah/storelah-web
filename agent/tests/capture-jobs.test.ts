@@ -45,6 +45,7 @@ function memoryStore(clock: () => number) {
 }
 
 const job = (over: Partial<NewJob> = {}): NewJob => ({
+  recordedAt: null,
   tenantId: "t1",
   kind: "text",
   mediaKey: null,

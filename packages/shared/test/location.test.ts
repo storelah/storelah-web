@@ -262,3 +262,27 @@ test("reviseData: the held drawer sends a place as a location value, never an un
     { distance: "5", done: true, gone: null, where: { label: "Titiwangsa", lat: 3.1789, lng: 101.7036 } },
   );
 });
+
+test("capturedAt: the recording time when the client sent one, else when the server took it", async () => {
+  const { capturedAt } = await import("../src/location");
+  assert.equal(
+    capturedAt({ recordedAt: "2026-10-19T07:00:00.000Z", createdAt: "2026-10-19T09:00:00.000Z" }),
+    Date.parse("2026-10-19T07:00:00.000Z"),
+  );
+  assert.equal(
+    capturedAt({ recordedAt: null, createdAt: "2026-10-19T09:00:00.000Z" }),
+    Date.parse("2026-10-19T09:00:00.000Z"),
+  );
+  assert.equal(capturedAt({ createdAt: new Date(5) }), 5);
+});
+
+test("custom icon cases compare a place by its words", async () => {
+  const { iconFor } = await import("../src/render/custom");
+  const item = {
+    type: "icon",
+    icon: "run",
+    cases: [{ field: "where", equals: "KLCC Park", icon: "trophy", tone: "ok" }],
+  } as never;
+  assert.equal(iconFor(item, { where: { label: "KLCC Park", lat: 3.15, lng: 101.71 } }).icon, "trophy");
+  assert.equal(iconFor(item, { where: { label: "Titiwangsa" } }).icon, "run");
+});

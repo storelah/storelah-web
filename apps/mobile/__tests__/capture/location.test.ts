@@ -125,6 +125,21 @@ describe("settleCapture locates a held capture saved from any surface", () => {
     expect(locate).toHaveBeenCalledWith("c9", saved, Date.parse("2026-10-19T08:00:00.000Z"));
   });
 
+  it("an entry recorded long ago and uploaded late from the outbox is never located, even saved just now", async () => {
+    const { apiPost } = jest.requireMock("@/lib/api/client") as { apiPost: jest.Mock };
+    apiPost.mockClear();
+    const saved = view(RUNS, [{ where: null }]);
+    Object.assign(saved.capture, {
+      status: "confirmed",
+      createdAt: new Date().toISOString(),
+      recordedAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString(),
+    });
+    settleCapture(client(), "c11", saved, { queue: null });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(Location.getForegroundPermissionsAsync).not.toHaveBeenCalled();
+    expect(apiPost).not.toHaveBeenCalled();
+  });
+
   it("does not ask while it is still held, nor for a discarded one", () => {
     const locate = jest.fn(async () => true);
     deps.locate = locate;

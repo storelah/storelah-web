@@ -10,6 +10,8 @@ import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { qk } from "@/lib/api/queries/keys";
 import { invalidateRecords } from "@/lib/api/queries/records";
 
+import { capturedAt } from "@storelah/shared/location";
+
 import { locateCapture } from "../location";
 
 /**
@@ -35,7 +37,8 @@ export function settleCapture(
   // within LOCATE_WINDOW_MS of when it was made). A dock card read again above asks too; the second ask is a no-op.
   if (r.capture.status === "saved" || r.capture.status === "confirmed") {
     const locate = deps.locate ?? locateCapture;
-    void locate(captureId, r, Date.parse(String(r.capture.createdAt)))
+    // When it was recorded (recordedAt), not uploaded: a held entry sent from the outbox later is never located here.
+    void locate(captureId, r, capturedAt(r.capture))
       .then((located) => {
         if (!located) return;
         void queryClient.invalidateQueries({ queryKey: qk.capture(captureId) });

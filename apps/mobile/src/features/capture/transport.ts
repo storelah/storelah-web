@@ -62,7 +62,13 @@ async function uploadText(item: OutboxItem): Promise<UploadReply> {
     method: "POST",
     headers,
     credentials: "omit",
-    body: JSON.stringify({ text: item.text ?? "", ...(item.appId ? { appId: item.appId } : {}), key: item.key }),
+    // recordedAt: when it was typed, so a late upload is never tagged with where the phone is by then (locate.ts).
+    body: JSON.stringify({
+      text: item.text ?? "",
+      ...(item.appId ? { appId: item.appId } : {}),
+      key: item.key,
+      recordedAt: item.createdAt,
+    }),
   });
   if (!res.ok) await authFailure(res.clone(), headers);
   return { status: res.status, json: await jsonOf(res), retryAfter: res.headers.get("retry-after") };
@@ -95,7 +101,7 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
     uploadType: FileSystem.FileSystemUploadType.MULTIPART,
     fieldName: "audio",
     mimeType: item.mime ?? "audio/wav",
-    parameters: { key: item.key, ...(item.appId ? { appId: item.appId } : {}) },
+    parameters: { key: item.key, recordedAt: String(item.createdAt), ...(item.appId ? { appId: item.appId } : {}) },
     headers: plain,
     sessionType: FileSystem.FileSystemSessionType.BACKGROUND,
   }).finally(() => releaseUploadCopy(uri));

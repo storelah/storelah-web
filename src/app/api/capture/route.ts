@@ -6,6 +6,7 @@ import { captureJobs, pgCaptureStore } from "@/lib/ingest/capture-jobs";
 import type { JobRow, NewJob } from "@/lib/ingest/jobs";
 import { checkAudio, MAX_JSON_BYTES, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES, readCapped, TEXT_TOO_LONG } from "@/lib/ingest/upload";
 import { rateLimit } from "@/lib/rate-limit";
+import { recordedAtOf } from "@/lib/route-checks";
 import { captureKey, putObject } from "@/lib/storage/s3";
 import { currentUsage, withUsageRequest } from "@/lib/usage/context";
 import { ackKind } from "@/lib/usage/latency";
@@ -105,7 +106,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       // (CAPTURE_JOB_STALE_MS, 3 min). Only a phone that stays offline past that loses the entry.
       uploaded = putObject(mediaKey, audio, mimeType);
       uploaded.catch(() => {});
-      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey };
+      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey, recordedAt: recordedAtOf(form.get("recordedAt")) };
     } else {
       const raw = await readCapped(req, MAX_JSON_BYTES);
       if (!raw) return refuse(413, TEXT_TOO_LONG, ack);
@@ -113,7 +114,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       const text = typeof body?.text === "string" ? body.text.trim() : "";
       if (!text) return refuse(400, "text missing", ack);
       if (text.length > MAX_TEXT_CHARS) return refuse(413, TEXT_TOO_LONG, ack);
-      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), clientKey: keyOf(body?.key) };
+      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), clientKey: keyOf(body?.key), recordedAt: recordedAtOf(body?.recordedAt) };
     }
 
     const { row, created } = await jobs.accept(job);
@@ -145,7 +146,7 @@ function refuse(status: 400 | 413 | 415, error: string, ack: (error: boolean) =>
   return NextResponse.json({ error }, { status });
 }
 
-function parseJson(raw: Uint8Array): { text?: unknown; appId?: unknown; key?: unknown } | null {
+function parseJson(raw: Uint8Array): { text?: unknown; appId?: unknown; key?: unknown; recordedAt?: unknown } | null {
   try {
     const v: unknown = JSON.parse(new TextDecoder().decode(raw));
     return v && typeof v === "object" ? v : null;
@@ -162,3 +163,4 @@ function accepted(row: { id: string; status: string }, created: boolean, ack: (e
 const isMultipart = (req: Request) => (req.headers.get("content-type") ?? "").includes("multipart/form-data");
 const keyOf = (v: unknown) => (typeof v === "string" && KEY.test(v) ? v : null);
 const appIdOf = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : null);
+
