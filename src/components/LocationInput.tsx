@@ -4,12 +4,13 @@
  * The input for a place (a `location` field): its words, typed, plus "Use current location", which asks the browser
  * for where it is (navigator.geolocation, the browser's own permission prompt) and keeps the coordinates. There is no
  * geocoding service on the web, so a place found this way reads as its coordinates ("3.17890, 101.70360") unless words
- * were typed first. Typing new words after that drops the coordinates: they belonged to the old place.
+ * were typed first. Typing new words after that drops the coordinates: they belonged to the old place. The text shown is
+ * the draft as typed (PlaceDraft), trimmed only when the entry is checked and saved.
  */
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { GpsSignal01Icon } from "@hugeicons/core-free-icons";
-import { asLocation, deviceLocation } from "@storelah/shared/location";
+import { asLocation, deviceLocation, placeDraft, syncPlaceDraft, typePlace } from "@storelah/shared/location";
 import { cx } from "@/components/ui";
 import { browserPosition } from "@/lib/audio/device-location";
 
@@ -29,6 +30,10 @@ export function LocationInput({
   placeholder?: string;
 }) {
   const loc = asLocation(value);
+  // The typed text, kept apart from the (trimmed) value so a space between words stays while typing.
+  const [kept, setDraft] = useState(() => placeDraft(value));
+  const draft = syncPlaceDraft(kept, value);
+  if (draft !== kept) setDraft(draft);
   const [state, setState] = useState<"idle" | "busy" | "denied">("idle");
 
   async function useHere() {
@@ -40,7 +45,9 @@ export function LocationInput({
     }
     setState("idle");
     const typed = loc?.label && loc.lat === undefined ? loc.label : null;
-    onChange({ ...deviceLocation(pos), ...(typed ? { label: typed } : {}) });
+    const place = { ...deviceLocation(pos), ...(typed ? { label: typed } : {}) };
+    setDraft(placeDraft(place));
+    onChange(place);
     onDone?.();
   }
 
@@ -51,8 +58,12 @@ export function LocationInput({
         className={className}
         type="text"
         placeholder={placeholder ?? "Where, e.g. KLCC Park"}
-        value={loc?.label ?? ""}
-        onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
+        value={draft.text}
+        onChange={(e) => {
+          const next = typePlace(e.target.value);
+          setDraft(next);
+          onChange(next.stored);
+        }}
         onBlur={(e) => {
           // Leaving for the button keeps the input open until the place arrives.
           if ((e.relatedTarget as HTMLElement | null)?.dataset.locate) return;

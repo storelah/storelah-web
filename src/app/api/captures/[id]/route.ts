@@ -55,7 +55,14 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
     if (action === "locate") {
       const pos = devicePosition(body);
       if (!pos) return NextResponse.json({ error: "Location missing." }, { status: 400 });
-      return NextResponse.json({ ok: true, located: await locateCapture(tenantId, id, pos) });
+      // Best effort: a failure leaves the entry without a place. Only the error's name and code are logged, never the
+      // error itself (its query parameters would carry the position).
+      const located = await locateCapture(tenantId, id, pos).catch((e: unknown) => {
+        const { name, code } = { name: (e as Error)?.name, code: ((e as { cause?: { code?: string } })?.cause ?? (e as { code?: string }))?.code };
+        console.error(`[captures] locate failed for ${id}: ${name ?? "Error"}${code ? ` (${code})` : ""}`);
+        return 0;
+      });
+      return NextResponse.json({ ok: true, located });
     }
     if (action === "discard") {
       await discardCapture(tenantId, id);

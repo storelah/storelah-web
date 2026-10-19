@@ -8,7 +8,7 @@ import * as Location from "expo-location";
 
 import { routes } from "@storelah/shared/api/routes";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
-import { placeLabel, shouldLocate, type DevicePosition } from "@storelah/shared/location";
+import { LOCATE_WINDOW_MS, placeLabel, shouldLocate, type DevicePosition } from "@storelah/shared/location";
 
 import { apiPost } from "@/lib/api/client";
 
@@ -17,7 +17,7 @@ const FIX_MS = 10_000;
 /** A last known fix this recent is good enough (the phone was just used to record). */
 const RECENT_MS = 60_000;
 /** The oldest last known fix used when no fresh one comes in time (shouldLocate's window). */
-const STALE_MS = 10 * 60_000;
+const STALE_MS = LOCATE_WINDOW_MS;
 
 /** `p`, or null once `ms` pass first; the timer is cleared either way. */
 function within<T>(p: Promise<T>, ms: number): Promise<T | null> {

@@ -11,7 +11,7 @@
  *  - anything else (still processing, failed, discarded): nothing happens.
  */
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { fillLocation, wantsLocation, type DevicePosition } from "@storelah/shared/location";
+import { fillLocation, LOCATE_WINDOW_MS, wantsLocation, type DevicePosition } from "@storelah/shared/location";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { validateRecord } from "@/lib/registry/validate";
@@ -31,10 +31,17 @@ function located(fields: Fields, row: Record<string, unknown>, pos: DevicePositi
 export async function locateCapture(tenantId: string, captureId: string, pos: DevicePosition): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const [cap] = await tx.select().from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId))).limit(1);
-    if (!cap) return 0;
+    // Only while where the device is now is still where the capture was made (the client's own window, shouldLocate):
+    // a position sent for an older capture is ignored.
+    if (!cap || Date.now() - cap.createdAt.getTime() > LOCATE_WINDOW_MS) return 0;
     const saved = cap.status === "saved" || cap.status === "confirmed";
     if (!saved && cap.status !== "needs_confirmation") return 0;
-    const suggestions = saved ? [] : ((cap.decision as { suggestions?: CaptureSuggestion[] }).suggestions ?? []);
+    // A suggestion written by an older pipeline may lack its rows: treated as none, never a crash.
+    const suggestions = saved
+      ? []
+      : (((cap.decision as { suggestions?: unknown }).suggestions ?? []) as Partial<CaptureSuggestion>[])
+          .filter((s): s is CaptureSuggestion => !!s && typeof s.collectionId === "string")
+          .map((s) => ({ ...s, entries: Array.isArray(s.entries) ? s.entries : [] }));
     const tableIds = [...new Set([cap.collectionId, ...suggestions.map((s) => s.collectionId)].filter((id): id is string => !!id))];
     if (tableIds.length === 0) return 0;
     const rows = await tx

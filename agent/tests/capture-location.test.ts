@@ -121,6 +121,33 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     assert.deepEqual(await recordData(recordIds[0]), { text: "hello" });
   });
 
+  test("a capture made over 10 minutes ago gets no place: where the phone is now is not where it was made", async () => {
+    const { captureId, recordIds } = await saved(runsId, [{ distance: 5, where: null }]);
+    await lib.withTenant(tenantId, (tx) =>
+      tx.update(lib.t.captures).set({ createdAt: new Date(Date.now() - 11 * 60_000) }).where(lib.eq(lib.t.captures.id, captureId)),
+    );
+    assert.equal(await lib.locateCapture(tenantId, captureId, TITIWANGSA), 0);
+    assert.equal((await recordData(recordIds[0])).where, null);
+  });
+
+  test("a held capture whose suggestions lack their rows is located without a crash", async () => {
+    const [cap] = await lib.withTenant(tenantId, (tx) =>
+      tx
+        .insert(lib.t.captures)
+        .values({
+          tenantId,
+          kind: "text",
+          status: "needs_confirmation",
+          transcript: "ran",
+          collectionId: runsId,
+          entries: [{ distance: 2, where: null }],
+          decision: { suggestions: [{ collectionId: runsId }, { collectionId: notesId, entries: null }, null] },
+        })
+        .returning(),
+    );
+    assert.equal(await lib.locateCapture(tenantId, cap.id, TITIWANGSA), 1);
+  });
+
   test("a held capture's rows get the place, so saving it later keeps it", async () => {
     const [cap] = await lib.withTenant(tenantId, (tx) =>
       tx.insert(lib.t.captures).values({ tenantId, kind: "text", status: "needs_confirmation", transcript: "ran 5k", collectionId: runsId, entries: [{ distance: 5, where: null }] }).returning(),

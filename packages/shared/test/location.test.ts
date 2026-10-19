@@ -11,9 +11,12 @@ import {
   fillLocation,
   locationText,
   mapsUrl,
+  placeDraft,
   placeLabel,
   samePlace,
   shouldLocate,
+  syncPlaceDraft,
+  typePlace,
   wantsLocation,
 } from "../src/location";
 import { describeFields } from "../src/registry/fields";
@@ -191,4 +194,22 @@ test("placeLabel: a reverse geocode as one line, the street when the name is onl
     "the simulator's geocoder: number and street",
   );
   assert.equal(placeLabel({}), null, "nothing known: the caller falls back to coordinates");
+});
+
+test("a place input keeps the text as typed: 'KLCC Park' typed key by key keeps its space", () => {
+  // The input (web LocationInput) reports each keystroke and gets the value back from its parent's state.
+  let value: unknown = null;
+  let draft = placeDraft(value);
+  for (const key of "KLCC Park") {
+    draft = typePlace(draft.text + key);
+    value = draft.stored;
+    draft = syncPlaceDraft(draft, value);
+  }
+  assert.equal(draft.text, "KLCC Park");
+  assert.equal(locationText(value), "KLCC Park", "trimmed only when read as a place");
+  // A value set from elsewhere (Use current location, a reset after saving) replaces the text.
+  const here = { label: "Taman Tasik Titiwangsa", lat: 3.1789, lng: 101.7036 };
+  assert.equal(syncPlaceDraft(draft, here).text, "Taman Tasik Titiwangsa");
+  assert.equal(syncPlaceDraft(draft, undefined).text, "");
+  assert.equal(typePlace("").stored, null, "an emptied input is no place");
 });

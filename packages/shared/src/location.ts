@@ -186,6 +186,12 @@ export function fillLocation(
   return changed ? out : null;
 }
 
+/**
+ * How long after a capture was made the device's position still counts as where it was made: the client asks for it
+ * only within this window (shouldLocate) and the server refuses a position for an older capture (src/lib/ingest/locate.ts).
+ */
+export const LOCATE_WINDOW_MS = 10 * 60_000;
+
 /** Whether any of these fields is a location: only then is the device's position ever asked for. */
 export const wantsLocation = (fields: readonly { type: string }[] | null | undefined): boolean =>
   !!fields?.some((f) => f.type === "location");
@@ -200,7 +206,7 @@ export function shouldLocate(
   entries: readonly Record<string, unknown>[],
   madeAt: number,
   now: number,
-  maxAgeMs = 10 * 60_000,
+  maxAgeMs = LOCATE_WINDOW_MS,
 ): boolean {
   if (!wantsLocation(fields) || now - madeAt > maxAgeMs) return false;
   const keys = fields!.filter((f) => f.type === "location").map((f) => f.key);
@@ -232,4 +238,22 @@ export function placeLabel(a: {
   );
   const label = [first, area].filter(Boolean).join(", ");
   return label ? label.slice(0, LOCATION_LABEL_MAX) : null;
+}
+
+/**
+ * A place input's text as the person types it, apart from the value it reports: the value is read back through
+ * asLocation (trimmed), so showing it would eat a space typed between words ("KLCC" + " " + "P" = "KLCCP"). The draft
+ * keeps the typed text and is re-seeded only when the value changes from elsewhere (a "Use current location", a reset).
+ */
+export type PlaceDraft = { text: string; stored: unknown };
+
+/** A draft showing `value` as it is stored. */
+export const placeDraft = (value: unknown): PlaceDraft => ({ text: locationText(value), stored: value });
+
+/** The draft after `text` was typed: the text as typed, reported as the value (null when empty). */
+export const typePlace = (text: string): PlaceDraft => ({ text, stored: text === "" ? null : text });
+
+/** The same draft while the value is the one it last reported, else a new one from the value. */
+export function syncPlaceDraft(draft: PlaceDraft, value: unknown): PlaceDraft {
+  return Object.is(draft.stored, value) ? draft : placeDraft(value);
 }
