@@ -13,6 +13,7 @@ import {
 } from "react-native";
 
 import type { FieldType } from "@storelah/shared/domain/enums";
+import { MAX_FIELD_TEXT } from "@storelah/shared/registry/fields";
 
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
@@ -28,9 +29,12 @@ const KEYBOARD: Partial<Record<FieldType, KeyboardTypeOptions>> = {
 /** How a field's text is typed: the keyboard for its type; only free text is written in sentences, over lines. */
 export function typingProps(
   type: FieldType,
-): Required<Pick<TextInputProps, "keyboardType" | "autoCapitalize" | "autoCorrect" | "multiline" | "submitBehavior">> {
+): Required<Pick<TextInputProps, "keyboardType" | "autoCapitalize" | "autoCorrect" | "multiline" | "submitBehavior">> &
+  Pick<TextInputProps, "maxLength"> {
   const prose = type === "text";
   return {
+    // The record check refuses longer text, so the box stops there instead of failing on save.
+    maxLength: prose ? MAX_FIELD_TEXT : undefined,
     keyboardType: KEYBOARD[type] ?? "default",
     autoCapitalize: prose ? "sentences" : "none",
     autoCorrect: prose,

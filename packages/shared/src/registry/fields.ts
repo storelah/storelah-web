@@ -51,11 +51,14 @@ export function fieldOptionsSummary(field: { type: FieldType; options?: FieldOpt
  */
 export const MAX_FIELD_NUMBER = 1_000_000_000_000;
 
+/** The longest text a text column holds, in characters; the forms' text boxes stop there too. */
+export const MAX_FIELD_TEXT = 2000;
+
 /** JSON Schema for a single field value. */
 export function valueSchemaFor(field: Pick<Field, "type" | "options">): TSchema {
   switch (field.type) {
     case "text":
-      return Type.String({ maxLength: 2000 });
+      return Type.String({ maxLength: MAX_FIELD_TEXT });
     case "number":
       return Type.Number({ minimum: -MAX_FIELD_NUMBER, maximum: MAX_FIELD_NUMBER });
     case "currency":

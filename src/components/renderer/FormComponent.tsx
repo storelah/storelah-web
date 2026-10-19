@@ -6,6 +6,8 @@ import type { CollectionWithFields } from "@/lib/apps";
 import { formEntryData } from "@/lib/form-entry";
 import type { FormConfig } from "@/lib/registry/components";
 import { Button, Card, CardTitle } from "@/components/ui";
+import { MAX_FIELD_TEXT } from "@storelah/shared/registry/fields";
+import { entryErrorText } from "@storelah/shared/registry/record-errors";
 
 /** Standalone it renders as a card; `embedded` drops the card so a table can host it. */
 export function FormComponent({
@@ -38,7 +40,8 @@ export function FormComponent({
         body: JSON.stringify({ collectionId: collection.id, data: formEntryData(collection.fields, values) }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? (json.errors ?? []).join("; "));
+      // The record check's words ("/amount must be >= 0") are for code: say which column and how to fix it.
+      if (!res.ok) throw new Error(json.error ?? entryErrorText(collection.fields, json.errors ?? []));
       setValues({});
       router.refresh();
       if (onSaved) onSaved();
@@ -91,6 +94,7 @@ export function FormComponent({
                 required={f.required && !((f.type === "date" || f.type === "datetime") && f.options.defaultNow)}
                 type={f.type === "number" || f.type === "currency" ? "number" : f.type === "date" ? "date" : f.type === "datetime" ? "datetime-local" : "text"}
                 step="any"
+                maxLength={f.type === "text" ? MAX_FIELD_TEXT : undefined}
                 placeholder={f.description || undefined}
                 value={String(values[f.key] ?? "")}
                 onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}

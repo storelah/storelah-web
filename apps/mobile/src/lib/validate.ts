@@ -4,6 +4,7 @@
 // empty entry refused, date fields that default to now filled, then the coercing record check. The server stays
 // authoritative: what it answers is mapped onto the same inline errors.
 import type { FieldOptions, FieldType } from "@storelah/shared/domain/enums";
+import { fieldErrors, hintFor } from "@storelah/shared/registry/record-errors";
 import { setValidators, typeboxCoercing, typeboxStrict, validateRecord } from "@storelah/shared/registry/validate";
 
 setValidators({ strict: typeboxStrict, coercing: typeboxCoercing });
@@ -88,43 +89,5 @@ export function fromInput(field: Pick<EntryField, "type">, text: string): string
   return text;
 }
 
-/** How to fix a value of each type, said once per field. */
-export function hintFor(field: Pick<EntryField, "type">): string {
-  switch (field.type) {
-    case "number":
-      return "Enter a number.";
-    case "currency":
-      return "Enter an amount of 0 or more.";
-    case "date":
-      return "Enter a date as YYYY-MM-DD.";
-    case "datetime":
-      return "Enter a date and time as YYYY-MM-DD HH:MM.";
-    case "select":
-      return "Choose one of the options.";
-    case "boolean":
-      return "Choose yes or no.";
-    case "text":
-      return "Keep it under 2,000 characters.";
-  }
-}
-
-const AT = /^\/([^/\s]+)\S*\s/;
-
-/**
- * Validation messages (`/<key> <message>`, Ajv's form, from the shared check or the server's 400) as one message per
- * field, saying how to fix it; a message on no field (or an unknown one) becomes the entry's message.
- */
-export function fieldErrors(
-  fields: readonly Pick<EntryField, "key" | "type">[],
-  errors: readonly string[],
-): { fields: Record<string, string>; message: string | null } {
-  const out: Record<string, string> = {};
-  const rest: string[] = [];
-  for (const e of errors) {
-    const key = AT.exec(e)?.[1];
-    const f = key ? fields.find((x) => x.key === key) : undefined;
-    if (f) out[f.key] ??= hintFor(f);
-    else rest.push(e);
-  }
-  return { fields: out, message: rest.length ? rest.join(" ") : null };
-}
+// How each value is fixed, per field, lives with the record check so the web form says it the same way.
+export { fieldErrors, hintFor };
