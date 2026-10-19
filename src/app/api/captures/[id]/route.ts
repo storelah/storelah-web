@@ -58,8 +58,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
       // Best effort: a failure leaves the entry without a place. Only the error's name and code are logged, never the
       // error itself (its query parameters would carry the position).
       const located = await locateCapture(tenantId, id, pos).catch((e: unknown) => {
-        const { name, code } = { name: (e as Error)?.name, code: ((e as { cause?: { code?: string } })?.cause ?? (e as { code?: string }))?.code };
-        console.error(`[captures] locate failed for ${id}: ${name ?? "Error"}${code ? ` (${code})` : ""}`);
+        logFailure("locate", id, e);
         return 0;
       });
       return NextResponse.json({ ok: true, located });
@@ -77,7 +76,17 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
     // and said plainly, never as the raw error.
     const known = (e as Error).message === NOT_HELD ? NOT_HELD : limitErrorMessage(e);
     if (known) return NextResponse.json({ error: known }, { status: 400 });
-    console.error(`[captures] ${action} failed for ${id}:`, e);
+    logFailure(action, id, e);
     return NextResponse.json({ error: "Could not save it. Try again." }, { status: 500 });
   }
+}
+
+/**
+ * A failed action, logged by the error's name and code only: never the error itself, whose query parameters can carry
+ * an entry's values (a place's coordinates included).
+ */
+function logFailure(action: string, id: string, e: unknown) {
+  const name = (e as Error | null)?.name ?? "Error";
+  const code = ((e as { cause?: { code?: string } } | null)?.cause ?? (e as { code?: string } | null))?.code;
+  console.error(`[captures] ${action} failed for ${id}: ${name}${code ? ` (${code})` : ""}`);
 }

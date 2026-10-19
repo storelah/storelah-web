@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CORRECTION_KINDS, INTENTS, NONE_FITS, NOT_MENTIONED, type TurnState } from "../contracts";
 import { parseValues } from "../extract/parse";
-import { buildRouterQuestions, routerState } from "../router/questions";
+import { buildRouterQuestions, routerState, valueWords } from "../router/questions";
 import { MAX_TABLES, toTableCtx } from "../router/tables";
 import { CLOCK, COLLECTIONS, SCHEMA, TODAY, tableKeyOf } from "./fixtures/schema";
 import { UTTERANCES, turnFor } from "./fixtures/utterances";
@@ -71,4 +71,13 @@ test("routerState: today, history, pending, last entry, and the utterance last a
   assert.match(s, /Waiting for an answer: about the entry "lunch at the mamak" the agent asked "How much was it\?"/);
   assert.match(s, /Entry the agent saved last: Workouts: Type "run", Distance 5\./);
   assert.ok(s.trimEnd().endsWith(`NEW UTTERANCE (answer every question about this): "twelve ringgit"`));
+});
+
+test("valueWords: a saved place reads as its words in the router state, never [object Object] or its coordinates", () => {
+  const place = { label: "Taman Tasik Titiwangsa", lat: 3.1789, lng: 101.7036 };
+  assert.equal(valueWords(place, { type: "location" }), '"Taman Tasik Titiwangsa"');
+  assert.equal(valueWords("KLCC Park", { type: "location" }), '"KLCC Park"', "an older value stored as text");
+  assert.equal(valueWords(place), '"Taman Tasik Titiwangsa"', "an object without its field is read as a place");
+  assert.equal(valueWords("nasi lemak", { type: "text" }), '"nasi lemak"');
+  assert.equal(valueWords(12, { type: "currency" }), "12");
 });

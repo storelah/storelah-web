@@ -161,7 +161,8 @@ function PlaceInput({ field, onChange, error, editable = true, testID }: FieldIn
         typed={typed}
         disabled={!editable}
         onPlace={(place) => {
-          setTyped(place.label);
+          // The words shown are the place's own now, not typed: another tap takes the next place's words (web rule).
+          setTyped("");
           setSeed((s) => ({ n: s.n + 1, text: place.label }));
           onChange(field.key, place);
         }}

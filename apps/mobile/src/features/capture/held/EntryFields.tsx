@@ -12,7 +12,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { APP_TZ, wallTime, zonedInstant } from "@storelah/shared/clock";
 import type { FieldLike } from "@storelah/shared/domain/dto";
 import { formatValue, localToday } from "@storelah/shared/format";
-import { locationText } from "@storelah/shared/location";
+import { asLocation, hasCoords, locationText } from "@storelah/shared/location";
 
 import {
   ChoiceChips,
@@ -286,7 +286,9 @@ export function FieldValueInput({
     <View style={styles.place}>
       {input}
       <UseLocation
-        typed={draft.text}
+        // Typed words name the place only while the value has no coordinates (web LocationInput): after a tap, the
+        // words are that place's, and the next tap takes its own.
+        typed={hasCoords(asLocation(draft.stored)) ? null : draft.text}
         onPlace={(place) => {
           setDraft({ text: place.label, stored: place });
           onChange(place);
