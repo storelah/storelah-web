@@ -162,6 +162,32 @@ test("a name field holds the noun phrase, not the action said about it", () => {
   assert.equal(nounPhrase("submit the grant form", TODO.fields[0]), "submit the grant form");
 });
 
+test("a field that holds what to do keeps its verb: its description, its label, or a table that measures nothing", () => {
+  const described = (key: string, label: string, description: string): Field => ({ ...field(key, label, "text"), description });
+  // A job described as what needs doing, beside the thing it is done to and its cost.
+  const UPKEEP = [described("thing", "Thing", "The thing looked after"), described("job", "Job", "What needs doing"), field("due", "Due", "date"), field("cost", "Cost", "currency")];
+  assert.equal(namesThing(UPKEEP[1]), false);
+  assert.equal(nameFields(UPKEEP, [{ thing: "car", job: "replace the brake pads" }])[0].job, "replace the brake pads");
+  // A reminder is what to do.
+  const REMIND = [field("reminder", "Reminder", "text"), field("when", "When", "datetime")];
+  assert.equal(nameFields(REMIND, [{ reminder: "renew the passport" }])[0].reminder, "renew the passport");
+  // A title in a table that measures nothing is the entry itself.
+  const NOTES = [field("title", "Title", "text"), field("due", "Due", "date")];
+  for (const v of ["call the plumber tomorrow", "finish the report for Ali"]) assert.equal(nameFields(NOTES, [{ title: v }])[0].title, v);
+  // The person's own entries decide: stored as said, the action stays even where the table measures something.
+  const LOG = [field("title", "Title", "text"), field("minutes", "Minutes", "number")];
+  assert.equal(nameFields(LOG, [{ title: "call the bank" }], [], [{ title: "email the landlord" }])[0].title, "call the bank");
+  // Stored cut, they teach the cut even in a table that measures nothing.
+  const cutBefore = [{ transcript: "visited the museum", rows: [{ title: "museum" }] }];
+  assert.equal(nameFields(NOTES, [{ title: "toured the castle" }], cutBefore)[0].title, "castle");
+});
+
+test("one past entry is not a habit: a word said once in front of a value is not learned", () => {
+  const once = [{ transcript: "iced latte 14", rows: [{ product: "latte" }] }];
+  assert.deepEqual([...learnedLeads("product", once)], []);
+  assert.equal(nameFields(SHOP.fields, [{ product: "iced chocolate" }], once)[0].product, "iced chocolate");
+});
+
 test("a person field holds the person's name", () => {
   const client = BILLING.fields[0];
   assert.equal(nounPhrase("Mei Ling owes me for the poster", client), "Mei Ling");
@@ -253,6 +279,27 @@ test("a fraction nobody said is not added to a said number", () => {
   // A whole part another row already holds as said is not taken twice.
   const both = "candle 14 and mug 14";
   assert.deepEqual(groundNumbers(SHOP.fields, [{ product: "candle", price: 14 }, { product: "mug", price: 14.5 }], parseValues(both, ctx)).rows.map((r) => r.price), [14, 14.5]);
+});
+
+test("a compound measure said in two units is the model's one decimal, not a fraction nobody said", () => {
+  const STUDY = table([field("subject", "Subject", "text"), field("notes", "Notes", "text"), field("hours", "Hours", "number", { unit: "h" })]);
+  const WALKS = table([field("route", "Route", "text"), field("km", "Distance", "number", { unit: "km" })]);
+  const BABY = table([field("weight", "Weight", "number", { unit: "kg" })]);
+  const cases: [RecordTable, string, string, number][] = [
+    [STUDY, "studied maths for 2 hours 30 minutes", "hours", 2.5],
+    [STUDY, "ran 1 hour 30 minutes", "hours", 1.5],
+    [STUDY, "read 2 hours and 15 minutes", "hours", 2.25],
+    [WALKS, "walked 2 km 500 m", "km", 2.5],
+    [BABY, "baby weighs 3 kg 200 g", "weight", 3.2],
+  ];
+  for (const [t, text, key, v] of cases) {
+    const out = groundNumbers(t.fields, [{ [key]: v }], parseValues(text, ctx), [], text);
+    assert.equal(out.rows[0][key], v, text);
+    assert.deepEqual(out.fixes, [], text);
+  }
+  // Two prices said apart are still not one decimal, and an item between two numbers is not a smaller unit.
+  const t = "candle 14 and a mug 2";
+  assert.deepEqual(groundNumbers(SHOP.fields, [{ product: "candle", price: 14.5 }, { product: "mug", price: 2 }], parseValues(t, ctx), [], t).rows.map((r) => r.price), [14, 2]);
 });
 
 test("one take said again is read once; a number said twice or two things named alike are not a repeat", () => {

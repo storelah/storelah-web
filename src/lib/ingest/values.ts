@@ -130,6 +130,9 @@ export function keepPlaced(fields: Field[], rows: Row[], built: Row): Row[] {
 /** A spoken decimal point or a fraction right after a number: "point five", "perpuluhan lima", "1/2", "½". */
 const DECIMAL_AFTER = /^\s*(?:point|perpuluhan|titik|dot|half|quarter|setengah|suku|[½¼¾]|\d+\/\d+)/i;
 
+/** How many of the smaller unit make one of the larger one in a compound measure ("2 h 30 min", "3 kg 200 g", "5 ft 6 in"). */
+const SUBUNITS = [60, 100, 1000, 12, 16];
+
 /** Unit conversions a field may apply to a said number (ml/l, g/kg, m/km, min/h, km/mi, cents): still that number. */
 const FACTORS = [1, 1000, 1 / 1000, 60, 1 / 60, 3600, 1 / 3600, 100, 1 / 100, 1.609344, 1 / 1.609344];
 
@@ -154,6 +157,8 @@ export type NumberFix = { field: string; from: number; to: number | null; why: "
  *    already and is never touched;
  *  - fraction: a number whose whole part was said, and which no row holds, plus a fraction nobody said ("<item> 14
  *    and a <item> 2" read as 14.5): it becomes the number said.
+ * A compound measure in a number field (a number, then right after it a smaller count of a smaller unit: "2 hours 30
+ * minutes" = 2.5, "3 kg 200 g" = 3.2) is said as the model reads it and is never touched.
  */
 export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues, past: Row[] = [], transcript = ""): { rows: Row[]; fixes: NumberFix[] } {
   const fixes: NumberFix[] = [];
@@ -161,6 +166,18 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
   // A number said with its decimals or fraction right after it ("one point five", "1 1/2") that the parser read apart:
   // the model's decimal is what was said.
   const decimalAfter = (c: Candidate) => DECIMAL_AFTER.test(transcript.slice(c.span[1]));
+  // The next number said right after `a` (at most a unit word or "and" between, no comma) in a smaller unit, read
+  // together with it as one measure: `v` is a's whole plus that count of the smaller unit.
+  // Money is not a measure here: "<units> <currency> <cents> sen" the parser reads as one amount already.
+  const compound = (f: Field, a: Candidate, v: number) => {
+    if (f.type !== "number" || a.role === "amount") return false;
+    const b = nums.filter((c) => c.span[0] >= a.span[1]).sort((x, y) => x.span[0] - y.span[0])[0];
+    if (!b || b.role === "amount" || (a.unit && b.unit && a.unit.toLowerCase() === b.unit.toLowerCase())) return false;
+    const gap = transcript.slice(a.span[1], b.span[0]).trim();
+    if (/[,;:.!?]/.test(gap) || gap.split(/\s+/).filter(Boolean).length > (/\b(?:and|dan)\b/i.test(gap) ? 2 : 1)) return false;
+    const n = b.value as number;
+    return SUBUNITS.some((k) => n > 0 && n < k && Math.abs((a.value as number) + n / k - v) <= 1e-6 * Math.max(1, Math.abs(v)));
+  };
   const out = rows.map((r) => {
     let row = r;
     for (const f of fields) {
@@ -176,7 +193,7 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
       const cents = Math.round((v - whole) * 100);
       if (cents <= 0 || Math.abs(whole + cents / 100 - v) > 1e-9) continue;
       const a = nums.find((c) => c.value === whole);
-      if (a && decimalAfter(a)) continue;
+      if (a && (decimalAfter(a) || compound(f, a, v))) continue;
       // The decimals as said apart: hundredths ("22 … 5" as 22.05) or tenths ("22 … 5" as 22.5).
       const b = nums.find((c) => c.key !== a?.key && (c.value === cents || (cents % 10 === 0 && c.value === cents / 10)));
       if (a && b) {

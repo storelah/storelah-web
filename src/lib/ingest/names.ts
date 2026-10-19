@@ -1,12 +1,13 @@
 /**
  * Text fields that NAME something (a thing or a person: an item, a plant, a client) hold the noun phrase that names it,
  * not the action said about it: "watered the monstera" → "monstera", "gave the basil some water" → "basil", "Ali owes
- * me for the logo job" → "Ali" (a person field). Which fields name things is read from the field itself (its type, key
- * and label), and the action words come from grammar (a verb before a determiner) and from the person's own past
+ * me for the logo job" → "Ali" (a person field). Which fields name things is read from the field itself (its type, key,
+ * label and description), and the action words come from grammar (a verb before a determiner) and from the person's own past
  * entries (the words they said in front of a value they stored), never from a list of any one app's verbs or items.
  *
- * A field that says what happened (a task, an activity, notes) keeps its verbs: "submit the tax form" is the task.
- * Pure; the pipeline passes in the table's past entries (src/lib/ingest/memory.ts). Tested in capture-values.test.ts.
+ * A field that says what happened or what to do (a task, a job, a reminder, notes) keeps its verbs: "submit the tax
+ * form" is the task. A leading verb is cut by grammar alone only where the table measures something (verbCut).
+ * Pure; the pipeline passes in the table's past entries (src/lib/ingest/memory.ts). Tested in agent/tests/value-cleanup.test.ts.
  */
 import type { Field } from "@/lib/db/schema";
 import { isNoteLike } from "./plan";
@@ -17,7 +18,12 @@ type Row = Record<string, unknown>;
 export type SaidRows = { transcript: string; rows: Row[] };
 
 /** Labels of a field whose value is an action or an account of what happened, not a name: it keeps its verbs. */
-const ACTION_FIELD = /\b(task|tasks|to-?dos?|activity|activities|action|actions|chore|chores|what|doing|did|event|events|habit|plan|step|instructions?|goal)\b/i;
+const ACTION_FIELD = /\b(task|tasks|to-?dos?|activity|activities|action|actions|chore|chores|errand|errands|job|jobs|remind|reminders?|what|doing|did|event|events|habit|plan|step|instructions?|goal)\b/i;
+/**
+ * A field description that says its value is something to do or something done ("What needs doing", "What to do",
+ * "What was done"), not a thing: it keeps its verbs. Not "what" alone: "What was bought" describes a thing.
+ */
+const ACTION_DESC = /\b(to-?dos?|do|does|doing|done|did|needs?|remind\w*|task|tasks|chores?|errands?|jobs?|actions?|activit(?:y|ies))\b/i;
 /** Labels of a field that holds a person (or an organisation acting as one): it keeps the person's name only. */
 const PERSON_FIELD = /\b(who|whom|person|people|client|customer|buyer|seller|payer|payee|debtor|creditor|friend|contact|borrower|lender|owner|guest|member|student|patient|tenant|landlord|employee|staff)\b/i;
 
@@ -38,24 +44,27 @@ const SPEAKER_VERB = /^(?:spent|paid|pay|bought|had|got|gave|sent|lent|borrowed|
 
 const isTitleCase = (s: string) => s.split(/\s+/).every((w) => !/\p{L}/u.test(w) || /^\p{Lu}/u.test(w) || /^(?:of|the|a|an|and|in|on|to|for|with)$/i.test(w));
 
-/** Whether a field names a thing or a person (and so holds a noun phrase), from its type, key and label. */
-export function namesThing(f: Pick<Field, "type" | "key" | "label">): boolean {
+type FieldLike = Pick<Field, "type" | "key" | "label"> & { description?: string | null };
+
+/** Whether a field names a thing or a person (and so holds a noun phrase), from its type, key, label and description. */
+export function namesThing(f: FieldLike): boolean {
   if (f.type !== "text" || isNoteLike(f)) return false;
   const label = `${f.key.replace(/_/g, " ")} ${f.label}`;
-  return !ACTION_FIELD.test(label);
+  return !ACTION_FIELD.test(label) && !ACTION_DESC.test(f.description ?? "");
 }
 
 /** Whether a field holds a person (a client, a payee, who owes). */
-export function namesPerson(f: Pick<Field, "type" | "key" | "label">): boolean {
+export function namesPerson(f: FieldLike): boolean {
   return namesThing(f) && PERSON_FIELD.test(`${f.key.replace(/_/g, " ")} ${f.label}`);
 }
 
 /**
  * The words the person says in front of a value of this field (lower-cased), learned from their past entries: said
  * "siram pokok cili" and stored "pokok cili" teaches "siram". Only words at the very start of what was said, before the
- * stored value, and only a word seen in front of at least `min` different values (one entry is not a habit).
+ * stored value, and only a word seen in front of at least `min` different values (one entry is not a habit: a cut
+ * value it taught would become the next entry that teaches it).
  */
-export function learnedLeads(field: string, said: SaidRows[], min = 1): Set<string> {
+export function learnedLeads(field: string, said: SaidRows[], min = 2): Set<string> {
   const seen = new Map<string, Set<string>>();
   for (const e of said) {
     const t = e.transcript.toLowerCase();
@@ -76,6 +85,36 @@ export function learnedLeads(field: string, said: SaidRows[], min = 1): Set<stri
   return new Set([...seen].filter(([, vs]) => vs.size >= min).map(([w]) => w));
 }
 
+/** A stored value that is itself "<verb> <determiner> <thing>": the person keeps the action in this field. */
+const holdsAction = (v: string) => {
+  const m = VERB_DET.exec(v.trim());
+  return !!m && !PREPOSITION.test(m[1]) && !new RegExp(`^${DETERMINER}$`, "i").test(m[1]) && !TIME_WORD.test(v.trim().slice(m[0].length)) && !/^\p{Lu}/u.test(v.trim());
+};
+
+/** An entry whose stored value came after "<verb> <determiner>" in what was said: the person's own entries show the cut. */
+const showsCut = (field: string, said: SaidRows[]) =>
+  said.some((e) =>
+    e.rows.some((r) => {
+      const v = typeof r[field] === "string" ? (r[field] as string).trim().toLowerCase() : "";
+      const at = v ? e.transcript.toLowerCase().indexOf(v) : -1;
+      return at > 0 && new RegExp(String.raw`\p{L}+\s+${DETERMINER}\s*$`, "iu").test(e.transcript.slice(0, at));
+    }),
+  );
+
+/**
+ * Whether the leading verb of a name field's value may be cut by grammar alone, from the table and the person's data:
+ *  - never when the person's stored values of the field hold an action ("call the plumber"): they keep it there;
+ *  - when their own entries show the cut (said "<verb> the <thing>", stored "<thing>");
+ *  - otherwise only when the table measures something (a number or money field): the entry is a quantity of a thing and
+ *    the text field names that thing ("<verb> the <thing> <N>"). A table with no measure (a to-do, a reminder, a list of
+ *    titles) records the action itself, and its verb stays.
+ */
+export function verbCut(fields: Field[], field: string, said: SaidRows[] = [], values: string[] = []): boolean {
+  if (values.some(holdsAction)) return false;
+  if (showsCut(field, said)) return true;
+  return fields.some((f) => f.type === "number" || f.type === "currency");
+}
+
 /**
  * The noun phrase a name field should hold. Unchanged when it is one word, a title ("The Hobbit", "Into the Wild"),
  * or reads as a name already; otherwise, in order:
@@ -83,15 +122,15 @@ export function learnedLeads(field: string, said: SaidRows[], min = 1): Set<stri
  *     the field it contains;
  *   - leading words this person always says before a value of the field (learnedLeads) are cut, with the determiner
  *     they leave in front ("watered all the succulents" → "succulents" once "watered" is a lead);
- *   - a leading verb with its determiner is cut ("watered the monstera", "watered all the succulents"), and then what
+ *   - unless `verbCut` is false (verbCut()), a leading verb with its determiner is cut ("watered the monstera"), and then what
  *     follows the named thing ("basil some water" → "basil"). A capitalised name after the determiner keeps it
  *     ("read The Hobbit" → "The Hobbit"). When the entry itself (`transcript`) says that first word right after a
  *     determiner ("gave the basil some water"), it is the named thing, not a verb: only what follows it is cut.
  */
 export function nounPhrase(
   value: string,
-  field: Pick<Field, "type" | "key" | "label">,
-  past: { values?: string[]; leads?: Set<string>; transcript?: string } = {},
+  field: FieldLike,
+  past: { values?: string[]; leads?: Set<string>; transcript?: string; verbCut?: boolean } = {},
 ): string {
   const original = value.replace(/\s+/g, " ").trim();
   if (!namesThing(field) || !/\s/.test(original)) return original;
@@ -125,6 +164,7 @@ export function nounPhrase(
   const after = vd ? s.slice(vd[0].length) : "";
   // The entry says this first word right after a determiner ("gave the basil some water"): it is the thing named.
   const named = vd && past.transcript ? new RegExp(String.raw`(?:^|[^\p{L}])${DETERMINER}\s+${escapeRe(vd[1])}(?![\p{L}])`, "iu").test(past.transcript) : false;
+  if (past.verbCut === false) return (cut ? s.replace(AFTER_NOUN, "").trim() : s) || original;
   if (vd && named) {
     s = s.replace(AFTER_NOUN, "").trim();
     return s || original;
@@ -154,7 +194,8 @@ export function nameFields(fields: Field[], rows: Row[], said: SaidRows[] = [], 
   const ctx = new Map(
     names.map((f) => {
       const values = [...said.flatMap((e) => e.rows), ...recent].map((r) => r[f.key]).filter((v): v is string => typeof v === "string" && v.trim() !== "");
-      return [f.key, { values: [...new Set(values)], leads: learnedLeads(f.key, said), transcript }];
+      const known = [...new Set(values)];
+      return [f.key, { values: known, leads: learnedLeads(f.key, said), transcript, verbCut: verbCut(fields, f.key, said, known) }];
     }),
   );
   return rows.map((r) => {
