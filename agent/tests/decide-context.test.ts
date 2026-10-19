@@ -67,7 +67,7 @@ test("cards: each field by what it holds, with the schema's own currency, unit a
   assert.equal(describeField(HABIT.fields[1]), "yes or no (Kept)");
   assert.equal(describeField(LOG.fields[2]), "a short text (Thoughts)");
   const card = tableCard(BILLS);
-  assert.match(card, /^Charges \(Ledger app, What clients owe me\.\): Work billed to a client\. An entry has a short text \(Client\); a money amount in EUR \(Fee\); State: one of Open, Paid\.$/);
+  assert.match(card, /^Charges \(Ledger app, What clients owe me\.\): Work billed to a client\. An entry has a short text \(Client\); a money amount in EUR \(Fee\); State: one of Open, Paid\. Its amounts are money owed or paid TO the person by someone else\.$/);
 });
 
 test("cards: no currency is invented when the schema stores none, and long choice lists are summarised", () => {
@@ -95,7 +95,9 @@ const fillOf = (c: Col, text: string) => {
 
 test("fill-ability: a bare number and a few words fit a table with a number or money field and a text field", () => {
   assert.equal(fillOf(BILLS, "Acme three hundred"), 1);
-  assert.equal(fillOf(LOG, "Dune 40"), 1);
+  // Pages counts in a unit: a bare number goes there only partly (the record builder never puts one there).
+  assert.equal(fillOf(LOG, "Dune 40"), 0.75);
+  assert.equal(fillOf(LOG, "Dune 40 pages"), 1);
   // A table that takes words but no number fits half.
   const words = col(app("Ideas"), "Ideas", "", [["idea", "Idea", "text"]]);
   assert.equal(fillOf(words, "Dune 40"), 0.5);

@@ -12,7 +12,7 @@ import type { listCollections } from "@/lib/apps";
 import type { ChoiceQuestion } from "@/lib/ai/jev";
 import type { App } from "@/lib/db/schema";
 import { NONE_KEY } from "@/lib/ingest/plan";
-import { summarizeRow, type PastEntry, type RecentRows } from "@/lib/ingest/memory";
+import { summarizeRow, type HabitExample, type PastEntry, type RecentRows, type RelatedRecords } from "@/lib/ingest/memory";
 import type { Candidate, ParsedValues } from "@/lib/ingest/types";
 import { tableCard } from "./cards";
 
@@ -31,6 +31,10 @@ export type DecideContext = {
   recent?: RecentRows;
   /** Past entries that read like this one, most similar first. */
   similar?: PastEntry[];
+  /** The person's records whose text shares this entry's words, per table, best first (memory.ts affinityShares). */
+  related?: RelatedRecords[];
+  /** Where the person's past entries said the same way (the same kinds of values, with words or not) went (memory.ts habitExamples). */
+  habits?: HabitExample[];
 };
 
 /** Jev's Choice limit is 255 options: at most 254 tables plus "none of these" on the routing question. */
@@ -125,8 +129,12 @@ function pastLabels(similar: PastEntry[] | undefined, collectionId: string, fiel
   return seen.length ? ` The person's similar past entries in this table had: ${seen.slice(0, 3).join(", ")}.` : "";
 }
 
-/** The person's past entries most like this one, as lines for the state (what they said, where it went, what was stored). Null when none. */
-export function pastEntriesBlock(apps: AppCtx[], similar: PastEntry[] = []): string | null {
+/**
+ * The person's past entries most like this one, as lines for the state (what they said, where it went, what was stored),
+ * then the tables whose records hold the same words (what they already keep there), then where entries said the same
+ * way went (their habits: a person who says "<item> <price>" all day). Null when there is none of these.
+ */
+export function pastEntriesBlock(apps: AppCtx[], similar: PastEntry[] = [], related: RelatedRecords[] = [], habits: HabitExample[] = []): string | null {
   const tableOf = new Map(apps.flatMap((a) => a.tables.map((x) => [x.col.id, x.col] as const)));
   const lines = similar.flatMap((e) => {
     const col = tableOf.get(e.collectionId);
@@ -134,7 +142,20 @@ export function pastEntriesBlock(apps: AppCtx[], similar: PastEntry[] = []): str
     const row = e.values[0] ? summarizeRow(col.fields, e.values[0]) : "";
     return [`- "${e.transcript.slice(0, 120)}" went to ${col.label} (${col.app.name} app)${row ? `: ${row}` : ""}${e.strong ? " (confirmed by the person)" : ""}`];
   });
-  return lines.length ? `The person's past entries that read most like this one:\n${lines.join("\n")}` : null;
+  const kept = related.slice(0, 3).flatMap((r) => {
+    const col = tableOf.get(r.collectionId);
+    return col && r.values.length ? [`- ${col.label} (${col.app.name} app) has ${r.values.map((v) => JSON.stringify(v.slice(0, 40))).join(", ")}`] : [];
+  });
+  const usual = habits.flatMap((h) => {
+    const col = tableOf.get(h.collectionId);
+    return col ? [`- ${col.label} (${col.app.name} app): ${h.count} time${h.count === 1 ? "" : "s"}${h.examples.length ? `, such as ${h.examples.map((x) => JSON.stringify(x)).join(", ")}` : ""}`] : [];
+  });
+  const blocks = [
+    lines.length ? `The person's past entries that read most like this one:\n${lines.join("\n")}` : null,
+    kept.length ? `The person's own records with the same words:\n${kept.join("\n")}` : null,
+    usual.length ? `Where the person's past entries said the same way (the same kinds of values) went:\n${usual.join("\n")}` : null,
+  ].filter(Boolean);
+  return blocks.length ? blocks.join("\n\n") : null;
 }
 
 /**

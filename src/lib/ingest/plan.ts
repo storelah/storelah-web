@@ -15,7 +15,7 @@ import { isBlankRecord } from "@/lib/registry/validate";
 import type { BuiltRecord } from "./record";
 import { cleanTextSpan } from "./record";
 import type { CaptureConfig } from "./config";
-import { looksLikeIngest } from "./parse";
+import { canonicalUnit, knownUnit, looksLikeIngest } from "./parse";
 import type { Candidate, JevAnswer, ParsedValues, RecordTable } from "./types";
 
 /** Words that join items in a list: "nasi lemak and teh tarik", "roti dan kopi", "also", "then", "each". */
@@ -112,6 +112,11 @@ export function tableScores(apps: RoutingApps, answers: Record<string, JevAnswer
   return out.sort((x, y) => y.p - x.p);
 }
 
+/** The unit a number field counts in: its `options.unit`, else the unit its key or label names ("Pages", "Reps"). */
+function fieldUnit(f: Pick<Field, "key" | "label" | "options">): string | null {
+  return canonicalUnit(f.options?.unit) ?? knownUnit(f.key) ?? knownUnit(f.label);
+}
+
 /** How much each kind of parsed value counts towards fill-ability: a date word ("today") is often incidental. */
 const SIGNAL_WEIGHT: Record<string, number> = { amount: 1, number: 1, quantity: 1, date: 0.5, datetime: 0.5, text: 1 };
 
@@ -128,13 +133,16 @@ const sameUnit = (a: string, b: string) => {
  * in the same unit fully; words fit a text field). "Fried rice three" (a number and two words) fits a table with a
  * money and a text field fully, and a text-only table half. Null when there is nothing to fit (no values, no words).
  */
-export function fillability(fields: Pick<Field, "type" | "options">[], parsed: ParsedValues, span: string): number | null {
+export function fillability(fields: Pick<Field, "key" | "label" | "type" | "options">[], parsed: ParsedValues, span: string): number | null {
   const has = (type: Field["type"]) => fields.some((f) => f.type === type);
   const signals: { w: number; s: number }[] = [];
+  // A number field that counts in a unit (its own, or the one its name says: "Pages", "Reps") takes a bare number only
+  // partly: the record builder never puts one there ("450" could be pages or anything else), the LLM may.
+  const unitless = fields.some((f) => f.type === "number" && !fieldUnit(f));
   for (const c of parsed.candidates) {
     let s = 0;
     if (c.role === "amount") s = has("currency") ? 1 : has("number") ? 0.6 : 0;
-    else if (c.role === "number") s = has("currency") || has("number") ? 1 : 0;
+    else if (c.role === "number") s = has("currency") || unitless ? 1 : has("number") ? 0.5 : 0;
     else if (c.role === "quantity") {
       const numbers = fields.filter((f) => f.type === "number");
       s = numbers.some((f) => c.unit && f.options?.unit && sameUnit(c.unit, f.options.unit)) ? 1 : numbers.some((f) => !f.options?.unit) ? 0.7 : numbers.length ? 0.4 : has("currency") ? 0.2 : 0;
@@ -153,6 +161,18 @@ export type RouteEvidence = {
   fill: Record<string, number | null>;
   /** Table key -> share of the person's similar past entries filed there (memory.ts memoryShares). */
   memory: Record<string, number>;
+  /**
+   * Table key -> share of the person's past entries said in the same shape (the same kinds of values, with or without
+   * words: "<words> <bare number>") filed there (memory.ts habitShares). Optional: absent means no such history.
+   */
+  habit?: Record<string, number>;
+  /** Table key -> share of the person's own records whose text reads like this entry's words (memory.ts affinityShares). */
+  affinity?: Record<string, number>;
+  /**
+   * Table key -> a factor for what the table cannot store at all, 1 when it can (said-currency.ts currencyFit: an
+   * amount in a currency its money field is not in and no currency field records).
+   */
+  fit?: Record<string, number>;
   /** The utterance carries values (an amount, a number, a quantity, a date) and is not a question. */
   entryLike: boolean;
 };
@@ -166,17 +186,23 @@ export type FusedRoute = {
 
 /**
  * The routing decision as a product of experts, renormalised. Each table's Jev probability is multiplied by its
- * fill-ability factor, 1 + CAPTURE_FILL_WEIGHT × (fill − 0.5) (0.5 to 1.5 at weight 1), and its memory factor,
- * 1 + CAPTURE_MEMORY_WEIGHT × share. "None of these" is multiplied by CAPTURE_NONE_DISCOUNT when the utterance carries
- * values and some table can take all of them (a plain entry is not vetoed for being short or verbless), and by
- * 1 − share/2 of the best memory match (the person filed entries like this before). Greetings, questions and tests
- * carry no values and match no past entry, so for them "none" keeps Jev's weight.
+ * fill-ability factor, 1 + CAPTURE_FILL_WEIGHT × (fill − 0.5) (0.5 to 1.5 at weight 1), and by the person's own data:
+ * 1 + CAPTURE_MEMORY_WEIGHT × share of their similar past entries, 1 + CAPTURE_HABIT_WEIGHT × share of their past
+ * entries said in the same shape, 1 + CAPTURE_AFFINITY_WEIGHT × share of their records whose text reads like these
+ * words; and by its fit (what it cannot store at all, such as money in a currency it does not record). "None of
+ * these" is multiplied by CAPTURE_NONE_DISCOUNT when the utterance carries values and some table can take all of them
+ * (a plain entry is not vetoed for being short or verbless), and by 1 − share/2 of the best memory or affinity match
+ * (the person filed entries like this before). Greetings, questions and tests carry no values and match no past
+ * entry, so for them "none" keeps Jev's weight.
  */
-export function fuseRoute(ev: RouteEvidence, cfg: Pick<CaptureConfig, "fillWeight" | "memoryWeight" | "noneDiscount">): FusedRoute {
+export function fuseRoute(ev: RouteEvidence, cfg: Pick<CaptureConfig, "fillWeight" | "memoryWeight" | "noneDiscount"> & Partial<Pick<CaptureConfig, "habitWeight" | "affinityWeight">>): FusedRoute {
   const raw: Record<string, number> = {};
   const fills = Object.values(ev.fill).filter((f): f is number => f != null);
   const maxFill = fills.length ? Math.max(...fills) : 0;
-  const maxMemory = Math.max(0, ...Object.values(ev.memory));
+  // Words the person has filed before (similar entries, or their records' own text) say this is an entry as well.
+  const maxMemory = Math.max(0, ...Object.values(ev.memory), ...Object.values(ev.affinity ?? {}));
+  const habitWeight = cfg.habitWeight ?? 0;
+  const affinityWeight = cfg.affinityWeight ?? 0;
   const noneDiscounted = ev.entryLike && maxFill >= 0.99 && cfg.noneDiscount < 1;
   for (const [key, p] of Object.entries(ev.jev)) {
     if (key === NONE_KEY) {
@@ -185,7 +211,8 @@ export function fuseRoute(ev: RouteEvidence, cfg: Pick<CaptureConfig, "fillWeigh
     }
     const fill = ev.fill[key];
     const fillFactor = fill == null ? 1 : Math.max(0.05, 1 + cfg.fillWeight * (fill - 0.5));
-    raw[key] = p * fillFactor * (1 + cfg.memoryWeight * (ev.memory[key] ?? 0));
+    const person = (1 + cfg.memoryWeight * (ev.memory[key] ?? 0)) * (1 + habitWeight * (ev.habit?.[key] ?? 0)) * (1 + affinityWeight * (ev.affinity?.[key] ?? 0));
+    raw[key] = p * fillFactor * person * (ev.fit?.[key] ?? 1);
   }
   const total = Object.values(raw).reduce((a, b) => a + b, 0);
   const probabilities = Object.fromEntries(
@@ -247,4 +274,101 @@ export function routeOutcome(
 export function captureScopes<T extends { appId: string }>(all: T[], appId?: string | null): T[][] {
   const inApp = appId ? all.filter((c) => c.appId === appId) : [];
   return inApp.length > 0 && inApp.length < all.length ? [inApp, all] : [all];
+}
+
+/** Determiners that make a following "one" a stand-in for a thing ("the blue one", "this one", "the other ones"). */
+const DETERMINER = /^(?:the|this|that|these|those|which|another|other|each|every|any|my|your|his|her|its|our|their|same|ini|itu)$/i;
+/** How many words (adjectives) may stand between the determiner and its "one". */
+const PROFORM_GAP = 2;
+
+/**
+ * The parsed values without a "one" that stands in for a thing instead of counting it: "the blue one", "that one",
+ * "the other ones". Its determiner comes at most PROFORM_GAP words before it, with no punctuation between.
+ */
+export function withoutProformOnes(transcript: string, parsed: ParsedValues): ParsedValues {
+  const candidates = parsed.candidates.filter((c) => {
+    if (c.role !== "number" || !/^ones?$/i.test(c.text.trim())) return true;
+    const before = transcript.slice(0, c.span[0]);
+    const clause = before.split(/[,.;:!?]/).pop() ?? "";
+    const ws = clause.trim().split(/\s+/).filter(Boolean);
+    return !ws.slice(-(PROFORM_GAP + 1)).some((w) => DETERMINER.test(w));
+  });
+  if (candidates.length === parsed.candidates.length) return parsed;
+  return { candidates, looksLikeIngest: candidates.length > 0 && parsed.looksLikeIngest };
+}
+
+/** Words that stand in for a thing or a person without naming it. A phrase ending in one names nothing ("the blue one"). */
+const PROFORM = /^(?:one|ones|it|this|that|these|those|thing|things|stuff|something|anything|everything|whatever|them|ini|itu|benda|tu|ni)$/i;
+/** Words that carry no subject of their own: pronouns, articles, particles, and the speaker's "me" / "I". */
+const EMPTY = new Set(
+  "i me my mine you your we us our he him his she her they their it its a an the some any this that these those of for to on in at with and or but is was are were be been do did does just also again more another other same yes no not yeah okay ok please thanks thank one ones thing things stuff something anything everything whatever them saya aku kita dia ini itu tu ni yang dan untuk je pun lah"
+    .split(" "),
+);
+
+/**
+ * Whether the words of an entry (its text span: the values, fillers and leading command already cut) name what the entry
+ * is about: at least one word that is not a pronoun, article or particle, and the phrase does not end in a stand-in
+ * ("the blue one", "that thing"). "three" (no words), "the blue one", "it" and "this one" name nothing; "fried rice",
+ * a person's name, a book title do.
+ */
+export function namesSubject(span: string): boolean {
+  const ws = span.toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
+  if (ws.length === 0) return false;
+  if (PROFORM.test(ws[ws.length - 1])) return false;
+  return ws.some((w) => !EMPTY.has(w));
+}
+
+/** The words of a span that name something (not pronouns, articles or particles), lower-cased, in order. */
+export function subjectWords(span: string): string[] {
+  return span.toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter((w) => w && !EMPTY.has(w) && !/^\d/.test(w));
+}
+
+/** A text field that names what an entry is (item, title, client, plant): short text, not prose (notes, details). */
+export function subjectFields<F extends Pick<Field, "key" | "label" | "type">>(fields: F[]): F[] {
+  return fields.filter((f) => f.type === "text" && !isNoteLike(f));
+}
+
+/**
+ * Why an entry routed to `fields` must not be saved without a question, or null when it may be. An entry has to say
+ * what it is about: when the table names its entries (a short text field: an item, a title, a client), the words must
+ * name something (`namesSubject`), and the rows to be saved must not hold a stand-in there ("blue one"). A table that
+ * names nothing (only numbers, dates, choices) takes values that carry their own meaning: a quantity in one of its
+ * units, an amount said with its currency, a date; a bare number alone ("three") is not enough anywhere.
+ */
+export function subjectGate(
+  fields: Pick<Field, "key" | "label" | "type" | "options">[],
+  span: string,
+  parsed: ParsedValues,
+  rows: Record<string, unknown>[] = [],
+): "no subject" | null {
+  const named = subjectFields(fields);
+  if (named.length > 0) {
+    // A unit the table counts in names what was measured ("500ml" for a table with a drink and an amount in ml).
+    const units = fields.filter((f) => f.type === "number").map(fieldUnit).filter((u): u is string => !!u);
+    const measured = parsed.candidates.some((c) => c.role === "quantity" && units.includes(canonicalUnit(c.unit) ?? ""));
+    if (!namesSubject(span) && !measured) return "no subject";
+    for (const row of rows) {
+      const said = named.map((f) => row[f.key]).filter((v): v is string => typeof v === "string" && v.trim() !== "");
+      if (said.length > 0 && !said.some(namesSubject)) return "no subject";
+    }
+    return null;
+  }
+  if (namesSubject(span)) return null;
+  const meaningful = parsed.candidates.some((c) => c.role === "quantity" || c.role === "date" || c.role === "datetime" || (c.role === "amount" && !!c.unit));
+  return meaningful ? null : "no subject";
+}
+
+/**
+ * An entry too thin to save on the routing alone: one bare number (no currency, no unit) and a single word that names
+ * something, a word none of the person's records or similar past entries hold. "<word> 300" is a price, a page count or
+ * a sum someone owes depending on what the word is, and nothing in the person's own data says which. Two or more
+ * words, a familiar word, or a number said with its currency or unit is not thin.
+ */
+export function thinEntry(parsed: ParsedValues, span: string, seen: { affinity: Record<string, number>; similar: { transcript: string }[] }): boolean {
+  const values = parsed.candidates.filter((c) => c.role !== "date" && c.role !== "datetime");
+  if (values.length !== 1 || values[0].role !== "number") return false;
+  const words = subjectWords(span);
+  if (words.length !== 1) return false;
+  if (Object.values(seen.affinity).some((v) => v > 0)) return false;
+  return !seen.similar.some((e) => e.transcript.toLowerCase().split(/[^\p{L}\p{N}'-]+/u).includes(words[0]));
 }

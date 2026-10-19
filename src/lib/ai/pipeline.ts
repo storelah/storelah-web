@@ -36,13 +36,31 @@ import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
-import { captureScopes, fillability, fuseRoute, llmReason, routeOutcome, severalItems, type TableScore } from "@/lib/ingest/plan";
+import { captureScopes, fillability, fuseRoute, llmReason, namesSubject, routeOutcome, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
+import { attachCurrency, currencyFit, saidCurrency, withCurrency } from "@/lib/ingest/said-currency";
 import { buildRecord, cleanTextSpan, clockAt, type Clock } from "@/lib/ingest/record";
+import { canonicalUnit } from "@/lib/ingest/parse";
 import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
 import { monthFirst } from "@storelah/shared/capture/locale";
 import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, polishRows, recoverDecimals, sameEntry, type DecimalFix } from "@/lib/ingest/values";
 import { calibrate, tenantCalibration, type Calibrated, type CalibrationTable } from "@/lib/ingest/calibration";
-import { extractContext, memoryShares, recentRows, similarEntries, within, type PastEntry, type RecentRows } from "@/lib/ingest/memory";
+import {
+  affinityShares,
+  entryShape,
+  extractContext,
+  habitExamples,
+  habitShares,
+  memoryShares,
+  recentRows,
+  similarEntries,
+  subjectWeighted,
+  tenantHabits,
+  within,
+  type EntryShape,
+  type HabitSource,
+  type PastEntry,
+  type RecentRows,
+} from "@/lib/ingest/memory";
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues, RecordTable } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
@@ -91,8 +109,20 @@ export type Decision = {
   calibration: Calibrated;
   /** Every real table, best first, by fused probability: the held suggestions come from here. */
   scores: TableScore[];
-  /** The evidence behind the route: Jev's distribution, fill-ability, memory shares, the fused result. */
-  route: { jev: Record<string, number>; fill: Record<string, number | null>; memory: Record<string, number>; fused: Record<string, number>; noneDiscounted: boolean };
+  /**
+   * The evidence behind the route: Jev's distribution, fill-ability, memory shares, the person's habits (entries said in
+   * the same shape) and their records' words (affinity), what a table cannot store (fit), the fused result.
+   */
+  route: {
+    jev: Record<string, number>;
+    fill: Record<string, number | null>;
+    memory: Record<string, number>;
+    habit?: Record<string, number>;
+    affinity?: Record<string, number>;
+    fit?: Record<string, number>;
+    fused: Record<string, number>;
+    noneDiscounted: boolean;
+  };
   target: CollectionCtx | null;
   /** fieldKey -> decision, only for the chosen table's select fields. */
   labels: Record<string, LabelDecision>;
@@ -207,8 +237,19 @@ function recordTable(apps: AppCtx[], col: CollectionCtx): RecordTable {
   return { key, fields: col.fields, requiredFieldKeys: col.fields.filter((f) => f.required).map((f) => f.key) };
 }
 
-/** What resolve() weighs besides Jev's answers: the utterance, the person's memory, the tenant's calibration. */
-type Evidence = { transcript: string; parsed: ParsedValues; similar: PastEntry[]; calibration: CalibrationTable | null };
+/**
+ * What resolve() weighs besides Jev's answers: the utterance, the person's memory, the tenant's calibration, and (keyed
+ * by collection id) the shares of their habits and of their records' words, and the currency the entry named.
+ */
+type Evidence = {
+  transcript: string;
+  parsed: ParsedValues;
+  similar: PastEntry[];
+  calibration: CalibrationTable | null;
+  habit?: Record<string, number>;
+  affinity?: Record<string, number>;
+  currency?: { code: string; tenant: string } | null;
+};
 
 /**
  * From the answered questions to the decision: the route question's distribution fused with fill-ability and memory
@@ -223,7 +264,13 @@ function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number, ev
   jev[NONE] = answers.route?.probabilities[NONE] ?? (answers.route ? 0 : 1);
   const fill = Object.fromEntries(tables.map((x) => [x.key, fillability(x.col.fields, ev.parsed, span)]));
   const memory = memoryShares(ev.similar, (id) => tables.find((x) => x.col.id === id)?.key);
-  const fused = fuseRoute({ jev, fill, memory, entryLike: ev.parsed.looksLikeIngest }, cfg);
+  const byKey = (shares: Record<string, number> | undefined) =>
+    Object.fromEntries(tables.flatMap((x) => (shares?.[x.col.id] ? [[x.key, shares[x.col.id]] as const] : [])));
+  const habit = byKey(ev.habit);
+  const affinity = byKey(ev.affinity);
+  const cur = ev.currency;
+  const fit = cur ? Object.fromEntries(tables.map((x) => [x.key, currencyFit(x.col.fields, cur.code, cur.tenant, cfg.currencyMismatch)])) : {};
+  const fused = fuseRoute({ jev, fill, memory, habit, affinity, fit, entryLike: ev.parsed.looksLikeIngest }, cfg);
 
   const scores: TableScore[] = tables
     .map((x) => ({ appKey: x.app.key, tableKey: x.key, p: Math.round((fused.probabilities[x.key] ?? 0) * 100) / 100 }))
@@ -267,7 +314,16 @@ function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number, ev
     rawConfidence: raw,
     calibration,
     scores,
-    route: { jev, fill, memory, fused: fused.probabilities, noneDiscounted: fused.noneDiscounted },
+    route: {
+      jev,
+      fill,
+      memory,
+      ...(Object.keys(habit).length ? { habit } : {}),
+      ...(Object.keys(affinity).length ? { affinity } : {}),
+      ...(Object.values(fit).some((f) => f !== 1) ? { fit } : {}),
+      fused: fused.probabilities,
+      noneDiscounted: fused.noneDiscounted,
+    },
     target,
     labels,
     answers,
@@ -276,7 +332,7 @@ function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number, ev
 }
 
 async function decideWithJev(transcript: string, apps: AppCtx[], parsed: ParsedValues, ctx: DecideContext, ev: Evidence): Promise<Decision> {
-  const res = await askJev(decideState(transcript, pastEntriesBlock(apps, ctx.similar)), buildQuestions(apps, parsed, ctx));
+  const res = await askJev(decideState(transcript, pastEntriesBlock(apps, ctx.similar, ctx.related, ctx.habits)), buildQuestions(apps, parsed, ctx));
   const answers: Answers = Object.fromEntries(Object.entries(res.answers).map(([k, a]) => [k, { choice: a.choice, probabilities: a.probabilities, confidence: a.confidence }]));
   return resolve(answers, apps, res.model, res.ms, ev);
 }
@@ -299,7 +355,7 @@ async function decideWithQwen(transcript: string, apps: AppCtx[], parsed: Parsed
   const { value } = await generateValidatedJson<{ answers: Record<string, { choice: string; confidence: number }> }>({
     model: extractModel(),
     system: FALLBACK_SYSTEM_PROMPT,
-    prompt: fallbackUserPrompt(transcript, questions, pastEntriesBlock(apps, ctx.similar)),
+    prompt: fallbackUserPrompt(transcript, questions, pastEntriesBlock(apps, ctx.similar, ctx.related, ctx.habits)),
     schema: FallbackSchema,
     temperature: 0,
     lint: (v) => Object.entries(v.answers).flatMap(([k, a]) => (questions[k] && !(a.choice in questions[k].criteria) ? [`answers.${k}.choice must be one of ${Object.keys(questions[k].criteria).join(", ")}`] : [])),
@@ -478,6 +534,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const rowsPerTable = (n: number) => (n <= 8 ? 2 : n <= 20 ? 1 : 0);
   const recentP: Promise<RecentRows> = cfg.memory ? recentRows(input.tenantId, collections.map((c) => c.id), rowsPerTable(collections.length)) : Promise.resolve(new Map());
   const calibrationP = tenantCalibration(input.tenantId, cfg);
+  // The person's habits: how they said past entries and the words their records hold (memory.ts, cached in process).
+  const habitsP = tenantHabits(input.tenantId, cfg);
 
   // The audio is stored in parallel with transcription; the capture row waits for it (storage timing = upload time
   // when the pipeline uploads, else the time spent waiting for the caller's upload).
@@ -578,7 +636,13 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const locale = await localeRead;
   const p0 = Date.now();
   const clock = clockAt(locale.timeZone, input.recordedAt);
-  const parsed = parseValues(transcript, { ...clock, timeZone: locale.timeZone, currency: locale.currency, locale: locale.locale });
+  const parseCtx = { ...clock, timeZone: locale.timeZone, currency: locale.currency, locale: locale.locale };
+  // "the blue one" names a thing, it does not count one; "20 US dollars" is money in that currency, whatever the
+  // tenant's own currency is (plan.ts withoutProformOnes, said-currency.ts).
+  const values = withoutProformOnes(transcript, parseValues(transcript, parseCtx));
+  const said = saidCurrency(transcript, values, locale.locale);
+  const parsed = attachCurrency(values, said);
+  const span = cleanTextSpan(transcript, parsed);
   const several = severalItems(transcript, parsed);
   let apps = groupByApp(collections);
   stage("parse", Date.now() - p0);
@@ -606,7 +670,29 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // Loading since the schema arrived (cached per tenant after that); a read that failed or is still running when the
   // memory budget is spent means raw confidence for this capture.
   const calibrationTable = await within(calibrationP, Math.max(0, deadline - Date.now()), null);
-  const evidence: Evidence = { transcript, parsed, similar, calibration: calibrationTable };
+  // Habits: where the person's entries said in this shape went, and which tables' records share its words (also shown
+  // to the decision model). A read still running when the memory budget is spent is skipped for this capture.
+  const habitSource = await within(habitsP, Math.max(0, deadline - Date.now()), null);
+  const self = (id: string) => id;
+  const affinity = habitSource ? affinityShares(subjectWords(span), habitSource.texts, self) : { shares: {}, related: [] };
+  // Habits say what a bare number means for this person (a price, a count): read only when one was said. A number said
+  // with its currency or unit already says what it is, and its habit would only pull towards the busiest table.
+  const bare = parsed.candidates.some((c) => c.role === "number");
+  const shape = shapeOf(parsed, span);
+  const shaped = habitSource && bare ? pastShapes(habitSource, parseCtx) : [];
+  const habit = habitShares(shape, shaped, self);
+  memoryCtx.related = affinity.related;
+  memoryCtx.habits = habitExamples(shape, shaped);
+  const evidence: Evidence = {
+    transcript,
+    parsed,
+    // Past entries count for what they share with this one's subject, not for its numbers and currency words.
+    similar: subjectWeighted(similar, subjectWords(span)),
+    calibration: calibrationTable,
+    habit,
+    affinity: affinity.shares,
+    currency: said ? { code: said.code, tenant: locale.currency } : null,
+  };
   const decide = (among: AppCtx[]) =>
     withUsageStep("decide", () =>
       jevAvailable()
@@ -665,6 +751,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     labels: decision.labels,
     answers: decision.answers,
     parsed: parsed.candidates.map(({ role, value, text, unit }) => ({ role, value, text, ...(unit ? { unit } : {}) })),
+    ...(said ? { currency: said.code } : {}),
     ...(storageError ? { storageError } : {}),
     ...(widened ? { widenedFrom: input.appId } : {}),
   };
@@ -678,6 +765,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     const e0 = Date.now();
     const table = recordTable(apps, col);
     const built = buildRecord(table, transcript, parsed, decision.answers, cfg, clock);
+    built.data = withCurrency(col.fields, built.data, said?.code ?? null);
     const reason = several ?? llmReason(table, transcript, parsed, built, cfg) ?? (built.missing.length ? "missing required" : null);
     if (!reason) return { rows: [built.data], built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0 };
     report("extracting");
@@ -694,7 +782,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     }
     // The model's rows made right where the transcript can tell (src/lib/ingest/values.ts): text values without filler,
     // "N each" lists one row per item, a repeated take one row.
-    const rows = polishRows(transcript, parsed, col.fields, mergeLabels(extracted.entries, labels));
+    const rows = polishRows(transcript, parsed, col.fields, mergeLabels(extracted.entries, labels)).map((r) => withCurrency(col.fields, r, said?.code ?? null));
     return { rows, built, path, reason, extracted, ms: extracted.ms, wait, attempts: extracted.attempts };
   };
 
@@ -702,7 +790,15 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // probably an entry anyway, or a table won without enough calibrated confidence (under CAPTURE_AUTOSAVE_THRESHOLD).
   const scores = decision.scores;
   const best = scores[0];
-  const outcome = outcomeOf(decision);
+  // An entry that names nothing ("three", "the blue one") is never saved without a question, however sure the table
+  // is: it is held there for the person to say what it was (plan.ts subjectGate).
+  const routedOutcome = outcomeOf(decision);
+  const noSubject = routedOutcome === "routed" && decision.target ? subjectGate(decision.target.fields, span, parsed) : null;
+  // One word the person's data has never seen and a bare number ("<name> 300"): what the number is depends on what the
+  // word is, so it is saved only when the decision model itself was sure (plan.ts thinEntry).
+  const winnerJev = decision.target ? (decision.route.jev[Object.keys(decision.route.fused)[0]] ?? 0) : 0;
+  const thin = routedOutcome === "routed" && !noSubject && thinEntry(parsed, span, { affinity: affinity.shares, similar }) && winnerJev < cfg.thinSure;
+  const outcome = noSubject || thin ? "held" : routedOutcome;
   const unsure = outcome === "held" && !!decision.target;
   if (outcome !== "routed" || !decision.target) {
     if (outcome === "held") {
@@ -715,12 +811,23 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       timings.extractLlm = first.path === "fast" ? 0 : 1;
       const suggestions: CaptureSuggestion[] = top.map((s, i) => {
         const col = tableOf(s.tableKey);
-        const rows = i === 0 ? first.rows.map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable) : [buildRecord(recordTable(apps, col), transcript, parsed, decision.answers, cfg, clock).data].filter(usable);
+        const rows =
+          i === 0
+            ? first.rows.map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable)
+            : [withCurrency(col.fields, buildRecord(recordTable(apps, col), transcript, parsed, decision.answers, cfg, clock).data, said?.code ?? null)].filter(usable);
         return { collectionId: col.id, key: col.key, label: col.label, appId: col.app.id, appName: col.app.name, appSlug: col.app.slug, probability: s.p, entries: rows };
       });
       const target = tableOf(top[0].tableKey);
       decisionJson.suggestions = suggestions;
-      decisionJson.rescued = { best: best.p, looksLikeEntry: parsed.looksLikeIngest, extractPath: first.path, ...(first.reason ? { extractReason: first.reason } : {}), ...(unsure ? { lowConfidence: decision.targetConfidence } : {}) };
+      decisionJson.rescued = {
+        best: best.p,
+        looksLikeEntry: parsed.looksLikeIngest,
+        extractPath: first.path,
+        ...(first.reason ? { extractReason: first.reason } : {}),
+        ...(unsure && !noSubject && !thin ? { lowConfidence: decision.targetConfidence } : {}),
+        ...(noSubject ? { noSubject: true } : {}),
+        ...(thin ? { thinEntry: true } : {}),
+      };
       const capture = await finish(draft, {
         ...base(),
         status: "needs_confirmation",
@@ -1216,3 +1323,22 @@ function vocabularyNames(collections: CollectionCtx[]): string[] {
   return [...apps, ...tables];
 }
 
+
+/** The shape of an entry for the habit reading (memory.ts entryShape): its kinds of values, and whether its words name something. */
+function shapeOf(parsed: ParsedValues, span: string): EntryShape {
+  return entryShape(parsed.candidates, namesSubject(span), canonicalUnit);
+}
+
+/** The person's past entries with their shapes, each parsed once per cached habit source (the tenant's locale applies). */
+function pastShapes(source: HabitSource, ctx: Parameters<typeof parseValues>[1]): { transcript: string; collectionId: string; strong: boolean; shape: EntryShape }[] {
+  return source.past.map((p) => {
+    let shape = source.shapes.get(p.transcript);
+    if (!shape) {
+      const v = withoutProformOnes(p.transcript, parseValues(p.transcript, ctx));
+      const parsed = attachCurrency(v, saidCurrency(p.transcript, v, ctx.locale));
+      shape = shapeOf(parsed, cleanTextSpan(p.transcript, parsed));
+      source.shapes.set(p.transcript, shape);
+    }
+    return { transcript: p.transcript, collectionId: p.collectionId, strong: p.strong, shape };
+  });
+}

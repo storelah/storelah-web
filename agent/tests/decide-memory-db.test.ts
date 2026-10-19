@@ -96,6 +96,19 @@ describe("memory and calibration read the person's own history", { skip }, () =>
     assert.equal((await lib.memory.recentRows(other, [visits], 2)).size, 0, "another tenant's table reads as empty");
   });
 
+  test("habits: saved and confirmed captures with their tables, and each table's short text values, own tenant only", async () => {
+    const src = await lib.memory.loadHabitSource(tenantId);
+    const said = src.past.map((p) => p.transcript).sort();
+    assert.deepEqual(said, ["Rex checkup fifty five", "Rex checkup forty", "Rex checkup sixty", "unrelated words entirely"]);
+    assert.equal(src.past.find((p) => p.transcript === "Rex checkup fifty five")?.strong, true);
+    assert.equal(src.past.find((p) => p.transcript === "Rex checkup sixty")?.collectionId, orders);
+    assert.deepEqual([...(src.texts.get(visits) ?? [])].sort(), ["Bo", "Mia", "Rex"]);
+    assert.deepEqual(src.texts.get(orders), ["kibble"]);
+    const theirs = await lib.memory.loadHabitSource(other);
+    assert.ok(theirs.past.every((p) => p.collectionId !== visits && p.collectionId !== orders));
+    assert.equal(theirs.texts.get(visits), undefined, "another tenant's tables are not read");
+  });
+
   test("calibration: confirmed into the held table = right, another table or discarded = wrong, auto-saved not counted", async () => {
     const table = await lib.calibration.loadCalibration(tenantId);
     const at = (raw: number) => lib.calibration.bucketOf(raw);
