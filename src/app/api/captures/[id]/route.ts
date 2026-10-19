@@ -4,7 +4,7 @@ import { confirmCapture, discardCapture, heldCaptureState, NOT_HELD } from "@/li
 import { rateLimit } from "@/lib/rate-limit";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { currentTenantId } from "@/lib/db/tenant";
-import { captureAction, jsonObject } from "@/lib/route-checks";
+import { captureAction, captureEntries, jsonObject } from "@/lib/route-checks";
 import { captureView } from "@/lib/ingest/capture-jobs";
 import { withUsageRequest } from "@/lib/usage/context";
 
@@ -41,9 +41,13 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
   const { id } = await ctx.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
-  const body = ((await jsonObject(req)) ?? {}) as { entries?: Record<string, unknown>[]; collectionId?: string };
+  const body = (await jsonObject(req)) ?? {};
   const action = captureAction(body);
   if (!action) return NextResponse.json({ error: "Unknown action." }, { status: 400 });
+  // A confirm's rows must each be an object; checked before the capture is looked up or anything is counted (as
+  // /api/records checks its row). A discard sends none.
+  const entries = action === "confirm" ? captureEntries(body) : [];
+  if (!entries) return NextResponse.json({ ok: false, errors: ["Fill in at least one field."] }, { status: 400 });
   // Looked up before anything is counted: a capture this workspace does not have is not found (as GET says), and one
   // no longer held is refused, without using up the person's weekly Ingest quota on a request that saves nothing.
   const held = await heldCaptureState(tenantId, id);
@@ -59,7 +63,6 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
       await discardCapture(tenantId, id);
       return NextResponse.json({ ok: true });
     }
-    const entries = Array.isArray(body.entries) ? body.entries : [];
     const collectionId = typeof body.collectionId === "string" && UUID.test(body.collectionId) ? body.collectionId : undefined;
     const result = await withUsageRequest({ flow: "ingest", userId, tenantId }, () => confirmCapture(tenantId, id, entries, collectionId));
     return NextResponse.json(result, { status: result.ok ? 200 : 400 });

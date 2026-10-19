@@ -34,6 +34,20 @@ export function captureAction(body: unknown): "confirm" | "discard" | null {
   return Value.Check(CaptureAction, body) ? body.action : null;
 }
 
+/** CaptureActionRequest's own `entries`: a list of rows, each a JSON object. */
+const CaptureEntries = CaptureActionRequest.anyOf[0].properties.entries;
+
+/**
+ * The `entries` of a POST /api/captures/[id] confirm: [] when left out or not a list (the server then builds the rows),
+ * else the rows when every one is an object, else null (a row that is `null`, text, a number or a list), which the route
+ * refuses with a 400 before it counts the request: such a row threw inside confirmCapture, a 500 the clients retried,
+ * each retry using up another Ingest slot.
+ */
+export function captureEntries(body: Record<string, unknown>): Record<string, unknown>[] | null {
+  if (!Array.isArray(body.entries)) return [];
+  return Value.Check(CaptureEntries, body.entries) ? body.entries : null;
+}
+
 /**
  * POST /api/collections/[id]/fields: the body as AddFieldRequest, or null when it is not that (no body, a label that is
  * not text, choices that are not a list), so the route answers a plain 400 instead of failing inside addField.

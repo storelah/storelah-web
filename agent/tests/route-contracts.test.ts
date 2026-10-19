@@ -7,7 +7,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { captureAction, isSeq, isTimestampText, isUuid, jsonObject, newFieldInput, orderIds } from "@/lib/route-checks";
+import { captureAction, captureEntries, isSeq, isTimestampText, isUuid, jsonObject, newFieldInput, orderIds } from "@/lib/route-checks";
 
 const OLD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -134,6 +134,26 @@ describe("jsonObject: the body when it is a JSON object, else null", () => {
   test("no body, bad JSON, null, text, a number or a list is null, never a throw", async () => {
     for (const bad of [undefined, "", "{bad", "not json", "garbage", "null", '"x"', "5", "true", "[]", '["confirm"]']) {
       assert.equal(await jsonObject(req(bad)), null, String(bad));
+    }
+  });
+});
+
+// POST /api/captures/[id] confirm passed `entries` on when it was any list, so `[null]` reached confirmCapture's
+// isBlankRecord(null) and threw: a 500 the clients retry, after rateLimit("capture") had already used up an Ingest slot.
+describe("captureEntries: a confirm's rows, each an object", () => {
+  test("left out or not a list is [] (the server builds the rows)", () => {
+    for (const entries of [undefined, null, "x", 5, {}]) assert.deepEqual(captureEntries({ entries }), [], String(entries));
+    assert.deepEqual(captureEntries({}), []);
+  });
+
+  test("a list of objects comes back as it is, blank rows included", () => {
+    assert.deepEqual(captureEntries({ entries: [] }), []);
+    assert.deepEqual(captureEntries({ entries: [{}, { amount: 9.5, item: "nasi lemak" }] }), [{}, { amount: 9.5, item: "nasi lemak" }]);
+  });
+
+  test("a row that is null, text, a number or a list is refused (null), never passed on", () => {
+    for (const entries of [[null], [{ a: 1 }, null], ["row"], [5], [[1]], [true]]) {
+      assert.equal(captureEntries({ entries }), null, JSON.stringify(entries));
     }
   });
 });
