@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues } from "@/lib/ingest/parse";
-import { buildRecord, clockAt, type Clock } from "@/lib/ingest/record";
+import { APP_TZ, localDate } from "@/lib/ingest/clock";
+import { buildRecord, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
 import { captureScopes, llmReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import type { JevAnswer, RecordTable } from "@/lib/ingest/types";
@@ -74,6 +75,18 @@ test("an entry is dated by when it was said, not when it is processed (a resumed
   assert.equal(buildRecord(EXPENSES, late, parseValues(late, { ...said, timeZone: "Asia/Kuala_Lumpur" }), {}, cfg, said).data.date, "2026-10-16");
   // Late at night in KL is still that local day, though UTC has not reached it.
   assert.equal(clockAt("Asia/Kuala_Lumpur", new Date("2026-10-17T16:30:00Z")).today, "2026-10-18");
+});
+
+test("a voice entry is dated in the app's zone, the day a typed entry and the records' 'today' use, wherever the tenant is", () => {
+  // 21:00 on 20 Oct in New York is 09:00 on 21 Oct in Kuala Lumpur (APP_TZ): the form, the records routes and the
+  // period queries call that moment the 21st, so the capture must too.
+  const at = new Date("2026-10-21T01:00:00Z");
+  const said = clockAt(ENTRY_TZ, at);
+  assert.equal(said.today, localDate(APP_TZ, at));
+  assert.equal(said.today, "2026-10-21");
+  const text = "Teh tarik RM2.50";
+  assert.equal(buildRecord(EXPENSES, text, parseValues(text, { ...said, timeZone: ENTRY_TZ }), {}, cfg, said).data.date, "2026-10-21");
+  assert.notEqual(clockAt("America/New_York", at).today, said.today);
 });
 
 test("fast path: a time said right before RM<amount> is cut from the item ('Lunch at 1pm RM12')", () => {

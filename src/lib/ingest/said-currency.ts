@@ -11,17 +11,25 @@
  *                    (a choice or text field about the currency) next to its money field
  *   withCurrency     fills such a currency field with the code when the entry named one and the row left it empty
  *
- * Only names that point to one currency count: "US dollars", "Singapore dollar", "euros", "yen", "USD". A bare
- * "dollars" or "$" names several and is left to the parser and the tenant's own currency.
+ * Only names that point to one currency count: "US dollars", "Singapore dollar", "Mexican pesos", "euros", "yen", "USD".
+ * A bare "dollars", "pesos", "francs", "riyals", "dirhams" or "$" names several (the last word of several currencies'
+ * English names) and is left to the parser and the tenant's own currency. A word that is one of the tenant's own money
+ * words ("pesos" in a Mexican peso workspace) never names a foreign currency.
  */
 import type { Field } from "@/lib/db/schema";
-import { CURRENCY_WORDS } from "./parse";
+import { CURRENCY_WORDS, currencyNames } from "./parse";
 import type { Candidate, ParsedValues } from "./types";
 
 export type SaidCurrency = { code: string; span: [number, number]; candidateKey: string };
 
+/**
+ * Currency names that are also everyday words or verbs ("for real", "to pound the garlic", "I won", "mark it"). The
+ * number-homophone repair (homophones.ts) never reads a preposition before one as a number.
+ */
+export const EVERYDAY_CURRENCY_WORDS: ReadonlySet<string> = new Set(["won", "dong", "pound", "rand", "real", "mark"]);
+
 /** Words that are also everyday words, units of measure or number homophones: never read as a currency on their own. */
-const AMBIGUOUS = new Set(["won", "dong", "pound", "pounds", "rand", "real", "mark", "cent", "cents", "sen", "dollar", "dollars", "bucks", "buck", "k"]);
+const AMBIGUOUS = new Set([...EVERYDAY_CURRENCY_WORDS, "pounds", "cent", "cents", "sen", "dollar", "dollars", "bucks", "buck", "k"]);
 
 type Lexicon = { phrases: Map<string, string>; codes: Set<string> };
 const lexicons = new Map<string, Lexicon>();
@@ -68,18 +76,49 @@ function lexicon(locale?: string): Lexicon {
       }
     }
   }
-  // The everyday names (parse.ts): a word listed under one currency only ("euro", "pound", "quid", "yen").
+  // The everyday names (parse.ts) and the last word of each currency's English name ("peso" of "Mexican Peso" and
+  // "Philippine Peso"): an everyday word owned by one currency only names it ("euro", "quid", "yen", "baht"); one owned by several
+  // ("peso", "franc", "riyal", "dirham", "dollar") names none on its own, whatever the full-name pass added for it.
   const owners = new Map<string, Set<string>>();
-  for (const [code, ws] of Object.entries(CURRENCY_WORDS)) for (const w of ws) owners.set(w, (owners.get(w) ?? new Set()).add(code));
+  const own = (w: string, code: string) => {
+    for (const x of [w, plural(w)]) owners.set(x, (owners.get(x) ?? new Set()).add(code));
+  };
+  for (const [code, ws] of Object.entries(CURRENCY_WORDS)) for (const w of ws) own(w, code);
+  const en = englishNames();
+  for (const code of codes) {
+    const last = en?.of(code)?.toLowerCase().split(/\s+/).pop();
+    if (last && /^\p{L}+$/u.test(last)) own(last, code);
+  }
+  const everyday = new Set(Object.values(CURRENCY_WORDS).flat().flatMap((w) => [w, plural(w)]));
   for (const [w, cs] of owners) {
-    if (cs.size !== 1 || w.length < 3) continue;
-    const code = [...cs][0];
-    add(w, code);
-    add(plural(w), code);
+    if (cs.size > 1) clash.add(w);
+    else if (w.length >= 3 && everyday.has(w)) add(w, [...cs][0]);
   }
   for (const p of clash) phrases.delete(p);
   const out = { phrases, codes: new Set(codes.map((c) => c.toLowerCase())) };
   lexicons.set(key, out);
+  return out;
+}
+
+/** Intl's English currency names, or null in an engine without them. */
+function englishNames(): { of(c: string): string | undefined } | null {
+  const DN = (Intl as unknown as { DisplayNames?: new (l: string[], o: { type: string }) => { of(c: string): string | undefined } }).DisplayNames;
+  try {
+    return DN ? new DN(["en"], { type: "currency" }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The tenant's own money words (parse.ts: its names in its locale and English, its built-in words, its code). */
+function ownWords(currency: string | undefined, locale: string | undefined): Set<string> {
+  const code = currency?.toUpperCase();
+  if (!code) return new Set();
+  const out = new Set<string>([code.toLowerCase()]);
+  for (const w of [...currencyNames(code, locale), ...(CURRENCY_WORDS[code] ?? [])]) {
+    out.add(w);
+    out.add(plural(w));
+  }
   return out;
 }
 
@@ -92,10 +131,12 @@ function wordsAt(s: string): { w: string; at: number; end: number }[] {
 
 /**
  * The currency named right next to an amount or a number (only spaces between), longest name first. Null when none is,
- * or the name is the tenant's own currency said in a way the parser already read.
+ * or the name is one word of the tenant's own currency (`currency`): "50 pesos" in a Mexican peso workspace is its own
+ * money, never another country's.
  */
-export function saidCurrency(transcript: string, parsed: ParsedValues, locale?: string): SaidCurrency | null {
+export function saidCurrency(transcript: string, parsed: ParsedValues, locale?: string, currency?: string): SaidCurrency | null {
   const lex = lexicon(locale);
+  const mine = ownWords(currency, locale);
   const words = wordsAt(transcript);
   for (const c of parsed.candidates) {
     if (c.role !== "amount" && c.role !== "number") continue;
@@ -105,6 +146,7 @@ export function saidCurrency(transcript: string, parsed: ParsedValues, locale?: 
       for (let n = Math.min(3, after.length); n >= 1; n--) {
         const run = after.slice(0, n);
         if (!run.every((x, i) => i === 0 || /^\s+$/.test(transcript.slice(run[i - 1].end, x.at)))) continue;
+        if (n === 1 && mine.has(run[0].w)) break;
         const code = lex.phrases.get(run.map((x) => x.w).join(" ")) ?? (n === 1 && lex.codes.has(run[0].w) && isCode(transcript, run[0]) ? run[0].w.toUpperCase() : undefined);
         if (code) return { code, span: [c.span[0], run[n - 1].end], candidateKey: c.key };
       }
@@ -116,6 +158,7 @@ export function saidCurrency(transcript: string, parsed: ParsedValues, locale?: 
       for (let n = Math.min(3, before.length); n >= 1; n--) {
         if (n === 1) {
           const x = before[before.length - 1];
+          if (mine.has(x.w)) continue;
           if (lex.codes.has(x.w) && isCode(transcript, x)) return { code: x.w.toUpperCase(), span: [x.at, c.span[1]], candidateKey: c.key };
           continue;
         }
@@ -126,7 +169,7 @@ export function saidCurrency(transcript: string, parsed: ParsedValues, locale?: 
       }
     }
     // The parser already read a currency word: its unit, when that word names one currency ("15 euros" in a euro tenant).
-    if (c.role === "amount" && c.unit) {
+    if (c.role === "amount" && c.unit && !mine.has(c.unit.toLowerCase())) {
       const code = lex.phrases.get(c.unit.toLowerCase()) ?? (lex.codes.has(c.unit.toLowerCase()) ? c.unit.toUpperCase() : undefined);
       if (code) return { code, span: c.span, candidateKey: c.key };
     }

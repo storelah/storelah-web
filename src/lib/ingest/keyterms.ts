@@ -16,10 +16,12 @@
  *
  * Pure parts (schemaTerms, frequentTerms, mergeTerms) are exported for the tests; the loader is passed in.
  */
+import { DEFAULT_LOCALE_PROFILE } from "@storelah/shared/capture/locale";
 import { keyterms as clampTerms, KEYTERM_LIMITS } from "@/lib/ai/asr";
 import { currencyNames, CURRENCY_WORDS } from "./parse";
 import { FILLER_WORDS, wordsOf } from "./vocab-echo";
 import { failureCode } from "./capture-log";
+import { envNum } from "./config";
 
 /** The tenant's locale profile as this module reads it: a money field without its own currency is in `currency`. */
 export type KeytermProfile = { currency?: string; locale?: string };
@@ -58,7 +60,7 @@ const STOPWORDS = new Set(
 
 /** Names of apps and tables, then option labels, then currencies and units, each list in schema order. */
 export function schemaTerms(tables: readonly KeytermTable[], profile: KeytermProfile = {}): { names: string[]; labels: string[]; units: string[] } {
-  const fallback = (profile.currency || "MYR").toUpperCase();
+  const fallback = (profile.currency || DEFAULT_LOCALE_PROFILE.currency).toUpperCase();
   const names: string[] = [];
   const labels: string[] = [];
   const units: string[] = [];
@@ -154,8 +156,7 @@ const cacheKey = (tenantId: string, appId?: string) => `${tenantId}:${appId ?? "
 
 /** How long a tenant's frequent words are fresh (CAPTURE_KEYTERMS_CACHE_MS, default 30 min); after that they are still used while re-read. */
 export function keytermTtlMs(): number {
-  const n = Number(process.env.CAPTURE_KEYTERMS_CACHE_MS);
-  return process.env.CAPTURE_KEYTERMS_CACHE_MS && Number.isFinite(n) && n >= 0 ? n : 30 * 60_000;
+  return envNum("CAPTURE_KEYTERMS_CACHE_MS", 30 * 60_000, 0);
 }
 
 /**
@@ -164,8 +165,7 @@ export function keytermTtlMs(): number {
  * do not wait at all.
  */
 export function keytermWaitMs(): number {
-  const n = Number(process.env.CAPTURE_KEYTERMS_WAIT_MS);
-  return process.env.CAPTURE_KEYTERMS_WAIT_MS && Number.isFinite(n) && n >= 0 ? n : 150;
+  return envNum("CAPTURE_KEYTERMS_WAIT_MS", 150, 0);
 }
 
 /** The cached terms for this tenant (and app scope), fresh or stale; null when none were built in this process yet. */

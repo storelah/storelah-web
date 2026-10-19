@@ -50,6 +50,7 @@
  * second speech-to-text vendor (docs/decisions/adr-002-vendors.md: grok on OpenRouter, no fallback).
  */
 import { env } from "@/lib/env";
+import { envNum } from "@/lib/ingest/config";
 import { wavLayout } from "@/lib/ingest/upload";
 import { traced } from "./tracing";
 import { clip } from "@/lib/usage/payload";
@@ -314,8 +315,7 @@ export function sttUsesVocabulary(): boolean {
 
 /** How long a plain answer waits for the hinted request (OPENROUTER_STT_HINT_GRACE_MS, default 150 ms). */
 export function hintGraceMs(): number {
-  const n = Number(process.env.OPENROUTER_STT_HINT_GRACE_MS);
-  return process.env.OPENROUTER_STT_HINT_GRACE_MS && Number.isFinite(n) && n >= 0 ? n : 150;
+  return envNum("OPENROUTER_STT_HINT_GRACE_MS", 150, 0);
 }
 
 /**

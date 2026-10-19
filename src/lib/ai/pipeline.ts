@@ -38,11 +38,11 @@ import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
 import { captureScopes, fillability, fuseRoute, habitDisagrees, asksWithoutValue, llmReason, namesSubject, nothingToRecord, routeOutcome, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
 import { attachCurrency, currencyFit, saidCurrency, withCurrency } from "@/lib/ingest/said-currency";
-import { buildRecord, cleanTextSpan, clockAt, type Clock } from "@/lib/ingest/record";
+import { buildRecord, cleanTextSpan, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
 import { canonicalUnit } from "@/lib/ingest/parse";
 import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
 import { monthFirst } from "@storelah/shared/capture/locale";
-import { decimalRecoveryOn, decimalSuspects, dedupWindowMs, keepPlaced, oneTake, polishRows, recoverDecimals, sameEntry, type DecimalFix, type TablePast } from "@/lib/ingest/values";
+import { decimalSuspects, keepPlaced, oneTake, polishRows, recoverDecimals, sameEntry, type DecimalFix, type TablePast } from "@/lib/ingest/values";
 import { nameFields } from "@/lib/ingest/names";
 import { calibrate, tenantCalibration, type Calibrated, type CalibrationTable } from "@/lib/ingest/calibration";
 import {
@@ -400,7 +400,7 @@ async function extractEntries(transcript: string, collection: Pick<CollectionCtx
   const schema = { type: "object", properties: { entries: { type: "array", minItems: 1, items: entry } }, required: ["entries"], additionalProperties: false };
   const { value, attempts } = await withUsageStep("extract", () => generateValidatedJson<{ entries: Record<string, unknown>[] }>({
     model: extractModel(),
-    system: extractSystemPrompt(now, { timeZone: locale.timeZone, currency: locale.currency, currencyName: currencyName(locale.currency, locale.locale), monthFirst: monthFirst(locale.locale) }),
+    system: extractSystemPrompt(now, { timeZone: ENTRY_TZ, currency: locale.currency, currencyName: currencyName(locale.currency, locale.locale), monthFirst: monthFirst(locale.locale) }),
     // The person's own earlier entries in this table (memory.ts extractContext), when there are any.
     prompt: context
       ? `${extractUserPrompt(collection, transcript, { currency: locale.currency, locale: locale.locale })}\n\n${context}`
@@ -476,8 +476,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // Speech-to-text starts at once. With the key-term hint (on unless OPENROUTER_STT_KEYTERMS=false) it carries the
   // tenant's terms (src/lib/ingest/keyterms.ts), cached per process, fresh or stale; only the first capture of a tenant
   // in this process waits for the apps and tables, at most CAPTURE_KEYTERMS_WAIT_MS, then starts with what it has.
-  // Hedged and bounded (asr.ts): at most 3 paid requests per attempt (plus one to the fallback model when grok heard
-  // nothing), ~2.2 s each on a short clip. A clip that came back empty fails the capture below with a plain reason
+  // Hedged and bounded (asr.ts): at most 3 paid requests per attempt, ~2.2 s each on a short clip. A clip that came back empty fails the capture below with a plain reason
   // (decision.stt.failures keeps internal codes only; the provider's text stays in the server log and the usage log).
   // Any other failure is thrown, so the job retries the capture with backoff (src/lib/ingest/jobs.ts).
   const fresh = input.kind === "voice" && !input.heard?.trim() ? input.audio : undefined;
@@ -580,7 +579,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     const names = vocabularyNames(collections);
     stt ??= startStt(fresh, sttTerms);
     const tr = await stt;
-    // The whole wait, from the first request to the winning answer (hedge, retries and the fallback included).
+    // The whole wait, from the first request to the winning answer (hedge and retries included).
     stage("transcribe", Date.now() - t0);
     if (tr instanceof Error) {
       // A rate-limit burst, an outage, timeouts or a missing key: the job retries with backoff from the stored audio.
@@ -657,12 +656,12 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.
   const locale = await localeRead;
   const p0 = Date.now();
-  const clock = clockAt(locale.timeZone, input.recordedAt);
-  const parseCtx = { ...clock, timeZone: locale.timeZone, currency: locale.currency, locale: locale.locale };
+  const clock = clockAt(ENTRY_TZ, input.recordedAt);
+  const parseCtx = { ...clock, timeZone: ENTRY_TZ, currency: locale.currency, locale: locale.locale };
   // "the blue one" names a thing, it does not count one; "20 US dollars" is money in that currency, whatever the
   // tenant's own currency is (plan.ts withoutProformOnes, said-currency.ts).
   const values = withoutProformOnes(transcript, parseValues(transcript, parseCtx));
-  const said = saidCurrency(transcript, values, locale.locale);
+  const said = saidCurrency(transcript, values, locale.locale, locale.currency);
   const parsed = attachCurrency(values, said);
   const span = cleanTextSpan(transcript, parsed);
   const several = severalItems(transcript, parsed);
@@ -944,7 +943,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // is off the critical path of almost every capture. "Rent 1850" in a field of small amounts reads the same way as
   // "fifteen sixty nine", so a number that reads both ways is never saved on a guess: the entry is held below.
   let readings: DecimalFix[] = [];
-  if (input.kind === "voice" && decimalRecoveryOn()) {
+  if (input.kind === "voice" && cfg.decimalRecovery) {
     const suspects = decimalSuspects(target.fields, entries, transcript);
     if (suspects.length) {
       const h0 = Date.now();
@@ -1216,7 +1215,7 @@ async function fieldHistory(tenantId: string, collectionId: string, keys: string
  * per-tenant transaction lock, so two copies processed at once take turns and the second sees the first.
  */
 export async function recentResend(tx: Tx, tenantId: string, collectionId: string, kind: CaptureInput["kind"], transcript: string, captureId: string | undefined) {
-  const windowMs = dedupWindowMs();
+  const windowMs = captureConfig().dedupWindowMs;
   if (windowMs <= 0 || !transcript.trim()) return null;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`capture-dedup:${tenantId}`}))`);
   // When this capture was accepted (its row's created_at, by the database's clock); now for one without a row.
@@ -1327,9 +1326,9 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     } else {
       if (!cap.transcript.trim()) return { ok: false as const, errors: ["Nothing to save"] };
       const locale = await tenantLocale(tenantId);
-      const clock = clockAt(locale.timeZone, cap.createdAt);
+      const clock = clockAt(ENTRY_TZ, cap.createdAt);
       const extracted = await extractEntries(cap.transcript, col, clock.now, locale);
-      const parsed = parseValues(cap.transcript, { ...clock, timeZone: locale.timeZone, currency: locale.currency, locale: locale.locale });
+      const parsed = parseValues(cap.transcript, { ...clock, timeZone: ENTRY_TZ, currency: locale.currency, locale: locale.locale });
       rows = polishRows(cap.transcript, parsed, col.fields, mergeLabels(extracted.entries, {})).map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable);
       via = "extracted";
     }
@@ -1410,7 +1409,7 @@ function pastShapes(source: HabitSource, ctx: Parameters<typeof parseValues>[1])
     let shape = source.shapes.get(p.transcript);
     if (!shape) {
       const v = withoutProformOnes(p.transcript, parseValues(p.transcript, ctx));
-      const parsed = attachCurrency(v, saidCurrency(p.transcript, v, ctx.locale));
+      const parsed = attachCurrency(v, saidCurrency(p.transcript, v, ctx.locale, ctx.currency));
       shape = shapeOf(parsed, cleanTextSpan(p.transcript, parsed));
       source.shapes.set(p.transcript, shape);
     }

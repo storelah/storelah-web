@@ -121,6 +121,16 @@ test("for and to never change before a time unit, even when it is a field's unit
   assert.equal(fix("Ran to minutes", fitness), "Ran to minutes");
 });
 
+test("for and to never change before a currency name that is also an everyday word ('for real', 'to pound')", () => {
+  const real = numberContext([{ type: "currency" }], { currency: "BRL", locale: "pt-BR" });
+  const pound = numberContext([{ type: "currency" }], { currency: "GBP", locale: "en-GB" });
+  assert.equal(fix("Is it for real", real), "Is it for real");
+  assert.equal(fix("Need to pound the garlic", pound), "Need to pound the garlic");
+  // A strong homophone still reads as the number there, and a plain currency word still takes the weak ones.
+  assert.equal(fix("Bread tree pound", pound), "Bread three pound");
+  assert.equal(fix("Paid for dollars", dollars), "Paid four dollars");
+});
+
 test("a punctuation mark breaks the phrase", () => {
   assert.equal(fix("Saved for. Ringgit later"), "Saved for. Ringgit later");
 });

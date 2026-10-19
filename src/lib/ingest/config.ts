@@ -3,11 +3,12 @@
  * them without a code change. Read on every capture (cheap), so a changed env applies on the next request in dev.
  */
 
-function num(name: string, fallback: number): number {
+/** A number from the environment: `fallback` when it is unset, blank, not a number or below `min`. */
+export function envNum(name: string, fallback: number, min = -Infinity): number {
   const raw = process.env[name];
   if (raw === undefined || raw.trim() === "") return fallback;
   const n = Number(raw);
-  return Number.isFinite(n) ? n : fallback;
+  return Number.isFinite(n) && n >= min ? n : fallback;
 }
 
 export type CaptureConfig = {
@@ -79,32 +80,41 @@ export type CaptureConfig = {
   schemaCacheMs: number;
   /** Time zone of "today", "now" and relative dates (CAPTURE_TIME_ZONE). */
   timeZone: string;
+  /**
+   * How close together two identical entries must have been accepted to count as one entry sent twice
+   * (CAPTURE_DEDUP_WINDOW_MS; 0 = off). Seconds, not minutes: identical entries a minute apart are normal in many apps.
+   */
+  dedupWindowMs: number;
+  /** Whether a spoken whole number far above a field's usual amounts is read as a price whose point was lost (CAPTURE_DECIMAL_RECOVERY; 0 = off). */
+  decimalRecovery: boolean;
 };
 
 export function captureConfig(): CaptureConfig {
   return {
-    label: num("CAPTURE_T_LABEL", 0.5),
-    pick: num("CAPTURE_T_PICK", 0.6),
-    rescueTable: num("CAPTURE_RESCUE_TABLE", 0.2),
-    rescueFloor: num("CAPTURE_RESCUE_FLOOR", 0.05),
-    autosave: num("CAPTURE_AUTOSAVE_THRESHOLD", num("CAPTURE_HOLD_BELOW", 0.6)),
-    fillWeight: num("CAPTURE_FILL_WEIGHT", 1),
-    memoryWeight: num("CAPTURE_MEMORY_WEIGHT", 1.5),
-    noneDiscount: num("CAPTURE_NONE_DISCOUNT", 0.35),
-    habitWeight: num("CAPTURE_HABIT_WEIGHT", 1),
-    affinityWeight: num("CAPTURE_AFFINITY_WEIGHT", 1.5),
-    currencyMismatch: num("CAPTURE_CURRENCY_MISMATCH", 0.25),
+    label: envNum("CAPTURE_T_LABEL", 0.5),
+    pick: envNum("CAPTURE_T_PICK", 0.6),
+    rescueTable: envNum("CAPTURE_RESCUE_TABLE", 0.2),
+    rescueFloor: envNum("CAPTURE_RESCUE_FLOOR", 0.05),
+    autosave: envNum("CAPTURE_AUTOSAVE_THRESHOLD", envNum("CAPTURE_HOLD_BELOW", 0.6)),
+    fillWeight: envNum("CAPTURE_FILL_WEIGHT", 1),
+    memoryWeight: envNum("CAPTURE_MEMORY_WEIGHT", 1.5),
+    noneDiscount: envNum("CAPTURE_NONE_DISCOUNT", 0.35),
+    habitWeight: envNum("CAPTURE_HABIT_WEIGHT", 1),
+    affinityWeight: envNum("CAPTURE_AFFINITY_WEIGHT", 1.5),
+    currencyMismatch: envNum("CAPTURE_CURRENCY_MISMATCH", 0.25),
     memory: process.env.CAPTURE_MEMORY !== "false",
-    memoryBudgetMs: num("CAPTURE_MEMORY_BUDGET_MS", 150),
-    habitsCacheMs: num("CAPTURE_HABITS_CACHE_MS", 300_000),
-    thinSure: num("CAPTURE_THIN_SURE", 0.85),
+    memoryBudgetMs: envNum("CAPTURE_MEMORY_BUDGET_MS", 150),
+    habitsCacheMs: envNum("CAPTURE_HABITS_CACHE_MS", 300_000),
+    thinSure: envNum("CAPTURE_THIN_SURE", 0.85),
     calibration: process.env.CAPTURE_CALIBRATION !== "false",
-    calibrationMin: num("CAPTURE_CALIBRATION_MIN", 20),
-    calibrationPrior: num("CAPTURE_CALIBRATION_PRIOR", 8),
-    calibrationCacheMs: num("CAPTURE_CALIBRATION_CACHE_MS", 600_000),
-    spanWords: num("CAPTURE_SPAN_WORDS", 8),
-    noteWords: num("CAPTURE_NOTE_WORDS", 40),
-    schemaCacheMs: num("CAPTURE_SCHEMA_CACHE_MS", 45_000),
+    calibrationMin: envNum("CAPTURE_CALIBRATION_MIN", 20),
+    calibrationPrior: envNum("CAPTURE_CALIBRATION_PRIOR", 8),
+    calibrationCacheMs: envNum("CAPTURE_CALIBRATION_CACHE_MS", 600_000),
+    spanWords: envNum("CAPTURE_SPAN_WORDS", 8),
+    noteWords: envNum("CAPTURE_NOTE_WORDS", 40),
+    schemaCacheMs: envNum("CAPTURE_SCHEMA_CACHE_MS", 45_000),
     timeZone: process.env.CAPTURE_TIME_ZONE || "Asia/Kuala_Lumpur",
+    dedupWindowMs: envNum("CAPTURE_DEDUP_WINDOW_MS", 10_000),
+    decimalRecovery: envNum("CAPTURE_DECIMAL_RECOVERY", 1) !== 0,
   };
 }

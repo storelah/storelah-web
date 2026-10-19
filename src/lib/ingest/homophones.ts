@@ -20,7 +20,7 @@
  *  - never after an article or a possessive ("the tree", "a free ride"); the short function words (for, to, too) never
  *    before a time unit ("worked for hours" stays), and never right after a number or a currency word or within a few
  *    words of "from" ("100 ringgit to dollars", "from euro to dollars": a conversion), since there they are far more
- *    often the preposition.
+ *    often the preposition; nor before a currency name that is also an everyday word ("for real", "to pound").
  *
  * Which words are currencies and units comes from the tenant's own schema (each currency field's ISO code, each number
  * field's unit) plus the common currency names, so the rule is the same for every app. Pure and fast.
@@ -31,7 +31,9 @@
  * number only when it is the phrase they saved before with a number in that place ("<words> 7"). It runs on voice
  * captures only: it repairs what speech-to-text heard, and a typed word is what was meant.
  */
+import { DEFAULT_LOCALE_PROFILE } from "@storelah/shared/capture/locale";
 import { currencyNames, CURRENCY_WORDS, isNumberWord, moneyPrefixes } from "./parse";
+import { EVERYDAY_CURRENCY_WORDS } from "./said-currency";
 
 export { CURRENCY_WORDS };
 
@@ -86,7 +88,7 @@ const singular = (w: string) => (w.length > 3 && w.endsWith("s") && !w.endsWith(
 export function numberContext(fields: readonly NumberFieldLike[], profile: { currency?: string; locale?: string } = {}): NumberContext {
   const currencies = new Set(COMMON_CURRENCIES);
   const prefixes = new Set(moneyPrefixes(undefined));
-  const fallback = (profile.currency || "MYR").toUpperCase();
+  const fallback = (profile.currency || DEFAULT_LOCALE_PROFILE.currency).toUpperCase();
   const units = new Set<string>();
   let enabled = false;
   let wonIsCurrency = false;
@@ -159,6 +161,9 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
     // A conversion or a range ("100 ringgit to dollars", "from 5 to 10"): the weak words are the preposition there.
     if (weak && prev && (isCurrency(prev) || /^\p{N}/u.test(prev) || STRONG[prev] || WEAK[prev])) continue;
     if (weak && toks.slice(Math.max(0, i - 4), i).some((t) => t.word === "from")) continue;
+    // A currency name that is also an everyday word or verb, in that form ("for real", "to pound the garlic"; "to pounds"
+    // is still money): the preposition reading is as likely, so the weak words stay (said-currency.ts).
+    if (weak && next && EVERYDAY_CURRENCY_WORDS.has(next)) continue;
     // Right after a currency name said after its number ("20 dollars ate at", "Dollar Tree 12"), the word is the
     // ordinary one: that currency closes an amount or names something, it never opens one (only prefixes do).
     if (strong && prev && isCurrency(prev) && !ctx.prefixes.has(prev)) continue;

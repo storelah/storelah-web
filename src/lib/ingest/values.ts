@@ -24,21 +24,6 @@ import { nameFields, type SaidRows } from "./names";
 type Row = Record<string, unknown>;
 const numeric = (f: Pick<Field, "type">) => f.type === "currency" || f.type === "number";
 
-function envNum(name: string, fallback: number): number {
-  const raw = process.env[name];
-  if (raw === undefined || raw.trim() === "") return fallback;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : fallback;
-}
-
-/**
- * How close together two identical entries must have been accepted to count as one entry sent twice
- * (CAPTURE_DEDUP_WINDOW_MS; 0 = off). Seconds, not minutes: identical entries a minute apart are normal in many apps.
- */
-export const dedupWindowMs = () => envNum("CAPTURE_DEDUP_WINDOW_MS", 10_000);
-/** Whether a spoken whole number far above a field's usual amounts is read as a price whose point was lost (CAPTURE_DECIMAL_RECOVERY; 0 = off). */
-export const decimalRecoveryOn = () => envNum("CAPTURE_DECIMAL_RECOVERY", 1) !== 0;
-
 // ---------- "each" / "both" ----------
 
 /** A value said for every item: "N each", "each N", "both N", "N apiece", "N for each", Malay "setiap satu", "masing-masing". */

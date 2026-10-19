@@ -10,7 +10,7 @@ import type { Field } from "@/lib/db/schema";
 import { validateRecord } from "@/lib/registry/validate";
 import { NOT_MENTIONED, type Candidate, type JevAnswer, type ParsedValues, type RecordTable, type RecordThresholds, type ValueRole } from "./types";
 import { canonicalUnit, knownUnit } from "./parse";
-import { localDate, localIso } from "./clock";
+import { APP_TZ, localDate, localIso } from "./clock";
 
 export type BuiltRecord = {
   /** One key per field of the table; null where nothing was said. */
@@ -39,6 +39,13 @@ export type Clock = { today: string; now: string };
 export function clockAt(timeZone: string, at: Date = new Date()): Clock {
   return { today: localDate(timeZone, at), now: localIso(timeZone, at) };
 }
+
+/**
+ * The zone a captured entry's dates resolve in: the app's (APP_TZ), the zone the form, the records routes and every
+ * period query ("today", "this week") read, so a voice entry lands on the same day as one typed at that moment. The
+ * tenant's own time zone is stored (tenants.time_zone, decision.locale) for when display and queries follow it.
+ */
+export const ENTRY_TZ = APP_TZ;
 
 /**
  * Units that convert into each other: a "duration (minutes)" field takes "sejam" as 60, an "amount (ml)" field takes

@@ -183,11 +183,36 @@ test("a currency named by locale data is read next to its amount, in any tenant 
   ];
   for (const [s, code, span] of cases) {
     const v = parse(s, myr);
-    const said = saidCurrency(s, v, "en-MY");
+    const said = saidCurrency(s, v, "en-MY", "MYR");
     assert.equal(said?.code ?? null, code, s);
     const parsed = attachCurrency(v, said);
     assert.equal(cleanTextSpan(s, parsed), span, s);
     if (code) assert.deepEqual(parsed.candidates.filter((c) => c.role === "amount").map((c) => c.unit), [code], s);
+  }
+});
+
+test("a currency noun shared by several countries is the tenant's own money, never one country's unless qualified", () => {
+  const cases: [string, string, string, string | null][] = [
+    ["tacos 50 pesos", "es-MX", "MXN", null],
+    ["lunch 500 pesos", "es-CO", "COP", null],
+    ["paid 500 francs", "fr-SN", "XOF", null],
+    ["dinner 40 riyals", "en-QA", "QAR", null],
+    ["coffee 20 dirhams", "fr-MA", "MAD", null],
+    ["15 euros for paint", "de-DE", "EUR", null],
+    // A bare shared noun names no one currency in another tenant either.
+    ["tacos 50 pesos", "en-MY", "MYR", null],
+    ["fondue 30 francs", "en-MY", "MYR", null],
+    // Qualified, or a code: the foreign currency is still read.
+    ["tacos 50 Mexican pesos", "en-MY", "MYR", "MXN"],
+    ["souvenir 200 Philippine pesos", "es-MX", "MXN", "PHP"],
+    ["fondue 30 Swiss francs", "en-MY", "MYR", "CHF"],
+    ["hotel SGD 300", "en-MY", "MYR", "SGD"],
+    ["app 20 US dollars", "en-MY", "MYR", "USD"],
+    ["water 5 Saudi riyals", "en-QA", "QAR", "SAR"],
+  ];
+  for (const [s, locale, currency, code] of cases) {
+    const v = parse(s, { locale, currency });
+    assert.equal(saidCurrency(s, v, locale, currency)?.code ?? null, code, `${s} (${locale} ${currency})`);
   }
 });
 

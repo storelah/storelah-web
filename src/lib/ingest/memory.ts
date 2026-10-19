@@ -41,6 +41,11 @@ const SIMILAR_LIMIT = 5;
  * score about 0.29; a weak match weighs little anyway (memoryShares weights by similarity).
  */
 const SIMILARITY_THRESHOLD = 0.2;
+/**
+ * The longest the trigram lookup may run (statement_timeout, transaction-local). The capture stops waiting for it after
+ * CAPTURE_MEMORY_BUDGET_MS; this frees its pooled connection soon after, instead of letting a slow scan hold it.
+ */
+const LOOKUP_TIMEOUT_MS = 1_000;
 /** Longest transcript looked up (longer ones are cut): trigram similarity of a paragraph says little. */
 const MAX_LOOKUP_CHARS = 300;
 
@@ -62,7 +67,9 @@ export async function similarEntries(tenantId: string, transcript: string, limit
   try {
     const { withTenant } = await db();
     const rows = await withTenant(tenantId, async (tx) => {
-      await tx.execute(sql`select set_config('pg_trgm.similarity_threshold', ${String(SIMILARITY_THRESHOLD)}, true)`);
+      await tx.execute(
+        sql`select set_config('pg_trgm.similarity_threshold', ${String(SIMILARITY_THRESHOLD)}, true), set_config('statement_timeout', ${String(LOOKUP_TIMEOUT_MS)}, true)`,
+      );
       return tx
         .select({
           transcript: t.captures.transcript,

@@ -6,6 +6,7 @@
  * the voice pipeline, or from the LLM. One validator, three entry paths.
  */
 import { Type, type TSchema } from "@sinclair/typebox";
+import { DEFAULT_LOCALE_PROFILE } from "../capture/locale";
 import type { FieldLike } from "../domain/dto";
 import type { FieldOptions, FieldType } from "../domain/enums";
 
@@ -34,7 +35,7 @@ export const FIELD_TYPE_SHORT_LABELS: Record<FieldType, string> = {
 };
 
 /** The currency a money column reads in when it stores none and nothing else is known (the tenant default). */
-export const DEFAULT_CURRENCY = "MYR";
+export const DEFAULT_CURRENCY = DEFAULT_LOCALE_PROFILE.currency;
 
 /**
  * A column's options in a few words, as the Structure view lists them: a choice's labels, a money column's currency
