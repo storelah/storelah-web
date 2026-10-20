@@ -2,8 +2,10 @@
  * Memory from the person's own data, for DECIDE and EXTRACT. No model call and no embeddings: two small reads.
  *
  *   similarEntries   their past captures that read most like this one (Postgres pg_trgm similarity ≥ 0.2 on
- *                    captures.transcript, GIN trigram index from drizzle/0004_captures_transcript_trgm.sql), with the
- *                    table each went into and the values stored. A capture the person confirmed or corrected
+ *                    captures.transcript; the extension from drizzle/0004_captures_transcript_trgm.sql), with the
+ *                    table each went into and the values stored. No index serves it: under RLS the planner cannot use
+ *                    a trigram index (pg_trgm's `%` is not leakproof, so the tenant policy filters first), so it scans
+ *                    the tenant's own captures, bounded by LOOKUP_TIMEOUT_MS and the pipeline's memory budget. A capture the person confirmed or corrected
  *                    (status "confirmed", decision.settled) is strong memory: they said where it belongs. This is the
  *                    learning-from-corrections loop.
  *   recentRows       the newest rows of every candidate table, so the decision model sees what an entry there really

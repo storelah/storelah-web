@@ -508,39 +508,74 @@ test("tree before an amount of its own is the tree: 'Bought Christmas tree 120 r
   }
 });
 
-test("a value nobody said is not stored: a running total becomes the amount said", () => {
+test("a running total of a shown balance becomes the amount said; nothing else the model worked out is touched", () => {
   const JARS = table([field("jar", "Jar", "text"), field("amount", "Amount", "currency"), field("date", "Date", "date", { defaultNow: true })]);
   const GOALS = table([field("goal", "Goal", "text"), field("target", "Target", "currency"), field("added", "Added", "currency")]);
   const FUND = table([field("fund", "Fund", "text"), field("deposit", "Deposit", "currency"), field("note", "Note", "text")]);
-  const cases: [RecordTable, string, Record<string, unknown>, string, number][] = [
-    [JARS, "put fifty into the holiday jar", { jar: "holiday", amount: 1250 }, "amount", 50],
-    [JARS, "added 30 ringgit to the rainy day jar", { jar: "rainy day", amount: 530 }, "amount", 30],
-    [GOALS, "put twenty five into the bike goal", { goal: "bike", added: 325 }, "added", 25],
-    [FUND, "deposit 200 into the emergency fund", { fund: "emergency", deposit: 4200 }, "deposit", 200],
+  // The model added the said amount to (or took it from) the balance an earlier row it was shown holds.
+  const cases: [RecordTable, string, Record<string, unknown>, string, number, Record<string, unknown>][] = [
+    [JARS, "put fifty into the holiday jar", { jar: "holiday", amount: 1250 }, "amount", 50, { jar: "holiday", amount: 1200 }],
+    [JARS, "added 30 ringgit to the rainy day jar", { jar: "rainy day", amount: 530 }, "amount", 30, { jar: "rainy day", amount: 500 }],
+    [JARS, "took 100 out of the holiday jar", { jar: "holiday", amount: 1100 }, "amount", 100, { jar: "holiday", amount: 1200 }],
+    [GOALS, "put twenty five into the bike goal", { goal: "bike", added: 325 }, "added", 25, { goal: "bike", added: 300 }],
+    [FUND, "deposit 200 into the emergency fund", { fund: "emergency", deposit: 4200 }, "deposit", 200, { fund: "emergency", deposit: 4000 }],
   ];
-  for (const [t, said, row, key, v] of cases) {
-    const g = groundNumbers(t.fields, [row], parseValues(said, ctx), [], said);
+  for (const [t, said, row, key, v, before] of cases) {
+    const g = groundNumbers(t.fields, [row], parseValues(said, ctx), [before], said);
     assert.equal(g.rows[0][key], v, said);
     assert.deepEqual(g.fixes, [{ field: key, from: row[key], to: v, why: "unsaid" }], said);
-    assert.equal(polishRows(said, parseValues(said, ctx), t.fields, [row])[0][key], v, said);
+    // Shown to EXTRACT with its numbers, or a newest row (DECIDE sees its numbers): either is a balance the model had.
+    assert.equal(polishRows(said, parseValues(said, ctx), t.fields, [row], { shown: [before] })[0][key], v, said);
+    assert.equal(polishRows(said, parseValues(said, ctx), t.fields, [row], { recent: [before] })[0][key], v, said);
+    // No earlier row holds a balance it fits: the model's value is kept.
+    assert.equal(polishRows(said, parseValues(said, ctx), t.fields, [row])[0][key], row[key], said);
   }
-  // A said value another field holds is that field's: the total nobody said takes the other one.
-  const both = "put 25 into the bike goal, target 800";
-  assert.deepEqual(groundNumbers(GOALS.fields, [{ goal: "bike", target: 800, added: 825 }], parseValues(both, ctx), [], both).rows[0], { goal: "bike", target: 800, added: 25 });
-  // Two said amounts that could both be it: neither is guessed.
+  // Two said amounts that could each be it: the model's value is kept, nothing is guessed.
   const two = "moved 40 from the trip jar and 60 from the gift jar";
-  assert.equal(groundNumbers(JARS.fields, [{ jar: "trip", amount: 1100 }], parseValues(two, ctx), [], two).rows[0].amount, null);
-  // Worked out from what was said is kept: a per-item split, a k × N total, the total of the amounts said, a count word.
+  assert.equal(groundNumbers(JARS.fields, [{ jar: "trip", amount: 1100 }], parseValues(two, ctx), [{ amount: 1060 }, { amount: 1040 }], two).rows[0].amount, 1100);
+  // The entry's own arithmetic is the model's, even when an earlier row happens to hold one of its numbers.
+  const SALARY = table([field("what", "What", "text"), field("amount", "Amount", "currency")]);
+  const net = "salary 5000 minus 500";
+  assert.equal(groundNumbers(SALARY.fields, [{ what: "salary", amount: 4500 }], parseValues(net, ctx), [{ amount: 5000 }], net).rows[0].amount, 4500);
+  // The past-rows protection still comes first: the jar's old target the model copied is null.
+  const t = "add twenty to the bike pot";
+  assert.deepEqual(groundNumbers(POTS.fields, [{ pot: "bike", goal: 800, saved: 20 }], parseValues(t, ctx), [{ pot: "bike", goal: 800, saved: 120 }], t).rows[0], { pot: "bike", goal: null, saved: 20 });
+});
+
+test("a value the model worked out from the entry is kept: unit conversions, sums, differences, percentages, durations", () => {
+  const LEAVE = table([field("what", "What", "text"), field("days", "Days", "number")]);
+  const WEIGHT = table([field("note", "Note", "text"), field("kg", "Weight lost", "number", { unit: "kg" })]);
+  const FAST = table([field("what", "What", "text"), field("hours", "Hours", "number", { unit: "h" })]);
+  const RUNS = table([field("run", "Run", "text"), field("km", "Distance", "number", { unit: "km" })]);
+  const MONEY = table([field("what", "What", "text"), field("amount", "Amount", "currency")]);
+  const SLEEP = table([field("what", "What", "text"), field("hours", "Hours slept", "number")]);
+  const BOOK = table([field("book", "Book", "text"), field("pages", "Pages read", "number")]);
+  const cases: [RecordTable, string, Record<string, unknown>, string, Record<string, unknown>[]][] = [
+    [LEAVE, "holiday 2 weeks", { what: "holiday", days: 14 }, "days", [{ days: 5 }, { days: 3 }]],
+    [WEIGHT, "lost 5 lbs", { note: "lost", kg: 2.27 }, "kg", [{ kg: 1 }, { kg: 0.5 }]],
+    [FAST, "fasted 1 day", { what: "fasted", hours: 24 }, "hours", [{ hours: 16 }, { hours: 18 }]],
+    [RUNS, "ran 5 miles", { run: "ran", km: 8.05 }, "km", [{ km: 10 }, { km: 5 }]],
+    [MONEY, "rent one point two k", { what: "rent", amount: 1200 }, "amount", [{ amount: 1150 }, { amount: 300 }]],
+    [MONEY, "salary 5000 minus 500", { what: "salary", amount: 4500 }, "amount", [{ amount: 4800 }, { amount: 200 }]],
+    [MONEY, "lunch RM 12 and tip 10 percent", { what: "lunch", amount: 13.2 }, "amount", [{ amount: 15 }, { amount: 8.5 }]],
+    [SLEEP, "slept from 11 to 7", { what: "slept", hours: 8 }, "hours", [{ hours: 6 }, { hours: 7.5 }]],
+    [BOOK, "pages 10 to 45", { book: "book", pages: 35 }, "pages", [{ pages: 20 }, { pages: 12 }]],
+  ];
+  for (const [t, said, row, key, before] of cases) {
+    const parsed = parseValues(said, ctx);
+    const g = groundNumbers(t.fields, [row], parsed, before, said);
+    assert.equal(g.rows[0][key], row[key], said);
+    assert.deepEqual(g.fixes, [], said);
+    assert.equal(polishRows(said, parsed, t.fields, [row], { shown: before, recent: before })[0][key], row[key], said);
+    assert.equal(polishRows(said, parsed, t.fields, [row])[0][key], row[key], said);
+  }
+  // Worked out from what was said is kept as before: a per-item split, a k × N total, the total of the amounts said, a count word.
   const BOOKSHOP = table([field("item", "Item", "text"), field("qty", "Qty", "number"), field("price", "Price", "currency")]);
   const kept: [RecordTable, string, Record<string, unknown>, string][] = [
     [BOOKSHOP, "3 notebooks for 30 ringgit", { item: "notebooks", qty: 3, price: 10 }, "price"],
     [BOOKSHOP, "4 pens at 2.50 each", { item: "pens", qty: 4, price: 10 }, "price"],
     [SHOP, "cake 12 ringgit and candles 3 ringgit", { product: "cake and candles", price: 15 }, "price"],
     [BOOKSHOP, "a couple of mangoes for 10 ringgit", { item: "mangoes", qty: 2, price: 5 }, "price"],
-    [JARS, "put fifty into the holiday jar", { jar: "holiday", amount: 50 }, "amount"],
   ];
   for (const [t, said, row, key] of kept) assert.equal(groundNumbers(t.fields, [row], parseValues(said, ctx), [], said).rows[0][key], row[key], said);
-  // The past-rows protection still comes first: the jar's old target the model copied is null, not the amount said.
-  const t = "add twenty to the bike pot";
-  assert.deepEqual(groundNumbers(POTS.fields, [{ pot: "bike", goal: 800, saved: 20 }], parseValues(t, ctx), [{ pot: "bike", goal: 800, saved: 120 }], t).rows[0], { pot: "bike", goal: null, saved: 20 });
 });

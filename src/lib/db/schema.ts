@@ -310,8 +310,8 @@ export const captures = pgTable(
     uniqueIndex("captures_tenant_client_key").on(t.tenantId, t.clientKey),
     // The resume sweep reads only unfinished rows; partial, so it stays tiny.
     index("captures_processing").on(t.updatedAt).where(sql`status = 'processing'`),
-    // Memory: past captures that read like a new one (pg_trgm `%`, src/lib/ingest/memory.ts). Migration 0004.
-    index("captures_transcript_trgm").using("gin", t.transcript.op("gin_trgm_ops")),
+    // No trigram index for memory's `%` lookup (src/lib/ingest/memory.ts): under RLS the planner cannot use one (pg_trgm's
+    // operators are not leakproof, so the tenant policy filters first), so the lookup scans the tenant's own captures.
     tenantPolicy("captures", [["collection_id", "collections"]]),
   ],
 ).enableRLS();

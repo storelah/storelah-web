@@ -1,8 +1,6 @@
 -- Memory for the capture pipeline (src/lib/ingest/memory.ts similarEntries): a person's past captures that read like a
 -- new one, by trigram similarity (`transcript % $1`, ordered by similarity()). pg_trgm ships with Postgres.
--- The GIN index on captures.transcript (schema.ts captures_transcript_trgm, in this migration's snapshot) is NOT built
--- here: drizzle runs every pending migration in one transaction, so a plain CREATE INDEX would block capture inserts
--- for the whole build and keep the locks of the migrations before it (0003's ALTER TABLE tenants) until then.
--- scripts/migrate.ts builds it after this transaction, CONCURRENTLY (scripts/migrate-plan.ts CONCURRENT_INDEXES).
--- Until it exists the `%` lookup scans the tenant's captures, under the memory budget (CAPTURE_MEMORY_BUDGET_MS).
+-- No trigram index on captures.transcript: under RLS the planner cannot use one (pg_trgm's `%` is not leakproof, so the
+-- tenant policy filters first), so the lookup scans the tenant's own captures under its statement_timeout and the
+-- memory budget (CAPTURE_MEMORY_BUDGET_MS). (Comment only; the statement below is unchanged.)
 CREATE EXTENSION IF NOT EXISTS pg_trgm;

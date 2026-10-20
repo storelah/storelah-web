@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { classify, CONCURRENT_INDEXES, describeDbError, LEGACY_TAIL, migrateLockTimeout, pendingAfter } from "../../scripts/migrate-plan";
+import { classify, describeDbError, LEGACY_TAIL, migrateLockTimeout, pendingAfter } from "../../scripts/migrate-plan";
 
 const drizzleDir = path.resolve(import.meta.dirname, "../../drizzle");
 const journal = JSON.parse(fs.readFileSync(path.join(drizzleDir, "meta/_journal.json"), "utf8")) as { entries: { tag: string; when: number }[] };
@@ -70,15 +70,11 @@ test("database errors are described with code and object names, without the deta
   assert.doesNotMatch(text, /params/);
 });
 
-test("concurrent indexes: declared in the schema, built only after drizzle's transaction, never inside a migration", () => {
+test("no trigram index on captures: under RLS the planner cannot use it, so neither the schema nor a migration has one", () => {
   const schema = fs.readFileSync(path.resolve(import.meta.dirname, "../../src/lib/db/schema.ts"), "utf8");
   const migrations = journal.entries.map((e) => fs.readFileSync(path.join(drizzleDir, `${e.tag}.sql`), "utf8")).join("\n");
-  for (const index of CONCURRENT_INDEXES) {
-    assert.match(schema, new RegExp(`index\\("${index.name}"\\)`), `${index.name} is declared in schema.ts`);
-    assert.match(index.create, /^CREATE INDEX CONCURRENTLY IF NOT EXISTS /);
-    assert.ok(index.create.includes(`"${index.name}"`) && index.create.includes(`ON "${index.table}"`));
-    assert.doesNotMatch(migrations, new RegExp(`CREATE INDEX[^;]*"${index.name}"`), `${index.name} is not built inside the migrator's transaction`);
-  }
+  assert.doesNotMatch(schema, /gin_trgm_ops/);
+  assert.doesNotMatch(migrations, /CREATE INDEX[^;]*gin_trgm_ops/i);
 });
 
 test("the migration lock timeout: a Postgres duration, else 10s", () => {

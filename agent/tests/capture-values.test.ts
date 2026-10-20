@@ -308,6 +308,44 @@ test("keepSaid: never a total, a correction, change in the same sentence, an 'ea
   assert.deepEqual(amountsOf(polish(t, EXPENSES.fields, [{ item: "coffee", cost: 22.05 }, { item: "chicken rice", cost: 10 }]), "cost"), [5, 10]);
 });
 
+test("keepSaid: an amount that is context for another (a discount, the note paid with, a share, a budget) is never a row", () => {
+  const same = (t: string, rows: Record<string, unknown>[], fields = EXPENSES.fields) => {
+    const key = fields.find((f) => f.type === "currency")!.key;
+    assert.deepEqual(amountsOf(polish(t, fields, rows), key), amountsOf(rows, key), t);
+  };
+  same("Shirt RM 100. Got RM 20 discount.", [{ item: "Shirt", cost: 100 }]);
+  same("Shirt RM 100. Got RM 20 discount.", [{ item: "Shirt", cost: 80 }]);
+  same("Coffee RM 8. Paid with a RM 100 note.", [{ item: "Coffee", cost: 8 }]);
+  same("Dinner RM 120. My share is RM 40.", [{ item: "Dinner share", cost: 40 }]);
+  same("Groceries RM 85. Budget was RM 100.", [{ item: "Groceries", cost: 85 }]);
+  same("Petrol RM 60. Last week it was RM 55.", [{ item: "Petrol", cost: 60 }]);
+  same("Bought shoes RM 250. Refund of RM 100 coming.", [{ item: "shoes", cost: 250 }]);
+  same("Baju RM 100. Dapat diskaun RM 20.", [{ item: "Baju", cost: 100 }]);
+  same("Makan RM 30. Bahagian saya RM 10.", [{ item: "Makan", cost: 30 }]);
+  // A list the model read does not make a context amount an item either.
+  same("Coffee RM 8, cake RM 12, paid with a RM 50 note", [{ item: "Coffee", cost: 8 }, { item: "cake", cost: 12 }]);
+  same("Lunch RM 12, parking RM 5, tip RM 2", [{ item: "Lunch", cost: 12 }, { item: "parking", cost: 5 }]);
+  same("Rice RM 3, eggs RM 7, balance RM 40", [{ item: "Rice", cost: 3 }, { item: "eggs", cost: 7 }]);
+  // One row and one sentence: never a list, whatever the other amount is.
+  same("Dinner RM 120 for three, my share RM 40", [{ item: "Dinner", cost: 40 }]);
+});
+
+test("keepSaid: a list said by voice keeps the amounts the model left out", () => {
+  // Two rows read: the middle amount, said on its own between two items, is a list element.
+  let t = "Twenty two ringgit coffee, five ringgit, and chicken rice ten";
+  assert.deepEqual(amountsOf(polish(t, EXPENSES.fields, [{ item: "coffee", cost: 22 }, { item: "chicken rice", cost: 10 }]), "cost"), [22, 5, 10]);
+  // One row read of an entry that is two sentences, each an item with its amount: a list too.
+  t = "Fifty ringgit on petrol today. I also did servicing about 1250 ringgit";
+  let out = polish(t, EXPENSES.fields, [{ item: "servicing", cost: 1250 }]);
+  assert.deepEqual(amountsOf(out, "cost"), [50, 1250]);
+  assert.equal(out[0].item, "petrol");
+  out = polish(t, EXPENSES.fields, [{ item: "petrol", cost: 50 }, { item: "servicing", cost: 1250 }]);
+  assert.deepEqual(amountsOf(out, "cost"), [50, 1250], "both rows read: nothing added");
+  // A third item in a list the model read, in a clause that names it.
+  t = "Lunch RM 12, parking RM 5, and a phone case RM 25";
+  assert.deepEqual(amountsOf(polish(t, EXPENSES.fields, [{ item: "Lunch", cost: 12 }, { item: "phone case", cost: 25 }]), "cost"), [12, 5, 25]);
+});
+
 test("a reading said after a measurement word is never money and never a row of its own (car, gym, reading)", () => {
   const SERVICE = [field("job", "Job", "text"), field("cost", "Cost", "currency"), field("odometer", "Odometer", "number", { unit: "km" })];
   const SERVICE_NO_ODO = [field("job", "Job", "text"), field("cost", "Cost", "currency")];

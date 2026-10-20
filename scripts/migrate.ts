@@ -15,14 +15,11 @@
  *
  * Migration statements wait at most DB_MIGRATE_LOCK_TIMEOUT (10s) for a table lock, so an ALTER TABLE queued behind a
  * long transaction fails the step (the old deployment keeps serving; retry the deploy) instead of stalling every reader
- * of that table. After drizzle's transaction, the indexes of scripts/migrate-plan.ts CONCURRENT_INDEXES are built with
- * CREATE INDEX CONCURRENTLY, which does not block writes and cannot run inside that transaction.
+ * of that table.
  *
- * Holds a session advisory lock while it reads and migrates, so two deploys at once take turns, and releases it before
- * the concurrent index builds: CREATE INDEX CONCURRENTLY waits for every older transaction, including another deploy's
- * session waiting for that lock, which would wait forever for this one. The builds take a second lock with a try
- * instead: a deploy that finds it held leaves the (idempotent) builds to the one holding it. Connects with DATABASE_DIRECT_URL
- * (DDL and the lock need a real session, not PgBouncer), else DATABASE_URL. Prints counts and object names only.
+ * Holds a session advisory lock while it reads and migrates, so two deploys at once take turns. Connects with
+ * DATABASE_DIRECT_URL (DDL and the lock need a real session, not PgBouncer), else DATABASE_URL. Prints counts and object
+ * names only.
  *
  * Usage: pnpm db:migrate            adopt (when needed) and migrate
  *        pnpm db:migrate --dry-run  report what it would do; writes nothing
@@ -35,14 +32,12 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
-import { classify, CONCURRENT_INDEXES, describeDbError, migrateLockTimeout, pendingAfter, type LastRow } from "./migrate-plan";
+import { classify, describeDbError, migrateLockTimeout, pendingAfter, type LastRow } from "./migrate-plan";
 
 const MIGRATIONS_FOLDER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../drizzle");
 const BASELINE_TAG = "0000_baseline";
 /** An arbitrary, fixed key for pg_advisory_lock: "storelah db:migrate". */
 const LOCK_KEY = 7_340_211_905;
-/** Another fixed key, taken with a try, for the concurrent index builds after the migration lock is released. */
-const INDEX_LOCK_KEY = 7_340_211_906;
 
 const log = (msg: string) => console.log(`db:migrate: ${msg}`);
 
@@ -115,8 +110,6 @@ async function main(): Promise<number> {
     }
 
     if (dryRun) {
-      const missing = await missingIndexes(client);
-      if (missing.length) log(`dry run: would build ${missing.length} index(es) concurrently afterwards: ${missing.join(", ")}.`);
       if (state.kind === "legacy") log(`dry run: would record ${BASELINE_TAG} as applied (created_at ${baseline.folderMillis}) without running it.`);
       log("dry run: nothing was changed.");
       return 0;
@@ -146,49 +139,10 @@ async function main(): Promise<number> {
     await client.query(`set lock_timeout = '${lockTimeout}'`);
     await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
     log(pending.length ? `applied ${pending.length} migration(s).` : "nothing to apply.");
-    // Released before the concurrent builds (see the header): a deploy waiting for it would never let them finish.
-    await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]);
-    locked = false;
-    // A concurrent build waits for older transactions to finish but blocks no reads or writes meanwhile.
-    await client.query("set lock_timeout = 0");
-    const got = (await client.query<{ ok: boolean }>("select pg_try_advisory_lock($1) as ok", [INDEX_LOCK_KEY])).rows[0].ok;
-    if (!got) {
-      log("another deploy is building the concurrent indexes; leaving them to it.");
-      return 0;
-    }
-    try {
-      await buildConcurrentIndexes(client);
-    } finally {
-      await client.query("select pg_advisory_unlock($1)", [INDEX_LOCK_KEY]).catch(() => {});
-    }
     return 0;
   } finally {
     if (locked) await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => {});
     await client.end();
-  }
-}
-
-/** The CONCURRENT_INDEXES that are missing or invalid, by name. */
-async function missingIndexes(client: Client): Promise<string[]> {
-  const names = CONCURRENT_INDEXES.map((i) => i.name);
-  const { rows } = await client.query<{ name: string }>(
-    `select c.relname as name from pg_index i join pg_class c on c.oid = i.indexrelid join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'public' and c.relname = any($1::text[]) and i.indisvalid`,
-    [names],
-  );
-  const valid = new Set(rows.map((r) => r.name));
-  return names.filter((n) => !valid.has(n));
-}
-
-/** Builds each missing CONCURRENT_INDEXES entry; an invalid leftover of an interrupted build is dropped first. */
-async function buildConcurrentIndexes(client: Client): Promise<void> {
-  const missing = new Set(await missingIndexes(client));
-  for (const index of CONCURRENT_INDEXES) {
-    if (!missing.has(index.name)) continue;
-    const started = Date.now();
-    await client.query(`drop index concurrently if exists "public"."${index.name}"`);
-    await client.query(index.create);
-    log(`built index ${index.name} on ${index.table} concurrently (${Date.now() - started} ms).`);
   }
 }
 

@@ -10,7 +10,8 @@
  *   sameEntry        the identical entry accepted again seconds apart (a double tap) is the same entry sent twice
  *   groundNumbers    a number the entry never said is not copied from the person's earlier rows, two numbers said
  *                    apart are never fused into one decimal ("22 ringgit coffee, 5 ringgit" is not 22.05 or 22.5), and
- *                    a fraction nobody said is not added to a said number ("<item> 14 and a <item> 2" is not 14.5)
+ *                    a fraction nobody said is not added to a said number ("<item> 14 and a <item> 2" is not 14.5),
+ *                    and a said number is not added to an earlier row's balance (a running total); nothing else
  *   oneTake          an utterance that is one take said again ("<item> ten, <item> ten") is read as that one take
  *   keepPlaced       the one value the record builder placed is kept when the model's one row dropped every number
  *   keepSaid         an amount said with its currency that the model left out of every row of a list is its own row
@@ -107,7 +108,9 @@ export type TablePast = { said?: SaidRows[]; recent?: Row[]; shown?: Row[] };
  * phrase, numbers the entry never said dropped or unfused, "each" lists split, repeated takes folded.
  */
 export function polishRows(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[], past: TablePast = {}): Row[] {
-  const ground = groundNumbers(fields, cleanTextFields(fields, rows), parsed, past.shown ?? [], transcript);
+  // Copies are checked against the rows EXTRACT saw with their numbers; a running total against every earlier value of
+  // the table the models were shown (the newest rows reach DECIDE with their numbers).
+  const ground = groundNumbers(fields, cleanTextFields(fields, rows), parsed, past.shown ?? [], transcript, [...(past.shown ?? []), ...(past.recent ?? [])]);
   // An amount the model fused with a later one and that was read as corrected by it stays out (groundNumbers "fused").
   const corrected = ground.fixes.filter((f) => f.why === "fused").map((f) => Math.trunc(f.from));
   const grounded = measuresNotMoney(transcript, parsed, fields, keepSaid(transcript, parsed, fields, ground.rows, corrected));
@@ -135,17 +138,38 @@ const CORRECTION = /\b(?:no|nope|sorry|i mean|actually|wait|correction|scratch t
 /** Where a clause ends: a comma, a full stop and the like. */
 const CLAUSE_END = /[,.;:!?]/;
 const SENTENCE_END = /[.;!?]/;
+/**
+ * Words that make an amount context for another one, not an item of its own: a part of it, a reduction, what paid it,
+ * what came back, a limit, an earlier or a running figure, a rate. Grammar of money talk, English and Malay, not anyone's
+ * items. A clause holding one never becomes a row here.
+ */
+const RELATION =
+  /\b(?:discount(?:ed|s)?|off|cash\s?back|change|note|share|split|budget(?:ed)?|limit|last|previous(?:ly)?|before|earlier|was|were|used to|refund(?:ed|s)?|deposit|balance|total|subtotal|tip|tax|service charge|each|per|average|diskaun|potongan|baki|duit kecil|duit kertas|bahagian|bajet|minggu lepas|bulan lepas|tahun lepas|kali lepas|dulu|sebelum|pulangan|bayaran balik|cagaran|jumlah|cukai|setiap|seorang|sebiji|purata)\b/i;
+/** Words that name nothing: pronouns, articles, joiners, light verbs and time words, English and Malay. */
+const FUNCTION_WORDS = new Set([
+  "i", "me", "my", "we", "our", "you", "your", "it", "its", "this", "that", "these", "those", "he", "she", "they", "them", "the", "a", "an", "and",
+  "or", "but", "so", "then", "also", "plus", "too", "just", "only", "about", "around", "roughly", "for", "on", "at", "in", "of", "to", "with", "from",
+  "is", "are", "be", "been", "did", "do", "does", "done", "got", "get", "had", "have", "has", "paid", "pay", "spent", "spend", "cost", "costs",
+  "bought", "buy", "today", "yesterday", "now", "again", "another", "one", "saya", "aku", "kami", "kita", "dia", "ini", "itu", "tu", "dan", "atau",
+  "juga", "lagi", "pastu", "lepas", "untuk", "pada", "di", "ke", "dari", "dengan", "yang", "beli", "bayar", "hari", "semalam", "tadi",
+]);
 
 /**
- * An amount said as money (with its currency) that the model left out of every row is kept as a row of its own
- * ("<amount> on <thing>. I also did <thing> about <amount>" read as the second row only; "<amount> <item>, <amount>,
- * and <item>, <amount>" read without the middle one). Rows the model returned are never removed or changed here; one
- * is only added, and only for a value the entry said as money that is:
+ * An amount said as money (with its currency) that the model left out of every row of a list is kept as a row of its
+ * own ("<amount> <item>, <amount>, and <item> <amount>" read without the middle one; "<amount> on <item>. I also did
+ * <item> about <amount>" read as the second row only). Conservative: the model's reading stands unless the entry is
+ * plainly a list of priced items and this amount is one of them. Rows the model returned are never removed or changed;
+ * one is only added, for a value the entry said as money that is:
  *  - not in any row already (in any numeric field), not the total of the rows or of the other amounts said, and not
  *    the whole or the cents of a row's value;
  *  - not taken back: no correction word ("no", "sorry", "I mean") between it and the next value said;
- *  - its own entry: the model read a list (two rows or more), or it is in a sentence of its own, apart from every
- *    amount the rows hold ("paid <amount>, change <amount>" stays one row).
+ *  - an item of a list: the model read a list (two rows or more), or the entry is two sentences, each an item clause
+ *    with its own amount said with its currency, the model's one row holding the other;
+ *  - an item itself: its own clause names something (a word that is neither a function word nor a relation word), or,
+ *    in a list the model read, is nothing but the amount (a list element whose item was said with its neighbour);
+ *  - never in a clause with a relation word (RELATION: discount, change, note, share, budget, last week, was, refund,
+ *    deposit, balance, total, tip, tax, each, per and the like), or a one-row entry whose row's clause has one: that
+ *    amount is context for another, not an item.
  * `corrected`: amounts already read as taken back (the whole part of a value the model fused with a later one).
  * Only for a table with one money field, whose rows hold only amounts the entry said, and never in an "each" list
  * (splitEach decides those rows). The new row takes the words of its own clause as its name, when they name
@@ -175,6 +199,35 @@ export function keepSaid(transcript: string, parsed: ParsedValues, fields: Field
     while (to < transcript.length && !SENTENCE_END.test(transcript[to])) to++;
     return [from, to] as const;
   };
+  // An amount's own clause: from the previous value or clause mark to the next one; the words it names, cleaned; whether
+  // it is nothing but the amount; whether it holds a relation word.
+  const clauseOf = (c: Candidate) => {
+    let from = c.span[0];
+    while (from > 0 && !CLAUSE_END.test(transcript[from - 1]) && !values.some((o) => o !== c && o.span[1] === from)) from--;
+    let to = c.span[1];
+    while (to < transcript.length && !CLAUSE_END.test(transcript[to]) && !values.some((o) => o !== c && o.span[0] === to)) to++;
+    const clause = transcript.slice(from, to);
+    const inner = { ...parsed, candidates: parsed.candidates.filter((o) => o.span[0] >= from && o.span[1] <= to).map((o) => ({ ...o, span: [o.span[0] - from, o.span[1] - from] as [number, number] })) };
+    const words = cleanTextSpan(clause, inner);
+    const rest = `${transcript.slice(from, c.span[0])} ${transcript.slice(c.span[1], to)}`;
+    return {
+      words,
+      names: wordsOf(words).some((w) => !FUNCTION_WORDS.has(w) && !RELATION.test(w)),
+      bare: wordsOf(rest).every((w) => /^(?:and|dan|then|also|plus|juga|lagi|pastu)$/.test(w)),
+      relation: RELATION.test(clause),
+    };
+  };
+  // The model's one row as one item of a two-sentence list: its amount said with its currency in a sentence of its own,
+  // in a clause that names an item and holds no relation word.
+  const heldItem = (c: Candidate) => {
+    if (rows.length !== 1) return false;
+    const [s0, s1] = sentenceOf(c);
+    return amounts.some((o) => {
+      if (o === c || !withCurrency(o) || !close(o.value as number, held[0]) || (o.span[0] >= s0 && o.span[1] <= s1)) return false;
+      const own = clauseOf(o);
+      return own.names && !own.relation;
+    });
+  };
   const text = fields.find((f) => f.type === "text" && !isNoteLike(f));
   const named = (words: string) => rows.some((r) => text && typeof r[text.key] === "string" && (r[text.key] as string).toLowerCase().includes(words.toLowerCase()));
   const out = [...rows];
@@ -188,18 +241,13 @@ export function keepSaid(transcript: string, parsed: ParsedValues, fields: Field
     if (CORRECTION.test(transcript.slice(c.span[1], next ? next.span[0] : undefined))) continue;
     const [s0, s1] = sentenceOf(c);
     const alone = !amounts.some((o) => o !== c && inRows(o.value as number) && o.span[0] >= s0 && o.span[1] <= s1);
-    if (rows.length < 2 && !alone) continue;
-    // Its own clause: from the previous value or clause mark to the next one.
-    let from = c.span[0];
-    while (from > 0 && !CLAUSE_END.test(transcript[from - 1]) && !values.some((o) => o !== c && o.span[1] === from)) from--;
-    let to = c.span[1];
-    while (to < transcript.length && !CLAUSE_END.test(transcript[to]) && !values.some((o) => o !== c && o.span[0] === to)) to++;
-    const clause = transcript.slice(from, to);
-    const inner = { ...parsed, candidates: parsed.candidates.filter((o) => o.span[0] >= from && o.span[1] <= to).map((o) => ({ ...o, span: [o.span[0] - from, o.span[1] - from] as [number, number] })) };
-    const words = cleanTextSpan(clause, inner);
+    const own = clauseOf(c);
+    if (own.relation) continue;
+    const list = rows.length >= 2 ? own.names || own.bare : alone && own.names && heldItem(c);
+    if (!list) continue;
     const row: Row = Object.fromEntries(Object.entries(rows[0]).filter(([k]) => !fields.some((f) => f.key === k && (numeric(f) || f.type === "text"))));
     row[m.key] = v;
-    if (text && words && /\p{L}/u.test(words) && !named(words)) row[text.key] = words;
+    if (text && own.words && /\p{L}/u.test(own.words) && !named(own.words)) row[text.key] = own.words;
     // In the order said: before the first row whose amount was said after this one.
     const at = out.findIndex((r) => {
       const said = typeof r[m.key] === "number" ? values.find((o) => close(o.value as number, r[m.key] as number)) : undefined;
@@ -264,6 +312,8 @@ function reading(transcript: string, c: Candidate, extra: ReadonlySet<string>): 
  *    reading, the reading goes there (on that row, or on the first row when that row is only the reading);
  *  - a row left with no number and nothing named but the measurement word ("odometer") is dropped, when other rows
  *    remain: the model split the reading into a row of its own.
+ *  - a money value nobody said that is one reading plus one amount said with its currency is that amount (the model
+ *    added the reading into the price).
  * Only when the entry says some amount with its currency, so the money it means is known. Unchanged otherwise.
  */
 export function measuresNotMoney(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[]): Row[] {
@@ -288,6 +338,21 @@ export function measuresNotMoney(transcript: string, parsed: ParsedValues, field
   };
   const hasNumber = (r: Row) => fields.some((f) => numeric(f) && typeof r[f.key] === "number");
   let out = rows.map((r) => ({ ...r }));
+  // A money value nobody said that is a reading plus one amount said with its currency ("<job> RM 230, odometer 46000"
+  // saved as 46230) is that amount: the reading was added into the price.
+  const priced = parsed.candidates.filter((c) => c.role === "amount" && !!c.unit && typeof c.value === "number" && !reading(transcript, c, extra)).map((c) => c.value as number);
+  for (const r of out) {
+    for (const m of money) {
+      const v = r[m.key];
+      if (typeof v !== "number" || said(v, parsed)) continue;
+      const hits = [...new Set(priced.filter((a) => readings.some((x) => close(v, a + x.value))))];
+      if (hits.length !== 1) continue;
+      r[m.key] = hits[0];
+      const fused = readings.find((x) => close(v, hits[0] + x.value))!;
+      const nf = target(fused.label);
+      if (nf && !out.some((x) => typeof x[nf.key] === "number" && close(x[nf.key] as number, fused.value))) r[nf.key] = fused.value;
+    }
+  }
   const drop = new Set<Row>();
   for (const { value, label } of readings) {
     const nf = target(label);
@@ -358,7 +423,8 @@ function said(v: number, parsed: ParsedValues): boolean {
 export type NumberFix = { field: string; from: number; to: number | null; why: "copied" | "fused" | "fraction" | "unsaid" };
 
 /**
- * The LLM's numbers checked against what the entry says, for the two mistakes it makes from its context:
+ * The LLM's numbers checked against what the entry says, for the mistakes it is known to make, and only those (any
+ * other value it returns is trusted as it is):
  *  - copied: a number the entry never says (in any unit) that is the same field's value in one of the earlier rows the
  *    model was shown (`past`) is that row's value, not this entry's ("put 50 into the trip jar" keeping the jar's old
  *    target and balance): it becomes null. Not a plain number field holding the count a word the parser does not
@@ -372,19 +438,16 @@ export type NumberFix = { field: string; from: number; to: number | null; why: "
  *    and a <item> 2" read as 14.5): it becomes the number said. A fraction said after the whole part, up to the end of
  *    the next value said, is the model's to add, however the parser read it ("<N> <unit> and a half" as N and 0.5,
  *    "<N> and three quarter <unit>" as N and 0.75, "<N> and 1/2" as a date, "<N> and ½" as nothing).
- *  - unsaid: any other number the entry never said, in any unit, that is not worked out from what it said (a per-item
- *    split or a k × N total of two said numbers, a count word's split, a percentage, the total of the amounts said) nor
- *    a plain number field's count word, and whose whole part was not said either (that is a decimal, above): a running
- *    total or a balance the model computed ("put fifty into the trip jar" saved as 1250, the jar's 1200 plus 50). It
- *    becomes the one said value that fits the field (an amount or a bare number for money, a number for a number field,
- *    not one another field of the row holds), or null when several fit (or none, for money). An entry that says no
- *    number at all, or none a number field can hold, keeps the model's reading: it read the value from words ("an
- *    hour", "a week"). The value written with other separators ("1.234,50" read by a parser told another locale) is
- *    said;
+ *  - unsaid: a running total or a copied balance, the one case of the model's own arithmetic that is a known failure:
+ *    a number the entry never said that is a said number plus or minus the same field's value in an earlier row the
+ *    models were shown (`shown`), and not the entry's own arithmetic of two numbers it says ("put fifty into the trip
+ *    jar" saved as 1250, the jar's shown 1200 plus 50). It becomes that said number (none or several: kept). Every
+ *    other value the model worked out is kept as it is: a unit conversion ("2 weeks" as 14 days, "5 lbs" in kg), a
+ *    sum, a difference, a percentage, a duration ("from 11 to 7" as 8), a count word, a value read from words;
  * A compound measure in a number field (a number, then right after it a smaller count of a smaller unit: "2 hours 30
  * minutes" = 2.5, "3 kg 200 g" = 3.2) is said as the model reads it and is never touched.
  */
-export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues, past: Row[] = [], transcript = ""): { rows: Row[]; fixes: NumberFix[] } {
+export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues, past: Row[] = [], transcript = "", shown: Row[] = past): { rows: Row[]; fixes: NumberFix[] } {
   const fixes: NumberFix[] = [];
   const nums = parsed.candidates.filter((c) => typeof c.value === "number" && (c.role === "amount" || c.role === "number" || c.role === "quantity"));
   // A number said with its decimals or fraction right after it ("one point five", "1 1/2", "3,5") that the parser read
@@ -412,49 +475,19 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
   const counts = countsSaid(transcript);
   const close = (x: number, y: number) => Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(y));
   const saidValues = nums.map((c) => c.value as number).filter((x) => x > 0);
-  const amounts = nums.filter((c) => c.role === "amount" && (c.value as number) > 0).map((c) => c.value as number);
-  // A reading said after a measurement word ("odometer 46000") is never money: not a total's part, not the amount lost.
-  const measures = measureFieldWords(fields);
-  const readings = new Set(nums.filter((c) => reading(transcript, c, measures)).map((c) => c.value as number));
-  const heldElsewhere = (f: Field, row: Row, x: number) => fields.some((g) => g.key !== f.key && numeric(g) && typeof row[g.key] === "number" && close(row[g.key] as number, x));
-  // A value worked out from what was said, which the model may write: a per-item split or a k × N total of two said
-  // numbers ("3 books for 30" as 10 each), a count word's split ("a couple for 10" as 5), a percentage of a said amount,
-  // or the total of the amounts said.
-  // A total counts only over values no other field of the row holds ("target 800, put 25" is not 825 added).
-  const derived = (v: number, f: Field, row: Row) => {
-    // A reading ("odometer 46000") adds to no money total.
-    const free = (xs: number[]) => xs.filter((x) => !heldElsewhere(f, row, x) && !(f.type === "currency" && readings.has(x)));
-    const total = (xs: number[]) => xs.length > 1 && close(v, xs.reduce((x, y) => x + y, 0));
-    if (total(free(amounts)) || total(free(saidValues)) || written(v)) return true;
-    // The parser's values and the numbers written as digits, whatever role the parser gave them ("at 2.50 each" as a time).
-    const xs = [...saidValues, ...digits];
-    const by = [...xs, ...[...counts].filter((k) => k >= 2)];
-    return xs.some((x, i) => by.some((y, j) => j !== i && (close(v, x / y) || close(v, x * y) || close(v, (x * y) / 100))));
-  };
-  // The value as written in the entry with other separators ("1.234,50" read by a parser told a point locale): said.
-  const runs = (transcript.match(/\d[\d.,']*\d|\d/g) ?? []).map((r) => r.replace(/\D/g, ""));
-  const digits = (transcript.match(/\d+(?:\.\d+)?/g) ?? []).map(Number).filter((x) => x > 0 && !saidValues.some((y) => close(x, y)));
-  const written = (v: number) => {
-    const [whole, dec = ""] = String(v).split(".");
-    return runs.some((r) => r === whole + dec || (dec.length === 1 && r === `${whole}${dec}0`));
-  };
-  // The one said value a field can hold, in place of a value nobody said ("put fifty into the trip jar" read as the jar's
-  // running total 1250): a money field takes an amount or a bare number, a number field a number or a quantity; a value
-  // another numeric field of the row already holds is that field's. One such value: it; several, or none for money: null.
-  // An entry that says no number at all, or none a number field can hold, leaves the model's reading (undefined): it
-  // read the value from words ("an hour", "mangoes" as a count).
-  const saidFor = (f: Field, row: Row): number | null | undefined => {
-    if (saidValues.length === 0) return undefined;
-    const held = (x: number) => heldElsewhere(f, row, x);
-    const fits = new Set(
-      nums
-        .filter((c) => (c.value as number) > 0 && (f.type === "currency" ? (c.role === "amount" || (c.role === "number" && !c.unit)) && !reading(transcript, c, measures) : c.role !== "amount"))
-        .map((c) => c.value as number)
-        .filter((x) => !held(x)),
-    );
-    if (fits.size === 1) return [...fits][0];
-    // Nothing said fits a number field ("mangoes RM5" with a count): its count is the model's reading of the words.
-    return fits.size === 0 && f.type === "number" ? undefined : null;
+  // A running total or a copied balance: the value is a said number plus or minus the same field's value in a row the
+  // model was shown (`shown`), its arithmetic with a number it was given, not with one the entry says. The one said
+  // number that makes it so; null when none or several do (the model's value is kept then).
+  // The entry's own arithmetic (a sum, difference, product, split or percentage of two numbers it says, or the total of
+  // all of them) is the model's to do, whatever an earlier row holds.
+  const ownArithmetic = (v: number) =>
+    (saidValues.length > 1 && close(v, saidValues.reduce((x, y) => x + y, 0))) ||
+    saidValues.some((x, i) => saidValues.some((y, j) => j !== i && [x + y, x - y, x * y, x / y, (x * y) / 100, x * (1 + y / 100)].some((w) => close(v, w))));
+  const runningTotal = (f: Field, v: number): number | null => {
+    if (ownArithmetic(v)) return null;
+    const base = [...new Set(shown.map((p) => p[f.key]).filter((x): x is number => typeof x === "number" && Number.isFinite(x) && x !== 0))];
+    const hits = new Set(saidValues.filter((s) => base.some((p) => close(v, p + s) || close(v, p - s) || close(v, s - p))));
+    return hits.size === 1 ? [...hits][0] : null;
   };
   const out = rows.map((r) => {
     let row = r;
@@ -472,9 +505,10 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
       const cents = Math.round((v - whole) * 100);
       const a = nums.find((c) => c.value === whole);
       if (cents <= 0 || Math.abs(whole + cents / 100 - v) > 1e-9 || !a) {
-        // Not a said number with decimals added: a value the model worked out itself.
-        const to = a || countSaid || derived(v, f, row) ? undefined : saidFor(f, row);
-        if (to !== undefined) {
+        // Not a said number with decimals added: a value the model worked out itself (a unit conversion, a sum, a
+        // difference, a percentage, a duration), which is kept, unless it is a running total of a shown row's value.
+        const to = countSaid ? null : runningTotal(f, v);
+        if (to !== null) {
           row = { ...row, [f.key]: to };
           fixes.push({ field: f.key, from: v, to, why: "unsaid" });
         }

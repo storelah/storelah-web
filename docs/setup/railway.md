@@ -129,10 +129,10 @@ commits. Two consequences, both handled in the script:
 
 - Each statement waits at most `DB_MIGRATE_LOCK_TIMEOUT` (default `10s`) for a lock. An `ALTER TABLE` queued behind a long
   transaction then fails the pre-deploy (the old deployment keeps serving; retry) instead of stalling every reader.
-- Indexes on large, busy tables are not built in a migration. They are declared in `schema.ts` as usual, and listed in
-  `scripts/migrate-plan.ts` `CONCURRENT_INDEXES`; the script builds them with `CREATE INDEX CONCURRENTLY` after the
-  transaction (an interrupted, invalid build is dropped and rebuilt). Their migration only creates what they need, such
-  as an extension (`0004_captures_transcript_trgm`).
+- So never put a `CREATE INDEX` on a large, busy table in a migration: it blocks writes to that table for the whole
+  build and holds the batch's earlier locks until it ends. Build such an index with `CREATE INDEX CONCURRENTLY` outside
+  the migrator, and check first that the planner will use it (under RLS a non-leakproof operator such as pg_trgm's `%`
+  cannot use an index; that is why `0004_captures_transcript_trgm` only creates the extension).
 
 **How Drizzle decides what to run.** It reads only the newest row of `drizzle.__drizzle_migrations` and runs every journal
 entry whose `when` is newer than that row's `created_at`. It never compares hashes or tags. So: never edit an applied
