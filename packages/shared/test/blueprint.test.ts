@@ -7,7 +7,7 @@ import { asTemplateField, structureLines, structureOfSpec, StructureSchema } fro
 import { validateAgainst } from "../src/registry/validate";
 import { checkTemplateSpec, toBlueprint } from "../src/templates/spec";
 import { fieldHint, overviewCards, storesLine } from "../src/templates/describe";
-import { builtIn, galleryChips, splitStarters, starterFirst } from "../src/templates/gallery";
+import { builtIn } from "../src/templates/gallery";
 import { seededSpecs } from "./seeded";
 
 const blueprint = (): Blueprint => ({
@@ -82,32 +82,13 @@ test("describe and gallery helpers", async () => {
   const seen = overviewCards(first.spec);
   assert.equal(seen.forms, first.spec.components.filter((c) => c.type === "form").length);
   const list = [
-    { slug: "c", starter: false, isDefault: false, category: "money" as const },
-    { slug: "b", starter: false, isDefault: true, category: "health" as const },
-    { slug: "a", starter: true, isDefault: true, category: "other" as const },
+    { slug: "todo-list", isDefault: false },
+    { slug: "habit-tracker", isDefault: true },
+    { slug: "todo-list", isDefault: true },
+    { slug: "gym-dashboard", isDefault: true },
   ];
   assert.deepEqual(
-    starterFirst(list).map((t) => t.slug),
-    ["a", "b", "c"],
-  );
-  assert.deepEqual(
     builtIn(list).map((t) => t.slug),
-    ["a", "b"],
-  );
-  assert.deepEqual(
-    splitStarters(list).starters.map((t) => t.slug),
-    ["a"],
-  );
-  const labels = {
-    health: "Health",
-    money: "Money",
-    business: "Business",
-    travel: "Travel",
-    habits: "Habits",
-    other: "Other",
-  };
-  assert.deepEqual(
-    galleryChips(list, [1], { starters: true, labels }).map((c) => c.value),
-    ["all", "starters", "health", "money", "other", "yours"],
+    ["gym-dashboard", "todo-list"],
   );
 });

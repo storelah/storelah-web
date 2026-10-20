@@ -20,7 +20,7 @@ import { tableView } from "./table";
 import { upcomingView } from "./upcoming";
 import type { ComponentView } from "./view";
 
-export type { ComponentView, LoadCtx, RenderCtx, ViewMode } from "./view";
+export type { ComponentView, LoadCtx, RelatedCol, RenderCtx, ViewMode } from "./view";
 
 const VIEWS: { [K in ComponentType]: ComponentView<ConfigOf<K>> } = {
   form: formView,

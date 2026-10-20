@@ -9,8 +9,8 @@ import { Area, Line } from "victory-native";
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
-import { burndownSeries, burndownVerdict, paceDash } from "@storelah/shared/render/burndown";
-import { chartInk, seriesColors } from "@storelah/shared/theme/chart";
+import { burndownHint, burndownSeries, burndownVerdict, paceDash } from "@storelah/shared/render/burndown";
+import { chartInk, REFERENCE_LINE, seriesColors } from "@storelah/shared/theme/chart";
 
 import { Chip } from "@/ui/Chip";
 import { Text } from "@/ui/Text";
@@ -59,7 +59,7 @@ function BurndownView({
   const dash = paceDash(config.paceStyle);
   return (
     <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
-      <CardTitle title={ctx.title} hint={`${fmt(config.budget).short} budget`} />
+      <CardTitle title={ctx.title} hint={burndownHint(fmt(config.budget).short, ctx.title)} />
       <View
         style={glance ? styles.glanceHead : styles.head}
         accessible
@@ -110,7 +110,8 @@ function BurndownView({
                   opacity={onColor ? 0.12 : 0.08}
                   animate={animate}
                 />
-                <Line points={points.s1} color={ink.label} strokeWidth={1.5}>
+                {/* A target, not data: a light neutral, thin and dashed, under the running total. */}
+                <Line points={points.s1} color={ink.reference} strokeWidth={REFERENCE_LINE.width}>
                   {dash ? <DashPathEffect intervals={dash} /> : null}
                 </Line>
                 <Line points={points.s0} color={lineColor} strokeWidth={2.5} strokeCap="round" animate={animate} />

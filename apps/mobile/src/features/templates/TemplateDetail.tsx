@@ -173,7 +173,7 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
           <>
             <View style={styles.head}>
               <Text variant="label" tone="ink2" tabular>
-                {draft ? `Draft by ${template.authorName}` : bylineOf(template)}
+                {bylineOf(template)}
               </Text>
               {template.goodFor && template.description ? <Text tone="ink2">{template.description}</Text> : null}
             </View>

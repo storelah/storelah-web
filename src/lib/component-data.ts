@@ -42,7 +42,13 @@ async function loadOne(tenantId: string, comp: Comp, byKey: Map<string, Collecti
   const col = byKey.get(collectionOf(comp.config)!)!;
   const own = filtersFor(col.id, filters);
   try {
-    const data = await timeCard({ type: comp.type, componentId: comp.id, collectionId: col.id }, () => view.load!({ tenantId, col, config: comp.config, filters: own, today }));
+    const related = (key: string) => {
+      const other = byKey.get(key);
+      return other ? { col: other, filters: filtersFor(other.id, filters) } : undefined;
+    };
+    const data = await timeCard({ type: comp.type, componentId: comp.id, collectionId: col.id }, () =>
+      view.load!({ tenantId, col, config: comp.config, filters: own, today, related }),
+    );
     return { ok: true, data: data ?? null };
   } catch (e) {
     console.error(e);

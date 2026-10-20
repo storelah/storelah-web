@@ -1,5 +1,6 @@
 /**
- * One template, as a reader looks at it before using it: its icon and name, author and description, what it is good
+ * One template, as a reader looks at it before using it: its icon and name, its byline (bylineOf, as the Expo app's
+ * page reads it: "14 uses" for Storelah's, "Ada · 3 uses" for someone's, "Draft by Ada") and description, what it is good
  * for, stores and shows (TemplateAbout), and the whole overview drawn from sample data, as an app made from it would
  * look once it has entries. Shared by the template's page (/templates/[slug], with its way back, its actions and a
  * draft's note) and the Build page's preview sheet (TemplatePreviewSheet, whose actions sit in the sheet's foot).
@@ -13,6 +14,7 @@ import { AppTile } from "@/components/AppIcon";
 import { Eyebrow } from "@/components/ui";
 import { appIconOf } from "@/lib/app-icons";
 import { localToday } from "@/lib/format";
+import { bylineOf } from "@storelah/shared/templates/gallery";
 import type { TemplateDetail } from "@/lib/templates/templates";
 import { TemplateAbout } from "./TemplateAbout";
 import { TemplatePreview } from "./TemplatePreview";
@@ -59,7 +61,7 @@ export function TemplateOverview({
           <Heading className="min-w-0 text-3xl font-normal tracking-tight text-ink sm:text-4xl">{template.name}</Heading>
         </div>
         <div className="max-w-2xl space-y-1">
-          <p className="text-sm text-ink-3">{draft ? `Draft by ${template.authorName}` : `by ${template.authorName}`}</p>
+          <p className="text-sm tabular-nums text-ink-3">{bylineOf(template)}</p>
           {template.goodFor && template.description && <p className="text-base leading-relaxed text-ink-2">{template.description}</p>}
         </div>
         {actions}

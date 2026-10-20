@@ -122,10 +122,10 @@ const styles = StyleSheet.create({
     aspectRatio: THUMB_ASPECT,
     overflow: "hidden",
     backgroundColor: COLORS.bg,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.sm,
     borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.line,
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
   },
   page: {
     position: "absolute",

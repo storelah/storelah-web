@@ -6,6 +6,7 @@
 import { useCallback, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
+import { labelBesides } from "@storelah/shared/render/titles";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf, FormConfig } from "@storelah/shared/registry/components";
 
@@ -130,7 +131,7 @@ export function EntryForm({
 function FormView({ ctx }: ViewProps<ConfigOf<"form">, ComponentDataByType["form"]>) {
   return (
     <ColorCard testID={`card-${ctx.componentId}`} fill={fillOf(ctx.config, ctx.colors)}>
-      <CardTitle title={ctx.title} hint={ctx.col.label} />
+      <CardTitle title={ctx.title} hint={labelBesides(ctx.col.label, ctx.title)} />
       <EntryForm config={ctx.config} col={ctx.col} today={ctx.today} testID={`form-${ctx.componentId}`} />
     </ColorCard>
   );

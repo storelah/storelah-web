@@ -6,6 +6,7 @@ import type { CollectionWithFields } from "@/lib/apps";
 import { formEntryData } from "@/lib/form-entry";
 import type { FormConfig } from "@/lib/registry/components";
 import { Button, Card, CardTitle } from "@/components/ui";
+import { labelBesides } from "@storelah/shared/render/titles";
 import { MAX_FIELD_TEXT } from "@storelah/shared/registry/fields";
 import { entryErrorText } from "@storelah/shared/registry/record-errors";
 
@@ -55,7 +56,7 @@ export function FormComponent({
 
   const form = (
     <form onSubmit={submit} className="space-y-5">
-      {!embedded && <CardTitle hint={collection.label}>{title}</CardTitle>}
+      {!embedded && <CardTitle hint={labelBesides(collection.label, title)}>{title}</CardTitle>}
       <div className="grid gap-4 sm:grid-cols-2">
         {fields.map((f) => (
           <div key={f.key} className={f.type === "text" ? "sm:col-span-2" : ""}>

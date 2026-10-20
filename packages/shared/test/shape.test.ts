@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { periodElapsed, periodRange, previousPeriodToDate, round2 } from "../src/records/shape";
+import { bucketLabel, periodElapsed, periodRange, previousPeriodToDate, round2 } from "../src/records/shape";
 
 test("periodRange cuts today, Monday weeks, months and years, and moves by offset", () => {
   const today = "2026-10-15"; // a Thursday
@@ -20,6 +20,12 @@ test("periodElapsed counts today as elapsed", () => {
   assert.equal(periodElapsed("today", "2026-10-12"), null);
   assert.equal(round2("1.005") >= 1, true);
   assert.equal(round2(null), 0);
+});
+
+test("bucketLabel: the empty bucket reads Not set, a real Other stays Other", () => {
+  assert.equal(bucketLabel("(none)"), "Not set");
+  assert.equal(bucketLabel("Food"), "Food");
+  assert.equal(bucketLabel("Other"), "Other");
 });
 
 test("previousPeriodToDate cuts the previous period at the same point as today, not at its end", () => {

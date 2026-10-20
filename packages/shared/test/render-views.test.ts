@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { type FilterCollection, pageFilterParams, parsePageFilters } from "../src/records/filters";
-import { chartHint } from "../src/render/chart";
 import { chipFilterParams, chipItems, chipOn, toggleChip } from "../src/render/filter-chips";
 import { funnelBandColor, funnelConversion, funnelShare, funnelTint } from "../src/render/funnel";
 import { LEADERBOARD_PERIOD, leaderLabel, leaderRatios } from "../src/render/leaderboard";
@@ -99,13 +98,6 @@ test("leaderboard labels, period and bars against the leader", () => {
   assert.deepEqual(leaderRatios([]), []);
 });
 
-test("chart hint: the aggregate, its field, the bucket and the split", () => {
-  assert.equal(chartHint({ collection: "b", kind: "line", x: { field: "d", bucket: "week" }, y: { aggregate: "count" } }, false), "count by d (week)");
-  assert.equal(
-    chartHint({ collection: "b", kind: "bar", x: { field: "category", bucket: "value" }, y: { aggregate: "sum", field: "amount" }, series: "paid" }, true),
-    "sum of amount by category and paid",
-  );
-});
 
 test("funnel bands fade one colour, shares read against the first stage, the hint names the last", () => {
   assert.equal(funnelTint("#2563eb", 1), "#2563eb");

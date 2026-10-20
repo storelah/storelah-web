@@ -13,17 +13,29 @@ export const DEFAULT_SERIES: string[] = [...DEFAULT_DATA_THEME.chart];
 /** Series on a coloured view: white at falling strengths, so they read on any fill without a colour of their own. */
 export const ON_COLOR_SERIES = ["rgba(255,255,255,0.95)", "rgba(255,255,255,0.72)", "rgba(255,255,255,0.52)", "rgba(255,255,255,0.36)", "rgba(255,255,255,0.24)", "rgba(255,255,255,0.14)"];
 
-/** The ink of one scheme: axis labels, legend text, guide lines, the soft track behind bars, and an empty cell. */
-export type ChartInk = { label: string; legend: string; guide: string; track: string; empty: string };
+/**
+ * The ink of one scheme: axis labels, legend text, guide lines, the soft track behind bars, an empty cell, and a
+ * reference line (a target, limit or even pace drawn across the data).
+ */
+export type ChartInk = { label: string; legend: string; guide: string; track: string; empty: string; reference: string };
 
 /**
  * The two colour schemes of a chart. Guides are faint dashed horizontals with a soft column track behind each bar:
  * enough to trace a value across, never a ruled grid. `empty` is a cell with no data (heatmaps), --color-surface.
  */
 export const CHART_SCHEME: { light: ChartInk; onColor: ChartInk } = {
-  light: { label: "#8b8b94", legend: "#52525b", guide: "rgba(10,10,10,0.08)", track: "rgba(10,10,10,0.035)", empty: "#f6f6f7" },
-  onColor: { label: "rgba(255,255,255,0.72)", legend: "rgba(255,255,255,0.86)", guide: "rgba(255,255,255,0.18)", track: "rgba(255,255,255,0.08)", empty: "rgba(255,255,255,0.08)" },
+  light: { label: "#8b8b94", legend: "#52525b", guide: "rgba(10,10,10,0.08)", track: "rgba(10,10,10,0.035)", empty: "#f6f6f7", reference: "#b8bcc6" },
+  onColor: { label: "rgba(255,255,255,0.72)", legend: "rgba(255,255,255,0.86)", guide: "rgba(255,255,255,0.18)", track: "rgba(255,255,255,0.08)", empty: "rgba(255,255,255,0.08)", reference: "rgba(255,255,255,0.45)" },
 };
+
+/**
+ * A reference line (a budget's even pace, a goal or limit across a chart): a light neutral, thinner than the data
+ * line's 2-2.5 px and dashed, so it stays visible but recedes behind the data. Its colour is the scheme's `reference`
+ * (on a dark ground REFERENCE_ON_DARK); `dash` is the default dash when the line does not set its own.
+ */
+export const REFERENCE_LINE = { width: 1.25, dash: [5, 5] as [number, number] };
+/** The reference line's colour on a dark ground (the muted line at about 40% on black). */
+export const REFERENCE_ON_DARK = "rgba(255,255,255,0.32)";
 
 /** The scheme for a chart on white (default) or on a coloured view's glass well (`onColor`). */
 export const chartInk = (onColor?: boolean): ChartInk => (onColor ? CHART_SCHEME.onColor : CHART_SCHEME.light);

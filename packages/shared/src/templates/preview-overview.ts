@@ -10,7 +10,7 @@
 import type { CollectionDTO } from "../domain/dto";
 import { arrangeOverview } from "../layout/bento";
 import type { ComponentDataByType, ComponentDataResult } from "../records/component-data";
-import { collectionOf, OVERVIEW_TYPES, type ComponentType } from "../registry/components";
+import { collectionOf, OVERVIEW_TYPES, type ComponentType, type HeatmapConfig } from "../registry/components";
 import * as P from "./preview-data";
 import { sampleRecords } from "./sample";
 import type { TemplateComponent, TemplateSpec } from "./spec";
@@ -32,18 +32,23 @@ export type PreviewCard = {
 export const THUMB_CARDS = 6;
 const THUMB_SKIPS = new Set<string>(["filter_chips"]);
 
-/** What one component type's view loads live, computed over a preview table's sample entries. */
+/**
+ * What one component type's view loads live, computed over a preview table's sample entries. `tables` (every table of
+ * the spec, by key) is for a component that also reads other tables: a heatmap's `also`.
+ */
 export function previewComponentData<K extends ComponentType>(
   type: K,
   table: P.PreviewTable,
   config: unknown,
   today: string,
+  tables?: ReadonlyMap<string, P.PreviewTable>,
 ): ComponentDataByType[K];
 export function previewComponentData(
   type: ComponentType,
   table: P.PreviewTable,
   config: unknown,
   today: string,
+  tables: ReadonlyMap<string, P.PreviewTable> = new Map(),
 ): unknown {
   const cfg = config as never;
   switch (type) {
@@ -60,7 +65,7 @@ export function previewComponentData(
     case "funnel":
       return P.previewFunnel(table, cfg, today);
     case "heatmap":
-      return P.previewHeatmap(table, cfg, today);
+      return heatmapWithOthers(table, cfg, tables, today);
     case "burndown":
       return P.previewBurndown(table, cfg, today);
     case "goal":
@@ -144,6 +149,15 @@ export function previewOverview(
   return cards;
 }
 
+/** A heatmap reading more tables (`also`): each one the spec has, by its own date field. */
+function heatmapWithOthers(table: P.PreviewTable, cfg: HeatmapConfig, tables: ReadonlyMap<string, P.PreviewTable>, today: string) {
+  const others = (cfg.also ?? []).flatMap((o) => {
+    const other = tables.get(o.collection);
+    return other ? [{ table: other, dateField: o.dateField }] : [];
+  });
+  return P.previewHeatmap(table, cfg, today, others);
+}
+
 function computeOverview(spec: TemplateSpec, today: string, thumb: boolean): PreviewCard[] {
   const tables = P.previewTables(spec, sampleRecords(spec, today), today);
   const overview = spec.components
@@ -157,7 +171,7 @@ function computeOverview(spec: TemplateSpec, today: string, thumb: boolean): Pre
     if (!table) return { comp, result: { ok: false, error: `Unknown table in ${comp.title}` } };
     const { col } = table;
     try {
-      return { comp, col, result: { ok: true, data: previewComponentData(comp.type, table, comp.config, today) } };
+      return { comp, col, result: { ok: true, data: previewComponentData(comp.type, table, comp.config, today, tables) } };
     } catch (e) {
       // Logged, then drawn as a problem card, so one bad card never stops the rest of the page.
       console.error(`Template preview failed for ${comp.title}`, e);

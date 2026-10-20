@@ -74,6 +74,16 @@ export const MAX_SERIES = 6;
 /** The key of the rolled-up series. Not a valid field value key (it has parentheses), so it never collides. */
 export const OTHER_SERIES = "(other)";
 
+/** The bucket the reads group entries without a value under (a chart's category, a kanban column's key). */
+export const NONE_BUCKET = "(none)";
+/**
+ * How a grouping names that bucket on screen: "Not set", never "(none)". Not "Other": a select may have a real "Other"
+ * choice, and grouped charts roll their smallest series into "Other" (OTHER_SERIES).
+ */
+export const NONE_LABEL = "Not set";
+/** A grouping's label as shown (charts, kanban columns, leaderboards): the empty bucket reads "Not set". */
+export const bucketLabel = (label: string): string => (label === NONE_BUCKET ? NONE_LABEL : label);
+
 /** A table's first page, and the most a page may hold. */
 export const PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 100;

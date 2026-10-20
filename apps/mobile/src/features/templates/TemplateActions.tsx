@@ -98,7 +98,7 @@ export function TemplateActions({
           onPress={() => void run("publish")}
           loading={busy === "publish"}
           disabled={!!busy && busy !== "publish"}
-          accessibilityHint="Lists it in the gallery under your name"
+          accessibilityHint="Anyone with the link can use it"
           testID="template-publish"
         />
       ) : (

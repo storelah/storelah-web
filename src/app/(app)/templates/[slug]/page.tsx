@@ -5,6 +5,7 @@ import { TemplateOverview } from "@/components/templates/TemplateOverview";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { checkTemplateSpec } from "@/lib/templates/spec";
+import { FEATURED_TEMPLATE_SLUGS } from "@storelah/shared/templates/gallery";
 import { getTemplate } from "@/lib/templates/templates";
 import { DraftNote, TemplateActions } from "./TemplateActions";
 
@@ -28,14 +29,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
  * One template (TemplateOverview, which the Build page's preview sheet shows too), with the actions that fit the reader
  * ("Customise template", which opens the Build page with it picked, and "Use template"; the author also gets Unpublish
  * and Delete, or Publish while it is a draft). A draft is the publish preview: only its author can open it. A
- * starter's way back is the Build page, where starters are listed.
+ * featured template's way back is the Build page, where the featured six are listed; any other (a hidden starter
+ * opened from an old link, someone else's template) goes back to the templates gallery, the author's own to theirs.
  */
 export default async function TemplatePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const template = await readTemplate(slug);
   if (!template) notFound();
   const draft = template.status === "draft";
-  const back = template.starter
+  const featured = (FEATURED_TEMPLATE_SLUGS as readonly string[]).includes(template.slug);
+  const back = featured
     ? { href: "/build", label: "Back to New app" }
     : template.isMine
       ? { href: templatesHref("yours"), label: "Back to your templates" }

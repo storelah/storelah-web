@@ -1,5 +1,7 @@
 // goal (web GoalComponent.tsx): the figure so far against a target (or a limit), as a track, a ring or a half-dial,
-// with what remains and a verdict chip. With a pace, a tick marks where an even pace would have it by today and the
+// with what is left of a limit (or how far over) and a verdict chip; "N to go" is not shown, "2 of 4" already says it.
+// The corner names the period only when the title does not, and the inner label shows only when the title does not
+// already say it. With a pace, a tick marks where an even pace would have it by today and the
 // verdict compares against it. Verdict, pace and meter tone come from @storelah/shared/render/goal.
 import { StyleSheet, View } from "react-native";
 
@@ -7,6 +9,7 @@ import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
 import { GOAL_METER, GOAL_PERIOD, goalPace, goalStatus } from "@storelah/shared/render/goal";
+import { labelBesides, periodHint } from "@storelah/shared/render/titles";
 
 import { Chip } from "@/ui/Chip";
 import { Text } from "@/ui/Text";
@@ -29,18 +32,18 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
   const amount = (n: number) => (config.aggregate === "count" || !field ? shortNumber(n) : shortValue(n, field)).short;
   const pct = `${Math.round(status.ratio * 100)}%`;
   const meter = GOAL_METER[status.tone];
+  // A limit says what is left (or how far over); a target needs nothing more than "2 of 4" and the verdict.
   const rest =
     direction === "down"
       ? status.remaining >= 0
         ? `${amount(status.remaining)} left`
         : `${amount(-status.remaining)} over`
-      : status.remaining > 0
-        ? `${amount(status.remaining)} to go`
-        : "Target met";
+      : null;
+  const shownLabel = labelBesides(config.label, ctx.title);
   const chip = status.verdict ? <Chip tone={status.tone}>{status.verdict}</Chip> : null;
-  const label = config.label ? (
+  const label = shownLabel ? (
     <Text variant="caption" tone="ink3" style={styles.eyebrow} numberOfLines={1}>
-      {config.label}
+      {shownLabel}
     </Text>
   ) : null;
   const marker = shownPace ?? undefined;
@@ -70,9 +73,11 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
         <View style={styles.grow}>
           {label}
           <Figure value={amount(value)} of={`of ${amount(config.target)}`} size="mid" glance={glance} />
-          <Text variant="caption" tone="ink3" numberOfLines={1}>
-            {rest}
-          </Text>
+          {rest ? (
+            <Text variant="caption" tone="ink3" numberOfLines={1}>
+              {rest}
+            </Text>
+          ) : null}
           {chip}
         </View>
       </View>
@@ -93,9 +98,11 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
           <Figure value={amount(value)} of={`of ${amount(config.target)}`} size="plain" glance={glance} centered />
           <View style={styles.wrap}>
             {chip}
-            <Text variant="caption" tone="ink3">
-              {rest}
-            </Text>
+            {rest ? (
+              <Text variant="caption" tone="ink3">
+                {rest}
+              </Text>
+            ) : null}
           </View>
         </View>
       </View>
@@ -117,7 +124,7 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
         </View>
         <Track ratio={status.ratio} tone={meter} marker={marker} />
         <Text variant="caption" tone="ink3">
-          {`${pct} · ${rest}${shownPace != null ? ` · expected by today ${Math.round(shownPace * 100)}%` : ""}`}
+          {`${pct}${rest ? ` · ${rest}` : ""}${shownPace != null ? ` · expected by today ${Math.round(shownPace * 100)}%` : ""}`}
         </Text>
       </View>
     );
@@ -125,7 +132,7 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
 
   return (
     <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
-      <CardTitle title={ctx.title} hint={GOAL_PERIOD[config.period]} />
+      <CardTitle title={ctx.title} hint={periodHint(ctx.title, config.period, GOAL_PERIOD)} />
       <View
         style={glance ? styles.glanceBottom : styles.bottom}
         accessible

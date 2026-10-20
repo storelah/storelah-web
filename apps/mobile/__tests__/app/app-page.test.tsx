@@ -10,6 +10,12 @@ import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { useDockTargetStore } from "@/store/dock-target";
 
+/**
+ * The Overview draws after the bundle and the batch data query resolve; under a full parallel jest run that can take
+ * longer than findBy's 1 s default, so its first card gets a little more time.
+ */
+const OVERVIEW_WAIT = { timeout: 4000 };
+
 jest.mock("@/lib/auth/session", () => ({ useSession: jest.fn() }));
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -168,7 +174,7 @@ describe("app page frame", () => {
     respond(200, bundle());
     show();
     expect(screen.getByTestId("app-loading")).toBeTruthy();
-    await screen.findByText("This week");
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
     expect(call(0).path).toBe("/api/apps/gym");
     // The Overview draws from one batch query, after the bundle.
     expect(call(1).path).toBe("/api/apps/gym/data");
@@ -194,7 +200,7 @@ describe("app page frame", () => {
   it("hands the bar a small title with the app's name, for once the title row scrolls under it", async () => {
     respond(200, bundle());
     show();
-    await screen.findByText("This week");
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
     // Rendered on its own, as the native header renders it (hidden from VoiceOver: the title row is the heading).
     render(<>{mockOptions.headerTitle?.()}</>);
     expect(screen.getByTestId("app-bar-title", { includeHiddenElements: true })).toBeTruthy();
@@ -205,7 +211,7 @@ describe("app page frame", () => {
   it("switches views through the route, the overview keeping a clean URL", async () => {
     respond(200, bundle());
     show();
-    await screen.findByText("This week");
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
     fireEvent.press(screen.getByTestId("app-view-data"));
     expect(mockSetParams).toHaveBeenLastCalledWith({ view: "data" });
     expect(parseView("structure")).toBe("structure");
@@ -239,7 +245,7 @@ describe("app page frame", () => {
     respond(200, bundle());
     const { unmount } = show();
     expect(useDockTargetStore.getState().appId).toBeNull();
-    await screen.findByText("This week");
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
     await waitFor(() => expect(useDockTargetStore.getState().appId).toBe("app-1"));
     // Another app claimed meanwhile: this page's blur leaves that claim alone.
     act(() => useDockTargetStore.getState().claim("app-2"));
@@ -253,7 +259,7 @@ describe("app page frame", () => {
   it("PATCHes {color} at once from the palette, and rolls back when the save fails", async () => {
     respond(200, bundle());
     show();
-    await screen.findByText("This week");
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
     // The palette button lives in the native header: press it through the options the page handed the stack.
     const button = mockOptions.headerRight?.() as ReactElement<{ onPress: () => void }>;
     act(() => button.props.onPress());
@@ -297,7 +303,7 @@ describe("app page frame", () => {
     (useSession as jest.Mock).mockReturnValue({ state: "readOnly" });
     respond(200, bundle());
     show();
-    await screen.findByText("This week");
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
     expect(mockOptions.headerRight).toBeUndefined();
     expect(screen.getByTestId("read-only-notice")).toBeTruthy();
   });

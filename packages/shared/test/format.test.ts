@@ -12,6 +12,9 @@ import {
   localToday,
   makeFormat,
   shortNumber,
+  compactNumber,
+  compactRound,
+  compactValue,
   shortValue,
 } from "../src/format";
 
@@ -123,6 +126,8 @@ test("makeFormat falls back when formatToParts and compact notation are missing"
   assert.equal(f.number(1234, { compact: true }), "1.2K");
   assert.equal(f.number(1234, {}), "1234");
   assert.equal(f.number(-2_500_000, { currency: "MYR", compact: true }), "-RM 2.5M");
+  // Compact below 1,000 stays the number itself (a donut's "RM 809"), never "0.8K".
+  assert.equal(f.number(809, { currency: "MYR", compact: true }), "RM 809");
 
   class Throws {
     constructor() {
@@ -169,4 +174,16 @@ test("makeFormat spots ignored compact notation even when the currency code hold
   assert.equal(f.number(1234, { currency: "KRW", compact: true }), "KRW 1.2K");
   assert.equal(f.number(2_500_000, { currency: "BND", compact: true }), "BND 2.5M");
   assert.equal(f.number(1234, { currency: "KRW" }), "KRW 1,234.00");
+});
+
+test("compactRound and compactNumber: no cents, two significant figures from 1,000", () => {
+  assert.equal(compactRound(809.45), 809);
+  assert.equal(compactRound(1234), 1200);
+  assert.equal(compactRound(12_345), 12_000);
+  assert.equal(compactRound(123_456), 123_000);
+  assert.equal(compactRound(-1_260_000), -1_300_000);
+  assert.equal(compactNumber(809.4, { currency: "MYR" }).replace(/\s/g, " "), "RM 809");
+  assert.equal(compactNumber(12_345, { currency: "MYR" }).replace(/\s/g, " "), "RM 12K");
+  assert.equal(compactNumber(1234, { unit: "km" }), "1.2K km");
+  assert.equal(compactValue(99.9), "100");
 });

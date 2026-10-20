@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { OVERVIEW_TYPES } from "../src/registry/components";
-import { adoptedLabel, TEMPLATE_CATEGORY_LABELS } from "../src/templates/gallery";
+import { TEMPLATE_CATEGORY_LABELS, usesLabel } from "../src/templates/gallery";
 import * as P from "../src/templates/preview-data";
 import { previewComponentData, previewOverview, THUMB_CARDS, wireCollection } from "../src/templates/preview-overview";
 import { sampleRecords } from "../src/templates/sample";
@@ -47,7 +47,7 @@ test("a card carries exactly what previewComponentData computes for its type", a
   for (const card of previewOverview(spec, TODAY)) {
     const table = tables.get(card.col!.key)!;
     assert.ok(card.result.ok);
-    assert.deepEqual(card.result.data, previewComponentData(card.comp.type, table, card.comp.config, TODAY));
+    assert.deepEqual(card.result.data, previewComponentData(card.comp.type, table, card.comp.config, TODAY, tables));
   }
 });
 
@@ -98,9 +98,9 @@ test("a card whose data cannot be computed says so, is logged, and the rest stil
   assert.ok(cards.filter((c) => c !== bad).every((c) => c.result.ok));
 });
 
-test("adoption line and category labels", () => {
-  assert.equal(adoptedLabel(0), "New");
-  assert.equal(adoptedLabel(1), "Adopted once");
-  assert.equal(adoptedLabel(1200), "Adopted 1,200 times");
+test("uses line and category labels", () => {
+  assert.equal(usesLabel(0), "New");
+  assert.equal(usesLabel(1), "1 use");
+  assert.equal(usesLabel(1200), "1,200 uses");
   assert.equal(TEMPLATE_CATEGORY_LABELS.health, "Health & fitness");
 });

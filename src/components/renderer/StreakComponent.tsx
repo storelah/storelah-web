@@ -49,7 +49,7 @@ export function StreakComponent({
           <p className="text-ink">
             <span className="text-3xl font-normal tracking-tight">{streak.current}</span>
             <span className="ml-1.5 text-sm text-ink-2">
-              {streakUnit(streak.current, config.label)}
+              {streakUnit(streak.current, config.label, title)}
             </span>
           </p>
           <p className="mt-0.5 text-xs text-ink-3">

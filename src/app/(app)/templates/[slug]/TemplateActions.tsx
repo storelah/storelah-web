@@ -117,7 +117,7 @@ export function DraftNote({ slug, warnings }: { slug: string; warnings: string[]
     <div className="surface-muted space-y-2 p-5 sm:p-6">
       <p className="text-base text-ink">Only you can see this draft.</p>
       <p className="max-w-2xl text-sm leading-relaxed text-ink-2">
-        Publishing lists the app’s tables, columns and views under your name. Your entries are never included: the preview below is made-up sample data.
+        Publishing shares the app’s tables, columns and views under your name with anyone who has the link. Your entries are never included: the preview below is made-up sample data.
       </p>
       {notes.length > 0 && (
         <details className="pt-1 text-sm text-ink-3">

@@ -5,8 +5,10 @@ import { useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Line, Polyline } from "react-native-svg";
 
+import { chartInk, REFERENCE_LINE, REFERENCE_ON_DARK } from "@storelah/shared/theme/chart";
+
 import { Text } from "@/ui/Text";
-import { SPACE, TYPE, useInk } from "@/ui/tokens";
+import { onDark, SPACE, TYPE, useInk } from "@/ui/tokens";
 
 /** The plot's height, without the day labels under it. */
 export const GLANCE_PLOT_HEIGHT = 58;
@@ -60,8 +62,9 @@ export function GlancePlot({ actual, paceEnd, paceDash, top, color, labels }: Gl
               y1={y(0)}
               x2={width - INSET}
               y2={y(paceEnd)}
-              stroke={ink.ink3}
-              strokeWidth={1.5}
+              // A target, not data: a light neutral, thin and dashed, under the running total.
+              stroke={onDark(ink) ? REFERENCE_ON_DARK : chartInk().reference}
+              strokeWidth={REFERENCE_LINE.width}
               strokeLinecap={paceDash ? "butt" : "round"}
               strokeDasharray={paceDash ? paceDash.join(" ") : undefined}
             />

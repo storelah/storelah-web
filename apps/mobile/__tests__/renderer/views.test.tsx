@@ -11,7 +11,7 @@ import { chipFilterParams, toggleChip } from "@storelah/shared/render/filter-chi
 import { GOAL_PERIOD, goalPace, goalStatus } from "@storelah/shared/render/goal";
 import { LEADERBOARD_PERIOD, leaderLabel } from "@storelah/shared/render/leaderboard";
 import { streakBest, streakChip, streakDayName } from "@storelah/shared/render/streak";
-import { compareChip, SUMMARY_PERIOD, SUMMARY_PREVIOUS } from "@storelah/shared/render/summary";
+import { compareChip, SUMMARY_PREVIOUS } from "@storelah/shared/render/summary";
 import { upcomingDayText, upcomingRelative } from "@storelah/shared/render/upcoming";
 import {
   previewFilterChips,
@@ -103,7 +103,7 @@ const Glance = ({ children }: { children: React.ReactNode }) => (
 const field = (t: PreviewTable, key: string) => t.col.fields.find((f) => f.key === key)!;
 
 describe("summary_card", () => {
-  it("draws the shortened figure, the period and the shared comparison chip", () => {
+  it("draws the shortened figure and the shared comparison chip, with no aggregate · period footnote", () => {
     const config: ConfigOf<"summary_card"> = {
       collection: "bills",
       label: "Spent",
@@ -120,7 +120,7 @@ describe("summary_card", () => {
     expect(screen.getByText(chip.text)).toBeOnTheScreen();
     expect(chip.tone).toBe("bad");
     expect(screen.getByText(new RegExp(`^vs ${SUMMARY_PREVIOUS.month} `))).toBeOnTheScreen();
-    expect(screen.getByText(`sum · ${SUMMARY_PERIOD.month}`)).toBeOnTheScreen();
+    expect(screen.queryByText(/^sum · /)).toBeNull();
   });
 
   it("leaves the comparison out for all time and draws the sample figure", () => {
@@ -129,7 +129,39 @@ describe("summary_card", () => {
     draw("summary_card", data, ctxFor(bills, config));
     expect(screen.getByTestId("summary-value")).toHaveTextContent(shortNumber(data.value).short);
     expect(screen.queryByTestId("summary-delta")).toBeNull();
-    expect(screen.getByText("count · all time")).toBeOnTheScreen();
+    expect(screen.queryByText("count · all time")).toBeNull();
+  });
+
+  it("shows the period as a small hint only when the title does not name it", () => {
+    const config: ConfigOf<"summary_card"> = {
+      collection: "bills",
+      label: "Spent",
+      aggregate: "sum",
+      field: "amount",
+      period: "month",
+    };
+    const data = { value: 120, previous: null };
+    draw("summary_card", data, ctxFor(bills, config, { title: "Total spent" }));
+    expect(screen.getByTestId("summary-period")).toHaveTextContent("This month");
+    screen.unmount();
+    draw("summary_card", data, ctxFor(bills, config, { title: "Spent this month" }));
+    expect(screen.queryByTestId("summary-period")).toBeNull();
+  });
+
+  it("draws New as a neutral chip with no arrow when there is no previous period", () => {
+    const config: ConfigOf<"summary_card"> = {
+      collection: "bills",
+      label: "Spent",
+      aggregate: "sum",
+      field: "amount",
+      period: "month",
+      compare: "previous",
+      goodDirection: "down",
+    };
+    draw("summary_card", { value: 809, previous: 0 }, ctxFor(bills, config, { title: "Spent this month" }));
+    expect(screen.getByTestId("summary-delta")).toHaveTextContent("New");
+    expect(screen.queryByText(/▲|▼/)).toBeNull();
+    expect(compareChip(809, 0, "down").tone).toBe("neutral");
   });
 });
 
@@ -185,6 +217,38 @@ describe("goal", () => {
     expect(screen.getByText(GOAL_PERIOD.month)).toBeOnTheScreen();
     const label = screen.getByTestId("goal-body").props.accessibilityLabel as string;
     expect(label).toContain(`${Math.round(status.ratio * 100)}%`);
+  });
+
+  it('says no period beside a title that names it, no label the title already says, and no "to go"', () => {
+    const config: ConfigOf<"goal"> = {
+      ...base,
+      aggregate: "count",
+      period: "week",
+      target: 4,
+      style: "ring",
+      label: "Workouts",
+    };
+    draw("goal", { value: 2, pace: null }, ctxFor(bills, config, { title: "Workouts this week" }));
+    expect(screen.getByText("Workouts this week")).toBeOnTheScreen();
+    expect(screen.queryByText(GOAL_PERIOD.week)).toBeNull();
+    expect(screen.queryByText("Workouts")).toBeNull();
+    expect(screen.queryByText(/to go/)).toBeNull();
+    expect(screen.getByText("of 4")).toBeOnTheScreen();
+  });
+
+  it("keeps a label that adds something beside a plain title", () => {
+    const config: ConfigOf<"goal"> = {
+      ...base,
+      aggregate: "count",
+      period: "week",
+      target: 14,
+      style: "ring",
+      label: "Check-ins",
+    };
+    draw("goal", { value: 2, pace: null }, ctxFor(bills, config, { title: "This week" }));
+    expect(screen.getByText("Check-ins")).toBeOnTheScreen();
+    // The title "This week" is the only "This week" on the card.
+    expect(screen.getAllByText(GOAL_PERIOD.week)).toHaveLength(1);
   });
 
   // Regression: the figure and its target were one single-line Text, so a half-width tile (or Home at a large text

@@ -1,11 +1,13 @@
-// summary_card (web SummaryCard.tsx): the headline figure over its period and, with `compare: "previous"`, a chip with
-// the change against the period before. Period wording and the chip come from @storelah/shared/render/summary.
+// summary_card (web SummaryCard.tsx): the headline figure under its title and, with `compare: "previous"`, a chip with
+// the change against the period before. The period shows as a small hint only when the title does not already name it
+// ("Total spent" says "This month"; "Spent this month" says nothing more). Hint, comparison wording and the chip come
+// from @storelah/shared/render/summary.
 import { StyleSheet, View } from "react-native";
 
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
-import { compareChip, SUMMARY_PERIOD, SUMMARY_PREVIOUS } from "@storelah/shared/render/summary";
+import { compareChip, SUMMARY_PREVIOUS, summaryPeriodHint } from "@storelah/shared/render/summary";
 
 import { Chip } from "@/ui/Chip";
 import { Text } from "@/ui/Text";
@@ -26,10 +28,10 @@ function SummaryCardView({
   // Shortened from 1,000 up so a long figure fits the tile, as on the web.
   const short = (n: number) => (config.aggregate === "count" || !field ? shortNumber(n) : shortValue(n, field));
   const shown = short(value);
-  const sub = `${config.aggregate} · ${SUMMARY_PERIOD[config.period]}`;
   const compare = config.compare === "previous" && previous != null && config.period !== "all";
   const delta = compare ? compareChip(value, previous, config.goodDirection) : null;
   const before = compare ? short(previous) : null;
+  const hint = summaryPeriodHint(ctx.title, config.period);
   return (
     <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
       <Text variant="caption" tone="ink3" style={styles.eyebrow} numberOfLines={2}>
@@ -58,12 +60,12 @@ function SummaryCardView({
             </Text>
           </View>
         ) : null}
-        {/* A glance keeps one line under the figure: the comparison, or the period when there is none. */}
-        {glance && delta ? null : (
-          <Text variant="caption" tone="ink3" style={glance ? styles.glanceSub : undefined}>
-            {sub}
+        {/* A glance keeps one line under the figure: the comparison, or the period hint when there is none. */}
+        {hint && !(glance && delta) ? (
+          <Text variant="caption" tone="ink3" style={glance ? styles.glanceSub : undefined} testID="summary-period">
+            {hint}
           </Text>
-        )}
+        ) : null}
       </View>
     </ColorCard>
   );

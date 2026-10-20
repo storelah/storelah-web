@@ -1,5 +1,5 @@
-// The category chips over the gallery (web src/components/templates/CategoryChips.tsx): "All", "Starters", each
-// category that has templates, then "Yours" when the reader has any. One row that scrolls sideways, bleeding to the
+// The category chips over the gallery (web src/components/templates/CategoryChips.tsx): "All", then "Yours" when
+// the reader has templates of their own. One row that scrolls sideways, bleeding to the
 // screen edges. A tap selects in place (a selection haptic, as a picker).
 import { ScrollView, StyleSheet } from "react-native";
 

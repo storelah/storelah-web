@@ -27,7 +27,7 @@ function StreakView({
   const live = streak.current > 0;
   const chip = streakChip(streak, today);
   const rule = streakRule(config, ctx.field(config.field));
-  const unit = streakUnit(streak.current, config.label);
+  const unit = streakUnit(streak.current, config.label, ctx.title);
   const met = days.filter((d) => d.met).length;
   const glance = useGlance();
   return (

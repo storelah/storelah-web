@@ -1,4 +1,5 @@
 /** The pure half of a leaderboard (web: LeaderboardComponent.tsx): its period hint, row labels and bar lengths. */
+import { bucketLabel } from "../records/shape";
 import type { SeriesPoint } from "../records/component-data";
 import type { LeaderboardConfig } from "../registry/components";
 
@@ -12,7 +13,7 @@ export const LEADERBOARD_PERIOD: Record<NonNullable<LeaderboardConfig["period"]>
 };
 
 /** A group's label: entries without a value are grouped as "(none)" by the server and read "Not set". */
-export const leaderLabel = (label: string) => (label === "(none)" ? "Not set" : label);
+export const leaderLabel = bucketLabel;
 
 /** Each row's bar as a share of the leader's value (0 when nothing is above zero). */
 export function leaderRatios(points: Pick<SeriesPoint, "value">[]): number[] {

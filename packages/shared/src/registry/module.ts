@@ -11,7 +11,9 @@
  *  - page and prompt: `label` (its menu name), `builder` (the app builder may pick it), `onOverview`, `guidance`
  *    (one line on when the builder should pick it), `tile(config)` (its bento size);
  *  - rules: `lint(config, collection)` returns readable problems, every field reference and number checked;
- *  - schema edits: `fieldKeys(config)`, `onFieldRemoved(config, key)` and `onFieldAdded(config, key)`.
+ *    `lintRelated(config, collections)` checks what it reads of the app's other collections (a heatmap's `also`);
+ *  - schema edits: `fieldKeys(config)`, `onFieldRemoved(config, key)` and `onFieldAdded(config, key)`, and
+ *    `onRelatedFieldRemoved(config, collection, key)` for a field of another collection it reads.
  *
  * Methods are declared with method syntax on purpose: a module typed for its own config is then assignable to the
  * erased `ComponentModule` the registry loops over (configs reach it already validated against `schema`).
@@ -26,6 +28,8 @@ export type Tile = { size: TileSize; fit?: number };
 /** What a lint reads of a collection: a blueprint collection, a template's, and a CollectionWithFields all fit. */
 export type LintField = { key: string; type: string; options?: { choices?: { value: string; label?: string }[] } };
 export type LintCollection = { fields: LintField[] };
+/** The app's collections by key, for a component that reads more than its own. */
+export type LintCollections = ReadonlyMap<string, LintCollection>;
 
 /** What removing a field does to a component: nothing, the component goes, or it keeps working with a new config. */
 export type FieldRemoval<C> = "keep" | "remove" | { update: C };
@@ -51,11 +55,15 @@ export interface ComponentModule<T extends string = string, S extends TSchema = 
   tile(config: Static<S>): Tile;
   /** Every problem a JSON Schema cannot express: fields exist with the right types, numbers make sense. Empty when sound. */
   lint(config: Static<S>, collection: LintCollection): string[];
+  /** Problems with what it reads of the app's other collections (unknown ones, wrong field types). Default none. */
+  lintRelated(config: Static<S>, collections: LintCollections): string[];
   /** Every field key the config reads. */
   fieldKeys(config: Static<S>): string[];
   onFieldRemoved(config: Static<S>, fieldKey: string, remainingKeys: string[]): FieldRemoval<Static<S>>;
   /** The config with a newly added field in it (a table's column), or null to leave it as it is. */
   onFieldAdded(config: Static<S>, fieldKey: string): Static<S> | null;
+  /** What removing a field of another collection it reads does to it. Default "keep". */
+  onRelatedFieldRemoved(config: Static<S>, collectionKey: string, fieldKey: string): FieldRemoval<Static<S>>;
 }
 
 type Definition<T extends string, S extends TSchema> = {
@@ -76,10 +84,12 @@ type Definition<T extends string, S extends TSchema> = {
   /** Default a medium tile. */
   tile?: Tile | ((config: Static<S>) => Tile);
   lint: (config: Static<S>, collection: LintCollection) => string[];
+  lintRelated?: (config: Static<S>, collections: LintCollections) => string[];
   fieldKeys: (config: Static<S>) => (string | undefined)[];
   /** Default: removed when it reads the field, kept otherwise. */
   onFieldRemoved?: (config: Static<S>, fieldKey: string, remainingKeys: string[]) => FieldRemoval<Static<S>>;
   onFieldAdded?: (config: Static<S>, fieldKey: string) => Static<S> | null;
+  onRelatedFieldRemoved?: (config: Static<S>, collectionKey: string, fieldKey: string) => FieldRemoval<Static<S>>;
 };
 
 export function defineComponent<const T extends string, S extends TSchema>(def: Definition<T, S>): ComponentModule<T, S> {
@@ -98,9 +108,11 @@ export function defineComponent<const T extends string, S extends TSchema>(def: 
     guidance: def.guidance,
     tile: (config) => (typeof tile === "function" ? tile(config) : tile),
     lint: def.lint,
+    lintRelated: def.lintRelated ?? (() => []),
     fieldKeys,
     onFieldRemoved: def.onFieldRemoved ?? ((config, key) => (fieldKeys(config).includes(key) ? "remove" : "keep")),
     onFieldAdded: def.onFieldAdded ?? (() => null),
+    onRelatedFieldRemoved: def.onRelatedFieldRemoved ?? (() => "keep"),
   };
 }
 

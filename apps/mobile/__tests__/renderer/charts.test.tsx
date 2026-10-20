@@ -7,7 +7,7 @@ import { Area, Bar, BarGroup, Line, StackedBar } from "victory-native";
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentType, ConfigOf } from "@storelah/shared/registry/components";
 import { burndownSeries, burndownVerdict } from "@storelah/shared/render/burndown";
-import { chartHint } from "@storelah/shared/render/chart";
+import { donutCenterValue } from "@storelah/shared/render/donut";
 import { funnelConversion, funnelTint as tint } from "@storelah/shared/render/funnel";
 import {
   previewBurndown,
@@ -100,10 +100,10 @@ describe("chart", () => {
     y: { aggregate: "sum", field: "amount" },
   };
 
-  it("draws one series of bars in the default blue, with the web's hint and a text summary", () => {
+  it("draws one series of bars in the default blue and a text summary, with no aggregate hint", () => {
     const data = previewChart(bills, bar, TODAY);
     draw("chart", data, ctxFor(bills, bar));
-    expect(screen.getByText("sum of amount by category")).toBeOnTheScreen();
+    expect(screen.queryByText(/sum of amount/)).toBeNull();
     const props = lastProps(Bar);
     expect(props.color).toBe(DEFAULT_SERIES[0]);
     expect(props.points.map((p: { yValue: number }) => p.yValue)).toEqual(data.series.map((s) => s.value));
@@ -129,7 +129,7 @@ describe("chart", () => {
     const props = lastProps(StackedBar);
     expect(props.colors).toEqual(data.grouped!.series.map((_, k) => DEFAULT_SERIES[k]));
     for (const s of data.grouped!.series) expect(screen.getByText(s.label)).toBeOnTheScreen();
-    expect(screen.getByText("sum of amount by due (month) and category")).toBeOnTheScreen();
+    expect(screen.queryByText(/sum of amount/)).toBeNull();
     expect(screen.getByLabelText(/^Stacked bar chart of \d+ series/)).toBeOnTheScreen();
   });
 
@@ -157,8 +157,25 @@ describe("chart", () => {
     const slices = pieSlices(chartModel(config, data, DEFAULT_SERIES), DEFAULT_SERIES).filter((s) => s.amount > 0);
     for (const s of slices) expect(screen.getByText(s.label)).toBeOnTheScreen();
     const total = slices.reduce((t, s) => t + s.amount, 0);
-    expect(screen.getByText(money(total).short)).toBeOnTheScreen();
+    expect(screen.getByTestId("pie-total")).toHaveTextContent(donutCenterValue(total, amount));
+    // Sized to fit the hole, so neither line grows with Dynamic Type.
+    expect(screen.getByTestId("pie-total").props.allowFontScaling).toBe(false);
+    expect(screen.getByTestId("pie-total-label").props.allowFontScaling).toBe(false);
     expect(screen.getByLabelText(/^Pie chart: /)).toBeOnTheScreen();
+  });
+
+  it("puts a total in the pie's hole only for a sum or a count", () => {
+    const count: ConfigOf<"chart"> = { ...bar, kind: "pie", y: { aggregate: "count" } };
+    const counted = previewChart(bills, count, TODAY);
+    draw("chart", counted, ctxFor(bills, count));
+    const entries = counted.series.reduce((t, s) => t + s.value, 0);
+    expect(screen.getByTestId("pie-total")).toHaveTextContent(String(entries));
+    expect(screen.getByTestId("pie-total")).not.toHaveTextContent(/RM/);
+    screen.unmount();
+    const avg: ConfigOf<"chart"> = { ...bar, kind: "pie", y: { aggregate: "avg", field: "amount" } };
+    draw("chart", previewChart(bills, avg, TODAY), ctxFor(bills, avg));
+    expect(screen.queryByTestId("pie-total")).toBeNull();
+    expect(screen.queryByText("total")).toBeNull();
   });
 
   it("says so when there is nothing to draw", () => {
@@ -265,9 +282,6 @@ describe("chart model", () => {
       DEFAULT_SERIES,
     );
     expect(readouts(model, shortNumber)).toEqual([`a · X 3 · Y ${shortNumber(1200).full}`]);
-    expect(
-      chartHint({ collection: "b", kind: "line", x: { field: "d", bucket: "week" }, y: { aggregate: "count" } }, false),
-    ).toBe("count by d (week)");
   });
 
   it("fades the funnel's colour stage by stage and narrows each band to the next", () => {

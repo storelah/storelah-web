@@ -7,6 +7,7 @@ import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
 import { LEADERBOARD_PERIOD, leaderLabel, leaderRatios } from "@storelah/shared/render/leaderboard";
+import { periodHint } from "@storelah/shared/render/titles";
 
 import { Text } from "@/ui/Text";
 import { FONTS, RADII, SPACE, TYPE, useAppTheme, useInk } from "@/ui/tokens";
@@ -28,7 +29,7 @@ function LeaderboardView({
   const ratios = leaderRatios(points);
   return (
     <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
-      <CardTitle title={ctx.title} hint={LEADERBOARD_PERIOD[config.period ?? "all"]} />
+      <CardTitle title={ctx.title} hint={periodHint(ctx.title, config.period ?? "all", LEADERBOARD_PERIOD)} />
       {points.length === 0 ? (
         <Text variant="label" tone="ink3" style={styles.empty}>
           No entries yet.

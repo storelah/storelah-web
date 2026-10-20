@@ -19,13 +19,13 @@ tags: [build, ai]
     timeout: 30000
 - scrollUntilVisible:
     element:
-      id: "template-card-expense-tracker"
+      id: "template-card-todo-list"
     direction: DOWN
     # Not centerElement: a card on the last row never reaches the middle of the screen, and Maestro then reports it
     # as not found although it is in full view.
     timeout: 60000
 - tapOn:
-    id: "template-card-expense-tracker"
+    id: "template-card-todo-list"
 - extendedWaitUntil:
     visible:
       id: "build-preview-customise"

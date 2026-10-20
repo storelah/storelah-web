@@ -4,12 +4,15 @@
 // bucket's exact figures. VoiceOver reads a text summary in place of the canvas (charts/model.ts).
 import { Fragment, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
+import { useFont } from "@shopify/react-native-skia";
 import { Area, Bar, BarGroup, Line, Pie, PolarChart, StackedBar } from "victory-native";
+
+import type { FieldLike } from "@storelah/shared/domain/dto";
 
 import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
-import { chartHint } from "@storelah/shared/render/chart";
+import { donutCenter, fitFontSize, scaledMeasure } from "@storelah/shared/render/donut";
 import { chartInk, seriesColors } from "@storelah/shared/theme/chart";
 
 import { Text } from "@/ui/Text";
@@ -32,12 +35,13 @@ function ChartView({ data, ctx }: ViewProps<ConfigOf<"chart">, ComponentDataByTy
   const model = useMemo(() => chartModel(config, data, colors), [config, data, colors]);
   return (
     <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
-      <CardTitle title={ctx.title} hint={chartHint(config, model.layout !== "single")} />
+      {/* The title says what is plotted and the legend names the series: no "sum of amount by date (week)" hint. */}
+      <CardTitle title={ctx.title} />
       {model.empty ? (
         <ChartEmpty>No data yet.</ChartEmpty>
       ) : (
         <GlassWell on={onColor}>
-          <ChartPlot model={model} colors={colors} fmt={fmt} onColor={onColor} gap={fill ?? COLORS.bg} />
+          <ChartPlot model={model} colors={colors} fmt={fmt} onColor={onColor} gap={fill ?? COLORS.bg} field={field} />
         </GlassWell>
       )}
     </ColorCard>
@@ -47,7 +51,8 @@ function ChartView({ data, ctx }: ViewProps<ConfigOf<"chart">, ComponentDataByTy
 /**
  * The plot of a non-empty chart model without its card: bars or a line on victory-native, or a pie ring with its
  * legend, read to VoiceOver as its text summary. A chart card draws it under its title; a designed view's chart block
- * (custom.tsx) draws it inside its own card. `gap`: the colour between pie slices (the card's fill).
+ * (custom.tsx) draws it inside its own card. `gap`: the colour between pie slices (the card's fill). `field`: the
+ * plotted number or currency field (none for a count), for the pie's compact centre total.
  */
 export function ChartPlot({
   model,
@@ -55,12 +60,14 @@ export function ChartPlot({
   fmt,
   onColor,
   gap,
+  field,
 }: {
   model: ChartModel;
   colors: string[];
   fmt: Fmt;
   onColor: boolean;
   gap: string;
+  field?: Pick<FieldLike, "type" | "options">;
 }) {
   return (
     <View
@@ -71,7 +78,7 @@ export function ChartPlot({
       style={styles.body}
     >
       {model.kind === "pie" ? (
-        <PieBody model={model} colors={colors} fmt={fmt} gap={gap} />
+        <PieBody model={model} colors={colors} gap={gap} field={field} />
       ) : (
         <CartesianBody model={model} fmt={fmt} onColor={onColor} />
       )}
@@ -175,16 +182,44 @@ const corners = (max: number) => {
 };
 
 const PIE_SIZE = 180;
+/** The hole's share of the ring (Pie.Chart's innerRadius). */
+const PIE_HOLE = 0.62;
+/** The centre figure's face (the title variant's), measured at REF_SIZE: widths scale with the size. */
+const SEMIBOLD = require("../../../assets/fonts/Geist-SemiBold.ttf");
+const REF_SIZE = 24;
 
-/** A ring of slices with gaps between them, the total in the middle, and a legend with each slice's share. */
-function PieBody({ model, colors, fmt, gap }: { model: ChartModel; colors: string[]; fmt: Fmt; gap: string }) {
+/**
+ * A ring of slices with gaps between them, the total in the middle, and a legend with each slice's share. The total is
+ * compact ("RM 809", "RM 1.2K"; donutCenterValue) at the largest size that fits the hole; the legend and VoiceOver
+ * keep the exact figures.
+ */
+function PieBody({
+  model,
+  colors,
+  gap,
+  field,
+}: {
+  model: ChartModel;
+  colors: string[];
+  gap: string;
+  field?: Pick<FieldLike, "type" | "options">;
+}) {
   const slices = pieSlices(model, colors).filter((s) => s.amount > 0);
-  const total = fmt(slices.reduce((t, s) => t + s.amount, 0));
+  // Only a sum or a count has a total (donutCenter): an average or a minimum per slice leaves the hole empty.
+  const total = donutCenter(
+    model.aggregate,
+    slices.map((s) => s.amount),
+    field,
+  );
+  const font = useFont(SEMIBOLD, REF_SIZE);
+  // Until the face loads, a generous estimate (0.62 em a character) so the first frame never overflows.
+  const width = total == null ? 0 : font ? font.measureText(total).width : total.length * REF_SIZE * 0.62;
+  const size = fitFontSize(scaledMeasure(width, REF_SIZE), PIE_SIZE * PIE_HOLE);
   return (
     <View style={styles.pie}>
       <View style={styles.ring}>
         <PolarChart data={slices} labelKey="label" valueKey="amount" colorKey="color">
-          <Pie.Chart innerRadius="62%" startAngle={-90}>
+          <Pie.Chart innerRadius={`${PIE_HOLE * 100}%`} startAngle={-90}>
             {() => (
               <>
                 <Pie.Slice />
@@ -193,14 +228,25 @@ function PieBody({ model, colors, fmt, gap }: { model: ChartModel; colors: strin
             )}
           </Pie.Chart>
         </PolarChart>
-        <View style={styles.center} pointerEvents="none">
-          <Text variant="title" tabular numberOfLines={1}>
-            {total.short}
-          </Text>
-          <Text variant="caption" tone="ink3">
-            total
-          </Text>
-        </View>
+        {total != null ? (
+          <View style={styles.center} pointerEvents="none">
+            {/* Sized to the hole (fitFontSize), so it never grows with Dynamic Type; the legend keeps the scalable
+                figures. Bold Text leaves it as it is: Geist has no weight above SemiBold. */}
+            <Text
+              variant="title"
+              tabular
+              numberOfLines={1}
+              allowFontScaling={false}
+              style={{ fontSize: size, lineHeight: Math.round(size * 1.2) }}
+              testID="pie-total"
+            >
+              {total}
+            </Text>
+            <Text variant="caption" tone="ink3" allowFontScaling={false} testID="pie-total-label">
+              total
+            </Text>
+          </View>
+        ) : null}
       </View>
       <Legend items={slices.map((s) => ({ label: s.label, color: s.color, note: `${s.share}%` }))} />
     </View>

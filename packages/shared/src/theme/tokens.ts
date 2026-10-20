@@ -22,6 +22,8 @@ export const COLORS = {
   track: "#f6f6f7",
   trackInk: "#52525b",
   trackInkHover: "#0a0a0a",
+  // Storelah's own blue (the sphere's lit band): its avatar and the verified badge on its official templates.
+  brand: "#185aff",
   ok: "#16a34a",
   warn: "#d97706",
   bad: "#dc2626",

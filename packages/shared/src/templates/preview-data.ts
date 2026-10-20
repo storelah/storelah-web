@@ -15,6 +15,7 @@
  */
 import type { CollectionDTO, FieldDTO } from "../domain/dto";
 import { addLocalDays } from "../format";
+import { mergeHeatmapData } from "../render/heatmap";
 import type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesPoint, Streak, TablePage, UpcomingRow, WeekdayHourBucket } from "../records/component-data";
 import {
   MAX_CUSTOM_ROWS,
@@ -26,6 +27,9 @@ import {
   MAX_SERIES,
   MAX_UPCOMING,
   MAX_VALUE_BUCKETS,
+  bucketLabel,
+  NONE_BUCKET,
+  NONE_LABEL,
   OTHER_SERIES,
   PAGE_SIZE,
   periodElapsed,
@@ -236,7 +240,7 @@ function groupedSeries(t: PreviewTable, q: SeriesQuery & { series: string; maxSe
   const scoped = t.entries.filter((e) => inPeriod(e, q.period, today));
   const xs = orderBuckets(t, q, groupBy(t, scoped, q), q.limit);
   const keep = Math.max(1, Math.min(q.maxSeries ?? MAX_SERIES, MAX_SERIES) - 1);
-  const base = xs.flatMap((g) => g.entries.map((e) => ({ x: g.x, s: text(e.data[q.series]) ?? "(none)", e })));
+  const base = xs.flatMap((g) => g.entries.map((e) => ({ x: g.x, s: text(e.data[q.series]) ?? NONE_BUCKET, e })));
   // Rank the series by weight (the sum's size for a sum, else the entry count), then by key.
   const weights = new Map<string, PreviewEntry[]>();
   for (const b of base) weights.set(b.s, [...(weights.get(b.s) ?? []), b.e]);
@@ -271,7 +275,7 @@ function groupedSeries(t: PreviewTable, q: SeriesQuery & { series: string; maxSe
   const keys = [...bySeries.keys()].sort((a, b) => rank(a) - rank(b) || (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || a.localeCompare(b));
   return {
     labels: labels.map((x) => xLabel.get(x) ?? x),
-    series: keys.map((k) => ({ key: k, label: k === OTHER_SERIES ? "Other" : (sLabel.get(k) ?? k), values: bySeries.get(k)! })),
+    series: keys.map((k) => ({ key: k, label: k === OTHER_SERIES ? "Other" : (sLabel.get(k) ?? bucketLabel(k)), values: bySeries.get(k)! })),
   };
 }
 
@@ -327,8 +331,21 @@ export function previewFunnel(t: PreviewTable, cfg: FunnelConfig, today: string)
   return choicesOf(t, cfg.stage).map((c) => ({ label: c.label, value: byLabel.get(c.label) ?? 0 }));
 }
 
-/** heatmap: the last 365 days by day (year), or weekday x hour over all time (weekday_hour). */
-export function previewHeatmap(t: PreviewTable, cfg: HeatmapConfig, today: string): { days: DayBucket[]; cells: WeekdayHourBucket[] } {
+/**
+ * heatmap: the last 365 days by day (year), or weekday x hour over all time (weekday_hour). With `also`, the `others`
+ * tables (each by its own date field) count into the same cells.
+ */
+export function previewHeatmap(
+  t: PreviewTable,
+  cfg: HeatmapConfig,
+  today: string,
+  others: readonly { table: PreviewTable; dateField: string }[] = [],
+): { days: DayBucket[]; cells: WeekdayHourBucket[] } {
+  const one = (table: PreviewTable, dateField: string, field: string | undefined) => heatmapOf(table, { ...cfg, dateField, field }, today);
+  return mergeHeatmapData([one(t, cfg.dateField, cfg.field), ...others.map((o) => one(o.table, o.dateField, undefined))]);
+}
+
+function heatmapOf(t: PreviewTable, cfg: HeatmapConfig, today: string): { days: DayBucket[]; cells: WeekdayHourBucket[] } {
   if (cfg.layout === "year") {
     const range = { from: addLocalDays(today, -364), to: addLocalDays(today, 1) };
     return { days: dayBuckets(t, { dateField: cfg.dateField, aggregate: cfg.aggregate, field: cfg.field, range }), cells: [] };
@@ -495,7 +512,7 @@ export function previewKanban(t: PreviewTable, cfg: KanbanConfig): { groups: Row
   for (const c of choicesOf(t, cfg.groupField)) groups.set(c.value, { value: c.value, label: c.label, count: 0, rows: [] });
   for (const g of present) {
     const es = byValue.get(g)!;
-    if (!groups.has(g)) groups.set(g, { value: g, label: g === null ? "(none)" : field?.type === "boolean" ? (g === "true" ? "Yes" : "No") : g, count: 0, rows: [] });
+    if (!groups.has(g)) groups.set(g, { value: g, label: g === null ? NONE_LABEL : field?.type === "boolean" ? (g === "true" ? "Yes" : "No") : g, count: 0, rows: [] });
     const sorted = [...es].sort(cfg.order === "date_asc" ? (a, b) => a.at - b.at || a.seq - b.seq : (a, b) => b.seq - a.seq);
     const group = groups.get(g)!;
     group.count = es.length;

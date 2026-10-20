@@ -64,13 +64,13 @@ const app = (slug: string, name: string, color: string | null, icon: string | nu
   ],
 });
 
-const template = (slug: string, name: string, starter: boolean) => ({
+const template = (slug: string, name: string, isDefault = true) => ({
   slug,
   name,
   description: `${name} description`,
-  starter,
+  starter: false,
   icon: null,
-  isDefault: true,
+  isDefault,
 });
 
 const query = (data: unknown, extra: Record<string, unknown> = {}) => ({
@@ -107,7 +107,7 @@ describe("Apps grid", () => {
     (useTemplates as jest.Mock).mockReturnValue(query(undefined));
     show();
     for (const name of ["Spending", "Gym", "Reading"]) expect(screen.getByRole("button", { name })).toBeOnTheScreen();
-    expect(screen.queryByText("Start with a starter")).toBeNull();
+    expect(screen.queryByText("Start with a template")).toBeNull();
     // The window shows the first four columns only.
     expect(screen.getAllByText("Amount")).toHaveLength(3);
     expect(screen.queryByText("Extra")).toBeNull();
@@ -117,29 +117,34 @@ describe("Apps grid", () => {
     expect(mockPush).toHaveBeenCalledWith("/apps/gym");
   });
 
-  it("with no apps, lists the starters and opens Build with one picked", () => {
+  it("with no apps, lists the featured templates and opens Build with one picked", () => {
     (useApps as jest.Mock).mockReturnValue(query({ apps: [] }));
     (useTemplates as jest.Mock).mockReturnValue(
       query({
         templates: [
-          template("expense-tracker", "Expense tracker", true),
-          template("todo-list", "To-do list", true),
+          template("expense-tracker", "Expense tracker"),
+          template("todo-list", "To-dos"),
+          template("gym-dashboard", "Gym"),
           template("wedding-budget", "Wedding budget", false),
         ],
         mine: [],
       }),
     );
     show();
-    expect(screen.getByText("Start with a starter")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Expense tracker" })).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "To-do list" })).toBeOnTheScreen();
+    expect(screen.getByText("Start with a template")).toBeOnTheScreen();
+    // Only the featured six, in their order: a hidden default and a community template are left out.
+    expect(screen.getAllByTestId(/^starter-/).map((n) => n.props.testID)).toEqual([
+      "starter-gym-dashboard",
+      "starter-todo-list",
+    ]);
+    expect(screen.queryByText("Expense tracker")).toBeNull();
     expect(screen.queryByText("Wedding budget")).toBeNull();
     expect(screen.getByRole("button", { name: "Browse All Templates" })).toBeOnTheScreen();
     // Starters fill their row like the apps grid: flex columns, not a fixed percentage width.
     expect(screen.getByTestId("starter-todo-list")).toHaveStyle({ flex: 1 });
     // Starters show their name and description, no icon.
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
-    fireEvent.press(screen.getByRole("button", { name: "To-do list" }));
+    fireEvent.press(screen.getByRole("button", { name: "To-dos" }));
     expect(mockPush).toHaveBeenCalledWith("/build?template=todo-list");
   });
 

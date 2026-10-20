@@ -1,13 +1,14 @@
 /**
- * Starters (Storelah's general bases: an expense tracker, a to-do list…) as compact cards: a line glyph, the name and
- * one generic line, each opening `hrefOf(slug)` (default: its template page). The empty Apps page lists them, opening
- * the Build page with the starter picked. `glyphOf` also marks the picked template in the Build page's prompt bar.
+ * Storelah's templates as compact cards: a line glyph, the name and one short line, each opening `hrefOf(slug)`
+ * (default: its template page). The empty Apps page lists the six featured ones, opening the Build page with the
+ * template picked. `glyphOf` also marks the picked template in the Build page's prompt bar.
  * No state: renders on the server.
  */
 import Link from "next/link";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
   Book02Icon,
+  Briefcase01Icon,
   CheckmarkSquare02Icon,
   Clock01Icon,
   Coffee02Icon,
@@ -19,6 +20,7 @@ import {
   Moon02Icon,
   PiggyBankIcon,
   Restaurant01Icon,
+  ShoppingBasket01Icon,
   Table01Icon,
   Target02Icon,
   Wallet01Icon,
@@ -28,8 +30,12 @@ import { cx } from "@/components/ui";
 import type { TemplateSummary } from "@/lib/templates/templates";
 import { templateHref } from "./links";
 
-/** The seeded starters' glyphs, by slug. */
+/** The seeded templates' glyphs, by slug. */
 const BY_SLUG: Record<string, IconSvgElement> = {
+  "gym-dashboard": Dumbbell01Icon,
+  "work-list": Briefcase01Icon,
+  "personal-finance": Wallet01Icon,
+  "booth-orders": ShoppingBasket01Icon,
   "expense-tracker": Wallet01Icon,
   "event-budget": Target02Icon,
   "savings-goals": PiggyBankIcon,

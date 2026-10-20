@@ -1,11 +1,12 @@
 /** Small helpers the template pages, cards and the publish flow share; free of the preview, so client code can import them. */
 
-// The category names, the publish form's choices, the gallery's intro and the adoption line are shared with the phone app.
+// The category names, the publish form's choices, the gallery's intro and a card's meta row are shared with the phone app.
 export {
-  adoptedLabel,
+  cardMeta,
   categoryOptions,
   TEMPLATE_CATEGORY_LABELS,
   TEMPLATES_INTRO,
+  usesLabel,
 } from "@storelah/shared/templates/gallery";
 
 export const templateHref = (slug: string) => `/templates/${slug}`;

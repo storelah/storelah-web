@@ -1,5 +1,5 @@
 # Build from a template as it is: "+" on Apps → pick a template → its preview sheet → Use This Template → Create App
-# → the new app opens on its Overview. Each run adds one more Expenses app; `mobile-e2e-seed.ts --reseed` clears them.
+# → the new app opens on its Overview. Each run adds one more To-dos app; `mobile-e2e-seed.ts --reseed` clears them.
 appId: com.storelah.app
 name: Build an app from a template
 tags: [build]
@@ -20,14 +20,14 @@ tags: [build]
 - waitForAnimationToEnd
 - scrollUntilVisible:
     element:
-      id: "template-card-expense-tracker"
+      id: "template-card-todo-list"
     direction: DOWN
     # Not centerElement: a card on the last row never reaches the middle of the screen, and Maestro then reports it
     # as not found although it is in full view.
     timeout: 60000
 - takeScreenshot: SIM-M6-build-pick
 - tapOn:
-    id: "template-card-expense-tracker"
+    id: "template-card-todo-list"
 - extendedWaitUntil:
     visible:
       id: "build-preview-use"

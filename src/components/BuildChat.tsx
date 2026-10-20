@@ -70,7 +70,7 @@ export function AppReady({ name, slug, tables = [], note }: { name: string; slug
   if (card === undefined) {
     return (
       <div aria-busy className="max-w-md space-y-3">
-        <div className="aspect-[16/10] animate-pulse rounded-[var(--radius-lg)] bg-surface" />
+        <div className="aspect-[16/10] animate-pulse rounded-[var(--radius-sm)] bg-surface" />
         <div className="flex items-center gap-3 px-0.5">
           <div className="h-9 w-9 animate-pulse rounded-[10px] bg-surface" />
           <div className="flex-1 space-y-1.5">
