@@ -1,7 +1,7 @@
 // The pure half of Home (app/(tabs)/apps/index.tsx): which of an app's Overview cards its top sheet shows, which table
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
-import { formatValue, MONTHS, WEEKDAYS } from "@storelah/shared/format";
+import { formatValue, MONTHS } from "@storelah/shared/format";
 import { timeOfDay } from "@storelah/shared/logs/days";
 import type { UpcomingRow } from "@storelah/shared/records/component-data";
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
@@ -82,6 +82,8 @@ export type TodayItem = {
   trailing: string;
   /** The due day is past. */
   late?: boolean;
+  /** A to-do's due day as upcomingRelative tones it (late, today, later): its badge's colour. */
+  due?: "bad" | "warn" | "neutral";
 };
 
 export type TodayList =
@@ -109,6 +111,7 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
         meta: "",
         trailing: rel.label,
         late: rel.tone === "bad",
+        due: rel.tone,
       };
     }),
   };
@@ -117,7 +120,7 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
 /**
  * Any other table's Today list, from its summary's `today` (todayEntries in src/lib/records.ts: today's newest entries
  * by its date field and the day's sum over all of them, read by the server): each entry with its choices and time and
- * its amount, headed "Today · RM 121.00"; without a date field, the latest.
+ * its amount, headed "Saved today · RM 121.00"; without a date field, the latest ("Latest saved").
  */
 export function todayList(col: Collection, today: ResponseOf<"collectionSummary">["today"]): TodayList {
   const fields = [...col.fields].sort((a, b) => a.position - b.position);
@@ -127,7 +130,7 @@ export function todayList(col: Collection, today: ResponseOf<"collectionSummary"
   const choices = fields.filter((f) => f.type === "select");
   return {
     kind: "log",
-    label: dateField ? "Today" : "Latest",
+    label: dateField ? "Saved today" : "Latest saved",
     total: amount && today.sum != null ? formatValue(today.sum, amount) : null,
     items: today.rows.map((r) => {
       const at = dateField?.type === "datetime" && filled(r.data[dateField.key]) ? String(r.data[dateField.key]) : null;
@@ -163,10 +166,25 @@ const MONTH_NAME = (() => {
   }
 })();
 
-/** The sheet's date row for a YYYY-MM-DD day: "Thu", "October", "16". Calendar numbers only, no time zone. */
-export function homeDate(day: string): { weekday: string; month: string; day: string } {
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** A day of the month as it is said: 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st, 22nd, 23rd … 31st. */
+export function ordinalDay(day: number): string {
+  const teen = day % 100 >= 11 && day % 100 <= 13;
+  const suffix = teen ? "th" : (({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th");
+  return `${day}${suffix}`;
+}
+
+/**
+ * The sheet's date for a YYYY-MM-DD day, as it heads the sheet: the weekday in full ("Tuesday") over the day and month
+ * ("20th October"). Calendar numbers only, no time zone.
+ */
+export function homeDate(day: string): { weekday: string; date: string } {
   const [y, m, d] = day.split("-").map(Number);
-  return { weekday: WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()], month: MONTH_NAME(m), day: String(d) };
+  return {
+    weekday: WEEKDAY_NAMES[new Date(Date.UTC(y, m - 1, d)).getUTCDay()],
+    date: `${ordinalDay(d)} ${MONTH_NAME(m)}`,
+  };
 }
 
 /**

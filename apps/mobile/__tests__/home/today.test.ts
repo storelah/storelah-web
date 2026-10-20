@@ -9,6 +9,7 @@ import {
   glanceComponents,
   homeCollection,
   homeDate,
+  ordinalDay,
   homeStage,
   todayList,
   todoCard,
@@ -128,7 +129,7 @@ describe("todayList", () => {
     // The sum covers every entry of the day (todayEntries), not just the rows the card has room for.
     const list = todayList(expenses, { rows, sum: 121 });
     expect(list.kind).toBe("log");
-    expect(list.label).toBe("Today");
+    expect(list.label).toBe("Saved today");
     // Intl writes a no-break space after the currency.
     expect(list.total).toMatch(/^RM\s121\.00$/);
     expect(list.items.map((i) => i.title)).toEqual(["Teh tarik", "Nasi lemak"]);
@@ -147,10 +148,10 @@ describe("todayList", () => {
     expect(list.total).toBe("250 ml");
   });
 
-  it("is headed Latest with no total for a table without a date field", () => {
+  it("is headed Latest saved with no total for a table without a date field", () => {
     const col = { ...expenses, dateFieldKey: null, fields: expenses.fields.slice(1) } as unknown as Collection;
     const list = todayList(col, { rows: [row("r1", { item: "Teh tarik", amount: 2 })], sum: null });
-    expect(list).toMatchObject({ label: "Latest", total: null });
+    expect(list).toMatchObject({ label: "Latest saved", total: null });
     expect(list.items.map((i) => i.title)).toEqual(["Teh tarik"]);
   });
 
@@ -240,9 +241,26 @@ describe("todoList", () => {
 });
 
 describe("homeDate", () => {
-  it("spells the day as the sheet shows it", () => {
-    expect(homeDate("2026-10-16")).toEqual({ weekday: "Fri", month: "October", day: "16" });
-    expect(homeDate("2026-01-05")).toEqual({ weekday: "Mon", month: "January", day: "5" });
+  it("spells the day as the sheet heads it: the weekday in full over the day and month", () => {
+    expect(homeDate("2026-10-20")).toEqual({ weekday: "Tuesday", date: "20th October" });
+    expect(homeDate("2026-01-05")).toEqual({ weekday: "Monday", date: "5th January" });
+  });
+
+  it("says the day of the month as it is spoken", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 30, 31].map(ordinalDay)).toEqual([
+      "1st",
+      "2nd",
+      "3rd",
+      "4th",
+      "11th",
+      "12th",
+      "13th",
+      "21st",
+      "22nd",
+      "23rd",
+      "30th",
+      "31st",
+    ]);
   });
 });
 

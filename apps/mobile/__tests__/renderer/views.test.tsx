@@ -344,6 +344,10 @@ describe("upcoming", () => {
     expect(screen.getByText("4d overdue")).toBeOnTheScreen();
     expect(screen.getByText("Untitled")).toBeOnTheScreen();
     expect(screen.getByText(new RegExp(`Due · ${upcomingDayText(TODAY)}, 09:30`))).toBeOnTheScreen();
+    // Soft hairlines between the rows, none after the last.
+    expect(screen.getByTestId("upcoming-a-divider")).toBeOnTheScreen();
+    expect(screen.getByTestId("upcoming-b-divider")).toBeOnTheScreen();
+    expect(screen.queryByTestId("upcoming-c-divider")).toBeNull();
   });
 
   it("draws the sample's rows and says all caught up when nothing is due", () => {

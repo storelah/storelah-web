@@ -13,7 +13,7 @@ export const HOME_SHEET_CAP = 0.55;
 
 /**
  * The glance's height: its content's, up to what the cap leaves once the sheet's own parts (`chrome`: the status bar,
- * the wordmark row, the date row and their spacing) are counted. Never below zero.
+ * the wordmark and the date over the glance, "View more" under it and their spacing) are counted. Never below zero.
  */
 export function glanceHeight(content: number, chrome: number, screen: number, cap = HOME_SHEET_CAP): number {
   return Math.max(0, Math.min(content, screen * cap - chrome));
@@ -64,8 +64,8 @@ export function sheetFloor(reach: number, switcher: number, card: number): numbe
 }
 
 /**
- * The sheet's glance and the space it opens above the date row when the sheet is held taller than its content
- * (`floor`, from sheetFloor): a capped glance takes the extra first (it scrolls less), what is left goes above the date.
+ * The sheet's glance and the space it opens above "View more" when the sheet is held taller than its content
+ * (`floor`, from sheetFloor): a capped glance takes the extra first (it scrolls less), what is left goes above "View more".
  */
 export function sheetFill(
   content: number,

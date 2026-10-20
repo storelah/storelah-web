@@ -1,5 +1,7 @@
 // Home's Today card: what the selected app holds for today (today's entries with their sum, or a to-do app's open
-// tasks), the capture rows of what is being saved right now on top, and a link to everything ("19 >", the app's data).
+// tasks), the capture rows of what is being saved right now on top. Its head says what the list is in plain words
+// ("Saved today · RM 121.00", "To do · 3 open") beside its table's name in a small glass pill ("Expenses ›"), which
+// opens the table's full list (the app's data).
 // The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page, in
 // the floating card's own words (homeStage): a ring, what was heard and the step the server is on ("Understanding what
 // you want", "Choosing where to save", then "Saving…" once it is in its table), a tick once saved, then gone, leaving
@@ -37,10 +39,12 @@ import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
 import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
 import { FreshRemoveButton, useRemoveFresh } from "@/renderer/FreshRemove";
+import { Badge, dueTone, ListItem } from "@/renderer/ListItem";
 import { FILED_REST_MS } from "@/store/dock";
 import { useFreshRow } from "@/store/fresh";
 import { mergePending, useRoutedEntries } from "@/store/pending";
 import { label as platformLabel } from "@/ui/copy";
+import { GlassButton } from "@/ui/GlassButton";
 import { Icon } from "@/ui/Icon";
 import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
@@ -110,12 +114,15 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const total = summary.data?.total;
   // Until the list is read it is built from nothing: no total and no empty line ("0 open", "RM 0.00") before it lands.
   const read = !loading && !failedRead;
+  // Every row but the card's last has a hairline under it.
+  const count = jobs.length + ghosts.length + items.length;
+  const parted = (at: number) => at < count - 1;
   const empty = read && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
 
   return (
     <View style={styles.card} testID="home-today">
       <View style={styles.head} onLayout={onHead}>
-        <Text style={styles.headText} tone="ink3" numberOfLines={1} accessibilityRole="header">
+        <Text style={[styles.headText, styles.title]} tone="ink" numberOfLines={2} accessibilityRole="header">
           {list.label}
           {list.total && read ? (
             <Text style={styles.headText} tone="ink2" tabular>
@@ -123,20 +130,21 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
             </Text>
           ) : null}
         </Text>
-        {total != null ? (
-          <PressableScale
-            onPress={onOpenAll}
-            accessibilityRole="link"
-            accessibilityLabel={`All ${total} in ${bundle.app.name}`}
-            testID="home-today-all"
-            style={styles.more}
-          >
-            <Text style={styles.headText} tone="ink3" tabular>
-              {String(total)}
-            </Text>
-            <Icon name="chevronRight" size={16} tone="ink3" strokeWidth={1.7} />
-          </PressableScale>
-        ) : null}
+        <GlassButton
+          small
+          dark
+          onPress={onOpenAll}
+          accessibilityLabel={
+            total != null ? `${collection.label}, all ${total} in ${bundle.app.name}` : `All ${collection.label}`
+          }
+          accessibilityHint="Shows the full list"
+          testID="home-today-all"
+        >
+          <Text style={styles.pillText} tone="ink" numberOfLines={1}>
+            {collection.label}
+          </Text>
+          <Icon name="chevronRight" size={14} tone="ink2" strokeWidth={1.8} />
+        </GlassButton>
       </View>
       {jobs.map((card, i) => (
         <JobRow
@@ -144,11 +152,18 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           card={card}
           onDismiss={onDismiss}
           listAt={listAt}
+          divider={parted(i)}
           onLayout={i === 0 ? onRow : undefined}
         />
       ))}
-      {ghosts.map((p) => (
-        <Row key={p.captureId} lead={<Ring />} title={`“${p.transcript}”`} meta={NOTIFICATION_STATUS.working} />
+      {ghosts.map((p, i) => (
+        <Row
+          key={p.captureId}
+          lead={<Ring />}
+          title={`“${p.transcript}”`}
+          meta={NOTIFICATION_STATUS.working}
+          divider={parted(jobs.length + i)}
+        />
       ))}
       {loading ? <Placeholder rows={Math.min(2, rows)} /> : null}
       {failedRead ? (
@@ -174,6 +189,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           item={item}
           todo={list.kind === "todo"}
           onRemove={fresh.remove}
+          divider={parted(jobs.length + ghosts.length + i)}
           onLayout={i === 0 && jobs.length === 0 ? onRow : undefined}
         />
       ))}
@@ -251,17 +267,16 @@ type ItemRowProps = {
   todo: boolean;
   /** Removes the entry: offered by its × for a moment after a capture saved it (store/fresh.ts). */
   onRemove: (id: string) => void;
+  divider?: boolean;
   onLayout?: (e: LayoutChangeEvent) => void;
 };
 
-const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRowProps) {
+const ItemRow = memo(function ItemRow({ item, todo, onRemove, divider, onLayout }: ItemRowProps) {
   const fresh = useFreshRow(item.id);
   const amount = item.trailing ? (
     todo ? (
-      // Late reads in the words ("2d overdue"), as the design keeps every due label quiet on the band.
-      <Text style={styles.due} tone="ink2" numberOfLines={1} accessible={false}>
-        {item.trailing}
-      </Text>
+      // The due day as the list views badge it: late in red, today in blue, later grey.
+      <Badge tone={dueTone(item.due ?? "neutral")}>{item.trailing}</Badge>
     ) : (
       <Text tabular numberOfLines={1} accessible={false}>
         {item.trailing}
@@ -280,6 +295,7 @@ const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRo
         title={item.title}
         meta={item.meta}
         trailingLabel={item.trailing}
+        divider={divider}
         trailing={
           <>
             {amount}
@@ -299,11 +315,12 @@ type JobRowProps = {
   onDismiss: (key: string) => void;
   /** When the list below last came back from the server (ms): the row stays until it has, after the save. */
   listAt: number;
+  divider?: boolean;
   /** The first row reports its height: the card counts its room in rows that tall. */
   onLayout?: (e: LayoutChangeEvent) => void;
 };
 
-const JobRow = memo(function JobRow({ card, onDismiss, listAt, onLayout }: JobRowProps) {
+const JobRow = memo(function JobRow({ card, onDismiss, listAt, divider, onLayout }: JobRowProps) {
   // Routed: the entry is in its table but still being filled in. The row stays (the floating card flies off here) so
   // nothing blinks out before the entry itself lands in the list; it ticks once the save is final.
   const routed = stillSaving(card);
@@ -352,6 +369,7 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt, onLayout }: JobRo
         metaTone={ending === "failed" ? "bad" : "ink3"}
         // Everything the floating card would say (its waiting and late notes too), read as one element.
         label={cardLabel(card, cardTitle(card), status)}
+        divider={divider}
         testID={`job-card-body-${card.key}`}
         trailing={
           failed || card.waiting ? (
@@ -381,31 +399,26 @@ type RowProps = {
   label?: string;
   /** The trailing words (an amount, a due day), read with the row. */
   trailingLabel?: string;
+  /** The hairline under the row: every row but the card's last. */
+  divider?: boolean;
   testID?: string;
 };
 
-function Row({ lead, title, meta, metaTone = "ink3", trailing, label, trailingLabel, testID }: RowProps) {
+/** One row of the card: the list rows every list view draws (renderer/ListItem.tsx), compact so more of them fit. */
+function Row({ lead, title, meta, metaTone = "ink3", trailing, label, trailingLabel, divider, testID }: RowProps) {
   return (
-    <View style={styles.row}>
-      <View
-        style={styles.body}
-        accessible
-        accessibilityLabel={label ?? [title, meta, trailingLabel].filter(Boolean).join(", ")}
-        accessibilityLiveRegion={testID ? "polite" : undefined}
-        testID={testID}
-      >
-        <View style={styles.lead}>{lead}</View>
-        <View style={styles.text}>
-          <Text numberOfLines={1}>{title}</Text>
-          {meta ? (
-            <Text variant="caption" tone={metaTone} numberOfLines={1}>
-              {meta}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-      {trailing}
-    </View>
+    <ListItem
+      lead={lead}
+      title={title}
+      secondary={meta}
+      secondaryTone={metaTone}
+      trailing={trailing}
+      divider={divider}
+      pad="compact"
+      accessibilityLabel={label ?? [title, meta, trailingLabel].filter(Boolean).join(", ")}
+      live={!!testID}
+      testID={testID}
+    />
   );
 }
 
@@ -464,18 +477,20 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     backgroundColor: HOME.card,
   },
+  // The pill's 32 pt sits SPACE.sm + SPACE.xs from the card's top, as the rows' text sits from its sides.
   head: {
-    minHeight: 48,
-    paddingTop: SPACE.md,
+    minHeight: 52,
+    paddingTop: SPACE.sm + SPACE.xs,
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
     gap: SPACE.sm,
   },
   headText: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20 },
-  more: { flexDirection: "row", alignItems: "center", gap: SPACE.xs },
+  // Centred on the pill's 32 pt.
+  title: { flex: 1, minWidth: 0, paddingVertical: SPACE.xs + 2 },
+  pillText: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20, maxWidth: 140 },
   row: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: SPACE.sm },
-  body: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   lead: { width: 20, alignItems: "center" },
   text: { flex: 1, minWidth: 0 },
   due: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20 },

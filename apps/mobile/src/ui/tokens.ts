@@ -364,3 +364,32 @@ export function DarkInkProvider({ children }: { children: ReactNode }) {
 export function InkProvider({ dark, children }: { dark: boolean; children: ReactNode }) {
   return createElement(InkContext.Provider, { value: dark ? DARK_INK : BASE_INK }, children);
 }
+
+/** What a list badge says about its row: late, due today, or anything else. */
+export type BadgeTone = "bad" | "today" | "neutral";
+
+/** A badge's soft fill and its words' colour. */
+export type BadgeLook = { bg: string; text: string };
+
+/**
+ * List badges (renderer/ListItem.tsx `Badge`): a soft tint of the tone with its words in the tone, deepened to read at
+ * 4.5:1 on the tint. On the page: red, blue and a grey wash; on the dark band: the band's lifted red and blue over the
+ * card grey; on a colour card: the card's own translucent white, with late in its re-declared red.
+ */
+const BADGE_LIGHT: Record<BadgeTone, BadgeLook> = {
+  bad: { bg: "rgba(220, 38, 38, 0.10)", text: "#b91c1c" },
+  today: { bg: "rgba(37, 99, 235, 0.10)", text: "#1d4ed8" },
+  neutral: { bg: "rgba(10, 10, 10, 0.05)", text: COLORS.ink2 },
+};
+const BADGE_DARK: Record<BadgeTone, BadgeLook> = {
+  bad: { bg: "rgba(248, 113, 113, 0.16)", text: DARK_INK.bad },
+  today: { bg: "rgba(90, 162, 246, 0.18)", text: HOME.active },
+  neutral: { bg: "rgba(255, 255, 255, 0.08)", text: DARK_INK.ink2 },
+};
+
+/** How a badge of `tone` is drawn where `ink` is (the page, the dark band, or a colour card's re-declared inks). */
+export function badgeLook(tone: BadgeTone, ink: Ink): BadgeLook {
+  if (onDark(ink)) return BADGE_DARK[tone];
+  if (ink === BASE_INK) return BADGE_LIGHT[tone];
+  return { bg: ON_COLOR_RAISED, text: tone === "bad" ? ink.bad : ink.ink };
+}

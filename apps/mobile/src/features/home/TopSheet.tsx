@@ -1,14 +1,14 @@
-// Home's top sheet: the light half of the screen. The wordmark and "Open ↗" (the selected app full screen, in the
-// glass of the app page's own header buttons), the app's glance (its first figure cards and the card that pictures
-// them, drawn by the app page's own views from the same data; features/home/today.ts picks them, renderer/glance.ts
-// flattens them), and the day in large type. Its bottom corners round off into the dark band below.
+// Home's top sheet: the light half of the screen. The wordmark centred at the top and the day under it ("Tuesday" over
+// "20th October"), the app's glance (its first figure cards and the card that pictures them, drawn by the app page's
+// own views from the same data; features/home/today.ts picks them, renderer/glance.ts flattens them), and "View more"
+// at its foot (the selected app full screen). Its bottom corners round off into the dark band below.
 //
 // The sheet is as tall as its glance, animated as the selected app changes, up to HOME_SHEET_CAP of the screen; past
 // that the glance scrolls inside it (features/home/layout.ts). Home can hold it taller (`floor`), so a short Today card
-// still ends just over the orb: a capped glance takes the extra first, the rest opens above the date row. Pulled up past its end, the glance opens the app page
-// as "Open" does, and the sheet's white grows down over the band as the page fades in over it (`grow`, HomeScreen).
+// still ends just over the orb: a capped glance takes the extra first, the rest opens above "View more", which stays at
+// the foot. Pulled up past its end, the glance opens the app page as "View more" does, and the sheet's white grows down
+// over the band as the page fades in over it (`grow`, HomeScreen).
 // Where the glance was scrolled to is kept per app (store/home.ts `useScrollAnchors`), so the page opens there.
-import { Image } from "expo-image";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
@@ -33,10 +33,10 @@ import { cardNode } from "@/renderer/Renderer";
 import { GlanceContext } from "@/renderer/glance";
 import { useScrollAnchors, type ScrollAnchor } from "@/store/home";
 import { Banner } from "@/ui/Banner";
-import { GLASS_BUTTON_HEIGHT, GlassButton } from "@/ui/GlassButton";
+import { Wordmark } from "@/ui/BrandMarks";
 import { haptic } from "@/ui/haptics";
-import { Icon } from "@/ui/Icon";
 import { EASE_IN_OUT, FADE_IN } from "@/ui/motion";
+import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { AppThemeProvider, COLORS, FONTS, GLANCE, HOME, RADII, SPACE, TYPE } from "@/ui/tokens";
@@ -44,23 +44,23 @@ import { AppThemeProvider, COLORS, FONTS, GLANCE, HOME, RADII, SPACE, TYPE } fro
 import { anchorAt, glanceHeight, glanceScrolls, offsetOf, sheetFill, type CardBox } from "./layout";
 import { glanceComponents, homeDate } from "./today";
 
-const WORDMARK = require("../../../assets/brand/wordmark.png");
-/** The wordmark's drawn size (its art is 790.8 × 156.1). */
+/** The wordmark's drawn height. */
 const WORDMARK_H = 18;
-const WORDMARK_W = (WORDMARK_H * 790.8) / 156.1;
 
 const NO_FILTERS: readonly string[] = [];
 
 /**
- * The sheet's spacing, from the tokens and set by what shows: its inset at the sides (SHEET_INSET), and one step
- * between its rows (the header, each glance card, the date row: GLANCE.stack). The date row's line boxes carry their
- * own room, so it takes less: about 4 pt of leading above the day's figures (so the step above them is GLANCE.stack),
- * and about 12 pt under their baseline (so the figures sit SHEET_INSET from the rounded foot, as from the sides).
+ * The sheet's spacing, from the tokens: its inset at the sides (SHEET_INSET), one step between its rows (the date, each
+ * glance card, "View more": GLANCE.stack), and "View more" as far from the rounded foot as from the sides.
  */
 const SHEET_INSET = SPACE.md;
 const GLANCE_TOP = GLANCE.stack;
-const DATE_TOP = SPACE.sm;
-const SHEET_FOOT = SPACE.xs;
+const MORE_TOP = GLANCE.stack;
+const SHEET_FOOT = SPACE.md;
+/** "View more": a full-width pill at the native buttons' 44 pt. */
+const MORE_HEIGHT = 44;
+/** The header's height before it is measured: the wordmark's row, then the weekday's and the date's lines. */
+const HEADER_GUESS = SPACE.xs + WORDMARK_H + GLANCE.stack + 36 + 22;
 /** The sheet's bottom corners (the design's 36 pt). */
 const SHEET_RADIUS = 36;
 /** How the sheet takes a new app's height: a morph on screen, so ease-in-out. */
@@ -73,9 +73,9 @@ export const PULL_OPEN = 56;
 type Props = {
   /** The selected app's bundle; undefined while it loads. */
   bundle: AppBundle | undefined;
-  /** The selected app's name, for "Open" (known from the apps list before its bundle loads). */
+  /** The selected app's name, for "View more" (known from the apps list before its bundle loads). */
   appName: string | null;
-  /** Opens the app page (the button, or the glance pulled up past its end). */
+  /** Opens the app page ("View more", or the glance pulled up past its end). */
   onOpen: (() => void) | null;
   /** The day to show (the server's), YYYY-MM-DD. */
   today: string;
@@ -85,7 +85,7 @@ type Props = {
   onHeight?: (height: number) => void;
   /**
    * The least the sheet is tall (pt), from the band under it (HomeScreen, sheetFloor): above its own height the glance
-   * and then the space above the date row take the rest. Its own height (onHeight) never counts it.
+   * and then the space above "View more" take the rest. Its own height (onHeight) never counts it.
    */
   floor?: number;
   /** How far the glance is pulled up past its end, 0..1 of PULL_RANGE (written here, on the UI thread). */
@@ -124,10 +124,12 @@ export function TopSheet({
   const slug = bundle?.app.slug;
 
   // The sheet's own parts, measured (they grow with the text size), and the glance's content.
-  const [headerH, setHeaderH] = useState(GLASS_BUTTON_HEIGHT);
-  const [dateH, setDateH] = useState(48);
+  const [headerH, setHeaderH] = useState(HEADER_GUESS);
   const [content, setContent] = useState(0);
-  const chrome = top + headerH + GLANCE_TOP + DATE_TOP + dateH + SHEET_FOOT;
+  // "View more" shows under an app's glance; the starters or a failure in its place have their own ways on.
+  const more = !!onOpen && !children;
+  const [moreH, setMoreH] = useState(MORE_HEIGHT);
+  const chrome = top + headerH + GLANCE_TOP + (more ? MORE_TOP + moreH : 0) + SHEET_FOOT;
   const natural = chrome + glanceHeight(content, chrome, screen);
   const { glance: target, spare } = sheetFill(content, chrome, screen, floor);
   const scrolls = glanceScrolls(content, target);
@@ -141,7 +143,7 @@ export function TopSheet({
     shown.set(first || reduced ? target : withTiming(target, RESIZE));
   }, [content, target, reduced, shown]);
   const glanceStyle = useAnimatedStyle(() => (shown.get() < 0 ? {} : { height: shown.get() }));
-  // The space above the date row, eased with the glance as the band under the sheet changes.
+  // The space above "View more", eased with the glance as the band under the sheet changes.
   const spared = useSharedValue(-1);
   useEffect(() => {
     if (content <= 0) return;
@@ -242,25 +244,17 @@ export function TopSheet({
       <Animated.View pointerEvents="none" style={[styles.grow, { height: screen }, growStyle]} />
       <Animated.View style={contentStyle}>
         <View style={styles.header} onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}>
-          <Image
-            source={WORDMARK}
-            style={styles.wordmark}
-            contentFit="contain"
-            accessible
-            accessibilityRole="header"
-            accessibilityLabel="Storelah"
-          />
-          {onOpen ? (
-            <GlassButton
-              onPress={onOpen}
-              accessibilityLabel={appName ? `Open ${appName}` : "Open"}
-              accessibilityHint="Shows the app full screen"
-              testID="home-open"
-            >
-              <Text style={styles.openText}>Open</Text>
-              <Icon name="arrowUpRight" size={16} tone="ink" strokeWidth={1.7} />
-            </GlassButton>
-          ) : null}
+          <View style={styles.wordmark}>
+            <Wordmark height={WORDMARK_H} testID="home-wordmark" />
+          </View>
+          <View accessible accessibilityLabel={`${date.weekday}, ${date.date}`} testID="home-date">
+            <Text style={styles.weekday} numberOfLines={1}>
+              {date.weekday}
+            </Text>
+            <Text tone="ink3" style={styles.day} numberOfLines={1}>
+              {date.date}
+            </Text>
+          </View>
         </View>
         <Animated.View style={[styles.tiles, glanceStyle]}>
           <Animated.ScrollView
@@ -281,23 +275,22 @@ export function TopSheet({
           {scrolls ? <View pointerEvents="none" style={styles.edge} testID="home-glance-edge" /> : null}
         </Animated.View>
         <Animated.View style={spareStyle} testID="home-sheet-spare" />
-        <View
-          style={styles.date}
-          accessible
-          accessibilityLabel={`${date.weekday}, ${date.day} ${date.month}`}
-          onLayout={(e) => setDateH(e.nativeEvent.layout.height)}
-          testID="home-date"
-        >
-          <Text style={styles.weekday} numberOfLines={1}>
-            {date.weekday}
-          </Text>
-          <Text tone="ink3" style={styles.month} numberOfLines={1}>
-            {date.month}
-          </Text>
-          <Text tabular style={styles.day} numberOfLines={1}>
-            {date.day}
-          </Text>
-        </View>
+        {more && onOpen ? (
+          <View style={styles.moreSlot} onLayout={(e) => setMoreH(e.nativeEvent.layout.height)}>
+            <PressableScale
+              onPress={onOpen}
+              accessibilityRole="button"
+              accessibilityLabel={appName ? `View more of ${appName}` : "View more"}
+              accessibilityHint="Shows the app full screen"
+              style={styles.more}
+              testID="home-view-more"
+            >
+              <Text tone="ink2" style={styles.moreText} numberOfLines={1}>
+                View more
+              </Text>
+            </PressableScale>
+          </View>
+        ) : null}
       </Animated.View>
     </View>
   );
@@ -313,7 +306,7 @@ function Glance({ bundle, onBox }: { bundle: AppBundle; onBox: (box: CardBox) =>
   if (shown.length === 0) {
     return (
       <Text tone="ink3" style={styles.nothing}>
-        Nothing to show at a glance. Open the app to see it all.
+        Nothing to show at a glance yet.
       </Text>
     );
   }
@@ -385,14 +378,9 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: SHEET_RADIUS,
     borderCurve: "continuous",
   },
-  header: {
-    minHeight: GLASS_BUTTON_HEIGHT,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  wordmark: { width: WORDMARK_W, height: WORDMARK_H },
-  openText: { fontFamily: FONTS.medium, fontSize: TYPE.lg, lineHeight: 22 },
+  // The wordmark on its own centred row, a step clear of the day under it.
+  header: { paddingTop: SPACE.xs, gap: GLANCE.stack },
+  wordmark: { alignSelf: "center" },
   tiles: { marginTop: GLANCE_TOP },
   // The cards' rounded corners stay whole at the glance's edges: it clips only what scrolls past them.
   glance: { overflow: "hidden", borderRadius: RADII.lg, borderCurve: "continuous" },
@@ -406,15 +394,17 @@ const styles = StyleSheet.create({
   },
   stack: { gap: GLANCE.stack },
   nothing: { paddingVertical: SPACE.lg, textAlign: "center" },
-  date: { marginTop: DATE_TOP, minHeight: 48, flexDirection: "row", alignItems: "baseline" },
-  weekday: { flex: 1, fontFamily: FONTS.semibold, fontSize: TYPE.xxl, lineHeight: 36, letterSpacing: -0.6 },
-  month: { flexShrink: 1, fontSize: TYPE.lg, lineHeight: 22, textAlign: "center" },
-  day: {
-    flex: 1,
-    fontFamily: FONTS.semibold,
-    fontSize: 44,
-    lineHeight: 48,
-    letterSpacing: -1.2,
-    textAlign: "right",
+  weekday: { fontFamily: FONTS.semibold, fontSize: TYPE.xxl, lineHeight: 36, letterSpacing: -0.6 },
+  day: { fontSize: TYPE.lg, lineHeight: 22 },
+  moreSlot: { marginTop: MORE_TOP },
+  more: {
+    minHeight: MORE_HEIGHT,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
+    backgroundColor: COLORS.surface,
   },
+  moreText: { fontFamily: FONTS.medium, fontSize: TYPE.lg, lineHeight: 22 },
 });

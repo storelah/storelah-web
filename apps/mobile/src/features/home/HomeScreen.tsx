@@ -7,14 +7,16 @@
 // them, flagged by useHomeStore.focused.
 //
 // Swiping sideways anywhere on Home moves between apps: a pan drives `progress` (the selected index, fractional
-// mid-swipe) on the UI thread and settles on the nearest app with the finger's velocity; the switcher follows it.
+// mid-swipe) on the UI thread and settles on the nearest app with the finger's velocity; the switcher follows it. One
+// swipe past the last app reaches the switcher's "+ New": it opens Build (its templates first) and the pager springs
+// back to the app it came from, so "+ New" is never the selected app.
 //
 // The band keeps the design's fixed spacing (features/home/layout.ts HOME_BAND): the switcher 20 pt under the sheet, the
 // Today card 12 pt under it, and the card's foot 24 pt over the orb's top. The sheet is as tall as the selected app's
 // glance, up to its cap, and the Today card lists as many whole rows as fit between it and the orb; whatever the card
 // leaves (a short list, or less than a row) grows the sheet, so nothing collects between the card and the bar.
 //
-// "Open", or the glance pulled up past its end, opens the app page out of the sheet: the page fades in while the
+// "View more" at the sheet's foot, or the glance pulled up past its end, opens the app page out of the sheet: the page fades in while the
 // sheet's white grows down over the band, both driven by Home's own transition progress, which also turns the tab bar
 // from the band's look to the glass in step (features/shell/home-shown.ts).
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
@@ -27,6 +29,8 @@ import Animated, {
   useDerivedValue,
   useReducedMotion,
   useSharedValue,
+  withDelay,
+  withSequence,
   withSpring,
   withTiming,
   type SharedValue,
@@ -72,6 +76,8 @@ const STEP = 140;
 const RUBBER = 0.25;
 /** How far a flick carries (ms of its velocity), up to the next app either way. */
 const FLING_MS = 120;
+/** How long "+ New" stays lit once reached, before the pager springs back (Build covers Home by then). */
+const NEW_RETURN_MS = 450;
 
 const NO_APPS: never[] = [];
 const NO_CARDS: never[] = [];
@@ -201,9 +207,21 @@ export function HomeScreen() {
     [apps, app?.slug, select, progress, swiped],
   );
 
-  const last = apps.length - 1;
+  // "+ New" opens Build, as Apps' "+" does; the pager goes back to the app in view while Build covers Home.
+  const openNew = useCallback(() => {
+    haptic.selection();
+    router.push(LINKS.build);
+    swiped.set(-1);
+    // Lit on the way (a tap slides the row to it, a swipe is already there), then back once Build covers Home.
+    progress.set(
+      withSequence(withSpring(apps.length, SPRING_SNAP), withDelay(NEW_RETURN_MS, withSpring(index, SPRING_SETTLE))),
+    );
+  }, [router, swiped, progress, apps.length, index]);
+
+  // The pager runs one past the last app, to "+ New".
+  const last = apps.length;
   const pan = Gesture.Pan()
-    .enabled(!recording && apps.length > 1)
+    .enabled(!recording && apps.length > 0)
     .activeOffsetX([-16, 16])
     .failOffsetY([-12, 12])
     .onBegin(() => {
@@ -220,8 +238,12 @@ export function HomeScreen() {
       // One app per swipe, however far or fast: a pager, not a reel.
       const from = Math.round(start.get());
       const target = Math.min(last, Math.max(0, from - 1, Math.min(from + 1, Math.round(aim))));
-      swiped.set(target);
+      if (target === last) {
+        scheduleOnRN(openNew);
+        return;
+      }
       progress.set(withSpring(target, { ...SPRING_SNAP, velocity }));
+      swiped.set(target);
       scheduleOnRN(choose, target);
     });
 
@@ -379,7 +401,7 @@ export function HomeScreen() {
                 {recording ? (
                   <ListeningHeader />
                 ) : apps.length > 0 ? (
-                  <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} />
+                  <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} onNew={openNew} />
                 ) : null}
               </View>
               <View style={styles.belowSwitcher} testID="home-band-gap" />

@@ -232,12 +232,12 @@ describe("Home", () => {
     // The day's total is the server's sum over every entry of the day, not the rows the card lists.
     expect(screen.getAllByText(/RM\s121\.00/).length).toBeGreaterThan(0);
     expect(screen.getByText("Cash")).toBeOnTheScreen();
-    fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
+    fireEvent(screen.getByRole("button", { name: "View more of Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
     // Out of the sheet: the page fades in over it (app/(tabs)/apps/_layout.tsx reads `from`).
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money?from=sheet");
-    fireEvent(screen.getByRole("link", { name: "All 19 in Money" }), "accessibilityAction", {
+    fireEvent(screen.getByRole("button", { name: "Expenses, all 19 in Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data");
@@ -253,8 +253,9 @@ describe("Home", () => {
   });
 
   it("lists as many of today's entries as fit under the sheet, fewer as the sheet grows to its cap", () => {
-    // An 852 pt screen: the sheet's own parts take 175 pt (59 status bar, 44 header, 12 + 8 above and below the
-    // glance, 48 date row, 4 foot), so its cap (55 %, 468.6 pt) leaves the glance 293.6 pt.
+    // An 852 pt screen: the sheet's own parts take 235 pt (59 status bar, 92 for the wordmark and the date over the
+    // glance, 12 above the glance, 12 + 44 for "View more", 16 foot), so its cap (55 %, 468.6 pt) leaves the glance
+    // 233.6 pt.
     todayRows = Array.from({ length: 8 }, (_, i) => ({
       id: `r${i}`,
       seq: 20 - i,
@@ -267,10 +268,10 @@ describe("Home", () => {
       act(() => {
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // A short glance (120 pt): 852 − 295 sheet − 94 down to the orb's top = 463 pt of band, less the 36 pt switcher
-    // and the 20, 12 and 24 pt gaps: 371 pt, less the card's head and foot: 6 rows.
+    // A short glance (120 pt): 852 − 355 sheet − 94 down to the orb's top = 403 pt of band, less the 36 pt switcher
+    // and the 20, 12 and 24 pt gaps: 311 pt, less the card's head and foot: 5 rows.
     glance(120);
-    expect(listed()).toBe(6);
+    expect(listed()).toBe(5);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
     // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 3 whole rows, never half of a fourth.
     glance(600);
@@ -296,7 +297,7 @@ describe("Home", () => {
       fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height: 120 } } });
     });
     // 852 − 94 down to the orb = 758; less 20 + 36 + 12, the 150 pt card and 24: the sheet is held at 516 pt, over its
-    // own 295 (how the sheet shares that out is sheetFill's, features/home/layout.ts).
+    // own 355 (how the sheet shares that out is sheetFill's, features/home/layout.ts).
     expect(screen.UNSAFE_getByType(TopSheet).props.floor).toBe(516);
   });
 
@@ -316,6 +317,40 @@ describe("Home", () => {
     expect(today.getByText("Tomorrow")).toBeOnTheScreen();
     // The card's rows come from the Overview batch: the to-do table itself is never paged through.
     expect(client?.getQueryState(qk.collectionRows("c-tasks"))).toBeUndefined();
+  });
+
+  it("ends the switcher with + New, which opens Build's templates without selecting anything", () => {
+    show();
+    const names = within(screen.getByTestId("home-switcher"));
+    expect(names.getByText("+ New")).toBeOnTheScreen();
+    fireEvent(screen.getByRole("button", { name: "New app" }), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
+    // The same screen Apps' "+" opens: Build, its templates first.
+    expect(mockPush).toHaveBeenLastCalledWith("/build");
+    expect(useHomeStore.getState().slug).not.toBe("new");
+    expect(screen.getByRole("tab", { name: "Money", selected: true })).toBeOnTheScreen();
+    // Only the apps are tabs (and bin names): "+ New" is a button beside them.
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+  });
+
+  it("heads the sheet with the day in words and ends it with View more, with no Open button", () => {
+    show();
+    const date = within(screen.getByTestId("home-date"));
+    expect(date.getByText("Friday")).toBeOnTheScreen();
+    expect(date.getByText("16th October")).toBeOnTheScreen();
+    expect(screen.getByTestId("home-date").props.accessibilityLabel).toBe("Friday, 16th October");
+    expect(screen.queryByTestId("home-open")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Money" })).toBeNull();
+    expect(screen.getByText("View more")).toBeOnTheScreen();
+  });
+
+  it("titles Today as what was saved today, with the table's name as a button to its full list", () => {
+    show();
+    const today = within(screen.getByTestId("home-today"));
+    expect(today.getByRole("header")).toHaveTextContent(/^Saved today · RM\s121\.00$/);
+    expect(today.getByText("Expenses")).toBeOnTheScreen();
+    expect(today.queryByText(/logs?/i)).toBeNull();
   });
 
   it("draws a capture on its way as a row at the top of Today, with its step in the floating card's words", () => {
@@ -391,7 +426,7 @@ describe("Home", () => {
     expect(screen.getAllByText("“teh tarik ringgit two”")).toHaveLength(1);
     // Still being saved, as its Notifications row says it, on its one row (no "Saved" yet: it has not landed).
     expect(screen.getAllByText("Saving…")).toHaveLength(1);
-    expect(screen.queryByText(/^Saved/)).toBeNull();
+    expect(screen.queryByText(/^Saved to /)).toBeNull();
   });
 
   it("words an entry still being saved from elsewhere as its own capture's row would", () => {
@@ -417,7 +452,7 @@ describe("Home", () => {
     try {
       show();
       expect(screen.getByTestId("home-today")).toBeOnTheScreen();
-      expect(screen.getByText("Today")).toBeOnTheScreen();
+      expect(screen.getByText("Saved today")).toBeOnTheScreen();
       expect(screen.queryByText(/RM 0\.00/)).toBeNull();
       expect(screen.queryByText("Nothing yet today")).toBeNull();
     } finally {
