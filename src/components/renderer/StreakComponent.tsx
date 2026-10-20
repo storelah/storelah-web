@@ -10,7 +10,7 @@ import type { Streak } from "@/lib/records";
 import type { StreakConfig } from "@/lib/registry/components";
 import { CardTitle, Chip, cx } from "@/components/ui";
 import { cardFill, ColorCard } from "./color-card";
-import { streakBest, streakChip, streakDayName as dayName, streakDays as days, streakRule } from "@storelah/shared/render/streak";
+import { streakBest, streakChip, streakDayName as dayName, streakRule, streakUnit } from "@storelah/shared/render/streak";
 
 export function StreakComponent({
   title,
@@ -49,8 +49,7 @@ export function StreakComponent({
           <p className="text-ink">
             <span className="text-3xl font-normal tracking-tight">{streak.current}</span>
             <span className="ml-1.5 text-sm text-ink-2">
-              {days(streak.current)}
-              {config.label && <span className="text-ink-3"> of {config.label}</span>}
+              {streakUnit(streak.current, config.label)}
             </span>
           </p>
           <p className="mt-0.5 text-xs text-ink-3">

@@ -9,7 +9,7 @@ import * as Network from "expo-network";
 
 import { routes } from "@storelah/shared/api/routes";
 import type { CaptureLook, UploadReply } from "@storelah/shared/capture/queue-core";
-import type { OutboxItem } from "@storelah/shared/capture/outbox-core";
+import { recordedAt, type OutboxItem } from "@storelah/shared/capture/outbox-core";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
 import { API_URL, authHeaders, failureOf } from "@/lib/api/client";
@@ -50,7 +50,10 @@ export const MISSING_RECORDING: UploadReply = {
   json: { error: "This recording is no longer on this phone." },
 };
 
-/** Sends one outbox entry: typed entries as JSON `{text, appId?, key}`, recordings as multipart from their file. */
+/**
+ * Sends one outbox entry: typed entries as JSON `{text, appId?, key, recordedAt}`, recordings as multipart from their
+ * file. `recordedAt` (when it was made) dates the entry on the server, however late it is sent.
+ */
 export async function uploadCapture(item: OutboxItem): Promise<UploadReply> {
   return item.kind === "voice" ? uploadRecording(item) : uploadText(item);
 }
@@ -62,7 +65,12 @@ async function uploadText(item: OutboxItem): Promise<UploadReply> {
     method: "POST",
     headers,
     credentials: "omit",
-    body: JSON.stringify({ text: item.text ?? "", ...(item.appId ? { appId: item.appId } : {}), key: item.key }),
+    body: JSON.stringify({
+      text: item.text ?? "",
+      ...(item.appId ? { appId: item.appId } : {}),
+      key: item.key,
+      recordedAt: recordedAt(item),
+    }),
   });
   if (!res.ok) await authFailure(res.clone(), headers);
   return { status: res.status, json: await jsonOf(res), retryAfter: res.headers.get("retry-after") };
@@ -75,7 +83,7 @@ async function knownOffline(): Promise<boolean> {
 }
 
 /**
- * POST multipart: `audio` (the WAV file), `key` and `appId` fields, with the cookie, x-client and x-capture-key
+ * POST multipart: `audio` (the WAV file), `key`, `appId` and `recordedAt` fields, with the cookie, x-client and x-capture-key
  * headers. Offline it answers "no connection" without starting: a background session would otherwise wait for the
  * network silently, and the card could not say it is waiting for one.
  */
@@ -87,6 +95,7 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
 
   const headers = await authHeaders({ accept: "application/json" });
   headers.set(CAPTURE_KEY_HEADER, item.key);
+  const at = recordedAt(item);
   const plain: Record<string, string> = {};
   headers.forEach((value, name) => (plain[name] = value));
   // On iOS the multipart body is written whole to Caches/uploads/ and left there: it goes once the request settles.
@@ -95,7 +104,7 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
     uploadType: FileSystem.FileSystemUploadType.MULTIPART,
     fieldName: "audio",
     mimeType: item.mime ?? "audio/wav",
-    parameters: { key: item.key, ...(item.appId ? { appId: item.appId } : {}) },
+    parameters: { key: item.key, ...(item.appId ? { appId: item.appId } : {}), ...(at ? { recordedAt: at } : {}) },
     headers: plain,
     sessionType: FileSystem.FileSystemSessionType.BACKGROUND,
   }).finally(() => releaseUploadCopy(uri));

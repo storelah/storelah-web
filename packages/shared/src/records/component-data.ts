@@ -73,7 +73,7 @@ export type GoalData = { value: number; pace: number | null };
 /** One day of a streak's strip: whether it counted (an entry, or the day's total reaching `min`). */
 export type StreakDay = { day: string; met: boolean };
 export type StreakData = { streak: Streak; days: StreakDay[]; today: string };
-/** A summary card's figure and, with `compare: "previous"` (and a period other than all), the previous period's. */
+/** A summary card's figure and, with `compare: "previous"` (and a period other than all), the previous period's up to the same point (previousPeriodToDate: 1 to 19 Sep on 19 Oct). */
 export type SummaryData = { value: number; previous: number | null };
 
 /** What each component type's read returns (the renderer views' `load`); a form draws without data. */

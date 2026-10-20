@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues } from "@/lib/ingest/parse";
-import { buildRecord, type Clock } from "@/lib/ingest/record";
-import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
+import { buildRecord, clockAt, type Clock } from "@/lib/ingest/record";
+import { captureScopes, llmReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import type { JevAnswer, RecordTable } from "@/lib/ingest/types";
 import { buildQuestions, NONE, type AppCtx } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
@@ -62,6 +62,28 @@ function fast(table: RecordTable, text: string, answers: Record<string, JevAnswe
 
 // ---------- Fast path: one item, no LLM ----------
 
+test("an entry is dated by when it was said, not when it is processed (a resumed job, an upload sent late)", () => {
+  // Said on 17 Oct at 13:00 in Kuala Lumpur (the capture's created_at), processed on 19 Oct.
+  const said = clockAt("Asia/Kuala_Lumpur", new Date("2026-10-17T05:00:00Z"));
+  assert.deepEqual(said, { today: "2026-10-17", now: "2026-10-17T13:00:00+08:00" });
+  const text = "Teh tarik RM2.50";
+  const built = buildRecord(EXPENSES, text, parseValues(text, { ...said, timeZone: "Asia/Kuala_Lumpur" }), {}, cfg, said);
+  assert.equal(built.data.date, "2026-10-17");
+  // "semalam" (yesterday) is the day before it was said.
+  const late = "beli barang dapur 45 hinggit semalam";
+  assert.equal(buildRecord(EXPENSES, late, parseValues(late, { ...said, timeZone: "Asia/Kuala_Lumpur" }), {}, cfg, said).data.date, "2026-10-16");
+  // Late at night in KL is still that local day, though UTC has not reached it.
+  assert.equal(clockAt("Asia/Kuala_Lumpur", new Date("2026-10-17T16:30:00Z")).today, "2026-10-18");
+});
+
+test("fast path: a time said right before RM<amount> is cut from the item ('Lunch at 1pm RM12')", () => {
+  const r = fast(EXPENSES, "Lunch at 1pm RM12", { "label:c0:category": label("food") });
+  assert.equal(r.built.data.item, "Lunch");
+  assert.equal(r.built.data.amount, 12);
+  assert.equal(r.built.data.date, "2026-10-06");
+  assert.deepEqual(r.built.unused, []);
+});
+
 test("fast path: 'I spent 55 ringgit on KBBQ' fills amount, item, label and today's date", () => {
   const r = fast(EXPENSES, "I spent 55 ringgit on KBBQ.", { "label:c0:category": label("food") });
   assert.equal(r.several, null);
@@ -108,6 +130,31 @@ test("fast path: workout fields named after units take their quantities ('3 sets
   assert.equal(r.several, null);
   assert.equal(r.reason, null);
   assert.deepEqual(r.built.data, { date: "2026-10-06", exercise: "bench press", weight: 60, sets: 3, reps: 12 });
+});
+
+/** The Water template's Drinks table (2026-10-19): a datetime and an amount in ml, no text field. */
+const DRINKS: RecordTable = {
+  key: "c4",
+  requiredFieldKeys: [],
+  fields: [field("drank_at", "When", "datetime", { defaultNow: true }), field("amount", "Amount", "number", { unit: "ml" })],
+};
+const RUNS: RecordTable = {
+  key: "c5",
+  requiredFieldKeys: [],
+  fields: [field("date", "Date", "date", { defaultNow: true }), field("distance", "Distance", "number", { unit: "km" }), field("duration", "Duration", "number", { unit: "minutes" })],
+};
+
+test("a unit field converts litres and miles, and never takes a quantity in a unit it cannot convert", () => {
+  assert.equal(fast(DRINKS, "Water 1.5l").built.data.amount, 1500);
+  assert.equal(fast(DRINKS, "water 2 litres").built.data.amount, 2000);
+  assert.equal(fast(DRINKS, "250 millilitres of water").built.data.amount, 250);
+  assert.equal(fast(RUNS, "ran 3 miles in 30 minutes").built.data.distance, 4.828);
+  // "2 glasses" has no ml size: the amount stays empty and the capture goes to the LLM, not saved as 2 ml.
+  const glasses = fast(DRINKS, "2 glasses of water");
+  assert.equal(glasses.built.data.amount, null);
+  assert.equal(glasses.reason, "a value went into no field");
+  // A unit field still never takes a bare number ("run 30" could be minutes or km).
+  assert.equal(fast(RUNS, "run 30").built.data.distance, null);
 });
 
 test("fast path: several amounts resolved by Jev's confident pick are not ambiguous", () => {
@@ -180,6 +227,33 @@ test("rescue: an utterance with an amount is held even when the best table is lo
 test("rescue: chit-chat and questions still fail", () => {
   for (const text of ["Thank you.", "Hello, can you hear me?", "What's up?"]) assert.equal(rescue(0.05, parseValues(text, ctx), cfg), false, text);
   assert.equal(rescue(0.1, parseValues("how much did I spend on food this week", ctx), cfg), false);
+});
+
+test("routeOutcome: routed when a table wins confidently, held when unsure or rescued, else none", () => {
+  const c = { ...cfg, holdBelow: 0.6 };
+  const entry = parseValues("bench press 3 sets 60kg", ctx);
+  assert.equal(routeOutcome({ target: true, targetConfidence: 0.9, best: 0.9 }, entry, c), "routed");
+  assert.equal(routeOutcome({ target: true, targetConfidence: 0.4, best: 0.4 }, entry, c), "held");
+  assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0.08 }, entry, c), "held");
+  assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0 }, entry, c), "none");
+  assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0.05 }, parseValues("Thank you.", ctx), c), "none");
+});
+
+// Recorded on /apps/money, "bench press 3 sets 60kg" failed as "This did not match any of your apps." because only
+// Money's tables were ever asked about; an entry queued in an app deleted before it went out failed as "No app to save
+// into yet." although the person had other apps.
+test("captureScopes: an in-app entry tries its app first, then every table; a missing app is ignored", () => {
+  const tables = [
+    { id: "expenses", appId: "money" },
+    { id: "bills", appId: "money" },
+    { id: "workouts", appId: "gym" },
+  ];
+  const ids = (scopes: { id: string }[][]) => scopes.map((s) => s.map((c) => c.id));
+  assert.deepEqual(ids(captureScopes(tables, "money")), [["expenses", "bills"], ["expenses", "bills", "workouts"]]);
+  assert.deepEqual(ids(captureScopes(tables, "deleted-app")), [["expenses", "bills", "workouts"]]);
+  assert.deepEqual(ids(captureScopes(tables)), [["expenses", "bills", "workouts"]]);
+  assert.deepEqual(ids(captureScopes(tables.slice(0, 2), "money")), [["expenses", "bills"]]);
+  assert.deepEqual(captureScopes([], "money"), [[]]);
 });
 
 test("tableScores: P(app) × P(table | app), best first", () => {

@@ -75,7 +75,7 @@ test("actions share their quota's week: build chat, app builds and view designs 
   assert.equal(store.hits.get(`${quotaKey("ingest")}|u1|${WEEK}|${windowStart(now, WEEK, KL_WEEK_OFFSET)}`), 1);
 });
 
-test("captures, confirmations and voice sessions are Ingest; the quota resets on Monday", async () => {
+test("captures, confirmations and voice sessions are Ingest, shown as Entries; the quota resets on Monday", async () => {
   assert.equal(QUOTA_OF.capture, "ingest");
   assert.equal(QUOTA_OF.voice, "ingest");
   let now = T0;
@@ -86,7 +86,7 @@ test("captures, confirmations and voice sessions are Ingest; the quota resets on
   assert.equal(refused.ok, false);
   if (refused.ok) return;
   assert.equal(refused.message, quotaMessage("ingest"));
-  assert.equal(refused.message, "You've used this week's Ingest quota. It resets Monday.");
+  assert.equal(refused.message, "You've used this week's Entries quota. It resets Monday.");
   // Retry-After runs to Monday 00:00 KL.
   assert.equal(refused.retryAfterSeconds, Math.ceil((weekResetsAt(now).getTime() - now) / 1000));
   now = weekResetsAt(now).getTime();
@@ -125,6 +125,8 @@ test("usage for Settings: x of y this week, never past y, and when it resets", (
   assert.deepEqual({ ...u, resetsAt: u.resetsAt.toISOString() }, { quota: "build", label: "Build", used: 7, limit: 200, resetsAt: "2026-10-18T16:00:00.000Z" });
   // The limit was lowered mid-week below what was used: shown as full, not past it.
   assert.equal(quotaUsage("ingest", 300, 250, T0).used, 250);
+  // The person sees plain words on Settings, never the internal "ingest".
+  assert.equal(quotaUsage("ingest", 0, 250, T0).label, "Entries");
   // No quota (0): the count is still shown.
   assert.equal(quotaUsage("ingest", 12, 0, T0).used, 12);
 });

@@ -50,15 +50,28 @@ export async function deleteObjectsByPrefix(prefix: string): Promise<number> {
   do {
     const page = await s3().send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }));
     const keys = (page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : []));
-    for (let i = 0; i < keys.length; i += DELETE_BATCH) {
-      const batch = keys.slice(i, i + DELETE_BATCH);
-      const out = await s3().send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true } }));
-      if (out.Errors?.length) throw new Error(`deleteObjectsByPrefix: ${out.Errors.length} object(s) under ${prefix} not deleted (${out.Errors[0].Code ?? "error"})`);
-      removed += batch.length;
-    }
+    removed += await deleteKeys(bucket, keys, `under ${prefix}`);
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
   return removed;
+}
+
+/**
+ * Deletes exactly these objects (a deleted app's recordings) and returns how many were asked for. Missing keys are not
+ * an error (S3 deletes are idempotent). Throws on any failed deletion, so the caller can stop.
+ */
+export async function deleteObjects(keys: string[]): Promise<number> {
+  return keys.length ? deleteKeys(env.s3().bucket, keys, "") : 0;
+}
+
+/** DeleteObjects in batches of at most DELETE_BATCH; `where` names the keys in the error. */
+async function deleteKeys(bucket: string, keys: string[], where: string): Promise<number> {
+  for (let i = 0; i < keys.length; i += DELETE_BATCH) {
+    const batch = keys.slice(i, i + DELETE_BATCH);
+    const out = await s3().send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true } }));
+    if (out.Errors?.length) throw new Error(`deleteObjects: ${out.Errors.length} object(s)${where ? ` ${where}` : ""} not deleted (${out.Errors[0].Code ?? "error"})`);
+  }
+  return keys.length;
 }
 
 /**

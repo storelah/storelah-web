@@ -54,7 +54,7 @@ export function goalVariants(): DocVariant[] {
 export function streakVariants(): DocVariant[] {
   const today = localToday();
   const workouts = (look?: PaletteName) => {
-    const config: StreakConfig = { collection: "workouts", label: "workouts" };
+    const config: StreakConfig = { collection: "workouts", label: "workout day" };
     return (
       <StreakComponent
         title="Workout streak"

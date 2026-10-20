@@ -5,6 +5,8 @@
  *   llmReason      for one row, why the fast path's record is not good enough (null = save the fast-path record)
  *   tableScores    every real table's probability from Jev's routing answers (app × table), best first
  *   rescue         "none of these" won, but is this probably an entry anyway? (then hold it for confirmation)
+ *   routeOutcome   what a decision comes to: saved in its table, held for a question, or failed
+ *   captureScopes  the tables an entry is decided among: an in-app entry tries its app first, then all the person's
  */
 import type { Field } from "@/lib/db/schema";
 import { isBlankRecord } from "@/lib/registry/validate";
@@ -106,4 +108,30 @@ export function tableScores(apps: RoutingApps, answers: Record<string, JevAnswer
 export function rescue(best: number, parsed: ParsedValues, cfg: Pick<CaptureConfig, "rescueTable" | "rescueFloor">): boolean {
   if (best >= cfg.rescueTable) return true;
   return parsed.looksLikeIngest && best >= cfg.rescueFloor;
+}
+
+/**
+ * What a capture's decision comes to: "routed" (a table won with CAPTURE_HOLD_BELOW confidence or more: saved there),
+ * "held" (no table clearly won, but the best one is worth asking about: a winner under CAPTURE_HOLD_BELOW, or `rescue`)
+ * or "none" (fails). `best` is the best real table's score from `tableScores` (0 when there is none).
+ */
+export function routeOutcome(
+  d: { target: boolean; targetConfidence: number; best: number },
+  parsed: ParsedValues,
+  cfg: Pick<CaptureConfig, "holdBelow" | "rescueTable" | "rescueFloor">,
+): "routed" | "held" | "none" {
+  const unsure = d.target && d.targetConfidence < cfg.holdBelow && d.best > 0;
+  if (d.target && !unsure) return "routed";
+  return d.best > 0 && (unsure || rescue(d.best, parsed, cfg)) ? "held" : "none";
+}
+
+/**
+ * The tables an entry is decided among, in order. Recording inside an app only biases where the entry goes: its app's
+ * tables are tried first, then every table of the person's when none of the app's fit (the pipeline asks again only
+ * when the first decision would fail). An app with no tables, or one deleted before a queued entry went out, goes
+ * straight to all of them. Without `appId` (or when the app holds every table) there is one scope.
+ */
+export function captureScopes<T extends { appId: string }>(all: T[], appId?: string | null): T[][] {
+  const inApp = appId ? all.filter((c) => c.appId === appId) : [];
+  return inApp.length > 0 && inApp.length < all.length ? [inApp, all] : [all];
 }

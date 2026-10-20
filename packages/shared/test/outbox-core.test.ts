@@ -20,6 +20,7 @@ import {
   newItem,
   newKey,
   pollDelay,
+  recordedAt,
   retryDelay,
   type OutboxItem,
 } from "../src/capture/outbox-core";
@@ -159,4 +160,10 @@ test("polling is quick at first and eases off; only processing keeps it going", 
   );
   assert.equal(isFinal("processing"), false);
   for (const s of ["saved", "failed", "needs_confirmation", "confirmed", "discarded"]) assert.equal(isFinal(s), true);
+});
+
+test("an upload says when its entry was made, so one sent late is not dated on arrival", () => {
+  assert.equal(recordedAt(text("teh tarik RM2.50", "t1", Date.parse("2026-10-17T05:00:00.000Z"))), "2026-10-17T05:00:00.000Z");
+  assert.equal(recordedAt({ createdAt: Number.NaN }), undefined);
+  assert.equal(recordedAt({ createdAt: 0 }), undefined);
 });

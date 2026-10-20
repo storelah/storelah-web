@@ -15,7 +15,9 @@
  * the model's structured-output mode does not accept recursive schemas.
  */
 import { Type, type Static, type TSchema } from "@sinclair/typebox";
-import { AGGREGATES, BUCKETS, PERIODS } from "./vocab";
+import { AGGREGATES, BUCKETS, PERIODS, PLACEHOLDER, SERIES_PICKS } from "./vocab";
+
+export { PLACEHOLDER, SERIES_PICKS, type SeriesPickKind } from "./vocab";
 
 const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
 const Label = (max: number) => Type.String({ maxLength: max });
@@ -65,13 +67,19 @@ const Literal = Type.Object({ number: Type.Number() }, { additionalProperties: f
 const QueryRef = Type.Object({ query: Key }, { additionalProperties: false });
 /** A field of the current row; only inside a repeat block's items. */
 const FieldRef = Type.Object({ field: Key }, { additionalProperties: false });
-const Operand = Type.Union([Literal, QueryRef, FieldRef]);
+/**
+ * The highest ("top") or lowest ("bottom") group of a `series` query, e.g. the channel with the best average sale.
+ * A value query cannot say this: its max is the single largest entry, not the largest group. Text names the group
+ * with {series_name.top} / {series_name.bottom}.
+ */
+const SeriesPick = Type.Object({ series: Key, pick: literals(SERIES_PICKS) }, { additionalProperties: false });
+const Operand = Type.Union([Literal, QueryRef, FieldRef, SeriesPick]);
 /** One arithmetic step, e.g. remaining = target - saved, or share = part / whole. Division by zero gives 0. */
 const Calc = Type.Object(
   { op: literals(["add", "sub", "mul", "div", "min", "max"] as const), a: Operand, b: Operand },
   { additionalProperties: false },
 );
-const Value = Type.Union([Literal, QueryRef, FieldRef, Calc]);
+const Value = Type.Union([Literal, QueryRef, FieldRef, SeriesPick, Calc]);
 
 /**
  * How a number is shown. "auto" uses the format of the field it came from (currency, unit);
@@ -242,7 +250,11 @@ export type CustomDraftValue = Static<typeof CustomDraft>;
 type CheckedField = { key: string; type: string };
 
 const NUMERIC = new Set(["number", "currency"]);
-const PLACEHOLDER = /\{([a-z][a-z0-9_]*)\}/g;
+/**
+ * A query name that says it is an average ("avg_sale", "top_channel_avg"). A value query named so with max or min is
+ * the single largest or smallest entry shown as a group's average, e.g. "Highest avg sale" showing the one biggest sale.
+ */
+const AVERAGE_NAME = /(^|_)(avg|average|mean)(_|$)/;
 
 /** Pushes an error when `key` is not a field of the collection (or, with `numeric`, not a number field). */
 function fieldCheck(byKey: Map<string, CheckedField>, errors: string[]) {
@@ -264,6 +276,11 @@ export function lintQueries(list: CustomQuery[], fields: CheckedField[]): string
     queries.set(q.name, q);
     if (q.kind !== "rows") {
       if (!q.aggregate) errors.push(`${where}: ${q.kind} queries need an aggregate`);
+      else if (q.kind === "value" && q.aggregate !== "avg" && AVERAGE_NAME.test(q.name))
+        errors.push(
+          `${where}: the name says an average but the aggregate is ${q.aggregate}, which reads ${q.aggregate === "max" || q.aggregate === "min" ? "one single entry" : "every entry"}; ` +
+            `for the highest or lowest average of a group, read a series query with aggregate avg through {"series": name, "pick": "top" | "bottom"}`,
+        );
       else if (q.aggregate !== "count") {
         if (!q.field) errors.push(`${where}: aggregate ${q.aggregate} needs a numeric field`);
         else fieldMust(where, q.field, true);
@@ -301,6 +318,7 @@ export function lintCustom(cfg: CustomConfig, fields: CheckedField[]): string[] 
   };
   const operand = (where: string, v: CustomOperand, row: Set<string> | null) => {
     if ("query" in v) queryOf(where, v.query, "value");
+    else if ("series" in v) queryOf(where, v.series, "series");
     else if ("field" in v) {
       if (!row) errors.push(`${where}: {field: ${v.field}} only works inside a repeat block's items`);
       else fieldMust(where, v.field);
@@ -313,7 +331,11 @@ export function lintCustom(cfg: CustomConfig, fields: CheckedField[]): string[] 
     } else operand(where, v, row);
   };
   const text = (where: string, s: string, row: Set<string> | null) => {
-    for (const [, name] of s.matchAll(PLACEHOLDER)) {
+    for (const [, name, pick] of s.matchAll(PLACEHOLDER)) {
+      if (pick) {
+        if (queries.get(name)?.kind !== "series") errors.push(`${where}: placeholder {${name}.${pick}} needs a series query named ${name}`);
+        continue;
+      }
       if (name === "today") continue;
       if (row && byKey.has(name)) continue;
       if (queries.get(name)?.kind === "value") continue;
@@ -327,6 +349,7 @@ export function lintCustom(cfg: CustomConfig, fields: CheckedField[]): string[] 
         return text(where, b.text, row);
       case "stat":
         value(where, b.value, row);
+        text(where, b.label, row);
         if (b.sub) text(where, b.sub, row);
         return;
       case "icon":

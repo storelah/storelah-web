@@ -5,6 +5,7 @@ import {
   type FilterCollection,
   filtersFor,
   MAX_PAGE_FILTERS,
+  onlyFilters,
   pageFilterKey,
   pageFilterParams,
   parsePageFilters,
@@ -77,4 +78,16 @@ test("filtersFor and pageFilterKey only see one collection, in a stable order", 
   );
   assert.equal(pageFilterKey("c1", f), "category=food|rent&paid=false");
   assert.equal(pageFilterKey("c3", f), "");
+});
+
+test("onlyFilters: a figure's only as a filter on its own collection", () => {
+  const [expenses] = cols;
+  assert.deepEqual(onlyFilters(expenses, undefined), []);
+  assert.deepEqual(onlyFilters(expenses, { field: "category", values: ["food"] }), [
+    { collectionId: "c1", collection: "expenses", field: "category", kind: "select", values: ["food"] },
+  ]);
+  assert.deepEqual(onlyFilters(expenses, { field: "paid", values: ["true", "maybe"] }), [
+    { collectionId: "c1", collection: "expenses", field: "paid", kind: "boolean", values: ["true"] },
+  ]);
+  assert.deepEqual(onlyFilters(expenses, { field: "nope", values: ["food"] }), [], "a field that is gone narrows nothing");
 });

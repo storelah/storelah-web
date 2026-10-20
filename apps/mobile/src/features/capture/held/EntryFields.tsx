@@ -24,7 +24,7 @@ import {
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { cardLook, COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
+import { cardLook, COLORS, controlInk, FONTS, onDark, RADII, SPACE, textOn, TYPE, useInk } from "@/ui/tokens";
 
 export type Column = Pick<FieldLike, "key" | "label" | "type" | "options">;
 type Row = Record<string, unknown>;
@@ -219,6 +219,10 @@ export function FieldValueInput({
   // stored leaves half-typed text be ("2026-10-05 14:0" is stored as typed). Typing parses once, in `write`.
   const [draft, setDraft] = useState(() => ({ text: editText(field, value), stored: value }));
   if (!Object.is(value, draft.stored)) setDraft({ text: editText(field, value), stored: value });
+  // The page's grey well on the held sheet's white; on a dark ground (an entry's detail) the raised grey and white ink.
+  const ink = useInk();
+  const n = controlInk(ink);
+  const dark = onDark(ink);
 
   if (field.type === "select" || field.type === "boolean") {
     const choices: readonly ChipChoice<string | boolean>[] =
@@ -253,11 +257,16 @@ export function FieldValueInput({
         onBlur={onDone}
         autoFocus={autoFocus}
         placeholder={TYPED_FORMAT[field.type]}
-        placeholderTextColor={PLACEHOLDER}
+        placeholderTextColor={textOn(n.ink3, n)}
+        keyboardAppearance={dark ? "dark" : "default"}
         {...typing}
         accessibilityLabel={field.label}
         testID={testID ? `${testID}-input` : undefined}
-        style={[styles.input, typing.multiline && styles.multiline]}
+        style={[
+          styles.input,
+          { color: n.ink, backgroundColor: dark ? n.surface2 : n.surface },
+          typing.multiline && styles.multiline,
+        ]}
       />
       {quick ? (
         <QuickFill
@@ -318,8 +327,6 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE.sm,
     fontFamily: FONTS.regular,
     fontSize: TYPE.lg,
-    color: COLORS.ink,
-    backgroundColor: COLORS.surface,
     borderRadius: RADII.sm,
     borderCurve: "continuous",
   },

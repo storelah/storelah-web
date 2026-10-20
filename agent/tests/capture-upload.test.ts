@@ -5,7 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkAudio, MAX_AUDIO_SECONDS, MAX_UPLOAD_BYTES, mp3Seconds, readCapped, sniffAudio, wavSeconds } from "@/lib/ingest/upload";
+import { MAX_AGE_MS } from "@storelah/shared/capture/outbox-core";
+import { checkAudio, MAX_AUDIO_SECONDS, MAX_UPLOAD_BYTES, mp3Seconds, readCapped, recordedAtOf, sniffAudio, wavSeconds } from "@/lib/ingest/upload";
 
 /**
  * A PCM WAV like the recorder's (mono, 16-bit) of `seconds` at `rate` Hz; `dataSize` overrides the header's size and
@@ -263,4 +264,16 @@ test("the body is read up to the cap and no further", async () => {
   assert.equal(await readCapped(post(streamOf([3000, 3000, 3000])), 4096), null);
   // A Content-Length over the cap is refused before reading.
   assert.equal(await readCapped(post(new Uint8Array(10), { "content-length": "999999" }), 4096), null);
+});
+
+test("recordedAt: an entry sent late from the outbox keeps the time it was made", () => {
+  const now = Date.parse("2026-10-19T02:00:00.000Z");
+  // Typed on 17 Oct at 13:00 (+08), sent two days later once the phone was back online.
+  assert.equal(recordedAtOf("2026-10-17T05:00:00.000Z", now)?.toISOString(), "2026-10-17T05:00:00.000Z");
+  // A clock ahead of the server's is taken as now: never a capture from the future.
+  assert.equal(recordedAtOf("2026-10-20T00:00:00.000Z", now)?.getTime(), now);
+  // Older than the outbox keeps anything (plus a day), unreadable, or not a string: dated on arrival instead.
+  assert.equal(recordedAtOf(new Date(now - MAX_AGE_MS - 2 * 86_400_000).toISOString(), now), undefined);
+  assert.ok(recordedAtOf(new Date(now - MAX_AGE_MS).toISOString(), now));
+  for (const bad of [undefined, null, "", "yesterday", "not a date", 1_760_000_000_000, "2026-10-17T05:00:00.000Z".repeat(3)]) assert.equal(recordedAtOf(bad, now), undefined);
 });

@@ -26,6 +26,7 @@ import { Button, Disclosure, cx } from "@/components/ui";
 import { heldMissing, placeName } from "@/lib/held-reason";
 import { confirmBody, DISCARD_BODY, HELD_FAILED, offeredPlaces, otherPlaces, placeFields, type PickPlace, type Rows } from "@storelah/shared/capture/held-places";
 import type { Field } from "@/lib/db/schema";
+import { entryErrorText } from "@storelah/shared/registry/record-errors";
 
 /** A place as the picker draws it (offeredPlaces, shared with the Expo app's held sheet). */
 type Place = PickPlace;
@@ -88,7 +89,8 @@ export function HeldConfirm({
     setSaving(null);
     if (now && now.capture.status !== "needs_confirmation") onChange(now);
     // The server's reason when it gave one (a full table); with no answer, what to do about it, as the Expo app says it.
-    else setError(json?.error || json?.errors?.join("; ") || (busy === "discard" ? HELD_FAILED.discard : HELD_FAILED.confirm));
+    // (The record check's words, "/amount must be >= 0", are said as which column and how to fix it.)
+    else setError(json?.error || (json?.errors?.length ? entryErrorText(fieldsOf(busy), json.errors) : null) || (busy === "discard" ? HELD_FAILED.discard : HELD_FAILED.confirm));
     return null;
   }
 

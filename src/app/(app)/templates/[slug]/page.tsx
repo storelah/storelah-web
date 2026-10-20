@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { templatesHref } from "@/components/templates/links";
 import { TemplateOverview } from "@/components/templates/TemplateOverview";
-import { pageMember } from "@/lib/access";
+import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { checkTemplateSpec } from "@/lib/templates/spec";
 import { getTemplate } from "@/lib/templates/templates";
@@ -10,10 +10,13 @@ import { DraftNote, TemplateActions } from "./TemplateActions";
 
 export const dynamic = "force-dynamic";
 
-/** The template as the reader may see it: published, or their own draft. */
+/**
+ * The template as the reader may see it: published, or their own draft. Gates the page itself, as the layout's gate does
+ * not run again on a client-side navigation.
+ */
 async function readTemplate(slug: string) {
-  const tenantId = (await pageMember()) ? await currentTenantId() : undefined;
-  return getTemplate(slug, tenantId);
+  await requirePageAccess();
+  return getTemplate(slug, await currentTenantId());
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {

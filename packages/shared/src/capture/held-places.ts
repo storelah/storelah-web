@@ -93,9 +93,14 @@ export function groupByApp(places: HeldPlaceOption[]): PlaceApp[] {
   return apps;
 }
 
-/** Every other table of the person's, grouped by app, for "Another app…". */
+/**
+ * Every other table of the person's, grouped by app, for "Another app…": one-table apps first (each drawn as one
+ * choice under its own name), then the apps with several tables (each under its app's heading), so no one-table app
+ * comes right after a heading and reads as another table of that app. First-seen order within each part.
+ */
 export function otherPlaces(result: CaptureResponse, offered: readonly PickPlace[]): PlaceApp[] {
-  return groupByApp((result.places ?? []).filter((p) => !offered.some((o) => o.collectionId === p.collectionId)));
+  const apps = groupByApp((result.places ?? []).filter((p) => !offered.some((o) => o.collectionId === p.collectionId)));
+  return [...apps.filter((a) => a.tables.length === 1), ...apps.filter((a) => a.tables.length > 1)];
 }
 
 /**

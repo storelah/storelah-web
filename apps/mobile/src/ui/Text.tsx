@@ -1,3 +1,4 @@
+import { createContext, useContext, type ReactNode } from "react";
 import { StyleSheet, Text as RNText, type TextProps as RNTextProps, type TextStyle } from "react-native";
 
 import { useDisplayPrefs } from "./display-prefs";
@@ -38,13 +39,30 @@ export function bolder(style: RNTextProps["style"]): TextStyle {
 }
 
 /**
- * Text with the house variants. Dynamic Type stays on; titles and headings are announced as headers. Tones are held to
- * 4.5:1 on the page (`textColor`), step up under Increase Contrast, and Geist steps up a weight under Bold Text.
+ * The most text may grow with Dynamic Type (a multiple of its size) where the surface does not grow with it: a control
+ * of fixed height (GlassButton), or a screen laid out in fixed shares of the screen (Home's sheet, switcher and Today
+ * card). At the accessibility sizes such text would be cut off; held at twice its size it stays whole and readable.
+ * Pages that scroll and wrap (lists, settings, an app's page) keep the full range.
+ */
+export const TEXT_SCALE_CAP = 2;
+
+const ScaleCap = createContext<number | undefined>(undefined);
+
+/** Holds every house Text inside to `max` times its size under Dynamic Type (a Text's own maxFontSizeMultiplier wins). */
+export function CapTextScale({ max = TEXT_SCALE_CAP, children }: { max?: number; children: ReactNode }) {
+  return <ScaleCap.Provider value={max}>{children}</ScaleCap.Provider>;
+}
+
+/**
+ * Text with the house variants. Dynamic Type stays on (up to TEXT_SCALE_CAP inside CapTextScale); titles and headings
+ * are announced as headers. Tones are held to 4.5:1 on the page (`textColor`), step up under Increase Contrast, and
+ * Geist steps up a weight under Bold Text.
  */
 export function Text({ variant = "body", tone, tabular, system, style, ...rest }: TextProps) {
   const theme = useAppTheme();
   const ink = useInk();
   const { increaseContrast, boldText } = useDisplayPrefs();
+  const cap = useContext(ScaleCap);
   const isHeader = variant === "title" || variant === "heading";
   const composed = [
     styles[variant],
@@ -57,6 +75,7 @@ export function Text({ variant = "body", tone, tabular, system, style, ...rest }
     <RNText
       allowFontScaling
       accessibilityRole={isHeader ? "header" : undefined}
+      {...(cap ? { maxFontSizeMultiplier: cap } : null)}
       {...rest}
       style={boldText ? bolder(composed) : composed}
     />

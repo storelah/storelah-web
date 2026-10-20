@@ -3,7 +3,7 @@
  * accept, claiming, retries up to the maximum, and the resume of captures abandoned by a crash. An in-memory store
  * stands in for Postgres; nothing here touches a database or the network.
  */
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createCaptureJobs, createQueue, giveUpReason, type CaptureStore, type JobRow, type NewJob } from "@/lib/ingest/jobs";
 
@@ -18,7 +18,7 @@ function memoryStore(clock: () => number) {
     async insert(job: NewJob) {
       const existing = job.clientKey ? await store.findByClientKey(job.tenantId, job.clientKey) : null;
       if (existing) return { row: existing, created: false };
-      const row: JobRow = { ...job, id: `c${++seq}`, status: "processing", attempts: 0, updatedAt: new Date(clock()) };
+      const row: JobRow = { ...job, id: `c${++seq}`, status: "processing", attempts: 0, updatedAt: new Date(clock()), createdAt: job.createdAt ?? new Date(clock()) };
       rows.set(row.id, row);
       return { row: { ...row }, created: true };
     },
@@ -251,4 +251,31 @@ test("two sweeps (two instances) never start the same attempt twice", async () =
   await Promise.all([a.resume(), b.resume()]);
   await Promise.all([a.queue.idle(), b.queue.idle()]);
   assert.equal(calls, 1);
+});
+
+// ---------- The Postgres store (needs the migrated test database: TEST_DATABASE_URL) ----------
+
+const pgUrl = process.env.TEST_DATABASE_URL;
+if (pgUrl) process.env.DATABASE_URL = pgUrl;
+
+describe("pgCaptureStore", { skip: pgUrl ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it" }, () => {
+  test("an accepted entry keeps when it was made, and the claim and the resume hand that on to the pipeline", async () => {
+    const [{ db }, t, { eq }, { pgCaptureStore }] = await Promise.all([import("@/lib/db/client"), import("@/lib/db/schema"), import("drizzle-orm"), import("@/lib/ingest/capture-jobs")]);
+    const [tenant] = await db.insert(t.tenants).values({ name: "recorded-at test" }).returning({ id: t.tenants.id });
+    try {
+      // Typed on 17 Oct at 13:00 (+08) and sent from the outbox later: the row is dated when it was made.
+      const said = new Date("2026-10-17T05:00:00.000Z");
+      const late = await pgCaptureStore.insert({ ...job({ tenantId: tenant.id, userId: null, clientKey: `rec-${Date.now()}` }), createdAt: said });
+      assert.equal(late.row.createdAt.toISOString(), said.toISOString());
+      assert.equal((await pgCaptureStore.claim(late.row.id, 0))?.createdAt.toISOString(), said.toISOString());
+      const stale = await pgCaptureStore.findStale(new Date(Date.now() + 60_000), 500);
+      assert.equal(stale.find((r) => r.id === late.row.id)?.createdAt.toISOString(), said.toISOString());
+      // Without one, it is dated on arrival.
+      const before = Date.now();
+      const fresh = await pgCaptureStore.insert(job({ tenantId: tenant.id, userId: null }));
+      assert.ok(Math.abs(fresh.row.createdAt.getTime() - before) < 60_000);
+    } finally {
+      await db.delete(t.tenants).where(eq(t.tenants.id, tenant.id));
+    }
+  });
 });

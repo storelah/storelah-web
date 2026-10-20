@@ -13,6 +13,8 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/collections/
     const result = await removeField(tenantId, id, fieldId);
     return NextResponse.json(result, { status: result.ok ? 200 : 400 });
   } catch (e) {
-    return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 400 });
+    // Never the raw error: a database error carries the SQL and the caller's tenant id.
+    console.error(`[fields] could not remove ${fieldId} from ${id}`, e);
+    return NextResponse.json({ ok: false, error: "Could not remove the column. Try again." }, { status: 500 });
   }
 }

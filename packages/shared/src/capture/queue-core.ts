@@ -17,7 +17,7 @@
  * person was away are reported.
  */
 import type { CaptureResponse, CaptureStep, StageDetail } from "../domain/dto";
-import { afterUpload, classify, due, expired, heldBack, isFinal, isHeldBack, LEASE_MS, newItem, newKey, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
+import { afterUpload, classify, due, expired, heldBack, isFinal, isHeldBack, LEASE_MS, newItem, newKey, ownedBy, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
 
 export type CaptureCard = {
   key: string;
@@ -95,6 +95,24 @@ export type CaptureQueueDeps = {
   /** Asks the platform to send the outbox in the background (Background Sync); optional. */
   wake?(): void;
 };
+
+/**
+ * One account's view of an outbox that every account on the device shares (the web's IndexedDB): what it stores is
+ * stamped with `userId` as its owner, and it reads back only that user's items (and any stored before owners were
+ * recorded), so a queue never shows, sends or deletes another account's entries.
+ */
+export function ownedStore(store: CaptureQueueDeps["store"], userId: string): CaptureQueueDeps["store"] {
+  return {
+    all: async () => (await store.all()).filter((item) => ownedBy(item, userId)),
+    put: (item) => store.put({ ...item, owner: userId }),
+    async update(key, fn) {
+      let mine = true;
+      const next = await store.update(key, (cur) => ((mine = ownedBy(cur, userId)) ? fn(cur) : null));
+      return mine ? next : null;
+    },
+    delete: store.delete,
+  };
+}
 
 export type SubmitEntry =
   | { kind: "voice"; audio: { arrayBuffer(): Promise<ArrayBuffer>; type?: string }; appId?: string }

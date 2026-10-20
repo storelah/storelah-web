@@ -32,6 +32,30 @@ describe("pushLevel", () => {
   });
 });
 
+// A worklet as Reanimated runs it on the UI thread: its compiled code alone, with only the closure the plugin captured
+// (none of this module's scope). A name the plugin did not capture throws there, as it does on the device.
+function onUiThread<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const worklet = fn as unknown as { __closure?: Record<string, unknown>; __initData?: { code: string } };
+  if (!worklet.__initData || !worklet.__closure) throw new Error(`${fn.name} is not a worklet`);
+  const compiled = new Function(`"use strict"; return (${worklet.__initData.code});`)() as (...args: A) => R;
+  const closure = worklet.__closure;
+  return (...args: A) => compiled.apply({ __closure: closure }, args);
+}
+
+describe("on the UI thread", () => {
+  it("draws the dock's waveform without a gap (the default must be captured, not a default parameter)", () => {
+    const levels = pushLevel([...SILENCE], 0.8);
+    expect(onUiThread(waveBars)(levels, 1, WAVE_WIDTH, WAVE_HEIGHT)).toEqual(
+      waveBars(levels, 1, WAVE_WIDTH, WAVE_HEIGHT),
+    );
+    expect(onUiThread(waveBars)(levels, 0.5, 300, WAVE_HEIGHT, 4)).toEqual(waveBars(levels, 0.5, 300, WAVE_HEIGHT, 4));
+  });
+
+  it("draws the orb's bars", () => {
+    expect(onUiThread(orbBar)(2, 0.6)).toEqual(orbBar(2, 0.6));
+  });
+});
+
 describe("waveBars", () => {
   const slot = (WAVE_WIDTH - WAVE_GAP * (WAVE_BARS - 1)) / WAVE_BARS + WAVE_GAP;
 

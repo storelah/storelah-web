@@ -11,7 +11,7 @@
 import { useState } from "react";
 import { useSignOut } from "@/components/auth/SignOutButton";
 import { authClient } from "@/lib/auth-client";
-import { nextOrBuild } from "@/lib/next-path";
+import { gateHref, nextOrBuild } from "@/lib/next-path";
 
 const pill =
   "flex h-9 items-center rounded-full border border-[#e6e6e9] bg-white px-4 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink transition-colors hover:bg-[#f6f6f7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60";
@@ -33,10 +33,11 @@ export function LandingLogIn() {
       disabled={busy}
       onClick={async () => {
         setBusy(true);
-        const to = nextOrBuild(new URLSearchParams(window.location.search).get("next"));
+        const next = new URLSearchParams(window.location.search).get("next");
         // When sign-in cannot start (an error response, or no network) the button comes back.
         try {
-          const { error } = await authClient.signIn.social({ provider: "google", callbackURL: to });
+          // Cancelled or failed at Google: back here, keeping `next`, with a plain message (SignInNotice).
+          const { error } = await authClient.signIn.social({ provider: "google", callbackURL: nextOrBuild(next), errorCallbackURL: gateHref(next) });
           if (error) setBusy(false);
         } catch {
           setBusy(false);

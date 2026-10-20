@@ -20,6 +20,7 @@ import type { TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import type { AppBundle } from "@/lib/apps";
 import type { PageFilter } from "@/lib/page-filters";
+import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -390,6 +391,7 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
     const { t, eq, withTenant, localToday, addLocalDays } = lib;
     const tenantId = tenantIds[0];
     const today = localToday();
+    const todayNs = Array.from({ length: TODAY_ROWS + 2 }, (_, i) => i + 1);
     const spendId = await withTenant(tenantId, async (tx) => {
       const [base] = await tx.select({ appId: t.collections.appId }).from(t.collections).where(eq(t.collections.id, collectionId));
       const [col] = await tx
@@ -401,9 +403,9 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
         { tenantId, collectionId: col.id, key: "item", label: "Item", type: "text" as const, position: 1 },
         { tenantId, collectionId: col.id, key: "amount", label: "Amount", type: "currency" as const, position: 2 },
       ]);
-      // Five of today's entries (more than the card shows), then older ones and an undated one, entered after them.
+      // Two more of today's entries than the summary carries, then older ones and an undated one, entered after them.
       const rows = [
-        ...[1, 2, 3, 4, 5].map((n) => ({ date: today, item: `today ${n}`, amount: n })),
+        ...todayNs.map((n) => ({ date: today, item: `today ${n}`, amount: n })),
         { date: addLocalDays(today, -1), item: "yesterday", amount: 100 },
         { date: "", item: "undated", amount: 50 },
       ];
@@ -415,9 +417,9 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
     assertShape(lib.CollectionSummaryResponse, wire(body), "collectionSummary");
     assert.deepEqual(
       body.today.rows.map((r) => r.data.item),
-      ["today 5", "today 4", "today 3"],
+      todayNs.slice(-TODAY_ROWS).reverse().map((n) => `today ${n}`),
     );
-    assert.equal(body.today.sum, 15);
+    assert.equal(body.today.sum, todayNs.reduce((a, n) => a + n, 0));
   });
 
   test("the captures page with the server's now matches CaptureLogPage; another tenant sees none of it", async () => {
@@ -428,6 +430,36 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
     const rows = (body as { rows: { transcript: string }[] }).rows;
     assert.deepEqual(rows.map((r) => r.transcript).sort(), ["done already", "filling in"]);
     assert.deepEqual((await lib.captureLog(tenantIds[1], {})).rows, []);
+  });
+
+  test("a malformed id or a tampered cursor is not found or starts from the top, never a database error", async () => {
+    // These failed the query's uuid/timestamptz casts, and the routes sent the Drizzle error (the SQL and the caller's
+    // tenant id) back as the message.
+    const [records, schemaEdit] = await Promise.all([import("@/lib/records"), import("@/lib/schema-edit")]);
+    const tenantId = tenantIds[0];
+    const cursor = (c: object) => Buffer.from(JSON.stringify(c)).toString("base64url");
+    const first = (await lib.captureLog(tenantId, {})).rows.map((r) => r.id);
+    for (const c of [{ at: "x", id: "y" }, { at: "2026-02-30 10:00:00+08", id: randomUUID() }, { at: "2026-10-19 10:00:00+08", id: "abc" }]) {
+      assert.deepEqual((await lib.captureLog(tenantId, { cursor: cursor(c) })).rows.map((r) => r.id), first, JSON.stringify(c));
+    }
+    assert.deepEqual((await lib.captureLog(tenantId, { cursor: cursor({ at: "2999-01-01 00:00:00.123456+08", id: randomUUID() }) })).rows.map((r) => r.id), first);
+
+    assert.equal(await lib.getCollectionContext(tenantId, "not-a-uuid"), null);
+    assert.equal(await lib.getTableContext(tenantId, "not-a-uuid"), null);
+    assert.equal(await lib.removeComponent(tenantId, "not-a-uuid"), false);
+    assert.deepEqual(await schemaEdit.addField(tenantId, "abc", { label: "x", type: "text" }), { ok: false, error: "Table not found." });
+    assert.deepEqual(await schemaEdit.removeField(tenantId, "abc", "abc"), { ok: false, error: "Table not found." });
+    assert.deepEqual(await schemaEdit.removeField(tenantId, collectionId, "abc"), { ok: false, error: "Column not found." });
+
+    const col = await lib.getCollectionContext(tenantId, collectionId);
+    assert.ok(col);
+    const bySeq = lib.fullTableConfig(col);
+    const byDate = { ...bySeq, sort: { field: col.dateFieldKey ?? col.fields[0].key, direction: "desc" as const } };
+    const top = (await records.tablePage(tenantId, col, bySeq)).rows.map((r) => r.id);
+    for (const c of [{ o: "abc", s: 22 }, { s: 1e12 }, { o: "2026-13-01 00:00:00+08", s: 1 }, { n: 1e300 }]) {
+      assert.deepEqual((await records.tablePage(tenantId, col, bySeq, cursor(c))).rows.map((r) => r.id), top, JSON.stringify(c));
+      await records.tablePage(tenantId, col, byDate, cursor(c));
+    }
   });
 
   test("conversations as the routes send them match their contracts; another user gets nothing", async () => {

@@ -15,6 +15,8 @@ export async function GET(req: Request, ctx: RouteContext<"/api/collections/[id]
     if (!col) return NextResponse.json({ error: "Table not found" }, { status: 404 });
     return NextResponse.json(await tablePage(tenantId, col, fullTableConfig(col), new URL(req.url).searchParams.get("cursor")));
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+    // Never the raw error: a database error carries the SQL and the caller's tenant id.
+    console.error(`[collections/rows] could not load a page of ${id}`, e);
+    return NextResponse.json({ error: "Could not load more. Try again." }, { status: 500 });
   }
 }

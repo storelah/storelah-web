@@ -9,6 +9,7 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { admit, codeMatches, makePass, PASS_COOKIE, PASS_TTL_MS } from "@/lib/prerelease-pass";
+import { jsonObject } from "@/lib/route-checks";
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_TRIES = 5;
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Too many tries. Wait a few minutes." }, { status: 429 });
   }
 
-  const { code } = (await req.json().catch(() => ({}))) as { code?: unknown };
+  const { code } = ((await jsonObject(req)) ?? {}) as { code?: unknown };
   if (!codeMatches(code)) {
     const fresh = !t || now - t.since >= WINDOW_MS;
     tries.set(ip, { count: fresh ? 1 : t.count + 1, since: fresh ? now : t.since });

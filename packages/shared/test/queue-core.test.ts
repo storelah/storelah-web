@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCaptureQueue, MAX_STREAMS, NEEDS_NOTICE, STREAM_SILENCE_MS, type CaptureLook, type UploadReply } from "../src/capture/queue-core";
+import { createCaptureQueue, MAX_STREAMS, NEEDS_NOTICE, ownedStore, STREAM_SILENCE_MS, type CaptureQueueDeps, type CaptureLook, type UploadReply } from "../src/capture/queue-core";
 import { unsavedOf } from "../src/capture/capture-stage";
 import { MAX_AGE_MS, newItem, type OutboxItem } from "../src/capture/outbox-core";
 import type { CaptureResponse } from "../src/domain/dto";
@@ -25,11 +25,15 @@ function view(
   return { capture: { id: "c1", status, transcript, decision, error, collectionId } as unknown as CaptureResponse["capture"], ...rest };
 }
 
-function setup(opts: { stream?: boolean } = {}) {
+/**
+ * `items`: an outbox shared with another setup (one browser); `owner`: the signed-in user it is read as (ownedStore);
+ * `byte`: what its random keys are made of, so two setups on one outbox make different keys.
+ */
+function setup(opts: { stream?: boolean; items?: Map<string, OutboxItem>; owner?: string; byte?: number } = {}) {
   let now = T0;
   const timers: { at: number; resolve: () => void }[] = [];
   let onlineWaiters: (() => void)[] = [];
-  const items = new Map<string, OutboxItem>();
+  const items = opts.items ?? new Map<string, OutboxItem>();
   const uploads: UploadReply[] = [];
   const looks: CaptureLook[] = [];
   const events: boolean[] = [];
@@ -37,20 +41,21 @@ function setup(opts: { stream?: boolean } = {}) {
   let woken = 0;
   let sent = 0;
   let gets = 0;
-  const q = createCaptureQueue({
-    store: {
-      all: async () => [...items.values()],
-      put: async (i) => void items.set(i.key, i),
-      update: async (key, fn) => {
-        const cur = items.get(key);
-        if (!cur) return null;
-        const next = fn(cur);
-        if (!next) return cur;
-        items.set(key, next);
-        return next;
-      },
-      delete: async (key) => void items.delete(key),
+  const store: CaptureQueueDeps["store"] = {
+    all: async () => [...items.values()],
+    put: async (i) => void items.set(i.key, i),
+    update: async (key, fn) => {
+      const cur = items.get(key);
+      if (!cur) return null;
+      const next = fn(cur);
+      if (!next) return cur;
+      items.set(key, next);
+      return next;
     },
+    delete: async (key) => void items.delete(key),
+  };
+  const q = createCaptureQueue({
+    store: opts.owner ? ownedStore(store, opts.owner) : store,
     transport: {
       upload: async () => {
         sent++;
@@ -78,7 +83,7 @@ function setup(opts: { stream?: boolean } = {}) {
       online: () => new Promise<void>((resolve) => onlineWaiters.push(resolve)),
       visible: async () => {},
     },
-    randomBytes: (n) => new Uint8Array(n).fill(7),
+    randomBytes: (n) => new Uint8Array(n).fill(opts.byte ?? 7),
     wake: () => void woken++,
   });
   const advance = async (ms: number) => {
@@ -219,6 +224,47 @@ test("queue: signed out keeps the entry and stops; rejected fails and drops it",
   assert.equal(r.card().state, "failed");
   assert.equal(r.card().error, "Too long.");
   assert.equal(r.items.size, 0);
+});
+
+test("queue: an entry left unsent by one account is never shown or sent under the next one on the same outbox", async () => {
+  const outbox = new Map<string, OutboxItem>();
+  const a = setup({ items: outbox, owner: "user-a" });
+  uploads(a, { status: 401, json: { error: "Sign in." } });
+  await a.q.submit({ kind: "text", text: "Outbox leak probe" });
+  await a.advance(0);
+  assert.equal(a.card().waiting, "signed-out");
+  const [kept] = [...outbox.values()];
+  assert.equal(kept.owner, "user-a");
+
+  // Another account signs in on this browser: A's entry is neither sent, shown, expired nor deleted for them.
+  const b = setup({ items: outbox, owner: "user-b", byte: 8 });
+  uploads(b, accepted);
+  await b.q.resume();
+  await b.advance(60_000);
+  assert.equal(b.counts().sent, 0);
+  assert.deepEqual(b.q.snapshot(), []);
+  assert.equal(outbox.get(kept.key)?.state, "pending");
+  // B's own entry is B's.
+  await b.q.submit({ kind: "text", text: "mine" });
+  assert.equal([...outbox.values()].find((i) => i.text === "mine")?.owner, "user-b");
+
+  // A signs in again: it goes out then.
+  const again = setup({ items: outbox, owner: "user-a" });
+  uploads(again, accepted);
+  await again.q.resume();
+  await again.advance(0);
+  assert.equal(again.counts().sent, 1);
+  assert.equal(again.card().heard, "Outbox leak probe");
+  assert.equal(again.card().state, "thinking");
+});
+
+test("queue: an outbox entry stored before owners were recorded is still sent by whoever is signed in", async () => {
+  const outbox = new Map<string, OutboxItem>([["legacy-key", newItem({ kind: "text", text: "old" }, "legacy-key", T0)]]);
+  const t = setup({ items: outbox, owner: "user-a" });
+  uploads(t, accepted);
+  await t.q.resume();
+  await t.advance(0);
+  assert.equal(t.counts().sent, 1);
 });
 
 test("queue: routed turns the card filed and adds a pending row until the save lands", async () => {

@@ -163,14 +163,15 @@ test("held places: an older capture offers the table it was held under, its own 
   assert.deepEqual(placeFields(r, "col-1"), []);
 });
 
-test("held places: every other table, grouped by app in first-seen order, for 'Another app…'", () => {
+test("held places: every other table, grouped by app, one-table apps before the headed ones, for 'Another app…'", () => {
   const r = held();
   const others = otherPlaces(r, offeredPlaces(r));
+  // Gym is listed first but has two tables (drawn under a "Gym" heading): Books must not follow it and read as a Gym table.
   assert.deepEqual(
     others.map((a) => [a.appName, a.tables.map((t) => t.label)]),
     [
-      ["Gym", ["Workouts", "Runs"]],
       ["Books", ["Books"]],
+      ["Gym", ["Workouts", "Runs"]],
     ],
   );
   assert.deepEqual(groupByApp([]), []);

@@ -55,6 +55,8 @@ From the need to the build:
   a summary_card, goal, streak or burndown. Never to every card, never to two cards of the same kind; every other card leaves card out (plain).
 - a summary_card shows one aggregate as it is: it cannot subtract or apply a rule. Label it with what it really shows ("Spent this month",
   "Sessions this week"), never "left", "remaining" or "over"; a goal or burndown shows what is left, the designed view anything else.
+- a summary_card, goal or streak counts every entry of its table. When the rule is about one kind of entry in a table that logs several
+  (water in a drinks table that also logs coffee, food in all spending), set only to that select's choice ({"field":"type","values":["water"]}).
 - the app description says, in one sentence, the decision it helps with and its main rule.
 
 ${NEED_PLAYBOOK}

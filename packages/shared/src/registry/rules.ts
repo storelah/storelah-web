@@ -20,7 +20,7 @@ import { validateComponentConfig } from "./validate";
 export type ConfigValidator = (type: string, version: number, config: unknown) => { ok: true } | { ok: false; errors: string[] };
 
 /** The structure the rules read: a Blueprint and a template spec both fit. */
-export type RuleField = { key: string; type: string; options: { choices?: { value: string }[] } };
+export type RuleField = { key: string; type: string; options: { choices?: { value: string; label?: string }[] } };
 export type RuleCollection = { key: string; fields: RuleField[] };
 export type RuleComponent = { type: string; version: number; config: Record<string, unknown> };
 

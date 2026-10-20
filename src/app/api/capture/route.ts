@@ -1,10 +1,11 @@
 import { after, NextResponse } from "next/server";
 import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
+import { foreignOwner, OTHER_ACCOUNT_MESSAGE, OWNER_HEADER } from "@storelah/shared/capture/outbox-core";
 import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureJobs, pgCaptureStore } from "@/lib/ingest/capture-jobs";
 import type { JobRow, NewJob } from "@/lib/ingest/jobs";
-import { checkAudio, MAX_JSON_BYTES, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES, readCapped, TEXT_TOO_LONG } from "@/lib/ingest/upload";
+import { checkAudio, MAX_JSON_BYTES, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES, readCapped, recordedAtOf, TEXT_TOO_LONG } from "@/lib/ingest/upload";
 import { rateLimit } from "@/lib/rate-limit";
 import { captureKey, putObject } from "@/lib/storage/s3";
 import { currentUsage, withUsageRequest } from "@/lib/usage/context";
@@ -21,8 +22,9 @@ const CAPTURE_KEY_HEADER = "x-capture-key";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * POST multipart/form-data: audio=<wav or mp3, at most 4 MB and 125 s> [appId] [key]
- * POST application/json: { text (at most 2,000 characters), appId?, key? }
+ * POST multipart/form-data: audio=<wav or mp3, at most 4 MB and 125 s> [appId] [key] [recordedAt]
+ * POST application/json: { text (at most 2,000 characters), appId?, key?, recordedAt? }
+ * `recordedAt` (ISO 8601): when the entry was made; the capture is dated from it (src/lib/ingest/upload.ts recordedAtOf).
  * -> 413 / 415 / 400 for an entry it will never take (too large or long, not audio, empty); 429 with Retry-After past
  *    the per-user limits (src/lib/rate-limit.ts). Limits and format checks: src/lib/ingest/upload.ts.
  * -> 202 { captureId, status: "processing" } as soon as the entry is stored (audio in object storage, a `captures`
@@ -34,6 +36,10 @@ export async function POST(req: Request) {
   const denied = await guardApi(req);
   if (denied) return denied;
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
+  // An entry from this browser's outbox made by another account (signed out since, or its session ended): never stored
+  // as this user's. 403 keeps it in the outbox for its owner's next sign-in (outbox-core classify). The service worker
+  // sends with whatever cookie the browser holds, so this is the check that holds it too.
+  if (foreignOwner(req.headers.get(OWNER_HEADER), userId)) return NextResponse.json({ error: OTHER_ACCOUNT_MESSAGE }, { status: 403 });
   // A resend of an entry already stored (its answer was lost, or it failed after the row was written) is not counted:
   // it creates nothing and calls no model, so it must not use up the allowance. The outbox sends its key in this header
   // as well as in the body. A typed entry is answered here; a recording goes on to capture(), which stores its bytes
@@ -105,7 +111,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       // (CAPTURE_JOB_STALE_MS, 3 min). Only a phone that stays offline past that loses the entry.
       uploaded = putObject(mediaKey, audio, mimeType);
       uploaded.catch(() => {});
-      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey };
+      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey, createdAt: recordedAtOf(form.get("recordedAt")) };
     } else {
       const raw = await readCapped(req, MAX_JSON_BYTES);
       if (!raw) return refuse(413, TEXT_TOO_LONG, ack);
@@ -113,7 +119,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       const text = typeof body?.text === "string" ? body.text.trim() : "";
       if (!text) return refuse(400, "text missing", ack);
       if (text.length > MAX_TEXT_CHARS) return refuse(413, TEXT_TOO_LONG, ack);
-      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), clientKey: keyOf(body?.key) };
+      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), clientKey: keyOf(body?.key), createdAt: recordedAtOf(body?.recordedAt) };
     }
 
     const { row, created } = await jobs.accept(job);
@@ -145,7 +151,7 @@ function refuse(status: 400 | 413 | 415, error: string, ack: (error: boolean) =>
   return NextResponse.json({ error }, { status });
 }
 
-function parseJson(raw: Uint8Array): { text?: unknown; appId?: unknown; key?: unknown } | null {
+function parseJson(raw: Uint8Array): { text?: unknown; appId?: unknown; key?: unknown; recordedAt?: unknown } | null {
   try {
     const v: unknown = JSON.parse(new TextDecoder().decode(raw));
     return v && typeof v === "object" ? v : null;
