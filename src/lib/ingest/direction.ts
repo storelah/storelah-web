@@ -1,0 +1,81 @@
+/**
+ * Which way an entry's money goes, read on both sides from structure rather than from any one app's phrases:
+ *
+ *  - a money table's direction from its own schema (`tableDirection`): the role its text or choice fields name (who
+ *    the person deals with: a Client, Customer or Debtor pays or owes them; a Payee, Vendor or Creditor is paid by
+ *    them) and what the table is called (Invoices, Income, Receivables take money in; Expenses, Bills, Payables pay
+ *    it out). Only roles whose direction does not depend on who keeps the table: a Student or Patient table is kept by
+ *    the one who is paid as often as by the one who pays, so it says nothing, nor does a Tuition or Rent table;
+ *  - an entry's direction from its grammar (`entryDirection`): who owes or pays whom. A debt verb with the speaker as
+ *    its object ("<someone> owes me", "owes us", Malay "<someone> hutang saya") or a repayment to them ("pay me back")
+ *    is money coming in; the speaker as the subject of a debt ("I owe <someone>", "we borrowed", "saya hutang") is
+ *    money going out. A plain transfer verb ("gave me", "paid me") says nothing on its own: the cashier's change and a
+ *    client's payment read alike.
+ *
+ * The pipeline discounts a table whose schema says the other way than the entry (CAPTURE_DIRECTION_MISMATCH) when
+ * another table goes the entry's way, and never auto-saves into such a table: the entry is held there instead. Pure.
+ */
+import type { Field } from "@/lib/db/schema";
+
+export type MoneyDirection = "in" | "out";
+
+/** Roles that pay or owe the keeper of the table: their table holds money coming in. English and Malay. */
+const IN_ROLE = /\b(?:clients?|customers?|debtors?|buyers?|payers?|purchasers?|borrowers?|pelanggan|penghutang|pembeli|peminjam)\b/iu;
+/** Roles the keeper pays or owes: their table holds money going out. */
+const OUT_ROLE = /\b(?:payees?|vendors?|suppliers?|creditors?|lenders?|merchants?|sellers?|billers?|pembekal|pemiutang|penjual|pemberi\s+pinjaman)\b/iu;
+/** Table names for money coming in. */
+const IN_TABLE = /\b(?:invoices?|income|incomes|sales|receivables?|earnings?|revenues?|debtors?|invois|pendapatan|jualan|hasil)\b/iu;
+/** Table names for money going out. */
+const OUT_TABLE = /\b(?:expenses?|expenditures?|spending|spendings|bills?|purchases?|payables?|perbelanjaan|belanja|bil|pembelian)\b/iu;
+
+type TableLike = { label: string; description?: string | null; fields: Pick<Field, "key" | "label" | "type">[] };
+
+/**
+ * The way a money table's amounts go, from its schema's own words: "in" (money owed or paid to the person), "out"
+ * (money they pay or owe), or null when it has no money field or its words say both or neither.
+ */
+export function tableDirection(t: TableLike): MoneyDirection | null {
+  if (!t.fields.some((f) => f.type === "currency")) return null;
+  const roles = t.fields.filter((f) => f.type === "text" || f.type === "select").map((f) => `${f.key.replace(/_/g, " ")} ${f.label}`).join(" ");
+  const name = `${t.label} ${t.description ?? ""}`;
+  const incoming = IN_ROLE.test(roles) || IN_TABLE.test(name);
+  const outgoing = OUT_ROLE.test(roles) || OUT_TABLE.test(name);
+  return incoming === outgoing ? null : incoming ? "in" : "out";
+}
+
+/** The speaker as a pronoun, English and Malay. */
+const SPEAKER_SUBJ = String.raw`(?:i|we|saya|aku|kami|kita)`;
+const SPEAKER_OBJ = String.raw`(?:me|us|saya|aku|kami|kita)`;
+/**
+ * Someone else owes the speaker: "<someone> owes me", "still owes us", "owes me <amount>" (the subject left out), Malay
+ * "<someone> hutang (dengan) saya". The Malay form needs a word in front that is not the speaker: "hutang saya" alone
+ * is "my debt".
+ */
+const OWED_TO_SPEAKER = new RegExp(
+  String.raw`(?:^|[^\p{L}])(?:owes?|owed|owing)\s+(?:me|us)(?![\p{L}])|(?:^|[^\p{L}])(?!${SPEAKER_SUBJ}\s)\p{L}+\s+(?:ber)?hutang\s+(?:(?:dengan|kepada|pada)\s+)?(?:saya|aku|kami|kita)(?![\p{L}])`,
+  "iu",
+);
+/** A repayment to the speaker: "pay me back", "paid us back". */
+const REPAID = new RegExp(String.raw`(?:^|[^\p{L}])(?:pay|pays|paid|paying|repay|repays|repaid)\s+${SPEAKER_OBJ}\s+back(?![\p{L}])`, "iu");
+/** The speaker lends ("lent <someone> 50", "I loaned Jo"): the money is owed back to them. Not "lent me". */
+const LENT_BY_SPEAKER = new RegExp(String.raw`(?:^|[^\p{L}])(?:lent|loaned|lend|lends)\s+(?!${SPEAKER_OBJ}(?![\p{L}]))\p{L}`, "iu");
+const LENT_BY_OTHER = new RegExp(String.raw`(?:^|[^\p{L}])(?!${SPEAKER_SUBJ}\s)\p{L}+\s+(?:lent|loaned|lends?)\s+${SPEAKER_OBJ}(?![\p{L}])`, "iu");
+
+/** The speaker owes: "I owe <someone>", "we still owe", "I borrowed", Malay "saya hutang <someone>". */
+const SPEAKER_OWES = new RegExp(String.raw`(?:^|[^\p{L}])${SPEAKER_SUBJ}\s+(?:still\s+|masih\s+)?(?:owe|owed|(?:ber)?hutang|borrowed|pinjam|meminjam)(?![\p{L}])(?!\s+(?:me|us)(?![\p{L}]))`, "iu");
+
+/**
+ * Which way the entry says its money goes, from who owes or pays whom (see the module comment): "in", "out", or null
+ * when it says neither (most entries: the person's own spending or a count) or both.
+ */
+export function entryDirection(transcript: string): MoneyDirection | null {
+  const lent = LENT_BY_SPEAKER.test(transcript) && !LENT_BY_OTHER.test(transcript);
+  const incoming = OWED_TO_SPEAKER.test(transcript) || REPAID.test(transcript) || lent;
+  const outgoing = SPEAKER_OWES.test(transcript) || LENT_BY_OTHER.test(transcript);
+  return incoming === outgoing ? null : incoming ? "in" : "out";
+}
+
+/** Whether a table's schema says its money goes the other way than the entry does (both known). */
+export function againstDirection(said: MoneyDirection | null, table: MoneyDirection | null): boolean {
+  return !!said && !!table && said !== table;
+}

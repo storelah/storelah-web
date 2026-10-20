@@ -37,13 +37,14 @@ import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
 import { captureScopes, fillability, fuseRoute, habitDisagrees, asksWithoutValue, llmReason, namesSubject, nothingToRecord, routeOutcome, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
+import { againstDirection, entryDirection, tableDirection } from "@/lib/ingest/direction";
 import { attachCurrency, currencyFit, saidCurrency, withCurrency } from "@/lib/ingest/said-currency";
 import { buildRecord, cleanTextSpan, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
 import { canonicalUnit } from "@/lib/ingest/parse";
 import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
 import { monthFirst } from "@storelah/shared/capture/locale";
 import { decimalSuspects, keepPlaced, oneTake, polishRows, recoverDecimals, sameEntry, type DecimalFix, type TablePast } from "@/lib/ingest/values";
-import { nameFields } from "@/lib/ingest/names";
+import { nameFields, namesThing } from "@/lib/ingest/names";
 import { calibrate, tenantCalibration, type Calibrated, type CalibrationTable } from "@/lib/ingest/calibration";
 import {
   affinityShares,
@@ -70,7 +71,7 @@ import { amountQuestion, UNFILLED_PREFIX, type AmountReading, type Unfilled } fr
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { cleanHeard, stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { keytermWaitMs, peekKeyterms, RECENT_PER_TABLE, refreshKeyterms, termsFromSchema, type KeytermRecord, type KeytermTable } from "@/lib/ingest/keyterms";
-import { numberContext, repairFromPast } from "@/lib/ingest/homophones";
+import { numberContext, repairFromPast, repairPhraseEnd } from "@/lib/ingest/homophones";
 import { failureCode, logCapture, warnStage, type CaptureObservation } from "@/lib/ingest/capture-log";
 import { stageReporter } from "@/lib/ingest/stages";
 import { askJev, jevAvailable } from "./jev";
@@ -271,8 +272,12 @@ function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number, ev
   const habit = byKey(ev.habit);
   const affinity = byKey(ev.affinity);
   const cur = ev.currency;
-  // What a table cannot take: money in another currency it does not record.
-  const fit = Object.fromEntries(tables.map((x) => [x.key, cur ? currencyFit(x.col.fields, cur.code, cur.tenant, cfg.currencyMismatch) : 1]));
+  // What a table cannot take: money in another currency it does not record, or money going the other way than the
+  // entry's grammar says, read from the table's schema (direction.ts), when another table goes the entry's way.
+  const way = entryDirection(ev.transcript);
+  const ways = way ? tables.filter((x) => tableDirection(x.col) === way).length : 0;
+  const against = (col: CollectionCtx) => (ways > 0 && againstDirection(way, tableDirection(col)) ? cfg.directionMismatch : 1);
+  const fit = Object.fromEntries(tables.map((x) => [x.key, (cur ? currencyFit(x.col.fields, cur.code, cur.tenant, cfg.currencyMismatch) : 1) * against(x.col)]));
   const fused = fuseRoute({ jev, fill, memory, habit, affinity, fit, entryLike: ev.parsed.looksLikeIngest }, cfg);
 
   const scores: TableScore[] = tables
@@ -654,6 +659,22 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // like the other speech-to-text repairs: a typed word cannot be a mishearing.
   const pastFix = input.kind === "voice" ? repairFromPast(transcript, similar.map((e) => e.transcript)) : { text: transcript, fixes: [] };
   if (pastFix.fixes.length) transcript = pastFix.text;
+  // A voice entry that is a bare name and then a number's homophone ("<item> <item> tree") is read with that number
+  // when one of the tables takes a money amount and a name (homophones.ts repairPhraseEnd), so it routes and fills as
+  // the priced entry it is. A table without a money field still reads it as heard (priced, below), and the person's own
+  // stored text holding the phrase ("lemon tree") keeps it.
+  const priceable = (col: CollectionCtx) => col.fields.some((f) => f.type === "currency") && col.fields.some((f) => namesThing(f));
+  const ownText = (rows: Record<string, unknown>[]) => rows.flatMap((r) => Object.values(r).filter((v): v is string => typeof v === "string"));
+  const unpriced = transcript;
+  const endFix =
+    input.kind === "voice"
+      ? repairPhraseEnd(transcript, {
+          money: collections.some(priceable),
+          names: true,
+          own: [...ownText(similar.flatMap((e) => e.values)), ...ownText([...recentRowsByTable.values()].flat())],
+        })
+      : { text: transcript, fixes: [] };
+  if (endFix.fixes.length) transcript = endFix.text;
   const memoryCtx: DecideContext = { similar, recent: recentRowsByTable };
   const contextFor = (col: CollectionCtx) => extractContext(col, similar, recentRowsByTable);
   // The same past entries as values: what the polish checks the model's rows against (values.ts polishRows).
@@ -786,6 +807,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     ...(said ? { currency: said.code } : {}),
     ...(transcript !== heardText ? { read: transcript } : {}),
     ...(pastFix.fixes.length ? { pastHomophones: pastFix.fixes.map((f) => `${f.from}->${f.to}`) } : {}),
+    ...(endFix.fixes.length ? { phraseEnd: endFix.fixes.map((f) => `${f.from}->${f.to}`) } : {}),
     ...(storageError ? { storageError } : {}),
     ...(widened ? { widenedFrom: input.appId } : {}),
   };
@@ -794,19 +816,33 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // extracting) for the question. A confident one is "routed" instead (below).
   const filing = (col: CollectionCtx) => report("filing", { table: col.label, app: col.app.name });
 
+  /** The person's own rows of a table the memory read: its newest rows and those of the similar past entries. */
+  const ownRows = (col: CollectionCtx) => {
+    const past = pastOf(col);
+    return [...(past.recent ?? []), ...(past.said ?? []).flatMap((e) => e.rows)];
+  };
+  // A phrase-end homophone read as a number (repairPhraseEnd, above) only counts in a table that takes a money amount
+  // and a name; any other table reads the entry as heard.
+  const priced = (col: CollectionCtx): { text: string; parsed: ParsedValues } =>
+    endFix.fixes.length && !priceable(col) ? { text: unpriced, parsed: attachCurrency(withoutProformOnes(unpriced, parseValues(unpriced, parseCtx)), said) } : { text: transcript, parsed };
+
   /** The rows for one table: the fast path, or the LLM (speculative when it ran on this table) when it is needed. */
   const rowsFor = async (col: CollectionCtx, labels: Record<string, LabelDecision>) => {
     const e0 = Date.now();
     const table = recordTable(apps, col);
-    const built = buildRecord(table, transcript, parsed, decision.answers, cfg, clock);
+    const read = priced(col);
+    const text = read.text;
+    const values = read.parsed;
+    const built = buildRecord(table, text, values, decision.answers, cfg, clock);
     built.data = withCurrency(col.fields, built.data, said?.code ?? null);
     const past = pastOf(col);
-    const reason = several ?? llmReason(table, transcript, parsed, built, cfg) ?? (built.missing.length ? "missing required" : null);
+    const reason = several ?? llmReason(table, text, values, built, cfg) ?? (built.missing.length ? "missing required" : null);
     // A name field holds the noun phrase, not the action said about it (names.ts).
-    if (!reason) return { rows: nameFields(col.fields, [built.data], past.said, past.recent, transcript), built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0 };
+    if (!reason) return { rows: nameFields(col.fields, [built.data], past.said, past.recent, text), built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0 };
     report("extracting");
-    const spec = speculative?.table.id === col.id ? await speculative.result : null;
-    const extracted: Extracted | Error = spec && !(spec instanceof Error) ? spec : await extractEntries(transcript, col, clock.now, locale, contextFor(col)).catch((e: Error) => e);
+    // The speculative extraction read the entry with the phrase-end number: not this table's reading when it has no money field.
+    const spec = speculative?.table.id === col.id && read.text === transcript ? await speculative.result : null;
+    const extracted: Extracted | Error = spec && !(spec instanceof Error) ? spec : await extractEntries(text, col, clock.now, locale, contextFor(col)).catch((e: Error) => e);
     const path = spec && !(spec instanceof Error) ? ("llm-speculative" as const) : ("llm" as const);
     const wait = Date.now() - e0;
     if (extracted instanceof Error) {
@@ -814,13 +850,14 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       console.warn(`extraction failed, keeping the fast-path record: ${failureCode(extracted)}`);
       if (isBlankRecord(built.data)) throw extracted;
       // "X and Y, N each" still becomes one row per item without the model.
-      return { rows: polishRows(transcript, parsed, col.fields, [built.data], past), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0 };
+      return { rows: polishRows(text, values, col.fields, [built.data], past), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0 };
     }
     // The model's rows made right where the transcript can tell (src/lib/ingest/values.ts): text values without filler,
     // "N each" lists one row per item, a repeated take one row, name fields their noun phrase, no number the entry
-    // did not say copied from the earlier rows the model was shown, the value the record builder placed kept when the
-    // model's one row dropped every number, and the currency the entry named on each row.
-    const rows = keepPlaced(col.fields, polishRows(transcript, parsed, col.fields, mergeLabels(extracted.entries, labels), past), built.data).map((r) => withCurrency(col.fields, r, said?.code ?? null));
+    // did not say copied from the earlier rows the model was shown, an amount said as money that the model left out of
+    // every row kept, the value the record builder placed kept when the model's one row dropped every number, and the
+    // currency the entry named on each row.
+    const rows = keepPlaced(col.fields, polishRows(text, values, col.fields, mergeLabels(extracted.entries, labels), past), built.data).map((r) => withCurrency(col.fields, r, said?.code ?? null));
     return { rows, built, path, reason, extracted, ms: extracted.ms, wait, attempts: extracted.attempts };
   };
 
@@ -832,10 +869,6 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // is: it is held there for the person to say what it was (plan.ts subjectGate). Naming only the place it goes counts
   // as naming nothing, unless the person's own rows there hold that word as an entry's name.
   const routedOutcome = outcomeOf(decision);
-  const ownRows = (col: CollectionCtx) => {
-    const past = pastOf(col);
-    return [...(past.recent ?? []), ...(past.said ?? []).flatMap((e) => e.rows)];
-  };
   const noSubject = routedOutcome === "routed" && decision.target ? subjectGate(decision.target.fields, span, parsed, [], [decision.target.app.name, decision.target.label], ownRows(decision.target)) : null;
   // One word the person's data has never seen and a bare number ("<name> 300"): what the number is depends on what the
   // word is, so it is saved only when the decision model itself was sure and the person's habits do not point to another
@@ -849,7 +882,11 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     (winnerJev < cfg.thinSure || habitDisagrees(decision.route.habit, winnerKey));
   // A question with no value in it is held in the table that won, never saved without asking (plan.ts asksWithoutValue).
   const asked = routedOutcome === "held" && !!decision.target && asksWithoutValue(transcript, parsed);
-  const outcome = noSubject || thin ? "held" : routedOutcome;
+  // Money the entry's grammar says goes one way ("<someone> owes me") is never auto-saved into a table whose schema says
+  // its money goes the other way (direction.ts): held there for the person to confirm or move.
+  const wrongWay =
+    routedOutcome === "routed" && !noSubject && !thin && !!decision.target && againstDirection(entryDirection(transcript), tableDirection(decision.target));
+  const outcome = noSubject || thin || wrongWay ? "held" : routedOutcome;
   const unsure = outcome === "held" && !!decision.target;
   if (outcome !== "routed" || !decision.target) {
     if (outcome === "held") {
@@ -862,10 +899,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       timings.extractLlm = first.path === "fast" ? 0 : 1;
       const suggestions: CaptureSuggestion[] = top.map((s, i) => {
         const col = tableOf(s.tableKey);
-        const rows =
-          i === 0
-            ? first.rows.map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable)
-            : [withCurrency(col.fields, buildRecord(recordTable(apps, col), transcript, parsed, decision.answers, cfg, clock).data, said?.code ?? null)].filter(usable);
+        const read = i === 0 ? null : priced(col);
+        const rows = read
+          ? [withCurrency(col.fields, buildRecord(recordTable(apps, col), read.text, read.parsed, decision.answers, cfg, clock).data, said?.code ?? null)].filter(usable)
+          : first.rows.map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable);
         return { collectionId: col.id, key: col.key, label: col.label, appId: col.app.id, appName: col.app.name, appSlug: col.app.slug, probability: s.p, entries: rows };
       });
       const target = tableOf(top[0].tableKey);
@@ -882,7 +919,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
         looksLikeEntry: parsed.looksLikeIngest,
         extractPath: first.path,
         ...(first.reason ? { extractReason: first.reason } : {}),
-        ...(unsure && !noSubject && !thin && !asked ? { lowConfidence: decision.targetConfidence } : {}),
+        ...(unsure && !noSubject && !thin && !asked && !wrongWay ? { lowConfidence: decision.targetConfidence } : {}),
+        ...(wrongWay ? { directionMismatch: true } : {}),
         ...(asked ? { asksWithoutValue: true } : {}),
         ...(noSubject ? { noSubject: true } : {}),
         ...(thin ? { thinEntry: true } : {}),

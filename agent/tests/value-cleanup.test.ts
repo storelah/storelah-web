@@ -13,7 +13,7 @@ import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues, type ParseContext } from "@/lib/ingest/parse";
 import { buildRecord, cleanTextSpan, cleanTextValue, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
-import { numberContext, repairNumberHomophones } from "@/lib/ingest/homophones";
+import { numberContext, repairNumberHomophones, repairPhraseEnd } from "@/lib/ingest/homophones";
 import { learnedLeads, nameFields, namesPerson, namesThing, nounPhrase } from "@/lib/ingest/names";
 import { groundNumbers, keepPlaced, oneTake, polishRows } from "@/lib/ingest/values";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
@@ -129,11 +129,39 @@ const money = numberContext([{ type: "text" }, { type: "currency", options: { cu
 const garden = numberContext([{ type: "text" }, { type: "number", options: { unit: "ml" } }]);
 const fix = (text: string, c = money) => repairNumberHomophones(text, c).text;
 
-test("a homophone that ends the phrase stays the word: only the word after it, or the person's own past wording, makes it a number", () => {
+test("a homophone that ends the phrase stays the word in what was heard: only the word after it makes it a number there", () => {
   for (const said of ["Bought Christmas tree", "Planted lemon tree", "Baby ate", "kaya toast tree", "Curry puff tree.", "we ate", "the puppy ate"]) assert.equal(fix(said), said);
   for (const said of ["pear tree"]) assert.equal(fix(said, garden), said);
   // Before a currency word it is still the number.
   assert.equal(fix("laksa ate ringgit, cendol two ringgit"), "laksa eight ringgit, cendol two ringgit");
+});
+
+const priced = { money: true, names: true };
+const end = (said: string, table: { money: boolean; names: boolean; own?: string[] } = priced) => repairPhraseEnd(said, table).text;
+
+test("phrase end: a bare item name then a strong homophone, in a table that takes a price and a name, is that price", () => {
+  assert.equal(end("chicken rice tree"), "chicken rice three");
+  assert.equal(end("Kaya toast tree."), "Kaya toast three.");
+  assert.equal(end("Lunch today, beef noodle soup won"), "Lunch today, beef noodle soup one");
+  assert.equal(end("pad thai ate"), "pad thai eight");
+  assert.equal(end("Iced lemon tea tree"), "Iced lemon tea three", "an adjective that is not a verb form opens a name");
+});
+
+test("phrase end: never a verb's object, a subject's verb, a lone word, a sentence middle, or a table without a price", () => {
+  // The false repairs a phrase-end rule made before: a verb or a determiner in front, a lone word, a pronoun.
+  for (const said of ["Bought Christmas tree", "Planted lemon tree", "Decorating the tree", "Baby ate", "we ate", "the puppy ate", "Our team won", "lemon tree", "Christmas tree", "Climbed up the tree"]) {
+    assert.equal(end(said), said, said);
+  }
+  // Another number said, or the homophone inside the sentence: the amount is elsewhere or it is the word.
+  for (const said of ["chicken rice tree, teh tarik 2", "two coffees and a cake tree", "chicken rice tree yesterday", "rice tree free"]) assert.equal(end(said), said, said);
+  // "free" says a price of nothing; "fire" is not read at the end either.
+  for (const said of ["gift wrap free", "camp side fire"]) assert.equal(end(said), said, said);
+  // The table: no money field, or no field that names a thing.
+  assert.equal(end("chicken rice tree", { money: false, names: true }), "chicken rice tree");
+  assert.equal(end("chicken rice tree", { money: true, names: false }), "chicken rice tree");
+  // The person's own stored text holds the phrase: a grove log with "Meyer lemon tree" keeps it.
+  assert.equal(end("Meyer lemon tree", { ...priced, own: ["Meyer lemon tree", "Fig"] }), "Meyer lemon tree");
+  assert.deepEqual(repairPhraseEnd("mango sticky rice tree", priced).fixes, [{ from: "tree", to: "three", index: 18 }]);
 });
 
 // ---------- name fields ----------

@@ -21,6 +21,7 @@ import {
   wordOverlap,
   type PastEntry,
 } from "@/lib/ingest/memory";
+import { againstDirection, entryDirection, tableDirection } from "@/lib/ingest/direction";
 import { canonicalUnit, parseValues } from "@/lib/ingest/parse";
 import { fillability, fuseRoute, habitDisagrees, asksWithoutValue, namesSubject, NONE_KEY, nothingToRecord, routeOutcome, subjectGate, subjectWords, thinEntry, withoutProformOnes } from "@/lib/ingest/plan";
 import { cleanTextSpan } from "@/lib/ingest/record";
@@ -237,10 +238,43 @@ test("fused route: the fit factor moves an amount in another currency to the tab
   assert.equal(Object.keys(fitted.probabilities)[0], "c1");
 });
 
-// ---------- Money table cards ----------
+// ---------- Which way a money table's money goes ----------
 
-test("a money table's card states only its schema, no direction read from role or table words", () => {
-  for (const t of [LESSONS, SUPPLIES, SALES, TRIPS, STAMPS]) assert.doesNotMatch(tableCard(t), /owed|pays out|paid TO/, t.label);
+test("money direction from the schema's own role and table words, said on the card; roles that depend on who keeps the table say nothing", () => {
+  assert.equal(tableDirection(SUPPLIES), "out");
+  assert.equal(tableDirection(SALES), "in");
+  // A Student (tutoring income, or a parent's tuition costs), a trip fund, a table with no money: no direction.
+  for (const t of [LESSONS, TRIPS, STAMPS, WALKS]) assert.equal(tableDirection(t), null, t.label);
+  const shop = app("Workshop");
+  const owed = col(shop, "Receivables", "", [["customer", "Customer", "text"], ["due", "Due", "currency"]]);
+  const vendors = col(shop, "Orders", "", [["vendor", "Vendor", "text"], ["total", "Total", "currency"]]);
+  const pelanggan = col(shop, "Hutang pelanggan", "", [["pelanggan", "Pelanggan", "text"], ["jumlah", "Jumlah", "currency"]]);
+  const both = col(shop, "Ledger", "", [["client", "Client", "text"], ["supplier", "Supplier", "text"], ["sum", "Sum", "currency"]]);
+  const tuition = col(shop, "Tuition", "", [["student", "Student", "text"], ["fee", "Fee", "currency"]]);
+  assert.equal(tableDirection(owed), "in");
+  assert.equal(tableDirection(vendors), "out");
+  assert.equal(tableDirection(pelanggan), "in");
+  assert.equal(tableDirection(both), null);
+  assert.equal(tableDirection(tuition), null);
+  assert.match(tableCard(SALES), /money owed or paid TO the person/);
+  assert.match(tableCard(SUPPLIES), /money the person pays out/);
+  for (const t of [LESSONS, TRIPS, STAMPS, tuition]) assert.doesNotMatch(tableCard(t), /owed|pays out|paid TO/, t.label);
+});
+
+test("money direction from the entry's grammar: who owes or pays whom, not a phrase list", () => {
+  const into = ["Priya owes me 60", "owes me ten pounds", "Marcus still owes us 1200 for the deck", "Tan hutang saya RM40", "Siti berhutang dengan kami 300", "lent Oskar 25 euros", "he will pay me back 80 on Friday"];
+  for (const t of into) assert.equal(entryDirection(t), "in", t);
+  const out = ["I owe Priya 60", "we still owe the builder 900", "saya hutang Ali 15", "Mum lent me 200", "I borrowed 30 from Dev"];
+  for (const t of out) assert.equal(entryDirection(t), "out", t);
+  // A plain transfer, the person's own spending, "my debt" said in Malay, or both ways at once: no direction.
+  const neither = ["the cashier gave me 2 dollars change", "the gallery paid me 300", "paid 60 for clay", "lunch 12", "hutang saya 50", "remind Priya about the invoice", "Jo owes me 20 and I owe Jo 5"];
+  for (const t of neither) assert.equal(entryDirection(t), null, t);
+  assert.ok(againstDirection("in", "out"));
+  assert.ok(!againstDirection("in", null) && !againstDirection(null, "out") && !againstDirection("out", "out"));
+  // The fit factor moves "<someone> owes me" from a table that pays out to the one that takes money in.
+  const jev = { s: 0.6, l: 0.3, [NONE_KEY]: 0.1 };
+  const fused = fuseRoute({ jev, fill: { s: 1, l: 1 }, memory: {}, fit: { s: 0.35, l: 1 }, entryLike: true }, fuseCfg);
+  assert.ok(fused.probabilities.l > fused.probabilities.s);
 });
 
 // ---------- Fill-ability ----------

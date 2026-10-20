@@ -4,9 +4,11 @@
  * description, then each field by what it holds ("a money amount in EUR (Price)", "a number in km (Distance)",
  * "Status: one of Open, Done", "a short text (Title)", "a date (Due; today when not said)"). The decision model reads
  * these instead of bare field labels, so "a number and a few words" can be matched to the table that takes exactly that.
+ * A money table's card also says which way its money goes when its schema's own words tell (direction.ts tableDirection).
  * Cards are cached with the schema (schema-cache.ts `derived`): made once per schema load, ~0 ms on a warm process.
  */
 import type { Field } from "@/lib/db/schema";
+import { tableDirection } from "@/lib/ingest/direction";
 import { isNoteLike } from "@/lib/ingest/plan";
 import { derived } from "@/lib/ingest/schema-cache";
 
@@ -45,12 +47,18 @@ export function describeField(f: Field): string {
   }
 }
 
+const DIRECTION = {
+  in: " Its amounts are money owed or paid TO the person by someone else.",
+  out: " Its amounts are money the person pays out or owes.",
+} as const;
+
 /** The card of one table, without the person's rows (those change; the card does not until the schema does). */
 export function tableCard(t: CardTable): string {
   return derived(t, "decide.card", () => {
     const about = t.description?.trim() ? ` ${t.description.trim()}` : "";
     const app = t.app.description?.trim() ? `${t.app.name} app, ${clip(t.app.description.trim(), 100)}` : `${t.app.name} app`;
     const fields = t.fields.map(describeField);
-    return `${t.label} (${app}):${about}${fields.length ? ` An entry has ${fields.join("; ")}.` : ""}`;
+    const direction = tableDirection(t);
+    return `${t.label} (${app}):${about}${fields.length ? ` An entry has ${fields.join("; ")}.` : ""}${direction ? DIRECTION[direction] : ""}`;
   });
 }

@@ -49,6 +49,12 @@ export type CaptureConfig = {
    */
   currencyMismatch: number;
   /**
+   * A money table whose schema says its money goes the other way than the entry says ("<someone> owes me" into a table
+   * of Bills or Payees) is multiplied by this, when another table goes the entry's way (direction.ts;
+   * CAPTURE_DIRECTION_MISMATCH; 1 = off). Such a table is never auto-saved into either: the entry is held there.
+   */
+  directionMismatch: number;
+  /**
    * "None of these" is multiplied by this when the utterance carries values (an amount, a number, a date) and some table
    * can take all of them, so a plain entry is not vetoed for being short or verbless (CAPTURE_NONE_DISCOUNT; 1 = off).
    */
@@ -100,6 +106,7 @@ export function captureConfig(): CaptureConfig {
     habitWeight: envNum("CAPTURE_HABIT_WEIGHT", 1),
     affinityWeight: envNum("CAPTURE_AFFINITY_WEIGHT", 1.5),
     currencyMismatch: envNum("CAPTURE_CURRENCY_MISMATCH", 0.25),
+    directionMismatch: envNum("CAPTURE_DIRECTION_MISMATCH", 0.35),
     memory: process.env.CAPTURE_MEMORY !== "false",
     memoryBudgetMs: envNum("CAPTURE_MEMORY_BUDGET_MS", 150),
     habitsCacheMs: envNum("CAPTURE_HABITS_CACHE_MS", 300_000),

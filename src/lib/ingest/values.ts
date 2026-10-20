@@ -13,6 +13,7 @@
  *                    a fraction nobody said is not added to a said number ("<item> 14 and a <item> 2" is not 14.5)
  *   oneTake          an utterance that is one take said again ("<item> ten, <item> ten") is read as that one take
  *   keepPlaced       the one value the record builder placed is kept when the model's one row dropped every number
+ *   keepSaid         an amount said as money that the model left out of every row of a list is its own row
  *   nameFields       a field that names a thing or a person holds the noun phrase, not the action (names.ts)
  */
 import type { Field } from "@/lib/db/schema";
@@ -104,7 +105,10 @@ export type TablePast = { said?: SaidRows[]; recent?: Row[]; shown?: Row[] };
  * phrase, numbers the entry never said dropped or unfused, "each" lists split, repeated takes folded.
  */
 export function polishRows(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[], past: TablePast = {}): Row[] {
-  const grounded = groundNumbers(fields, cleanTextFields(fields, rows), parsed, past.shown ?? [], transcript).rows;
+  const ground = groundNumbers(fields, cleanTextFields(fields, rows), parsed, past.shown ?? [], transcript);
+  // An amount the model fused with a later one and that was read as corrected by it stays out (groundNumbers "fused").
+  const corrected = ground.fixes.filter((f) => f.why === "fused").map((f) => Math.trunc(f.from));
+  const grounded = keepSaid(transcript, parsed, fields, ground.rows, corrected);
   return collapseRepeats(transcript, splitEach(transcript, parsed, fields, nameFields(fields, grounded, past.said, past.recent, transcript)));
 }
 
@@ -122,6 +126,83 @@ export function keepPlaced(fields: Field[], rows: Row[], built: Row): Row[] {
   const placed = nums.filter((f) => typeof built[f.key] === "number" && Number.isFinite(built[f.key]));
   if (placed.length === 0) return rows;
   return [{ ...rows[0], ...Object.fromEntries(placed.map((f) => [f.key, built[f.key]])) }];
+}
+
+/** Discourse words that take back what was just said ("no", "sorry", "I mean", "actually"), English and Malay. */
+const CORRECTION = /\b(?:no|nope|sorry|i mean|actually|wait|correction|scratch that|tak|bukan|eh silap|silap)\b/i;
+/** Where a clause ends: a comma, a full stop and the like. */
+const CLAUSE_END = /[,.;:!?]/;
+const SENTENCE_END = /[.;!?]/;
+
+/**
+ * An amount said as money (with its currency) that the model left out of every row is kept as a row of its own
+ * ("<amount> on <thing>. I also did <thing> about <amount>" read as the second row only; "<amount> <item>, <amount>,
+ * and <item>, <amount>" read without the middle one). Rows the model returned are never removed or changed here; one
+ * is only added, and only for a value the entry said as money that is:
+ *  - not in any row already (in any numeric field), not the total of the rows or of the other amounts said, and not
+ *    the whole or the cents of a row's value;
+ *  - not taken back: no correction word ("no", "sorry", "I mean") between it and the next value said;
+ *  - its own entry: the model read a list (two rows or more), or it is in a sentence of its own, apart from every
+ *    amount the rows hold ("paid <amount>, change <amount>" stays one row).
+ * `corrected`: amounts already read as taken back (the whole part of a value the model fused with a later one).
+ * Only for a table with one money field, whose rows hold only amounts the entry said, and never in an "each" list
+ * (splitEach decides those rows). The new row takes the words of its own clause as its name, when they name
+ * something no row already does, and the model's first row's other values (a date, a choice said once for all).
+ */
+export function keepSaid(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[], corrected: number[] = []): Row[] {
+  const money = fields.filter((f) => f.type === "currency");
+  if (money.length !== 1 || rows.length === 0 || EACH.test(transcript)) return rows;
+  const m = money[0];
+  const held = rows.map((r) => r[m.key]).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  if (held.length === 0 || held.some((v) => !said(v, parsed))) return rows;
+  const values = parsed.candidates
+    .filter((c) => typeof c.value === "number" && (c.role === "amount" || c.role === "number" || c.role === "quantity"))
+    .sort((a, b) => a.span[0] - b.span[0]);
+  const amounts = values.filter((c) => c.role === "amount" && (c.value as number) > 0);
+  if (amounts.length < 2) return rows;
+  const close = (a: number, b: number) => Math.abs(a - b) < 0.005;
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const inRows = (v: number) => rows.some((r) => fields.some((f) => numeric(f) && typeof r[f.key] === "number" && close(r[f.key] as number, v)));
+  const sentenceOf = (c: Candidate) => {
+    let from = c.span[0];
+    while (from > 0 && !SENTENCE_END.test(transcript[from - 1])) from--;
+    let to = c.span[1];
+    while (to < transcript.length && !SENTENCE_END.test(transcript[to])) to++;
+    return [from, to] as const;
+  };
+  const text = fields.find((f) => f.type === "text" && !isNoteLike(f));
+  const named = (words: string) => rows.some((r) => text && typeof r[text.key] === "string" && (r[text.key] as string).toLowerCase().includes(words.toLowerCase()));
+  const out = [...rows];
+  for (const c of amounts) {
+    const v = c.value as number;
+    if (inRows(v) || corrected.some((x) => close(x, v))) continue;
+    const others = amounts.filter((o) => o !== c).map((o) => o.value as number);
+    if (close(v, sum(held)) || close(v, sum(others))) continue;
+    if (held.some((h) => close(Math.trunc(h), v) || close(Math.round((h - Math.trunc(h)) * 100), v))) continue;
+    const next = values.find((o) => o.span[0] >= c.span[1]);
+    if (CORRECTION.test(transcript.slice(c.span[1], next ? next.span[0] : undefined))) continue;
+    const [s0, s1] = sentenceOf(c);
+    const alone = !amounts.some((o) => o !== c && inRows(o.value as number) && o.span[0] >= s0 && o.span[1] <= s1);
+    if (rows.length < 2 && !alone) continue;
+    // Its own clause: from the previous value or clause mark to the next one.
+    let from = c.span[0];
+    while (from > 0 && !CLAUSE_END.test(transcript[from - 1]) && !values.some((o) => o !== c && o.span[1] === from)) from--;
+    let to = c.span[1];
+    while (to < transcript.length && !CLAUSE_END.test(transcript[to]) && !values.some((o) => o !== c && o.span[0] === to)) to++;
+    const clause = transcript.slice(from, to);
+    const inner = { ...parsed, candidates: parsed.candidates.filter((o) => o.span[0] >= from && o.span[1] <= to).map((o) => ({ ...o, span: [o.span[0] - from, o.span[1] - from] as [number, number] })) };
+    const words = cleanTextSpan(clause, inner);
+    const row: Row = Object.fromEntries(Object.entries(rows[0]).filter(([k]) => !fields.some((f) => f.key === k && (numeric(f) || f.type === "text"))));
+    row[m.key] = v;
+    if (text && words && /\p{L}/u.test(words) && !named(words)) row[text.key] = words;
+    // In the order said: before the first row whose amount was said after this one.
+    const at = out.findIndex((r) => {
+      const said = typeof r[m.key] === "number" ? values.find((o) => close(o.value as number, r[m.key] as number)) : undefined;
+      return !!said && said.span[0] > c.span[0];
+    });
+    out.splice(at < 0 ? out.length : at, 0, row);
+  }
+  return out;
 }
 
 // ---------- numbers the entry never said ----------

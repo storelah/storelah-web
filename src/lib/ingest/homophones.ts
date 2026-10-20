@@ -29,10 +29,14 @@
  * field's unit) plus the common currency names, so the rule is the same for every app. Pure and fast.
  *
  * A homophone at the end of a phrase, with nothing after it ("<words> tree"), is never read as a number here: the
- * next word is what decides, and there is none, so "bought a Christmas tree" or "the baby ate" could only be told
- * apart by a list of words. `repairFromPast` reads the person's own entries instead: such a phrase is read as a
- * number only when it is the phrase they saved before with a number in that place ("<words> 7"). It runs on voice
- * captures only: it repairs what speech-to-text heard, and a typed word is what was meant.
+ * next word is what decides, and there is none. Two narrower reads handle it once more is known:
+ *  - `repairFromPast` reads the person's own entries: such a phrase is read as a number when it is the phrase they
+ *    saved before with a number in that place ("<words> 7");
+ *  - `repairPhraseEnd` reads the table the entry is filed in: the whole entry is a bare noun phrase and then the
+ *    homophone ("<item> <item> tree"), nothing else said as a number, and the table takes a money amount and a name.
+ *    Never after a verb, a pronoun, an article or a preposition ("Bought Christmas tree", "the baby ate"), never
+ *    after a single word ("Baby ate", "lemon tree" name a thing), never inside a sentence.
+ * Both run on voice captures only: they repair what speech-to-text heard, and a typed word is what was meant.
  */
 import { DEFAULT_LOCALE_PROFILE } from "@storelah/shared/capture/locale";
 import { currencyNames, CURRENCY_WORDS, isNumberWord, moneyPrefixes, singular } from "./parse";
@@ -241,6 +245,66 @@ export function repairFromPast(text: string, past: readonly string[]): { text: s
     return pt.length > head.length && head.every((w, i) => pt[i].word === w) && numberToken(pt[head.length].word);
   });
   if (!said) return { text, fixes: [] };
+  const from = text.slice(last.start, last.end);
+  const fix = { from, to: withCase(from, to), index: last.start };
+  return { text: text.slice(0, last.start) + fix.to + text.slice(last.end), fixes: [fix] };
+}
+
+/** Strong homophones read at the very end of an entry (`repairPhraseEnd`). Not "free" (a price of nothing) or "fire". */
+const PHRASE_END: Record<string, string> = { tree: "three", won: "one", ate: "eight" };
+
+/**
+ * Words that make the phrase before a final homophone something other than an item's name: pronouns and question words
+ * (the subject of "ate", "won"), prepositions and conjunctions ("up the tree", "and won"), auxiliaries and negation.
+ * Grammar words, English and Malay, not anyone's items.
+ */
+const NOT_A_NAME = new Set([
+  ...BLOCKERS, "i", "we", "you", "he", "she", "they", "it", "me", "us", "him", "them", "who", "what", "which", "everyone", "everybody", "someone",
+  "somebody", "nobody", "one", "and", "or", "but", "of", "for", "to", "too", "in", "on", "at", "with", "from", "by", "up", "down", "into",
+  "over", "under", "near", "off", "out", "is", "are", "was", "were", "be", "been", "has", "have", "had", "did", "do", "does", "not", "never",
+  "just", "also", "already", "finally", "then", "saya", "aku", "kami", "kita", "dia", "mereka", "dan", "atau", "di", "ke", "dari", "untuk",
+  "dengan", "pada", "yang", "sudah", "dah", "telah",
+]);
+
+/** Verbs that open an entry, in their common irregular forms: what follows them is their object, not a priced item. */
+const OPENING_VERBS = new Set([
+  "bought", "buy", "got", "get", "had", "have", "paid", "pay", "spent", "spend", "gave", "give", "sent", "send", "made", "make", "took",
+  "take", "grew", "grow", "saw", "see", "found", "find", "won", "lost", "sold", "sell", "put", "cut", "ate", "eat", "drank", "drink", "beli",
+  "bayar", "tanam", "makan", "minum", "jual",
+]);
+
+/** A word that reads as a verb by its form: a past or progressive ending ("planted", "decorating"). */
+const verbForm = (w: string) => OPENING_VERBS.has(w) || (w.length > 4 && /(?:ed|ing)$/.test(w));
+
+/**
+ * The last word of a voice entry read as its number ("chicken rice tree" → "chicken rice three") when the table it is
+ * filed in takes it (see the module comment):
+ *  - the table has a money field (`money`) and a text field that names a thing (`names`);
+ *  - the word is a strong homophone (tree, won, ate) and the entry's very last word, with only punctuation after it;
+ *  - nothing else in the entry is a number, a number word or another homophone of one;
+ *  - the words right before it, back to the start of their phrase, are two to four plain words, none a grammar word
+ *    (pronoun, article, preposition, auxiliary) and the first not a verb by its form or one of the common opening
+ *    verbs ("Bought Christmas tree", "Planted lemon tree" stay);
+ *  - the person has not stored that phrase with the word as text (`own`: their own rows' text values hold "lemon tree").
+ * Unchanged otherwise.
+ */
+export function repairPhraseEnd(text: string, table: { money: boolean; names: boolean; own?: Iterable<string> }): { text: string; fixes: HomophoneFix[] } {
+  const none = { text, fixes: [] as HomophoneFix[] };
+  if (!table.money || !table.names || !text) return none;
+  const toks = tokens(text);
+  const i = toks.length - 1;
+  const last = toks[i];
+  const to = last ? PHRASE_END[last.word] : undefined;
+  if (!last || !to || !/^[\s.!?]*$/.test(text.slice(last.end))) return none;
+  if (toks.slice(0, i).some((t) => numberToken(t.word) || STRONG[t.word])) return none;
+  if (/\p{N}/u.test(text.slice(0, last.start))) return none;
+  let k = i;
+  while (k > 0 && adjacent(text, toks[k - 1], toks[k])) k--;
+  const phrase = toks.slice(k, i);
+  if (phrase.length < 2 || phrase.length > 4) return none;
+  if (phrase.some((t) => !/^\p{L}+$/u.test(t.word) || NOT_A_NAME.has(t.word)) || verbForm(phrase[0].word)) return none;
+  const bigram = `${phrase[phrase.length - 1].word} ${last.word}`;
+  for (const v of table.own ?? []) if (v.toLowerCase().replace(/\s+/g, " ").includes(bigram)) return none;
   const from = text.slice(last.start, last.end);
   const fix = { from, to: withCase(from, to), index: last.start };
   return { text: text.slice(0, last.start) + fix.to + text.slice(last.end), fixes: [fix] };

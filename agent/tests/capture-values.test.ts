@@ -15,7 +15,7 @@ import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues, type ParseContext } from "@/lib/ingest/parse";
 import { buildRecord, cleanTextSpan, cleanTextValue, splitParts, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
-import { collapseRepeats, decimalSuspects, polishRows, recoverDecimals, sameEntry, splitEach } from "@/lib/ingest/values";
+import { collapseRepeats, decimalSuspects, keepSaid, polishRows, recoverDecimals, sameEntry, splitEach } from "@/lib/ingest/values";
 import { describeFields, fieldOptionsSummary } from "@storelah/shared/registry/fields";
 import { currencyForRegion, localeHeaders, localeInZone, monthFirst, normalizeLocale, normalizeTimeZone, profileFromDevice, regionOfTimeZone } from "@storelah/shared/capture/locale";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
@@ -260,6 +260,52 @@ test("polishRows cleans the model's text, splits 'each' lists and folds repeats"
   const t = "uh I said pen and notebook three each";
   const out = polishRows(t, parseValues(t, ctx), TILL.fields, [{ product: "I said pen and notebook", price: 6 }]);
   assert.deepEqual(out.map((r) => [r.product, r.price]), [["pen", 3], ["notebook", 3]]);
+});
+
+// ---------- amounts said as money that the model left out ----------
+
+const EXPENSES = table([field("item", "Item", "text"), field("cost", "Cost", "currency"), field("on", "On", "date", { defaultNow: true })]);
+const amountsOf = (rows: Record<string, unknown>[], key: string) => rows.map((r) => r[key]);
+const polish = (t: string, fields: Field[], rows: Record<string, unknown>[]) => polishRows(t, parseValues(t, ctx), fields, rows);
+
+test("keepSaid: an amount said as money that the model left out of a list is its own row, in the order said", () => {
+  // The model read two of three: the middle one comes back, with no name of its own (its clause names nothing).
+  let t = "Twenty two ringgit coffee, five ringgit, and chicken rice, ten.";
+  let out = polish(t, EXPENSES.fields, [{ item: "coffee", cost: 22 }, { item: "chicken rice", cost: 10 }]);
+  assert.deepEqual(amountsOf(out, "cost"), [22, 5, 10]);
+  assert.equal(out[1].item, undefined);
+  // A sentence of its own, dropped by the model: kept with its clause's words as the name.
+  t = "Fifty ringgit on petrol today. I also did servicing about one thousand two hundred and fifty ringgit";
+  out = polish(t, EXPENSES.fields, [{ item: "servicing", cost: 1250, on: "2026-10-06" }]);
+  assert.deepEqual(amountsOf(out, "cost"), [50, 1250]);
+  assert.equal(out[0].item, "petrol");
+  assert.equal(out[0].on, "2026-10-06", "the model's other values (a date said once) carry over");
+  // Another table, currency and wording.
+  t = "Sold a vase for $40. Then a jug, $25, and two mugs, $18.";
+  out = polish(t, TILL.fields, [{ product: "vase", price: 40 }, { product: "two mugs", price: 18 }]);
+  assert.deepEqual(amountsOf(out, "price"), [40, 25, 18]);
+  // Rows the model returned with said values are never dropped or changed.
+  t = "Taxi 12 dollars, museum 20 dollars, dinner 35 dollars";
+  const rows = [{ item: "Taxi", cost: 12 }, { item: "museum", cost: 20 }, { item: "dinner", cost: 35 }];
+  assert.deepEqual(polish(t, EXPENSES.fields, rows).map((r) => [r.item, r.cost]), rows.map((r) => [r.item, r.cost]));
+});
+
+test("keepSaid: never a total, a correction, change in the same sentence, an 'each' list or a value the model fused", () => {
+  const same = (t: string, rows: Record<string, unknown>[], fields = EXPENSES.fields) => assert.deepEqual(amountsOf(polish(t, fields, rows), fields.find((f) => f.type === "currency")!.key), amountsOf(rows, fields.find((f) => f.type === "currency")!.key), t);
+  same("bagel 4 dollars and juice 3 dollars, 7 dollars altogether", [{ item: "bagel", cost: 4 }, { item: "juice", cost: 3 }]);
+  same("parking 8 ringgit, no sorry, 6 ringgit", [{ item: "parking", cost: 6 }]);
+  same("Tickets 30 euros, I mean 35 euros", [{ item: "Tickets", cost: 35 }]);
+  same("Paid 50 ringgit for the haircut, got 10 ringgit change", [{ item: "haircut", cost: 50 }]);
+  same("Pens and folders, 3 dollars each", [{ item: "Pens", cost: 3 }, { item: "folders", cost: 3 }]);
+  // The model's row holds a number nobody said: its reading is not grounded enough to add to.
+  same("cake 12 pounds, candles 3 pounds", [{ item: "cake and candles", cost: 15 }]);
+  // A table with no money field, or with two: nothing to restore into.
+  const twoMoney = [field("meal", "Meal", "text"), field("bill", "Bill", "currency"), field("tip", "Tip", "currency")];
+  assert.deepEqual(polish("dinner 80 dollars. Valet 10 dollars.", twoMoney, [{ meal: "dinner", bill: 80 }]), [{ meal: "dinner", bill: 80 }]);
+  assert.deepEqual(keepSaid("tea 3 dollars, scone 4 dollars", parseValues("tea 3 dollars, scone 4 dollars", ctx), READING.fields, [{ title: "tea", pages: 3 }]), [{ title: "tea", pages: 3 }]);
+  // "22 ringgit coffee, 5 ringgit" read as 22.05 is unfused to the later one (a correction): 22 is not brought back.
+  const t = "Twenty two ringgit coffee, five ringgit, and chicken rice, ten.";
+  assert.deepEqual(amountsOf(polish(t, EXPENSES.fields, [{ item: "coffee", cost: 22.05 }, { item: "chicken rice", cost: 10 }]), "cost"), [5, 10]);
 });
 
 test("sameEntry: only the identical entry, never a similar one", () => {
