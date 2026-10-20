@@ -15,7 +15,6 @@ export function ViewBody({
   bundle,
   f,
   onFilters,
-  table,
   canEdit = false,
   onDragging,
 }: {
@@ -25,8 +24,6 @@ export function ViewBody({
   f?: readonly string[];
   /** Replaces the route's page filters (the filter chips). */
   onFilters?: (f: string[]) => void;
-  /** The table My data opens on, from the route (`?table=`). */
-  table?: string;
   /** A writable session: the Overview ends with "Add Component" (the design sheet); Settings can change the app. */
   canEdit?: boolean;
   /** An Overview tile is in the hand: the page holds still under it. */
@@ -41,7 +38,7 @@ export function ViewBody({
         </>
       );
     case "data":
-      return <DataTables bundle={bundle} table={table} />;
+      return <DataTables bundle={bundle} />;
     case "structure":
       return <StructureView bundle={bundle} canEdit={canEdit} />;
   }

@@ -120,17 +120,13 @@ describe("homeCollection", () => {
 });
 
 describe("todayList", () => {
-  it("lists the server's entries for today with their choices and amount, headed by the server's day sum", () => {
+  it("lists the server's entries for today with their choices and amount", () => {
     const rows = [
       row("r1", { date: "2026-10-16", item: "Teh tarik", amount: 2, category: "food", payment: "cash" }),
       row("r3", { date: "2026-10-16", item: "Nasi lemak", amount: "8.5" }),
     ];
-    // The sum covers every entry of the day (todayEntries), not just the rows the card has room for.
     const list = todayList(expenses, { rows, sum: 121 });
     expect(list.kind).toBe("log");
-    expect(list).toMatchObject({ label: "Saved", when: "Today" });
-    // Intl writes a no-break space after the currency.
-    expect(list.total).toMatch(/^RM\s121\.00$/);
     expect(list.items.map((i) => i.title)).toEqual(["Teh tarik", "Nasi lemak"]);
     expect(list.items[0]).toMatchObject({ meta: "Food · Cash", trailing: expect.stringMatching(/^RM\s2\.00$/) });
   });
@@ -144,13 +140,12 @@ describe("todayList", () => {
     const list = todayList(col, { rows: [row("w", { at: "2026-10-16T02:42:00Z", ml: 250 })], sum: 250 });
     // No words to name it by: the time is its name.
     expect(list.items[0]).toMatchObject({ title: "10:42 am", meta: "", trailing: "250 ml" });
-    expect(list.total).toBe("250 ml");
   });
 
-  it("is headed Latest with no total for a table without a date field", () => {
+  it("lists the latest entries for a table without a date field", () => {
     const col = { ...expenses, dateFieldKey: null, fields: expenses.fields.slice(1) } as unknown as Collection;
     const list = todayList(col, { rows: [row("r1", { item: "Teh tarik", amount: 2 })], sum: null });
-    expect(list).toMatchObject({ label: "Saved", when: "Latest", total: null });
+    expect(list.kind).toBe("log");
     expect(list.items.map((i) => i.title)).toEqual(["Teh tarik"]);
   });
 
@@ -224,18 +219,13 @@ describe("todoList", () => {
       due("t6", "", "2026-10-30", 5),
     ];
     const list = todoList(tasks, card, rows, "2026-10-16");
-    expect(list).toMatchObject({ kind: "todo", label: "To do", when: null });
+    expect(list.kind).toBe("todo");
     expect(list.items.map((i) => [i.title, i.trailing, !!i.late])).toEqual([
       ["Renew road tax", "2d overdue", true],
       ["Call TNB", "Tomorrow", false],
       ["Book dentist", "Sun", false],
       ["Untitled", "in 14d", false],
     ]);
-  });
-
-  it("counts every open entry the card's window holds, not just the rows it returned", () => {
-    expect(todoList(tasks, card, [due("t1", "Book dentist", "2026-10-18", 12)], "2026-10-16").total).toBe("12 open");
-    expect(todoList(tasks, card, [], "2026-10-16").total).toBe("0 open");
   });
 });
 

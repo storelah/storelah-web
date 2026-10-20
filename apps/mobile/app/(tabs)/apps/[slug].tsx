@@ -6,20 +6,14 @@ import type { AppViewName } from "@storelah/shared/app/views";
 import { AppPage } from "@/features/app/AppPage";
 import { parseView } from "@/features/app/ViewSwitcher";
 
-// storelah://apps/<slug>?view=<overview|data|recordings|structure>&f=<filter>&table=<key> lands here on that view. The
-// view and the Overview's page filters (`f`, repeatable) stay in the route, so the overview keeps a clean URL as on the
-// web; `table` is the table My data opens on, dropped on a change of view so it applies once.
+// storelah://apps/<slug>?view=<overview|data|recordings|structure>&f=<filter> lands here on that view. The view and
+// the Overview's page filters (`f`, repeatable) stay in the route, so the overview keeps a clean URL as on the web.
 export default function AppScreen() {
   const router = useRouter();
-  const { slug, view, f, table } = useLocalSearchParams<{
-    slug: string;
-    view?: string;
-    f?: string | string[];
-    table?: string;
-  }>();
+  const { slug, view, f } = useLocalSearchParams<{ slug: string; view?: string; f?: string | string[] }>();
   const filters = useMemo(() => (f == null ? [] : typeof f === "string" ? [f] : f), [f]);
   const onView = useCallback(
-    (next: AppViewName) => router.setParams({ view: next === "overview" ? undefined : next, table: undefined }),
+    (next: AppViewName) => router.setParams({ view: next === "overview" ? undefined : next }),
     [router],
   );
   // The filter chips rewrite `f` in place (no new screen), as the web's chips replace the URL.
@@ -34,7 +28,6 @@ export default function AppScreen() {
       onView={onView}
       f={filters}
       onFilters={onFilters}
-      table={typeof table === "string" ? table : undefined}
     />
   );
 }

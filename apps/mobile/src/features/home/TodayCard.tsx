@@ -1,8 +1,7 @@
 // Home's Today list: what the selected app holds for today (today's entries with their sum, or a to-do app's open
 // tasks), the capture rows of what is being saved right now on top. It sits straight on the dark band, no card: its
-// head says what the list is in plain words ("Saved in Money" over "Today · RM 121.00", "To do in To-dos" over
-// "3 open") beside the table's count in quiet words ("26 ›"), which opens the table's full list (the app's data); a
-// 1 pt line on top of every row, the first included, none after the last.
+// head is one line, "Recently in Money" (the sheet's "Open <app>" is the way into the app); a 1 pt line on top of
+// every row, the first included, none after the last.
 // The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page, in
 // the floating card's own words (homeStage): a ring, what was heard and the step the server is on ("Understanding what
 // you want", "Choosing where to save", then "Saving…" once it is in its table), a tick once saved, then gone, leaving
@@ -60,10 +59,10 @@ import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, 
 /** Every row's height: the compact list row's, with or without a second line, so the rows that fit are counted exactly. */
 const ROW_HEIGHT = COMPACT_ROW_HEIGHT;
 /**
- * The head's two lines (the heading role's 22 pt over the label role's 20), held by its words' box (not the head, whose padding is in its height): a head
- * still loading, or with no second line, is as tall as one with both, so its rows land where the list's will.
+ * The head's one line (the heading role's line), held by its words' box (not the head, whose padding is in its height):
+ * a head still loading is as tall as a loaded one, so its rows land where the list's will.
  */
-const HEAD_MIN = TEXT.heading.lineHeight + TEXT.label.lineHeight;
+const HEAD_MIN = TEXT.heading.lineHeight;
 /** The longest a filed row waits for the list to show its entry. */
 const LIST_WAIT_MS = 4_000;
 
@@ -72,8 +71,6 @@ type Props = {
   collection: AppBundle["collections"][number];
   cards: readonly CaptureCard[];
   onDismiss: (key: string) => void;
-  /** Opens the app's full list (its data view). */
-  onOpenAll: () => void;
   /**
    * The height the card may take (pt): under the sheet, above the tab bar. It lists as many whole rows as fit, never a
    * row cut in half; unknown, up to TODAY_ROWS.
@@ -94,7 +91,7 @@ function useRowRoom(room: number | undefined) {
   return { rows, onHead, onRow };
 }
 
-export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, room: space }: Props) {
+export function TodayCard({ bundle, collection, cards, onDismiss, room: space }: Props) {
   const { rows, onHead, onRow } = useRowRoom(space);
   const summary = useCollectionSummary(collection.id);
   const { list, loading, failed: failedRead, listAt, retry } = useTodayRead(bundle, collection, summary);
@@ -115,43 +112,18 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const ghosts = pending.slice(0, room);
   // An entry just removed with its × leaves at once, before the list is read again.
   const items = list.items.filter((i) => !fresh.gone.has(i.id)).slice(0, Math.max(0, room - ghosts.length));
-  const total = summary.data?.total;
-  // Until the list is read it is built from nothing: no total and no empty line ("0 open", "RM 0.00") before it lands.
+  // Until the list is read it is built from nothing: no empty line before it lands.
   const read = !loading && !failedRead;
   const empty = read && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
 
-  // A day with nothing in it reads just "Today": no "RM 0.00" or "0 open" over "Nothing yet today".
-  const sub = [list.when, read && list.items.length > 0 ? list.total : null].filter(Boolean).join(" · ");
   return (
     <View style={styles.card} testID="home-today">
       <View style={styles.head} onLayout={onHead} testID="home-today-head">
         <View style={styles.title} accessible accessibilityRole="header">
           <Text variant="heading" accessibilityRole="none" numberOfLines={1}>
-            {`${list.label} in ${bundle.app.name}`}
+            {`Recently in ${bundle.app.name}`}
           </Text>
-          {sub ? (
-            <Text variant="label" tone="ink3" tabular numberOfLines={1}>
-              {sub}
-            </Text>
-          ) : null}
         </View>
-        <PressableScale
-          onPress={onOpenAll}
-          accessibilityRole="link"
-          accessibilityLabel={
-            total != null ? `${collection.label}, all ${total} in ${bundle.app.name}` : `All ${collection.label}`
-          }
-          accessibilityHint="Shows the full list"
-          testID="home-today-all"
-          style={styles.more}
-        >
-          {total != null ? (
-            <Text variant="label" tone="ink3" tabular style={styles.countText} numberOfLines={1}>
-              {String(total)}
-            </Text>
-          ) : null}
-          <Icon name="chevronRight" size={18} tone="ink3" strokeWidth={1.7} />
-        </PressableScale>
       </View>
       {jobs.map((card, i) => (
         <JobRow
@@ -466,19 +438,11 @@ function Placeholder({ rows = 2 }: { rows?: number }) {
 const styles = StyleSheet.create({
   // No card: the list sits on the band, its edges level with the switcher's.
   card: { marginHorizontal: SPACE.md },
-  // Its two lines; the first row's top line parts it from the rows.
-  head: {
-    paddingBottom: SPACE.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: SPACE.sm,
-  },
-  // Two lines tall whatever it holds (HEAD_MIN): the loading bar and a lone line sit in its middle.
-  title: { flex: 1, minWidth: 0, minHeight: HEAD_MIN, justifyContent: "center" },
+  // Its one line; the first row's top line parts it from the rows.
+  head: { paddingBottom: SPACE.sm },
+  // One line tall whatever it holds (HEAD_MIN): the loading bar sits in its middle.
+  title: { minWidth: 0, minHeight: HEAD_MIN, justifyContent: "center" },
   headBar: { width: 140 },
-  more: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: SPACE.xs },
-  countText: { maxWidth: 100 },
   row: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   // The rows' 1 pt top line (ListItem `topLine`) on the empty, failed and loading rows too.
   topLine: { borderTopWidth: 1, borderTopColor: HOME.hairline },

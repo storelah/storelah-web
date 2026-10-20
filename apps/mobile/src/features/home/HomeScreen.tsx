@@ -263,9 +263,6 @@ export function HomeScreen() {
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
   const today = bundle.data?.today ?? localToday();
   const slug = app?.slug;
-  // My data on the table the card names (it otherwise opens on the one picked there last).
-  const tableKey = collection?.key;
-  const openAll = useCallback(() => slug && router.push(LINKS.app(slug, "data", tableKey)), [router, slug, tableKey]);
 
   // Opening the app out of the sheet: the sheet's content fades out with Home's transition until Home is out of sight.
   const opening = useSharedValue(false);
@@ -382,7 +379,6 @@ export function HomeScreen() {
                     collection={collection}
                     cards={cards}
                     onDismiss={dismiss}
-                    onOpenAll={openAll}
                     room={room}
                   />
                 ) : loadingApp ? (
