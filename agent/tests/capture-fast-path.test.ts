@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
-import { parseValues } from "@/lib/ingest/parse";
+import { CLASSIFIER_WORDS, isShareWord, parseValues } from "@/lib/ingest/parse";
 import { APP_TZ, localDate } from "@/lib/ingest/clock";
 import { buildRecord, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
 import { captureScopes, extractOrHold, holdsOnExtractFailure, llmReason, numericDoubt, numericReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
@@ -278,6 +278,432 @@ test("any doubt about the numbers goes to EXTRACT: a number word left in the tex
   }
 });
 
+/** A shop's sales: what was sold, how many, for how much. */
+const SALES: RecordTable = {
+  key: "c6",
+  requiredFieldKeys: [],
+  fields: [field("item", "Item", "text"), field("quantity", "Quantity", "number"), field("amount", "Amount", "currency")],
+};
+
+/** Numbers that went into no field once the numeric fields were filled: each was silently dropped on the fast path. */
+/** A night's sleep in hours. */
+const SLEEP: RecordTable = { key: "c7", requiredFieldKeys: [], fields: [field("note", "Note", "text"), field("slept", "Slept", "number", { unit: "hours" })] };
+/** A body-weight log in kg, a step count and a run log that also counts laps. */
+const WEIGHTS: RecordTable = { key: "c8", requiredFieldKeys: [], fields: [field("date", "Date", "date", { defaultNow: true }), field("weight", "Weight", "number", { unit: "kg" })] };
+const STEPS: RecordTable = { key: "c9", requiredFieldKeys: [], fields: [field("date", "Date", "date", { defaultNow: true }), field("steps", "Steps", "number")] };
+const LAP_RUNS: RecordTable = { ...RUNS, key: "c10", fields: [...RUNS.fields, field("laps", "Laps", "number")] };
+const UNUSED_NUMBER_PROBES: [RecordTable, string][] = [
+  // A correction said after the amount.
+  [EXPENSES, "lunch 12 ringgit wait 15"],
+  [EXPENSES, "lunch 12 ringgit hmm 15"],
+  [EXPENSES, "lunch 12 ringgit salah 15"],
+  [EXPENSES, "lunch 12 ringgit oops 15"],
+  [EXPENSES, "lunch 12 ringgit make that 15"],
+  [EXPENSES, "lunch 12 ringgit scratch that 15"],
+  [EXPENSES, "lunch 12 ringgit change to 15"],
+  [EXPENSES, "lunch 12 ringgit tukar 15"],
+  [EXPENSES, "lunch 12 ringgit betulkan 15"],
+  [SALES, "5 cakes 10 ringgit wait 6 cakes"],
+  [SALES, "5 cakes 10 ringgit 6 cakes"],
+  // A second item's price with no currency word.
+  [EXPENSES, "lunch fifteen ringgit dinner twenty"],
+  // A multiplication.
+  [EXPENSES, "lunch 12 x 2"],
+  [EXPENSES, "lunch 12 × 2"],
+  [EXPENSES, "lunch 12 times 2"],
+  [EXPENSES, "lunch 12 kali 2"],
+  // Trailing minutes beside an hour.
+  [RUNS, "ran 10 km 1 hour 5 minutes"],
+  [RUNS, "ran 21 km 2 hours 10 min"],
+  // A list of reps.
+  [WORKOUTS, "bench 60 kg 3 sets 10, 10, 8 reps"],
+  [WORKOUTS, "bench 60 kg 3 sets 12 10 8 reps"],
+  // A total or corrected price said after the amount, followed by a linking, total or time word.
+  [EXPENSES, "dinner 80 ringgit 100 with tip"],
+  [EXPENSES, "dinner 80 ringgit, 92 after service charge"],
+  [EXPENSES, "lunch 12 ringgit 14 with tax"],
+  [EXPENSES, "lunch 12 ringgit 18 total"],
+  [EXPENSES, "taxi 25 ringgit 30 with toll"],
+  [EXPENSES, "makan 12 ringgit, 15 dengan air"],
+  [EXPENSES, "makan 12 ringgit 15 termasuk air"],
+  [EXPENSES, "makan 12 ringgit 18 semua"],
+  [EXPENSES, "lunch 12 ringgit 20 tadi"],
+  // A second item's count.
+  [SALES, "sold 5 cakes 50 ringgit, 3 cupcakes"],
+  // Seconds beside minutes.
+  [RUNS, "ran 5 km 28 min 45 seconds"],
+  [RUNS, "ran 5 km 28 minutes 45 sec"],
+  [RUNS, "ran 50 minutes 30 seconds"],
+  [RUNS, "ran 5 km 30 minutes 20 seconds"],
+  // A hedge, correction or adjustment word after a later number: only a counted noun keeps it on the fast path.
+  [EXPENSES, "lunch 12 ringgit, 15 actually"],
+  [EXPENSES, "lunch 12 ringgit 15 sorry"],
+  [EXPENSES, "lunch 12 ringgit, 15 i mean"],
+  [EXPENSES, "lunch 12 ringgit 15 i think"],
+  [EXPENSES, "lunch 12 ringgit 15 instead"],
+  [EXPENSES, "lunch 12 ringgit 15 maybe"],
+  [EXPENSES, "makan 12 ringgit, 15 sebenarnya"],
+  [EXPENSES, "makan 12 ringgit 15 rasanya"],
+  [EXPENSES, "makan 12 ringgit 15 kot"],
+  [EXPENSES, "dinner 80 ringgit 92 nett"],
+  [EXPENSES, "dinner 80 ringgit 92 net"],
+  [EXPENSES, "dinner 80 ringgit 100 inc tip"],
+  [EXPENSES, "dinner 80 ringgit, 72 lepas diskaun"],
+  [EXPENSES, "dinner 80 ringgit, 72 selepas diskaun"],
+  [EXPENSES, "dinner 80 ringgit, 92 paid"],
+  [SLEEP, "slept 6 hours, 8 actually"],
+  [DRINKS, "water 500 ml 750 actually"],
+  [STEPS, "walked 8000 steps, 9000 actually"],
+  [WEIGHTS, "weight 70 kg 69.8 actually"],
+  [WORKOUTS, "bench 60kg 3 sets 10 reps 12 actually"],
+  // An earlier item's price said before the placed amount, the currency said once at the end.
+  [EXPENSES, "breakfast 8 lunch 15 ringgit"],
+  [EXPENSES, "kopi 2 roti 3 ringgit"],
+  [EXPENSES, "teh tarik 2 nasi lemak 5 ringgit"],
+  [EXPENSES, "nasi lemak 5, teh tarik 2 ringgit"],
+  [EXPENSES, "grab 15 lunch 12 ringgit"],
+  [EXPENSES, "petrol 50 toll 10 ringgit"],
+  // An earlier item's price said after an item word, whatever noun follows it (a plural included).
+  [EXPENSES, "lunch 12 drinks 5 ringgit"],
+  [EXPENSES, "snacks 10 drinks 5 ringgit"],
+  [EXPENSES, "groceries 80 drinks 20 ringgit"],
+  [EXPENSES, "coffee 8 pastries 12 ringgit"],
+  [EXPENSES, "nasi lemak 5 drinks 3 ringgit"],
+  [EXPENSES, "grab 15 groceries 80 ringgit"],
+  [EXPENSES, "taxi 20 tickets 50 ringgit"],
+  // A count kept beside a price per unit: the unit price would be saved as the total.
+  [EXPENSES, "3 coffees 5 ringgit per cup"],
+  [EXPENSES, "3 coffees RM5 a cup"],
+  [EXPENSES, "2 tickets 15 ringgit per person"],
+  [EXPENSES, "dinner 4 pax 30 ringgit per pax"],
+  [EXPENSES, "beli 3 kopi 2 ringgit secawan"],
+  [EXPENSES, "2 nasi lemak 5 ringgit sebungkus"],
+  [EXPENSES, "chicken 2 kg 12 ringgit per kg"],
+  [EXPENSES, "petrol 20 litres 2.05 per litre"],
+  [EXPENSES, "3 coffees 5 ringgit each"],
+  [SALES, "3 coffees 5 ringgit per cup"],
+  [SALES, "beli 3 kopi 2 ringgit secawan"],
+  // A multiplier said after the value.
+  [DRINKS, "water 500 ml 3 times"],
+  [EXPENSES, "coffee 5 ringgit 2 times"],
+  [EXPENSES, "coffee 5 ringgit 2x"],
+  [EXPENSES, "coffee 5 ringgit x2"],
+  [EXPENSES, "kopi 5 ringgit kali 2"],
+];
+/** Common entries whose leftover number counts something no field holds, said before the price or apart from it. */
+const UNUSED_NUMBER_FAST: [RecordTable, string][] = [
+  [EXPENSES, "3 coffees 15 ringgit"],
+  [EXPENSES, "beli 2 kilo ayam 20 ringgit"],
+  [EXPENSES, "petrol 40 litres 80"],
+  [EXPENSES, "kfc 2 piece 15"],
+  [EXPENSES, "lunch 20 ringgit 3 people"],
+  [EXPENSES, "coffee 12 ringgit 2 cups"],
+  [EXPENSES, "grab 15 ringgit 10 km"],
+  [EXPENSES, "lunch 12 ringgit for 2 people"],
+  [EXPENSES, "makan 12 ringgit 2 orang"],
+  [EXPENSES, "lunch 30 ringgit for 3 of us"],
+  [EXPENSES, "Mamak 25 ringgit for 3 of us"],
+  [EXPENSES, "parking 6 ringgit 3 hours"],
+  [LAP_RUNS, "ran 5 km 30 min 5 laps"],
+  [SLEEP, "slept 7 hours woke at 6"],
+  [RUNS, "5 km 30 min 2 laps"],
+  [WORKOUTS, "bench 60 kg 3 sets 10 reps"],
+  // Correction words that are also everyday verbs, said with one number.
+  [EXPENSES, "tukar minyak 150 ringgit"],
+  [EXPENSES, "tukar tayar 400 ringgit"],
+  [EXPENSES, "betulkan kereta 300 ringgit"],
+  [EXPENSES, "change to new phone plan 50 ringgit"],
+  // A count said before the price with a counted noun or its unit, and counts or times said after it.
+  [EXPENSES, "2 piece kfc 15"],
+  [EXPENSES, "beli 3 kg ayam 30 ringgit"],
+  [EXPENSES, "telur 30 biji 15 ringgit"],
+  // A count that opens the entry, any noun after it (Malay and singular too), or a classifier in any position.
+  [EXPENSES, "2 roti canai 3 ringgit"],
+  [EXPENSES, "2 teh tarik 4 ringgit"],
+  [EXPENSES, "3 nasi lemak 15 ringgit"],
+  [EXPENSES, "3 teh 6 ringgit"],
+  [EXPENSES, "2 kopi o 4 ringgit"],
+  [EXPENSES, "5 kek 50 ringgit"],
+  [EXPENSES, "2 tiket wayang 30 ringgit"],
+  [EXPENSES, "2 burger 20 ringgit"],
+  [EXPENSES, "6 apple 12 ringgit"],
+  [EXPENSES, "beli 3 kopi 6 ringgit"],
+  [EXPENSES, "bought 2 burgers 20 ringgit"],
+  [EXPENSES, "dinner 4 pax 120 ringgit"],
+  [EXPENSES, "dinner 80 ringgit 4 pax"],
+  [EXPENSES, "movie 15 ringgit 2 tickets"],
+  [EXPENSES, "lunch 12 ringgit at 1pm"],
+  [EXPENSES, "3 days ago lunch 12 ringgit"],
+  [RUNS, "ran 5 km in 30 minutes"],
+  [DRINKS, "water 500 ml 2 glasses"],
+  [EXPENSES, "petrol 50 ringgit 20 litres"],
+  // A count said after when it happened still opens the entry.
+  [EXPENSES, "yesterday 2 coffees 10 ringgit"],
+  [EXPENSES, "yesterday bought 3 coffees 15 ringgit"],
+  [EXPENSES, "today 2 coffees 10 ringgit"],
+  [EXPENSES, "this morning 2 coffees 10 ringgit"],
+  [EXPENSES, "on monday 2 coffees 10 ringgit"],
+  [EXPENSES, "semalam beli 3 kopi 6 ringgit"],
+  [EXPENSES, "semalam 3 kopi 6 ringgit"],
+  [EXPENSES, "tadi 2 roti 4 ringgit"],
+];
+
+test("a number that went into no field after others were filled goes to EXTRACT; common entries stay on the fast path", () => {
+  for (const [table, text] of UNUSED_NUMBER_PROBES) {
+    const r = fast(table, text);
+    assert.ok(r.reason || r.several, `${text}: fast-saved ${JSON.stringify(r.built.data)}`);
+    assert.ok(r.doubt && numericReason(r.doubt), `${text}: no numeric doubt`);
+  }
+  assert.equal(fast(EXPENSES, "lunch 12 ringgit wait 15").doubt, "a correction before a number");
+  assert.equal(fast(EXPENSES, "lunch 12 x 2").doubt, "a multiplication of numbers");
+  assert.equal(fast(EXPENSES, "lunch fifteen ringgit dinner twenty").doubt, "a later number went into no field");
+  assert.equal(fast(RUNS, "ran 10 km 1 hour 5 minutes").doubt, "a value of the same kind went into no field");
+  assert.equal(fast(WORKOUTS, "bench 60 kg 3 sets 10, 10, 8 reps").doubt, "a list of numbers went into no field");
+  assert.equal(fast(WORKOUTS, "bench 60 kg 3 sets 12 10 8 reps").doubt, "a list of numbers went into no field");
+  assert.equal(fast(EXPENSES, "dinner 80 ringgit 100 with tip").doubt, "a later number went into no field");
+  assert.equal(fast(EXPENSES, "lunch 12 ringgit tukar 15").doubt, "a correction before a number");
+  assert.equal(fast(SALES, "sold 5 cakes 50 ringgit, 3 cupcakes").doubt, "a second item's count went into no field");
+  assert.equal(fast(RUNS, "ran 5 km 28 min 45 seconds").doubt, "a value of the same kind went into no field");
+  assert.equal(fast(EXPENSES, "breakfast 8 lunch 15 ringgit").doubt, "an earlier number went into no field");
+  assert.equal(fast(EXPENSES, "nasi lemak 5, teh tarik 2 ringgit").doubt, "an earlier number went into no field");
+  for (const text of ["lunch 12 drinks 5 ringgit", "taxi 20 tickets 50 ringgit", "kopi 2 roti 3 ringgit"]) assert.equal(fast(EXPENSES, text).doubt, "an earlier number went into no field", text);
+  for (const text of ["3 coffees 5 ringgit per cup", "3 coffees RM5 a cup", "2 tickets 15 ringgit per person", "dinner 4 pax 30 ringgit per pax", "beli 3 kopi 2 ringgit secawan", "2 nasi lemak 5 ringgit sebungkus", "chicken 2 kg 12 ringgit per kg", "petrol 20 litres 2.05 per litre", "3 coffees 5 ringgit each"]) {
+    assert.equal(fast(EXPENSES, text).doubt, "a price or value per unit", text);
+    assert.equal(fast(SALES, text).doubt, "a price or value per unit", text);
+  }
+  for (const text of ["coffee 5 ringgit 2 times", "coffee 5 ringgit 2x"]) assert.equal(fast(EXPENSES, text).doubt, "a value said with a multiplier", text);
+  assert.equal(fast(DRINKS, "water 500 ml 3 times").doubt, "a value said with a multiplier");
+  assert.equal(fast(EXPENSES, "yesterday lunch 12 drinks 5 ringgit").doubt, "an earlier number went into no field");
+  const sales: [RecordTable, string][] = ["3 coffees 15 ringgit", "kfc 2 piece 15", "2 piece kfc 15", "beli 2 kilo ayam 20 ringgit", "beli 3 kg ayam 30 ringgit", "telur 30 biji 15 ringgit"].map((t) => [SALES, t]);
+  for (const [table, text] of [...UNUSED_NUMBER_FAST, ...sales]) {
+    const r = fast(table, text);
+    assert.equal(r.several, null, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+});
+
+test("a price per unit said as 'a' / 'an' / 'one' / 'satu' / '1' and a unit after any price goes to EXTRACT; plain counts stay fast", () => {
+  const perUnit: [RecordTable, string][] = [
+    [EXPENSES, "coffee 2 cups 2.50 a cup"],
+    [SALES, "coffee 2 cups 2.50 a cup"],
+    [EXPENSES, "petrol 20 litres 2.05 a litre"],
+    [EXPENSES, "parking 2 hours 3 an hour"],
+    [EXPENSES, "3 coffees 5 ringgit one cup"],
+    [EXPENSES, "3 coffees 5 ringgit 1 cup"],
+    [EXPENSES, "3 beers 8 ringgit one can"],
+    [EXPENSES, "coffee 3 cups 2.50 one cup"],
+    [SALES, "3 coffees 5 ringgit one cup"],
+    [EXPENSES, "kopi 3 cawan 2 ringgit satu cawan"],
+  ];
+  for (const [table, text] of perUnit) {
+    const r = fast(table, text);
+    assert.equal(r.doubt, "a price or value per unit", `${text}: ${JSON.stringify(r.built.data)}`);
+  }
+  for (const text of ["3 coffees 15 ringgit", "petrol 50 ringgit 20 litres", "lunch 12 ringgit at 1pm", "dinner 4 pax 120 ringgit"]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+  // "sekali" ("once", "together") is no Malay se- per-unit word.
+  assert.notEqual(fast(EXPENSES, "makan 20 ringgit sekali").doubt, "a price or value per unit");
+});
+
+test("a share or per-unit word from the one shared list, said after or before a price beside another number, goes to EXTRACT", () => {
+  for (const text of [
+    "2 tiket wayang 15 ringgit sorang",
+    "dinner 3 people 40 ringgit sorang",
+    "makan 4 orang 15 ringgit masing-masing",
+    "makan 4 orang seorang 15 ringgit",
+    "beli 4 durian sebiji 10 ringgit",
+    "beli 3 kopi, secawan 2 ringgit",
+    "parking 2 hours 3 ringgit hourly",
+    "beli kain 3 meter 10 ringgit semeter",
+    "3 coffees 5 ringgit apiece",
+    "3 coffees @ RM5",
+  ]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.doubt, "a price or value per unit", `${text}: ${JSON.stringify(r.built.data)}`);
+  }
+  for (const word of ["per", "each", "apiece", "setiap", "tiap", "every", "seorang", "sorang", "masing-masing", "masing", "hourly", "daily", "secawan", "segelas", "sebungkus", "sebiji", "sekeping", "sekilo", "seliter", "semeter", "sejam", "sebulan"]) {
+    assert.ok(isShareWord(word), word);
+  }
+  for (const word of ["sekali", "semalam", "seratus", "coffee"]) assert.ok(!isShareWord(word), word);
+});
+
+test("a single number said per month or per unit stays fast; a time after the price is no unit", () => {
+  const single: [RecordTable, string][] = [
+    [EXPENSES, "rent 1200 ringgit a month"],
+    [EXPENSES, "internet 129 ringgit per month"],
+    [EXPENSES, "netflix 55 ringgit a month"],
+    [EXPENSES, "gym 150 ringgit every month"],
+    [EXPENSES, "insurance 200 ringgit sebulan"],
+    [EXPENSES, "parking 3 ringgit an hour"],
+    [INCOME, "gaji 5000 ringgit sebulan"],
+    [INCOME, "salary 5000 ringgit a month"],
+    [EXPENSES, "lunch 12 ringgit 1 pm"],
+    [EXPENSES, "lunch 12 ringgit 1 p.m."],
+    [EXPENSES, "lunch 12 ringgit at 1pm"],
+    [EXPENSES, "lunch 2 people 12 ringgit 1 pm"],
+  ];
+  for (const [table, text] of single) {
+    const r = fast(table, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+  for (const text of ["3 coffees 5 ringgit per cup", "coffee 2 cups 2.50 a cup", "petrol 20 litres 2.05 a litre"]) assert.equal(fast(EXPENSES, text).doubt, "a price or value per unit", text);
+});
+
+test("a count said after who did it or a speaker verb opens the entry; after an item word it may be a price", () => {
+  for (const text of [
+    "I had 2 coffees 10 ringgit",
+    "I ate 2 burgers 20 ringgit",
+    "ordered 2 pizzas 50 ringgit",
+    "drank 2 beers 30 ringgit",
+    "paid for 2 tickets 30 ringgit",
+    "we had 3 coffees 15 ringgit",
+    "makan 2 roti canai 3 ringgit",
+    "minum 2 teh tarik 4 ringgit",
+    "tapau 2 nasi lemak 10 ringgit",
+  ]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.several, null, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+  for (const text of ["lunch 12 drinks 5 ringgit", "kopi 2 roti 3 ringgit", "paid 12 drinks 5 ringgit", "spent 12 drinks 5 ringgit"]) {
+    assert.equal(fast(EXPENSES, text).doubt, "an earlier number went into no field", text);
+  }
+});
+
+test("a time of day, a pronoun, a verb or 'tapi' after an earlier number names nothing it counts: EXTRACT", () => {
+  for (const text of [
+    "pagi 5 tengahari 12 malam 15 ringgit",
+    "morning 8 evening 15 ringgit",
+    "morning 8 night 15 ringgit",
+    "night 8 morning 15 ringgit",
+    "tengahari 12 malam 15 ringgit",
+    "pagi 5 tengah hari 12 ringgit",
+    "morning 8 afternoon 12 ringgit",
+    "morning 8 noon 12 ringgit",
+    "morning 8 lunchtime 12 ringgit",
+    "got 50 spent 30 ringgit",
+    "won 50 lost 30 ringgit",
+    "got 50 earned 30 ringgit",
+    "saya 50 dia 30 ringgit",
+    "we 50 they 30 ringgit",
+    "order 15 tapi 12 ringgit",
+  ]) {
+    const r = fast(EXPENSES, text);
+    assert.ok(r.doubt && numericReason(r.doubt), `${text}: fast-saved ${JSON.stringify(r.built.data)}`);
+  }
+  assert.equal(fast(EXPENSES, "tengahari 12 malam 15 ringgit").doubt, "a time of day said after another");
+  // A count after when it happened, and food said with an "-ed" word, still open the entry.
+  for (const text of ["this morning 2 coffees 10 ringgit", "pagi 2 roti 4 ringgit", "beli 2 iced latte 20 ringgit", "2 fried chicken 15 ringgit"]) {
+    assert.equal(fast(EXPENSES, text).doubt, null, text);
+  }
+});
+
+test("a count a bill is shared by goes to EXTRACT: the amount may be the whole bill or each share", () => {
+  for (const text of [
+    "dinner 120 ringgit split 4 ways",
+    "dinner 120 ringgit split between 4 people",
+    "dinner 120 ringgit split among 4 friends",
+    "dinner 120 ringgit shared by 4 people",
+    "dinner 120 ringgit, 4 people split",
+    "dinner 120 ringgit 4 of us shared",
+    "makan 120 ringgit bahagi 4 orang",
+    "makan 120 ringgit kongsi 4 orang",
+    "makan 120 ringgit kongsi dengan 4 orang",
+    "makan 120 ringgit belah 4",
+    "4 people split dinner 120 ringgit",
+  ]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.doubt, "a bill shared by a count", `${text}: fast-saved ${JSON.stringify(r.built.data)}`);
+    assert.ok(numericReason(r.doubt), text);
+  }
+  // A count with no share verb beside it stays fast.
+  for (const text of ["lunch 20 ringgit 3 people", "dinner 4 pax 120 ringgit", "lunch 30 ringgit for 3 of us", "makan 12 ringgit 2 orang"]) {
+    assert.equal(fast(EXPENSES, text).doubt, null, text);
+  }
+});
+
+test("a time said after a part of the day stays fast when its own am / pm agrees, and goes to EXTRACT when it conflicts", () => {
+  for (const text of [
+    "dinner last night 8 pm 40 ringgit",
+    "breakfast this morning 8 am 6 ringgit",
+    "this morning 8 am coffee 5 ringgit",
+    "lunch this afternoon 1 pm 12 ringgit",
+    "makan malam 8 pm 30 ringgit",
+    "grab this morning 7 am 15 ringgit",
+    "supper last night 1 am 15 ringgit",
+    "dinner tonight 20:00 40 ringgit",
+  ]) {
+    assert.equal(fast(EXPENSES, text).doubt, null, text);
+  }
+  for (const text of [
+    // The half of the day came from a Malay part of the day after the number, or was not said.
+    "tengahari 12 malam 15 ringgit",
+    "pagi 5 tengahari 12 malam 15 ringgit",
+    // An am / pm that conflicts with the part of the day before it.
+    "grab this morning 8 pm 15 ringgit",
+    "dinner last night 8 am 40 ringgit",
+    "lunch this afternoon 9 am 12 ringgit",
+    "makan malam 12 pm 30 ringgit",
+  ]) {
+    assert.equal(fast(EXPENSES, text).doubt, "a time of day said after another", text);
+  }
+});
+
+test("a price said before 'tengahari' stays the amount: only midday hours read as a time", () => {
+  for (const [text, amount] of [
+    ["nasi campur 8 tengahari tadi", 8],
+    ["nasi campur 7 tengahari", 7],
+    ["makan 9 tengahari", 9],
+    ["nasi ayam 10 tengahari", 10],
+    ["roti 6 tengahari", 6],
+  ] as const) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.built.data.amount, amount, text);
+    assert.deepEqual(r.parsed.candidates.filter((c) => c.role === "datetime"), [], text);
+  }
+});
+
+test("one of a unit after a measure said with its unit, beside another number, goes to EXTRACT; alone it stays fast", () => {
+  for (const text of [
+    "water 2 bottles 500 ml a bottle",
+    "water 500 ml a bottle, 2 bottles",
+    "drank 2 cups coffee 200 ml a cup",
+    "water 250 ml a glass 2 glasses",
+    "3 glasses water 250 ml a glass",
+  ]) {
+    assert.equal(fast(DRINKS, text).doubt, "a price or value per unit", text);
+  }
+  for (const text of ["2 litres a day", "water 500 ml", "water 500 ml 2 glasses"]) {
+    const r = fast(DRINKS, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+});
+
+test("a count said with a Malay classifier from the one shared list stays fast", () => {
+  for (const text of [
+    "susu 2 kotak 10 ringgit",
+    "mee 2 mangkuk 16 ringgit",
+    "nasi 2 pinggan 14 ringgit",
+    "sayur 2 ikat 4 ringgit",
+    "roti 2 paket 6 ringgit",
+    "telur 2 papan 30 ringgit",
+    "beras 1 karung 30 ringgit",
+  ]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+  for (const word of ["kotak", "mangkuk", "pinggan", "ikat", "paket", "papan", "karung", "biji", "cups", "packet"]) assert.ok(CLASSIFIER_WORDS.has(word), word);
+  for (const word of ["sekotak", "semangkuk", "sepinggan", "seikat", "sepaket", "sepapan", "sekarung"]) assert.ok(isShareWord(word), word);
+});
+
 test("one and a half is a number, not a list", () => {
   assert.equal(fast(WORKOUTS, "ran one and a half hours").several, null);
 });
@@ -504,6 +930,18 @@ describe("extractOrHold (EXTRACT mocked to fail)", () => {
       assert.ok(f.doubt, text);
       const out = await extractOrHold(failing, [f.several, f.reason, f.doubt], EXPENSES.fields);
       assert.ok("error" in out && out.hold === true, text);
+    }
+  });
+
+  test("a number that went into no field is held when EXTRACT fails; the common entries never reach EXTRACT", async () => {
+    for (const [table, text] of UNUSED_NUMBER_PROBES) {
+      const f = fast(table, text);
+      const out = await extractOrHold(failing, [f.several, f.reason, f.doubt], table.fields);
+      assert.ok("error" in out && out.hold === true, text);
+    }
+    for (const [table, text] of UNUSED_NUMBER_FAST) {
+      const f = fast(table, text);
+      assert.deepEqual([f.several, f.reason, f.doubt], [null, null, null], text);
     }
   });
 

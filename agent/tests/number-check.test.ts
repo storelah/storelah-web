@@ -72,6 +72,30 @@ describe("numberCheck flags", () => {
   });
 });
 
+describe("numberCheck: identical rows expected only for a share word", () => {
+  const row = (item: string, amount: number) => ({ item, amount, date: null });
+  test("one of a thing or how often is no share: two identical rows are a duplicate", () => {
+    for (const [t, item, amount] of [
+      ["beli sebotol air 2 ringgit", "air", 2],
+      ["beli sebuah buku 30 ringgit", "buku", 30],
+      ["beli seekor ayam 15 ringgit", "ayam", 15],
+      ["sepinggan nasi goreng 8 ringgit", "nasi goreng", 8],
+      ["netflix 55 ringgit monthly", "netflix", 55],
+      ["coffee 5 ringgit daily", "coffee", 5],
+      ["parking 3 ringgit sejam", "parking", 3],
+      ["tiap hari kopi 3 ringgit", "kopi", 3],
+      ["gym 150 ringgit every month", "gym", 150],
+    ] as const) {
+      assert.ok(check(t, SPEND, [row(item, amount), row(item, amount)]).some((x) => x.kind === "duplicate"), t);
+    }
+  });
+  test("each, both, setiap orang, masing-masing, sorang, satu satu: identical rows are expected", () => {
+    for (const t of ["2 coffees 5 ringgit each", "both 12 ringgit nasi lemak", "setiap orang 10 ringgit makan", "makan 15 ringgit masing-masing", "tiket 15 ringgit sorang", "kopi 3 ringgit satu satu"]) {
+      assert.ok(!check(t, SPEND, [row("x", 5), row("x", 5)]).some((x) => x.kind === "duplicate"), t);
+    }
+  });
+});
+
 describe("numberCheck leaves alone", () => {
   const clean = (transcript: string, fields: Field[], rows: Record<string, unknown>[], c?: ParseContext, way?: MoneyDirection) =>
     assert.deepEqual(check(transcript, fields, rows, c, way), [], transcript);

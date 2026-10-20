@@ -28,7 +28,7 @@
  */
 import type { Field } from "@/lib/db/schema";
 import { clauseDirection, type MoneyDirection } from "./direction";
-import { MINOR_UNIT_WORDS, minorFactor } from "./parse";
+import { isEachShareWord, MINOR_UNIT_WORDS, minorFactor } from "./parse";
 import type { ParsedValues } from "./types";
 import type { NumberCheck } from "@storelah/shared/capture/held-reason";
 
@@ -99,8 +99,19 @@ function clauseAt(transcript: string, [start, end]: [number, number]): string {
   return transcript.slice(from, to);
 }
 
-/** Words that make several identical rows expected ("N each", "both", "setiap", "masing-masing", "per"). */
-const EACH_WORDS = /\b(?:each|both|every|per|setiap|masing|seorang|sorang|sebiji|satu satu)\b/i;
+/**
+ * Whether the entry says each person or thing gets the value (isEachShareWord: "N each", "both", "setiap orang",
+ * "masing-masing", "per person", "sorang") or "satu satu": several identical rows are then expected. Never one of a thing
+ * ("sebotol", "sebuah", "seekor") or how often ("daily", "monthly", "sejam"), and never a share word before a time word
+ * ("tiap hari", "every month", "per day": how often again): two identical rows then are a duplicate.
+ */
+const saysEach = (transcript: string): boolean => {
+  const words = transcript.toLowerCase().split(/[^\p{L}-]+/u).filter(Boolean);
+  if (/\bsatu satu\b/i.test(transcript)) return true;
+  return words.some((w, i) => isEachShareWord(w) && !PERIOD_WORD.test(words[i + 1] ?? ""));
+};
+/** A period of time said after a share word ("tiap hari", "every month", "per day"): a recurrence, not a share. */
+const PERIOD_WORD = /^(?:hari|minggu|bulan|tahun|pagi|petang|malam|jam|minit|day|days|week|weeks|month|months|year|years|hour|hours|minute|minutes|morning|night|evening|time|kali)$/;
 
 /** The numbers the entry says: the parser's amounts, numbers and quantities (and a two-word price's parts), and any digits. */
 function saidNumbers(transcript: string, parsed: ParsedValues): { values: number[]; separate: number[]; money: { value: number; span: [number, number] }[] } {
@@ -322,7 +333,7 @@ export function numberCheck(transcript: string, parsed: ParsedValues, fields: Fi
   }
 
   // duplicate: identical rows for a thing said once.
-  if (rows.length >= 2 && !EACH_WORDS.test(transcript)) {
+  if (rows.length >= 2 && !saysEach(transcript)) {
     const groups = new Map<string, Row[]>();
     for (const r of rows) groups.set(rowKey(r), [...(groups.get(rowKey(r)) ?? []), r]);
     for (const group of groups.values()) {

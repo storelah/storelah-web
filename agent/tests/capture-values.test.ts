@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { minorFactor, parseValues, type ParseContext } from "@/lib/ingest/parse";
-import { llmReason } from "@/lib/ingest/plan";
+import { llmReason, numericDoubt } from "@/lib/ingest/plan";
 import { buildRecord, cleanTextSpan, cleanTextValue, splitParts, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
 import { collapseRepeats, decimalSuspects, polishRows, recoverDecimals, sameEntry } from "@/lib/ingest/values";
@@ -47,6 +47,62 @@ const textOf = (t: RecordTable, text: string, c: ParseContext = ctx) => {
   const built = buildRecord(t, text, parseValues(text, c), null, cfg, clock);
   return built.data[t.fields.find((f) => f.type === "text")!.key];
 };
+
+// ---------- a past night's small hours ----------
+
+test("a past night's small hours save the same day in a date-only field and a datetime field", () => {
+  const SUPPER_DAY = table([field("item", "Item", "text"), field("price", "Price", "currency"), field("day", "Day", "date", { defaultNow: true })]);
+  const SUPPER_AT = table([field("item", "Item", "text"), field("price", "Price", "currency"), field("at", "At", "datetime", { defaultNow: true })]);
+  const at = (now: string): Clock => ({ today: now.slice(0, 10), now });
+  const save = (t: RecordTable, text: string, now: string) =>
+    buildRecord(t, text, parseValues(text, { ...at(now), timeZone: "Asia/Kuala_Lumpur" }), null, cfg, at(now)).data;
+  const evening = "2026-10-06T20:00:00+08:00";
+  const said = "supper semalam pukul 2 malam 15 ringgit";
+  assert.equal(save(SUPPER_DAY, said, evening).day, "2026-10-06");
+  assert.equal(save(SUPPER_AT, said, evening).at, "2026-10-06T02:00:00+08:00");
+  assert.equal(save(SUPPER_DAY, "supper last night at 1 am 15 ringgit", evening).day, "2026-10-06");
+  // Unchanged: the night's evening and plain "yesterday" keep yesterday.
+  assert.equal(save(SUPPER_DAY, "supper semalam 8 malam 15 ringgit", evening).day, "2026-10-05");
+  assert.equal(save(SUPPER_AT, "supper semalam 8 malam 15 ringgit", evening).at, "2026-10-05T20:00:00+08:00");
+  assert.equal(save(SUPPER_DAY, "supper yesterday at 1 am 15 ringgit", evening).day, "2026-10-05");
+  assert.equal(save(SUPPER_AT, "supper yesterday at 1 am 15 ringgit", evening).at, "2026-10-05T01:00:00+08:00");
+  // Never in the future: said at 00:30, 02:00 today is still ahead, so both fields keep the night's own date.
+  const late = "2026-10-06T00:30:00+08:00";
+  assert.equal(save(SUPPER_DAY, said, late).day, "2026-10-05");
+  assert.equal(save(SUPPER_AT, said, late).at, "2026-10-05T02:00:00+08:00");
+});
+
+test("a count of nights or a time beside a past night keeps the date said and goes to EXTRACT", () => {
+  const STAY = table([field("item", "Item", "text"), field("price", "Price", "currency"), field("day", "Day", "date", { defaultNow: true })]);
+  const now = "2026-10-06T20:00:00+08:00";
+  const at: Clock = { today: now.slice(0, 10), now };
+  const read = (text: string) => {
+    const parsed = parseValues(text, { ...at, timeZone: "Asia/Kuala_Lumpur" });
+    const built = buildRecord(STAY, text, parsed, null, cfg, at);
+    return { day: built.data.day, doubt: numericDoubt(STAY, text, parsed, built) };
+  };
+  for (const [text, day] of [
+    ["semalam sewa chalet 2 malam 600 ringgit", "2026-10-05"],
+    ["bayar homestay semalam 3 malam 450 ringgit", "2026-10-05"],
+    ["semalam check in hotel 2 malam 280 ringgit", "2026-10-05"],
+    ["hotel 2 malam semalam 300 ringgit", "2026-10-05"],
+    ["last night hotel 1 malam 150 ringgit", "2026-10-05"],
+    ["kelmarin malam hotel 2 malam 300 ringgit", "2026-10-04"],
+    ["supper semalam 12 malam 15 ringgit", "2026-10-05"],
+  ]) {
+    assert.deepEqual(read(text), { day, doubt: "a count of nights or a time" }, text);
+  }
+  // Said as a time (a cue before, or a clock form after): the night moves to the next day, no doubt.
+  for (const text of [
+    "supper semalam pukul 2 malam 15 ringgit",
+    "supper semalam pada 2 malam 15 ringgit",
+    "supper last night at 1 am 15 ringgit",
+    "supper malam tadi 02:15 15 ringgit",
+    "supper semalam 12 tengah malam 15 ringgit",
+  ]) {
+    assert.deepEqual(read(text), { day: "2026-10-06", doubt: null }, text);
+  }
+});
 
 // ---------- clean text ----------
 

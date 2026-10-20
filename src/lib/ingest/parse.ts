@@ -353,8 +353,69 @@ const SE_SCALES: Record<string, number> = { seratus: 100, seribu: 1000, sejuta: 
 const scaleOf = (w: string): number => DIGIT_SCALES[w] ?? (w === "k" || w === "grand" ? 1000 : 0);
 /** Scale words said first with a number after them, one of the scale: "hundred fifty" = 150, "thousand two hundred" = 1200. */
 const LEAD_SCALES = new Set(["hundred", "thousand"]);
-/** Words after a bare "half" that say it is a share, not a fraction of the number before it ("lunch 30 half each"). */
-const SHARE_WORDS = new Set(["each", "both", "per", "setiap", "masing", "seorang", "sorang"]);
+/**
+ * The share words that say a value is for each person or thing, so several identical rows are expected ("15 ringgit
+ * each", "both 12", "setiap orang 10", "masing-masing 15", "seorang 15 ringgit", "satu satu" is said as two words):
+ * never a recurrence ("daily", "monthly") or a Malay se- classifier or unit ("sebotol", "sejam"), which say one of a
+ * thing or how often, not several rows. A subset of SHARE_WORDS.
+ */
+export const EACH_SHARE_WORDS: ReadonlySet<string> = new Set([
+  "per",
+  "each",
+  "apiece",
+  "both",
+  "every",
+  "setiap",
+  "tiap",
+  "seorang",
+  "sorang",
+  "masing",
+  "masing-masing",
+]);
+/**
+ * The one list of share and per-unit words: a value said with one of them is for each person or unit, not the whole
+ * ("lunch 30 half each", "3 coffees 5 ringgit per cup", "15 ringgit sorang", "3 ringgit hourly"). Used for a bare
+ * "half" that is a share (parse) and a price per unit (plan); verify uses its EACH_SHARE_WORDS part. The Malay se-
+ * forms on a classifier or unit ("secawan", "sebiji", "semeter", "sebulan") are SE_SHARE; "sekali" ("once") and
+ * "semalam" ("last night") are not among them.
+ */
+export const SHARE_WORDS: ReadonlySet<string> = new Set([...EACH_SHARE_WORDS, "hourly", "daily", "weekly", "monthly", "yearly", "annually"]);
+/**
+ * Malay count classifiers: what a number counts ("2 orang", "6 biji", "2 kotak", "1 karung"), and with "se-" one of it
+ * ("sebiji", "sekotak"). The one list SE_SHARE and plan's count classifiers are made from.
+ */
+const MS_CLASSIFIERS = [
+  "orang", "biji", "keping", "ekor", "buah", "batang", "helai", "cawan", "gelas", "botol", "tin", "bungkus", "kotak",
+  "mangkuk", "pinggan", "ikat", "paket", "pek", "papan", "karung", "unit", "pax", "set",
+];
+/** English count words, singular and plural ("2 cups", "kfc 2 piece", "3 pax"). */
+const EN_CLASSIFIERS = [
+  "pax", "people", "persons", "person", "cup", "cups", "glass", "glasses", "piece", "pieces", "pcs", "pack", "packs",
+  "box", "boxes", "bottle", "bottles", "tin", "tins", "can", "cans",
+];
+/**
+ * Count classifiers and count words, Malay and English: MS_CLASSIFIERS, EN_CLASSIFIERS and the unit words that count
+ * rather than measure (UNITS read as pieces, packs or cups: "biji", "bungkus", "packet", "cawan"). A number followed by
+ * one counts things; it is never a price.
+ */
+export const CLASSIFIER_WORDS: ReadonlySet<string> = new Set([
+  ...MS_CLASSIFIERS,
+  ...EN_CLASSIFIERS,
+  ...Object.keys(UNITS).filter((w) => ["pcs", "pack", "cups"].includes(UNITS[w]) && w.length > 1),
+]);
+/** Malay units said with "se-" for one of them ("sekilo", "seliter", "sejam", "sebulan"). */
+const SE_UNIT_WORDS = ["kilo", "kg", "liter", "litre", "meter", "jam", "minit", "hari", "minggu", "bulan", "tahun"];
+/** A Malay se- classifier or unit word: one of it, so a price said with it is per unit ("2 ringgit secawan"). */
+const SE_SHARE = new RegExp(`^se(?:${[...MS_CLASSIFIERS, ...SE_UNIT_WORDS].join("|")})$`);
+/** Whether a word is a share or per-unit word: SHARE_WORDS or a Malay se- classifier or unit (SE_SHARE). */
+export function isShareWord(word: string): boolean {
+  const w = word.toLowerCase();
+  return SHARE_WORDS.has(w) || SE_SHARE.test(w);
+}
+/** Whether a word says each person or thing gets the value (EACH_SHARE_WORDS: "each", "both", "setiap", "sorang"). */
+export function isEachShareWord(word: string): boolean {
+  return EACH_SHARE_WORDS.has(word.toLowerCase());
+}
 
 const SE_UNITS: Record<string, [number, string]> = { sejam: [1, "h"], sekilo: [1, "kg"], seminit: [1, "min"] };
 
@@ -601,7 +662,16 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   const toks = tokenize(lower, comma);
   const used = new Array<boolean>(toks.length).fill(false);
   const drafts: Draft[] = [];
-  const times: { h: number; m: number; s: number; e: number }[] = [];
+  /**
+   * Times read. `sure` is false for a whole number and "malam" alone with no time cue before it ("hotel 2 malam"):
+   * maybe a time, maybe a count of nights. Such a time is kept as read but never moves a past night onto the next day.
+   */
+  const times: { h: number; m: number; s: number; e: number; small: boolean; night: boolean; sure: boolean }[] = [];
+  /**
+   * Dates said as a past night: see the datetime step. True when the words name the night itself ("malam tadi", "last
+   * night", "kelmarin malam", "semalam malam"); false for a bare "semalam", which more often just means "yesterday".
+   */
+  const pastNights = new Map<Draft, boolean>();
   const offset = /([+-]\d{2}:\d{2}|Z)$/.exec(ctx.now)?.[1] ?? "Z";
   const year = Number(ctx.today.slice(0, 4));
   const { suffix: MONEY_SUFFIX, prefix: MONEY_PREFIX } = moneyVocab(ctx.currency, ctx.locale);
@@ -855,7 +925,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (nx.kind !== "word") return false;
     const x = nx.t;
     if (x in UNITS || MONEY_SUFFIX.has(x) || minorAt(k) || scaleOf(x) || readDate(k)) return true;
-    if (SHARE_WORDS.has(x) || strict) return false;
+    if (isShareWord(x) || strict) return false;
     return FUNCTION_WORDS.has(x) || AFTER_DAY.has(x);
   }
 
@@ -914,7 +984,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     // followed by more words it says something else ("8 hours half from home", "2 kg half for mum").
     if (unit && bare && nx && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s))) return null;
     // "30 ringgit half each": a share, not half a ringgit.
-    if (bare && nx && !used[end] && SHARE_WORDS.has(nx.t) && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s))) return null;
+    if (bare && nx && !used[end] && isShareWord(nx.t) && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s))) return null;
     if (nx && !used[end] && nx.kind === "word" && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s)) && !FUNCTION_WORDS.has(nx.t) && !AFTER_DAY.has(nx.t) && !readDate(end)) return null;
     return { value, end };
   }
@@ -960,14 +1030,58 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     return { value: first.value + n.value / 100, end: n.end };
   }
 
+  /**
+   * The part of the day said at token `end` after an hour, and how it maps that hour onto the 24-hour clock. Twelve is
+   * the odd one out in every language: "12 am", "12 pagi", "12 malam", "12 tengah malam" and "12 midnight" are 00:00,
+   * "12 pm", "12 petang", "12 tengah hari" and "12 noon" are 12:00. Malay "malam" runs from the evening into the small
+   * hours, so "8 malam" is 20:00 but "2 malam" is 02:00. Midnight is the start of the day said, as "12 am" is: "12 malam"
+   * with no date is 00:00 today, not 00:00 tomorrow. Every other reading of am/pm, pagi, petang, malam and tengah hari
+   * is the one this parser always had ("8 petang" is 20:00, "6 malam" 18:00, "13 pagi" 13:00); only "tengahari", said
+   * as one word, is new and takes just the midday hours, so a price said before it stays a number: "nasi campur 8
+   * tengahari" is RM8 at midday, not 08:00. `night` is set when the word itself names the night ("malam", "tengah
+   * malam", "midnight").
+   */
+  function dayPart(end: number, h: number): { h: number; end: number; night?: boolean; bare?: boolean } | null {
+    const w = toks[end]?.t;
+    const next = toks[end + 1]?.t;
+    const twelveIsZero = h === 12 ? 0 : h;
+    const afternoon = h < 12 ? h + 12 : h;
+    if (w === "am") return { h: twelveIsZero, end: end + 1 };
+    if (w === "a" && next === "m" && toks[end + 1].s === toks[end].e + 1) return { h: twelveIsZero, end: end + 2 };
+    if (w === "pm") return { h: afternoon, end: end + 1 };
+    if (w === "p" && next === "m") return { h: afternoon, end: end + 2 };
+    // pagi like am: "12 pagi" is midnight, any other hour as said.
+    if (w === "pagi") return { h: twelveIsZero, end: end + 1 };
+    // petang like pm: "12 petang" is noon, 1 to 11 petang 13:00 to 23:00.
+    if (w === "petang") return { h: afternoon, end: end + 1 };
+    // tengah hari (two words): 0 to 5 after midday, any other hour as said.
+    if (w === "tengah" && next === "hari") return { h: h < 6 ? h + 12 : h, end: end + 2 };
+    // tengahari (one word): midday only, 11 and 12, and 1 to 4 after it (13:00 to 16:00).
+    if (w === "tengahari") {
+      const midday = h === 11 || h === 12 || (h >= 13 && h <= 16) ? h : h >= 1 && h <= 4 ? h + 12 : null;
+      return midday === null ? null : { h: midday, end: end + 1 };
+    }
+    if (w === "tengah" && next === "malam" && h === 12) return { h: 0, end: end + 2, night: true };
+    // malam: "12 malam" is midnight and "1 malam" to "4 malam" the small hours after it; any other hour like pm
+    // ("5 malam" 17:00, "11 malam" 23:00).
+    // `bare`: "malam" alone after the hour, which can also be a count of nights ("hotel 2 malam").
+    if (w === "malam") return { h: h === 12 ? 0 : h >= 1 && h <= 4 ? h : afternoon, end: end + 1, night: true, bare: true };
+    // "12 midnight", "12 noon": only twelve is said this way; "3 noon" is not a time.
+    if (w === "midnight" && h === 12) return { h: 0, end: end + 1, night: true };
+    if (w === "noon" && h === 12) return { h: 12, end: end + 1 };
+    return null;
+  }
+
   /** Hour (and minutes) at token i, as said after a time cue or with am/pm. */
-  function readClock(i: number, cued: boolean): { h: number; m: number; end: number } | null {
+  function readClock(i: number, cued: boolean): { h: number; m: number; end: number; small: boolean; night: boolean; bareNight: boolean } | null {
     const tok = toks[i];
     if (!tok || used[i]) return null;
     let h: number;
     let m = 0;
     let end: number;
     let half = false;
+    let night = false;
+    let bareNight = false;
     if (tok.kind === "time") {
       [h, m] = tok.t.split(":").map(Number);
       end = i + 1;
@@ -990,20 +1104,15 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       }
     }
     if (h > 23 || m > 59) return null;
-    // am/pm or a Malay part of the day decides the half; without one a cue word is required.
-    const ap = toks[end]?.t;
-    if (ap === "pm" || ap === "petang" || ap === "malam" || (ap === "p" && toks[end + 1]?.t === "m")) {
-      if (h < 12) h += 12;
-      end += ap === "p" ? 2 : 1;
+    // am/pm, "noon"/"midnight" or a Malay part of the day decides the half; without one a cue word is required.
+    const said = dayPart(end, h);
+    if (said) {
+      h = said.h;
+      end = said.end;
       half = true;
-    } else if (ap === "am" || ap === "pagi" || (ap === "a" && toks[end + 1]?.t === "m" && toks[end + 1]?.s === toks[end].e + 1)) {
-      if (h === 12) h = 0;
-      end += ap === "a" ? 2 : 1;
-      half = true;
-    } else if (ap === "tengah" && toks[end + 1]?.t === "hari") {
-      if (h < 6) h += 12;
-      end += 2;
-      half = true;
+      night = !!said.night;
+      // A whole number and "malam" alone ("2 malam", "dua malam"), not "2.30 malam": a time or a count of nights.
+      bareNight = !!said.bare && tok.kind !== "time" && !/^\d{1,2}\.\d{2}$/.test(tok.t);
     } else if (!cued && tok.kind !== "time") return null;
     // "at 3", "jam 3" with no half of the day: 1 to 6 o'clock is the afternoon far more often than before dawn.
     else if (tok.kind !== "time" && h >= 1 && h <= 6) h += 12;
@@ -1011,7 +1120,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     // already made it one ("at 1pm RM12"), nor when the word is a currency said before the next amount ("at 3 rm10").
     const after = toks[end]?.t;
     if (!half && after && (MONEY_SUFFIX.has(after) || after in UNITS) && !startsPrefixedAmount(end)) return null;
-    return { h, m, end };
+    // The small hours, said as such ("1 malam", "2 am", "12 tengah malam") or on the 24-hour clock ("00:30"): 00:00 to
+    // 04:59 with its part of the day or its leading zero hour.
+    return { h, m, end, small: (half || tok.kind === "time") && h <= 4, night, bareNight };
   }
 
   /** A date expression at token i. */
@@ -1224,7 +1335,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if ((t === "at" || t === "pukul" || t === "jam" || t === "around" || t === "about") && !(t === "jam" && i > 0 && readNumberPeek(i - 1))) {
       const c = readClock(i + 1, t === "pukul" || t === "jam" || t === "at");
       if (c && (t !== "at" || c.h > 0)) {
-        times.push({ h: c.h, m: c.m, s: toks[i].s, e: toks[c.end - 1].e });
+        // "pukul", "jam" and "at" say a time; "around" / "about" alone do not ("around 2 malam" may be nights).
+        const sure = !c.bareNight || t === "pukul" || t === "jam" || t === "at";
+        times.push({ h: c.h, m: c.m, s: toks[i].s, e: toks[c.end - 1].e, small: c.small, night: c.night, sure });
         mark(i, c.end);
         i = c.end - 1;
         continue;
@@ -1234,7 +1347,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (toks[i].kind === "time" || toks[i].kind === "num" || numWord(t)) {
       const c = readClock(i, false);
       if (c) {
-        times.push({ h: c.h, m: c.m, s: toks[i].s, e: toks[c.end - 1].e });
+        // "pada 2 malam" ("at 2 at night") is said as a time.
+        const sure = !c.bareNight || (i > 0 && toks[i - 1].t === "pada");
+        times.push({ h: c.h, m: c.m, s: toks[i].s, e: toks[c.end - 1].e, small: c.small, night: c.night, sure });
         mark(i, c.end);
         i = c.end - 1;
         continue;
@@ -1244,7 +1359,14 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     // Dates
     const d = readDate(i);
     if (d) {
+      const nightAfter = toks[d.end]?.t === "malam" && !used[d.end];
+      const night =
+        (t === "last" && toks[i + 1]?.t === "night") ||
+        (t === "malam" && toks[i + 1]?.t === "tadi") ||
+        ((t === "kelmarin" || t === "kemarin" || t === "semalam") && nightAfter) ||
+        (t === "semalam" && toks[i - 1]?.t === "malam" && !used[i - 1]);
       push("date", d.date, i, d.end);
+      if (night || t === "semalam") pastNights.set(drafts[drafts.length - 1], night);
       i = d.end - 1;
       continue;
     }
@@ -1407,12 +1529,44 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   }
 
   // Times become datetimes on the date said (the first one), else today.
-  const firstDate = drafts.find((c) => c.role === "date")?.value as string | undefined;
+  //
+  // A past night and its small hours: "semalam 1 malam", "supper semalam pukul 2 malam", "malam tadi pukul 1 malam",
+  // "last night at 1 am", "kelmarin malam 3 pagi". A night runs on past midnight, so the speaker means the early hours
+  // AFTER that night, on the next calendar day: "semalam" is yesterday, and its night's 1 malam is 01:00 today. Only a
+  // time said in the small hours (00:00 to 04:59, with "malam", "am", "pagi", "tengah malam", "midnight", or on the
+  // 24-hour clock: "last night at 00:30") moves; "last night 8 pm" stays on yesterday. A bare "semalam" usually means
+  // just "yesterday", so after it only a time said as the night ("semalam 1 malam", "semalam 12 tengah malam") moves;
+  // "semalam pukul 4 pagi" is 04:00 yesterday. "semalam malam" names the night and moves like "malam tadi". Never into the future: when the next day's hour is still
+  // ahead of when it was said (said at 00:30, "semalam 1 malam"), the earlier night's small hours are kept (the date
+  // said, as before). The night's date itself then names that next day too, so a date-only field saves the same day as a
+  // datetime field ("supper semalam pukul 2 malam" is 6 Oct in both); it stays when any time kept the night's own date
+  // ("semalam 8 malam").
+  //
+  // Only small hours said unambiguously as a time move: with a cue before the hour ("pukul", "jam", "at", "pada") or a
+  // clock form after it ("am", "pagi", "tengah malam", "midnight", "02:15", "2.30 malam"). A whole number and "malam"
+  // alone beside a past night is often a count of nights ("semalam sewa chalet 2 malam 600 ringgit", "hotel 2 malam
+  // semalam"): nothing moves, the date said stays, and `nightsOrTime` sends the entry to EXTRACT.
+  let nightsOrTime = false;
+  const firstDraft = drafts.find((c) => c.role === "date");
+  const firstDate = firstDraft?.value as string | undefined;
+  const nowMs = Date.parse(ctx.now);
+  const at = (date: string, tm: { h: number; m: number }) => `${date}T${String(tm.h).padStart(2, "0")}:${String(tm.m).padStart(2, "0")}:00${offset}`;
+  let movedTo: string | null = null;
+  let kept = false;
   for (const tm of times) {
-    const date = firstDate ?? ctx.today;
-    const iso = `${date}T${String(tm.h).padStart(2, "0")}:${String(tm.m).padStart(2, "0")}:00${offset}`;
+    let date = firstDate ?? ctx.today;
+    const nightSaid = firstDraft ? pastNights.get(firstDraft) : undefined;
+    if (nightSaid !== undefined && tm.small && !tm.sure) nightsOrTime = true;
+    else if (nightSaid !== undefined && tm.small && (nightSaid || tm.night)) {
+      const after = addDays(date, 1);
+      if (!(Date.parse(at(after, tm)) > nowMs)) date = after;
+    }
+    if (date !== firstDate) movedTo = date;
+    else kept = true;
+    const iso = at(date, tm);
     drafts.push({ role: "datetime", value: iso, text: src.slice(tm.s, tm.e), span: [tm.s, tm.e] });
   }
+  if (firstDraft && movedTo && !kept) firstDraft.value = movedTo;
 
   // Currency context: a money verb makes bare numbers amounts when nothing else was said as money.
   const moneyContext = drafts.some((c) => c.role === "amount") || moneySaid;
@@ -1438,6 +1592,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     ...(heldYear ? { heldYear } : {}),
     ...(complexRead ? { complexRead } : {}),
     ...(moneyWord ? { moneyWord } : {}),
+    ...(nightsOrTime ? { nightsOrTime } : {}),
   };
 }
 
