@@ -78,10 +78,10 @@ export function splitEach(transcript: string, parsed: ParsedValues, fields: Fiel
 
 /**
  * Two names of one item: the same words, ignoring case, or one's words a run of the other's ("fried rice" and "rice").
- * Whole words only: "steak" is not "tea", "pencil" is not "pen".
+ * Whole words only: "steak" is not "tea", "pencil" is not "pen". A plural is its singular: "cakes" is "cake".
  */
 function sameName(a: string, b: string): boolean {
-  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(singular);
   const x = words(a);
   const y = words(b);
   if (!x.length || !y.length) return false;

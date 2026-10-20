@@ -183,7 +183,13 @@ test("year-like number words are a price only as the entry's one number, said ri
   // Money said elsewhere is not enough: the words stay a year.
   assert.deepEqual(amounts("paid road tax twenty twenty six"), []);
   assert.equal(build("paid road tax twenty twenty six").built.data.amount, null);
-  assert.equal(build("paid road tax twenty twenty six").reason, null, "no other number: nothing for the LLM to pick");
+  assert.ok(build("paid road tax twenty twenty six").reason, "a held year in a money table: EXTRACT decides");
+  // Money said, the year-like words held, nothing in the money field: never saved by the fast path with an empty price.
+  for (const t of ["paid the plumber twenty twenty", "bought shoes nineteen ninety", "paid for parking nineteen fifty", "spent on groceries twenty twenty"]) {
+    const b = build(t);
+    assert.ok(b.parsed.heldYear, `${t}: held as a year`);
+    assert.ok(b.reason, `${t}: routed to EXTRACT`);
+  }
   // Beside another number the year is never the price, and which one is the price is left to EXTRACT.
   for (const [t, real] of [["paid school fees twenty twenty six 500", 500], ["bayar yuran twenty twenty six 500", 500], ["bought a twenty twenty calendar paid 15", 15]] as const) {
     assert.deepEqual(amounts(t), [real], t);
@@ -359,6 +365,15 @@ test("splitEach: an item matches the model's row by whole words, never a word in
   const t2 = "pencil and pen and eraser 2 dollars each";
   const out2 = polish(t2, EXPENSES.fields, [{ item: "pencil", cost: 6, on: "2026-10-01" }, { item: "pen", cost: 2, on: "2026-10-02" }]);
   assert.deepEqual(out2.map((r) => [r.item, r.on]), [["pencil", "2026-10-01"], ["pen", "2026-10-02"], ["eraser", "2026-10-01"]]);
+});
+
+test("splitEach: an item matches the model's row in singular or plural", () => {
+  const t = "cakes and tea and bun 4 dollars each";
+  const out = polish(t, EXPENSES.fields, [{ item: "cake", cost: 12, on: "2026-10-01" }, { item: "tea", cost: 4, on: "2026-10-02" }]);
+  assert.deepEqual(out.map((r) => [r.item, r.cost, r.on]), [["cakes", 4, "2026-10-01"], ["tea", 4, "2026-10-02"], ["bun", 4, "2026-10-01"]]);
+  const t2 = "cake and tea and bun 4 dollars each";
+  const out2 = polish(t2, EXPENSES.fields, [{ item: "tea", cost: 12, on: "2026-10-01" }, { item: "cakes", cost: 4, on: "2026-10-03" }]);
+  assert.deepEqual(out2.map((r) => [r.item, r.on]), [["cake", "2026-10-03"], ["tea", "2026-10-01"], ["bun", "2026-10-01"]]);
 });
 
 test("splitEach: an item the model read keeps its own date and choices; only an unread item takes the list's", () => {
