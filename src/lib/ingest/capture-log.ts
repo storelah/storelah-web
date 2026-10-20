@@ -93,6 +93,8 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
     noneDiscounted: route.noneDiscounted === true || undefined,
     duplicateOf: str(d.duplicateOf),
     decimals: Array.isArray(d.decimalsRecovered) && d.decimalsRecovered.length ? d.decimalsRecovered.length : undefined,
+    // The number check's kinds as fixed codes (unsaid, dropped, duplicate), never the values.
+    numberCheck: Array.isArray(obj(d.numberCheck).kinds) ? (obj(d.numberCheck).kinds as unknown[]).filter((k): k is string => k === "unsaid" || k === "dropped" || k === "duplicate").join(",") || undefined : undefined,
     decideModel: str(d.model),
     extractPath: str(d.extractPath) ?? str(rescued.extractPath),
     extractReason: str(d.extractReason) ?? str(rescued.extractReason),
@@ -118,10 +120,14 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
   return compact(line);
 }
 
-/** Why an entry was held, as a fixed code: `unfilled:<why>`, `decimals` (a number heard without its point) or `unsure`. */
+/**
+ * Why an entry was held, as a fixed code: `unfilled:<why>`, `decimals` (a number heard without its point), `numbers`
+ * (the model's numbers looked wrong on two readings, src/lib/ingest/verify.ts) or `unsure`.
+ */
 function heldKind(d: Record<string, unknown>): string {
   if (str(d.unfilled)) return `unfilled:${String(d.unfilled)}`;
-  return Array.isArray(d.decimalsRecovered) && d.decimalsRecovered.length ? "decimals" : "unsure";
+  if (Array.isArray(d.decimalsRecovered) && d.decimalsRecovered.length) return "decimals";
+  return obj(d.numberCheck).held === true ? "numbers" : "unsure";
 }
 
 /**

@@ -32,10 +32,20 @@ export const UNFILLED_PREFIX = "Couldn't fill in the details.";
  */
 export type AmountReading = { field: string; from: number; to: number };
 
+/**
+ * The model's numbers looked wrong on its first reading and again when asked once more (`decision.numberCheck`, from
+ * the pipeline's check, src/lib/ingest/verify.ts): `held` when the entry was held for the person to check them. The
+ * values are kept as the model read them.
+ */
+export type NumberCheck = { kinds: string[]; held: boolean; still?: string[] };
+/** The question a held entry with numbers to check asks. */
+export const CHECK_AMOUNTS = "Check the amounts.";
+
 type Decision = {
   agent?: boolean;
   unfilled?: Unfilled;
   decimalsRecovered?: AmountReading[];
+  numberCheck?: NumberCheck;
   reason?: string;
   suggestions?: { collectionId: string; appName: string; label: string; probability: number; entries?: Record<string, unknown>[] }[];
   alternatives?: { collectionId: string; tableKey: string; table: string; app: string; probability: number }[];
@@ -81,12 +91,14 @@ export function amountQuestion(readings: readonly AmountReading[], fields?: read
 }
 
 /**
- * A hold on a known table, waiting on details: those fields' keys and the question. Three kinds:
+ * A hold on a known table, waiting on details: those fields' keys and the question. Four kinds:
  *  - the pipeline's routed entry it could not fill in (`decision.unfilled`): the fields the held row leaves empty, or
  *    every field when its values were there but could not be saved (invalid, or the table full), and `any` (one value
  *    is enough to save it);
  *  - the pipeline's routed entry with a number that reads two ways (`decision.decimalsRecovered`): those fields, and a
  *    question naming both readings (amountQuestion);
+ *  - the pipeline's routed entry whose numbers looked wrong on two readings (`decision.numberCheck.held`): the
+ *    table's number and money fields, and "Check the amounts.";
  *  - the voice agent's (the agent's `missing`; for an unclear date, which it does not list, the table's date fields),
  *    with its question.
  * Null for every other hold. Without `fields` (a Notifications row, which does not load its table's columns) both still count,
@@ -106,6 +118,10 @@ export function heldMissing(capture: CaptureLike, fields?: FieldLike[]): { keys:
   if (d.decimalsRecovered?.length && capture.collectionId && !d.suggestions?.length && !d.agent) {
     const keys = [...new Set(d.decimalsRecovered.map((r) => r.field))];
     return { keys, question: amountQuestion(d.decimalsRecovered, fields) };
+  }
+  if (d.numberCheck?.held && capture.collectionId && !d.suggestions?.length && !d.agent) {
+    const keys = (fields ?? []).filter((f) => f.type === "currency" || f.type === "number").map((f) => f.key);
+    return { keys, question: CHECK_AMOUNTS };
   }
   if (!d.agent || !capture.collectionId || (d.candidateKeys?.length ?? 0) > 1) return null;
   const unclearDate = !d.missing?.length && d.reason === "ambiguous_value";

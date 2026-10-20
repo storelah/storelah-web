@@ -1,0 +1,227 @@
+/**
+ * A check of the model's numbers against what the entry said. It only DETECTS: no rule here rewrites, drops, nulls or
+ * adds a value. When it flags a reading, the pipeline asks EXTRACT once more with a short note (NUMBER_CHECK_NOTE); if
+ * the second reading is flagged too, the rows are kept as the model returned them and the entry is held for the person
+ * ("Check the amounts.", held-reason.ts) instead of being saved (src/lib/ai/pipeline.ts). A false flag costs one extra call, so the
+ * checks lean towards flagging.
+ *
+ *   unsaid     a value in a number or money field that the entry never said: not a said number, not one converted
+ *              between units (2 weeks = 14 days, 5 lbs = 2.27 kg; minor units for money when a minor-unit word is said),
+ *              not a product, quotient, sum or difference of said numbers, not a percentage of one. A value that is two
+ *              separate said numbers joined into one decimal ("14 and 2" read as 14.2, "50 ringgit and 10" as 50.1) is
+ *              always flagged.
+ *   dropped    an amount said with a currency word or sign that no row's money field holds and no row's money value is
+ *              made from (a total, change, a split), when the entry says two or more such amounts.
+ *   duplicate  two rows identical in every field when the entry says that thing once (its name and its numbers once,
+ *              and no "each" or count that makes several of them).
+ *
+ * Pure: the transcript, the parsed values (parse.ts) and the table's fields in, the flags out
+ * (agent/tests/number-check.test.ts).
+ */
+import type { Field } from "@/lib/db/schema";
+import { MINOR_UNIT_WORDS, minorFactor } from "./parse";
+import type { ParsedValues } from "./types";
+import type { NumberCheck } from "@storelah/shared/capture/held-reason";
+
+type Row = Record<string, unknown>;
+
+export type NumberFlagKind = "unsaid" | "dropped" | "duplicate";
+export type NumberFlag = { kind: NumberFlagKind; field?: string; value?: number; joined?: boolean };
+
+/** Appended to EXTRACT's prompt when the first reading was flagged: generic, no value or word from the entry. */
+export const NUMBER_CHECK_NOTE =
+  "Check the numbers: every number must be one the person said, each amount said with a currency belongs to one row (its own row, with no name when none is said), never join two separate numbers into one decimal, and never add a fraction or decimal the person did not say.";
+
+const numeric = (f: Pick<Field, "type">) => f.type === "currency" || f.type === "number";
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** Equal up to rounding: a hundredth, or a thousandth of the value for a converted one. */
+const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.006, Math.abs(b) * 0.002);
+
+/**
+ * Factors between units a number field may hold a said value in (time, weight, distance, volume, length). Money never
+ * converts this way: a money field only converts between a currency and its minor unit, and only when one is said.
+ */
+const UNIT_FACTORS = [
+  7, 24, 60, 3600, 12, 30, 52, 365, 1000, 100, // weeks/days, days/hours, minutes, seconds, months, years, kilo/milli, centi
+  0.45359237, 28.349523, 0.0283495, // pounds/kg, ounces/g, ounces/kg
+  1.609344, 0.3048, 0.9144, 2.54, // miles/km, feet/m, yards/m, inches/cm
+  3.785411, 0.0295735, 29.5735, // gallons/l, fluid ounces/l, fluid ounces/ml
+].flatMap((f) => [f, 1 / f]);
+
+/** Words that make several identical rows expected ("N each", "both", "setiap", "masing-masing", "per"). */
+const EACH_WORDS = /\b(?:each|both|every|per|setiap|masing|seorang|sorang|sebiji|satu satu)\b/i;
+
+/** The numbers the entry says: the parser's amounts, numbers and quantities (and a two-word price's parts), and any digits. */
+function saidNumbers(transcript: string, parsed: ParsedValues): { values: number[]; separate: number[]; money: number[] } {
+  const separate: number[] = [];
+  const money: number[] = [];
+  const values: number[] = [];
+  for (const c of parsed.candidates) {
+    if (c.role === "date" || c.role === "datetime" || !isNum(c.value)) continue;
+    separate.push(c.value);
+    values.push(c.value, ...(c.parts ?? []));
+    if (c.role === "amount" && c.unit) money.push(c.value);
+  }
+  for (const m of transcript.matchAll(/\d+(?:[.,]\d+)?/g)) {
+    const v = Number(m[0].replace(/,(?=\d{3}\b)/, "").replace(",", "."));
+    if (Number.isFinite(v)) values.push(v);
+  }
+  return { values: [...new Set(values)], separate, money };
+}
+
+/** The factors a money field may hold a said amount in: its minor unit, when the entry names one ("50 pence", "80 sen"). */
+function minorFactors(transcript: string): number[] {
+  const lower = transcript.toLowerCase();
+  const out = new Set<number>();
+  for (const [code, words] of Object.entries(MINOR_UNIT_WORDS)) {
+    const said = words.some((w) => (w === "p" ? /\d\s*p\b/.test(lower) : new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "u").test(lower)));
+    if (said) {
+      const f = minorFactor(code);
+      out.add(f).add(1 / f);
+    }
+  }
+  return [...out];
+}
+
+/** "14" and "2" read as 14.2, "50" and "10" as 50.1: a value that is two separate said numbers joined at a point. */
+function joinsTwo(v: number, separate: number[]): boolean {
+  for (let i = 0; i < separate.length; i++) {
+    for (let j = 0; j < separate.length; j++) {
+      if (i === j) continue;
+      const [a, b] = [separate[i], separate[j]];
+      if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b <= 0) continue;
+      if (near(v, Number(`${a}.${b}`)) && !near(v, a)) return true;
+    }
+  }
+  return false;
+}
+
+/** Every value the said numbers make by one step: each other's sum, difference, product or quotient, a percentage, a subset's sum. */
+function derived(said: number[], factors: number[]): number[] {
+  const out: number[] = [];
+  const n = said.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const [a, b] = [said[i], said[j]];
+      out.push(a + b, a - b, a * b, a * (1 + b / 100), a * (1 - b / 100), (a * b) / 100);
+      if (b !== 0) out.push(a / b);
+      // "1 hour 30" as 1.5 or 90, "2 weeks and 3 days" as 17: one value converted, the other added.
+      for (const f of factors) out.push(a * f + b, a + b * f);
+    }
+  }
+  if (n <= 10) {
+    for (let mask = 1; mask < 1 << n; mask++) {
+      if ((mask & (mask - 1)) === 0) continue;
+      let s = 0;
+      for (let k = 0; k < n; k++) if (mask & (1 << k)) s += said[k];
+      out.push(s);
+    }
+  }
+  return out;
+}
+
+/** Time units a number field may hold two said numbers in together ("1 hour 30" as 1.5 or 90). */
+const MIXED_UNITS = [60, 24, 7, 12].flatMap((f) => [f, 1 / f]);
+
+const rowKey = (r: Row) => JSON.stringify(Object.keys(r).sort().map((k) => [k, typeof r[k] === "string" ? (r[k] as string).trim().toLowerCase() : r[k]]));
+
+const occurrences = (text: string, phrase: string) => {
+  const p = phrase.trim().toLowerCase();
+  if (!p) return 0;
+  return text.toLowerCase().split(p).length - 1;
+};
+
+/**
+ * What looks wrong about the model's numbers in these rows, given what the entry said; empty when nothing does.
+ * Never changes the rows.
+ */
+export function numberCheck(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[]): NumberFlag[] {
+  const flags: NumberFlag[] = [];
+  const said = saidNumbers(transcript, parsed);
+  const minor = minorFactors(transcript);
+  // Worked out from what was said, once per kind of field: money never mixes units.
+  let moneyCombos: number[] | null = null;
+  let numberCombos: number[] | null = null;
+  const combos = (f: Field) =>
+    f.type === "currency" ? (moneyCombos ??= derived(said.values, [])) : (numberCombos ??= derived(said.values, MIXED_UNITS));
+  const nums = fields.filter(numeric);
+  const money = fields.filter((f) => f.type === "currency");
+
+  // unsaid: each numeric value once per field.
+  const seen = new Set<string>();
+  for (const r of rows) {
+    for (const f of nums) {
+      const v = r[f.key];
+      if (!isNum(v) || seen.has(`${f.key}:${v}`)) continue;
+      seen.add(`${f.key}:${v}`);
+      const factors = f.type === "currency" ? minor : UNIT_FACTORS;
+      const direct = v === 0 || v === 1 || said.values.some((s) => near(v, s) || factors.some((k) => near(v, s * k)));
+      if (direct) continue;
+      if (joinsTwo(v, said.separate)) {
+        flags.push({ kind: "unsaid", field: f.key, value: v, joined: true });
+        continue;
+      }
+      if (!combos(f).some((c) => near(v, c))) flags.push({ kind: "unsaid", field: f.key, value: v });
+    }
+  }
+
+  // dropped: an amount said as money that no row holds, nor any row's money is made from.
+  if (money.length && said.money.length >= 2) {
+    const held = rows.flatMap((r) => money.map((f) => r[f.key]).filter(isNum));
+    for (const amount of said.money) {
+      if (held.some((h) => near(h, amount) || minor.some((k) => near(h, amount * k)))) continue;
+      // A total, change or split worked out from it ("paid 50, change 3" saved as 47) keeps it in the reading.
+      const others = said.values.filter((s) => !near(s, amount));
+      const madeFrom = held.some((h) => others.some((o) => [amount + o, amount - o, o - amount, amount * o, o !== 0 ? amount / o : NaN].some((c) => near(h, c))));
+      if (!madeFrom) flags.push({ kind: "dropped", value: amount });
+    }
+  }
+
+  // duplicate: identical rows for a thing said once.
+  if (rows.length >= 2 && !EACH_WORDS.test(transcript)) {
+    const groups = new Map<string, Row[]>();
+    for (const r of rows) groups.set(rowKey(r), [...(groups.get(rowKey(r)) ?? []), r]);
+    for (const group of groups.values()) {
+      const copies = group.length;
+      if (copies < 2) continue;
+      const r = group[0];
+      const texts = fields.filter((f) => f.type === "text" && typeof r[f.key] === "string" && (r[f.key] as string).trim());
+      const values = nums.map((f) => r[f.key]).filter(isNum);
+      const textOnce = texts.some((f) => occurrences(transcript, r[f.key] as string) < copies);
+      const numberOnce = values.some((v) => said.separate.filter((s) => near(s, v)).length < copies);
+      // A count said for them ("2 coffees", "three of them") makes several identical rows the reading.
+      const counted = said.separate.some((s) => Number.isInteger(s) && s >= copies && s <= 20 && !values.some((v) => near(v, s)));
+      if ((textOnce || numberOnce) && !counted) flags.push({ kind: "duplicate", ...(values[0] != null ? { value: values[0] } : {}) });
+    }
+  }
+  return flags;
+}
+
+/** The kinds of the flags, each once, in a fixed order: what the capture's decision records (`decision.numberCheck`). */
+export const flagKinds = (flags: NumberFlag[]): NumberFlagKind[] => (["unsaid", "dropped", "duplicate"] as const).filter((k) => flags.some((f) => f.kind === k));
+
+/** What the capture's decision records (`decision.numberCheck`): the first reading's kinds, and the second's when held. */
+export type NumberCheckRecord = NumberCheck & { kinds: NumberFlagKind[]; still?: NumberFlagKind[] };
+
+/**
+ * The model's rows checked, and read once more when they look wrong: `first` is the first reading, `again` asks EXTRACT
+ * with NUMBER_CHECK_NOTE and returns its rows (null when that call failed). The rows returned are a reading as the
+ * model gave it, never edited: the second one when it was had (it saw the note), else the first. `record` is null
+ * when the first reading was not flagged; `record.held` is true when the second reading is flagged too (or could not
+ * be had), so the entry is held for the person.
+ */
+export async function checkedReading(
+  check: (rows: Row[]) => NumberFlag[],
+  first: Row[],
+  again: () => Promise<Row[] | null>,
+): Promise<{ rows: Row[]; record: NumberCheckRecord | null }> {
+  const flags = check(first);
+  if (!flags.length) return { rows: first, record: null };
+  const kinds = flagKinds(flags);
+  const second = await again();
+  if (!second) return { rows: first, record: { kinds, held: true, still: kinds } };
+  const still = check(second);
+  return { rows: second, record: still.length ? { kinds, held: true, still: flagKinds(still) } : { kinds, held: false } };
+}

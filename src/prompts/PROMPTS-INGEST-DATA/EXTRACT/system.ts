@@ -26,11 +26,11 @@ Rows:
 - A value said for every listed thing ("N each", "each N", "both N") gives each thing its own row with N: N each for k things is k rows of N, never one row of k × N. Never add values up into one row and never multiply them.
 Values:
 - Numbers as digits, whatever language the number words are in. Two number words in a row where a price is meant, the second between ten and ninety-nine, are units and hundredths: "<units> <hundredths>" = units.hundredths. Numbers with anything between them (a currency word, a comma, an item) are separate values: never join them into one decimal.
-- A spoken fraction adds to the number before it, in any language ("<N> and a half", "<N> <currency> <half>" = N.5; a quarter = .25).
+- A spoken fraction adds to the number before it, in any language, only when a fraction word (half, quarter, or the same in another language) is said right after that number or its currency: then N.5 for a half, N.25 for a quarter. Without a fraction word a number has no fraction, whatever words follow it.
 - A number word that is part of a name (a drink, a product, a place) stays in the text and is not a value when the amount is said elsewhere.
 - Only numbers this entry says: never take a value from the earlier entries shown below, even for a field this entry leaves empty (use null).
 - An amount put into or taken from a fund, an account or a balance is the amount said, not the new balance: never add it to or subtract it from an earlier value.
-- A number said right after a measurement word (a reading, a distance, a weight, a page, a count) or with a unit that is not money belongs to the field that measures it, never to a money field, and is not a row of its own; with no such field, it is left out.
+- A number said right after a measurement word (a reading, a distance, a weight, a page) or with a unit that is not money belongs to the field that measures it, never to a money field. An amount said with a currency word or sign is money.
 - Money: a plain number without symbol or code, in ${money} unless the field names another currency.
 - Text: the words that name the thing, as said (never translated or paraphrased), without what is not part of it: hesitations, discourse words ("I said", "I mean", "you know"), a leading "I" with a generic verb (had, got, bought, paid, went), the field's values said elsewhere in the row, and time words ("just now", "earlier") when they only say when. Keep every word of the name itself.
 - A text field whose label names a thing or a person (not a task, an activity or notes) holds only the noun phrase that names it: no verb said about it, no article or quantifier in front ("all", "some", "the"), nothing said after it about something else. A person field holds the person's name only.
