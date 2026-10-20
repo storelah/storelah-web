@@ -43,15 +43,15 @@ describe("rowsThatFit", () => {
 });
 
 describe("todayRoom", () => {
-  it("leaves the card the band down to the orb less the switcher and the fixed gaps (12, 12, 24)", () => {
+  it("leaves the card the band down to the orb less the switcher and the fixed gaps (17, 12, 24)", () => {
     // iPhone 18 Pro (874 pt): a 98 pt bar puts the orb's top 94 pt over the foot; a 470 pt sheet leaves 310 pt.
     expect(orbReach(98, 64, 56)).toBe(94);
-    expect(HOME_BAND).toEqual({ aboveSwitcher: 12, belowSwitcher: 12, aboveOrb: 24 });
-    expect(todayRoom(874 - 94 - 470, 36)).toBe(226);
+    expect(HOME_BAND).toEqual({ aboveSwitcher: 17, belowSwitcher: 12, aboveOrb: 24 });
+    expect(todayRoom(874 - 94 - 470, 36)).toBe(221);
   });
 
   it("fits fewer whole rows on a smaller screen, at least one, and is never negative", () => {
-    // A 460 pt sheet and the 44 pt switcher: iPhone 18 Pro (874 pt) leaves the card 228 pt, an 812 pt screen 62 pt
+    // A 460 pt sheet and the 44 pt switcher: iPhone 18 Pro (874 pt) leaves the card 223 pt, an 812 pt screen 62 pt
     // less, so the 56 pt Today rows (COMPACT_ROW_HEIGHT, with or without a second line) under a 30 pt head drop from 3
     // to 2.
     const pro = rowsThatFit(todayRoom(874 - 94 - 460, 44) - 30, COMPACT_ROW_HEIGHT, 1, 8);
@@ -59,7 +59,7 @@ describe("todayRoom", () => {
     expect(COMPACT_ROW_HEIGHT).toBe(56);
     expect(pro).toBe(3);
     expect(small).toBe(2);
-    expect(todayRoom(100, 36)).toBe(16);
+    expect(todayRoom(100, 36)).toBe(11);
     expect(todayRoom(40, 36)).toBe(0);
   });
 });

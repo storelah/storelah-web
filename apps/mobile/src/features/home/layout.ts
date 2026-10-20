@@ -27,10 +27,13 @@ export function rowsThatFit(room: number, row: number, min: number, max: number)
 }
 
 /**
- * The band's spacing under the sheet (the design's): the switcher's row starts `aboveSwitcher` under the sheet's foot,
- * the Today card `belowSwitcher` under the row, and the card's foot stays `aboveOrb` over the top of the bar's orb.
+ * The band's spacing under the sheet: the switcher's row starts `aboveSwitcher` under the sheet's foot, the Today card
+ * `belowSwitcher` under the row, and the card's foot stays `aboveOrb` over the top of the bar's orb. The two switcher
+ * gaps read as one even 18 pt to the eye: the row is 44 pt round a 42 pt pill (1 pt over and under it), and the
+ * card's heading draws its capitals about 5 pt into its 22 pt line, so 17 pt above and 12 pt below leave 18 pt from the
+ * sheet's edge to the pill and 18 pt from the pill to the heading's letters.
  */
-export const HOME_BAND = { aboveSwitcher: SPACE.sm + SPACE.xs, belowSwitcher: SPACE.sm + SPACE.xs, aboveOrb: SPACE.lg };
+export const HOME_BAND = { aboveSwitcher: 17, belowSwitcher: 12, aboveOrb: SPACE.lg };
 
 /** From the screen's foot to the top of the bar's orb: the bar's height, less the orb's inset in the pill. */
 export function orbReach(barHeight: number, pill: number, orb: number): number {

@@ -4,7 +4,7 @@ import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
 import { HugeiconsIcon } from "@hugeicons/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Text as RNText, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -18,7 +18,6 @@ import { TEXT_SCALE_CAP } from "@/ui/Text";
 import { TEXT } from "@/ui/tokens";
 
 const mockPush = jest.fn();
-const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
 const mockListeners: Record<string, ((e: { data?: { closing?: boolean } }) => void)[]> = {};
 const mockNavigation = {
   addListener: (type: string, cb: (e: { data?: { closing?: boolean } }) => void) => {
@@ -31,8 +30,9 @@ const mockNavigation = {
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
   useNavigation: () => mockNavigation,
-  useFocusEffect: (effect: () => void | (() => void)) => {
-    mockUseEffect(() => effect(), [effect]);
+  useFocusEffect: function useFocusEffect(effect: () => void | (() => void)) {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react");
+    useEffect(() => effect(), [effect]);
   },
 }));
 // An iPhone's 393 × 852 pt screen (the sheet's cap and Today's room are measured against it).
@@ -303,8 +303,8 @@ describe("Home", () => {
         fireEvent(screen.getByTestId("home-glance-box"), "layout", { nativeEvent: { layout: { height: 276 } } });
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // The band: 852 − 469 sheet − 94 down to the orb's top = 289 pt, less the 44 pt switcher and the 12, 12 and 24 pt
-    // gaps: 197 pt, less the card's 30 pt head: 2 whole rows of 56 pt, never most of a third.
+    // The band: 852 − 469 sheet − 94 down to the orb's top = 289 pt, less the 44 pt switcher and the 17, 12 and 24 pt
+    // gaps: 192 pt, less the card's 30 pt head: 2 whole rows of 56 pt, never most of a third.
     glance(120);
     expect(sheet()).toHaveStyle({ height: 469 });
     expect(listed()).toBe(2);
@@ -319,10 +319,10 @@ describe("Home", () => {
   it("keeps the band's spacing fixed", () => {
     show();
     const gaps = screen.getAllByTestId("home-band-gap");
-    // Sheet to switcher 12 pt, switcher to card 12 pt; the foot runs to the bar's top edge, 20 pt at least (the orb
+    // Sheet to switcher 17 pt, switcher to card 12 pt (an even 18 pt to the eye round the pill); the foot runs to the bar's top edge, 20 pt at least (the orb
     // sits 4 pt into the 64 pt pill).
     expect(gaps).toHaveLength(3);
-    expect(gaps[0]).toHaveStyle({ height: 12 });
+    expect(gaps[0]).toHaveStyle({ height: 17 });
     expect(gaps[1]).toHaveStyle({ height: 12 });
     expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 20 });
     // The page runs to the bar's top edge (64 pt pill over the 34 pt home indicator), not to the inset rows clear.
