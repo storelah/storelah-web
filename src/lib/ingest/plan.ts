@@ -70,6 +70,9 @@ const FRACTION_WORD = /^(?:a\s+)?(?:half|setengah|separuh|suku|quarter)$/i;
  *  - the leftover words are too long for the first text field (more than CAPTURE_SPAN_WORDS for an item or title,
  *    CAPTURE_NOTE_WORDS for a note): a rambling sentence, not an item name
  *  - nothing at all was filled apart from dates that default to now
+ *  - a number was read through a construction a rule can misread (ParsedValues.complexRead: scale words, fractions,
+ *    the Malay se- prefix, two-word prices, minor-unit words, year-like readings) while the table has a numeric field.
+ *    The safety net: no rule's reading of such a number is saved unchecked; EXTRACT reads it and numberCheck checks it.
  */
 export function llmReason(table: RecordTable, transcript: string, parsed: ParsedValues, built: BuiltRecord, cfg: Pick<CaptureConfig, "spanWords" | "noteWords">): string | null {
   if (built.ambiguous.length) return `ambiguous ${built.ambiguous.join(", ")}`;
@@ -98,6 +101,7 @@ export function llmReason(table: RecordTable, transcript: string, parsed: Parsed
     table.fields.filter((f) => !((f.type === "date" || f.type === "datetime") && f.options.defaultNow)).map((f) => [f.key, built.data[f.key]]),
   );
   if (isBlankRecord(meaningful)) return "nothing parsed";
+  if (parsed.complexRead && table.fields.some((f) => f.type === "number" || f.type === "currency")) return "a number said in words that needs reading";
   return null;
 }
 

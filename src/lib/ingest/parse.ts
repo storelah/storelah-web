@@ -562,7 +562,28 @@ function dayOfMonth(today: string, day: number, mode: "next" | "bare"): string |
 // ---------- Parser ----------
 
 type Draft = Omit<Candidate, "key">;
-type Num = { value: number; end: number };
+/**
+ * A number read and where it ends. `complex` when it was read through a construction a rule can misread: a scale word
+ * (hundred, thousand, juta, k, grand), a fraction (half, quarter, setengah, suku), the Malay se- prefix, a price said as
+ * two numbers ("seven fifty") or a minor-unit word (sen, cents, pence). Such a reading never saves on the fast path.
+ */
+type Num = { value: number; end: number; complex?: boolean };
+
+/** Fraction words the parser cannot attach to a scale ("a third of a million", "two fifths of a million"). */
+const LOOSE_FRACTIONS = new Set(["third", "thirds", "fourth", "fourths", "fifth", "fifths", "sixth", "sixths", "seventh", "sevenths", "eighth", "eighths", "ninth", "ninths", "tenth", "tenths", "halves"]);
+/**
+ * Currency names the Malay se- prefix ("one") is said with: "seringgit", "sesen", "sedolar", "serupiah". An explicit
+ * list, never derived from the tenant's money words ("serial" is not one rial).
+ */
+const SE_CURRENCIES: Record<string, string> = { ringgit: "ringgit", sen: "sen", dolar: "dollar", dollar: "dollar", rupiah: "rupiah" };
+/** Regions where Malay is spoken: a locale in one of them (or in ms / id) reads the se- currency words. */
+const MALAY_REGIONS = new Set(["MY", "BN", "SG", "ID"]);
+/** Whether `locale` is Malay-speaking (language ms or id, or a Malay-speaking region); absent is the app default, en-MY. */
+function malayLocale(locale: string | undefined): boolean {
+  const [lang, ...rest] = (locale ?? "en-MY").split(/[-_]/);
+  if (/^(ms|id|in)$/i.test(lang)) return true;
+  return rest.some((x) => MALAY_REGIONS.has(x.toUpperCase()));
+}
 
 export function parseValues(text: string, ctx: ParseContext): ParsedValues {
   try {
@@ -601,6 +622,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
 
   /** Two number words kept as a year, money said or not (ParsedValues.heldYear). */
   let heldYear = false;
+  /** A number read through a construction a rule can misread (Num.complex) or left unread beside one (ParsedValues.complexRead). */
+  let complexRead = false;
+  const complexDrafts = new Set<Draft>();
 
   const w = (i: number) => (i >= 0 && i < toks.length && !used[i] ? toks[i].t : undefined);
   const isWord = (i: number, ...words: string[]) => {
@@ -611,9 +635,11 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     for (let k = a; k < b; k++) used[k] = true;
   };
   const span = (a: number, b: number): [number, number] => [toks[a].s, toks[b - 1].e];
-  const push = (role: ValueRole, value: number | string, a: number, b: number, unit?: string) => {
+  const push = (role: ValueRole, value: number | string, a: number, b: number, unit?: string, complex = false) => {
     const [s, e] = span(a, b);
-    drafts.push({ role, value, text: src.slice(s, e), span: [s, e], ...(unit ? { unit } : {}) });
+    const d: Draft = { role, value, text: src.slice(s, e), span: [s, e], ...(unit ? { unit } : {}) };
+    drafts.push(d);
+    if (complex) complexDrafts.add(d);
     mark(a, b);
   };
 
@@ -624,17 +650,20 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (tok.kind === "num") {
       let value = numValue(tok.t, comma);
       let end = i + 1;
+      let complex = false;
       const nx = toks[end];
       if (nx && !used[end] && nx.kind === "word") {
         if (nx.t === "k" && nx.s === tok.e) {
           value *= 1000;
           end++;
-        } else if (nx.t in DIGIT_SCALES || nx.t === "grand") {
+          complex = true;
+        } else if (nx.t in DIGIT_SCALES || (nx.t === "grand" && grandScale(end))) {
           value = Math.round(value * scaleOf(nx.t) * 100) / 100;
           end++;
-        }
+          complex = true;
+        } else if (nx.t === "grand") complexRead = true; // "won 2 grand slams": 2, but a reading to check
       }
-      return withHalf(value, end);
+      return withHalf(value, end, complex);
     }
     if (tok.kind !== "word") return null;
     let j = i;
@@ -643,22 +672,29 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     // "a hundred", "a dozen", "a half", "a million"
     let lead = 0;
     if ((tok.t === "a" || tok.t === "an") && toks[i + 1] && !used[i + 1] && ["hundred", "thousand", "million", "billion", "dozen", "half", "quarter"].includes(toks[i + 1].t)) {
+      // "a third of a million", "two fifths of a million": a fraction the parser cannot attach; the scale stays unread
+      // (never one million) and the entry goes to the model.
+      if (isWord(i - 1, "of") && LOOSE_FRACTIONS.has(toks[i - 2]?.t ?? "") && scaleAt(i + 1) > 1) {
+        complexRead = true;
+        return null;
+      }
       lead = 1;
       j = i + 1;
     }
     if (toks[j].t === "half" || toks[j].t === "setengah" || toks[j].t === "separuh") {
       let end = j + 1;
       if (isWord(end, "a", "an") && toks[end + 1] && (toks[end + 1].t in UNITS)) end++; // "half an hour"
-      // "setengah juta", "half a million": half of the scale said after it.
-      else if (isWord(end, "a") && scaleAt(end + 1) > 1) return { value: 0.5 * scaleAt(end + 1), end: end + 2 };
-      return ofScale(0.5, end);
+      // "setengah juta", "half a million", "half of a million": half of the scale said after it.
+      else if (isWord(end, "a") && scaleAt(end + 1) > 1) return { value: 0.5 * scaleAt(end + 1), end: end + 2, complex: true };
+      return { ...ofScale(0.5, ofAScale(end)), complex: true };
     }
     // "suku jam", "a quarter kilo", "a quarter of an hour": a quarter of the unit said after it (never alone); "suku
-    // juta": a quarter of the scale.
+    // juta", "a quarter of a million": a quarter of the scale.
     if (toks[j].t === "suku" || toks[j].t === "quarter") {
       const end = ofA(j + 1);
-      if (unitAt(end)) return { value: 0.25, end };
-      return scaleAt(j + 1) ? ofScale(0.25, j + 1) : null;
+      if (unitAt(end)) return { value: 0.25, end, complex: true };
+      const s = ofAScale(j + 1);
+      return scaleAt(s) ? { ...ofScale(0.25, s), complex: true } : null;
     }
     // "hundred fifty", "thousand two hundred", "hundred and fifty thousand": a scale word said first is one of the
     // scale, only with a number word after it ("thousand island" and a bare "hundred" stay words).
@@ -670,6 +706,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (toks[j].t === "one" && (ONE_PRONOUN_BEFORE.has(toks[i - 1]?.t ?? "") || toks[j + 1]?.t === "of" || (!lead && describedOne(i)))) return null;
     let total = 0;
     let group = lead;
+    // A scale word or a lead "a": read through a scale (see Num.complex).
+    let complex = lead > 0;
     let last: NumWord["kind"] | null = lead ? "unit" : null;
     let lastUnit = lead;
     let end = j;
@@ -678,6 +716,12 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       if ((word === "and" || word === "dan") && (last === "hundred" || last === "thousand") && toks[k + 1] && numWord(toks[k + 1].t)?.kind && ["unit", "teen", "tens"].includes(numWord(toks[k + 1].t)!.kind)) continue;
       // "fifty grand": a thousand, only after a number ("grand total" says none).
       if (word === "grand" && last !== null && last !== "thousand") {
+        // "won two grand slams": a name, not a thousand; the number stays, the entry is checked.
+        if (!grandScale(k)) {
+          complexRead = true;
+          break;
+        }
+        complex = true;
         total += (group || 1) * 1000;
         group = 0;
         last = "thousand";
@@ -724,10 +768,12 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
         break;
       }
       last = nw.kind === "hundred" && nw.n < 0 ? "hundred" : nw.kind === "thousand" && nw.n < 0 ? "thousand" : nw.kind;
+      if (nw.kind === "hundred" || nw.kind === "thousand") complex = true;
       end = k + 1;
     }
     if (last === null || end === i) return null;
-    return withHalf(total + group, end);
+    if (last === "dozen") complex = true;
+    return withHalf(total + group, end, complex);
   }
 
   /**
@@ -735,14 +781,15 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
    * jam": that many quarters of the unit said after them (only before a unit: "jam dua suku" is a quarter past two).
    * A scale word said after the fraction scales it: "dua setengah juta" = 2500000, "tiga suku juta" = 750000.
    */
-  function withHalf(value: number, end: number): Num {
+  function withHalf(value: number, end: number, complex = false): Num {
+    const plain = (n: Num): Num => (complex ? { ...n, complex } : n);
     // "lunch RM30, half", "lunch 30, half": a comma or full stop ends the number; the fraction after it is not its part.
-    if (end > 0 && toks[end] && /[,.;:!?]/.test(lower.slice(toks[end - 1].e, toks[end].s))) return { value, end };
+    if (end > 0 && toks[end] && /[,.;:!?]/.test(lower.slice(toks[end - 1].e, toks[end].s))) return plain({ value, end });
     // After a scale word the fraction is of the scale: "dua juta setengah" = 2500000, "dua ribu setengah" = 2500.
     const last = toks[end - 1];
     const scale = last && last.kind === "word" ? (scaleOf(last.t) || SE_SCALES[last.t] || 1) : 1;
     // A scale word after the fraction, when none came before it: "two and a half million", "satu setengah ribu".
-    const scaled = (v: number, e: number): Num => (scale === 1 ? ofScale(v, e) : { value: v, end: e });
+    const scaled = (v: number, e: number): Num => ({ ...(scale === 1 ? ofScale(v, e) : { value: v, end: e }), complex: true });
     if (isWord(end, "and", "dan") && isWord(end + 1, "a") && isWord(end + 2, "half", "quarter")) return scaled(value + (toks[end + 2].t === "half" ? 0.5 : 0.25) * scale, end + 3);
     // A bare half is the number's only where it ends the phrase or a unit, currency, scale or date follows it ("dua
     // ribu setengah", "dua setengah kg"). Followed by another word it says something else, as fractionAfter reads it:
@@ -750,18 +797,41 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (isWord(end, "setengah", "half") && halfEnds(end + 1, scale > 1)) return scaled(value + 0.5 * scale, end + 1);
     if (Number.isInteger(value) && value >= 1 && value <= 3 && isWord(end, ...QUARTER_WORDS)) {
       const k = ofA(end + 1);
-      if (unitAt(k)) return { value: value / 4, end: k };
-      // "tiga suku juta": three quarters of a million.
-      if (scale === 1 && scaleAt(end + 1)) return ofScale(value / 4, end + 1);
+      if (unitAt(k)) return { value: value / 4, end: k, complex: true };
+      // "tiga suku juta", "three quarters of a million": three quarters of the scale.
+      const s = ofAScale(end + 1);
+      if (scale === 1 && scaleAt(s)) return { ...ofScale(value / 4, s), complex: true };
     }
-    return { value, end };
+    // "two thirds of a million", "two fifths": a fraction the parser does not read; the number is checked.
+    if (LOOSE_FRACTIONS.has(w(end) ?? "")) complexRead = true;
+    return plain({ value, end });
   }
 
   /** The scale a scale word at token k says ("juta", "thousand", "k", "grand"), in the phrase of the token before it; else 0. */
   function scaleAt(k: number): number {
     const x = w(k);
     if (!x || toks[k].kind !== "word" || (k > 0 && /[,.;:!?]/.test(lower.slice(toks[k - 1].e, toks[k].s)))) return 0;
+    if (x === "grand" && !grandScale(k)) return 0;
     return scaleOf(x);
+  }
+
+  /**
+   * True when "grand" at token k is a thousand ("fifty grand", "5 grand ringgit", "2 grand for the car"): it ends the
+   * phrase, or a currency, money word or "for" follows it. Before another word it is a name ("10 grand hotel", "won 2
+   * grand slams").
+   */
+  function grandScale(k: number): boolean {
+    const nx = toks[k + 1];
+    if (!nx || used[k + 1] || /[,.;:!?]/.test(lower.slice(toks[k].e, nx.s))) return true;
+    if (nx.kind === "sym" || nx.kind === "num") return nx.kind === "sym";
+    const x = nx.t;
+    return MONEY_SUFFIX.has(x) || MONEY_PREFIX.has(x) || minorAt(k + 1) > 0 || MONEY_CUES.test(x) || x === "for" || x === "untuk";
+  }
+
+  /** Past an "of a" / "of an" at k when a scale word follows it ("a quarter of a million"); else k. */
+  function ofAScale(k: number): number {
+    if (isWord(k, "of") && isWord(k + 1, "a", "an") && scaleAt(k + 2)) return k + 2;
+    return k;
   }
 
   /** `value` times the scale word at token `end`, past it ("setengah juta" = 500000); `value` itself when none is there. */
@@ -1091,6 +1161,22 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   }
 
   /**
+   * What follows a whole amount and its currency word at token `end`: a fraction ("dua ringgit setengah"), the sen
+   * ("12 ringgit 50 sen", "seringgit lima puluh") or nothing. `complex` when any was read.
+   */
+  function afterCurrency(value: number, end: number): Num {
+    const f = fractionAfter(end);
+    // "dua ringgit setengah": two and a half ringgit.
+    if (f) return { value: value + f.value, end: f.end, complex: true };
+    const c = readCents(end);
+    if (c) return { value: value + c.value, end: c.end, complex: true };
+    // "12 ringgit 50" with nothing after: the 50 is sen
+    const tail = readNumber(end);
+    if (tail && Number.isInteger(tail.value) && tail.value >= 10 && tail.value < 100 && tail.end === toks.length) return { value: value + tail.value / 100, end: tail.end, complex: true };
+    return { value, end };
+  }
+
+  /**
    * "US dollars", "Singapore dollars", "Japanese yen" at token k: a qualifier that names the currency (currencyQualifiers)
    * and then a currency word, read as one currency word of that code.
    */
@@ -1156,17 +1242,22 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     // One-word Malay quantities: "sejam", "sekilo"
     if (t in SE_UNITS) {
       const [v, u] = SE_UNITS[t];
-      push("quantity", v, i, i + 1, u === "h" ? "jam" : u);
+      push("quantity", v, i, i + 1, u === "h" ? "jam" : u, true);
       continue;
     }
 
-    // "seringgit", "sesen": Malay "se-" is one, so one of the currency said after it.
-    if (toks[i].kind === "word" && t.length > 4 && t.startsWith("se")) {
-      const cur = t.slice(2) === "dolar" ? "dollar" : t.slice(2);
-      if (MONEY_SUFFIX.has(cur)) {
-        const f = ownMinor.has(cur) ? ownFactor : CENTS.has(cur) ? 100 : 1;
+    // "seringgit", "sesen", "seringgit lima puluh": Malay "se-" is one, so one of the currency said after it, with its
+    // sen read as after any "<n> <currency>". Only in a Malay-speaking locale and only for the currency names the
+    // prefix is said with (SE_CURRENCIES): "serial" is never one rial.
+    if (toks[i].kind === "word" && t.startsWith("se") && t.slice(2) in SE_CURRENCIES && malayLocale(ctx.locale)) {
+      const raw = t.slice(2);
+      const cur = SE_CURRENCIES[raw];
+      if (MONEY_SUFFIX.has(cur) || MONEY_SUFFIX.has(raw) || ownMinor.has(raw)) {
+        const f = ownMinor.has(raw) ? ownFactor : CENTS.has(raw) ? 100 : 1;
+        const rest = f === 1 ? afterCurrency(1, i + 1) : { value: 1 / f, end: i + 1 };
         explicitAmount = true;
-        push("amount", round2(1 / f), i, i + 1, cur);
+        push("amount", round2(rest.value), i, rest.end, cur, true);
+        i = rest.end - 1;
         continue;
       }
     }
@@ -1189,7 +1280,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
         // "US$20", "S$5": the qualifier written against the sign names the currency.
         const q = toks[i].kind === "sym" && i > 0 && !used[i - 1] && toks[i - 1].e === toks[i].s ? currencyQualifiers().get(toks[i - 1].t) : undefined;
         explicitAmount = true;
-        push("amount", round2(value), q ? i - 1 : i, e2, q ?? (toks[i].kind === "sym" ? toks[i].t : toks[i].t.toUpperCase()));
+        push("amount", round2(value), q ? i - 1 : i, e2, q ?? (toks[i].kind === "sym" ? toks[i].t : toks[i].t.toUpperCase()), !!(n.complex || dec || c));
         i = e2 - 1;
         continue;
       }
@@ -1211,31 +1302,11 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       } else if (!suf || (!MONEY_SUFFIX.has(suf) && !minorAt(num.end))) return false;
       // "for 2 RM 45.50", "kopi 2 RM5": the RM leads the next number, so the 2 before it is a count, not ringgit.
       else if (startsPrefixedAmount(num.end)) return false;
-      let value = num.value;
       const minor = q ? 0 : minorAt(num.end);
-      const f = minor ? null : fractionAfter(end);
-      if (minor) value = value / minor;
-      else if (f) {
-        // "dua ringgit setengah": two and a half ringgit.
-        value += f.value;
-        end = f.end;
-      } else {
-        const c = readCents(end);
-        if (c) {
-          value += c.value;
-          end = c.end;
-        } else {
-          // "12 ringgit 50" with nothing after: the 50 is sen
-          const tail = readNumber(end);
-          if (tail && Number.isInteger(tail.value) && tail.value >= 10 && tail.value < 100 && tail.end === toks.length) {
-            value += tail.value / 100;
-            end = tail.end;
-          }
-        }
-      }
+      const read = minor ? { value: num.value / minor, end, complex: true } : afterCurrency(num.value, end);
       explicitAmount = true;
-      push("amount", round2(value), i, end, suf);
-      i = end - 1;
+      push("amount", round2(read.value), i, read.end, suf, !!(num.complex || num === dec || read.complex));
+      i = read.end - 1;
       return true;
     };
     if (dec && tryMoney(dec)) continue;
@@ -1259,7 +1330,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
         continue;
       }
       const [s0, e0] = span(i, dec.end);
-      drafts.push({ role: moneySaid ? "amount" : "number", value: round2(dec.value), text: src.slice(s0, e0), span: [s0, e0], parts: [whole, cents] });
+      const two: Draft = { role: moneySaid ? "amount" : "number", value: round2(dec.value), text: src.slice(s0, e0), span: [s0, e0], parts: [whole, cents] };
+      drafts.push(two);
+      complexDrafts.add(two);
       mark(i, dec.end);
       i = dec.end - 1;
       continue;
@@ -1272,12 +1345,12 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       if (!((u === "g" || u === "l") && toks[n.end].s !== toks[n.end - 1].e)) {
         // "an hour and a half", "satu jam setengah", "2 hours and a half": the fraction said after the unit.
         const f = fractionAfter(n.end + 1, true);
-        push("quantity", f ? n.value + f.value : n.value, i, f ? f.end : n.end + 1, u);
+        push("quantity", f ? n.value + f.value : n.value, i, f ? f.end : n.end + 1, u, !!(n.complex || f));
         i = (f ? f.end : n.end + 1) - 1;
         continue;
       }
     }
-    push("number", n.value, i, n.end);
+    push("number", n.value, i, n.end, undefined, !!n.complex);
     if (n.end === i + 1 && toks[i].kind === "word") lone.push({ d: drafts[drafts.length - 1], k: i });
     i = n.end - 1;
   }
@@ -1338,7 +1411,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
 
   drafts.sort((a, b) => a.span[0] - b.span[0]);
   const candidates: Candidate[] = drafts.map((c, k) => ({ key: `c${k}`, ...c }));
-  return { candidates, looksLikeIngest: looksLikeIngest(lower, candidates), ...(heldYear ? { heldYear } : {}) };
+  if (heldYear || drafts.some((d) => complexDrafts.has(d))) complexRead = true;
+  return { candidates, looksLikeIngest: looksLikeIngest(lower, candidates), ...(heldYear ? { heldYear } : {}), ...(complexRead ? { complexRead } : {}) };
 }
 
 function round2(n: number) {

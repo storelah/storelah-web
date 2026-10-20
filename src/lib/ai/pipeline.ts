@@ -458,7 +458,7 @@ async function observedCapture(input: CaptureInput): Promise<CaptureResult> {
 }
 
 /** Why the LLM extracted (or would have) when the pre-Jev guess is used: only reasons Jev's labels cannot fix. */
-const SPECULATE_ON = new Set(["a value went into no field", "several text fields", "long text"]);
+const SPECULATE_ON = new Set(["a value went into no field", "several text fields", "long text", "a number said in words that needs reading"]);
 
 async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const cfg = captureConfig();

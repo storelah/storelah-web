@@ -35,6 +35,14 @@ export type ParsedValues = {
    * is then a reading of the sentence, never the fast path's.
    */
   heldYear?: boolean;
+  /**
+   * True when a number was read through a construction a rule can misread, or left unread beside one: a scale word
+   * (hundred, thousand, juta, k, grand), a fraction (half, quarter, setengah, suku, "and a half", "a third of"), the
+   * Malay se- prefix, a price said as two numbers ("seven fifty"), a minor-unit word (sen, cents, pence) or a year-like
+   * reading. Such an entry never saves on the fast path when its table has a numeric field: EXTRACT reads it, checked
+   * by numberCheck.
+   */
+  complexRead?: boolean;
 };
 
 /** One answered Jev Choice question: the chosen option, its distribution (sums to ~1) and a confidence. */

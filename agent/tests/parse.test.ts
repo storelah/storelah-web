@@ -135,6 +135,52 @@ test("a bare half after a number with another word after it is not the number's 
   assert.deepEqual(vals("an hour and a half", "quantity"), [1.5]);
 });
 
+test("a fraction of a scale said with 'of a': the fraction of the scale, never the whole scale", () => {
+  assert.deepEqual(vals("house quarter of a million"), [250000]);
+  assert.deepEqual(vals("house three quarters of a million"), [750000]);
+  assert.deepEqual(vals("house a quarter of a million"), [250000]);
+  assert.deepEqual(vals("house half of a million"), [500000]);
+  // A fraction the parser cannot attach leaves the scale unread (no value) and the entry for the model.
+  assert.deepEqual(vals("house a third of a million"), []);
+  assert.deepEqual(vals("house a fifth of a million"), []);
+  assert.equal(p("house a third of a million").complexRead, true);
+  assert.ok(!vals("house two thirds of a million").includes(1000000));
+  assert.equal(p("house two thirds of a million").complexRead, true);
+});
+
+test("se- currency words: the sen after them, and only the Malay currency names in a Malay-speaking locale", () => {
+  assert.deepEqual(vals("kuih seringgit lima puluh", "amount"), [1.5]);
+  assert.deepEqual(vals("kopi seringgit dua puluh", "amount"), [1.2]);
+  assert.deepEqual(vals("kopi seringgit"), [1]);
+  // "serial" is not one rial for a rial tenant, whatever its locale.
+  for (const locale of ["en-OM", "ar-OM", "ms-MY", undefined]) {
+    const r = parseValues("bought serial cable 12 rial", { ...CLOCK, currency: "OMR", ...(locale ? { locale } : {}) });
+    assert.deepEqual(r.candidates.filter((c) => c.role === "amount").map((c) => c.value), [12], String(locale));
+  }
+  // Outside a Malay-speaking locale the prefix is not read.
+  assert.deepEqual(parseValues("kopi seringgit", { ...CLOCK, locale: "en-US" }).candidates.map((c) => c.value), []);
+});
+
+test("grand is a thousand only at the end, before money or 'for'; before another noun it is a name", () => {
+  assert.deepEqual(vals("hotel 10 grand hotel"), [10]);
+  assert.deepEqual(vals("won 2 grand slams"), [2]);
+  assert.deepEqual(vals("won two grand slams"), [2]);
+  assert.equal(p("won 2 grand slams").complexRead, true);
+  assert.deepEqual(vals("car 50 grand"), [50000]);
+  assert.deepEqual(vals("car 50 grand ringgit"), [50000]);
+  assert.deepEqual(vals("paid 5 grand for the car"), [5000]);
+  assert.deepEqual(vals("car fifty grand, cash"), [50000]);
+});
+
+test("complexRead: set for scale words, fractions, se-, two-word prices, minor units and years; not for plain numbers", () => {
+  for (const t of ["car 50 grand", "tv 3k", "five hundred ringgit", "rumah dua setengah juta", "an hour and a half", "kopi seringgit", "lunch seven fifty", "12 ringgit 50 sen", "50 sen", "lunch rm twelve fifty", "paid school fees twenty twenty six 500", "dua ringgit setengah", "sejam"]) {
+    assert.equal(p(t).complexRead, true, t);
+  }
+  for (const t of ["nasi lemak 5", "RM12.50", "grab 15", "coffee five", "lunch twelve ringgit", "twenty five ringgit", "lima puluh ringgit", "ran 5 km"]) {
+    assert.equal(p(t).complexRead, undefined, t);
+  }
+});
+
 test("a scale word said first, grand and se- currency words", () => {
   assert.deepEqual(vals("shoes hundred fifty"), [150]);
   assert.deepEqual(vals("phone thousand two hundred"), [1200]);

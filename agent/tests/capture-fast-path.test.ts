@@ -213,6 +213,20 @@ test("a fraction said before a scale word, a leading scale word, grand and serin
   }
 });
 
+test("safety net: a number read through a complex construction goes to EXTRACT; plain numbers stay on the fast path", () => {
+  for (const t of ["nasi lemak 5", "RM12.50", "grab 15", "coffee five", "lunch twelve ringgit"]) {
+    assert.equal(fast(EXPENSES, t).reason, null, t);
+  }
+  for (const t of ["car fifty grand", "house quarter of a million", "sofa one and a half thousand", "kopi seringgit", "kuih seringgit lima puluh", "lunch seven fifty", "teh 80 sen", "tv 3k", "house a third of a million", "hotel 10 grand hotel"]) {
+    assert.ok(fast(EXPENSES, t).reason, t);
+  }
+  assert.equal(fast(EXPENSES, "car fifty grand").reason, "a number said in words that needs reading");
+  assert.equal(fast(EXPENSES, "kuih seringgit lima puluh").reason, "a number said in words that needs reading");
+  // A table with no numeric field has nothing for the number: the reading does not matter there.
+  const notes: RecordTable = { key: "c9", requiredFieldKeys: [], fields: [field("note", "Note", "text")] };
+  assert.notEqual(fast(notes, "car fifty grand").reason, "a number said in words that needs reading");
+});
+
 test("one and a half is a number, not a list", () => {
   assert.equal(fast(WORKOUTS, "ran one and a half hours").several, null);
 });
