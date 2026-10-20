@@ -36,7 +36,7 @@ import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
-import { captureScopes, fillability, fuseRoute, habitDisagrees, asksWithoutValue, llmReason, namesSubject, nothingToRecord, routeOutcome, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
+import { captureScopes, extractOrHold, fillability, fuseRoute, habitDisagrees, asksWithoutValue, llmReason, namesSubject, nothingToRecord, routeOutcome, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
 import { againstDirection, entryDirection, tableDirection } from "@/lib/ingest/direction";
 import { attachCurrency, currencyFit, saidCurrency, withCurrency } from "@/lib/ingest/said-currency";
 import { buildRecord, cleanTextSpan, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
@@ -841,21 +841,26 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     const built = buildRecord(table, text, values, decision.answers, cfg, clock);
     built.data = withCurrency(col.fields, built.data, said?.code ?? null);
     const past = pastOf(col);
-    const reason = several ?? llmReason(table, text, values, built, cfg) ?? (built.missing.length ? "missing required" : null);
+    const own = llmReason(table, text, values, built, cfg);
+    const reason = several ?? own ?? (built.missing.length ? "missing required" : null);
     // A name field holds the noun phrase, not the action said about it (names.ts).
-    if (!reason) return { rows: nameFields(col.fields, [built.data], past.said, past.recent, text), built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0, numbers: null, recheckMs: 0 };
+    if (!reason) return { rows: nameFields(col.fields, [built.data], past.said, past.recent, text), built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0, numbers: null, recheckMs: 0, extractFailed: false };
     report("extracting");
     // The speculative extraction read the entry with the phrase-end number: not this table's reading when it has no money field.
     const spec = speculative?.table.id === col.id && read.text === transcript ? await speculative.result : null;
-    const extracted: Extracted | Error = spec && !(spec instanceof Error) ? spec : await extractEntries(text, col, clock.now, locale, contextFor(col)).catch((e: Error) => e);
+    const got: { read: Extracted } | { error: Error; hold: boolean } =
+      spec && !(spec instanceof Error) ? { read: spec } : await extractOrHold(() => extractEntries(text, col, clock.now, locale, contextFor(col)), [several, own], col.fields);
     const path = spec && !(spec instanceof Error) ? ("llm-speculative" as const) : ("llm" as const);
     const wait = Date.now() - e0;
-    if (extracted instanceof Error) {
-      // The LLM failed: the fast-path record is still better than nothing when it has anything in it.
-      console.warn(`extraction failed, keeping the fast-path record: ${failureCode(extracted)}`);
-      if (isBlankRecord(built.data)) throw extracted;
-      return { rows: polishRows(text, col.fields, [built.data], past), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0, numbers: null, recheckMs: 0 };
+    if ("error" in got) {
+      // The LLM failed: the fast-path record is still better than nothing when it has anything in it. When the entry
+      // went to EXTRACT for its numbers (plan.ts holdsOnExtractFailure), that record is the doubted reading: it is kept
+      // as the suggestion and the entry held for the person to check (extractFailed), never saved.
+      console.warn(`extraction failed, keeping the fast-path record${got.hold ? " to hold" : ""}: ${failureCode(got.error)}`);
+      if (isBlankRecord(built.data)) throw got.error;
+      return { rows: polishRows(text, col.fields, [built.data], past), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0, numbers: null, recheckMs: 0, extractFailed: got.hold };
     }
+    const extracted = got.read;
     // The model's rows made right where the transcript can tell (src/lib/ingest/values.ts): text values without filler,
     // a repeated take one row, name fields their noun phrase (its numbers as the model read them), the value the record
     // builder placed kept when the model's one row dropped every number, and the currency the entry named on each row.
@@ -884,7 +889,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     );
     const ms = extracted.ms + (again.read?.ms ?? 0);
     const attempts = extracted.attempts + (checked.record ? (again.read?.attempts ?? 1) : 0);
-    return { rows: checked.rows, built, path, reason, extracted: again.read ?? extracted, ms, wait: Date.now() - e0, attempts, numbers: checked.record, recheckMs: again.read?.ms ?? 0 };
+    return { rows: checked.rows, built, path, reason, extracted: again.read ?? extracted, ms, wait: Date.now() - e0, attempts, numbers: checked.record, recheckMs: again.read?.ms ?? 0, extractFailed: false };
   };
 
   // Held for confirmation (the record button opens a drawer to settle it by voice): "none of these" won but it is
@@ -950,6 +955,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
         extractPath: first.path,
         ...(first.reason ? { extractReason: first.reason } : {}),
         ...(first.numbers ? { numberCheck: first.numbers } : {}),
+        ...(first.extractFailed ? { extractFailed: true } : {}),
         ...(unsure && !noSubject && !thin && !asked && !wrongWay ? { lowConfidence: decision.targetConfidence } : {}),
         ...(wrongWay ? { directionMismatch: true } : {}),
         ...(asked ? { asksWithoutValue: true } : {}),
@@ -996,6 +1002,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   timings.extractAttempts = out.attempts;
   decisionJson.extractPath = out.path;
   if (out.reason) decisionJson.extractReason = out.reason;
+  // EXTRACT failed on an entry sent to it for its numbers: the fast path's record is held below, never saved.
+  if (out.extractFailed) decisionJson.extractFailed = true;
   // The model's numbers were asked for again (verify.ts); held below when the second reading looked wrong too.
   if (out.numbers) {
     decisionJson.numberCheck = out.numbers;
@@ -1063,8 +1071,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // Both readings of a number heard without its point: held in this table with the person's usual reading filled in and
   // a question naming both ("Was the amount 12.99 or 1299?", held-reason.ts amountQuestion), never saved on a guess.
   // The model's numbers looked wrong on both readings (verify.ts): kept as it read them, held for the person to check
-  // instead of saved.
-  if (readings.length || out.numbers?.held) {
+  // instead of saved. EXTRACT failed on an entry it was asked to read for its numbers (extractFailed): the fast path's
+  // record is held the same way, for the person to check.
+  if (readings.length || out.numbers?.held || out.extractFailed) {
     const capture = await finish(draft, {
       ...base(),
       status: "needs_confirmation",

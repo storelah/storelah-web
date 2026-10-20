@@ -266,6 +266,13 @@ describe("checkedReading (EXTRACT mocked)", () => {
     // Not held (fixed on the second reading): no question.
     assert.equal(heldMissing({ decision: { numberCheck: { kinds: ["unsaid"], held: false } }, collectionId: "c" }, SPEND), null);
   });
+
+  test("an entry held because EXTRACT failed on its numbers asks to check the amounts too", () => {
+    const m = heldMissing({ decision: { extractFailed: true, extractPath: "fast-fallback" }, collectionId: "c", entries: right() }, SPEND);
+    assert.deepEqual(m, { keys: ["amount"], question: CHECK_AMOUNTS });
+    // Held under a suggestion (not sure where it goes): that is a place question, not this one.
+    assert.equal(heldMissing({ decision: { extractFailed: true, suggestions: [{ collectionId: "c", appName: "M", label: "S", probability: 0.4 }] }, collectionId: "c" }, SPEND), null);
+  });
 });
 
 describe("clauseDirection", () => {

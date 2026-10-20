@@ -4,12 +4,12 @@
  * scores, Jev's pick questions, and the per-tenant schema cache. No network, no database.
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues } from "@/lib/ingest/parse";
 import { APP_TZ, localDate } from "@/lib/ingest/clock";
 import { buildRecord, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
-import { captureScopes, llmReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
+import { captureScopes, extractOrHold, holdsOnExtractFailure, llmReason, numericReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import type { JevAnswer, RecordTable } from "@/lib/ingest/types";
 import { buildQuestions, NONE, type AppCtx } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
@@ -401,4 +401,46 @@ test("items said one sentence each are several items even when only the first pr
   // One item with its price and a quantity in the same sentence stays a single item.
   const one = "Lunch 12 ringgit, 2 plates.";
   assert.equal(severalItems(one, parseValues(one, ctx)), null);
+});
+
+// ---------- EXTRACT failing: hold a doubted reading, keep a plain one ----------
+
+describe("extractOrHold (EXTRACT mocked to fail)", () => {
+  const failing = async (): Promise<never> => {
+    throw new Error("extract timed out");
+  };
+  const reasonsOf = (table: RecordTable, text: string) => {
+    const f = fast(table, text);
+    return [f.several, f.reason];
+  };
+
+  test("a reading sent to EXTRACT for its numbers is held when EXTRACT fails", async () => {
+    // "half each": severalItems says "list words", llmReason "a fraction beside money"; the latter holds it.
+    for (const text of ["paid school fees twenty twenty six 500", "dinner 80 ringgit, half each", "Ten ringgit nasi lemak and five ringgit coffee."]) {
+      const reasons = reasonsOf(EXPENSES, text);
+      assert.ok(reasons.some(numericReason), `${text}: ${reasons.join(" / ")}`);
+      const out = await extractOrHold(failing, reasons, EXPENSES.fields);
+      assert.ok("error" in out);
+      assert.equal(out.hold, true, text);
+      assert.match(out.error.message, /timed out/);
+    }
+  });
+
+  test("a reason about text only keeps the fast-path fallback; so does a table without a number field", async () => {
+    for (const reason of ["several text fields", "long text", "list words", "missing required", "nothing parsed", "ambiguous date", null]) {
+      const out = await extractOrHold(failing, [reason, null], EXPENSES.fields);
+      assert.ok("error" in out && out.hold === false, String(reason));
+    }
+    const notes = [field("title", "Title", "text"), field("body", "Body", "text")];
+    assert.equal(holdsOnExtractFailure(["a number said in words that needs reading"], notes), false);
+    assert.equal(holdsOnExtractFailure(["ambiguous amount, date"], EXPENSES.fields), true);
+    assert.equal(holdsOnExtractFailure([null, "a number said in words that needs reading"], WORKOUTS.fields), true);
+    assert.equal(holdsOnExtractFailure(["list words", "several amounts"], WORKOUTS.fields), true);
+  });
+
+  test("a reading that comes back is used as it is, never held", async () => {
+    const rows = [{ item: "fees", amount: 500 }];
+    const out = await extractOrHold(async () => rows, [null, "a year-like number beside money"], EXPENSES.fields);
+    assert.deepEqual(out, { read: rows });
+  });
 });

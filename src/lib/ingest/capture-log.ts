@@ -122,12 +122,14 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
 
 /**
  * Why an entry was held, as a fixed code: `unfilled:<why>`, `decimals` (a number heard without its point), `numbers`
- * (the model's numbers looked wrong on two readings, src/lib/ingest/verify.ts) or `unsure`.
+ * (the model's numbers looked wrong on two readings, src/lib/ingest/verify.ts), `extract_failed` (EXTRACT failed on an
+ * entry sent to it for its numbers, so the fast path's record waits for a check) or `unsure`.
  */
 function heldKind(d: Record<string, unknown>): string {
   if (str(d.unfilled)) return `unfilled:${String(d.unfilled)}`;
   if (Array.isArray(d.decimalsRecovered) && d.decimalsRecovered.length) return "decimals";
-  return obj(d.numberCheck).held === true ? "numbers" : "unsure";
+  if (obj(d.numberCheck).held === true) return "numbers";
+  return d.extractFailed === true ? "extract_failed" : "unsure";
 }
 
 /**

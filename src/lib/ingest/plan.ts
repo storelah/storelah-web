@@ -3,6 +3,7 @@
  *
  *   severalItems   does the utterance describe more than one row? (then the LLM extracts; the fast path fills one row)
  *   llmReason      for one row, why the fast path's record is not good enough (null = save the fast-path record)
+ *   extractOrHold  EXTRACT's reading, or whether its failure holds the entry (a numeric reason) instead of saving
  *   tableScores    every real table's probability from Jev's routing answer, best first
  *   fillability    how well a table's fields can take the values the parsers found (a schema-only signal)
  *   fuseRoute      Jev's distribution combined with fill-ability and the person's own memory: the decision
@@ -103,6 +104,45 @@ export function llmReason(table: RecordTable, transcript: string, parsed: Parsed
   if (isBlankRecord(meaningful)) return "nothing parsed";
   if (parsed.complexRead && table.fields.some((f) => f.type === "number" || f.type === "currency")) return "a number said in words that needs reading";
   return null;
+}
+
+/**
+ * The reasons (severalItems, llmReason) that are about the entry's numbers. When EXTRACT was asked for one of these and
+ * failed, the fast path's record is the very reading that was doubted: it is held for the person to check, never saved.
+ * The rest ("several text fields", "long text", "list words", "missing required", "nothing parsed", an ambiguous date or
+ * text) keep the fast-path record as the fallback.
+ */
+const TEXT_REASONS = new Set(["several text fields", "long text", "list words", "missing required", "nothing parsed"]);
+const NUMERIC_ROLES = new Set(["amount", "number", "quantity"]);
+export function numericReason(reason: string | null): boolean {
+  if (!reason || TEXT_REASONS.has(reason)) return false;
+  if (reason.startsWith("ambiguous ")) return reason.slice("ambiguous ".length).split(", ").some((r) => NUMERIC_ROLES.has(r));
+  return true;
+}
+
+/**
+ * Whether an entry whose EXTRACT failed is held (its fast-path record kept as the suggestion) rather than saved: any of
+ * the reasons it was sent there for (severalItems' and llmReason's, both, since "half each" is a list word and a
+ * fraction beside money) is about its numbers, in a table with a number or money field.
+ */
+export function holdsOnExtractFailure(reasons: readonly (string | null)[], fields: Pick<Field, "type">[]): boolean {
+  return reasons.some(numericReason) && fields.some((f) => f.type === "number" || f.type === "currency");
+}
+
+/**
+ * EXTRACT's reading, or what to do when it fails: `hold` when the entry went to EXTRACT for its numbers in a table
+ * that has a numeric field (holdsOnExtractFailure), so the fast path's record is only a suggestion.
+ */
+export async function extractOrHold<T>(
+  extract: () => Promise<T>,
+  reasons: readonly (string | null)[],
+  fields: Pick<Field, "type">[],
+): Promise<{ read: T } | { error: Error; hold: boolean }> {
+  try {
+    return { read: await extract() };
+  } catch (e) {
+    return { error: e instanceof Error ? e : new Error(String(e)), hold: holdsOnExtractFailure(reasons, fields) };
+  }
 }
 
 /** Option key meaning "no table fits", offered on the routing question (re-exported by DECIDE/questions.ts as NONE). */

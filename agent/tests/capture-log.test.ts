@@ -72,6 +72,8 @@ test("a held capture names its top suggestion and why it was held", () => {
   assert.equal(unfilled.reason, "unfilled:nothing_found");
   const decimals = captureLine(obs, { id: "cap-4", kind: "voice", status: "needs_confirmation", error: "Was the amount 15.69 or 1569?", decision: { decimalsRecovered: [{ field: "price", from: 1569, to: 15.69 }] } });
   assert.deepEqual([decimals.held, decimals.reason], ["decimals", "decimals"]);
+  const unread = captureLine(obs, { id: "cap-5", kind: "voice", status: "needs_confirmation", error: "Check the amounts.", decision: { extractFailed: true, extractPath: "fast-fallback" } });
+  assert.deepEqual([unread.held, unread.reason, unread.extractPath], ["extract_failed", "extract_failed", "fast-fallback"]);
   // The hold's question names the person's amounts; the line never carries it.
   assert.doesNotMatch(JSON.stringify(decimals), /1569|15\.69|Was the amount/);
 });

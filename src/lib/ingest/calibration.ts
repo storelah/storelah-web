@@ -16,6 +16,7 @@
  *                               that the table was wrong: a routed entry held for missing details (decision.unfilled) or
  *                               for a number that reads two ways (decision.decimalsRecovered), for numbers the check
  *                               could not match to what was said even on a second reading (decision.numberCheck.held),
+ *                               for numbers EXTRACT was asked to read and failed on (decision.extractFailed),
  *                               a question with no value in it (decision.rescued.asksWithoutValue), or an entry that names nothing
  *                               (decision.rescued.noSubject). A thin entry (rescued.thinEntry) still counts: it is held
  *                               because the person's habits or the decision model doubt the table
@@ -111,6 +112,7 @@ export async function loadCalibration(tenantId: string): Promise<CalibrationTabl
             when status = 'discarded'
               and not (decision ? 'unfilled' or decision ? 'decimalsRecovered')
               and not coalesce((decision->'numberCheck'->>'held')::boolean, false)
+              and not coalesce((decision->>'extractFailed')::boolean, false)
               and not coalesce(decision->'rescued' ? 'asksWithoutValue' or decision->'rescued' ? 'noSubject', false) then false
           end as ok
         from captures
