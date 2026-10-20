@@ -29,8 +29,8 @@ import { DARK_INK, HOME, RADII, SPACE, TEXT } from "@/ui/tokens";
 
 import { NameShine, useBinName } from "./BinFlight";
 
-/** Space between two names. */
-const GAP = SPACE.xl;
+/** Space between two names (the reference's 24 pt). */
+const GAP = SPACE.lg;
 /** How far in from the left the selected name sits once the row has scrolled (the name before it peeks in). */
 const PEEK = 64;
 /** The glass pill's room either side of the selected name, and above and below it. */

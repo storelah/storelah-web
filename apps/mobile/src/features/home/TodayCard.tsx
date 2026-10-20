@@ -2,7 +2,7 @@
 // tasks), the capture rows of what is being saved right now on top. It sits straight on the dark band, no card: its
 // head says what the list is in plain words ("Saved in Money" over "Today · RM 121.00", "To do in To-dos" over
 // "3 open") beside the table's count in quiet words ("26 ›"), which opens the table's full list (the app's data); a
-// hairline under the head and between the rows, none after the last.
+// 1 pt line on top of every row, the first included, none after the last.
 // The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page, in
 // the floating card's own words (homeStage): a ring, what was heard and the step the server is on ("Understanding what
 // you want", "Choosing where to save", then "Saving…" once it is in its table), a tick once saved, then gone, leaving
@@ -118,9 +118,6 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const total = summary.data?.total;
   // Until the list is read it is built from nothing: no total and no empty line ("0 open", "RM 0.00") before it lands.
   const read = !loading && !failedRead;
-  // Every row but the card's last has a hairline under it; the placeholder below a capture row counts as a row.
-  const count = jobs.length + ghosts.length + items.length;
-  const parted = (at: number) => at < count - 1 || (loading && at < count);
   const empty = read && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
 
   // A day with nothing in it reads just "Today": no "RM 0.00" or "0 open" over "Nothing yet today".
@@ -162,22 +159,15 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           card={card}
           onDismiss={onDismiss}
           listAt={listAt}
-          divider={parted(i)}
           onLayout={i === 0 ? onRow : undefined}
         />
       ))}
       {ghosts.map((p, i) => (
-        <Row
-          key={p.captureId}
-          lead={<Ring />}
-          title={`“${p.transcript}”`}
-          meta={NOTIFICATION_STATUS.working}
-          divider={parted(jobs.length + i)}
-        />
+        <Row key={p.captureId} lead={<Ring />} title={`“${p.transcript}”`} meta={NOTIFICATION_STATUS.working} />
       ))}
       {loading ? <Placeholder rows={Math.min(2, rows)} /> : null}
       {failedRead ? (
-        <View style={styles.row} testID="home-today-error">
+        <View style={[styles.row, styles.topLine]} testID="home-today-error">
           <Text tone="ink3" style={styles.text} numberOfLines={2}>
             {`${bundle.app.name} did not load.`}
           </Text>
@@ -197,12 +187,11 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           item={item}
           todo={list.kind === "todo"}
           onRemove={fresh.remove}
-          divider={parted(jobs.length + ghosts.length + i)}
           onLayout={i === 0 && jobs.length === 0 ? onRow : undefined}
         />
       ))}
       {empty ? (
-        <View style={styles.row}>
+        <View style={[styles.row, styles.topLine]} testID="home-today-empty">
           <Text tone="ink3">{list.kind === "todo" ? "Nothing open" : "Nothing yet today"}</Text>
         </View>
       ) : null}
@@ -267,13 +256,7 @@ export function TodayCardLoading({ cards, onDismiss, room: space }: Pick<Props, 
         </View>
       </View>
       {jobs.map((card, i) => (
-        <JobRow
-          key={card.key}
-          card={card}
-          onDismiss={onDismiss}
-          listAt={0}
-          divider={i < jobs.length - 1 || jobs.length < rows}
-        />
+        <JobRow key={card.key} card={card} onDismiss={onDismiss} listAt={0} />
       ))}
       {jobs.length < rows ? <Placeholder rows={Math.min(2, rows - jobs.length)} /> : null}
     </View>
@@ -285,11 +268,10 @@ type ItemRowProps = {
   todo: boolean;
   /** Removes the entry: offered by its × for a moment after a capture saved it (store/fresh.ts). */
   onRemove: (id: string) => void;
-  divider?: boolean;
   onLayout?: (e: LayoutChangeEvent) => void;
 };
 
-const ItemRow = memo(function ItemRow({ item, todo, onRemove, divider, onLayout }: ItemRowProps) {
+const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRowProps) {
   const fresh = useFreshRow(item.id);
   const amount = item.trailing ? (
     todo ? (
@@ -313,7 +295,6 @@ const ItemRow = memo(function ItemRow({ item, todo, onRemove, divider, onLayout 
         title={item.title}
         meta={item.meta}
         trailingLabel={item.trailing}
-        divider={divider}
         trailing={
           <>
             {amount}
@@ -333,12 +314,11 @@ type JobRowProps = {
   onDismiss: (key: string) => void;
   /** When the list below last came back from the server (ms): the row stays until it has, after the save. */
   listAt: number;
-  divider?: boolean;
   /** The first row reports its height: the card counts its room in rows that tall. */
   onLayout?: (e: LayoutChangeEvent) => void;
 };
 
-const JobRow = memo(function JobRow({ card, onDismiss, listAt, divider, onLayout }: JobRowProps) {
+const JobRow = memo(function JobRow({ card, onDismiss, listAt, onLayout }: JobRowProps) {
   // Routed: the entry is in its table but still being filled in. The row stays (the floating card flies off here) so
   // nothing blinks out before the entry itself lands in the list; it ticks once the save is final.
   const routed = stillSaving(card);
@@ -387,7 +367,6 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt, divider, onLayout
         metaTone={ending === "failed" ? "bad" : "ink3"}
         // Everything the floating card would say (its waiting and late notes too), read as one element.
         label={cardLabel(card, cardTitle(card), status)}
-        divider={divider}
         testID={`job-card-body-${card.key}`}
         trailing={
           failed || card.waiting ? (
@@ -417,13 +396,11 @@ type RowProps = {
   label?: string;
   /** The trailing words (an amount, a due day), read with the row. */
   trailingLabel?: string;
-  /** The hairline under the row: every row but the card's last. */
-  divider?: boolean;
   testID?: string;
 };
 
 /** One row of the card: the list rows every list view draws (renderer/ListItem.tsx), compact so more of them fit. */
-function Row({ lead, title, meta, metaTone = "ink3", trailing, label, trailingLabel, divider, testID }: RowProps) {
+function Row({ lead, title, meta, metaTone = "ink3", trailing, label, trailingLabel, testID }: RowProps) {
   return (
     <ListItem
       lead={lead ?? <View />}
@@ -431,8 +408,7 @@ function Row({ lead, title, meta, metaTone = "ink3", trailing, label, trailingLa
       secondary={meta}
       secondaryTone={metaTone}
       trailing={trailing}
-      divider={divider}
-      dividerFull
+      topLine
       pad="compact"
       accessibilityLabel={label ?? [title, meta, trailingLabel].filter(Boolean).join(", ")}
       live={!!testID}
@@ -477,7 +453,7 @@ function Placeholder({ rows = 2 }: { rows?: number }) {
   return (
     <View testID="home-today-loading">
       {Array.from({ length: rows }, (_, i) => i).map((i) => (
-        <View key={i} style={styles.row}>
+        <View key={i} style={[styles.row, styles.topLine]}>
           <View style={styles.lead} />
           <Skeleton height={14} radius={RADII.sm} style={styles.bar} />
         </View>
@@ -490,15 +466,13 @@ function Placeholder({ rows = 2 }: { rows?: number }) {
 const styles = StyleSheet.create({
   // No card: the list sits on the band, its edges level with the switcher's.
   card: { marginHorizontal: SPACE.md },
-  // Its two lines over the hairline that parts it from the rows.
+  // Its two lines; the first row's top line parts it from the rows.
   head: {
     paddingBottom: SPACE.sm,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: SPACE.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: HOME.hairline,
   },
   // Two lines tall whatever it holds (HEAD_MIN): the loading bar and a lone line sit in its middle.
   title: { flex: 1, minWidth: 0, minHeight: HEAD_MIN, justifyContent: "center" },
@@ -506,6 +480,8 @@ const styles = StyleSheet.create({
   more: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: SPACE.xs },
   countText: { maxWidth: 100 },
   row: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  // The rows' 1 pt top line (ListItem `topLine`) on the empty, failed and loading rows too.
+  topLine: { borderTopWidth: 1, borderTopColor: HOME.hairline },
   lead: { width: 20, alignItems: "center" },
   text: { flex: 1, minWidth: 0 },
   dismiss: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },

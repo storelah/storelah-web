@@ -46,8 +46,13 @@ export type ListItemProps = {
   trailing?: ReactNode;
   /** The hairline under the row: every row but the last. */
   divider?: boolean;
-  /** The hairline runs the row's whole width (Home's Today list), not from the words' left edge. */
+  /** The hairline runs the row's whole width, not from the words' left edge. */
   dividerFull?: boolean;
+  /**
+   * A 1 pt line on the row's top edge, its whole width (Home's Today list, the first row included): the list's rows
+   * are parted above each one, so none trails the last.
+   */
+  topLine?: boolean;
   pad?: keyof typeof ROW_PAD;
   /** What VoiceOver reads for the row's words; they are read as one element. */
   accessibilityLabel: string;
@@ -68,6 +73,7 @@ export function ListItem({
   trailing,
   divider = false,
   dividerFull = false,
+  topLine = false,
   pad = "regular",
   accessibilityLabel,
   live = false,
@@ -82,8 +88,9 @@ export function ListItem({
       onLayout={onLayout}
       testID={rowTestID}
     >
+      {topLine ? <View pointerEvents="none" style={[styles.topLine, { backgroundColor: ink.line }]} /> : null}
       <View
-        style={styles.body}
+        style={[styles.body, pad === "compact" ? styles.compactBody : null]}
         accessible
         accessibilityLabel={accessibilityLabel}
         accessibilityLiveRegion={live ? "polite" : undefined}
@@ -113,6 +120,8 @@ export function ListItem({
 
 const LEAD = 20;
 const GAP = SPACE.sm + SPACE.xs;
+/** A compact row's room between its lead and its words (the Home reference's 8 pt). */
+const COMPACT_GAP = SPACE.sm;
 
 const styles = StyleSheet.create({
   badge: {
@@ -128,9 +137,11 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: GAP },
   compact: { minHeight: COMPACT_ROW_HEIGHT },
   body: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: GAP },
+  compactBody: { gap: COMPACT_GAP },
   lead: { width: LEAD, alignItems: "center" },
   text: { flex: 1, minWidth: 0, gap: 2 },
   // From the words' left edge to the row's end, on the row's bottom edge.
   divider: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   dividerAfterLead: { left: LEAD + GAP },
+  topLine: { position: "absolute", left: 0, right: 0, top: 0, height: 1 },
 });
