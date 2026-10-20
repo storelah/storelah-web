@@ -252,7 +252,7 @@ function said(v: number, parsed: ParsedValues): boolean {
   );
 }
 
-export type NumberFix = { field: string; from: number; to: number | null; why: "copied" | "fused" | "fraction" };
+export type NumberFix = { field: string; from: number; to: number | null; why: "copied" | "fused" | "fraction" | "unsaid" };
 
 /**
  * The LLM's numbers checked against what the entry says, for the two mistakes it makes from its context:
@@ -269,6 +269,15 @@ export type NumberFix = { field: string; from: number; to: number | null; why: "
  *    and a <item> 2" read as 14.5): it becomes the number said. A fraction said after the whole part, up to the end of
  *    the next value said, is the model's to add, however the parser read it ("<N> <unit> and a half" as N and 0.5,
  *    "<N> and three quarter <unit>" as N and 0.75, "<N> and 1/2" as a date, "<N> and ½" as nothing).
+ *  - unsaid: any other number the entry never said, in any unit, that is not worked out from what it said (a per-item
+ *    split or a k × N total of two said numbers, a count word's split, a percentage, the total of the amounts said) nor
+ *    a plain number field's count word, and whose whole part was not said either (that is a decimal, above): a running
+ *    total or a balance the model computed ("put fifty into the trip jar" saved as 1250, the jar's 1200 plus 50). It
+ *    becomes the one said value that fits the field (an amount or a bare number for money, a number for a number field,
+ *    not one another field of the row holds), or null when several fit (or none, for money). An entry that says no
+ *    number at all, or none a number field can hold, keeps the model's reading: it read the value from words ("an
+ *    hour", "a week"). The value written with other separators ("1.234,50" read by a parser told another locale) is
+ *    said;
  * A compound measure in a number field (a number, then right after it a smaller count of a smaller unit: "2 hours 30
  * minutes" = 2.5, "3 kg 200 g" = 3.2) is said as the model reads it and is never touched.
  */
@@ -298,6 +307,48 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
     return FRACTION.test(transcript.slice(a.span[1], next ? next.span[1] : undefined));
   };
   const counts = countsSaid(transcript);
+  const close = (x: number, y: number) => Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(y));
+  const saidValues = nums.map((c) => c.value as number).filter((x) => x > 0);
+  const amounts = nums.filter((c) => c.role === "amount" && (c.value as number) > 0).map((c) => c.value as number);
+  const heldElsewhere = (f: Field, row: Row, x: number) => fields.some((g) => g.key !== f.key && numeric(g) && typeof row[g.key] === "number" && close(row[g.key] as number, x));
+  // A value worked out from what was said, which the model may write: a per-item split or a k × N total of two said
+  // numbers ("3 books for 30" as 10 each), a count word's split ("a couple for 10" as 5), a percentage of a said amount,
+  // or the total of the amounts said.
+  // A total counts only over values no other field of the row holds ("target 800, put 25" is not 825 added).
+  const derived = (v: number, f: Field, row: Row) => {
+    const free = (xs: number[]) => xs.filter((x) => !heldElsewhere(f, row, x));
+    const total = (xs: number[]) => xs.length > 1 && close(v, xs.reduce((x, y) => x + y, 0));
+    if (total(free(amounts)) || total(free(saidValues)) || written(v)) return true;
+    // The parser's values and the numbers written as digits, whatever role the parser gave them ("at 2.50 each" as a time).
+    const xs = [...saidValues, ...digits];
+    const by = [...xs, ...[...counts].filter((k) => k >= 2)];
+    return xs.some((x, i) => by.some((y, j) => j !== i && (close(v, x / y) || close(v, x * y) || close(v, (x * y) / 100))));
+  };
+  // The value as written in the entry with other separators ("1.234,50" read by a parser told a point locale): said.
+  const runs = (transcript.match(/\d[\d.,']*\d|\d/g) ?? []).map((r) => r.replace(/\D/g, ""));
+  const digits = (transcript.match(/\d+(?:\.\d+)?/g) ?? []).map(Number).filter((x) => x > 0 && !saidValues.some((y) => close(x, y)));
+  const written = (v: number) => {
+    const [whole, dec = ""] = String(v).split(".");
+    return runs.some((r) => r === whole + dec || (dec.length === 1 && r === `${whole}${dec}0`));
+  };
+  // The one said value a field can hold, in place of a value nobody said ("put fifty into the trip jar" read as the jar's
+  // running total 1250): a money field takes an amount or a bare number, a number field a number or a quantity; a value
+  // another numeric field of the row already holds is that field's. One such value: it; several, or none for money: null.
+  // An entry that says no number at all, or none a number field can hold, leaves the model's reading (undefined): it
+  // read the value from words ("an hour", "mangoes" as a count).
+  const saidFor = (f: Field, row: Row): number | null | undefined => {
+    if (saidValues.length === 0) return undefined;
+    const held = (x: number) => heldElsewhere(f, row, x);
+    const fits = new Set(
+      nums
+        .filter((c) => (c.value as number) > 0 && (f.type === "currency" ? c.role === "amount" || (c.role === "number" && !c.unit) : c.role !== "amount"))
+        .map((c) => c.value as number)
+        .filter((x) => !held(x)),
+    );
+    if (fits.size === 1) return [...fits][0];
+    // Nothing said fits a number field ("mangoes RM5" with a count): its count is the model's reading of the words.
+    return fits.size === 0 && f.type === "number" ? undefined : null;
+  };
   const out = rows.map((r) => {
     let row = r;
     for (const f of fields) {
@@ -312,9 +363,17 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
       }
       const whole = Math.trunc(v);
       const cents = Math.round((v - whole) * 100);
-      if (cents <= 0 || Math.abs(whole + cents / 100 - v) > 1e-9) continue;
       const a = nums.find((c) => c.value === whole);
-      if (a && (decimalAfter(a) || compound(f, a, v))) continue;
+      if (cents <= 0 || Math.abs(whole + cents / 100 - v) > 1e-9 || !a) {
+        // Not a said number with decimals added: a value the model worked out itself.
+        const to = a || countSaid || derived(v, f, row) ? undefined : saidFor(f, row);
+        if (to !== undefined) {
+          row = { ...row, [f.key]: to };
+          fixes.push({ field: f.key, from: v, to, why: "unsaid" });
+        }
+        continue;
+      }
+      if (decimalAfter(a) || compound(f, a, v)) continue;
       // The decimals as said apart: hundredths ("22 … 5" as 22.05) or tenths ("22 … 5" as 22.5).
       const b = nums.find((c) => c.key !== a?.key && (c.value === cents || (cents % 10 === 0 && c.value === cents / 10)));
       if (a && b) {

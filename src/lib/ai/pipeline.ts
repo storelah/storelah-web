@@ -655,25 +655,23 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const recentRowsByTable = await within(recentP, deadline - Date.now(), new Map() as RecentRows);
   stage("memory", Date.now() - m0);
   // A heard phrase that ends in a number's homophone and says no number, which the person saved before with a number in
-  // that place ("<words> tree" after "<words> 7"), is read with that number (homophones.ts repairFromPast). Voice only,
-  // like the other speech-to-text repairs: a typed word cannot be a mishearing.
-  const pastFix = input.kind === "voice" ? repairFromPast(transcript, similar.map((e) => e.transcript)) : { text: transcript, fixes: [] };
+  // that place ("<words> tree" after "<words> 7"), is read with that number (homophones.ts repairFromPast). Every
+  // capture, typed ones too: a typed entry is often dictated by the phone keyboard, and the person's own wording decides.
+  const pastFix = repairFromPast(transcript, similar.map((e) => e.transcript));
   if (pastFix.fixes.length) transcript = pastFix.text;
-  // A voice entry that is a bare name and then a number's homophone ("<item> <item> tree") is read with that number
-  // when one of the tables takes a money amount and a name (homophones.ts repairPhraseEnd), so it routes and fills as
-  // the priced entry it is. A table without a money field still reads it as heard (priced, below), and the person's own
-  // stored text holding the phrase ("lemon tree") keeps it.
+  // An entry that is a bare name and then a number's homophone ("<item> <item> tree") is read with that number when one
+  // of the tables takes a money amount and a name (homophones.ts repairPhraseEnd), so it routes and fills as the priced
+  // entry it is. Typed or spoken (a dictation keyboard mishears as speech-to-text does), and one reading for both the
+  // fast path and the LLM (rowsFor reads `priced(col)`). A table without a money field still reads it as heard (priced,
+  // below), and the person's own stored text holding the phrase ("lemon tree") keeps it.
   const priceable = (col: CollectionCtx) => col.fields.some((f) => f.type === "currency") && col.fields.some((f) => namesThing(f));
   const ownText = (rows: Record<string, unknown>[]) => rows.flatMap((r) => Object.values(r).filter((v): v is string => typeof v === "string"));
   const unpriced = transcript;
-  const endFix =
-    input.kind === "voice"
-      ? repairPhraseEnd(transcript, {
-          money: collections.some(priceable),
-          names: true,
-          own: [...ownText(similar.flatMap((e) => e.values)), ...ownText([...recentRowsByTable.values()].flat())],
-        })
-      : { text: transcript, fixes: [] };
+  const endFix = repairPhraseEnd(transcript, {
+    money: collections.some(priceable),
+    names: true,
+    own: [...ownText(similar.flatMap((e) => e.values)), ...ownText([...recentRowsByTable.values()].flat())],
+  });
   if (endFix.fixes.length) transcript = endFix.text;
   const memoryCtx: DecideContext = { similar, recent: recentRowsByTable };
   const contextFor = (col: CollectionCtx) => extractContext(col, similar, recentRowsByTable);

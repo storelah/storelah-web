@@ -9,7 +9,9 @@
  *
  *  - before a currency word ("tree ringgit", "for dollars"), a scale word ("to hundred", "tree thousand", "won k") or a
  *    unit one of the tenant's number fields uses ("ate kg" when a field's unit is kg);
- *  - "tree" also before a tens word or digits ("tree fifty", a price said as "three fifty");
+ *  - "tree" also before a tens word or two digits ("tree fifty", "tree 50": a price said as "three fifty"), when the
+ *    sentence says no other number, and never before digits that are an amount of their own ("Christmas tree 120
+ *    ringgit", "tree 50 ringgit": the amount is said, so the tree is the tree);
  *  - "tree", "free", "won" and "ate" also right after a prefix currency, one said before its number ("RM tree"), never
  *    after a currency name said after its number ("Dollar Tree", "20 dollars ate at the mall" stay), and such a name
  *    is not money for the word before it either ("went to Dollar Tree");
@@ -36,7 +38,8 @@
  *    homophone ("<item> <item> tree"), nothing else said as a number, and the table takes a money amount and a name.
  *    Never after a verb, a pronoun, an article or a preposition ("Bought Christmas tree", "the baby ate"), never
  *    after a single word ("Baby ate", "lemon tree" name a thing), never inside a sentence.
- * Both run on voice captures only: they repair what speech-to-text heard, and a typed word is what was meant.
+ * Both run on every capture, typed ones too (a typed entry is often dictated by the phone keyboard), before the
+ * entry is read, so the fast path and the LLM read the same words.
  */
 import { DEFAULT_LOCALE_PROFILE } from "@storelah/shared/capture/locale";
 import { currencyNames, CURRENCY_WORDS, isNumberWord, moneyPrefixes, singular } from "./parse";
@@ -178,6 +181,26 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
     if (!after || NOT_A_NOUN.has(after) || numberAt(c + 1) || STRONG[after] || WEAK[after] || isCurrency(after)) return false;
     return toks.some((t, k) => k !== c - 1 && numberAt(k));
   };
+  // The number said right after the homophone at `i`: that token and the number words joined to it ("fifty five").
+  const runAfter = (i: number) => {
+    let k = i + 1;
+    while (k + 1 < toks.length && adjacent(text, toks[k], toks[k + 1]) && numberAt(k + 1)) k++;
+    return k;
+  };
+  // The sentence says a number besides the one right after `i`: it has its amount, so the homophone is the word.
+  const saysOtherNumber = (i: number) => {
+    const end = runAfter(i);
+    return toks.some((_, k) => (k <= i || k > end) && numberAt(k));
+  };
+  // "tree 20" is a price said as "three twenty" only when the digits can be its cents: two plain digits, not an amount
+  // of their own (no currency, unit or scale word after them) and no other number in the sentence. "Christmas tree 120
+  // ringgit" and "lemon tree 20 ringgit" keep their tree.
+  const spokenCents = (i: number) => {
+    if (!/^\d{2}$/.test(toks[i + 1].word)) return false;
+    const after = i + 2 < toks.length && adjacent(text, toks[i + 1], toks[i + 2]) ? toks[i + 2].word : null;
+    if (after && (isCurrency(after) || isUnit(after) || SCALES.has(after) || STRONG_SCALES.has(after))) return false;
+    return !saysOtherNumber(i);
+  };
   for (let i = 0; i < toks.length; i++) {
     const tok = toks[i];
     const word = tok.word;
@@ -203,7 +226,8 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
       else if (SCALES.has(next)) number = true;
       else if (strong && STRONG_SCALES.has(next)) number = true;
       else if (isUnit(next) && (strong || !TIME_UNITS.has(singular(next)))) number = true;
-      else if (word === "tree" && (TENS.has(next) || /^\p{N}/u.test(next))) number = true;
+      else if (word === "tree" && TENS.has(next)) number = !saysOtherNumber(i);
+      else if (word === "tree" && /^\p{N}/u.test(next)) number = spokenCents(i);
     }
     // "RM tree": a prefix currency said before the number (the parser's list, as in `opensAmount`). Only the strong
     // homophones ("USD to MYR" keeps its "to").
@@ -230,8 +254,8 @@ const numberToken = (w: string) => /^\p{N}/u.test(w) || isNumberWord(w);
  * text says no number yet, and one of the person's past entries (`past`, their saved or confirmed transcripts that read
  * like this one) is the same words with a number in that place: "<words> tree" after "<words> 7". The
  * person's own wording decides, never a list of items. At least two words must lead to it: one shared word ("<name>
- * ate" after "<name> 120 ml") says nothing about the phrase being the same. A speech-to-text repair: the pipeline runs
- * it on a voice capture only, as a typed word is what was meant. Unchanged otherwise.
+ * ate" after "<name> 120 ml") says nothing about the phrase being the same. The pipeline runs it on every capture (a
+ * dictation keyboard mishears as speech-to-text does). Unchanged otherwise.
  */
 export function repairFromPast(text: string, past: readonly string[]): { text: string; fixes: HomophoneFix[] } {
   const toks = tokens(text);

@@ -466,3 +466,81 @@ test("the EXTRACT prompt states the value rules for any table", () => {
   assert.match(prompt, /ordinal .* is a date/);
   assert.match(prompt, /never take a value from the earlier entries/);
 });
+
+// ---------- one reading for the fast path and the LLM; no value nobody said ----------
+
+test("the fast path builds the phrase-end reading: '<item> tree' is the item at 3, in any priced table", () => {
+  const EXPENSES = table([field("item", "Item", "text"), field("amount", "Amount", "currency"), field("date", "Date", "date", { defaultNow: true })]);
+  const cases: [RecordTable, string, string, string, number][] = [
+    [EXPENSES, "chicken rice tree", "item", "chicken rice", 3],
+    [EXPENSES, "mee goreng mamak ate", "item", "mee goreng mamak", 8],
+    [SHOP, "nasi kandar ayam ate", "product", "nasi kandar ayam", 8],
+    [SHOP, "Iced lemon tea tree.", "product", "Iced lemon tea", 3],
+  ];
+  for (const [t, said, name, item, amount] of cases) {
+    const read = repairPhraseEnd(said, priced).text;
+    const data = built(t, read);
+    const money = t.fields.find((f) => f.type === "currency")!.key;
+    assert.equal(data[money], amount, said);
+    assert.equal(nameFields(t.fields, [data], [], [], read)[0][name], item, said);
+  }
+  // The narrow conditions hold for the fast path too: a verb first, the person's own text, no money field.
+  for (const said of ["Bought Christmas tree", "Planted lemon tree"]) assert.equal(built(SHOP, repairPhraseEnd(said, priced).text).price ?? null, null, said);
+  assert.equal(built(SHOP, repairPhraseEnd("dwarf lemon tree", { ...priced, own: ["dwarf lemon tree"] }).text).price ?? null, null);
+  assert.equal(repairPhraseEnd("chicken rice tree", { money: false, names: true }).text, "chicken rice tree");
+});
+
+test("tree before an amount of its own is the tree: 'Bought Christmas tree 120 ringgit' keeps its item", () => {
+  for (const said of ["Bought Christmas tree 120 ringgit", "lemon tree 20 ringgit", "Christmas tree 85, lights 20", "olive tree 45 dollars", "Bought Christmas tree 120"]) {
+    assert.equal(fix(said), said, said);
+  }
+  // Two digits that can be the cents of "three <cents>", with nothing else said, are still the price.
+  assert.equal(fix("Bread tree 20"), "Bread three 20");
+  assert.equal(fix("Coffee tree fifty five"), "Coffee three fifty five");
+  // The sentence already has its amount: a tens word after tree is the next word, not cents.
+  assert.equal(fix("apple tree fifty ringgit, pot 12 ringgit"), "apple tree fifty ringgit, pot 12 ringgit");
+  // The item keeps its tree (a leading verb may or may not be cut by the name rules).
+  for (const [said, item, price] of [["Bought Christmas tree 120 ringgit", "Christmas tree", 120], ["Bought a bonsai tree 85 ringgit", "bonsai tree", 85]] as const) {
+    const read = fix(said);
+    const data = built(SHOP, read);
+    assert.equal(data.price, price, said);
+    assert.match(String(nameFields(SHOP.fields, [data], [], [], read)[0].product), new RegExp(`(?:^|\\s)${item}$`, "i"), said);
+  }
+});
+
+test("a value nobody said is not stored: a running total becomes the amount said", () => {
+  const JARS = table([field("jar", "Jar", "text"), field("amount", "Amount", "currency"), field("date", "Date", "date", { defaultNow: true })]);
+  const GOALS = table([field("goal", "Goal", "text"), field("target", "Target", "currency"), field("added", "Added", "currency")]);
+  const FUND = table([field("fund", "Fund", "text"), field("deposit", "Deposit", "currency"), field("note", "Note", "text")]);
+  const cases: [RecordTable, string, Record<string, unknown>, string, number][] = [
+    [JARS, "put fifty into the holiday jar", { jar: "holiday", amount: 1250 }, "amount", 50],
+    [JARS, "added 30 ringgit to the rainy day jar", { jar: "rainy day", amount: 530 }, "amount", 30],
+    [GOALS, "put twenty five into the bike goal", { goal: "bike", added: 325 }, "added", 25],
+    [FUND, "deposit 200 into the emergency fund", { fund: "emergency", deposit: 4200 }, "deposit", 200],
+  ];
+  for (const [t, said, row, key, v] of cases) {
+    const g = groundNumbers(t.fields, [row], parseValues(said, ctx), [], said);
+    assert.equal(g.rows[0][key], v, said);
+    assert.deepEqual(g.fixes, [{ field: key, from: row[key], to: v, why: "unsaid" }], said);
+    assert.equal(polishRows(said, parseValues(said, ctx), t.fields, [row])[0][key], v, said);
+  }
+  // A said value another field holds is that field's: the total nobody said takes the other one.
+  const both = "put 25 into the bike goal, target 800";
+  assert.deepEqual(groundNumbers(GOALS.fields, [{ goal: "bike", target: 800, added: 825 }], parseValues(both, ctx), [], both).rows[0], { goal: "bike", target: 800, added: 25 });
+  // Two said amounts that could both be it: neither is guessed.
+  const two = "moved 40 from the trip jar and 60 from the gift jar";
+  assert.equal(groundNumbers(JARS.fields, [{ jar: "trip", amount: 1100 }], parseValues(two, ctx), [], two).rows[0].amount, null);
+  // Worked out from what was said is kept: a per-item split, a k × N total, the total of the amounts said, a count word.
+  const BOOKSHOP = table([field("item", "Item", "text"), field("qty", "Qty", "number"), field("price", "Price", "currency")]);
+  const kept: [RecordTable, string, Record<string, unknown>, string][] = [
+    [BOOKSHOP, "3 notebooks for 30 ringgit", { item: "notebooks", qty: 3, price: 10 }, "price"],
+    [BOOKSHOP, "4 pens at 2.50 each", { item: "pens", qty: 4, price: 10 }, "price"],
+    [SHOP, "cake 12 ringgit and candles 3 ringgit", { product: "cake and candles", price: 15 }, "price"],
+    [BOOKSHOP, "a couple of mangoes for 10 ringgit", { item: "mangoes", qty: 2, price: 5 }, "price"],
+    [JARS, "put fifty into the holiday jar", { jar: "holiday", amount: 50 }, "amount"],
+  ];
+  for (const [t, said, row, key] of kept) assert.equal(groundNumbers(t.fields, [row], parseValues(said, ctx), [], said).rows[0][key], row[key], said);
+  // The past-rows protection still comes first: the jar's old target the model copied is null, not the amount said.
+  const t = "add twenty to the bike pot";
+  assert.deepEqual(groundNumbers(POTS.fields, [{ pot: "bike", goal: 800, saved: 20 }], parseValues(t, ctx), [{ pot: "bike", goal: 800, saved: 120 }], t).rows[0], { pot: "bike", goal: null, saved: 20 });
+});
