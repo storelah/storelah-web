@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 
 import { Text } from "@/ui/Text";
-import { badgeLook, FONTS, RADII, SPACE, TYPE, useInk, type BadgeTone } from "@/ui/tokens";
+import { badgeLook, RADII, SPACE, TEXT, useInk, type BadgeTone } from "@/ui/tokens";
 
 /** A row's room above and below its words: `regular` for the cards, `compact` where rows are counted to fit (Today). */
 export const ROW_PAD = { regular: SPACE.sm + SPACE.xs, compact: SPACE.sm } as const;
@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     borderCurve: "continuous",
   },
-  badgeText: { fontFamily: FONTS.medium, fontSize: TYPE.sm, lineHeight: 16 },
+  badgeText: TEXT.eyebrow,
   row: { flexDirection: "row", alignItems: "center", gap: GAP },
   compact: { minHeight: COMPACT_ROW_HEIGHT },
   body: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: GAP },

@@ -21,10 +21,10 @@ import { clock } from "@/features/logs/MiniPlayer";
 import { useDockStore } from "@/store/dock";
 import { useDisplayPrefs } from "@/ui/display-prefs";
 import { Text } from "@/ui/Text";
-import { FONTS, HOME, RADII, SPACE } from "@/ui/tokens";
+import { HOME, RADII, SPACE, TEXT } from "@/ui/tokens";
 
 import { SWITCHER_HEIGHT } from "./AppSwitcher";
-import { SWEEP_STOPS, WORD_LINE, WORD_SIZE, useSweep, useWordGlyphs } from "./shiny";
+import { SWEEP_STOPS, WORD_LINE, useSweep, useWordGlyphs } from "./shiny";
 
 /** One pass of the light across the word. */
 const SWEEP_MS = 2000;
@@ -152,15 +152,9 @@ const styles = StyleSheet.create({
     // As tall as the switcher it stands in for, so the card below does not move as recording starts.
     minHeight: Math.max(WORD_LINE, SWITCHER_HEIGHT),
   },
-  word: {
-    fontFamily: FONTS.semibold,
-    fontSize: WORD_SIZE,
-    lineHeight: WORD_LINE,
-    letterSpacing: -0.6,
-    color: HOME.shinyLight,
-  },
-  // On the word's baseline: the word's line is 36 pt, the timer's 22.
-  timer: { paddingTop: 10 },
+  word: { ...TEXT.title, color: HOME.shinyLight },
+  // On the word's baseline: the word's line is 30 pt, the timer's 22.
+  timer: { paddingTop: 6 },
   card: {
     marginHorizontal: SPACE.md,
     minHeight: 194,

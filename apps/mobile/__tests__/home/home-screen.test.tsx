@@ -284,8 +284,8 @@ describe("Home", () => {
   });
 
   it("lists as many of today's entries as fit under the sheet, fewer as the sheet grows to its cap", () => {
-    // An 852 pt screen: the sheet's own parts take 255 pt (59 status bar, 68 for the date with the wordmark beside it,
-    // 12 above the glance, 12 + 88 for "Open Money", 16 foot), so its cap (55 %, 468.6 pt) leaves the glance 213.6 pt.
+    // An 852 pt screen: the sheet's own parts take 197 pt (59 status bar, 62 for the date with the wordmark beside it,
+    // 8 above the glance, 12 + 44 for "Open Money", 12 foot), so its cap (55 %, 468.6 pt) leaves the glance 271.6 pt.
     todayRows = Array.from({ length: 8 }, (_, i) => ({
       id: `r${i}`,
       seq: 20 - i,
@@ -298,12 +298,12 @@ describe("Home", () => {
       act(() => {
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // A short glance (120 pt): 852 − 355 sheet − 94 down to the orb's top = 403 pt of band, less the 44 pt switcher
-    // and the 20, 12 and 24 pt gaps: 303 pt, less the card's head and foot (56 pt): 4 rows of 56 pt.
+    // A short glance (120 pt): 852 − 317 sheet − 94 down to the orb's top = 441 pt of band, less the 42 pt switcher
+    // and the 12, 12 and 24 pt gaps: 351 pt, less the card's 50 pt head: 5 rows of 56 pt.
     glance(120);
-    expect(listed()).toBe(4);
+    expect(listed()).toBe(5);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
-    // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 133.4 pt for rows, so 2 whole rows,
+    // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 149.4 pt for rows, so 2 whole rows,
     // never half of a third.
     glance(600);
     expect(listed()).toBe(2);
@@ -313,10 +313,10 @@ describe("Home", () => {
   it("keeps the band's spacing fixed and grows the sheet so a short card ends 24 pt over the orb", () => {
     show();
     const gaps = screen.getAllByTestId("home-band-gap");
-    // Sheet to switcher 20 pt, switcher to card 12 pt; the foot runs to the bar's top edge, 20 pt at least (the orb
+    // Sheet to switcher 12 pt, switcher to card 12 pt; the foot runs to the bar's top edge, 20 pt at least (the orb
     // sits 4 pt into the 64 pt pill).
     expect(gaps).toHaveLength(3);
-    expect(gaps[0]).toHaveStyle({ height: 20 });
+    expect(gaps[0]).toHaveStyle({ height: 12 });
     expect(gaps[1]).toHaveStyle({ height: 12 });
     expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 20 });
     // The page runs to the bar's top edge (64 pt pill over the 34 pt home indicator), not to the inset rows clear.
@@ -327,10 +327,10 @@ describe("Home", () => {
       fireEvent(screen.getByTestId("home-today-slot"), "layout", { nativeEvent: { layout: { height: 150 } } });
       fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height: 120 } } });
     });
-    // 852 − 94 down to the orb = 758; less 20, the 44 pt switcher (a name on its glass pill) and 12, the 150 pt card
-    // and 24: the sheet is held at 508 pt, over its own 355 (how the sheet shares that out is sheetFill's,
+    // 852 − 94 down to the orb = 758; less 12, the 42 pt switcher (a name on its glass pill) and 12, the 150 pt card
+    // and 24: the sheet is held at 518 pt, over its own 317 (how the sheet shares that out is sheetFill's,
     // features/home/layout.ts).
-    expect(screen.UNSAFE_getByType(TopSheet).props.floor).toBe(508);
+    expect(screen.UNSAFE_getByType(TopSheet).props.floor).toBe(518);
   });
 
   it("selects another app from the switcher and lists its open tasks", () => {
@@ -528,8 +528,8 @@ describe("Home", () => {
       show();
       expect(screen.getByText(/Today · RM\s121\.00/)).toBeOnTheScreen();
       heights.push(headHeight(screen.getByTestId("home-today-head")));
-      // Two 22 pt lines over 8 pt of padding, every time.
-      expect(heights).toEqual([52, 52, 52, 52]);
+      // The heading's 22 pt line and the label's 20 over 8 pt of padding, every time.
+      expect(heights).toEqual([50, 50, 50, 50]);
     } finally {
       globalThis.fetch = before;
     }

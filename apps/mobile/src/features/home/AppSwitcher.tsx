@@ -25,7 +25,7 @@ import { useDisplayPrefs } from "@/ui/display-prefs";
 import { GlassSurface } from "@/ui/GlassSurface";
 import { PressableScale } from "@/ui/Pressable";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
-import { DARK_INK, FONTS, HOME, RADII, SPACE } from "@/ui/tokens";
+import { DARK_INK, HOME, RADII, SPACE, TEXT } from "@/ui/tokens";
 
 import { NameShine, useBinName } from "./BinFlight";
 
@@ -34,10 +34,10 @@ const GAP = SPACE.xl;
 /** How far in from the left the selected name sits once the row has scrolled (the name before it peeks in). */
 const PEEK = 64;
 /** The glass pill's room either side of the selected name, and above and below it. */
-const PILL_X = SPACE.md;
-const PILL_Y = SPACE.xs;
-/** A name's line height (styles.name). */
-const NAME_LINE = 36;
+const PILL_X = 14;
+const PILL_Y = 6;
+/** A name's line height (the title role). */
+const NAME_LINE = TEXT.title.lineHeight;
 /** The switcher's height at the default text size: a name on its glass pill. */
 export const SWITCHER_HEIGHT = NAME_LINE + PILL_Y * 2;
 
@@ -209,5 +209,5 @@ const styles = StyleSheet.create({
   pill: { position: "absolute", left: 0, top: -PILL_Y, bottom: -PILL_Y },
   glass: { flex: 1, borderRadius: RADII.pill, borderCurve: "continuous" },
   item: { flexShrink: 0 },
-  name: { fontFamily: FONTS.semibold, fontSize: 30, lineHeight: NAME_LINE, letterSpacing: -0.6 },
+  name: TEXT.title,
 });

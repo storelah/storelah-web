@@ -42,7 +42,7 @@ import { seriesColors } from "@storelah/shared/theme/chart";
 
 import { Chip } from "@/ui/Chip";
 import { Text, type TextProps } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE, toneColor, useAppTheme, useInk, type Tone } from "@/ui/tokens";
+import { COLORS, FONTS, RADII, SPACE, TEXT, TYPE, toneColor, useAppTheme, useInk, type Tone } from "@/ui/tokens";
 
 import { CardTitle, Short } from "../CardParts";
 import { chartModel, type Fmt } from "../charts/model";
@@ -154,7 +154,7 @@ function IconChip({
 
 function Eyebrow({ children, ...rest }: { children: string } & Omit<TextProps, "children">) {
   return (
-    <Text variant="caption" tone="ink3" style={styles.eyebrow} numberOfLines={1} {...rest}>
+    <Text variant="eyebrow" numberOfLines={1} {...rest}>
       {children}
     </Text>
   );
@@ -544,14 +544,13 @@ const styles = StyleSheet.create({
   gridRow: { flexDirection: "row" },
   cell: { flex: 1, minWidth: 0 },
   iconChip: { alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  eyebrow: { fontFamily: FONTS.medium },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   regular: { fontFamily: FONTS.regular },
   medium: { fontFamily: FONTS.medium },
   text: { fontFamily: FONTS.regular, fontSize: TYPE.md, lineHeight: 21 },
   stat: { flexDirection: "row", alignItems: "flex-start", gap: SPACE.sm + 4 },
-  stat24: { marginTop: SPACE.xs, fontFamily: FONTS.regular, fontSize: TYPE.xl, lineHeight: 30, letterSpacing: -0.4 },
+  stat24: { marginTop: SPACE.xs, ...TEXT.figureSm },
   statSmall: { marginTop: SPACE.xs, fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
   compactText: { fontFamily: FONTS.regular, fontSize: TYPE.md, lineHeight: 20, maxWidth: 120, textAlign: "center" },
   compactStat: { fontFamily: FONTS.medium, fontSize: TYPE.lg, lineHeight: 22, letterSpacing: -0.2 },

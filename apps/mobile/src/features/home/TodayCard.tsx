@@ -51,7 +51,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { QuietToast } from "@/ui/Toast";
-import { FONTS, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
+import { HOME, RADII, SPACE, TEXT, useInk } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
 import { rowsThatFit } from "./layout";
@@ -60,10 +60,10 @@ import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, 
 /** Every row's height: the compact list row's, with or without a second line, so the rows that fit are counted exactly. */
 const ROW_HEIGHT = COMPACT_ROW_HEIGHT;
 /**
- * The head's two lines (22 pt each), held by its words' box (not the head, whose padding is in its height): a head
+ * The head's two lines (the heading role's 22 pt over the label role's 20), held by its words' box (not the head, whose padding is in its height): a head
  * still loading, or with no second line, is as tall as one with both, so its rows land where the list's will.
  */
-const HEAD_MIN = 44;
+const HEAD_MIN = TEXT.heading.lineHeight + TEXT.label.lineHeight;
 /** The longest a filed row waits for the list to show its entry. */
 const LIST_WAIT_MS = 4_000;
 
@@ -128,11 +128,11 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     <View style={styles.card} testID="home-today">
       <View style={styles.head} onLayout={onHead} testID="home-today-head">
         <View style={styles.title} accessible accessibilityRole="header">
-          <Text style={styles.headText} tone="ink" numberOfLines={1}>
+          <Text variant="heading" accessibilityRole="none" numberOfLines={1}>
             {`${list.label} in ${bundle.app.name}`}
           </Text>
           {sub ? (
-            <Text style={styles.subText} tone="ink2" tabular numberOfLines={1}>
+            <Text variant="label" tone="ink3" tabular numberOfLines={1}>
               {sub}
             </Text>
           ) : null}
@@ -148,7 +148,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           style={styles.more}
         >
           {total != null ? (
-            <Text style={styles.countText} tone="ink3" tabular numberOfLines={1}>
+            <Text variant="label" tone="ink3" tabular style={styles.countText} numberOfLines={1}>
               {String(total)}
             </Text>
           ) : null}
@@ -186,9 +186,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
             accessibilityLabel={platformLabel("Try Again")}
             testID="home-today-retry"
           >
-            <Text style={styles.due} tone="ink">
-              {platformLabel("Try Again")}
-            </Text>
+            <Text variant="label">{platformLabel("Try Again")}</Text>
           </PressableScale>
         </View>
       ) : null}
@@ -501,17 +499,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: HOME.hairline,
   },
-  headText: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
-  subText: { fontSize: TYPE.lg, lineHeight: 22 },
   // Two lines tall whatever it holds (HEAD_MIN): the loading bar and a lone line sit in its middle.
   title: { flex: 1, minWidth: 0, minHeight: HEAD_MIN, justifyContent: "center" },
   headBar: { width: 140 },
   more: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: SPACE.xs },
-  countText: { fontSize: TYPE.lg, lineHeight: 22, maxWidth: 100 },
+  countText: { maxWidth: 100 },
   row: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   lead: { width: 20, alignItems: "center" },
   text: { flex: 1, minWidth: 0 },
-  due: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20 },
   dismiss: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   bar: { flex: 1 },
 });

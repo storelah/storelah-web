@@ -9,7 +9,7 @@ import type { ConfigOf } from "@storelah/shared/registry/components";
 import { upcomingDayText, upcomingRelative } from "@storelah/shared/render/upcoming";
 
 import { Text } from "@/ui/Text";
-import { FONTS, SPACE } from "@/ui/tokens";
+import { SPACE } from "@/ui/tokens";
 
 import { CardTitle } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
@@ -28,7 +28,7 @@ function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, Compo
   const statusField = ctx.field(config.statusField);
   const overdue = rows.filter((r) => upcomingRelative(today, r).tone === "bad").length;
   const hint = overdue ? (
-    <Text variant="caption" tone="bad" numberOfLines={1} style={styles.hint}>
+    <Text variant="eyebrow" tone="bad" numberOfLines={1} style={styles.hint}>
       {`${overdue} overdue`}
     </Text>
   ) : rows.length ? (
@@ -85,6 +85,6 @@ export const upcomingView = defineView("upcoming", {
 });
 
 const styles = StyleSheet.create({
-  hint: { flexShrink: 0, maxWidth: "50%", fontFamily: FONTS.medium },
+  hint: { flexShrink: 0, maxWidth: "50%" },
   empty: { textAlign: "center", paddingVertical: SPACE.lg },
 });

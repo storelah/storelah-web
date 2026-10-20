@@ -11,7 +11,7 @@
 // swipe past the last app reaches the switcher's "+ New": it opens Build (its templates first) and the pager springs
 // back to the app it came from, so "+ New" is never the selected app.
 //
-// The band keeps the design's fixed spacing (features/home/layout.ts HOME_BAND): the switcher 20 pt under the sheet, the
+// The band keeps the design's fixed spacing (features/home/layout.ts HOME_BAND): the switcher 12 pt under the sheet, the
 // Today card 12 pt under it, and the card's foot 24 pt over the orb's top. The sheet is as tall as the selected app's
 // glance, up to its cap, and the Today card lists as many whole rows as fit between it and the orb; whatever the card
 // leaves (a short list, or less than a row) grows the sheet, so nothing collects between the card and the bar.

@@ -4,13 +4,13 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { Text, type TextProps } from "@/ui/Text";
-import { FONTS, SPACE, TYPE } from "@/ui/tokens";
+import { SPACE, TEXT } from "@/ui/tokens";
 
-/** The card's head: its title in semibold, and a hint across from it (a period, an overdue count). */
+/** The card's head: its title (the cardTitle role), and a hint across from it (a period, an overdue count). */
 export function CardTitle({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
     <View style={styles.title}>
-      <Text style={styles.titleText} numberOfLines={2} accessibilityRole="header">
+      <Text variant="cardTitle" style={styles.titleText} numberOfLines={2} accessibilityRole="header">
         {title}
       </Text>
       {typeof hint === "string" ? (
@@ -34,10 +34,10 @@ export function Short({ short, full, ...rest }: { short: string; full: string } 
 }
 
 export const figureStyles = StyleSheet.create({
-  /** The headline figure (web text-3xl, regular, tight). */
-  big: { fontFamily: FONTS.regular, fontSize: TYPE.xxl, lineHeight: 36, letterSpacing: -0.6 },
-  /** A smaller figure beside a ring. */
-  mid: { fontFamily: FONTS.regular, fontSize: TYPE.xl, lineHeight: 30, letterSpacing: -0.4 },
+  /** The headline figure (the figure role). */
+  big: TEXT.figure,
+  /** A smaller figure beside a ring (the figureSm role). */
+  mid: TEXT.figureSm,
 });
 
 const styles = StyleSheet.create({
@@ -49,6 +49,6 @@ const styles = StyleSheet.create({
     gap: SPACE.sm,
     marginBottom: SPACE.xs,
   },
-  titleText: { flexShrink: 1, fontFamily: FONTS.semibold, fontSize: TYPE.lg, lineHeight: 22, letterSpacing: -0.2 },
+  titleText: { flexShrink: 1 },
   hint: { flexShrink: 0, maxWidth: "50%" },
 });

@@ -3,7 +3,10 @@ import { render, screen } from "@testing-library/react-native";
 import { GlassButton } from "../../src/ui/GlassButton";
 import { CapTextScale, Text, TEXT_SCALE_CAP, type TextVariant } from "../../src/ui/Text";
 
-const VARIANTS: TextVariant[] = ["title", "heading", "body", "label", "caption", "mono"];
+import { TEXT } from "../../src/ui/tokens";
+
+/** Every role of the type scale. */
+const VARIANTS = Object.keys(TEXT) as TextVariant[];
 
 describe("Text", () => {
   it("renders every variant", () => {

@@ -17,7 +17,7 @@ import { Banner } from "@/ui/Banner";
 import { Screen } from "@/ui/Screen";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE } from "@/ui/tokens";
+import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
 import { bylineOf } from "./TemplateCard";
 import { TemplateActions } from "./TemplateActions";
@@ -27,7 +27,7 @@ import { previewToday, specKey, specOf } from "./preview";
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text variant="caption" tone="ink3" accessibilityRole="header" style={styles.sectionTitle}>
+      <Text variant="eyebrow" accessibilityRole="header">
         {title}
       </Text>
       {children}
@@ -185,11 +185,7 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
                 <TemplateAbout goodFor={template.goodFor || template.description} spec={spec} />
                 {draft ? <DraftNote warnings={query.data?.warnings ?? []} /> : null}
                 <View style={styles.preview}>
-                  {draft ? null : (
-                    <Text variant="caption" tone="ink3" style={styles.sectionTitle}>
-                      Shown with sample entries
-                    </Text>
-                  )}
+                  {draft ? null : <Text variant="eyebrow">Shown with sample entries</Text>}
                   <TemplatePreview spec={spec} today={today} memoKey={specKey(template)} />
                 </View>
               </>
@@ -213,7 +209,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.line,
   },
   section: { gap: SPACE.sm },
-  sectionTitle: { fontFamily: FONTS.medium },
   table: { gap: 2 },
   fields: { lineHeight: 18 },
   seen: { flexDirection: "row", alignItems: "baseline", gap: SPACE.md, paddingVertical: SPACE.sm },

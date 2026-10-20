@@ -3,7 +3,7 @@
 import { StyleSheet, View } from "react-native";
 
 import { Text } from "./Text";
-import { FONTS, RADII, useInk } from "./tokens";
+import { RADII, useInk } from "./tokens";
 
 export type ChipTone = "neutral" | "ok" | "warn" | "bad" | "ink";
 
@@ -13,7 +13,7 @@ export function Chip({ tone = "neutral", children, testID }: { tone?: ChipTone; 
   const ink = useInk();
   return (
     <View testID={testID} style={[styles.chip, { backgroundColor: ink.bg, borderColor: ink.line }]}>
-      <Text variant="caption" tone={TEXT_TONE[tone]} tabular style={styles.text} numberOfLines={1}>
+      <Text variant="eyebrow" tone={TEXT_TONE[tone]} tabular numberOfLines={1}>
         {children}
       </Text>
     </View>
@@ -30,5 +30,4 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  text: { fontFamily: FONTS.medium },
 });

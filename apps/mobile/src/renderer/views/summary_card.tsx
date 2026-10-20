@@ -11,7 +11,7 @@ import { compareChip, SUMMARY_PREVIOUS, summaryPeriodHint } from "@storelah/shar
 
 import { Chip } from "@/ui/Chip";
 import { Text } from "@/ui/Text";
-import { FONTS, GLANCE, SPACE } from "@/ui/tokens";
+import { GLANCE, SPACE } from "@/ui/tokens";
 
 import { figureStyles, Short } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
@@ -34,7 +34,7 @@ function SummaryCardView({
   const hint = summaryPeriodHint(ctx.title, config.period);
   return (
     <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
-      <Text variant="caption" tone="ink3" style={styles.eyebrow} numberOfLines={2}>
+      <Text variant="eyebrow" numberOfLines={2}>
         {ctx.title}
       </Text>
       <View style={glance ? styles.glanceBottom : styles.bottom}>
@@ -77,7 +77,6 @@ export const summaryCardView = defineView("summary_card", {
 });
 
 const styles = StyleSheet.create({
-  eyebrow: { fontFamily: FONTS.medium },
   bottom: { marginTop: "auto", paddingTop: SPACE.xs, gap: SPACE.xs },
   glanceBottom: { gap: 0 },
   glanceCompare: { minHeight: GLANCE.chip, flexWrap: "nowrap" },

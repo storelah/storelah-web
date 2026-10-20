@@ -37,7 +37,7 @@ export function rowsThatFit(room: number, row: number, min: number, max: number)
  * The band's spacing under the sheet (the design's): the switcher's row starts `aboveSwitcher` under the sheet's foot,
  * the Today card `belowSwitcher` under the row, and the card's foot stays `aboveOrb` over the top of the bar's orb.
  */
-export const HOME_BAND = { aboveSwitcher: SPACE.md + SPACE.xs, belowSwitcher: SPACE.sm + SPACE.xs, aboveOrb: SPACE.lg };
+export const HOME_BAND = { aboveSwitcher: SPACE.sm + SPACE.xs, belowSwitcher: SPACE.sm + SPACE.xs, aboveOrb: SPACE.lg };
 
 /** From the screen's foot to the top of the bar's orb: the bar's height, less the orb's inset in the pill. */
 export function orbReach(barHeight: number, pill: number, orb: number): number {

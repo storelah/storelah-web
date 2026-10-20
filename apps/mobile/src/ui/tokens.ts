@@ -22,9 +22,9 @@ export const SPACE = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
  * parts inside a card, the gap between a chip and the words beside it, and a chip's height.
  */
 export const GLANCE = {
-  pad: SPACE.md,
+  pad: SPACE.sm + SPACE.xs,
   padY: SPACE.sm + SPACE.xs,
-  stack: SPACE.sm + SPACE.xs,
+  stack: SPACE.sm,
   gap: SPACE.sm,
   chipGap: 6,
   chip: 22,
@@ -41,6 +41,41 @@ export const FONTS = {
   mono: "GeistMono-Regular",
   monoMedium: "GeistMono-Medium",
 } as const;
+
+/**
+ * The type scale: every role text plays in the app, and the only place its size, weight, letter spacing and line live
+ * (Text's variants; the Home reference's roles). Weight is the Geist file: the reference's 400, 500 and 600 are
+ * Geist Regular, Medium and SemiBold, the weights the app embeds. Colour comes with the role (TEXT_TONE), by
+ * importance: what the text is in ink, what qualifies it in ink2, labels and meta in ink3, on the light page and the
+ * dark band alike.
+ */
+export const TEXT = {
+  /** The page's title: Home's weekday, an app page's name. */
+  display: { fontFamily: FONTS.semibold, fontSize: TYPE.xxl, lineHeight: 36, letterSpacing: -0.6 },
+  /** A card's headline figure ("RM 809.00"). */
+  figure: { fontFamily: FONTS.regular, fontSize: TYPE.xxl, lineHeight: 36, letterSpacing: -0.6 },
+  /** A smaller figure, beside a ring or a bar. */
+  figureSm: { fontFamily: FONTS.regular, fontSize: TYPE.xl, lineHeight: 30, letterSpacing: -0.48 },
+  /** A big name: Home's app switcher, a sheet's title. */
+  title: { fontFamily: FONTS.semibold, fontSize: TYPE.xl, lineHeight: 30, letterSpacing: -0.48 },
+  /** A list's or section's head, a button's words ("Saved in Money", "Open Money"). */
+  heading: { fontFamily: FONTS.medium, fontSize: TYPE.lg, lineHeight: 22 },
+  /** A card's title ("Monthly budget"): the body's size and weight, drawn a little tighter. */
+  cardTitle: { fontFamily: FONTS.regular, fontSize: TYPE.lg, lineHeight: 22, letterSpacing: -0.2 },
+  /** Reading text: a row's title, an amount, the date under the weekday. */
+  body: { fontFamily: FONTS.regular, fontSize: TYPE.lg, lineHeight: 22 },
+  /** A smaller line with weight: a list's sub line, a count link, a form label. */
+  label: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20 },
+  /** Meta: a row's second line, a figure's sub line, a hint. */
+  caption: { fontFamily: FONTS.regular, fontSize: TYPE.sm, lineHeight: 16 },
+  /** A card's label over its figure ("Spent this month"), a chip, a badge. */
+  eyebrow: { fontFamily: FONTS.medium, fontSize: TYPE.sm, lineHeight: 16 },
+  /** A chart's axis labels. */
+  axis: { fontFamily: FONTS.regular, fontSize: TYPE.xs, lineHeight: 12 },
+  mono: { fontFamily: FONTS.mono, fontSize: TYPE.md, lineHeight: 20 },
+} as const;
+
+export type TextRole = keyof typeof TEXT;
 
 /** The one elevation in the system: cards. */
 export const CARD_SHADOW = "0 1px 2px rgba(0, 0, 0, 0.08)";
@@ -61,6 +96,22 @@ export const ON_COLOR_RAISED = "rgba(255, 255, 255, 0.16)";
 
 /** Text and icon tones. `accent` and `accentInk` follow the app palette; the rest never do. */
 export type Tone = "ink" | "ink2" | "ink3" | "ok" | "warn" | "bad" | "data" | "accent" | "accentInk" | "onStrong";
+
+/** Each type role's colour unless a Text says otherwise: labels and meta are quiet (ink3), the rest is ink. */
+export const TEXT_TONE: Record<TextRole, Tone> = {
+  display: "ink",
+  figure: "ink",
+  figureSm: "ink",
+  title: "ink",
+  heading: "ink",
+  cardTitle: "ink",
+  body: "ink",
+  label: "ink",
+  caption: "ink3",
+  eyebrow: "ink3",
+  axis: "ink3",
+  mono: "ink",
+};
 
 /** The neutral and status tokens a colour card re-declares for its own box (web `onColorTokens`). */
 const INK_TOKENS = [
@@ -276,7 +327,7 @@ export const HOME = {
   /** The work-in-progress arc of a capture row (the switcher's selected name is the band's plain white ink). */
   active: "#5aa2f6",
   /**
-   * The switcher's other names: white at 35 % on the band (3.1:1 on #0a0a0a, the large-text floor for its 30 pt
+   * The switcher's other names: white at 35 % on the band (3.1:1 on #0a0a0a, the large-text floor for its 24 pt
    * semibold), and at 55 % under Increase Contrast (6.3:1). White, not the band's blue-grey ink3, so they blend.
    */
   idle: "rgba(255, 255, 255, 0.35)",

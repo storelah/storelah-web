@@ -6,7 +6,7 @@ import { contrast } from "@storelah/shared/theme/palettes";
 
 import { CardTitle } from "@/renderer/CardParts";
 import { Badge, COMPACT_ROW_HEIGHT, dueTone, ListItem, ROW_PAD } from "@/renderer/ListItem";
-import { badgeLook, COLORS, DARK_INK, DarkInkProvider, FONTS, HOME, type BadgeTone } from "@/ui/tokens";
+import { badgeLook, COLORS, DARK_INK, DarkInkProvider, HOME, TEXT, type BadgeTone } from "@/ui/tokens";
 
 /** `rgba(r, g, b, a)` laid over a `#rrggbb` ground, as `#rrggbb`. */
 function over(tint: string, ground: string): string {
@@ -47,7 +47,7 @@ function lightInk() {
 }
 
 describe("Badge and the card's head", () => {
-  it("draw one line each, on the page and on the band; the head's title in semibold", () => {
+  it("draw one line each, on the page and on the band; the head's title in the cardTitle role", () => {
     render(
       <>
         <CardTitle title="Due next" hint="1 overdue" />
@@ -58,7 +58,7 @@ describe("Badge and the card's head", () => {
       </>,
     );
     expect(screen.getByRole("header")).toHaveTextContent("Due next");
-    expect(screen.getByRole("header")).toHaveStyle({ fontFamily: FONTS.semibold });
+    expect(screen.getByRole("header")).toHaveStyle(TEXT.cardTitle);
     expect(screen.getByText("2d overdue").props.numberOfLines).toBe(1);
     expect(screen.getByText("Today")).toHaveStyle({ color: HOME.active });
   });

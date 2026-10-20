@@ -40,30 +40,30 @@ import { EASE_IN_OUT, FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { AppThemeProvider, COLORS, FONTS, GLANCE, HOME, RADII, SPACE } from "@/ui/tokens";
+import { AppThemeProvider, COLORS, GLANCE, HOME, RADII, SPACE, TEXT } from "@/ui/tokens";
 
 import { anchorAt, glanceHeight, glanceScrolls, offsetOf, sheetFill, type CardBox } from "./layout";
 import { glanceComponents, homeDate } from "./today";
 
 /** The wordmark's drawn height. */
-const WORDMARK_H = 20;
-/** The weekday's line: large and heavy, the sheet's title. */
-const WEEKDAY_LINE = 40;
-/** The day and month's line under it. */
-const DAY_LINE = 24;
+const WORDMARK_H = 16;
+/** The weekday's line (the display role): the sheet's title. */
+const WEEKDAY_LINE = TEXT.display.lineHeight;
+/** The day and month's line under it (the body role). */
+const DAY_LINE = TEXT.body.lineHeight;
 
 const NO_FILTERS: readonly string[] = [];
 
 /**
- * The sheet's spacing, from the tokens: its inset at the sides (SHEET_INSET), one step between its rows (the date, each
- * glance card, "Open <app>": GLANCE.stack), and "Open <app>" as far from the rounded foot as from the sides.
+ * The sheet's spacing, from the tokens: its inset at the sides (SHEET_INSET), one step between the date and the glance
+ * and between its cards (GLANCE.stack), and "Open <app>" a little further from the last card and from the rounded foot.
  */
 const SHEET_INSET = SPACE.md;
 const GLANCE_TOP = GLANCE.stack;
-const MORE_TOP = GLANCE.stack;
-const SHEET_FOOT = SPACE.md;
-/** "Open <app>": a full-width button as tall and as grey as a glance card, so it reads as the sheet's last card. */
-const MORE_HEIGHT = 88;
+const MORE_TOP = SPACE.sm + SPACE.xs;
+const SHEET_FOOT = SPACE.sm + SPACE.xs;
+/** "Open <app>": a full-width button as grey as a glance card, at the 44 pt touch height. */
+const MORE_HEIGHT = 44;
 /** The header's height before it is measured: the weekday's and the date's lines (the wordmark sits beside them). */
 const HEADER_GUESS = SPACE.xs + WEEKDAY_LINE + DAY_LINE;
 /** The sheet's bottom corners (the design's 36 pt). */
@@ -250,10 +250,10 @@ export function TopSheet({
       <Animated.View style={contentStyle}>
         <View style={styles.header} onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}>
           <View accessible accessibilityLabel={`${date.weekday}, ${date.date}`} style={styles.date} testID="home-date">
-            <Text style={styles.weekday} numberOfLines={1}>
+            <Text variant="display" accessibilityRole="none" numberOfLines={1}>
               {date.weekday}
             </Text>
-            <Text tone="ink3" style={styles.day} numberOfLines={1}>
+            <Text tone="ink3" numberOfLines={1}>
               {date.date}
             </Text>
           </View>
@@ -290,7 +290,7 @@ export function TopSheet({
               style={styles.more}
               testID="home-open"
             >
-              <Text tone="ink" style={styles.moreText} numberOfLines={1}>
+              <Text variant="heading" accessibilityRole="none" style={styles.moreText} numberOfLines={1}>
                 {appName ? `Open ${appName}` : "Open"}
               </Text>
               <Icon name="chevronRight" size={18} tone="ink" strokeWidth={1.7} />
@@ -401,20 +401,17 @@ const styles = StyleSheet.create({
   },
   stack: { gap: GLANCE.stack },
   nothing: { paddingVertical: SPACE.lg, textAlign: "center" },
-  // Geist's heaviest embedded weight; 34 pt, the system's large title.
-  weekday: { fontFamily: FONTS.semibold, fontSize: 34, lineHeight: WEEKDAY_LINE, letterSpacing: -0.8 },
-  day: { fontSize: 18, lineHeight: DAY_LINE },
   moreSlot: { marginTop: MORE_TOP },
   more: {
     minHeight: MORE_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: SPACE.sm,
+    gap: SPACE.xs,
     paddingHorizontal: SPACE.md,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.md,
     borderCurve: "continuous",
     backgroundColor: COLORS.surface,
   },
-  moreText: { flexShrink: 1, fontSize: 17, lineHeight: 22 },
+  moreText: { flexShrink: 1 },
 });
