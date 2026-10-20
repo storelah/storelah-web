@@ -154,8 +154,9 @@ export function generateModel() {
   return chatModel(buildModel.getStore() ?? currentDefaultBuildModel() ?? env.dashscope().generateModel);
 }
 
-export function extractModel() {
-  return chatModel(env.dashscope().extractModel);
+/** The capture's EXTRACT model (QWEN_MODEL_EXTRACT), or `id` when given (the number re-check's stronger model). */
+export function extractModel(id?: string) {
+  return chatModel(id ?? env.dashscope().extractModel);
 }
 
 export type JsonCall<T> = {

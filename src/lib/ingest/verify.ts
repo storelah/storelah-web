@@ -11,14 +11,22 @@
  *              separate said numbers joined into one decimal ("14 and 2" read as 14.2, "50 ringgit and 10" as 50.1) is
  *              always flagged.
  *   dropped    an amount said with a currency word or sign that no row's money field holds and no row's money value is
- *              made from (a total, change, a split), when the entry says two or more such amounts.
+ *              made from (a total, change, a split), when the entry says two or more such amounts. Not an amount whose
+ *              own clause says its money goes the other way than the table's (direction.ts: "income 1500" beside
+ *              "spent 30" in a table of spending), nor one whose clause names a context relation (CONTEXT: change,
+ *              discount, balance, budget, refund, total): such an amount is often rightly in no row, and missing a
+ *              flag only skips a second reading.
  *   duplicate  two rows identical in every field when the entry says that thing once (its name and its numbers once,
  *              and no "each" or count that makes several of them).
  *
- * Pure: the transcript, the parsed values (parse.ts) and the table's fields in, the flags out
+ * The second reading is told which values looked wrong (numberCheckNote): only values the person said or the model
+ * returned, never an example from any app.
+ *
+ * Pure: the transcript, the parsed values (parse.ts), the table's fields and its money direction in, the flags out
  * (agent/tests/number-check.test.ts).
  */
 import type { Field } from "@/lib/db/schema";
+import { clauseDirection, type MoneyDirection } from "./direction";
 import { MINOR_UNIT_WORDS, minorFactor } from "./parse";
 import type { ParsedValues } from "./types";
 import type { NumberCheck } from "@storelah/shared/capture/held-reason";
@@ -28,9 +36,27 @@ type Row = Record<string, unknown>;
 export type NumberFlagKind = "unsaid" | "dropped" | "duplicate";
 export type NumberFlag = { kind: NumberFlagKind; field?: string; value?: number; joined?: boolean };
 
-/** Appended to EXTRACT's prompt when the first reading was flagged: generic, no value or word from the entry. */
+/** Appended to EXTRACT's prompt when the first reading was flagged: generic, no value or word from the entry (numberCheckNote adds the values). */
 export const NUMBER_CHECK_NOTE =
   "Check the numbers: every number must be one the person said, each amount said with a currency belongs to one row (its own row, with no name when none is said), never join two separate numbers into one decimal, and never add a fraction or decimal the person did not say.";
+
+/**
+ * The flagged values listed back to the model after NUMBER_CHECK_NOTE, a line per kind: only values the person said
+ * or the model returned. The rows are never edited; the model reads the entry again.
+ */
+export function numberCheckNote(flags: NumberFlag[]): string {
+  const list = (pick: (f: NumberFlag) => boolean) => [...new Set(flags.filter(pick).map((f) => f.value).filter(isNum))].map(String).join(", ");
+  const lines = [NUMBER_CHECK_NOTE];
+  const unsaid = list((f) => f.kind === "unsaid" && !f.joined);
+  const joined = list((f) => f.kind === "unsaid" && !!f.joined);
+  const dropped = list((f) => f.kind === "dropped");
+  const twice = list((f) => f.kind === "duplicate");
+  if (unsaid) lines.push(`These numbers were not said: ${unsaid}.`);
+  if (joined) lines.push(`These numbers join two separate said numbers into one decimal: ${joined}.`);
+  if (dropped) lines.push(`These amounts said with a currency are in no row: ${dropped}. Each is its own row (its text fields null when the entry names nothing for it), unless it is a total of other rows or money that is not this table's.`);
+  if (twice) lines.push(`These rows were said once but returned more than once (amount ${twice}).`);
+  return lines.join("\n");
+}
 
 const numeric = (f: Pick<Field, "type">) => f.type === "currency" || f.type === "number";
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -49,19 +75,42 @@ const UNIT_FACTORS = [
   3.785411, 0.0295735, 29.5735, // gallons/l, fluid ounces/l, fluid ounces/ml
 ].flatMap((f) => [f, 1 / f]);
 
+/**
+ * Words that make an amount context rather than a thing bought or received: change, a discount, a balance, a budget, a
+ * refund, a total. English and Malay grammar words, no app's own.
+ */
+const CONTEXT =
+  /(?:^|[^\p{L}])(?:change|discount|discounts|discounted|balance|budget|budgeted|refund|refunded|refunds|total|subtotal|remaining|left\s+over|baki|diskaun|potongan|bajet|pulangan|bayaran\s+balik|duit\s+kecil|jumlah|sisa|semua\s+sekali)(?![\p{L}])/iu;
+
+/** The clause around a span: cut at a sentence mark, a comma not inside a number, or a joining word. */
+function clauseAt(transcript: string, [start, end]: [number, number]): string {
+  const cut = /[;!?]|[.,](?!\d)|\s(?:and|but|then|plus|also|dan|tapi|lepas\s+tu|pastu|juga)\s/giu;
+  let from = 0;
+  let to = transcript.length;
+  for (const m of transcript.matchAll(cut)) {
+    const at = m.index ?? 0;
+    if (at + m[0].length <= start) from = at + m[0].length;
+    else if (at >= end) {
+      to = at;
+      break;
+    }
+  }
+  return transcript.slice(from, to);
+}
+
 /** Words that make several identical rows expected ("N each", "both", "setiap", "masing-masing", "per"). */
 const EACH_WORDS = /\b(?:each|both|every|per|setiap|masing|seorang|sorang|sebiji|satu satu)\b/i;
 
 /** The numbers the entry says: the parser's amounts, numbers and quantities (and a two-word price's parts), and any digits. */
-function saidNumbers(transcript: string, parsed: ParsedValues): { values: number[]; separate: number[]; money: number[] } {
+function saidNumbers(transcript: string, parsed: ParsedValues): { values: number[]; separate: number[]; money: { value: number; span: [number, number] }[] } {
   const separate: number[] = [];
-  const money: number[] = [];
+  const money: { value: number; span: [number, number] }[] = [];
   const values: number[] = [];
   for (const c of parsed.candidates) {
     if (c.role === "date" || c.role === "datetime" || !isNum(c.value)) continue;
     separate.push(c.value);
     values.push(c.value, ...(c.parts ?? []));
-    if (c.role === "amount" && c.unit) money.push(c.value);
+    if (c.role === "amount" && c.unit) money.push({ value: c.value, span: c.span });
   }
   for (const m of transcript.matchAll(/\d+(?:[.,]\d+)?/g)) {
     const v = Number(m[0].replace(/,(?=\d{3}\b)/, "").replace(",", "."));
@@ -137,7 +186,7 @@ const occurrences = (text: string, phrase: string) => {
  * What looks wrong about the model's numbers in these rows, given what the entry said; empty when nothing does.
  * Never changes the rows.
  */
-export function numberCheck(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[]): NumberFlag[] {
+export function numberCheck(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[], direction: MoneyDirection | null = null): NumberFlag[] {
   const flags: NumberFlag[] = [];
   const said = saidNumbers(transcript, parsed);
   const minor = minorFactors(transcript);
@@ -170,12 +219,16 @@ export function numberCheck(transcript: string, parsed: ParsedValues, fields: Fi
   // dropped: an amount said as money that no row holds, nor any row's money is made from.
   if (money.length && said.money.length >= 2) {
     const held = rows.flatMap((r) => money.map((f) => r[f.key]).filter(isNum));
-    for (const amount of said.money) {
+    for (const { value: amount, span } of said.money) {
       if (held.some((h) => near(h, amount) || minor.some((k) => near(h, amount * k)))) continue;
       // A total, change or split worked out from it ("paid 50, change 3" saved as 47) keeps it in the reading.
       const others = said.values.filter((s) => !near(s, amount));
       const madeFrom = held.some((h) => others.some((o) => [amount + o, amount - o, o - amount, amount * o, o !== 0 ? amount / o : NaN].some((c) => near(h, c))));
-      if (!madeFrom) flags.push({ kind: "dropped", value: amount });
+      if (madeFrom) continue;
+      // Money going the other way than the table's, or context (change, a discount, a balance): rightly in no row.
+      const clause = clauseAt(transcript, span);
+      const otherWay = direction && clauseDirection(clause) && clauseDirection(clause) !== direction;
+      if (!otherWay && !CONTEXT.test(clause)) flags.push({ kind: "dropped", value: amount });
     }
   }
 
@@ -207,7 +260,7 @@ export type NumberCheckRecord = NumberCheck & { kinds: NumberFlagKind[]; still?:
 
 /**
  * The model's rows checked, and read once more when they look wrong: `first` is the first reading, `again` asks EXTRACT
- * with NUMBER_CHECK_NOTE and returns its rows (null when that call failed). The rows returned are a reading as the
+ * with the first reading's flags (numberCheckNote) and returns its rows (null when that call failed). The rows returned are a reading as the
  * model gave it, never edited: the second one when it was had (it saw the note), else the first. `record` is null
  * when the first reading was not flagged; `record.held` is true when the second reading is flagged too (or could not
  * be had), so the entry is held for the person.
@@ -215,12 +268,12 @@ export type NumberCheckRecord = NumberCheck & { kinds: NumberFlagKind[]; still?:
 export async function checkedReading(
   check: (rows: Row[]) => NumberFlag[],
   first: Row[],
-  again: () => Promise<Row[] | null>,
+  again: (flags: NumberFlag[]) => Promise<Row[] | null>,
 ): Promise<{ rows: Row[]; record: NumberCheckRecord | null }> {
   const flags = check(first);
   if (!flags.length) return { rows: first, record: null };
   const kinds = flagKinds(flags);
-  const second = await again();
+  const second = await again(flags);
   if (!second) return { rows: first, record: { kinds, held: true, still: kinds } };
   const still = check(second);
   return { rows: second, record: still.length ? { kinds, held: true, still: flagKinds(still) } : { kinds, held: false } };

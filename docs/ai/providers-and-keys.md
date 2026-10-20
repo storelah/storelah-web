@@ -28,7 +28,7 @@ Transcript at `output.choices[0].message.content[0].text`; detected language at 
 
 Thinking: Qwen3 hybrid models may reason before answering; the app sends `enable_thinking: false` on every chat call (an 83 s extraction was observed before this). Keep it off for JSON replies.
 
-Env: `DASHSCOPE_BASE_URL`, `QWEN_MODEL_GENERATE` (default qwen3.8-max), `QWEN_MODEL_EXTRACT` (qwen3.8-flash).
+Env: `DASHSCOPE_BASE_URL`, `QWEN_MODEL_GENERATE` (default qwen3.8-max), `QWEN_MODEL_EXTRACT` (qwen3.8-flash), `QWEN_MODEL_RECHECK` (a capture's second reading when its numbers looked wrong; default the generate model).
 
 ## Speech-to-text — OpenRouter `OPENROUTER_API_KEY` (required for voice captures) + `OPENROUTER_STT_MODEL` (default `x-ai/grok-stt-1.0`)
 

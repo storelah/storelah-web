@@ -26,6 +26,15 @@ function generateModelName() {
   return optional("QWEN_MODEL_GENERATE", "qwen3.8-max");
 }
 
+/**
+ * The model EXTRACT is asked again with when the number check flagged its first reading (src/lib/ingest/verify.ts):
+ * QWEN_MODEL_RECHECK, else the generate model, so the second reading comes from a stronger model than the first.
+ * Readable without any secrets (captureConfig reads it).
+ */
+function recheckModelName() {
+  return optional("QWEN_MODEL_RECHECK", generateModelName());
+}
+
 /** Capture speech-to-text is permanently xAI grok on OpenRouter (decision 2026-10-14). */
 const STT_DEFAULT_MODEL = "x-ai/grok-stt-1.0";
 let sttModelWarned = false;
@@ -46,6 +55,7 @@ function sttKeyterms(): boolean {
 
 export const env = {
   generateModelName,
+  recheckModelName,
 
   /**
    * The app's connection: through PgBouncer (transaction pooling) when one is in front of Postgres, else Postgres
@@ -88,6 +98,7 @@ export const env = {
     baseUrl: optional("DASHSCOPE_BASE_URL", "https://dashscope-intl.aliyuncs.com").replace(/\/$/, ""),
     generateModel: generateModelName(),
     extractModel: optional("QWEN_MODEL_EXTRACT", "qwen3.8-flash"),
+    recheckModel: recheckModelName(),
   }),
 
   /**

@@ -150,3 +150,24 @@ export function entryDirection(transcript: string): MoneyDirection | null {
 export function againstDirection(said: MoneyDirection | null, table: MoneyDirection | null): boolean {
   return !!said && !!table && said !== table;
 }
+
+/** Money coming to the speaker, said of one amount: income, a salary, a sale, a payment received. English and Malay. */
+const IN_WORDS =
+  /(?:^|[^\p{L}])(?:income|incomes|received|receive|receiving|salary|salaries|wage|wages|earned|earn|earning|earnings|got\s+paid|get\s+paid|paid\s+me|gaji|pendapatan|terima(?!\s+kasih)|menerima|diterima|dapat\s+gaji|upah|hasil)(?![\p{L}])/iu;
+/** Money going from the speaker, said of one amount: spending, paying, buying. English and Malay. */
+const OUT_WORDS =
+  /(?:^|[^\p{L}])(?:spent|spend|spending|spends|paid|pay|paying|pays|bought|buy|buying|bayar|membayar|dibayar|beli|membeli|belanja|habis)(?![\p{L}])/iu;
+
+/**
+ * Which way one clause's money goes ("income 1500", "spent 30 on rice"): the grammar of who owes whom (entryDirection)
+ * first, else its own receiving or spending words; null when it says neither or both. For a check that only decides
+ * whether to ask again (verify.ts), never for routing.
+ */
+export function clauseDirection(clause: string): MoneyDirection | null {
+  const owed = entryDirection(clause);
+  if (owed) return owed;
+  const incoming = IN_WORDS.test(clause);
+  // "paid me" is money coming in, not the speaker paying.
+  const outgoing = OUT_WORDS.test(clause.replace(/(?:^|[^\p{L}])paid\s+me(?![\p{L}])/giu, " "));
+  return incoming === outgoing ? null : incoming ? "in" : "out";
+}

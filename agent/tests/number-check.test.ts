@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues, type ParseContext } from "@/lib/ingest/parse";
-import { checkedReading, flagKinds, NUMBER_CHECK_NOTE, numberCheck, type NumberFlag } from "@/lib/ingest/verify";
+import { checkedReading, flagKinds, NUMBER_CHECK_NOTE, numberCheck, numberCheckNote, type NumberFlag } from "@/lib/ingest/verify";
+import { clauseDirection, type MoneyDirection } from "@/lib/ingest/direction";
 import { CHECK_AMOUNTS, heldMissing } from "@/lib/held-reason";
 import { captureLine } from "@/lib/ingest/capture-log";
 
@@ -26,7 +27,8 @@ const WEIGHT = [field("food", "Food", "text"), field("kg", "Weight", "number", {
 const RUNS = [field("route", "Route", "text"), field("km", "Distance", "number", { unit: "km" })];
 const JAR = [field("goal", "Goal", "text"), field("saved", "Saved", "currency")];
 
-const check = (transcript: string, fields: Field[], rows: Record<string, unknown>[], c: ParseContext = ctx) => numberCheck(transcript, parseValues(transcript, c), fields, rows);
+const check = (transcript: string, fields: Field[], rows: Record<string, unknown>[], c: ParseContext = ctx, way: MoneyDirection | null = null) =>
+  numberCheck(transcript, parseValues(transcript, c), fields, rows, way);
 const kinds = (flags: NumberFlag[]) => flagKinds(flags);
 
 describe("numberCheck flags", () => {
@@ -71,7 +73,8 @@ describe("numberCheck flags", () => {
 });
 
 describe("numberCheck leaves alone", () => {
-  const clean = (transcript: string, fields: Field[], rows: Record<string, unknown>[], c?: ParseContext) => assert.deepEqual(check(transcript, fields, rows, c), [], transcript);
+  const clean = (transcript: string, fields: Field[], rows: Record<string, unknown>[], c?: ParseContext, way?: MoneyDirection) =>
+    assert.deepEqual(check(transcript, fields, rows, c, way), [], transcript);
 
   test("unit conversions", () => {
     clean("away 2 weeks", SLEEP, [{ what: "away", days: 14 }]);
@@ -108,12 +111,36 @@ describe("numberCheck leaves alone", () => {
     clean("kuih 80 sen", SPEND, [{ item: "kuih", amount: 0.8, date: null }]);
   });
 
+  test("an amount said of money going the other way than the table's", () => {
+    clean("income 1,500, spent 30 ringgit on rice", SPEND, [{ item: "rice", amount: 30, date: null }], ctx, "out");
+    clean("income 1500 ringgit, spent 30 ringgit on rice", SPEND, [{ item: "rice", amount: 30, date: null }], ctx, "out");
+    clean("dapat gaji RM3000, belanja RM20 makan", SPEND, [{ item: "makan", amount: 20, date: null }], ctx, "out");
+    clean("Ali owes me 50 ringgit, lunch 12 ringgit", SPEND, [{ item: "lunch", amount: 12, date: null }], ctx, "out");
+    clean("sold kuih 40 ringgit, paid 15 ringgit for flour", SPEND, [{ item: "kuih", amount: 40, date: null }], ctx, "in");
+    clean("client paid 800 ringgit, bayar RM50 parking", SPEND, [{ item: "client", amount: 800, date: null }], ctx, "in");
+  });
+
+  test("an amount whose clause names a context relation", () => {
+    clean("bought shoes 120 ringgit, discount 20 ringgit", SPEND, [{ item: "shoes", amount: 120, date: null }]);
+    clean("groceries 80 ringgit, budget 300 ringgit this month", SPEND, [{ item: "groceries", amount: 80, date: null }]);
+    clean("lunch 15 ringgit, balance 200 ringgit in the account", SPEND, [{ item: "lunch", amount: 15, date: null }]);
+    clean("got a refund of 30 ringgit and bought a cap 25 ringgit", SPEND, [{ item: "cap", amount: 25, date: null }]);
+    clean("beli baju RM60, baki RM140", SPEND, [{ item: "baju", amount: 60, date: null }]);
+  });
+
   test("an amount put into a jar", () => {
     clean("put fifty into the bicycle fund", JAR, [{ goal: "bicycle", saved: 50 }]);
   });
 
   test("a number not converted for money: fifty ringgit is never 0.5", () => {
     assert.deepEqual(kinds(check("lunch fifty ringgit", SPEND, [{ item: "lunch", amount: 0.5, date: null }])), ["unsaid"]);
+  });
+
+  test("money going the table's own way, or no way said, is still dropped", () => {
+    assert.deepEqual(check("spent 30 ringgit on rice, paid 12 ringgit for parking", SPEND, [{ item: "rice", amount: 30, date: null }], ctx, "out"), [{ kind: "dropped", value: 12 }]);
+    assert.deepEqual(check("sold 3 cakes 30 ringgit, received 12 ringgit tip", SPEND, [{ item: "cakes", amount: 30, date: null }], ctx, "in"), [{ kind: "dropped", value: 12 }]);
+    // The direction only matters when the table has one.
+    assert.deepEqual(check("income 1500 ringgit, spent 30 ringgit on rice", SPEND, [{ item: "rice", amount: 30, date: null }]), [{ kind: "dropped", value: 1500 }]);
   });
 });
 
@@ -159,6 +186,18 @@ describe("checkedReading (EXTRACT mocked)", () => {
     assert.doesNotMatch(NUMBER_CHECK_NOTE, /\d/);
   });
 
+  test("the second reading is told the flagged values, a line per kind", async () => {
+    let told: NumberFlag[] = [];
+    await checkedReading(verify, wrong(), async (flags) => ((told = flags), right()));
+    const note = numberCheckNote(told);
+    assert.ok(note.startsWith(NUMBER_CHECK_NOTE));
+    assert.match(note, /These numbers join two separate said numbers into one decimal: 22\.5\./);
+    assert.match(note, /These amounts said with a currency are in no row: 22, 5\./);
+    assert.equal(numberCheckNote([{ kind: "unsaid", field: "amount", value: 14.5 }]), `${NUMBER_CHECK_NOTE}\nThese numbers were not said: 14.5.`);
+    // Only values said or returned: none of the entry's words.
+    assert.doesNotMatch(note, /coffee|chicken|rice/i);
+  });
+
   test("a held entry asks to check the amounts, and logs a fixed code", () => {
     const decision = { numberCheck: { kinds: ["unsaid"], held: true, still: ["unsaid"] } };
     const m = heldMissing({ decision, collectionId: "c", entries: wrong() }, SPEND);
@@ -170,5 +209,13 @@ describe("checkedReading (EXTRACT mocked)", () => {
     assert.deepEqual([line.held, line.reason, line.numberCheck], ["numbers", "numbers", "unsaid"]);
     // Not held (fixed on the second reading): no question.
     assert.equal(heldMissing({ decision: { numberCheck: { kinds: ["unsaid"], held: false } }, collectionId: "c" }, SPEND), null);
+  });
+});
+
+describe("clauseDirection", () => {
+  test("receiving and spending words, English and Malay", () => {
+    for (const c of ["income 1500 ringgit", "received 200 from Jo", "salary 4000", "gaji RM3000", "Ali owes me 50", "dapat gaji 2000"]) assert.equal(clauseDirection(c), "in", c);
+    for (const c of ["spent 30 ringgit on rice", "paid 12 for parking", "bayar RM50 parking", "beli baju RM60", "I owe Jo 20"]) assert.equal(clauseDirection(c), "out", c);
+    for (const c of ["coffee 5 ringgit", "terima kasih, kopi 3", "she paid me 40 and I paid 10"]) assert.equal(clauseDirection(c), null, c);
   });
 });

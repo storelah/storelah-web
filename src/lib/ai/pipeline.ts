@@ -43,7 +43,7 @@ import { buildRecord, cleanTextSpan, clockAt, ENTRY_TZ, type Clock } from "@/lib
 import { canonicalUnit } from "@/lib/ingest/parse";
 import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
 import { monthFirst } from "@storelah/shared/capture/locale";
-import { checkedReading, NUMBER_CHECK_NOTE, numberCheck } from "@/lib/ingest/verify";
+import { checkedReading, numberCheck, numberCheckNote } from "@/lib/ingest/verify";
 import { decimalSuspects, keepPlaced, oneTake, polishRows, recoverDecimals, sameEntry, type DecimalFix, type TablePast } from "@/lib/ingest/values";
 import { nameFields, namesThing } from "@/lib/ingest/names";
 import { calibrate, tenantCalibration, type Calibrated, type CalibrationTable } from "@/lib/ingest/calibration";
@@ -386,7 +386,15 @@ type Extracted = { entries: Record<string, unknown>[]; ms: number; attempts: num
  * field of each. Select fields are included so items in one sentence can
  * differ ("nasi lemak and a Grab ride" = food + transport).
  */
-async function extractEntries(transcript: string, collection: Pick<CollectionCtx, "label" | "description" | "fields">, now: string, locale: TenantLocale, context?: string | null): Promise<Extracted> {
+async function extractEntries(
+  transcript: string,
+  collection: Pick<CollectionCtx, "label" | "description" | "fields">,
+  now: string,
+  locale: TenantLocale,
+  context?: string | null,
+  /** A model id other than QWEN_MODEL_EXTRACT: the number re-check's (CaptureConfig.recheckModel). */
+  model?: string,
+): Promise<Extracted> {
   const started = Date.now();
   const props: Record<string, unknown> = {};
   for (const f of collection.fields) {
@@ -404,7 +412,7 @@ async function extractEntries(transcript: string, collection: Pick<CollectionCtx
   const entry = { type: "object", properties: props, required: collection.fields.map((f) => f.key), additionalProperties: false };
   const schema = { type: "object", properties: { entries: { type: "array", minItems: 1, items: entry } }, required: ["entries"], additionalProperties: false };
   const { value, attempts } = await withUsageStep("extract", () => generateValidatedJson<{ entries: Record<string, unknown>[] }>({
-    model: extractModel(),
+    model: extractModel(model),
     system: extractSystemPrompt(now, { timeZone: ENTRY_TZ, currency: locale.currency, currencyName: currencyName(locale.currency, locale.locale), monthFirst: monthFirst(locale.locale) }),
     // The person's own earlier entries in this table (memory.ts extractContext), when there are any.
     prompt: context
@@ -835,7 +843,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     const past = pastOf(col);
     const reason = several ?? llmReason(table, text, values, built, cfg) ?? (built.missing.length ? "missing required" : null);
     // A name field holds the noun phrase, not the action said about it (names.ts).
-    if (!reason) return { rows: nameFields(col.fields, [built.data], past.said, past.recent, text), built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0, numbers: null };
+    if (!reason) return { rows: nameFields(col.fields, [built.data], past.said, past.recent, text), built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0, numbers: null, recheckMs: 0 };
     report("extracting");
     // The speculative extraction read the entry with the phrase-end number: not this table's reading when it has no money field.
     const spec = speculative?.table.id === col.id && read.text === transcript ? await speculative.result : null;
@@ -846,7 +854,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       // The LLM failed: the fast-path record is still better than nothing when it has anything in it.
       console.warn(`extraction failed, keeping the fast-path record: ${failureCode(extracted)}`);
       if (isBlankRecord(built.data)) throw extracted;
-      return { rows: polishRows(text, col.fields, [built.data], past), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0, numbers: null };
+      return { rows: polishRows(text, col.fields, [built.data], past), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0, numbers: null, recheckMs: 0 };
     }
     // The model's rows made right where the transcript can tell (src/lib/ingest/values.ts): text values without filler,
     // a repeated take one row, name fields their noun phrase (its numbers as the model read them), the value the record
@@ -858,12 +866,15 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     // once more with a short note, and held for the person when the second reading looks wrong too. No value is ever
     // changed here; the extra call only runs on a flagged reading.
     const again: { read: Extracted | null } = { read: null };
+    // The second reading comes from a stronger model (CaptureConfig.recheckModel, QWEN_MODEL_RECHECK), told which values
+    // looked wrong; its timeout, retry and repair are EXTRACT's own.
+    const direction = tableDirection(col);
     const checked = await checkedReading(
-      (rows) => numberCheck(text, values, col.fields, rows),
+      (rows) => numberCheck(text, values, col.fields, rows, direction),
       polish(extracted.entries),
-      async () => {
-        const note = [contextFor(col), NUMBER_CHECK_NOTE].filter(Boolean).join("\n\n");
-        const second = await extractEntries(text, col, clock.now, locale, note).catch((e: Error) => {
+      async (flags) => {
+        const note = [contextFor(col), numberCheckNote(flags)].filter(Boolean).join("\n\n");
+        const second = await extractEntries(text, col, clock.now, locale, note, cfg.recheckModel).catch((e: Error) => {
           console.warn(`[capture] number re-check failed: ${failureCode(e)}`);
           return null;
         });
@@ -873,7 +884,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     );
     const ms = extracted.ms + (again.read?.ms ?? 0);
     const attempts = extracted.attempts + (checked.record ? (again.read?.attempts ?? 1) : 0);
-    return { rows: checked.rows, built, path, reason, extracted: again.read ?? extracted, ms, wait: Date.now() - e0, attempts, numbers: checked.record };
+    return { rows: checked.rows, built, path, reason, extracted: again.read ?? extracted, ms, wait: Date.now() - e0, attempts, numbers: checked.record, recheckMs: again.read?.ms ?? 0 };
   };
 
   // Held for confirmation (the record button opens a drawer to settle it by voice): "none of these" won but it is
@@ -912,6 +923,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       stage("extract", first.ms);
       timings.extractWait = Date.now() - decided;
       timings.extractLlm = first.path === "fast" ? 0 : 1;
+      if (first.numbers) {
+        timings.extractRecheck = 1;
+        timings.extractRecheckMs = first.recheckMs;
+      }
       const suggestions: CaptureSuggestion[] = top.map((s, i) => {
         const col = tableOf(s.tableKey);
         const read = i === 0 ? null : priced(col);
@@ -985,6 +1000,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   if (out.numbers) {
     decisionJson.numberCheck = out.numbers;
     timings.extractRecheck = 1;
+    timings.extractRecheckMs = out.recheckMs;
   }
   const extraction = out.extracted ? { entries: out.extracted.entries } : { fast: out.built.data };
 

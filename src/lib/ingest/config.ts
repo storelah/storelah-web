@@ -2,6 +2,7 @@
  * Tunables of the web capture pipeline (src/lib/ai/pipeline.ts), all from the environment so the benchmark can move
  * them without a code change. Read on every capture (cheap), so a changed env applies on the next request in dev.
  */
+import { env as appEnv } from "@/lib/env";
 
 /** A number from the environment (`env`, process.env by default): `fallback` when it is unset, blank, not a number or below `min`. */
 export function envNum(name: string, fallback: number, min = -Infinity, env: Record<string, string | undefined> = process.env): number {
@@ -91,6 +92,11 @@ export type CaptureConfig = {
   dedupWindowMs: number;
   /** Whether a spoken whole number far above a field's usual amounts is read as a price whose point was lost (CAPTURE_DECIMAL_RECOVERY; 0 = off). */
   decimalRecovery: boolean;
+  /**
+   * The model EXTRACT is asked again with when the number check flagged its first reading (verify.ts): stronger than
+   * the first pass (QWEN_MODEL_RECHECK; default the generate model, QWEN_MODEL_GENERATE).
+   */
+  recheckModel: string;
 };
 
 export function captureConfig(): CaptureConfig {
@@ -120,5 +126,6 @@ export function captureConfig(): CaptureConfig {
     schemaCacheMs: envNum("CAPTURE_SCHEMA_CACHE_MS", 45_000),
     dedupWindowMs: envNum("CAPTURE_DEDUP_WINDOW_MS", 10_000),
     decimalRecovery: envNum("CAPTURE_DECIMAL_RECOVERY", 1) !== 0,
+    recheckModel: appEnv.recheckModelName(),
   };
 }
