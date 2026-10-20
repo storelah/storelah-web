@@ -17,6 +17,7 @@
  * person was away are reported.
  */
 import type { CaptureResponse, CaptureStep, StageDetail } from "../domain/dto";
+import { heldReason } from "./held-reason";
 import { afterUpload, classify, due, expired, heldBack, isFinal, isHeldBack, LEASE_MS, newItem, newKey, ownedBy, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
 
 export type CaptureCard = {
@@ -372,8 +373,11 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     }
     const at = wasRouted ? `${key}:final` : key;
     const waiting = status === "needs_confirmation";
-    const unfilled = waiting && !!(view.capture.decision as { unfilled?: string }).unfilled;
-    const needs = waiting ? (unfilled ? "details" : "choose") : undefined;
+    // Classified as its Notifications row classifies it (heldReason): a hold on a known table for its details (one it
+    // could not fill in, a number that reads two ways, the agent's question) is "details", anything else "choose".
+    const c = view.capture;
+    const missing = waiting && heldReason({ decision: c.decision, collectionId: c.collectionId ?? routedTo, entries: c.entries }).kind === "missing";
+    const needs = waiting ? (missing ? "details" : "choose") : undefined;
     const discarded = status === "discarded";
     const error = filed || discarded ? undefined : waiting ? NEEDS_NOTICE : (view.capture.error ?? undefined);
     setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: needs === "choose", needs, discarded, result: view, error });

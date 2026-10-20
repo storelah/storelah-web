@@ -1,6 +1,11 @@
 // Native modules the foundation renders through. The hand-written mocks for the rest live in __mocks__/
 // (03-ARCHITECTURE.md §3); jest picks them up automatically and each one's state is cleared after every test.
 import "react-native-gesture-handler/jestSetup";
+import { configure } from "@testing-library/react-native";
+
+// findBy* and waitFor wait up to 5 s instead of 1 s: a suite's first screen under the parallel gate run can take longer
+// than 1 s to mount (cold module graph), which failed findByText on a page that renders correctly (testTimeout: 15 s).
+configure({ asyncUtilTimeout: 5_000 });
 
 jest.mock("react-native-keyboard-controller", () => require("react-native-keyboard-controller/jest"));
 // The worklets runtime is native; both libraries ship JS-only stand-ins (animations jump to their end value).

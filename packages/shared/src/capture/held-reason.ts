@@ -25,9 +25,30 @@ export type Unfilled = "nothing_found" | "no_usable_values" | "extract_failed" |
 /** How a routed entry's hold reason starts (captures.error); the rest says what went wrong. */
 export const UNFILLED_PREFIX = "Couldn't fill in the details.";
 
+/**
+ * A spoken whole number the pipeline also read as hundredths ("1299" heard, 12.99 the person's usual amount there):
+ * `decision.decimalsRecovered`. Both readings are plausible, so the entry is held in its table with the hundredths
+ * reading filled in and a question naming both. `digits`: the decimals of the field's currency when it has other than
+ * two (3 for KWD's 1.299); older captures without it show at least two and every decimal `to` has.
+ */
+export type AmountReading = { field: string; from: number; to: number; digits?: number };
+
+/**
+ * The model's numbers looked wrong on its first reading and again when asked once more (`decision.numberCheck`, from
+ * the pipeline's check, src/lib/ingest/verify.ts): `held` when the entry was held for the person to check them. The
+ * values are kept as the model read them.
+ */
+export type NumberCheck = { kinds: string[]; held: boolean; still?: string[] };
+/** The question a held entry with numbers to check asks. */
+export const CHECK_AMOUNTS = "Check the amounts.";
+
 type Decision = {
   agent?: boolean;
   unfilled?: Unfilled;
+  decimalsRecovered?: AmountReading[];
+  numberCheck?: NumberCheck;
+  /** EXTRACT failed on an entry sent to it for its numbers: the fast path's reading is held for the person to check. */
+  extractFailed?: boolean;
   reason?: string;
   suggestions?: { collectionId: string; appName: string; label: string; probability: number; entries?: Record<string, unknown>[] }[];
   alternatives?: { collectionId: string; tableKey: string; table: string; app: string; probability: number }[];
@@ -64,11 +85,25 @@ export function heldPlaces(capture: CaptureLike): HeldPlace[] {
   return [...offered].sort((a, b) => b.probability - a.probability).filter((p, n, list) => list.findIndex((o) => o.collectionId === p.collectionId) === n);
 }
 
+/** "Was the amount 12.99 or 1299?": both readings of a number heard without its point (the first one, when several). */
+export function amountQuestion(readings: readonly AmountReading[], fields?: readonly Pick<FieldLike, "key" | "label">[]): string {
+  const r = readings[0];
+  if (!r) return "What was the amount?";
+  const label = fields?.find((f) => f.key === r.field)?.label?.trim().toLowerCase();
+  const digits = r.digits ?? Math.max(2, (String(r.to).split(".")[1] ?? "").length);
+  return `Was ${label ? `the ${label}` : "it"} ${r.to.toFixed(Math.min(digits, 20))} or ${r.from}?`;
+}
+
 /**
- * A hold on a known table, waiting on details: those fields' keys and the question. Two kinds:
+ * A hold on a known table, waiting on details: those fields' keys and the question. Four kinds:
  *  - the pipeline's routed entry it could not fill in (`decision.unfilled`): the fields the held row leaves empty, or
  *    every field when its values were there but could not be saved (invalid, or the table full), and `any` (one value
  *    is enough to save it);
+ *  - the pipeline's routed entry with a number that reads two ways (`decision.decimalsRecovered`): those fields, and a
+ *    question naming both readings (amountQuestion);
+ *  - the pipeline's routed entry whose numbers looked wrong on two readings (`decision.numberCheck.held`): the
+ *    table's number and money fields, and "Check the amounts."; the same for one whose numbers EXTRACT failed to read
+ *    (`decision.extractFailed`), held with the fast path's reading;
  *  - the voice agent's (the agent's `missing`; for an unclear date, which it does not list, the table's date fields),
  *    with its question.
  * Null for every other hold. Without `fields` (a Notifications row, which does not load its table's columns) both still count,
@@ -84,6 +119,14 @@ export function heldMissing(capture: CaptureLike, fields?: FieldLike[]): { keys:
     const checkAll = d.unfilled === "no_usable_values" || d.unfilled === "table_full" || !empty.length;
     const keys = (checkAll ? (fields ?? []) : empty).map((f) => f.key);
     return { keys, question: "What should be saved?", any: true };
+  }
+  if (d.decimalsRecovered?.length && capture.collectionId && !d.suggestions?.length && !d.agent) {
+    const keys = [...new Set(d.decimalsRecovered.map((r) => r.field))];
+    return { keys, question: amountQuestion(d.decimalsRecovered, fields) };
+  }
+  if ((d.numberCheck?.held || d.extractFailed) && capture.collectionId && !d.suggestions?.length && !d.agent) {
+    const keys = (fields ?? []).filter((f) => f.type === "currency" || f.type === "number").map((f) => f.key);
+    return { keys, question: CHECK_AMOUNTS };
   }
   if (!d.agent || !capture.collectionId || (d.candidateKeys?.length ?? 0) > 1) return null;
   const unclearDate = !d.missing?.length && d.reason === "ambiguous_value";

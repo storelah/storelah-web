@@ -3,6 +3,7 @@ import { guardApi, requireAccess } from "@/lib/access";
 import { confirmCapture, discardCapture, heldCaptureState, NOT_HELD } from "@/lib/ai/pipeline";
 import { rateLimit } from "@/lib/rate-limit";
 import { limitErrorMessage } from "@/lib/record-limits";
+import { isBlankRecord } from "@/lib/registry/validate";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureAction, captureEntries, jsonObject } from "@/lib/route-checks";
 import { captureView } from "@/lib/ingest/capture-jobs";
@@ -46,8 +47,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
   if (!action) return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   // A confirm's rows must each be an object; checked before the capture is looked up or anything is counted (as
   // /api/records checks its row). A discard sends none.
+  // Rows sent with no value at all are refused here too, before the quota (confirmCapture's own check, editedRows, also
+  // drops keys the table does not have; it needs the table, so it runs after the count).
   const entries = action === "confirm" ? captureEntries(body) : [];
-  if (!entries) return NextResponse.json({ ok: false, errors: ["Fill in at least one field."] }, { status: 400 });
+  if (!entries || (entries.length > 0 && entries.every(isBlankRecord))) return NextResponse.json({ ok: false, errors: ["Fill in at least one field."] }, { status: 400 });
   // Looked up before anything is counted: a capture this workspace does not have is not found (as GET says), and one
   // no longer held is refused, without using up the person's weekly Ingest quota on a request that saves nothing.
   const held = await heldCaptureState(tenantId, id);

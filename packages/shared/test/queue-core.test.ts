@@ -302,6 +302,19 @@ test("queue: routed then held for its details gets its own quiet card that needs
   assert.deepEqual(t.q.pending(), []);
 });
 
+test("queue: routed then held for a number that reads two ways needs details, not a place", async () => {
+  const t = setup();
+  uploads(t, accepted);
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(0);
+  await t.push(view("processing", { stage: "routed", stageDetail: { collectionId: "col" } }));
+  await t.push(view("needs_confirmation", { decision: { decimalsRecovered: [{ field: "amount", from: 1299, to: 12.99 }] }, collectionId: "col" }));
+  const last = t.q.snapshot()[1];
+  assert.equal(last.needs, "details");
+  assert.equal(last.held, false);
+  assert.deepEqual(unsavedOf(last), { state: "needs", text: "Add details" });
+});
+
 test("queue: held (not sure where it goes) and failed settle in place; recheck shows the settled outcome", async () => {
   const t = setup();
   uploads(t, accepted);
@@ -354,6 +367,8 @@ test("queue: a card that ends without a save reads as its Notifications row: the
   const endings = [
     view("needs_confirmation"),
     view("needs_confirmation", { decision: { unfilled: "nothing_found" }, collectionId: "col", collection: spend }),
+    // A number that reads two ways, held in the table it was routed to: its details, not where it goes.
+    view("needs_confirmation", { decision: { decimalsRecovered: [{ field: "amount", from: 1299, to: 12.99 }] }, collectionId: "col", collection: spend }),
     view("discarded"),
     view("failed", { error: "Model down." }),
     // A status this client does not know yet.

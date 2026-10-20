@@ -11,9 +11,11 @@ src/prompts/
 │       ├── system.ts              the design rules + registry schemas
 │       └── user.ts                the person's sentence
 ├── PROMPTS-INGEST-DATA/
-│   ├── README.md                  steps in order: TRANSCRIBE → DECIDE → EXTRACT → VALIDATE/GATE
+│   ├── README.md                  steps in order: TRANSCRIBE → REPAIR/PARSE → DECIDE → EXTRACT → VALUES → GATE
+│   │                              (how the derived context fits together: docs/AI-ENGINEERING/INGEST-INTELLIGENCE.md)
 │   │                              (TRANSCRIBE has no prompt file: grok-stt, src/lib/ai/asr.ts)
-│   ├── DECIDE/questions.ts        the Jev questions: app, table, labels
+│   ├── DECIDE/questions.ts        the Jev questions: route (every table + none), labels, picks
+│   ├── DECIDE/cards.ts            each table described from its schema (field kinds, units, choices)
 │   ├── DECIDE/fallback.ts         the same questions for Qwen when Jev is absent
 │   └── EXTRACT/
 │       ├── system.ts              row-splitting, number and date rules

@@ -3,6 +3,7 @@ import { guardApi } from "@/lib/access";
 import { captureLog } from "@/lib/apps";
 import { currentTenantId } from "@/lib/db/tenant";
 import { isUuid } from "@/lib/route-checks";
+import { failureCode } from "@/lib/ingest/capture-log";
 
 const NO_STORE = { "cache-control": "no-store" };
 
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ ...page, now: new Date().toISOString() }, { headers: NO_STORE });
   } catch (e) {
     // Never the raw error: a database error carries the SQL and the caller's tenant id.
-    console.error("[captures] could not load the log", e);
+    console.error(`[captures] could not load the log: ${failureCode(e)}`);
     return NextResponse.json({ error: "Could not load your entries. Try again." }, { status: 500, headers: NO_STORE });
   }
 }

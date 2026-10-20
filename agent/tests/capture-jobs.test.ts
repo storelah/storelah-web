@@ -144,16 +144,18 @@ test("a scheduled capture is claimed and processed once, with the extra the rout
 test("a throwing attempt is retried with backoff, then the capture is failed with the reason", async () => {
   const { store, rows } = memoryStore(() => 0);
   const sleeps: number[] = [];
+  const logs: string[] = [];
   let calls = 0;
   const jobs = createCaptureJobs({
     store,
     maxAttempts: 3,
     retryDelayMs: 100,
     sleep: async (ms) => void sleeps.push(ms),
-    log: () => {},
+    log: (m) => void logs.push(m),
     process: async () => {
       calls++;
-      throw new Error("speech-to-text timed out");
+      // A failed query's message lists its bound values (drizzle: "Failed query: …\nparams: …").
+      throw Object.assign(new Error("Failed query: update captures\nparams: I spent 12 on lunch,tenant-uuid"), { name: "DrizzleQueryError", cause: { code: "57014" } });
     },
   });
   const { row } = await jobs.accept(job());
@@ -164,8 +166,12 @@ test("a throwing attempt is retried with backoff, then the capture is failed wit
   assert.equal(r.status, "failed");
   assert.equal(r.attempts, 3);
   assert.equal(r.error, giveUpReason(3));
-  // The raw error stays in the server log, never on the row the Notifications page shows.
-  assert.doesNotMatch(r.error ?? "", /speech-to-text timed out/);
+  // Neither the row the Notifications page shows nor the server log carries the error's text: the log names its code.
+  assert.doesNotMatch(r.error ?? "", /lunch|tenant-uuid/);
+  assert.equal(logs.length, 4);
+  for (const m of logs) assert.doesNotMatch(m, /lunch|tenant-uuid|Failed query|params/);
+  assert.match(logs[0], /attempt 1 failed: DrizzleQueryError:57014$/);
+  assert.match(logs[3], /given up after 3 attempts; last error: DrizzleQueryError:57014$/);
 });
 
 test("a retry that succeeds leaves the capture to the pipeline's outcome", async () => {
