@@ -20,11 +20,14 @@ export const LINKS = {
   onboarding: "/onboarding" satisfies Href,
   /** The apps grid, pushed over Home in the Apps tab (the Apps tab button on Home opens it). */
   appsGrid: unbuilt("/apps/all_apps"),
-  /** An app's own screen, on its overview or on `view`. */
-  app: (slug: string, view?: string) =>
-    unbuilt(
-      `/apps/${encodeURIComponent(slug)}${view && view !== "overview" ? `?view=${encodeURIComponent(view)}` : ""}`,
-    ),
+  /** An app's own screen, on its overview or on `view`; `table` is the table My data opens on (by key). */
+  app: (slug: string, view?: string, table?: string) => {
+    const q = [
+      ...(view && view !== "overview" ? [`view=${encodeURIComponent(view)}`] : []),
+      ...(table ? [`table=${encodeURIComponent(table)}`] : []),
+    ];
+    return unbuilt(`/apps/${encodeURIComponent(slug)}${q.length > 0 ? `?${q.join("&")}` : ""}`);
+  },
   /** An app's overview opened from Home's sheet ("View more", or the swipe up): it grows out of the sheet (a fade). */
   appFromSheet: (slug: string) => unbuilt(`/apps/${encodeURIComponent(slug)}?from=${OPENED_FROM_SHEET}`),
   /** The Notifications tab (app/(tabs)/notifications); storelah://logs still lands there (app/logs.tsx). */

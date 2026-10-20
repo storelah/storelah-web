@@ -270,7 +270,9 @@ export function HomeScreen() {
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
   const today = bundle.data?.today ?? localToday();
   const slug = app?.slug;
-  const openAll = useCallback(() => slug && router.push(LINKS.app(slug, "data")), [router, slug]);
+  // My data on the table the card names (it otherwise opens on the one picked there last).
+  const tableKey = collection?.key;
+  const openAll = useCallback(() => slug && router.push(LINKS.app(slug, "data", tableKey)), [router, slug, tableKey]);
 
   // Opening the app out of the sheet. `pull` is the glance pulled past its end (TopSheet writes it); once the page is
   // asked for, the white keeps what the pull gave it and grows with Home's transition until Home is out of sight.

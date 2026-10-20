@@ -116,18 +116,38 @@ beforeEach(() => {
 let client: QueryClient;
 afterEach(() => client?.clear());
 
-function show(bundle = makeBundle()) {
+function show(bundle = makeBundle(), table?: string) {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <DataTables bundle={bundle} />
+      <DataTables bundle={bundle} table={table} />
     </QueryClientProvider>,
   );
 }
 
 const posts = (path: string) => sent.filter((s) => s.method === "POST" && s.path === path);
+
+/** The gym app with a second table, Runs, and its rows served. */
+function twoTables() {
+  const bundle = makeBundle();
+  bundle.collections = [
+    ...bundle.collections,
+    { ...bundle.collections[0], id: C2, key: "runs", label: "Runs", position: 1, recordCount: 1 },
+  ];
+  routes.push((p) =>
+    p === `/api/collections/${C2}/rows`
+      ? json(200, {
+          rows: [{ id: R2, seq: 1, data: { lift: "5 km", kg: 0, day: "2026-10-15" }, source: "form" }],
+          nextCursor: null,
+        })
+      : p === `/api/collections/${C2}/summary`
+        ? json(200, { total: 1, pending: [] })
+        : undefined,
+  );
+  return bundle;
+}
 
 describe("My data", () => {
   it("draws every field as a column, newest first, with the summary's total", async () => {
@@ -267,21 +287,7 @@ describe("My data", () => {
   });
 
   it("shows one table at a time when the app has more, the first at first, and keeps the one picked", async () => {
-    const bundle = makeBundle();
-    bundle.collections = [
-      ...bundle.collections,
-      { ...bundle.collections[0], id: C2, key: "runs", label: "Runs", position: 1, recordCount: 1 },
-    ];
-    routes.push((p) =>
-      p === `/api/collections/${C2}/rows`
-        ? json(200, {
-            rows: [{ id: R2, seq: 1, data: { lift: "5 km", kg: 0, day: "2026-10-15" }, source: "form" }],
-            nextCursor: null,
-          })
-        : p === `/api/collections/${C2}/summary`
-          ? json(200, { total: 1, pending: [] })
-          : undefined,
-    );
+    const bundle = twoTables();
     const view = show(bundle);
     await screen.findByText("Squat");
     expect(screen.getByRole("tab", { name: "Sets", selected: true })).toBeOnTheScreen();
@@ -296,6 +302,34 @@ describe("My data", () => {
     view.unmount();
     show(bundle);
     expect(await screen.findByText("5 km")).toBeOnTheScreen();
+  });
+
+  it("opens on the table a link names over the one picked last, and keeps it as the pick", async () => {
+    const bundle = twoTables();
+    const view = show(bundle);
+    await screen.findByText("Squat");
+    fireEvent.press(screen.getByTestId("data-table-pick-runs"));
+    expect(await screen.findByText("5 km")).toBeOnTheScreen();
+    view.unmount();
+    // Home's Today card links to Sets: My data opens there although Runs was picked.
+    const linked = show(bundle, "sets");
+    expect(await screen.findByText("Squat")).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "Sets", selected: true })).toBeOnTheScreen();
+    linked.unmount();
+    show(bundle);
+    expect(await screen.findByText("Squat")).toBeOnTheScreen();
+  });
+
+  it("ignores a linked table the app does not have", async () => {
+    const bundle = twoTables();
+    const view = show(bundle);
+    await screen.findByText("Squat");
+    fireEvent.press(screen.getByTestId("data-table-pick-runs"));
+    expect(await screen.findByText("5 km")).toBeOnTheScreen();
+    view.unmount();
+    show(bundle, "gone");
+    expect(await screen.findByText("5 km")).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "Runs", selected: true })).toBeOnTheScreen();
   });
 
   it("has no table picker for an app with one table", async () => {

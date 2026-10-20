@@ -195,11 +195,17 @@ export function forgetPickedTables() {
   pickedTables.clear();
 }
 
-export function DataTables({ bundle }: { bundle: AppBundle }) {
+/** `table`: the table a link opens on (Home's Today card), over the one picked last; it becomes the pick. */
+export function DataTables({ bundle, table }: { bundle: AppBundle; table?: string }) {
   const forms = useMemo(() => addFormsFor(bundle), [bundle]);
   const slug = bundle.app.slug;
-  const [picked, setPicked] = useState(() => pickedTables.get(slug));
   const cols = bundle.collections;
+  const [picked, setPicked] = useState(() => {
+    // A key the app no longer has is ignored: the table picked last, or the first, as without a link.
+    if (!table || !cols.some((c) => c.key === table)) return pickedTables.get(slug);
+    pickedTables.set(slug, table);
+    return table;
+  });
   if (cols.length === 0) {
     return (
       <Text tone="ink2" style={styles.empty}>

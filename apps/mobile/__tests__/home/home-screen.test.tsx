@@ -240,7 +240,8 @@ describe("Home", () => {
     fireEvent(screen.getByRole("link", { name: "Expenses, all 19 in Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
-    expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data");
+    // My data on the table the link names, whichever one was picked there last.
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data&table=expenses");
   });
 
   it("holds its words to TEXT_SCALE_CAP under Dynamic Type, so the largest sizes are not cut off", () => {
