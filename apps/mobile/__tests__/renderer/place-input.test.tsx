@@ -74,3 +74,34 @@ describe("Use current location, tapped twice at two places", () => {
     expect(value).toMatchObject({ label: "KLCC Park, Kuala Lumpur", lat: 3.1554 });
   });
 });
+
+describe("a place with no name", () => {
+  it("shows an empty box saying it is the current location, never the coordinates", async () => {
+    const onChange = jest.fn();
+    render(<FieldInput field={field} onChange={onChange} today="2026-10-19" testID="where" />);
+    loc.__set({ ...FIRST, addresses: [] }); // the geocoder knows no name
+    await act(async () => fireEvent.press(screen.getByTestId("where-locate")));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith(
+        "where",
+        expect.objectContaining({ lat: 3.1789, label: "3.17890, 101.70360" }),
+      ),
+    );
+    expect(screen.queryByDisplayValue(/3\.17890/)).toBeNull();
+    expect(screen.getByPlaceholderText("Current location (add a name)")).toBeTruthy();
+  });
+
+  it("keeps words typed before the tap as the person's own (said)", async () => {
+    const onChange = jest.fn();
+    render(<FieldInput field={field} onChange={onChange} today="2026-10-19" testID="where" />);
+    fireEvent.changeText(screen.getByTestId("where"), "My usual loop");
+    loc.__set(FIRST);
+    await act(async () => fireEvent.press(screen.getByTestId("where-locate")));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith(
+        "where",
+        expect.objectContaining({ label: "My usual loop", said: true }),
+      ),
+    );
+  });
+});

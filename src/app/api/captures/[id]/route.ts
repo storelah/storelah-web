@@ -9,6 +9,7 @@ import { captureAction, captureEntries, devicePosition, jsonObject } from "@/lib
 import { locateCapture } from "@/lib/ingest/locate";
 import { captureView } from "@/lib/ingest/capture-jobs";
 import { withUsageRequest } from "@/lib/usage/context";
+import { failureCode } from "@/lib/ingest/capture-log";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -100,7 +101,5 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
  * an entry's values (a place's coordinates included).
  */
 function logFailure(action: string, id: string, e: unknown) {
-  const name = (e as Error | null)?.name ?? "Error";
-  const code = ((e as { cause?: { code?: string } } | null)?.cause ?? (e as { code?: string } | null))?.code;
-  console.error(`[captures] ${action} failed for ${id}: ${name}${code ? ` (${code})` : ""}`);
+  console.error(`[captures] ${action} failed for ${id}: ${failureCode(e)}`);
 }

@@ -18,6 +18,7 @@ import { UNDONE, confirmChanged, confirmMoved, confirmSaved } from "../router/te
 import { keepToEntry } from "./focus";
 import type { SessionState } from "./state";
 import { fireRouter, normaliseText, type FiredCall } from "./turns";
+import { failureCode } from "@/lib/ingest/capture-log";
 
 /** stop: say it and end the turn. answer: say it (when set), then let the LLM reply with `note` in its context. */
 export type Outcome = { kind: "stop"; say: string; route: Route["kind"] } | { kind: "answer"; say: string | null; note: string | null; route: Route["kind"] };
@@ -171,7 +172,7 @@ async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome
         // A new, unrelated entry while a question was open means the user moved on: drop the held one.
         const dropped = !answering && state.pending ? state.pending : null;
         state.pending = null;
-        if (dropped) discardClarification(state.tenantId, state.sessionId, dropped.turnId).catch((e: Error) => console.warn(`[agent] discard clarification failed: ${e.message}`));
+        if (dropped) discardClarification(state.tenantId, state.sessionId, dropped.turnId).catch((e: unknown) => console.warn(`[agent] discard clarification failed: ${failureCode(e)}`));
         state.last = { recordId: res.recordId, tableKey: record.table.key, data: res.data, turnId: entryTurnId };
         state.rememberRecord(res.recordId, entryTurnId);
         publishIngestEvent(
@@ -191,7 +192,8 @@ async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome
         // The table is at MAX_ROWS_PER_TABLE: the insert trigger refused it. Say so rather than "something went wrong".
         const full = limitErrorMessage(e);
         log.detail(turnId, nothing ? "save_nothing" : "save_failed");
-        console.warn(`[agent] save failed on turn ${turnId}: ${(e as Error).message}`);
+        // Name and code only: the insert's message would carry the entry's values (a place's coordinates).
+        console.warn(`[agent] save failed on turn ${turnId}: ${failureCode(e)}`);
         const msg = nothing ? say.nothingToSave : (full ?? say.saveFailed);
         return spoken(msg, { kind: "stop", say: msg, route: "save" });
       }
@@ -209,12 +211,12 @@ async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome
       }
       state.pending = route.pending;
       if (previous && previous.turnId !== route.pending.turnId) {
-        discardClarification(state.tenantId, state.sessionId, previous.turnId).catch((e: Error) => console.warn(`[agent] discard clarification failed: ${e.message}`));
+        discardClarification(state.tenantId, state.sessionId, previous.turnId).catch((e: unknown) => console.warn(`[agent] discard clarification failed: ${failureCode(e)}`));
       }
       const table = route.pending.tableKey ? (schema.tables.find((t) => t.key === route.pending.tableKey) ?? null) : null;
       // Audit row off the hot path: the question is spoken without waiting for it. A held web capture already has its row.
       if (!route.pending.captureId) recordClarification({ tenantId: state.tenantId, sessionId: state.sessionId, source, pending: route.pending, table, routeInfo: info, confidence: route.alternatives[0]?.probability ?? 0, timings: timings() }).catch((e: Error) =>
-        console.warn(`[agent] clarification capture failed on turn ${turnId}: ${e.message}`),
+        console.warn(`[agent] clarification capture failed on turn ${turnId}: ${failureCode(e)}`),
       );
       publishIngestEvent(
         state.room,
@@ -263,7 +265,7 @@ async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome
         return spoken(text, { kind: "stop", say: text, route: "correct" });
       } catch (e) {
         log.db(turnId);
-        console.warn(`[agent] correction ${route.action} failed on turn ${turnId}: ${(e as Error).message}`);
+        console.warn(`[agent] correction ${route.action} failed on turn ${turnId}: ${failureCode(e)}`);
         return spoken(say.correctFailed, { kind: "stop", say: say.correctFailed, route: "correct" });
       }
     }

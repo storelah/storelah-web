@@ -6,6 +6,8 @@
 import { memo, useState } from "react";
 import { StyleSheet, Switch, TextInput, View } from "react-native";
 
+import { isUnnamedHere, placeInputText } from "@storelah/shared/location";
+
 import { optionsOf, type EntryField, type RawValue } from "@/lib/validate";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
@@ -138,6 +140,7 @@ function TypedInput({ field, onChange, today, error, editable = true, testID }: 
  */
 function PlaceInput({ field, onChange, error, editable = true, testID }: FieldInputProps) {
   const [seed, setSeed] = useState({ n: 0, text: "" });
+  const [here, setHere] = useState(false);
   const [typed, setTyped] = useState("");
   return (
     <View style={styles.place}>
@@ -146,10 +149,11 @@ function PlaceInput({ field, onChange, error, editable = true, testID }: FieldIn
         defaultValue={seed.text}
         onChangeText={(text) => {
           setTyped(text);
+          setHere(false);
           onChange(field.key, text);
         }}
         editable={editable}
-        placeholder={field.description || "Where, e.g. KLCC Park"}
+        placeholder={here ? "Current location (add a name)" : field.description || "Where, e.g. KLCC Park"}
         placeholderTextColor={PLACEHOLDER}
         {...typingProps(field.type)}
         accessibilityLabel={fieldLabel(field)}
@@ -163,7 +167,9 @@ function PlaceInput({ field, onChange, error, editable = true, testID }: FieldIn
         onPlace={(place) => {
           // The words shown are the place's own now, not typed: another tap takes the next place's words (web rule).
           setTyped("");
-          setSeed((s) => ({ n: s.n + 1, text: place.label }));
+          // A place with no name shows no coordinates to edit: the box is empty and says it is the current location.
+          setHere(isUnnamedHere(place));
+          setSeed((s) => ({ n: s.n + 1, text: placeInputText(place) }));
           onChange(field.key, place);
         }}
         testID={testID ? `${testID}-locate` : undefined}

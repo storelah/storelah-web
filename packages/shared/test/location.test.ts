@@ -297,3 +297,36 @@ test("placeWords: a place's words for a model or speech, never its coordinates",
   assert.equal(placeWords("Jalan 2, Section 13"), "Jalan 2, Section 13", "numbers inside a name stay");
   assert.equal(placeWords(null), "");
 });
+
+test("Plus Codes and other ways of writing coordinates are never a place's words", async () => {
+  const { placeWords } = await import("../src/location");
+  assert.equal(
+    placeLabel({ name: "5QG4+8R", street: "Jalan Kuantan", city: "Kuala Lumpur" }),
+    "Jalan Kuantan, Kuala Lumpur",
+  );
+  assert.equal(placeLabel({ name: "5QG4+8R", city: "Kuala Lumpur" }), "Kuala Lumpur");
+  assert.equal(placeWords({ label: "5QG4+8R" }), "");
+  assert.equal(placeWords({ label: "5QG4+8R, Kuala Lumpur", lat: 3.1, lng: 101.7 }), "Kuala Lumpur");
+  assert.equal(placeWords("Kuala Lumpur 6PH57VP3+PR"), "Kuala Lumpur");
+  for (const coords of [
+    "3.1789 101.7036",
+    "(3.1789; 101.7036)",
+    "+3.1789,-101.7036",
+    "3.1789° N, 101.7036° E",
+    "3.1789°N 101.7036°E",
+  ]) {
+    assert.equal(placeWords(coords), "", coords);
+  }
+  for (const name of ["7-Eleven", "1 Utama", "Jalan 2, Section 13", "KLCC Park"]) assert.equal(placeWords(name), name);
+});
+
+test("an input never offers a nameless place's coordinates for editing", async () => {
+  const { placeInputText, isUnnamedHere } = await import("../src/location");
+  const nameless = deviceLocation({ lat: 3.1789, lng: 101.7036 });
+  assert.equal(placeInputText(nameless), "");
+  assert.equal(isUnnamedHere(nameless), true);
+  assert.equal(placeDraft(nameless).text, "");
+  assert.equal(placeInputText({ label: "KLCC Park", lat: 3.15, lng: 101.71 }), "KLCC Park");
+  assert.equal(isUnnamedHere({ label: "KLCC Park", lat: 3.15, lng: 101.71 }), false);
+  assert.equal(placeInputText("KLCC Park"), "KLCC Park");
+});

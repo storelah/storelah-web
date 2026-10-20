@@ -10,7 +10,7 @@
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { GpsSignal01Icon } from "@hugeicons/core-free-icons";
-import { asLocation, deviceLocation, placeDraft, syncPlaceDraft, typePlace } from "@storelah/shared/location";
+import { asLocation, deviceLocation, isUnnamedHere, placeDraft, syncPlaceDraft, typePlace } from "@storelah/shared/location";
 import { cx } from "@/components/ui";
 import { browserPosition } from "@/lib/audio/device-location";
 
@@ -44,8 +44,9 @@ export function LocationInput({
       return;
     }
     setState("idle");
+    // Words typed for a place with no coordinates name it; they are the person's own (said), like the server's fillLocation.
     const typed = loc?.label && loc.lat === undefined ? loc.label : null;
-    const place = { ...deviceLocation(pos), ...(typed ? { label: typed } : {}) };
+    const place = { ...deviceLocation(pos), ...(typed ? { label: typed, said: true } : {}) };
     setDraft(placeDraft(place));
     onChange(place);
     onDone?.();
@@ -57,7 +58,8 @@ export function LocationInput({
         autoFocus={autoFocus}
         className={className}
         type="text"
-        placeholder={placeholder ?? "Where, e.g. KLCC Park"}
+        // A place with no name shows no coordinates to edit: the box is empty and says it is the current location.
+        placeholder={isUnnamedHere(value) ? "Current location (add a name)" : (placeholder ?? "Where, e.g. KLCC Park")}
         value={draft.text}
         onChange={(e) => {
           const next = typePlace(e.target.value);

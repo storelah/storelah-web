@@ -75,7 +75,17 @@ export function locationText(value: unknown): string {
 }
 
 /** A label that is only coordinates ("3.17890, 101.70360", "-3.1, 101.7"): what a place with no name is stored as. */
-const COORDS_ONLY = /^\s*-?\d{1,3}(?:\.\d+)?\s*,\s*-?\d{1,3}(?:\.\d+)?\s*$/;
+const COORD = String.raw`[+-]?\d{1,3}(?:\.\d+)?\s*°?\s*[NSEW]?`;
+/**
+ * A label that is only a pair of coordinates, however written: "3.17890, 101.70360", "3.1789 101.7036",
+ * "(3.1789; 101.7036)", "+3.1789,-101.7", "3.1789° N, 101.7036° E". Not a name with a number in it ("7-Eleven",
+ * "1 Utama", "Jalan 2, Section 13").
+ */
+const COORDS_ONLY = new RegExp(String.raw`^\s*\(?\s*${COORD}\s*[,;\s]\s*${COORD}\s*\)?\s*$`, "i");
+/** An Open Location Code ("Plus Code", e.g. "5QG4+8R"): Android's geocoder names a spot it has no name for by one. */
+const PLUS_CODE = /^[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{0,3}$/i;
+// No lookbehind (older Hermes builds): the character before the code is kept by the replacement ("$1").
+const PLUS_CODE_TOKEN = /(^|[^\w+])[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{0,3}(?![\w+])/gi;
 
 /**
  * A place's words for a model or for speech: its label, or "" when the label is only coordinates (no geocoded or said
@@ -87,7 +97,15 @@ export function placeWords(value: unknown): string {
   if (!loc) return "";
   if (COORDS_ONLY.test(loc.label)) return "";
   if (hasCoords(loc) && loc.label === coordsText(loc.lat, loc.lng)) return "";
-  return loc.label;
+  // A Plus Code is a spot about 14 m wide: as precise as coordinates, so it is taken out ("5QG4+8R, Kuala Lumpur" reads
+  // "Kuala Lumpur").
+  const words = loc.label
+    .replace(PLUS_CODE_TOKEN, "$1")
+    .replace(/\s*,\s*(?=,|$)/g, "")
+    .replace(/^\s*,\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return COORDS_ONLY.test(words) ? "" : words;
 }
 
 /** Whether a location has coordinates. */
@@ -255,7 +273,8 @@ export function placeLabel(a: {
   region?: string | null;
 }): string | null {
   const clean = (s: string | null | undefined) => (s ?? "").trim();
-  const name = clean(a.name);
+  // Android names a spot it has no name for by its Plus Code ("5QG4+8R"): as precise as coordinates, so never a name.
+  const name = PLUS_CODE.test(clean(a.name)) ? "" : clean(a.name);
   const street = clean(a.street);
   // iOS names an address by its number and street ("12 Jalan Ampang"): the street reads better on its own.
   // An address named by its number ("84", "84, Jalan Kuantan") reads better as the street alone.
@@ -276,7 +295,23 @@ export function placeLabel(a: {
 export type PlaceDraft = { text: string; stored: unknown };
 
 /** A draft showing `value` as it is stored. */
-export const placeDraft = (value: unknown): PlaceDraft => ({ text: locationText(value), stored: value });
+export const placeDraft = (value: unknown): PlaceDraft => ({ text: placeInputText(value), stored: value });
+
+/**
+ * A place's words as an input shows them for editing: empty for a place with no name (its label only coordinates or a
+ * Plus Code), so editing can never turn the coordinates into a typed place; the input says "Current location" instead.
+ */
+export function placeInputText(value: unknown): string {
+  const loc = asLocation(value);
+  if (!loc) return "";
+  return hasCoords(loc) && !placeWords(loc) ? "" : loc.label;
+}
+
+/** A place set from the device with no name: an input shows "Current location" for it (placeInputText is ""). */
+export const isUnnamedHere = (value: unknown): boolean => {
+  const loc = asLocation(value);
+  return !!loc && hasCoords(loc) && !placeWords(loc);
+};
 
 /** The draft after `text` was typed: the text as typed, reported as the value (null when empty). */
 export const typePlace = (text: string): PlaceDraft => ({ text, stored: text === "" ? null : text });

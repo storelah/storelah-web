@@ -12,7 +12,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { APP_TZ, wallTime, zonedInstant } from "@storelah/shared/clock";
 import type { FieldLike } from "@storelah/shared/domain/dto";
 import { formatValue, localToday } from "@storelah/shared/format";
-import { asLocation, hasCoords, locationText } from "@storelah/shared/location";
+import { asLocation, hasCoords, isUnnamedHere, placeInputText } from "@storelah/shared/location";
 
 import {
   ChoiceChips,
@@ -196,7 +196,8 @@ export function storedValue(field: Pick<Column, "type">, text: string): unknown 
 /** The text a stored value is edited as. */
 function editText(field: Pick<Column, "type">, value: unknown): string {
   if (value == null) return "";
-  if (field.type === "location") return locationText(value);
+  // A place with no name shows no coordinates to edit (placeInputText): the input says "Current location" instead.
+  if (field.type === "location") return placeInputText(value);
   return field.type === "datetime" ? appZoneStamp(value) : String(value);
 }
 
@@ -268,7 +269,11 @@ export function FieldValueInput({
         onChangeText={write}
         onBlur={onDone}
         autoFocus={autoFocus}
-        placeholder={TYPED_FORMAT[field.type]}
+        placeholder={
+          field.type === "location" && isUnnamedHere(draft.stored)
+            ? "Current location (add a name)"
+            : TYPED_FORMAT[field.type]
+        }
         placeholderTextColor={textOn(n.ink3, n)}
         keyboardAppearance={dark ? "dark" : "default"}
         {...typing}

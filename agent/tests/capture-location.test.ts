@@ -44,6 +44,19 @@ test("a place said for a table that keeps one goes to the extraction; no place s
   assert.equal(reason("ran 5 km in the morning, 28 minutes"), null, "'in the morning' is not a place");
 });
 
+test("a failed write is logged by name and code only, never the query's values (a place's coordinates)", async () => {
+  const { failureCode } = await import("@/lib/ingest/capture-log");
+  class DrizzleQueryError extends Error {
+    constructor() {
+      super('Failed query: insert into "records" ("data") values ($1)\nparams: {"where":{"label":"Home","lat":3.1789,"lng":101.7036}}');
+      this.cause = Object.assign(new Error("duplicate key value"), { code: "23505" });
+    }
+  }
+  const logged = failureCode(new DrizzleQueryError());
+  assert.equal(logged, "DrizzleQueryError:23505");
+  assert.doesNotMatch(String(logged), /3\.17|101\.70|params|Home/);
+});
+
 describe("locate: the device's place on a capture's entries", { skip }, () => {
   type Lib = Awaited<ReturnType<typeof load>>;
   async function load() {
@@ -304,5 +317,31 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     const { captureId, recordIds } = await saved(runsId, [{ distance: "not a number", where: null }]);
     assert.equal(await lib.locateCapture(tenantId, captureId, TITIWANGSA), 1);
     assert.equal(((await recordData(recordIds[0])).where as { lat: number }).lat, 3.1789);
+  });
+  test("the voice tools fold every nameless place into one group and never read coordinates out", async () => {
+    const tools = await import("../llm/tools");
+    const schemaMod = await import("../db/schema");
+    const cfg = (await import("../config")).agentConfig();
+    const { visitsId } = await lib.withTenant(tenantId, async (tx) => {
+      const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `walks-${randomUUID().slice(0, 8)}`, name: "Walks", prompt: "walks" }).returning({ id: lib.t.apps.id });
+      const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "walks", label: "Walks" }).returning();
+      await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 0 }]);
+      await tx.insert(lib.t.records).values([
+        { tenantId, collectionId: col.id, data: { where: { label: "3.17890, 101.70360", lat: 3.1789, lng: 101.7036 } } },
+        { tenantId, collectionId: col.id, data: { where: { label: "3.15540, 101.71450", lat: 3.1554, lng: 101.7145 } } },
+        { tenantId, collectionId: col.id, data: { where: { label: "5QG4+8R", lat: 3.1561, lng: 101.7139 } } },
+        { tenantId, collectionId: col.id, data: { where: { label: "KLCC Park", lat: 3.1554, lng: 101.7145 } } },
+      ]);
+      return { visitsId: col.id };
+    });
+    assert.ok(visitsId);
+    const cache = await schemaMod.SchemaCache.create(tenantId, cfg);
+    const deps = { tenantId, schema: () => cache.current(), timeZone: "Asia/Kuala_Lumpur" };
+    const summary = await tools.getSummary(deps, { table: "Walks", period: "all", metric: "count", group_by: "where" });
+    assert.match(summary, /a place with no name: 3 \(3\)/, summary);
+    assert.match(summary, /KLCC Park: 1/);
+    assert.doesNotMatch(summary, /\d+\.\d{3,}|\+8R/);
+    const listed = await tools.getRecords(deps, { table: "Walks", limit: 10 });
+    assert.doesNotMatch(listed, /\d+\.\d{3,}|\+8R/, listed);
   });
 });

@@ -181,7 +181,8 @@ export function UseLocation({
     }
     setState("idle");
     const place = deviceLocation(pos);
-    onPlace(typed?.trim() ? { ...place, label: typed.trim() } : place);
+    // Words typed first name the place; they are the person's own (said), like the server's fillLocation.
+    onPlace(typed?.trim() ? { ...place, label: typed.trim(), said: true } : place);
   };
   return (
     <View style={styles.locate}>
