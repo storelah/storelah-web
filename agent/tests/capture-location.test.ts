@@ -364,4 +364,28 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     assert.ok(ok.ok);
     assert.equal(await lib.locateCapture(tenantId, untouched.id, TITIWANGSA), 1);
   });
+  test("get_summary merges groups that read the same, an average weighted by its values: {10, null} and {4} make 7", async () => {
+    const tools = await import("../llm/tools");
+    const schemaMod = await import("../db/schema");
+    const cfg = (await import("../config")).agentConfig();
+    await lib.withTenant(tenantId, async (tx) => {
+      const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `swims-${randomUUID().slice(0, 8)}`, name: "Swims", prompt: "swims" }).returning({ id: lib.t.apps.id });
+      const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "swims", label: "Swims" }).returning();
+      await tx.insert(lib.t.fields).values([
+        { tenantId, collectionId: col.id, key: "mins", label: "Minutes", type: "number", position: 0 },
+        { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+      ]);
+      // "Kuala Lumpur" and a Plus Code plus "Kuala Lumpur": two groups in SQL, one place in words.
+      await tx.insert(lib.t.records).values([
+        { tenantId, collectionId: col.id, data: { mins: 10, where: { label: "Kuala Lumpur" } } },
+        { tenantId, collectionId: col.id, data: { mins: null, where: { label: "Kuala Lumpur" } } },
+        { tenantId, collectionId: col.id, data: { mins: 4, where: { label: "5QG4+8R Kuala Lumpur", lat: 3.15, lng: 101.71 } } },
+      ]);
+    });
+    const cache = await schemaMod.SchemaCache.create(tenantId, cfg);
+    const deps = { tenantId, schema: () => cache.current(), timeZone: "Asia/Kuala_Lumpur" };
+    const out = await tools.getSummary(deps, { table: "Swims", period: "all", metric: "avg", field: "mins", group_by: "where" });
+    assert.match(out, /Kuala Lumpur: 7 \(3\)/, out);
+    assert.equal(out.match(/Kuala Lumpur/g)?.length, 1, "one group");
+  });
 });

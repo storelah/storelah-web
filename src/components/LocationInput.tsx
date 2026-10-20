@@ -42,7 +42,11 @@ export function LocationInput({
     const mine = ++request.current;
     setState("busy");
     const pos = await browserPosition();
-    if (mine !== request.current) return;
+    // Typed over or cleared meanwhile: what the person did since wins.
+    if (mine !== request.current) {
+      setState("idle");
+      return;
+    }
     if (!pos) {
       setState("denied");
       return;
@@ -66,6 +70,7 @@ export function LocationInput({
         placeholder={isUnnamedHere(value) ? "Current location (add a name)" : (placeholder ?? "Where, e.g. KLCC Park")}
         value={draft.text}
         onChange={(e) => {
+          request.current += 1; // a position still on its way would overwrite this
           const next = typePlace(e.target.value);
           setDraft(next);
           onChange(next.stored);

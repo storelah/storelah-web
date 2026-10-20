@@ -12,7 +12,7 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { FieldType } from "@storelah/shared/domain/enums";
 import { deviceLocation, type LocationValue } from "@storelah/shared/location";
@@ -177,11 +177,19 @@ export function UseLocation({
   const [state, setState] = useState<"idle" | "busy" | "none">("idle");
   /** Bumped by each request and by Clear: a position that arrives after either is dropped. */
   const request = useRef(0);
+  // Typing while a position is on its way: the late position is dropped (the words are newer).
+  useEffect(() => {
+    request.current += 1;
+  }, [typed]);
   const find = async () => {
     const mine = ++request.current;
     setState("busy");
     const pos = await phonePosition();
-    if (mine !== request.current) return;
+    // Typed over or cleared meanwhile: what the person did since wins.
+    if (mine !== request.current) {
+      setState("idle");
+      return;
+    }
     if (!pos) {
       setState("none");
       return;

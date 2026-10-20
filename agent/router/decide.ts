@@ -81,7 +81,7 @@ function saveOrAsk(
   parsed: ParsedValues,
   tableP: number,
   alsoAnswer: boolean,
-  pendingBase: { turnId: string; transcript: string },
+  pendingBase: { turnId: string; transcript: string; placeSet?: boolean },
 ): Route {
   const { call, schema, turn } = input;
   const alternatives = alternativesOf(call.answers?.table, schema);
@@ -148,7 +148,12 @@ function completePending(input: DecideInput, pending: PendingRecord, table: Tabl
     confidence: Math.min(fromOriginal.confidence, fromReply.confidence),
     ambiguous: [...new Set(ambiguous)],
   };
-  return saveOrAsk(input, table, built, call.parsed, tableP, false, { turnId: pending.turnId, transcript: pending.transcript });
+  // A place the person set, changed or cleared for this table stays theirs through every question that follows.
+  return saveOrAsk(input, table, built, call.parsed, tableP, false, {
+    turnId: pending.turnId,
+    transcript: pending.transcript,
+    ...(pending.placeSet === true && pending.tableKey === table.key ? { placeSet: true } : {}),
+  });
 }
 
 /** Which table the reply to a pending question picks: one of the offered candidates when possible. */

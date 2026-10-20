@@ -80,6 +80,8 @@ export function HeldVoiceSettle({
   const [problem, setProblem] = useState<string | null>(null);
   // Unsent edits, per picked table (a pick starts a new generation: a failed send of the old table never comes back).
   const [patch] = useState(createEditPatch);
+  /** Tables (by id) whose place the person set, changed or cleared in this drawer. */
+  const placeTouched = useRef(new Set<string>());
   const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ onSettled, onUnavailable });
   useEffect(() => {
@@ -158,10 +160,9 @@ export function HeldVoiceSettle({
 
   function edit(next: Record<string, unknown>) {
     const changed = changedValues(next, draft);
-    // A place set, changed or cleared here is the person's: the phone's position is never attached after the save (the
-    // agent marks the capture placeSet too).
-    if (Object.keys(changed).some((k) => place?.columns.some((c) => c.key === k && c.type === "location")))
-      skipLocate(captureId);
+    // A place set, changed or cleared here is the person's, in the table it was set in: decided at Save (placeTouched).
+    if (place && Object.keys(changed).some((k) => place.columns.some((c) => c.key === k && c.type === "location")))
+      placeTouched.current.add(place.collectionId);
     patch.add(changed);
     setEdits((cur) => ({ ...cur, ...changed }));
     if (sendTimer.current) clearTimeout(sendTimer.current);
@@ -175,6 +176,8 @@ export function HeldVoiceSettle({
       // A send still on its way settles first: if it fails, its edits are pending again and go with this flush.
       await patch.idle();
       await flushEdits();
+      // Saved to a table whose place the person touched: the phone's position is never attached (the agent marks it).
+      if (place && placeTouched.current.has(place.collectionId)) skipLocate(captureId);
       await s.confirm(turnId);
     } catch (e) {
       setProblem((e as Error).message);

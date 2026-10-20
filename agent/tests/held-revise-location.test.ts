@@ -117,4 +117,94 @@ describe("held voice settle: revise with a place, then confirm", { skip }, () =>
     const { locateCapture } = await import("@/lib/ingest/locate");
     assert.equal(await locateCapture(tenantId, cap.id, { lat: 3.1789, lng: 101.7036, label: "Titiwangsa" }), 0);
   });
+
+  test("a cleared place stays the person's through a spoken answer that is asked about again, then a confirm", async () => {
+    // A table with an amount, so a reply without it is asked about again.
+    const { strictId } = await lib.withTenant(tenantId, async (tx) => {
+      const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `laps-${randomUUID().slice(0, 8)}`, name: "Laps", prompt: "laps" }).returning({ id: lib.t.apps.id });
+      const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "laps", label: "Laps" }).returning({ id: lib.t.collections.id });
+      await tx.insert(lib.t.fields).values([
+        { tenantId, collectionId: col.id, key: "fee", label: "Fee", type: "currency", position: 0, options: { currency: "MYR" } },
+        { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+      ]);
+      return { strictId: col.id };
+    });
+    const [cap] = await lib.withTenant(tenantId, (tx) =>
+      tx.insert(lib.t.captures).values({ tenantId, kind: "voice", status: "needs_confirmation", transcript: "swam", collectionId: strictId, entries: [{ fee: null, where: null }] }).returning(),
+    );
+    // An amount is the one value the agent asks for (requireAmount): a reply without it is asked about again.
+    const cfg = { ...lib.config.agentConfig(), requireAmount: true };
+    const handlers: Record<string, (inv: unknown) => Promise<string>> = {};
+    const room = { localParticipant: { registerRpcMethod: (name: string, fn: (inv: unknown) => Promise<string>) => void (handlers[name] = fn), sendText: async () => ({}) } } as never;
+    const cache = await lib.schema.SchemaCache.create(tenantId, cfg);
+    const state = new lib.state.SessionState(cfg, tenantId, "user-1", randomUUID(), room, cache);
+    const held = await lib.held.loadHeldCapture(tenantId, cap.id, cache.current());
+    assert.ok(held);
+    state.pending = held.pending;
+    state.focus = cap.id;
+    lib.rpc.registerIngestRpc(room, state, { speak: () => {}, submitText: async () => {} } as never, () => new Set(["me"]));
+    const call = async (method: string, payload: unknown) =>
+      JSON.parse(await handlers[method]({ callerIdentity: "me", method, payload: JSON.stringify(payload), responseTimeout: 10_000 })) as { ok: boolean; error?: string };
+    // The person cleared the place in the drawer (Use current location, then Clear).
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: held.pending.turnId, collection_id: strictId, data: { where: null } })).ok, true);
+    assert.equal(state.pending?.placeSet, true);
+
+    // A spoken reply that does not give the fee: asked again (Jev answered, no model call here).
+    const { processTurn } = await import("../session/process");
+    const { parseValues } = await import("@/lib/ingest/parse");
+    const text = "the pool was cold";
+    const turnId = state.nextTurnId("voice");
+    const turn = state.turnState(turnId, text, "voice");
+    const parsed = parseValues(text, { today: turn.today, now: turn.now, timeZone: cfg.timeZone });
+    const yes = (choice: string) => ({ choice, probabilities: { [choice]: 1 }, confidence: 1 });
+    const routerCall = { turnId, transcript: text, parsed, answers: { intent: yes("ingest"), answers_pending: yes("yes") }, error: null, model: "test", ms: 1 };
+    const fired = { turnId, text, norm: text, turn, parsed, promise: Promise.resolve(routerCall), controller: new AbortController(), firedAt: Date.now() };
+    const outcome = await processTurn(state, { turnId, text, source: "voice", t0: Date.now(), fired: fired as never });
+    assert.equal((outcome as { route?: string }).route, "clarify", JSON.stringify(outcome));
+    assert.equal(state.pending?.placeSet, true, "asked again: the cleared place is still the person's");
+
+    // Saved with the fee typed in the drawer.
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: state.pending!.turnId, data: { fee: 12 } })).ok, true);
+    assert.equal((await call(lib.contracts.RPC.confirm, { turn_id: state.pending!.turnId })).ok, true);
+    const [row] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.captures).where(lib.eq(lib.t.captures.id, cap.id)));
+    assert.equal((row.decision as { placeSet?: boolean }).placeSet, true);
+    const { locateCapture } = await import("@/lib/ingest/locate");
+    assert.equal(await locateCapture(tenantId, cap.id, { lat: 3.1789, lng: 101.7036, label: "Titiwangsa" }), 0);
+  });
+
+  test("a place touched in one table does not stop the entry being located when it is saved to another", async () => {
+    const { otherId } = await lib.withTenant(tenantId, async (tx) => {
+      const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `hikes-${randomUUID().slice(0, 8)}`, name: "Hikes", prompt: "hikes" }).returning({ id: lib.t.apps.id });
+      const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "hikes", label: "Hikes" }).returning({ id: lib.t.collections.id });
+      await tx.insert(lib.t.fields).values([
+        { tenantId, collectionId: col.id, key: "km", label: "Km", type: "number", position: 0 },
+        { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+      ]);
+      return { otherId: col.id };
+    });
+    const [cap] = await lib.withTenant(tenantId, (tx) =>
+      tx.insert(lib.t.captures).values({ tenantId, kind: "voice", status: "needs_confirmation", transcript: "walked 4k", collectionId: runsId, entries: [{ distance: 4, where: null }] }).returning(),
+    );
+    const cfg = lib.config.agentConfig();
+    const handlers: Record<string, (inv: unknown) => Promise<string>> = {};
+    const room = { localParticipant: { registerRpcMethod: (name: string, fn: (inv: unknown) => Promise<string>) => void (handlers[name] = fn), sendText: async () => ({}) } } as never;
+    const cache = await lib.schema.SchemaCache.create(tenantId, cfg);
+    const state = new lib.state.SessionState(cfg, tenantId, "user-1", randomUUID(), room, cache);
+    const held = await lib.held.loadHeldCapture(tenantId, cap.id, cache.current());
+    assert.ok(held);
+    state.pending = held.pending;
+    lib.rpc.registerIngestRpc(room, state, { speak: () => {}, submitText: async () => {} } as never, () => new Set(["me"]));
+    const call = async (method: string, payload: unknown) =>
+      JSON.parse(await handlers[method]({ callerIdentity: "me", method, payload: JSON.stringify(payload), responseTimeout: 10_000 })) as { ok: boolean; error?: string };
+    // The place cleared under Runs, then the entry moved to Hikes and saved there.
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: held.pending.turnId, collection_id: runsId, data: { where: null } })).ok, true);
+    assert.equal(state.pending?.placeSet, true);
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: held.pending.turnId, collection_id: otherId })).ok, true);
+    assert.equal(state.pending?.placeSet, false, "a new table starts without it");
+    assert.equal((await call(lib.contracts.RPC.confirm, { turn_id: held.pending.turnId })).ok, true);
+    const [row] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.captures).where(lib.eq(lib.t.captures.id, cap.id)));
+    assert.equal((row.decision as { placeSet?: boolean }).placeSet, undefined);
+    const { locateCapture } = await import("@/lib/ingest/locate");
+    assert.equal(await locateCapture(tenantId, cap.id, { lat: 3.1789, lng: 101.7036, label: "Titiwangsa" }), 1);
+  });
 });
