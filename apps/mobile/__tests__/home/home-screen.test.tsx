@@ -237,7 +237,7 @@ describe("Home", () => {
     });
     // Out of the sheet: the page fades in over it (app/(tabs)/apps/_layout.tsx reads `from`).
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money?from=sheet");
-    fireEvent(screen.getByRole("button", { name: "Expenses, all 19 in Money" }), "accessibilityAction", {
+    fireEvent(screen.getByRole("link", { name: "Expenses, all 19 in Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data");
@@ -268,12 +268,12 @@ describe("Home", () => {
       act(() => {
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // A short glance (120 pt): 852 − 355 sheet − 94 down to the orb's top = 403 pt of band, less the 36 pt switcher
-    // and the 20, 12 and 24 pt gaps: 311 pt, less the card's head and foot (56 pt): 4 rows of 56 pt.
+    // A short glance (120 pt): 852 − 355 sheet − 94 down to the orb's top = 403 pt of band, less the 44 pt switcher
+    // and the 20, 12 and 24 pt gaps: 303 pt, less the card's head and foot (56 pt): 4 rows of 56 pt.
     glance(120);
     expect(listed()).toBe(4);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
-    // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 141.4 pt for rows, so 2 whole rows,
+    // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 133.4 pt for rows, so 2 whole rows,
     // never half of a third.
     glance(600);
     expect(listed()).toBe(2);
@@ -297,9 +297,10 @@ describe("Home", () => {
       fireEvent(screen.getByTestId("home-today-slot"), "layout", { nativeEvent: { layout: { height: 150 } } });
       fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height: 120 } } });
     });
-    // 852 − 94 down to the orb = 758; less 20 + 36 + 12, the 150 pt card and 24: the sheet is held at 516 pt, over its
-    // own 355 (how the sheet shares that out is sheetFill's, features/home/layout.ts).
-    expect(screen.UNSAFE_getByType(TopSheet).props.floor).toBe(516);
+    // 852 − 94 down to the orb = 758; less 20, the 44 pt switcher (a name on its glass pill) and 12, the 150 pt card
+    // and 24: the sheet is held at 508 pt, over its own 355 (how the sheet shares that out is sheetFill's,
+    // features/home/layout.ts).
+    expect(screen.UNSAFE_getByType(TopSheet).props.floor).toBe(508);
   });
 
   it("selects another app from the switcher and lists its open tasks", () => {
@@ -324,6 +325,8 @@ describe("Home", () => {
     show();
     const names = within(screen.getByTestId("home-switcher"));
     expect(names.getByText("+ New")).toBeOnTheScreen();
+    // The selected name sits on a glass pill; "+ New" never does.
+    expect(screen.getByTestId("home-switcher-pill")).toBeOnTheScreen();
     fireEvent(screen.getByRole("button", { name: "New app" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });

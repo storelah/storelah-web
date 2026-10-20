@@ -5,9 +5,12 @@
 // opens the app's own form for the collection (its field order and submit label) or a plain one. Rows are selected by
 // tapping; Delete removes them on the server at once (POST .../records/delete) and Undo, offered until dismissed,
 // brings the batch back (POST /api/records/restore).
+// An app with two or three tables shows one at a time: a row of small glass pills with the tables' names picks which
+// (the first table at first; the last one picked is kept per app until the app is closed), and "Add Entry" adds to the
+// table shown.
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
 
 import { fullTableConfig } from "@storelah/shared/render/table";
 import type { FormConfig } from "@storelah/shared/registry/components";
@@ -24,9 +27,11 @@ import type { Collection, Field } from "@/renderer/views";
 import { mergePending, useRoutedEntries } from "@/store/pending";
 import { Banner } from "@/ui/Banner";
 import { label } from "@/ui/copy";
+import { GlassSurface } from "@/ui/GlassSurface";
 import { haptic } from "@/ui/haptics";
+import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { SPACE } from "@/ui/tokens";
+import { RADII, SPACE, useAppTheme } from "@/ui/tokens";
 
 type AddForm = { title: string; config: FormConfig };
 
@@ -182,25 +187,100 @@ function CollectionTable({ col, addForm, today }: { col: Collection; addForm: Ad
   );
 }
 
+/** The table picked in each app's My data (by app slug), kept while the app runs. */
+const pickedTables = new Map<string, string>();
+
+/** Forgets the tables picked (tests). */
+export function forgetPickedTables() {
+  pickedTables.clear();
+}
+
 export function DataTables({ bundle }: { bundle: AppBundle }) {
   const forms = useMemo(() => addFormsFor(bundle), [bundle]);
-  if (bundle.collections.length === 0) {
+  const slug = bundle.app.slug;
+  const [picked, setPicked] = useState(() => pickedTables.get(slug));
+  const cols = bundle.collections;
+  if (cols.length === 0) {
     return (
       <Text tone="ink2" style={styles.empty}>
         This app has no tables yet.
       </Text>
     );
   }
+  // The table picked, or the first (a table since removed falls back to the first too).
+  const shown = cols.find((c) => c.key === picked) ?? cols[0];
+  const pick = (key: string) => {
+    pickedTables.set(slug, key);
+    setPicked(key);
+  };
   return (
     <View style={styles.list}>
-      {bundle.collections.map((col) => (
-        <CollectionTable key={col.id} col={col} addForm={forms.get(col.key)!} today={bundle.today} />
-      ))}
+      {cols.length > 1 ? <TablePicker tables={cols} value={shown.key} onChange={pick} /> : null}
+      <CollectionTable key={shown.id} col={shown} addForm={forms.get(shown.key)!} today={bundle.today} />
     </View>
+  );
+}
+
+/** The app's tables as small glass pills, the shown one washed with the app's colour and its name bolder. */
+function TablePicker({
+  tables,
+  value,
+  onChange,
+}: {
+  tables: readonly Collection[];
+  value: string;
+  onChange: (key: string) => void;
+}) {
+  const theme = useAppTheme();
+  return (
+    // Scrolls sideways at large text sizes rather than wrapping.
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityRole="tablist"
+      accessibilityLabel="Table"
+      style={styles.picker}
+      contentContainerStyle={styles.pickerRow}
+      testID="data-tables-picker"
+    >
+      {tables.map((t) => {
+        const on = t.key === value;
+        return (
+          <PressableScale
+            key={t.id}
+            onPress={() => {
+              if (!on) onChange(t.key);
+            }}
+            accessibilityRole="tab"
+            accessibilityLabel={t.label}
+            accessibilityState={{ selected: on }}
+            haptic={on ? undefined : "selection"}
+            testID={`data-table-pick-${t.key}`}
+          >
+            <GlassSurface tint={on ? theme.accent : undefined} style={styles.pill}>
+              <Text variant="label" system tone={on ? "ink" : "ink2"} numberOfLines={1} style={on ? styles.on : null}>
+                {t.label}
+              </Text>
+            </GlassSurface>
+          </PressableScale>
+        );
+      })}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   list: { gap: SPACE.lg },
+  picker: { marginHorizontal: -SPACE.md, flexGrow: 0 },
+  pickerRow: { paddingHorizontal: SPACE.md, gap: SPACE.sm },
+  // 32 pt: its touch area is the house pressable's 44 pt.
+  pill: {
+    minHeight: 32,
+    paddingHorizontal: SPACE.sm + SPACE.xs,
+    justifyContent: "center",
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
+  },
+  on: { fontWeight: "700" },
   empty: { paddingVertical: SPACE.md },
 });

@@ -23,6 +23,7 @@ import { useDisplayPrefs } from "@/ui/display-prefs";
 import { Text } from "@/ui/Text";
 import { FONTS, HOME, RADII, SPACE } from "@/ui/tokens";
 
+import { SWITCHER_HEIGHT } from "./AppSwitcher";
 import { SWEEP_STOPS, WORD_LINE, WORD_SIZE, useSweep, useWordGlyphs } from "./shiny";
 
 /** One pass of the light across the word. */
@@ -148,7 +149,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: SPACE.md,
-    minHeight: WORD_LINE,
+    // As tall as the switcher it stands in for, so the card below does not move as recording starts.
+    minHeight: Math.max(WORD_LINE, SWITCHER_HEIGHT),
   },
   word: {
     fontFamily: FONTS.semibold,

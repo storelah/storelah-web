@@ -9,7 +9,7 @@ import {
   within,
 } from "@testing-library/react-native";
 
-import { addFormsFor, DataTables, landed } from "@/features/app/DataTables";
+import { addFormsFor, DataTables, forgetPickedTables, landed } from "@/features/app/DataTables";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { countLine } from "@/renderer/DataTable";
 import { formFields } from "@/renderer/views/form";
@@ -30,6 +30,7 @@ const C1 = "11111111-1111-4111-8111-111111111111";
 const R1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const R2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const BATCH = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const C2 = "22222222-2222-4222-8222-222222222222";
 
 const field = (key: string, label: string, type: string, options: unknown, position: number) => ({
   id: `f-${key}`,
@@ -93,6 +94,7 @@ let routes: Route[] = [];
 const sent: { path: string; method: string; body: unknown }[] = [];
 
 beforeEach(() => {
+  forgetPickedTables();
   routes = [];
   sent.length = 0;
   usePendingStore.getState().clear();
@@ -262,6 +264,44 @@ describe("My data", () => {
     routes.push((p) => (p === `/api/collections/${C1}/rows` ? json(500, { error: "boom" }) : undefined));
     show();
     expect(await screen.findByText("Sets did not load")).toBeTruthy();
+  });
+
+  it("shows one table at a time when the app has more, the first at first, and keeps the one picked", async () => {
+    const bundle = makeBundle();
+    bundle.collections = [
+      ...bundle.collections,
+      { ...bundle.collections[0], id: C2, key: "runs", label: "Runs", position: 1, recordCount: 1 },
+    ];
+    routes.push((p) =>
+      p === `/api/collections/${C2}/rows`
+        ? json(200, {
+            rows: [{ id: R2, seq: 1, data: { lift: "5 km", kg: 0, day: "2026-10-15" }, source: "form" }],
+            nextCursor: null,
+          })
+        : p === `/api/collections/${C2}/summary`
+          ? json(200, { total: 1, pending: [] })
+          : undefined,
+    );
+    const view = show(bundle);
+    await screen.findByText("Squat");
+    expect(screen.getByRole("tab", { name: "Sets", selected: true })).toBeOnTheScreen();
+    expect(screen.queryByTestId("table-runs")).toBeNull();
+    fireEvent.press(screen.getByTestId("data-table-pick-runs"));
+    expect(await screen.findByText("5 km")).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "Runs", selected: true })).toBeOnTheScreen();
+    expect(screen.queryByTestId("table-sets")).toBeNull();
+    // "Add Entry" adds to the table shown.
+    expect(within(screen.getByTestId("table-runs")).getByText("Runs")).toBeOnTheScreen();
+    // Back on My data later, the app shows the table picked last.
+    view.unmount();
+    show(bundle);
+    expect(await screen.findByText("5 km")).toBeOnTheScreen();
+  });
+
+  it("has no table picker for an app with one table", async () => {
+    show();
+    await screen.findByText("Squat");
+    expect(screen.queryByTestId("data-tables-picker")).toBeNull();
   });
 
   it("says when an app has no tables", () => {

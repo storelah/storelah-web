@@ -1,7 +1,7 @@
 // Home's Today card: what the selected app holds for today (today's entries with their sum, or a to-do app's open
 // tasks), the capture rows of what is being saved right now on top. Its head says what the list is in plain words
-// ("Saved today · RM 121.00", "To do · 3 open") beside its table's name in a small glass pill ("Expenses ›"), which
-// opens the table's full list (the app's data).
+// ("Saved today · RM 121.00", "To do · 3 open") beside its table's name in quiet words ("Expenses ›"), which opens
+// the table's full list (the app's data).
 // The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page, in
 // the floating card's own words (homeStage): a ring, what was heard and the step the server is on ("Understanding what
 // you want", "Choosing where to save", then "Saving…" once it is in its table), a tick once saved, then gone, leaving
@@ -44,7 +44,6 @@ import { FILED_REST_MS } from "@/store/dock";
 import { useFreshRow } from "@/store/fresh";
 import { mergePending, useRoutedEntries } from "@/store/pending";
 import { label as platformLabel } from "@/ui/copy";
-import { GlassButton } from "@/ui/GlassButton";
 import { Icon } from "@/ui/Icon";
 import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
@@ -131,21 +130,21 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
             </Text>
           ) : null}
         </Text>
-        <GlassButton
-          small
-          dark
+        <PressableScale
           onPress={onOpenAll}
+          accessibilityRole="link"
           accessibilityLabel={
             total != null ? `${collection.label}, all ${total} in ${bundle.app.name}` : `All ${collection.label}`
           }
           accessibilityHint="Shows the full list"
           testID="home-today-all"
+          style={styles.more}
         >
-          <Text style={styles.pillText} tone="ink" numberOfLines={1}>
+          <Text style={styles.pillText} tone="ink3" numberOfLines={1}>
             {collection.label}
           </Text>
-          <Icon name="chevronRight" size={14} tone="ink2" strokeWidth={1.8} />
-        </GlassButton>
+          <Icon name="chevronRight" size={16} tone="ink3" strokeWidth={1.7} />
+        </PressableScale>
       </View>
       {jobs.map((card, i) => (
         <JobRow
@@ -484,7 +483,8 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     backgroundColor: HOME.card,
   },
-  // The pill's 32 pt sits SPACE.sm + SPACE.xs from the card's top, as the rows' text sits from its sides.
+  // The table's link (32 pt, a 44 pt touch area) sits SPACE.sm + SPACE.xs from the card's top, as the rows' text sits
+  // from its sides.
   head: {
     minHeight: 52,
     paddingTop: SPACE.sm + SPACE.xs,
@@ -494,8 +494,9 @@ const styles = StyleSheet.create({
     gap: SPACE.sm,
   },
   headText: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20 },
-  // Centred on the pill's 32 pt.
+  // Centred on the link's 32 pt.
   title: { flex: 1, minWidth: 0, paddingVertical: SPACE.xs + 2 },
+  more: { height: 32, flexDirection: "row", alignItems: "center", gap: SPACE.xs },
   pillText: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20, maxWidth: 140 },
   row: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   lead: { width: 20, alignItems: "center" },

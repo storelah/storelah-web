@@ -62,7 +62,7 @@ import { EASE_UIKIT, SHEET_FADE_MS, SPRING_SETTLE, SPRING_SNAP } from "@/ui/moti
 import { CapTextScale } from "@/ui/Text";
 import { COLORS, DarkInkProvider, HOME, SPACE } from "@/ui/tokens";
 
-import { AppSwitcher } from "./AppSwitcher";
+import { AppSwitcher, SWITCHER_HEIGHT } from "./AppSwitcher";
 import { BinLayer } from "./BinFlight";
 import { ListenCard, ListeningHeader } from "./Listening";
 import { HOME_BAND, orbReach, sheetFloor, todayRoom } from "./layout";
@@ -299,7 +299,7 @@ export function HomeScreen() {
   // Today's room: the band under the sheet (at its own height for this app) down to the orb's top, less the switcher
   // and the band's fixed gaps. The card's measured height then sets the sheet's floor: what the card leaves grows it.
   const [sheetH, setSheetH] = useState<number | null>(null);
-  const [switcherH, setSwitcherH] = useState(36);
+  const [switcherH, setSwitcherH] = useState<number>(SWITCHER_HEIGHT);
   const [noticeH, setNoticeH] = useState(0);
   const [cardH, setCardH] = useState<number | null>(null);
   const reach = screen - orbReach(barHeight, TAB_BAR_HEIGHT, ORB_SIZE) - noticeH;
