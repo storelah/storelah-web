@@ -104,6 +104,20 @@ const STRONG: Record<string, string> = { tree: "three", free: "three", won: "one
 const WEAK: Record<string, string> = { for: "four", fore: "four", to: "two", too: "two", tu: "two" };
 
 /**
+ * Words after which "to"/"for" is the preposition of a conversion or a move, never a number: verbs that take a target
+ * ("convert to ringgit", "change it to kg", "switch to dollars", "move them to savings") and the pronouns and
+ * quantifiers that stand between such a verb and its "to" ("change it to", "put all to"). Grammar words, English and
+ * Malay, not anyone's items.
+ */
+const TARGET_LEAD = new Set([
+  "convert", "converts", "converted", "converting", "conversion", "change", "changes", "changed", "changing", "switch", "switches", "switched",
+  "switching", "turn", "turns", "turned", "turning", "move", "moves", "moved", "moving", "put", "puts", "putting", "set", "transfer",
+  "transferred", "transferring", "exchange", "exchanged", "exchanging", "swap", "swapped", "translate", "translated", "make", "made", "send",
+  "sent", "go", "goes", "went", "walk", "walked", "drive", "drove", "ride", "rode", "fly", "flew", "come", "came", "head", "headed", "return",
+  "returned", "back", "over", "it", "them", "him", "her", "me", "us", "all", "everything", "both", "tukar", "pindah", "tukarkan",
+]);
+
+/**
  * Builds the context from the tenant's tables' fields: the currencies and units they use. A money field without its
  * own currency reads in the tenant's (`profile.currency`, src/lib/ingest/locale.ts), and the tenant's currency is
  * named as Intl names it in their locale, so a currency missing from CURRENCY_WORDS is still understood.
@@ -226,6 +240,13 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
     // A conversion or a range ("100 ringgit to dollars", "from 5 to 10"): the weak words are the preposition there.
     if (weak && prev && (isCurrency(prev) || /^\p{N}/u.test(prev) || STRONG[prev] || WEAK[prev])) continue;
     if (weak && toks.slice(Math.max(0, i - 4), i).some((t) => t.word === "from")) continue;
+    // After a verb that takes a target or a pronoun ("convert to ringgit", "change it to kg", "switch to dollars"), the
+    // weak words are that preposition.
+    if (weak && i > 0 && TARGET_LEAD.has(toks[i - 1].word)) continue;
+    // A sentence that already says an amount in another currency ("hotel 300 dollars, to ringgit please") has its
+    // amount: a weak word before a different currency word is the preposition of a conversion. The same currency said
+    // again is another amount ("tolls to ringgit fifty and parking 3 ringgit").
+    if (weak && next && isCurrency(next) && toks.some((_, k) => k !== i && k + 1 < toks.length && numberAt(k) && adjacent(text, toks[k], toks[k + 1]) && isCurrency(toks[k + 1].word) && singular(toks[k + 1].word) !== singular(next))) continue;
     // A currency name that is also an everyday word or verb, in that form ("for real", "to pound the garlic"; "to pounds"
     // is still money): the preposition reading is as likely, so the weak words stay (said-currency.ts).
     if (weak && next && EVERYDAY_CURRENCY_WORDS.has(next)) continue;

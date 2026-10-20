@@ -217,6 +217,25 @@ test("a currency noun shared by several countries is the tenant's own money, nev
   }
 });
 
+test("a currency's minor-unit word said after a number is that many hundredths of it, in the tenant's money or another", () => {
+  const cases: [string, string, string, string, number][] = [
+    ["gum 50 pence", "en-MY", "MYR", "GBP", 0.5],
+    ["tip 20 satang", "en-MY", "MYR", "THB", 0.2],
+    ["sweets 30 pennies", "en-MY", "MYR", "GBP", 0.3],
+  ];
+  for (const [s, locale, currency, code, value] of cases) {
+    const v = parse(s, { locale, currency });
+    const parsed = attachCurrency(v, saidCurrency(s, v, locale, currency));
+    assert.deepEqual(parsed.candidates.filter((c) => c.role === "amount").map((c) => [c.unit, c.value]), [[code, value]], s);
+  }
+  // The tenant's own minor unit is its own money: no foreign currency is named, the parser already divided it.
+  for (const [s, locale, currency, value] of [["coffee 80 pence", "en-GB", "GBP", 0.8], ["tip 50 satang", "th-TH", "THB", 0.5], ["gum 50 sen", "en-MY", "MYR", 0.5]] as const) {
+    const v = parse(s, { locale, currency });
+    assert.equal(saidCurrency(s, v, locale, currency), null, s);
+    assert.deepEqual(v.candidates.filter((c) => c.role === "amount").map((c) => c.value), [value], s);
+  }
+});
+
 test("currency fit: a table that would store the amount as the wrong money is discounted; a currency field takes it", () => {
   assert.equal(currencyFit(TRIPS.fields, "EUR", "GBP", 0.25), 1);
   assert.equal(currencyFit(SALES.fields, "EUR", "GBP", 0.25), 0.25);
@@ -269,6 +288,10 @@ test("money direction from the entry's grammar: who owes or pays whom, not a phr
   // A plain transfer, the person's own spending, "my debt" said in Malay, or both ways at once: no direction.
   const neither = ["the cashier gave me 2 dollars change", "the gallery paid me 300", "paid 60 for clay", "lunch 12", "hutang saya 50", "remind Priya about the invoice", "Jo owes me 20 and I owe Jo 5"];
   for (const t of neither) assert.equal(entryDirection(t), null, t);
+  // Malay: the word before "hutang saya" is the debtor only when it names someone; a payment verb makes it the speaker
+  // paying their own debt.
+  for (const t of ["bayar hutang saya 50 ringgit", "dah bayar hutang aku RM50", "lunas hutang saya kat bank 200", "settle hutang saya dengan Ali 100", "ansuran hutang saya 300", "Bayar hutang saya 50", "paid my debt to Jo 20"]) assert.equal(entryDirection(t), "out", t);
+  for (const t of ["Ali hutang saya 50", "dia hutang saya 20", "kawan hutang dengan saya 20"]) assert.equal(entryDirection(t), "in", t);
   assert.ok(againstDirection("in", "out"));
   assert.ok(!againstDirection("in", null) && !againstDirection(null, "out") && !againstDirection("out", "out"));
   // The fit factor moves "<someone> owes me" from a table that pays out to the one that takes money in.

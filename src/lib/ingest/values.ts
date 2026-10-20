@@ -14,7 +14,6 @@
  *                    and a said number is not added to an earlier row's balance (a running total); nothing else
  *   oneTake          an utterance that is one take said again ("<item> ten, <item> ten") is read as that one take
  *   keepPlaced       the one value the record builder placed is kept when the model's one row dropped every number
- *   keepSaid         an amount said with its currency that the model left out of every row of a list is its own row
  *   measuresNotMoney a number said after a measurement word ("odometer 46000") is that reading, never money or a row
  *   nameFields       a field that names a thing or a person holds the noun phrase, not the action (names.ts)
  */
@@ -70,8 +69,18 @@ export function splitEach(transcript: string, parsed: ParsedValues, fields: Fiel
   const joiners = words.match(LIST_WORDS)?.length ?? 0;
   const certain = rows.some((r) => r[num.key] === n * k) || (/^both$/i.test(cue[0]) && k === 2) || joiners <= 1;
   if (!certain) return rows;
+  // Each item keeps the model's own row for it when there is one (its date, its choices); only an item the model did
+  // not read takes the values of the row that held N (said once for the whole list).
   const base = rows.find((r) => r[num.key] === n * k || r[num.key] === n) ?? rows[0];
-  return names.map((name) => ({ ...base, [num.key]: n, ...(text ? { [text.key]: name } : {}) }));
+  const own = (name: string) => (text ? rows.find((r) => typeof r[text.key] === "string" && sameName(r[text.key] as string, name)) : undefined);
+  return names.map((name) => ({ ...(own(name) ?? base), [num.key]: n, ...(text ? { [text.key]: name } : {}) }));
+}
+
+/** Two names of one item: the same words, ignoring case, or one inside the other ("fried rice" and "rice"). */
+function sameName(a: string, b: string): boolean {
+  const x = a.trim().toLowerCase();
+  const y = b.trim().toLowerCase();
+  return !!x && !!y && (x === y || x.includes(y) || y.includes(x));
 }
 
 /** The candidates with spans moved for a transcript whose [at, end) was replaced by one space. */
@@ -111,9 +120,7 @@ export function polishRows(transcript: string, parsed: ParsedValues, fields: Fie
   // Copies are checked against the rows EXTRACT saw with their numbers; a running total against every earlier value of
   // the table the models were shown (the newest rows reach DECIDE with their numbers).
   const ground = groundNumbers(fields, cleanTextFields(fields, rows), parsed, past.shown ?? [], transcript, [...(past.shown ?? []), ...(past.recent ?? [])]);
-  // An amount the model fused with a later one and that was read as corrected by it stays out (groundNumbers "fused").
-  const corrected = ground.fixes.filter((f) => f.why === "fused").map((f) => Math.trunc(f.from));
-  const grounded = measuresNotMoney(transcript, parsed, fields, keepSaid(transcript, parsed, fields, ground.rows, corrected));
+  const grounded = measuresNotMoney(transcript, parsed, fields, ground.rows);
   return collapseRepeats(transcript, splitEach(transcript, parsed, fields, nameFields(fields, grounded, past.said, past.recent, transcript)));
 }
 
@@ -131,131 +138,6 @@ export function keepPlaced(fields: Field[], rows: Row[], built: Row): Row[] {
   const placed = nums.filter((f) => typeof built[f.key] === "number" && Number.isFinite(built[f.key]));
   if (placed.length === 0) return rows;
   return [{ ...rows[0], ...Object.fromEntries(placed.map((f) => [f.key, built[f.key]])) }];
-}
-
-/** Discourse words that take back what was just said ("no", "sorry", "I mean", "actually"), English and Malay. */
-const CORRECTION = /\b(?:no|nope|sorry|i mean|actually|wait|correction|scratch that|tak|bukan|eh silap|silap)\b/i;
-/** Where a clause ends: a comma, a full stop and the like. */
-const CLAUSE_END = /[,.;:!?]/;
-const SENTENCE_END = /[.;!?]/;
-/**
- * Words that make an amount context for another one, not an item of its own: a part of it, a reduction, what paid it,
- * what came back, a limit, an earlier or a running figure, a rate. Grammar of money talk, English and Malay, not anyone's
- * items. A clause holding one never becomes a row here.
- */
-const RELATION =
-  /\b(?:discount(?:ed|s)?|off|cash\s?back|change|note|share|split|budget(?:ed)?|limit|last|previous(?:ly)?|before|earlier|was|were|used to|refund(?:ed|s)?|deposit|balance|total|subtotal|tip|tax|service charge|each|per|average|diskaun|potongan|baki|duit kecil|duit kertas|bahagian|bajet|minggu lepas|bulan lepas|tahun lepas|kali lepas|dulu|sebelum|pulangan|bayaran balik|cagaran|jumlah|cukai|setiap|seorang|sebiji|purata)\b/i;
-/** Words that name nothing: pronouns, articles, joiners, light verbs and time words, English and Malay. */
-const FUNCTION_WORDS = new Set([
-  "i", "me", "my", "we", "our", "you", "your", "it", "its", "this", "that", "these", "those", "he", "she", "they", "them", "the", "a", "an", "and",
-  "or", "but", "so", "then", "also", "plus", "too", "just", "only", "about", "around", "roughly", "for", "on", "at", "in", "of", "to", "with", "from",
-  "is", "are", "be", "been", "did", "do", "does", "done", "got", "get", "had", "have", "has", "paid", "pay", "spent", "spend", "cost", "costs",
-  "bought", "buy", "today", "yesterday", "now", "again", "another", "one", "saya", "aku", "kami", "kita", "dia", "ini", "itu", "tu", "dan", "atau",
-  "juga", "lagi", "pastu", "lepas", "untuk", "pada", "di", "ke", "dari", "dengan", "yang", "beli", "bayar", "hari", "semalam", "tadi",
-]);
-
-/**
- * An amount said as money (with its currency) that the model left out of every row of a list is kept as a row of its
- * own ("<amount> <item>, <amount>, and <item> <amount>" read without the middle one; "<amount> on <item>. I also did
- * <item> about <amount>" read as the second row only). Conservative: the model's reading stands unless the entry is
- * plainly a list of priced items and this amount is one of them. Rows the model returned are never removed or changed;
- * one is only added, for a value the entry said as money that is:
- *  - not in any row already (in any numeric field), not the total of the rows or of the other amounts said, and not
- *    the whole or the cents of a row's value;
- *  - not taken back: no correction word ("no", "sorry", "I mean") between it and the next value said;
- *  - an item of a list: the model read a list (two rows or more), or the entry is two sentences, each an item clause
- *    with its own amount said with its currency, the model's one row holding the other;
- *  - an item itself: its own clause names something (a word that is neither a function word nor a relation word), or,
- *    in a list the model read, is nothing but the amount (a list element whose item was said with its neighbour);
- *  - never in a clause with a relation word (RELATION: discount, change, note, share, budget, last week, was, refund,
- *    deposit, balance, total, tip, tax, each, per and the like), or a one-row entry whose row's clause has one: that
- *    amount is context for another, not an item.
- * `corrected`: amounts already read as taken back (the whole part of a value the model fused with a later one).
- * Only for a table with one money field, whose rows hold only amounts the entry said, and never in an "each" list
- * (splitEach decides those rows). The new row takes the words of its own clause as its name, when they name
- * something no row already does, and the model's first row's other values (a date, a choice said once for all).
- */
-export function keepSaid(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[], corrected: number[] = []): Row[] {
-  const money = fields.filter((f) => f.type === "currency");
-  if (money.length !== 1 || rows.length === 0 || EACH.test(transcript)) return rows;
-  const m = money[0];
-  const held = rows.map((r) => r[m.key]).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-  if (held.length === 0 || held.some((v) => !said(v, parsed))) return rows;
-  const values = parsed.candidates
-    .filter((c) => typeof c.value === "number" && (c.role === "amount" || c.role === "number" || c.role === "quantity"))
-    .sort((a, b) => a.span[0] - b.span[0]);
-  const amounts = values.filter((c) => c.role === "amount" && (c.value as number) > 0);
-  if (amounts.length < 2) return rows;
-  // Only an amount said WITH its currency (a word or a sign) is kept as a row of its own: a bare number the parser read
-  // as money from a money verb may be a reading of something else ("paid 230, odometer 46000").
-  const withCurrency = (c: Candidate) => !!c.unit && !reading(transcript, c, measureFieldWords(fields));
-  const close = (a: number, b: number) => Math.abs(a - b) < 0.005;
-  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-  const inRows = (v: number) => rows.some((r) => fields.some((f) => numeric(f) && typeof r[f.key] === "number" && close(r[f.key] as number, v)));
-  const sentenceOf = (c: Candidate) => {
-    let from = c.span[0];
-    while (from > 0 && !SENTENCE_END.test(transcript[from - 1])) from--;
-    let to = c.span[1];
-    while (to < transcript.length && !SENTENCE_END.test(transcript[to])) to++;
-    return [from, to] as const;
-  };
-  // An amount's own clause: from the previous value or clause mark to the next one; the words it names, cleaned; whether
-  // it is nothing but the amount; whether it holds a relation word.
-  const clauseOf = (c: Candidate) => {
-    let from = c.span[0];
-    while (from > 0 && !CLAUSE_END.test(transcript[from - 1]) && !values.some((o) => o !== c && o.span[1] === from)) from--;
-    let to = c.span[1];
-    while (to < transcript.length && !CLAUSE_END.test(transcript[to]) && !values.some((o) => o !== c && o.span[0] === to)) to++;
-    const clause = transcript.slice(from, to);
-    const inner = { ...parsed, candidates: parsed.candidates.filter((o) => o.span[0] >= from && o.span[1] <= to).map((o) => ({ ...o, span: [o.span[0] - from, o.span[1] - from] as [number, number] })) };
-    const words = cleanTextSpan(clause, inner);
-    const rest = `${transcript.slice(from, c.span[0])} ${transcript.slice(c.span[1], to)}`;
-    return {
-      words,
-      names: wordsOf(words).some((w) => !FUNCTION_WORDS.has(w) && !RELATION.test(w)),
-      bare: wordsOf(rest).every((w) => /^(?:and|dan|then|also|plus|juga|lagi|pastu)$/.test(w)),
-      relation: RELATION.test(clause),
-    };
-  };
-  // The model's one row as one item of a two-sentence list: its amount said with its currency in a sentence of its own,
-  // in a clause that names an item and holds no relation word.
-  const heldItem = (c: Candidate) => {
-    if (rows.length !== 1) return false;
-    const [s0, s1] = sentenceOf(c);
-    return amounts.some((o) => {
-      if (o === c || !withCurrency(o) || !close(o.value as number, held[0]) || (o.span[0] >= s0 && o.span[1] <= s1)) return false;
-      const own = clauseOf(o);
-      return own.names && !own.relation;
-    });
-  };
-  const text = fields.find((f) => f.type === "text" && !isNoteLike(f));
-  const named = (words: string) => rows.some((r) => text && typeof r[text.key] === "string" && (r[text.key] as string).toLowerCase().includes(words.toLowerCase()));
-  const out = [...rows];
-  for (const c of amounts) {
-    const v = c.value as number;
-    if (!withCurrency(c) || inRows(v) || corrected.some((x) => close(x, v))) continue;
-    const others = amounts.filter((o) => o !== c).map((o) => o.value as number);
-    if (close(v, sum(held)) || close(v, sum(others))) continue;
-    if (held.some((h) => close(Math.trunc(h), v) || close(Math.round((h - Math.trunc(h)) * 100), v))) continue;
-    const next = values.find((o) => o.span[0] >= c.span[1]);
-    if (CORRECTION.test(transcript.slice(c.span[1], next ? next.span[0] : undefined))) continue;
-    const [s0, s1] = sentenceOf(c);
-    const alone = !amounts.some((o) => o !== c && inRows(o.value as number) && o.span[0] >= s0 && o.span[1] <= s1);
-    const own = clauseOf(c);
-    if (own.relation) continue;
-    const list = rows.length >= 2 ? own.names || own.bare : alone && own.names && heldItem(c);
-    if (!list) continue;
-    const row: Row = Object.fromEntries(Object.entries(rows[0]).filter(([k]) => !fields.some((f) => f.key === k && (numeric(f) || f.type === "text"))));
-    row[m.key] = v;
-    if (text && own.words && /\p{L}/u.test(own.words) && !named(own.words)) row[text.key] = own.words;
-    // In the order said: before the first row whose amount was said after this one.
-    const at = out.findIndex((r) => {
-      const said = typeof r[m.key] === "number" ? values.find((o) => close(o.value as number, r[m.key] as number)) : undefined;
-      return !!said && said.span[0] > c.span[0];
-    });
-    out.splice(at < 0 ? out.length : at, 0, row);
-  }
-  return out;
 }
 
 // ---------- a measurement is not money ----------

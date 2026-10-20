@@ -12,10 +12,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
-import { parseValues, type ParseContext } from "@/lib/ingest/parse";
+import { minorFactor, parseValues, type ParseContext } from "@/lib/ingest/parse";
 import { buildRecord, cleanTextSpan, cleanTextValue, splitParts, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
-import { collapseRepeats, decimalSuspects, keepSaid, polishRows, recoverDecimals, sameEntry, splitEach } from "@/lib/ingest/values";
+import { collapseRepeats, decimalSuspects, polishRows, recoverDecimals, sameEntry, splitEach } from "@/lib/ingest/values";
 import { describeFields, fieldOptionsSummary } from "@storelah/shared/registry/fields";
 import { currencyForRegion, localeHeaders, localeInZone, monthFirst, normalizeLocale, normalizeTimeZone, profileFromDevice, regionOfTimeZone } from "@storelah/shared/capture/locale";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
@@ -126,6 +126,26 @@ test("a spoken price is two values for a table with two number fields and no mon
   assert.equal(splitParts(TILL, parsed).candidates.length, 1);
 });
 
+test("a currency's minor-unit words are hundredths of it: pence, sen, cents, satang", () => {
+  const gb: ParseContext = { ...ctx, timeZone: "Europe/London", currency: "GBP", locale: "en-GB" };
+  const amount = (t: string, c: ParseContext) => parseValues(t, c).candidates.filter((x) => x.role === "amount").map((x) => x.value);
+  assert.deepEqual(amount("2 pounds 50 pence", gb), [2.5]);
+  assert.deepEqual(amount("coffee 80 pence", gb), [0.8]);
+  assert.deepEqual(amount("coffee 80p", gb), [0.8]);
+  assert.deepEqual(amount("£2 50p", gb), [2.5]);
+  assert.deepEqual(amount("1 penny sweet", gb), [0.01]);
+  // "p" is a unit only written against its digits: never a letter elsewhere.
+  assert.deepEqual(amount("page 80 p", gb), []);
+  assert.deepEqual(amount("plan p 5", gb), []);
+  const my: ParseContext = { ...ctx, currency: "MYR", locale: "en-MY" };
+  assert.deepEqual(amount("12 ringgit 50 sen", my), [12.5]);
+  assert.deepEqual(amount("coffee 50 cents", my), [0.5]);
+  assert.deepEqual(amount("tip 50 satang", { ...ctx, currency: "THB", locale: "th-TH" }), [0.5]);
+  assert.equal(minorFactor("GBP"), 100);
+  assert.equal(minorFactor("JPY"), 1);
+  assert.equal(minorFactor("KWD"), 1000);
+});
+
 test("two number words are one price only next to money or into a money field, never a year or a time", () => {
   const ROAD = table([field("item", "Item", "text"), field("cost", "Cost", "currency")]);
   // A year: no value, the words stay.
@@ -134,6 +154,12 @@ test("two number words are one price only next to money or into a money field, n
   assert.equal(road.data.cost, null);
   assert.match(String(road.data.item), /twenty twenty six/);
   assert.deepEqual(vals("bought it in nineteen ninety"), []);
+  assert.deepEqual(vals("born nineteen ninety nine"), []);
+  assert.deepEqual(vals("paid road tax for twenty twenty six"), [], "a word that leads a year keeps it a year, money said or not");
+  // Said as money (a money verb, a currency): the two words are the price, whole and cents.
+  assert.deepEqual(vals("paid nineteen ninety nine"), [{ role: "amount", value: 19.99, unit: undefined }]);
+  assert.deepEqual(vals("it cost nineteen fifty"), [{ role: "amount", value: 19.5, unit: undefined }]);
+  assert.deepEqual(vals("spent twenty thirty"), [{ role: "amount", value: 20.3, unit: undefined }]);
   // A time said without money, into a table with no money field: never 7.3.
   const SLEEP = table([field("note", "Note", "text"), field("slept", "Slept", "number")]);
   const slept = buildRecord(SLEEP, "slept seven thirty", parseValues("slept seven thirty", ctx), null, cfg, clock);
@@ -268,82 +294,34 @@ const EXPENSES = table([field("item", "Item", "text"), field("cost", "Cost", "cu
 const amountsOf = (rows: Record<string, unknown>[], key: string) => rows.map((r) => r[key]);
 const polish = (t: string, fields: Field[], rows: Record<string, unknown>[]) => polishRows(t, parseValues(t, ctx), fields, rows);
 
-test("keepSaid: an amount said as money that the model left out of a list is its own row, in the order said", () => {
-  // The model read two of three: the middle one comes back, with no name of its own (its clause names nothing).
-  let t = "Twenty two ringgit coffee, five ringgit, and chicken rice, ten.";
-  let out = polish(t, EXPENSES.fields, [{ item: "coffee", cost: 22 }, { item: "chicken rice", cost: 10 }]);
-  assert.deepEqual(amountsOf(out, "cost"), [22, 5, 10]);
-  assert.equal(out[1].item, undefined);
-  // A sentence of its own, dropped by the model: kept with its clause's words as the name.
-  t = "Fifty ringgit on petrol today. I also did servicing about one thousand two hundred and fifty ringgit";
-  out = polish(t, EXPENSES.fields, [{ item: "servicing", cost: 1250, on: "2026-10-06" }]);
-  assert.deepEqual(amountsOf(out, "cost"), [50, 1250]);
-  assert.equal(out[0].item, "petrol");
-  assert.equal(out[0].on, "2026-10-06", "the model's other values (a date said once) carry over");
-  // Another table, currency and wording.
-  t = "Sold a vase for $40. Then a jug, $25, and two mugs, $18.";
-  out = polish(t, TILL.fields, [{ product: "vase", price: 40 }, { product: "two mugs", price: 18 }]);
-  assert.deepEqual(amountsOf(out, "price"), [40, 25, 18]);
-  // Rows the model returned with said values are never dropped or changed.
-  t = "Taxi 12 dollars, museum 20 dollars, dinner 35 dollars";
-  const rows = [{ item: "Taxi", cost: 12 }, { item: "museum", cost: 20 }, { item: "dinner", cost: 35 }];
-  assert.deepEqual(polish(t, EXPENSES.fields, rows).map((r) => [r.item, r.cost]), rows.map((r) => [r.item, r.cost]));
-});
-
-test("keepSaid: never a total, a correction, change in the same sentence, an 'each' list or a value the model fused", () => {
-  const same = (t: string, rows: Record<string, unknown>[], fields = EXPENSES.fields) => assert.deepEqual(amountsOf(polish(t, fields, rows), fields.find((f) => f.type === "currency")!.key), amountsOf(rows, fields.find((f) => f.type === "currency")!.key), t);
-  same("bagel 4 dollars and juice 3 dollars, 7 dollars altogether", [{ item: "bagel", cost: 4 }, { item: "juice", cost: 3 }]);
-  same("parking 8 ringgit, no sorry, 6 ringgit", [{ item: "parking", cost: 6 }]);
-  same("Tickets 30 euros, I mean 35 euros", [{ item: "Tickets", cost: 35 }]);
-  same("Paid 50 ringgit for the haircut, got 10 ringgit change", [{ item: "haircut", cost: 50 }]);
-  same("Pens and folders, 3 dollars each", [{ item: "Pens", cost: 3 }, { item: "folders", cost: 3 }]);
-  // The model's row holds a number nobody said: its reading is not grounded enough to add to.
-  same("cake 12 pounds, candles 3 pounds", [{ item: "cake and candles", cost: 15 }]);
-  // A table with no money field, or with two: nothing to restore into.
-  const twoMoney = [field("meal", "Meal", "text"), field("bill", "Bill", "currency"), field("tip", "Tip", "currency")];
-  assert.deepEqual(polish("dinner 80 dollars. Valet 10 dollars.", twoMoney, [{ meal: "dinner", bill: 80 }]), [{ meal: "dinner", bill: 80 }]);
-  assert.deepEqual(keepSaid("tea 3 dollars, scone 4 dollars", parseValues("tea 3 dollars, scone 4 dollars", ctx), READING.fields, [{ title: "tea", pages: 3 }]), [{ title: "tea", pages: 3 }]);
-  // "22 ringgit coffee, 5 ringgit" read as 22.05 is unfused to the later one (a correction): 22 is not brought back.
-  const t = "Twenty two ringgit coffee, five ringgit, and chicken rice, ten.";
-  assert.deepEqual(amountsOf(polish(t, EXPENSES.fields, [{ item: "coffee", cost: 22.05 }, { item: "chicken rice", cost: 10 }]), "cost"), [5, 10]);
-});
-
-test("keepSaid: an amount that is context for another (a discount, the note paid with, a share, a budget) is never a row", () => {
+test("polishRows never adds a row: an amount the model left out stays out (visible, fixable), context amounts never become money rows", () => {
   const same = (t: string, rows: Record<string, unknown>[], fields = EXPENSES.fields) => {
     const key = fields.find((f) => f.type === "currency")!.key;
-    assert.deepEqual(amountsOf(polish(t, fields, rows), key), amountsOf(rows, key), t);
+    const out = polish(t, fields, rows);
+    assert.equal(out.length, rows.length, t);
+    assert.deepEqual(amountsOf(out, key), amountsOf(rows, key), t);
   };
+  // Context amounts said with their currency: change, the note paid with, a debt, a habit, an instalment, a discount.
+  same("Lunch 12 ringgit, gave 20 ringgit", [{ item: "Lunch", cost: 12 }]);
+  same("Coffee 3 dollars, got 7 dollars back", [{ item: "Coffee", cost: 3 }]);
+  same("Sofa RM 500, paid RM 100 already", [{ item: "Sofa", cost: 500 }]);
+  same("Lunch RM 12. Ali owes me RM 4.", [{ item: "Lunch", cost: 12 }]);
+  same("Parking RM 6 today, usually RM 10.", [{ item: "Parking", cost: 6 }]);
+  same("Phone RM 2400. Installment RM 200 a month.", [{ item: "Phone", cost: 2400 }]);
   same("Shirt RM 100. Got RM 20 discount.", [{ item: "Shirt", cost: 100 }]);
-  same("Shirt RM 100. Got RM 20 discount.", [{ item: "Shirt", cost: 80 }]);
-  same("Coffee RM 8. Paid with a RM 100 note.", [{ item: "Coffee", cost: 8 }]);
-  same("Dinner RM 120. My share is RM 40.", [{ item: "Dinner share", cost: 40 }]);
-  same("Groceries RM 85. Budget was RM 100.", [{ item: "Groceries", cost: 85 }]);
-  same("Petrol RM 60. Last week it was RM 55.", [{ item: "Petrol", cost: 60 }]);
-  same("Bought shoes RM 250. Refund of RM 100 coming.", [{ item: "shoes", cost: 250 }]);
-  same("Baju RM 100. Dapat diskaun RM 20.", [{ item: "Baju", cost: 100 }]);
-  same("Makan RM 30. Bahagian saya RM 10.", [{ item: "Makan", cost: 30 }]);
-  // A list the model read does not make a context amount an item either.
   same("Coffee RM 8, cake RM 12, paid with a RM 50 note", [{ item: "Coffee", cost: 8 }, { item: "cake", cost: 12 }]);
-  same("Lunch RM 12, parking RM 5, tip RM 2", [{ item: "Lunch", cost: 12 }, { item: "parking", cost: 5 }]);
-  same("Rice RM 3, eggs RM 7, balance RM 40", [{ item: "Rice", cost: 3 }, { item: "eggs", cost: 7 }]);
-  // One row and one sentence: never a list, whatever the other amount is.
-  same("Dinner RM 120 for three, my share RM 40", [{ item: "Dinner", cost: 40 }]);
+  // Even a plain list item the model left out is not invented: the person sees two rows and adds the third.
+  same("Twenty two ringgit coffee, five ringgit, and chicken rice, ten.", [{ item: "coffee", cost: 22 }, { item: "chicken rice", cost: 10 }]);
+  same("Lunch RM 40. Parking RM 12.", [{ item: "Lunch", cost: 40 }]);
+  // Rows the model returned with said values are never dropped or changed.
+  const rows = [{ item: "Taxi", cost: 12 }, { item: "museum", cost: 20 }, { item: "dinner", cost: 35 }];
+  assert.deepEqual(polish("Taxi 12 dollars, museum 20 dollars, dinner 35 dollars", EXPENSES.fields, rows).map((r) => [r.item, r.cost]), rows.map((r) => [r.item, r.cost]));
 });
 
-test("keepSaid: a list said by voice keeps the amounts the model left out", () => {
-  // Two rows read: the middle amount, said on its own between two items, is a list element.
-  let t = "Twenty two ringgit coffee, five ringgit, and chicken rice ten";
-  assert.deepEqual(amountsOf(polish(t, EXPENSES.fields, [{ item: "coffee", cost: 22 }, { item: "chicken rice", cost: 10 }]), "cost"), [22, 5, 10]);
-  // One row read of an entry that is two sentences, each an item with its amount: a list too.
-  t = "Fifty ringgit on petrol today. I also did servicing about 1250 ringgit";
-  let out = polish(t, EXPENSES.fields, [{ item: "servicing", cost: 1250 }]);
-  assert.deepEqual(amountsOf(out, "cost"), [50, 1250]);
-  assert.equal(out[0].item, "petrol");
-  out = polish(t, EXPENSES.fields, [{ item: "petrol", cost: 50 }, { item: "servicing", cost: 1250 }]);
-  assert.deepEqual(amountsOf(out, "cost"), [50, 1250], "both rows read: nothing added");
-  // A third item in a list the model read, in a clause that names it.
-  t = "Lunch RM 12, parking RM 5, and a phone case RM 25";
-  assert.deepEqual(amountsOf(polish(t, EXPENSES.fields, [{ item: "Lunch", cost: 12 }, { item: "phone case", cost: 25 }]), "cost"), [12, 5, 25]);
+test("splitEach: an item the model read keeps its own date and choices; only an unread item takes the list's", () => {
+  const t = "Pens and folders and tape, 3 dollars each";
+  const out = polish(t, EXPENSES.fields, [{ item: "Pens", cost: 9, on: "2026-10-01" }, { item: "tape", cost: 3, on: "2026-10-02" }]);
+  assert.deepEqual(out.map((r) => [r.item, r.cost, r.on]), [["Pens", 3, "2026-10-01"], ["folders", 3, "2026-10-01"], ["tape", 3, "2026-10-02"]]);
 });
 
 test("a reading said after a measurement word is never money and never a row of its own (car, gym, reading)", () => {
@@ -370,21 +348,6 @@ test("a reading said after a measurement word is never money and never a row of 
   // A price said without its currency after an item name is still a price.
   t = "nasi lemak RM 10, teh tarik 3";
   assert.deepEqual(polish(t, BOOKS, [{ title: "nasi lemak", price: 10 }, { title: "teh tarik", price: 3 }]).map((r) => r.price), [10, 3]);
-});
-
-test("keepSaid adds a row only for an amount said with its currency, never a reading or a value a row holds", () => {
-  const SERVICE = [field("job", "Job", "text"), field("cost", "Cost", "currency"), field("odometer", "Odometer", "number", { unit: "km" })];
-  // "paid" makes both numbers money to the parser; neither the bare one nor the reading becomes a row.
-  let t = "Paid 230 for the tyres. odometer 46000.";
-  assert.deepEqual(keepSaid(t, parseValues(t, ctx), SERVICE, [{ job: "tyres", cost: 230 }]), [{ job: "tyres", cost: 230 }]);
-  t = "Spent 40 on lunch. Then 12 on parking.";
-  assert.deepEqual(amountsOf(keepSaid(t, parseValues(t, ctx), EXPENSES.fields, [{ item: "lunch", cost: 40 }]), "cost"), [40]);
-  // Said with its currency: kept.
-  t = "Lunch RM 40. Parking RM 12.";
-  assert.deepEqual(amountsOf(keepSaid(t, parseValues(t, ctx), EXPENSES.fields, [{ item: "Lunch", cost: 40 }]), "cost"), [40, 12]);
-  // A value any field of any row holds is never added again.
-  t = "Wash RM 30. Polish RM 46.";
-  assert.deepEqual(keepSaid(t, parseValues(t, ctx), SERVICE, [{ job: "Wash", cost: 30, odometer: 46 }]), [{ job: "Wash", cost: 30, odometer: 46 }]);
 });
 
 test("sameEntry: only the identical entry, never a similar one", () => {

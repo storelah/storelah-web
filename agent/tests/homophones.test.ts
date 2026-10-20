@@ -117,6 +117,15 @@ test("ordinary sentences are left alone", () => {
   for (const ctx of [money, fitness, dollars, pantry]) for (const s of same) assert.equal(fix(s, ctx), s, s);
 });
 
+test("to and for after a verb that takes a target or a pronoun are the preposition of a conversion, never a number", () => {
+  for (const s of ["hotel 300 dollars, convert to ringgit", "taxi 20 SGD change it to ringgit", "switch to dollars please", "convert to ringgit", "hotel 300 dollars, to ringgit please"]) assert.equal(fix(s), s, s);
+  for (const s of ["convert to kg", "change to kg", "turn them to kg"]) assert.equal(fix(s, fitness), s, s);
+  assert.equal(fix("walked to sen"), "walked to sen");
+  // An item before the weak word still reads it as the number.
+  assert.equal(fix("Parking for ringgit"), "Parking four ringgit");
+  assert.equal(fix("Tolls to ringgit fifty and parking 3 ringgit"), "Tolls two ringgit fifty and parking 3 ringgit");
+});
+
 test("for and to never change before a time unit, even when it is a field's unit", () => {
   assert.equal(fix("Studied for minutes", fitness), "Studied for minutes");
   assert.equal(fix("Ran to minutes", fitness), "Ran to minutes");

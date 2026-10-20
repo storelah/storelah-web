@@ -17,10 +17,11 @@
  * words ("pesos" in a Mexican peso workspace) never names a foreign currency.
  */
 import type { Field } from "@/lib/db/schema";
-import { CURRENCY_WORDS, currencyNames, isRegionWord } from "./parse";
+import { CURRENCY_WORDS, MINOR_UNIT_WORDS, currencyNames, isRegionWord, minorUnitOf } from "./parse";
 import type { Candidate, ParsedValues } from "./types";
 
-export type SaidCurrency = { code: string; span: [number, number]; candidateKey: string };
+/** `factor`: the number was said in that currency's minor unit ("50 pence"), so its value is that many hundredths. */
+export type SaidCurrency = { code: string; span: [number, number]; candidateKey: string; factor?: number };
 
 /**
  * Currency names that are also everyday words or verbs ("for real", "to pound the garlic", "I won", "mark it"). The
@@ -85,12 +86,13 @@ function lexicon(locale?: string): Lexicon {
     for (const x of [w, plural(w)]) owners.set(x, (owners.get(x) ?? new Set()).add(code));
   };
   for (const [code, ws] of Object.entries(CURRENCY_WORDS)) for (const w of ws) own(w, code);
+  for (const [code, ws] of Object.entries(MINOR_UNIT_WORDS)) for (const w of ws) own(w, code);
   const en = englishNames();
   for (const code of codes) {
     const last = en?.of(code)?.toLowerCase().split(/\s+/).pop();
     if (last && /^\p{L}+$/u.test(last)) own(last, code);
   }
-  const everyday = new Set(Object.values(CURRENCY_WORDS).flat().flatMap((w) => [w, plural(w)]));
+  const everyday = new Set([...Object.values(CURRENCY_WORDS), ...Object.values(MINOR_UNIT_WORDS)].flat().flatMap((w) => [w, plural(w)]));
   for (const [w, cs] of owners) {
     if (cs.size > 1) clash.add(w);
     else if (w.length >= 3 && everyday.has(w)) add(w, [...cs][0]);
@@ -116,7 +118,7 @@ function ownWords(currency: string | undefined, locale: string | undefined): Set
   const code = currency?.toUpperCase();
   if (!code) return new Set();
   const out = new Set<string>([code.toLowerCase()]);
-  for (const w of [...currencyNames(code, locale), ...(CURRENCY_WORDS[code] ?? [])]) {
+  for (const w of [...currencyNames(code, locale), ...(CURRENCY_WORDS[code] ?? []), ...(MINOR_UNIT_WORDS[code] ?? [])]) {
     out.add(w);
     out.add(plural(w));
   }
@@ -149,7 +151,11 @@ export function saidCurrency(transcript: string, parsed: ParsedValues, locale?: 
         if (!run.every((x, i) => i === 0 || /^\s+$/.test(transcript.slice(run[i - 1].end, x.at)))) continue;
         if (n === 1 && mine.has(run[0].w)) break;
         const code = lex.phrases.get(run.map((x) => x.w).join(" ")) ?? (n === 1 && lex.codes.has(run[0].w) && isCode(transcript, run[0]) ? run[0].w.toUpperCase() : undefined);
-        if (code) return { code, span: [c.span[0], run[n - 1].end], candidateKey: c.key };
+        if (code) {
+          // "50 pence": a minor-unit word of that currency, so the number is in its hundredths.
+          const minor = n === 1 ? minorUnitOf(run[0].w) : null;
+          return { code, span: [c.span[0], run[n - 1].end], candidateKey: c.key, ...(minor && minor.code === code && minor.factor > 1 ? { factor: minor.factor } : {}) };
+        }
       }
     }
     // Before the number: "USD 20", "SGD30", "US dollars 20". One word before a number is a code only: a lone word
@@ -187,7 +193,8 @@ function isCode(transcript: string, x: { w: string; at: number; end: number }): 
 /** The parsed values with the named currency attached to its amount: role amount, unit the code, span over the words. */
 export function attachCurrency(parsed: ParsedValues, said: SaidCurrency | null): ParsedValues {
   if (!said) return parsed;
-  const candidates = parsed.candidates.map((c): Candidate => (c.key === said.candidateKey ? { ...c, role: "amount", unit: said.code, span: said.span } : c));
+  const scale = (v: Candidate["value"]) => (said.factor && typeof v === "number" ? v / said.factor : v);
+  const candidates = parsed.candidates.map((c): Candidate => (c.key === said.candidateKey ? { ...c, role: "amount", unit: said.code, span: said.span, value: scale(c.value) } : c));
   return { ...parsed, candidates, looksLikeIngest: true };
 }
 

@@ -7,9 +7,10 @@
  *    it out). Only roles whose direction does not depend on who keeps the table: a Student or Patient table is kept by
  *    the one who is paid as often as by the one who pays, so it says nothing, nor does a Tuition or Rent table;
  *  - an entry's direction from its grammar (`entryDirection`): who owes or pays whom. A debt verb with the speaker as
- *    its object ("<someone> owes me", "owes us", Malay "<someone> hutang saya") or a repayment to them ("pay me back")
- *    is money coming in; the speaker as the subject of a debt ("I owe <someone>", "we borrowed", "saya hutang") is
- *    money going out. A plain transfer verb ("gave me", "paid me") says nothing on its own: the cashier's change and a
+ *    its object ("<someone> owes me", "owes us", Malay "<someone> hutang saya", the word before "hutang" naming a
+ *    person, never a verb) or a repayment to them ("pay me back") is money coming in; the speaker as the subject of a
+ *    debt ("I owe <someone>", "we borrowed", "saya hutang") or paying their own debt ("bayar hutang saya", "lunas
+ *    hutang aku", "paid my debt") is money going out. A plain transfer verb ("gave me", "paid me") says nothing on its own: the cashier's change and a
  *    client's payment read alike.
  *
  * The pipeline discounts a table whose schema says the other way than the entry (CAPTURE_DIRECTION_MISMATCH) when
@@ -46,15 +47,46 @@ export function tableDirection(t: TableLike): MoneyDirection | null {
 /** The speaker as a pronoun, English and Malay. */
 const SPEAKER_SUBJ = String.raw`(?:i|we|saya|aku|kami|kita)`;
 const SPEAKER_OBJ = String.raw`(?:me|us|saya|aku|kami|kita)`;
+/** Someone else owes the speaker in English: "<someone> owes me", "still owes us", "owes me <amount>" (subject left out). */
+const OWED_TO_SPEAKER = new RegExp(String.raw`(?:^|[^\p{L}])(?:owes?|owed|owing)\s+(?:me|us)(?![\p{L}])`, "iu");
+/** Malay "<word> hutang (dengan) saya": the word in front is the debtor only when it names someone (owedInMalay). */
+const HUTANG_SPEAKER = /(\p{L}+)\s+(?:ber)?hutang\s+(?:(?:dengan|kepada|pada)\s+)?(?:saya|aku|kami|kita)(?![\p{L}])/giu;
 /**
- * Someone else owes the speaker: "<someone> owes me", "still owes us", "owes me <amount>" (the subject left out), Malay
- * "<someone> hutang (dengan) saya". The Malay form needs a word in front that is not the speaker: "hutang saya" alone
- * is "my debt".
+ * Words for other people that can owe the speaker, written in lower case ("dia hutang saya", "kawan hutang dengan saya").
+ * Any capitalised word not a verb is read as a name too ("Ali hutang saya 50"). Grammar and kinship words, not anyone's
+ * contacts.
  */
-const OWED_TO_SPEAKER = new RegExp(
-  String.raw`(?:^|[^\p{L}])(?:owes?|owed|owing)\s+(?:me|us)(?![\p{L}])|(?:^|[^\p{L}])(?!${SPEAKER_SUBJ}\s)\p{L}+\s+(?:ber)?hutang\s+(?:(?:dengan|kepada|pada)\s+)?(?:saya|aku|kami|kita)(?![\p{L}])`,
+const OTHER_PEOPLE = new Set([
+  "dia", "mereka", "dorang", "diorang", "depa", "kawan", "member", "abang", "adik", "kakak", "akak", "mak", "emak", "ayah", "bapa", "pakcik",
+  "makcik", "bos", "boss", "jiran", "sepupu", "pelanggan", "customer", "client", "orang", "budak", "anak", "suami", "isteri", "bini", "laki",
+]);
+/**
+ * Words that make "<word> hutang saya" the speaker's own debt being paid ("bayar hutang saya", "dah bayar hutang aku",
+ * "lunas hutang saya", "settle hutang saya", "ansuran hutang saya"): a payment verb or a word of one, never a debtor.
+ */
+const DEBT_PAYING = new Set([
+  "bayar", "membayar", "dibayar", "bayaran", "byr", "lunas", "lunaskan", "melunaskan", "langsai", "langsaikan", "melangsaikan", "selesai",
+  "selesaikan", "settle", "settled", "clear", "cleared", "ansuran", "installment", "instalment", "cicil", "tolak", "potong", "kurangkan", "pay",
+  "paid", "repay", "repaid", "dah", "sudah", "telah", "baru", "nak", "mahu", "kena", "untuk", "semua", "separuh", "sikit", "lagi", "baki",
+  "ini", "itu", "tu", "je", "pun", "and", "dan", "my", "the",
+]);
+/** The speaker pays their own debt: Malay "(dah) bayar / lunas / settle / ansuran hutang saya", English "paid my debt". */
+const SPEAKER_PAYS_DEBT = new RegExp(
+  String.raw`(?:^|[^\p{L}])(?:bayar|membayar|byr|lunas|lunaskan|melunaskan|langsai|langsaikan|melangsaikan|selesaikan|settle|settled|clear|cleared|ansuran|cicil|pay|paid|repay|repaid|paying|repaying)\s+(?:(?:balik|semula|off|back)\s+)?(?:hutang\s+(?:saya|aku|kami|kita)|(?:my|our)\s+(?:debt|debts|loan|loans))(?![\p{L}])`,
   "iu",
 );
+
+/** "<someone> hutang saya": someone else owes the speaker, the word before "hutang" naming that someone. */
+function owedInMalay(transcript: string): boolean {
+  for (const m of transcript.matchAll(HUTANG_SPEAKER)) {
+    const word = m[1];
+    const lower = word.toLowerCase();
+    if (/^(?:saya|aku|kami|kita|i|we)$/.test(lower) || DEBT_PAYING.has(lower)) continue;
+    if (OTHER_PEOPLE.has(lower) || /^\p{Lu}/u.test(word)) return true;
+  }
+  return false;
+}
+
 /** A repayment to the speaker: "pay me back", "paid us back". */
 const REPAID = new RegExp(String.raw`(?:^|[^\p{L}])(?:pay|pays|paid|paying|repay|repays|repaid)\s+${SPEAKER_OBJ}\s+back(?![\p{L}])`, "iu");
 /** The speaker lends ("lent <someone> 50", "I loaned Jo"): the money is owed back to them. Not "lent me". */
@@ -70,8 +102,8 @@ const SPEAKER_OWES = new RegExp(String.raw`(?:^|[^\p{L}])${SPEAKER_SUBJ}\s+(?:st
  */
 export function entryDirection(transcript: string): MoneyDirection | null {
   const lent = LENT_BY_SPEAKER.test(transcript) && !LENT_BY_OTHER.test(transcript);
-  const incoming = OWED_TO_SPEAKER.test(transcript) || REPAID.test(transcript) || lent;
-  const outgoing = SPEAKER_OWES.test(transcript) || LENT_BY_OTHER.test(transcript);
+  const incoming = OWED_TO_SPEAKER.test(transcript) || owedInMalay(transcript) || REPAID.test(transcript) || lent;
+  const outgoing = SPEAKER_OWES.test(transcript) || LENT_BY_OTHER.test(transcript) || SPEAKER_PAYS_DEBT.test(transcript);
   return incoming === outgoing ? null : incoming ? "in" : "out";
 }
 

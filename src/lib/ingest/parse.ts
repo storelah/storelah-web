@@ -34,6 +34,7 @@ export type ParseContext = {
 /** Words for a currency, as said. "hinggit" and "ringit" are how speech-to-text often hears "ringgit". */
 const MONEY_SUFFIX = new Set(["ringgit", "ringgits", "ringit", "hinggit", "ringget", "rinngit", "rm", "myr", "bucks", "buck", "dollar", "dollars", "sen", "cent", "cents"]);
 const MONEY_PREFIX = new Set(["rm", "myr", "$", "usd"]);
+/** Minor-unit words every tenant reads as hundredths ("50 sen", "50 cents"), whatever its currency. */
 const CENTS = new Set(["sen", "cent", "cents"]);
 /** Currency signs the tokenizer reads as a token of their own (letters such as "RM" or "Rp" are words). */
 const SIGNS = "$£€¥₹₩฿₱₫₺₦₽₪¢";
@@ -151,6 +152,59 @@ export const CURRENCY_WORDS: Record<string, string[]> = {
   BDT: ["taka", "bdt"],
   LKR: ["rupee", "lkr"],
 };
+
+/**
+ * The words for a currency's minor unit, by ISO 4217 code ("50 pence" is half a pound, "20 satang" a fifth of a baht):
+ * generic locale data, read as the amount divided by the currency's minor-unit factor (minorFactor). "p" counts only
+ * written against its digits ("80p"), never as a letter elsewhere ("page 80 p", "plan p").
+ */
+export const MINOR_UNIT_WORDS: Record<string, string[]> = {
+  MYR: ["sen"],
+  BND: ["sen"],
+  SGD: ["cent", "cents"],
+  USD: ["cent", "cents"],
+  AUD: ["cent", "cents"],
+  CAD: ["cent", "cents"],
+  NZD: ["cent", "cents"],
+  HKD: ["cent", "cents"],
+  ZAR: ["cent", "cents"],
+  EUR: ["cent", "cents", "céntimo", "céntimos", "centimo", "centimos", "centime", "centimes"],
+  GBP: ["pence", "penny", "pennies", "p"],
+  PHP: ["centavo", "centavos", "sentimo", "sentimos"],
+  MXN: ["centavo", "centavos"],
+  BRL: ["centavo", "centavos"],
+  THB: ["satang"],
+  INR: ["paisa", "paise"],
+  CHF: ["rappen", "centime", "centimes"],
+  CNY: ["fen"],
+};
+
+const factors = new Map<string, number>();
+/**
+ * How many minor units make one of `currency` (100 for most, 1 for the yen, 1000 for the dinar), from Intl's fraction
+ * digits for it; 100 for no or an unknown currency.
+ */
+export function minorFactor(currency: string | undefined): number {
+  const code = currency?.toUpperCase();
+  if (!code || !/^[A-Z]{3}$/.test(code)) return 100;
+  const hit = factors.get(code);
+  if (hit !== undefined) return hit;
+  let f = 100;
+  try {
+    f = 10 ** new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits!;
+  } catch {
+    // An unknown code or no Intl data: hundredths, as cents and sen are.
+  }
+  factors.set(code, f);
+  return f;
+}
+
+/** The currency whose minor unit `word` names, and its factor, when only one currency in MINOR_UNIT_WORDS uses it. */
+export function minorUnitOf(word: string): { code: string; factor: number } | null {
+  const w = word.toLowerCase();
+  const codes = Object.entries(MINOR_UNIT_WORDS).filter(([, ws]) => ws.includes(w)).map(([c]) => c);
+  return codes.length === 1 ? { code: codes[0], factor: minorFactor(codes[0]) } : null;
+}
 
 /** Everyday qualifiers people put before a currency name that Intl's English names do not carry ("american dollars"). */
 const QUALIFIER_ALIASES: Record<string, string> = { american: "USD", aussie: "AUD", sing: "SGD" };
@@ -374,6 +428,8 @@ const MONTHS: Record<string, number> = {
 
 /** Words that make a bare number money: "spent 12", "bayar 30", "salary 4500". */
 const MONEY_CUES = /\b(spent|spend|spending|paid|pay|paying|cost|costs|costing|bought|beli|bayar|belanja|harga|price|priced|charged|topup|top-up|reload|salary|gaji|income|earned|received|refund|bonus|allowance|elaun)\b/;
+/** Words said right before a year ("in 2026", "for twenty twenty six", "class of nineteen ninety", "tahun 2025"). */
+const YEAR_LEAD = new Set(["in", "since", "for", "of", "year", "until", "till", "from", "by", "before", "after", "tahun", "sejak", "pada", "class", "batch", "model"]);
 /** A question to the assistant, not an entry: never "looks like ingest" on its own. */
 const QUESTION_START = /^\s*(how|what|when|where|which|who|why|did|do|does|is|are|was|were|can|could|show|list|tell|give|berapa|apa|bila|mana|siapa|kenapa|mengapa|adakah|boleh|tunjuk|senaraikan)\b/;
 /** Words before "one" that make it a pronoun, not a number ("the first one", "that one"). */
@@ -507,6 +563,18 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   const offset = /([+-]\d{2}:\d{2}|Z)$/.exec(ctx.now)?.[1] ?? "Z";
   const year = Number(ctx.today.slice(0, 4));
   const { suffix: MONEY_SUFFIX, prefix: MONEY_PREFIX } = moneyVocab(ctx.currency, ctx.locale);
+  // The tenant currency's minor-unit words ("pence", "satang") divide by its factor; the built-in "sen"/"cents" by 100.
+  const ownMinor = new Set(MINOR_UNIT_WORDS[ctx.currency?.toUpperCase() ?? ""] ?? []);
+  const ownFactor = minorFactor(ctx.currency);
+  /** The minor-unit factor of the word at token k said right after a number, or 0 when it is not a minor-unit word. */
+  const minorAt = (k: number): number => {
+    const x = w(k);
+    if (!x) return 0;
+    // "p" only written against its digits ("80p"): "page 80 p", "plan p" stay words.
+    if (x === "p") return ownMinor.has("p") && k > 0 && toks[k - 1].kind === "num" && toks[k].s === toks[k - 1].e ? ownFactor : 0;
+    if (ownMinor.has(x)) return ownFactor;
+    return CENTS.has(x) ? 100 : 0;
+  };
   // Said as money anywhere in the entry: a currency word or sign, or a money verb ("spent", "paid", "bayar").
   const moneySaid = MONEY_CUES.test(lower) || toks.some((x) => (x.kind === "word" || x.kind === "sym") && (MONEY_SUFFIX.has(x.t) || MONEY_PREFIX.has(x.t)));
 
@@ -689,8 +757,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     let k = j;
     if (isWord(k, "and", "dan")) k++;
     const n = readNumber(k);
-    if (!n || n.value >= 100 || !Number.isInteger(n.value)) return null;
-    if (isWord(n.end, ...CENTS)) return { value: n.value / 100, end: n.end + 1 };
+    if (!n || !Number.isInteger(n.value)) return null;
+    const f = minorAt(n.end);
+    if (f > 1 && n.value < f) return { value: n.value / f, end: n.end + 1 };
     return null;
   }
 
@@ -1011,7 +1080,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
           e2 = c.end;
         }
         // "RM 40 ringgit" says the currency twice ("RM5 RM10" is two amounts, not one)
-        if (isWord(e2, ...MONEY_SUFFIX) && !CENTS.has(toks[e2].t) && !startsPrefixedAmount(e2)) e2++;
+        if (isWord(e2, ...MONEY_SUFFIX) && !minorAt(e2) && !startsPrefixedAmount(e2)) e2++;
         // "US$20", "S$5": the qualifier written against the sign names the currency.
         const q = toks[i].kind === "sym" && i > 0 && !used[i - 1] && toks[i - 1].e === toks[i].s ? currencyQualifiers().get(toks[i - 1].t) : undefined;
         explicitAmount = true;
@@ -1034,12 +1103,13 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       if (q) {
         suf = q.code;
         end = q.end;
-      } else if (!suf || !MONEY_SUFFIX.has(suf)) return false;
+      } else if (!suf || (!MONEY_SUFFIX.has(suf) && !minorAt(num.end))) return false;
       // "for 2 RM 45.50", "kopi 2 RM5": the RM leads the next number, so the 2 before it is a count, not ringgit.
       else if (startsPrefixedAmount(num.end)) return false;
       let value = num.value;
-      const f = CENTS.has(suf) ? null : fractionAfter(end);
-      if (CENTS.has(suf)) value = value / 100;
+      const minor = q ? 0 : minorAt(num.end);
+      const f = minor ? null : fractionAfter(end);
+      if (minor) value = value / minor;
       else if (f) {
         // "dua ringgit setengah": two and a half ringgit.
         value += f.value;
@@ -1069,12 +1139,14 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     // A price said as two numbers with nothing after them: "fifteen sixty nine", "four fifty". In an entry said as
     // money it is the amount 15.69; otherwise a number that may still be two ("sixty twelve" = 60 kg, 12 reps, "slept
     // seven thirty"): the record builder splits it back into `parts` for a table with no money field (splitParts).
-    // Two words that say a year ("road tax twenty twenty six", "nineteen ninety") are never a price: no value is
-    // read from them, and they stay in the entry's words.
+    // Two words that say a year ("road tax twenty twenty six", "born nineteen ninety") are no value: they stay in the
+    // entry's words. In an entry said as money ("paid nineteen ninety nine", "it cost nineteen fifty") they are the
+    // price, unless a word that leads a year comes right before them ("for twenty twenty six", "since nineteen ninety").
     if (dec && wordsOnly(i, dec.end) && !(w(dec.end) && w(dec.end)! in UNITS)) {
       const whole = n.value;
       const cents = Math.round((dec.value - whole) * 100);
-      if ((whole === 19 || whole === 20) && whole * 100 + cents >= year - 100 && whole * 100 + cents <= year + 10) {
+      const yearLike = (whole === 19 || whole === 20) && whole * 100 + cents >= year - 100 && whole * 100 + cents <= year + 10;
+      if (yearLike && (!moneySaid || YEAR_LEAD.has(toks[i - 1]?.t ?? ""))) {
         mark(i, dec.end);
         i = dec.end - 1;
         continue;
