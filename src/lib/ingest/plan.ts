@@ -17,7 +17,7 @@ import type { BuiltRecord } from "./record";
 import { cleanTextSpan, fieldUnit, isFillerWord, sameUnitKind, SPEAKER_VERBS } from "./record";
 import { OPENING_VERBS } from "./homophones";
 import type { CaptureConfig } from "./config";
-import { canonicalUnit, isNumberWord, isShareWord, knownUnit, looksLikeIngest, singular } from "./parse";
+import { canonicalUnit, CLASSIFIER_WORDS, isNumberWord, isShareWord, knownUnit, looksLikeIngest, singular } from "./parse";
 import type { Candidate, JevAnswer, ParsedValues, RecordTable } from "./types";
 
 /** The roles of parsed values that are numbers. */
@@ -136,21 +136,29 @@ const wordAfter = (lower: string, c: Candidate) => /^\s*(\p{L}+)/u.exec(lower.sl
 const NOT_COUNTED = new Set([
   "with", "w", "after", "before", "including", "include", "includes", "incl", "inclusive", "exclusive", "excluding", "excl",
   "total", "totally", "all", "altogether", "overall", "for", "plus", "and", "or", "then", "so", "but", "in", "on", "at",
-  "to", "of", "from", "by", "the", "a", "an", "is", "was", "be", "it", "that", "this", "now", "just", "also", "too",
+  "to", "of", "from", "by", "the", "a", "an", "is", "was", "be", "it", "that", "this", "now", "just", "also", "too", "tapi",
   "more", "extra", "again", "back", "only", "each", "per", "already", "ago", "earlier", "today", "yesterday", "tonight",
   "tomorrow", "tip", "tips", "tax", "taxes", "gst", "sst", "service", "charge", "toll", "tolls", "fee", "fees",
   "dengan", "termasuk", "semua", "jumlah", "tadi", "lagi", "je", "jer", "sahaja", "saja", "aje", "lah", "la", "dah",
   "sudah", "pun", "juga", "untuk", "utk", "dan", "atau", "ni", "tu", "kan", "sekali", "campur", "tambah", "baru",
   "semalam", "kelmarin", "esok", "pagi", "petang", "malam", "ok", "okay",
 ]);
-/** A word after a number that names something, loosely: anything but a linking, total or time word ("5 cakes", "3 cupcakes"). */
-const namesSomething = (w: string | null): w is string => w !== null && !NOT_COUNTED.has(w);
-/** Count classifiers and count words, Malay and English: "2 orang", "3 pax", "2 cups", "kfc 2 piece", "6 biji". */
-const CLASSIFIERS = new Set([
-  "orang", "pax", "people", "persons", "person", "biji", "keping", "ekor", "buah", "batang", "helai", "cawan", "gelas",
-  "cup", "cups", "glass", "glasses", "pieces", "piece", "pcs", "packs", "pack", "boxes", "box", "bottles", "bottle",
-  "botol", "tin", "tins", "can", "cans", "bungkus",
-]);
+/** Who did it, said after a number that is then no count of it ("saya 50 dia 30 ringgit", "got 50 they paid 30"). */
+const PRONOUNS = new Set(["i", "we", "he", "she", "they", "you", "me", "us", "saya", "aku", "dia", "kami", "kita", "mereka", "awak", "kau"]);
+/** Words ending in "-ed" said before food, naming how it is made ("2 iced latte", "2 fried chicken"): no verb. */
+const FOOD_ED = new Set(["iced", "fried", "grilled", "roasted", "steamed", "boiled", "baked", "salted", "smoked", "mixed", "minced", "sliced", "stuffed", "toasted"]);
+/**
+ * A verb said after a number: a past tense ("spent", "earned": "got 50 spent 30 ringgit"; FOOD_ED aside) or an opening
+ * or money verb ("lost", "paid": OPENING_VERBS, MONEY_VERBS). It starts the next clause; it counts nothing.
+ */
+const verbAfter = (w: string) => OPENING_VERBS.has(w) || MONEY_VERBS.has(w) || (w.length > 3 && /ed$/.test(w) && !FOOD_ED.has(w));
+/**
+ * A word after a number that names something, loosely: anything but a linking, total or time word ("5 cakes", "3
+ * cupcakes"), a time of day ("pagi 5 tengahari 12", "morning 8 evening 15": TIME_WORD, and "tengah" of "tengah hari"),
+ * a pronoun or a verb ("saya 50 dia 30", "got 50 spent 30", "won 50 lost 30").
+ */
+const namesSomething = (w: string | null): w is string =>
+  w !== null && !NOT_COUNTED.has(w) && !TIME_WORD.test(w) && w !== "tengah" && !PRONOUNS.has(w) && !verbAfter(w);
 /** Units the parser reads that count things rather than measure them: a plural of one is still a counted noun. */
 const COUNT_UNITS = new Set(["pcs", "pack", "cups", "pages", "steps", "laps", "sets", "reps"]);
 /**
@@ -171,7 +179,7 @@ const fieldWords = (table: RecordTable) =>
 function classifierAfter(lower: string, c: Candidate): boolean {
   const w = wordAfter(lower, c);
   if (w === "of") return /^\s*of\s+(?:us|kami)\b/u.test(lower.slice(c.span[1]));
-  return w !== null && CLASSIFIERS.has(w);
+  return w !== null && CLASSIFIER_WORDS.has(w);
 }
 /**
  * Whether the word said right after an unused bare number said AFTER the values that went into fields names what it
@@ -191,9 +199,12 @@ function countedNoun(lower: string, c: Candidate, table: RecordTable): boolean {
   if (unit && !COUNT_UNITS.has(unit)) return false;
   return /^\p{L}{3,}s$/u.test(w) && !NOT_PLURAL.test(w);
 }
-/** When it happened, said before a count: "yesterday", "tonight", "morning", a weekday, "semalam", "tadi", "pagi". */
+/**
+ * When it happened: "yesterday", "tonight", "morning", "lunchtime", a weekday, "semalam", "tadi", "pagi", "tengahari".
+ * Said before a count it may open the entry; said after a number it names nothing.
+ */
 const TIME_WORD =
-  /^(?:today|yesterday|tonight|tomorrow|earlier|morning|afternoon|evening|night|noon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tadi|semalam|kelmarin|esok|pagi|petang|malam|tengahari|isnin|selasa|rabu|khamis|jumaat|sabtu|ahad)$/;
+  /^(?:today|yesterday|tonight|tomorrow|earlier|morning|afternoon|evening|night|noon|lunchtime|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tadi|semalam|kelmarin|esok|pagi|petang|malam|tengahari|isnin|selasa|rabu|khamis|jumaat|sabtu|ahad)$/;
 /** Said before a time word: "this morning", "on monday", "last night", "pada hari isnin", "hari ini". */
 const TIME_LEAD = /^(?:this|on|last|pada|hari|ni|ini)$/;
 /** Verbs whose object is money ("paid 12", "spent 50", "bayar 10"): a number right after one is a price, never a count. */
@@ -252,6 +263,11 @@ function opensCount(lower: string, u: Candidate, dateSpans: readonly (readonly [
   }
   return true;
 }
+/**
+ * A time of day said right before a number read as a time ("tengahari 12 malam 15 ringgit", "morning 8 pm 15"): the
+ * number is more likely that meal's price than a second time of day, so the time read is in doubt.
+ */
+const DAY_PART_BEFORE = /(?:^|[^\p{L}])(?:pagi|tengahari|tengah\s+hari|petang|malam|morning|afternoon|evening|night|noon|lunchtime)\s*,?\s*$/u;
 /** Seconds said after a duration ("28 min 45 seconds"): the parser reads no unit, so the value is a bare number. */
 const SECONDS = /^(?:s|sec|secs|second|seconds|saat)$/;
 /** Units a duration is said in. */
@@ -272,6 +288,8 @@ const RANGE_LEAD = /\b(?:between|antara)\s*$/;
  *  - a range or alternatives between two numbers ("15 or 20", "15 to 20", "15-20", "antara 15 dan 20")
  *  - a multiplication between two numbers ("12 x 2", "12 times 2", "12 kali 2")
  *  - money said ("rent a grand", "lunch a dollar") while every money field is empty
+ *  - a number read as a time of day right after another time of day, beside money (DAY_PART_BEFORE: "tengahari 12
+ *    malam 15 ringgit")
  *  - a price or value per unit, or a multiplier, said with a value that went into a field (perUnitDoubt: "3 coffees 5
  *    ringgit per cup", "RM5 a cup", "2 ringgit secawan", "5 ringgit each", "seorang 15 ringgit"), with another number it
  *    would multiply, or a multiplier ("coffee 5 ringgit 2 times", "500 ml 3x")
@@ -304,6 +322,7 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
   }
   if (parsed.moneyWord && moneyFields.length > 0 && moneyFields.every((f) => built.data[f.key] == null)) return "money said but no amount read";
   const dateSpans = parsed.candidates.filter((c) => c.role === "date" || c.role === "datetime").map((c) => c.span);
+  if (moneyFields.length > 0 && dateSpans.some(([a]) => /^\d/.test(lower.slice(a)) && DAY_PART_BEFORE.test(lower.slice(0, a)))) return "a time of day said after another";
   const perUnit = perUnitDoubt(lower, built.placed ?? [], built.priced, numeric, dateSpans);
   if (perUnit) return perUnit;
   return unusedNumberDoubt(table, lower, numeric, built, dateSpans);
@@ -331,20 +350,22 @@ const MULTIPLIER_AFTER = /\b(?:times|twice|thrice)\b|\bkali\b(?!\s+(?:ni|ini)\b)
 
 /**
  * Where a per-unit cue is said beside a value that went into a field, or null: a share or per-unit word right after it
- * (isShareWord, the one list parse and verify use: "5 ringgit per cup", "15 ringgit sorang", "15 ringgit
+ * (isShareWord, the one list parse and plan use: "5 ringgit per cup", "15 ringgit sorang", "15 ringgit
  * masing-masing", "3 ringgit hourly", "2 ringgit secawan", "10 ringgit semeter") or a slash ("5 ringgit/cup"); and for a
- * price, one of a unit after it (A_UNIT_AFTER), or a share word or "@" right before it ("seorang 15 ringgit", "sebiji 10
- * ringgit", "secawan 2 ringgit", "@ RM5").
+ * price or a measure said with its unit (`each`), one of a unit after it (A_UNIT_AFTER: "500 ml a bottle", "200 ml a
+ * cup"; after a measure never one of another measure, "10 km 1 hour"), or a share word or "@" right before it ("seorang 15 ringgit", "sebiji 10 ringgit", "secawan 2 ringgit", "@ RM5").
  */
-function perUnitCue(lower: string, c: Candidate, price: boolean): [number, number] | null {
+function perUnitCue(lower: string, c: Candidate, each: "price" | "measure" | null): [number, number] | null {
   const rest = lower.slice(c.span[1]);
   const after = WORD_AFTER.exec(rest);
   if (after && isShareWord(after[2])) return [c.span[1] + after[1].length, c.span[1] + after[0].length];
   const slash = SLASH_AFTER.exec(rest);
   if (slash) return [c.span[1], c.span[1] + slash[0].length];
-  if (!price) return null;
+  if (!each) return null;
   const one = A_UNIT_AFTER.exec(rest);
-  if (one) return [c.span[1], c.span[1] + one[0].length];
+  // After a measure, one of another measure is a second value, not a unit ("10 km 1 hour"): "500 ml a bottle" is.
+  const measured = (w: string) => !!knownUnit(w) && !COUNT_UNITS.has(knownUnit(w)!);
+  if (one && !(each === "measure" && measured(/\p{L}+$/u.exec(one[0])![0]))) return [c.span[1], c.span[1] + one[0].length];
   const head = lower.slice(0, c.span[0]);
   const before = WORD_BEFORE.exec(head);
   if (before && isShareWord(before[1])) return [head.length - before[0].length, c.span[0]];
@@ -356,17 +377,19 @@ function perUnitCue(lower: string, c: Candidate, price: boolean): [number, numbe
  * Whether a value that went into a field may be a price or measure per unit, or one to multiply: the fast path would
  * save the unit price as the total ("3 coffees 5 ringgit per cup" saved as 5), so EXTRACT reads it, whatever else went
  * into no field. A per-unit cue beside a placed value (perUnitCue; a price is whatever went into the money field, an
- * amount or a bare number: "coffee 2 cups 2.50 a cup", "parking 2 hours 3 an hour") counts only when the entry says
+ * amount or a bare number: "coffee 2 cups 2.50 a cup", "parking 2 hours 3 an hour"; a measure with its unit takes the
+ * same cues: "water 2 bottles 500 ml a bottle", "3 glasses water 250 ml a glass") counts only when the entry says
  * another amount, number or quantity, one the per-unit value would multiply ("2 tiket wayang 15 ringgit sorang", "beli
  * 4 durian sebiji 10 ringgit"): a single number said per month or per unit is the value meant ("rent 1200 ringgit a
- * month", "gaji 5000 ringgit sebulan") and stays fast. A number inside the cue ("a litre", "sejam") or a time of day
+ * month", "gaji 5000 ringgit sebulan", "2 litres a day") and stays fast. A number inside the cue ("a litre", "sejam") or a time of day
  * ("1 pm") is none. A multiplier anywhere after a placed value (MULTIPLIER_AFTER) always counts.
  */
 function perUnitDoubt(lower: string, placed: readonly Candidate[], priced: Candidate | undefined, numeric: readonly Candidate[], dateSpans: readonly (readonly [number, number])[]): string | null {
   if (!placed.length) return null;
   const overlaps = (x: readonly [number, number], y: readonly [number, number]) => x[0] < y[1] && y[0] < x[1];
   for (const c of placed) {
-    const cue = perUnitCue(lower, c, c.role === "amount" || c.key === priced?.key);
+    const each = c.role === "amount" || c.key === priced?.key ? "price" : c.role === "quantity" && c.unit ? "measure" : null;
+    const cue = perUnitCue(lower, c, each);
     if (!cue) continue;
     if (dateSpans.some((d) => overlaps(d, cue))) continue;
     if (numeric.some((o) => o !== c && !overlaps(o.span, c.span) && !overlaps(o.span, cue) && !dateSpans.some((d) => overlaps(d, o.span)))) return "a price or value per unit";

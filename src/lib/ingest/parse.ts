@@ -354,13 +354,12 @@ const scaleOf = (w: string): number => DIGIT_SCALES[w] ?? (w === "k" || w === "g
 /** Scale words said first with a number after them, one of the scale: "hundred fifty" = 150, "thousand two hundred" = 1200. */
 const LEAD_SCALES = new Set(["hundred", "thousand"]);
 /**
- * The one list of share and per-unit words: a value said with one of them is for each person or unit, not the whole
- * ("lunch 30 half each", "3 coffees 5 ringgit per cup", "15 ringgit sorang", "3 ringgit hourly"). Used for a bare
- * "half" that is a share (parse), several identical rows that are expected (verify) and a price per unit (plan). The
- * Malay se- forms on a classifier or unit ("secawan", "sebiji", "semeter", "sebulan") are SE_SHARE; "sekali" ("once")
- * and "semalam" ("last night") are not among them.
+ * The share words that say a value is for each person or thing, so several identical rows are expected ("15 ringgit
+ * each", "both 12", "setiap orang 10", "masing-masing 15", "seorang 15 ringgit", "satu satu" is said as two words):
+ * never a recurrence ("daily", "monthly") or a Malay se- classifier or unit ("sebotol", "sejam"), which say one of a
+ * thing or how often, not several rows. A subset of SHARE_WORDS.
  */
-export const SHARE_WORDS: ReadonlySet<string> = new Set([
+export const EACH_SHARE_WORDS: ReadonlySet<string> = new Set([
   "per",
   "each",
   "apiece",
@@ -372,20 +371,50 @@ export const SHARE_WORDS: ReadonlySet<string> = new Set([
   "sorang",
   "masing",
   "masing-masing",
-  "hourly",
-  "daily",
-  "weekly",
-  "monthly",
-  "yearly",
-  "annually",
 ]);
+/**
+ * The one list of share and per-unit words: a value said with one of them is for each person or unit, not the whole
+ * ("lunch 30 half each", "3 coffees 5 ringgit per cup", "15 ringgit sorang", "3 ringgit hourly"). Used for a bare
+ * "half" that is a share (parse) and a price per unit (plan); verify uses its EACH_SHARE_WORDS part. The Malay se-
+ * forms on a classifier or unit ("secawan", "sebiji", "semeter", "sebulan") are SE_SHARE; "sekali" ("once") and
+ * "semalam" ("last night") are not among them.
+ */
+export const SHARE_WORDS: ReadonlySet<string> = new Set([...EACH_SHARE_WORDS, "hourly", "daily", "weekly", "monthly", "yearly", "annually"]);
+/**
+ * Malay count classifiers: what a number counts ("2 orang", "6 biji", "2 kotak", "1 karung"), and with "se-" one of it
+ * ("sebiji", "sekotak"). The one list SE_SHARE and plan's count classifiers are made from.
+ */
+const MS_CLASSIFIERS = [
+  "orang", "biji", "keping", "ekor", "buah", "batang", "helai", "cawan", "gelas", "botol", "tin", "bungkus", "kotak",
+  "mangkuk", "pinggan", "ikat", "paket", "pek", "papan", "karung", "unit", "pax", "set",
+];
+/** English count words, singular and plural ("2 cups", "kfc 2 piece", "3 pax"). */
+const EN_CLASSIFIERS = [
+  "pax", "people", "persons", "person", "cup", "cups", "glass", "glasses", "piece", "pieces", "pcs", "pack", "packs",
+  "box", "boxes", "bottle", "bottles", "tin", "tins", "can", "cans",
+];
+/**
+ * Count classifiers and count words, Malay and English: MS_CLASSIFIERS, EN_CLASSIFIERS and the unit words that count
+ * rather than measure (UNITS read as pieces, packs or cups: "biji", "bungkus", "packet", "cawan"). A number followed by
+ * one counts things; it is never a price.
+ */
+export const CLASSIFIER_WORDS: ReadonlySet<string> = new Set([
+  ...MS_CLASSIFIERS,
+  ...EN_CLASSIFIERS,
+  ...Object.keys(UNITS).filter((w) => ["pcs", "pack", "cups"].includes(UNITS[w]) && w.length > 1),
+]);
+/** Malay units said with "se-" for one of them ("sekilo", "seliter", "sejam", "sebulan"). */
+const SE_UNIT_WORDS = ["kilo", "kg", "liter", "litre", "meter", "jam", "minit", "hari", "minggu", "bulan", "tahun"];
 /** A Malay se- classifier or unit word: one of it, so a price said with it is per unit ("2 ringgit secawan"). */
-const SE_SHARE =
-  /^se(?:cawan|gelas|bungkus|orang|biji|keping|kilo|kg|liter|litre|meter|botol|tin|pinggan|mangkuk|kotak|paket|pek|ekor|buah|batang|helai|unit|pax|set|ikat|jam|minit|hari|minggu|bulan|tahun)$/;
+const SE_SHARE = new RegExp(`^se(?:${[...MS_CLASSIFIERS, ...SE_UNIT_WORDS].join("|")})$`);
 /** Whether a word is a share or per-unit word: SHARE_WORDS or a Malay se- classifier or unit (SE_SHARE). */
 export function isShareWord(word: string): boolean {
   const w = word.toLowerCase();
   return SHARE_WORDS.has(w) || SE_SHARE.test(w);
+}
+/** Whether a word says each person or thing gets the value (EACH_SHARE_WORDS: "each", "both", "setiap", "sorang"). */
+export function isEachShareWord(word: string): boolean {
+  return EACH_SHARE_WORDS.has(word.toLowerCase());
 }
 
 const SE_UNITS: Record<string, [number, string]> = { sejam: [1, "h"], sekilo: [1, "kg"], seminit: [1, "min"] };

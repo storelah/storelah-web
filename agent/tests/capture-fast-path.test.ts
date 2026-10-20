@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
-import { isShareWord, parseValues } from "@/lib/ingest/parse";
+import { CLASSIFIER_WORDS, isShareWord, parseValues } from "@/lib/ingest/parse";
 import { APP_TZ, localDate } from "@/lib/ingest/clock";
 import { buildRecord, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
 import { captureScopes, extractOrHold, holdsOnExtractFailure, llmReason, numericDoubt, numericReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
@@ -574,6 +574,69 @@ test("a count said after who did it or a speaker verb opens the entry; after an 
   for (const text of ["lunch 12 drinks 5 ringgit", "kopi 2 roti 3 ringgit", "paid 12 drinks 5 ringgit", "spent 12 drinks 5 ringgit"]) {
     assert.equal(fast(EXPENSES, text).doubt, "an earlier number went into no field", text);
   }
+});
+
+test("a time of day, a pronoun, a verb or 'tapi' after an earlier number names nothing it counts: EXTRACT", () => {
+  for (const text of [
+    "pagi 5 tengahari 12 malam 15 ringgit",
+    "morning 8 evening 15 ringgit",
+    "morning 8 night 15 ringgit",
+    "night 8 morning 15 ringgit",
+    "tengahari 12 malam 15 ringgit",
+    "pagi 5 tengah hari 12 ringgit",
+    "morning 8 afternoon 12 ringgit",
+    "morning 8 noon 12 ringgit",
+    "morning 8 lunchtime 12 ringgit",
+    "got 50 spent 30 ringgit",
+    "won 50 lost 30 ringgit",
+    "got 50 earned 30 ringgit",
+    "saya 50 dia 30 ringgit",
+    "we 50 they 30 ringgit",
+    "order 15 tapi 12 ringgit",
+  ]) {
+    const r = fast(EXPENSES, text);
+    assert.ok(r.doubt && numericReason(r.doubt), `${text}: fast-saved ${JSON.stringify(r.built.data)}`);
+  }
+  assert.equal(fast(EXPENSES, "tengahari 12 malam 15 ringgit").doubt, "a time of day said after another");
+  // A count after when it happened, and food said with an "-ed" word, still open the entry.
+  for (const text of ["this morning 2 coffees 10 ringgit", "pagi 2 roti 4 ringgit", "beli 2 iced latte 20 ringgit", "2 fried chicken 15 ringgit"]) {
+    assert.equal(fast(EXPENSES, text).doubt, null, text);
+  }
+});
+
+test("one of a unit after a measure said with its unit, beside another number, goes to EXTRACT; alone it stays fast", () => {
+  for (const text of [
+    "water 2 bottles 500 ml a bottle",
+    "water 500 ml a bottle, 2 bottles",
+    "drank 2 cups coffee 200 ml a cup",
+    "water 250 ml a glass 2 glasses",
+    "3 glasses water 250 ml a glass",
+  ]) {
+    assert.equal(fast(DRINKS, text).doubt, "a price or value per unit", text);
+  }
+  for (const text of ["2 litres a day", "water 500 ml", "water 500 ml 2 glasses"]) {
+    const r = fast(DRINKS, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+});
+
+test("a count said with a Malay classifier from the one shared list stays fast", () => {
+  for (const text of [
+    "susu 2 kotak 10 ringgit",
+    "mee 2 mangkuk 16 ringgit",
+    "nasi 2 pinggan 14 ringgit",
+    "sayur 2 ikat 4 ringgit",
+    "roti 2 paket 6 ringgit",
+    "telur 2 papan 30 ringgit",
+    "beras 1 karung 30 ringgit",
+  ]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+  for (const word of ["kotak", "mangkuk", "pinggan", "ikat", "paket", "papan", "karung", "biji", "cups", "packet"]) assert.ok(CLASSIFIER_WORDS.has(word), word);
+  for (const word of ["sekotak", "semangkuk", "sepinggan", "seikat", "sepaket", "sepapan", "sekarung"]) assert.ok(isShareWord(word), word);
 });
 
 test("one and a half is a number, not a list", () => {
