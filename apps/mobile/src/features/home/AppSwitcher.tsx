@@ -157,7 +157,7 @@ function NewItem({ index, progress, onNew, onMeasure }: NewItemProps) {
         accessibilityRole="button"
         accessibilityLabel="New app"
         accessibilityHint="Opens the templates to start a new app"
-        testID="home-app-new"
+        testID="home-switcher-new"
       >
         <Animated.Text
           allowFontScaling

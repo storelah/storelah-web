@@ -6,7 +6,7 @@ import { StyleSheet, View } from "react-native";
 import { Text, type TextProps } from "@/ui/Text";
 import { FONTS, SPACE, TYPE } from "@/ui/tokens";
 
-/** The card's title, and a hint across from it (a period, an overdue count). */
+/** The card's head: its title in semibold, and a hint across from it (a period, an overdue count). */
 export function CardTitle({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
     <View style={styles.title}>
@@ -41,7 +41,14 @@ export const figureStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  title: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: SPACE.sm },
-  titleText: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: TYPE.lg, lineHeight: 22, letterSpacing: -0.2 },
+  // A little room under the head, over the card's own gap, so the title reads as the card's head.
+  title: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: SPACE.sm,
+    marginBottom: SPACE.xs,
+  },
+  titleText: { flexShrink: 1, fontFamily: FONTS.semibold, fontSize: TYPE.lg, lineHeight: 22, letterSpacing: -0.2 },
   hint: { flexShrink: 0, maxWidth: "50%" },
 });

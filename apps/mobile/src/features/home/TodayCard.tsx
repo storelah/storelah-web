@@ -39,7 +39,7 @@ import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
 import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
 import { FreshRemoveButton, useRemoveFresh } from "@/renderer/FreshRemove";
-import { Badge, dueTone, ListItem } from "@/renderer/ListItem";
+import { Badge, COMPACT_ROW_HEIGHT, dueTone, ListItem } from "@/renderer/ListItem";
 import { FILED_REST_MS } from "@/store/dock";
 import { useFreshRow } from "@/store/fresh";
 import { mergePending, useRoutedEntries } from "@/store/pending";
@@ -51,13 +51,14 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { QuietToast } from "@/ui/Toast";
-import { FONTS, GLANCE, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
+import { FONTS, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
 import { rowsThatFit } from "./layout";
 import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
 
-const ROW_HEIGHT = GLANCE.row;
+/** Every row's height: the compact list row's, with or without a second line, so the rows that fit are counted exactly. */
+const ROW_HEIGHT = COMPACT_ROW_HEIGHT;
 /** The card's foot under its last row. */
 const CARD_FOOT = SPACE.sm;
 /** The longest a filed row waits for the list to show its entry. */
@@ -79,7 +80,7 @@ type Props = {
 
 /**
  * How many rows the card has room for: from `room`, less its head and foot as drawn (they grow with the text size), in
- * rows as tall as its first one is drawn. At least one, so a capture on its way always shows.
+ * rows as tall as its first one is drawn (every row is as tall: ROW_HEIGHT, or more with larger text). At least one, so a capture on its way always shows.
  */
 function useRowRoom(room: number | undefined) {
   const [head, setHead] = useState(48);
@@ -114,9 +115,9 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const total = summary.data?.total;
   // Until the list is read it is built from nothing: no total and no empty line ("0 open", "RM 0.00") before it lands.
   const read = !loading && !failedRead;
-  // Every row but the card's last has a hairline under it.
+  // Every row but the card's last has a hairline under it; the placeholder below a capture row counts as a row.
   const count = jobs.length + ghosts.length + items.length;
-  const parted = (at: number) => at < count - 1;
+  const parted = (at: number) => at < count - 1 || (loading && at < count);
   const empty = read && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
 
   return (
@@ -254,8 +255,14 @@ export function TodayCardLoading({ cards, onDismiss, room: space }: Pick<Props, 
   return (
     <View style={styles.card} testID="home-today-loading-card">
       <View style={styles.head} onLayout={onHead} />
-      {jobs.map((card) => (
-        <JobRow key={card.key} card={card} onDismiss={onDismiss} listAt={0} />
+      {jobs.map((card, i) => (
+        <JobRow
+          key={card.key}
+          card={card}
+          onDismiss={onDismiss}
+          listAt={0}
+          divider={i < jobs.length - 1 || jobs.length < rows}
+        />
       ))}
       {jobs.length < rows ? <Placeholder rows={Math.min(2, rows - jobs.length)} /> : null}
     </View>

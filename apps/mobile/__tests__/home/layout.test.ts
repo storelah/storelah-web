@@ -13,6 +13,7 @@ import {
   sheetFloor,
   todayRoom,
 } from "@/features/home/layout";
+import { COMPACT_ROW_HEIGHT } from "@/renderer/ListItem";
 
 describe("glanceHeight", () => {
   it("follows the content below the cap, and stops at what the cap leaves above it", () => {
@@ -52,9 +53,11 @@ describe("todayRoom", () => {
   });
 
   it("fits fewer whole rows on a smaller screen, at least one, and is never negative", () => {
-    // iPhone 17e (844 pt): the same sheet leaves 30 pt less, so 46 pt rows under a 56 pt head and foot drop to 2.
-    const pro = rowsThatFit(todayRoom(874 - 94 - 470, 36) - 56, 46, 1, 8);
-    const small = rowsThatFit(todayRoom(844 - 94 - 470, 36) - 56, 46, 1, 8);
+    // A 440 pt sheet: iPhone 18 Pro (874 pt) leaves the card 248 pt, iPhone 17e (844 pt) 30 pt less, so the 56 pt
+    // Today rows (COMPACT_ROW_HEIGHT, with or without a second line) under a 56 pt head and foot drop from 3 to 2.
+    const pro = rowsThatFit(todayRoom(874 - 94 - 440, 36) - 56, COMPACT_ROW_HEIGHT, 1, 8);
+    const small = rowsThatFit(todayRoom(844 - 94 - 440, 36) - 56, COMPACT_ROW_HEIGHT, 1, 8);
+    expect(COMPACT_ROW_HEIGHT).toBe(56);
     expect(pro).toBe(3);
     expect(small).toBe(2);
     expect(todayRoom(100, 36)).toBe(8);

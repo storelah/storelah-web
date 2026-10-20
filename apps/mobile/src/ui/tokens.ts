@@ -19,7 +19,7 @@ export const SPACE = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
  * A card drawn as a glance on Home's top sheet (renderer/glance.ts): its inset at the sides (`pad`) and at its top and
  * foot (`padY`, less by the leading its first and last lines carry, so the words sit as far from every edge), the
  * sheet's one step (`stack`: between its cards, and between them and the rows above and below), the gap between the
- * parts inside a card, the gap between a chip and the words beside it, a chip's height, and one listed row.
+ * parts inside a card, the gap between a chip and the words beside it, and a chip's height.
  */
 export const GLANCE = {
   pad: SPACE.md,
@@ -28,7 +28,6 @@ export const GLANCE = {
   gap: SPACE.sm,
   chipGap: 6,
   chip: 22,
-  row: 46,
 } as const;
 
 /** Type sizes in pt. Hierarchy comes from weight and colour, not from more sizes. */

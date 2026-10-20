@@ -1,5 +1,5 @@
 // The rows every list view draws (the upcoming list on the app page and on Home's sheet, Home's Today card on the dark
-// band): a header with the list's title and a quiet summary, then rows with a title, a quieter second line and what
+// band): under the card's head (CardParts' CardTitle), rows with a title, a quieter second line and what
 // trails it (an amount, a badge), parted by a soft hairline from the text's left edge (none after the last row), as
 // the Notifications rows are. The badge is a soft tinted pill: late in red, due today in blue, anything else grey.
 // Every look comes from the ink in place (useInk), so the same parts read on the page, a colour card and the band.
@@ -12,21 +12,11 @@ import { badgeLook, FONTS, RADII, SPACE, TYPE, useInk, type BadgeTone } from "@/
 /** A row's room above and below its words: `regular` for the cards, `compact` where rows are counted to fit (Today). */
 export const ROW_PAD = { regular: SPACE.sm + SPACE.xs, compact: SPACE.sm } as const;
 
-/** A list's head: its title in semibold, and a quiet summary across from it (a count, "2 overdue" in red). */
-export function ListHeader({ title, summary, tone }: { title: string; summary?: string; tone?: "bad" }) {
-  return (
-    <View style={styles.header}>
-      <Text style={styles.headerTitle} numberOfLines={2} accessibilityRole="header">
-        {title}
-      </Text>
-      {summary ? (
-        <Text variant="caption" tone={tone ?? "ink3"} numberOfLines={1} style={styles.summary}>
-          {summary}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
+/**
+ * A compact row's least height: a two-line row's (its 22 pt title, 2 pt gap, 16 pt second line and its room above and
+ * below), so every compact row is as tall with or without a second line and a list counted in rows fits exactly.
+ */
+export const COMPACT_ROW_HEIGHT = ROW_PAD.compact * 2 + 22 + 2 + 16;
 
 /** A soft tinted pill with a few words ("2d overdue", "Today", "Tomorrow"): one line, never wrapped. */
 export function Badge({ tone = "neutral", children, testID }: { tone?: BadgeTone; children: string; testID?: string }) {
@@ -84,7 +74,11 @@ export function ListItem({
 }: ListItemProps) {
   const ink = useInk();
   return (
-    <View style={[styles.row, { paddingVertical: ROW_PAD[pad] }]} onLayout={onLayout} testID={rowTestID}>
+    <View
+      style={[styles.row, { paddingVertical: ROW_PAD[pad] }, pad === "compact" ? styles.compact : null]}
+      onLayout={onLayout}
+      testID={rowTestID}
+    >
       <View
         style={styles.body}
         accessible
@@ -118,15 +112,6 @@ const LEAD = 20;
 const GAP = SPACE.sm + SPACE.xs;
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    gap: SPACE.sm,
-    marginBottom: SPACE.xs,
-  },
-  headerTitle: { flexShrink: 1, fontFamily: FONTS.semibold, fontSize: TYPE.lg, lineHeight: 22, letterSpacing: -0.2 },
-  summary: { flexShrink: 0, maxWidth: "50%", fontFamily: FONTS.medium },
   badge: {
     flexShrink: 0,
     minHeight: 24,
@@ -138,6 +123,7 @@ const styles = StyleSheet.create({
   },
   badgeText: { fontFamily: FONTS.medium, fontSize: TYPE.sm, lineHeight: 16 },
   row: { flexDirection: "row", alignItems: "center", gap: GAP },
+  compact: { minHeight: COMPACT_ROW_HEIGHT },
   body: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: GAP },
   lead: { width: LEAD, alignItems: "center" },
   text: { flex: 1, minWidth: 0, gap: 2 },

@@ -9,11 +9,12 @@ import type { ConfigOf } from "@storelah/shared/registry/components";
 import { upcomingDayText, upcomingRelative } from "@storelah/shared/render/upcoming";
 
 import { Text } from "@/ui/Text";
-import { SPACE } from "@/ui/tokens";
+import { FONTS, SPACE } from "@/ui/tokens";
 
+import { CardTitle } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
 import { GLANCE_ROWS, useGlance } from "../glance";
-import { Badge, dueTone, ListHeader, ListItem } from "../ListItem";
+import { Badge, dueTone, ListItem } from "../ListItem";
 import { defineView, type ViewProps } from "./view";
 
 function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, ComponentDataByType["upcoming"]>) {
@@ -26,14 +27,17 @@ function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, Compo
   const subtitleField = ctx.field(config.subtitleField);
   const statusField = ctx.field(config.statusField);
   const overdue = rows.filter((r) => upcomingRelative(today, r).tone === "bad").length;
+  const hint = overdue ? (
+    <Text variant="caption" tone="bad" numberOfLines={1} style={styles.hint}>
+      {`${overdue} overdue`}
+    </Text>
+  ) : rows.length ? (
+    `Next ${rows.length}`
+  ) : undefined;
 
   return (
     <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
-      <ListHeader
-        title={ctx.title}
-        summary={overdue ? `${overdue} overdue` : rows.length ? `Next ${rows.length}` : undefined}
-        tone={overdue ? "bad" : undefined}
-      />
+      <CardTitle title={ctx.title} hint={hint} />
       {rows.length === 0 ? (
         <Text variant="label" tone="ink3" style={styles.empty}>
           {config.doneValue != null ? "All caught up. Nothing due." : "Nothing coming up."}
@@ -77,5 +81,6 @@ export const upcomingView = defineView("upcoming", {
 });
 
 const styles = StyleSheet.create({
+  hint: { flexShrink: 0, maxWidth: "50%", fontFamily: FONTS.medium },
   empty: { textAlign: "center", paddingVertical: SPACE.lg },
 });

@@ -87,7 +87,7 @@ tags: [home]
       id: "home-today"
     timeout: 30000
 - assertVisible:
-    id: "home-app-new"
+    id: "home-switcher-new"
 - tapOn:
     id: "tab-apps"
 - extendedWaitUntil:

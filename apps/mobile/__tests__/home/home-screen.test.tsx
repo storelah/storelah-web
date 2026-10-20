@@ -269,13 +269,14 @@ describe("Home", () => {
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
     // A short glance (120 pt): 852 − 355 sheet − 94 down to the orb's top = 403 pt of band, less the 36 pt switcher
-    // and the 20, 12 and 24 pt gaps: 311 pt, less the card's head and foot: 5 rows.
+    // and the 20, 12 and 24 pt gaps: 311 pt, less the card's head and foot (56 pt): 4 rows of 56 pt.
     glance(120);
-    expect(listed()).toBe(5);
+    expect(listed()).toBe(4);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
-    // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 3 whole rows, never half of a fourth.
+    // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 141.4 pt for rows, so 2 whole rows,
+    // never half of a third.
     glance(600);
-    expect(listed()).toBe(3);
+    expect(listed()).toBe(2);
     expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
   });
 
