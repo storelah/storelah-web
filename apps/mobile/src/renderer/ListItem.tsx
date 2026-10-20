@@ -46,6 +46,8 @@ export type ListItemProps = {
   trailing?: ReactNode;
   /** The hairline under the row: every row but the last. */
   divider?: boolean;
+  /** The hairline runs the row's whole width (Home's Today list), not from the words' left edge. */
+  dividerFull?: boolean;
   pad?: keyof typeof ROW_PAD;
   /** What VoiceOver reads for the row's words; they are read as one element. */
   accessibilityLabel: string;
@@ -65,6 +67,7 @@ export function ListItem({
   lead,
   trailing,
   divider = false,
+  dividerFull = false,
   pad = "regular",
   accessibilityLabel,
   live = false,
@@ -101,7 +104,7 @@ export function ListItem({
         <View
           pointerEvents="none"
           testID={rowTestID || testID ? `${rowTestID ?? testID}-divider` : undefined}
-          style={[styles.divider, lead ? styles.dividerAfterLead : null, { backgroundColor: ink.line }]}
+          style={[styles.divider, lead && !dividerFull ? styles.dividerAfterLead : null, { backgroundColor: ink.line }]}
         />
       ) : null}
     </View>

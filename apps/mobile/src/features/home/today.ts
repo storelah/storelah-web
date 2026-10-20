@@ -86,15 +86,19 @@ export type TodayItem = {
   due?: "bad" | "warn" | "neutral";
 };
 
+/**
+ * What the Today list holds, headed by `label` and the app's name ("Saved in Money", "To do in To-dos") over `when` and
+ * `total` in quiet words ("Today · RM 28.70", "Latest", "3 open").
+ */
 export type TodayList =
-  | { kind: "log"; label: string; total: string | null; items: TodayItem[] }
-  | { kind: "todo"; label: string; total: string; items: TodayItem[] };
+  | { kind: "log"; label: "Saved"; when: "Today" | "Latest"; total: string | null; items: TodayItem[] }
+  | { kind: "todo"; label: "To do"; when: null; total: string; items: TodayItem[] };
 
 const filled = (v: unknown) => v != null && v !== "";
 
 /**
  * A to-do table's Today list: its Upcoming card's rows (open entries, soonest due first, as the server reads them),
- * each with how far away it is due, headed "To do · 3 open" (every open entry in the card's window, not just these).
+ * each with how far away it is due, headed "To do in <app>" over "3 open" (every open entry in the card's window, not just these).
  */
 export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow[], today: string): TodayList {
   const { titleField } = card.config as UpcomingConfig;
@@ -102,6 +106,7 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
   return {
     kind: "todo",
     label: "To do",
+    when: null,
     total: `${rows[0]?.total ?? 0} open`,
     items: rows.map((r) => {
       const rel = upcomingRelative(today, r);
@@ -120,7 +125,7 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
 /**
  * Any other table's Today list, from its summary's `today` (todayEntries in src/lib/records.ts: today's newest entries
  * by its date field and the day's sum over all of them, read by the server): each entry with its choices and time and
- * its amount, headed "Saved today · RM 121.00"; without a date field, the latest ("Latest saved").
+ * its amount, headed "Saved in <app>" over "Today · RM 121.00"; without a date field, the latest ("Latest").
  */
 export function todayList(col: Collection, today: ResponseOf<"collectionSummary">["today"]): TodayList {
   const fields = [...col.fields].sort((a, b) => a.position - b.position);
@@ -130,7 +135,8 @@ export function todayList(col: Collection, today: ResponseOf<"collectionSummary"
   const choices = fields.filter((f) => f.type === "select");
   return {
     kind: "log",
-    label: dateField ? "Saved today" : "Latest saved",
+    label: "Saved",
+    when: dateField ? "Today" : "Latest",
     total: amount && today.sum != null ? formatValue(today.sum, amount) : null,
     items: today.rows.map((r) => {
       const at = dateField?.type === "datetime" && filled(r.data[dateField.key]) ? String(r.data[dateField.key]) : null;
@@ -168,22 +174,15 @@ const MONTH_NAME = (() => {
 
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-/** A day of the month as it is said: 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st, 22nd, 23rd … 31st. */
-export function ordinalDay(day: number): string {
-  const teen = day % 100 >= 11 && day % 100 <= 13;
-  const suffix = teen ? "th" : (({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th");
-  return `${day}${suffix}`;
-}
-
 /**
  * The sheet's date for a YYYY-MM-DD day, as it heads the sheet: the weekday in full ("Tuesday") over the day and month
- * ("20th October"). Calendar numbers only, no time zone.
+ * ("20 October"). Calendar numbers only, no time zone.
  */
 export function homeDate(day: string): { weekday: string; date: string } {
   const [y, m, d] = day.split("-").map(Number);
   return {
     weekday: WEEKDAY_NAMES[new Date(Date.UTC(y, m - 1, d)).getUTCDay()],
-    date: `${ordinalDay(d)} ${MONTH_NAME(m)}`,
+    date: `${d} ${MONTH_NAME(m)}`,
   };
 }
 

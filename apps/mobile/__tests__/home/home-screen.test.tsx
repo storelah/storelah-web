@@ -232,7 +232,7 @@ describe("Home", () => {
     // The day's total is the server's sum over every entry of the day, not the rows the card lists.
     expect(screen.getAllByText(/RM\s121\.00/).length).toBeGreaterThan(0);
     expect(screen.getByText("Cash")).toBeOnTheScreen();
-    fireEvent(screen.getByRole("button", { name: "View more of Money" }), "accessibilityAction", {
+    fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
     // Out of the sheet: the page fades in over it (app/(tabs)/apps/_layout.tsx reads `from`).
@@ -254,9 +254,8 @@ describe("Home", () => {
   });
 
   it("lists as many of today's entries as fit under the sheet, fewer as the sheet grows to its cap", () => {
-    // An 852 pt screen: the sheet's own parts take 235 pt (59 status bar, 92 for the wordmark and the date over the
-    // glance, 12 above the glance, 12 + 44 for "View more", 16 foot), so its cap (55 %, 468.6 pt) leaves the glance
-    // 233.6 pt.
+    // An 852 pt screen: the sheet's own parts take 255 pt (59 status bar, 68 for the date with the wordmark beside it,
+    // 12 above the glance, 12 + 88 for "Open Money", 16 foot), so its cap (55 %, 468.6 pt) leaves the glance 213.6 pt.
     todayRows = Array.from({ length: 8 }, (_, i) => ({
       id: `r${i}`,
       seq: 20 - i,
@@ -313,7 +312,8 @@ describe("Home", () => {
     });
     expect(useHomeStore.getState().slug).toBe("todos");
     expect(screen.getByRole("tab", { name: "To-dos", selected: true })).toBeOnTheScreen();
-    expect(screen.getByText("To do · 4 open")).toBeOnTheScreen();
+    expect(screen.getByText("To do in To-dos")).toBeOnTheScreen();
+    expect(screen.getByText("4 open")).toBeOnTheScreen();
     // The sheet's glance draws the same Upcoming card: the Today card lists its rows too.
     const today = within(screen.getByTestId("home-today"));
     expect(today.getByText("Renew road tax")).toBeOnTheScreen();
@@ -339,22 +339,23 @@ describe("Home", () => {
     expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
 
-  it("heads the sheet with the day in words and ends it with View more, with no Open button", () => {
+  it("heads the sheet with the day in words and ends it with Open and the app's name", () => {
     show();
     const date = within(screen.getByTestId("home-date"));
     expect(date.getByText("Friday")).toBeOnTheScreen();
-    expect(date.getByText("16th October")).toBeOnTheScreen();
-    expect(screen.getByTestId("home-date").props.accessibilityLabel).toBe("Friday, 16th October");
-    expect(screen.queryByTestId("home-open")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open Money" })).toBeNull();
-    expect(screen.getByText("View more")).toBeOnTheScreen();
+    expect(date.getByText("16 October")).toBeOnTheScreen();
+    expect(screen.getByTestId("home-date").props.accessibilityLabel).toBe("Friday, 16 October");
+    expect(screen.getByTestId("home-open")).toBeOnTheScreen();
+    expect(screen.getByText("Open Money")).toBeOnTheScreen();
+    expect(screen.queryByText("View more")).toBeNull();
   });
 
-  it("titles Today as what was saved today, with the table's name as a button to its full list", () => {
+  it("titles Today as what was saved in the app today, with the table's count as a link to its full list", () => {
     show();
     const today = within(screen.getByTestId("home-today"));
-    expect(today.getByRole("header")).toHaveTextContent(/^Saved today · RM\s121\.00$/);
-    expect(today.getByText("Expenses")).toBeOnTheScreen();
+    expect(today.getByRole("header")).toHaveTextContent(/^Saved in MoneyToday · RM\s121\.00$/);
+    expect(within(today.getByTestId("home-today-all")).getByText("19")).toBeOnTheScreen();
+    expect(today.queryByText("Expenses")).toBeNull();
     expect(today.queryByText(/logs?/i)).toBeNull();
   });
 
@@ -457,7 +458,8 @@ describe("Home", () => {
     try {
       show();
       expect(screen.getByTestId("home-today")).toBeOnTheScreen();
-      expect(screen.getByText("Saved today")).toBeOnTheScreen();
+      expect(screen.getByText("Saved in Money")).toBeOnTheScreen();
+      expect(screen.getByText("Today")).toBeOnTheScreen();
       expect(screen.queryByText(/RM 0\.00/)).toBeNull();
       expect(screen.queryByText("Nothing yet today")).toBeNull();
     } finally {

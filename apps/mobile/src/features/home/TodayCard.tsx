@@ -1,7 +1,8 @@
-// Home's Today card: what the selected app holds for today (today's entries with their sum, or a to-do app's open
-// tasks), the capture rows of what is being saved right now on top. Its head says what the list is in plain words
-// ("Saved today · RM 121.00", "To do · 3 open") beside its table's name in quiet words ("Expenses ›"), which opens
-// the table's full list (the app's data).
+// Home's Today list: what the selected app holds for today (today's entries with their sum, or a to-do app's open
+// tasks), the capture rows of what is being saved right now on top. It sits straight on the dark band, no card: its
+// head says what the list is in plain words ("Saved in Money" over "Today · RM 121.00", "To do in To-dos" over
+// "3 open") beside the table's count in quiet words ("26 ›"), which opens the table's full list (the app's data); a
+// hairline under the head and between the rows, none after the last.
 // The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page, in
 // the floating card's own words (homeStage): a ring, what was heard and the step the server is on ("Understanding what
 // you want", "Choosing where to save", then "Saving…" once it is in its table), a tick once saved, then gone, leaving
@@ -58,8 +59,8 @@ import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, 
 
 /** Every row's height: the compact list row's, with or without a second line, so the rows that fit are counted exactly. */
 const ROW_HEIGHT = COMPACT_ROW_HEIGHT;
-/** The card's foot under its last row. */
-const CARD_FOOT = SPACE.sm;
+/** The head's two lines (22 pt each): the loading list's empty head is as tall, so its rows land where the list's will. */
+const HEAD_MIN = 44;
 /** The longest a filed row waits for the list to show its entry. */
 const LIST_WAIT_MS = 4_000;
 
@@ -82,11 +83,11 @@ type Props = {
  * rows as tall as its first one is drawn (every row is as tall: ROW_HEIGHT, or more with larger text). At least one, so a capture on its way always shows.
  */
 function useRowRoom(room: number | undefined) {
-  const [head, setHead] = useState(48);
+  const [head, setHead] = useState(HEAD_MIN + SPACE.sm);
   const [row, setRow] = useState<number>(ROW_HEIGHT);
   const onHead = useCallback((e: LayoutChangeEvent) => setHead(e.nativeEvent.layout.height), []);
   const onRow = useCallback((e: LayoutChangeEvent) => setRow(Math.max(ROW_HEIGHT, e.nativeEvent.layout.height)), []);
-  const rows = room == null ? TODAY_ROWS : rowsThatFit(room - head - CARD_FOOT, row, 1, TODAY_ROWS);
+  const rows = room == null ? TODAY_ROWS : rowsThatFit(room - head, row, 1, TODAY_ROWS);
   return { rows, onHead, onRow };
 }
 
@@ -119,17 +120,20 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const parted = (at: number) => at < count - 1 || (loading && at < count);
   const empty = read && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
 
+  const sub = [list.when, read ? list.total : null].filter(Boolean).join(" · ");
   return (
     <View style={styles.card} testID="home-today">
       <View style={styles.head} onLayout={onHead}>
-        <Text style={[styles.headText, styles.title]} tone="ink" numberOfLines={2} accessibilityRole="header">
-          {list.label}
-          {list.total && read ? (
-            <Text style={styles.headText} tone="ink2" tabular>
-              {` · ${list.total}`}
+        <View style={styles.title} accessible accessibilityRole="header">
+          <Text style={styles.headText} tone="ink" numberOfLines={1}>
+            {`${list.label} in ${bundle.app.name}`}
+          </Text>
+          {sub ? (
+            <Text style={styles.subText} tone="ink2" tabular numberOfLines={1}>
+              {sub}
             </Text>
           ) : null}
-        </Text>
+        </View>
         <PressableScale
           onPress={onOpenAll}
           accessibilityRole="link"
@@ -140,10 +144,12 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           testID="home-today-all"
           style={styles.more}
         >
-          <Text style={styles.pillText} tone="ink3" numberOfLines={1}>
-            {collection.label}
-          </Text>
-          <Icon name="chevronRight" size={16} tone="ink3" strokeWidth={1.7} />
+          {total != null ? (
+            <Text style={styles.countText} tone="ink3" tabular numberOfLines={1}>
+              {String(total)}
+            </Text>
+          ) : null}
+          <Icon name="chevronRight" size={18} tone="ink3" strokeWidth={1.7} />
         </PressableScale>
       </View>
       {jobs.map((card, i) => (
@@ -253,7 +259,11 @@ export function TodayCardLoading({ cards, onDismiss, room: space }: Pick<Props, 
   const jobs = [...cards].reverse().slice(0, rows);
   return (
     <View style={styles.card} testID="home-today-loading-card">
-      <View style={styles.head} onLayout={onHead} />
+      <View style={styles.head} onLayout={onHead}>
+        <View style={styles.title}>
+          <Skeleton height={14} radius={RADII.sm} style={styles.headBar} />
+        </View>
+      </View>
       {jobs.map((card, i) => (
         <JobRow
           key={card.key}
@@ -414,12 +424,13 @@ type RowProps = {
 function Row({ lead, title, meta, metaTone = "ink3", trailing, label, trailingLabel, divider, testID }: RowProps) {
   return (
     <ListItem
-      lead={lead}
+      lead={lead ?? <View />}
       title={title}
       secondary={meta}
       secondaryTone={metaTone}
       trailing={trailing}
       divider={divider}
+      dividerFull
       pad="compact"
       accessibilityLabel={label ?? [title, meta, trailingLabel].filter(Boolean).join(", ")}
       live={!!testID}
@@ -475,29 +486,25 @@ function Placeholder({ rows = 2 }: { rows?: number }) {
 
 // The list is short (as many rows as fit, TODAY_ROWS at most) and never scrolls: plain views, no list virtualisation.
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: SPACE.md,
-    paddingHorizontal: SPACE.md,
-    paddingBottom: CARD_FOOT,
-    borderRadius: RADII.lg,
-    borderCurve: "continuous",
-    backgroundColor: HOME.card,
-  },
-  // The table's link (32 pt, a 44 pt touch area) sits SPACE.sm + SPACE.xs from the card's top, as the rows' text sits
-  // from its sides.
+  // No card: the list sits on the band, its edges level with the switcher's.
+  card: { marginHorizontal: SPACE.md },
+  // Its two lines over the hairline that parts it from the rows.
   head: {
-    minHeight: 52,
-    paddingTop: SPACE.sm + SPACE.xs,
+    minHeight: HEAD_MIN,
+    paddingBottom: SPACE.sm,
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
     gap: SPACE.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: HOME.hairline,
   },
-  headText: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20 },
-  // Centred on the link's 32 pt.
-  title: { flex: 1, minWidth: 0, paddingVertical: SPACE.xs + 2 },
-  more: { height: 32, flexDirection: "row", alignItems: "center", gap: SPACE.xs },
-  pillText: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20, maxWidth: 140 },
+  headText: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
+  subText: { fontSize: TYPE.lg, lineHeight: 22 },
+  title: { flex: 1, minWidth: 0 },
+  headBar: { width: 140 },
+  more: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: SPACE.xs },
+  countText: { fontSize: TYPE.lg, lineHeight: 22, maxWidth: 100 },
   row: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   lead: { width: 20, alignItems: "center" },
   text: { flex: 1, minWidth: 0 },

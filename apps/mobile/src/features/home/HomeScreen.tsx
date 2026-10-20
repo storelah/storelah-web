@@ -16,7 +16,7 @@
 // glance, up to its cap, and the Today card lists as many whole rows as fit between it and the orb; whatever the card
 // leaves (a short list, or less than a row) grows the sheet, so nothing collects between the card and the bar.
 //
-// "View more" at the sheet's foot, or the glance pulled up past its end, opens the app page out of the sheet: the page fades in while the
+// "Open <app>" at the sheet's foot, or the glance pulled up past its end, opens the app page out of the sheet: the page fades in while the
 // sheet's white grows down over the band, both driven by Home's own transition progress, which also turns the tab bar
 // from the band's look to the glass in step (features/shell/home-shown.ts).
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
