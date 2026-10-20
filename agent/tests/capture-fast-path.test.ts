@@ -278,6 +278,68 @@ test("any doubt about the numbers goes to EXTRACT: a number word left in the tex
   }
 });
 
+/** A shop's sales: what was sold, how many, for how much. */
+const SALES: RecordTable = {
+  key: "c6",
+  requiredFieldKeys: [],
+  fields: [field("item", "Item", "text"), field("quantity", "Quantity", "number"), field("amount", "Amount", "currency")],
+};
+
+/** Numbers that went into no field once the numeric fields were filled: each was silently dropped on the fast path. */
+const UNUSED_NUMBER_PROBES: [RecordTable, string][] = [
+  // A correction said after the amount.
+  [EXPENSES, "lunch 12 ringgit wait 15"],
+  [EXPENSES, "lunch 12 ringgit hmm 15"],
+  [EXPENSES, "lunch 12 ringgit salah 15"],
+  [EXPENSES, "lunch 12 ringgit oops 15"],
+  [EXPENSES, "lunch 12 ringgit make that 15"],
+  [EXPENSES, "lunch 12 ringgit scratch that 15"],
+  [EXPENSES, "lunch 12 ringgit change to 15"],
+  [EXPENSES, "lunch 12 ringgit tukar 15"],
+  [EXPENSES, "lunch 12 ringgit betulkan 15"],
+  [SALES, "5 cakes 10 ringgit wait 6 cakes"],
+  [SALES, "5 cakes 10 ringgit 6 cakes"],
+  // A second item's price with no currency word.
+  [EXPENSES, "lunch fifteen ringgit dinner twenty"],
+  // A multiplication.
+  [EXPENSES, "lunch 12 x 2"],
+  [EXPENSES, "lunch 12 × 2"],
+  [EXPENSES, "lunch 12 times 2"],
+  [EXPENSES, "lunch 12 kali 2"],
+  // Trailing minutes beside an hour.
+  [RUNS, "ran 10 km 1 hour 5 minutes"],
+  [RUNS, "ran 21 km 2 hours 10 min"],
+  // A list of reps.
+  [WORKOUTS, "bench 60 kg 3 sets 10, 10, 8 reps"],
+];
+/** Common entries whose leftover number counts something no field holds, said before the price or apart from it. */
+const UNUSED_NUMBER_FAST: [RecordTable, string][] = [
+  [EXPENSES, "3 coffees 15 ringgit"],
+  [EXPENSES, "beli 2 kilo ayam 20 ringgit"],
+  [EXPENSES, "petrol 40 litres 80"],
+  [EXPENSES, "kfc 2 piece 15"],
+  [EXPENSES, "lunch 20 ringgit 3 people"],
+];
+
+test("a number that went into no field after others were filled goes to EXTRACT; common entries stay on the fast path", () => {
+  for (const [table, text] of UNUSED_NUMBER_PROBES) {
+    const r = fast(table, text);
+    assert.ok(r.reason || r.several, `${text}: fast-saved ${JSON.stringify(r.built.data)}`);
+    assert.ok(r.doubt && numericReason(r.doubt), `${text}: no numeric doubt`);
+  }
+  assert.equal(fast(EXPENSES, "lunch 12 ringgit wait 15").doubt, "a correction before a number");
+  assert.equal(fast(EXPENSES, "lunch 12 x 2").doubt, "a multiplication of numbers");
+  assert.equal(fast(EXPENSES, "lunch fifteen ringgit dinner twenty").doubt, "a later number went into no field");
+  assert.equal(fast(RUNS, "ran 10 km 1 hour 5 minutes").doubt, "a value of the same kind went into no field");
+  assert.equal(fast(WORKOUTS, "bench 60 kg 3 sets 10, 10, 8 reps").doubt, "a list of numbers went into no field");
+  for (const [table, text] of [...UNUSED_NUMBER_FAST, [SALES, "3 coffees 15 ringgit"], [SALES, "kfc 2 piece 15"], [SALES, "beli 2 kilo ayam 20 ringgit"]] as [RecordTable, string][]) {
+    const r = fast(table, text);
+    assert.equal(r.several, null, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+});
+
 test("one and a half is a number, not a list", () => {
   assert.equal(fast(WORKOUTS, "ran one and a half hours").several, null);
 });
@@ -504,6 +566,18 @@ describe("extractOrHold (EXTRACT mocked to fail)", () => {
       assert.ok(f.doubt, text);
       const out = await extractOrHold(failing, [f.several, f.reason, f.doubt], EXPENSES.fields);
       assert.ok("error" in out && out.hold === true, text);
+    }
+  });
+
+  test("a number that went into no field is held when EXTRACT fails; the common entries never reach EXTRACT", async () => {
+    for (const [table, text] of UNUSED_NUMBER_PROBES) {
+      const f = fast(table, text);
+      const out = await extractOrHold(failing, [f.several, f.reason, f.doubt], table.fields);
+      assert.ok("error" in out && out.hold === true, text);
+    }
+    for (const [table, text] of UNUSED_NUMBER_FAST) {
+      const f = fast(table, text);
+      assert.deepEqual([f.several, f.reason, f.doubt], [null, null, null], text);
     }
   });
 

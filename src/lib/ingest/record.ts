@@ -23,6 +23,8 @@ export type BuiltRecord = {
   ambiguous: ValueRole[];
   /** Amounts, numbers and quantities that were said but went into no field (always set by buildRecord). */
   unused?: Candidate[];
+  /** Amounts, numbers and quantities that went into a field (always set by buildRecord). */
+  placed?: Candidate[];
 };
 
 /** A money field that holds a planned amount (what is aimed for or allowed), not what happened: read from its own name. */
@@ -63,6 +65,13 @@ const CONVERT: Record<string, Record<string, number>> = {
   ml: { l: 1000 },
   l: { ml: 1 / 1000 },
 };
+
+/** Whether two units measure the same kind of thing (the same unit, or one a unit field converts from the other). */
+export function sameUnitKind(a: string | undefined, b: string | undefined): boolean {
+  const ca = canonicalUnit(a);
+  const cb = canonicalUnit(b);
+  return !!ca && !!cb && (ca === cb || CONVERT[ca]?.[cb] !== undefined);
+}
 
 function systemClock(): Clock {
   const d = new Date();
@@ -207,8 +216,10 @@ export function buildRecord(
 
   const clean = dropInvalid(table.fields, data);
   const missing = table.requiredFieldKeys.filter((k) => clean[k] === null || clean[k] === undefined);
-  const unused = values.candidates.filter((c) => (c.role === "amount" || c.role === "number" || c.role === "quantity") && !used.has(c.key));
-  return { data: clean, missing, confidence, ambiguous, unused };
+  const numeric = values.candidates.filter((c) => c.role === "amount" || c.role === "number" || c.role === "quantity");
+  const unused = numeric.filter((c) => !used.has(c.key));
+  const placed = numeric.filter((c) => used.has(c.key));
+  return { data: clean, missing, confidence, ambiguous, unused, placed };
 }
 
 /**

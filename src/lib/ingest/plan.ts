@@ -14,7 +14,7 @@
 import type { Field } from "@/lib/db/schema";
 import { isBlankRecord } from "@/lib/registry/validate";
 import type { BuiltRecord } from "./record";
-import { cleanTextSpan, fieldUnit } from "./record";
+import { cleanTextSpan, fieldUnit, sameUnitKind } from "./record";
 import type { CaptureConfig } from "./config";
 import { canonicalUnit, isNumberWord, looksLikeIngest, singular } from "./parse";
 import type { Candidate, JevAnswer, ParsedValues, RecordTable } from "./types";
@@ -112,8 +112,16 @@ export function llmReason(table: RecordTable, transcript: string, parsed: Parsed
 const ZERO_WORD = /^(?:zero|kosong)$/;
 /** "grand" is a number word here too ("rent a grand"): a thousand the parser did not read. */
 const leftNumberWord = (w: string) => !ZERO_WORD.test(w) && (isNumberWord(w) || w === "grand");
-/** Words that take back what was just said: "12, no sorry, 15", "I mean", "eh", "tak", "bukan", "correction". */
-const CORRECTION = /\b(?:no|nope|sorry|i mean|i meant|eh|tak|bukan|correction|actually|silap)\b/g;
+/**
+ * Words that take back what was just said: "12, no sorry, 15", "I mean", "eh", "tak", "bukan", "correction", "wait",
+ * "hmm", "oops", "salah", "make that", "scratch that", "change to", "tukar", "betulkan".
+ */
+const CORRECTION =
+  /\b(?:no|nope|sorry|i mean|i meant|eh|tak|bukan|correction|actually|silap|wait|hm+|oops|salah|make that|scratch that|change to|tukar|betulkan)\b/g;
+/** A multiplication said between two numbers: "12 x 2", "12 × 2", "12 times 2", "12 kali 2" (what is said before the second). */
+const MULTIPLY = /(?:^|[^\p{L}])(?:x|×|\*|times|kali)\s*$/u;
+/** The word said right after a number ("3 people", "6 cakes"), or null when none follows it. */
+const wordAfter = (lower: string, c: Candidate) => /^\s*(\p{L}+)/u.exec(lower.slice(c.span[1]))?.[1] ?? null;
 /** What stands between two numbers said as a range or as alternatives: "15 or 20", "15 to 20", "15-20", "15 atau 20". */
 const RANGE_JOIN = /^(?:-|–|—|~|or|to|atau|hingga|sampai|ke|until|till)$/;
 /** Said before "<n> and <m>" for a range: "between 15 and 20", "antara 15 dan 20". */
@@ -128,7 +136,10 @@ const RANGE_LEAD = /\b(?:between|antara)\s*$/;
  *  - a number word left unread in a text field's value ("my rent one thousand" kept in the item)
  *  - a correction said before a number ("12 ringgit, sorry, 15", "I mean 20", "eh 15", "bukan 12")
  *  - a range or alternatives between two numbers ("15 or 20", "15 to 20", "15-20", "antara 15 dan 20")
+ *  - a multiplication between two numbers ("12 x 2", "12 times 2", "12 kali 2")
  *  - money said ("rent a grand", "lunch a dollar") while every money field is empty
+ *  - a number that went into no field while others did (unusedNumberDoubt: said after them, in a comma list, or of the
+ *    same kind as one of them)
  * The pipeline passes it to extractOrHold on its own, so a text reason that sent the entry first ("long text", "list
  * words") never hides it.
  */
@@ -148,7 +159,39 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
     const between = lower.slice(numeric[k - 1].span[1], numeric[k].span[0]).trim();
     if (RANGE_JOIN.test(between) || (/^(?:and|dan)$/.test(between) && RANGE_LEAD.test(lower.slice(0, numeric[k - 1].span[0])))) return "a range of numbers";
   }
+  for (let k = 1; k < numeric.length; k++) {
+    if (MULTIPLY.test(lower.slice(numeric[k - 1].span[0], numeric[k].span[0]))) return "a multiplication of numbers";
+  }
   if (parsed.moneyWord && moneyFields.length > 0 && moneyFields.every((f) => built.data[f.key] == null)) return "money said but no amount read";
+  return unusedNumberDoubt(table, lower, numeric, built);
+}
+
+/**
+ * A number that went into no field while others did, when it may be the one meant: never dropped on the fast path.
+ *  - said after the last value that went into a field ("lunch fifteen ringgit dinner twenty", "12 ringgit wait 15"),
+ *    unless it counts something no field holds ("lunch 20 ringgit 3 people", "5 km 30 min 2 laps")
+ *  - in a list of numbers said with commas ("3 sets 10, 10, 8 reps")
+ *  - of the same kind as a value that went into a field: money beside money, minutes beside an hour ("1 hour 5
+ *    minutes"), kg beside kg, or the same word counted ("5 cakes … 6 cakes")
+ * A number said before the values that went into fields ("3 coffees 15 ringgit", "petrol 40 litres 80") stays fast.
+ */
+function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate[], built: BuiltRecord): string | null {
+  const unused = built.unused ?? [];
+  const placed = built.placed ?? [];
+  if (!unused.length || !placed.length) return null;
+  const lastPlaced = Math.max(...placed.map((c) => c.span[1]));
+  const moneyFilled = table.fields.some((f) => f.type === "currency" && built.data[f.key] != null);
+  const placedWords = new Set(placed.filter((c) => c.role === "number").map((c) => wordAfter(lower, c)).filter((w) => w !== null));
+  for (const u of unused) {
+    const after = wordAfter(lower, u);
+    if (u.role === "amount" && moneyFilled) return "a second amount went into no field";
+    if (u.role === "quantity" && (placed.some((c) => sameUnitKind(c.unit, u.unit)) || table.fields.some((f) => f.type === "number" && built.data[f.key] != null && sameUnitKind(fieldUnit(f) ?? undefined, u.unit)))) {
+      return "a value of the same kind went into no field";
+    }
+    if (u.role === "number" && after !== null && placedWords.has(after)) return "a value of the same kind went into no field";
+    if (u.role === "number" && numeric.some((c) => c !== u && /^\s*,\s*$/.test(lower.slice(u.span[1], c.span[0])))) return "a list of numbers went into no field";
+    if (u.span[0] >= lastPlaced && (u.role === "amount" || (u.role === "number" && after === null))) return "a later number went into no field";
+  }
   return null;
 }
 
