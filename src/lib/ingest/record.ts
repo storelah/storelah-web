@@ -25,6 +25,8 @@ export type BuiltRecord = {
   unused?: Candidate[];
   /** Amounts, numbers and quantities that went into a field (always set by buildRecord). */
   placed?: Candidate[];
+  /** The value that went into the money field, if any: a price, whatever role it was read as ("2.50" or "RM5"). */
+  priced?: Candidate;
 };
 
 /** A money field that holds a planned amount (what is aimed for or allowed), not what happened: read from its own name. */
@@ -104,6 +106,7 @@ export function buildRecord(
 ): BuiltRecord {
   const data: Record<string, unknown> = Object.fromEntries(table.fields.map((f) => [f.key, null]));
   const used = new Set<string>();
+  let priced: Candidate | undefined;
   const ambiguous: ValueRole[] = [];
   let confidence = 1;
   // The values to place; the text span below still cuts them out of `parsed` as said.
@@ -138,6 +141,7 @@ export function buildRecord(
     if (c) {
       data[money.key] = c.value;
       used.add(c.key);
+      priced = c;
     }
   }
 
@@ -219,7 +223,7 @@ export function buildRecord(
   const numeric = values.candidates.filter((c) => c.role === "amount" || c.role === "number" || c.role === "quantity");
   const unused = numeric.filter((c) => !used.has(c.key));
   const placed = numeric.filter((c) => used.has(c.key));
-  return { data: clean, missing, confidence, ambiguous, unused, placed };
+  return { data: clean, missing, confidence, ambiguous, unused, placed, priced };
 }
 
 /**
@@ -262,7 +266,7 @@ export const isFillerWord = (w: string) => FILLER_WORD.test(w);
  * Generic verbs a speaker puts before the thing itself ("I ate …", "I got …", "I went …"): what they did, not what to
  * store. Only after "I" at the start; a verb that IS the content ("ran", "read", "swam") is kept.
  */
-const SPEAKER_VERBS = "spent|paid(?: for)?|bought|had|ate|drank|got|ordered|grabbed|took|did|went|made|want to add|wanna add|need to add";
+export const SPEAKER_VERBS = "spent|paid(?: for)?|bought|had|ate|drank|got|ordered|grabbed|took|did|went|made|want to add|wanna add|need to add";
 /** A reminder's preamble: what the person asks to be reminded of follows it ("remind me to …", "jangan lupa …"). */
 const REMINDER = String.raw`(?:remind me to|(?:do not|don't|dont)\s+forget\s+to|remember to|jangan lupa(?:\s+(?:nak|untuk))?)`;
 const LEAD = new RegExp(String.raw`^\s*(?:(?:hey|hi|please|tolong|can you|could you|boleh|just now|earlier)\s+)*(?:i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\b|(?:i\s+)?(?:need|have|got|must)\s+to\s+(?:buy|get)|${REMINDER}|(?:i\s+)?(?:spent|paid|add|log|record|save|catat|note|put|masukkan|simpan|tambah|buy)\b|(?:saya\s+|nak\s+|kena\s+)?(?:beli|bayar|belanja))\s*`, "i");

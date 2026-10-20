@@ -14,7 +14,8 @@
 import type { Field } from "@/lib/db/schema";
 import { isBlankRecord } from "@/lib/registry/validate";
 import type { BuiltRecord } from "./record";
-import { cleanTextSpan, fieldUnit, isFillerWord, sameUnitKind } from "./record";
+import { cleanTextSpan, fieldUnit, isFillerWord, sameUnitKind, SPEAKER_VERBS } from "./record";
+import { OPENING_VERBS } from "./homophones";
 import type { CaptureConfig } from "./config";
 import { canonicalUnit, isNumberWord, knownUnit, looksLikeIngest, singular } from "./parse";
 import type { Candidate, JevAnswer, ParsedValues, RecordTable } from "./types";
@@ -195,8 +196,21 @@ const TIME_WORD =
   /^(?:today|yesterday|tonight|tomorrow|earlier|morning|afternoon|evening|night|noon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tadi|semalam|kelmarin|esok|pagi|petang|malam|tengahari|isnin|selasa|rabu|khamis|jumaat|sabtu|ahad)$/;
 /** Said before a time word: "this morning", "on monday", "last night", "pada hari isnin", "hari ini". */
 const TIME_LEAD = /^(?:this|on|last|pada|hari|ni|ini)$/;
-/** Words said before a count that open the entry: what was done ("beli", "bought", "order") or what it is for ("for", "untuk"). */
-const COUNT_LEAD = new Set(["beli", "bought", "buy", "got", "ambil", "order", "for", "with", "untuk", "dengan", "i", "saya", "aku"]);
+/** Verbs whose object is money ("paid 12", "spent 50", "bayar 10"): a number right after one is a price, never a count. */
+const MONEY_VERBS = new Set(["paid", "pay", "spent", "spend", "bayar", "belanja"]);
+/**
+ * Words said before a count that open the entry: who did it ("i", "we", "saya", "kami"), what was done (the speaker
+ * verbs and opening verbs the text cleaner already knows: "had", "ate", "drank", "ordered", "bought", "makan", "minum";
+ * and "tapau", "ambil", "order") or what it is for ("for", "untuk"). Money verbs are left out: "paid 12 drinks 5
+ * ringgit" may say a price, so they count only before "for" ("paid for 2 tickets").
+ */
+const COUNT_LEAD = new Set(
+  [
+    ...OPENING_VERBS,
+    ...SPEAKER_VERBS.split("|").map((v) => v.replace(/\(\?:[^)]*\)\??/g, "").trim()).filter((v) => /^\p{L}+$/u.test(v)),
+    ...["buy", "ambil", "order", "tapau", "for", "with", "untuk", "dengan", "i", "we", "saya", "aku", "kami"],
+  ].filter((w) => !MONEY_VERBS.has(w)),
+);
 /**
  * Whether an unused bare number said BEFORE (or between) the values that went into fields opens a count, so it may
  * stay on the fast path: by its position, not by the shape of the noun after it. It opens the entry or its clause
@@ -220,8 +234,11 @@ function opensCount(lower: string, u: Candidate, dateSpans: readonly (readonly [
   // the price of.
   const before = [...lower.slice(0, u.span[0]).matchAll(/[\p{L}\p{N}']+|[,.;:!?]/gu)];
   let afterTime = false;
+  let next: string | null = null;
   for (let k = before.length - 1; k >= 0; k--) {
     const t = before[k][0];
+    const said = next;
+    next = t;
     const at = before[k].index;
     if (/^[,.;:!?]$/.test(t) || t === "and" || t === "dan") return true;
     const inDate = dateSpans.some(([a, b]) => at >= a && at + t.length <= b);
@@ -230,7 +247,7 @@ function opensCount(lower: string, u: Candidate, dateSpans: readonly (readonly [
       continue;
     }
     afterTime = false;
-    if (isFillerWord(t) || COUNT_LEAD.has(t)) continue;
+    if (isFillerWord(t) || COUNT_LEAD.has(t) || (MONEY_VERBS.has(t) && said === "for")) continue;
     return false;
   }
   return true;
@@ -285,7 +302,7 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
     if (MULTIPLY.test(lower.slice(numeric[k - 1].span[0], numeric[k].span[0]))) return "a multiplication of numbers";
   }
   if (parsed.moneyWord && moneyFields.length > 0 && moneyFields.every((f) => built.data[f.key] == null)) return "money said but no amount read";
-  const perUnit = perUnitDoubt(lower, built.placed ?? []);
+  const perUnit = perUnitDoubt(lower, built.placed ?? [], built.priced);
   if (perUnit) return perUnit;
   const dateSpans = parsed.candidates.filter((c) => c.role === "date" || c.role === "datetime").map((c) => c.span);
   return unusedNumberDoubt(table, lower, numeric, built, dateSpans);
@@ -295,12 +312,15 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
  * A per-unit cue said right after a value that went into a field: "per" ("5 ringgit per cup", "2.05 per litre"), "a" /
  * "an" and a word after a price ("RM5 a cup", "15 ringgit an hour"), "each", "apiece", "setiap", a slash ("5
  * ringgit/cup"), or the Malay se- prefix on a classifier or unit ("2 ringgit secawan", "5 ringgit sebungkus", "15
- * ringgit seorang", "12 ringgit sekilo").
+ * ringgit seorang", "12 ringgit sekilo"). Not "sekali" ("once", "together"): it says nothing per unit.
  */
 const PER_UNIT_AFTER =
-  /^\s*,?\s*(?:(?:per|each|apiece|setiap|tiap|every)\b|\/\s*\p{L}|se(?:cawan|gelas|bungkus|orang|biji|kilo|kg|liter|litre|keping|botol|tin|pinggan|mangkuk|kotak|paket|pek|ekor|buah|batang|helai|unit|pax|set|ikat|kali|jam|hari|minggu|bulan|tahun)\b)/u;
-/** "a" / "an" and a word after a price: "RM5 a cup", "30 ringgit a head". */
-const A_UNIT_AFTER = /^\s*,?\s*an?\s+\p{L}/u;
+  /^\s*,?\s*(?:(?:per|each|apiece|setiap|tiap|every)\b|\/\s*\p{L}|se(?:cawan|gelas|bungkus|orang|biji|kilo|kg|liter|litre|keping|botol|tin|pinggan|mangkuk|kotak|paket|pek|ekor|buah|batang|helai|unit|pax|set|ikat|jam|hari|minggu|bulan|tahun)\b)/u;
+/**
+ * One of a unit said right after a price: "a" / "an" / "one" / "satu" / "1" and a word ("RM5 a cup", "2.50 a cup", "3
+ * an hour", "5 ringgit one cup", "8 ringgit 1 can", "30 ringgit a head").
+ */
+const A_UNIT_AFTER = /^\s*,?\s*(?:an?|one|satu|1)\s+\p{L}/u;
 /** "@" said before a price: "3 coffees @ RM5". */
 const AT_PRICE_BEFORE = /@\s*$/;
 /**
@@ -312,15 +332,16 @@ const MULTIPLIER_AFTER = /\b(?:times|twice|thrice)\b|\bkali\b(?!\s+(?:ni|ini)\b)
 /**
  * Whether a value that went into a field may be a price or measure per unit, or one to multiply: the fast path would
  * save the unit price as the total ("3 coffees 5 ringgit per cup" saved as 5), so EXTRACT reads it, whatever else went
- * into no field. A per-unit cue right after a placed value (PER_UNIT_AFTER; "a"/"an" and a word after a price;
- * "@" before a price), or a multiplier anywhere after one (MULTIPLIER_AFTER).
+ * into no field. A per-unit cue right after a placed value (PER_UNIT_AFTER), one of a unit after a price or "@" before
+ * one (A_UNIT_AFTER, AT_PRICE_BEFORE; a price is whatever went into the money field, an amount or a bare number:
+ * "coffee 2 cups 2.50 a cup", "parking 2 hours 3 an hour"), or a multiplier anywhere after one (MULTIPLIER_AFTER).
  */
-function perUnitDoubt(lower: string, placed: readonly Candidate[]): string | null {
+function perUnitDoubt(lower: string, placed: readonly Candidate[], priced: Candidate | undefined): string | null {
   if (!placed.length) return null;
   for (const c of placed) {
     const rest = lower.slice(c.span[1]);
     if (PER_UNIT_AFTER.test(rest)) return "a price or value per unit";
-    if (c.role === "amount" && (A_UNIT_AFTER.test(rest) || AT_PRICE_BEFORE.test(lower.slice(0, c.span[0])))) return "a price or value per unit";
+    if ((c.role === "amount" || c.key === priced?.key) && (A_UNIT_AFTER.test(rest) || AT_PRICE_BEFORE.test(lower.slice(0, c.span[0])))) return "a price or value per unit";
   }
   const firstPlaced = Math.min(...placed.map((c) => c.span[1]));
   if (MULTIPLIER_AFTER.test(lower.slice(firstPlaced))) return "a value said with a multiplier";

@@ -326,7 +326,7 @@ const NOT_A_NAME = new Set([
 ]);
 
 /** Verbs that open an entry, in their common irregular forms: what follows them is their object, not a priced item. */
-const OPENING_VERBS = new Set([
+export const OPENING_VERBS = new Set([
   "bought", "buy", "got", "get", "had", "have", "paid", "pay", "spent", "spend", "gave", "give", "sent", "send", "made", "make", "took",
   "take", "grew", "grow", "saw", "see", "found", "find", "won", "lost", "sold", "sell", "put", "cut", "ate", "eat", "drank", "drink", "beli",
   "bayar", "tanam", "makan", "minum", "jual",

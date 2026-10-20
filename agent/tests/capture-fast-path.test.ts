@@ -483,6 +483,54 @@ test("a number that went into no field after others were filled goes to EXTRACT;
   }
 });
 
+test("a price per unit said as 'a' / 'an' / 'one' / 'satu' / '1' and a unit after any price goes to EXTRACT; plain counts stay fast", () => {
+  const perUnit: [RecordTable, string][] = [
+    [EXPENSES, "coffee 2 cups 2.50 a cup"],
+    [SALES, "coffee 2 cups 2.50 a cup"],
+    [EXPENSES, "petrol 20 litres 2.05 a litre"],
+    [EXPENSES, "parking 2 hours 3 an hour"],
+    [EXPENSES, "3 coffees 5 ringgit one cup"],
+    [EXPENSES, "3 coffees 5 ringgit 1 cup"],
+    [EXPENSES, "3 beers 8 ringgit one can"],
+    [EXPENSES, "coffee 3 cups 2.50 one cup"],
+    [SALES, "3 coffees 5 ringgit one cup"],
+    [EXPENSES, "kopi 3 cawan 2 ringgit satu cawan"],
+  ];
+  for (const [table, text] of perUnit) {
+    const r = fast(table, text);
+    assert.equal(r.doubt, "a price or value per unit", `${text}: ${JSON.stringify(r.built.data)}`);
+  }
+  for (const text of ["3 coffees 15 ringgit", "petrol 50 ringgit 20 litres", "lunch 12 ringgit at 1pm", "dinner 4 pax 120 ringgit"]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+  // "sekali" ("once", "together") is no Malay se- per-unit word.
+  assert.notEqual(fast(EXPENSES, "makan 20 ringgit sekali").doubt, "a price or value per unit");
+});
+
+test("a count said after who did it or a speaker verb opens the entry; after an item word it may be a price", () => {
+  for (const text of [
+    "I had 2 coffees 10 ringgit",
+    "I ate 2 burgers 20 ringgit",
+    "ordered 2 pizzas 50 ringgit",
+    "drank 2 beers 30 ringgit",
+    "paid for 2 tickets 30 ringgit",
+    "we had 3 coffees 15 ringgit",
+    "makan 2 roti canai 3 ringgit",
+    "minum 2 teh tarik 4 ringgit",
+    "tapau 2 nasi lemak 10 ringgit",
+  ]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.several, null, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+  for (const text of ["lunch 12 drinks 5 ringgit", "kopi 2 roti 3 ringgit", "paid 12 drinks 5 ringgit", "spent 12 drinks 5 ringgit"]) {
+    assert.equal(fast(EXPENSES, text).doubt, "an earlier number went into no field", text);
+  }
+});
+
 test("one and a half is a number, not a list", () => {
   assert.equal(fast(WORKOUTS, "ran one and a half hours").several, null);
 });
