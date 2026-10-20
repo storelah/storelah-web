@@ -311,7 +311,27 @@ const UNUSED_NUMBER_PROBES: [RecordTable, string][] = [
   [RUNS, "ran 21 km 2 hours 10 min"],
   // A list of reps.
   [WORKOUTS, "bench 60 kg 3 sets 10, 10, 8 reps"],
+  [WORKOUTS, "bench 60 kg 3 sets 12 10 8 reps"],
+  // A total or corrected price said after the amount, followed by a linking, total or time word.
+  [EXPENSES, "dinner 80 ringgit 100 with tip"],
+  [EXPENSES, "dinner 80 ringgit, 92 after service charge"],
+  [EXPENSES, "lunch 12 ringgit 14 with tax"],
+  [EXPENSES, "lunch 12 ringgit 18 total"],
+  [EXPENSES, "taxi 25 ringgit 30 with toll"],
+  [EXPENSES, "makan 12 ringgit, 15 dengan air"],
+  [EXPENSES, "makan 12 ringgit 15 termasuk air"],
+  [EXPENSES, "makan 12 ringgit 18 semua"],
+  [EXPENSES, "lunch 12 ringgit 20 tadi"],
+  // A second item's count.
+  [SALES, "sold 5 cakes 50 ringgit, 3 cupcakes"],
+  // Seconds beside minutes.
+  [RUNS, "ran 5 km 28 min 45 seconds"],
+  [RUNS, "ran 5 km 28 minutes 45 sec"],
+  [RUNS, "ran 50 minutes 30 seconds"],
+  [RUNS, "ran 5 km 30 minutes 20 seconds"],
 ];
+/** A night's sleep in hours. */
+const SLEEP: RecordTable = { key: "c7", requiredFieldKeys: [], fields: [field("note", "Note", "text"), field("slept", "Slept", "number", { unit: "hours" })] };
 /** Common entries whose leftover number counts something no field holds, said before the price or apart from it. */
 const UNUSED_NUMBER_FAST: [RecordTable, string][] = [
   [EXPENSES, "3 coffees 15 ringgit"],
@@ -319,6 +339,16 @@ const UNUSED_NUMBER_FAST: [RecordTable, string][] = [
   [EXPENSES, "petrol 40 litres 80"],
   [EXPENSES, "kfc 2 piece 15"],
   [EXPENSES, "lunch 20 ringgit 3 people"],
+  [EXPENSES, "coffee 12 ringgit 2 cups"],
+  [EXPENSES, "grab 15 ringgit 10 km"],
+  [SLEEP, "slept 7 hours woke at 6"],
+  [RUNS, "5 km 30 min 2 laps"],
+  [WORKOUTS, "bench 60 kg 3 sets 10 reps"],
+  // Correction words that are also everyday verbs, said with one number.
+  [EXPENSES, "tukar minyak 150 ringgit"],
+  [EXPENSES, "tukar tayar 400 ringgit"],
+  [EXPENSES, "betulkan kereta 300 ringgit"],
+  [EXPENSES, "change to new phone plan 50 ringgit"],
 ];
 
 test("a number that went into no field after others were filled goes to EXTRACT; common entries stay on the fast path", () => {
@@ -332,6 +362,11 @@ test("a number that went into no field after others were filled goes to EXTRACT;
   assert.equal(fast(EXPENSES, "lunch fifteen ringgit dinner twenty").doubt, "a later number went into no field");
   assert.equal(fast(RUNS, "ran 10 km 1 hour 5 minutes").doubt, "a value of the same kind went into no field");
   assert.equal(fast(WORKOUTS, "bench 60 kg 3 sets 10, 10, 8 reps").doubt, "a list of numbers went into no field");
+  assert.equal(fast(WORKOUTS, "bench 60 kg 3 sets 12 10 8 reps").doubt, "a list of numbers went into no field");
+  assert.equal(fast(EXPENSES, "dinner 80 ringgit 100 with tip").doubt, "a later number went into no field");
+  assert.equal(fast(EXPENSES, "lunch 12 ringgit tukar 15").doubt, "a correction before a number");
+  assert.equal(fast(SALES, "sold 5 cakes 50 ringgit, 3 cupcakes").doubt, "a second item's count went into no field");
+  assert.equal(fast(RUNS, "ran 5 km 28 min 45 seconds").doubt, "a value of the same kind went into no field");
   for (const [table, text] of [...UNUSED_NUMBER_FAST, [SALES, "3 coffees 15 ringgit"], [SALES, "kfc 2 piece 15"], [SALES, "beli 2 kilo ayam 20 ringgit"]] as [RecordTable, string][]) {
     const r = fast(table, text);
     assert.equal(r.several, null, text);

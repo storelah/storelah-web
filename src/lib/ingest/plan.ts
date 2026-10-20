@@ -117,11 +117,37 @@ const leftNumberWord = (w: string) => !ZERO_WORD.test(w) && (isNumberWord(w) || 
  * "hmm", "oops", "salah", "make that", "scratch that", "change to", "tukar", "betulkan".
  */
 const CORRECTION =
-  /\b(?:no|nope|sorry|i mean|i meant|eh|tak|bukan|correction|actually|silap|wait|hm+|oops|salah|make that|scratch that|change to|tukar|betulkan)\b/g;
+  /\b(?:no|nope|sorry|i mean|i meant|eh|tak|bukan|correction|actually|silap|wait|hm+|oops|make that|scratch that)\b/g;
+/**
+ * Correction words that are also everyday verbs ("tukar minyak 150 ringgit", "betulkan kereta 300 ringgit", "change to
+ * new phone plan 50 ringgit", "salah beli 20 ringgit"): a correction only between two numbers ("12 ringgit tukar 15").
+ */
+const VERB_CORRECTION = /\b(?:salah|change to|tukar|betulkan)\b/g;
 /** A multiplication said between two numbers: "12 x 2", "12 × 2", "12 times 2", "12 kali 2" (what is said before the second). */
 const MULTIPLY = /(?:^|[^\p{L}])(?:x|×|\*|times|kali)\s*$/u;
-/** The word said right after a number ("3 people", "6 cakes"), or null when none follows it. */
+/** The word said right after a number ("3 people", "6 cakes"), or null when none follows it (punctuation, the end). */
 const wordAfter = (lower: string, c: Candidate) => /^\s*(\p{L}+)/u.exec(lower.slice(c.span[1]))?.[1] ?? null;
+/**
+ * Words after a number that say nothing about what it counts: linking, total, extra-charge and time words ("100 with
+ * tip", "92 after service charge", "18 total", "15 dengan air", "18 semua", "20 tadi"). A number followed by one of
+ * these (or by nothing) may be a total or a corrected price, never something counted.
+ */
+const NOT_COUNTED = new Set([
+  "with", "w", "after", "before", "including", "include", "includes", "incl", "inclusive", "exclusive", "excluding", "excl",
+  "total", "totally", "all", "altogether", "overall", "for", "plus", "and", "or", "then", "so", "but", "in", "on", "at",
+  "to", "of", "from", "by", "the", "a", "an", "is", "was", "be", "it", "that", "this", "now", "just", "also", "too",
+  "more", "extra", "again", "back", "only", "each", "per", "already", "ago", "earlier", "today", "yesterday", "tonight",
+  "tomorrow", "tip", "tips", "tax", "taxes", "gst", "sst", "service", "charge", "toll", "tolls", "fee", "fees",
+  "dengan", "termasuk", "semua", "jumlah", "tadi", "lagi", "je", "jer", "sahaja", "saja", "aje", "lah", "la", "dah",
+  "sudah", "pun", "juga", "untuk", "utk", "dan", "atau", "ni", "tu", "kan", "sekali", "campur", "tambah", "baru",
+  "semalam", "kelmarin", "esok", "pagi", "petang", "malam", "ok", "okay",
+]);
+/** A word after a number that names what it counts ("3 people", "2 cups", "3 cupcakes"). */
+const countedNoun = (w: string | null): w is string => w !== null && !NOT_COUNTED.has(w);
+/** Seconds said after a duration ("28 min 45 seconds"): the parser reads no unit, so the value is a bare number. */
+const SECONDS = /^(?:s|sec|secs|second|seconds|saat)$/;
+/** Units a duration is said in. */
+const TIME_UNITS = new Set(["min", "h"]);
 /** What stands between two numbers said as a range or as alternatives: "15 or 20", "15 to 20", "15-20", "15 atau 20". */
 const RANGE_JOIN = /^(?:-|–|—|~|or|to|atau|hingga|sampai|ke|until|till)$/;
 /** Said before "<n> and <m>" for a range: "between 15 and 20", "antara 15 dan 20". */
@@ -155,6 +181,9 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
   for (const m of lower.matchAll(CORRECTION)) {
     if (numeric.some((c) => c.span[0] >= m.index + m[0].length)) return "a correction before a number";
   }
+  for (const m of lower.matchAll(VERB_CORRECTION)) {
+    if (numeric.some((c) => c.span[1] <= m.index) && numeric.some((c) => c.span[0] >= m.index + m[0].length)) return "a correction before a number";
+  }
   for (let k = 1; k < numeric.length; k++) {
     const between = lower.slice(numeric[k - 1].span[1], numeric[k].span[0]).trim();
     if (RANGE_JOIN.test(between) || (/^(?:and|dan)$/.test(between) && RANGE_LEAD.test(lower.slice(0, numeric[k - 1].span[0])))) return "a range of numbers";
@@ -168,9 +197,13 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
 
 /**
  * A number that went into no field while others did, when it may be the one meant: never dropped on the fast path.
- *  - said after the last value that went into a field ("lunch fifteen ringgit dinner twenty", "12 ringgit wait 15"),
- *    unless it counts something no field holds ("lunch 20 ringgit 3 people", "5 km 30 min 2 laps")
- *  - in a list of numbers said with commas ("3 sets 10, 10, 8 reps")
+ *  - said after the last value that went into a field, unless the word after it names what it counts ("lunch 20
+ *    ringgit 3 people", "coffee 12 ringgit 2 cups", "5 km 30 min 2 laps"): a later number followed by nothing, by
+ *    punctuation or by a linking, total or time word may be a total or a corrected price ("80 ringgit 100 with tip",
+ *    "12 ringgit 18 total", "12 ringgit 15 dengan air", "12 ringgit 20 tadi", "12 ringgit wait 15")
+ *  - a second item's count where the table holds an item and its count ("sold 5 cakes 50 ringgit, 3 cupcakes")
+ *  - seconds beside a duration ("28 min 45 seconds")
+ *  - in a list of numbers, said with commas or one after another ("3 sets 10, 10, 8 reps", "3 sets 12 10 8 reps")
  *  - of the same kind as a value that went into a field: money beside money, minutes beside an hour ("1 hour 5
  *    minutes"), kg beside kg, or the same word counted ("5 cakes … 6 cakes")
  * A number said before the values that went into fields ("3 coffees 15 ringgit", "petrol 40 litres 80") stays fast.
@@ -182,15 +215,26 @@ function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate
   const lastPlaced = Math.max(...placed.map((c) => c.span[1]));
   const moneyFilled = table.fields.some((f) => f.type === "currency" && built.data[f.key] != null);
   const placedWords = new Set(placed.filter((c) => c.role === "number").map((c) => wordAfter(lower, c)).filter((w) => w !== null));
+  const numberFields = table.fields.filter((f) => f.type === "number");
+  const duration = placed.some((c) => TIME_UNITS.has(canonicalUnit(c.unit) ?? "")) || numberFields.some((f) => TIME_UNITS.has(fieldUnit(f) ?? ""));
+  /** What a count names: its unit when read ("2 cups"), else the word said after it ("5 cakes"). */
+  const noun = (c: Candidate) => (c.role === "quantity" && c.unit ? c.unit.toLowerCase() : wordAfter(lower, c));
+  const itemCounts = table.fields.some((f) => f.type === "text") && numberFields.some((f) => !fieldUnit(f));
+  const countedItem = itemCounts ? placed.filter((c) => c.role !== "amount" && countedNoun(noun(c))) : [];
+  const bare = (c: Candidate) => c.role === "number" && !c.unit;
+  const gapOnlySpace = (x: Candidate, y: Candidate) => /^\s+$/.test(lower.slice(x.span[1], y.span[0]));
   for (const u of unused) {
     const after = wordAfter(lower, u);
     if (u.role === "amount" && moneyFilled) return "a second amount went into no field";
-    if (u.role === "quantity" && (placed.some((c) => sameUnitKind(c.unit, u.unit)) || table.fields.some((f) => f.type === "number" && built.data[f.key] != null && sameUnitKind(fieldUnit(f) ?? undefined, u.unit)))) {
+    if (u.role === "quantity" && (placed.some((c) => sameUnitKind(c.unit, u.unit)) || numberFields.some((f) => built.data[f.key] != null && sameUnitKind(fieldUnit(f) ?? undefined, u.unit)))) {
       return "a value of the same kind went into no field";
     }
+    if (bare(u) && after !== null && SECONDS.test(after) && duration) return "a value of the same kind went into no field";
     if (u.role === "number" && after !== null && placedWords.has(after)) return "a value of the same kind went into no field";
     if (u.role === "number" && numeric.some((c) => c !== u && /^\s*,\s*$/.test(lower.slice(u.span[1], c.span[0])))) return "a list of numbers went into no field";
-    if (u.span[0] >= lastPlaced && (u.role === "amount" || (u.role === "number" && after === null))) return "a later number went into no field";
+    if (bare(u) && numeric.some((c) => c !== u && (gapOnlySpace(u, c) || (bare(c) && gapOnlySpace(c, u))))) return "a list of numbers went into no field";
+    if (u.span[0] >= lastPlaced && (u.role === "amount" || (u.role === "number" && !countedNoun(after)))) return "a later number went into no field";
+    if (countedNoun(noun(u)) && countedItem.some((c) => c.span[1] <= u.span[0])) return "a second item's count went into no field";
   }
   return null;
 }
