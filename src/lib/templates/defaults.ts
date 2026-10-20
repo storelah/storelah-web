@@ -725,7 +725,7 @@ const workoutLog: DefaultTemplate = {
     ],
     components: [
       c("goal", "Workouts this week", { collection: "workouts", aggregate: "count", period: "week", target: 4, style: "ring", label: "Workouts" }),
-      c("streak", "Workout streak", { collection: "workouts", label: "workouts" }),
+      c("streak", "Workout streak", { collection: "workouts", label: "workout day" }),
       c("summary_card", "Minutes this week", { collection: "workouts", label: "Minutes this week", aggregate: "sum", field: "duration", period: "week", compare: "previous" }),
       c("chart", "Minutes per week", { collection: "workouts", kind: "bar", x: { field: "done_at", bucket: "week" }, y: { aggregate: "sum", field: "duration" }, series: "type", stack: "stacked" }),
       c("form", "Log workout", { collection: "workouts", submitLabel: "Log workout" }),
