@@ -12,7 +12,7 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { FieldType } from "@storelah/shared/domain/enums";
 import { deviceLocation, type LocationValue } from "@storelah/shared/location";
@@ -175,9 +175,13 @@ export function UseLocation({
   testID?: string;
 }) {
   const [state, setState] = useState<"idle" | "busy" | "none">("idle");
+  /** Bumped by each request and by Clear: a position that arrives after either is dropped. */
+  const request = useRef(0);
   const find = async () => {
+    const mine = ++request.current;
     setState("busy");
     const pos = await phonePosition();
+    if (mine !== request.current) return;
     if (!pos) {
       setState("none");
       return;
@@ -205,9 +209,12 @@ export function UseLocation({
       </PressableScale>
       {onClear ? (
         <PressableScale
-          onPress={onClear}
+          onPress={() => {
+            request.current += 1;
+            onClear();
+          }}
           haptic="selection"
-          disabled={disabled}
+          disabled={disabled || state === "busy"}
           accessibilityRole="button"
           accessibilityLabel="Clear the current location"
           testID={testID ? `${testID}-clear` : undefined}

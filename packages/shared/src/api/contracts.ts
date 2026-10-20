@@ -241,6 +241,8 @@ export const CaptureActionRequest = Type.Union([
     action: Type.Literal("confirm"),
     entries: Type.Optional(Type.Array(Json)),
     collectionId: Type.Optional(Type.String()),
+    /** The person set, changed or cleared a place in the entry: the device's position is not attached after the save. */
+    placeSet: Type.Optional(Type.Boolean()),
   }),
   Type.Object({ action: Type.Literal("discard") }),
   // A saved or held capture's table has a location field: the device's position where it was made (../location.ts).

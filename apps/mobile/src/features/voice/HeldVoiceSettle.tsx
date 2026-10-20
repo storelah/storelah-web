@@ -13,6 +13,8 @@ import { heldMissing } from "@storelah/shared/capture/held-reason";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 import { heldTurnId, reviseData, type IngestEvent } from "@storelah/shared/voice/contracts";
 import { createEditPatch } from "@storelah/shared/voice/edit-patch";
+
+import { skipLocate } from "@/features/capture/location";
 import {
   changedValues,
   eventOptions,
@@ -156,6 +158,10 @@ export function HeldVoiceSettle({
 
   function edit(next: Record<string, unknown>) {
     const changed = changedValues(next, draft);
+    // A place set, changed or cleared here is the person's: the phone's position is never attached after the save (the
+    // agent marks the capture placeSet too).
+    if (Object.keys(changed).some((k) => place?.columns.some((c) => c.key === k && c.type === "location")))
+      skipLocate(captureId);
     patch.add(changed);
     setEdits((cur) => ({ ...cur, ...changed }));
     if (sendTimer.current) clearTimeout(sendTimer.current);

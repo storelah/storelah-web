@@ -379,3 +379,23 @@ export function withRecordPlaces(
     return out;
   });
 }
+
+/**
+ * Whether an edit set, changed or cleared a place: some location field's value differs between the rows before and
+ * after (compared as stored, so a cleared place counts). Once the person has touched a place it is theirs: the device's
+ * position is never attached after the save (POST /api/captures/:id "confirm" with placeSet; skipLocate).
+ */
+export function touchesPlace(
+  fields: readonly { key: string; type: string }[],
+  before: readonly Record<string, unknown>[],
+  after: readonly Record<string, unknown>[],
+): boolean {
+  const keys = fields.filter((f) => f.type === "location").map((f) => f.key);
+  if (keys.length === 0) return false;
+  const rows = Math.max(before.length, after.length);
+  for (let i = 0; i < rows; i++) {
+    for (const k of keys)
+      if (JSON.stringify(before[i]?.[k] ?? null) !== JSON.stringify(after[i]?.[k] ?? null)) return true;
+  }
+  return false;
+}

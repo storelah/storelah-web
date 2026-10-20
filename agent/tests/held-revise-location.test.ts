@@ -94,4 +94,27 @@ describe("held voice settle: revise with a place, then confirm", { skip }, () =>
     const gone = await lib.jobs.captureView(tenantId, cap.id);
     assert.doesNotMatch(JSON.stringify(gone?.capture.entries), /"lat"/);
   });
+
+  test("a place cleared in the held voice drawer stays cleared: the capture is never located after", async () => {
+    const [cap] = await lib.withTenant(tenantId, (tx) =>
+      tx.insert(lib.t.captures).values({ tenantId, kind: "voice", status: "needs_confirmation", transcript: "ran 3k", collectionId: runsId, entries: [{ distance: 3, where: null }] }).returning(),
+    );
+    const cfg = lib.config.agentConfig();
+    const handlers: Record<string, (inv: unknown) => Promise<string>> = {};
+    const room = { localParticipant: { registerRpcMethod: (name: string, fn: (inv: unknown) => Promise<string>) => void (handlers[name] = fn), sendText: async () => ({}) } } as never;
+    const cache = await lib.schema.SchemaCache.create(tenantId, cfg);
+    const state = new lib.state.SessionState(cfg, tenantId, "user-1", randomUUID(), room, cache);
+    const held = await lib.held.loadHeldCapture(tenantId, cap.id, cache.current());
+    assert.ok(held);
+    state.pending = held.pending;
+    lib.rpc.registerIngestRpc(room, state, { speak: () => {}, submitText: async () => {} } as never, () => new Set(["me"]));
+    const call = async (method: string, payload: unknown) =>
+      JSON.parse(await handlers[method]({ callerIdentity: "me", method, payload: JSON.stringify(payload), responseTimeout: 10_000 })) as { ok: boolean; error?: string };
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: held.pending.turnId, data: { where: null } })).ok, true);
+    assert.equal((await call(lib.contracts.RPC.confirm, { turn_id: held.pending.turnId })).ok, true);
+    const [row] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.captures).where(lib.eq(lib.t.captures.id, cap.id)));
+    assert.equal((row.decision as { placeSet?: boolean }).placeSet, true);
+    const { locateCapture } = await import("@/lib/ingest/locate");
+    assert.equal(await locateCapture(tenantId, cap.id, { lat: 3.1789, lng: 101.7036, label: "Titiwangsa" }), 0);
+  });
 });

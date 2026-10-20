@@ -162,6 +162,7 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
           timings: {},
           answersTurnId: p.turnId,
           heldCaptureId: p.captureId ?? null,
+          placeSet: p.placeSet === true,
         }).catch((e: Error) => {
           if (e instanceof AlreadySettledError) return null;
           throw e;
@@ -236,8 +237,11 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
         // A table picked by hand is settled: the open question becomes a yes/no about it, asked silently (the page shows
         // it), so a spoken "yes" or a tap on Save files it.
         const question = p.tableKey === table.key ? p.question : askTable([table]);
+        // A place set, changed or cleared here is the person's: never filled in from the device after the save.
+        const placeSet = p.placeSet === true || Object.keys(data ?? {}).some((k) => table.fields.some((f) => f.key === k && f.type === "location"));
         state.pending = {
           ...p,
+          placeSet,
           tableKey: table.key,
           candidateKeys: [table.key],
           data: values,

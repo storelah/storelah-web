@@ -71,6 +71,11 @@ export async function phonePosition({ ask = true }: { ask?: boolean } = {}): Pro
 /** Captures already given a position (or refused one) since the app started: each is asked about once. */
 const done = new Set<string>();
 
+/** The person set, changed or cleared this capture's place: never ask for or attach the phone's position for it. */
+export function skipLocate(captureId: string): void {
+  done.add(captureId);
+}
+
 /**
  * Called when a capture settles (queue.ts): when its table keeps a place and an entry still lacks coordinates, sends the
  * phone's position to POST /api/captures/:id { action: "locate" }. True when an entry got a place (the caller refreshes).

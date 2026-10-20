@@ -1421,7 +1421,14 @@ async function loadLastTable(tenantId: string): Promise<string | null> {
  * question. The extraction runs outside the transaction; the write re-checks the capture is still held, so a capture
  * settled meanwhile (by the voice agent, or another tab) is not saved twice.
  */
-export async function confirmCapture(tenantId: string, captureId: string, entries: Record<string, unknown>[], collectionId?: string) {
+export async function confirmCapture(
+  tenantId: string,
+  captureId: string,
+  entries: Record<string, unknown>[],
+  collectionId?: string,
+  /** `placeSet`: the person set, changed or cleared a place before saving; the device's position is never attached. */
+  { placeSet = false }: { placeSet?: boolean } = {},
+) {
   const read = await withTenant(tenantId, async (tx) => {
     const [cap] = await tx.select().from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId))).limit(1);
     if (!cap || cap.status !== "needs_confirmation") throw new Error(NOT_HELD);
@@ -1481,7 +1488,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     const [done] = await tx
       .update(t.captures)
       // The capture row keeps no device place: it lives in the records only (Notifications reads it from there).
-      .set({ status: "confirmed", entries: captureRowEntries(rows), recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via } }, updatedAt: sql`now()` })
+      .set({ status: "confirmed", entries: captureRowEntries(rows), recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via }, ...(placeSet ? { placeSet: true } : {}) }, updatedAt: sql`now()` })
       .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
       .returning({ id: t.captures.id });
     // Settled meanwhile: throwing rolls the records back.

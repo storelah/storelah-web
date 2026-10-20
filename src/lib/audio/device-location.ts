@@ -21,6 +21,11 @@ export function browserPosition(): Promise<DevicePosition | null> {
 /** Captures already given a position (or refused one) on this page: each is asked about once. */
 const done = new Set<string>();
 
+/** The person set, changed or cleared this capture's place: never ask for or attach the browser's position for it. */
+export function skipLocate(captureId: string): void {
+  done.add(captureId);
+}
+
 /**
  * Called when a capture settles (capture-queue.ts): when its table has a location field and an entry lacks coordinates,
  * sends the browser's position to POST /api/captures/:id { action: "locate" }, then refreshes the page's data.

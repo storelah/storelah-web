@@ -140,6 +140,19 @@ describe("settleCapture locates a held capture saved from any surface", () => {
     expect(apiPost).not.toHaveBeenCalled();
   });
 
+  it("after the person cleared or set the place (skipLocate), a save never asks for or sends the position", async () => {
+    const { apiPost } = jest.requireMock("@/lib/api/client") as { apiPost: jest.Mock };
+    apiPost.mockClear();
+    const { skipLocate } = require("@/features/capture/location") as typeof import("@/features/capture/location");
+    skipLocate("c12");
+    const saved = view(RUNS, [{ where: null }]);
+    Object.assign(saved.capture, { status: "confirmed", createdAt: new Date().toISOString() });
+    settleCapture(client(), "c12", saved, { queue: null });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(Location.getForegroundPermissionsAsync).not.toHaveBeenCalled();
+    expect(apiPost).not.toHaveBeenCalled();
+  });
+
   it("does not ask while it is still held, nor for a discarded one", () => {
     const locate = jest.fn(async () => true);
     deps.locate = locate;

@@ -7,7 +7,7 @@
  * were typed first. Typing new words after that drops the coordinates: they belonged to the old place. The text shown is
  * the draft as typed (PlaceDraft), trimmed only when the entry is checked and saved.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { GpsSignal01Icon } from "@hugeicons/core-free-icons";
 import { asLocation, deviceLocation, isUnnamedHere, placeDraft, syncPlaceDraft, typePlace } from "@storelah/shared/location";
@@ -35,10 +35,14 @@ export function LocationInput({
   const draft = syncPlaceDraft(kept, value);
   if (draft !== kept) setDraft(draft);
   const [state, setState] = useState<"idle" | "busy" | "denied">("idle");
+  /** Bumped by each request and by Clear: a position that arrives after either is dropped. */
+  const request = useRef(0);
 
   async function useHere() {
+    const mine = ++request.current;
     setState("busy");
     const pos = await browserPosition();
+    if (mine !== request.current) return;
     if (!pos) {
       setState("denied");
       return;
@@ -87,7 +91,9 @@ export function LocationInput({
         <button
           type="button"
           data-locate="1"
+          disabled={state === "busy"}
           onClick={() => {
+            request.current += 1;
             setDraft(placeDraft(null));
             onChange(null);
             onDone?.();

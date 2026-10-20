@@ -33,6 +33,7 @@ import { useVoiceRoom } from "@/components/voice/useVoiceRoom";
 import type { CaptureCard } from "@/lib/audio/capture-queue";
 import { heldTurnId, reviseData, type IngestEvent } from "../../agent/contracts";
 import { createEditPatch } from "@storelah/shared/voice/edit-patch";
+import { skipLocate } from "@/lib/audio/device-location";
 import type { TableOption } from "@storelah/shared/capture/distribution";
 import { HELD_AGENT_STATE_LABEL, lastSaid, shownAgentState } from "@storelah/shared/voice/session";
 import {
@@ -148,6 +149,9 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
 
   function edit(next: Record<string, unknown>) {
     const changed = changedValues(next, draft);
+    // A place set, changed or cleared here is the person's: the browser's position is never attached after the save
+    // (the agent marks the capture placeSet too).
+    if (Object.keys(changed).some((k) => place?.columns.some((c) => c.key === k && c.type === "location"))) skipLocate(captureId);
     patch.add(changed);
     setEdits((cur) => ({ ...cur, ...changed }));
     if (sendTimer.current) clearTimeout(sendTimer.current);

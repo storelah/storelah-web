@@ -164,6 +164,7 @@ async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome
             timings: timings(),
             answersTurnId: answering?.turnId ?? null,
             heldCaptureId: answering?.captureId ?? null,
+            placeSet: answering?.placeSet === true,
           }),
           DB_TIMEOUT_MS,
           "saving",

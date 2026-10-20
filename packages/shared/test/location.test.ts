@@ -354,3 +354,28 @@ test("placeWords and placeLabel stay fast on long and adversarial labels (no reg
   assert.equal(placeWords(`3.1789${pad(40)},${pad(40)}101.7036`), "", "collapsed first, still coordinates");
   assert.equal(placeWords(`KLCC${pad(10)}Park`), "KLCC Park");
 });
+
+test("touchesPlace: a place set, changed or cleared is the person's; other edits are not", async () => {
+  const { touchesPlace } = await import("../src/location");
+  const { confirmBody } = await import("../src/capture/held-places");
+  const fields = [
+    { key: "distance", type: "number" },
+    { key: "where", type: "location" },
+  ];
+  const here = { label: "Titiwangsa", lat: 3.1789, lng: 101.7036 };
+  assert.equal(touchesPlace(fields, [{ distance: 5, where: null }], [{ distance: 5, where: here }]), true, "set");
+  assert.equal(touchesPlace(fields, [{ distance: 5, where: here }], [{ distance: 5, where: null }]), true, "cleared");
+  assert.equal(
+    touchesPlace(fields, [{ distance: 5, where: null }], [{ distance: 6, where: null }]),
+    false,
+    "another value",
+  );
+  assert.equal(touchesPlace([{ key: "distance", type: "number" }], [{}], [{ distance: 1 }]), false, "no place field");
+  assert.deepEqual(confirmBody("t1", [], { placeSet: true }), {
+    action: "confirm",
+    collectionId: "t1",
+    entries: [],
+    placeSet: true,
+  });
+  assert.deepEqual(confirmBody("t1"), { action: "confirm", collectionId: "t1", entries: [] }, "unchanged without it");
+});

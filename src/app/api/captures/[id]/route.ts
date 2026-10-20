@@ -84,7 +84,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
       return NextResponse.json({ ok: true });
     }
     const collectionId = typeof body.collectionId === "string" && UUID.test(body.collectionId) ? body.collectionId : undefined;
-    const result = await withUsageRequest({ flow: "ingest", userId, tenantId }, () => confirmCapture(tenantId, id, entries, collectionId));
+    const result = await withUsageRequest({ flow: "ingest", userId, tenantId }, () => confirmCapture(tenantId, id, entries, collectionId, { placeSet: (body as { placeSet?: unknown }).placeSet === true }));
     return NextResponse.json(result, { status: result.ok ? 200 : 400 });
   } catch (e) {
     // The person's own errors are said as they are (a capture no longer held, a full table); anything else is logged

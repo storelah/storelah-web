@@ -175,9 +175,13 @@ export function failureCode(e: unknown): string | undefined {
 export function failureLog(e: unknown): string {
   const code = failureCode(e) ?? "error";
   if (!(e instanceof Error) || e.constructor?.name === "DrizzleQueryError" || "params" in e || "query" in e) return code;
-  const frames = (e.stack ?? "")
+  // The stack starts with the error's own text ("TypeError: …"), which can run over several lines: cut it by its
+  // length, so a message line that happens to start with "at " is never taken for a frame.
+  const stack = e.stack ?? "";
+  const head = String(e);
+  const rest = stack.startsWith(head) ? stack.slice(head.length) : "";
+  const frames = rest
     .split("\n")
-    .slice(1)
     .map((l) => l.trim())
     .filter((l) => l.startsWith("at "))
     .slice(0, 3);

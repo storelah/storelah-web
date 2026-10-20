@@ -134,9 +134,15 @@ export function pickApps(result: CaptureResponse): PlaceApp[] {
   return apps;
 }
 
-/** POST /api/captures/:id to save a held capture into a table, with the rows as edited (empty: the server builds them). */
-export const confirmBody = (collectionId: string, entries: Rows = []) =>
-  ({ action: "confirm", collectionId, entries }) as const;
+/**
+ * POST /api/captures/:id to save a held capture into a table, with the rows as edited (empty: the server builds them).
+ * `placeSet`: the person set, changed or cleared a place here, so the device's position is never attached afterwards.
+ */
+export const confirmBody = (
+  collectionId: string,
+  entries: Rows = [],
+  { placeSet = false }: { placeSet?: boolean } = {},
+) => ({ action: "confirm", collectionId, entries, ...(placeSet ? { placeSet: true as const } : {}) }) as const;
 /** POST /api/captures/:id to throw a held capture away. */
 export const DISCARD_BODY = { action: "discard" } as const;
 

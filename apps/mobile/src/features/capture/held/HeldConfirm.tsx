@@ -43,6 +43,8 @@ import { COLORS, onDark, RADII, SPACE, useInk } from "@/ui/tokens";
 
 import { FieldValueInput } from "./EntryFields";
 import { savedResult } from "./save";
+import { touchesPlace } from "@storelah/shared/location";
+import { skipLocate } from "../location";
 
 const ROW_MIN_HEIGHT = 56;
 
@@ -70,6 +72,8 @@ export function HeldConfirm({
 
   /** The row as typed here, for a missing detail. */
   const [edits, setEdits] = useState<Rows | null>(null);
+  /** The person set, changed or cleared the place here: theirs, never filled in from the phone after saving. */
+  const [placeSet, setPlaceSet] = useState(false);
   /** The app chosen in step 1 when it has several tables (step 2). */
   const [app, setApp] = useState<PlaceApp | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
@@ -120,7 +124,7 @@ export function HeldConfirm({
       rows,
     };
     const save = async () => {
-      const reply = await post(confirmBody(col.id, edits ?? undefined), col.id);
+      const reply = await post(confirmBody(col.id, edits ?? undefined, { placeSet }), col.id);
       if (!reply) return;
       haptic.success();
       onChange(savedResult(result, place, reply));
@@ -144,7 +148,14 @@ export function HeldConfirm({
                 value={row[f.key]}
                 autoFocus={n === 0}
                 testID={`held-field-${f.key}`}
-                onChange={(v) => setEdits(rows.map((r, i) => (i === 0 ? { ...r, [f.key]: v } : r)))}
+                onChange={(v) => {
+                  const next = rows.map((r, i) => (i === 0 ? { ...r, [f.key]: v } : r));
+                  if (touchesPlace(col.fields, rows, next)) {
+                    setPlaceSet(true);
+                    skipLocate(capture.id);
+                  }
+                  setEdits(next);
+                }}
               />
             </View>
           ))}

@@ -93,6 +93,8 @@ export type WriteRecordInput = {
   answersTurnId?: string | null;
   /** The held web capture that clarification was about (PendingRecord.captureId): that row is the one confirmed. */
   heldCaptureId?: string | null;
+  /** The person set, changed or cleared a place (PendingRecord.placeSet): marked on the capture so it is never located. */
+  placeSet?: boolean;
 };
 
 export type WriteRecordResult = WriteResult & { data: Record<string, unknown> };
@@ -123,7 +125,15 @@ export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordR
       const clarifyId = input.heldCaptureId ?? clarifyCaptureIdFor(input.sessionId, input.answersTurnId);
       const updated = await tx
         .update(t.captures)
-        .set({ status: "confirmed", entries: captureRowEntries([data]), recordIds: [recordId], collectionId: table.collectionId, confidence: input.confidence, error: null })
+        .set({
+          status: "confirmed",
+          entries: captureRowEntries([data]),
+          recordIds: [recordId],
+          collectionId: table.collectionId,
+          confidence: input.confidence,
+          error: null,
+          ...(input.placeSet ? { decision: sql`${t.captures.decision} || '{"placeSet": true}'::jsonb` } : {}),
+        })
         .where(and(eq(t.captures.tenantId, input.tenantId), eq(t.captures.id, clarifyId), eq(t.captures.status, "needs_confirmation")))
         .returning({ id: t.captures.id });
       const [held] = updated.length ? [] : await tx.select({ status: t.captures.status }).from(t.captures).where(and(eq(t.captures.tenantId, input.tenantId), eq(t.captures.id, clarifyId))).limit(1);

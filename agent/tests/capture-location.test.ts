@@ -60,6 +60,9 @@ test("a failed write is logged by name and code only, never the query's values (
   const plain = failureLog(new TypeError("Cannot read properties of undefined (reading 'lat') at Home 3.1789"));
   assert.match(plain, /^TypeError \(at .+\)$/, "where it broke, for debugging");
   assert.doesNotMatch(plain, /3\.1789|Home|Cannot read/, "never the message");
+  const sneaky = failureLog(new Error("bad\nat 3.17890, 101.70360"));
+  assert.doesNotMatch(sneaky, /3\.17890|101\.70360|bad/, "a message line starting with 'at ' is not a frame");
+  assert.match(sneaky, /^Error/);
 });
 
 describe("locate: the device's place on a capture's entries", { skip }, () => {
@@ -348,5 +351,17 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     assert.doesNotMatch(summary, /\d+\.\d{3,}|\+8R/);
     const listed = await tools.getRecords(deps, { table: "Walks", limit: 10 });
     assert.doesNotMatch(listed, /\d+\.\d{3,}|\+8R/, listed);
+  });
+  test("a place the person cleared before saving is never filled in afterwards; an untouched one still is", async () => {
+    // Use current location, then Clear, then Save: the held picker sends the cleared row and placeSet.
+    const cleared = await heldCapture([{ distance: 5, where: null }]);
+    const res = await lib.pipeline.confirmCapture(tenantId, cleared.id, [{ distance: 5, where: null }], undefined, { placeSet: true });
+    assert.ok(res.ok);
+    assert.equal(await lib.locateCapture(tenantId, cleared.id, TITIWANGSA), 0);
+    assert.equal((await recordData(res.recordIds[0])).where, null);
+    const untouched = await heldCapture([{ distance: 6, where: null }]);
+    const ok = await lib.pipeline.confirmCapture(tenantId, untouched.id, [{ distance: 6, where: null }]);
+    assert.ok(ok.ok);
+    assert.equal(await lib.locateCapture(tenantId, untouched.id, TITIWANGSA), 1);
   });
 });

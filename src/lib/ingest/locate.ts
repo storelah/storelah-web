@@ -40,6 +40,8 @@ export async function locateCapture(tenantId: string, captureId: string, pos: De
     // When it was recorded, not uploaded (recorded_at): an entry sent from the outbox later is not located at all.
     if (!cap || Date.now() - capturedAt(cap) > LOCATE_WINDOW_MS) return 0;
     if ((cap.status !== "saved" && cap.status !== "confirmed") || !cap.collectionId || cap.recordIds.length === 0) return 0;
+    // The person set, changed or cleared the place before saving (a Clear included): theirs, never filled in after.
+    if ((cap.decision as { placeSet?: unknown }).placeSet === true) return 0;
     const fields = await tx
       .select({ key: t.fields.key, type: t.fields.type, options: t.fields.options, required: t.fields.required })
       .from(t.fields)

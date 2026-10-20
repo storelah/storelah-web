@@ -24,8 +24,8 @@ import { EntryFields, FieldInput } from "@/components/EntryFields";
 import type { CaptureResponse } from "@/components/CaptureResult";
 import { Button, Disclosure, cx } from "@/components/ui";
 import { heldMissing, placeName } from "@/lib/held-reason";
-import { attachBrowserLocation } from "@/lib/audio/device-location";
-import { capturedAt } from "@storelah/shared/location";
+import { attachBrowserLocation, skipLocate } from "@/lib/audio/device-location";
+import { capturedAt, touchesPlace } from "@storelah/shared/location";
 import { confirmBody, DISCARD_BODY, HELD_FAILED, offeredPlaces, otherPlaces, placeFields, type PickPlace, type Rows } from "@storelah/shared/capture/held-places";
 import type { Field } from "@/lib/db/schema";
 import { entryErrorText } from "@storelah/shared/registry/record-errors";
@@ -63,6 +63,15 @@ export function HeldConfirm({
 
   /** The rows as edited here, per table; a table not edited saves what was built for it. */
   const [edits, setEdits] = useState<Record<string, Rows>>({});
+  /** Tables whose place the person set, changed or cleared here: theirs, never filled in from the browser after saving. */
+  const placeTouched = useRef(new Set<string>());
+  function editRows(collectionId: string, fields: readonly Pick<Field, "key" | "type">[], before: Rows, next: Rows) {
+    if (touchesPlace(fields, before, next)) {
+      placeTouched.current.add(collectionId);
+      skipLocate(capture.id);
+    }
+    setEdits((cur) => ({ ...cur, [collectionId]: next }));
+  }
   const previewable = offered.filter((p) => p.rows?.length && fieldsOf(p.collectionId).length);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const preview = previewable.find((p) => p.collectionId === previewId) ?? previewable[0];
@@ -98,7 +107,7 @@ export function HeldConfirm({
 
   /** One tap: saved into that table. The rows edited here go with it; else the server uses or builds its own. */
   async function saveTo(place: Place) {
-    const json = await post(confirmBody(place.collectionId, edits[place.collectionId]), place.collectionId);
+    const json = await post(confirmBody(place.collectionId, edits[place.collectionId], { placeSet: placeTouched.current.has(place.collectionId) }), place.collectionId);
     if (!json) return;
     const saved: CaptureResponse = {
       ...result,
@@ -145,7 +154,7 @@ export function HeldConfirm({
     const rows = edits[col.id] ?? (capture.entries?.length ? capture.entries : [{}]);
     const row = rows[0] ?? {};
     const fields = missing.keys.flatMap((k) => col.fields.find((f) => f.key === k) ?? []);
-    const set = (next: Rows) => setEdits((cur) => ({ ...cur, [col.id]: next }));
+    const set = (next: Rows) => editRows(col.id, col.fields, rows, next);
     const filledIn = (f: Field) => row[f.key] != null && row[f.key] !== "";
     // A routed entry the pipeline could not fill in needs one value to be worth saving; the agent's question, all of them.
     const answered = missing.any ? fields.some(filledIn) : fields.every(filledIn);
@@ -254,7 +263,7 @@ export function HeldConfirm({
                 fields={fieldsOf(preview.collectionId)}
                 rows={rowsOf(preview)}
                 editable={!saving}
-                onChange={(rows) => setEdits((cur) => ({ ...cur, [preview.collectionId]: rows }))}
+                onChange={(rows) => editRows(preview.collectionId, fieldsOf(preview.collectionId), rowsOf(preview), rows)}
               />
             </Disclosure>
           )}

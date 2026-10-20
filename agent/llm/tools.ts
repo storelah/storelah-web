@@ -243,7 +243,30 @@ export async function getSummary(
           ? "a place with no name"
           : placeWords(raw) || "a place with no name"
         : raw;
-  return `${table.label}, ${periodWords}, ${args.metric}${field ? ` of ${field.label}` : ""} by ${groupField?.label ?? bucket}:\n${rows.map((r) => `${label(r.x)}: ${say(r.value)} (${r.n})`).join("\n")}`;
+  // Groups that read the same are one (every nameless place, whatever the SQL pattern caught): counts and sums add up,
+  // an average is weighted by its entries, a min or max is the min or max.
+  const merged = new Map<string, { value: number | null; n: number }>();
+  for (const r of rows) {
+    const key = label(r.x);
+    const v = r.value === null ? null : Number(r.value);
+    const at = merged.get(key);
+    if (!at) {
+      merged.set(key, { value: v, n: r.n });
+      continue;
+    }
+    const both = at.value !== null && v !== null;
+    const value =
+      args.metric === "avg"
+        ? both ? (at.value! * at.n + v! * r.n) / (at.n + r.n) : (at.value ?? v)
+        : args.metric === "min"
+          ? both ? Math.min(at.value!, v!) : (at.value ?? v)
+          : args.metric === "max"
+            ? both ? Math.max(at.value!, v!) : (at.value ?? v)
+            : (at.value ?? 0) + (v ?? 0);
+    merged.set(key, { value, n: at.n + r.n });
+  }
+  const lines = [...merged.entries()].map(([k, m]) => `${k}: ${say(m.value === null ? null : String(m.value))} (${m.n})`);
+  return `${table.label}, ${periodWords}, ${args.metric}${field ? ` of ${field.label}` : ""} by ${groupField?.label ?? bucket}:\n${lines.join("\n")}`;
 }
 
 /** Wraps a tool body so a DB error becomes a sentence the LLM can relay, never an exception in the voice pipeline. */
