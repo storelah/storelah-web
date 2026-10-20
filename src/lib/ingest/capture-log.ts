@@ -168,6 +168,26 @@ export function failureCode(e: unknown): string | undefined {
   return `${name}${code ? `:${code}` : ""}${failures}`;
 }
 
+/**
+ * failureCode, plus where it was thrown (the first stack frames, never the message) for anything but a database query
+ * error: frames carry no values, while a query error's message and params can (a place's coordinates). For logs only.
+ */
+export function failureLog(e: unknown): string {
+  const code = failureCode(e) ?? "error";
+  if (!(e instanceof Error) || e.constructor?.name === "DrizzleQueryError" || "params" in e || "query" in e) return code;
+  // The stack starts with the error's own text ("TypeError: …"), which can run over several lines: cut it by its
+  // length, so a message line that happens to start with "at " is never taken for a frame.
+  const stack = e.stack ?? "";
+  const head = String(e);
+  const rest = stack.startsWith(head) ? stack.slice(head.length) : "";
+  const frames = rest
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("at "))
+    .slice(0, 3);
+  return frames.length ? `${code} (${frames.join(" < ")})` : code;
+}
+
 export function captureLogEnabled(): boolean {
   return process.env.CAPTURE_LOG !== "off";
 }

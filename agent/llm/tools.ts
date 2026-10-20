@@ -14,8 +14,10 @@ import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/lib/db/client";
 import type { Field } from "@/lib/db/schema";
+import { placeWords } from "@storelah/shared/location";
 import type { SchemaSnapshot, TableCtx } from "../contracts";
 import { addDays, localDate } from "../session/clock";
+import { failureLog } from "@/lib/ingest/capture-log";
 
 export const PERIODS = ["today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_year", "last_n_days", "all"] as const;
 export type Period = (typeof PERIODS)[number];
@@ -85,6 +87,15 @@ export function periodRange(period: Period, today: string, nDays = 7): { from: s
 
 const text = (key: string) => sql`data->>${key}::text`;
 const json = (key: string) => sql`data->${key}::text`;
+/** The group every place with no name falls in (get_summary), and the labels that make a place nameless (placeWords). */
+const UNNAMED = "\u2063unnamed place";
+// placeWords' patterns (packages/shared/src/location.ts COORDS_ONLY, PLUS_CODE), matched on the label with its whitespace
+// collapsed, as there.
+const NAMELESS_PLACE_SQL =
+  String.raw`^\(?\s*[+-]?\d{1,3}(\.\d+)?(\s*°)?(\s*[NSEW])?\s*[,;]?\s*[+-]?\d{1,3}(\.\d+)?(\s*°)?(\s*[NSEW])?\s*\)?$` +
+  String.raw`|^[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{0,3}$`;
+/** A place's words: its label, or the value itself for one stored as plain text (src/lib/records.ts placeText). */
+const placeText = (key: string) => sql`coalesce(${json(key)}->>'label', case when jsonb_typeof(${json(key)}) = 'string' then ${text(key)} end)`;
 const num = (key: string) => sql`case when jsonb_typeof(${json(key)}) = 'number' then (${text(key)})::numeric end`;
 
 function rangeSql(range: { from: string | null; to: string | null }, tz: string): SQL {
@@ -120,6 +131,10 @@ function filterSql(table: TableCtx, f: Filter): { sql: SQL } | { error: string }
   if (field.type === "date" || field.type === "datetime") {
     return { sql: sql`and left(${text(field.key)}, 10) = ${String(f.equals).slice(0, 10)}` };
   }
+  if (field.type === "location") {
+    // A place matches on its words: "KLCC" finds "KLCC Park, Kuala Lumpur".
+    return { sql: sql`and ${placeText(field.key)} ilike ${`%${String(f.equals).replace(/[\\%_]/g, "\\$&")}%`}` };
+  }
   return { sql: sql`and lower(${text(field.key)}) = lower(${String(f.equals)})` };
 }
 
@@ -127,12 +142,14 @@ function filterSql(table: TableCtx, f: Filter): { sql: SQL } | { error: string }
 
 const round2 = (v: unknown) => Math.round(Number(v ?? 0) * 100) / 100;
 
-function speakValue(field: Field, v: unknown): string {
+export function speakValue(field: Field, v: unknown): string {
   if (v == null || v === "") return "";
   if (field.type === "select") return (field.options.choices ?? []).find((c) => c.value === v)?.label ?? String(v);
   if (field.type === "currency") return `${field.options.currency ?? ""} ${round2(v)}`.trim();
   if (field.type === "number") return `${round2(v)}${field.options.unit ? ` ${field.options.unit}` : ""}`;
   if (field.type === "boolean") return v ? "yes" : "no";
+  // Its words only: a place with no name is never read out as coordinates.
+  if (field.type === "location") return placeWords(v).slice(0, 80);
   return String(v).slice(0, 80);
 }
 
@@ -198,13 +215,17 @@ export async function getSummary(
 
   const bucket = (DATE_BUCKETS as readonly string[]).includes(args.group_by) ? (args.group_by as (typeof DATE_BUCKETS)[number]) : null;
   const groupField = bucket ? null : resolveField(table, args.group_by);
-  if (!bucket && !groupField) return `Cannot group by "${args.group_by}". Use day, week, month or one of: ${table.fields.filter((f) => f.type === "select" || f.type === "text" || f.type === "boolean").map((f) => f.key).join(", ")}.`;
+  if (!bucket && !groupField) return `Cannot group by "${args.group_by}". Use day, week, month or one of: ${table.fields.filter((f) => f.type === "select" || f.type === "text" || f.type === "boolean" || f.type === "location").map((f) => f.key).join(", ")}.`;
   let x: SQL;
   if (bucket || (groupField && (groupField.type === "date" || groupField.type === "datetime"))) {
     const local = sql`(occurred_at at time zone ${deps.timeZone})`;
     x = bucket === "month" ? sql`to_char(${local}, 'YYYY-MM')` : bucket === "week" ? sql`to_char(date_trunc('week', ${local}), 'YYYY-MM-DD')` : sql`to_char(${local}, 'YYYY-MM-DD')`;
   } else {
-    x = sql`coalesce(${text(groupField!.key)}, '(none)')`;
+    x =
+      groupField!.type === "location"
+        ? // Every place with no name (its label only coordinates or a Plus Code) is one group, never one per GPS reading.
+          sql`coalesce(case when btrim(regexp_replace(${placeText(groupField!.key)}, '\\s+', ' ', 'g')) ~* ${NAMELESS_PLACE_SQL} then ${UNNAMED} else ${placeText(groupField!.key)} end, '(none)')`
+        : sql`coalesce(${text(groupField!.key)}, '(none)')`;
   }
   const { rows } = await withTenant(deps.tenantId, (tx) =>
     tx.execute<{ x: string; value: string | null; n: number }>(sql`
@@ -213,8 +234,39 @@ export async function getSummary(
       group by x order by ${args.metric === "count" ? sql`count(*)` : agg} desc nulls last limit ${MAX_GROUPS}`),
   );
   if (rows.length === 0) return `No entries in ${table.label} for ${periodWords}.`;
-  const label = (raw: string) => (groupField?.type === "select" ? ((groupField.options.choices ?? []).find((c) => c.value === raw)?.label ?? raw) : raw);
-  return `${table.label}, ${periodWords}, ${args.metric}${field ? ` of ${field.label}` : ""} by ${groupField?.label ?? bucket}:\n${rows.map((r) => `${label(r.x)}: ${say(r.value)} (${r.n})`).join("\n")}`;
+  const label = (raw: string) =>
+    groupField?.type === "select"
+      ? ((groupField.options.choices ?? []).find((c) => c.value === raw)?.label ?? raw)
+      : // A place by its words: one with no name is never read out as coordinates.
+        groupField?.type === "location" && raw !== "(none)"
+        ? raw === UNNAMED
+          ? "a place with no name"
+          : placeWords(raw) || "a place with no name"
+        : raw;
+  // Groups that read the same are one (every nameless place, whatever the SQL pattern caught): counts and sums add up,
+  // an average is weighted by its entries, a min or max is the min or max.
+  const merged = new Map<string, { value: number | null; n: number }>();
+  for (const r of rows) {
+    const key = label(r.x);
+    const v = r.value === null ? null : Number(r.value);
+    const at = merged.get(key);
+    if (!at) {
+      merged.set(key, { value: v, n: r.n });
+      continue;
+    }
+    const both = at.value !== null && v !== null;
+    const value =
+      args.metric === "avg"
+        ? both ? (at.value! * at.n + v! * r.n) / (at.n + r.n) : (at.value ?? v)
+        : args.metric === "min"
+          ? both ? Math.min(at.value!, v!) : (at.value ?? v)
+          : args.metric === "max"
+            ? both ? Math.max(at.value!, v!) : (at.value ?? v)
+            : (at.value ?? 0) + (v ?? 0);
+    merged.set(key, { value, n: at.n + r.n });
+  }
+  const lines = [...merged.entries()].map(([k, m]) => `${k}: ${say(m.value === null ? null : String(m.value))} (${m.n})`);
+  return `${table.label}, ${periodWords}, ${args.metric}${field ? ` of ${field.label}` : ""} by ${groupField?.label ?? bucket}:\n${lines.join("\n")}`;
 }
 
 /** Wraps a tool body so a DB error becomes a sentence the LLM can relay, never an exception in the voice pipeline. */
@@ -222,7 +274,7 @@ async function safe(name: string, fn: () => Promise<string>): Promise<string> {
   try {
     return await fn();
   } catch (e) {
-    console.warn(`[agent] tool ${name} failed: ${(e as Error).message}`);
+    console.warn(`[agent] tool ${name} failed: ${failureLog(e)}`);
     return "The data could not be read just now.";
   }
 }
@@ -250,7 +302,7 @@ export function buildTools(deps: ToolDeps) {
         n_days: z.number().optional().describe("Only with period last_n_days"),
         metric: z.enum(METRICS),
         field: z.string().optional().describe("Number field to aggregate; defaults to the table's amount"),
-        group_by: z.string().optional().describe("A choice/text field key, or day, week, month"),
+        group_by: z.string().optional().describe("A choice, text or place field key, or day, week, month"),
         filters: z.array(FilterSchema).optional(),
       }),
       execute: async (args) => safe("get_summary", () => getSummary(deps, args)),

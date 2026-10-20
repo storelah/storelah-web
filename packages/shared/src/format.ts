@@ -7,6 +7,7 @@
  */
 import { addDays, APP_TZ, makeClock, type WallTime } from "./clock";
 import type { FieldLike } from "./domain/dto";
+import { locationText } from "./location";
 
 /** The one time zone the product runs in for now (kept with the clock that reads it). */
 export { APP_TZ };
@@ -151,6 +152,8 @@ export function formatValue(value: unknown, field?: Pick<FieldLike, "type" | "op
       return formatDate(String(value));
     case "datetime":
       return formatDateTime(String(value));
+    case "location":
+      return locationText(value);
     default:
       return String(value);
   }

@@ -9,6 +9,7 @@
  */
 import type { TSchema } from "@sinclair/typebox";
 import { registryEntry } from "./components";
+import { asLocation } from "../location";
 import { recordSchemaFor } from "./fields";
 import { typeboxCoercing, typeboxStrict } from "./validate-typebox";
 
@@ -66,11 +67,16 @@ export function validateRecord(
   const copy: Record<string, unknown> = {};
   for (const f of fieldRows) {
     const value = input[f.key];
-    copy[f.key] = value === undefined || value === "" ? null : value;
+    // A place typed or said arrives as words: stored as { label } (../location.ts). Anything else is checked as given.
+    const place =
+      f.type === "location" && (typeof value === "string" || isPlainObject(value)) ? asLocation(value) : value;
+    copy[f.key] = place === undefined || place === "" ? null : place;
   }
   const r = v.check<Record<string, unknown>>(recordSchemaFor(fieldRows), copy);
   return r.ok ? { ok: true, value: copy } : r;
 }
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** True when the record carries no value at all. */
 export function isBlankRecord(data: Record<string, unknown>): boolean {

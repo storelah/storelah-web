@@ -95,6 +95,11 @@ export type CaptureQueueDeps = {
   randomBytes(n: number): Uint8Array;
   /** Asks the platform to send the outbox in the background (Background Sync); optional. */
   wake?(): void;
+  /**
+   * A capture reached its outcome (saved, held, failed, discarded), with the view and when it was made: the platform
+   * attaches the device's position when its table keeps a place (../location.ts shouldLocate). Optional, never awaited.
+   */
+  settled?(captureId: string, view: CaptureResponse, createdAt: number): void;
 };
 
 /**
@@ -366,6 +371,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     const routedTo = pending.find((p) => p.captureId === captureId)?.collectionId ?? card?.stageDetail?.collectionId ?? null;
     const wasRouted = !!routedTo || !!card?.routed;
     forgetPending(captureId);
+    deps.settled?.(captureId, view, createdAt);
     if (filed && wasRouted && (!routedTo || view.collection?.id === routedTo)) {
       if (card) setCard(key, { kind, createdAt, heard, captureId, result: view, state: "filed" });
       announce(true);

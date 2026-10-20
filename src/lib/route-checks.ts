@@ -6,7 +6,9 @@
 // that does not fit is refused before the query, so a bad id is a plain 404, never a database error.
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { AddFieldRequest, CaptureActionRequest, ComponentOrderRequest, UUID_PATTERN } from "@storelah/shared/api/contracts";
+import { AddFieldRequest, CaptureActionRequest, ComponentOrderRequest, DevicePositionBody, UUID_PATTERN } from "@storelah/shared/api/contracts";
+import type { DevicePosition } from "@storelah/shared/location";
+import { MAX_AGE_MS } from "@storelah/shared/capture/outbox-core";
 
 /**
  * The request's JSON body when it is an object (`{...}`), else null: no body, not JSON, or JSON that is `null`, text, a
@@ -29,9 +31,40 @@ export function orderIds(body: unknown): string[] | null {
  */
 const CaptureAction = Type.Object({ action: Type.Union(CaptureActionRequest.anyOf.map((v) => v.properties.action)) });
 
-/** "confirm" or "discard", or null when the body has no such `action`. */
-export function captureAction(body: unknown): "confirm" | "discard" | null {
+/** "confirm", "discard" or "locate", or null when the body has no such `action`. */
+export function captureAction(body: unknown): "confirm" | "discard" | "locate" | null {
   return Value.Check(CaptureAction, body) ? body.action : null;
+}
+
+/** The device position of a "locate" body, checked whole (DevicePositionBody), or null. */
+export function devicePosition(body: unknown): DevicePosition | null {
+  const loc = (body as { location?: unknown } | null)?.location;
+  return Value.Check(DevicePositionBody, loc) ? loc : null;
+}
+
+/** An ISO 8601 date and time (what outbox-core recordedAt sends); a bare number or word is not one. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+/**
+ * POST /api/capture's `recordedAt` for the locate window: the client's own recording time (an ISO 8601 instant, as the
+ * outbox sends it, or ms since the epoch as a number or digits), clamped to no later than now and no earlier than the
+ * outbox keeps an entry (MAX_AGE_MS, plus a day for clock drift); null when absent or not a time. Stored as
+ * captures.recorded_at and only ever used to judge whether the device's position still describes where the entry was
+ * made (src/lib/ingest/locate.ts): it can only make that judgement stricter. (The capture's date is set apart, from the
+ * same field, by src/lib/ingest/upload.ts recordedAtOf, which ignores a time it cannot trust instead of clamping it.)
+ */
+export function recordedAtForLocate(v: unknown, now = Date.now()): Date | null {
+  const text = typeof v === "string" ? v.trim() : "";
+  const ms =
+    typeof v === "number"
+      ? v
+      : /^\d{10,16}$/.test(text)
+        ? Number(text)
+        : text.length <= 40 && ISO_INSTANT.test(text)
+          ? Date.parse(text)
+          : NaN;
+  if (!Number.isFinite(ms)) return null;
+  return new Date(Math.max(now - MAX_AGE_MS - 86_400_000, Math.min(now, ms)));
 }
 
 /** CaptureActionRequest's own `entries`: a list of rows, each a JSON object. */

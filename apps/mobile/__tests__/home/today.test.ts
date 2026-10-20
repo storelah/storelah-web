@@ -153,6 +153,34 @@ describe("todayList", () => {
     expect(list).toMatchObject({ label: "Latest", total: null });
     expect(list.items.map((i) => i.title)).toEqual(["Teh tarik"]);
   });
+
+  it("names a run by where it was, not its note, with the distance on the right", () => {
+    const runs = {
+      ...expenses,
+      key: "runs",
+      label: "Runs",
+      fields: [
+        field("date", "date", 0),
+        field("distance", "number", 1, { unit: "km" }),
+        field("where", "location", 2),
+        field("note", "text", 3),
+      ],
+    } as unknown as Collection;
+    const where = { label: "Titiwangsa Lake", lat: 3.1789, lng: 101.7036 };
+    const list = todayList(runs, { rows: [row("r1", { distance: 5, where, note: "Not bad" })], sum: 5 });
+    expect(list.items[0]).toMatchObject({ title: "Titiwangsa Lake", trailing: "5 km" });
+    const noPlace = todayList(runs, { rows: [row("r2", { distance: 5, note: "Not bad" })], sum: 5 });
+    expect(noPlace.items[0].title).toBe("Not bad");
+  });
+
+  it("puts an expense's place on its meta line", () => {
+    const col = { ...expenses, fields: [...expenses.fields, field("where", "location", 5)] } as unknown as Collection;
+    const list = todayList(col, {
+      rows: [row("r1", { item: "Nasi lemak", amount: 12, category: "food", where: { label: "Village Park" } })],
+      sum: 12,
+    });
+    expect(list.items[0]).toMatchObject({ title: "Nasi lemak", meta: "Food · Village Park" });
+  });
 });
 
 describe("todoCard", () => {

@@ -10,6 +10,7 @@ import type { CustomBlock, CustomCondition, CustomConfig, CustomFormat, CustomIc
 import { PLACEHOLDER, type SeriesPickKind } from "../registry/vocab";
 import { APP_THEMES } from "../theme/palettes";
 import { APP_TZ, formatValue, shortNumber, shortValue } from "../format";
+import { locationText } from "../location";
 
 export type CustomRow = Record<string, unknown>;
 export type CustomField = Pick<FieldLike, "key" | "type" | "options">;
@@ -112,7 +113,9 @@ export function holds(ctx: CustomCtx, c: CustomCondition, row?: CustomRow): bool
 
 /** The icon a row gets: the first matching case, else the default. */
 export function iconFor(b: Extract<CustomItem, { type: "icon" }>, row?: CustomRow): { icon: CustomIcon; tone?: CustomTone } {
-  const hit = row && b.cases?.find((c) => String(row[c.field] ?? "") === String(c.equals));
+  // A place (an object) compares by its words, not "[object Object]".
+  const words = (v: unknown) => (v !== null && typeof v === "object" && !Array.isArray(v) ? locationText(v) : String(v ?? ""));
+  const hit = row && b.cases?.find((c) => words(row[c.field]) === String(c.equals));
   return hit ? { icon: hit.icon, tone: hit.tone } : { icon: b.icon, tone: b.tone };
 }
 

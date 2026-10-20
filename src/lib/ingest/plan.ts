@@ -56,6 +56,10 @@ export function isNoteLike(f: Pick<Field, "key" | "label">): boolean {
   return NOTE_LIKE.test(f.key.replace(/_/g, " ")) || NOTE_LIKE.test(f.label);
 }
 
+/** A place named after a cue word: "at KLCC", "kat Mid Valley", "dekat Titiwangsa", "di Bangsar", "in Bangsar" (capitalised). */
+const PLACE_CUE = /\b(?:at|kat|dekat|near|di)\s+\S/i;
+const IN_PLACE = /\bin\s+\p{Lu}/u;
+
 const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 
 /** A fraction said as its own word ("half", "separuh", "a quarter"), left over beside a price. */
@@ -101,6 +105,10 @@ export function llmReason(table: RecordTable, transcript: string, parsed: Parsed
   const first = texts[0];
   const filled = first ? String(built.data[first.key] ?? "") : "";
   if (first && words(filled) > (isNoteLike(first) ? cfg.noteWords : cfg.spanWords)) return "long text";
+  // "ran 5 km at KLCC Park", "lunch kat Village Park": a place said for a table that keeps one. Only the LLM can tell
+  // the place from the rest of the words (the fast path would put it all in the note).
+  const place = table.fields.find((f) => f.type === "location");
+  if (place && built.data[place.key] == null && (PLACE_CUE.test(span) || IN_PLACE.test(span))) return "place said";
   const meaningful = Object.fromEntries(
     table.fields.filter((f) => !((f.type === "date" || f.type === "datetime") && f.options.defaultNow)).map((f) => [f.key, built.data[f.key]]),
   );

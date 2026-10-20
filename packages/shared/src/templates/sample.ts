@@ -13,9 +13,10 @@
  * text comes from a small word bank chosen by the field's name.
  */
 import { APP_TZ } from "../format";
+import type { LocationValue } from "../location";
 import type { TemplateCollection, TemplateField, TemplateSpec } from "./spec";
 
-export type SampleValue = string | number | boolean | null;
+export type SampleValue = string | number | boolean | null | LocationValue;
 export type SampleRow = Record<string, SampleValue>;
 
 // ---- randomness ------------------------------------------------------------------------------------------------------
@@ -125,6 +126,14 @@ function amount(r: Rng, range: Range, u = r.next()): number {
 
 // ---- text ------------------------------------------------------------------------------------------------------------
 
+/** Places a sample location field picks from (a template preview's map links point at real spots in Kuala Lumpur). */
+const SAMPLE_PLACES = [
+  { label: "Taman Tasik Titiwangsa, Kuala Lumpur", lat: 3.1789, lng: 101.7036 },
+  { label: "KLCC Park, Kuala Lumpur", lat: 3.1554, lng: 101.7145 },
+  { label: "Taman Tasik Perdana, Kuala Lumpur", lat: 3.1427, lng: 101.6847 },
+  { label: "Bukit Kiara, Kuala Lumpur", lat: 3.1425, lng: 101.6316 },
+  { label: "Village Park, Damansara Utama", lat: 3.1366, lng: 101.6213 },
+] as const;
 const FOOD = ["Nasi lemak ayam", "Teh tarik", "Roti canai set", "Mee goreng", "Kopi ais", "Char kuey teow", "Kuih set", "Milo ais", "Nasi kerabu", "Curry puff x4"];
 const TRIP = ["Hotel night", "Grab ride", "Char kuey teow", "Ferry ticket", "Museum entry", "Cendol", "Souvenirs", "Train ticket", "Dinner by the beach", "Snorkelling trip"];
 const SPEND = ["Groceries", "Grab ride", "Lunch", "Petrol", "Coffee", "Netflix", "Pharmacy", "Books", "Movie night", "Phone top-up", "Dinner out", "Parking"];
@@ -297,6 +306,9 @@ function sampleCollection(spec: Pick<TemplateSpec, "app">, c: TemplateCollection
         }
         case "text":
           row[f.key] = text(r, f, context, index);
+          break;
+        case "location":
+          row[f.key] = { ...r.pick(SAMPLE_PLACES) };
           break;
       }
     }

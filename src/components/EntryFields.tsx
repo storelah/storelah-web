@@ -13,6 +13,8 @@ import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { cx } from "@/components/ui";
+import { FieldValue } from "@/components/FieldValue";
+import { LocationInput } from "@/components/LocationInput";
 import type { Field } from "@/lib/db/schema";
 import { APP_TZ, formatValue } from "@/lib/format";
 import { localIso, zonedInstant } from "@/lib/ingest/clock";
@@ -76,7 +78,7 @@ export function EntryFields({
 function Value({ field, value, editable, onChange }: { field: Column; value: unknown; editable: boolean; onChange: (v: unknown) => void }) {
   const [editing, setEditing] = useState(false);
   const text = formatValue(value, field);
-  if (!editable) return text ? <>{text}</> : <em className="text-ink-3">Empty</em>;
+  if (!editable) return <FieldValue field={field} value={value} empty={<em className="text-ink-3">Empty</em>} />;
   if (!editing) {
     return (
       <button
@@ -104,7 +106,7 @@ function Value({ field, value, editable, onChange }: { field: Column; value: unk
 /**
  * The input for one value, by its column's type: a choice list for a select or a yes/no (its empty option "Empty"), a
  * decimal number for a number or an amount, a date, a date and time (in the app's time zone: the value is an ISO
- * instant, the input its wall-clock time in APP_TZ), else text. Empty reads as null. `onDone` (when set) runs once a
+ * instant, the input its wall-clock time in APP_TZ), a place (its words, or "Use current location"), else text. Empty reads as null. `onDone` (when set) runs once a
  * choice is picked, on blur and on Enter: the list above uses it to fold the input back into its value. Also the held
  * entry's missing details (HeldConfirm).
  */
@@ -123,6 +125,9 @@ export function FieldInput({
   autoFocus?: boolean;
   className?: string;
 }) {
+  if (field.type === "location") {
+    return <LocationInput value={value} onChange={onChange} onDone={onDone} autoFocus={autoFocus} className={className} />;
+  }
   if (field.type === "select" || field.type === "boolean") {
     const choices = field.type === "boolean" ? [{ value: "true", label: "Yes" }, { value: "false", label: "No" }] : (field.options.choices ?? []);
     return (

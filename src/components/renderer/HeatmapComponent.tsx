@@ -5,7 +5,7 @@ import type { DayBucket, WeekdayHourBucket } from "@/lib/records";
 import type { HeatmapConfig } from "@/lib/registry/components";
 import { CardTitle, cx, Empty } from "@/components/ui";
 import { cardFill, ColorCard } from "./color-card";
-import { heatLevel, heatStyle, heatThresholds } from "./heat-scale";
+import { heatLegendLabels, heatLevel, heatStyle, heatThresholds } from "./heat-scale";
 import {
   HEATMAP_WEEKDAYS as WEEKDAYS,
   heatDayName as dayName,
@@ -126,7 +126,7 @@ function Year({ config, today, days, fmt, labels }: { config: HeatmapConfig; tod
           <span className="font-medium text-ink-2">{config.aggregate === "sum" ? fmt.short(total) : `${shortNumber(total).short} ${total === 1 ? "entry" : "entries"}`}</span>{" "}
           on {shown.length} active {shown.length === 1 ? "day" : "days"}
         </p>
-        <Legend steps={steps} fmt={fmt.short} />
+        <Legend steps={steps} fmt={fmt.short} whole={config.aggregate === "count"} />
       </div>
     </div>
   );
@@ -186,7 +186,7 @@ function HourGrid({ config, cells, fmt, bin, labels }: { config: HeatmapConfig; 
         ])}
       </div>
       <div className="mt-4 flex justify-end">
-        <Legend steps={steps} fmt={fmt.short} />
+        <Legend steps={steps} fmt={fmt.short} whole={config.aggregate === "count"} />
       </div>
     </div>
   );
@@ -194,13 +194,14 @@ function HourGrid({ config, cells, fmt, bin, labels }: { config: HeatmapConfig; 
 
 // ---- legend ----------------------------------------------------------------------------------------------------------
 
-function Legend({ steps, fmt }: { steps: number[]; fmt: (v: number) => string }) {
+function Legend({ steps, fmt, whole }: { steps: number[]; fmt: (v: number) => string; whole: boolean }) {
+  const labels = heatLegendLabels(steps, fmt, whole);
   return (
     <div className="flex flex-wrap items-end gap-x-1.5 gap-y-2 text-[11px] text-ink-3">
       <span className="pb-0.5 pr-1">Less</span>
       <Swatch label="0" />
-      {steps.map((t, i) => (
-        <Swatch key={i} label={`${fmt(t)}+`} style={heatStyle(i + 1, steps.length)} />
+      {steps.map((_, i) => (
+        <Swatch key={i} label={labels[i]} style={heatStyle(i + 1, steps.length)} />
       ))}
       <span className="pb-0.5 pl-1">More</span>
     </div>

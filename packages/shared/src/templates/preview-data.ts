@@ -15,6 +15,7 @@
  */
 import type { CollectionDTO, FieldDTO } from "../domain/dto";
 import { addLocalDays } from "../format";
+import { locationText } from "../location";
 import { mergeHeatmapData } from "../render/heatmap";
 import type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesPoint, Streak, TablePage, UpcomingRow, WeekdayHourBucket } from "../records/component-data";
 import {
@@ -121,6 +122,8 @@ const dayStart = (day: string) => Date.parse(`${day}T00:00:00+08:00`);
 function text(v: unknown): string | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "string") return v;
+  // A place (the only object a record holds) by its words, as records.ts placeText reads it: never its coordinates.
+  if (typeof v === "object" && !Array.isArray(v)) return locationText(v) || null;
   return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 

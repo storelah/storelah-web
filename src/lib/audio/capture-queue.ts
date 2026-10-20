@@ -29,6 +29,7 @@ import {
   type UploadReply,
 } from "@storelah/shared/capture/queue-core";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
+import { attachBrowserLocation } from "./device-location";
 import { canKeepalive, OWNER_HEADER, recordedAt, type OutboxItem } from "./outbox-core";
 import { allItems, deleteItem, putItem, registerOutboxWorker, requestBackgroundSync, updateItem } from "./outbox";
 import { localeHeaders } from "@storelah/shared/capture/locale";
@@ -67,7 +68,8 @@ async function upload(item: OutboxItem, owner: string): Promise<UploadReply> {
     if (at) form.append("recordedAt", at);
     body = form;
   } else {
-    // recordedAt: the entry is dated from when it was made, not from when this upload arrives.
+    // recordedAt: the entry is dated from when it was made, not from when this upload arrives, and a late upload is
+    // never tagged with where the browser is by then (locate.ts).
     body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key, recordedAt: recordedAt(item) });
   }
   const res = await fetch("/api/capture", {
@@ -132,6 +134,10 @@ function createUserQueue(userId: string) {
     clock: { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), online, visible },
     randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
     wake: () => void (closed || requestBackgroundSync()),
+    // A capture filed into a table with a location field gets where the browser is, if it was made just now.
+    settled: (captureId, view, createdAt) => {
+      if (!closed) void attachBrowserLocation(captureId, view, createdAt).catch(() => {});
+    },
   });
   const unsubscribe = queue.subscribe(changed);
   const close = () => {

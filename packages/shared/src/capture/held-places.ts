@@ -5,6 +5,7 @@
  * picker sends (POST /api/captures/:id, CaptureActionRequest) and what it says when one gets no answer (HELD_FAILED).
  */
 import type { CaptureResponse, FieldLike, HeldPlaceOption } from "../domain/dto";
+import { locationText } from "../location";
 import { heldPlaces } from "./held-reason";
 
 export type Rows = Record<string, unknown>[];
@@ -133,9 +134,15 @@ export function pickApps(result: CaptureResponse): PlaceApp[] {
   return apps;
 }
 
-/** POST /api/captures/:id to save a held capture into a table, with the rows as edited (empty: the server builds them). */
-export const confirmBody = (collectionId: string, entries: Rows = []) =>
-  ({ action: "confirm", collectionId, entries }) as const;
+/**
+ * POST /api/captures/:id to save a held capture into a table, with the rows as edited (empty: the server builds them).
+ * `placeSet`: the person set, changed or cleared a place here, so the device's position is never attached afterwards.
+ */
+export const confirmBody = (
+  collectionId: string,
+  entries: Rows = [],
+  { placeSet = false }: { placeSet?: boolean } = {},
+) => ({ action: "confirm", collectionId, entries, ...(placeSet ? { placeSet: true as const } : {}) }) as const;
 /** POST /api/captures/:id to throw a held capture away. */
 export const DISCARD_BODY = { action: "discard" } as const;
 
@@ -148,9 +155,22 @@ export const HELD_FAILED = {
   discard: "Couldn't discard. Check your connection, then try again.",
 } as const;
 
-/** What to call a saved row: its first filled text value, else its first filled value. */
+/** A text column that holds free prose (a note, a description) rather than a name: the plan's NOTE_LIKE, by key. */
+const NOTE_KEY = /(^|_)(note|notes|description|details?|remarks?|memo|comments?|body|journal|summary|reason|log)($|_)/i;
+
+/**
+ * What to call a saved row: its first filled text value that is a name (not a note), else its place (a run is "Taman
+ * Tasik Titiwangsa", not its note "not bad"), else its first filled text, else its first filled value.
+ */
 export function rowName(fields: readonly Pick<FieldLike, "key" | "type">[], data: Record<string, unknown>): string {
-  const filled = (f: Pick<FieldLike, "key">) => data[f.key] != null && data[f.key] !== "";
-  const pick = fields.find((f) => f.type === "text" && filled(f)) ?? fields.find(filled);
-  return pick ? String(data[pick.key]) : "Entry";
+  const filled = (f: Pick<FieldLike, "key" | "type">) =>
+    f.type === "location" ? !!locationText(data[f.key]) : data[f.key] != null && data[f.key] !== "";
+  const text = fields.filter((f) => f.type === "text" && filled(f));
+  const pick =
+    text.find((f) => !NOTE_KEY.test(f.key)) ??
+    fields.find((f) => f.type === "location" && filled(f)) ??
+    text[0] ??
+    fields.find(filled);
+  if (!pick) return "Entry";
+  return pick.type === "location" ? locationText(data[pick.key]) : String(data[pick.key]);
 }

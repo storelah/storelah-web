@@ -27,6 +27,8 @@ export function hintFor(field: Pick<FieldLike, "type">): string {
       return "Choose yes or no.";
     case "text":
       return `Keep it under ${grouped(MAX_FIELD_TEXT)} characters.`;
+    case "location":
+      return "Type the place, or use your current location.";
   }
 }
 

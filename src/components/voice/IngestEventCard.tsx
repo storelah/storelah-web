@@ -10,9 +10,12 @@ import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon, Undo02Icon } from "@hugeicons/core-free-icons";
 import type { IngestEvent, IngestEventStatus } from "../../../agent/contracts";
+import type { IngestColumn } from "@storelah/shared/voice/contracts";
 import { Button, Chip, cx } from "@/components/ui";
 import { timeOfDay } from "@storelah/shared/logs/days";
 import { INGEST_STATUS_LABEL, pct, topAlternatives } from "@storelah/shared/voice/session";
+import { locationText } from "@storelah/shared/location";
+import { formatValue } from "@/lib/format";
 
 const TONE: Record<IngestEventStatus, "ok" | "warn" | "neutral"> = {
   saved: "ok",
@@ -25,10 +28,16 @@ const TONE: Record<IngestEventStatus, "ok" | "warn" | "neutral"> = {
 
 export type TableOption = { key: string; label: string };
 
-function formatValue(v: unknown): string {
+/**
+ * A value as the card shows it: through the shared formatValue with its column (a place by its words, a choice by its
+ * label, an amount with its currency), as the Expo card does. An object without a column is read as a place, never
+ * printed as JSON (it could hold coordinates).
+ */
+function valueText(v: unknown, column?: IngestColumn): string {
   if (v == null || v === "") return "—";
-  if (Array.isArray(v)) return v.map(formatValue).join(", ");
-  if (typeof v === "object") return JSON.stringify(v);
+  if (Array.isArray(v)) return v.map((x) => valueText(x, column)).join(", ");
+  if (column) return formatValue(v, column) || "—";
+  if (typeof v === "object") return locationText(v) || "—";
   return String(v);
 }
 
@@ -99,7 +108,7 @@ export function IngestEventCard({
           {fields.map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-ink-3">{k}</dt>
-              <dd className="min-w-0 break-words text-ink">{formatValue(v)}</dd>
+              <dd className="min-w-0 break-words text-ink">{valueText(v, event.columns?.find((c) => c.key === k))}</dd>
             </div>
           ))}
         </dl>

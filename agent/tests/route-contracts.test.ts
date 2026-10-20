@@ -7,7 +7,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { captureAction, captureEntries, isSeq, isTimestampText, isUuid, jsonObject, newFieldInput, orderIds } from "@/lib/route-checks";
+import { captureAction, captureEntries, devicePosition, isSeq, isTimestampText, isUuid, jsonObject, newFieldInput, orderIds, recordedAtForLocate } from "@/lib/route-checks";
 
 const OLD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -84,6 +84,33 @@ describe("capture action: shared contract equals the old inline check", () => {
   test("null body: was a 500 (throw), now a 400 (null), the one intended difference", () => {
     assert.throws(() => oldCaptureAction(null), TypeError);
     assert.equal(captureAction(null), null);
+  });
+  test("locate: a new action, with the device position checked whole", () => {
+    const location = { lat: 3.1789, lng: 101.7036, accuracy: 12, label: "Taman Tasik Titiwangsa" };
+    assert.equal(captureAction({ action: "locate", location }), "locate");
+    assert.deepEqual(devicePosition({ action: "locate", location }), location);
+    assert.deepEqual(devicePosition({ location: { lat: 3, lng: 101 } }), { lat: 3, lng: 101 }, "the place's words are optional");
+    assert.equal(devicePosition({ location: { lat: 91, lng: 0 } }), null, "out of range");
+    assert.equal(devicePosition({ location: { lat: "3", lng: 101 } }), null, "not a number");
+    assert.equal(devicePosition({}), null);
+  });
+});
+
+describe("POST /api/capture recordedAt: the client's recording time for the locate window, clamped", () => {
+  const now = Date.parse("2026-10-19T09:00:00Z");
+  test("a past time as given: the ISO instant the outbox sends, or a number or digits", () => {
+    assert.equal(recordedAtForLocate(now - 2 * 3600_000, now)?.getTime(), now - 2 * 3600_000);
+    assert.equal(recordedAtForLocate(String(now - 60_000), now)?.getTime(), now - 60_000);
+    assert.equal(recordedAtForLocate("2026-10-19T07:00:00.000Z", now)?.getTime(), now - 2 * 3600_000);
+  });
+  test("never later than now, never earlier than the outbox keeps an entry", () => {
+    assert.equal(recordedAtForLocate(now + 3600_000, now)?.getTime(), now);
+    assert.equal(recordedAtForLocate("2026-10-19T10:00:00Z", now)?.getTime(), now);
+    assert.equal(recordedAtForLocate(0 + 1e12, now)?.getTime(), now - 15 * 86_400_000);
+    assert.equal(recordedAtForLocate("2001-09-09T01:46:40Z", now)?.getTime(), now - 15 * 86_400_000);
+  });
+  test("anything else is no time", () => {
+    for (const v of [undefined, null, "", "yesterday", "12", {}, Number.NaN, "2026-10-19T09:00:00Z".repeat(3)]) assert.equal(recordedAtForLocate(v, now), null);
   });
 });
 

@@ -11,7 +11,10 @@ import { StyleSheet, View } from "react-native";
 import { tableChoices, type TableOption } from "@storelah/shared/capture/distribution";
 import { heldMissing } from "@storelah/shared/capture/held-reason";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
-import { heldTurnId, type IngestEvent } from "@storelah/shared/voice/contracts";
+import { heldTurnId, reviseData, type IngestEvent } from "@storelah/shared/voice/contracts";
+import { createEditPatch } from "@storelah/shared/voice/edit-patch";
+
+import { skipLocate } from "@/features/capture/location";
 import {
   changedValues,
   eventOptions,
@@ -75,7 +78,8 @@ export function HeldVoiceSettle({
   const [edits, setEdits] = useState<Record<string, unknown>>({});
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const patch = useRef<Record<string, unknown>>({});
+  // Unsent edits, per picked table (a pick starts a new generation: a failed send of the old table never comes back).
+  const [patch] = useState(createEditPatch);
   const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ onSettled, onUnavailable });
   useEffect(() => {
@@ -128,7 +132,7 @@ export function HeldVoiceSettle({
     setPicked(pickedPlace(result, o));
     // Values belong to a table: unsent edits for the old one are dropped.
     if (sendTimer.current) clearTimeout(sendTimer.current);
-    patch.current = {};
+    patch.clear();
     setEdits({});
     setProblem(null);
     s.revise({ turn_id: turnId, collection_id: o.collectionId }).catch((e: Error) => setProblem(e.message));
@@ -137,17 +141,28 @@ export function HeldVoiceSettle({
   async function flushEdits(): Promise<void> {
     if (sendTimer.current) clearTimeout(sendTimer.current);
     sendTimer.current = null;
-    const data = patch.current;
-    patch.current = {};
+    const batch = patch.take();
+    const { data } = batch;
     if (!Object.keys(data).length) return;
-    await s.revise({ turn_id: turnId, data });
+    try {
+      await patch.track(s.revise({ turn_id: turnId, data: reviseData(data) }));
+    } catch (e) {
+      // Refused or not sent: the edits stay pending (typed-over values win), so Save does not drop them; unless
+      // another table was picked meanwhile, whose entry they do not belong to.
+      patch.restore(batch);
+      throw e;
+    }
     // Echoed back in the agent's event now: drop what was sent unless it was typed over meanwhile.
     setEdits((cur) => unsentEdits(cur, data));
   }
 
   function edit(next: Record<string, unknown>) {
     const changed = changedValues(next, draft);
-    Object.assign(patch.current, changed);
+    // A place set, changed or cleared here is the person's: the phone's position is never attached after the save (the
+    // agent marks the capture placeSet too).
+    if (Object.keys(changed).some((k) => place?.columns.some((c) => c.key === k && c.type === "location")))
+      skipLocate(captureId);
+    patch.add(changed);
     setEdits((cur) => ({ ...cur, ...changed }));
     if (sendTimer.current) clearTimeout(sendTimer.current);
     sendTimer.current = setTimeout(() => void flushEdits().catch((e: Error) => setProblem(e.message)), SEND_EDITS_MS);
@@ -157,6 +172,8 @@ export function HeldVoiceSettle({
     setSaving(true);
     setProblem(null);
     try {
+      // A send still on its way settles first: if it fails, its edits are pending again and go with this flush.
+      await patch.idle();
       await flushEdits();
       await s.confirm(turnId);
     } catch (e) {

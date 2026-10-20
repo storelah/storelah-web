@@ -50,6 +50,8 @@ export type JobRow = {
   appId: string | null;
   userId: string | null;
   clientKey: string | null;
+  /** When it was recorded, as the client said (clamped by the route); null when it did not say. */
+  recordedAt: Date | null;
   status: string;
   attempts: number;
   updatedAt: Date;

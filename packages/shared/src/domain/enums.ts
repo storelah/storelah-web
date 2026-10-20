@@ -9,7 +9,7 @@ export type AppColor = (typeof APP_COLORS)[number];
  * Supported field types. Adding a type is a code change in the registry
  * (validation + rendering), never a migration.
  */
-export const FIELD_TYPES = ["text", "number", "currency", "date", "datetime", "boolean", "select"] as const;
+export const FIELD_TYPES = ["text", "number", "currency", "date", "datetime", "boolean", "select", "location"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 /** Per-type options stored beside the field. */

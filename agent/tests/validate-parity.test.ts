@@ -21,6 +21,7 @@ const FIELDS = [
   { key: "done", type: "boolean", options: {} },
   { key: "kind", type: "select", options: { choices: [{ value: "food" }, { value: "travel" }] } },
   { key: "tag", type: "select", options: {} },
+  { key: "place", type: "location", options: {} },
 ] as Parameters<typeof recordSchemaFor>[0];
 const RECORD = recordSchemaFor(FIELDS);
 
@@ -50,6 +51,12 @@ const records: [string, Record<string, unknown>][] = [
   ["unknown keys dropped", { title: "a", ghost: 1, other: "b" }],
   ["several errors at once", { qty: "no", amount: -2, day: "15/10/2026", kind: "rent" }],
   ["object where a number goes", { qty: { n: 1 } }],
+  ["a place typed as words", { place: "KLCC Park" }],
+  ["a place with coordinates as strings", { place: { label: "Titiwangsa", lat: "3.1789", lng: "101.7036", accuracy: 12 } }],
+  ["a place with extra keys", { place: { label: "Home", lat: 3.1, lng: 101.5, extra: true } }],
+  ["a place out of range keeps its words", { place: { label: "Bad", lat: 99, lng: 0 } }],
+  ["a number is not a place", { place: 42 }],
+  ["a said place with the device's coordinates", { place: { label: "Titiwangsa", lat: 3.1789, lng: 101.7036, said: true } }],
 ];
 
 const UNION_OBJECT = Type.Union([

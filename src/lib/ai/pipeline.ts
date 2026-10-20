@@ -31,6 +31,7 @@ import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
+import { captureRowEntries, stripDevicePlaces } from "@storelah/shared/location";
 import { currencyName } from "@/lib/registry/fields";
 import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
@@ -407,7 +408,10 @@ async function extractEntries(
           : choices.length
             ? { enum: [...choices, null] }
             : { type: ["string", "null"] };
-    props[f.key] = { ...base, description: `${f.label}. ${f.description}` };
+    // A place is extracted as the words said ("KLCC Park"); validateRecord stores it as { label }, and the device's
+    // coordinates are attached afterwards only when it is the same place (src/lib/ingest/locate.ts).
+    const place = f.type === "location" ? " The place as the person named it, e.g. KLCC Park; null unless a place was said. Never guess one." : "";
+    props[f.key] = { ...base, description: `${f.label}. ${f.description}${place}` };
   }
   const entry = { type: "object", properties: props, required: collection.fields.map((f) => f.key), additionalProperties: false };
   const schema = { type: "object", properties: { entries: { type: "array", minItems: 1, items: entry } }, required: ["entries"], additionalProperties: false };
@@ -458,7 +462,7 @@ async function observedCapture(input: CaptureInput): Promise<CaptureResult> {
 }
 
 /** Why the LLM extracted (or would have) when the pre-Jev guess is used: only reasons Jev's labels cannot fix. */
-const SPECULATE_ON = new Set(["a value went into no field", "several text fields", "long text", "a number said in words that needs reading"]);
+const SPECULATE_ON = new Set(["a value went into no field", "several text fields", "long text", "place said", "a number said in words that needs reading"]);
 
 async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const cfg = captureConfig();
@@ -1176,7 +1180,9 @@ type Draft = {
  * row when `captureId` was given, else a new row. With persist: false nothing is written and the would-be capture is
  * returned with a placeholder id.
  */
-async function finish(d: Draft, values: Omit<typeof t.captures.$inferInsert, "timings">, records?: Record<string, unknown>[]): Promise<t.Capture> {
+async function finish(d: Draft, given: Omit<typeof t.captures.$inferInsert, "timings">, records?: Record<string, unknown>[]): Promise<t.Capture> {
+  // The capture row never holds a device place (captureRowEntries): only the records do.
+  const values = withoutDevicePlaces(given);
   if (records?.length) d.report("saving");
   await d.stored();
   // A final row has no current step (its status says the rest).
@@ -1200,6 +1206,34 @@ async function finish(d: Draft, values: Omit<typeof t.captures.$inferInsert, "ti
   return capture;
 }
 
+const isRow = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * A capture row's values with every copy of the rows it keeps (entries, the extraction's entries or fast row, the
+ * decision's suggestions) taken through captureRowEntries / stripDevicePlaces: no device place on the capture row,
+ * whichever step built the copy.
+ */
+function withoutDevicePlaces<V extends Omit<typeof t.captures.$inferInsert, "timings">>(v: V): V {
+  const out = { ...v };
+  if (v.entries) out.entries = captureRowEntries(v.entries);
+  const ex = v.extraction;
+  if (ex) {
+    out.extraction = {
+      ...ex,
+      ...(Array.isArray(ex.entries) ? { entries: captureRowEntries(ex.entries as Record<string, unknown>[]) } : {}),
+      ...(isRow(ex.fast) ? { fast: stripDevicePlaces(ex.fast) } : {}),
+    };
+  }
+  const suggestions = v.decision?.suggestions;
+  if (v.decision && Array.isArray(suggestions)) {
+    out.decision = {
+      ...v.decision,
+      suggestions: suggestions.map((sg: unknown) => (isRow(sg) && Array.isArray(sg.entries) ? { ...sg, entries: captureRowEntries(sg.entries as Record<string, unknown>[]) } : sg)),
+    };
+  }
+  return out;
+}
+
 /** finish()'s transaction: the records, then the capture row (the accepted one when `captureId` was given). */
 async function writeOutcome(
   tx: Tx,
@@ -1214,7 +1248,7 @@ async function writeOutcome(
   const twin = records?.length && values.status === "saved" ? await recentResend(tx, d.input.tenantId, values.collectionId!, d.input.kind, values.transcript ?? "", d.input.captureId) : null;
   if (twin) {
     console.info(`[capture] the same entry as capture ${twin.id}, accepted seconds apart; not saved twice`);
-    row = { ...row, collectionId: twin.collectionId, entries: twin.entries, decision: { ...(values.decision ?? {}), duplicateOf: twin.id } };
+    row = { ...row, collectionId: twin.collectionId, entries: captureRowEntries(twin.entries), decision: { ...(values.decision ?? {}), duplicateOf: twin.id } };
   } else if (records?.length) {
     const full = await tableRoomError(tx, d.input.tenantId, values.collectionId!, records.length);
     if (full) throw new TableFullError(full);
@@ -1274,6 +1308,7 @@ function dryRun(input: CaptureInput, v: typeof t.captures.$inferInsert): t.Captu
     timings: v.timings ?? {},
     clientKey: null,
     appId: input.appId ?? null,
+    recordedAt: null,
     userId: null,
     attempts: 0,
     updatedAt: now,
@@ -1386,7 +1421,14 @@ async function loadLastTable(tenantId: string): Promise<string | null> {
  * question. The extraction runs outside the transaction; the write re-checks the capture is still held, so a capture
  * settled meanwhile (by the voice agent, or another tab) is not saved twice.
  */
-export async function confirmCapture(tenantId: string, captureId: string, entries: Record<string, unknown>[], collectionId?: string) {
+export async function confirmCapture(
+  tenantId: string,
+  captureId: string,
+  entries: Record<string, unknown>[],
+  collectionId?: string,
+  /** `placeSet`: the person set, changed or cleared a place before saving; the device's position is never attached. */
+  { placeSet = false }: { placeSet?: boolean } = {},
+) {
   const read = await withTenant(tenantId, async (tx) => {
     const [cap] = await tx.select().from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId))).limit(1);
     if (!cap || cap.status !== "needs_confirmation") throw new Error(NOT_HELD);
@@ -1418,7 +1460,9 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     via = "edited";
   } else {
     const suggested = ((cap.decision as { suggestions?: CaptureSuggestion[] }).suggestions ?? []).find((sg) => sg.collectionId === col.id)?.entries ?? [];
-    const built = (suggested.length ? suggested : col.id === cap.collectionId ? (cap.entries ?? []) : []).filter((r) => !isBlankRecord(r));
+    // The held table's own rows first (what the held picker showed for it), else the suggestion's copy.
+    const held = col.id === cap.collectionId ? (cap.entries ?? []) : [];
+    const built = (held.length ? held : suggested).filter((r) => !isBlankRecord(r));
     if (built.length) {
       rows = built.map((r) => lenient(col.fields, r)).filter(usable);
       via = "built";
@@ -1443,7 +1487,8 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
     const recordIds = recs.map((r) => r.id);
     const [done] = await tx
       .update(t.captures)
-      .set({ status: "confirmed", entries: rows, recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via } }, updatedAt: sql`now()` })
+      // The capture row keeps no device place: it lives in the records only (Notifications reads it from there).
+      .set({ status: "confirmed", entries: captureRowEntries(rows), recordIds, collectionId: col.id, error: null, decision: { ...cap.decision, settled: { collectionId: col.id, via }, ...(placeSet ? { placeSet: true } : {}) }, updatedAt: sql`now()` })
       .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
       .returning({ id: t.captures.id });
     // Settled meanwhile: throwing rolls the records back.
@@ -1456,13 +1501,15 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
 
 /** Sets a held capture aside. Only a held one: a capture saved meanwhile (in another tab) keeps its records. */
 export async function discardCapture(tenantId: string, captureId: string) {
-  const done = await withTenant(tenantId, (tx) =>
-    tx
+  const done = await withTenant(tenantId, async (tx) => {
+    const [cap] = await tx.select({ entries: t.captures.entries }).from(t.captures).where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId))).limit(1);
+    return tx
       .update(t.captures)
-      .set({ status: "discarded", updatedAt: sql`now()` })
+      // Rewritten through captureRowEntries like every capture-row write, so no device place can stay behind.
+      .set({ status: "discarded", entries: captureRowEntries(cap?.entries), updatedAt: sql`now()` })
       .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, captureId), eq(t.captures.status, "needs_confirmation")))
-      .returning({ id: t.captures.id }),
-  );
+      .returning({ id: t.captures.id });
+  });
   if (done.length === 0) throw new Error(NOT_HELD);
 }
 

@@ -269,7 +269,8 @@ test("calendar, upcoming, kanban and heatmap layouts", () => {
   assert.deepEqual(heatThresholds(undefined, [0, 0], true), [1]);
   assert.deepEqual(heatThresholds(undefined, [], false), [0.01]);
   assert.deepEqual(heatThresholds(undefined, [0, 1, 2, 3, 4, 5, 6, 7, 100], true), [1, 3, 5, 7]);
-  assert.deepEqual(heatThresholds(undefined, [1, 1, 1, 1], true), [1], "equal steps collapse");
+  assert.deepEqual(heatThresholds(undefined, [1, 1, 1, 1], true), [1, 2, 3, 4], "small counts keep one step per count");
+  assert.deepEqual(heatThresholds(undefined, [9, 9, 9, 9], true), [1, 9], "equal steps collapse");
   assert.deepEqual(heatThresholds(undefined, [0.5, 1.234, 2, 9], false), [0.01, 1.23, 2, 9]);
   assert.equal(heatLevel(0, [1, 3, 5, 7]), 0);
   assert.equal(heatLevel(4, [1, 3, 5, 7]), 2);

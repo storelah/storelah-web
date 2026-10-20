@@ -16,6 +16,7 @@ import type { PendingEntry } from "@storelah/shared/domain/dto";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { APP_VIEWS } from "@storelah/shared/app/views";
 import { localToday } from "@storelah/shared/format";
+import { captureRowEntries } from "@storelah/shared/location";
 import { isTimestampText, isUuid } from "@/lib/route-checks";
 import { activeTheme, resolveThemeTokens } from "@storelah/shared/theme/palettes";
 import { deleteObjects } from "@/lib/storage/s3";
@@ -174,7 +175,7 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   return {
-    rows: page.map((r) => ({ ...r.capture, appName: r.appName, appSlug: r.appSlug, appIcon: r.appIcon, appIconColor: r.appIconColor, collectionLabel: r.collectionLabel })),
+    rows: page.map((r) => ({ ...r.capture, entries: captureRowEntries(r.capture.entries), appName: r.appName, appSlug: r.appSlug, appIcon: r.appIcon, appIconColor: r.appIconColor, collectionLabel: r.collectionLabel })),
     nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ at: last.at, id: last.capture.id })).toString("base64url") : null,
   };
 }

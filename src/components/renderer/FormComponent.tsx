@@ -6,6 +6,7 @@ import type { CollectionWithFields } from "@/lib/apps";
 import { formEntryData } from "@/lib/form-entry";
 import type { FormConfig } from "@/lib/registry/components";
 import { Button, Card, CardTitle } from "@/components/ui";
+import { LocationInput } from "@/components/LocationInput";
 import { labelBesides } from "@storelah/shared/render/titles";
 import { MAX_FIELD_TEXT } from "@storelah/shared/registry/fields";
 import { entryErrorText } from "@storelah/shared/registry/record-errors";
@@ -26,7 +27,7 @@ export function FormComponent({
 }) {
   const router = useRouter();
   const fields = config.fields ? config.fields.map((k) => collection.fields.find((f) => f.key === k)!).filter(Boolean) : collection.fields;
-  const [values, setValues] = useState<Record<string, string | boolean>>({});
+  const [values, setValues] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -59,7 +60,7 @@ export function FormComponent({
       {!embedded && <CardTitle hint={labelBesides(collection.label, title)}>{title}</CardTitle>}
       <div className="grid gap-4 sm:grid-cols-2">
         {fields.map((f) => (
-          <div key={f.key} className={f.type === "text" ? "sm:col-span-2" : ""}>
+          <div key={f.key} className={f.type === "text" || f.type === "location" ? "sm:col-span-2" : ""}>
             <label className="label">
               {f.label}
               {f.required ? " *" : ""}
@@ -79,6 +80,8 @@ export function FormComponent({
                   </option>
                 ))}
               </select>
+            ) : f.type === "location" ? (
+              <LocationInput className="input" value={values[f.key]} placeholder={f.description || undefined} onChange={(v) => setValues({ ...values, [f.key]: v })} />
             ) : f.type === "boolean" ? (
               <label className="input flex cursor-pointer items-center gap-3 text-ink-2">
                 <input

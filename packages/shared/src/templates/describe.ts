@@ -33,12 +33,19 @@ export function fieldHint(f: TemplateField, choices = CHOICES_SHOWN): string {
       return "date and time";
     case "boolean":
       return "yes or no";
+    case "location":
+      return "place, with a map link";
     default:
       return "text";
   }
 }
 
-export type StoredTable = { key: string; label: string; description: string; fields: { key: string; label: string; hint: string }[] };
+export type StoredTable = {
+  key: string;
+  label: string;
+  description: string;
+  fields: { key: string; label: string; hint: string }[];
+};
 
 /** Each table with its columns in order. */
 export function storedTables(spec: TemplateSpec): StoredTable[] {

@@ -93,6 +93,8 @@ export type CaptureDTO = {
   clientKey: string | null;
   appId: string | null;
   userId: string | null;
+  /** When it was recorded, as the client said (null: older captures, the voice agent; createdAt stands in). */
+  recordedAt?: IsoString | null;
   attempts: number;
   updatedAt: IsoString;
   createdAt: IsoString;

@@ -133,10 +133,17 @@ export function todayList(col: Collection, today: ResponseOf<"collectionSummary"
       const at = dateField?.type === "datetime" && filled(r.data[dateField.key]) ? String(r.data[dateField.key]) : null;
       const time = at && !Number.isNaN(new Date(at).getTime()) ? timeOfDay(at) : null;
       const picked = choices.map((f) => formatValue(r.data[f.key], f)).filter(Boolean);
-      // Named by its words; a table with none (a drink: a time and an amount) by its first choice, else its time.
-      const named = fields.some((f) => f.type === "text" && filled(r.data[f.key]));
+      // Named by its words or its place (a run: "Taman Tasik Titiwangsa"); a table with neither (a drink: a time and
+      // an amount) by its first choice, else its time. A place that is not the title joins the meta line.
+      const named = fields.some(
+        (f) => (f.type === "text" || f.type === "location") && filled(formatValue(r.data[f.key], f)),
+      );
       const title = named ? entryName(fields, r.data) : (picked.shift() ?? time ?? col.label);
-      const meta = [...picked, named || title !== time ? time : null].filter(Boolean);
+      const places = fields
+        .filter((f) => f.type === "location")
+        .map((f) => formatValue(r.data[f.key], f))
+        .filter((p) => p && p !== title);
+      const meta = [...picked, ...places, named || title !== time ? time : null].filter(Boolean);
       return {
         id: r.id,
         title,

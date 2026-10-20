@@ -80,12 +80,15 @@ test("the seeded Gym template has separate Workouts and Runs tables, and one hea
   assert.deepEqual(
     spec.collections.map((c) => [c.key, c.fields.map((f) => f.key)]),
     [
-      ["workouts", ["date", "workout", "duration", "exercises", "note"]],
-      ["runs", ["date", "distance", "duration", "note"]],
+      ["workouts", ["date", "workout", "duration", "exercises", "gym", "note"]],
+      ["runs", ["date", "distance", "duration", "where", "note"]],
     ],
   );
   const runs = spec.collections.find((c) => c.key === "runs")!;
   assert.equal(runs.fields.find((f) => f.key === "distance")?.options.unit, "km");
+  // Where the run was is its main detail: a place field, not a note.
+  assert.equal(runs.fields.find((f) => f.key === "where")?.type, "location");
+  assert.equal(spec.collections[0].fields.find((f) => f.key === "gym")?.type, "location");
   // What the router reads to tell them apart: each table says what it is, with a spoken example, and what it is not.
   assert.match(runs.description, /five K/);
   assert.match(spec.collections[0].description, /leg day/);

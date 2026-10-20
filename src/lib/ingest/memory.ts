@@ -17,6 +17,7 @@
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import * as t from "@/lib/db/schema";
 import type { Field } from "@/lib/db/schema";
+import { placeWords } from "@storelah/shared/location";
 import { failureCode } from "./capture-log";
 import { parseValues } from "./parse";
 
@@ -152,13 +153,31 @@ export function memoryShares(entries: PastEntry[], keyOf: (collectionId: string)
   return Object.fromEntries(Object.entries(votes).map(([k, v]) => [k, Math.round((v / (total + 1)) * 100) / 100]));
 }
 
+/**
+ * One stored value as a model prompt shows it: text quoted (cut at `maxText` characters), a place by its words, quoted
+ * (never "[object Object]" or its coordinates), a list item by item, anything else as it is. Every prompt that prints
+ * record values (DECIDE, EXTRACT, the voice router) goes through this, so no object is ever stringified.
+ */
+export function promptValue(v: unknown, maxText = Infinity): string {
+  const quote = (s: string) => JSON.stringify(s.length > maxText ? `${s.slice(0, maxText - 1)}…` : s);
+  if (typeof v === "string") return quote(v);
+  if (Array.isArray(v)) return v.map((x) => promptValue(x, maxText)).join(", ");
+  // A place by its words, never its coordinates (placeWords is "" for a place with no name): "" prints nothing.
+  if (v !== null && typeof v === "object") {
+    const words = placeWords(v);
+    return words ? quote(words) : "";
+  }
+  return String(v);
+}
+
 /** A stored row in a few words, in the table's own labels: `Item "Fried rice", Amount 5`. */
 export function summarizeRow(fields: Pick<Field, "key" | "label">[], row: Record<string, unknown>, max = 90): string {
   const parts: string[] = [];
   for (const [k, v] of Object.entries(row)) {
     if (v === null || v === undefined || v === "") continue;
     const label = fields.find((f) => f.key === k)?.label ?? k;
-    parts.push(`${label} ${typeof v === "string" ? JSON.stringify(v.length > 40 ? `${v.slice(0, 39)}…` : v) : String(v)}`);
+    const shown = promptValue(v, 40);
+    if (shown) parts.push(`${label} ${shown}`);
   }
   const s = parts.join(", ");
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;

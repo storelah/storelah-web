@@ -14,6 +14,7 @@ import type { FormConfig } from "@storelah/shared/registry/components";
 
 import type { TableRow } from "@/lib/api/queries/rows";
 import { optionsOf } from "@/lib/validate";
+import { LocationLink } from "@/renderer/LocationLink";
 import { useFreshRow } from "@/store/fresh";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
@@ -108,9 +109,14 @@ const GridRow = memo(function GridRow({
       </View>
       {fields.map((f) => (
         <View key={f.key} style={[styles.cell, styles.col]}>
-          <Text variant="body" style={styles.cellText}>
-            {cellText(row.data[f.key], f)}
-          </Text>
+          {f.type === "location" ? (
+            // A place opens in Google Maps; the rest of the row still selects it.
+            <LocationLink value={row.data[f.key]} textStyle={styles.cellText} testID={`row-${row.id}-${f.key}-map`} />
+          ) : (
+            <Text variant="body" style={styles.cellText}>
+              {cellText(row.data[f.key], f)}
+            </Text>
+          )}
         </View>
       ))}
       <View style={[styles.cell, styles.source]}>

@@ -77,6 +77,13 @@ function inCollection(tenantId: string, collectionId: string): SQL {
 /** A field's value as text / as JSON / as a number (null when it is not a number). */
 const text = (key: string) => sql`data->>${key}::text`;
 const json = (key: string) => sql`data->${key}::text`;
+/** A location field's words: its `label`, or the value itself when it was stored as plain text. */
+const placeText = (key: string) => sql`coalesce(${json(key)}->>'label', case when jsonb_typeof(${json(key)}) = 'string' then ${text(key)} end)`;
+/**
+ * A field's value as text for grouping, sorting and comparing: a place by its words (placeText), never its stored JSON
+ * with coordinates; every other type as data->>key. Use this, not text(), wherever the field's type is known.
+ */
+const fieldText = (col: Pick<Col, "fields">, key: string) => (col.fields.find((f) => f.key === key)?.type === "location" ? placeText(key) : text(key));
 const num = (key: string) => sql`case when jsonb_typeof(${json(key)}) = 'number' then (${text(key)})::numeric end`;
 
 /**
@@ -195,7 +202,7 @@ type SeriesSpec = {
 
 /** A bucket label: the raw value, or the local day / Monday of the week / month of a date field. */
 function bucketSql(col: Col, x: SeriesSpec["x"]): SQL {
-  if (x.bucket === "value") return sql`coalesce(${text(x.field)}, '(none)')`;
+  if (x.bucket === "value") return sql`coalesce(${fieldText(col, x.field)}, '(none)')`;
   const local = sql`(${ts(col, x.field)} at time zone ${APP_TZ})`;
   const label =
     x.bucket === "day"
@@ -299,7 +306,7 @@ function groupedSeriesSql(tenantId: string, col: Col, q: GroupedSeriesQuery, whe
   const weight = q.y.aggregate === "sum" ? sql`abs(coalesce(sum(v), 0))` : sql`count(*)`;
   return sql`
     with base as (
-      select ${bucketSql(col, q.x)} as x, coalesce(${text(q.series)}, ${NONE_BUCKET}) as s, ${y} as v
+      select ${bucketSql(col, q.x)} as x, coalesce(${fieldText(col, q.series)}, ${NONE_BUCKET}) as s, ${y} as v
       from records where ${inCollection(tenantId, col.id)} ${where}
     ),
     xs as (
@@ -397,7 +404,7 @@ export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cu
     order = sql`occurred_at ${dir}, seq ${dir}`;
   } else {
     const field = col.fields.find((f) => f.key === cfg.sort!.field);
-    const expr = field && (field.type === "number" || field.type === "currency") ? num(field.key) : text(cfg.sort!.field);
+    const expr = field && (field.type === "number" || field.type === "currency") ? num(field.key) : fieldText(col, cfg.sort!.field);
     order = sql`${expr} ${dir} nulls last, seq desc`;
     if (c.n) offset = sql`offset ${c.n}`;
   }
@@ -603,7 +610,7 @@ export async function groupedRows(
   filters?: PageFilter[],
 ): Promise<RowGroup[]> {
   const per = Math.max(1, Math.min(opts.perGroup ?? 5, MAX_PER_GROUP));
-  const g = text(opts.groupField);
+  const g = fieldText(col, opts.groupField);
   const order = opts.order === "date_asc" ? sql`occurred_at asc, seq asc` : sql`seq desc`;
   const { rows } = await withTenant(tenantId, (tx) =>
     tx.execute<{ g: string | null; n: number; id: string; seq: number; data: Record<string, unknown> }>(sql`
@@ -639,11 +646,15 @@ export async function groupedRows(
 /** One filter as a WHERE fragment. Numbers compare as numbers, dates as timestamps, everything else as text; values are bound. */
 function filterSql(col: Col, f: CustomFilter): SQL {
   const field = col.fields.find((x) => x.key === f.field);
-  if (f.op === "is_empty") return sql`coalesce(${text(f.field)}, '') = ''`;
-  if (f.op === "not_empty") return sql`coalesce(${text(f.field)}, '') <> ''`;
+  // A place compares by its words only, never its stored JSON (which holds the coordinates); one stored as plain text
+  // (older values) by that text.
+  const words = field?.type === "location" ? placeText(f.field) : text(f.field);
+  if (f.op === "is_empty") return sql`coalesce(${words}, '') = ''`;
+  if (f.op === "not_empty") return sql`coalesce(${words}, '') <> ''`;
   const v = f.value ?? "";
-  if (f.op === "contains") return sql`${text(f.field)} ilike ${`%${String(v).replace(/[%_\\]/g, (c) => `\\${c}`)}%`}`;
+  if (f.op === "contains") return sql`${words} ilike ${`%${String(v).replace(/[%_\\]/g, (c) => `\\${c}`)}%`}`;
   const cmp = { eq: sql`=`, neq: sql`<>`, gt: sql`>`, gte: sql`>=`, lt: sql`<`, lte: sql`<=` }[f.op];
+  if (field?.type === "location") return f.op === "neq" ? sql`${words} is distinct from ${String(v)}` : sql`${words} ${cmp} ${String(v)}`;
   const numeric = field && (field.type === "number" || field.type === "currency");
   const dated = field && (field.type === "date" || field.type === "datetime");
   if (numeric) return sql`${num(f.field)} ${cmp} ${Number(v)}::numeric`;
@@ -677,7 +688,7 @@ export async function customData(tenantId: string, col: Col, queries: CustomQuer
           ? sql`seq desc`
           : q.sort.field === col.dateFieldKey
             ? sql`occurred_at ${dir}, seq desc`
-            : sql`${sortField && (sortField.type === "number" || sortField.type === "currency") ? num(q.sort.field) : text(q.sort.field)} ${dir} nulls last, seq desc`;
+            : sql`${sortField && (sortField.type === "number" || sortField.type === "currency") ? num(q.sort.field) : fieldText(col, q.sort.field)} ${dir} nulls last, seq desc`;
         const { rows } = await tx.execute<{ data: Record<string, unknown> }>(sql`
           select data from records where ${inCollection(tenantId, col.id)} ${where}
           order by ${order} limit ${Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)}`);

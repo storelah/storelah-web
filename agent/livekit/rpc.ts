@@ -10,6 +10,7 @@
  */
 import { RpcError, type Room, type RpcInvocationData } from "@livekit/rtc-node";
 import { z } from "zod";
+import { LOCATION_LABEL_MAX } from "@storelah/shared/location";
 import { RPC, type IngestEvent, type PendingRecord, type RpcResponse, type TableCtx } from "../contracts";
 import { AlreadySettledError, moveRecord, undoRecord, writeRecord } from "../db/write";
 import { UUID_RE } from "../db/uuid";
@@ -20,6 +21,7 @@ import type { IngestAgent } from "../session/ingest-agent";
 import { say } from "../session/process";
 import type { SessionState } from "../session/state";
 import { ingestEvent, publishIngestEvent } from "./events";
+import { failureLog } from "@/lib/ingest/capture-log";
 
 /** LiveKit's RPC payload limit (15 KiB) for requests and responses. */
 export const RPC_MAX_BYTES = 15 * 1024;
@@ -30,10 +32,24 @@ const Confirm = z.object({ turn_id: z.string().min(1).max(64) });
 const Undo = z.object({ record_id: z.string().regex(UUID_RE) });
 const Reassign = z.object({ record_id: z.string().regex(UUID_RE), table: z.string().min(1).max(200) });
 const SubmitText = z.object({ text: z.string().trim().min(1).max(MAX_TEXT_CHARS) });
+/**
+ * A place set with "Use current location" in the held drawer (the `location` field type, @storelah/shared/location):
+ * the same shape and bounds as the record schema and DevicePositionBody. The capture row never keeps its coordinates
+ * (writeRecord stores rows through captureRowEntries); the record does.
+ */
+const Place = z
+  .object({
+    label: z.string().trim().min(1).max(LOCATION_LABEL_MAX),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+    accuracy: z.number().min(0).optional(),
+    said: z.boolean().optional(),
+  })
+  .strict();
 const Revise = z.object({
   turn_id: z.string().min(1).max(64),
   collection_id: z.string().regex(UUID_RE).optional(),
-  data: z.record(z.string(), z.union([z.string().max(MAX_TEXT_CHARS), z.number(), z.boolean(), z.null()])).optional(),
+  data: z.record(z.string(), z.union([z.string().max(MAX_TEXT_CHARS), z.number(), z.boolean(), z.null(), Place])).optional(),
 });
 
 const ok = (event?: IngestEvent): RpcResponse => (event ? { ok: true, event } : { ok: true });
@@ -102,7 +118,8 @@ function method<T>(state: SessionState, allowed: () => Set<string>, schema: z.Zo
       ]);
       return respond(res);
     } catch (e) {
-      console.warn(`[agent] rpc ${inv.method} failed: ${(e as Error).message}`);
+      // The error's name and code only: a database error's message carries the query's values (a place's coordinates).
+      console.warn(`[agent] rpc ${inv.method} failed: ${failureLog(e)}`);
       return respond(fail("Something went wrong."));
     } finally {
       clearTimeout(timer);
@@ -145,6 +162,7 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
           timings: {},
           answersTurnId: p.turnId,
           heldCaptureId: p.captureId ?? null,
+          placeSet: p.placeSet === true,
         }).catch((e: Error) => {
           if (e instanceof AlreadySettledError) return null;
           throw e;
@@ -219,8 +237,11 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
         // A table picked by hand is settled: the open question becomes a yes/no about it, asked silently (the page shows
         // it), so a spoken "yes" or a tap on Save files it.
         const question = p.tableKey === table.key ? p.question : askTable([table]);
+        // A place set, changed or cleared here is the person's: never filled in from the device after the save.
+        const placeSet = p.placeSet === true || Object.keys(data ?? {}).some((k) => table.fields.some((f) => f.key === k && f.type === "location"));
         state.pending = {
           ...p,
+          placeSet,
           tableKey: table.key,
           candidateKeys: [table.key],
           data: values,

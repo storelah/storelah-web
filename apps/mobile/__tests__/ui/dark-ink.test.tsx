@@ -22,6 +22,9 @@ import {
   useAppTheme,
 } from "@/ui/tokens";
 
+// EntryFields' place input reaches the API client (Use current location); the auth client behind it is ESM-only.
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "") } }));
+
 const style = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
 const dark = (el: ReactElement) => render(<DarkInkProvider>{el}</DarkInkProvider>);
 const noop = () => {};

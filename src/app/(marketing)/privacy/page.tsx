@@ -74,6 +74,12 @@ export default function PrivacyPage() {
               we extracted from them.
             </li>
             <li>
+              Where an entry was made, only for tables that have a place column (such as a run&apos;s &quot;Where&quot;): your
+              device&apos;s location when the entry is saved, with the place&apos;s name your phone looks up, if you allow
+              location access. It is stored with that entry only, never in the background and never for other tables. You
+              can turn it off in your device&apos;s settings at any time.
+            </li>
+            <li>
               Waitlist: the email address you enter on our home page, even if you never sign in, with your browser (user
               agent) and a salted hash of your IP address (never the address itself) to spot abuse. Unsubscribing (there is
               a link in every email) stops the emails, but we keep the address, marked as unsubscribed, so it is not emailed

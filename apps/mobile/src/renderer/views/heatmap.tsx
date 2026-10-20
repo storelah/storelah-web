@@ -218,7 +218,7 @@ function YearHeat({
         <Text variant="caption" tone="ink3" style={styles.small}>
           {caption}
         </Text>
-        <HeatLegend steps={steps} fmt={fmt.short} fill={fill} swatch={12} />
+        <HeatLegend steps={steps} fmt={fmt.short} fill={fill} swatch={12} whole={config.aggregate === "count"} />
       </View>
     </View>
   );
@@ -408,7 +408,7 @@ function HourGrid({
       </View>
       {selected ? <Readout text={labelOf(selected.d, selected.i)} /> : null}
       <View style={styles.legendEnd}>
-        <HeatLegend steps={steps} fmt={fmt.short} fill={fill} swatch={12} />
+        <HeatLegend steps={steps} fmt={fmt.short} fill={fill} swatch={12} whole={config.aggregate === "count"} />
       </View>
     </>
   );

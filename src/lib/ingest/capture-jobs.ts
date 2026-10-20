@@ -12,6 +12,7 @@ import { runCapture, type CaptureInput, type CaptureResult, type CaptureSuggesti
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { getObjectBytes } from "@/lib/storage/s3";
+import { captureRowEntries, wantsLocation, withRecordPlaces } from "@storelah/shared/location";
 import { withUsageContext, type UsageContext } from "@/lib/usage/context";
 import { recordRequest, recordStep } from "@/lib/usage/queue";
 import { UNFILLED_PREFIX, type HeldPlaceOption } from "@/lib/held-reason";
@@ -45,6 +46,7 @@ const jobColumns = {
   appId: t.captures.appId,
   userId: t.captures.userId,
   clientKey: t.captures.clientKey,
+  recordedAt: t.captures.recordedAt,
   status: t.captures.status,
   attempts: t.captures.attempts,
   updatedAt: t.captures.updatedAt,
@@ -326,15 +328,29 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
           .where(eq(t.collections.tenantId, tenantId))
           .orderBy(desc(t.apps.createdAt), asc(t.collections.position))
       : undefined;
-    if (!cap.collectionId) return { capture: cap, suggestionFields, places, stage, stageDetail, transcript };
+    if (!cap.collectionId) return { capture: { ...cap, entries: captureRowEntries(cap.entries) }, suggestionFields, places, stage, stageDetail, transcript };
     const [col] = await tx
       .select({ id: t.collections.id, key: t.collections.key, label: t.collections.label, appSlug: t.apps.slug, appName: t.apps.name, appIcon: t.apps.icon, appIconColor: t.apps.iconColor })
       .from(t.collections)
       .innerJoin(t.apps, and(eq(t.collections.appId, t.apps.id), eq(t.apps.tenantId, tenantId)))
       .where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, cap.collectionId)))
       .limit(1);
-    if (!col) return { capture: cap, suggestionFields, places, stage, stageDetail, transcript };
-    return { capture: cap, collection: { ...col, fields: fieldsOf(col.id) }, suggestionFields, places, stage, stageDetail, transcript };
+    if (!col) return { capture: { ...cap, entries: captureRowEntries(cap.entries) }, suggestionFields, places, stage, stageDetail, transcript };
+    const fields = fieldsOf(col.id);
+    // A saved entry's place lives in its record only (src/lib/ingest/locate.ts): read from there, so a deleted entry
+    // takes its place with it.
+    const saved = cap.status === "saved" || cap.status === "confirmed";
+    // Rows written before every writer dropped device places are read without them too.
+    let capture = { ...cap, entries: captureRowEntries(cap.entries) };
+    if (saved && cap.recordIds.length && wantsLocation(fields)) {
+      const recs = await tx
+        .select({ id: t.records.id, data: t.records.data })
+        .from(t.records)
+        .where(and(eq(t.records.tenantId, tenantId), inArray(t.records.id, cap.recordIds)));
+      const byId = new Map(recs.map((r) => [r.id, r.data as Record<string, unknown>]));
+      capture = { ...capture, entries: withRecordPlaces(fields, capture.entries, cap.recordIds.map((id) => byId.get(id) ?? null)) };
+    }
+    return { capture, collection: { ...col, fields }, suggestionFields, places, stage, stageDetail, transcript };
   });
 }
 

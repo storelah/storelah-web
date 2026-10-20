@@ -43,6 +43,13 @@
       "when": 1792461311572,
       "tag": "0005_tenant_locale_ensure",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792473824850,
+      "tag": "0006_captures_recorded_at",
+      "breakpoints": true
     }
   ]
 }

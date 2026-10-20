@@ -14,6 +14,9 @@
  * lesson that "none" must be defined narrowly or it absorbs every to-do phrased as a wish.
  */
 import type { ChoiceQuestion } from "@/lib/ai/jev";
+import type { Field } from "@/lib/db/schema";
+import { placeWords } from "@storelah/shared/location";
+import { promptValue } from "@/lib/ingest/memory";
 import { CORRECTION_KINDS, INTENTS, NONE_FITS, NOT_MENTIONED, type Candidate, type Intent, type ParsedValues, type SchemaSnapshot, type TableCtx, type TurnState } from "../contracts";
 
 /** Jev's Choice limit is 255 options. */
@@ -61,10 +64,27 @@ function weekday(iso: string): string {
   return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }
 
+/**
+ * A value as the router reads it: text quoted, a place by its words, quoted too (never "[object Object]" or its
+ * coordinates; speakValue in agent/llm/tools.ts reads it the same way), anything else as it is stored.
+ */
+export function valueWords(v: unknown, field?: Pick<Field, "type">): string {
+  if (field?.type === "location") {
+    const words = placeWords(v);
+    return words ? promptValue(words) : "";
+  }
+  return promptValue(v);
+}
+
 function summarize(table: TableCtx | undefined, data: Record<string, unknown>): string {
   const parts = Object.entries(data)
     .filter(([, v]) => v !== null && v !== undefined && v !== "")
-    .map(([k, v]) => `${table?.fields.find((f) => f.key === k)?.label ?? k} ${typeof v === "string" ? JSON.stringify(v) : String(v)}`);
+    .flatMap(([k, v]) => {
+      const field = table?.fields.find((f) => f.key === k);
+      const words = valueWords(v, field);
+      // Nothing to say (a place with no name): the field is left out, never printed as numbers or "".
+      return words ? [`${field?.label ?? k} ${words}`] : [];
+    });
   return `${table?.label ?? "unknown table"}${parts.length ? `: ${parts.join(", ")}` : ""}`;
 }
 

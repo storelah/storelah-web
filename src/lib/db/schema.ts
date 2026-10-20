@@ -297,6 +297,13 @@ export const captures = pgTable(
     clientKey: text("client_key"),
     /** The app the entry was restricted to (captured from inside an app page), kept so a resumed job routes the same way. */
     appId: uuid("app_id"),
+    /**
+     * When the person recorded or typed it, as the client's outbox says (clamped by the capture route to no later than
+     * the upload and no earlier than the outbox keeps entries). Null for captures that did not say (older clients, the
+     * voice agent): created_at stands in. Read only to decide whether the device's position still describes where the
+     * entry was made (src/lib/ingest/locate.ts); never trusted for anything else.
+     */
+    recordedAt: timestamp("recorded_at", { withTimezone: true }),
     /** Who sent it (auth_users.id), so a job resumed after a restart is still billed to them. */
     userId: text("user_id"),
     /** Background processing attempts started (src/lib/ingest/jobs.ts); a capture past the maximum is failed. */

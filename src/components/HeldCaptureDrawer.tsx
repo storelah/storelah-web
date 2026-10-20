@@ -31,7 +31,9 @@ import { Button, cx } from "@/components/ui";
 import { heldMissing } from "@/lib/held-reason";
 import { useVoiceRoom } from "@/components/voice/useVoiceRoom";
 import type { CaptureCard } from "@/lib/audio/capture-queue";
-import { heldTurnId, type IngestEvent } from "../../agent/contracts";
+import { heldTurnId, reviseData, type IngestEvent } from "../../agent/contracts";
+import { createEditPatch } from "@storelah/shared/voice/edit-patch";
+import { skipLocate } from "@/lib/audio/device-location";
 import type { TableOption } from "@storelah/shared/capture/distribution";
 import { HELD_AGENT_STATE_LABEL, lastSaid, shownAgentState } from "@storelah/shared/voice/session";
 import {
@@ -83,7 +85,8 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
   const [edits, setEdits] = useState<Record<string, unknown>>({});
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const patch = useRef<Record<string, unknown>>({});
+  // Unsent edits, per picked table (a pick starts a new generation: a failed send of the old table never comes back).
+  const [patch] = useState(createEditPatch);
   const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ onSettled, revise: v.revise });
   useEffect(() => {
@@ -120,7 +123,7 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
     setPicked(pickedPlace(result, o));
     // Values belong to a table: unsent edits for the old one are dropped.
     if (sendTimer.current) clearTimeout(sendTimer.current);
-    patch.current = {};
+    patch.clear();
     setEdits({});
     setProblem(null);
     v.revise({ turn_id: turnId, collection_id: o.collectionId }).catch((e: Error) => setProblem(e.message));
@@ -129,18 +132,27 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
   function flushEdits(): Promise<void> {
     if (sendTimer.current) clearTimeout(sendTimer.current);
     sendTimer.current = null;
-    const data = patch.current;
-    patch.current = {};
+    const batch = patch.take();
+    const { data } = batch;
     if (!Object.keys(data).length) return Promise.resolve();
-    return latest.current.revise({ turn_id: turnId, data: data as Record<string, string | number | boolean | null> }).then(() =>
+    return patch.track(latest.current.revise({ turn_id: turnId, data: reviseData(data) })).then(
       // Echoed back in the agent's event now: drop what was sent unless it was typed over meanwhile.
-      setEdits((cur) => unsentEdits(cur, data)),
+      () => setEdits((cur) => unsentEdits(cur, data)),
+      (e: unknown) => {
+        // Refused or not sent: the edits stay pending (typed-over values win), so Save does not drop them; unless
+        // another table was picked meanwhile, whose entry they do not belong to.
+        patch.restore(batch);
+        throw e;
+      },
     );
   }
 
   function edit(next: Record<string, unknown>) {
     const changed = changedValues(next, draft);
-    Object.assign(patch.current, changed);
+    // A place set, changed or cleared here is the person's: the browser's position is never attached after the save
+    // (the agent marks the capture placeSet too).
+    if (Object.keys(changed).some((k) => place?.columns.some((c) => c.key === k && c.type === "location"))) skipLocate(captureId);
+    patch.add(changed);
     setEdits((cur) => ({ ...cur, ...changed }));
     if (sendTimer.current) clearTimeout(sendTimer.current);
     sendTimer.current = setTimeout(() => void flushEdits().catch((e: Error) => setProblem(e.message)), SEND_EDITS_MS);
@@ -150,6 +162,8 @@ function Settle({ captureId, kind, heard: heardNow, result, onSettled }: { captu
     setSaving(true);
     setProblem(null);
     try {
+      // A send still on its way settles first: if it fails, its edits are pending again and go with this flush.
+      await patch.idle();
       await flushEdits();
       await v.confirm(turnId);
     } catch (e) {

@@ -72,6 +72,8 @@ async function uploadText(item: OutboxItem): Promise<UploadReply> {
     method: "POST",
     headers,
     credentials: "omit",
+    // recordedAt: when it was typed, so a late upload is dated when it was made and never tagged with where the phone
+    // is by then (locate.ts).
     body: JSON.stringify({
       text: item.text ?? "",
       ...(item.appId ? { appId: item.appId } : {}),
