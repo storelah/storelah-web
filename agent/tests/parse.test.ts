@@ -275,6 +275,16 @@ test("the part of the day maps the hour onto the 24-hour clock; midnight starts 
   assert.deepEqual(at("1 tengah hari"), on("13:00"));
   assert.deepEqual(at("2 tengahari"), on("14:00"));
   assert.deepEqual(at("jam 12 tengahari"), on("12:00"));
+  assert.deepEqual(at("makan 12 tengahari"), on("12:00"));
+  assert.deepEqual(at("1 tengahari"), on("13:00"));
+  assert.deepEqual(at("11 tengahari"), on("11:00"));
+  assert.deepEqual(at("4 tengah hari"), on("16:00"));
+  // Hours no part of the day names are not times: the number stays a number, as before the words were read.
+  for (const text of ["nasi campur 8 tengahari tadi", "nasi campur 7 tengahari", "makan 9 tengahari", "nasi ayam 10 tengahari", "roti 6 tengahari", "roti 6 tengah hari", "5 tengahari", "8 petang", "6 malam", "13 pagi", "3 noon"]) {
+    assert.deepEqual(at(text), [], text);
+    assert.ok(vals(text, "number").length + vals(text, "amount").length === 1, text);
+  }
+  assert.deepEqual(at("12 petang"), on("12:00"));
   // petang: the afternoon into the evening
   assert.deepEqual(at("1 petang"), on("13:00"));
   assert.deepEqual(at("pukul 5 petang"), on("17:00"));
@@ -315,6 +325,19 @@ test("the small hours after a past night fall on the next day, never in the futu
   assert.deepEqual(at("semalam 8 malam", evening), ["2026-10-05T20:00:00+08:00"]);
   assert.deepEqual(at("last night at 8 pm", evening), ["2026-10-05T20:00:00+08:00"]);
   assert.deepEqual(at("yesterday at 1 am", evening), ["2026-10-05T01:00:00+08:00"]);
+  // Plain "semalam" usually means "yesterday": a morning time after it stays on that day; one said as the night moves.
+  assert.deepEqual(at("semalam pukul 4 pagi grab 20 ringgit", evening), ["2026-10-05T04:00:00+08:00"]);
+  assert.deepEqual(at("semalam 3 am", evening), ["2026-10-05T03:00:00+08:00"]);
+  assert.deepEqual(at("semalam 00:30", evening), ["2026-10-05T00:30:00+08:00"]);
+  assert.deepEqual(at("semalam 12 tengah malam", evening), ["2026-10-06T00:00:00+08:00"]);
+  assert.deepEqual(at("semalam 12 midnight", evening), ["2026-10-06T00:00:00+08:00"]);
+  assert.deepEqual(at("semalam malam pukul 2 pagi", evening), ["2026-10-06T02:00:00+08:00"]);
+  assert.deepEqual(at("malam semalam pukul 2 pagi", evening), ["2026-10-06T02:00:00+08:00"]);
+  // The 24-hour clock's small hours after a night move as "12:30 am" does.
+  assert.deepEqual(at("last night at 00:30", evening), ["2026-10-06T00:30:00+08:00"]);
+  assert.deepEqual(at("last night at 12:30 am", evening), ["2026-10-06T00:30:00+08:00"]);
+  assert.deepEqual(at("malam tadi 02:15", evening), ["2026-10-06T02:15:00+08:00"]);
+  assert.deepEqual(at("last night at 20:00", evening), ["2026-10-05T20:00:00+08:00"]);
   // Said at 00:30: 01:00 today is still ahead, so the earlier night's small hours are kept.
   const late = "2026-10-06T00:30:00+08:00";
   assert.deepEqual(at("semalam 1 malam", late), ["2026-10-05T01:00:00+08:00"]);
@@ -333,6 +356,8 @@ test("the date of a past night moves with its small hours, so a date-only field 
   // Unchanged: the night's evening, and plain "yesterday".
   assert.deepEqual(on("semalam 8 malam", evening), ["date:2026-10-05", "datetime:2026-10-05T20:00:00+08:00"]);
   assert.deepEqual(on("yesterday at 1 am", evening), ["date:2026-10-05", "datetime:2026-10-05T01:00:00+08:00"]);
+  assert.deepEqual(on("semalam pukul 4 pagi grab 20 ringgit", evening), ["date:2026-10-05", "datetime:2026-10-05T04:00:00+08:00"]);
+  assert.deepEqual(on("last night at 00:30", evening), ["date:2026-10-06", "datetime:2026-10-06T00:30:00+08:00"]);
   // Never in the future: said at 00:30, 01:00 today is still ahead, so both keep the night's own date.
   assert.deepEqual(on("semalam 1 malam", "2026-10-06T00:30:00+08:00"), ["date:2026-10-05", "datetime:2026-10-05T01:00:00+08:00"]);
 });

@@ -655,6 +655,20 @@ test("a time said after a part of the day stays fast when its own am / pm agrees
   }
 });
 
+test("a price said before 'tengahari' stays the amount: only midday hours read as a time", () => {
+  for (const [text, amount] of [
+    ["nasi campur 8 tengahari tadi", 8],
+    ["nasi campur 7 tengahari", 7],
+    ["makan 9 tengahari", 9],
+    ["nasi ayam 10 tengahari", 10],
+    ["roti 6 tengahari", 6],
+  ] as const) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.built.data.amount, amount, text);
+    assert.deepEqual(r.parsed.candidates.filter((c) => c.role === "datetime"), [], text);
+  }
+});
+
 test("one of a unit after a measure said with its unit, beside another number, goes to EXTRACT; alone it stays fast", () => {
   for (const text of [
     "water 2 bottles 500 ml a bottle",
