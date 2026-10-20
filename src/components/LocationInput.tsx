@@ -83,6 +83,20 @@ export function LocationInput({
         <HugeiconsIcon icon={GpsSignal01Icon} size={13} strokeWidth={1.8} aria-hidden />
         {state === "busy" ? "Finding you…" : loc?.lat !== undefined ? "Update to current location" : "Use current location"}
       </button>
+      {isUnnamedHere(value) && (
+        <button
+          type="button"
+          data-locate="1"
+          onClick={() => {
+            setDraft(placeDraft(null));
+            onChange(null);
+            onDone?.();
+          }}
+          className="ml-3 inline-flex items-center gap-1 text-xs text-ink-3 transition hover:text-ink"
+        >
+          × Clear
+        </button>
+      )}
       {state === "denied" && <p className="text-xs text-ink-3">Location is off for this site. Type the place instead.</p>}
     </div>
   );

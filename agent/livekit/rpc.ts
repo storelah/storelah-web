@@ -21,7 +21,7 @@ import type { IngestAgent } from "../session/ingest-agent";
 import { say } from "../session/process";
 import type { SessionState } from "../session/state";
 import { ingestEvent, publishIngestEvent } from "./events";
-import { failureCode } from "@/lib/ingest/capture-log";
+import { failureLog } from "@/lib/ingest/capture-log";
 
 /** LiveKit's RPC payload limit (15 KiB) for requests and responses. */
 export const RPC_MAX_BYTES = 15 * 1024;
@@ -119,7 +119,7 @@ function method<T>(state: SessionState, allowed: () => Set<string>, schema: z.Zo
       return respond(res);
     } catch (e) {
       // The error's name and code only: a database error's message carries the query's values (a place's coordinates).
-      console.warn(`[agent] rpc ${inv.method} failed: ${failureCode(e)}`);
+      console.warn(`[agent] rpc ${inv.method} failed: ${failureLog(e)}`);
       return respond(fail("Something went wrong."));
     } finally {
       clearTimeout(timer);

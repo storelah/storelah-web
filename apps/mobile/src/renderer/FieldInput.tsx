@@ -172,6 +172,15 @@ function PlaceInput({ field, onChange, error, editable = true, testID }: FieldIn
           setSeed((s) => ({ n: s.n + 1, text: placeInputText(place) }));
           onChange(field.key, place);
         }}
+        onClear={
+          here
+            ? () => {
+                setHere(false);
+                setSeed((s) => ({ n: s.n + 1, text: "" }));
+                onChange(field.key, undefined);
+              }
+            : undefined
+        }
         testID={testID ? `${testID}-locate` : undefined}
       />
     </View>

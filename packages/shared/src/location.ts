@@ -74,14 +74,19 @@ export function locationText(value: unknown): string {
   return asLocation(value)?.label ?? "";
 }
 
-/** A label that is only coordinates ("3.17890, 101.70360", "-3.1, 101.7"): what a place with no name is stored as. */
-const COORD = String.raw`[+-]?\d{1,3}(?:\.\d+)?\s*°?\s*[NSEW]?`;
+/** One coordinate as a label may write it: "3.17890", "-101.7", "+3.1789", "3.1789° N". Bounded: no backtracking blowup. */
+const COORD = String.raw`[+-]?\d{1,3}(?:\.\d+)?(?:\s*°)?(?:\s*[NSEW])?`;
 /**
  * A label that is only a pair of coordinates, however written: "3.17890, 101.70360", "3.1789 101.7036",
  * "(3.1789; 101.7036)", "+3.1789,-101.7", "3.1789° N, 101.7036° E". Not a name with a number in it ("7-Eleven",
- * "1 Utama", "Jalan 2, Section 13").
+ * "1 Utama", "Jalan 2, Section 13"). Only ever tested on a label with its whitespace collapsed (`collapse`): on raw
+ * text, runs of spaces between the optional parts would backtrack polynomially (a 300-character label could hang).
  */
-const COORDS_ONLY = new RegExp(String.raw`^\s*\(?\s*${COORD}\s*[,;\s]\s*${COORD}\s*\)?\s*$`, "i");
+const COORDS_ONLY = new RegExp(String.raw`^\(?\s*${COORD}\s*[,;]?\s*${COORD}\s*\)?$`, "i");
+/** Whitespace runs as one space, trimmed: linear, and what every pattern here is tested on. */
+const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Whether a label is only a pair of coordinates (COORDS_ONLY on the collapsed label). */
+const coordsOnly = (label: string) => COORDS_ONLY.test(collapse(label));
 /** An Open Location Code ("Plus Code", e.g. "5QG4+8R"): Android's geocoder names a spot it has no name for by one. */
 const PLUS_CODE = /^[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{0,3}$/i;
 // No lookbehind (older Hermes builds): the character before the code is kept by the replacement ("$1").
@@ -95,17 +100,18 @@ const PLUS_CODE_TOKEN = /(^|[^\w+])[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMP
 export function placeWords(value: unknown): string {
   const loc = asLocation(value);
   if (!loc) return "";
-  if (COORDS_ONLY.test(loc.label)) return "";
-  if (hasCoords(loc) && loc.label === coordsText(loc.lat, loc.lng)) return "";
+  const label = collapse(loc.label);
+  if (coordsOnly(label)) return "";
+  if (hasCoords(loc) && label === coordsText(loc.lat, loc.lng)) return "";
   // A Plus Code is a spot about 14 m wide: as precise as coordinates, so it is taken out ("5QG4+8R, Kuala Lumpur" reads
-  // "Kuala Lumpur").
-  const words = loc.label
+  // "Kuala Lumpur"). Commas left empty are dropped by splitting, never by a backtracking pattern.
+  const words = label
     .replace(PLUS_CODE_TOKEN, "$1")
-    .replace(/\s*,\s*(?=,|$)/g, "")
-    .replace(/^\s*,\s*/, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return COORDS_ONLY.test(words) ? "" : words;
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(", ");
+  return coordsOnly(words) ? "" : words;
 }
 
 /** Whether a location has coordinates. */
@@ -274,7 +280,7 @@ export function placeLabel(a: {
 }): string | null {
   const clean = (s: string | null | undefined) => (s ?? "").trim();
   // Android names a spot it has no name for by its Plus Code ("5QG4+8R"): as precise as coordinates, so never a name.
-  const name = PLUS_CODE.test(clean(a.name)) ? "" : clean(a.name);
+  const name = PLUS_CODE.test(collapse(clean(a.name))) ? "" : clean(a.name);
   const street = clean(a.street);
   // iOS names an address by its number and street ("12 Jalan Ampang"): the street reads better on its own.
   // An address named by its number ("84", "84, Jalan Kuantan") reads better as the street alone.

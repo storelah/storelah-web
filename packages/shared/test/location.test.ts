@@ -330,3 +330,27 @@ test("an input never offers a nameless place's coordinates for editing", async (
   assert.equal(isUnnamedHere({ label: "KLCC Park", lat: 3.15, lng: 101.71 }), false);
   assert.equal(placeInputText("KLCC Park"), "KLCC Park");
 });
+
+test("placeWords and placeLabel stay fast on long and adversarial labels (no regex backtracking blowup)", async () => {
+  const { placeWords } = await import("../src/location");
+  const pad = (n: number) => " ".repeat(n);
+  const attacks = [
+    `1${pad(30)}2${pad(30)}Cafe`,
+    `1${pad(149)}2${pad(149)}x`,
+    `(${pad(100)}3.1${pad(100)}°${pad(50)}N${pad(40)}`,
+    `${"1 ".repeat(150)}x`,
+    `${"5QG4+".repeat(60)}`,
+    `${" , ".repeat(100)}Kuala Lumpur`,
+    `${"3".repeat(299)}x`,
+  ];
+  for (const label of attacks) {
+    const started = performance.now();
+    placeWords({ label: label.slice(0, 300) });
+    placeWords(label.slice(0, 300));
+    placeLabel({ name: label.slice(0, 300), city: "Kuala Lumpur" });
+    const ms = performance.now() - started;
+    assert.ok(ms < 50, `${JSON.stringify(label.slice(0, 20))}… took ${ms.toFixed(1)} ms`);
+  }
+  assert.equal(placeWords(`3.1789${pad(40)},${pad(40)}101.7036`), "", "collapsed first, still coordinates");
+  assert.equal(placeWords(`KLCC${pad(10)}Park`), "KLCC Park");
+});

@@ -17,7 +17,7 @@ import type { Field } from "@/lib/db/schema";
 import { placeWords } from "@storelah/shared/location";
 import type { SchemaSnapshot, TableCtx } from "../contracts";
 import { addDays, localDate } from "../session/clock";
-import { failureCode } from "@/lib/ingest/capture-log";
+import { failureLog } from "@/lib/ingest/capture-log";
 
 export const PERIODS = ["today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_year", "last_n_days", "all"] as const;
 export type Period = (typeof PERIODS)[number];
@@ -89,9 +89,11 @@ const text = (key: string) => sql`data->>${key}::text`;
 const json = (key: string) => sql`data->${key}::text`;
 /** The group every place with no name falls in (get_summary), and the labels that make a place nameless (placeWords). */
 const UNNAMED = "\u2063unnamed place";
+// placeWords' patterns (packages/shared/src/location.ts COORDS_ONLY, PLUS_CODE), matched on the label with its whitespace
+// collapsed, as there.
 const NAMELESS_PLACE_SQL =
-  String.raw`^\s*\(?\s*[+-]?\d{1,3}(\.\d+)?\s*°?\s*[NSEW]?\s*[,; ]\s*[+-]?\d{1,3}(\.\d+)?\s*°?\s*[NSEW]?\s*\)?\s*$` +
-  String.raw`|^\s*[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{0,3}\s*$`;
+  String.raw`^\(?\s*[+-]?\d{1,3}(\.\d+)?(\s*°)?(\s*[NSEW])?\s*[,;]?\s*[+-]?\d{1,3}(\.\d+)?(\s*°)?(\s*[NSEW])?\s*\)?$` +
+  String.raw`|^[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{0,3}$`;
 /** A place's words: its label, or the value itself for one stored as plain text (src/lib/records.ts placeText). */
 const placeText = (key: string) => sql`coalesce(${json(key)}->>'label', case when jsonb_typeof(${json(key)}) = 'string' then ${text(key)} end)`;
 const num = (key: string) => sql`case when jsonb_typeof(${json(key)}) = 'number' then (${text(key)})::numeric end`;
@@ -222,7 +224,7 @@ export async function getSummary(
     x =
       groupField!.type === "location"
         ? // Every place with no name (its label only coordinates or a Plus Code) is one group, never one per GPS reading.
-          sql`coalesce(case when ${placeText(groupField!.key)} ~* ${NAMELESS_PLACE_SQL} then ${UNNAMED} else ${placeText(groupField!.key)} end, '(none)')`
+          sql`coalesce(case when btrim(regexp_replace(${placeText(groupField!.key)}, '\\s+', ' ', 'g')) ~* ${NAMELESS_PLACE_SQL} then ${UNNAMED} else ${placeText(groupField!.key)} end, '(none)')`
         : sql`coalesce(${text(groupField!.key)}, '(none)')`;
   }
   const { rows } = await withTenant(deps.tenantId, (tx) =>
@@ -249,7 +251,7 @@ async function safe(name: string, fn: () => Promise<string>): Promise<string> {
   try {
     return await fn();
   } catch (e) {
-    console.warn(`[agent] tool ${name} failed: ${failureCode(e)}`);
+    console.warn(`[agent] tool ${name} failed: ${failureLog(e)}`);
     return "The data could not be read just now.";
   }
 }

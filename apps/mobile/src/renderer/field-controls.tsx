@@ -163,11 +163,14 @@ export function QuickFill({
 export function UseLocation({
   typed,
   onPlace,
+  onClear,
   disabled = false,
   testID,
 }: {
   typed?: string | null;
   onPlace: (place: LocationValue) => void;
+  /** Shown as "Clear" when set: takes a current location with no name (an empty box) out of the field. */
+  onClear?: () => void;
   disabled?: boolean;
   testID?: string;
 }) {
@@ -200,6 +203,22 @@ export function UseLocation({
           {state === "busy" ? "Finding you…" : "Use current location"}
         </Text>
       </PressableScale>
+      {onClear ? (
+        <PressableScale
+          onPress={onClear}
+          haptic="selection"
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel="Clear the current location"
+          testID={testID ? `${testID}-clear` : undefined}
+          style={styles.locateButton}
+        >
+          <Icon name="close" size={12} tone="ink3" />
+          <Text variant="label" system tone="ink3">
+            Clear
+          </Text>
+        </PressableScale>
+      ) : null}
       {state === "none" ? (
         <Text variant="caption" tone="ink3">
           Location is off for Storelah. Type the place instead.

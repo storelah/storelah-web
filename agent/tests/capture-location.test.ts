@@ -55,6 +55,11 @@ test("a failed write is logged by name and code only, never the query's values (
   const logged = failureCode(new DrizzleQueryError());
   assert.equal(logged, "DrizzleQueryError:23505");
   assert.doesNotMatch(String(logged), /3\.17|101\.70|params|Home/);
+  const { failureLog } = await import("@/lib/ingest/capture-log");
+  assert.equal(failureLog(new DrizzleQueryError()), "DrizzleQueryError:23505", "a query error: no frames either");
+  const plain = failureLog(new TypeError("Cannot read properties of undefined (reading 'lat') at Home 3.1789"));
+  assert.match(plain, /^TypeError \(at .+\)$/, "where it broke, for debugging");
+  assert.doesNotMatch(plain, /3\.1789|Home|Cannot read/, "never the message");
 });
 
 describe("locate: the device's place on a capture's entries", { skip }, () => {

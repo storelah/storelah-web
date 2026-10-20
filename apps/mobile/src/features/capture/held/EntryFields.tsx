@@ -304,10 +304,20 @@ export function FieldValueInput({
         // words are that place's, and the next tap takes its own.
         typed={hasCoords(asLocation(draft.stored)) ? null : draft.text}
         onPlace={(place) => {
-          setDraft({ text: place.label, stored: place });
+          // Never the coordinates as editable text (placeInputText is "" for a place with no name): words typed onto
+          // them would make a place of numbers with no coordinates left.
+          setDraft({ text: placeInputText(place), stored: place });
           onChange(place);
           onDone?.();
         }}
+        onClear={
+          isUnnamedHere(draft.stored)
+            ? () => {
+                setDraft({ text: "", stored: null });
+                onChange(null);
+              }
+            : undefined
+        }
         testID={testID ? `${testID}-locate` : undefined}
       />
     </View>

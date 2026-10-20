@@ -105,3 +105,32 @@ describe("a place with no name", () => {
     );
   });
 });
+
+describe("a held entry's place with no name", () => {
+  it("never seeds the coordinates as editable text, and can be cleared", async () => {
+    let value: unknown = null;
+    const onChange = jest.fn((v: unknown) => {
+      value = v;
+    });
+    const { rerender } = render(<FieldValueInput field={field} value={value} onChange={onChange} testID="held" />);
+    loc.__set({ ...FIRST, addresses: [] }); // the geocoder knows no name
+    await act(async () => fireEvent.press(screen.getByTestId("held-locate")));
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+    expect(value).toMatchObject({ lat: 3.1789, label: "3.17890, 101.70360" });
+    rerender(<FieldValueInput field={field} value={value} onChange={onChange} testID="held" />);
+    expect(screen.queryByDisplayValue(/3\.17890/)).toBeNull();
+    expect(screen.getByPlaceholderText("Current location (add a name)")).toBeTruthy();
+    // Typing a name gives words of the person's own, never numbers with words appended.
+    fireEvent.changeText(screen.getByTestId("held-input"), "Gym");
+    expect(onChange).toHaveBeenLastCalledWith("Gym");
+    rerender(<FieldValueInput field={field} value={value} onChange={onChange} testID="held" />);
+    // Emptied, then the nameless place again (typed words would have named it), then cleared.
+    fireEvent.changeText(screen.getByTestId("held-input"), "");
+    rerender(<FieldValueInput field={field} value={value} onChange={onChange} testID="held" />);
+    await act(async () => fireEvent.press(screen.getByTestId("held-locate")));
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(4));
+    rerender(<FieldValueInput field={field} value={value} onChange={onChange} testID="held" />);
+    await act(async () => fireEvent.press(screen.getByTestId("held-locate-clear")));
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+});

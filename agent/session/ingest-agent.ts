@@ -21,7 +21,7 @@ import type { SessionState } from "./state";
 import { redirectLine } from "./focus";
 import { processTurn, type Outcome } from "./process";
 import { TurnStore } from "./turns";
-import { failureCode } from "@/lib/ingest/capture-log";
+import { failureLog } from "@/lib/ingest/capture-log";
 
 type ActivityInternals = { cancelPreemptiveGeneration?: (source?: string) => void };
 
@@ -74,7 +74,7 @@ export class IngestAgent extends voice.Agent {
     } catch (e) {
       // Anything unexpected: the LLM answers as if this were chat (a focused session asks its question again). Never
       // leave the user in silence.
-      console.warn(`[agent] turn ${turnId} failed${this.state.focus ? "" : ", handing to the LLM"}: ${failureCode(e)}`);
+      console.warn(`[agent] turn ${turnId} failed${this.state.focus ? "" : ", handing to the LLM"}: ${failureLog(e)}`);
       if (!this.state.focus) return;
       outcome = { kind: "stop", say: redirectLine(this.state), route: "llm" };
     }
