@@ -49,3 +49,11 @@ test("held reason: a routed number that reads two ways ('1299' or 12.99) asks wh
   // Not a hold on a known table: nothing to ask.
   assert.equal(heldMissing({ ...capture, collectionId: null }), null);
 });
+
+test("held reason: a reading in a currency with three decimals shows all three (KWD 1.299)", () => {
+  const capture = { decision: { decimalsRecovered: [{ field: "amount", from: 1299, to: 1.299, digits: 3 }] }, collectionId: "col-1" };
+  assert.equal(heldMissing(capture, fields)?.question, "Was the amount 1.299 or 1299?");
+  assert.equal(heldMissing({ ...capture, decision: { decimalsRecovered: [{ field: "amount", from: 1200, to: 1.2, digits: 3 }] } }, fields)?.question, "Was the amount 1.200 or 1200?");
+  // An older capture without digits: every decimal the reading has, never rounded to two.
+  assert.equal(heldMissing({ ...capture, decision: { decimalsRecovered: [{ field: "amount", from: 1299, to: 1.299 }] } }, fields)?.question, "Was the amount 1.299 or 1299?");
+});

@@ -349,6 +349,12 @@ const DIGIT_SCALES: Record<string, number> = { thousand: 1000, ribu: 1000, hundr
 /** One-word Malay quantities: "sejam" = one hour, "sekilo" = one kilo. */
 /** "Se-" scale words: one of the scale ("sejuta" = 1000000). */
 const SE_SCALES: Record<string, number> = { seratus: 100, seribu: 1000, sejuta: 1_000_000 };
+/** A scale word said after a number, digits or words: DIGIT_SCALES, "k" and "grand" ("fifty grand" = 50000). 0 for any other word. */
+const scaleOf = (w: string): number => DIGIT_SCALES[w] ?? (w === "k" || w === "grand" ? 1000 : 0);
+/** Scale words said first with a number after them, one of the scale: "hundred fifty" = 150, "thousand two hundred" = 1200. */
+const LEAD_SCALES = new Set(["hundred", "thousand"]);
+/** Words after a bare "half" that say it is a share, not a fraction of the number before it ("lunch 30 half each"). */
+const SHARE_WORDS = new Set(["each", "both", "per", "setiap", "masing", "seorang", "sorang"]);
 
 const SE_UNITS: Record<string, [number, string]> = { sejam: [1, "h"], sekilo: [1, "kg"], seminit: [1, "min"] };
 
@@ -623,8 +629,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
         if (nx.t === "k" && nx.s === tok.e) {
           value *= 1000;
           end++;
-        } else if (nx.t in DIGIT_SCALES) {
-          value = Math.round(value * DIGIT_SCALES[nx.t] * 100) / 100;
+        } else if (nx.t in DIGIT_SCALES || nx.t === "grand") {
+          value = Math.round(value * scaleOf(nx.t) * 100) / 100;
           end++;
         }
       }
@@ -643,12 +649,23 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (toks[j].t === "half" || toks[j].t === "setengah" || toks[j].t === "separuh") {
       let end = j + 1;
       if (isWord(end, "a", "an") && toks[end + 1] && (toks[end + 1].t in UNITS)) end++; // "half an hour"
-      return { value: 0.5, end };
+      // "setengah juta", "half a million": half of the scale said after it.
+      else if (isWord(end, "a") && scaleAt(end + 1) > 1) return { value: 0.5 * scaleAt(end + 1), end: end + 2 };
+      return ofScale(0.5, end);
     }
-    // "suku jam", "a quarter kilo", "a quarter of an hour": a quarter of the unit said after it (never alone).
+    // "suku jam", "a quarter kilo", "a quarter of an hour": a quarter of the unit said after it (never alone); "suku
+    // juta": a quarter of the scale.
     if (toks[j].t === "suku" || toks[j].t === "quarter") {
       const end = ofA(j + 1);
-      return unitAt(end) ? { value: 0.25, end } : null;
+      if (unitAt(end)) return { value: 0.25, end };
+      return scaleAt(j + 1) ? ofScale(0.25, j + 1) : null;
+    }
+    // "hundred fifty", "thousand two hundred", "hundred and fifty thousand": a scale word said first is one of the
+    // scale, only with a number word after it ("thousand island" and a bare "hundred" stay words).
+    if (!lead && LEAD_SCALES.has(toks[j].t)) {
+      const k = isWord(j + 1, "and", "dan") ? j + 2 : j + 1;
+      const nk = w(k) !== undefined && toks[k].kind === "word" ? numWord(toks[k].t) : null;
+      if (nk && (nk.kind === "unit" || nk.kind === "teen" || nk.kind === "tens") && nk.n > 0) lead = 1;
     }
     if (toks[j].t === "one" && (ONE_PRONOUN_BEFORE.has(toks[i - 1]?.t ?? "") || toks[j + 1]?.t === "of" || (!lead && describedOne(i)))) return null;
     let total = 0;
@@ -659,6 +676,14 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     for (let k = j; k < toks.length && !used[k] && toks[k].kind === "word"; k++) {
       const word = toks[k].t;
       if ((word === "and" || word === "dan") && (last === "hundred" || last === "thousand") && toks[k + 1] && numWord(toks[k + 1].t)?.kind && ["unit", "teen", "tens"].includes(numWord(toks[k + 1].t)!.kind)) continue;
+      // "fifty grand": a thousand, only after a number ("grand total" says none).
+      if (word === "grand" && last !== null && last !== "thousand") {
+        total += (group || 1) * 1000;
+        group = 0;
+        last = "thousand";
+        end = k + 1;
+        continue;
+      }
       const nw = numWord(word);
       if (!nw) break;
       if (nw.kind === "unit") {
@@ -708,20 +733,57 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   /**
    * "one and a half", "dua setengah", "two and a quarter": add the fraction. "three quarters of an hour", "tiga suku
    * jam": that many quarters of the unit said after them (only before a unit: "jam dua suku" is a quarter past two).
+   * A scale word said after the fraction scales it: "dua setengah juta" = 2500000, "tiga suku juta" = 750000.
    */
   function withHalf(value: number, end: number): Num {
     // "lunch RM30, half", "lunch 30, half": a comma or full stop ends the number; the fraction after it is not its part.
     if (end > 0 && toks[end] && /[,.;:!?]/.test(lower.slice(toks[end - 1].e, toks[end].s))) return { value, end };
     // After a scale word the fraction is of the scale: "dua juta setengah" = 2500000, "dua ribu setengah" = 2500.
     const last = toks[end - 1];
-    const scale = last && last.kind === "word" ? (DIGIT_SCALES[last.t] ?? SE_SCALES[last.t] ?? (last.t === "k" ? 1000 : 1)) : 1;
-    if (isWord(end, "and", "dan") && isWord(end + 1, "a") && isWord(end + 2, "half", "quarter")) return { value: value + (toks[end + 2].t === "half" ? 0.5 : 0.25) * scale, end: end + 3 };
-    if (isWord(end, "setengah", "half")) return { value: value + 0.5 * scale, end: end + 1 };
+    const scale = last && last.kind === "word" ? (scaleOf(last.t) || SE_SCALES[last.t] || 1) : 1;
+    // A scale word after the fraction, when none came before it: "two and a half million", "satu setengah ribu".
+    const scaled = (v: number, e: number): Num => (scale === 1 ? ofScale(v, e) : { value: v, end: e });
+    if (isWord(end, "and", "dan") && isWord(end + 1, "a") && isWord(end + 2, "half", "quarter")) return scaled(value + (toks[end + 2].t === "half" ? 0.5 : 0.25) * scale, end + 3);
+    // A bare half is the number's only where it ends the phrase or a unit, currency, scale or date follows it ("dua
+    // ribu setengah", "dua setengah kg"). Followed by another word it says something else, as fractionAfter reads it:
+    // "two thousand half price", "3k half from dad", "lunch 30 half each" keep the whole number, the half its own.
+    if (isWord(end, "setengah", "half") && halfEnds(end + 1, scale > 1)) return scaled(value + 0.5 * scale, end + 1);
     if (Number.isInteger(value) && value >= 1 && value <= 3 && isWord(end, ...QUARTER_WORDS)) {
       const k = ofA(end + 1);
       if (unitAt(k)) return { value: value / 4, end: k };
+      // "tiga suku juta": three quarters of a million.
+      if (scale === 1 && scaleAt(end + 1)) return ofScale(value / 4, end + 1);
     }
     return { value, end };
+  }
+
+  /** The scale a scale word at token k says ("juta", "thousand", "k", "grand"), in the phrase of the token before it; else 0. */
+  function scaleAt(k: number): number {
+    const x = w(k);
+    if (!x || toks[k].kind !== "word" || (k > 0 && /[,.;:!?]/.test(lower.slice(toks[k - 1].e, toks[k].s)))) return 0;
+    return scaleOf(x);
+  }
+
+  /** `value` times the scale word at token `end`, past it ("setengah juta" = 500000); `value` itself when none is there. */
+  function ofScale(value: number, end: number): Num {
+    const s = scaleAt(end);
+    return s ? { value: Math.round(value * s * 100) / 100, end: end + 1 } : { value, end };
+  }
+
+  /**
+   * True when a bare half before token k is a fraction of the number before it: nothing more in the phrase, or a unit,
+   * currency, scale or date next. Never before a share word ("half each"). After a scale word (`strict`) any other
+   * word makes it something else ("two thousand half price", "3k half from dad"); after a plain number only a word that
+   * can be a name does ("dua setengah untuk Ali" keeps 2.5).
+   */
+  function halfEnds(k: number, strict: boolean): boolean {
+    const nx = toks[k];
+    if (!nx || used[k] || /[,.;:!?]/.test(lower.slice(toks[k - 1].e, nx.s))) return true;
+    if (nx.kind !== "word") return false;
+    const x = nx.t;
+    if (x in UNITS || MONEY_SUFFIX.has(x) || minorAt(k) || scaleOf(x) || readDate(k)) return true;
+    if (SHARE_WORDS.has(x) || strict) return false;
+    return FUNCTION_WORDS.has(x) || AFTER_DAY.has(x);
   }
 
   /** Past an "of a" / "of an" at k ("a quarter of an hour"), when a unit follows it; else k. */
@@ -765,6 +827,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     // After a unit, a bare "half" is its fraction only at the end of the phrase ("satu jam setengah", "2 kg half."):
     // followed by more words it says something else ("8 hours half from home", "2 kg half for mum").
     if (unit && bare && nx && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s))) return null;
+    // "30 ringgit half each": a share, not half a ringgit.
+    if (bare && nx && !used[end] && SHARE_WORDS.has(nx.t) && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s))) return null;
     if (nx && !used[end] && nx.kind === "word" && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s)) && !FUNCTION_WORDS.has(nx.t) && !AFTER_DAY.has(nx.t) && !readDate(end)) return null;
     return { value, end };
   }
@@ -1094,6 +1158,17 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       const [v, u] = SE_UNITS[t];
       push("quantity", v, i, i + 1, u === "h" ? "jam" : u);
       continue;
+    }
+
+    // "seringgit", "sesen": Malay "se-" is one, so one of the currency said after it.
+    if (toks[i].kind === "word" && t.length > 4 && t.startsWith("se")) {
+      const cur = t.slice(2) === "dolar" ? "dollar" : t.slice(2);
+      if (MONEY_SUFFIX.has(cur)) {
+        const f = ownMinor.has(cur) ? ownFactor : CENTS.has(cur) ? 100 : 1;
+        explicitAmount = true;
+        push("amount", round2(1 / f), i, i + 1, cur);
+        continue;
+      }
     }
 
     // Money with the currency first: "RM15", "$12.50", "rm twelve fifty"

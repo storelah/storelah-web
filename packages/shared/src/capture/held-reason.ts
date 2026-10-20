@@ -28,9 +28,10 @@ export const UNFILLED_PREFIX = "Couldn't fill in the details.";
 /**
  * A spoken whole number the pipeline also read as hundredths ("1299" heard, 12.99 the person's usual amount there):
  * `decision.decimalsRecovered`. Both readings are plausible, so the entry is held in its table with the hundredths
- * reading filled in and a question naming both.
+ * reading filled in and a question naming both. `digits`: the decimals of the field's currency when it has other than
+ * two (3 for KWD's 1.299); older captures without it show at least two and every decimal `to` has.
  */
-export type AmountReading = { field: string; from: number; to: number };
+export type AmountReading = { field: string; from: number; to: number; digits?: number };
 
 /**
  * The model's numbers looked wrong on its first reading and again when asked once more (`decision.numberCheck`, from
@@ -87,7 +88,8 @@ export function amountQuestion(readings: readonly AmountReading[], fields?: read
   const r = readings[0];
   if (!r) return "What was the amount?";
   const label = fields?.find((f) => f.key === r.field)?.label?.trim().toLowerCase();
-  return `Was ${label ? `the ${label}` : "it"} ${r.to.toFixed(2)} or ${r.from}?`;
+  const digits = r.digits ?? Math.max(2, (String(r.to).split(".")[1] ?? "").length);
+  return `Was ${label ? `the ${label}` : "it"} ${r.to.toFixed(Math.min(digits, 20))} or ${r.from}?`;
 }
 
 /**

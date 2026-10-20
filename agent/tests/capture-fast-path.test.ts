@@ -190,6 +190,29 @@ test("several items → LLM: two amounts, or a list ('and', 'dan', 'each')", () 
   assert.equal(fast(WORKOUTS, "squat 3 sets, deadlift 4 sets").several, "several quantities in one unit");
 });
 
+test("a fraction said before a scale word, a leading scale word, grand and seringgit: the record holds the said value", () => {
+  const said: [string, number, string][] = [
+    ["rumah dua setengah juta", 2500000, "rumah"],
+    ["house two and a half million", 2500000, "house"],
+    ["house 2 and a half million", 2500000, "house"],
+    ["kereta dua setengah ribu", 2500, "kereta"],
+    ["sofa one and a half thousand", 1500, "sofa"],
+    ["sofa satu setengah ribu", 1500, "sofa"],
+    ["sofa setengah juta", 500000, "sofa"],
+    ["rumah tiga suku juta", 750000, "rumah"],
+    ["shoes hundred fifty", 150, "shoes"],
+    ["phone thousand two hundred", 1200, "phone"],
+    ["car hundred and fifty thousand", 150000, "car"],
+    ["car fifty grand", 50000, "car"],
+    ["kopi seringgit", 1, "kopi"],
+  ];
+  for (const [text, amount, item] of said) {
+    const { data } = fast(EXPENSES, text).built;
+    assert.equal(data.amount, amount, text);
+    assert.equal(data.item, item, text);
+  }
+});
+
 test("one and a half is a number, not a list", () => {
   assert.equal(fast(WORKOUTS, "ran one and a half hours").several, null);
 });

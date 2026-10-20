@@ -98,6 +98,60 @@ test("a half after a scale word is half of the scale", () => {
   assert.deepEqual(vals("dua setengah"), [2.5]);
 });
 
+test("a fraction said before a scale word is of the scale", () => {
+  const said: [string, number, string][] = [
+    ["rumah dua setengah juta", 2500000, "dua setengah juta"],
+    ["house two and a half million", 2500000, "two and a half million"],
+    ["house 2 and a half million", 2500000, "2 and a half million"],
+    ["kereta dua setengah ribu", 2500, "dua setengah ribu"],
+    ["sofa one and a half thousand", 1500, "one and a half thousand"],
+    ["sofa satu setengah ribu", 1500, "satu setengah ribu"],
+    ["sofa setengah juta", 500000, "setengah juta"],
+    ["rumah tiga suku juta", 750000, "tiga suku juta"],
+  ];
+  for (const [text, value, read] of said) {
+    const c = p(text).candidates;
+    assert.deepEqual(c.map((x) => x.value), [value], text);
+    assert.equal(c[0].text, read, text);
+  }
+  assert.deepEqual(vals("half a million"), [500000]);
+  assert.deepEqual(vals("suku juta"), [250000]);
+  // A fraction after its scale word stays as it was.
+  assert.deepEqual(vals("dua juta setengah"), [2500000]);
+  assert.deepEqual(vals("2.5 juta"), [2500000]);
+});
+
+test("a bare half after a number with another word after it is not the number's fraction", () => {
+  assert.deepEqual(vals("sofa two thousand half price"), [2000, 0.5]);
+  assert.deepEqual(vals("rent two thousand half paid"), [2000, 0.5]);
+  assert.ok(!vals("tv 3k half from dad").includes(3500));
+  assert.deepEqual(vals("lunch 30 half each"), [30, 0.5]);
+  assert.deepEqual(vals("lunch 30 ringgit half each"), [30, 0.5]);
+  // Ending the phrase, or before a unit, currency or scale, it is.
+  assert.deepEqual(vals("dua ribu setengah"), [2500]);
+  assert.deepEqual(vals("sewa dua ribu setengah."), [2500]);
+  assert.deepEqual(vals("dua juta setengah"), [2500000]);
+  assert.deepEqual(vals("dua setengah kg", "quantity"), [2.5]);
+  assert.deepEqual(vals("an hour and a half", "quantity"), [1.5]);
+});
+
+test("a scale word said first, grand and se- currency words", () => {
+  assert.deepEqual(vals("shoes hundred fifty"), [150]);
+  assert.deepEqual(vals("phone thousand two hundred"), [1200]);
+  assert.deepEqual(vals("car hundred and fifty thousand"), [150000]);
+  assert.deepEqual(vals("fifty grand"), [50000]);
+  assert.deepEqual(vals("car 50 grand"), [50000]);
+  assert.deepEqual(vals("kopi seringgit", "amount"), [1]);
+  assert.equal(p("kopi seringgit").candidates[0].unit, "ringgit");
+  assert.deepEqual(vals("gula seratus"), [100]);
+  // Ordinary uses stay as they were.
+  assert.deepEqual(vals("a hundred people"), [100]);
+  assert.deepEqual(vals("grand total 50 ringgit"), [50]);
+  assert.deepEqual(vals("thousand island dressing"), []);
+  assert.deepEqual(vals("hundred"), []);
+  assert.deepEqual(vals("seronok"), []);
+});
+
 test("relative dates", () => {
   assert.deepEqual(vals("today", "date"), ["2026-10-05"]);
   assert.deepEqual(vals("hari ini", "date"), ["2026-10-05"]);

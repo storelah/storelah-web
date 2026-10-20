@@ -344,7 +344,7 @@ test("decimal recovery reads a money field in its currency's minor unit: none fo
   assert.deepEqual(recoverDecimals(yenField.fields, rows, "candle 1569", { price: [3.5, 4, 6.2, 8, 9.9, 12, 15, 22, 28, 30] }).fixes, []);
   // KWD has thousandths: 1569 reads as 1.569 against a history of 0.5 to 3.
   const kwd = recoverDecimals(TILL.fields, rows, "candle 1569", { price: [0.5, 0.8, 1, 1.2, 1.5, 2, 2.5, 3] }, 5, "KWD");
-  assert.deepEqual(kwd.fixes, [{ field: "price", from: 1569, to: 1.569 }]);
+  assert.deepEqual(kwd.fixes, [{ field: "price", from: 1569, to: 1.569, digits: 3 }]);
 });
 
 // ---------- lists and repeats ----------

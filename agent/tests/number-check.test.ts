@@ -157,6 +157,16 @@ describe("numberCheck leaves alone", () => {
     clean("yoga an hour and a half", HOURS, [{ activity: "yoga", hours: 1.5 }]);
     clean("yoga satu jam setengah", YOGA, [{ activity: "yoga", mins: 90 }]);
     clean("rent 1.5k", ASSETS, [{ asset: "rent", value: 1500 }]);
+    // A fraction said before its scale word: the whole phrase is read, nothing left unread to flag or to excuse.
+    const before: [string, number][] = [
+      ["rumah dua setengah juta", 2500000], ["house two and a half million", 2500000], ["house 2 and a half million", 2500000],
+      ["kereta dua setengah ribu", 2500], ["sofa one and a half thousand", 1500], ["sofa satu setengah ribu", 1500],
+      ["sofa setengah juta", 500000], ["rumah tiga suku juta", 750000],
+    ];
+    for (const [text, value] of before) {
+      clean(text, ASSETS, [{ asset: text.split(" ")[0], value }]);
+      assert.deepEqual(kinds(check(text, ASSETS, [{ asset: text.split(" ")[0], value: value === 750000 ? 3 : 2.5 }])), ["unsaid"], text);
+    }
     // A unit said with "a" the parser has no unit for: the value may be that one, so it is not flagged.
     clean("away a week", SLEEP, [{ what: "away", days: 7 }]);
     // Still flagged: a value no said number makes, with no scale word or such unit in the entry.

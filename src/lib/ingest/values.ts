@@ -144,7 +144,7 @@ export function sameEntry(a: string, b: string): boolean {
 
 // ---------- decimals lost by speech-to-text ----------
 
-export type DecimalFix = { field: string; from: number; to: number };
+export type DecimalFix = { field: string; from: number; to: number; digits?: number };
 
 function quantile(sorted: number[], q: number): number {
   const i = (sorted.length - 1) * q;
@@ -194,7 +194,8 @@ export function recoverDecimals(fields: Field[], rows: Row[], transcript: string
       const cents = Math.round(v) / factor;
       if (v > 10 * p90 && cents >= p10 / 3 && cents <= p90 * 3) {
         row = { ...row, [f.key]: cents };
-        fixes.push({ field: f.key, from: v, to: cents });
+        // The currency's decimals when not two (KWD 1.299), so the question shows the reading as it was made.
+        fixes.push({ field: f.key, from: v, to: cents, ...(factor !== 100 ? { digits: Math.round(Math.log10(factor)) } : {}) });
       }
     }
     return row;
