@@ -51,11 +51,11 @@ describe("todayRoom", () => {
   });
 
   it("fits fewer whole rows on a smaller screen, at least one, and is never negative", () => {
-    // A 460 pt sheet and the 42 pt switcher: iPhone 18 Pro (874 pt) leaves the card 230 pt, iPhone 17e (844 pt) 30 pt
-    // less, so the 56 pt Today rows (COMPACT_ROW_HEIGHT, with or without a second line) under a 50 pt head drop from 3
+    // A 460 pt sheet and the 44 pt switcher: iPhone 18 Pro (874 pt) leaves the card 228 pt, an 812 pt screen 62 pt
+    // less, so the 56 pt Today rows (COMPACT_ROW_HEIGHT, with or without a second line) under a 30 pt head drop from 3
     // to 2.
-    const pro = rowsThatFit(todayRoom(874 - 94 - 460, 42) - 50, COMPACT_ROW_HEIGHT, 1, 8);
-    const small = rowsThatFit(todayRoom(844 - 94 - 460, 42) - 50, COMPACT_ROW_HEIGHT, 1, 8);
+    const pro = rowsThatFit(todayRoom(874 - 94 - 460, 44) - 30, COMPACT_ROW_HEIGHT, 1, 8);
+    const small = rowsThatFit(todayRoom(812 - 94 - 460, 44) - 30, COMPACT_ROW_HEIGHT, 1, 8);
     expect(COMPACT_ROW_HEIGHT).toBe(56);
     expect(pro).toBe(3);
     expect(small).toBe(2);

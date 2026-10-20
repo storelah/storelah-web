@@ -23,7 +23,7 @@ import type { AppsResponse } from "@storelah/shared/api/contracts";
 
 import { useDisplayPrefs } from "@/ui/display-prefs";
 import { GlassSurface } from "@/ui/GlassSurface";
-import { PressableScale } from "@/ui/Pressable";
+import { MIN_TARGET, PressableScale } from "@/ui/Pressable";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
 import { DARK_INK, HOME, RADII, SPACE, TEXT } from "@/ui/tokens";
 
@@ -38,8 +38,13 @@ const PILL_X = 14;
 const PILL_Y = 6;
 /** A name's line height (the title role). */
 const NAME_LINE = TEXT.title.lineHeight;
-/** The switcher's height at the default text size: a name on its glass pill. */
-export const SWITCHER_HEIGHT = NAME_LINE + PILL_Y * 2;
+/** The pill's height at the default text size: the name's 30 pt line and 6 pt over and under it, 42 pt as in the reference. */
+const PILL_HEIGHT = NAME_LINE + PILL_Y * 2;
+/**
+ * The switcher's height at the default text size: a 44 pt row of touch targets ("+ New"'s, and the names' with their
+ * hit slop), the 42 pt pill centred in it.
+ */
+export const SWITCHER_HEIGHT = Math.max(MIN_TARGET, PILL_HEIGHT);
 
 /** What the switcher reads of an app: its key and its name. */
 type SwitcherApp = Pick<AppsResponse["apps"][number], "slug" | "name">;
@@ -62,6 +67,12 @@ export function AppSwitcher({ apps, progress, selected, onSelect, onNew }: Props
   const measure = useCallback((i: number, x: number, width: number) => {
     setBases((prev) => (prev[i]?.x === x && prev[i]?.width === width ? prev : { ...prev, [i]: { x, width } }));
   }, []);
+  // The names' line as drawn (taller with larger text): the pill is that and PILL_Y over and under it. A pill taller
+  // than the row (very large text) gets the difference as the switcher's own padding, so it is never clipped.
+  const [nameLine, setNameLine] = useState<number>(NAME_LINE);
+  const onNameLine = useCallback((h: number) => setNameLine((prev) => (prev === h ? prev : h)), []);
+  const pillHeight = nameLine + PILL_Y * 2;
+  const overhang = Math.max(0, (pillHeight - Math.max(MIN_TARGET, nameLine)) / 2);
   // Every app, then "+ New" at apps.length.
   const count = apps.length + 1;
   const indexes = Array.from({ length: count }, (_, i) => i);
@@ -91,10 +102,10 @@ export function AppSwitcher({ apps, progress, selected, onSelect, onNew }: Props
   });
 
   return (
-    <View style={styles.clip} accessibilityRole="tablist" testID="home-switcher">
+    <View style={[styles.clip, { paddingVertical: overhang }]} accessibilityRole="tablist" testID="home-switcher">
       <Animated.View style={[styles.row, row]}>
         <Animated.View pointerEvents="none" style={[styles.pill, pill]} testID="home-switcher-pill">
-          <GlassSurface dark style={styles.glass} />
+          <GlassSurface dark style={[styles.glass, { height: pillHeight }]} testID="home-switcher-glass" />
         </Animated.View>
         {apps.map((app, i) => (
           <SwitcherItem
@@ -105,6 +116,7 @@ export function AppSwitcher({ apps, progress, selected, onSelect, onNew }: Props
             selected={i === selected}
             onSelect={onSelect}
             onMeasure={measure}
+            onNameLine={i === 0 ? onNameLine : undefined}
           />
         ))}
         <NewItem index={apps.length} progress={progress} onNew={onNew} onMeasure={measure} />
@@ -128,9 +140,11 @@ type ItemProps = {
   selected: boolean;
   onSelect: (index: number) => void;
   onMeasure: (index: number, x: number, width: number) => void;
+  /** Reports the name's line height as drawn (the first name only: they share a look). */
+  onNameLine?: (height: number) => void;
 };
 
-function SwitcherItem({ app, index, progress, selected, onSelect, onMeasure }: ItemProps) {
+function SwitcherItem({ app, index, progress, selected, onSelect, onMeasure, onNameLine }: ItemProps) {
   const near = (p: number) => {
     "worklet";
     return Math.max(0, 1 - Math.abs(p - index));
@@ -158,6 +172,7 @@ function SwitcherItem({ app, index, progress, selected, onSelect, onMeasure }: I
           allowFontScaling
           maxFontSizeMultiplier={TEXT_SCALE_CAP}
           numberOfLines={1}
+          onLayout={onNameLine ? (e) => onNameLine(Math.round(e.nativeEvent.layout.height)) : undefined}
           style={[styles.name, name]}
         >
           {app.name}
@@ -208,13 +223,15 @@ function NewItem({ index, progress, onNew, onMeasure }: NewItemProps) {
 
 const styles = StyleSheet.create({
   // A row parent, so the names keep their full width past the screen's edge (flexShrink 0) and are clipped there.
-  clip: { flexDirection: "row", overflow: "hidden", minHeight: SWITCHER_HEIGHT, paddingVertical: PILL_Y },
+  clip: { flexDirection: "row", overflow: "hidden", minHeight: SWITCHER_HEIGHT },
+  // As tall as its tallest target ("+ New"'s 44 pt), the names centred in it.
   row: { flexDirection: "row", alignItems: "center", gap: GAP, flexShrink: 0 },
-  // Behind the names, as tall as the row and PILL_Y over it each side; its left edge and width follow `progress`.
-  pill: { position: "absolute", left: 0, top: -PILL_Y, bottom: -PILL_Y },
-  glass: { flex: 1, borderRadius: RADII.pill, borderCurve: "continuous" },
+  // Behind the names, centred on the row as they are; its left edge and width follow `progress`, its height the name's
+  // line and PILL_Y over and under it (42 pt at the default size).
+  pill: { position: "absolute", left: 0, top: -PILL_Y, bottom: -PILL_Y, justifyContent: "center" },
+  glass: { borderRadius: RADII.pill, borderCurve: "continuous" },
   item: { flexShrink: 0 },
   name: TEXT.title,
-  newHit: { minHeight: 44, justifyContent: "center" },
+  newHit: { minHeight: MIN_TARGET, justifyContent: "center" },
   newText: TEXT.label,
 });

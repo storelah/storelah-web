@@ -293,16 +293,16 @@ describe("Home", () => {
         fireEvent(screen.getByTestId("home-glance-box"), "layout", { nativeEvent: { layout: { height: 276 } } });
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // The band: 852 − 469 sheet − 94 down to the orb's top = 289 pt, less the 42 pt switcher and the 12, 12 and 24 pt
-    // gaps: 199 pt, less the card's 30 pt head: 3 whole rows of 56 pt, never half of a fourth.
+    // The band: 852 − 469 sheet − 94 down to the orb's top = 289 pt, less the 44 pt switcher and the 12, 12 and 24 pt
+    // gaps: 197 pt, less the card's 30 pt head: 2 whole rows of 56 pt, never most of a third.
     glance(120);
     expect(sheet()).toHaveStyle({ height: 469 });
-    expect(listed()).toBe(3);
+    expect(listed()).toBe(2);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
     // A tall glance changes nothing below: it scrolls inside the sheet, its foot fading.
     glance(600);
     expect(sheet()).toHaveStyle({ height: 469 });
-    expect(listed()).toBe(3);
+    expect(listed()).toBe(2);
     expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
   });
 
@@ -349,6 +349,9 @@ describe("Home", () => {
     expect(names.getByText("Money")).toHaveStyle({ fontSize: TEXT.title.fontSize });
     // The selected name sits on a glass pill; "+ New" never does.
     expect(screen.getByTestId("home-switcher-pill")).toBeOnTheScreen();
+    // The reference's 42 pt pill (the name's 30 pt line, 6 pt over and under), centred in a 44 pt row of targets.
+    expect(screen.getByTestId("home-switcher-glass")).toHaveStyle({ height: 42 });
+    expect(screen.getByTestId("home-switcher")).toHaveStyle({ minHeight: 44 });
     fireEvent(screen.getByRole("button", { name: "New app" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
