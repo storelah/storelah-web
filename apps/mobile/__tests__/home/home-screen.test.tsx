@@ -12,10 +12,10 @@ import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-c
 
 import { HomeScreen } from "@/features/home/HomeScreen";
 import { TodayCardLoading } from "@/features/home/TodayCard";
-import { TopSheet } from "@/features/home/TopSheet";
 import { qk } from "@/lib/api/queries/keys";
 import { useHomeStore } from "@/store/home";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
+import { TEXT } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
@@ -283,9 +283,9 @@ describe("Home", () => {
       expect(text.props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
   });
 
-  it("lists as many of today's entries as fit under the sheet, fewer as the sheet grows to its cap", () => {
-    // An 852 pt screen: the sheet's own parts take 197 pt (59 status bar, 62 for the date with the wordmark beside it,
-    // 8 above the glance, 12 + 44 for "Open Money", 12 foot), so its cap (55 %, 468.6 pt) leaves the glance 271.6 pt.
+  it("holds the sheet at one height whatever the glance holds, scrolling a tall glance inside it", () => {
+    // An 852 pt screen: the sheet is 55 % of it, 469 pt. Its own parts take 193 pt (59 status bar, 62 for the date
+    // with the wordmark beside it, 44 for "Open Money", two 8 pt steps and the 12 pt foot), leaving the glance 276 pt.
     todayRows = Array.from({ length: 8 }, (_, i) => ({
       id: `r${i}`,
       seq: 20 - i,
@@ -293,24 +293,27 @@ describe("Home", () => {
       data: { date: TODAY, item: `Entry ${i}`, amount: 2, payment: "cash" },
     }));
     show();
+    const sheet = () => screen.getByTestId("home-sheet");
     const listed = () => within(screen.getByTestId("home-today")).queryAllByText(/^Entry \d$/).length;
     const glance = (height: number) =>
       act(() => {
+        fireEvent(screen.getByTestId("home-glance-box"), "layout", { nativeEvent: { layout: { height: 276 } } });
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // A short glance (120 pt): 852 − 317 sheet − 94 down to the orb's top = 441 pt of band, less the 42 pt switcher
-    // and the 12, 12 and 24 pt gaps: 351 pt, less the card's 50 pt head: 5 rows of 56 pt.
+    // The band: 852 − 469 sheet − 94 down to the orb's top = 289 pt, less the 42 pt switcher and the 12, 12 and 24 pt
+    // gaps: 199 pt, less the card's 50 pt head: 2 whole rows of 56 pt, never half of a third.
     glance(120);
-    expect(listed()).toBe(5);
+    expect(sheet()).toHaveStyle({ height: 469 });
+    expect(listed()).toBe(2);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
-    // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 149.4 pt for rows, so 2 whole rows,
-    // never half of a third.
+    // A tall glance changes nothing below: it scrolls inside the sheet, its foot fading.
     glance(600);
+    expect(sheet()).toHaveStyle({ height: 469 });
     expect(listed()).toBe(2);
     expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
   });
 
-  it("keeps the band's spacing fixed and grows the sheet so a short card ends 24 pt over the orb", () => {
+  it("keeps the band's spacing fixed", () => {
     show();
     const gaps = screen.getAllByTestId("home-band-gap");
     // Sheet to switcher 12 pt, switcher to card 12 pt; the foot runs to the bar's top edge, 20 pt at least (the orb
@@ -323,14 +326,6 @@ describe("Home", () => {
     expect(screen.getByTestId("home-scroll").props.contentContainerStyle).toEqual(
       expect.arrayContaining([{ flexGrow: 1 }, { paddingBottom: 98 }]),
     );
-    act(() => {
-      fireEvent(screen.getByTestId("home-today-slot"), "layout", { nativeEvent: { layout: { height: 150 } } });
-      fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height: 120 } } });
-    });
-    // 852 − 94 down to the orb = 758; less 12, the 42 pt switcher (a name on its glass pill) and 12, the 150 pt card
-    // and 24: the sheet is held at 518 pt, over its own 317 (how the sheet shares that out is sheetFill's,
-    // features/home/layout.ts).
-    expect(screen.UNSAFE_getByType(TopSheet).props.floor).toBe(518);
   });
 
   it("selects another app from the switcher and lists its open tasks", () => {
@@ -356,6 +351,9 @@ describe("Home", () => {
     show();
     const names = within(screen.getByTestId("home-switcher"));
     expect(names.getByText("+ New")).toBeOnTheScreen();
+    // Smaller and quieter than the app names (the label role, not the title), so it never reads as an app.
+    expect(names.getByText("+ New")).toHaveStyle({ fontSize: TEXT.label.fontSize, fontFamily: TEXT.label.fontFamily });
+    expect(names.getByText("Money")).toHaveStyle({ fontSize: TEXT.title.fontSize });
     // The selected name sits on a glass pill; "+ New" never does.
     expect(screen.getByTestId("home-switcher-pill")).toBeOnTheScreen();
     fireEvent(screen.getByRole("button", { name: "New app" }), "accessibilityAction", {
@@ -414,23 +412,26 @@ describe("Home", () => {
       createdAt: 0,
       ...over,
     });
-    mockCards = [
-      ended("n", "twenty", { held: true, needs: "choose", error: NEEDS_NOTICE }),
-      ended("x", "teh o", { discarded: true }),
-      ended("f", "zxq", { error: "Nothing was heard." }),
-    ];
-    show();
     const marks = (key: string) =>
       within(screen.getByTestId(`job-card-${key}`))
         .UNSAFE_getAllByType(HugeiconsIcon)
         .map((i) => i.props.icon);
-    expect(marks("n")).toContain(HelpCircleIcon);
+    // Two at a time: the band under the fixed sheet has room for two rows on this screen.
+    mockCards = [ended("x", "teh o", { discarded: true })];
+    show();
     expect(marks("x")).toContain(MinusSignIcon);
+    expect(marks("x")).not.toContain(CancelCircleIcon);
+    expect(within(screen.getByTestId("job-card-x")).getByText("Discarded")).toBeOnTheScreen();
+    screen.unmount();
+    mockCards = [
+      ended("n", "twenty", { held: true, needs: "choose", error: NEEDS_NOTICE }),
+      ended("f", "zxq", { error: "Nothing was heard." }),
+    ];
+    show();
+    expect(marks("n")).toContain(HelpCircleIcon);
     expect(marks("f")).toContain(CancelCircleIcon);
     expect(marks("n")).not.toContain(CancelCircleIcon);
-    expect(marks("x")).not.toContain(CancelCircleIcon);
     expect(screen.getByText(`Choose where to save. ${NEEDS_NOTICE}`)).toBeOnTheScreen();
-    expect(within(screen.getByTestId("job-card-x")).getByText("Discarded")).toBeOnTheScreen();
     expect(screen.getByText("Couldn't save. Nothing was heard.")).toBeOnTheScreen();
   });
 
@@ -533,6 +534,14 @@ describe("Home", () => {
     } finally {
       globalThis.fetch = before;
     }
+  });
+
+  it('heads an empty day with just "Today", no zero total over "Nothing yet today"', () => {
+    todayRows = [];
+    show();
+    expect(screen.getByText("Nothing yet today")).toBeOnTheScreen();
+    expect(screen.getByText("Today")).toBeOnTheScreen();
+    expect(screen.queryByText(/RM\s0\.00/)).toBeNull();
   });
 
   it("says when today's entries did not load, instead of showing an empty day", async () => {

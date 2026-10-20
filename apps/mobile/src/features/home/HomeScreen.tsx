@@ -12,22 +12,19 @@
 // back to the app it came from, so "+ New" is never the selected app.
 //
 // The band keeps the design's fixed spacing (features/home/layout.ts HOME_BAND): the switcher 12 pt under the sheet, the
-// Today card 12 pt under it, and the card's foot 24 pt over the orb's top. The sheet is as tall as the selected app's
-// glance, up to its cap, and the Today card lists as many whole rows as fit between it and the orb; whatever the card
-// leaves (a short list, or less than a row) grows the sheet, so nothing collects between the card and the bar.
+// Today card 12 pt under it, and the card's foot at least 24 pt over the orb's top. The sheet is one fixed height
+// (layout.ts sheetHeight), and the Today card lists as many whole rows as fit between it and the orb.
 //
-// "Open <app>" at the sheet's foot, or the glance pulled up past its end, opens the app page out of the sheet: the page fades in while the
-// sheet's white grows down over the band, both driven by Home's own transition progress, which also turns the tab bar
-// from the band's look to the glass in step (features/shell/home-shown.ts).
+// "Open <app>" at the sheet's foot opens the app page: it fades in over Home as the sheet's content fades out, driven by
+// Home's own transition progress, which also turns the tab bar from the band's look to the glass in step
+// (features/shell/home-shown.ts).
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, {
+import {
   useAnimatedReaction,
-  useAnimatedStyle,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withSequence,
@@ -65,7 +62,7 @@ import { COLORS, DarkInkProvider, HOME, SPACE } from "@/ui/tokens";
 import { AppSwitcher, SWITCHER_HEIGHT } from "./AppSwitcher";
 import { BinLayer } from "./BinFlight";
 import { ListenCard, ListeningHeader } from "./Listening";
-import { HOME_BAND, orbReach, sheetFloor, todayRoom } from "./layout";
+import { HOME_BAND, orbReach, sheetHeight, todayRoom } from "./layout";
 import { TodayCard, TodayCardLoading } from "./TodayCard";
 import { glanceComponents, homeCollection } from "./today";
 import { TopSheet } from "./TopSheet";
@@ -81,9 +78,6 @@ const NEW_RETURN_MS = 450;
 
 const NO_APPS: never[] = [];
 const NO_CARDS: never[] = [];
-
-/** How far the sheet's white grows over the band for a full pull (the rest comes with the page's transition). */
-const PULL_SHARE = 0.3;
 
 /**
  * Home's own stack transition, 0..1 of Home on screen, or null outside a native stack (tests). A screen in the stack
@@ -138,7 +132,6 @@ export function HomeScreen() {
   const tabBarInset = useFloatingTabBarInset();
   const barHeight = useFloatingTabBarHeight();
   const { height: screen } = useWindowDimensions();
-  const reduced = useReducedMotion();
   const homeShown = useHomeShown();
   const { state: session } = useSession();
   const setFocused = useHomeStore((s) => s.setFocused);
@@ -274,21 +267,12 @@ export function HomeScreen() {
   const tableKey = collection?.key;
   const openAll = useCallback(() => slug && router.push(LINKS.app(slug, "data", tableKey)), [router, slug, tableKey]);
 
-  // Opening the app out of the sheet. `pull` is the glance pulled past its end (TopSheet writes it); once the page is
-  // asked for, the white keeps what the pull gave it and grows with Home's transition until Home is out of sight.
-  const pull = useSharedValue(0);
-  const latch = useSharedValue(0);
+  // Opening the app out of the sheet: the sheet's content fades out with Home's transition until Home is out of sight.
   const opening = useSharedValue(false);
-  const grow = useDerivedValue(() => {
-    if (reduced) return 0;
-    const held = Math.max(pull.get(), latch.get()) * PULL_SHARE;
-    return opening.get() ? Math.max(held, 1 - homeShown.get()) : held;
-  }, [reduced]);
   // Out of sight under the page (its transition has ended): the sheet is itself again for the way back.
   const onHidden = useCallback(() => {
     opening.set(false);
-    latch.set(0);
-  }, [opening, latch]);
+  }, [opening]);
   useReportHomeShown(homeShown, onHidden);
   const open = useCallback(() => {
     if (!slug || opening.get()) return;
@@ -296,18 +280,14 @@ export function HomeScreen() {
     router.push(LINKS.appFromSheet(slug));
   }, [router, slug, opening]);
   const leave = useDerivedValue(() => (opening.get() ? 1 - homeShown.get() : 0));
-  const bandStyle = useAnimatedStyle(() => ({ opacity: 1 - grow.get() }));
 
-  // Today's room: the band under the sheet (at its own height for this app) down to the orb's top, less the switcher
-  // and the band's fixed gaps. The card's measured height then sets the sheet's floor: what the card leaves grows it.
-  const [sheetH, setSheetH] = useState<number | null>(null);
+  // Today's room: the band under the fixed sheet down to the orb's top, less the switcher and the band's fixed gaps.
   const [switcherH, setSwitcherH] = useState<number>(SWITCHER_HEIGHT);
   const [noticeH, setNoticeH] = useState(0);
-  const [cardH, setCardH] = useState<number | null>(null);
   const reach = screen - orbReach(barHeight, TAB_BAR_HEIGHT, ORB_SIZE) - noticeH;
-  const room = sheetH == null ? undefined : todayRoom(reach - sheetH, switcherH);
+  const room = todayRoom(reach - sheetHeight(screen), switcherH);
   // The page itself scrolls only when it is taller than the screen (very large text, the starters): otherwise a drag
-  // up on the sheet is the glance's (its own scroll, then its pull into the app page), never the page's.
+  // up on the sheet is the glance's own scroll, never the page's.
   const [pageH, setPageH] = useState({ content: 0, view: 0 });
   const overflows = pageH.content > pageH.view + 1;
   const onPageSize = useCallback((_w: number, h: number) => setPageH((p) => ({ ...p, content: h })), []);
@@ -316,13 +296,6 @@ export function HomeScreen() {
     setPageH((p) => ({ ...p, view }));
   }, []);
   const onSwitcher = useCallback((e: LayoutChangeEvent) => setSwitcherH(e.nativeEvent.layout.height), []);
-  // The listening card stands in for Today while recording: the sheet holds still under it.
-  const onCard = useCallback(
-    (e: LayoutChangeEvent) => {
-      if (!recording) setCardH(e.nativeEvent.layout.height);
-    },
-    [recording],
-  );
   const onNotice = useCallback((e: LayoutChangeEvent) => setNoticeH(e.nativeEvent.layout.height), []);
 
   const noApps = data != null && apps.length === 0;
@@ -331,13 +304,11 @@ export function HomeScreen() {
   // floating stack only shows while idle anyway, and flipping it would flash the stack over Home as a recording ends.
   const loadingApp = !!app && bundle.isPending;
   const inline = (!!bundle.data && !!collection) || loadingApp;
-  // Only under a card: the starters or a failure keep the sheet at its own height.
-  const floor = cardH != null && (inline || recording) ? sheetFloor(reach, switcherH, cardH) : 0;
   const setInline = useHomeStore((s) => s.setInline);
   useEffect(() => {
     setInline(inline);
   }, [inline, setInline]);
-  // Home is laid out in shares of the screen (the sheet's cap, the band, rows that fit over the orb), so its words grow
+  // Home is laid out in shares of the screen (the fixed sheet, the band, rows that fit over the orb), so its words grow
   // with Dynamic Type only to TEXT_SCALE_CAP: past that they were cut off. The app page and the lists keep the full range.
   return (
     <CapTextScale>
@@ -357,17 +328,12 @@ export function HomeScreen() {
         >
           {/* The sheet's white continues above it when the page is pulled down. */}
           <View pointerEvents="none" style={styles.overscroll} />
-          <View pointerEvents={recording ? "none" : "auto"} style={styles.sheetLayer}>
+          <View pointerEvents={recording ? "none" : "auto"}>
             <TopSheet
               bundle={bundle.data}
               appName={app?.name ?? null}
               onOpen={app ? open : null}
               today={today}
-              onHeight={setSheetH}
-              floor={floor}
-              pull={pull}
-              latch={latch}
-              grow={grow}
               leave={leave}
             >
               {/* A failed refetch over cached data keeps the data (Today does the same); only nothing at all is a failure. */}
@@ -397,7 +363,7 @@ export function HomeScreen() {
             </View>
           ) : null}
           <DarkInkProvider>
-            <Animated.View style={[styles.band, bandStyle]}>
+            <View style={styles.band}>
               <View style={styles.aboveSwitcher} testID="home-band-gap" />
               <View onLayout={onSwitcher}>
                 {recording ? (
@@ -407,7 +373,7 @@ export function HomeScreen() {
                 ) : null}
               </View>
               <View style={styles.belowSwitcher} testID="home-band-gap" />
-              <View onLayout={onCard} testID="home-today-slot">
+              <View testID="home-today-slot">
                 {recording ? (
                   <ListenCard meter={meter} />
                 ) : bundle.data && collection ? (
@@ -426,7 +392,7 @@ export function HomeScreen() {
               <View style={styles.foot} testID="home-band-gap" />
               {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
               <BinLayer stopped={recording} />
-            </Animated.View>
+            </View>
           </DarkInkProvider>
         </ScrollView>
       </GestureDetector>
@@ -437,11 +403,9 @@ export function HomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: HOME.band },
   overscroll: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000, backgroundColor: COLORS.bg },
-  // Over the band: the sheet's white grows down over it into the app page.
-  sheetLayer: { zIndex: 1 },
   content: { flexGrow: 1 },
   // Fills the screen under the sheet down to the bar's top edge. The gaps above and below the switcher are fixed; the
-  // foot runs from the card to the bar (the sheet's floor keeps it at HOME_BAND.aboveOrb over the orb).
+  // foot runs from the card to the bar (at least HOME_BAND.aboveOrb over the orb: the card lists only the rows that fit).
   band: { flexGrow: 1 },
   aboveSwitcher: { height: HOME_BAND.aboveSwitcher },
   belowSwitcher: { height: HOME_BAND.belowSwitcher },

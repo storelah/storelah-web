@@ -11,7 +11,7 @@ import { COLORS } from "@/ui/tokens";
 // back to.
 export const unstable_settings = { anchor: "index" };
 
-/** An app page opened from Home's sheet grows out of it: the page fades in over the sheet instead of sliding. */
+/** An app page opened from Home's sheet fades in over it instead of sliding. */
 const FROM_SHEET = { animation: "fade", animationDuration: SHEET_FADE_MS } as const;
 
 export default function AppsLayout() {

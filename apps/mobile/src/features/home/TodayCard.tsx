@@ -123,7 +123,8 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const parted = (at: number) => at < count - 1 || (loading && at < count);
   const empty = read && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
 
-  const sub = [list.when, read ? list.total : null].filter(Boolean).join(" · ");
+  // A day with nothing in it reads just "Today": no "RM 0.00" or "0 open" over "Nothing yet today".
+  const sub = [list.when, read && list.items.length > 0 ? list.total : null].filter(Boolean).join(" · ");
   return (
     <View style={styles.card} testID="home-today">
       <View style={styles.head} onLayout={onHead} testID="home-today-head">

@@ -28,7 +28,7 @@ export const LINKS = {
     ];
     return unbuilt(`/apps/${encodeURIComponent(slug)}${q.length > 0 ? `?${q.join("&")}` : ""}`);
   },
-  /** An app's overview opened from Home's sheet ("Open <app>", or the swipe up): it grows out of the sheet (a fade). */
+  /** An app's overview opened from Home's sheet ("Open <app>"): it fades in over Home. */
   appFromSheet: (slug: string) => unbuilt(`/apps/${encodeURIComponent(slug)}?from=${OPENED_FROM_SHEET}`),
   /** The Notifications tab (app/(tabs)/notifications); storelah://logs still lands there (app/logs.tsx). */
   notifications: unbuilt("/notifications"),

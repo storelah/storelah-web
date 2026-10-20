@@ -1,31 +1,28 @@
-// Home's layout maths (features/home/layout.ts): the sheet's glance grows with its content up to the cap, the Today
-// card lists whole rows only, and a scrolled glance is remembered by the card at its top.
+// Home's layout maths (features/home/layout.ts): the sheet is one fixed share of the screen, the Today card lists whole
+// rows only, and a scrolled glance is remembered by the card at its top.
 import {
   anchorAt,
-  glanceHeight,
   glanceScrolls,
   HOME_BAND,
-  HOME_SHEET_CAP,
+  HOME_SHEET_SHARE,
   offsetOf,
   orbReach,
   rowsThatFit,
-  sheetFill,
-  sheetFloor,
+  sheetHeight,
   todayRoom,
 } from "@/features/home/layout";
 import { COMPACT_ROW_HEIGHT } from "@/renderer/ListItem";
 
-describe("glanceHeight", () => {
-  it("follows the content below the cap, and stops at what the cap leaves above it", () => {
-    // 874 pt screen, 160 pt of the sheet's own parts: the glance may be 874 × 0.55 − 160 = 320.7 pt.
-    expect(glanceHeight(200, 160, 874)).toBe(200);
-    expect(glanceHeight(520, 160, 874)).toBeCloseTo(874 * HOME_SHEET_CAP - 160);
-    expect(glanceScrolls(520, glanceHeight(520, 160, 874))).toBe(true);
-    expect(glanceScrolls(200, glanceHeight(200, 160, 874))).toBe(false);
+describe("sheetHeight", () => {
+  it("is one fixed share of the screen, whatever the glance holds", () => {
+    expect(HOME_SHEET_SHARE).toBe(0.55);
+    expect(sheetHeight(852)).toBe(469);
+    expect(sheetHeight(874)).toBe(481);
   });
 
-  it("is never negative, however large the type", () => {
-    expect(glanceHeight(300, 900, 874)).toBe(0);
+  it("scrolls the glance only when its cards are taller than its box", () => {
+    expect(glanceScrolls(520, 272)).toBe(true);
+    expect(glanceScrolls(272.4, 272)).toBe(false);
   });
 });
 
@@ -49,6 +46,7 @@ describe("todayRoom", () => {
   it("leaves the card the band down to the orb less the switcher and the fixed gaps (12, 12, 24)", () => {
     // iPhone 18 Pro (874 pt): a 98 pt bar puts the orb's top 94 pt over the foot; a 470 pt sheet leaves 310 pt.
     expect(orbReach(98, 64, 56)).toBe(94);
+    expect(HOME_BAND).toEqual({ aboveSwitcher: 12, belowSwitcher: 12, aboveOrb: 24 });
     expect(todayRoom(874 - 94 - 470, 36)).toBe(226);
   });
 
@@ -63,26 +61,6 @@ describe("todayRoom", () => {
     expect(small).toBe(2);
     expect(todayRoom(100, 36)).toBe(16);
     expect(todayRoom(40, 36)).toBe(0);
-  });
-});
-
-describe("sheetFloor and sheetFill", () => {
-  it("grows the sheet so a short card ends 24 pt over the orb", () => {
-    // 780 pt down to the orb, a 36 pt switcher and a 56 pt empty card: the sheet is held at 780 − 12 − 36 − 12 − 56 − 24.
-    expect(sheetFloor(780, 36, 56)).toBe(640);
-    expect(HOME_BAND).toEqual({ aboveSwitcher: 12, belowSwitcher: 12, aboveOrb: 24 });
-    expect(sheetFloor(100, 36, 400)).toBe(0);
-  });
-
-  it("gives a capped glance the extra first, then the space above the date row", () => {
-    // 874 pt screen, 175 pt chrome: the cap leaves the glance 305.7 pt.
-    expect(sheetFill(200, 175, 874, 0)).toEqual({ glance: 200, spare: 0 });
-    expect(sheetFill(200, 175, 874, 500)).toEqual({ glance: 200, spare: 125 });
-    const capped = sheetFill(400, 175, 874, 520);
-    expect(capped.glance).toBe(345);
-    expect(capped.spare).toBe(0);
-    const roomy = sheetFill(400, 175, 874, 700);
-    expect(roomy).toEqual({ glance: 400, spare: 125 });
   });
 });
 

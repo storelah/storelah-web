@@ -170,10 +170,14 @@ function SwitcherItem({ app, index, progress, selected, onSelect, onMeasure }: I
 
 type NewItemProps = Pick<ItemProps, "index" | "progress" | "onMeasure"> & { onNew: () => void };
 
-/** "+ New": muted as an unselected name, lit as the swipe reaches it; it opens Build rather than being selected. */
+/**
+ * "+ New": smaller and quieter than the names (the label role in ink3), so it never reads as an app; lit as the swipe
+ * reaches it, and still a 44 pt target on the pager's last step. It opens Build rather than being selected.
+ */
 function NewItem({ index, progress, onNew, onMeasure }: NewItemProps) {
   const { increaseContrast } = useDisplayPrefs();
-  const { rest, selected: lit } = switcherInks(increaseContrast);
+  const lit = DARK_INK.ink;
+  const rest = increaseContrast ? DARK_INK.ink2 : DARK_INK.ink3;
   const name = useAnimatedStyle(() => ({
     color: interpolateColor(Math.max(0, 1 - Math.abs(progress.get() - index)), [0, 1], [rest, lit]),
   }));
@@ -187,12 +191,13 @@ function NewItem({ index, progress, onNew, onMeasure }: NewItemProps) {
         accessibilityLabel="New app"
         accessibilityHint="Opens the templates to start a new app"
         testID="home-switcher-new"
+        style={styles.newHit}
       >
         <Animated.Text
           allowFontScaling
           maxFontSizeMultiplier={TEXT_SCALE_CAP}
           numberOfLines={1}
-          style={[styles.name, name]}
+          style={[styles.newText, name]}
         >
           {NEW_APP_LABEL}
         </Animated.Text>
@@ -210,4 +215,6 @@ const styles = StyleSheet.create({
   glass: { flex: 1, borderRadius: RADII.pill, borderCurve: "continuous" },
   item: { flexShrink: 0 },
   name: TEXT.title,
+  newHit: { minHeight: 44, justifyContent: "center" },
+  newText: TEXT.label,
 });
