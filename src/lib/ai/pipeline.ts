@@ -1037,7 +1037,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
         return {};
       });
       stage("history", Date.now() - h0);
-      const fixed = recoverDecimals(target.fields, entries, transcript, history);
+      const fixed = recoverDecimals(target.fields, entries, transcript, history, undefined, locale.currency);
       if (fixed.fixes.length) {
         entries = fixed.rows;
         readings = fixed.fixes;

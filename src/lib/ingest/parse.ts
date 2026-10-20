@@ -337,6 +337,15 @@ const UNITS: Record<string, string> = {
   page: "pages", pages: "pages", step: "steps", steps: "steps", lap: "laps", laps: "laps",
 };
 
+/**
+ * Units said with "a" or "an" for one of them ("an hour", "a kilo", "a km"): measures only, never a count word ("a
+ * cup of", "a set of", "a page") where "a" is the article of a name.
+ */
+const A_UNITS = new Set(["hour", "hr", "minute", "kilo", "kilogram", "kg", "km", "kilometer", "kilometre", "mile", "liter", "litre", "meter", "metre", "gram"]);
+
+/** Scale words after digits: "1.2 juta", "2 million", "3 bilion" ("k", "thousand", "ribu", "hundred" as well). */
+const DIGIT_SCALES: Record<string, number> = { thousand: 1000, ribu: 1000, hundred: 100, ratus: 100, million: 1_000_000, juta: 1_000_000, billion: 1_000_000_000, bilion: 1_000_000_000 };
+
 /** One-word Malay quantities: "sejam" = one hour, "sekilo" = one kilo. */
 const SE_UNITS: Record<string, [number, string]> = { sejam: [1, "h"], sekilo: [1, "kg"], seminit: [1, "min"] };
 
@@ -407,6 +416,9 @@ function numWord(w: string): NumWord | null {
     case "seratus": return { kind: "hundred", n: -100 }; // "se-" = one hundred, never multiplies what came before
     case "thousand": case "ribu": return { kind: "thousand", n: 1000 };
     case "seribu": return { kind: "thousand", n: -1000 };
+    case "million": case "juta": return { kind: "thousand", n: 1_000_000 };
+    case "sejuta": return { kind: "thousand", n: -1_000_000 };
+    case "billion": case "bilion": return { kind: "thousand", n: 1_000_000_000 };
     case "dozen": return { kind: "dozen", n: 12 };
   }
   return null;
@@ -608,11 +620,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
         if (nx.t === "k" && nx.s === tok.e) {
           value *= 1000;
           end++;
-        } else if (nx.t === "thousand" || nx.t === "ribu") {
-          value *= 1000;
-          end++;
-        } else if (nx.t === "hundred" || nx.t === "ratus") {
-          value *= 100;
+        } else if (nx.t in DIGIT_SCALES) {
+          value = Math.round(value * DIGIT_SCALES[nx.t] * 100) / 100;
           end++;
         }
       }
@@ -620,9 +629,11 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     }
     if (tok.kind !== "word") return null;
     let j = i;
-    // "a hundred", "a dozen", "a half", "an hour" (no: "an" only before half/hundred/thousand/dozen)
+    // "an hour", "a kilo": one of a measure (A_UNITS), the unit read after it as for "1 hour".
+    if ((tok.t === "a" || tok.t === "an") && toks[i + 1] && !used[i + 1] && A_UNITS.has(toks[i + 1].t)) return { value: 1, end: i + 1 };
+    // "a hundred", "a dozen", "a half", "a million"
     let lead = 0;
-    if ((tok.t === "a" || tok.t === "an") && toks[i + 1] && !used[i + 1] && ["hundred", "thousand", "dozen", "half", "quarter"].includes(toks[i + 1].t)) {
+    if ((tok.t === "a" || tok.t === "an") && toks[i + 1] && !used[i + 1] && ["hundred", "thousand", "million", "billion", "dozen", "half", "quarter"].includes(toks[i + 1].t)) {
       lead = 1;
       j = i + 1;
     }
@@ -672,10 +683,10 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       } else if (nw.kind === "thousand") {
         if (nw.n < 0) {
           if (last !== null) break;
-          total += 1000;
+          total += -nw.n;
         } else {
           if (last === null) break;
-          total += (group || 1) * 1000;
+          total += (group || 1) * nw.n;
           group = 0;
         }
       } else if (nw.kind === "dozen") {
@@ -1173,8 +1184,10 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (u && u in UNITS && !(u === "x" && toks[n.end].s !== toks[n.end - 1].e && n.value > 20)) {
       // "g" and "l" are units only right after digits ("500g", "2l"): spoken alone they are letters.
       if (!((u === "g" || u === "l") && toks[n.end].s !== toks[n.end - 1].e)) {
-        push("quantity", n.value, i, n.end + 1, u);
-        i = n.end;
+        // "an hour and a half", "satu jam setengah", "2 hours and a half": the fraction said after the unit.
+        const f = fractionAfter(n.end + 1);
+        push("quantity", f ? n.value + f.value : n.value, i, f ? f.end : n.end + 1, u);
+        i = (f ? f.end : n.end + 1) - 1;
         continue;
       }
     }

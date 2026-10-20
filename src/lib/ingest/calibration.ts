@@ -14,8 +14,9 @@
  *   discarded                   wrong (it was held as an entry and the person threw it away), unless it was held for a
  *                               reason that is not where it goes, so throwing it away says the entry was unwanted, not
  *                               that the table was wrong: a routed entry held for missing details (decision.unfilled) or
- *                               for a number that reads two ways (decision.decimalsRecovered), a question with no value in
- *                               it (decision.rescued.asksWithoutValue), or an entry that names nothing
+ *                               for a number that reads two ways (decision.decimalsRecovered), for numbers the check
+ *                               could not match to what was said even on a second reading (decision.numberCheck.held),
+ *                               a question with no value in it (decision.rescued.asksWithoutValue), or an entry that names nothing
  *                               (decision.rescued.noSubject). A thin entry (rescued.thinEntry) still counts: it is held
  *                               because the person's habits or the decision model doubt the table
  *   failed / processing / held  not counted
@@ -109,6 +110,7 @@ export async function loadCalibration(tenantId: string): Promise<CalibrationTabl
                 = coalesce(decision->'suggestions'->0->>'collectionId', decision->'target'->>'collectionId')
             when status = 'discarded'
               and not (decision ? 'unfilled' or decision ? 'decimalsRecovered')
+              and not coalesce((decision->'numberCheck'->>'held')::boolean, false)
               and not coalesce(decision->'rescued' ? 'asksWithoutValue' or decision->'rescued' ? 'noSubject', false) then false
           end as ok
         from captures

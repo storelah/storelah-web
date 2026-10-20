@@ -151,9 +151,14 @@ export function againstDirection(said: MoneyDirection | null, table: MoneyDirect
   return !!said && !!table && said !== table;
 }
 
-/** Money coming to the speaker, said of one amount: income, a salary, a sale, a payment received. English and Malay. */
+/**
+ * Money coming to the speaker, said of one amount: income, a salary, a sale, a payment received, a gift to them
+ * ("<someone> gave me 50"), cashback or a refund. English and Malay.
+ */
 const IN_WORDS =
-  /(?:^|[^\p{L}])(?:income|incomes|received|receive|receiving|salary|salaries|wage|wages|earned|earn|earning|earnings|got\s+paid|get\s+paid|paid\s+me|gaji|pendapatan|terima(?!\s+kasih)|menerima|diterima|dapat\s+gaji|upah|hasil)(?![\p{L}])/iu;
+  /(?:^|[^\p{L}])(?:income|incomes|received|receive|receiving|salary|salaries|wage|wages|earned|earn|earning|earnings|(?:got|get|gets|getting|being)\s+paid|paid\s+(?:me|us)|(?:gave|give|gives|giving|sent|send|sends|transferred)\s+(?:me|us)|sold|sell|sells|selling|cashback|cash\s+back|refund\s+of|refunded\s+(?:me|us)|gaji|pendapatan|terima(?!\s+kasih)|menerima|diterima|dapat|jual|menjual|dijual|upah|hasil)(?![\p{L}])/iu;
+/** Phrases with a spending word inside that say money coming in ("got paid", "paid me"): left out before OUT_WORDS is read. */
+const PAID_TO_SPEAKER = /(?:^|[^\p{L}])(?:(?:got|get|gets|getting|being)\s+paid|paid\s+(?:me|us))(?![\p{L}])/giu;
 /** Money going from the speaker, said of one amount: spending, paying, buying. English and Malay. */
 const OUT_WORDS =
   /(?:^|[^\p{L}])(?:spent|spend|spending|spends|paid|pay|paying|pays|bought|buy|buying|bayar|membayar|dibayar|beli|membeli|belanja|habis)(?![\p{L}])/iu;
@@ -167,7 +172,7 @@ export function clauseDirection(clause: string): MoneyDirection | null {
   const owed = entryDirection(clause);
   if (owed) return owed;
   const incoming = IN_WORDS.test(clause);
-  // "paid me" is money coming in, not the speaker paying.
-  const outgoing = OUT_WORDS.test(clause.replace(/(?:^|[^\p{L}])paid\s+me(?![\p{L}])/giu, " "));
+  // "paid me", "got paid" are money coming in, not the speaker paying.
+  const outgoing = OUT_WORDS.test(clause.replace(PAID_TO_SPEAKER, " "));
   return incoming === outgoing ? null : incoming ? "in" : "out";
 }

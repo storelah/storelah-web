@@ -228,6 +228,14 @@ test("a phrase ending in a homophone reads as the number the person said in that
   assert.equal(repairFromPast("soto ayam tree 5", past).text, "soto ayam tree 5");
   assert.equal(repairFromPast("soto ayam tree", ["soto ayam special"]).text, "soto ayam tree");
   assert.equal(repairFromPast("soto ayam", past).text, "soto ayam");
+  // "free" and "fire" at the end of a phrase are the words themselves, whatever was said there before.
+  assert.equal(repairFromPast("parking at mall free", ["parking at mall 4"]).text, "parking at mall free");
+  assert.equal(repairFromPast("Coffee at work was free", ["coffee at work was 3"]).text, "Coffee at work was free");
+  assert.equal(repairFromPast("house on fire", ["house on 5"]).text, "house on fire");
+  assert.deepEqual(repairFromPast("parking at mall free", ["parking at mall 4"]).fixes, []);
+  // The phrase-end homophones still read: "won" and "ate" as "tree" does.
+  assert.equal(repairFromPast("kopi ais won", ["kopi ais 2"]).text, "kopi ais one");
+  assert.equal(repairFromPast("nasi lemak ate", ["nasi lemak 6"]).text, "nasi lemak eight");
 });
 
 test("a currency word that opens a name is not money for the word before it when another number is the amount", () => {

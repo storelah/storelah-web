@@ -66,6 +66,8 @@ describe("memory and calibration read the person's own history", { skip }, () =>
       await cap("forty", "discarded", visits, { suggestions: [{ collectionId: visits }], rescued: { noSubject: true }, rawConfidence: 0.91 }, 0.91);
       await cap("Rex checkup 4050", "discarded", visits, { target: { collectionId: visits }, decimalsRecovered: [{ field: "cost", from: 4050, to: 40.5 }], rawConfidence: 0.93 }, 0.93);
       await cap("Rex checkup details", "discarded", visits, { target: { collectionId: visits }, unfilled: "nothing_found", rawConfidence: 0.94 }, 0.94);
+      await cap("Rex checkup 40 and 2", "discarded", visits, { target: { collectionId: visits }, numberCheck: { kinds: ["unsaid"], held: true, still: ["unsaid"] }, rawConfidence: 0.97 }, 0.97);
+      await cap("Rex checkup 40 and 3", "discarded", orders, { suggestions: [{ collectionId: orders }], numberCheck: { kinds: ["unsaid"], held: false }, rawConfidence: 0.15 }, 0.15);
       // Held because the habits doubt the table: thrown away, that table was wrong.
       await cap("Bo 300", "discarded", visits, { suggestions: [{ collectionId: visits }], rescued: { thinEntry: true }, rawConfidence: 0.75 }, 0.75);
       await cap("unrelated words entirely", "saved", orders, { target: { collectionId: orders }, rawConfidence: 0.95 }, 0.95);
@@ -127,8 +129,10 @@ describe("memory and calibration read the person's own history", { skip }, () =>
     assert.equal(table.right[at(0.3)], 0, "a discarded hold is wrong");
     assert.equal(table.n[at(0.75)], 1, "a discarded thin entry was held for its table");
     assert.equal(table.right[at(0.75)], 0);
-    assert.equal(table.n[at(0.9)], 0, "a discarded question, entry naming nothing, two-way number or unfilled hold says nothing of routing");
-    assert.equal(table.n.reduce((a, b) => a + b, 0), 4, "the failed and the saved captures are not counted");
+    assert.equal(table.n[at(0.9)], 0, "a discarded question, entry naming nothing, two-way number, number-check hold or unfilled hold says nothing of routing");
+    assert.equal(table.n[at(0.15)], 1, "a number check that passed on the second reading did not hold it: the discard counts");
+    assert.equal(table.right[at(0.15)], 0);
+    assert.equal(table.n.reduce((a, b) => a + b, 0), 5, "the failed and the saved captures are not counted");
   });
 
   test("a failed lookup logs a code, never the query's bound transcript or tenant id", async () => {

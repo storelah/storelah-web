@@ -20,6 +20,7 @@ import type { Field } from "@/lib/db/schema";
 import { isNoteLike } from "./plan";
 import { cleanTextValue } from "./record";
 import { nameFields, type SaidRows } from "./names";
+import { minorFactor } from "./parse";
 
 type Row = Record<string, unknown>;
 const numeric = (f: Pick<Field, "type">) => f.type === "currency" || f.type === "number";
@@ -173,8 +174,11 @@ function suspect(v: unknown, transcript: string): v is number {
  * one whose cents reading would itself be unusual. Returns the rows (with the hundredths reading) and what was changed.
  * A real large amount ("rent 1850", a new phone) passes the same test, so a change here is only ever a second reading:
  * the pipeline holds the entry and asks which one (held-reason.ts amountQuestion).
+ *
+ * A money field's minor unit is its currency's (the field's own, else `currency`, the tenant's): thousandths for KWD,
+ * none for JPY, so a field in a currency with no minor unit is never read this way. Other numbers read as hundredths.
  */
-export function recoverDecimals(fields: Field[], rows: Row[], transcript: string, history: Record<string, number[]>, minHistory = 5): { rows: Row[]; fixes: DecimalFix[] } {
+export function recoverDecimals(fields: Field[], rows: Row[], transcript: string, history: Record<string, number[]>, minHistory = 5, currency?: string): { rows: Row[]; fixes: DecimalFix[] } {
   const fixes: DecimalFix[] = [];
   const out = rows.map((r) => {
     let row = r;
@@ -185,7 +189,9 @@ export function recoverDecimals(fields: Field[], rows: Row[], transcript: string
       if (h.length < minHistory) continue;
       const p10 = quantile(h, 0.1);
       const p90 = quantile(h, 0.9);
-      const cents = Math.round(v) / 100;
+      const factor = f.type === "currency" ? minorFactor(f.options?.currency || currency) : 100;
+      if (factor <= 1) continue;
+      const cents = Math.round(v) / factor;
       if (v > 10 * p90 && cents >= p10 / 3 && cents <= p90 * 3) {
         row = { ...row, [f.key]: cents };
         fixes.push({ field: f.key, from: v, to: cents });

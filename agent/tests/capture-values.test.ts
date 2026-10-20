@@ -289,6 +289,27 @@ test("a decimal-comma locale reads space-grouped thousands as one number, never 
   assert.deepEqual(vals("lot 4 200 pommes", fr).map((x) => x.value), [4, 200]);
 });
 
+test("scale words and one of a unit: million, juta, billion, bilion, an hour, satu jam setengah", () => {
+  const rv = (t: string) => vals(t).map((x) => [x.role, x.value, x.unit ?? null]);
+  assert.deepEqual(rv("house two million ringgit"), [["amount", 2000000, "ringgit"]]);
+  assert.deepEqual(rv("house 2 million ringgit"), [["amount", 2000000, "ringgit"]]);
+  assert.deepEqual(rv("car RM1.2 juta"), [["amount", 1200000, "RM"]]);
+  assert.deepEqual(vals("car 1.2 juta").map((x) => x.value), [1200000]);
+  assert.deepEqual(vals("rumah sejuta").map((x) => x.value), [1000000]);
+  assert.deepEqual(vals("tanah 3 bilion").map((x) => x.value), [3000000000]);
+  assert.deepEqual(vals("one million two hundred thousand").map((x) => x.value), [1200000]);
+  assert.deepEqual(vals("beli kereta 80 ribu").map((x) => x.value), [80000]);
+  assert.deepEqual(vals("seribu").map((x) => x.value), [1000]);
+  assert.deepEqual(rv("yoga an hour"), [["quantity", 1, "hour"]]);
+  assert.deepEqual(rv("yoga an hour and a half"), [["quantity", 1.5, "hour"]]);
+  assert.deepEqual(rv("satu jam setengah"), [["quantity", 1.5, "jam"]]);
+  assert.deepEqual(rv("2 hours and a half"), [["quantity", 2.5, "hours"]]);
+  assert.deepEqual(rv("walked a km"), [["quantity", 1, "km"]]);
+  // "a" before a count word is the article of a name, not one of it.
+  assert.deepEqual(vals("a cup of coffee 5 ringgit").map((x) => x.value), [5]);
+  assert.deepEqual(rv("5 km half marathon")[0], ["quantity", 5, "km"], "a half that names the next word is not the unit's fraction");
+});
+
 test("the tenant's locale decides the order of a numeric date", () => {
   assert.deepEqual(vals("dentist 3/4", { ...ctx, locale: "en-US" }).map((x) => x.value), ["2026-03-04"]);
   assert.deepEqual(vals("dentist 3/4", { ...ctx, locale: "en-GB" }).map((x) => x.value), ["2026-04-03"]);
@@ -313,6 +334,17 @@ test("decimal recovery: a spoken whole number far above the person's usual amoun
   // Works on any numeric field, with that field's own history.
   const water = recoverDecimals(PLANTS.fields, [{ plant: "fern", water_ml: 25050 }], "fern 25050", { water_ml: [150, 200, 220, 250, 300, 250] });
   assert.equal(water.rows[0].water_ml, 250.5);
+});
+
+test("decimal recovery reads a money field in its currency's minor unit: none for JPY, thousandths for KWD", () => {
+  const rows = [{ product: "candle", price: 1569 }];
+  // JPY has no minor unit: 1569 yen is never a second reading.
+  assert.deepEqual(recoverDecimals(TILL.fields, rows, "candle 1569", { price: [3.5, 4, 6.2, 8, 9.9, 12, 15, 22, 28, 30] }, 5, "JPY").fixes, []);
+  const yenField = table([field("product", "Product", "text"), field("price", "Price", "currency", { currency: "JPY" })]);
+  assert.deepEqual(recoverDecimals(yenField.fields, rows, "candle 1569", { price: [3.5, 4, 6.2, 8, 9.9, 12, 15, 22, 28, 30] }).fixes, []);
+  // KWD has thousandths: 1569 reads as 1.569 against a history of 0.5 to 3.
+  const kwd = recoverDecimals(TILL.fields, rows, "candle 1569", { price: [0.5, 0.8, 1, 1.2, 1.5, 2, 2.5, 3] }, 5, "KWD");
+  assert.deepEqual(kwd.fixes, [{ field: "price", from: 1569, to: 1.569 }]);
 });
 
 // ---------- lists and repeats ----------
@@ -465,6 +497,10 @@ describe("tenant locale profile and near-duplicate captures (database)", { skip 
     // A device that reports only one of the two locks nothing: the next one that reports both still sets the profile.
     await locale.adoptDeviceLocale(tenantId, { locale: "ja-JP" });
     await locale.adoptDeviceLocale(tenantId, { timeZone: "Asia/Tokyo" });
+    locale.invalidateTenantLocale(tenantId);
+    assert.equal((await locale.tenantLocale(tenantId)).seen, false);
+    // One whose region names no currency locks nothing either: the default currency would stay for good.
+    await locale.adoptDeviceLocale(tenantId, { locale: "en-001", timeZone: "UTC" });
     locale.invalidateTenantLocale(tenantId);
     assert.equal((await locale.tenantLocale(tenantId)).seen, false);
     await locale.adoptDeviceLocale(tenantId, { locale: "en-GB", timeZone: "Europe/London" });

@@ -142,6 +142,35 @@ describe("numberCheck leaves alone", () => {
     // The direction only matters when the table has one.
     assert.deepEqual(check("income 1500 ringgit, spent 30 ringgit on rice", SPEND, [{ item: "rice", amount: 30, date: null }]), [{ kind: "dropped", value: 1500 }]);
   });
+
+  test("numbers said with a scale word or as one of a unit are said", () => {
+    const ASSETS = [field("asset", "Asset", "text"), field("value", "Value", "currency")];
+    const YOGA = [field("activity", "Activity", "text"), field("mins", "Minutes", "number", { unit: "minutes" })];
+    const HOURS = [field("activity", "Activity", "text"), field("hours", "Hours", "number", { unit: "hours" })];
+    clean("house two million ringgit", ASSETS, [{ asset: "house", value: 2000000 }]);
+    clean("house 2 million ringgit", ASSETS, [{ asset: "house", value: 2000000 }]);
+    clean("car 1.2 juta", ASSETS, [{ asset: "car", value: 1200000 }]);
+    clean("kereta RM1.2 juta", ASSETS, [{ asset: "kereta", value: 1200000 }]);
+    clean("tanah 3 bilion", ASSETS, [{ asset: "tanah", value: 3000000000 }]);
+    clean("yoga an hour", YOGA, [{ activity: "yoga", mins: 60 }]);
+    clean("yoga an hour and a half", YOGA, [{ activity: "yoga", mins: 90 }]);
+    clean("yoga an hour and a half", HOURS, [{ activity: "yoga", hours: 1.5 }]);
+    clean("yoga satu jam setengah", YOGA, [{ activity: "yoga", mins: 90 }]);
+    clean("rent 1.5k", ASSETS, [{ asset: "rent", value: 1500 }]);
+    // A unit said with "a" the parser has no unit for: the value may be that one, so it is not flagged.
+    clean("away a week", SLEEP, [{ what: "away", days: 7 }]);
+    // Still flagged: a value no said number makes, with no scale word or such unit in the entry.
+    assert.deepEqual(kinds(check("yoga 45 minutes", YOGA, [{ activity: "yoga", mins: 50 }])), ["unsaid"]);
+  });
+
+  test("money coming in beside spending, in a table of spending, is not dropped", () => {
+    const way = (t: string, rows: Record<string, unknown>[]) => assert.deepEqual(check(t, SPEND, rows, ctx, "out"), [], t);
+    way("got paid 1500 ringgit today and spent 30 ringgit on lunch", [{ item: "lunch", amount: 30, date: null }]);
+    way("Ali gave me 50 ringgit, spent 20 on petrol", [{ item: "petrol", amount: 20, date: null }]);
+    way("Ali gave me 50 ringgit, spent 20 ringgit on petrol", [{ item: "petrol", amount: 20, date: null }]);
+    way("sold my bike for 300 ringgit, bought a helmet 80 ringgit", [{ item: "helmet", amount: 80, date: null }]);
+    way("dapat RM50 dari mak, beli nasi RM8", [{ item: "nasi", amount: 8, date: null }]);
+  });
 });
 
 describe("checkedReading (EXTRACT mocked)", () => {
@@ -217,5 +246,10 @@ describe("clauseDirection", () => {
     for (const c of ["income 1500 ringgit", "received 200 from Jo", "salary 4000", "gaji RM3000", "Ali owes me 50", "dapat gaji 2000"]) assert.equal(clauseDirection(c), "in", c);
     for (const c of ["spent 30 ringgit on rice", "paid 12 for parking", "bayar RM50 parking", "beli baju RM60", "I owe Jo 20"]) assert.equal(clauseDirection(c), "out", c);
     for (const c of ["coffee 5 ringgit", "terima kasih, kopi 3", "she paid me 40 and I paid 10"]) assert.equal(clauseDirection(c), null, c);
+  });
+
+  test("got paid is money coming in, and so are gifts, sales, cashback and refunds with no receiving word", () => {
+    for (const c of ["got paid 1500 ringgit today", "get paid 2000 on Friday", "being paid 300 for the job", "Ali gave me 50 ringgit", "sold my old phone for 200", "5 ringgit cashback", "refund of 30 ringgit", "terima RM100", "dapat 50", "jual kek RM30"]) assert.equal(clauseDirection(c), "in", c);
+    for (const c of ["paid 12 for parking", "I paid the bill 80", "spent 20 on petrol"]) assert.equal(clauseDirection(c), "out", c);
   });
 });

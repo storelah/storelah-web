@@ -282,7 +282,13 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
 const numberToken = (w: string) => /^\p{N}/u.test(w) || isNumberWord(w);
 
 /**
- * The last word of `text` read as a number when it is a strong homophone ("tree", "free", "won", "ate", "fire"), the
+ * Strong homophones read at the very end of an entry (`repairFromPast`, `repairPhraseEnd`). Not "free" (a price of
+ * nothing: "parking at mall free") or "fire" ("house on fire"): at the end of a phrase they are the word itself.
+ */
+const PHRASE_END: Record<string, string> = { tree: "three", won: "one", ate: "eight" };
+
+/**
+ * The last word of `text` read as a number when it is a phrase-end homophone ("tree", "won", "ate"), the
  * text says no number yet, and one of the person's past entries (`past`, their saved or confirmed transcripts that read
  * like this one) is the same words with a number in that place: "<words> tree" after "<words> 7". The
  * person's own wording decides, never a list of items. At least two words must lead to it: one shared word ("<name>
@@ -292,7 +298,7 @@ const numberToken = (w: string) => /^\p{N}/u.test(w) || isNumberWord(w);
 export function repairFromPast(text: string, past: readonly string[]): { text: string; fixes: HomophoneFix[] } {
   const toks = tokens(text);
   const last = toks[toks.length - 1];
-  const to = last ? STRONG[last.word] : undefined;
+  const to = last ? PHRASE_END[last.word] : undefined;
   if (!last || !to || toks.length < 3 || toks.some((t) => numberToken(t.word))) return { text, fixes: [] };
   if (!/^[\s.,!?]*$/.test(text.slice(last.end))) return { text, fixes: [] };
   const head = toks.slice(0, -1).map((t) => t.word);
@@ -305,9 +311,6 @@ export function repairFromPast(text: string, past: readonly string[]): { text: s
   const fix = { from, to: withCase(from, to), index: last.start };
   return { text: text.slice(0, last.start) + fix.to + text.slice(last.end), fixes: [fix] };
 }
-
-/** Strong homophones read at the very end of an entry (`repairPhraseEnd`). Not "free" (a price of nothing) or "fire". */
-const PHRASE_END: Record<string, string> = { tree: "three", won: "one", ate: "eight" };
 
 /**
  * Words that make the phrase before a final homophone something other than an item's name: pronouns and question words

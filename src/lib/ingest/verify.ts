@@ -9,7 +9,8 @@
  *              between units (2 weeks = 14 days, 5 lbs = 2.27 kg; minor units for money when a minor-unit word is said),
  *              not a product, quotient, sum or difference of said numbers, not a percentage of one. A value that is two
  *              separate said numbers joined into one decimal ("14 and 2" read as 14.2, "50 ringgit and 10" as 50.1) is
- *              always flagged.
+ *              always flagged. Not flagged at all when the entry says a scale word ("two million", "1.2 juta") or one
+ *              of a unit ("an hour", "satu jam") the parser did not read into a value: the value may be that number.
  *   dropped    an amount said with a currency word or sign that no row's money field holds and no row's money value is
  *              made from (a total, change, a split), when the entry says two or more such amounts. Not an amount whose
  *              own clause says its money goes the other way than the table's (direction.ts: "income 1500" beside
@@ -110,6 +111,8 @@ function saidNumbers(transcript: string, parsed: ParsedValues): { values: number
     if (c.role === "date" || c.role === "datetime" || !isNum(c.value)) continue;
     separate.push(c.value);
     values.push(c.value, ...(c.parts ?? []));
+    // "5k" read as a distance outside money is also five thousand said (a "rent 1.5k" the model reads as 1500).
+    if (c.unit === "k") values.push(c.value * 1000);
     if (c.role === "amount" && c.unit) money.push({ value: c.value, span: c.span });
   }
   for (const m of transcript.matchAll(/\d+(?:[.,]\d+)?/g)) {
@@ -117,6 +120,25 @@ function saidNumbers(transcript: string, parsed: ParsedValues): { values: number
     if (Number.isFinite(v)) values.push(v);
   }
   return { values: [...new Set(values)], separate, money };
+}
+
+/**
+ * A scale word ("two million", "1.2 juta", "80 ribu", "3k") or one of a unit said with "a", "an" or "satu" ("an hour",
+ * "satu jam setengah") that the parser did not read into a value: the entry says a number the parser could not, so a
+ * value the said numbers do not make is not evidence of an unsaid one.
+ */
+const SCALE_OR_ONE_UNIT =
+  /(?<![\p{L}])(?:hundred|thousand|million|billion|ratus|ribu|juta|bilion|sejuta|seribu|seratus)(?![\p{L}])|\d\s*k(?![\p{L}])|(?<![\p{L}])(?:a|an|satu|one)\s+(?:hour|hr|minute|min|kilo|kilogram|kg|km|kilometer|kilometre|mile|liter|litre|meter|metre|gram|jam|minit|week|day|month|year)s?(?![\p{L}])/giu;
+
+function unreadNumberWords(transcript: string, parsed: ParsedValues): boolean {
+  const lower = transcript.toLowerCase();
+  if (lower.length !== transcript.length) return lower.search(SCALE_OR_ONE_UNIT) >= 0;
+  for (const m of lower.matchAll(SCALE_OR_ONE_UNIT)) {
+    const at = m.index ?? 0;
+    const read = parsed.candidates.some((c) => c.span[0] <= at && at + m[0].length <= c.span[1]);
+    if (!read) return true;
+  }
+  return false;
 }
 
 /** The factors a money field may hold a said amount in: its minor unit, when the entry names one ("50 pence", "80 sen"). */
@@ -189,6 +211,8 @@ const occurrences = (text: string, phrase: string) => {
 export function numberCheck(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[], direction: MoneyDirection | null = null): NumberFlag[] {
   const flags: NumberFlag[] = [];
   const said = saidNumbers(transcript, parsed);
+  // A number said in words the parser did not read (a scale word, "an hour"): the model's value may be that number.
+  const unread = unreadNumberWords(transcript, parsed);
   const minor = minorFactors(transcript);
   // Worked out from what was said, once per kind of field: money never mixes units.
   let moneyCombos: number[] | null = null;
@@ -212,7 +236,7 @@ export function numberCheck(transcript: string, parsed: ParsedValues, fields: Fi
         flags.push({ kind: "unsaid", field: f.key, value: v, joined: true });
         continue;
       }
-      if (!combos(f).some((c) => near(v, c))) flags.push({ kind: "unsaid", field: f.key, value: v });
+      if (!unread && !combos(f).some((c) => near(v, c))) flags.push({ kind: "unsaid", field: f.key, value: v });
     }
   }
 
