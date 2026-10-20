@@ -26,8 +26,29 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1792405015680,
-      "tag": "0003_captures_recorded_at",
+      "when": 1792316858251,
+      "tag": "0003_tenant_locale",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792317357065,
+      "tag": "0004_captures_transcript_trgm",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792461311572,
+      "tag": "0005_tenant_locale_ensure",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792473824850,
+      "tag": "0006_captures_recorded_at",
       "breakpoints": true
     }
   ]

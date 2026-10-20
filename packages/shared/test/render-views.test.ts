@@ -5,7 +5,7 @@ import { type FilterCollection, pageFilterParams, parsePageFilters } from "../sr
 import { chipFilterParams, chipItems, chipOn, toggleChip } from "../src/render/filter-chips";
 import { funnelBandColor, funnelConversion, funnelShare, funnelTint } from "../src/render/funnel";
 import { LEADERBOARD_PERIOD, leaderLabel, leaderRatios } from "../src/render/leaderboard";
-import { streakBest, streakChip, streakDayName, streakDays, streakRule } from "../src/render/streak";
+import { streakBest, streakChip, streakDayName, streakDays, streakRule, streakUnit } from "../src/render/streak";
 
 const choices = [
   { value: "food", label: "Food" },
@@ -61,6 +61,19 @@ test("streak wording, rule and chip", () => {
   assert.equal(streakDayName("2026-10-05"), "5 Oct");
   assert.equal(streakDays(1), "day");
   assert.equal(streakDays(0), "days");
+  // The label names a counted day: the count goes on its "day", never "7 days of day" or "0 days of day at 2 L".
+  assert.equal(streakUnit(7), "days");
+  assert.equal(streakUnit(1, " "), "day");
+  assert.equal(streakUnit(7, "day"), "days");
+  assert.equal(streakUnit(0, "day at 2 L"), "days at 2 L");
+  assert.equal(streakUnit(0, "Days at 2 L"), "days at 2 L");
+  assert.equal(streakUnit(1, "day at 2 L"), "day at 2 L");
+  assert.equal(streakUnit(8, "workout day"), "workout days");
+  assert.equal(streakUnit(7, "active day"), "active days");
+  assert.equal(streakUnit(3, "day of journaling"), "days of journaling");
+  assert.equal(streakUnit(10, "workout"), "workout days");
+  assert.equal(streakUnit(1, "workout"), "workout day");
+  assert.equal(streakUnit(2, "Sunday run"), "Sunday run days");
   assert.equal(streakBest({ best: 0 }), "No streak yet: start today");
   assert.equal(streakBest({ best: 1 }), "Best 1 day");
   assert.equal(streakRule({}, undefined), null);

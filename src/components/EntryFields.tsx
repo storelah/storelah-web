@@ -18,6 +18,7 @@ import { LocationInput } from "@/components/LocationInput";
 import type { Field } from "@/lib/db/schema";
 import { APP_TZ, formatValue } from "@/lib/format";
 import { localIso, zonedInstant } from "@/lib/ingest/clock";
+import { MAX_FIELD_TEXT } from "@storelah/shared/registry/fields";
 
 type Column = Pick<Field, "key" | "label" | "type" | "options">;
 
@@ -157,6 +158,7 @@ export function FieldInput({
       className={className}
       type={numeric ? "number" : field.type === "date" ? "date" : datetime ? "datetime-local" : "text"}
       step="any"
+      maxLength={field.type === "text" ? MAX_FIELD_TEXT : undefined}
       inputMode={numeric ? "decimal" : undefined}
       value={value == null ? "" : datetime ? localInput(value) : String(value)}
       onChange={(e) => {

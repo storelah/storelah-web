@@ -8,6 +8,7 @@ import { currentTenantId } from "@/lib/db/tenant";
 import { rateLimit } from "@/lib/rate-limit";
 import { withUsageRequest } from "@/lib/usage/context";
 import { timeRequest } from "@/lib/usage/queue";
+import { jsonObject } from "@/lib/route-checks";
 
 export const maxDuration = 300;
 
@@ -19,7 +20,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/apps/[slug]/vie
   const denied = await guardApi();
   if (denied) return denied;
   const { slug } = await ctx.params;
-  const body = (await req.json().catch(() => ({}))) as { request?: unknown };
+  const body = ((await jsonObject(req)) ?? {}) as { request?: unknown };
   const request = typeof body.request === "string" ? body.request.trim() : "";
   if (request.length < MIN_DESIGN_REQUEST_CHARS) return NextResponse.json({ error: "Describe the view you want." }, { status: 400 });
   if (request.length > MAX_PROMPT_CHARS) return NextResponse.json({ error: PROMPT_TOO_LONG }, { status: 400 });

@@ -20,7 +20,7 @@ export function SummaryCard({
   config: SummaryCardConfig & SummaryCompareConfig;
   value: number;
   field?: Field;
-  /** The previous period's figure, when the card compares (`compare: "previous"`). */
+  /** The previous period's figure up to the same point, when the card compares (`compare: "previous"`). */
   previous?: number | null;
   /** The app palette's series colours; the first fills a colour card (`card: "color"`). */
   colors?: string[];

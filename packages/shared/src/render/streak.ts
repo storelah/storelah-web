@@ -12,13 +12,20 @@ export const streakDayName = (day: string) => `${Number(day.slice(8, 10))} ${MON
 export const streakDays = (n: number) => (n === 1 ? "day" : "days");
 
 /**
- * What follows the count: "days", or "days of workouts" with a label that adds something. A label that only says
- * "day" ("8 days of day") or repeats the title ("Active days" over "active day") is left out.
+ * The words after the figure, from the config's `label` (what a counted day is called): a label that names the day
+ * takes the count on that word ("day at 2 L" -> "days at 2 L", "workout day" -> "workout days", "day" -> "days"); any
+ * other label describes the days ("workout" -> "workout days"); no label is just "days". A label that, less its "day",
+ * only repeats the card's title ("active day" under "Active days", "workouts" under "Workout streak") is left out, so
+ * the card says "days".
  */
-export function streakUnit(n: number, label: string | undefined, title: string): string {
-  const extra = label?.trim();
-  const adds = !!extra && !/^days?$/i.test(extra) && !repeatsTitle(extra, title);
-  return `${streakDays(n)}${adds ? ` of ${extra}` : ""}`;
+export function streakUnit(n: number, label?: string, title?: string): string {
+  const days = streakDays(n);
+  const said = label?.trim();
+  if (!said) return days;
+  const day = /\bdays?\b/i;
+  // The label less its "day" word repeats the title ("workout day" under "Workout streak"): the card just says "days".
+  if (title !== undefined && repeatsTitle(said.replace(/\bdays?\b/gi, " "), title)) return days;
+  return day.test(said) ? said.replace(day, days) : `${said} ${days}`;
 }
 
 /** The rule of a minimum-per-day streak ("2,000 ml or more a day"), or null for an entry-a-day streak. */

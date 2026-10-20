@@ -4,12 +4,15 @@
 // connections open while someone speaks. A typed entry goes as JSON; a recording goes from its file as multipart
 // (expo-file-system's uploadAsync, in a background session on iOS so leaving the app mid-upload does not cut it).
 // A thrown request is "no connection" to the queue; a 401 also ends the session, as every other API call does.
+// Every upload carries the phone's locale and time zone (x-locale, x-time-zone, from Intl): the tenant's first capture
+// adopts them as its currency, time zone and locale.
 import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
 
 import { routes } from "@storelah/shared/api/routes";
+import { localeHeaders } from "@storelah/shared/capture/locale";
 import type { CaptureLook, UploadReply } from "@storelah/shared/capture/queue-core";
-import type { OutboxItem } from "@storelah/shared/capture/outbox-core";
+import { recordedAt, type OutboxItem } from "@storelah/shared/capture/outbox-core";
 import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
 import { API_URL, authHeaders, failureOf } from "@/lib/api/client";
@@ -50,24 +53,32 @@ export const MISSING_RECORDING: UploadReply = {
   json: { error: "This recording is no longer on this phone." },
 };
 
-/** Sends one outbox entry: typed entries as JSON `{text, appId?, key}`, recordings as multipart from their file. */
+/**
+ * Sends one outbox entry: typed entries as JSON `{text, appId?, key, recordedAt}`, recordings as multipart from their
+ * file. `recordedAt` (when it was made) dates the entry on the server, however late it is sent.
+ */
 export async function uploadCapture(item: OutboxItem): Promise<UploadReply> {
   return item.kind === "voice" ? uploadRecording(item) : uploadText(item);
 }
 
 async function uploadText(item: OutboxItem): Promise<UploadReply> {
-  const headers = await authHeaders({ "content-type": "application/json", accept: "application/json" });
+  const headers = await authHeaders({
+    "content-type": "application/json",
+    accept: "application/json",
+    ...localeHeaders(),
+  });
   headers.set(CAPTURE_KEY_HEADER, item.key);
   const res = await fetch(`${API_URL}${routes.capture()}`, {
     method: "POST",
     headers,
     credentials: "omit",
-    // recordedAt: when it was typed, so a late upload is never tagged with where the phone is by then (locate.ts).
+    // recordedAt: when it was typed, so a late upload is dated when it was made and never tagged with where the phone
+    // is by then (locate.ts).
     body: JSON.stringify({
       text: item.text ?? "",
       ...(item.appId ? { appId: item.appId } : {}),
       key: item.key,
-      recordedAt: item.createdAt,
+      recordedAt: recordedAt(item),
     }),
   });
   if (!res.ok) await authFailure(res.clone(), headers);
@@ -81,7 +92,7 @@ async function knownOffline(): Promise<boolean> {
 }
 
 /**
- * POST multipart: `audio` (the WAV file), `key` and `appId` fields, with the cookie, x-client and x-capture-key
+ * POST multipart: `audio` (the WAV file), `key`, `appId` and `recordedAt` fields, with the cookie, x-client and x-capture-key
  * headers. Offline it answers "no connection" without starting: a background session would otherwise wait for the
  * network silently, and the card could not say it is waiting for one.
  */
@@ -91,8 +102,9 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
   if (!uri || !info?.exists) return MISSING_RECORDING;
   if (await knownOffline()) return { status: 0, json: null };
 
-  const headers = await authHeaders({ accept: "application/json" });
+  const headers = await authHeaders({ accept: "application/json", ...localeHeaders() });
   headers.set(CAPTURE_KEY_HEADER, item.key);
+  const at = recordedAt(item);
   const plain: Record<string, string> = {};
   headers.forEach((value, name) => (plain[name] = value));
   // On iOS the multipart body is written whole to Caches/uploads/ and left there: it goes once the request settles.
@@ -101,7 +113,7 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
     uploadType: FileSystem.FileSystemUploadType.MULTIPART,
     fieldName: "audio",
     mimeType: item.mime ?? "audio/wav",
-    parameters: { key: item.key, recordedAt: String(item.createdAt), ...(item.appId ? { appId: item.appId } : {}) },
+    parameters: { key: item.key, ...(item.appId ? { appId: item.appId } : {}), ...(at ? { recordedAt: at } : {}) },
     headers: plain,
     sessionType: FileSystem.FileSystemSessionType.BACKGROUND,
   }).finally(() => releaseUploadCopy(uri));

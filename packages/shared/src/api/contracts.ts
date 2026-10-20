@@ -193,11 +193,15 @@ export const BuildRequest = Type.Object({
 });
 /** One chunk of the AI SDK UI message stream. */
 export const BuildChunk = Type.Object({ type: Type.String() });
-/** JSON `{text, appId?, key?}`, or multipart `audio` + `appId` + `key` (sent as FormData, not checked here). */
+/**
+ * JSON `{text, appId?, key?, recordedAt?}`, or multipart `audio` + `appId` + `key` + `recordedAt` (sent as FormData, not
+ * checked here). `recordedAt`: when the entry was made (ISO 8601, outbox-core recordedAt); the capture is dated from it.
+ */
 export const CaptureRequest = Type.Object({
   text: Type.String({ maxLength: 2000 }),
   appId: Type.Optional(Type.String()),
   key: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_-]{8,64}$" })),
+  recordedAt: Type.Optional(Type.String()),
 });
 export const CaptureAccepted = Type.Object({
   captureId: Type.String(),

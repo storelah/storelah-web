@@ -18,6 +18,8 @@ import { recordRequest, recordStep } from "@/lib/usage/queue";
 import { UNFILLED_PREFIX, type HeldPlaceOption } from "@/lib/held-reason";
 import { hasCaptureFollowers, publishCapture } from "./capture-events";
 import { readStage, readStageDetail } from "./stages";
+import { failureCode } from "./capture-log";
+import { envNum } from "./config";
 import { createCaptureJobs, DEFAULTS, type CaptureStore, type JobRow, type NewJob } from "./jobs";
 
 /**
@@ -48,6 +50,7 @@ const jobColumns = {
   status: t.captures.status,
   attempts: t.captures.attempts,
   updatedAt: t.captures.updatedAt,
+  createdAt: t.captures.createdAt,
 };
 
 const asJob = (r: Omit<JobRow, "kind"> & { kind: string }): JobRow => ({ ...r, kind: r.kind === "voice" ? "voice" : "text" });
@@ -123,7 +126,7 @@ function publishFinal(tenantId: string, id: string) {
   if (!hasCaptureFollowers(id)) return;
   void captureView(tenantId, id)
     .then((view) => view && publishCapture(id, { type: "final", view }))
-    .catch((e: Error) => console.warn(`capture ${id}: final view not published: ${e.message}`));
+    .catch((e: unknown) => console.warn(`capture ${id}: final view not published: ${failureCode(e)}`));
 }
 
 /** A capture's stage timings (captures.timings) as latency steps, so the dashboard shows where one ingestion's time goes. */
@@ -156,7 +159,7 @@ function saveTranscript(row: JobRow, text: string) {
     .update(t.captures)
     .set({ transcript: text })
     .where(ownRow(row))
-    .catch((e: Error) => console.warn(`capture ${row.id}: transcript not saved early: ${e.message}`));
+    .catch((e: unknown) => console.warn(`capture ${row.id}: transcript not saved early: ${failureCode(e)}`));
 }
 
 /**
@@ -181,7 +184,7 @@ function stageWriter(row: JobRow) {
           .set({ stage, stageDetail, ...(routedTo ? { collectionId: routedTo } : {}) })
           .where(ownRow(row)),
       )
-      .catch((e: Error) => console.warn(`capture ${row.id}: stage ${stage} not saved: ${e.message}`));
+      .catch((e: unknown) => console.warn(`capture ${row.id}: stage ${stage} not saved: ${failureCode(e)}`));
   };
 }
 
@@ -213,6 +216,8 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
       audio,
       appId: row.appId ?? undefined,
       captureId: row.id,
+      // Dated from when it was made, not from this attempt (a resumed job, a retry, an entry sent late from the outbox).
+      recordedAt: row.createdAt,
       queuedMs,
       // The request's own timings belong to the first attempt only (a retry or a resumed job has no request).
       receiveMs: row.attempts === 1 ? extra?.receiveMs : undefined,
@@ -236,41 +241,61 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
   });
 }
 
-const num = (v: string | undefined, fallback: number) => {
-  const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? n : fallback;
-};
-
 type Global = { captureJobs?: ReturnType<typeof createCaptureJobs<CaptureJobExtra>>; captureSweep?: ReturnType<typeof setInterval> };
 const g = globalThis as unknown as Global;
 
-/** This process's capture queue. CAPTURE_JOB_CONCURRENCY, CAPTURE_JOB_MAX_ATTEMPTS and CAPTURE_JOB_STALE_MS tune it. */
+/**
+ * This process's capture queue. CAPTURE_JOB_CONCURRENCY, CAPTURE_JOB_MAX_ATTEMPTS, CAPTURE_JOB_STALE_MS and
+ * CAPTURE_JOB_RETRY_MS tune it (src/lib/ingest/jobs.ts lists what the queue does and does not survive).
+ */
 export function captureJobs() {
   return (g.captureJobs ??= createCaptureJobs<CaptureJobExtra>({
     store: pgCaptureStore,
     process: processCapture,
-    concurrency: num(process.env.CAPTURE_JOB_CONCURRENCY, DEFAULTS.concurrency),
-    maxAttempts: num(process.env.CAPTURE_JOB_MAX_ATTEMPTS, DEFAULTS.maxAttempts),
-    staleMs: num(process.env.CAPTURE_JOB_STALE_MS, DEFAULTS.staleMs),
+    ...captureJobSettings(),
   }));
 }
 
-const SWEEP_MS = 60_000;
-const FIRST_SWEEP_MS = 5_000;
+/**
+ * The queue's and the resume sweep's settings from the environment (defaults in brackets):
+ *  - CAPTURE_JOB_CONCURRENCY [4]: jobs run at once in this process;
+ *  - CAPTURE_JOB_MAX_ATTEMPTS [3]: attempts before a capture is failed (or held in its routed table);
+ *  - CAPTURE_JOB_STALE_MS [180000]: a "processing" row untouched this long is picked up again by a sweep;
+ *  - CAPTURE_JOB_RETRY_MS [2000]: the first retry's delay after a thrown attempt (doubles each time);
+ *  - CAPTURE_JOB_SWEEP_MS [60000]: how often the sweep runs; CAPTURE_JOB_FIRST_SWEEP_MS [5000]: the first one after boot;
+ *  - CAPTURE_JOB_SWEEP_LIMIT [100]: rows one sweep picks up at most (oldest first).
+ * A value that is not a number of at least 1 keeps the default (envNum, src/lib/ingest/config.ts).
+ */
+export function captureJobSettings(e: Record<string, string | undefined> = process.env) {
+  const num = (name: string, fallback: number) => envNum(name, fallback, 1, e);
+  return {
+    concurrency: num("CAPTURE_JOB_CONCURRENCY", DEFAULTS.concurrency),
+    maxAttempts: num("CAPTURE_JOB_MAX_ATTEMPTS", DEFAULTS.maxAttempts),
+    staleMs: num("CAPTURE_JOB_STALE_MS", DEFAULTS.staleMs),
+    retryDelayMs: num("CAPTURE_JOB_RETRY_MS", DEFAULTS.retryDelayMs),
+    sweepMs: num("CAPTURE_JOB_SWEEP_MS", SWEEP_DEFAULTS.sweepMs),
+    firstSweepMs: num("CAPTURE_JOB_FIRST_SWEEP_MS", SWEEP_DEFAULTS.firstSweepMs),
+    sweepLimit: Math.floor(num("CAPTURE_JOB_SWEEP_LIMIT", SWEEP_DEFAULTS.sweepLimit)),
+  };
+}
+
+export const SWEEP_DEFAULTS = { sweepMs: 60_000, firstSweepMs: 5_000, sweepLimit: 100 } as const;
 
 /**
- * Resumes abandoned captures shortly after boot, then once a minute (a job that hung, or one an instance that went
- * away had claimed). Idempotent: a second call does nothing. Timers are unref'd so they never keep a process alive.
+ * Resumes abandoned captures shortly after boot (CAPTURE_JOB_FIRST_SWEEP_MS), then every CAPTURE_JOB_SWEEP_MS (a job
+ * that hung, or one an instance that went away had claimed). Idempotent: a second call does nothing. Timers are
+ * unref'd so they never keep a process alive.
  */
 export function startCaptureSweeper() {
   if (g.captureSweep) return;
+  const { sweepMs, firstSweepMs, sweepLimit } = captureJobSettings();
   const sweep = () =>
     captureJobs()
-      .resume()
+      .resume(sweepLimit)
       .then((n) => n > 0 && console.info(`capture jobs: resumed ${n} unfinished capture(s)`))
-      .catch((e: Error) => console.warn(`capture jobs: resume sweep failed: ${e.message}`));
-  setTimeout(sweep, FIRST_SWEEP_MS).unref?.();
-  g.captureSweep = setInterval(sweep, SWEEP_MS);
+      .catch((e: unknown) => console.warn(`capture jobs: resume sweep failed: ${failureCode(e)}`));
+  setTimeout(sweep, firstSweepMs).unref?.();
+  g.captureSweep = setInterval(sweep, sweepMs);
   g.captureSweep.unref?.();
 }
 

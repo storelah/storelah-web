@@ -8,6 +8,7 @@ import { ChartComponent } from "@/components/renderer/ChartComponent";
 import { FormComponent } from "@/components/renderer/FormComponent";
 import { TableComponent } from "@/components/renderer/TableComponent";
 import { Eyebrow, PageTitle } from "@/components/ui";
+import { requirePageAccess } from "@/lib/access";
 import { localToday } from "@/lib/format";
 import { DOC_SECTIONS, type DocSection } from "./catalog";
 import { AppTile } from "@/components/AppIcon";
@@ -184,7 +185,9 @@ function demos(today: string): Record<string, DocVariant[]> {
  * The components docs (/docs): every component an app can have, with live examples, and the app icons. Reached from
  * the Templates page, which it sits under (the back link); not in the main navigation.
  */
-export default function DocsPage() {
+export default async function DocsPage() {
+  // The page gates itself: the layout's gate does not run again on a client-side navigation.
+  await requirePageAccess();
   const byId = demos(localToday());
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-[220px_minmax(0,1fr)]">

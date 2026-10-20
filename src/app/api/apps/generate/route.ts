@@ -8,6 +8,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { withUsageRequest } from "@/lib/usage/context";
 import { timeRequest } from "@/lib/usage/queue";
+import { jsonObject } from "@/lib/route-checks";
 
 export const maxDuration = 300;
 
@@ -15,7 +16,7 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
-  const body = (await req.json().catch(() => ({}))) as { prompt?: unknown };
+  const body = ((await jsonObject(req)) ?? {}) as { prompt?: unknown };
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   if (prompt.length < 5) return NextResponse.json({ error: "Describe the app you want in a sentence or two." }, { status: 400 });
   if (prompt.length > MAX_PROMPT_CHARS) return NextResponse.json({ error: PROMPT_TOO_LONG }, { status: 400 });

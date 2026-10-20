@@ -13,8 +13,13 @@
  * Before migration 0001 (UNIQUE auth_users.tenant_id) can run, no tenant may have two users. When one does, it stops
  * with the counts and the remedy (scripts/split-shared-tenants.ts) instead of failing on a unique violation.
  *
- * Holds a session advisory lock throughout, so two deploys at once take turns. Connects with DATABASE_DIRECT_URL
- * (DDL and the lock need a real session, not PgBouncer), else DATABASE_URL. Prints counts and object names only.
+ * Migration statements wait at most DB_MIGRATE_LOCK_TIMEOUT (10s) for a table lock, so an ALTER TABLE queued behind a
+ * long transaction fails the step (the old deployment keeps serving; retry the deploy) instead of stalling every reader
+ * of that table.
+ *
+ * Holds a session advisory lock while it reads and migrates, so two deploys at once take turns. Connects with
+ * DATABASE_DIRECT_URL (DDL and the lock need a real session, not PgBouncer), else DATABASE_URL. Prints counts and object
+ * names only.
  *
  * Usage: pnpm db:migrate            adopt (when needed) and migrate
  *        pnpm db:migrate --dry-run  report what it would do; writes nothing
@@ -27,7 +32,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
-import { classify, describeDbError, pendingAfter, type LastRow } from "./migrate-plan";
+import { classify, describeDbError, migrateLockTimeout, pendingAfter, type LastRow } from "./migrate-plan";
 
 const MIGRATIONS_FOLDER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../drizzle");
 const BASELINE_TAG = "0000_baseline";
@@ -55,8 +60,10 @@ async function main(): Promise<number> {
 
   const client = new Client({ connectionString });
   await client.connect();
+  let locked = false;
   try {
     await client.query("select pg_advisory_lock($1)", [LOCK_KEY]);
+    locked = true;
 
     const hasTable = async (qualified: string) =>
       (await client.query<{ ok: boolean }>("select to_regclass($1) is not null as ok", [qualified])).rows[0].ok;
@@ -127,11 +134,14 @@ async function main(): Promise<number> {
       log(`recorded ${BASELINE_TAG} as applied: this database was migrated with the old 0000-0030 chain, which the baseline equals.`);
     }
 
+    // Only for drizzle's transaction (the advisory lock above may wait as long as it takes).
+    const lockTimeout = migrateLockTimeout(process.env.DB_MIGRATE_LOCK_TIMEOUT);
+    await client.query(`set lock_timeout = '${lockTimeout}'`);
     await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
     log(pending.length ? `applied ${pending.length} migration(s).` : "nothing to apply.");
     return 0;
   } finally {
-    await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => {});
+    if (locked) await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => {});
     await client.end();
   }
 }

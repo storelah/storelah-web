@@ -63,7 +63,7 @@ Rows. A per-user physical table would need DDL at runtime, per-table RLS, per-ta
 | calendar | the visible month, grouped by day in SQL | up to 31 rows |
 | apps grid | newest 6 rows of each app's first table, one lateral query | 6 rows per app |
 
-`occurred_at` exists because JSONB cannot give an index for a key that differs per collection. The trigger `records_set_occurred_at` copies the value of the collection's date field into it (falling back to `created_at`), so period filters, calendar ranges and date sorting are plain index range scans. `record_ts(text)` parses a stored date and returns null instead of failing. The time zone is Asia/Kuala_Lumpur everywhere (`APP_TZ` in `src/lib/format.ts` and inside `record_ts`).
+`occurred_at` exists because JSONB cannot give an index for a key that differs per collection. The trigger `records_set_occurred_at` copies the value of the collection's date field into it (falling back to `created_at`), so period filters, calendar ranges and date sorting are plain index range scans. `record_ts(text)` parses a stored date and returns null instead of failing. Dates resolve, display and group in one zone, Asia/Kuala_Lumpur (`APP_TZ` in `src/lib/format.ts` and inside `record_ts`): the form, the records routes, the period queries and the capture pipeline's "today" (`ENTRY_TZ` in `src/lib/ingest/record.ts`). The tenant's own time zone (`tenants.time_zone`, adopted from the device) is stored but does not date entries yet; it moves to it only together with display and queries.
 
 Field keys are always bound as parameters (`data->>$1`), never spliced into SQL.
 

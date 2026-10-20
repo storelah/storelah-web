@@ -2,8 +2,8 @@
  * Speech-to-text vocabulary echo, and filler-only fragments.
  *
  * Both speech routes send the user's own app and table names to the ASR as a recognition hint (the voice agent as
- * Qwen realtime `corpus.text`, agent/speech/qwen-stt.ts; the web capture as xAI key terms through OpenRouter when
- * OPENROUTER_STT_KEYTERMS=true, src/lib/ai/asr.ts). On noise, echo or a near-silent clip the model sometimes returns that
+ * Qwen realtime `corpus.text`, agent/speech/qwen-stt.ts; the web capture as xAI key terms through OpenRouter, on by
+ * default, src/lib/ai/asr.ts and src/lib/ingest/keyterms.ts). On noise, echo or a near-silent clip the model sometimes returns that
  * hint as if it had been said: on 2026-10-06 a voice-channel turn came back as "Car Maintenance Log, Maintenance Logs,
  * Daily Spending Tracker, Expenses, … Daily Summary. Uh, cafe. I just spent …", and a pending entry was logged from it.
  *
@@ -14,6 +14,8 @@
  *
  * Pure and fast (one tokenizer pass per call); shared by the agent and the web pipeline.
  */
+import { repairNumberHomophones, type HomophoneFix, type NumberContext } from "./homophones";
+
 
 /** Names in a row that make a leaked list (a person rarely says three of their table names back to back). */
 export const MIN_RUN = 3;
@@ -56,68 +58,86 @@ const PREFIXES = [["names", "the", "speaker", "may", "say"], ["names", "the", "s
 /** Joiners allowed between names in a run; they do not count as names. */
 const JOINERS = new Set(["and", "or", "dan", "atau"]);
 
-function phrasesOf(vocabulary: readonly string[]): string[][] {
+type Phrase = { words: string[]; index: number };
+
+function phrasesOf(vocabulary: readonly string[]): Phrase[] {
   const seen = new Set<string>();
-  const out: string[][] = [];
-  for (const name of vocabulary) {
+  const out: Phrase[] = [];
+  vocabulary.forEach((name) => {
     const words = wordsOf(name);
     const key = words.join(" ");
-    if (words.length === 0 || seen.has(key)) continue;
+    if (words.length === 0 || seen.has(key)) return;
     seen.add(key);
-    out.push(words);
-  }
+    // The place among the distinct phrases, so "the next term of the hint" is index + 1 even past a duplicate.
+    out.push({ words, index: out.length });
+  });
   // Longest first, so "Daily Spending Tracker" wins over "Spending".
-  return out.sort((a, b) => b.length - a.length);
+  return out.sort((a, b) => b.words.length - a.words.length);
 }
 
-function matchAt(tokens: Token[], i: number, phrases: string[][]): number {
+/** The phrase that starts at token i (its length and its place in the vocabulary), or null. */
+function matchAt(tokens: Token[], i: number, phrases: Phrase[]): Phrase | null {
   for (const p of phrases) {
-    if (i + p.length > tokens.length) continue;
+    if (i + p.words.length > tokens.length) continue;
     let ok = true;
-    for (let k = 0; k < p.length; k++) {
-      if (tokens[i + k].word !== p[k]) {
+    for (let k = 0; k < p.words.length; k++) {
+      if (tokens[i + k].word !== p.words[k]) {
         ok = false;
         break;
       }
     }
-    if (ok) return p.length;
+    if (ok) return p;
   }
-  return 0;
+  return null;
 }
 
 /**
  * Removes every leaked vocabulary list (≥ MIN_RUN names in a row) from `text`. Returns the rest, trimmed; "" when only
  * filler (or nothing) remains. A transcript with no such run comes back unchanged.
+ *
+ * `minRun` raises the run length. `ordered` is for a vocabulary that holds the person's own everyday words (the key
+ * terms, whose tail is what they write most, src/lib/ingest/keyterms.ts): a run counts only when it repeats the
+ * vocabulary as it was sent, from its first term, each next term the one right after the last (joiners allowed). An
+ * echo replays the hint from its head; a person listing their usual items ("bread, butter, eggs and milk") says terms
+ * from the hint's tail, which may well sit side by side there (ranked by count, ties alphabetical), so neither an
+ * increasing order nor adjacency alone may cut it.
  */
-export function stripVocabularyEcho(text: string, vocabulary: readonly string[]): string {
-  if (!text || vocabulary.length < MIN_RUN) return text;
+export function stripVocabularyEcho(text: string, vocabulary: readonly string[], opts: { minRun?: number; ordered?: boolean } = {}): string {
+  const minRun = Math.max(MIN_RUN, opts.minRun ?? MIN_RUN);
+  if (!text || vocabulary.length < minRun) return text;
   const tokens = tokenize(text);
   const names = phrasesOf(vocabulary);
-  const prefixes = PREFIXES;
+  const byIndex: Phrase[] = [];
+  for (const p of names) byIndex[p.index] = p;
+  const prefixes = PREFIXES.map((words, index) => ({ words, index }));
   const cuts: { start: number; end: number }[] = [];
   let i = 0;
   while (i < tokens.length) {
     // A run: an optional leaked prefix, then names separated by joiners.
     let j = i;
     const pre = matchAt(tokens, j, prefixes);
-    j += pre;
+    j += pre?.words.length ?? 0;
     let count = 0;
     let last = j;
+    let lastIndex = -1;
     while (j < tokens.length) {
-      const n = matchAt(tokens, j, names);
-      if (n > 0) {
+      // Ordered: only the hint's next term (its first one to begin a run); otherwise any name.
+      const candidates = opts.ordered ? (byIndex[lastIndex + 1] ? [byIndex[lastIndex + 1]] : []) : names;
+      const n = matchAt(tokens, j, candidates);
+      if (n) {
         count += 1;
-        j += n;
+        j += n.words.length;
         last = j;
+        lastIndex = n.index;
         continue;
       }
-      if (count > 0 && JOINERS.has(tokens[j].word) && matchAt(tokens, j + 1, names) > 0) {
+      if (count > 0 && JOINERS.has(tokens[j].word) && matchAt(tokens, j + 1, candidates)) {
         j += 1;
         continue;
       }
       break;
     }
-    if (count >= MIN_RUN) {
+    if (count >= minRun) {
       cuts.push({ start: tokens[i].start, end: tokens[last - 1].end });
       i = last;
     } else {
@@ -140,4 +160,16 @@ export function stripVocabularyEcho(text: string, vocabulary: readonly string[])
     .replace(/\s+([,.;:!?])/g, "$1")
     .trim();
   return isFillerOnly(rest) ? "" : rest;
+}
+
+/**
+ * What speech-to-text heard, made readable with the tenant's schema: a leaked list of its app and table names (`names`,
+ * any order) is removed, then number homophones are repaired (homophones.ts repairNumberHomophones with `numbers`).
+ * The key terms the request was sent with are stripped before this, by the attempt that sent them. Idempotent, so a
+ * transcript saved before the schema could be read and reused by the job's retry is cleaned the same way then.
+ */
+export function cleanHeard(text: string, names: readonly string[], numbers: NumberContext): { text: string; echo: boolean; fixes: HomophoneFix[] } {
+  const heard = stripVocabularyEcho(text, names);
+  const repaired = repairNumberHomophones(heard, numbers);
+  return { text: repaired.text, echo: heard !== text, fixes: repaired.fixes };
 }

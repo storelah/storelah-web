@@ -1,5 +1,5 @@
 {
-  "id": "f3fb68ea-dfbc-466c-bf2f-ca9bf53a69b1",
+  "id": "bb5e4455-8409-4ad2-ba53-4c7e165c7df1",
   "prevId": "d269d3e5-8df3-4c07-97e0-8eb9f1573c0e",
   "version": "7",
   "dialect": "postgresql",
@@ -1162,12 +1162,6 @@
         "app_id": {
           "name": "app_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -2653,6 +2647,33 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'MYR'"
+        },
+        "time_zone": {
+          "name": "time_zone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Asia/Kuala_Lumpur'"
+        },
+        "locale": {
+          "name": "locale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'en-MY'"
+        },
+        "locale_set_at": {
+          "name": "locale_set_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

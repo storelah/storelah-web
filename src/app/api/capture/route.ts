@@ -1,12 +1,15 @@
 import { after, NextResponse } from "next/server";
 import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
+import { foreignOwner, OTHER_ACCOUNT_MESSAGE, OWNER_HEADER } from "@storelah/shared/capture/outbox-core";
 import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { captureJobs, pgCaptureStore } from "@/lib/ingest/capture-jobs";
 import type { JobRow, NewJob } from "@/lib/ingest/jobs";
-import { checkAudio, MAX_JSON_BYTES, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES, readCapped, TEXT_TOO_LONG } from "@/lib/ingest/upload";
+import { failureCode } from "@/lib/ingest/capture-log";
+import { adoptDeviceLocale, deviceLocaleOf } from "@/lib/ingest/locale";
+import { checkAudio, MAX_JSON_BYTES, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES, readCapped, recordedAtOf, TEXT_TOO_LONG } from "@/lib/ingest/upload";
 import { rateLimit } from "@/lib/rate-limit";
-import { recordedAtOf } from "@/lib/route-checks";
+import { recordedAtForLocate } from "@/lib/route-checks";
 import { captureKey, putObject } from "@/lib/storage/s3";
 import { currentUsage, withUsageRequest } from "@/lib/usage/context";
 import { ackKind } from "@/lib/usage/latency";
@@ -22,8 +25,12 @@ const CAPTURE_KEY_HEADER = "x-capture-key";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * POST multipart/form-data: audio=<wav or mp3, at most 4 MB and 125 s> [appId] [key]
- * POST application/json: { text (at most 2,000 characters), appId?, key? }
+ * POST multipart/form-data: audio=<wav or mp3, at most 4 MB and 125 s> [appId] [key] [recordedAt] [locale] [timeZone]
+ * POST application/json: { text (at most 2,000 characters), appId?, key?, recordedAt?, locale?, timeZone? }
+ *   `recordedAt` (ISO 8601): when the entry was made; the capture is dated from it (src/lib/ingest/upload.ts recordedAtOf),
+ *   and, clamped, it is stored as captures.recorded_at for the locate window only (src/lib/route-checks.ts recordedAtForLocate).
+ *   The device's locale (BCP 47) and time zone (IANA) come as the x-locale and x-time-zone headers (or the body fields
+ *   of those names); the first capture of a tenant that never had a profile adopts them (src/lib/ingest/locale.ts).
  * -> 413 / 415 / 400 for an entry it will never take (too large or long, not audio, empty); 429 with Retry-After past
  *    the per-user limits (src/lib/rate-limit.ts). Limits and format checks: src/lib/ingest/upload.ts.
  * -> 202 { captureId, status: "processing" } as soon as the entry is stored (audio in object storage, a `captures`
@@ -35,6 +42,10 @@ export async function POST(req: Request) {
   const denied = await guardApi(req);
   if (denied) return denied;
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
+  // An entry from this browser's outbox made by another account (signed out since, or its session ended): never stored
+  // as this user's. 403 keeps it in the outbox for its owner's next sign-in (outbox-core classify). The service worker
+  // sends with whatever cookie the browser holds, so this is the check that holds it too.
+  if (foreignOwner(req.headers.get(OWNER_HEADER), userId)) return NextResponse.json({ error: OTHER_ACCOUNT_MESSAGE }, { status: 403 });
   // A resend of an entry already stored (its answer was lost, or it failed after the row was written) is not counted:
   // it creates nothing and calls no model, so it must not use up the allowance. The outbox sends its key in this header
   // as well as in the body. A typed entry is answered here; a recording goes on to capture(), which stores its bytes
@@ -72,6 +83,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
     let mimeType: "audio/wav" | "audio/mpeg" = "audio/wav";
     let uploaded: Promise<unknown> | undefined;
     let receiveMs: number | undefined;
+    let device: { locale?: unknown; timeZone?: unknown };
     if (isMultipart(req)) {
       // Read with a byte cap before parsing, so an oversized upload is refused without being buffered whole.
       const raw = await readCapped(req, MAX_UPLOAD_BYTES);
@@ -83,6 +95,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       if (!form || !(file instanceof Blob) || file.size === 0) return refuse(400, "audio file missing", ack);
       if (file.size > MAX_UPLOAD_BYTES) return refuse(413, TOO_LARGE, ack);
       const clientKey = keyOf(form.get("key"));
+      device = deviceLocaleOf(req.headers, { locale: form.get("locale"), timeZone: form.get("timeZone") });
       audio = Buffer.from(await file.arrayBuffer());
       // The format comes from the bytes, never from the browser's MIME type; the length from parsing them whole.
       const check = checkAudio(audio);
@@ -106,7 +119,10 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       // (CAPTURE_JOB_STALE_MS, 3 min). Only a phone that stays offline past that loses the entry.
       uploaded = putObject(mediaKey, audio, mimeType);
       uploaded.catch(() => {});
-      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey, recordedAt: recordedAtOf(form.get("recordedAt")) };
+      // recordedAt dates the entry (createdAt) and, kept apart and clamped, judges whether the device's place still
+      // describes it (recordedAt, src/lib/ingest/locate.ts).
+      const at = form.get("recordedAt");
+      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey, createdAt: recordedAtOf(at), recordedAt: recordedAtForLocate(at) };
     } else {
       const raw = await readCapped(req, MAX_JSON_BYTES);
       if (!raw) return refuse(413, TEXT_TOO_LONG, ack);
@@ -114,10 +130,16 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       const text = typeof body?.text === "string" ? body.text.trim() : "";
       if (!text) return refuse(400, "text missing", ack);
       if (text.length > MAX_TEXT_CHARS) return refuse(413, TEXT_TOO_LONG, ack);
-      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), clientKey: keyOf(body?.key), recordedAt: recordedAtOf(body?.recordedAt) };
+      device = deviceLocaleOf(req.headers, body);
+      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), clientKey: keyOf(body?.key), createdAt: recordedAtOf(body?.recordedAt), recordedAt: recordedAtForLocate(body?.recordedAt) };
     }
 
+    // In parallel with accepting the row; a no-op (no query) once the tenant's profile is known. Awaited before the job
+    // is scheduled so the first capture already reads in the device's currency. Its time zone is stored for later;
+    // entry dates resolve in ENTRY_TZ (src/lib/ingest/record.ts).
+    const adopting = adoptDeviceLocale(tenantId, device);
     const { row, created } = await jobs.accept(job);
+    await adopting;
     if (created) {
       // Processing is the job queue's, not this request's: after() only lets a graceful shutdown (SIGTERM on a deploy)
       // wait for it. A crash instead leaves the row "processing", and the resume sweep picks it up.
@@ -131,7 +153,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
     if (uploaded) await uploaded;
     return accepted(row, created, ack);
   } catch (e) {
-    console.error("[capture] could not accept an entry", e);
+    console.error(`[capture] could not accept an entry: ${failureCode(e)}`);
     ack(true);
     // Never the raw error (it can name storage or database internals); the outbox sends the entry again.
     return NextResponse.json({ error: "Could not take that entry yet. It will be sent again." }, { status: 500 });
@@ -146,7 +168,7 @@ function refuse(status: 400 | 413 | 415, error: string, ack: (error: boolean) =>
   return NextResponse.json({ error }, { status });
 }
 
-function parseJson(raw: Uint8Array): { text?: unknown; appId?: unknown; key?: unknown; recordedAt?: unknown } | null {
+function parseJson(raw: Uint8Array): { text?: unknown; appId?: unknown; key?: unknown; recordedAt?: unknown; locale?: unknown; timeZone?: unknown } | null {
   try {
     const v: unknown = JSON.parse(new TextDecoder().decode(raw));
     return v && typeof v === "object" ? v : null;

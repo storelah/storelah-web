@@ -12,6 +12,7 @@ import type { CollectionWithFields, PendingEntry } from "@/lib/apps";
 import { captureQueue } from "@/lib/audio/capture-queue";
 import { useWatchCaptures } from "@/lib/audio/use-live-captures";
 import { FieldValue } from "@/components/FieldValue";
+import { useKeptPages } from "@/lib/use-kept-pages";
 import type { TablePage, TableRow } from "@/lib/records";
 import type { FormConfig, TableConfig } from "@/lib/registry/components";
 import { Button, Card, CardTitle, cx } from "@/components/ui";
@@ -53,7 +54,7 @@ export function TableComponent({
   title: string;
   config: TableConfig;
   collection: CollectionWithFields;
-  /** First page, rendered on the server. A refresh hands in a new one, which resets the pages loaded since. */
+  /** First page, rendered on the server. A refresh hands in a new one; the pages loaded since are kept (useKeptPages). */
   initial: TablePage;
   total: number;
   addForm?: { title: string; config: FormConfig };
@@ -74,13 +75,22 @@ export function TableComponent({
   const [fuseKey, setFuseKey] = useState(0);
   const [toast, setToast] = useState<UndoToastState>(null);
   const pending = useRef<Pending | null>(null);
-  const [loaded, setLoaded] = useState<{ base: TablePage; more: TableRow[]; cursor: string | null }>({ base: initial, more: [], cursor: initial.nextCursor });
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Pages fetched on top of an older first page are stale once the server sends a new one.
-  const { more, cursor } = loaded.base === initial ? loaded : { more: [], cursor: initial.nextCursor };
-  const gone = hidden.base === initial ? hidden.ids : new Set<string>();
-  const rows = [...initial.rows, ...more].filter((r) => !gone.has(r.id));
+  // A refresh (after a delete, a save landing) hands in a new first page; the pages loaded with "Load more" stay and are
+  // fetched again.
+  const kept = useKeptPages<TableRow>(initial, async (cursor) => {
+    const base = rowsUrl ?? `/api/components/${componentId}/rows`;
+    // rowsUrl may already carry a query (the page filters): add the cursor to it.
+    const res = await fetch(`${base}${base.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}`);
+    const json = (await res.json()) as TablePage & { error?: string };
+    if (!res.ok) throw new Error(json.error ?? "Could not load more entries.");
+    return json;
+  });
+  const { cursor, busy, loadMore } = kept;
+  // Deleted rows stay hidden until the server's pages no longer hold them: the new first page, and the loaded pages
+  // once fetched again.
+  const gone = hidden.base === initial || kept.refreshing ? hidden.ids : new Set<string>();
+  const rows = kept.rows.filter((r) => !gone.has(r.id));
   const shownTotal = total - gone.size;
   const fields = config.columns.map((k) => collection.fields.find((f) => f.key === k)).filter((f): f is NonNullable<typeof f> => !!f);
   const routedHere = useSyncExternalStore(captureQueue.subscribe, captureQueue.pending, captureQueue.serverPending);
@@ -94,24 +104,6 @@ export function TableComponent({
     : [];
   // The server's pending rows that this page did not route itself: refreshed when they are saved.
   useWatchCaptures((filling ?? []).map((p) => p.captureId));
-
-  async function loadMore() {
-    if (!cursor) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const base = rowsUrl ?? `/api/components/${componentId}/rows`;
-      // rowsUrl may already carry a query (the page filters): add the cursor to it.
-      const res = await fetch(`${base}${base.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}`);
-      const json = (await res.json()) as TablePage & { error?: string };
-      if (!res.ok) throw new Error(json.error ?? "Could not load more entries.");
-      setLoaded({ base: initial, more: [...more, ...json.rows], cursor: json.nextCursor });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   function toggleRow(id: string) {
     setSelected((s) => {
@@ -284,7 +276,7 @@ export function TableComponent({
               ? `Showing ${rows.length} of ${shownTotal.toLocaleString("en-MY")} entries`
               : `${shownTotal.toLocaleString("en-MY")} ${shownTotal === 1 ? "entry" : "entries"}`}
         </p>
-        {error && <p className="text-xs text-bad">{error}</p>}
+        {(error || kept.error) && <p className="text-xs text-bad">{error || kept.error}</p>}
         {cursor && (
           <Button size="sm" variant="secondary" onClick={loadMore} disabled={busy}>
             {busy ? "Loading…" : "Load more"}

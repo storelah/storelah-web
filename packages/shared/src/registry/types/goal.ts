@@ -1,7 +1,7 @@
 /** goal: one aggregate over a period against a target to reach (up) or a limit to stay under (down). */
 import { Type, type Static } from "@sinclair/typebox";
 import { CARD_PROPS } from "../card";
-import { defineComponent, Key, lintKit, literals } from "../module";
+import { defineComponent, Key, lintKit, lintOnly, literals, ONLY_PROPS } from "../module";
 import { DIRECTIONS } from "./summary_card";
 
 /** Aggregates a goal or leaderboard may use (min / max make no sense against a target or as a ranking). */
@@ -26,6 +26,8 @@ export const GoalV1 = Type.Object(
     pace: Type.Optional(Type.Boolean()),
     /** A short name for the figure, e.g. "Steps", "Spent". Optional. */
     label: Type.Optional(Type.String({ maxLength: 40 })),
+    /** Added within v1 (optional): count only one kind of entry (a select or boolean field's values). */
+    ...ONLY_PROPS,
     /** Added within v1 (optional): a white card (default) or one filled with the app's colour. */
     ...CARD_PROPS,
   },
@@ -40,11 +42,13 @@ export const goal = defineComponent({
   guidance: "a number to reach or stay under per day, week, month or year; card \"color\" when it is the page's headline",
   tile: { size: "s", fit: 240 },
   lint: (cfg, col) => {
-    const { errors, aggregate } = lintKit(col);
+    const kit = lintKit(col);
+    const { errors, aggregate } = kit;
     aggregate(cfg.aggregate, cfg.field);
+    lintOnly(kit, cfg.only, cfg.label, col);
     if (!(cfg.target > 0)) errors.push("target must be above 0");
     if (cfg.pace && cfg.period === "today") errors.push("pace needs period week, month or year");
     return errors;
   },
-  fieldKeys: (cfg) => [cfg.field],
+  fieldKeys: (cfg) => [cfg.field, cfg.only?.field],
 });

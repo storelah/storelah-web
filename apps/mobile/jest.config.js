@@ -2,6 +2,10 @@
 module.exports = {
   preset: "jest-expo",
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
+  // A suite's first render pays for loading its whole module graph (Skia, Reanimated, the renderer). With every suite
+  // running in parallel (the gate) that has taken over the 5 s default, so a test gets 15 s; the async queries' own
+  // wait is raised to match in jest.setup.ts.
+  testTimeout: 15_000,
   testPathIgnorePatterns: ["/node_modules/", "/dist/", "/ios/", "/android/"],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",

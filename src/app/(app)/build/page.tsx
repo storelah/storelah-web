@@ -4,7 +4,7 @@ import { builtIn, readGallery } from "@/components/templates/gallery";
 import { TemplateCard } from "@/components/templates/TemplateCard";
 import { localToday } from "@/lib/format";
 import { getTemplate, type TemplateDetail } from "@/lib/templates/templates";
-import { pageMember } from "@/lib/access";
+import { requirePageAccess } from "@/lib/access";
 import { getConversation } from "@/lib/conversations";
 import { currentTenantId } from "@/lib/db/tenant";
 import { buildModelOptions } from "@/lib/ai/build-models";
@@ -24,18 +24,19 @@ const choiceOf = (t: Pick<TemplateDetail, "slug" | "name" | "icon">): TemplateCh
  * signed-in person, with the template it started from.
  */
 export default async function BuildPage({ searchParams }: { searchParams: Promise<{ c?: string | string[]; template?: string | string[] }> }) {
-  const [member, params, models] = await Promise.all([pageMember(), searchParams, buildModelOptions()]);
+  // The page gates itself: the layout's gate does not run again on a client-side navigation.
+  const [member, params, models] = await Promise.all([requirePageAccess(), searchParams, buildModelOptions()]);
   const id = one(params.c);
-  const tenantId = member ? await currentTenantId() : null;
+  const tenantId = await currentTenantId();
   const [conversation, gallery, quotas] = await Promise.all([
-    member && tenantId && id ? getConversation(tenantId, member.userId, id) : null,
+    id ? getConversation(tenantId, member.userId, id) : null,
     readGallery({ mine: false }),
-    member ? readQuotas(models.models) : [],
+    readQuotas(models.models),
   ]);
   // The pick to open with: the conversation's base, else ?template= (any template the reader may see, their drafts included).
   const wanted = conversation ? (conversation.templateSlug ?? undefined) : one(params.template);
   const known = wanted ? gallery.published.find((t) => t.slug === wanted) : undefined;
-  const initial = known ?? (wanted ? await getTemplate(wanted, tenantId ?? undefined).catch(() => null) : null);
+  const initial = known ?? (wanted ? await getTemplate(wanted, tenantId).catch(() => null) : null);
   return (
     <div className="pt-2 sm:pt-4">
       <Onboarding />

@@ -3,10 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { CollectionWithFields } from "@/lib/apps";
+import { formEntryData } from "@/lib/form-entry";
 import type { FormConfig } from "@/lib/registry/components";
 import { Button, Card, CardTitle } from "@/components/ui";
 import { LocationInput } from "@/components/LocationInput";
 import { labelBesides } from "@storelah/shared/render/titles";
+import { MAX_FIELD_TEXT } from "@storelah/shared/registry/fields";
+import { entryErrorText } from "@storelah/shared/registry/record-errors";
 
 /** Standalone it renders as a card; `embedded` drops the card so a table can host it. */
 export function FormComponent({
@@ -36,10 +39,11 @@ export function FormComponent({
       const res = await fetch("/api/records", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ collectionId: collection.id, data: values }),
+        body: JSON.stringify({ collectionId: collection.id, data: formEntryData(collection.fields, values) }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? (json.errors ?? []).join("; "));
+      // The record check's words ("/amount must be >= 0") are for code: say which column and how to fix it.
+      if (!res.ok) throw new Error(json.error ?? entryErrorText(collection.fields, json.errors ?? []));
       setValues({});
       router.refresh();
       if (onSaved) onSaved();
@@ -94,6 +98,7 @@ export function FormComponent({
                 required={f.required && !((f.type === "date" || f.type === "datetime") && f.options.defaultNow)}
                 type={f.type === "number" || f.type === "currency" ? "number" : f.type === "date" ? "date" : f.type === "datetime" ? "datetime-local" : "text"}
                 step="any"
+                maxLength={f.type === "text" ? MAX_FIELD_TEXT : undefined}
                 placeholder={f.description || undefined}
                 value={String(values[f.key] ?? "")}
                 onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}

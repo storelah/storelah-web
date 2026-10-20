@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BubbleChatIcon } from "@hugeicons/core-free-icons";
 import { NothingYet } from "@/components/ui";
-import { pageMember } from "@/lib/access";
+import { requirePageAccess } from "@/lib/access";
 import { listConversations } from "@/lib/conversations";
 import { currentTenantId } from "@/lib/db/tenant";
 import { BackButton } from "../notifications/BackButton";
@@ -15,9 +15,9 @@ export const dynamic = "force-dynamic";
  * Build page. Reached from the Profile page (the Profile tab in the bottom bar).
  */
 export default async function ChatsPage() {
-  // Without a member (a session that ended since the layout's gate let them in) the list shows empty.
-  const member = await pageMember();
-  const conversations = member ? await listConversations(await currentTenantId(), member.userId, 100) : [];
+  // The page gates itself: the layout's gate does not run again on a client-side navigation.
+  const member = await requirePageAccess();
+  const conversations = await listConversations(await currentTenantId(), member.userId, 100);
   const today = new Date();
 
   return (

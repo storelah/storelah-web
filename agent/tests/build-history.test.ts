@@ -1,12 +1,14 @@
 /**
  * The Build chat's history is the server's (src/lib/ai/build-history.ts): only the newest message is taken from the
  * request, a user message as plain text within its limits, a question card's answer only into a question still
- * waiting on the saved copy; the model is shown only the recent turns; and one reply runs at a time per person.
+ * waiting on the saved copy; the model is shown only the recent turns; one reply runs at a time per person; and a
+ * reply runs to its end (and is saved finished) when the person leaves mid-reply.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createUIMessageStream } from "ai";
 import type { BuildChatMessage } from "@/lib/ai/build-chat";
-import { modelWindow, nextHistory, replyGate } from "@/lib/ai/build-history";
+import { modelWindow, nextHistory, replyGate, replyResponse } from "@/lib/ai/build-history";
 import { MAX_CHAT_ANSWER_CHARS, MAX_CHAT_MESSAGE_CHARS, MAX_CHAT_TURNS } from "@/lib/ai/prompt-limits";
 
 const user = (id: string, text: string): BuildChatMessage => ({ id, role: "user", parts: [{ type: "text", text }] });
@@ -134,4 +136,33 @@ test("one reply at a time per person; a reply that never ended stops counting", 
   assert.equal(gate.enter("u1", 303_000), null);
   gate.leave("u1", third);
   assert.ok(gate.enter("u1", 304_000));
+});
+
+test("a build still running when the person closes the tab is saved finished, with its app", async () => {
+  let finishBuild!: () => void;
+  const built = new Promise<void>((resolve) => (finishBuild = resolve));
+  let saved!: (messages: BuildChatMessage[]) => void;
+  const ended = new Promise<BuildChatMessage[]>((resolve) => (saved = resolve));
+  const stream = createUIMessageStream<BuildChatMessage>({
+    originalMessages: [user("u1", "Track my water")],
+    execute: async ({ writer }) => {
+      writer.write({ type: "start" });
+      writer.write({ type: "start-step" });
+      writer.write({ type: "tool-input-available", toolCallId: "call-1", toolName: "build_app", input: { brief: "water and coffee" } });
+      await built;
+      writer.write({ type: "tool-output-available", toolCallId: "call-1", output: { slug: "drinks", name: "Drinks", description: "", tables: [], need: { decision: "", rules: [] } } });
+      writer.write({ type: "finish-step" });
+      writer.write({ type: "finish" });
+    },
+    onEnd: ({ messages }) => saved(messages as BuildChatMessage[]),
+  });
+  const body = replyResponse(stream).body!.getReader();
+  await body.read();
+  // The browser goes away while "Building your app" shows, then the build finishes on the server.
+  await body.cancel();
+  finishBuild();
+  const messages = await ended;
+  const part = messages.at(-1)!.parts.find((p) => p.type === "tool-build_app");
+  assert.equal(part?.state, "output-available");
+  assert.equal(part?.state === "output-available" && part.output.slug, "drinks");
 });

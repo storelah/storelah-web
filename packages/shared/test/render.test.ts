@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
+import { Value } from "@sinclair/typebox/value";
+
 import type { FieldLike } from "../src/domain/dto";
 import type { CustomResult } from "../src/records/component-data";
-import type { CustomBlock, CustomConfig } from "../src/registry/custom";
+import { CustomV1, lintCustom, type CustomBlock, type CustomConfig } from "../src/registry/custom";
 import { burndownPace, burndownSeries, burndownVerdict, paceDash } from "../src/render/burndown";
 import { calendarMonth, calendarThresholds } from "../src/render/calendar";
 import { byValue, choicesOf } from "../src/render/choices";
@@ -92,6 +94,70 @@ test("custom text: placeholders from the row, value queries and today", () => {
   assert.equal(fill(ctx, "{item}: {category}", { item: "Kopi", category: "food" }), "Kopi: Food & drink");
   assert.equal(fill(ctx, "{item}", { item: null }), "—");
   assert.equal(fill(ctx, "{unknown}"), "{unknown}");
+});
+
+test("custom series picks: the best or worst group's number and name, not the single largest entry", () => {
+  // "Average sale per channel": the headline must be the best channel's average (48.12, Phone order), not max(total).
+  const cfg = {
+    ...CONFIG,
+    queries: [...CONFIG.queries, { name: "avg_by_channel", kind: "series", aggregate: "avg", field: "amount", groupBy: { field: "category", bucket: "value" } }],
+  } as CustomConfig;
+  const data: Record<string, CustomResult> = {
+    ...DATA,
+    avg_by_channel: { kind: "series", points: [{ label: "Delivery", value: 47.99 }, { label: "Phone order", value: 48.12 }, { label: "Walk-in", value: 41.08 }] },
+  };
+  const c = customCtx(cfg, data, FIELDS);
+  const top = resolve(c, { series: "avg_by_channel", pick: "top" });
+  assert.deepEqual([top.value, top.field?.key], [48.12, "amount"]);
+  assert.equal(resolve(c, { series: "avg_by_channel", pick: "bottom" }).value, 41.08);
+  assert.equal(sp(fill(c, "{avg_by_channel.top} averages {total}")), "Phone order averages RM 1,234.50");
+  assert.equal(fill(c, "Slowest: {avg_by_channel.bottom}"), "Slowest: Walk-in");
+  // Arithmetic and conditions take a pick as an operand.
+  assert.equal(Math.round(resolve(c, { op: "sub", a: { series: "avg_by_channel", pick: "top" }, b: { series: "avg_by_channel", pick: "bottom" } }).value * 100), 704);
+  // Empty or wrong-kind series: 0 and a dash, never a stale or made-up group.
+  const empty = customCtx(cfg, { ...data, avg_by_channel: { kind: "series", points: [] } }, FIELDS);
+  assert.equal(resolve(empty, { series: "avg_by_channel", pick: "top" }).value, 0);
+  assert.equal(fill(empty, "{avg_by_channel.top}"), "—");
+  assert.equal(resolve(c, { series: "total", pick: "top" }).value, 0);
+  assert.equal(fill(c, "{total.top}"), "{total.top}");
+});
+
+test("custom checks: series picks must name a series query, in values and in text", () => {
+  const view = {
+    collection: "expenses",
+    wide: false,
+    queries: [
+      { name: "avg_by_category", kind: "series", aggregate: "avg", field: "amount", groupBy: { field: "category", bucket: "value" } },
+      { name: "total", kind: "value", aggregate: "sum", field: "amount" },
+    ],
+    blocks: [
+      { type: "hero", value: { series: "avg_by_category", pick: "top" }, aside: "{avg_by_category.top}", caption: "Best average sale" },
+      { type: "stat", label: "Slowest: {avg_by_category.bottom}", value: { series: "avg_by_category", pick: "bottom" } },
+    ],
+  };
+  assert.ok(Value.Check(CustomV1, view), "a series pick is part of the vocabulary");
+  assert.deepEqual(lintCustom(view as CustomConfig, FIELDS), []);
+  const bad = {
+    ...view,
+    blocks: [
+      { type: "hero", value: { series: "total", pick: "top" }, aside: "{total.top}" },
+      { type: "stat", label: "{nope.bottom} {nope}", value: { number: 1 } },
+    ],
+  };
+  assert.deepEqual(lintCustom(bad as CustomConfig, FIELDS), [
+    "blocks[0] (hero): query total is a value query, expected series",
+    "blocks[0] (hero): placeholder {total.top} needs a series query named total",
+    "blocks[1] (stat): placeholder {nope.bottom} needs a series query named nope",
+    "blocks[1] (stat): placeholder {nope} is neither a value query",
+  ]);
+  // The saved config behind the bug: a value query named as an average that is really max(total), the single biggest sale.
+  const maxAsAverage = { ...view, queries: [...view.queries, { name: "top_channel_avg", kind: "value", aggregate: "max", field: "amount" }] };
+  const [err, ...more] = lintCustom(maxAsAverage as CustomConfig, FIELDS);
+  assert.equal(more.length, 0);
+  assert.match(err, /^queries\[2\] \(top_channel_avg\): the name says an average but the aggregate is max, which reads one single entry; .*"pick": "top"/);
+  const named = (name: string, aggregate: string) => lintCustom({ ...view, queries: [...view.queries, { name, kind: "value", aggregate, field: "amount" }] } as CustomConfig, FIELDS);
+  assert.deepEqual([named("avg_sale", "avg"), named("biggest_sale", "max"), named("savings_goal", "sum")], [[], [], []]);
+  assert.equal(named("average", "sum").length, 1);
 });
 
 test("custom blocks: every kind resolves", () => {

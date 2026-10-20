@@ -5,6 +5,7 @@ import { render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
 
+import { FieldValueInput, type Column } from "@/features/capture/held/EntryFields";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { ListRow, ListSection } from "@/ui/ListRow";
@@ -20,6 +21,9 @@ import {
   cardLook,
   useAppTheme,
 } from "@/ui/tokens";
+
+// EntryFields' place input reaches the API client (Use current location); the auth client behind it is ESM-only.
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "") } }));
 
 const style = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
 const dark = (el: ReactElement) => render(<DarkInkProvider>{el}</DarkInkProvider>);
@@ -140,5 +144,55 @@ describe("accentShows", () => {
     expect(accentShows(theme, COLORS.bg)).toBe(true);
     expect(accentShows(theme, HOME.band)).toBe(false);
     expect(accentShows(theme, HOME.card)).toBe(false);
+  });
+});
+
+// An entry's detail (Notifications) draws the held "missing" picker on the dark ground: its choice chips, typed values
+// and quick fills take the band's inks, with each label and its chip from the same ink, so none reads white on white.
+describe("Held entry inputs", () => {
+  const category: Column = {
+    key: "category",
+    label: "Category",
+    type: "select",
+    options: {
+      choices: [
+        { value: "food", label: "Food" },
+        { value: "transport", label: "Transport" },
+      ],
+    },
+  };
+  const paidOn: Column = { key: "paid_on", label: "Paid on", type: "date", options: {} };
+  const inputs = (
+    <>
+      <FieldValueInput field={category} value="transport" onChange={noop} testID="cat" />
+      <FieldValueInput field={paidOn} value="2026-10-05" onChange={noop} testID="paid" />
+    </>
+  );
+  const label = (text: string) => StyleSheet.flatten(screen.getByText(text).props.style).color as string;
+
+  it("keeps the page's white chips, grey well and accent quick fill on the page", () => {
+    render(inputs);
+    expect(style("cat-food")).toMatchObject({ backgroundColor: COLORS.bg, borderColor: COLORS.lineStrong });
+    expect(label("Food")).toBe(COLORS.ink);
+    expect(style("cat-transport").backgroundColor).toBe(COLORS.accent);
+    expect(label("Transport")).toBe(COLORS.accentInk);
+    expect(style("paid-input")).toMatchObject({ backgroundColor: COLORS.surface, color: COLORS.ink });
+    expect(screen.getByTestId("paid-input").props.keyboardAppearance).toBe("default");
+    expect(label("Today")).toBe(COLORS.accent);
+  });
+
+  it("draws every chip, the typed value and its quick fill readable on the dark ground", () => {
+    dark(inputs);
+    const food = style("cat-food");
+    expect(food).toMatchObject({ backgroundColor: DARK_INK.bg, borderColor: DARK_INK.lineStrong });
+    expect(contrast(label("Food"), food.backgroundColor as string)).toBeGreaterThanOrEqual(4.5);
+    const picked = style("cat-transport");
+    expect(picked.backgroundColor).toBe(DARK_INK.ink);
+    expect(contrast(label("Transport"), picked.backgroundColor as string)).toBeGreaterThanOrEqual(4.5);
+    const typed = style("paid-input");
+    expect(typed).toMatchObject({ backgroundColor: DARK_INK.surface2, color: DARK_INK.ink });
+    expect(screen.getByTestId("paid-input").props.keyboardAppearance).toBe("dark");
+    // HOME.card is the entry detail's ground (Detail.tsx DETAIL_GROUND).
+    expect(contrast(label("Today"), HOME.card)).toBeGreaterThanOrEqual(4.5);
   });
 });

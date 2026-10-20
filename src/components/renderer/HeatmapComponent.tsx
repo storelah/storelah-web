@@ -76,7 +76,7 @@ function Year({ config, today, days, fmt, labels }: { config: HeatmapConfig; tod
   const steps = heatThresholds(config.thresholds, shown.map((d) => d.value), config.aggregate === "count");
   const total = shown.reduce((s, d) => s + d.value, 0);
 
-  const columns: CSSProperties = { gridTemplateColumns: `repeat(${weeks}, minmax(11px, 1fr))`, minWidth: weeks * 14 };
+  const columns: CSSProperties = { gridTemplateColumns: `repeat(${weeks}, minmax(11px, 1fr))` };
   return (
     <div>
       <div className="flex gap-2 text-[11px] text-ink-3">
@@ -89,9 +89,11 @@ function Year({ config, today, days, fmt, labels }: { config: HeatmapConfig; tod
             </span>
           ))}
         </div>
-        {/* rtl on the scroller (ltr inside) makes it open scrolled to the end, on today, without any script. */}
+        {/* rtl on the scroller (ltr inside) makes it open scrolled to the end, on today, without any script. The min
+            width sits on the ltr wrapper, not the grids: a wider grid would spill out of the wrapper's right side, which
+            an rtl scroller clips instead of scrolling to, hiding today. */}
         <div className="scrollbar-none min-w-0 flex-1 overflow-x-auto [direction:rtl]">
-          <div className="[direction:ltr]">
+          <div className="[direction:ltr]" style={{ minWidth: weeks * 14 }}>
             <div className="grid h-4 gap-[3px]" style={columns}>
               {months.map((m) => (
                 <span key={m.col} className="whitespace-nowrap leading-none" style={{ gridColumn: m.col + 1 }}>

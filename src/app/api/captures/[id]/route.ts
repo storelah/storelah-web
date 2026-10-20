@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { guardApi, requireAccess } from "@/lib/access";
-import { confirmCapture, discardCapture, NOT_HELD } from "@/lib/ai/pipeline";
+import { confirmCapture, discardCapture, heldCaptureState, NOT_HELD } from "@/lib/ai/pipeline";
 import { rateLimit } from "@/lib/rate-limit";
 import { limitErrorMessage } from "@/lib/record-limits";
+import { isBlankRecord } from "@/lib/registry/validate";
 import { currentTenantId } from "@/lib/db/tenant";
-import { captureAction, devicePosition } from "@/lib/route-checks";
+import { captureAction, captureEntries, devicePosition, jsonObject } from "@/lib/route-checks";
 import { locateCapture } from "@/lib/ingest/locate";
 import { captureView } from "@/lib/ingest/capture-jobs";
 import { withUsageRequest } from "@/lib/usage/context";
@@ -36,6 +37,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/captures/[id]">
  * them from the transcript (confirmCapture), so that model call is logged as data ingestion for this user.
  * "locate": the device's position `{ lat, lng, accuracy?, label? }`, sent once the capture was filed into a table with a
  * location field; its entries' empty places are filled (src/lib/ingest/locate.ts) -> { ok: true, located }.
+ * 404 when this workspace has no such capture; 400 NOT_HELD when a confirm or discard finds it no longer held (a locate
+ * is for a capture already saved, so it is not refused). Neither counts against the quota.
  */
 export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">) {
   const denied = await guardApi();
@@ -43,9 +46,21 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
   const { id } = await ctx.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
-  const body = ((await req.json().catch(() => ({}))) ?? {}) as { entries?: Record<string, unknown>[]; collectionId?: string };
+  const body = (await jsonObject(req)) ?? {};
   const action = captureAction(body);
   if (!action) return NextResponse.json({ error: "Unknown action." }, { status: 400 });
+  // A confirm's rows must each be an object; checked before the capture is looked up or anything is counted (as
+  // /api/records checks its row). A discard sends none.
+  // Rows sent with no value at all are refused here too, before the quota (confirmCapture's own check, editedRows, also
+  // drops keys the table does not have; it needs the table, so it runs after the count).
+  const entries = action === "confirm" ? captureEntries(body) : [];
+  if (!entries || (entries.length > 0 && entries.every(isBlankRecord))) return NextResponse.json({ ok: false, errors: ["Fill in at least one field."] }, { status: 400 });
+  // Looked up before anything is counted: a capture this workspace does not have is not found (as GET says), and one
+  // no longer held is refused, without using up the person's weekly Ingest quota on a request that saves nothing.
+  // A locate is sent after the capture was saved, so only a confirm or discard needs it still held.
+  const held = await heldCaptureState(tenantId, id);
+  if (!held) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if (held === "settled" && action !== "locate") return NextResponse.json({ error: NOT_HELD }, { status: 400 });
   // Confirming can run the extraction model, so it counts with the captures (src/lib/rate-limit.ts); discarding is free.
   if (action === "confirm") {
     const limited = await rateLimit("capture", userId);
@@ -67,7 +82,6 @@ export async function POST(req: Request, ctx: RouteContext<"/api/captures/[id]">
       await discardCapture(tenantId, id);
       return NextResponse.json({ ok: true });
     }
-    const entries = Array.isArray(body.entries) ? body.entries : [];
     const collectionId = typeof body.collectionId === "string" && UUID.test(body.collectionId) ? body.collectionId : undefined;
     const result = await withUsageRequest({ flow: "ingest", userId, tenantId }, () => confirmCapture(tenantId, id, entries, collectionId));
     return NextResponse.json(result, { status: result.ok ? 200 : 400 });

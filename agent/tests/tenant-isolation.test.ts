@@ -134,6 +134,9 @@ describe("one user cannot reach another user's data", { skip }, () => {
     assert.equal(await lib.apps.captureMediaKey(a.tenantId, b.captureId), null);
     await assert.rejects(lib.pipeline.confirmCapture(a.tenantId, b.captureId, [{ item: "stolen" }], a.collectionId), /not awaiting confirmation/);
     await assert.rejects(lib.pipeline.discardCapture(a.tenantId, b.captureId), /not awaiting confirmation/);
+    // What POST /api/captures/[id] reads before counting a confirm against the quota: B's capture is not found for A.
+    assert.equal(await lib.pipeline.heldCaptureState(a.tenantId, b.captureId), null);
+    assert.equal(await lib.pipeline.heldCaptureState(b.tenantId, b.captureId), "held");
     // A's own held capture cannot be saved into B's table either.
     const into = await lib.pipeline.confirmCapture(a.tenantId, a.captureId, [{ item: "planted" }], b.collectionId);
     assert.equal(into.ok, false);

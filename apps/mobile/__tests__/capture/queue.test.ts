@@ -343,11 +343,12 @@ describe("uploadCapture", () => {
     expect(headers.get("x-client")).toBe("ios");
     expect(headers.get("cookie")).toBe("better-auth.session_token=abc");
     expect(headers.get("content-type")).toBe("application/json");
+    // recordedAt: when it was typed (the item's createdAt), so an entry sent late is dated when it was made.
     expect(JSON.parse(init.body as string)).toEqual({
       text: "nasi lemak",
       appId: "app-1",
       key: "key-12345",
-      recordedAt: 1,
+      recordedAt: "1970-01-01T00:00:00.001Z",
     });
   });
 
@@ -372,7 +373,11 @@ describe("uploadCapture", () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     await uploadCapture(item("key-12345"));
     const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
-    expect(JSON.parse(init.body as string)).toEqual({ text: "nasi lemak", key: "key-12345", recordedAt: 1 });
+    expect(JSON.parse(init.body as string)).toEqual({
+      text: "nasi lemak",
+      key: "key-12345",
+      recordedAt: "1970-01-01T00:00:00.001Z",
+    });
   });
 });
 
@@ -381,7 +386,7 @@ describe("uploadCapture (a recording)", () => {
     item("key-12345", { kind: "voice", text: undefined, audioUri: "file:///docs/outbox/u/key-12345.wav", ...over });
   beforeEach(() => fsMock.__addFile("file:///docs/outbox/u/key-12345.wav"));
 
-  it("posts the file as multipart `audio` with key and appId fields, the cookie, x-client and x-capture-key", async () => {
+  it("posts the file as multipart `audio` with key, appId and recordedAt fields, the cookie, x-client and x-capture-key", async () => {
     fsMock.uploadAsync.mockResolvedValueOnce({
       status: 429,
       body: JSON.stringify({ error: "Too many captures." }),
@@ -402,7 +407,7 @@ describe("uploadCapture (a recording)", () => {
       sessionType: FileSystem.FileSystemSessionType.BACKGROUND,
       fieldName: "audio",
       mimeType: "audio/wav",
-      parameters: { key: "key-12345", appId: "app-1" },
+      parameters: { key: "key-12345", appId: "app-1", recordedAt: "1970-01-01T00:00:00.001Z" },
     });
     expect(options.headers).toMatchObject({
       "x-capture-key": "key-12345",
@@ -415,8 +420,7 @@ describe("uploadCapture (a recording)", () => {
     fsMock.uploadAsync.mockResolvedValueOnce({ status: 202, body: '{"captureId":"c7"}', headers: {} });
     expect(await uploadCapture(voice())).toEqual({ status: 202, json: { captureId: "c7" }, retryAfter: null });
     const options = fsMock.uploadAsync.mock.calls[0][2] as FileSystem.UploadOptionsMultipart;
-    // recordedAt: when it was recorded, so a late upload is never tagged with where the phone is by then.
-    expect(options.parameters).toEqual({ key: "key-12345", recordedAt: "1" });
+    expect(options.parameters).toEqual({ key: "key-12345", recordedAt: "1970-01-01T00:00:00.001Z" });
   });
 
   it("deletes the copy of the recording the upload leaves, whether it is answered or fails", async () => {

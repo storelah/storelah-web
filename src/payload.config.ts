@@ -34,6 +34,10 @@ export default buildConfig({
       beforeNavLinks: ["/payload/components/AdminNav#AdminNav"],
       views: {
         dashboard: { Component: "/payload/views/UsersView#UsersView" },
+        // No Payload passwords, so its sign-in screens would be dead ends: anyone they would greet is sent on instead.
+        login: { Component: "/payload/views/LeaveAdminView#LeaveAdminView" },
+        forgot: { Component: "/payload/views/LeaveAdminView#LeaveAdminView" },
+        unauthorized: { Component: "/payload/views/LeaveAdminView#LeaveAdminView" },
         user: { Component: "/payload/views/UserView#UserView", path: "/users/:id" },
         usage: { Component: "/payload/views/UsageView#UsageView", path: "/usage", exact: true },
         call: { Component: "/payload/views/CallView#CallView", path: "/usage/:id" },

@@ -1,11 +1,18 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 
-/** Centered card over a dimmed page. Escape and the backdrop close it when `onClose` is given. */
+const noop = () => () => {};
+
+/**
+ * Centered card over a dimmed page. Escape and the backdrop close it when `onClose` is given.
+ * Portalled to the body at z-[80], like the sheets: above the record dock (z-50), the apps grid's trash bar (z-60) and
+ * its dragged card and menu (z-70, z-75), whatever the parent's stacking context, so nothing behind it can be pressed.
+ */
 export function Modal({ open, onClose, label, children }: { open: boolean; onClose?: () => void; label: string; children: ReactNode }) {
   useEffect(() => {
     if (!open || !onClose) return;
@@ -14,11 +21,14 @@ export function Modal({ open, onClose, label, children }: { open: boolean; onClo
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  return (
+  // Portalled only after hydration: the server has no document.body to render into.
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
+  if (!mounted) return null;
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/20 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/20 p-4 backdrop-blur-sm"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -49,6 +59,7 @@ export function Modal({ open, onClose, label, children }: { open: boolean; onClo
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

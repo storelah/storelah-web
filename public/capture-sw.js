@@ -5,11 +5,17 @@
  *
  * It only handles `sync`: no fetch handler, no caching, so it never changes how the app loads.
  *
- * The names, the lease and the answer rules mirror src/lib/audio/outbox-core.ts; keep them in step.
+ * Each upload names the account that made the entry (OWNER: its `owner`), since the worker sends with whatever
+ * session cookie the browser holds by then: the server refuses another account's entry (403), which stays in the
+ * outbox for its owner's next sign-in.
+ *
+ * The names, the lease, the owner header and the answer rules mirror src/lib/audio/outbox-core.ts; keep them in step.
  */
 const DB = "storelah-capture";
 const STORE = "outbox";
 const TAG = "capture-outbox";
+/** outbox-core OWNER_HEADER. */
+const OWNER = "x-capture-owner";
 /** Longest the worker waits for a page that is uploading (holding a lease) before giving the sync back to the browser. */
 const MAX_WAIT_MS = 45_000;
 /** Longest Retry-After honoured, in seconds (outbox-core MAX_RETRY_AFTER_S). */
@@ -101,17 +107,20 @@ async function send(db, item) {
   if (!leased || leased.state !== "pending") return true;
   let body;
   let headers;
+  // When the entry was made (outbox-core recordedAt): the server dates it from this, not from when it arrives.
+  const recordedAt = item.createdAt > 0 ? new Date(item.createdAt).toISOString() : undefined;
   if (item.kind === "voice") {
     body = new FormData();
     body.append("audio", new Blob([item.audio || new ArrayBuffer(0)], { type: item.mime || "audio/wav" }), "capture.wav");
     if (item.appId) body.append("appId", item.appId);
     body.append("key", item.key);
-    body.append("recordedAt", String(item.createdAt));
+    if (recordedAt) body.append("recordedAt", recordedAt);
     headers = { "x-capture-key": item.key };
   } else {
-    body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key, recordedAt: item.createdAt });
+    body = JSON.stringify({ text: item.text, appId: item.appId, key: item.key, recordedAt });
     headers = { "content-type": "application/json", "x-capture-key": item.key };
   }
+  if (item.owner) headers[OWNER] = item.owner;
   let status = 0;
   let json = null;
   let retryAfter = null;
@@ -129,7 +138,7 @@ async function send(db, item) {
   }
   const reason = json && typeof json.error === "string" ? json.error : status === 0 ? "No connection." : `The server answered ${status}.`;
   if (status === 401 || status === 403) {
-    // Signed out: nothing to retry until the person opens the app again.
+    // Signed out, or someone else is signed in now: nothing to retry until its owner opens the app again.
     await update(db, item.key, (cur) => ({ ...cur, leaseUntil: 0, error: reason }));
     return true;
   }

@@ -6,6 +6,7 @@ import { cachedPublished, markMine } from "@/lib/templates/cache";
 import { badRequest, failure, SLUG } from "@/lib/templates/http";
 import { createDraft, exportAppSpec, isTemplateCategory, listMine, listMineDetails, listPublished } from "@/lib/templates/templates";
 import { TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX as GOOD_FOR_MAX } from "@/lib/db/schema";
+import { jsonObject } from "@/lib/route-checks";
 
 /**
  * GET [?detail=1] -> { templates: TemplateSummary[], mine: TemplateSummary[] }
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: Request) {
   const denied = await guardApi();
   if (denied) return denied;
-  const body = (await req.json().catch(() => null)) as { appSlug?: unknown; name?: unknown; description?: unknown; goodFor?: unknown; category?: unknown } | null;
+  const body = (await jsonObject(req)) as { appSlug?: unknown; name?: unknown; description?: unknown; goodFor?: unknown; category?: unknown } | null;
   if (!body || typeof body.appSlug !== "string" || !SLUG.test(body.appSlug)) return badRequest("appSlug: the slug of one of your apps");
   if (body.name !== undefined && (typeof body.name !== "string" || body.name.trim().length < 1 || body.name.length > 60)) return badRequest("name: 1 to 60 characters");
   if (body.description !== undefined && (typeof body.description !== "string" || body.description.length > 300)) return badRequest("description: up to 300 characters");

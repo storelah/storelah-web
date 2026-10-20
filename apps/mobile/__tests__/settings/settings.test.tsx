@@ -145,7 +145,7 @@ describe("Settings", () => {
       me({
         usage: [
           { quota: "build", label: "Build", used: 25, limit: 100, resetsAt },
-          { quota: "ingest", label: "Ingest", used: 0, limit: 0, resetsAt },
+          { quota: "ingest", label: "Entries", used: 0, limit: 0, resetsAt },
         ],
       }),
     );

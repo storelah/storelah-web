@@ -36,13 +36,16 @@ export function DockSlot({ appId }: { appId?: string }) {
   return null;
 }
 
-/** The button itself, rendered once by the layout for anyone signed in (it asks for the pre-release code when needed). */
-export function DockHost() {
+/**
+ * The button itself, rendered once by the layout for anyone signed in (it asks for the pre-release code when needed).
+ * `userId`: the signed-in member, whose capture outbox entries it sends.
+ */
+export function DockHost({ userId }: { userId: string }) {
   const slot = useContext(DockContext)?.slot ?? null;
   return (
     // data-tabbar: steps aside with the tab bar while a build chat has its prompt bar pinned to the bottom (globals.css).
     <div data-tabbar className="contents">
-      <CaptureDock appId={slot?.appId} />
+      <CaptureDock appId={slot?.appId} userId={userId} />
     </div>
   );
 }

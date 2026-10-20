@@ -24,6 +24,18 @@ test("amounts with currency words and symbols", () => {
   assert.deepEqual(vals("five hundred ringgit", "amount"), [500]);
 });
 
+test("a count said before RM<amount> stays a count", () => {
+  assert.deepEqual(vals("Lunch for 2 RM 45.50", "amount"), [45.5]);
+  assert.deepEqual(vals("Lunch for 2 RM 45.50", "number"), [2]);
+  assert.deepEqual(vals("Kopi 2 RM5", "amount"), [5]);
+  assert.deepEqual(vals("movie tickets for 2 rm30", "amount"), [30]);
+  assert.deepEqual(vals("bought 3 myr 15", "amount"), [15]);
+  assert.deepEqual(vals("RM5 RM10", "amount"), [5, 10]);
+  // RM after the number with no number following it is still the currency
+  assert.deepEqual(vals("lunch 12 rm", "amount"), [12]);
+  assert.deepEqual(vals("RM 40 ringgit", "amount"), [40]);
+});
+
 test("a money verb makes a bare number an amount", () => {
   assert.deepEqual(vals("spent 30 on grab", "amount"), [30]);
   assert.deepEqual(vals("salary 4.5k", "amount"), [4500]);
@@ -37,6 +49,31 @@ test("English number words", () => {
   assert.deepEqual(vals("a dozen eggs"), [12]);
   assert.deepEqual(vals("ninety-nine"), [99]);
   assert.deepEqual(vals("the first one"), []);
+});
+
+test("'one' after a determiner and a noun is the number when a number, scale or currency follows it", () => {
+  // A two-word price ("one twenty") reads as such and is a complex reading: never the second word alone.
+  const twoWord: [string, number][] = [
+    ["my lunch one twenty", 1.2],
+    ["my haircut one ten", 1.1],
+    ["the cake one thirty five", 1.35],
+    ["the dinner one sixty", 1.6],
+    ["paid my mechanic one eighty", 1.8],
+    ["gift for my mum one fifty", 1.5],
+    ["shoes for my sister one ninety nine", 1.99],
+  ];
+  for (const [text, value] of twoWord) {
+    const r = p(text);
+    assert.deepEqual(r.candidates.filter((c) => c.role !== "date").map((c) => c.value), [value], text);
+    assert.equal(r.complexRead, true, text);
+  }
+  assert.deepEqual(vals("my rent one thousand"), [1000]);
+  assert.deepEqual(vals("gift for my wife one hundred ringgit", "amount"), [100]);
+  assert.deepEqual(vals("that one ringgit", "amount"), [1]);
+  // Still a pronoun with nothing that counts after it, or a pause before the number.
+  assert.deepEqual(vals("the blue one"), []);
+  assert.deepEqual(vals("the blue one, 5 ringgit"), [5]);
+  assert.deepEqual(vals("the first one of them"), []);
 });
 
 test("Malay number words", () => {
@@ -63,6 +100,127 @@ test("quantities with units", () => {
   assert.deepEqual(vals("half an hour", "quantity"), [0.5]);
   assert.deepEqual(vals("2 kg chicken", "quantity"), [2]);
   assert.deepEqual(vals("ran a 10k", "quantity"), [10]);
+});
+
+test("a half after a unit is its fraction only as \"and a half\" or at the end of the phrase", () => {
+  // Followed by more words, a bare half says something else: two values, never one with .5 added.
+  assert.deepEqual(vals("worked 8 hours half from home"), [8, 0.5]);
+  assert.deepEqual(vals("ran 5 km half in the rain"), [5, 0.5]);
+  assert.deepEqual(vals("slept 7 hours half the night awake"), [7, 0.5]);
+  assert.deepEqual(vals("rice 2 kg half for mum"), [2, 0.5]);
+  assert.deepEqual(vals("an hour and a half", "quantity"), [1.5]);
+  assert.deepEqual(vals("yoga an hour and a half of stretching", "quantity"), [1.5]);
+  assert.deepEqual(vals("satu jam setengah", "quantity"), [1.5]);
+  assert.deepEqual(vals("2 jam dan setengah", "quantity"), [2.5]);
+  assert.deepEqual(vals("rice 2 kg half, for mum", "quantity"), [2.5]);
+});
+
+test("a half after a scale word is half of the scale", () => {
+  assert.deepEqual(vals("dua juta setengah"), [2500000]);
+  assert.deepEqual(vals("dua ribu setengah"), [2500]);
+  assert.deepEqual(vals("2 juta setengah"), [2500000]);
+  assert.deepEqual(vals("dua ringgit setengah", "amount"), [2.5]);
+  assert.deepEqual(vals("dua setengah"), [2.5]);
+});
+
+test("a fraction said before a scale word is of the scale", () => {
+  const said: [string, number, string][] = [
+    ["rumah dua setengah juta", 2500000, "dua setengah juta"],
+    ["house two and a half million", 2500000, "two and a half million"],
+    ["house 2 and a half million", 2500000, "2 and a half million"],
+    ["kereta dua setengah ribu", 2500, "dua setengah ribu"],
+    ["sofa one and a half thousand", 1500, "one and a half thousand"],
+    ["sofa satu setengah ribu", 1500, "satu setengah ribu"],
+    ["sofa setengah juta", 500000, "setengah juta"],
+    ["rumah tiga suku juta", 750000, "tiga suku juta"],
+  ];
+  for (const [text, value, read] of said) {
+    const c = p(text).candidates;
+    assert.deepEqual(c.map((x) => x.value), [value], text);
+    assert.equal(c[0].text, read, text);
+  }
+  assert.deepEqual(vals("half a million"), [500000]);
+  assert.deepEqual(vals("suku juta"), [250000]);
+  // A fraction after its scale word stays as it was.
+  assert.deepEqual(vals("dua juta setengah"), [2500000]);
+  assert.deepEqual(vals("2.5 juta"), [2500000]);
+});
+
+test("a bare half after a number with another word after it is not the number's fraction", () => {
+  assert.deepEqual(vals("sofa two thousand half price"), [2000, 0.5]);
+  assert.deepEqual(vals("rent two thousand half paid"), [2000, 0.5]);
+  assert.ok(!vals("tv 3k half from dad").includes(3500));
+  assert.deepEqual(vals("lunch 30 half each"), [30, 0.5]);
+  assert.deepEqual(vals("lunch 30 ringgit half each"), [30, 0.5]);
+  // Ending the phrase, or before a unit, currency or scale, it is.
+  assert.deepEqual(vals("dua ribu setengah"), [2500]);
+  assert.deepEqual(vals("sewa dua ribu setengah."), [2500]);
+  assert.deepEqual(vals("dua juta setengah"), [2500000]);
+  assert.deepEqual(vals("dua setengah kg", "quantity"), [2.5]);
+  assert.deepEqual(vals("an hour and a half", "quantity"), [1.5]);
+});
+
+test("a fraction of a scale said with 'of a': the fraction of the scale, never the whole scale", () => {
+  assert.deepEqual(vals("house quarter of a million"), [250000]);
+  assert.deepEqual(vals("house three quarters of a million"), [750000]);
+  assert.deepEqual(vals("house a quarter of a million"), [250000]);
+  assert.deepEqual(vals("house half of a million"), [500000]);
+  // A fraction the parser cannot attach leaves the scale unread (no value) and the entry for the model.
+  assert.deepEqual(vals("house a third of a million"), []);
+  assert.deepEqual(vals("house a fifth of a million"), []);
+  assert.equal(p("house a third of a million").complexRead, true);
+  assert.ok(!vals("house two thirds of a million").includes(1000000));
+  assert.equal(p("house two thirds of a million").complexRead, true);
+});
+
+test("se- currency words: the sen after them, and only the Malay currency names in a Malay-speaking locale", () => {
+  assert.deepEqual(vals("kuih seringgit lima puluh", "amount"), [1.5]);
+  assert.deepEqual(vals("kopi seringgit dua puluh", "amount"), [1.2]);
+  assert.deepEqual(vals("kopi seringgit"), [1]);
+  // "serial" is not one rial for a rial tenant, whatever its locale.
+  for (const locale of ["en-OM", "ar-OM", "ms-MY", undefined]) {
+    const r = parseValues("bought serial cable 12 rial", { ...CLOCK, currency: "OMR", ...(locale ? { locale } : {}) });
+    assert.deepEqual(r.candidates.filter((c) => c.role === "amount").map((c) => c.value), [12], String(locale));
+  }
+  // Outside a Malay-speaking locale the prefix is not read.
+  assert.deepEqual(parseValues("kopi seringgit", { ...CLOCK, locale: "en-US" }).candidates.map((c) => c.value), []);
+});
+
+test("grand is a thousand only at the end, before money or 'for'; before another noun it is a name", () => {
+  assert.deepEqual(vals("hotel 10 grand hotel"), [10]);
+  assert.deepEqual(vals("won 2 grand slams"), [2]);
+  assert.deepEqual(vals("won two grand slams"), [2]);
+  assert.equal(p("won 2 grand slams").complexRead, true);
+  assert.deepEqual(vals("car 50 grand"), [50000]);
+  assert.deepEqual(vals("car 50 grand ringgit"), [50000]);
+  assert.deepEqual(vals("paid 5 grand for the car"), [5000]);
+  assert.deepEqual(vals("car fifty grand, cash"), [50000]);
+});
+
+test("complexRead: set for scale words, fractions, se-, two-word prices, minor units and years; not for plain numbers", () => {
+  for (const t of ["car 50 grand", "tv 3k", "five hundred ringgit", "rumah dua setengah juta", "an hour and a half", "kopi seringgit", "lunch seven fifty", "12 ringgit 50 sen", "50 sen", "lunch rm twelve fifty", "paid school fees twenty twenty six 500", "dua ringgit setengah", "sejam"]) {
+    assert.equal(p(t).complexRead, true, t);
+  }
+  for (const t of ["nasi lemak 5", "RM12.50", "grab 15", "coffee five", "lunch twelve ringgit", "twenty five ringgit", "lima puluh ringgit", "ran 5 km"]) {
+    assert.equal(p(t).complexRead, undefined, t);
+  }
+});
+
+test("a scale word said first, grand and se- currency words", () => {
+  assert.deepEqual(vals("shoes hundred fifty"), [150]);
+  assert.deepEqual(vals("phone thousand two hundred"), [1200]);
+  assert.deepEqual(vals("car hundred and fifty thousand"), [150000]);
+  assert.deepEqual(vals("fifty grand"), [50000]);
+  assert.deepEqual(vals("car 50 grand"), [50000]);
+  assert.deepEqual(vals("kopi seringgit", "amount"), [1]);
+  assert.equal(p("kopi seringgit").candidates[0].unit, "ringgit");
+  assert.deepEqual(vals("gula seratus"), [100]);
+  // Ordinary uses stay as they were.
+  assert.deepEqual(vals("a hundred people"), [100]);
+  assert.deepEqual(vals("grand total 50 ringgit"), [50]);
+  assert.deepEqual(vals("thousand island dressing"), []);
+  assert.deepEqual(vals("hundred"), []);
+  assert.deepEqual(vals("seronok"), []);
 });
 
 test("relative dates", () => {
@@ -103,6 +261,20 @@ test("times become datetimes on the date said", () => {
   assert.deepEqual(vals("at 7.45am", "datetime"), ["2026-10-05T07:45:00+08:00"]);
   assert.deepEqual(vals("15:30", "datetime"), ["2026-10-05T15:30:00+08:00"]);
   assert.deepEqual(vals("at 40 ringgit", "datetime"), []);
+});
+
+test("a time said right before RM<amount> stays a time", () => {
+  assert.deepEqual(vals("Lunch at 1pm RM12", "datetime"), ["2026-10-05T13:00:00+08:00"]);
+  assert.deepEqual(vals("Lunch at 1pm RM12", "amount"), [12]);
+  assert.deepEqual(vals("Lunch at 1pm RM12", "number"), []);
+  assert.deepEqual(vals("lunch at 12:30 rm15", "datetime"), ["2026-10-05T12:30:00+08:00"]);
+  assert.deepEqual(vals("jam 3 petang rm 8", "datetime"), ["2026-10-05T15:00:00+08:00"]);
+  assert.deepEqual(vals("parking at 3 rm10", "datetime"), ["2026-10-05T15:00:00+08:00"]);
+  assert.deepEqual(vals("parking at 3 rm10", "amount"), [10]);
+  // a money word or unit right after a bare number still means it was not a time
+  assert.deepEqual(vals("at 40 ringgit", "amount"), [40]);
+  assert.deepEqual(vals("jam 2 kg", "datetime"), []);
+  assert.equal(cleanTextSpan("Lunch at 1pm RM12", p("Lunch at 1pm RM12")), "Lunch");
 });
 
 test("looksLikeIngest", () => {
