@@ -343,13 +343,18 @@ test("the small hours after a past night fall on the next day, never in the futu
   const at = (text: string, now: string) =>
     parseValues(text, { today: now.slice(0, 10), now, timeZone: "Asia/Kuala_Lumpur" }).candidates.filter((c) => c.role === "datetime").map((c) => c.value);
   const evening = "2026-10-06T20:00:00+08:00";
-  // "semalam" is 5 Oct; its night's 1 malam is 01:00 on 6 Oct, already past at 20:00.
-  assert.deepEqual(at("air 500 ml semalam 1 malam", evening), ["2026-10-06T01:00:00+08:00"]);
+  // "semalam" is 5 Oct; its night's 2 malam is 02:00 on 6 Oct, already past at 20:00.
   assert.deepEqual(at("supper semalam pukul 2 malam 15 ringgit", evening), ["2026-10-06T02:00:00+08:00"]);
   assert.deepEqual(at("malam tadi pukul 1 malam", evening), ["2026-10-06T01:00:00+08:00"]);
   assert.deepEqual(at("last night at 1 am", evening), ["2026-10-06T01:00:00+08:00"]);
-  assert.deepEqual(at("semalam 12 malam", evening), ["2026-10-06T00:00:00+08:00"]);
-  assert.deepEqual(at("1 malam semalam", evening), ["2026-10-06T01:00:00+08:00"]);
+  assert.deepEqual(at("semalam pada 1 malam", evening), ["2026-10-06T01:00:00+08:00"]);
+  assert.deepEqual(at("semalam jam 1 malam", evening), ["2026-10-06T01:00:00+08:00"]);
+  assert.deepEqual(at("semalam sekitar pukul 2 malam", evening), ["2026-10-06T02:00:00+08:00"]);
+  // A whole number and "malam" with no cue may be a count of nights: it never moves the night ("2 malam" as said).
+  assert.deepEqual(at("air 500 ml semalam 1 malam", evening), ["2026-10-05T01:00:00+08:00"]);
+  assert.deepEqual(at("semalam 12 malam", evening), ["2026-10-05T00:00:00+08:00"]);
+  assert.deepEqual(at("1 malam semalam", evening), ["2026-10-05T01:00:00+08:00"]);
+  assert.deepEqual(at("semalam around 2 malam", evening), ["2026-10-05T02:00:00+08:00"]);
   assert.deepEqual(at("kelmarin malam 3 pagi", evening), ["2026-10-05T03:00:00+08:00"]);
   // The evening of that night stays on its date; plain "yesterday" names the day, not a night.
   assert.deepEqual(at("semalam 8 malam", evening), ["2026-10-05T20:00:00+08:00"]);
@@ -371,7 +376,7 @@ test("the small hours after a past night fall on the next day, never in the futu
   // Said at 00:30: 01:00 today is still ahead, so the earlier night's small hours are kept.
   const late = "2026-10-06T00:30:00+08:00";
   assert.deepEqual(at("semalam 1 malam", late), ["2026-10-05T01:00:00+08:00"]);
-  assert.deepEqual(at("semalam 12 malam", late), ["2026-10-06T00:00:00+08:00"]);
+  assert.deepEqual(at("semalam pukul 12 malam", late), ["2026-10-06T00:00:00+08:00"]);
 });
 
 test("the date of a past night moves with its small hours, so a date-only field saves the same day", () => {
@@ -389,7 +394,22 @@ test("the date of a past night moves with its small hours, so a date-only field 
   assert.deepEqual(on("semalam pukul 4 pagi grab 20 ringgit", evening), ["date:2026-10-05", "datetime:2026-10-05T04:00:00+08:00"]);
   assert.deepEqual(on("last night at 00:30", evening), ["date:2026-10-06", "datetime:2026-10-06T00:30:00+08:00"]);
   // Never in the future: said at 00:30, 01:00 today is still ahead, so both keep the night's own date.
-  assert.deepEqual(on("semalam 1 malam", "2026-10-06T00:30:00+08:00"), ["date:2026-10-05", "datetime:2026-10-05T01:00:00+08:00"]);
+  assert.deepEqual(on("semalam pukul 1 malam", "2026-10-06T00:30:00+08:00"), ["date:2026-10-05", "datetime:2026-10-05T01:00:00+08:00"]);
+  // A count of nights, or a time: "N malam" with no cue beside a past night keeps the date said, and is flagged.
+  for (const [said, day] of [
+    ["semalam sewa chalet 2 malam 600 ringgit", "2026-10-05"],
+    ["bayar homestay semalam 3 malam 450 ringgit", "2026-10-05"],
+    ["semalam check in hotel 2 malam 280 ringgit", "2026-10-05"],
+    ["hotel 2 malam semalam 300 ringgit", "2026-10-05"],
+    ["last night hotel 1 malam 150 ringgit", "2026-10-05"],
+    ["kelmarin malam hotel 2 malam 300 ringgit", "2026-10-04"],
+  ]) {
+    const parsed = parseValues(said, { today: "2026-10-06", now: evening, timeZone: "Asia/Kuala_Lumpur" });
+    assert.equal(parsed.candidates.find((c) => c.role === "date")?.value, day, said);
+    assert.equal(parsed.nightsOrTime, true, said);
+  }
+  assert.equal(parseValues("supper semalam pukul 2 malam 15 ringgit", { today: "2026-10-06", now: evening, timeZone: "Asia/Kuala_Lumpur" }).nightsOrTime, undefined);
+  assert.equal(parseValues("hotel 2 malam 300 ringgit", { today: "2026-10-06", now: evening, timeZone: "Asia/Kuala_Lumpur" }).nightsOrTime, undefined);
 });
 
 test("a time said right before RM<amount> stays a time", () => {

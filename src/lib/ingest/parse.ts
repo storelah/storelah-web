@@ -662,7 +662,11 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   const toks = tokenize(lower, comma);
   const used = new Array<boolean>(toks.length).fill(false);
   const drafts: Draft[] = [];
-  const times: { h: number; m: number; s: number; e: number; small: boolean; night: boolean }[] = [];
+  /**
+   * Times read. `sure` is false for a whole number and "malam" alone with no time cue before it ("hotel 2 malam"):
+   * maybe a time, maybe a count of nights. Such a time is kept as read but never moves a past night onto the next day.
+   */
+  const times: { h: number; m: number; s: number; e: number; small: boolean; night: boolean; sure: boolean }[] = [];
   /**
    * Dates said as a past night: see the datetime step. True when the words name the night itself ("malam tadi", "last
    * night", "kelmarin malam", "semalam malam"); false for a bare "semalam", which more often just means "yesterday".
@@ -1037,7 +1041,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
    * tengahari" is RM8 at midday, not 08:00. `night` is set when the word itself names the night ("malam", "tengah
    * malam", "midnight").
    */
-  function dayPart(end: number, h: number): { h: number; end: number; night?: boolean } | null {
+  function dayPart(end: number, h: number): { h: number; end: number; night?: boolean; bare?: boolean } | null {
     const w = toks[end]?.t;
     const next = toks[end + 1]?.t;
     const twelveIsZero = h === 12 ? 0 : h;
@@ -1060,7 +1064,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (w === "tengah" && next === "malam" && h === 12) return { h: 0, end: end + 2, night: true };
     // malam: "12 malam" is midnight and "1 malam" to "4 malam" the small hours after it; any other hour like pm
     // ("5 malam" 17:00, "11 malam" 23:00).
-    if (w === "malam") return { h: h === 12 ? 0 : h >= 1 && h <= 4 ? h : afternoon, end: end + 1, night: true };
+    // `bare`: "malam" alone after the hour, which can also be a count of nights ("hotel 2 malam").
+    if (w === "malam") return { h: h === 12 ? 0 : h >= 1 && h <= 4 ? h : afternoon, end: end + 1, night: true, bare: true };
     // "12 midnight", "12 noon": only twelve is said this way; "3 noon" is not a time.
     if (w === "midnight" && h === 12) return { h: 0, end: end + 1, night: true };
     if (w === "noon" && h === 12) return { h: 12, end: end + 1 };
@@ -1068,7 +1073,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   }
 
   /** Hour (and minutes) at token i, as said after a time cue or with am/pm. */
-  function readClock(i: number, cued: boolean): { h: number; m: number; end: number; small: boolean; night: boolean } | null {
+  function readClock(i: number, cued: boolean): { h: number; m: number; end: number; small: boolean; night: boolean; bareNight: boolean } | null {
     const tok = toks[i];
     if (!tok || used[i]) return null;
     let h: number;
@@ -1076,6 +1081,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     let end: number;
     let half = false;
     let night = false;
+    let bareNight = false;
     if (tok.kind === "time") {
       [h, m] = tok.t.split(":").map(Number);
       end = i + 1;
@@ -1105,6 +1111,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       end = said.end;
       half = true;
       night = !!said.night;
+      // A whole number and "malam" alone ("2 malam", "dua malam"), not "2.30 malam": a time or a count of nights.
+      bareNight = !!said.bare && tok.kind !== "time" && !/^\d{1,2}\.\d{2}$/.test(tok.t);
     } else if (!cued && tok.kind !== "time") return null;
     // "at 3", "jam 3" with no half of the day: 1 to 6 o'clock is the afternoon far more often than before dawn.
     else if (tok.kind !== "time" && h >= 1 && h <= 6) h += 12;
@@ -1114,7 +1122,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (!half && after && (MONEY_SUFFIX.has(after) || after in UNITS) && !startsPrefixedAmount(end)) return null;
     // The small hours, said as such ("1 malam", "2 am", "12 tengah malam") or on the 24-hour clock ("00:30"): 00:00 to
     // 04:59 with its part of the day or its leading zero hour.
-    return { h, m, end, small: (half || tok.kind === "time") && h <= 4, night };
+    return { h, m, end, small: (half || tok.kind === "time") && h <= 4, night, bareNight };
   }
 
   /** A date expression at token i. */
@@ -1327,7 +1335,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if ((t === "at" || t === "pukul" || t === "jam" || t === "around" || t === "about") && !(t === "jam" && i > 0 && readNumberPeek(i - 1))) {
       const c = readClock(i + 1, t === "pukul" || t === "jam" || t === "at");
       if (c && (t !== "at" || c.h > 0)) {
-        times.push({ h: c.h, m: c.m, s: toks[i].s, e: toks[c.end - 1].e, small: c.small, night: c.night });
+        // "pukul", "jam" and "at" say a time; "around" / "about" alone do not ("around 2 malam" may be nights).
+        const sure = !c.bareNight || t === "pukul" || t === "jam" || t === "at";
+        times.push({ h: c.h, m: c.m, s: toks[i].s, e: toks[c.end - 1].e, small: c.small, night: c.night, sure });
         mark(i, c.end);
         i = c.end - 1;
         continue;
@@ -1337,7 +1347,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (toks[i].kind === "time" || toks[i].kind === "num" || numWord(t)) {
       const c = readClock(i, false);
       if (c) {
-        times.push({ h: c.h, m: c.m, s: toks[i].s, e: toks[c.end - 1].e, small: c.small, night: c.night });
+        // "pada 2 malam" ("at 2 at night") is said as a time.
+        const sure = !c.bareNight || (i > 0 && toks[i - 1].t === "pada");
+        times.push({ h: c.h, m: c.m, s: toks[i].s, e: toks[c.end - 1].e, small: c.small, night: c.night, sure });
         mark(i, c.end);
         i = c.end - 1;
         continue;
@@ -1529,6 +1541,12 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   // said, as before). The night's date itself then names that next day too, so a date-only field saves the same day as a
   // datetime field ("supper semalam pukul 2 malam" is 6 Oct in both); it stays when any time kept the night's own date
   // ("semalam 8 malam").
+  //
+  // Only small hours said unambiguously as a time move: with a cue before the hour ("pukul", "jam", "at", "pada") or a
+  // clock form after it ("am", "pagi", "tengah malam", "midnight", "02:15", "2.30 malam"). A whole number and "malam"
+  // alone beside a past night is often a count of nights ("semalam sewa chalet 2 malam 600 ringgit", "hotel 2 malam
+  // semalam"): nothing moves, the date said stays, and `nightsOrTime` sends the entry to EXTRACT.
+  let nightsOrTime = false;
   const firstDraft = drafts.find((c) => c.role === "date");
   const firstDate = firstDraft?.value as string | undefined;
   const nowMs = Date.parse(ctx.now);
@@ -1538,7 +1556,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   for (const tm of times) {
     let date = firstDate ?? ctx.today;
     const nightSaid = firstDraft ? pastNights.get(firstDraft) : undefined;
-    if (nightSaid !== undefined && tm.small && (nightSaid || tm.night)) {
+    if (nightSaid !== undefined && tm.small && !tm.sure) nightsOrTime = true;
+    else if (nightSaid !== undefined && tm.small && (nightSaid || tm.night)) {
       const after = addDays(date, 1);
       if (!(Date.parse(at(after, tm)) > nowMs)) date = after;
     }
@@ -1573,6 +1592,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     ...(heldYear ? { heldYear } : {}),
     ...(complexRead ? { complexRead } : {}),
     ...(moneyWord ? { moneyWord } : {}),
+    ...(nightsOrTime ? { nightsOrTime } : {}),
   };
 }
 

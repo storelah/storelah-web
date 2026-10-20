@@ -48,6 +48,12 @@ export type ParsedValues = {
    * ("rent a grand", "lunch a dollar"): a money field left empty then means the number was not read.
    */
   moneyWord?: boolean;
+  /**
+   * True when a whole number and "malam" with no time cue ("2 malam") was said beside a past night ("semalam", "last
+   * night", "kelmarin malam"): maybe the small hours, maybe a count of nights ("hotel 2 malam"). The date said is kept
+   * as said; such an entry never saves on the fast path when its table has a numeric field.
+   */
+  nightsOrTime?: boolean;
 };
 
 /** One answered Jev Choice question: the chosen option, its distribution (sums to ~1) and a confidence. */

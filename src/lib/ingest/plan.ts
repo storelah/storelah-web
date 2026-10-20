@@ -332,6 +332,8 @@ const RANGE_LEAD = /\b(?:between|antara)\s*$/;
  *  - a number read through a construction a rule can misread (ParsedValues.complexRead: scale words, fractions, the
  *    Malay se- prefix, two-word prices, minor-unit words, year-like readings, "1.5 k")
  *  - two number words kept as a year in a table with a money field (ParsedValues.heldYear)
+ *  - a whole number and "malam" with no time cue beside a past night (ParsedValues.nightsOrTime: "semalam hotel 2
+ *    malam 300 ringgit"), a count of nights or the small hours
  *  - a number word left unread in a text field's value ("my rent one thousand" kept in the item)
  *  - a correction said before a number ("12 ringgit, sorry, 15", "I mean 20", "eh 15", "bukan 12")
  *  - a range or alternatives between two numbers ("15 or 20", "15 to 20", "15-20", "antara 15 dan 20")
@@ -351,6 +353,7 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
   if (!table.fields.some((f) => f.type === "number" || f.type === "currency")) return null;
   const moneyFields = table.fields.filter((f) => f.type === "currency");
   if (parsed.complexRead) return "a number said in words that needs reading";
+  if (parsed.nightsOrTime) return "a count of nights or a time";
   if (parsed.heldYear && moneyFields.length > 0) return "a year-like number beside money";
   const texts = table.fields.filter((f) => f.type === "text").map((f) => String(built.data[f.key] ?? "").toLowerCase());
   if (texts.some((t) => t.split(/[^\p{L}]+/u).some(leftNumberWord))) return "a number word left in the text";
