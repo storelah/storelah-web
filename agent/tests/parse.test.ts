@@ -263,6 +263,42 @@ test("times become datetimes on the date said", () => {
   assert.deepEqual(vals("at 40 ringgit", "datetime"), []);
 });
 
+test("the part of the day maps the hour onto the 24-hour clock; midnight starts the day said, as 12 am does", () => {
+  const at = (text: string) => vals(text, "datetime");
+  const on = (hm: string, date = "2026-10-05") => [`${date}T${hm}:00+08:00`];
+  // pagi: 12 pagi is midnight, 1 to 11 pagi the morning
+  assert.deepEqual(at("pukul 12 pagi"), on("00:00"));
+  assert.deepEqual(at("7 pagi"), on("07:00"));
+  assert.deepEqual(at("jam 11 pagi"), on("11:00"));
+  // tengah hari / tengahari: midday and the hours after it
+  assert.deepEqual(at("pukul 12 tengah hari"), on("12:00"));
+  assert.deepEqual(at("1 tengah hari"), on("13:00"));
+  assert.deepEqual(at("2 tengahari"), on("14:00"));
+  assert.deepEqual(at("jam 12 tengahari"), on("12:00"));
+  // petang: the afternoon into the evening
+  assert.deepEqual(at("1 petang"), on("13:00"));
+  assert.deepEqual(at("pukul 5 petang"), on("17:00"));
+  assert.deepEqual(at("7 petang"), on("19:00"));
+  // malam: the evening, then midnight and the small hours
+  assert.deepEqual(at("7 malam"), on("19:00"));
+  assert.deepEqual(at("pukul 11 malam"), on("23:00"));
+  assert.deepEqual(at("12 malam"), on("00:00"));
+  assert.deepEqual(at("pukul 12.30 malam"), on("00:30"));
+  assert.deepEqual(at("1 malam"), on("01:00"));
+  assert.deepEqual(at("jam 4 malam"), on("04:00"));
+  assert.deepEqual(at("12 tengah malam"), on("00:00"));
+  // English
+  assert.deepEqual(at("12am"), on("00:00"));
+  assert.deepEqual(at("12 pm"), on("12:00"));
+  assert.deepEqual(at("11pm"), on("23:00"));
+  assert.deepEqual(at("12 midnight"), on("00:00"));
+  assert.deepEqual(at("at 12 noon"), on("12:00"));
+  // midnight is the start of the date said, the same for every way of saying it
+  assert.deepEqual(at("12 malam esok"), on("00:00", "2026-10-06"));
+  assert.deepEqual(at("12am tomorrow"), on("00:00", "2026-10-06"));
+  assert.deepEqual(at("12 midnight tomorrow"), on("00:00", "2026-10-06"));
+});
+
 test("a time said right before RM<amount> stays a time", () => {
   assert.deepEqual(vals("Lunch at 1pm RM12", "datetime"), ["2026-10-05T13:00:00+08:00"]);
   assert.deepEqual(vals("Lunch at 1pm RM12", "amount"), [12]);

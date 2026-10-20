@@ -1021,6 +1021,35 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     return { value: first.value + n.value / 100, end: n.end };
   }
 
+  /**
+   * The part of the day said at token `end` after an hour, and how it maps that hour onto the 24-hour clock. Twelve is
+   * the odd one out in every language: "12 am", "12 pagi", "12 malam", "12 tengah malam" and "12 midnight" are 00:00,
+   * "12 pm", "12 tengah hari" and "12 noon" are 12:00. Malay "malam" runs from the evening into the small hours, so
+   * "8 malam" is 20:00 but "2 malam" is 02:00. Midnight is the start of the day said, as "12 am" is: "12 malam" with no
+   * date is 00:00 today, not 00:00 tomorrow.
+   */
+  function dayPart(end: number, h: number): { h: number; end: number } | null {
+    const w = toks[end]?.t;
+    const next = toks[end + 1]?.t;
+    const twelveIsZero = h === 12 ? 0 : h;
+    const afternoon = h < 12 ? h + 12 : h;
+    if (w === "am" || w === "pagi") return { h: twelveIsZero, end: end + 1 };
+    if (w === "a" && next === "m" && toks[end + 1].s === toks[end].e + 1) return { h: twelveIsZero, end: end + 2 };
+    if (w === "pm" || w === "petang") return { h: afternoon, end: end + 1 };
+    if (w === "p" && next === "m") return { h: afternoon, end: end + 2 };
+    // "12 tengah hari", "1 tengahari": midday and the hours just after it.
+    const midday = h < 6 ? h + 12 : h;
+    if (w === "tengahari") return { h: midday, end: end + 1 };
+    if (w === "tengah" && next === "hari") return { h: midday, end: end + 2 };
+    if (w === "tengah" && next === "malam" && h === 12) return { h: 0, end: end + 2 };
+    // "7 malam" to "11 malam" are the evening; "12 malam" is midnight and "1 malam" to "4 malam" the small hours after.
+    if (w === "malam") return { h: h === 12 ? 0 : h <= 4 ? h : afternoon, end: end + 1 };
+    // "12 midnight", "12 noon": only twelve is said this way; "3 noon" is not a time.
+    if (w === "midnight" && h === 12) return { h: 0, end: end + 1 };
+    if (w === "noon" && h === 12) return { h: 12, end: end + 1 };
+    return null;
+  }
+
   /** Hour (and minutes) at token i, as said after a time cue or with am/pm. */
   function readClock(i: number, cued: boolean): { h: number; m: number; end: number } | null {
     const tok = toks[i];
@@ -1051,19 +1080,11 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       }
     }
     if (h > 23 || m > 59) return null;
-    // am/pm or a Malay part of the day decides the half; without one a cue word is required.
-    const ap = toks[end]?.t;
-    if (ap === "pm" || ap === "petang" || ap === "malam" || (ap === "p" && toks[end + 1]?.t === "m")) {
-      if (h < 12) h += 12;
-      end += ap === "p" ? 2 : 1;
-      half = true;
-    } else if (ap === "am" || ap === "pagi" || (ap === "a" && toks[end + 1]?.t === "m" && toks[end + 1]?.s === toks[end].e + 1)) {
-      if (h === 12) h = 0;
-      end += ap === "a" ? 2 : 1;
-      half = true;
-    } else if (ap === "tengah" && toks[end + 1]?.t === "hari") {
-      if (h < 6) h += 12;
-      end += 2;
+    // am/pm, "noon"/"midnight" or a Malay part of the day decides the half; without one a cue word is required.
+    const said = dayPart(end, h);
+    if (said) {
+      h = said.h;
+      end = said.end;
       half = true;
     } else if (!cued && tok.kind !== "time") return null;
     // "at 3", "jam 3" with no half of the day: 1 to 6 o'clock is the afternoon far more often than before dawn.
