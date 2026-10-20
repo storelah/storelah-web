@@ -59,7 +59,10 @@ import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, 
 
 /** Every row's height: the compact list row's, with or without a second line, so the rows that fit are counted exactly. */
 const ROW_HEIGHT = COMPACT_ROW_HEIGHT;
-/** The head's two lines (22 pt each): the loading list's empty head is as tall, so its rows land where the list's will. */
+/**
+ * The head's two lines (22 pt each), held by its words' box (not the head, whose padding is in its height): a head
+ * still loading, or with no second line, is as tall as one with both, so its rows land where the list's will.
+ */
 const HEAD_MIN = 44;
 /** The longest a filed row waits for the list to show its entry. */
 const LIST_WAIT_MS = 4_000;
@@ -123,7 +126,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const sub = [list.when, read ? list.total : null].filter(Boolean).join(" · ");
   return (
     <View style={styles.card} testID="home-today">
-      <View style={styles.head} onLayout={onHead}>
+      <View style={styles.head} onLayout={onHead} testID="home-today-head">
         <View style={styles.title} accessible accessibilityRole="header">
           <Text style={styles.headText} tone="ink" numberOfLines={1}>
             {`${list.label} in ${bundle.app.name}`}
@@ -259,7 +262,7 @@ export function TodayCardLoading({ cards, onDismiss, room: space }: Pick<Props, 
   const jobs = [...cards].reverse().slice(0, rows);
   return (
     <View style={styles.card} testID="home-today-loading-card">
-      <View style={styles.head} onLayout={onHead}>
+      <View style={styles.head} onLayout={onHead} testID="home-today-head">
         <View style={styles.title}>
           <Skeleton height={14} radius={RADII.sm} style={styles.headBar} />
         </View>
@@ -490,7 +493,6 @@ const styles = StyleSheet.create({
   card: { marginHorizontal: SPACE.md },
   // Its two lines over the hairline that parts it from the rows.
   head: {
-    minHeight: HEAD_MIN,
     paddingBottom: SPACE.sm,
     flexDirection: "row",
     alignItems: "center",
@@ -501,7 +503,8 @@ const styles = StyleSheet.create({
   },
   headText: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
   subText: { fontSize: TYPE.lg, lineHeight: 22 },
-  title: { flex: 1, minWidth: 0 },
+  // Two lines tall whatever it holds (HEAD_MIN): the loading bar and a lone line sit in its middle.
+  title: { flex: 1, minWidth: 0, minHeight: HEAD_MIN, justifyContent: "center" },
   headBar: { width: 140 },
   more: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: SPACE.xs },
   countText: { fontSize: TYPE.lg, lineHeight: 22, maxWidth: 100 },

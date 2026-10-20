@@ -5,12 +5,13 @@ import { HugeiconsIcon } from "@hugeicons/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { useEffect, type ReactNode } from "react";
-import { Text as RNText } from "react-native";
+import { Text as RNText, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { HomeScreen } from "@/features/home/HomeScreen";
+import { TodayCardLoading } from "@/features/home/TodayCard";
 import { TopSheet } from "@/features/home/TopSheet";
 import { qk } from "@/lib/api/queries/keys";
 import { useHomeStore } from "@/store/home";
@@ -111,6 +112,8 @@ let mockPending: { captureId: string; transcript: string }[] = [];
 /** Today's entries the summary returns (one by default). */
 let todayRows: { id: string; seq: number; source: string; data: Record<string, unknown> }[] | null = null;
 let seedSummary = true;
+/** The to-do app's Overview batch (its list): left unseeded, its list is still loading. */
+let seedTodos = true;
 /** Money's Overview has a figure card, so its glance reads the batch (left unseeded). */
 let moneyGlance = false;
 function seed() {
@@ -154,26 +157,27 @@ function seed() {
     ),
   );
   // The to-do list is the Upcoming card's own rows, from the Overview batch.
-  client.setQueryData(qk.appData("todos", []), {
-    components: {
-      next: {
-        ok: true,
-        data: [
-          {
-            id: "t1",
-            title: "Renew road tax",
-            date: "2026-10-17",
-            time: null,
-            status: "todo",
-            overdue: false,
-            total: 4,
-          },
-        ],
+  if (seedTodos)
+    client.setQueryData(qk.appData("todos", []), {
+      components: {
+        next: {
+          ok: true,
+          data: [
+            {
+              id: "t1",
+              title: "Renew road tax",
+              date: "2026-10-17",
+              time: null,
+              status: "todo",
+              overdue: false,
+              total: 4,
+            },
+          ],
+        },
       },
-    },
-    today: TODAY,
-    filters: [],
-  });
+      today: TODAY,
+      filters: [],
+    });
   // Today's entries and the day's sum come with the table's summary (todayEntries on the server).
   if (seedSummary)
     client.setQueryData(qk.collectionSummary("c-exp"), {
@@ -214,11 +218,37 @@ beforeEach(() => {
   mockCards = [];
   mockPending = [];
   seedSummary = true;
+  seedTodos = true;
   moneyGlance = false;
   todayRows = null;
   mockPush.mockClear();
   useHomeStore.setState({ focused: false, slug: null });
 });
+
+type ReactTestInstance = ReturnType<typeof screen.getByTestId>;
+
+/** The host element a component draws (its first host descendant, or itself). */
+const hostOf = (node: ReactTestInstance): ReactTestInstance =>
+  typeof node.type === "string" ? node : hostOf(node.children[0] as ReactTestInstance);
+/**
+ * How tall Today's head is drawn at the default text size, as Yoga lays it out (border-box: a minHeight includes the
+ * padding): its words stacked (a line's lineHeight, a bar's height) in their box, the link beside them, plus the padding.
+ */
+function headHeight(head: ReactTestInstance) {
+  const box = (n: ReactTestInstance) => StyleSheet.flatten(n.props.style) ?? {};
+  const [title, more] = head.children.map((c) => hostOf(c as ReactTestInstance));
+  const words = title.children
+    .map((c) => hostOf(c as ReactTestInstance))
+    .reduce((sum, n) => sum + Number(String(n.type) === "Text" ? box(n).lineHeight : box(n).height), 0);
+  // The loading head has no link.
+  const link = more ? Number(box(more).minHeight ?? 0) : 0;
+  const inner = Math.max(Number(box(title).minHeight ?? 0), words, link);
+  const pad = box(head);
+  return Math.max(
+    Number(pad.minHeight ?? 0),
+    inner + Number(pad.paddingTop ?? pad.paddingVertical ?? 0) + Number(pad.paddingBottom ?? pad.paddingVertical ?? 0),
+  );
+}
 
 describe("Home", () => {
   it("shows the first app's Today, and opens the app and its full list", () => {
@@ -462,6 +492,44 @@ describe("Home", () => {
       expect(screen.getByText("Today")).toBeOnTheScreen();
       expect(screen.queryByText(/RM 0\.00/)).toBeNull();
       expect(screen.queryByText("Nothing yet today")).toBeNull();
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
+
+  it("draws Today's head as tall loading as loaded, so its rows do not jump when the list lands", () => {
+    seedSummary = false;
+    seedTodos = false;
+    const before = globalThis.fetch;
+    globalThis.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    try {
+      const heights: number[] = [];
+      // The app still loading: one bar.
+      const loading = render(<TodayCardLoading cards={[]} onDismiss={() => {}} room={400} />);
+      heights.push(headHeight(screen.getByTestId("home-today-head")));
+      loading.unmount();
+      // Money's list still loading: "Saved in Money" over "Today".
+      show();
+      heights.push(headHeight(screen.getByTestId("home-today-head")));
+      // To-dos' list still loading: its name alone, no second line until "1 open" is read.
+      act(() => {
+        fireEvent(screen.getByRole("tab", { name: "To-dos" }), "accessibilityAction", {
+          nativeEvent: { actionName: "activate" },
+        });
+      });
+      expect(screen.getByText("To do in To-dos")).toBeOnTheScreen();
+      expect(screen.queryByText(/open$/)).toBeNull();
+      heights.push(headHeight(screen.getByTestId("home-today-head")));
+      // Loaded: "Saved in Money" over "Today · RM 121.00".
+      screen.unmount();
+      seedSummary = true;
+      seedTodos = true;
+      useHomeStore.setState({ slug: null });
+      show();
+      expect(screen.getByText(/Today · RM\s121\.00/)).toBeOnTheScreen();
+      heights.push(headHeight(screen.getByTestId("home-today-head")));
+      // Two 22 pt lines over 8 pt of padding, every time.
+      expect(heights).toEqual([52, 52, 52, 52]);
     } finally {
       globalThis.fetch = before;
     }
