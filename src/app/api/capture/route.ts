@@ -130,7 +130,8 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
     }
 
     // In parallel with accepting the row; a no-op (no query) once the tenant's profile is known. Awaited before the job
-    // is scheduled so the first capture already reads in the device's currency and time zone.
+    // is scheduled so the first capture already reads in the device's currency. Its time zone is stored for later;
+    // entry dates resolve in ENTRY_TZ (src/lib/ingest/record.ts).
     const adopting = adoptDeviceLocale(tenantId, device);
     const { row, created } = await jobs.accept(job);
     await adopting;

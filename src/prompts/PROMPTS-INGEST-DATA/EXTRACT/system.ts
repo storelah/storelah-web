@@ -2,8 +2,8 @@
  * INGEST DATA · step 3 · EXTRACT · system prompt
  * Sent to QWEN_MODEL_EXTRACT with the chosen table's fields and the transcript (user.ts). Splits one utterance into
  * rows and fills every field. Rules only, stated for any table: no example app, item or domain, so the model works
- * from the table it is given. `now` is local wall-clock time with its offset in the tenant's time zone
- * (src/lib/ingest/locale.ts), so the model never converts time zones; the currency is the tenant's.
+ * from the table it is given. `now` is local wall-clock time with its offset in the entry zone (ENTRY_TZ, the app's
+ * zone: src/lib/ingest/record.ts), so the model never converts time zones; the currency is the tenant's.
  */
 export type ExtractLocale = {
   /** IANA time zone `now` is in. */

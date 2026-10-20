@@ -54,6 +54,9 @@ export function isNoteLike(f: Pick<Field, "key" | "label">): boolean {
 
 const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 
+/** A fraction said as its own word ("half", "separuh", "a quarter"), left over beside a price. */
+const FRACTION_WORD = /^(?:a\s+)?(?:half|setengah|separuh|suku|quarter)$/i;
+
 /**
  * Why one fast-path record should be replaced by the LLM's extraction, or null when it can be saved as built.
  *  - the parsers found several amounts / dates and Jev did not confidently pick one ("ambiguous amount")
@@ -61,6 +64,7 @@ const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
  *  - an amount, number or quantity was said but went into no field while a numeric field of the table is still empty
  *  - a price said as two number words ("nineteen fifty") was read while another number went into no field
  *  - two number words kept as a year while the table has a money field (filled from another number or left empty)
+ *  - a fraction word ("half", "separuh") went into no field while the table has a money field
  *  - the table has two or more text fields and the leftover words are more than a name ("Jeff owes me … invoice" has
  *    a client AND a project: only the LLM can split them)
  *  - the leftover words are too long for the first text field (more than CAPTURE_SPAN_WORDS for an item or title,
@@ -74,6 +78,9 @@ export function llmReason(table: RecordTable, transcript: string, parsed: Parsed
   if (moneyFields.length >= 2 && moneyFields.some((f) => built.data[f.key] != null)) return "several money fields";
   const numericEmpty = table.fields.some((f) => (f.type === "number" || f.type === "currency") && built.data[f.key] == null);
   if ((built.unused ?? []).length > 0 && numericEmpty) return "a value went into no field";
+  // "dinner 80 ringgit, half each", "rent 1500 ringgit, half from Ali": a fraction said apart from the price may change
+  // what is owed or paid; the fast path neither adds it to the price nor drops it.
+  if (moneyFields.length > 0 && (built.unused ?? []).some((u) => FRACTION_WORD.test(u.text.trim()))) return "a fraction beside money";
   // Year-like number words held as a year in an entry with a money field, filled or not: beside another price ("paid
   // school fees twenty twenty six 500") the year may be the price; alone ("paid the plumber twenty twenty", "bought
   // shoes nineteen ninety") the price would be left empty with the amount in the item. Either way EXTRACT reads it.

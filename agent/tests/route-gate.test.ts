@@ -292,6 +292,9 @@ test("money direction from the entry's grammar: who owes or pays whom, not a phr
   // paying their own debt.
   for (const t of ["bayar hutang saya 50 ringgit", "dah bayar hutang aku RM50", "lunas hutang saya kat bank 200", "settle hutang saya dengan Ali 100", "ansuran hutang saya 300", "Bayar hutang saya 50", "paid my debt to Jo 20"]) assert.equal(entryDirection(t), "out", t);
   for (const t of ["Ali hutang saya 50", "semalam Ali hutang saya 50", "dia hutang saya 20", "kawan hutang dengan saya 20"]) assert.equal(entryDirection(t), "in", t);
+  // "<kin> saya hutang saya": the pronoun after the person word is a possessive ("my friend owes me"), never "I owe".
+  for (const t of ["Kawan saya hutang saya 100", "Adik aku hutang aku 50", "Bos saya hutang saya gaji 2000", "kawan saya hutang dengan saya 30"]) assert.equal(entryDirection(t), "in", t);
+  for (const t of ["Saya hutang adik saya 50", "semalam saya hutang kawan 20"]) assert.equal(entryDirection(t), "out", t);
   // A capital that only starts the sentence, on a word that heads the speaker's own debt, is not a person.
   for (const t of ["Jumlah hutang saya 500", "Total hutang saya RM500", "Kereta hutang saya 300"]) assert.equal(entryDirection(t), null, t);
   assert.ok(againstDirection("in", "out"));

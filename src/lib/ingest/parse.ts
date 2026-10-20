@@ -578,7 +578,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   // Said as money anywhere in the entry: a currency word or sign, or a money verb ("spent", "paid", "bayar").
   const moneySaid = MONEY_CUES.test(lower) || toks.some((x) => (x.kind === "word" || x.kind === "sym") && (MONEY_SUFFIX.has(x.t) || MONEY_PREFIX.has(x.t)));
 
-  /** Two number words kept as a year in an entry said as money (ParsedValues.heldYear). */
+  /** Two number words kept as a year, money said or not (ParsedValues.heldYear). */
   let heldYear = false;
 
   const w = (i: number) => (i >= 0 && i < toks.length && !used[i] ? toks[i].t : undefined);
@@ -696,6 +696,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
    * jam": that many quarters of the unit said after them (only before a unit: "jam dua suku" is a quarter past two).
    */
   function withHalf(value: number, end: number): Num {
+    // "lunch RM30, half", "lunch 30, half": a comma or full stop ends the number; the fraction after it is not its part.
+    if (end > 0 && toks[end] && /[,.;:!?]/.test(lower.slice(toks[end - 1].e, toks[end].s))) return { value, end };
     if (isWord(end, "and", "dan") && isWord(end + 1, "a") && isWord(end + 2, "half", "quarter")) return { value: value + (toks[end + 2].t === "half" ? 0.5 : 0.25), end: end + 3 };
     if (isWord(end, "setengah", "half")) return { value: value + 0.5, end: end + 1 };
     if (Number.isInteger(value) && value >= 1 && value <= 3 && isWord(end, ...QUARTER_WORDS)) {
@@ -731,6 +733,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
    * unless a word follows it in the same phrase that it describes instead ("five dollars half price").
    */
   function fractionAfter(k: number): Num | null {
+    // "lunch 30 ringgit, half": a comma or full stop between the currency and the fraction word ends the amount; the
+    // fraction then says something else (half each, half from Ali, half is mine) and is no part of the price.
+    if (k > 0 && toks[k] && /[,.;:!?]/.test(lower.slice(toks[k - 1].e, toks[k].s))) return null;
     let value = 0;
     let end = k;
     if (isWord(k, ...HALF_WORDS)) [value, end] = [0.5, k + 1];
@@ -1151,7 +1156,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       const cents = Math.round((dec.value - whole) * 100);
       const yearLike = (whole === 19 || whole === 20) && whole * 100 + cents >= year - 100 && whole * 100 + cents <= year + 10;
       if (yearLike && (YEAR_LEAD.has(toks[i - 1]?.t ?? "") || !(onlyNumber(i, dec.end) && moneyAgainst(i, dec.end)))) {
-        if (moneySaid) heldYear = true;
+        heldYear = true;
         mark(i, dec.end);
         i = dec.end - 1;
         continue;

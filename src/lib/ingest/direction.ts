@@ -82,11 +82,18 @@ const SPEAKER_PAYS_DEBT = new RegExp(
  */
 const OWN_DEBT_HEADS = new Set([
   "jumlah", "total", "semua", "baki", "balance", "kereta", "rumah", "motor", "duit", "wang", "bil", "bill", "kad", "card", "pinjaman", "loan",
-  "bank", "ptptn", "kredit", "credit", "sewa", "rent", "yuran", "hari", "minggu", "bulan", "tahun", "today", "semalam", "esok",
+  "bank", "kredit", "credit", "sewa", "rent", "yuran", "hari", "minggu", "bulan", "tahun", "today", "semalam", "esok",
 ]);
+
+/**
+ * "Kawan saya hutang saya 100", "Adik aku hutang aku 50": a person word and its possessive ("my friend") before
+ * "hutang <speaker>". The "saya hutang" inside it is not the speaker owing: the debtor is the speaker's friend.
+ */
+const KIN_OF_SPEAKER_HUTANG = /(\p{L}+)\s+(?:saya|aku|kami|kita)\s+(?:ber)?hutang\s+(?:(?:dengan|kepada|pada)\s+)?(?:saya|aku|kami|kita)(?![\p{L}])/giu;
 
 /** "<someone> hutang saya": someone else owes the speaker, the word before "hutang" naming that someone. */
 function owedInMalay(transcript: string): boolean {
+  for (const m of transcript.matchAll(KIN_OF_SPEAKER_HUTANG)) if (OTHER_PEOPLE.has(m[1].toLowerCase())) return true;
   for (const m of transcript.matchAll(HUTANG_SPEAKER)) {
     const word = m[1];
     const lower = word.toLowerCase();
@@ -108,8 +115,23 @@ const REPAID = new RegExp(String.raw`(?:^|[^\p{L}])(?:pay|pays|paid|paying|repay
 const LENT_BY_SPEAKER = new RegExp(String.raw`(?:^|[^\p{L}])(?:lent|loaned|lend|lends)\s+(?!${SPEAKER_OBJ}(?![\p{L}]))\p{L}`, "iu");
 const LENT_BY_OTHER = new RegExp(String.raw`(?:^|[^\p{L}])(?!${SPEAKER_SUBJ}\s)\p{L}+\s+(?:lent|loaned|lends?)\s+${SPEAKER_OBJ}(?![\p{L}])`, "iu");
 
-/** The speaker owes: "I owe <someone>", "we still owe", "I borrowed", Malay "saya hutang <someone>". */
-const SPEAKER_OWES = new RegExp(String.raw`(?:^|[^\p{L}])${SPEAKER_SUBJ}\s+(?:still\s+|masih\s+)?(?:owe|owed|(?:ber)?hutang|borrowed|pinjam|meminjam)(?![\p{L}])(?!\s+(?:me|us)(?![\p{L}]))`, "iu");
+/**
+ * The speaker owes: "I owe <someone>", "we still owe", "I borrowed", Malay "saya hutang <someone>". Captures the word
+ * before the pronoun so speakerOwes can tell "kawan saya hutang" (my friend owes) from "saya hutang" (I owe).
+ */
+const SPEAKER_OWES = new RegExp(String.raw`(?:^|[^\p{L}])(?:(\p{L}+)\s+)?(${SPEAKER_SUBJ})\s+(?:still\s+|masih\s+)?(?:owe|owed|(?:ber)?hutang|borrowed|pinjam|meminjam)(?![\p{L}])(?!\s+(?:me|us)(?![\p{L}]))`, "giu");
+
+/**
+ * Whether the speaker is the one owing. A Malay "saya hutang" right after a person word ("kawan saya hutang …",
+ * "bos aku hutang …") is "my friend owes", not "I owe": that pronoun is a possessive.
+ */
+function speakerOwes(transcript: string): boolean {
+  for (const m of transcript.matchAll(SPEAKER_OWES)) {
+    const possessive = m[1] && OTHER_PEOPLE.has(m[1].toLowerCase()) && /^(?:saya|aku|kami|kita)$/iu.test(m[2]);
+    if (!possessive) return true;
+  }
+  return false;
+}
 
 /**
  * Which way the entry says its money goes, from who owes or pays whom (see the module comment): "in", "out", or null
@@ -118,7 +140,7 @@ const SPEAKER_OWES = new RegExp(String.raw`(?:^|[^\p{L}])${SPEAKER_SUBJ}\s+(?:st
 export function entryDirection(transcript: string): MoneyDirection | null {
   const lent = LENT_BY_SPEAKER.test(transcript) && !LENT_BY_OTHER.test(transcript);
   const incoming = OWED_TO_SPEAKER.test(transcript) || owedInMalay(transcript) || REPAID.test(transcript) || lent;
-  const outgoing = SPEAKER_OWES.test(transcript) || LENT_BY_OTHER.test(transcript) || SPEAKER_PAYS_DEBT.test(transcript);
+  const outgoing = speakerOwes(transcript) || LENT_BY_OTHER.test(transcript) || SPEAKER_PAYS_DEBT.test(transcript);
   return incoming === outgoing ? null : incoming ? "in" : "out";
 }
 

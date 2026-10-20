@@ -190,6 +190,19 @@ test("year-like number words are a price only as the entry's one number, said ri
     assert.ok(b.parsed.heldYear, `${t}: held as a year`);
     assert.ok(b.reason, `${t}: routed to EXTRACT`);
   }
+  // No money word at all, an item and two year-like words: the price may be in them, so the fast path never saves the
+  // item with the price left in its words and the amount empty.
+  for (const t of ["shirt nineteen ninety nine", "Grab nineteen fifty", "shoes nineteen ninety"]) {
+    const b = build(t);
+    assert.ok(b.parsed.heldYear, `${t}: held as a year`);
+    assert.equal(b.reason, "a year-like number beside money", t);
+  }
+  // A held year in a table with no money field stays in the words, the fast path keeps it.
+  const BORN = table([field("name", "Name", "text"), field("note", "Note", "text")]);
+  const bp = parseValues("cat born nineteen ninety", my);
+  const bb = buildRecord(BORN, "cat born nineteen ninety", bp, null, cfg, clock);
+  assert.ok(bp.heldYear);
+  assert.notEqual(llmReason(BORN, "cat born nineteen ninety", bp, bb, { spanWords: 6, noteWords: 25 }), "a year-like number beside money");
   // Beside another number the year is never the price, and which one is the price is left to EXTRACT.
   for (const [t, real] of [["paid school fees twenty twenty six 500", 500], ["bayar yuran twenty twenty six 500", 500], ["bought a twenty twenty calendar paid 15", 15]] as const) {
     assert.deepEqual(amounts(t), [real], t);
@@ -208,6 +221,31 @@ test("year-like number words are a price only as the entry's one number, said ri
   const p = build("paid fifteen sixty nine for 3 cups");
   assert.equal(p.built.data.amount, 15.69);
   assert.equal(p.reason, "a two-word price beside another number");
+});
+
+test("a fraction after the currency is part of the price only in the same phrase: a comma or full stop ends it", () => {
+  const my: ParseContext = { ...ctx, currency: "MYR", locale: "en-MY" };
+  const SPEND = table([field("item", "Item", "text"), field("amount", "Amount", "currency"), field("date", "Date", "date", { defaultNow: true })]);
+  const amounts = (t: string) => parseValues(t, my).candidates.filter((c) => c.role === "amount").map((c) => c.value);
+  // Said straight after the money: the fraction is the price's.
+  assert.deepEqual(amounts("dua ringgit setengah"), [2.5]);
+  assert.deepEqual(amounts("RM2 setengah"), [2.5]);
+  assert.deepEqual(amounts("nasi lemak five ringgit half"), [5.5]);
+  assert.deepEqual(amounts("five ringgit and a half"), [5.5]);
+  // After a comma or full stop it says something else (a split, a share): never added, and EXTRACT reads it.
+  for (const [t, whole] of [
+    ["lunch 30 ringgit, half", 30],
+    ["dinner 80 ringgit, half each", 80],
+    ["rent 1500 ringgit, half from Ali", 1500],
+    ["dinner 60 ringgit. Half is mine", 60],
+    ["makan 40 ringgit, separuh je", 40],
+    ["lunch RM30, half", 30],
+  ] as const) {
+    assert.deepEqual(amounts(t), [whole], t);
+    const parsed = parseValues(t, my);
+    const built = buildRecord(SPEND, t, parsed, null, cfg, clock);
+    assert.equal(llmReason(SPEND, t, parsed, built, { spanWords: 6, noteWords: 25 }), "a fraction beside money", t);
+  }
 });
 
 test("the tenant's currency: code, symbol and name count as money words", () => {
