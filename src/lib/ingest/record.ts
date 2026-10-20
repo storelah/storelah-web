@@ -255,6 +255,9 @@ export function dropInvalid(fields: Field[], data: Record<string, unknown>): Rec
 }
 
 const FILLERS = /\b(uh+|um+|umm+|erm+|er|eh+|ah+|ahh+|hmm+|mm+|lah|leh|lor|loh|meh|mah|wor|ya|yeah|okay|ok|so|like|actually|basically|you know|i mean|i said|i think|i guess|let me see|let's see)\b/gi;
+/** Whether a single word is a filler ("uh", "lah", "actually", "like"): says nothing about the value next to it. */
+const FILLER_WORD = new RegExp(`^${FILLERS.source}$`, "i");
+export const isFillerWord = (w: string) => FILLER_WORD.test(w);
 /**
  * Generic verbs a speaker puts before the thing itself ("I ate …", "I got …", "I went …"): what they did, not what to
  * store. Only after "I" at the start; a verb that IS the content ("ran", "read", "swam") is kept.

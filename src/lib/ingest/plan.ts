@@ -14,9 +14,9 @@
 import type { Field } from "@/lib/db/schema";
 import { isBlankRecord } from "@/lib/registry/validate";
 import type { BuiltRecord } from "./record";
-import { cleanTextSpan, fieldUnit, sameUnitKind } from "./record";
+import { cleanTextSpan, fieldUnit, isFillerWord, sameUnitKind } from "./record";
 import type { CaptureConfig } from "./config";
-import { canonicalUnit, isNumberWord, looksLikeIngest, singular } from "./parse";
+import { canonicalUnit, isNumberWord, knownUnit, looksLikeIngest, singular } from "./parse";
 import type { Candidate, JevAnswer, ParsedValues, RecordTable } from "./types";
 
 /** The roles of parsed values that are numbers. */
@@ -128,9 +128,9 @@ const MULTIPLY = /(?:^|[^\p{L}])(?:x|×|\*|times|kali)\s*$/u;
 /** The word said right after a number ("3 people", "6 cakes"), or null when none follows it (punctuation, the end). */
 const wordAfter = (lower: string, c: Candidate) => /^\s*(\p{L}+)/u.exec(lower.slice(c.span[1]))?.[1] ?? null;
 /**
- * Words after a number that say nothing about what it counts: linking, total, extra-charge and time words ("100 with
- * tip", "92 after service charge", "18 total", "15 dengan air", "18 semua", "20 tadi"). A number followed by one of
- * these (or by nothing) may be a total or a corrected price, never something counted.
+ * Linking, total, extra-charge and time words said after a number ("100 with tip", "92 after service charge", "18
+ * total", "15 dengan air", "18 semua", "20 tadi"): they say nothing about what the number counts. A word in this list
+ * is never a counted noun, and a number followed by one is no count of its own.
  */
 const NOT_COUNTED = new Set([
   "with", "w", "after", "before", "including", "include", "includes", "incl", "inclusive", "exclusive", "excluding", "excl",
@@ -142,8 +142,48 @@ const NOT_COUNTED = new Set([
   "sudah", "pun", "juga", "untuk", "utk", "dan", "atau", "ni", "tu", "kan", "sekali", "campur", "tambah", "baru",
   "semalam", "kelmarin", "esok", "pagi", "petang", "malam", "ok", "okay",
 ]);
-/** A word after a number that names what it counts ("3 people", "2 cups", "3 cupcakes"). */
-const countedNoun = (w: string | null): w is string => w !== null && !NOT_COUNTED.has(w);
+/** A word after a number that names something, loosely: anything but a linking, total or time word ("5 cakes", "3 cupcakes"). */
+const namesSomething = (w: string | null): w is string => w !== null && !NOT_COUNTED.has(w);
+/** Count classifiers and count words, Malay and English: "2 orang", "3 pax", "2 cups", "kfc 2 piece", "6 biji". */
+const CLASSIFIERS = new Set([
+  "orang", "pax", "people", "persons", "person", "biji", "keping", "ekor", "buah", "batang", "helai", "cawan", "gelas",
+  "cup", "cups", "glass", "glasses", "pieces", "piece", "pcs", "packs", "pack", "boxes", "box", "bottles", "bottle",
+  "botol", "tin", "tins", "can", "cans", "bungkus",
+]);
+/** Units the parser reads that count things rather than measure them: a plural of one is still a counted noun. */
+const COUNT_UNITS = new Set(["pcs", "pack", "cups", "pages", "steps", "laps", "sets", "reps"]);
+/**
+ * Words ending in "s" that are no counted plural: "-ss", "-us", "-is" and "-as" words (English "yes", "bus", "this", and
+ * Malay "lepas", "selepas", "panas", "habis", "terus"), money ("cents"), time words ("days", "months", "seconds": a time,
+ * not a count) and a few English adverbs.
+ */
+const NOT_PLURAL =
+  /(?:ss|us|is|as|'s)$|^(?:yes|does|always|perhaps|sometimes|thanks|unless|cents|sens|ringgits|seconds|secs|minutes|mins|hours|hrs|days|nights|weeks|months|years|times)$/;
+/** A word that takes back or hedges what was said: a correction word ("sorry", "actually") or a filler ("uh", "like"). */
+const hedgeWord = (w: string) => isFillerWord(w) || new RegExp(`^(?:${CORRECTION.source})$`).test(w) || new RegExp(`^(?:${VERB_CORRECTION.source})$`).test(w);
+/** The words a table's fields are named by: key and label words and the unit, singular and lowercased ("laps", "lap"). */
+const fieldWords = (table: RecordTable) =>
+  new Set(
+    table.fields.flatMap((f) => [...f.key.split(/[^\p{L}]+/u), ...f.label.split(/[^\p{L}]+/u), fieldUnit(f) ?? ""]).filter((w) => w.length > 1).map((w) => singular(w.toLowerCase())),
+  );
+/**
+ * Whether the word said right after a later number names what it counts, so the number may stay on the fast path. An
+ * allow rule (anything else, unknown words included, goes to EXTRACT): never a linking, total, time, hedge, correction
+ * or filler word; else a word naming one of the table's fields ("5 laps" for a laps field), a count classifier ("2
+ * orang", "3 pax", "2 cups", "2 piece"), "of us" / "of kami" ("for 3 of us"), or an English plural noun that is not a
+ * unit the parser measures in ("3 people", "2 tickets", "400 calories"; not "hours", "litres").
+ */
+function countedNoun(lower: string, c: Candidate, table: RecordTable): boolean {
+  const w = wordAfter(lower, c);
+  if (w === null) return false;
+  if (w === "of") return /^\s*of\s+(?:us|kami)\b/u.test(lower.slice(c.span[1]));
+  if (NOT_COUNTED.has(w) || hedgeWord(w)) return false;
+  if (fieldWords(table).has(singular(w))) return true;
+  if (CLASSIFIERS.has(w)) return true;
+  const unit = knownUnit(w);
+  if (unit && !COUNT_UNITS.has(unit)) return false;
+  return /^\p{L}{3,}s$/u.test(w) && !NOT_PLURAL.test(w);
+}
 /** Seconds said after a duration ("28 min 45 seconds"): the parser reads no unit, so the value is a bare number. */
 const SECONDS = /^(?:s|sec|secs|second|seconds|saat)$/;
 /** Units a duration is said in. */
@@ -197,10 +237,11 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
 
 /**
  * A number that went into no field while others did, when it may be the one meant: never dropped on the fast path.
- *  - said after the last value that went into a field, unless the word after it names what it counts ("lunch 20
- *    ringgit 3 people", "coffee 12 ringgit 2 cups", "5 km 30 min 2 laps"): a later number followed by nothing, by
- *    punctuation or by a linking, total or time word may be a total or a corrected price ("80 ringgit 100 with tip",
- *    "12 ringgit 18 total", "12 ringgit 15 dengan air", "12 ringgit 20 tadi", "12 ringgit wait 15")
+ *  - said after the last value that went into a field, unless the word after it is a counted noun (countedNoun: "lunch
+ *    20 ringgit 3 people", "coffee 12 ringgit 2 cups", "for 3 of us", "5 km 30 min 2 laps"): a later number followed by
+ *    anything else (nothing, punctuation, a linking, total, time, hedge or correction word, an unknown word) may be a
+ *    total or a corrected price ("80 ringgit 100 with tip", "12 ringgit 18 total", "12 ringgit, 15 actually", "80
+ *    ringgit 92 nett", "12 ringgit 15 sebenarnya")
  *  - a second item's count where the table holds an item and its count ("sold 5 cakes 50 ringgit, 3 cupcakes")
  *  - seconds beside a duration ("28 min 45 seconds")
  *  - in a list of numbers, said with commas or one after another ("3 sets 10, 10, 8 reps", "3 sets 12 10 8 reps")
@@ -220,7 +261,7 @@ function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate
   /** What a count names: its unit when read ("2 cups"), else the word said after it ("5 cakes"). */
   const noun = (c: Candidate) => (c.role === "quantity" && c.unit ? c.unit.toLowerCase() : wordAfter(lower, c));
   const itemCounts = table.fields.some((f) => f.type === "text") && numberFields.some((f) => !fieldUnit(f));
-  const countedItem = itemCounts ? placed.filter((c) => c.role !== "amount" && countedNoun(noun(c))) : [];
+  const countedItem = itemCounts ? placed.filter((c) => c.role !== "amount" && namesSomething(noun(c))) : [];
   const bare = (c: Candidate) => c.role === "number" && !c.unit;
   const gapOnlySpace = (x: Candidate, y: Candidate) => /^\s+$/.test(lower.slice(x.span[1], y.span[0]));
   for (const u of unused) {
@@ -233,8 +274,8 @@ function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate
     if (u.role === "number" && after !== null && placedWords.has(after)) return "a value of the same kind went into no field";
     if (u.role === "number" && numeric.some((c) => c !== u && /^\s*,\s*$/.test(lower.slice(u.span[1], c.span[0])))) return "a list of numbers went into no field";
     if (bare(u) && numeric.some((c) => c !== u && (gapOnlySpace(u, c) || (bare(c) && gapOnlySpace(c, u))))) return "a list of numbers went into no field";
-    if (u.span[0] >= lastPlaced && (u.role === "amount" || (u.role === "number" && !countedNoun(after)))) return "a later number went into no field";
-    if (countedNoun(noun(u)) && countedItem.some((c) => c.span[1] <= u.span[0])) return "a second item's count went into no field";
+    if (u.span[0] >= lastPlaced && (u.role === "amount" || (u.role === "number" && !countedNoun(lower, u, table)))) return "a later number went into no field";
+    if (namesSomething(noun(u)) && countedItem.some((c) => c.span[1] <= u.span[0])) return "a second item's count went into no field";
   }
   return null;
 }

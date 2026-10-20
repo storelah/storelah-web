@@ -286,6 +286,12 @@ const SALES: RecordTable = {
 };
 
 /** Numbers that went into no field once the numeric fields were filled: each was silently dropped on the fast path. */
+/** A night's sleep in hours. */
+const SLEEP: RecordTable = { key: "c7", requiredFieldKeys: [], fields: [field("note", "Note", "text"), field("slept", "Slept", "number", { unit: "hours" })] };
+/** A body-weight log in kg, a step count and a run log that also counts laps. */
+const WEIGHTS: RecordTable = { key: "c8", requiredFieldKeys: [], fields: [field("date", "Date", "date", { defaultNow: true }), field("weight", "Weight", "number", { unit: "kg" })] };
+const STEPS: RecordTable = { key: "c9", requiredFieldKeys: [], fields: [field("date", "Date", "date", { defaultNow: true }), field("steps", "Steps", "number")] };
+const LAP_RUNS: RecordTable = { ...RUNS, key: "c10", fields: [...RUNS.fields, field("laps", "Laps", "number")] };
 const UNUSED_NUMBER_PROBES: [RecordTable, string][] = [
   // A correction said after the amount.
   [EXPENSES, "lunch 12 ringgit wait 15"],
@@ -329,9 +335,28 @@ const UNUSED_NUMBER_PROBES: [RecordTable, string][] = [
   [RUNS, "ran 5 km 28 minutes 45 sec"],
   [RUNS, "ran 50 minutes 30 seconds"],
   [RUNS, "ran 5 km 30 minutes 20 seconds"],
+  // A hedge, correction or adjustment word after a later number: only a counted noun keeps it on the fast path.
+  [EXPENSES, "lunch 12 ringgit, 15 actually"],
+  [EXPENSES, "lunch 12 ringgit 15 sorry"],
+  [EXPENSES, "lunch 12 ringgit, 15 i mean"],
+  [EXPENSES, "lunch 12 ringgit 15 i think"],
+  [EXPENSES, "lunch 12 ringgit 15 instead"],
+  [EXPENSES, "lunch 12 ringgit 15 maybe"],
+  [EXPENSES, "makan 12 ringgit, 15 sebenarnya"],
+  [EXPENSES, "makan 12 ringgit 15 rasanya"],
+  [EXPENSES, "makan 12 ringgit 15 kot"],
+  [EXPENSES, "dinner 80 ringgit 92 nett"],
+  [EXPENSES, "dinner 80 ringgit 92 net"],
+  [EXPENSES, "dinner 80 ringgit 100 inc tip"],
+  [EXPENSES, "dinner 80 ringgit, 72 lepas diskaun"],
+  [EXPENSES, "dinner 80 ringgit, 72 selepas diskaun"],
+  [EXPENSES, "dinner 80 ringgit, 92 paid"],
+  [SLEEP, "slept 6 hours, 8 actually"],
+  [DRINKS, "water 500 ml 750 actually"],
+  [STEPS, "walked 8000 steps, 9000 actually"],
+  [WEIGHTS, "weight 70 kg 69.8 actually"],
+  [WORKOUTS, "bench 60kg 3 sets 10 reps 12 actually"],
 ];
-/** A night's sleep in hours. */
-const SLEEP: RecordTable = { key: "c7", requiredFieldKeys: [], fields: [field("note", "Note", "text"), field("slept", "Slept", "number", { unit: "hours" })] };
 /** Common entries whose leftover number counts something no field holds, said before the price or apart from it. */
 const UNUSED_NUMBER_FAST: [RecordTable, string][] = [
   [EXPENSES, "3 coffees 15 ringgit"],
@@ -341,6 +366,12 @@ const UNUSED_NUMBER_FAST: [RecordTable, string][] = [
   [EXPENSES, "lunch 20 ringgit 3 people"],
   [EXPENSES, "coffee 12 ringgit 2 cups"],
   [EXPENSES, "grab 15 ringgit 10 km"],
+  [EXPENSES, "lunch 12 ringgit for 2 people"],
+  [EXPENSES, "makan 12 ringgit 2 orang"],
+  [EXPENSES, "lunch 30 ringgit for 3 of us"],
+  [EXPENSES, "Mamak 25 ringgit for 3 of us"],
+  [EXPENSES, "parking 6 ringgit 3 hours"],
+  [LAP_RUNS, "ran 5 km 30 min 5 laps"],
   [SLEEP, "slept 7 hours woke at 6"],
   [RUNS, "5 km 30 min 2 laps"],
   [WORKOUTS, "bench 60 kg 3 sets 10 reps"],
