@@ -15,7 +15,7 @@
  */
 import type { ChoiceQuestion } from "@/lib/ai/jev";
 import type { Field } from "@/lib/db/schema";
-import { locationText } from "@storelah/shared/location";
+import { placeWords } from "@storelah/shared/location";
 import { promptValue } from "@/lib/ingest/memory";
 import { CORRECTION_KINDS, INTENTS, NONE_FITS, NOT_MENTIONED, type Candidate, type Intent, type ParsedValues, type SchemaSnapshot, type TableCtx, type TurnState } from "../contracts";
 
@@ -69,15 +69,21 @@ function weekday(iso: string): string {
  * coordinates; speakValue in agent/llm/tools.ts reads it the same way), anything else as it is stored.
  */
 export function valueWords(v: unknown, field?: Pick<Field, "type">): string {
-  return promptValue(field?.type === "location" ? locationText(v) : v);
+  if (field?.type === "location") {
+    const words = placeWords(v);
+    return words ? promptValue(words) : "";
+  }
+  return promptValue(v);
 }
 
 function summarize(table: TableCtx | undefined, data: Record<string, unknown>): string {
   const parts = Object.entries(data)
     .filter(([, v]) => v !== null && v !== undefined && v !== "")
-    .map(([k, v]) => {
+    .flatMap(([k, v]) => {
       const field = table?.fields.find((f) => f.key === k);
-      return `${field?.label ?? k} ${valueWords(v, field)}`;
+      const words = valueWords(v, field);
+      // Nothing to say (a place with no name): the field is left out, never printed as numbers or "".
+      return words ? [`${field?.label ?? k} ${words}`] : [];
     });
   return `${table?.label ?? "unknown table"}${parts.length ? `: ${parts.join(", ")}` : ""}`;
 }

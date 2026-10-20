@@ -14,7 +14,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/lib/db/client";
 import type { Field } from "@/lib/db/schema";
-import { locationText } from "@storelah/shared/location";
+import { placeWords } from "@storelah/shared/location";
 import type { SchemaSnapshot, TableCtx } from "../contracts";
 import { addDays, localDate } from "../session/clock";
 
@@ -134,13 +134,14 @@ function filterSql(table: TableCtx, f: Filter): { sql: SQL } | { error: string }
 
 const round2 = (v: unknown) => Math.round(Number(v ?? 0) * 100) / 100;
 
-function speakValue(field: Field, v: unknown): string {
+export function speakValue(field: Field, v: unknown): string {
   if (v == null || v === "") return "";
   if (field.type === "select") return (field.options.choices ?? []).find((c) => c.value === v)?.label ?? String(v);
   if (field.type === "currency") return `${field.options.currency ?? ""} ${round2(v)}`.trim();
   if (field.type === "number") return `${round2(v)}${field.options.unit ? ` ${field.options.unit}` : ""}`;
   if (field.type === "boolean") return v ? "yes" : "no";
-  if (field.type === "location") return locationText(v).slice(0, 80);
+  // Its words only: a place with no name is never read out as coordinates.
+  if (field.type === "location") return placeWords(v).slice(0, 80);
   return String(v).slice(0, 80);
 }
 
@@ -221,7 +222,13 @@ export async function getSummary(
       group by x order by ${args.metric === "count" ? sql`count(*)` : agg} desc nulls last limit ${MAX_GROUPS}`),
   );
   if (rows.length === 0) return `No entries in ${table.label} for ${periodWords}.`;
-  const label = (raw: string) => (groupField?.type === "select" ? ((groupField.options.choices ?? []).find((c) => c.value === raw)?.label ?? raw) : raw);
+  const label = (raw: string) =>
+    groupField?.type === "select"
+      ? ((groupField.options.choices ?? []).find((c) => c.value === raw)?.label ?? raw)
+      : // A place by its words: one with no name is never read out as coordinates.
+        groupField?.type === "location" && raw !== "(none)"
+        ? placeWords(raw) || "a place with no name"
+        : raw;
   return `${table.label}, ${periodWords}, ${args.metric}${field ? ` of ${field.label}` : ""} by ${groupField?.label ?? bucket}:\n${rows.map((r) => `${label(r.x)}: ${say(r.value)} (${r.n})`).join("\n")}`;
 }
 

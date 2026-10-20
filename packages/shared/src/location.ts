@@ -74,6 +74,22 @@ export function locationText(value: unknown): string {
   return asLocation(value)?.label ?? "";
 }
 
+/** A label that is only coordinates ("3.17890, 101.70360", "-3.1, 101.7"): what a place with no name is stored as. */
+const COORDS_ONLY = /^\s*-?\d{1,3}(?:\.\d+)?\s*,\s*-?\d{1,3}(?:\.\d+)?\s*$/;
+
+/**
+ * A place's words for a model or for speech: its label, or "" when the label is only coordinates (no geocoded or said
+ * name: the web, or the phone's geocoder failing), so a prompt, the router or a spoken reply never carries where someone
+ * was as numbers. The UI shows the label and the map link as they are (locationText, mapsUrl).
+ */
+export function placeWords(value: unknown): string {
+  const loc = asLocation(value);
+  if (!loc) return "";
+  if (COORDS_ONLY.test(loc.label)) return "";
+  if (hasCoords(loc) && loc.label === coordsText(loc.lat, loc.lng)) return "";
+  return loc.label;
+}
+
 /** Whether a location has coordinates. */
 export function hasCoords(loc: LocationValue | null | undefined): loc is LocationValue & { lat: number; lng: number } {
   return !!loc && isNum(loc.lat) && isNum(loc.lng);

@@ -286,3 +286,14 @@ test("custom icon cases compare a place by its words", async () => {
   assert.equal(iconFor(item, { where: { label: "KLCC Park", lat: 3.15, lng: 101.71 } }).icon, "trophy");
   assert.equal(iconFor(item, { where: { label: "Titiwangsa" } }).icon, "run");
 });
+
+test("placeWords: a place's words for a model or speech, never its coordinates", async () => {
+  const { placeWords } = await import("../src/location");
+  assert.equal(placeWords({ label: "Taman Tasik Titiwangsa", lat: 3.1789, lng: 101.7036 }), "Taman Tasik Titiwangsa");
+  assert.equal(placeWords(deviceLocation({ lat: 3.1789, lng: 101.7036 })), "", "no name: the label is its coordinates");
+  assert.equal(placeWords({ label: "3.17890, 101.70360" }), "", "coordinates kept as words without the fields");
+  assert.equal(placeWords("-3.1, 101.7"), "", "a legacy string of coordinates");
+  assert.equal(placeWords("KLCC Park"), "KLCC Park", "a legacy string name");
+  assert.equal(placeWords("Jalan 2, Section 13"), "Jalan 2, Section 13", "numbers inside a name stay");
+  assert.equal(placeWords(null), "");
+});

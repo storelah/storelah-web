@@ -17,7 +17,7 @@
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import * as t from "@/lib/db/schema";
 import type { Field } from "@/lib/db/schema";
-import { locationText } from "@storelah/shared/location";
+import { placeWords } from "@storelah/shared/location";
 import { failureCode } from "./capture-log";
 import { parseValues } from "./parse";
 
@@ -162,7 +162,11 @@ export function promptValue(v: unknown, maxText = Infinity): string {
   const quote = (s: string) => JSON.stringify(s.length > maxText ? `${s.slice(0, maxText - 1)}…` : s);
   if (typeof v === "string") return quote(v);
   if (Array.isArray(v)) return v.map((x) => promptValue(x, maxText)).join(", ");
-  if (v !== null && typeof v === "object") return quote(locationText(v));
+  // A place by its words, never its coordinates (placeWords is "" for a place with no name): "" prints nothing.
+  if (v !== null && typeof v === "object") {
+    const words = placeWords(v);
+    return words ? quote(words) : "";
+  }
   return String(v);
 }
 
@@ -172,7 +176,8 @@ export function summarizeRow(fields: Pick<Field, "key" | "label">[], row: Record
   for (const [k, v] of Object.entries(row)) {
     if (v === null || v === undefined || v === "") continue;
     const label = fields.find((f) => f.key === k)?.label ?? k;
-    parts.push(`${label} ${promptValue(v, 40)}`);
+    const shown = promptValue(v, 40);
+    if (shown) parts.push(`${label} ${shown}`);
   }
   const s = parts.join(", ");
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;

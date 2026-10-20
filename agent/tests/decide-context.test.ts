@@ -351,3 +351,16 @@ test("summarizeRow and promptValue: a place reads as its words in the DECIDE/EXT
   assert.equal(promptValue(["a", 2]), '"a", 2');
   assert.equal(promptValue(true), "true");
 });
+
+test("a place with no name never puts its coordinates in the DECIDE/EXTRACT prompts", async () => {
+  const { deviceLocation } = await import("@storelah/shared/location");
+  const fields = [
+    { key: "distance", label: "Distance" },
+    { key: "where", label: "Where" },
+  ];
+  const row = { distance: 5, where: deviceLocation({ lat: 3.1789, lng: 101.7036 }) };
+  const s = summarizeRow(fields, row);
+  assert.equal(s, "Distance 5", "the nameless place is left out, not printed as numbers or an empty quote");
+  assert.doesNotMatch(s, /\d+\.\d{3,}/);
+  assert.equal(promptValue({ label: "3.17890, 101.70360" }), "");
+});
