@@ -167,7 +167,8 @@ const fieldWords = (table: RecordTable) =>
     table.fields.flatMap((f) => [...f.key.split(/[^\p{L}]+/u), ...f.label.split(/[^\p{L}]+/u), fieldUnit(f) ?? ""]).filter((w) => w.length > 1).map((w) => singular(w.toLowerCase())),
   );
 /**
- * Whether the word said right after a later number names what it counts, so the number may stay on the fast path. An
+ * Whether the word said right after an unused bare number names what it counts, so the number may stay on the fast
+ * path, whether it was said before or after the values that went into fields. An
  * allow rule (anything else, unknown words included, goes to EXTRACT): never a linking, total, time, hedge, correction
  * or filler word; else a word naming one of the table's fields ("5 laps" for a laps field), a count classifier ("2
  * orang", "3 pax", "2 cups", "2 piece"), "of us" / "of kami" ("for 3 of us"), or an English plural noun that is not a
@@ -204,8 +205,8 @@ const RANGE_LEAD = /\b(?:between|antara)\s*$/;
  *  - a range or alternatives between two numbers ("15 or 20", "15 to 20", "15-20", "antara 15 dan 20")
  *  - a multiplication between two numbers ("12 x 2", "12 times 2", "12 kali 2")
  *  - money said ("rent a grand", "lunch a dollar") while every money field is empty
- *  - a number that went into no field while others did (unusedNumberDoubt: said after them, in a comma list, or of the
- *    same kind as one of them)
+ *  - a number that went into no field while others did (unusedNumberDoubt: a bare number with no counted noun after
+ *    it, said before or after them, in a comma list, or of the same kind as one of them)
  * The pipeline passes it to extractOrHold on its own, so a text reason that sent the entry first ("long text", "list
  * words") never hides it.
  */
@@ -247,7 +248,12 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
  *  - in a list of numbers, said with commas or one after another ("3 sets 10, 10, 8 reps", "3 sets 12 10 8 reps")
  *  - of the same kind as a value that went into a field: money beside money, minutes beside an hour ("1 hour 5
  *    minutes"), kg beside kg, or the same word counted ("5 cakes … 6 cakes")
- * A number said before the values that went into fields ("3 coffees 15 ringgit", "petrol 40 litres 80") stays fast.
+ *  - a bare number said before (or between) the values that went into fields, unless the word after it is a counted
+ *    noun (countedNoun: "3 coffees 15 ringgit"): a number followed by anything else may be an earlier item's price
+ *    with the currency said once at the end ("breakfast 8 lunch 15 ringgit", "kopi 2 roti 3 ringgit", "nasi lemak 5,
+ *    teh tarik 2 ringgit", "petrol 50 toll 10 ringgit")
+ * A count said with its unit before the values ("2 piece kfc 15", "beli 3 kg ayam 30 ringgit", "telur 30 biji 15
+ * ringgit", "petrol 40 litres 80") is a quantity, not a bare number, and stays fast unless a rule above names it.
  */
 function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate[], built: BuiltRecord): string | null {
   const unused = built.unused ?? [];
@@ -274,7 +280,8 @@ function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate
     if (u.role === "number" && after !== null && placedWords.has(after)) return "a value of the same kind went into no field";
     if (u.role === "number" && numeric.some((c) => c !== u && /^\s*,\s*$/.test(lower.slice(u.span[1], c.span[0])))) return "a list of numbers went into no field";
     if (bare(u) && numeric.some((c) => c !== u && (gapOnlySpace(u, c) || (bare(c) && gapOnlySpace(c, u))))) return "a list of numbers went into no field";
-    if (u.span[0] >= lastPlaced && (u.role === "amount" || (u.role === "number" && !countedNoun(lower, u, table)))) return "a later number went into no field";
+    if (u.span[0] >= lastPlaced && u.role === "amount") return "a later number went into no field";
+    if (u.role === "number" && !countedNoun(lower, u, table)) return u.span[0] >= lastPlaced ? "a later number went into no field" : "an earlier number went into no field";
     if (namesSomething(noun(u)) && countedItem.some((c) => c.span[1] <= u.span[0])) return "a second item's count went into no field";
   }
   return null;

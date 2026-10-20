@@ -356,6 +356,13 @@ const UNUSED_NUMBER_PROBES: [RecordTable, string][] = [
   [STEPS, "walked 8000 steps, 9000 actually"],
   [WEIGHTS, "weight 70 kg 69.8 actually"],
   [WORKOUTS, "bench 60kg 3 sets 10 reps 12 actually"],
+  // An earlier item's price said before the placed amount, the currency said once at the end.
+  [EXPENSES, "breakfast 8 lunch 15 ringgit"],
+  [EXPENSES, "kopi 2 roti 3 ringgit"],
+  [EXPENSES, "teh tarik 2 nasi lemak 5 ringgit"],
+  [EXPENSES, "nasi lemak 5, teh tarik 2 ringgit"],
+  [EXPENSES, "grab 15 lunch 12 ringgit"],
+  [EXPENSES, "petrol 50 toll 10 ringgit"],
 ];
 /** Common entries whose leftover number counts something no field holds, said before the price or apart from it. */
 const UNUSED_NUMBER_FAST: [RecordTable, string][] = [
@@ -380,6 +387,16 @@ const UNUSED_NUMBER_FAST: [RecordTable, string][] = [
   [EXPENSES, "tukar tayar 400 ringgit"],
   [EXPENSES, "betulkan kereta 300 ringgit"],
   [EXPENSES, "change to new phone plan 50 ringgit"],
+  // A count said before the price with a counted noun or its unit, and counts or times said after it.
+  [EXPENSES, "2 piece kfc 15"],
+  [EXPENSES, "beli 3 kg ayam 30 ringgit"],
+  [EXPENSES, "telur 30 biji 15 ringgit"],
+  [EXPENSES, "dinner 80 ringgit 4 pax"],
+  [EXPENSES, "movie 15 ringgit 2 tickets"],
+  [EXPENSES, "lunch 12 ringgit at 1pm"],
+  [EXPENSES, "3 days ago lunch 12 ringgit"],
+  [RUNS, "ran 5 km in 30 minutes"],
+  [DRINKS, "water 500 ml 2 glasses"],
 ];
 
 test("a number that went into no field after others were filled goes to EXTRACT; common entries stay on the fast path", () => {
@@ -398,7 +415,10 @@ test("a number that went into no field after others were filled goes to EXTRACT;
   assert.equal(fast(EXPENSES, "lunch 12 ringgit tukar 15").doubt, "a correction before a number");
   assert.equal(fast(SALES, "sold 5 cakes 50 ringgit, 3 cupcakes").doubt, "a second item's count went into no field");
   assert.equal(fast(RUNS, "ran 5 km 28 min 45 seconds").doubt, "a value of the same kind went into no field");
-  for (const [table, text] of [...UNUSED_NUMBER_FAST, [SALES, "3 coffees 15 ringgit"], [SALES, "kfc 2 piece 15"], [SALES, "beli 2 kilo ayam 20 ringgit"]] as [RecordTable, string][]) {
+  assert.equal(fast(EXPENSES, "breakfast 8 lunch 15 ringgit").doubt, "an earlier number went into no field");
+  assert.equal(fast(EXPENSES, "nasi lemak 5, teh tarik 2 ringgit").doubt, "an earlier number went into no field");
+  const sales: [RecordTable, string][] = ["3 coffees 15 ringgit", "kfc 2 piece 15", "2 piece kfc 15", "beli 2 kilo ayam 20 ringgit", "beli 3 kg ayam 30 ringgit", "telur 30 biji 15 ringgit"].map((t) => [SALES, t]);
+  for (const [table, text] of [...UNUSED_NUMBER_FAST, ...sales]) {
     const r = fast(table, text);
     assert.equal(r.several, null, text);
     assert.equal(r.reason, null, text);
