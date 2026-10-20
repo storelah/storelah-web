@@ -227,11 +227,14 @@ export async function getSummary(
           sql`coalesce(case when btrim(regexp_replace(${placeText(groupField!.key)}, '\\s+', ' ', 'g')) ~* ${NAMELESS_PLACE_SQL} then ${UNNAMED} else ${placeText(groupField!.key)} end, '(none)')`
         : sql`coalesce(${text(groupField!.key)}, '(none)')`;
   }
+  // Per group, with no 0 for an average of nothing (that would pull a merged average down) and how many values each
+  // average stands on (nv). More groups than are shown are read, so groups merged below (same words) are whole.
+  const groupAgg = args.metric === "avg" ? sql`avg(v)` : agg;
   const { rows } = await withTenant(deps.tenantId, (tx) =>
-    tx.execute<{ x: string; value: string | null; n: number }>(sql`
-      select x, ${agg} as value, count(*)::int as n
+    tx.execute<{ x: string; value: string | null; n: number; nv: number }>(sql`
+      select x, ${groupAgg} as value, count(*)::int as n, count(v)::int as nv
       from (select ${x} as x, ${v} as v from records where tenant_id = ${deps.tenantId}::uuid and collection_id = ${table.collectionId}::uuid ${sql.join(where, sql` `)}) s
-      group by x order by ${args.metric === "count" ? sql`count(*)` : agg} desc nulls last limit ${MAX_GROUPS}`),
+      group by x order by ${args.metric === "count" ? sql`count(*)` : groupAgg} desc nulls last limit ${MAX_GROUPS * 4}`),
   );
   if (rows.length === 0) return `No entries in ${table.label} for ${periodWords}.`;
   const label = (raw: string) =>
@@ -244,28 +247,33 @@ export async function getSummary(
           : placeWords(raw) || "a place with no name"
         : raw;
   // Groups that read the same are one (every nameless place, whatever the SQL pattern caught): counts and sums add up,
-  // an average is weighted by its entries, a min or max is the min or max.
-  const merged = new Map<string, { value: number | null; n: number }>();
+  // an average is weighted by how many values it stands on, a min or max is the min or max.
+  const merged = new Map<string, { value: number | null; n: number; nv: number }>();
   for (const r of rows) {
     const key = label(r.x);
     const v = r.value === null ? null : Number(r.value);
     const at = merged.get(key);
     if (!at) {
-      merged.set(key, { value: v, n: r.n });
+      merged.set(key, { value: v, n: r.n, nv: r.nv });
       continue;
     }
     const both = at.value !== null && v !== null;
     const value =
       args.metric === "avg"
-        ? both ? (at.value! * at.n + v! * r.n) / (at.n + r.n) : (at.value ?? v)
+        ? both ? (at.value! * at.nv + v! * r.nv) / (at.nv + r.nv) : (at.value ?? v)
         : args.metric === "min"
           ? both ? Math.min(at.value!, v!) : (at.value ?? v)
           : args.metric === "max"
             ? both ? Math.max(at.value!, v!) : (at.value ?? v)
             : (at.value ?? 0) + (v ?? 0);
-    merged.set(key, { value, n: at.n + r.n });
+    merged.set(key, { value, n: at.n + r.n, nv: at.nv + r.nv });
   }
-  const lines = [...merged.entries()].map(([k, m]) => `${k}: ${say(m.value === null ? null : String(m.value))} (${m.n})`);
+  // Highest first again after merging, then the first MAX_GROUPS; an average of nothing reads 0 only now.
+  const sorted = [...merged.entries()]
+    .map(([k, m]) => [k, { ...m, value: m.value ?? (args.metric === "avg" ? 0 : null) }] as const)
+    .sort(([, a], [, b]) => (args.metric === "count" ? b.n - a.n : (b.value ?? -Infinity) - (a.value ?? -Infinity)))
+    .slice(0, MAX_GROUPS);
+  const lines = sorted.map(([k, m]) => `${k}: ${say(m.value)} (${m.n})`);
   return `${table.label}, ${periodWords}, ${args.metric}${field ? ` of ${field.label}` : ""} by ${groupField?.label ?? bucket}:\n${lines.join("\n")}`;
 }
 

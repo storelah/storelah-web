@@ -162,7 +162,7 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
           timings: {},
           answersTurnId: p.turnId,
           heldCaptureId: p.captureId ?? null,
-          placeSet: p.placeSet === true,
+          placeSet: !!p.placeSetIn?.includes(table.collectionId),
         }).catch((e: Error) => {
           if (e instanceof AlreadySettledError) return null;
           throw e;
@@ -238,10 +238,12 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
         // it), so a spoken "yes" or a tap on Save files it.
         const question = p.tableKey === table.key ? p.question : askTable([table]);
         // A place set, changed or cleared here is the person's: never filled in from the device after the save.
-        const placeSet = p.placeSet === true || Object.keys(data ?? {}).some((k) => table.fields.some((f) => f.key === k && f.type === "location"));
+        // Kept per table and never removed: picking another table and coming back still finds it.
+        const touched = Object.keys(data ?? {}).some((k) => table.fields.some((f) => f.key === k && f.type === "location"));
+        const placeSetIn = touched && !p.placeSetIn?.includes(table.collectionId) ? [...(p.placeSetIn ?? []), table.collectionId] : p.placeSetIn;
         state.pending = {
           ...p,
-          placeSet,
+          placeSetIn,
           tableKey: table.key,
           candidateKeys: [table.key],
           data: values,

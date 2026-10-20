@@ -66,10 +66,7 @@ export function HeldConfirm({
   /** Tables whose place the person set, changed or cleared here: theirs, never filled in from the browser after saving. */
   const placeTouched = useRef(new Set<string>());
   function editRows(collectionId: string, fields: readonly Pick<Field, "key" | "type">[], before: Rows, next: Rows) {
-    if (touchesPlace(fields, before, next)) {
-      placeTouched.current.add(collectionId);
-      skipLocate(capture.id);
-    }
+    if (touchesPlace(fields, before, next)) placeTouched.current.add(collectionId);
     setEdits((cur) => ({ ...cur, [collectionId]: next }));
   }
   const previewable = offered.filter((p) => p.rows?.length && fieldsOf(p.collectionId).length);
@@ -107,8 +104,11 @@ export function HeldConfirm({
 
   /** One tap: saved into that table. The rows edited here go with it; else the server uses or builds its own. */
   async function saveTo(place: Place) {
-    const json = await post(confirmBody(place.collectionId, edits[place.collectionId], { placeSet: placeTouched.current.has(place.collectionId) }), place.collectionId);
+    // Only a place touched in the table it is saved to is the person's; one touched in another table changes nothing.
+    const placeSet = placeTouched.current.has(place.collectionId);
+    const json = await post(confirmBody(place.collectionId, edits[place.collectionId], { placeSet }), place.collectionId);
     if (!json) return;
+    if (placeSet) skipLocate(capture.id);
     const saved: CaptureResponse = {
       ...result,
       // The table's fields from the server: a table picked from "Another app…" has none here.

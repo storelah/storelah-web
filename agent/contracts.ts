@@ -59,10 +59,11 @@ export type PendingRecord = {
   /** The entry as the pipeline already built it for each offered table (table key -> data); a reply fills in around it. */
   seeded?: Record<string, Record<string, unknown>>;
   /**
-   * The person set, changed or cleared a place in the held drawer (an ingest.revise with a location field): the
-   * device's position is never attached after the save (writeRecord marks the capture `placeSet`).
+   * The tables (collection ids) in which the person set, changed or cleared a place in the held drawer (an ingest.revise
+   * with a location field). Only ever added to, so a round trip through another table keeps it. Saving into one of
+   * them never attaches the device's position (writeRecord marks the capture `placeSet`).
    */
-  placeSet?: boolean;
+  placeSetIn?: string[];
 };
 
 export type TurnState = {
