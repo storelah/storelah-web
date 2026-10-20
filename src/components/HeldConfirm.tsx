@@ -106,9 +106,9 @@ export function HeldConfirm({
   async function saveTo(place: Place) {
     // Only a place touched in the table it is saved to is the person's; one touched in another table changes nothing.
     const placeSet = placeTouched.current.has(place.collectionId);
-    if (placeSet) skipLocate(capture.id);
     const json = await post(confirmBody(place.collectionId, edits[place.collectionId], { placeSet }), place.collectionId);
     if (!json) return;
+    if (placeSet) skipLocate(capture.id);
     const saved: CaptureResponse = {
       ...result,
       // The table's fields from the server: a table picked from "Another app…" has none here.

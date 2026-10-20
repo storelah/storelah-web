@@ -83,6 +83,7 @@ function BurndownView({
           paceDash={dash}
           top={top}
           color={lineColor}
+          reference={ink.reference}
           labels={{
             first: short[0] ?? "",
             today: dayOfMonth(dates[actual.filter((v) => v != null).length - 1]),

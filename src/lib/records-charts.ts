@@ -72,7 +72,8 @@ export async function heatmapData(
 ): Promise<{ days: DayBucket[]; cells: WeekdayHourBucket[] }> {
   const today = localToday();
   const range = { from: addLocalDays(today, -364), to: addLocalDays(today, 1) };
-  const one = async (c: Col, dateField: string, f: PageFilter[] | undefined, field = cfg.field) => {
+  // `field` is given every time: a default would turn an explicit undefined (the other tables, which count) into cfg.field.
+  const one = async (c: Col, dateField: string, f: PageFilter[] | undefined, field: string | undefined) => {
     const opts = { dateField, aggregate: cfg.aggregate, field };
     if (cfg.layout === "weekday_hour") return { days: [], cells: await weekdayHourBuckets(tenantId, c, opts, f) };
     return { days: await dayBuckets(tenantId, c, { ...opts, range }, f), cells: [] };
@@ -81,7 +82,7 @@ export async function heatmapData(
     const r = related?.(o.collection);
     return r ? [one(r.col, o.dateField, r.filters, undefined)] : [];
   });
-  return mergeHeatmapData(await Promise.all([one(col, cfg.dateField, filters), ...others]));
+  return mergeHeatmapData(await Promise.all([one(col, cfg.dateField, filters, cfg.field), ...others]));
 }
 
 /** The span a burndown covers: the current week or month, or from..to (to inclusive), as a half-open DayRange. */

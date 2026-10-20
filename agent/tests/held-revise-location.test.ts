@@ -147,7 +147,7 @@ describe("held voice settle: revise with a place, then confirm", { skip }, () =>
       JSON.parse(await handlers[method]({ callerIdentity: "me", method, payload: JSON.stringify(payload), responseTimeout: 10_000 })) as { ok: boolean; error?: string };
     // The person cleared the place in the drawer (Use current location, then Clear).
     assert.equal((await call(lib.contracts.RPC.revise, { turn_id: held.pending.turnId, collection_id: strictId, data: { where: null } })).ok, true);
-    assert.equal(state.pending?.placeSet, true);
+    assert.deepEqual(state.pending?.placeSetIn, [strictId]);
 
     // A spoken reply that does not give the fee: asked again (Jev answered, no model call here).
     const { processTurn } = await import("../session/process");
@@ -161,7 +161,7 @@ describe("held voice settle: revise with a place, then confirm", { skip }, () =>
     const fired = { turnId, text, norm: text, turn, parsed, promise: Promise.resolve(routerCall), controller: new AbortController(), firedAt: Date.now() };
     const outcome = await processTurn(state, { turnId, text, source: "voice", t0: Date.now(), fired: fired as never });
     assert.equal((outcome as { route?: string }).route, "clarify", JSON.stringify(outcome));
-    assert.equal(state.pending?.placeSet, true, "asked again: the cleared place is still the person's");
+    assert.deepEqual(state.pending?.placeSetIn, [strictId], "asked again: the cleared place is still the person's");
 
     // Saved with the fee typed in the drawer.
     assert.equal((await call(lib.contracts.RPC.revise, { turn_id: state.pending!.turnId, data: { fee: 12 } })).ok, true);
@@ -198,13 +198,95 @@ describe("held voice settle: revise with a place, then confirm", { skip }, () =>
       JSON.parse(await handlers[method]({ callerIdentity: "me", method, payload: JSON.stringify(payload), responseTimeout: 10_000 })) as { ok: boolean; error?: string };
     // The place cleared under Runs, then the entry moved to Hikes and saved there.
     assert.equal((await call(lib.contracts.RPC.revise, { turn_id: held.pending.turnId, collection_id: runsId, data: { where: null } })).ok, true);
-    assert.equal(state.pending?.placeSet, true);
+    assert.deepEqual(state.pending?.placeSetIn, [runsId]);
     assert.equal((await call(lib.contracts.RPC.revise, { turn_id: held.pending.turnId, collection_id: otherId })).ok, true);
-    assert.equal(state.pending?.placeSet, false, "a new table starts without it");
+    assert.deepEqual(state.pending?.placeSetIn, [runsId], "Hikes is not marked: only Runs is");
     assert.equal((await call(lib.contracts.RPC.confirm, { turn_id: held.pending.turnId })).ok, true);
     const [row] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.captures).where(lib.eq(lib.t.captures.id, cap.id)));
     assert.equal((row.decision as { placeSet?: boolean }).placeSet, undefined);
     const { locateCapture } = await import("@/lib/ingest/locate");
     assert.equal(await locateCapture(tenantId, cap.id, { lat: 3.1789, lng: 101.7036, label: "Titiwangsa" }), 1);
+  });
+
+  /** A held session on a capture in `tableId`, with `requireAmount` so a spoken reply without an amount is asked again. */
+  async function session(tableId: string) {
+    const [cap] = await lib.withTenant(tenantId, (tx) =>
+      tx.insert(lib.t.captures).values({ tenantId, kind: "voice", status: "needs_confirmation", transcript: "rode", collectionId: tableId, entries: [{ fee: null, where: null }] }).returning(),
+    );
+    const cfg = { ...lib.config.agentConfig(), requireAmount: true };
+    const handlers: Record<string, (inv: unknown) => Promise<string>> = {};
+    const room = { localParticipant: { registerRpcMethod: (name: string, fn: (inv: unknown) => Promise<string>) => void (handlers[name] = fn), sendText: async () => ({}) } } as never;
+    const cache = await lib.schema.SchemaCache.create(tenantId, cfg);
+    const state = new lib.state.SessionState(cfg, tenantId, "user-1", randomUUID(), room, cache);
+    const held = await lib.held.loadHeldCapture(tenantId, cap.id, cache.current());
+    assert.ok(held);
+    state.pending = held.pending;
+    state.focus = cap.id;
+    lib.rpc.registerIngestRpc(room, state, { speak: () => {}, submitText: async () => {} } as never, () => new Set(["me"]));
+    const call = async (method: string, payload: unknown) =>
+      JSON.parse(await handlers[method]({ callerIdentity: "me", method, payload: JSON.stringify(payload), responseTimeout: 10_000 })) as { ok: boolean; error?: string };
+    const { processTurn } = await import("../session/process");
+    const { parseValues } = await import("@/lib/ingest/parse");
+    /** A spoken reply with fixed Jev answers (no model call): about the waiting entry, no amount in it. */
+    const say = async (text: string) => {
+      const turnId = state.nextTurnId("voice");
+      const turn = state.turnState(turnId, text, "voice");
+      const parsed = parseValues(text, { today: turn.today, now: turn.now, timeZone: cfg.timeZone });
+      const yes = (choice: string) => ({ choice, probabilities: { [choice]: 1 }, confidence: 1 });
+      const routerCall = { turnId, transcript: text, parsed, answers: { intent: yes("ingest"), answers_pending: yes("yes") }, error: null, model: "test", ms: 1 };
+      const fired = { turnId, text, norm: text, turn, parsed, promise: Promise.resolve(routerCall), controller: new AbortController(), firedAt: Date.now() };
+      return processTurn(state, { turnId, text, source: "voice", t0: Date.now(), fired: fired as never });
+    };
+    return { cap, state, call, say };
+  }
+  async function twoTables() {
+    return lib.withTenant(tenantId, async (tx) => {
+      const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `trips-${randomUUID().slice(0, 8)}`, name: "Trips", prompt: "trips" }).returning({ id: lib.t.apps.id });
+      const ids: string[] = [];
+      for (const [key, label] of [["rides", "Rides"], ["treks", "Treks"]]) {
+        const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key, label, position: ids.length }).returning({ id: lib.t.collections.id });
+        await tx.insert(lib.t.fields).values([
+          { tenantId, collectionId: col.id, key: "fee", label: "Fee", type: "currency", position: 0, options: { currency: "MYR" } },
+          { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+        ]);
+        ids.push(col.id);
+      }
+      return { rides: ids[0], treks: ids[1] };
+    });
+  }
+  const placeSetOn = async (captureId: string) => {
+    const [row] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.captures).where(lib.eq(lib.t.captures.id, captureId)));
+    return (row.decision as { placeSet?: boolean }).placeSet;
+  };
+  const locate = async (captureId: string) => (await import("@/lib/ingest/locate")).locateCapture(tenantId, captureId, { lat: 3.1789, lng: 101.7036, label: "Titiwangsa" });
+
+  test("a place cleared in one table stays the person's after a round trip through another table (picks)", async () => {
+    const { rides, treks } = await twoTables();
+    const { cap, state, call } = await session(rides);
+    const turn = state.pending!.turnId;
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: turn, collection_id: rides, data: { where: null } })).ok, true);
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: turn, collection_id: treks })).ok, true);
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: turn, collection_id: rides, data: { fee: 5 } })).ok, true);
+    assert.deepEqual(state.pending?.placeSetIn, [rides]);
+    assert.equal((await call(lib.contracts.RPC.confirm, { turn_id: turn })).ok, true);
+    assert.equal(await placeSetOn(cap.id), true);
+    assert.equal(await locate(cap.id), 0);
+  });
+
+  test("a place cleared in one table stays the person's through spoken answers asked again in another table and back", async () => {
+    const { rides, treks } = await twoTables();
+    const { cap, state, call, say } = await session(rides);
+    const turn = state.pending!.turnId;
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: turn, collection_id: rides, data: { where: null } })).ok, true);
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: turn, collection_id: treks })).ok, true);
+    assert.equal(((await say("it was a long trek")) as { route?: string }).route, "clarify");
+    assert.deepEqual(state.pending?.placeSetIn, [rides], "kept while asked about Treks");
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: turn, collection_id: rides })).ok, true);
+    assert.equal(((await say("no, it was a ride")) as { route?: string }).route, "clarify");
+    assert.deepEqual(state.pending?.placeSetIn, [rides], "and back in Rides");
+    assert.equal((await call(lib.contracts.RPC.revise, { turn_id: turn, data: { fee: 8 } })).ok, true);
+    assert.equal((await call(lib.contracts.RPC.confirm, { turn_id: turn })).ok, true);
+    assert.equal(await placeSetOn(cap.id), true);
+    assert.equal(await locate(cap.id), 0);
   });
 });

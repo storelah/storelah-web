@@ -165,7 +165,7 @@ async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome
             answersTurnId: answering?.turnId ?? null,
             heldCaptureId: answering?.captureId ?? null,
             // Only for the table it was set in: a place touched in another table does not stop this one being located.
-            placeSet: answering?.placeSet === true && answering.tableKey === record.table.key,
+            placeSet: !!answering?.placeSetIn?.includes(record.table.collectionId),
           }),
           DB_TIMEOUT_MS,
           "saving",
@@ -211,7 +211,7 @@ async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome
         route.pending.captureId = previous.captureId;
         route.pending.seeded ??= previous.seeded;
         // A place the person set, changed or cleared stays theirs while the same entry is asked about in the same table.
-        if (previous.placeSet && previous.tableKey === route.pending.tableKey) route.pending.placeSet = true;
+        if (previous.placeSetIn?.length) route.pending.placeSetIn = [...new Set([...(route.pending.placeSetIn ?? []), ...previous.placeSetIn])];
       }
       state.pending = route.pending;
       if (previous && previous.turnId !== route.pending.turnId) {

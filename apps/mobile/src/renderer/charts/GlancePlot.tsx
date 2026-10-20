@@ -31,10 +31,12 @@ export type GlancePlotProps = {
   /** The value at the top of the plot. */
   top: number;
   color: string;
+  /** The even-pace line's colour: the card's own reference ink (chartInk(onColor).reference), so it reads on a colour card. */
+  reference?: string;
   labels: { first: string; today: string; last: string };
 };
 
-export function GlancePlot({ actual, paceEnd, paceDash, top, color, labels }: GlancePlotProps) {
+export function GlancePlot({ actual, paceEnd, paceDash, top, color, reference, labels }: GlancePlotProps) {
   const ink = useInk();
   const [width, setWidth] = useState(0);
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width));
@@ -63,7 +65,8 @@ export function GlancePlot({ actual, paceEnd, paceDash, top, color, labels }: Gl
               x2={width - INSET}
               y2={y(paceEnd)}
               // A target, not data: a light neutral, thin and dashed, under the running total.
-              stroke={onDark(ink) ? REFERENCE_ON_DARK : chartInk().reference}
+              // On a dark page the dark reference; else the card's own (on a colour card, its on-colour ink).
+              stroke={onDark(ink) ? REFERENCE_ON_DARK : (reference ?? chartInk().reference)}
               strokeWidth={REFERENCE_LINE.width}
               strokeLinecap={paceDash ? "butt" : "round"}
               strokeDasharray={paceDash ? paceDash.join(" ") : undefined}

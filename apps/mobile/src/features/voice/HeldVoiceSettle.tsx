@@ -103,9 +103,14 @@ export function HeldVoiceSettle({
   useEffect(() => {
     if (ended) latest.current.onUnavailable(v.error ?? "The voice session ended.");
   }, [ended, v.error]);
+  const settledIn = settled ? (event?.collection_id ?? null) : null;
   useEffect(() => {
-    if (settled) latest.current.onSettled();
-  }, [settled]);
+    if (!settled) return;
+    // Saved by voice or by Save into a table whose place the person touched here: the phone's position is never
+    // attached (the agent marks the capture placeSet too).
+    if (settledIn && placeTouched.current.has(settledIn)) skipLocate(captureId);
+    latest.current.onSettled();
+  }, [settled, settledIn, captureId]);
 
   // A new word from the agent: its ranking replaces the last one (a reply with no table vote keeps it), and a tap is
   // answered once it names a table.
