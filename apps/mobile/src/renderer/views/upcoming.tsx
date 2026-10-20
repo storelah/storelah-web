@@ -62,7 +62,11 @@ function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, Compo
                 secondary={second}
                 trailing={<Badge tone={dueTone(rel.tone)}>{rel.label}</Badge>}
                 divider={i < shown.length - 1}
-                accessibilityLabel={[title, sub?.full, glance ? null : status, glance ? null : when, rel.label]
+                // Read as shown: a glance's one line (the subtitle in full, else its status and day).
+                accessibilityLabel={(glance
+                  ? [title, sub?.full ?? second, rel.label]
+                  : [title, sub?.full, status, when, rel.label]
+                )
                   .filter(Boolean)
                   .join(", ")}
                 rowTestID={`upcoming-${row.id}`}

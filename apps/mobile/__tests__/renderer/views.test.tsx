@@ -350,6 +350,20 @@ describe("upcoming", () => {
     expect(screen.queryByTestId("upcoming-c-divider")).toBeNull();
   });
 
+  it("on a glance reads each row's one line as shown: the subtitle in full, else its status and day", () => {
+    const rows = [
+      { id: "a", title: "Landlord", date: TODAY, time: null, status: "due", overdue: false, total: 2, subtitle: 1800 },
+      { id: "b", title: "Grocer", date: TODAY, time: "09:30", status: "due", overdue: false, total: 2 },
+    ];
+    draw("upcoming", rows, ctxFor(bills, config), Glance);
+    const rel = upcomingRelative(TODAY, rows[1]).label;
+    const second = `Due · ${upcomingDayText(TODAY)}, 09:30`;
+    expect(screen.getByText(second)).toBeOnTheScreen();
+    expect(screen.getByLabelText(`Grocer, ${second}, ${rel}`)).toBeOnTheScreen();
+    // A row with a subtitle shows only it, so the label leaves out the status and day.
+    expect(screen.getByLabelText(new RegExp(`^Landlord, [^,]*1,800[^,]*, ${rel}$`))).toBeOnTheScreen();
+  });
+
   it("draws the sample's rows and says all caught up when nothing is due", () => {
     const rows = previewUpcoming(bills, config, TODAY);
     const { unmount } = draw("upcoming", rows, ctxFor(bills, config));

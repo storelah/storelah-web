@@ -304,6 +304,44 @@ describe("My data", () => {
     expect(await screen.findByText("5 km")).toBeOnTheScreen();
   });
 
+  it("keeps a table's Undo across switching to another table and back", async () => {
+    let gone: string[] = [];
+    const bundle = twoTables();
+    routes.unshift((p, init) => {
+      if (p === `/api/collections/${C1}/records/delete`) {
+        gone = JSON.parse(String(init.body)).ids;
+        return json(200, { batchId: BATCH, count: gone.length });
+      }
+      if (p === "/api/records/restore") {
+        gone = [];
+        return json(200, { restored: 1 });
+      }
+      if (p === `/api/collections/${C1}/rows`)
+        return json(200, { ...ROWS, rows: ROWS.rows.filter((r) => !gone.includes(r.id)) });
+      return undefined;
+    });
+    show(bundle);
+    await screen.findByText("Squat");
+    fireEvent.press(screen.getByTestId(`row-${R1}`));
+    fireEvent.press(screen.getByTestId("table-sets-delete"));
+    await screen.findByTestId("table-sets-undo");
+    await waitFor(() => expect(posts(`/api/collections/${C1}/records/delete`)).toHaveLength(1));
+
+    fireEvent.press(screen.getByTestId("data-table-pick-runs"));
+    expect(await screen.findByText("5 km")).toBeOnTheScreen();
+    // Sets is hidden, from sight and from VoiceOver, while Runs is shown.
+    expect(screen.queryByTestId("table-sets")).toBeNull();
+    expect(screen.queryByTestId("table-sets-undo")).toBeNull();
+
+    fireEvent.press(screen.getByTestId("data-table-pick-sets"));
+    const banner = await screen.findByTestId("table-sets-undo");
+    expect(within(banner).getByText("1 entry deleted")).toBeTruthy();
+    fireEvent.press(within(banner).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(posts("/api/records/restore")).toHaveLength(1));
+    expect(posts("/api/records/restore")[0].body).toEqual({ batchId: BATCH });
+    await screen.findByText("Squat");
+  });
+
   it("opens on the table a link names over the one picked last, and keeps it as the pick", async () => {
     const bundle = twoTables();
     const view = show(bundle);

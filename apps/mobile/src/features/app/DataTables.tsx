@@ -7,7 +7,8 @@
 // brings the batch back (POST /api/records/restore).
 // An app with two or three tables shows one at a time: a row of small glass pills with the tables' names picks which
 // (the first table at first; the last one picked is kept per app until the app is closed), and "Add Entry" adds to the
-// table shown.
+// table shown. A table once shown stays mounted, hidden, while another is picked, so its "N deleted · Undo" offer is
+// still there on the way back (the delete has run on the server; only that offer can bring the batch back).
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
@@ -206,6 +207,8 @@ export function DataTables({ bundle, table }: { bundle: AppBundle; table?: strin
     pickedTables.set(slug, table);
     return table;
   });
+  // The tables shown so far (by collection id): mounted from their first showing on, so an unseen one is not fetched.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   if (cols.length === 0) {
     return (
       <Text tone="ink2" style={styles.empty}>
@@ -215,6 +218,7 @@ export function DataTables({ bundle, table }: { bundle: AppBundle; table?: strin
   }
   // The table picked, or the first (a table since removed falls back to the first too).
   const shown = cols.find((c) => c.key === picked) ?? cols[0];
+  if (!opened.has(shown.id)) setOpened(new Set(opened).add(shown.id));
   const pick = (key: string) => {
     pickedTables.set(slug, key);
     setPicked(key);
@@ -222,7 +226,18 @@ export function DataTables({ bundle, table }: { bundle: AppBundle; table?: strin
   return (
     <View style={styles.list}>
       {cols.length > 1 ? <TablePicker tables={cols} value={shown.key} onChange={pick} /> : null}
-      <CollectionTable key={shown.id} col={shown} addForm={forms.get(shown.key)!} today={bundle.today} />
+      {cols.map((c) =>
+        c.id === shown.id || opened.has(c.id) ? (
+          <View
+            key={c.id}
+            style={c.id === shown.id ? null : styles.hidden}
+            accessibilityElementsHidden={c.id !== shown.id}
+            importantForAccessibility={c.id === shown.id ? "auto" : "no-hide-descendants"}
+          >
+            <CollectionTable col={c} addForm={forms.get(c.key)!} today={bundle.today} />
+          </View>
+        ) : null,
+      )}
     </View>
   );
 }
@@ -289,4 +304,5 @@ const styles = StyleSheet.create({
   },
   on: { fontWeight: "700" },
   empty: { paddingVertical: SPACE.md },
+  hidden: { display: "none" },
 });
