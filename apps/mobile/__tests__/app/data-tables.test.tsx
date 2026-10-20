@@ -116,13 +116,13 @@ beforeEach(() => {
 let client: QueryClient;
 afterEach(() => client?.clear());
 
-function show(bundle = makeBundle()) {
+function show(bundle = makeBundle(), table?: string) {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <DataTables bundle={bundle} />
+      <DataTables bundle={bundle} table={table} />
     </QueryClientProvider>,
   );
 }
@@ -340,6 +340,34 @@ describe("My data", () => {
     await waitFor(() => expect(posts("/api/records/restore")).toHaveLength(1));
     expect(posts("/api/records/restore")[0].body).toEqual({ batchId: BATCH });
     await screen.findByText("Squat");
+  });
+
+  it("opens on the table a link names over the one picked last, and keeps it as the pick", async () => {
+    const bundle = twoTables();
+    const view = show(bundle);
+    await screen.findByText("Squat");
+    fireEvent.press(screen.getByTestId("data-table-pick-runs"));
+    expect(await screen.findByText("5 km")).toBeOnTheScreen();
+    view.unmount();
+    // Home's Today card links to Sets: My data opens there although Runs was picked.
+    const linked = show(bundle, "sets");
+    expect(await screen.findByText("Squat")).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "Sets", selected: true })).toBeOnTheScreen();
+    linked.unmount();
+    show(bundle);
+    expect(await screen.findByText("Squat")).toBeOnTheScreen();
+  });
+
+  it("ignores a linked table the app does not have", async () => {
+    const bundle = twoTables();
+    const view = show(bundle);
+    await screen.findByText("Squat");
+    fireEvent.press(screen.getByTestId("data-table-pick-runs"));
+    expect(await screen.findByText("5 km")).toBeOnTheScreen();
+    view.unmount();
+    show(bundle, "gone");
+    expect(await screen.findByText("5 km")).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "Runs", selected: true })).toBeOnTheScreen();
   });
 
   it("has no table picker for an app with one table", async () => {

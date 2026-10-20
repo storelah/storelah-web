@@ -256,7 +256,7 @@ function headHeight(head: ReactTestInstance) {
 }
 
 describe("Home", () => {
-  it("shows the first app's Today, and opens the app", () => {
+  it("shows the first app's Today, and opens the app and its full list", () => {
     show();
     expect(useHomeStore.getState().focused).toBe(true);
     expect(screen.getByRole("tab", { name: "Money", selected: true })).toBeOnTheScreen();
@@ -270,6 +270,11 @@ describe("Home", () => {
     });
     // Out of the sheet: the page fades in over it (app/(tabs)/apps/_layout.tsx reads `from`).
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money?from=sheet");
+    fireEvent(screen.getByRole("link", { name: "Expenses, all 19 in Money" }), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
+    // My data on the table the link names, whichever one was picked there last.
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data&table=expenses");
   });
 
   it("holds its words to TEXT_SCALE_CAP under Dynamic Type, so the largest sizes are not cut off", () => {
@@ -380,12 +385,13 @@ describe("Home", () => {
     expect(screen.queryByText("View more")).toBeNull();
   });
 
-  it("titles Today in one line, Recently in <app>, with no count or link beside it", () => {
+  it("titles Today in one line, Recently in <app>, with the table's count beside it as a link to its full list", () => {
     show();
     const today = within(screen.getByTestId("home-today"));
     expect(today.getByRole("header")).toHaveTextContent(/^Recently in Money$/);
-    expect(today.queryByRole("link")).toBeNull();
-    expect(today.queryByText("19")).toBeNull();
+    expect(within(today.getByTestId("home-today-all")).getByText("19")).toBeOnTheScreen();
+    // On the heading's one line: as tall as it, so the head stays one line high.
+    expect(today.getByTestId("home-today-all")).toHaveStyle({ height: TEXT.heading.lineHeight });
     expect(today.queryByText(/Today ·/)).toBeNull();
     expect(today.queryByText("Expenses")).toBeNull();
     expect(today.queryByText(/logs?/i)).toBeNull();
