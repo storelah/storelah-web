@@ -1505,20 +1505,27 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   // time said with its own small-hours part of the day (00:00 to 04:59: "malam", "am", "pagi", "tengah malam",
   // "midnight") moves; "last night 8 pm" stays on yesterday. Never into the future: when the next day's hour is still
   // ahead of when it was said (said at 00:30, "semalam 1 malam"), the earlier night's small hours are kept (the date
-  // said, as before).
+  // said, as before). The night's date itself then names that next day too, so a date-only field saves the same day as a
+  // datetime field ("supper semalam pukul 2 malam" is 6 Oct in both); it stays when any time kept the night's own date
+  // ("semalam 8 malam").
   const firstDraft = drafts.find((c) => c.role === "date");
   const firstDate = firstDraft?.value as string | undefined;
   const nowMs = Date.parse(ctx.now);
   const at = (date: string, tm: { h: number; m: number }) => `${date}T${String(tm.h).padStart(2, "0")}:${String(tm.m).padStart(2, "0")}:00${offset}`;
+  let movedTo: string | null = null;
+  let kept = false;
   for (const tm of times) {
     let date = firstDate ?? ctx.today;
     if (firstDraft && pastNights.has(firstDraft) && tm.small) {
       const after = addDays(date, 1);
       if (!(Date.parse(at(after, tm)) > nowMs)) date = after;
     }
+    if (date !== firstDate) movedTo = date;
+    else kept = true;
     const iso = at(date, tm);
     drafts.push({ role: "datetime", value: iso, text: src.slice(tm.s, tm.e), span: [tm.s, tm.e] });
   }
+  if (firstDraft && movedTo && !kept) firstDraft.value = movedTo;
 
   // Currency context: a money verb makes bare numbers amounts when nothing else was said as money.
   const moneyContext = drafts.some((c) => c.role === "amount") || moneySaid;

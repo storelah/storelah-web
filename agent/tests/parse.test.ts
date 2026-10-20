@@ -321,6 +321,22 @@ test("the small hours after a past night fall on the next day, never in the futu
   assert.deepEqual(at("semalam 12 malam", late), ["2026-10-06T00:00:00+08:00"]);
 });
 
+test("the date of a past night moves with its small hours, so a date-only field saves the same day", () => {
+  const on = (text: string, now: string) =>
+    parseValues(text, { today: now.slice(0, 10), now, timeZone: "Asia/Kuala_Lumpur" })
+      .candidates.filter((c) => c.role === "date" || c.role === "datetime")
+      .map((c) => `${c.role}:${c.value}`);
+  const evening = "2026-10-06T20:00:00+08:00";
+  assert.deepEqual(on("supper semalam pukul 2 malam 15 ringgit", evening), ["date:2026-10-06", "datetime:2026-10-06T02:00:00+08:00"]);
+  assert.deepEqual(on("last night at 1 am", evening), ["date:2026-10-06", "datetime:2026-10-06T01:00:00+08:00"]);
+  assert.deepEqual(on("kelmarin malam 3 pagi", evening), ["date:2026-10-05", "datetime:2026-10-05T03:00:00+08:00"]);
+  // Unchanged: the night's evening, and plain "yesterday".
+  assert.deepEqual(on("semalam 8 malam", evening), ["date:2026-10-05", "datetime:2026-10-05T20:00:00+08:00"]);
+  assert.deepEqual(on("yesterday at 1 am", evening), ["date:2026-10-05", "datetime:2026-10-05T01:00:00+08:00"]);
+  // Never in the future: said at 00:30, 01:00 today is still ahead, so both keep the night's own date.
+  assert.deepEqual(on("semalam 1 malam", "2026-10-06T00:30:00+08:00"), ["date:2026-10-05", "datetime:2026-10-05T01:00:00+08:00"]);
+});
+
 test("a time said right before RM<amount> stays a time", () => {
   assert.deepEqual(vals("Lunch at 1pm RM12", "datetime"), ["2026-10-05T13:00:00+08:00"]);
   assert.deepEqual(vals("Lunch at 1pm RM12", "amount"), [12]);
