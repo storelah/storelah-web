@@ -1,7 +1,9 @@
 // Storelah's avatar and the verified badge, drawn from the shapes in @storelah/shared/brand/marks (the web's
-// src/components/Brand.tsx draws the same): a template card credits Storelah's own templates with both.
+// src/components/Brand.tsx draws the same): a template card credits Storelah's own templates with both. And the
+// wordmark (Home's sheet), drawn as a vector from the web's own SVG (@storelah/shared/brand/wordmark): no bitmap asset
+// to load, so it never shows a broken image where the asset is not served, and it is sharp at every scale.
 import { View } from "react-native";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Circle, Path, SvgXml } from "react-native-svg";
 
 import {
   AVATAR_CIRCLE,
@@ -12,6 +14,7 @@ import {
   BADGE_PATH,
   MARK_VIEWBOX,
 } from "@storelah/shared/brand/marks";
+import { WORDMARK_RATIO, WORDMARK_SVG } from "@storelah/shared/brand/wordmark";
 
 import { COLORS } from "./tokens";
 
@@ -42,6 +45,15 @@ export function VerifiedBadge({ size = 14, testID }: { size?: number; testID?: s
           strokeLinejoin="round"
         />
       </Svg>
+    </View>
+  );
+}
+
+/** The storelah wordmark at `height` pt, read as "Storelah" (a header: it names the screen). */
+export function Wordmark({ height = 18, testID }: { height?: number; testID?: string }) {
+  return (
+    <View accessible accessibilityRole="header" accessibilityLabel="Storelah" testID={testID}>
+      <SvgXml xml={WORDMARK_SVG} width={height * WORDMARK_RATIO} height={height} />
     </View>
   );
 }
