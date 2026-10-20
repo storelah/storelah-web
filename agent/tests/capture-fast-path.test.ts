@@ -9,7 +9,7 @@ import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues } from "@/lib/ingest/parse";
 import { APP_TZ, localDate } from "@/lib/ingest/clock";
 import { buildRecord, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
-import { captureScopes, extractOrHold, holdsOnExtractFailure, llmReason, numericReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
+import { captureScopes, extractOrHold, holdsOnExtractFailure, llmReason, numericDoubt, numericReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import type { JevAnswer, RecordTable } from "@/lib/ingest/types";
 import { buildQuestions, NONE, type AppCtx } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
@@ -58,7 +58,7 @@ const label = (choice: string, p = 0.9): JevAnswer => ({ choice, probabilities: 
 function fast(table: RecordTable, text: string, answers: Record<string, JevAnswer> = {}) {
   const parsed = parseValues(text, ctx);
   const built = buildRecord(table, text, parsed, answers, cfg, clock);
-  return { parsed, built, several: severalItems(text, parsed), reason: llmReason(table, text, parsed, built, cfg) };
+  return { parsed, built, several: severalItems(text, parsed), reason: llmReason(table, text, parsed, built, cfg), doubt: numericDoubt(table, text, parsed, built) };
 }
 
 // ---------- Fast path: one item, no LLM ----------
@@ -225,6 +225,57 @@ test("safety net: a number read through a complex construction goes to EXTRACT; 
   // A table with no numeric field has nothing for the number: the reading does not matter there.
   const notes: RecordTable = { key: "c9", requiredFieldKeys: [], fields: [field("note", "Note", "text")] };
   assert.notEqual(fast(notes, "car fifty grand").reason, "a number said in words that needs reading");
+});
+
+test("'one' then a number after a determiner and a noun never fast-saves the second word: EXTRACT reads it", () => {
+  for (const text of ["my lunch one twenty", "my haircut one ten", "the cake one thirty five", "the dinner one sixty", "paid my mechanic one eighty", "gift for my mum one fifty", "shoes for my sister one ninety nine", "my rent one thousand", "gift for my wife one hundred ringgit"]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.reason, "a number said in words that needs reading", text);
+    assert.ok(![20, 10, 35, 60, 80, 50, 99, null].includes(r.built.data.amount as number | null), `${text}: ${r.built.data.amount}`);
+  }
+  assert.equal(fast(EXPENSES, "my rent one thousand").built.data.amount, 1000);
+  assert.equal(fast(EXPENSES, "gift for my wife one hundred ringgit").built.data.amount, 100);
+});
+
+test("any doubt about the numbers goes to EXTRACT: a number word left in the text, a correction, a range, money with no amount, '1.5 k'", () => {
+  const doubted = [
+    // A number word left unread in the item.
+    "rent a grand",
+    "lunch twelve no fifteen ringgit",
+    "my lunch one, twenty",
+    // A correction cue before a number.
+    "lunch 12 ringgit, sorry, 15",
+    "lunch 12 ringgit I mean 15",
+    "lunch 12 eh 15",
+    "makan 12 ringgit, bukan, 15 ringgit",
+    // A range or alternatives.
+    "lunch 15 or 20",
+    "lunch 15 to 20 ringgit",
+    "lunch 15-20",
+    "makan antara 15 dan 20",
+    "dinner between 30 and 40 ringgit",
+    // A money word with the money field empty.
+    "lunch a dollar",
+    // "k" said after digits.
+    "tv 1.5 k",
+    "tv 1.5k",
+    "paid 1.5 k",
+  ];
+  for (const text of doubted) {
+    const r = fast(EXPENSES, text);
+    assert.ok(r.reason || r.several, `${text}: fast-saved`);
+    assert.ok(r.doubt, `${text}: no numeric doubt`);
+    assert.ok(numericReason(r.doubt), text);
+  }
+  assert.equal(fast(EXPENSES, "lunch a dollar").reason, "money said but no amount read");
+  assert.equal(fast(EXPENSES, "lunch 15 to 20 ringgit").reason, "a range of numbers");
+  assert.equal(fast(EXPENSES, "lunch 12 ringgit, sorry, 15").reason, "a correction before a number");
+  assert.equal(fast(EXPENSES, "rent a grand").reason, "a number word left in the text");
+  for (const text of ["nasi lemak 5", "RM12.50", "coffee five", "lunch twelve ringgit", "grab 15", "kopi o kosong 3 ringgit"]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
 });
 
 test("one and a half is a number, not a list", () => {
@@ -436,6 +487,24 @@ describe("extractOrHold (EXTRACT mocked to fail)", () => {
     assert.equal(holdsOnExtractFailure(["ambiguous amount, date"], EXPENSES.fields), true);
     assert.equal(holdsOnExtractFailure([null, "a number said in words that needs reading"], WORKOUTS.fields), true);
     assert.equal(holdsOnExtractFailure(["list words", "several amounts"], WORKOUTS.fields), true);
+  });
+
+  test("a numeric doubt holds the entry even when a text reason sent it first ('list words', 'long text')", async () => {
+    const texts = [
+      "so yesterday I went to the shopping mall with my whole family and bought new shoes for my sister one ninety nine",
+      "I bought a really nice pair of running shoes for my sister at the mall one ninety nine",
+    ];
+    for (const text of texts) {
+      const f = fast(EXPENSES, text);
+      const first = f.several ?? f.reason;
+      assert.ok(first && !numericReason(first), `${text}: first reason ${first}`);
+      // The first reason alone would keep the fast path's doubted reading.
+      const firstOnly = await extractOrHold(failing, [f.several, f.reason], EXPENSES.fields);
+      assert.ok("error" in firstOnly && firstOnly.hold === false, text);
+      assert.ok(f.doubt, text);
+      const out = await extractOrHold(failing, [f.several, f.reason, f.doubt], EXPENSES.fields);
+      assert.ok("error" in out && out.hold === true, text);
+    }
   });
 
   test("a reading that comes back is used as it is, never held", async () => {

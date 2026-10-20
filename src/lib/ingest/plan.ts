@@ -16,8 +16,11 @@ import { isBlankRecord } from "@/lib/registry/validate";
 import type { BuiltRecord } from "./record";
 import { cleanTextSpan, fieldUnit } from "./record";
 import type { CaptureConfig } from "./config";
-import { canonicalUnit, looksLikeIngest, singular } from "./parse";
+import { canonicalUnit, isNumberWord, looksLikeIngest, singular } from "./parse";
 import type { Candidate, JevAnswer, ParsedValues, RecordTable } from "./types";
+
+/** The roles of parsed values that are numbers. */
+const NUMERIC_ROLES = new Set(["amount", "number", "quantity"]);
 
 /** Words that join items in a list: "nasi lemak and teh tarik", "roti dan kopi", "also", "then", "each". */
 const LIST_WORDS = /\b(and|dan|also|plus|then|pastu|lepastu|lepas tu|serta|each|both|another|every one|all of them)\b/i;
@@ -71,9 +74,9 @@ const FRACTION_WORD = /^(?:a\s+)?(?:half|setengah|separuh|suku|quarter)$/i;
  *  - the leftover words are too long for the first text field (more than CAPTURE_SPAN_WORDS for an item or title,
  *    CAPTURE_NOTE_WORDS for a note): a rambling sentence, not an item name
  *  - nothing at all was filled apart from dates that default to now
- *  - a number was read through a construction a rule can misread (ParsedValues.complexRead: scale words, fractions,
- *    the Malay se- prefix, two-word prices, minor-unit words, year-like readings) while the table has a numeric field.
- *    The safety net: no rule's reading of such a number is saved unchecked; EXTRACT reads it and numberCheck checks it.
+ *  - any doubt about the numbers (numericDoubt: a complex reading, a number word left in the text, a correction, a
+ *    range, money said with no amount read) while the table has a numeric field. The safety net: no rule's reading of
+ *    such a number is saved unchecked; EXTRACT reads it and numberCheck checks it.
  */
 export function llmReason(table: RecordTable, transcript: string, parsed: ParsedValues, built: BuiltRecord, cfg: Pick<CaptureConfig, "spanWords" | "noteWords">): string | null {
   if (built.ambiguous.length) return `ambiguous ${built.ambiguous.join(", ")}`;
@@ -102,7 +105,50 @@ export function llmReason(table: RecordTable, transcript: string, parsed: Parsed
     table.fields.filter((f) => !((f.type === "date" || f.type === "datetime") && f.options.defaultNow)).map((f) => [f.key, built.data[f.key]]),
   );
   if (isBlankRecord(meaningful)) return "nothing parsed";
-  if (parsed.complexRead && table.fields.some((f) => f.type === "number" || f.type === "currency")) return "a number said in words that needs reading";
+  return numericDoubt(table, transcript, parsed, built);
+}
+
+/** Zero words left in a name are part of it ("kopi o kosong", "coke zero"): never a value the fast path dropped. */
+const ZERO_WORD = /^(?:zero|kosong)$/;
+/** "grand" is a number word here too ("rent a grand"): a thousand the parser did not read. */
+const leftNumberWord = (w: string) => !ZERO_WORD.test(w) && (isNumberWord(w) || w === "grand");
+/** Words that take back what was just said: "12, no sorry, 15", "I mean", "eh", "tak", "bukan", "correction". */
+const CORRECTION = /\b(?:no|nope|sorry|i mean|i meant|eh|tak|bukan|correction|actually|silap)\b/g;
+/** What stands between two numbers said as a range or as alternatives: "15 or 20", "15 to 20", "15-20", "15 atau 20". */
+const RANGE_JOIN = /^(?:-|–|—|~|or|to|atau|hingga|sampai|ke|until|till)$/;
+/** Said before "<n> and <m>" for a range: "between 15 and 20", "antara 15 dan 20". */
+const RANGE_LEAD = /\b(?:between|antara)\s*$/;
+
+/**
+ * Why the fast path's numbers are in doubt, or null when they are not: any reading a rule can get wrong, so the entry
+ * goes to EXTRACT, and is held (never saved) when EXTRACT fails. Only for a table with a number or money field.
+ *  - a number read through a construction a rule can misread (ParsedValues.complexRead: scale words, fractions, the
+ *    Malay se- prefix, two-word prices, minor-unit words, year-like readings, "1.5 k")
+ *  - two number words kept as a year in a table with a money field (ParsedValues.heldYear)
+ *  - a number word left unread in a text field's value ("my rent one thousand" kept in the item)
+ *  - a correction said before a number ("12 ringgit, sorry, 15", "I mean 20", "eh 15", "bukan 12")
+ *  - a range or alternatives between two numbers ("15 or 20", "15 to 20", "15-20", "antara 15 dan 20")
+ *  - money said ("rent a grand", "lunch a dollar") while every money field is empty
+ * The pipeline passes it to extractOrHold on its own, so a text reason that sent the entry first ("long text", "list
+ * words") never hides it.
+ */
+export function numericDoubt(table: RecordTable, transcript: string, parsed: ParsedValues, built: BuiltRecord): string | null {
+  if (!table.fields.some((f) => f.type === "number" || f.type === "currency")) return null;
+  const moneyFields = table.fields.filter((f) => f.type === "currency");
+  if (parsed.complexRead) return "a number said in words that needs reading";
+  if (parsed.heldYear && moneyFields.length > 0) return "a year-like number beside money";
+  const texts = table.fields.filter((f) => f.type === "text").map((f) => String(built.data[f.key] ?? "").toLowerCase());
+  if (texts.some((t) => t.split(/[^\p{L}]+/u).some(leftNumberWord))) return "a number word left in the text";
+  const lower = transcript.toLowerCase();
+  const numeric = parsed.candidates.filter((c) => NUMERIC_ROLES.has(c.role)).sort((a, b) => a.span[0] - b.span[0]);
+  for (const m of lower.matchAll(CORRECTION)) {
+    if (numeric.some((c) => c.span[0] >= m.index + m[0].length)) return "a correction before a number";
+  }
+  for (let k = 1; k < numeric.length; k++) {
+    const between = lower.slice(numeric[k - 1].span[1], numeric[k].span[0]).trim();
+    if (RANGE_JOIN.test(between) || (/^(?:and|dan)$/.test(between) && RANGE_LEAD.test(lower.slice(0, numeric[k - 1].span[0])))) return "a range of numbers";
+  }
+  if (parsed.moneyWord && moneyFields.length > 0 && moneyFields.every((f) => built.data[f.key] == null)) return "money said but no amount read";
   return null;
 }
 
@@ -113,7 +159,6 @@ export function llmReason(table: RecordTable, transcript: string, parsed: Parsed
  * text) keep the fast-path record as the fallback.
  */
 const TEXT_REASONS = new Set(["several text fields", "long text", "list words", "missing required", "nothing parsed"]);
-const NUMERIC_ROLES = new Set(["amount", "number", "quantity"]);
 export function numericReason(reason: string | null): boolean {
   if (!reason || TEXT_REASONS.has(reason)) return false;
   if (reason.startsWith("ambiguous ")) return reason.slice("ambiguous ".length).split(", ").some((r) => NUMERIC_ROLES.has(r));

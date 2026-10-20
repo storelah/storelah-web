@@ -703,7 +703,10 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       const nk = w(k) !== undefined && toks[k].kind === "word" ? numWord(toks[k].t) : null;
       if (nk && (nk.kind === "unit" || nk.kind === "teen" || nk.kind === "tens") && nk.n > 0) lead = 1;
     }
-    if (toks[j].t === "one" && (ONE_PRONOUN_BEFORE.has(toks[i - 1]?.t ?? "") || toks[j + 1]?.t === "of" || (!lead && describedOne(i)))) return null;
+    // "the first one", "that one", "my blue one": a pronoun, never a number. Never when a number, a scale word or a
+    // currency follows it in the same phrase ("my lunch one twenty", "my rent one thousand", "the one hundred ringgit"):
+    // then it is the number, read with what follows (a two-word price, a scale), so a reading never drops its "one".
+    if (toks[j].t === "one" && !numberAfterOne(j) && (ONE_PRONOUN_BEFORE.has(toks[i - 1]?.t ?? "") || toks[j + 1]?.t === "of" || (!lead && describedOne(i)))) return null;
     let total = 0;
     let group = lead;
     // A scale word or a lead "a": read through a scale (see Num.complex).
@@ -875,6 +878,19 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   function describedOne(i: number): boolean {
     const det = toks[i - 2]?.t;
     return !!det && ["the", "that", "this", "a", "an", "my", "your", "which", "another"].includes(det) && nameWordAt(i - 1, i);
+  }
+
+  /**
+   * True when the token after a "one" at k, in the same phrase, says it counts: digits, a currency sign, a number or
+   * scale word ("twenty", "thousand", "grand", "k") or a currency or minor-unit word ("ringgit", "sen").
+   */
+  function numberAfterOne(k: number): boolean {
+    const nx = toks[k + 1];
+    if (!nx || used[k + 1] || /[,.;:!?]/.test(lower.slice(toks[k].e, nx.s))) return false;
+    if (nx.kind === "num" || nx.kind === "sym") return true;
+    if (nx.kind !== "word") return false;
+    const x = nx.t;
+    return !!numWord(x) || scaleOf(x) > 0 || x in SE_SCALES || MONEY_SUFFIX.has(x) || MONEY_PREFIX.has(x) || minorAt(k + 1) > 0;
   }
 
   /**
@@ -1343,6 +1359,8 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (u && u in UNITS && !(u === "x" && toks[n.end].s !== toks[n.end - 1].e && n.value > 20)) {
       // "g" and "l" are units only right after digits ("500g", "2l"): spoken alone they are letters.
       if (!((u === "g" || u === "l") && toks[n.end].s !== toks[n.end - 1].e)) {
+        // "1.5 k", "3 k": a thousand or a kilometre, a reading to check (glued "1.5k" is complex in readNumber).
+        if (u === "k") complexRead = true;
         // "an hour and a half", "satu jam setengah", "2 hours and a half": the fraction said after the unit.
         const f = fractionAfter(n.end + 1, true);
         push("quantity", f ? n.value + f.value : n.value, i, f ? f.end : n.end + 1, u, !!(n.complex || f));
@@ -1412,7 +1430,15 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   drafts.sort((a, b) => a.span[0] - b.span[0]);
   const candidates: Candidate[] = drafts.map((c, k) => ({ key: `c${k}`, ...c }));
   if (heldYear || drafts.some((d) => complexDrafts.has(d))) complexRead = true;
-  return { candidates, looksLikeIngest: looksLikeIngest(lower, candidates), ...(heldYear ? { heldYear } : {}), ...(complexRead ? { complexRead } : {}) };
+  // A currency word or sign, or "grand", said anywhere: money was said, whether or not a number was read with it.
+  const moneyWord = toks.some((x) => (x.kind === "word" || x.kind === "sym") && (MONEY_SUFFIX.has(x.t) || MONEY_PREFIX.has(x.t) || x.t === "grand" || SIGNS.includes(x.t)));
+  return {
+    candidates,
+    looksLikeIngest: looksLikeIngest(lower, candidates),
+    ...(heldYear ? { heldYear } : {}),
+    ...(complexRead ? { complexRead } : {}),
+    ...(moneyWord ? { moneyWord } : {}),
+  };
 }
 
 function round2(n: number) {

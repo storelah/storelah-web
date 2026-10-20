@@ -36,7 +36,7 @@ import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
-import { captureScopes, extractOrHold, fillability, fuseRoute, habitDisagrees, asksWithoutValue, llmReason, namesSubject, nothingToRecord, routeOutcome, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
+import { captureScopes, extractOrHold, fillability, fuseRoute, habitDisagrees, asksWithoutValue, llmReason, namesSubject, nothingToRecord, numericDoubt, routeOutcome, severalItems, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
 import { againstDirection, entryDirection, tableDirection } from "@/lib/ingest/direction";
 import { attachCurrency, currencyFit, saidCurrency, withCurrency } from "@/lib/ingest/said-currency";
 import { buildRecord, cleanTextSpan, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
@@ -842,6 +842,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     built.data = withCurrency(col.fields, built.data, said?.code ?? null);
     const past = pastOf(col);
     const own = llmReason(table, text, values, built, cfg);
+    // Passed to extractOrHold on its own: a text reason found first ("list words", "long text") never hides a doubt
+    // about the numbers, so a failed EXTRACT holds the entry whenever its numbers were in doubt.
+    const doubt = numericDoubt(table, text, values, built);
     const reason = several ?? own ?? (built.missing.length ? "missing required" : null);
     // A name field holds the noun phrase, not the action said about it (names.ts).
     if (!reason) return { rows: nameFields(col.fields, [built.data], past.said, past.recent, text), built, path: "fast" as const, reason: null, extracted: null, ms: Date.now() - e0, wait: Date.now() - e0, attempts: 0, numbers: null, recheckMs: 0, extractFailed: false };
@@ -849,7 +852,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     // The speculative extraction read the entry with the phrase-end number: not this table's reading when it has no money field.
     const spec = speculative?.table.id === col.id && read.text === transcript ? await speculative.result : null;
     const got: { read: Extracted } | { error: Error; hold: boolean } =
-      spec && !(spec instanceof Error) ? { read: spec } : await extractOrHold(() => extractEntries(text, col, clock.now, locale, contextFor(col)), [several, own], col.fields);
+      spec && !(spec instanceof Error) ? { read: spec } : await extractOrHold(() => extractEntries(text, col, clock.now, locale, contextFor(col)), [several, own, doubt], col.fields);
     const path = spec && !(spec instanceof Error) ? ("llm-speculative" as const) : ("llm" as const);
     const wait = Date.now() - e0;
     if ("error" in got) {

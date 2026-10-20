@@ -51,6 +51,31 @@ test("English number words", () => {
   assert.deepEqual(vals("the first one"), []);
 });
 
+test("'one' after a determiner and a noun is the number when a number, scale or currency follows it", () => {
+  // A two-word price ("one twenty") reads as such and is a complex reading: never the second word alone.
+  const twoWord: [string, number][] = [
+    ["my lunch one twenty", 1.2],
+    ["my haircut one ten", 1.1],
+    ["the cake one thirty five", 1.35],
+    ["the dinner one sixty", 1.6],
+    ["paid my mechanic one eighty", 1.8],
+    ["gift for my mum one fifty", 1.5],
+    ["shoes for my sister one ninety nine", 1.99],
+  ];
+  for (const [text, value] of twoWord) {
+    const r = p(text);
+    assert.deepEqual(r.candidates.filter((c) => c.role !== "date").map((c) => c.value), [value], text);
+    assert.equal(r.complexRead, true, text);
+  }
+  assert.deepEqual(vals("my rent one thousand"), [1000]);
+  assert.deepEqual(vals("gift for my wife one hundred ringgit", "amount"), [100]);
+  assert.deepEqual(vals("that one ringgit", "amount"), [1]);
+  // Still a pronoun with nothing that counts after it, or a pause before the number.
+  assert.deepEqual(vals("the blue one"), []);
+  assert.deepEqual(vals("the blue one, 5 ringgit"), [5]);
+  assert.deepEqual(vals("the first one of them"), []);
+});
+
 test("Malay number words", () => {
   assert.deepEqual(vals("dua puluh lima ringgit", "amount"), [25]);
   assert.deepEqual(vals("lima belas"), [15]);

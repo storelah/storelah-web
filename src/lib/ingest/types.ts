@@ -43,6 +43,11 @@ export type ParsedValues = {
    * by numberCheck.
    */
   complexRead?: boolean;
+  /**
+   * True when a currency word or sign ("ringgit", "RM", "dollar", "$") or "grand" was said, read into an amount or not
+   * ("rent a grand", "lunch a dollar"): a money field left empty then means the number was not read.
+   */
+  moneyWord?: boolean;
 };
 
 /** One answered Jev Choice question: the chosen option, its distribution (sums to ~1) and a confidence. */
