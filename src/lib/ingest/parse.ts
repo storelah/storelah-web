@@ -1031,9 +1031,11 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
    * the odd one out in every language: "12 am", "12 pagi", "12 malam", "12 tengah malam" and "12 midnight" are 00:00,
    * "12 pm", "12 petang", "12 tengah hari" and "12 noon" are 12:00. Malay "malam" runs from the evening into the small
    * hours, so "8 malam" is 20:00 but "2 malam" is 02:00. Midnight is the start of the day said, as "12 am" is: "12 malam"
-   * with no date is 00:00 today, not 00:00 tomorrow. Each Malay word takes only the hours it really names, so a price
-   * said before it stays a number: "nasi campur 8 tengahari" is RM8 at midday, not 08:00, and "8 petang" is no time.
-   * `night` is set when the word itself names the night ("malam", "tengah malam", "midnight").
+   * with no date is 00:00 today, not 00:00 tomorrow. Every other reading of am/pm, pagi, petang, malam and tengah hari
+   * is the one this parser always had ("8 petang" is 20:00, "6 malam" 18:00, "13 pagi" 13:00); only "tengahari", said
+   * as one word, is new and takes just the midday hours, so a price said before it stays a number: "nasi campur 8
+   * tengahari" is RM8 at midday, not 08:00. `night` is set when the word itself names the night ("malam", "tengah
+   * malam", "midnight").
    */
   function dayPart(end: number, h: number): { h: number; end: number; night?: boolean } | null {
     const w = toks[end]?.t;
@@ -1044,20 +1046,21 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (w === "a" && next === "m" && toks[end + 1].s === toks[end].e + 1) return { h: twelveIsZero, end: end + 2 };
     if (w === "pm") return { h: afternoon, end: end + 1 };
     if (w === "p" && next === "m") return { h: afternoon, end: end + 2 };
-    // pagi: "12 pagi" is midnight, 1 to 11 pagi the morning (a 24-hour 00:xx to 11:xx as said).
-    if (w === "pagi") return h <= 12 ? { h: twelveIsZero, end: end + 1 } : null;
-    // petang: "12 petang" is noon, 1 to 7 petang the afternoon into the evening (13:00 to 19:00).
-    if (w === "petang") return (h >= 1 && h <= 7) || (h >= 12 && h <= 19) ? { h: afternoon, end: end + 1 } : null;
-    // tengah hari / tengahari: midday only, 11 and 12, and 1 to 4 after it (13:00 to 16:00).
-    const midday = h === 11 || h === 12 || (h >= 13 && h <= 16) ? h : h >= 1 && h <= 4 ? h + 12 : null;
-    if (w === "tengahari") return midday === null ? null : { h: midday, end: end + 1 };
-    if (w === "tengah" && next === "hari") return midday === null ? null : { h: midday, end: end + 2 };
-    if (w === "tengah" && next === "malam" && h === 12) return { h: 0, end: end + 2, night: true };
-    // malam: "7 malam" to "11 malam" the evening, "12 malam" midnight, "1 malam" to "4 malam" the small hours after.
-    if (w === "malam") {
-      const hm = h === 12 ? 0 : h <= 4 ? h : h >= 7 && h <= 11 ? h + 12 : h >= 19 ? h : null;
-      return hm === null ? null : { h: hm, end: end + 1, night: true };
+    // pagi like am: "12 pagi" is midnight, any other hour as said.
+    if (w === "pagi") return { h: twelveIsZero, end: end + 1 };
+    // petang like pm: "12 petang" is noon, 1 to 11 petang 13:00 to 23:00.
+    if (w === "petang") return { h: afternoon, end: end + 1 };
+    // tengah hari (two words): 0 to 5 after midday, any other hour as said.
+    if (w === "tengah" && next === "hari") return { h: h < 6 ? h + 12 : h, end: end + 2 };
+    // tengahari (one word): midday only, 11 and 12, and 1 to 4 after it (13:00 to 16:00).
+    if (w === "tengahari") {
+      const midday = h === 11 || h === 12 || (h >= 13 && h <= 16) ? h : h >= 1 && h <= 4 ? h + 12 : null;
+      return midday === null ? null : { h: midday, end: end + 1 };
     }
+    if (w === "tengah" && next === "malam" && h === 12) return { h: 0, end: end + 2, night: true };
+    // malam: "12 malam" is midnight and "1 malam" to "4 malam" the small hours after it; any other hour like pm
+    // ("5 malam" 17:00, "11 malam" 23:00).
+    if (w === "malam") return { h: h === 12 ? 0 : h >= 1 && h <= 4 ? h : afternoon, end: end + 1, night: true };
     // "12 midnight", "12 noon": only twelve is said this way; "3 noon" is not a time.
     if (w === "midnight" && h === 12) return { h: 0, end: end + 1, night: true };
     if (w === "noon" && h === 12) return { h: 12, end: end + 1 };

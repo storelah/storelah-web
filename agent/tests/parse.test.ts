@@ -279,8 +279,8 @@ test("the part of the day maps the hour onto the 24-hour clock; midnight starts 
   assert.deepEqual(at("1 tengahari"), on("13:00"));
   assert.deepEqual(at("11 tengahari"), on("11:00"));
   assert.deepEqual(at("4 tengah hari"), on("16:00"));
-  // Hours no part of the day names are not times: the number stays a number, as before the words were read.
-  for (const text of ["nasi campur 8 tengahari tadi", "nasi campur 7 tengahari", "makan 9 tengahari", "nasi ayam 10 tengahari", "roti 6 tengahari", "roti 6 tengah hari", "5 tengahari", "8 petang", "6 malam", "13 pagi", "3 noon"]) {
+  // "tengahari" (one word, new) takes only the midday hours; another hour before it stays a number.
+  for (const text of ["nasi campur 8 tengahari tadi", "nasi campur 7 tengahari", "makan 9 tengahari", "nasi ayam 10 tengahari", "roti 6 tengahari", "5 tengahari", "3 noon"]) {
     assert.deepEqual(at(text), [], text);
     assert.ok(vals(text, "number").length + vals(text, "amount").length === 1, text);
   }
@@ -307,6 +307,36 @@ test("the part of the day maps the hour onto the 24-hour clock; midnight starts 
   assert.deepEqual(at("12 malam esok"), on("00:00", "2026-10-06"));
   assert.deepEqual(at("12am tomorrow"), on("00:00", "2026-10-06"));
   assert.deepEqual(at("12 midnight tomorrow"), on("00:00", "2026-10-06"));
+});
+
+// Every "<h> <word>" reading, bare and after pukul/jam/at. Each matches the parser before the day-part rework except
+// "12 malam" (was 12:00) and "1 malam" to "4 malam" (were 13:00 to 16:00), now midnight and the small hours, and the
+// new one-word "tengahari", which takes only the midday hours.
+const DAY_PART_TABLE: Record<string, (string | null)[]> = {
+  //            1        2        3        4        5        6        7        8        9        10       11       12
+  pagi:        ["01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "00:00"],
+  am:          ["01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "00:00"],
+  petang:      ["13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "12:00"],
+  pm:          ["13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "12:00"],
+  malam:       ["01:00", "02:00", "03:00", "04:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "00:00"],
+  "tengah hari": ["13:00", "14:00", "15:00", "16:00", "17:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00"],
+  tengahari:   ["13:00", "14:00", "15:00", "16:00", null, null, null, null, null, null, "11:00", "12:00"],
+};
+
+test("every hour said with a part of the day reads as pinned, bare and after pukul, jam or at", () => {
+  for (const [word, hours] of Object.entries(DAY_PART_TABLE)) {
+    hours.forEach((hm, i) => {
+      const h = i + 1;
+      for (const cue of ["", "pukul ", "jam ", "at "]) {
+        const text = `${cue}${h} ${word}`;
+        // An hour the word does not name: bare, the number stays a number; after a cue, the cued hour with no part of
+        // the day (1 to 6 the afternoon), as before.
+        const cued = `${String(h <= 6 ? h + 12 : h).padStart(2, "0")}:00`;
+        const want = hm ?? (cue ? cued : null);
+        assert.deepEqual(vals(text, "datetime"), want ? [`2026-10-05T${want}:00+08:00`] : [], text);
+      }
+    });
+  }
 });
 
 test("the small hours after a past night fall on the next day, never in the future", () => {
