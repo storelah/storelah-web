@@ -181,6 +181,22 @@ function classifierAfter(lower: string, c: Candidate): boolean {
   if (w === "of") return /^\s*of\s+(?:us|kami)\b/u.test(lower.slice(c.span[1]));
   return w !== null && CLASSIFIER_WORDS.has(w);
 }
+/** Verbs that share a bill out: "split", "shared", "divide", "bahagi", "kongsi", "belah". */
+const SHARE_VERB = String.raw`(?:split|splits|splitting|share|shares|shared|sharing|divide|divides|divided|dividing|bahagi|dibahagi|bahagikan|kongsi|berkongsi|belah)`;
+/** Said between a share verb and the count: "split between 4", "shared by 4", "split it among 4", "bahagi dengan 4". */
+const SHARE_PREP = String.raw`(?:between|among|amongst|by|with|into|dengan|antara|untuk|kepada)`;
+const SHARE_BEFORE = new RegExp(String.raw`(?:^|[^\p{L}])${SHARE_VERB}\s+(?:it\s+)?(?:${SHARE_PREP}\s+)?$`, "u");
+const SHARE_AFTER = new RegExp(String.raw`^\s*(?:of\s+(?:us|kami)|\p{L}+)\s+${SHARE_VERB}(?![\p{L}])`, "u");
+/**
+ * Whether a count is the number of people a bill is shared by: a share verb said right before it (a preposition between
+ * allowed: "split 4 ways", "split between 4 people", "shared by 4 people", "bahagi 4 orang", "kongsi dengan 4 orang") or
+ * right after its noun ("4 people split", "4 of us shared"). The amount said may then be the whole bill or each share,
+ * and only EXTRACT can tell which: never decided on the fast path. A count with no share verb beside it ("lunch 20
+ * ringgit 3 people", "dinner 4 pax 120 ringgit", "for 3 of us") is not one.
+ */
+function sharedCount(lower: string, c: Candidate): boolean {
+  return SHARE_BEFORE.test(lower.slice(0, c.span[0])) || SHARE_AFTER.test(lower.slice(c.span[1]));
+}
 /**
  * Whether the word said right after an unused bare number said AFTER the values that went into fields names what it
  * counts, so the number may stay on the fast path. An allow rule (anything else, unknown words included, goes to
@@ -264,10 +280,43 @@ function opensCount(lower: string, u: Candidate, dateSpans: readonly (readonly [
   return true;
 }
 /**
- * A time of day said right before a number read as a time ("tengahari 12 malam 15 ringgit", "morning 8 pm 15"): the
- * number is more likely that meal's price than a second time of day, so the time read is in doubt.
+ * A time of day said right before a number read as a time ("tengahari 12 malam 15 ringgit", "morning 8 noon 15"): the
+ * number is more likely that meal's price than a second time of day, so the time read is in doubt. Group 1 is the part
+ * of the day said.
  */
-const DAY_PART_BEFORE = /(?:^|[^\p{L}])(?:pagi|tengahari|tengah\s+hari|petang|malam|morning|afternoon|evening|night|noon|lunchtime)\s*,?\s*$/u;
+const DAY_PART_BEFORE = /(?:^|[^\p{L}])(pagi|tengahari|tengah\s+hari|petang|malam|morning|afternoon|evening|night|noon|lunchtime)\s*,?\s*$/u;
+/** am / pm said right after the number of a time ("8 pm", "8pm", "8 p.m."). Group 1 is "a" or "p". */
+const AM_PM_AFTER = /^\d{1,2}(?:[:.]\d{2})?\s*([ap])\.?\s*m\b\.?/;
+/** A 24-hour clock ("20:00", "08:30", "0:15"): the hour alone says the half of the day. */
+const CLOCK_24H = /^(?:0\d|1[3-9]|2[0-3]|0):[0-5]\d(?!\s*[ap]\.?\s*m\b)/;
+/** The hours each part of the day said before a time covers (24-hour clock); a time outside them conflicts with it. */
+const DAY_PART_HOURS: [RegExp, (h: number) => boolean][] = [
+  [/^(?:pagi|morning)$/, (h) => h < 12],
+  [/^(?:tengahari|tengah\s+hari|afternoon|noon|lunchtime)$/, (h) => h >= 12],
+  [/^(?:petang|evening)$/, (h) => h >= 12],
+  // The night runs on into the small hours: "last night 1 am" agrees, "last night 8 am" does not.
+  [/^(?:malam|night)$/, (h) => h > 12 || h <= 4],
+];
+/**
+ * Whether a time read right after a part of the day said before it is in doubt (DAY_PART_BEFORE). When the time names
+ * its own half of the day with am / pm or a 24-hour clock, it is a time and nothing else: in doubt only when that half
+ * conflicts with the part of the day before it ("this morning 8 pm", "last night 8 am"; "last night 1 am" is the small
+ * hours of that night), and it stays fast when they agree ("dinner last night 8 pm 40 ringgit", "breakfast this
+ * morning 8 am 6 ringgit", "makan malam 8 pm 30 ringgit"). When its half came only from a Malay part of the day said
+ * after it or was not said at all, it may be a price ("tengahari 12 malam 15 ringgit"): in doubt.
+ */
+function dayPartDoubt(lower: string, c: Candidate): boolean {
+  const said = lower.slice(c.span[0]);
+  if (!/^\d/.test(said)) return false;
+  const before = DAY_PART_BEFORE.exec(lower.slice(0, c.span[0]));
+  if (!before) return false;
+  const explicit = AM_PM_AFTER.test(said) || CLOCK_24H.test(said);
+  if (!explicit || c.role !== "datetime") return true;
+  const h = Number(/T(\d{2}):/.exec(String(c.value))?.[1]);
+  const part = before[1].replace(/\s+/g, " ");
+  const agrees = DAY_PART_HOURS.find(([re]) => re.test(part))?.[1];
+  return !agrees || !agrees(h);
+}
 /** Seconds said after a duration ("28 min 45 seconds"): the parser reads no unit, so the value is a bare number. */
 const SECONDS = /^(?:s|sec|secs|second|seconds|saat)$/;
 /** Units a duration is said in. */
@@ -288,8 +337,8 @@ const RANGE_LEAD = /\b(?:between|antara)\s*$/;
  *  - a range or alternatives between two numbers ("15 or 20", "15 to 20", "15-20", "antara 15 dan 20")
  *  - a multiplication between two numbers ("12 x 2", "12 times 2", "12 kali 2")
  *  - money said ("rent a grand", "lunch a dollar") while every money field is empty
- *  - a number read as a time of day right after another time of day, beside money (DAY_PART_BEFORE: "tengahari 12
- *    malam 15 ringgit")
+ *  - a number read as a time of day right after another time of day, beside money (dayPartDoubt: "tengahari 12 malam
+ *    15 ringgit"), unless its own am / pm or 24-hour clock agrees with it ("last night 8 pm 40 ringgit" stays fast)
  *  - a price or value per unit, or a multiplier, said with a value that went into a field (perUnitDoubt: "3 coffees 5
  *    ringgit per cup", "RM5 a cup", "2 ringgit secawan", "5 ringgit each", "seorang 15 ringgit"), with another number it
  *    would multiply, or a multiplier ("coffee 5 ringgit 2 times", "500 ml 3x")
@@ -322,7 +371,8 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
   }
   if (parsed.moneyWord && moneyFields.length > 0 && moneyFields.every((f) => built.data[f.key] == null)) return "money said but no amount read";
   const dateSpans = parsed.candidates.filter((c) => c.role === "date" || c.role === "datetime").map((c) => c.span);
-  if (moneyFields.length > 0 && dateSpans.some(([a]) => /^\d/.test(lower.slice(a)) && DAY_PART_BEFORE.test(lower.slice(0, a)))) return "a time of day said after another";
+  const dated = parsed.candidates.filter((c) => c.role === "date" || c.role === "datetime");
+  if (moneyFields.length > 0 && dated.some((c) => dayPartDoubt(lower, c))) return "a time of day said after another";
   const perUnit = perUnitDoubt(lower, built.placed ?? [], built.priced, numeric, dateSpans);
   if (perUnit) return perUnit;
   return unusedNumberDoubt(table, lower, numeric, built, dateSpans);
@@ -407,6 +457,8 @@ function perUnitDoubt(lower: string, placed: readonly Candidate[], priced: Candi
  *    total or a corrected price ("80 ringgit 100 with tip", "12 ringgit 18 total", "12 ringgit, 15 actually", "80
  *    ringgit 92 nett", "12 ringgit 15 sebenarnya")
  *  - a second item's count where the table holds an item and its count ("sold 5 cakes 50 ringgit, 3 cupcakes")
+ *  - a count the bill is shared by (sharedCount: "dinner 120 ringgit split 4 ways", "kongsi 4 orang", "4 people split"):
+ *    the amount may be the whole bill or each share
  *  - seconds beside a duration ("28 min 45 seconds")
  *  - in a list of numbers, said with commas or one after another ("3 sets 10, 10, 8 reps", "3 sets 12 10 8 reps")
  *  - of the same kind as a value that went into a field: money beside money, minutes beside an hour ("1 hour 5
@@ -444,6 +496,7 @@ function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate
     if (u.role === "number" && after !== null && placedWords.has(after)) return "a value of the same kind went into no field";
     if (u.role === "number" && numeric.some((c) => c !== u && /^\s*,\s*$/.test(lower.slice(u.span[1], c.span[0])))) return "a list of numbers went into no field";
     if (bare(u) && numeric.some((c) => c !== u && (gapOnlySpace(u, c) || (bare(c) && gapOnlySpace(c, u))))) return "a list of numbers went into no field";
+    if (u.role === "number" && sharedCount(lower, u)) return "a bill shared by a count";
     if (u.span[0] >= lastPlaced && u.role === "amount") return "a later number went into no field";
     if (u.role === "number" && u.span[0] >= lastPlaced && !countedNoun(lower, u, table)) return "a later number went into no field";
     if (u.role === "number" && u.span[0] < lastPlaced && !opensCount(lower, u, dateSpans)) return "an earlier number went into no field";

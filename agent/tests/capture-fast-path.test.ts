@@ -604,6 +604,57 @@ test("a time of day, a pronoun, a verb or 'tapi' after an earlier number names n
   }
 });
 
+test("a count a bill is shared by goes to EXTRACT: the amount may be the whole bill or each share", () => {
+  for (const text of [
+    "dinner 120 ringgit split 4 ways",
+    "dinner 120 ringgit split between 4 people",
+    "dinner 120 ringgit split among 4 friends",
+    "dinner 120 ringgit shared by 4 people",
+    "dinner 120 ringgit, 4 people split",
+    "dinner 120 ringgit 4 of us shared",
+    "makan 120 ringgit bahagi 4 orang",
+    "makan 120 ringgit kongsi 4 orang",
+    "makan 120 ringgit kongsi dengan 4 orang",
+    "makan 120 ringgit belah 4",
+    "4 people split dinner 120 ringgit",
+  ]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.doubt, "a bill shared by a count", `${text}: fast-saved ${JSON.stringify(r.built.data)}`);
+    assert.ok(numericReason(r.doubt), text);
+  }
+  // A count with no share verb beside it stays fast.
+  for (const text of ["lunch 20 ringgit 3 people", "dinner 4 pax 120 ringgit", "lunch 30 ringgit for 3 of us", "makan 12 ringgit 2 orang"]) {
+    assert.equal(fast(EXPENSES, text).doubt, null, text);
+  }
+});
+
+test("a time said after a part of the day stays fast when its own am / pm agrees, and goes to EXTRACT when it conflicts", () => {
+  for (const text of [
+    "dinner last night 8 pm 40 ringgit",
+    "breakfast this morning 8 am 6 ringgit",
+    "this morning 8 am coffee 5 ringgit",
+    "lunch this afternoon 1 pm 12 ringgit",
+    "makan malam 8 pm 30 ringgit",
+    "grab this morning 7 am 15 ringgit",
+    "supper last night 1 am 15 ringgit",
+    "dinner tonight 20:00 40 ringgit",
+  ]) {
+    assert.equal(fast(EXPENSES, text).doubt, null, text);
+  }
+  for (const text of [
+    // The half of the day came from a Malay part of the day after the number, or was not said.
+    "tengahari 12 malam 15 ringgit",
+    "pagi 5 tengahari 12 malam 15 ringgit",
+    // An am / pm that conflicts with the part of the day before it.
+    "grab this morning 8 pm 15 ringgit",
+    "dinner last night 8 am 40 ringgit",
+    "lunch this afternoon 9 am 12 ringgit",
+    "makan malam 12 pm 30 ringgit",
+  ]) {
+    assert.equal(fast(EXPENSES, text).doubt, "a time of day said after another", text);
+  }
+});
+
 test("one of a unit after a measure said with its unit, beside another number, goes to EXTRACT; alone it stays fast", () => {
   for (const text of [
     "water 2 bottles 500 ml a bottle",

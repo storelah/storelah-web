@@ -299,6 +299,28 @@ test("the part of the day maps the hour onto the 24-hour clock; midnight starts 
   assert.deepEqual(at("12 midnight tomorrow"), on("00:00", "2026-10-06"));
 });
 
+test("the small hours after a past night fall on the next day, never in the future", () => {
+  const at = (text: string, now: string) =>
+    parseValues(text, { today: now.slice(0, 10), now, timeZone: "Asia/Kuala_Lumpur" }).candidates.filter((c) => c.role === "datetime").map((c) => c.value);
+  const evening = "2026-10-06T20:00:00+08:00";
+  // "semalam" is 5 Oct; its night's 1 malam is 01:00 on 6 Oct, already past at 20:00.
+  assert.deepEqual(at("air 500 ml semalam 1 malam", evening), ["2026-10-06T01:00:00+08:00"]);
+  assert.deepEqual(at("supper semalam pukul 2 malam 15 ringgit", evening), ["2026-10-06T02:00:00+08:00"]);
+  assert.deepEqual(at("malam tadi pukul 1 malam", evening), ["2026-10-06T01:00:00+08:00"]);
+  assert.deepEqual(at("last night at 1 am", evening), ["2026-10-06T01:00:00+08:00"]);
+  assert.deepEqual(at("semalam 12 malam", evening), ["2026-10-06T00:00:00+08:00"]);
+  assert.deepEqual(at("1 malam semalam", evening), ["2026-10-06T01:00:00+08:00"]);
+  assert.deepEqual(at("kelmarin malam 3 pagi", evening), ["2026-10-05T03:00:00+08:00"]);
+  // The evening of that night stays on its date; plain "yesterday" names the day, not a night.
+  assert.deepEqual(at("semalam 8 malam", evening), ["2026-10-05T20:00:00+08:00"]);
+  assert.deepEqual(at("last night at 8 pm", evening), ["2026-10-05T20:00:00+08:00"]);
+  assert.deepEqual(at("yesterday at 1 am", evening), ["2026-10-05T01:00:00+08:00"]);
+  // Said at 00:30: 01:00 today is still ahead, so the earlier night's small hours are kept.
+  const late = "2026-10-06T00:30:00+08:00";
+  assert.deepEqual(at("semalam 1 malam", late), ["2026-10-05T01:00:00+08:00"]);
+  assert.deepEqual(at("semalam 12 malam", late), ["2026-10-06T00:00:00+08:00"]);
+});
+
 test("a time said right before RM<amount> stays a time", () => {
   assert.deepEqual(vals("Lunch at 1pm RM12", "datetime"), ["2026-10-05T13:00:00+08:00"]);
   assert.deepEqual(vals("Lunch at 1pm RM12", "amount"), [12]);
