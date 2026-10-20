@@ -77,6 +77,27 @@ test("quantities with units", () => {
   assert.deepEqual(vals("ran a 10k", "quantity"), [10]);
 });
 
+test("a half after a unit is its fraction only as \"and a half\" or at the end of the phrase", () => {
+  // Followed by more words, a bare half says something else: two values, never one with .5 added.
+  assert.deepEqual(vals("worked 8 hours half from home"), [8, 0.5]);
+  assert.deepEqual(vals("ran 5 km half in the rain"), [5, 0.5]);
+  assert.deepEqual(vals("slept 7 hours half the night awake"), [7, 0.5]);
+  assert.deepEqual(vals("rice 2 kg half for mum"), [2, 0.5]);
+  assert.deepEqual(vals("an hour and a half", "quantity"), [1.5]);
+  assert.deepEqual(vals("yoga an hour and a half of stretching", "quantity"), [1.5]);
+  assert.deepEqual(vals("satu jam setengah", "quantity"), [1.5]);
+  assert.deepEqual(vals("2 jam dan setengah", "quantity"), [2.5]);
+  assert.deepEqual(vals("rice 2 kg half, for mum", "quantity"), [2.5]);
+});
+
+test("a half after a scale word is half of the scale", () => {
+  assert.deepEqual(vals("dua juta setengah"), [2500000]);
+  assert.deepEqual(vals("dua ribu setengah"), [2500]);
+  assert.deepEqual(vals("2 juta setengah"), [2500000]);
+  assert.deepEqual(vals("dua ringgit setengah", "amount"), [2.5]);
+  assert.deepEqual(vals("dua setengah"), [2.5]);
+});
+
 test("relative dates", () => {
   assert.deepEqual(vals("today", "date"), ["2026-10-05"]);
   assert.deepEqual(vals("hari ini", "date"), ["2026-10-05"]);

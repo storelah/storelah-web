@@ -347,6 +347,9 @@ const A_UNITS = new Set(["hour", "hr", "minute", "kilo", "kilogram", "kg", "km",
 const DIGIT_SCALES: Record<string, number> = { thousand: 1000, ribu: 1000, hundred: 100, ratus: 100, million: 1_000_000, juta: 1_000_000, billion: 1_000_000_000, bilion: 1_000_000_000 };
 
 /** One-word Malay quantities: "sejam" = one hour, "sekilo" = one kilo. */
+/** "Se-" scale words: one of the scale ("sejuta" = 1000000). */
+const SE_SCALES: Record<string, number> = { seratus: 100, seribu: 1000, sejuta: 1_000_000 };
+
 const SE_UNITS: Record<string, [number, string]> = { sejam: [1, "h"], sekilo: [1, "kg"], seminit: [1, "min"] };
 
 /** A word without a plural "s" ("dollars" → "dollar", "kgs" → "kg"); words of three letters or fewer and "-ss" words stay. Case is kept. */
@@ -709,8 +712,11 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   function withHalf(value: number, end: number): Num {
     // "lunch RM30, half", "lunch 30, half": a comma or full stop ends the number; the fraction after it is not its part.
     if (end > 0 && toks[end] && /[,.;:!?]/.test(lower.slice(toks[end - 1].e, toks[end].s))) return { value, end };
-    if (isWord(end, "and", "dan") && isWord(end + 1, "a") && isWord(end + 2, "half", "quarter")) return { value: value + (toks[end + 2].t === "half" ? 0.5 : 0.25), end: end + 3 };
-    if (isWord(end, "setengah", "half")) return { value: value + 0.5, end: end + 1 };
+    // After a scale word the fraction is of the scale: "dua juta setengah" = 2500000, "dua ribu setengah" = 2500.
+    const last = toks[end - 1];
+    const scale = last && last.kind === "word" ? (DIGIT_SCALES[last.t] ?? SE_SCALES[last.t] ?? (last.t === "k" ? 1000 : 1)) : 1;
+    if (isWord(end, "and", "dan") && isWord(end + 1, "a") && isWord(end + 2, "half", "quarter")) return { value: value + (toks[end + 2].t === "half" ? 0.5 : 0.25) * scale, end: end + 3 };
+    if (isWord(end, "setengah", "half")) return { value: value + 0.5 * scale, end: end + 1 };
     if (Number.isInteger(value) && value >= 1 && value <= 3 && isWord(end, ...QUARTER_WORDS)) {
       const k = ofA(end + 1);
       if (unitAt(k)) return { value: value / 4, end: k };
@@ -743,17 +749,22 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
    * A fraction said after a whole amount and its currency ("dua ringgit setengah" = 2.5, "five dollars and a quarter"),
    * unless a word follows it in the same phrase that it describes instead ("five dollars half price").
    */
-  function fractionAfter(k: number): Num | null {
+  function fractionAfter(k: number, unit = false): Num | null {
     // "lunch 30 ringgit, half": a comma or full stop between the currency and the fraction word ends the amount; the
     // fraction then says something else (half each, half from Ali, half is mine) and is no part of the price.
     if (k > 0 && toks[k] && /[,.;:!?]/.test(lower.slice(toks[k - 1].e, toks[k].s))) return null;
     let value = 0;
     let end = k;
-    if (isWord(k, ...HALF_WORDS)) [value, end] = [0.5, k + 1];
-    else if (isWord(k, "suku")) [value, end] = [0.25, k + 1];
+    let bare = false;
+    if (isWord(k, ...HALF_WORDS)) [value, end, bare] = [0.5, k + 1, true];
+    else if (isWord(k, "suku")) [value, end, bare] = [0.25, k + 1, true];
     else if (isWord(k, "and", "dan") && isWord(k + 1, "a") && isWord(k + 2, "half", "quarter")) [value, end] = [toks[k + 2].t === "half" ? 0.5 : 0.25, k + 3];
+    else if (isWord(k, "dan") && isWord(k + 1, ...HALF_WORDS)) [value, end] = [0.5, k + 2];
     else return null;
     const nx = toks[end];
+    // After a unit, a bare "half" is its fraction only at the end of the phrase ("satu jam setengah", "2 kg half."):
+    // followed by more words it says something else ("8 hours half from home", "2 kg half for mum").
+    if (unit && bare && nx && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s))) return null;
     if (nx && !used[end] && nx.kind === "word" && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s)) && !FUNCTION_WORDS.has(nx.t) && !AFTER_DAY.has(nx.t) && !readDate(end)) return null;
     return { value, end };
   }
@@ -1185,7 +1196,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
       // "g" and "l" are units only right after digits ("500g", "2l"): spoken alone they are letters.
       if (!((u === "g" || u === "l") && toks[n.end].s !== toks[n.end - 1].e)) {
         // "an hour and a half", "satu jam setengah", "2 hours and a half": the fraction said after the unit.
-        const f = fractionAfter(n.end + 1);
+        const f = fractionAfter(n.end + 1, true);
         push("quantity", f ? n.value + f.value : n.value, i, f ? f.end : n.end + 1, u);
         i = (f ? f.end : n.end + 1) - 1;
         continue;

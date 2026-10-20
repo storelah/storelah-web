@@ -9,8 +9,8 @@
  *              between units (2 weeks = 14 days, 5 lbs = 2.27 kg; minor units for money when a minor-unit word is said),
  *              not a product, quotient, sum or difference of said numbers, not a percentage of one. A value that is two
  *              separate said numbers joined into one decimal ("14 and 2" read as 14.2, "50 ringgit and 10" as 50.1) is
- *              always flagged. Not flagged at all when the entry says a scale word ("two million", "1.2 juta") or one
- *              of a unit ("an hour", "satu jam") the parser did not read into a value: the value may be that number.
+ *              always flagged. A number said in words the parser did not read joins the said numbers as its own value
+ *              (unreadValues: "2 hundred" = 200, "an hour" = 1 hour); no phrase ever turns the check off.
  *   dropped    an amount said with a currency word or sign that no row's money field holds and no row's money value is
  *              made from (a total, change, a split), when the entry says two or more such amounts. Not an amount whose
  *              own clause says its money goes the other way than the table's (direction.ts: "income 1500" beside
@@ -122,24 +122,78 @@ function saidNumbers(transcript: string, parsed: ParsedValues): { values: number
   return { values: [...new Set(values)], separate, money };
 }
 
+/** Scale words and what each multiplies by. */
+const SCALES: Record<string, number> = { hundred: 100, ratus: 100, thousand: 1000, ribu: 1000, k: 1000, million: 1_000_000, juta: 1_000_000, billion: 1_000_000_000, bilion: 1_000_000_000 };
+/** "Se-" scale words: one of the scale on their own ("sejuta" = 1000000). */
+const SE_SCALES: Record<string, number> = { seratus: 100, seribu: 1000, sejuta: 1_000_000 };
+/** Single number words that can say the number before a scale word ("two million", "dua juta"). */
+const NUMBER_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+  satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, lapan: 8, sembilan: 9, sepuluh: 10,
+};
 /**
- * A scale word ("two million", "1.2 juta", "80 ribu", "3k") or one of a unit said with "a", "an" or "satu" ("an hour",
- * "satu jam setengah") that the parser did not read into a value: the entry says a number the parser could not, so a
- * value the said numbers do not make is not evidence of an unsaid one.
+ * Measures said as one of them with "a", "an", "one" or "satu" ("an hour", "satu jam", "a kilo"): the value 1 in that
+ * unit, converted to the field's unit by UNIT_FACTORS. Never a period ("a month", "one day", "a year"): those say how
+ * often, not how much.
  */
-const SCALE_OR_ONE_UNIT =
-  /(?<![\p{L}])(?:hundred|thousand|million|billion|ratus|ribu|juta|bilion|sejuta|seribu|seratus)(?![\p{L}])|\d\s*k(?![\p{L}])|(?<![\p{L}])(?:a|an|satu|one)\s+(?:hour|hr|minute|min|kilo|kilogram|kg|km|kilometer|kilometre|mile|liter|litre|meter|metre|gram|jam|minit|week|day|month|year)s?(?![\p{L}])/giu;
+const ONE_UNITS = ["hour", "hr", "minute", "kilo", "kilogram", "kg", "km", "kilometer", "kilometre", "mile", "liter", "litre", "meter", "metre", "gram", "jam", "minit"];
+/** Periods read as one of a unit only for a field that counts in days or weeks ("away a week" as 7 days). */
+const PERIOD_UNITS = ["day", "week", "hari", "minggu"];
+const DAYS_OR_WEEKS = /^(?:days?|weeks?|hari|minggu)$/;
 
-function unreadNumberWords(transcript: string, parsed: ParsedValues): boolean {
-  const lower = transcript.toLowerCase();
-  if (lower.length !== transcript.length) return lower.search(SCALE_OR_ONE_UNIT) >= 0;
-  for (const m of lower.matchAll(SCALE_OR_ONE_UNIT)) {
+const SCALE_PHRASE = new RegExp(
+  `(?:(\\d+(?:[.,]\\d+)?)\\s*|(?<![\\p{L}])(${Object.keys(NUMBER_WORDS).join("|")}|a)\\s+)?(?<![\\p{L}])(${[...Object.keys(SCALES), ...Object.keys(SE_SCALES)].join("|")})(?![\\p{L}])`,
+  "giu",
+);
+const oneUnitPhrase = (units: string[]) => new RegExp(`(?<![\\p{L}])(?:a|an|one|satu)\\s+(?:${units.join("|")})s?(?![\\p{L}])`, "giu");
+const ONE_UNIT = oneUnitPhrase(ONE_UNITS);
+const ONE_PERIOD = oneUnitPhrase(PERIOD_UNITS);
+
+/** A span the parser read into a value already: its number is among the said ones. */
+const readByParser = (parsed: ParsedValues, at: number, len: number) => parsed.candidates.some((c) => c.span[0] <= at && at + len <= c.span[1]);
+
+/**
+ * The numbers said in words the parser did not read into a value, each as its own value: a scale word with its number
+ * ("2 hundred" = 200, "a million" = 1000000; a bare "thousand", or one inside a capitalised name such as "Thousand
+ * Island", says none), a "se-" scale word ("sejuta"), and one of a measure ("an hour" = 1 hour). They join the said
+ * numbers; every other value is still checked. `periods` reads "a week"/"a day" as one of a unit too: only for a field
+ * counting in days or weeks.
+ */
+function unreadValues(transcript: string, parsed: ParsedValues, periods: boolean): { values: number[]; units: number[] } {
+  const values: number[] = [];
+  const units: number[] = [];
+  for (const m of transcript.matchAll(SCALE_PHRASE)) {
     const at = m.index ?? 0;
-    const read = parsed.candidates.some((c) => c.span[0] <= at && at + m[0].length <= c.span[1]);
-    if (!read) return true;
+    if (readByParser(parsed, at, m[0].length)) continue;
+    const word = m[3];
+    const scaleAt = at + m[0].length - word.length;
+    // "Thousand Island": a capitalised scale word not opening a sentence is part of a name.
+    if (/^\p{Lu}/u.test(word) && scaleAt > 0 && !/[.!?]\s*$/.test(transcript.slice(0, scaleAt))) continue;
+    const lower = word.toLowerCase();
+    if (lower in SE_SCALES) {
+      values.push(SE_SCALES[lower]);
+      continue;
+    }
+    const scale = SCALES[lower];
+    if (m[1]) {
+      const n = Number(m[1].replace(",", "."));
+      if (Number.isFinite(n)) values.push(n * scale);
+    } else if (m[2]) {
+      const w = m[2].toLowerCase();
+      if (w === "a" || w === "one" ? scale === 1_000_000 : true) values.push((NUMBER_WORDS[w] ?? 1) * scale);
+    }
   }
-  return false;
+  const unitPhrases = periods ? [ONE_UNIT, ONE_PERIOD] : [ONE_UNIT];
+  for (const re of unitPhrases) {
+    for (const m of transcript.matchAll(re)) if (!readByParser(parsed, m.index ?? 0, m[0].length)) units.push(1);
+  }
+  return { values, units };
 }
+
+/** True when a number field counts in days or weeks: its unit, key or label. */
+const countsDaysOrWeeks = (f: Field) =>
+  [f.options?.unit, f.key, f.label].some((u) => typeof u === "string" && DAYS_OR_WEEKS.test(u.trim().toLowerCase()));
 
 /** The factors a money field may hold a said amount in: its minor unit, when the entry names one ("50 pence", "80 sen"). */
 function minorFactors(transcript: string): number[] {
@@ -211,14 +265,24 @@ const occurrences = (text: string, phrase: string) => {
 export function numberCheck(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[], direction: MoneyDirection | null = null): NumberFlag[] {
   const flags: NumberFlag[] = [];
   const said = saidNumbers(transcript, parsed);
-  // A number said in words the parser did not read (a scale word, "an hour"): the model's value may be that number.
-  const unread = unreadNumberWords(transcript, parsed);
   const minor = minorFactors(transcript);
-  // Worked out from what was said, once per kind of field: money never mixes units.
-  let moneyCombos: number[] | null = null;
-  let numberCombos: number[] | null = null;
-  const combos = (f: Field) =>
-    f.type === "currency" ? (moneyCombos ??= derived(said.values, [])) : (numberCombos ??= derived(said.values, MIXED_UNITS));
+  // Numbers said in words the parser did not read ("2 hundred", "an hour"), each as its own value: they join the said
+  // numbers, and every value is still checked against them.
+  const plain = unreadValues(transcript, parsed, false);
+  const withPeriods = unreadValues(transcript, parsed, true);
+  const saidFor = (f: Field): number[] => {
+    if (f.type === "currency") return [...said.values, ...plain.values];
+    const extra = countsDaysOrWeeks(f) ? withPeriods : plain;
+    return [...new Set([...said.values, ...extra.values, ...extra.units])];
+  };
+  // Worked out from what was said, once per set of said numbers: money never mixes units.
+  const comboCache = new Map<string, number[]>();
+  const combos = (f: Field, values: number[]) => {
+    const key = `${f.type}:${values.join(",")}`;
+    let c = comboCache.get(key);
+    if (!c) comboCache.set(key, (c = derived(values, f.type === "currency" ? [] : MIXED_UNITS)));
+    return c;
+  };
   const nums = fields.filter(numeric);
   const money = fields.filter((f) => f.type === "currency");
 
@@ -230,13 +294,14 @@ export function numberCheck(transcript: string, parsed: ParsedValues, fields: Fi
       if (!isNum(v) || seen.has(`${f.key}:${v}`)) continue;
       seen.add(`${f.key}:${v}`);
       const factors = f.type === "currency" ? minor : UNIT_FACTORS;
-      const direct = v === 0 || v === 1 || said.values.some((s) => near(v, s) || factors.some((k) => near(v, s * k)));
+      const values = saidFor(f);
+      const direct = v === 0 || v === 1 || values.some((s) => near(v, s) || factors.some((k) => near(v, s * k)));
       if (direct) continue;
       if (joinsTwo(v, said.separate)) {
         flags.push({ kind: "unsaid", field: f.key, value: v, joined: true });
         continue;
       }
-      if (!unread && !combos(f).some((c) => near(v, c))) flags.push({ kind: "unsaid", field: f.key, value: v });
+      if (!combos(f, values).some((c) => near(v, c))) flags.push({ kind: "unsaid", field: f.key, value: v });
     }
   }
 

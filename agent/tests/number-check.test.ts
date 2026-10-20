@@ -163,6 +163,23 @@ describe("numberCheck leaves alone", () => {
     assert.deepEqual(kinds(check("yoga 45 minutes", YOGA, [{ activity: "yoga", mins: 50 }])), ["unsaid"]);
   });
 
+  test("a period, a name or an unread phrase never turns the check off: each value is still checked", () => {
+    const TILL2 = [field("item", "Item", "text"), field("qty", "Qty", "number"), field("price", "Price", "currency")];
+    const unsaid = (t: string, fields: Field[], rows: Record<string, unknown>[]) => assert.deepEqual(kinds(check(t, fields, rows)), ["unsaid"], t);
+    unsaid("netflix 45 a month", SPEND, [{ item: "netflix", amount: 54, date: null }]);
+    unsaid("paid rent 1800 a year", SPEND, [{ item: "rent", amount: 1080, date: null }]);
+    unsaid("coffee 12 one day", SPEND, [{ item: "coffee", amount: 21, date: null }]);
+    unsaid("Spotify 17 a month and Netflix 45 a month", SPEND, [{ item: "Spotify and Netflix", amount: 71, date: null }]);
+    unsaid("Thousand Island dressing 9", SPEND, [{ item: "Thousand Island dressing", amount: 90, date: null }]);
+    unsaid("3 apples 2 each, had a day off", TILL2, [{ item: "apples", qty: 3, price: 20 }]);
+    // An unread phrase adds its own value only: "2 hundred" is 200, never any other number.
+    const ASSETS = [field("asset", "Asset", "text"), field("value", "Value", "currency")];
+    clean("bike 2 hundred", ASSETS, [{ asset: "bike", value: 200 }]);
+    unsaid("bike 2 hundred", ASSETS, [{ asset: "bike", value: 300 }]);
+    // "a week" is one week only for a field counting days or weeks; elsewhere it says no number.
+    unsaid("gym a week 30", SPEND, [{ item: "gym", amount: 210, date: null }]);
+  });
+
   test("money coming in beside spending, in a table of spending, is not dropped", () => {
     const way = (t: string, rows: Record<string, unknown>[]) => assert.deepEqual(check(t, SPEND, rows, ctx, "out"), [], t);
     way("got paid 1500 ringgit today and spent 30 ringgit on lunch", [{ item: "lunch", amount: 30, date: null }]);
@@ -251,5 +268,16 @@ describe("clauseDirection", () => {
   test("got paid is money coming in, and so are gifts, sales, cashback and refunds with no receiving word", () => {
     for (const c of ["got paid 1500 ringgit today", "get paid 2000 on Friday", "being paid 300 for the job", "Ali gave me 50 ringgit", "sold my old phone for 200", "5 ringgit cashback", "refund of 30 ringgit", "terima RM100", "dapat 50", "jual kek RM30"]) assert.equal(clauseDirection(c), "in", c);
     for (const c of ["paid 12 for parking", "I paid the bill 80", "spent 20 on petrol"]) assert.equal(clauseDirection(c), "out", c);
+  });
+
+  test("dapat, sold and gave me are money coming in only with money after them", () => {
+    for (const c of ["Ali gave me 50 ringgit", "send me RM20", "sold my bike for 300 ringgit", "sold for 50", "jual kek dengan RM20", "dapat RM50", "dapat gaji 3000", "dapat duit raya 100"])
+      assert.equal(clauseDirection(c), "in", c);
+    for (const c of ["tak dapat parking", "tidak dapat RM50 pun", "the shop sold out", "they sell nasi lemak here", "send me the bill", "give me a minute"])
+      assert.equal(clauseDirection(c), null, c);
+    // A spending word beside them is the clause's own way.
+    assert.equal(clauseDirection("tak dapat parking, bayar RM5"), "out");
+    assert.equal(clauseDirection("the shop sold out so I bought bread 4 ringgit"), "out");
+    assert.equal(clauseDirection("send me the bill, paid 80"), "out");
   });
 });

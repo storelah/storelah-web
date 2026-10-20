@@ -152,11 +152,32 @@ export function againstDirection(said: MoneyDirection | null, table: MoneyDirect
 }
 
 /**
- * Money coming to the speaker, said of one amount: income, a salary, a sale, a payment received, a gift to them
- * ("<someone> gave me 50"), cashback or a refund. English and Malay.
+ * Money coming to the speaker, said of one amount: income, a salary, a payment received, cashback or a refund.
+ * English and Malay. Words that also say other things ("dapat", "sold", "gave me") count only with money after them
+ * (MONEY_IN_PHRASES).
  */
 const IN_WORDS =
-  /(?:^|[^\p{L}])(?:income|incomes|received|receive|receiving|salary|salaries|wage|wages|earned|earn|earning|earnings|(?:got|get|gets|getting|being)\s+paid|paid\s+(?:me|us)|(?:gave|give|gives|giving|sent|send|sends|transferred)\s+(?:me|us)|sold|sell|sells|selling|cashback|cash\s+back|refund\s+of|refunded\s+(?:me|us)|gaji|pendapatan|terima(?!\s+kasih)|menerima|diterima|dapat|jual|menjual|dijual|upah|hasil)(?![\p{L}])/iu;
+  /(?:^|[^\p{L}])(?:income|incomes|received|receive|receiving|salary|salaries|wage|wages|earned|earn|earning|earnings|(?:got|get|gets|getting|being)\s+paid|paid\s+(?:me|us)|cashback|cash\s+back|refund\s+of|refunded\s+(?:me|us)|gaji|pendapatan|terima(?!\s+kasih)|menerima|diterima|upah|hasil)(?![\p{L}])/iu;
+
+/** A number or an amount: digits, a currency then digits, or a number word. English and Malay. */
+const AMOUNT = String.raw`(?:(?:rm|myr|usd|sgd|\$|£|€)\s*\d|\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh|seratus|seribu|sejuta)(?![\p{L}]))`;
+/** Currency words that make what follows "dapat" money. */
+const MONEY_NOUNS = String.raw`(?:rm|ringgit|dollars?|bucks|duit|wang|gaji|bonus|upah|elaun|komisen|commission)(?![\p{L}])`;
+
+/**
+ * Receiving said with a word that needs money as its object: "dapat RM50", "dapat gaji 3000" (never "tak dapat
+ * parking"), "sold my bike for 300", "jual kek dengan RM20", "sold for 50", "jual kek RM30" (never "the shop sold out"), "Ali gave me
+ * 50", "send me RM20" (never "send me the bill").
+ */
+const MONEY_IN_PHRASES = [
+  new RegExp(String.raw`(?:^|[^\p{L}])(?<!(?:tak|tidak|x|takkan|tiada)\s+)dapat(?:\s+\S+){0,2}?\s+(?:${AMOUNT}|${MONEY_NOUNS})`, "iu"),
+  new RegExp(String.raw`(?:^|[^\p{L}])(?:sold|sell|sells|selling|jual|menjual|dijual)(?:\s+[^\s,.;!?]+){0,4}?\s+(?:for|dengan|at|harga|pada)\s+${AMOUNT}`, "iu"),
+  // "jual kek RM30", "sold 3 cakes 30 ringgit": the thing sold, then an amount said with its currency.
+  new RegExp(String.raw`(?:^|[^\p{L}])(?:sold|sell|sells|selling|jual|menjual|dijual)(?:\s+[^\s,.;!?]+){1,3}?\s+(?:(?:rm|myr|usd|sgd|\$)\s*\d|\d+(?:[.,]\d+)?\s*(?:ringgit|dollars?|bucks)(?![\p{L}]))`, "iu"),
+  new RegExp(String.raw`(?:^|[^\p{L}])(?:gave|give|gives|giving|sent|send|sends|transferred|transfer)\s+(?:me|us)\s+${AMOUNT}`, "iu"),
+];
+const moneyIn = (clause: string) => IN_WORDS.test(clause) || MONEY_IN_PHRASES.some((re) => re.test(clause));
+
 /** Phrases with a spending word inside that say money coming in ("got paid", "paid me"): left out before OUT_WORDS is read. */
 const PAID_TO_SPEAKER = /(?:^|[^\p{L}])(?:(?:got|get|gets|getting|being)\s+paid|paid\s+(?:me|us))(?![\p{L}])/giu;
 /** Money going from the speaker, said of one amount: spending, paying, buying. English and Malay. */
@@ -171,7 +192,7 @@ const OUT_WORDS =
 export function clauseDirection(clause: string): MoneyDirection | null {
   const owed = entryDirection(clause);
   if (owed) return owed;
-  const incoming = IN_WORDS.test(clause);
+  const incoming = moneyIn(clause);
   // "paid me", "got paid" are money coming in, not the speaker paying.
   const outgoing = OUT_WORDS.test(clause.replace(PAID_TO_SPEAKER, " "));
   return incoming === outgoing ? null : incoming ? "in" : "out";
