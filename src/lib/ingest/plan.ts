@@ -59,6 +59,8 @@ const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
  *  - the parsers found several amounts / dates and Jev did not confidently pick one ("ambiguous amount")
  *  - the table has two or more money fields (target and saved, price and deposit) and an amount was said
  *  - an amount, number or quantity was said but went into no field while a numeric field of the table is still empty
+ *  - a price said as two number words ("nineteen fifty") was read while another number went into no field
+ *  - two number words kept as a year in an entry said as money, while a money field was filled from another number
  *  - the table has two or more text fields and the leftover words are more than a name ("Jeff owes me … invoice" has
  *    a client AND a project: only the LLM can split them)
  *  - the leftover words are too long for the first text field (more than CAPTURE_SPAN_WORDS for an item or title,
@@ -72,6 +74,12 @@ export function llmReason(table: RecordTable, transcript: string, parsed: Parsed
   if (moneyFields.length >= 2 && moneyFields.some((f) => built.data[f.key] != null)) return "several money fields";
   const numericEmpty = table.fields.some((f) => (f.type === "number" || f.type === "currency") && built.data[f.key] == null);
   if ((built.unused ?? []).length > 0 && numericEmpty) return "a value went into no field";
+  // A year said in an entry about money, beside a price that filled the money field ("paid school fees twenty twenty
+  // six 500", "paid nineteen ninety nine for 2 tickets"): the year may be the price, so the fast path never saves it.
+  if (parsed.heldYear && moneyFields.some((f) => built.data[f.key] != null)) return "a year beside the price";
+  // Two number words read as one price ("twenty twenty six" as 20.26) beside a number that went into no field: which
+  // one is the price is a reading of the sentence, never a rule's guess.
+  if ((built.unused ?? []).length > 0 && parsed.candidates.some((c) => c.parts && c.role === "amount")) return "a two-word price beside another number";
   const texts = table.fields.filter((f) => f.type === "text");
   const span = cleanTextSpan(transcript, parsed);
   if (texts.length >= 2 && words(span) > 3) return "several text fields";
@@ -315,7 +323,7 @@ export function withoutProformOnes(transcript: string, parsed: ParsedValues): Pa
     return !ws.slice(-(PROFORM_GAP + 1)).some((w) => DETERMINER.test(w));
   });
   if (candidates.length === parsed.candidates.length) return parsed;
-  return { candidates, looksLikeIngest: candidates.length > 0 && parsed.looksLikeIngest };
+  return { ...parsed, candidates, looksLikeIngest: candidates.length > 0 && parsed.looksLikeIngest };
 }
 
 /** Words that stand in for a thing or a person without naming it. A phrase ending in one names nothing ("the blue one"). */

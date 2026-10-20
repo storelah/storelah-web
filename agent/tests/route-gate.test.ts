@@ -291,7 +291,9 @@ test("money direction from the entry's grammar: who owes or pays whom, not a phr
   // Malay: the word before "hutang saya" is the debtor only when it names someone; a payment verb makes it the speaker
   // paying their own debt.
   for (const t of ["bayar hutang saya 50 ringgit", "dah bayar hutang aku RM50", "lunas hutang saya kat bank 200", "settle hutang saya dengan Ali 100", "ansuran hutang saya 300", "Bayar hutang saya 50", "paid my debt to Jo 20"]) assert.equal(entryDirection(t), "out", t);
-  for (const t of ["Ali hutang saya 50", "dia hutang saya 20", "kawan hutang dengan saya 20"]) assert.equal(entryDirection(t), "in", t);
+  for (const t of ["Ali hutang saya 50", "semalam Ali hutang saya 50", "dia hutang saya 20", "kawan hutang dengan saya 20"]) assert.equal(entryDirection(t), "in", t);
+  // A capital that only starts the sentence, on a word that heads the speaker's own debt, is not a person.
+  for (const t of ["Jumlah hutang saya 500", "Total hutang saya RM500", "Kereta hutang saya 300"]) assert.equal(entryDirection(t), null, t);
   assert.ok(againstDirection("in", "out"));
   assert.ok(!againstDirection("in", null) && !againstDirection(null, "out") && !againstDirection("out", "out"));
   // The fit factor moves "<someone> owes me" from a table that pays out to the one that takes money in.

@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { minorFactor, parseValues, type ParseContext } from "@/lib/ingest/parse";
+import { llmReason } from "@/lib/ingest/plan";
 import { buildRecord, cleanTextSpan, cleanTextValue, splitParts, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
 import { collapseRepeats, decimalSuspects, polishRows, recoverDecimals, sameEntry, splitEach } from "@/lib/ingest/values";
@@ -170,6 +171,39 @@ test("two number words are one price only next to money or into a money field, n
   assert.deepEqual(vals("twenty twenty ringgit").map((x) => [x.role, x.value]), [["amount", 20.2]]);
 });
 
+test("year-like number words are a price only as the entry's one number, said right against the money", () => {
+  const my: ParseContext = { ...ctx, currency: "MYR", locale: "en-MY" };
+  const SPEND = table([field("item", "Item", "text"), field("amount", "Amount", "currency"), field("date", "Date", "date", { defaultNow: true })]);
+  const build = (t: string) => {
+    const parsed = parseValues(t, my);
+    const built = buildRecord(SPEND, t, parsed, null, cfg, clock);
+    return { parsed, built, reason: llmReason(SPEND, t, parsed, built, { spanWords: 6, noteWords: 25 }) };
+  };
+  const amounts = (t: string) => parseValues(t, my).candidates.filter((c) => c.role === "amount").map((c) => c.value);
+  // Money said elsewhere is not enough: the words stay a year.
+  assert.deepEqual(amounts("paid road tax twenty twenty six"), []);
+  assert.equal(build("paid road tax twenty twenty six").built.data.amount, null);
+  assert.equal(build("paid road tax twenty twenty six").reason, null, "no other number: nothing for the LLM to pick");
+  // Beside another number the year is never the price, and which one is the price is left to EXTRACT.
+  for (const [t, real] of [["paid school fees twenty twenty six 500", 500], ["bayar yuran twenty twenty six 500", 500], ["bought a twenty twenty calendar paid 15", 15]] as const) {
+    assert.deepEqual(amounts(t), [real], t);
+    const b = build(t);
+    assert.equal(b.built.data.amount, real, t);
+    assert.ok(b.reason, `${t}: routed to EXTRACT`);
+  }
+  // "paid nineteen ninety nine for 2 tickets": the 2 is not saved as the price by the fast path.
+  assert.ok(build("paid nineteen ninety nine for 2 tickets").reason);
+  // Right against the money and the only number: the price.
+  assert.deepEqual(amounts("paid nineteen ninety nine"), [19.99]);
+  assert.deepEqual(amounts("it cost nineteen fifty"), [19.5]);
+  assert.deepEqual(amounts("spent twenty thirty"), [20.3]);
+  assert.deepEqual(amounts("nineteen ninety nine ringgit"), [19.99]);
+  // A two-word price beside a number that went into no field is never saved by the fast path.
+  const p = build("paid fifteen sixty nine for 3 cups");
+  assert.equal(p.built.data.amount, 15.69);
+  assert.equal(p.reason, "a two-word price beside another number");
+});
+
 test("the tenant's currency: code, symbol and name count as money words", () => {
   const as = (currency: string, locale: string): ParseContext => ({ ...ctx, currency, locale });
   assert.deepEqual(vals("parking £4", as("GBP", "en-GB")), [{ role: "amount", value: 4, unit: "£" }]);
@@ -316,6 +350,15 @@ test("polishRows never adds a row: an amount the model left out stays out (visib
   // Rows the model returned with said values are never dropped or changed.
   const rows = [{ item: "Taxi", cost: 12 }, { item: "museum", cost: 20 }, { item: "dinner", cost: 35 }];
   assert.deepEqual(polish("Taxi 12 dollars, museum 20 dollars, dinner 35 dollars", EXPENSES.fields, rows).map((r) => [r.item, r.cost]), rows.map((r) => [r.item, r.cost]));
+});
+
+test("splitEach: an item matches the model's row by whole words, never a word inside another", () => {
+  const t = "steak and tea and cake 4 dollars each";
+  const out = polish(t, EXPENSES.fields, [{ item: "steak", cost: 12, on: "2026-10-01" }, { item: "tea", cost: 4, on: "2026-10-02" }]);
+  assert.deepEqual(out.map((r) => [r.item, r.cost, r.on]), [["steak", 4, "2026-10-01"], ["tea", 4, "2026-10-02"], ["cake", 4, "2026-10-01"]]);
+  const t2 = "pencil and pen and eraser 2 dollars each";
+  const out2 = polish(t2, EXPENSES.fields, [{ item: "pencil", cost: 6, on: "2026-10-01" }, { item: "pen", cost: 2, on: "2026-10-02" }]);
+  assert.deepEqual(out2.map((r) => [r.item, r.on]), [["pencil", "2026-10-01"], ["pen", "2026-10-02"], ["eraser", "2026-10-01"]]);
 });
 
 test("splitEach: an item the model read keeps its own date and choices; only an unread item takes the list's", () => {

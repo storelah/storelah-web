@@ -76,13 +76,28 @@ const SPEAKER_PAYS_DEBT = new RegExp(
   "iu",
 );
 
+/**
+ * Words that start a sentence about the speaker's own debt ("Jumlah hutang saya 500", "Total hutang saya RM500",
+ * "Kereta hutang saya 300"): capitalised only because they come first, never a person.
+ */
+const OWN_DEBT_HEADS = new Set([
+  "jumlah", "total", "semua", "baki", "balance", "kereta", "rumah", "motor", "duit", "wang", "bil", "bill", "kad", "card", "pinjaman", "loan",
+  "bank", "ptptn", "kredit", "credit", "sewa", "rent", "yuran", "hari", "minggu", "bulan", "tahun", "today", "semalam", "esok",
+]);
+
 /** "<someone> hutang saya": someone else owes the speaker, the word before "hutang" naming that someone. */
 function owedInMalay(transcript: string): boolean {
   for (const m of transcript.matchAll(HUTANG_SPEAKER)) {
     const word = m[1];
     const lower = word.toLowerCase();
     if (/^(?:saya|aku|kami|kita|i|we)$/.test(lower) || DEBT_PAYING.has(lower)) continue;
-    if (OTHER_PEOPLE.has(lower) || /^\p{Lu}/u.test(word)) return true;
+    if (OTHER_PEOPLE.has(lower)) return true;
+    if (!/^\p{Lu}/u.test(word)) continue;
+    // A capital in mid-sentence is a name ("semalam Ali hutang saya 50"). At the start of a sentence every word is
+    // capitalised, so there it is a name only when it is not a word that heads the speaker's own debt.
+    const before = transcript.slice(0, m.index).trimEnd();
+    const start = before === "" || /[.!?]$/.test(before);
+    if (!start || !OWN_DEBT_HEADS.has(lower)) return true;
   }
   return false;
 }

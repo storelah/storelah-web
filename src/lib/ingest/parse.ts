@@ -578,6 +578,9 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   // Said as money anywhere in the entry: a currency word or sign, or a money verb ("spent", "paid", "bayar").
   const moneySaid = MONEY_CUES.test(lower) || toks.some((x) => (x.kind === "word" || x.kind === "sym") && (MONEY_SUFFIX.has(x.t) || MONEY_PREFIX.has(x.t)));
 
+  /** Two number words kept as a year in an entry said as money (ParsedValues.heldYear). */
+  let heldYear = false;
+
   const w = (i: number) => (i >= 0 && i < toks.length && !used[i] ? toks[i].t : undefined);
   const isWord = (i: number, ...words: string[]) => {
     const x = w(i);
@@ -1140,13 +1143,15 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     // money it is the amount 15.69; otherwise a number that may still be two ("sixty twelve" = 60 kg, 12 reps, "slept
     // seven thirty"): the record builder splits it back into `parts` for a table with no money field (splitParts).
     // Two words that say a year ("road tax twenty twenty six", "born nineteen ninety") are no value: they stay in the
-    // entry's words. In an entry said as money ("paid nineteen ninety nine", "it cost nineteen fifty") they are the
-    // price, unless a word that leads a year comes right before them ("for twenty twenty six", "since nineteen ninety").
+    // entry's words. They are a price only when nothing else can be: they are the entry's only number AND sit right
+    // against the money ("paid nineteen ninety nine", "it cost nineteen fifty", "nineteen ninety nine ringgit"). Money
+    // said elsewhere in the entry is not enough ("paid school fees twenty twenty six 500" is a year and 500).
     if (dec && wordsOnly(i, dec.end) && !(w(dec.end) && w(dec.end)! in UNITS)) {
       const whole = n.value;
       const cents = Math.round((dec.value - whole) * 100);
       const yearLike = (whole === 19 || whole === 20) && whole * 100 + cents >= year - 100 && whole * 100 + cents <= year + 10;
-      if (yearLike && (!moneySaid || YEAR_LEAD.has(toks[i - 1]?.t ?? ""))) {
+      if (yearLike && (YEAR_LEAD.has(toks[i - 1]?.t ?? "") || !(onlyNumber(i, dec.end) && moneyAgainst(i, dec.end)))) {
+        if (moneySaid) heldYear = true;
         mark(i, dec.end);
         i = dec.end - 1;
         continue;
@@ -1179,6 +1184,19 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
   for (const { d, k } of lone) {
     const inName = ZERO_WORDS.has(toks[k].t) ? nameWordAt(k - 1, k) || nameWordAt(k + 1, k) : explicitAmount && nameWordAt(k - 1, k) && nameWordAt(k + 1, k);
     if (inName) drafts.splice(drafts.indexOf(d), 1);
+  }
+
+  /** True when no token outside a..b-1 is a number (digits or a number word). */
+  function onlyNumber(a: number, b: number): boolean {
+    return toks.every((x, k) => (k >= a && k < b) || (x.kind !== "num" && !(x.kind === "word" && numWord(x.t))));
+  }
+
+  /** True when the money is said right against tokens a..b-1: a money verb or currency just before, a currency just after. */
+  function moneyAgainst(a: number, b: number): boolean {
+    const before = toks[a - 1];
+    const after = toks[b];
+    const isCurrency = (x: Tok | undefined) => !!x && (x.kind === "word" || x.kind === "sym") && (MONEY_SUFFIX.has(x.t) || MONEY_PREFIX.has(x.t) || (x.kind === "sym" && SIGNS.includes(x.t)));
+    return (!!before && before.kind === "word" && MONEY_CUES.test(before.t)) || isCurrency(before) || isCurrency(after);
   }
 
   /** True when tokens a..b-1 are all words (number words, not digits). */
@@ -1216,7 +1234,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
 
   drafts.sort((a, b) => a.span[0] - b.span[0]);
   const candidates: Candidate[] = drafts.map((c, k) => ({ key: `c${k}`, ...c }));
-  return { candidates, looksLikeIngest: looksLikeIngest(lower, candidates) };
+  return { candidates, looksLikeIngest: looksLikeIngest(lower, candidates), ...(heldYear ? { heldYear } : {}) };
 }
 
 function round2(n: number) {

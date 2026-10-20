@@ -76,11 +76,18 @@ export function splitEach(transcript: string, parsed: ParsedValues, fields: Fiel
   return names.map((name) => ({ ...(own(name) ?? base), [num.key]: n, ...(text ? { [text.key]: name } : {}) }));
 }
 
-/** Two names of one item: the same words, ignoring case, or one inside the other ("fried rice" and "rice"). */
+/**
+ * Two names of one item: the same words, ignoring case, or one's words a run of the other's ("fried rice" and "rice").
+ * Whole words only: "steak" is not "tea", "pencil" is not "pen".
+ */
 function sameName(a: string, b: string): boolean {
-  const x = a.trim().toLowerCase();
-  const y = b.trim().toLowerCase();
-  return !!x && !!y && (x === y || x.includes(y) || y.includes(x));
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const x = words(a);
+  const y = words(b);
+  if (!x.length || !y.length) return false;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  for (let i = 0; i + short.length <= long.length; i++) if (short.every((t, k) => long[i + k] === t)) return true;
+  return false;
 }
 
 /** The candidates with spans moved for a transcript whose [at, end) was replaced by one space. */

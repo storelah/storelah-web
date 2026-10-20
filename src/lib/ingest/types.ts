@@ -29,6 +29,11 @@ export type ParsedValues = {
   candidates: Candidate[];
   /** True when the text looks like an entry even without Jev (an amount, a quantity with unit, a date word). */
   looksLikeIngest: boolean;
+  /**
+   * True when two number words that may be a price were kept as a year in an entry said as money ("paid school fees
+   * twenty twenty six 500"): which number is the price is then a reading of the sentence, never the fast path's.
+   */
+  heldYear?: boolean;
 };
 
 /** One answered Jev Choice question: the chosen option, its distribution (sums to ~1) and a confidence. */
