@@ -16,6 +16,7 @@
 import type { ChoiceQuestion } from "@/lib/ai/jev";
 import type { Field } from "@/lib/db/schema";
 import { locationText } from "@storelah/shared/location";
+import { promptValue } from "@/lib/ingest/memory";
 import { CORRECTION_KINDS, INTENTS, NONE_FITS, NOT_MENTIONED, type Candidate, type Intent, type ParsedValues, type SchemaSnapshot, type TableCtx, type TurnState } from "../contracts";
 
 /** Jev's Choice limit is 255 options. */
@@ -68,8 +69,7 @@ function weekday(iso: string): string {
  * coordinates; speakValue in agent/llm/tools.ts reads it the same way), anything else as it is stored.
  */
 export function valueWords(v: unknown, field?: Pick<Field, "type">): string {
-  if (field?.type === "location" || (v !== null && typeof v === "object" && !Array.isArray(v))) return JSON.stringify(locationText(v));
-  return typeof v === "string" ? JSON.stringify(v) : String(v);
+  return promptValue(field?.type === "location" ? locationText(v) : v);
 }
 
 function summarize(table: TableCtx | undefined, data: Record<string, unknown>): string {

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import type { listCollections } from "@/lib/apps";
 import type { App, Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { BUCKETS, bucketOf, calibrate, curve, emptyTable, isotonic, type CalibrationTable } from "@/lib/ingest/calibration";
-import { extractContext, memoryShares, shownEntries, summarizeRow, warnOnce, within, type PastEntry } from "@/lib/ingest/memory";
+import { extractContext, memoryShares, promptValue, shownEntries, summarizeRow, warnOnce, within, type PastEntry } from "@/lib/ingest/memory";
 import { parseValues } from "@/lib/ingest/parse";
 import { fillability, fuseRoute, isQuestion, NONE_KEY, rescue, tableScores } from "@/lib/ingest/plan";
 import { cleanTextSpan } from "@/lib/ingest/record";
@@ -336,4 +336,18 @@ test("memory warnings: each different failure is logged once, a repeat of the sa
     console.warn = warn;
   }
   assert.deepEqual(lines.map((l) => l.replace(/^.*: /, "")), ["Error:ETIMEDOUT", "Error:42P01", "TypeError"]);
+});
+
+test("summarizeRow and promptValue: a place reads as its words in the DECIDE/EXTRACT prompts, never [object Object] or coordinates", () => {
+  const fields = [
+    { key: "distance", label: "Distance" },
+    { key: "where", label: "Where" },
+  ];
+  const row = { distance: 5, where: { label: "Taman Tasik Titiwangsa", lat: 3.1789, lng: 101.7036 } };
+  assert.equal(summarizeRow(fields, row), 'Distance 5, Where "Taman Tasik Titiwangsa"');
+  assert.doesNotMatch(summarizeRow(fields, row), /object|3\.17/);
+  assert.equal(promptValue({ label: "KLCC Park", said: true }), '"KLCC Park"');
+  assert.equal(promptValue("a".repeat(50), 40), JSON.stringify(`${"a".repeat(39)}…`), "long text is cut");
+  assert.equal(promptValue(["a", 2]), '"a", 2');
+  assert.equal(promptValue(true), "true");
 });
