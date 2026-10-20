@@ -190,6 +190,11 @@ function countedNoun(lower: string, c: Candidate, table: RecordTable): boolean {
   if (unit && !COUNT_UNITS.has(unit)) return false;
   return /^\p{L}{3,}s$/u.test(w) && !NOT_PLURAL.test(w);
 }
+/** When it happened, said before a count: "yesterday", "tonight", "morning", a weekday, "semalam", "tadi", "pagi". */
+const TIME_WORD =
+  /^(?:today|yesterday|tonight|tomorrow|earlier|morning|afternoon|evening|night|noon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tadi|semalam|kelmarin|esok|pagi|petang|malam|tengahari|isnin|selasa|rabu|khamis|jumaat|sabtu|ahad)$/;
+/** Said before a time word: "this morning", "on monday", "last night", "pada hari isnin", "hari ini". */
+const TIME_LEAD = /^(?:this|on|last|pada|hari|ni|ini)$/;
 /** Words said before a count that open the entry: what was done ("beli", "bought", "order") or what it is for ("for", "untuk"). */
 const COUNT_LEAD = new Set(["beli", "bought", "buy", "got", "ambil", "order", "for", "with", "untuk", "dengan", "i", "saya", "aku"]);
 /**
@@ -203,18 +208,28 @@ const COUNT_LEAD = new Set(["beli", "bought", "buy", "got", "ambil", "order", "f
  * with the currency said once at the end, whatever noun follows it. A count classifier ("dinner 4 pax 120 ringgit",
  * "telur 30 biji 15 ringgit", "kfc 2 piece 15") opens a count in any position: a classifier is never a price.
  */
-function opensCount(lower: string, u: Candidate): boolean {
+function opensCount(lower: string, u: Candidate, dateSpans: readonly (readonly [number, number])[]): boolean {
   if (classifierAfter(lower, u)) return true;
   const w = wordAfter(lower, u);
   if (!namesSomething(w) || hedgeWord(w) || isNumberWord(w)) return false;
   const unit = knownUnit(w);
   if (unit && !COUNT_UNITS.has(unit)) return false;
-  // Walk back from the number: fillers and leads may stand before it; a boundary ends the clause; any other word
-  // (an item, a content word, another number) means the number follows something it may be the price of.
-  const before = lower.slice(0, u.span[0]).match(/[\p{L}\p{N}']+|[,.;:!?]/gu) ?? [];
+  // Walk back from the number: fillers, leads and when it happened ("yesterday", "this morning", "on monday",
+  // "semalam", "tadi": a word inside a parsed date's span or a time word) may stand before it; a boundary ends the
+  // clause; any other word (an item, a content word, another number) means the number follows something it may be
+  // the price of.
+  const before = [...lower.slice(0, u.span[0]).matchAll(/[\p{L}\p{N}']+|[,.;:!?]/gu)];
+  let afterTime = false;
   for (let k = before.length - 1; k >= 0; k--) {
-    const t = before[k];
+    const t = before[k][0];
+    const at = before[k].index;
     if (/^[,.;:!?]$/.test(t) || t === "and" || t === "dan") return true;
+    const inDate = dateSpans.some(([a, b]) => at >= a && at + t.length <= b);
+    if (inDate || TIME_WORD.test(t) || (afterTime && TIME_LEAD.test(t))) {
+      afterTime = true;
+      continue;
+    }
+    afterTime = false;
     if (isFillerWord(t) || COUNT_LEAD.has(t)) continue;
     return false;
   }
@@ -240,6 +255,8 @@ const RANGE_LEAD = /\b(?:between|antara)\s*$/;
  *  - a range or alternatives between two numbers ("15 or 20", "15 to 20", "15-20", "antara 15 dan 20")
  *  - a multiplication between two numbers ("12 x 2", "12 times 2", "12 kali 2")
  *  - money said ("rent a grand", "lunch a dollar") while every money field is empty
+ *  - a price or value per unit, or a multiplier, said with a value that went into a field (perUnitDoubt: "3 coffees 5
+ *    ringgit per cup", "RM5 a cup", "2 ringgit secawan", "5 ringgit each", "coffee 5 ringgit 2 times", "500 ml 3x")
  *  - a number that went into no field while others did (unusedNumberDoubt: a later bare number with no counted noun
  *    after it, an earlier one that does not open a count, one in a comma list, or of the same kind as one of them)
  * The pipeline passes it to extractOrHold on its own, so a text reason that sent the entry first ("long text", "list
@@ -268,7 +285,46 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
     if (MULTIPLY.test(lower.slice(numeric[k - 1].span[0], numeric[k].span[0]))) return "a multiplication of numbers";
   }
   if (parsed.moneyWord && moneyFields.length > 0 && moneyFields.every((f) => built.data[f.key] == null)) return "money said but no amount read";
-  return unusedNumberDoubt(table, lower, numeric, built);
+  const perUnit = perUnitDoubt(lower, built.placed ?? []);
+  if (perUnit) return perUnit;
+  const dateSpans = parsed.candidates.filter((c) => c.role === "date" || c.role === "datetime").map((c) => c.span);
+  return unusedNumberDoubt(table, lower, numeric, built, dateSpans);
+}
+
+/**
+ * A per-unit cue said right after a value that went into a field: "per" ("5 ringgit per cup", "2.05 per litre"), "a" /
+ * "an" and a word after a price ("RM5 a cup", "15 ringgit an hour"), "each", "apiece", "setiap", a slash ("5
+ * ringgit/cup"), or the Malay se- prefix on a classifier or unit ("2 ringgit secawan", "5 ringgit sebungkus", "15
+ * ringgit seorang", "12 ringgit sekilo").
+ */
+const PER_UNIT_AFTER =
+  /^\s*,?\s*(?:(?:per|each|apiece|setiap|tiap|every)\b|\/\s*\p{L}|se(?:cawan|gelas|bungkus|orang|biji|kilo|kg|liter|litre|keping|botol|tin|pinggan|mangkuk|kotak|paket|pek|ekor|buah|batang|helai|unit|pax|set|ikat|kali|jam|hari|minggu|bulan|tahun)\b)/u;
+/** "a" / "an" and a word after a price: "RM5 a cup", "30 ringgit a head". */
+const A_UNIT_AFTER = /^\s*,?\s*an?\s+\p{L}/u;
+/** "@" said before a price: "3 coffees @ RM5". */
+const AT_PRICE_BEFORE = /@\s*$/;
+/**
+ * A multiplier said after a value that went into a field: "<n> times", "<n>x", "x<n>", "kali", "twice" ("coffee 5
+ * ringgit 2 times", "coffee 5 ringgit 2x", "water 500 ml 3 times", "5 ringgit kali 2"). "kali ni" ("this time") is none.
+ */
+const MULTIPLIER_AFTER = /\b(?:times|twice|thrice)\b|\bkali\b(?!\s+(?:ni|ini)\b)|\d\s*[x×](?![\p{L}\p{N}])|(?:^|[^\p{L}\p{N}])[x×]\s*\d/u;
+
+/**
+ * Whether a value that went into a field may be a price or measure per unit, or one to multiply: the fast path would
+ * save the unit price as the total ("3 coffees 5 ringgit per cup" saved as 5), so EXTRACT reads it, whatever else went
+ * into no field. A per-unit cue right after a placed value (PER_UNIT_AFTER; "a"/"an" and a word after a price;
+ * "@" before a price), or a multiplier anywhere after one (MULTIPLIER_AFTER).
+ */
+function perUnitDoubt(lower: string, placed: readonly Candidate[]): string | null {
+  if (!placed.length) return null;
+  for (const c of placed) {
+    const rest = lower.slice(c.span[1]);
+    if (PER_UNIT_AFTER.test(rest)) return "a price or value per unit";
+    if (c.role === "amount" && (A_UNIT_AFTER.test(rest) || AT_PRICE_BEFORE.test(lower.slice(0, c.span[0])))) return "a price or value per unit";
+  }
+  const firstPlaced = Math.min(...placed.map((c) => c.span[1]));
+  if (MULTIPLIER_AFTER.test(lower.slice(firstPlaced))) return "a value said with a multiplier";
+  return null;
 }
 
 /**
@@ -284,14 +340,14 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
  *  - of the same kind as a value that went into a field: money beside money, minutes beside an hour ("1 hour 5
  *    minutes"), kg beside kg, or the same word counted ("5 cakes … 6 cakes")
  *  - a bare number said before (or between) the values that went into fields, unless it opens a count (opensCount:
- *    "3 coffees 15 ringgit", "2 roti canai 3 ringgit", "beli 3 kopi 6 ringgit", or a classifier anywhere: "dinner 4
+ *    "3 coffees 15 ringgit", "yesterday 2 coffees 10 ringgit", "semalam beli 3 kopi 6 ringgit", "2 roti canai 3 ringgit", "beli 3 kopi 6 ringgit", or a classifier anywhere: "dinner 4
  *    pax 120 ringgit"): a number said after an item or content word may be an earlier item's price with the currency
  *    said once at the end ("breakfast 8 lunch 15 ringgit", "kopi 2 roti 3 ringgit", "lunch 12 drinks 5 ringgit",
  *    "nasi lemak 5, teh tarik 2 ringgit", "petrol 50 toll 10 ringgit")
  * A count said with its unit before the values ("2 piece kfc 15", "beli 3 kg ayam 30 ringgit", "telur 30 biji 15
  * ringgit", "petrol 40 litres 80") is a quantity, not a bare number, and stays fast unless a rule above names it.
  */
-function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate[], built: BuiltRecord): string | null {
+function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate[], built: BuiltRecord, dateSpans: readonly (readonly [number, number])[]): string | null {
   const unused = built.unused ?? [];
   const placed = built.placed ?? [];
   if (!unused.length || !placed.length) return null;
@@ -318,7 +374,7 @@ function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate
     if (bare(u) && numeric.some((c) => c !== u && (gapOnlySpace(u, c) || (bare(c) && gapOnlySpace(c, u))))) return "a list of numbers went into no field";
     if (u.span[0] >= lastPlaced && u.role === "amount") return "a later number went into no field";
     if (u.role === "number" && u.span[0] >= lastPlaced && !countedNoun(lower, u, table)) return "a later number went into no field";
-    if (u.role === "number" && u.span[0] < lastPlaced && !opensCount(lower, u)) return "an earlier number went into no field";
+    if (u.role === "number" && u.span[0] < lastPlaced && !opensCount(lower, u, dateSpans)) return "an earlier number went into no field";
     if (namesSomething(noun(u)) && countedItem.some((c) => c.span[1] <= u.span[0])) return "a second item's count went into no field";
   }
   return null;
