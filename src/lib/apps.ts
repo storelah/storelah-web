@@ -3,8 +3,8 @@
  * Record reads live in records.ts. Every call runs inside a tenant-scoped transaction (RLS is the boundary), and
  * every query also names its tenant (`eq(table.tenantId, tenantId)`) so a policy mistake alone cannot leak a row.
  */
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { withTenant } from "@/lib/db/client";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { isComponentType, migrateConfig, type TableConfig } from "@/lib/registry/components";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
@@ -16,7 +16,9 @@ import type { PendingEntry } from "@storelah/shared/domain/dto";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { APP_VIEWS } from "@storelah/shared/app/views";
 import { localToday } from "@storelah/shared/format";
+import { isTimestampText, isUuid } from "@/lib/route-checks";
 import { activeTheme, resolveThemeTokens } from "@storelah/shared/theme/palettes";
+import { deleteObjects } from "@/lib/storage/s3";
 
 
 /** `recordCount` is optional so hand-made collections (docs demos, template previews) need not invent one. */
@@ -33,13 +35,13 @@ export async function listApps(tenantId: string) {
 }
 
 /**
- * `listCollections` for the capture pipeline, from a short per-tenant cache (src/lib/ingest/schema-cache.ts) that the
- * write paths of apps, tables and fields invalidate. The whole tenant is cached; `appId` filters it in memory, keeping
- * the same order as `listCollections(tenantId, appId)`.
+ * `listCollections(tenantId)` for the capture pipeline, from a short per-tenant cache (src/lib/ingest/schema-cache.ts)
+ * that the write paths of apps, tables and fields invalidate. Always the whole tenant: an entry recorded inside an app
+ * can still belong to another one (src/lib/ingest/plan.ts captureScopes).
  */
-export async function listCollectionsCached(tenantId: string, appId?: string): Promise<{ collections: Awaited<ReturnType<typeof listCollections>>; hit: boolean }> {
+export async function listCollectionsCached(tenantId: string): Promise<{ collections: Awaited<ReturnType<typeof listCollections>>; hit: boolean }> {
   const { value, hit } = await cachedSchema(tenantId, captureConfig().schemaCacheMs, () => listCollections(tenantId));
-  return { collections: appId ? value.filter((c) => c.appId === appId) : value, hit };
+  return { collections: value, hit };
 }
 
 /** All collections (with fields) across the tenant's apps, for the capture pipeline's routing question. */
@@ -102,6 +104,7 @@ export async function getAppBundle(tenantId: string, slug: string): Promise<AppB
 
 /** What a table component needs to fetch a page: its (migrated, validated) config and its collection. */
 export async function getTableContext(tenantId: string, componentId: string): Promise<{ config: TableConfig; collection: CollectionWithFields } | null> {
+  if (!isUuid(componentId)) return null;
   return withTenant(tenantId, async (tx) => {
     const [comp] = await tx.select().from(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, componentId))).limit(1);
     if (!comp || comp.type !== "table") return null;
@@ -140,7 +143,8 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
   if (opts.cursor) {
     try {
       const c = JSON.parse(Buffer.from(opts.cursor, "base64url").toString()) as { at?: unknown; id?: unknown };
-      if (typeof c.at === "string" && typeof c.id === "string") after = { at: c.at, id: c.id };
+      // Checked, not just typed: a tampered cursor starts from the top instead of failing the query's casts.
+      if (isTimestampText(c.at) && isUuid(c.id)) after = { at: c.at, id: c.id };
     } catch {}
   }
   const rows = await withTenant(tenantId, (tx) =>
@@ -206,6 +210,7 @@ export { fullTableConfig } from "@storelah/shared/render/table";
 
 /** A collection with its fields, by id, for the "My data" rows endpoint. */
 export async function getCollectionContext(tenantId: string, collectionId: string): Promise<CollectionWithFields | null> {
+  if (!isUuid(collectionId)) return null;
   return withTenant(tenantId, async (tx) => {
     const [col] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
     if (!col) return null;
@@ -225,9 +230,42 @@ export async function collectionSummary(tenantId: string, collectionId: string):
   return { total, pending, today };
 }
 
-/** Deletes an app with everything under it (collections, fields, records, components) through the FK cascades. */
-export async function deleteApp(tenantId: string, slug: string): Promise<boolean> {
-  const rows = await withTenant(tenantId, (tx) => tx.delete(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug))).returning({ id: t.apps.id }));
+export type AppDeleteDeps = { deleteObjects: (keys: string[]) => Promise<number> };
+
+/**
+ * Deletes an app with everything under it: collections, fields, records and components through the FK cascades, and
+ * its recordings (captures) with their audio in the bucket, which no FK reaches (captures.collection_id is ON DELETE
+ * SET NULL and captures.app_id has none), so they would stay behind as "Unsaved" entries that claim to be saved.
+ * A recording is the app's when it was sent from inside the app (app_id) and not filed into another app's table, or
+ * filed into one of its tables; a held one (needs_confirmation) that was only suggested a table here is kept, since it
+ * can still be put in another app.
+ * The audio goes first: a bucket failure throws and keeps the app, rather than leaving rows whose audio is gone.
+ */
+export async function deleteApp(tenantId: string, slug: string, deps: AppDeleteDeps = { deleteObjects }): Promise<boolean> {
+  // The app's tables as a subquery (plain SQL, so it runs inside whichever tenant transaction uses it).
+  const appTables = (appId: string) => db.select({ id: t.collections.id }).from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.appId, appId)));
+  // captures.app_id is where the entry was recorded and is never rewritten, so one recorded here but filed into another
+  // app's table (widening, or "Another app…") belongs to that app and stays.
+  const appCaptures = (appId: string) =>
+    and(
+      eq(t.captures.tenantId, tenantId),
+      or(
+        and(eq(t.captures.appId, appId), or(isNull(t.captures.collectionId), inArray(t.captures.collectionId, appTables(appId)))),
+        and(inArray(t.captures.collectionId, appTables(appId)), ne(t.captures.status, "needs_confirmation")),
+      ),
+    );
+  const found = await withTenant(tenantId, async (tx) => {
+    const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug))).limit(1);
+    if (!app) return null;
+    const media = await tx.select({ key: t.captures.mediaKey }).from(t.captures).where(appCaptures(app.id));
+    return { appId: app.id, keys: media.flatMap((m) => (m.key?.startsWith(`${tenantId}/`) ? [m.key] : [])) };
+  });
+  if (!found) return false;
+  await deps.deleteObjects(found.keys);
+  const rows = await withTenant(tenantId, async (tx) => {
+    await tx.delete(t.captures).where(appCaptures(found.appId));
+    return tx.delete(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.id, found.appId))).returning({ id: t.apps.id });
+  });
   invalidateTenantSchema(tenantId);
   return rows.length > 0;
 }
@@ -280,6 +318,7 @@ export async function saveView(tenantId: string, slug: string, title: string, co
  * component goes; its table, fields and entries are untouched, so a removed form or chart loses no data.
  */
 export async function removeComponent(tenantId: string, componentId: string): Promise<boolean> {
+  if (!isUuid(componentId)) return false;
   const rows = await withTenant(tenantId, (tx) => tx.delete(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, componentId))).returning({ id: t.components.id }));
   return rows.length > 0;
 }

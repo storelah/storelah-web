@@ -3,7 +3,7 @@
  *
  *   POST /api/capture ─▶ accept(): one `captures` row, status "processing" (audio stored meanwhile) ─▶ 202 to the browser
  *                        └▶ schedule(): an in-process queue, CONCURRENCY at a time ─▶ claim ─▶ process ─▶ saved | failed
- *   boot / every SWEEP_MS ─▶ resume(): "processing" rows nobody has touched for STALE_MS (a crash, a deploy) are claimed
+ *   boot / every CAPTURE_JOB_SWEEP_MS ─▶ resume(): "processing" rows nobody has touched for STALE_MS (a crash, a deploy) are claimed
  *                            again, or failed once they have used MAX_ATTEMPTS
  *
  * The browser is never part of the work: a closed tab, a killed browser or a dropped connection cannot cancel it,
@@ -16,10 +16,28 @@
  * reason. (A capture the pipeline could not file — nothing heard, no app matched — is not an error: it is a finished
  * "failed" capture written by the pipeline itself.)
  *
+ * Limits of this in-process queue (no worker service; by design for now, see todo-for-scaling.md):
+ *  - Capacity is per process: CAPTURE_JOB_CONCURRENCY (4) jobs run at once, the rest wait in memory in arrival order.
+ *    A burst beyond that queues behind the slow steps (speech-to-text, the LLM), so the wait shows as timings.queued.
+ *  - The queue itself is memory: a restart, a deploy or a crash drops whatever was queued or running. Nothing is lost,
+ *    since the row is the job, but it waits until a sweep finds it: up to CAPTURE_JOB_STALE_MS (3 min) after it was
+ *    last claimed, plus up to CAPTURE_JOB_SWEEP_MS (1 min) between sweeps (CAPTURE_JOB_FIRST_SWEEP_MS, 5 s, after boot).
+ *    A phone that sent an entry right before a deploy therefore sees it finish 3 to 4 minutes later.
+ *  - "Untouched" means updated_at, which only a claim (and the outcome) bumps: an attempt that itself runs longer
+ *    than CAPTURE_JOB_STALE_MS (a long clip on a slow provider, retries' backoff included) can be picked up by another
+ *    instance's sweep while it still runs. The claim keeps the two from running the same attempt number, and the
+ *    outcome's write is guarded on "processing", so the first to finish wins and the other's records roll back; keep
+ *    STALE_MS well above the longest attempt (the STT timeout is capped at 20 s, the LLM's at its own timeout).
+ *  - One sweep picks up at most CAPTURE_JOB_SWEEP_LIMIT (100) rows, oldest first; a larger backlog drains over sweeps.
+ *  - Retries back off CAPTURE_JOB_RETRY_MS (2 s), doubling, inside the job's slot: a retrying job holds a slot while it
+ *    sleeps.
+ *  - Every instance sweeps every tenant (owner connection); two instances booting together race only on the claim.
+ *
  * This module has no database or network imports: the store and the processing step are passed in, so the queue,
  * the claiming and the resume rules are tested in memory (agent/tests/capture-jobs.test.ts). The Postgres store and
  * the real processing step are in ./capture-jobs.ts.
  */
+import { failureCode } from "./capture-log";
 
 /** What the queue needs to know about a capture row. */
 export type JobRow = {
@@ -35,10 +53,12 @@ export type JobRow = {
   status: string;
   attempts: number;
   updatedAt: Date;
+  /** When the entry was made (its recordedAt when the upload sent one, else when it was accepted): the pipeline dates it from this. */
+  createdAt: Date;
 };
 
-/** A new capture as the route hands it over. */
-export type NewJob = Omit<JobRow, "id" | "status" | "attempts" | "updatedAt">;
+/** A new capture as the route hands it over; `createdAt` defaults to now. */
+export type NewJob = Omit<JobRow, "id" | "status" | "attempts" | "updatedAt" | "createdAt"> & { createdAt?: Date };
 
 export interface CaptureStore {
   /** The row for this tenant's idempotency key, if one was already accepted. */
@@ -165,7 +185,8 @@ export function createCaptureJobs<X = undefined>(opts: JobsOptions<X>) {
         await opts.process(claimed, extra);
         return;
       } catch (e) {
-        lastError = (e as Error)?.message ?? String(e);
+        // A code, never the message: a failed query's message lists its bound values (transcripts, tenant ids).
+        lastError = failureCode(e) ?? "error";
         log(`capture ${row.id} attempt ${claimed.attempts} failed: ${lastError}`);
         expected = claimed.attempts;
         if (expected < maxAttempts) await sleep(retryDelayMs * 2 ** (expected - 1));

@@ -17,7 +17,8 @@
  * person was away are reported.
  */
 import type { CaptureResponse, CaptureStep, StageDetail } from "../domain/dto";
-import { afterUpload, classify, due, expired, heldBack, isFinal, isHeldBack, LEASE_MS, newItem, newKey, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
+import { heldReason } from "./held-reason";
+import { afterUpload, classify, due, expired, heldBack, isFinal, isHeldBack, LEASE_MS, newItem, newKey, ownedBy, pollDelay, type NewEntry, type OutboxItem } from "./outbox-core";
 
 export type CaptureCard = {
   key: string;
@@ -95,6 +96,24 @@ export type CaptureQueueDeps = {
   /** Asks the platform to send the outbox in the background (Background Sync); optional. */
   wake?(): void;
 };
+
+/**
+ * One account's view of an outbox that every account on the device shares (the web's IndexedDB): what it stores is
+ * stamped with `userId` as its owner, and it reads back only that user's items (and any stored before owners were
+ * recorded), so a queue never shows, sends or deletes another account's entries.
+ */
+export function ownedStore(store: CaptureQueueDeps["store"], userId: string): CaptureQueueDeps["store"] {
+  return {
+    all: async () => (await store.all()).filter((item) => ownedBy(item, userId)),
+    put: (item) => store.put({ ...item, owner: userId }),
+    async update(key, fn) {
+      let mine = true;
+      const next = await store.update(key, (cur) => ((mine = ownedBy(cur, userId)) ? fn(cur) : null));
+      return mine ? next : null;
+    },
+    delete: store.delete,
+  };
+}
 
 export type SubmitEntry =
   | { kind: "voice"; audio: { arrayBuffer(): Promise<ArrayBuffer>; type?: string }; appId?: string }
@@ -354,8 +373,11 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     }
     const at = wasRouted ? `${key}:final` : key;
     const waiting = status === "needs_confirmation";
-    const unfilled = waiting && !!(view.capture.decision as { unfilled?: string }).unfilled;
-    const needs = waiting ? (unfilled ? "details" : "choose") : undefined;
+    // Classified as its Notifications row classifies it (heldReason): a hold on a known table for its details (one it
+    // could not fill in, a number that reads two ways, the agent's question) is "details", anything else "choose".
+    const c = view.capture;
+    const missing = waiting && heldReason({ decision: c.decision, collectionId: c.collectionId ?? routedTo, entries: c.entries }).kind === "missing";
+    const needs = waiting ? (missing ? "details" : "choose") : undefined;
     const discarded = status === "discarded";
     const error = filed || discarded ? undefined : waiting ? NEEDS_NOTICE : (view.capture.error ?? undefined);
     setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: needs === "choose", needs, discarded, result: view, error });

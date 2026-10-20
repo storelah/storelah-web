@@ -90,3 +90,84 @@ test("the empty bucket reads Not set, distinct from a real Other choice and the 
   assert.ok(columns.includes("Other") && columns.includes("Not set"), columns.join());
   assert.equal(leaderLabel("(none)"), "Not set");
 });
+
+// A drinks table that logs water and coffee, with a 2-litre water target: the figures count only what `only` keeps.
+const DRINKS = {
+  key: "drinks",
+  label: "Drinks",
+  description: "Each drink.",
+  fields: [
+    { key: "when", label: "When", type: "datetime" as const, description: "", options: {} },
+    { key: "amount", label: "Amount", type: "number" as const, description: "", options: {} },
+    { key: "type", label: "Type", type: "select" as const, description: "", options: { choices: [{ value: "water", label: "Water" }, { value: "coffee", label: "Coffee" }] } },
+  ],
+};
+
+test("a figure's only counts one kind of entry: coffee is not water", () => {
+  const at = (day: string) => `${day}T09:00:00+08:00`;
+  const records = {
+    drinks: [
+      { when: at(TODAY), amount: 300, type: "coffee" },
+      { when: at(TODAY), amount: 500, type: "water" },
+      { when: at("2026-10-14"), amount: 2000, type: "water" },
+      { when: at("2026-10-13"), amount: 2500, type: "coffee" },
+    ],
+  };
+  const t = P.previewTables({ collections: [DRINKS] }, records, TODAY).get("drinks")!;
+  const only = { field: "type", values: ["water"] };
+  const goal = { collection: "drinks", aggregate: "sum" as const, field: "amount", period: "today" as const, target: 2000 };
+  assert.equal(P.previewGoal(t, goal, TODAY).value, 800, "without only, every drink counts");
+  assert.equal(P.previewGoal(t, { ...goal, only }, TODAY).value, 500);
+  assert.equal(P.previewSummary(t, { collection: "drinks", label: "Water today", aggregate: "sum", field: "amount", period: "today", only }, TODAY).value, 500);
+  const streak = P.previewStreak(t, { collection: "drinks", field: "amount", min: 2000, only }, TODAY);
+  assert.deepEqual(streak.streak, { best: 1, current: 1, lastDay: "2026-10-14" }, "the 2.5 l of coffee on the 13th is not a day at target");
+});
+
+// A to-do list on Monday 19 Oct: three due this week, the rest later. "Due this week" is three, not every future one.
+test("the current period ends with the period: entries dated after it do not count", () => {
+  const MONDAY = "2026-10-19";
+  const TODOS = {
+    key: "todos",
+    label: "To-dos",
+    description: "Each task.",
+    fields: [
+      { key: "due", label: "Due", type: "date" as const, description: "", options: {} },
+      { key: "cost", label: "Cost", type: "number" as const, description: "", options: {} },
+    ],
+  };
+  const due = ["2026-10-19", "2026-10-21", "2026-10-22", "2026-10-26", "2026-10-30", "2026-11-03", "2027-01-05"];
+  const t = P.previewTables({ collections: [TODOS] }, { todos: due.map((d) => ({ due: d, cost: 10 })) }, MONDAY).get("todos")!;
+  const card = (period: "today" | "week" | "month" | "year") =>
+    P.previewSummary(t, { collection: "todos", label: "Due", aggregate: "count", period }, MONDAY).value;
+  assert.equal(card("week"), 3);
+  assert.equal(card("today"), 1);
+  assert.equal(card("month"), 5);
+  assert.equal(card("year"), 6);
+  assert.equal(P.previewGoal(t, { collection: "todos", aggregate: "sum", field: "cost", period: "week", target: 100 }, MONDAY).value, 30);
+});
+
+// 19 Oct: RM 1072.40 so far this month; September was RM 1348.20 in all but only RM 704 by the 19th. "vs last month"
+// sets the month so far against 1 to 19 Sep, so spending reads as up, not as a drop against the whole of September.
+test("a summary's previous figure stops at the same point of the previous period", () => {
+  const DAY = "2026-10-19";
+  const EXPENSES = {
+    key: "expenses",
+    label: "Expenses",
+    description: "Each expense.",
+    fields: [
+      { key: "date", label: "Date", type: "date" as const, description: "", options: {} },
+      { key: "amount", label: "Amount", type: "number" as const, description: "", options: {} },
+    ],
+  };
+  const rows = [
+    { date: "2026-09-01", amount: 400 },
+    { date: "2026-09-19", amount: 304 },
+    { date: "2026-09-20", amount: 344.2 },
+    { date: "2026-09-30", amount: 300 },
+    { date: "2026-10-02", amount: 1000 },
+    { date: "2026-10-19", amount: 72.4 },
+  ];
+  const t = P.previewTables({ collections: [EXPENSES] }, { expenses: rows }, DAY).get("expenses")!;
+  const cfg = { collection: "expenses", label: "Spent this month", aggregate: "sum" as const, field: "amount", period: "month" as const, compare: "previous" as const, goodDirection: "down" as const };
+  assert.deepEqual(P.previewSummary(t, cfg, DAY), { value: 1072.4, previous: 704 });
+});

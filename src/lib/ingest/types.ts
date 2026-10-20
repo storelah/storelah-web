@@ -18,12 +18,36 @@ export type Candidate = {
   span: [number, number];
   /** Currency or unit when said ("RM", "ringgit", "kg", "km"). */
   unit?: string;
+  /**
+   * A price said as two numbers ("fifteen sixty nine" = 15.69): the two numbers as said ([15, 69]), for a table where
+   * they are two values rather than one price (the record builder splits it there).
+   */
+  parts?: [number, number];
 };
 
 export type ParsedValues = {
   candidates: Candidate[];
   /** True when the text looks like an entry even without Jev (an amount, a quantity with unit, a date word). */
   looksLikeIngest: boolean;
+  /**
+   * True when two number words that may be a price were kept as a year, money said or not ("paid school fees twenty
+   * twenty six 500", "shirt nineteen ninety nine"): in a table with a money field, which number is the price (if any)
+   * is then a reading of the sentence, never the fast path's.
+   */
+  heldYear?: boolean;
+  /**
+   * True when a number was read through a construction a rule can misread, or left unread beside one: a scale word
+   * (hundred, thousand, juta, k, grand), a fraction (half, quarter, setengah, suku, "and a half", "a third of"), the
+   * Malay se- prefix, a price said as two numbers ("seven fifty"), a minor-unit word (sen, cents, pence) or a year-like
+   * reading. Such an entry never saves on the fast path when its table has a numeric field: EXTRACT reads it, checked
+   * by numberCheck.
+   */
+  complexRead?: boolean;
+  /**
+   * True when a currency word or sign ("ringgit", "RM", "dollar", "$") or "grand" was said, read into an amount or not
+   * ("rent a grand", "lunch a dollar"): a money field left empty then means the number was not read.
+   */
+  moneyWord?: boolean;
 };
 
 /** One answered Jev Choice question: the chosen option, its distribution (sums to ~1) and a confidence. */

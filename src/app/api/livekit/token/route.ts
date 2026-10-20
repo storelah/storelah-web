@@ -10,6 +10,7 @@ import { env } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { livekitConfigured, livekitEnv } from "../livekit-env";
 import { DEFAULT_TTL_SECONDS, durationSeconds, livekitUnreachable, roomPrefix } from "../voice-session";
+import { jsonObject } from "@/lib/route-checks";
 
 export type VoiceTokenResponse = { url: string; token: string; room: string };
 /** Optional body: `captureId`, a held capture (needs_confirmation) the session opens on to settle where it goes. */
@@ -109,7 +110,7 @@ export async function POST(req: Request) {
     if (limited) return limited;
     const lk = livekitEnv();
     const ttl = tokenTtlSeconds();
-    const asked = ((await req.json().catch(() => ({}))) as VoiceTokenRequest).captureId;
+    const asked = (((await jsonObject(req)) ?? {}) as VoiceTokenRequest).captureId;
     const captureId = typeof asked === "string" && UUID.test(asked) ? asked : undefined;
     const metadata: DispatchMetadata = { tenantId, userId, ...(captureId ? { captureId } : {}) };
     const room = `${roomPrefix(userId)}${randomBytes(4).toString("hex")}`;

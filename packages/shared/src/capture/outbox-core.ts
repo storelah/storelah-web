@@ -16,12 +16,22 @@
  * The page holds a short lease on an item while it uploads it; the service worker skips leased items until the lease
  * runs out, so the two do not normally send the same item at once (and if they do, the key de-duplicates it).
  *
- * public/capture-sw.js repeats the few rules it needs (names, lease, classify) in plain JavaScript; keep them in step.
+ * `owner` is the account that made the entry. A browser's outbox is shared by every account signed in on it, so an entry
+ * is only ever sent as its owner's: the page shows and sends only the signed-in user's items (queue-core ownedStore),
+ * and every upload names its owner in OWNER_HEADER, which the server refuses (403, kept) under any other account. That
+ * also holds the service worker, which sends with whatever session cookie the browser has by then.
+ *
+ * public/capture-sw.js repeats the few rules it needs (names, lease, classify, owner header) in plain JavaScript; keep
+ * them in step.
  */
 
 export const OUTBOX_DB = "storelah-capture";
 export const OUTBOX_STORE = "outbox";
 export const SYNC_TAG = "capture-outbox";
+/** The user id an upload is made for (OutboxItem.owner); POST /api/capture refuses it under another account. */
+export const OWNER_HEADER = "x-capture-owner";
+/** Why an entry made by another account is not taken (403: the outbox keeps it for its owner's next sign-in). */
+export const OTHER_ACCOUNT_MESSAGE = "This entry was made by another account. It is sent when that account signs in again.";
 
 /** keepalive requests may carry at most 64 KiB in flight per page; stay under it with room for the multipart framing. */
 export const KEEPALIVE_MAX_BYTES = 60_000;
@@ -46,6 +56,12 @@ export type OutboxItem = {
   /** Idempotency key, also the IndexedDB key. */
   key: string;
   kind: "voice" | "text";
+  /**
+   * The user id of the account that made it (the web's outbox, shared by every account on the browser; the phone keeps
+   * one outbox per user instead). Never sent, shown or reported under another account. Absent on entries stored before
+   * owners were recorded: those go to whoever is signed in, as they always did.
+   */
+  owner?: string;
   text?: string;
   /** The WAV bytes (an ArrayBuffer rather than a Blob: Safari has been unreliable storing Blobs in IndexedDB). */
   audio?: ArrayBuffer;
@@ -80,6 +96,21 @@ export type NewEntry =
 export function newItem(entry: NewEntry, key: string, now: number): OutboxItem {
   return { ...entry, key, createdAt: now, state: "pending", attempts: 0, nextAttemptAt: now, leaseUntil: 0 };
 }
+
+/**
+ * When the entry was made, as its upload sends it (`recordedAt`, ISO 8601): the server dates the capture, and reads
+ * "today" and "yesterday" in it, from this rather than from when the upload arrives (offline, or held back by a
+ * Retry-After). Undefined for an item without a usable createdAt (the server then dates it on arrival).
+ */
+export function recordedAt(item: Pick<OutboxItem, "createdAt">): string | undefined {
+  return Number.isFinite(item.createdAt) && item.createdAt > 0 ? new Date(item.createdAt).toISOString() : undefined;
+}
+
+/** Whether `userId` may see and send this item: its owner, or anyone for an entry stored before owners were recorded. */
+export const ownedBy = (item: Pick<OutboxItem, "owner">, userId: string) => !item.owner || item.owner === userId;
+
+/** Whether an upload names an owner (OWNER_HEADER) other than the signed-in user: refused, never stored as theirs. */
+export const foreignOwner = (owner: string | null | undefined, userId: string) => !!owner && owner !== userId;
 
 /** A random idempotency key that the server accepts (/^[A-Za-z0-9_-]{8,64}$/). */
 export function newKey(random: (n: number) => Uint8Array): string {

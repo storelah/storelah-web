@@ -24,6 +24,7 @@ import { useDisplayPrefs } from "@/ui/display-prefs";
 import { haptic } from "@/ui/haptics";
 import type { WindowRect } from "@/ui/Menu";
 import { EASE_IN_OUT, EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
+import { TEXT_SCALE_CAP } from "@/ui/Text";
 import { COLORS, FONTS, HOME, RADII, SPACE, TYPE } from "@/ui/tokens";
 
 import {
@@ -315,7 +316,7 @@ export function NameShine({ slug, name }: { slug: string; name: string }) {
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, shown]} testID={`home-app-lit-${slug}`}>
       <Animated.Text
         allowFontScaling
-        maxFontSizeMultiplier={2}
+        maxFontSizeMultiplier={TEXT_SCALE_CAP}
         numberOfLines={1}
         style={[styles.name, kind === "glow" ? styles.glow : null]}
       >

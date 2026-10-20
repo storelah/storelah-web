@@ -81,3 +81,14 @@ export function describeDbError(e: unknown): string {
   }
   return lines.length ? lines.join("\n  caused by: ") : String(e);
 }
+
+/**
+ * How long a migration statement may wait for a table lock before the step fails (DB_MIGRATE_LOCK_TIMEOUT, Postgres
+ * interval syntax; default 10s; 0 waits forever). An ALTER TABLE queued behind a long transaction otherwise stalls every
+ * reader of that table while it waits; failing the pre-deploy instead leaves the old deployment serving, and the
+ * deploy can simply be retried.
+ */
+export function migrateLockTimeout(raw: string | undefined): string {
+  const v = raw?.trim();
+  return v && /^\d+\s*(ms|s|min)?$/.test(v) ? v : "10s";
+}

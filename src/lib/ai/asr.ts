@@ -34,16 +34,23 @@
  *    from the stored audio. SttFailedError.failures holds internal codes only (timeout, empty, empty_hint,
  *    http_<status>, network, error); the provider's own text stays in the server log and the usage log.
  *
- * Vocabulary hint: OFF by default. OpenRouter does forward xAI's `keyterm` through `provider.options.xai` (verified
- * 2026-10-14: a 51+ character term is rejected with "Provider returned 400", and ["nasi lemak", "ringgit"] turned
- * "Save fire and gun asalamu alaikum." into "Save five ringgit nasi lemak today."), but the app and table names as key
- * terms made grok return an EMPTY transcript for a clip it otherwise hears as "Nasi lemak five ringgit." (4 of 4 with
- * ["Expenses", "Daily Spending"], 1 of 1 fine without). OPENROUTER_STT_KEYTERMS=true sends them anyway; then a hinted
- * request that is rejected with a 4xx or comes back empty makes the remaining attempts go without the hint. xAI takes
- * at most 100 terms of up to 50 characters; longer names are dropped. The old top-level `prompt` field is not sent
- * (OpenRouter ignored it). No language hint, so Malay/English mixing is auto-detected.
+ * Vocabulary hint: ON by default (OPENROUTER_STT_KEYTERMS=false turns it off). OpenRouter forwards xAI's `keyterm`
+ * through `provider.options.xai` (verified 2026-10-14: a 51+ character term is rejected with "Provider returned 400",
+ * and ["nasi lemak", "ringgit"] turned "Save fire and gun asalamu alaikum." into "Save five ringgit nasi lemak today.").
+ * The terms are the tenant's own (src/lib/ingest/keyterms.ts: app and table names, option labels, currency names and
+ * units, their most frequent recent words). App and table names alone once made grok return an EMPTY transcript for a
+ * clip it otherwise heard (4 of 4 with ["Expenses", "Daily Spending"]), so the hint goes on the FIRST request only: the
+ * parallel request and any hedge go plain, the hinted answer is preferred (a plain answer that comes first waits up to
+ * OPENROUTER_STT_HINT_GRACE_MS, 150 ms, for it), and an empty or rejected hinted answer just leaves the plain ones to
+ * decide (it does not count toward maxEmpty). xAI takes at most 100 terms of up to 50 characters; longer ones are
+ * dropped. The old top-level `prompt` field is not sent (OpenRouter ignored it). No language hint, so Malay/English
+ * mixing is auto-detected.
+ *
+ * Empty transcripts: when every grok request came back empty (`unheard`), the capture fails as unheard. There is no
+ * second speech-to-text vendor (docs/decisions/adr-002-vendors.md: grok on OpenRouter, no fallback).
  */
 import { env } from "@/lib/env";
+import { envNum } from "@/lib/ingest/config";
 import { wavLayout } from "@/lib/ingest/upload";
 import { traced } from "./tracing";
 import { clip } from "@/lib/usage/payload";
@@ -80,6 +87,11 @@ export type SttPolicy = {
   maxCalls: number;
   /** Empty transcripts after which the capture fails without waiting for the requests still in flight (default: no limit). */
   maxEmpty?: number;
+  /**
+   * When an attempt that is not preferred (see hedgedAttempts' `prefer`) answers first while a preferred one is still in
+   * flight, how long its answer is held for the preferred one (default 0: the first answer wins).
+   */
+  preferGraceMs?: number;
 };
 
 /** A short clip (the usual capture, 2 to 5 s): the bases of sttPolicyFor(). */
@@ -186,7 +198,8 @@ type Answer = { text: string; language?: string; keyterms: number };
 export function hedgedAttempts<T extends { text: string }>(
   attempt: (signal: AbortSignal, index: number) => Promise<T>,
   policy: SttPolicy = STT_POLICY,
-): Promise<{ value: T; attempts: number; hedged: boolean }> {
+  prefer?: (index: number) => boolean,
+): Promise<{ value: T; attempts: number; hedged: boolean; index: number }> {
   return new Promise((resolve, reject) => {
     let started = 0;
     let inFlight = 0;
@@ -195,23 +208,35 @@ export function hedgedAttempts<T extends { text: string }>(
     let empty = 0;
     const failures: string[] = [];
     const live = new Set<AbortController>();
+    /** Indices of the preferred attempts still in flight. */
+    const preferredLive = new Set<number>();
+    /** A non-preferred answer waiting (at most preferGraceMs) for a preferred one. */
+    let held: { value: T; index: number } | null = null;
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
 
     const stop = () => {
       done = true;
       for (const t of hedgeTimers) clearTimeout(t);
+      clearTimeout(graceTimer);
       for (const c of live) c.abort(new Error("another attempt answered first"));
       live.clear();
+    };
+    const win = (value: T, index: number) => {
+      stop();
+      resolve({ value, attempts: started, hedged, index });
     };
 
     const launch = () => {
       const index = started++;
       inFlight++;
+      if (prefer?.(index)) preferredLive.add(index);
       const ctl = new AbortController();
       live.add(ctl);
       const timer = setTimeout(() => ctl.abort(new SttAttemptError("timeout", `timed out after ${policy.attemptTimeoutMs} ms`)), policy.attemptTimeoutMs);
       const settle = () => {
         clearTimeout(timer);
         live.delete(ctl);
+        preferredLive.delete(index);
         inFlight--;
       };
       // An attempt that ignores its signal still loses at its timeout.
@@ -221,8 +246,15 @@ export function hedgedAttempts<T extends { text: string }>(
           settle();
           if (done) return;
           if (!value.text.trim()) return failed("empty", "empty transcript");
-          stop();
-          resolve({ value, attempts: started, hedged });
+          // A plain answer first while the preferred (hinted) request is still out: held for it, briefly.
+          if (prefer && !prefer(index) && preferredLive.size > 0 && (policy.preferGraceMs ?? 0) > 0) {
+            if (!held) {
+              held = { value, index };
+              graceTimer = setTimeout(() => held && !done && win(held.value, held.index), policy.preferGraceMs);
+            }
+            return;
+          }
+          win(value, index);
         },
         (e: unknown) => {
           settle();
@@ -235,6 +267,11 @@ export function hedgedAttempts<T extends { text: string }>(
     const failed = (code: string, why: string) => {
       failures.push(code);
       console.warn(`[stt] attempt failed (${code}): ${why.slice(0, 200)}`);
+      // An answer is already held: it wins as soon as no preferred request is left to wait for.
+      if (held) {
+        if (preferredLive.size === 0) win(held.value, held.index);
+        return;
+      }
       if (code === "empty") empty++;
       // Enough empty answers: this clip has nothing grok can hear, and the requests still in flight would say the same.
       if (empty >= (policy.maxEmpty ?? Infinity)) {
@@ -243,7 +280,7 @@ export function hedgedAttempts<T extends { text: string }>(
       }
       // An empty answer while another request is still out is not replaced at once: the clip, not the request, is the
       // likely cause, so the one in flight decides (and the hedge timer still fires if nothing has answered).
-      if (code === "empty" && inFlight > 0) return;
+      if (EMPTY_CODES.has(code) && inFlight > 0) return;
       if (started < policy.maxCalls) return launch();
       if (inFlight === 0) {
         stop();
@@ -254,7 +291,7 @@ export function hedgedAttempts<T extends { text: string }>(
     // Each hedge fires only while nothing has answered and calls remain; an attempt replaced after a failure counts.
     const hedgeTimers = policy.hedgeAtMs.map((at) =>
       setTimeout(() => {
-        if (done || inFlight === 0 || started >= policy.maxCalls) return;
+        if (done || held || inFlight === 0 || started >= policy.maxCalls) return;
         hedged = true;
         launch();
       }, at),
@@ -268,41 +305,44 @@ export function hedgedAttempts<T extends { text: string }>(
 export const transcribe = traced("transcribe", transcribeInner, { runType: "llm" });
 
 /**
- * Whether transcribe() uses its `vocabulary` (OPENROUTER_STT_KEYTERMS=true). When it does not (the default), the
- * pipeline starts transcribing before it has loaded the app and table names.
+ * Whether transcribe() uses its `vocabulary` (on unless OPENROUTER_STT_KEYTERMS=false). When it does, the pipeline
+ * passes the tenant's key terms (src/lib/ingest/keyterms.ts); when it does not, it starts transcribing before it has
+ * loaded the apps and tables.
  */
 export function sttUsesVocabulary(): boolean {
   return env.sttKeyterms();
 }
 
+/** How long a plain answer waits for the hinted request (OPENROUTER_STT_HINT_GRACE_MS, default 150 ms). */
+export function hintGraceMs(): number {
+  return envNum("OPENROUTER_STT_HINT_GRACE_MS", 150, 0);
+}
+
 /**
- * `vocabulary`: words the speaker is likely to say that a general model mishears, such as the names of their own apps
- * and tables ("For Work Tasks…" came back as "For WorkPass…", 2026-10-05). Sent as xAI key terms only when
- * OPENROUTER_STT_KEYTERMS=true (see above).
+ * `vocabulary`: words the speaker is likely to say that a general model mishears (the tenant's key terms,
+ * src/lib/ingest/keyterms.ts). Sent as xAI key terms on the FIRST request only, unless OPENROUTER_STT_KEYTERMS=false:
+ * the parallel request and any hedge go without them, so a hint that makes grok return nothing (seen with app names,
+ * 2026-10-14) costs no extra wait. The hinted answer is preferred: a plain answer that comes first waits up to
+ * hintGraceMs() for it. When every grok request came back empty, the capture fails as unheard (no fallback vendor).
  */
 async function transcribeInner(audio: Buffer, mimeType: Mime, vocabulary?: readonly string[], policy: SttPolicy = sttPolicyFor(audioSeconds(audio, mimeType))): Promise<Transcription> {
   const { apiKey, model, keyterms: hintOn } = env.stt();
   const provider = hintOn ? hintProvider(model) : null;
   const terms = provider ? keyterms(vocabulary) : [];
-  let useHint = terms.length > 0;
+  const hinted = (index: number) => terms.length > 0 && index === 0;
   const started = Date.now();
-  const out = await hedgedAttempts<Answer>(async (signal) => {
-    const hint = useHint;
-    try {
+  const out = await hedgedAttempts<Answer>(
+    async (signal, index) => {
+      const hint = hinted(index);
       const answer = await requestOpenRouter(audio, mimeType, apiKey, model, hint && provider ? { provider, terms } : null, signal);
-      // The hint can make grok return nothing at all: the next attempts go without it, and this empty answer does not
-      // count toward maxEmpty (it says nothing about the clip).
-      if (hint && !answer.text) {
-        useHint = false;
-        throw new SttAttemptError("empty_hint", "empty transcript with the key-term hint");
-      }
+      // The hint can make grok return nothing at all: that empty answer does not count toward maxEmpty (it says
+      // nothing about the clip); the plain requests decide.
+      if (hint && !answer.text) throw new SttAttemptError("empty_hint", "empty transcript with the key-term hint");
       return answer;
-    } catch (e) {
-      // A rejected hint (a term xAI refuses) must not cost the capture: the next attempts go without it.
-      if (hint && e instanceof SttHttpError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) useHint = false;
-      throw e;
-    }
-  }, policy);
+    },
+    terms.length > 0 ? { ...policy, preferGraceMs: policy.preferGraceMs ?? hintGraceMs() } : policy,
+    terms.length > 0 ? hinted : undefined,
+  );
   return { text: out.value.text, language: out.value.language, ms: Date.now() - started, route: "openrouter", model, attempts: out.attempts, hedged: out.hedged, keyterms: out.value.keyterms };
 }
 

@@ -7,6 +7,7 @@
 import type { FieldLike } from "../domain/dto";
 import type { CustomResult } from "../records/component-data";
 import type { CustomBlock, CustomCondition, CustomConfig, CustomFormat, CustomIcon, CustomItem, CustomOperand, CustomTone, CustomValue, HeroColor } from "../registry/custom";
+import { PLACEHOLDER, type SeriesPickKind } from "../registry/vocab";
 import { APP_THEMES } from "../theme/palettes";
 import { APP_TZ, formatValue, shortNumber, shortValue } from "../format";
 
@@ -41,12 +42,20 @@ function queryField(ctx: CustomCtx, name: string): CustomField | undefined {
   return q?.aggregate !== "count" && q?.field ? ctx.fields.get(q.field) : undefined;
 }
 
+/** The highest ("top") or lowest ("bottom") group of a series query, the first one on a tie; none when it is empty. */
+export function seriesPick(ctx: CustomCtx, name: string, pick: SeriesPickKind): { label: string; value: number } | undefined {
+  const r = ctx.data[name];
+  if (r?.kind !== "series") return undefined;
+  return r.points.reduce<{ label: string; value: number } | undefined>((best, p) => (!best || (pick === "top" ? p.value > best.value : p.value < best.value) ? p : best), undefined);
+}
+
 export function operand(ctx: CustomCtx, v: CustomOperand, row?: CustomRow): CustomNum {
   if ("number" in v) return { value: v.number };
   if ("query" in v) {
     const r = ctx.data[v.query];
     return { value: r?.kind === "value" ? r.value : 0, field: queryField(ctx, v.query) };
   }
+  if ("series" in v) return { value: seriesPick(ctx, v.series, v.pick)?.value ?? 0, field: queryField(ctx, v.series) };
   const n = Number(row?.[v.field]);
   return { value: Number.isFinite(n) ? n : 0, field: ctx.fields.get(v.field) };
 }
@@ -81,9 +90,13 @@ export function shortOf(n: CustomNum, format: CustomFormat = "auto"): { short: s
   return shortNumber(v);
 }
 
-/** Replaces {name} with a field of the row (when inside a repeat) or a value query. */
+/**
+ * Replaces {name} with a field of the row (when inside a repeat) or a value query, and {series_name.top} /
+ * {series_name.bottom} with the name of that series' highest or lowest group ("—" while it has none).
+ */
 export function fill(ctx: CustomCtx, s: string, row?: CustomRow): string {
-  return s.replace(/\{([a-z][a-z0-9_]*)\}/g, (all, name: string) => {
+  return s.replace(PLACEHOLDER, (all, name: string, pick: SeriesPickKind | undefined) => {
+    if (pick) return ctx.data[name]?.kind === "series" ? (seriesPick(ctx, name, pick)?.label ?? "—") : all;
     if (name === "today") return today();
     if (row && ctx.fields.has(name)) return formatValue(row[name], ctx.fields.get(name)) || "—";
     if (ctx.data[name]?.kind === "value") return show(operand(ctx, { query: name }));

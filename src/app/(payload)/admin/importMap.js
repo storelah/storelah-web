@@ -1,6 +1,7 @@
 import { BuildEnabledCell as BuildEnabledCell_a4f2f63595484661b118c206fa50fd32 } from '../../../payload/components/BuildEnabledCell'
 import { AdminNav as AdminNav_d75d6f53ddc8c45ae1d1a1f42b3751a0 } from '../../../payload/components/AdminNav'
 import { UsersView as UsersView_67aef929700457b0936953e75d19b64c } from '../../../payload/views/UsersView'
+import { LeaveAdminView as LeaveAdminView_4004c0260bde671e5a38180f4ce5e184 } from '../../../payload/views/LeaveAdminView'
 import { UserView as UserView_00a8fda0a1aa68f3fbe3a85acdd6a27d } from '../../../payload/views/UserView'
 import { UsageView as UsageView_d2555dc21882f8a80fbf7649089e491e } from '../../../payload/views/UsageView'
 import { CallView as CallView_702fa08b21ca7d98d18f674dd671f075 } from '../../../payload/views/CallView'
@@ -13,6 +14,7 @@ export const importMap = {
   "/payload/components/BuildEnabledCell#BuildEnabledCell": BuildEnabledCell_a4f2f63595484661b118c206fa50fd32,
   "/payload/components/AdminNav#AdminNav": AdminNav_d75d6f53ddc8c45ae1d1a1f42b3751a0,
   "/payload/views/UsersView#UsersView": UsersView_67aef929700457b0936953e75d19b64c,
+  "/payload/views/LeaveAdminView#LeaveAdminView": LeaveAdminView_4004c0260bde671e5a38180f4ce5e184,
   "/payload/views/UserView#UserView": UserView_00a8fda0a1aa68f3fbe3a85acdd6a27d,
   "/payload/views/UsageView#UsageView": UsageView_d2555dc21882f8a80fbf7649089e491e,
   "/payload/views/CallView#CallView": CallView_702fa08b21ca7d98d18f674dd671f075,

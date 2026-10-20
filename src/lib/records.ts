@@ -18,6 +18,7 @@ import { withTenant } from "@/lib/db/client";
 import { addLocalDays, APP_TZ, localToday } from "@/lib/format";
 import { MAX_ROWS_PER_TABLE } from "@/lib/limits";
 import type { PageFilter } from "@/lib/page-filters";
+import { isSeq, isTimestampText } from "@/lib/route-checks";
 import { pickAmountFieldKey } from "@/lib/registry/fields";
 import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
 import type { CustomFilter, CustomQuery } from "@/lib/registry/custom";
@@ -38,6 +39,7 @@ import {
   OTHER_SERIES,
   PAGE_SIZE,
   periodRange,
+  previousPeriodToDate,
   round2,
   TODAY_ROWS,
   type DayRange,
@@ -102,13 +104,11 @@ export function rangeSql(range: DayRange | null, when: SQL = sql`occurred_at`): 
 }
 
 /**
- * A period as a WHERE fragment on the collection's date. The current period (offset 0) is open-ended, as it has
- * always been: an entry dated later this period, or after it, still counts. Other periods are bounded on both ends.
+ * A period as a WHERE fragment on the collection's date, bounded on both ends: an entry dated after the period (a
+ * to-do due next week, tomorrow's meal) is not this period's, so "Due this week" counts only this week.
  */
-function periodSql(period: Period | undefined, offset = 0): SQL {
-  const range = period ? periodRange(period, offset) : null;
-  if (!range) return sql``;
-  return offset === 0 ? sql`and occurred_at >= ${dayStart(range.from).toISOString()}::timestamptz` : rangeSql(range);
+function periodSql(period: Period | undefined): SQL {
+  return rangeSql(period ? periodRange(period) : null);
 }
 
 /**
@@ -147,17 +147,19 @@ function aggregateSql(tenantId: string, col: Col, field: string | undefined, whe
 type AggregateRow = { count: number; sum: string | null; avg: string | null; min: string | null; max: string | null };
 
 /**
- * One aggregate over the period. Returns a single number. `offset` -1 gives the same figure for the previous
- * period (a KPI's "vs last month"); with "all" there is no previous period and the offset is ignored.
+ * One aggregate over the period. Returns a single number. `previous` gives the same figure for the previous period
+ * up to the same point (a KPI's "vs last month": 1 to 19 Sep on 19 Oct, previousPeriodToDate); with "all" there is
+ * no previous period and it is ignored.
  */
 export async function summaryValue(
   tenantId: string,
   col: Col,
   cfg: Pick<SummaryCardConfig, "aggregate" | "field" | "period">,
   filters?: PageFilter[],
-  offset = 0,
+  previous = false,
 ): Promise<number> {
-  const where = sql`${periodSql(cfg.period, offset)} ${pageWhere(col, filters)}`;
+  const period = previous && cfg.period ? rangeSql(previousPeriodToDate(cfg.period)) : periodSql(cfg.period);
+  const where = sql`${period} ${pageWhere(col, filters)}`;
   const { rows } = await withTenant(tenantId, (tx) => tx.execute<AggregateRow>(aggregateSql(tenantId, col, cfg.field, where)));
   return round2(rows[0]?.[cfg.aggregate]);
 }
@@ -358,10 +360,11 @@ function decodeCursor(raw: string | null | undefined): Cursor {
   if (!raw) return {};
   try {
     const c = JSON.parse(Buffer.from(raw, "base64url").toString()) as Cursor;
+    // Checked, not just typed: a tampered value is dropped instead of failing the query's casts.
     return {
-      s: Number.isInteger(c.s) ? c.s : undefined,
-      o: typeof c.o === "string" ? c.o : undefined,
-      n: Number.isInteger(c.n) && c.n! >= 0 ? c.n : undefined,
+      s: isSeq(c.s) ? c.s : undefined,
+      o: isTimestampText(c.o) ? c.o : undefined,
+      n: Number.isSafeInteger(c.n) && c.n! >= 0 ? c.n : undefined,
     };
   } catch {
     return {};

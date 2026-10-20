@@ -19,7 +19,7 @@
  * Entries are processed in the background (src/lib/ingest/jobs.ts), so a row can still be "processing". The list
  * refreshes itself while any row is, when the record button reports a capture accepted or finished
  * (`capture:changed`), and when the tab comes back into view, so entries that finished while the person was away
- * show their outcome without a reload.
+ * show their outcome without a reload. Pages loaded with "Load more" stay through those refreshes (useKeptPages).
  */
 import { useEffect, useRef, useState } from "react";
 import { Drawer } from "vaul";
@@ -31,6 +31,7 @@ import { Button, Disclosure, NothingYet } from "@/components/ui";
 import { placeName } from "@/lib/held-reason";
 import { useLiveCaptures } from "@/lib/audio/use-live-captures";
 import { useStoredValue, writeStored } from "@/lib/browser-storage";
+import { useKeptPages } from "@/lib/use-kept-pages";
 import { usePhone } from "@/lib/use-phone";
 import type { CaptureLogPage, CaptureLogRow } from "@/lib/apps";
 import { dayLabel, groupByDay, timeOfDay } from "./days";
@@ -230,30 +231,15 @@ export function NotificationsFeed({ initial, now, entry = null, appId }: { initi
   useEffect(() => {
     if (entry) document.getElementById(`log-${entry}`)?.scrollIntoView({ block: "center" });
   }, [entry]);
-  const [loaded, setLoaded] = useState<{ base: CaptureLogPage; more: CaptureLogRow[]; cursor: string | null }>({ base: initial, more: [], cursor: initial.nextCursor });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // A refresh hands in a new first page; pages fetched on top of the old one are dropped.
-  const { more, cursor } = loaded.base === initial ? loaded : { more: [], cursor: initial.nextCursor };
-  const rows = [...initial.rows, ...more];
+  // A refresh (an entry acted on, a capture finishing, the tab back in view) hands in a new first page; the pages loaded
+  // with "Load more" stay and are fetched again, so the entry just acted on stays open where it was.
+  const { rows, cursor, busy, error, loadMore } = useKeptPages<CaptureLogRow>(initial, (c) =>
+    getJson<CaptureLogPage>(`/api/captures?cursor=${encodeURIComponent(c)}${appId ? `&app=${encodeURIComponent(appId)}` : ""}`, NOTIFICATION_LOAD_FAILED.more),
+  );
 
   const lastVisit = useLastVisit(rows.length ? new Date(rows[0].createdAt).getTime() : 0, !scoped);
   const unread = (c: CaptureLogRow) => new Date(c.createdAt).getTime() > lastVisit;
   useLiveCaptures(rows.filter((c) => c.status === "processing").map((c) => c.id));
-
-  async function loadMore() {
-    if (!cursor) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const json = await getJson<CaptureLogPage>(`/api/captures?cursor=${encodeURIComponent(cursor)}${appId ? `&app=${encodeURIComponent(appId)}` : ""}`, NOTIFICATION_LOAD_FAILED.more);
-      setLoaded({ base: initial, more: [...more, ...json.rows], cursor: json.nextCursor });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   function toggle(id: string) {
     setOpen((cur) => (cur === id ? null : id));

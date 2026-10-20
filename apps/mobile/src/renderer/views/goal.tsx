@@ -72,12 +72,7 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
         </View>
         <View style={styles.grow}>
           {label}
-          <Text numberOfLines={1}>
-            <Text tabular style={figureStyles.mid}>
-              {amount(value)}
-            </Text>
-            <Text tone="ink3" style={styles.of}>{` of ${amount(config.target)}`}</Text>
-          </Text>
+          <Figure value={amount(value)} of={`of ${amount(config.target)}`} size="mid" glance={glance} />
           {rest ? (
             <Text variant="caption" tone="ink3" numberOfLines={1}>
               {rest}
@@ -100,10 +95,7 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
         </View>
         <View style={styles.gaugeBelow}>
           {label}
-          <Text style={styles.of} numberOfLines={1}>
-            {amount(value)}
-            <Text tone="ink3" style={styles.of}>{` of ${amount(config.target)}`}</Text>
-          </Text>
+          <Figure value={amount(value)} of={`of ${amount(config.target)}`} size="plain" glance={glance} centered />
           <View style={styles.wrap}>
             {chip}
             {rest ? (
@@ -121,15 +113,12 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
         <View style={[styles.barHead, glance && styles.glanceHead]}>
           <View style={styles.grow}>
             {label}
-            <Text numberOfLines={1}>
-              <Text tabular style={figureStyles.big}>
-                {amount(value)}
-              </Text>
-              <Text
-                tone="ink3"
-                style={styles.of}
-              >{` ${direction === "down" ? "of" : "/"} ${amount(config.target)}`}</Text>
-            </Text>
+            <Figure
+              value={amount(value)}
+              of={`${direction === "down" ? "of" : "/"} ${amount(config.target)}`}
+              size="big"
+              glance={glance}
+            />
           </View>
           {chip ? <View style={glance ? undefined : styles.chip}>{chip}</View> : null}
         </View>
@@ -156,6 +145,44 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
   );
 }
 
+/**
+ * The figure so far and its target ("RM 4.9K" and "/ RM 12K") as two pieces of one wrapping row, never one clipped
+ * line: on a half-width tile or at a large text size the target moves under the figure, and the figure shrinks to its
+ * width rather than lose its end ("RM 4.9…" read as RM 4.90). On a glance the figure wraps instead of shrinking: Home's
+ * sheet fades its cards in and iOS would fit the text to the width it has mid-fade (as summary_card does).
+ * `size`: the bar's headline figure, the ring's smaller one, or the gauge's plain line.
+ */
+function Figure({
+  value,
+  of,
+  size,
+  glance,
+  centered,
+}: {
+  value: string;
+  of: string;
+  size: keyof typeof FIGURE;
+  glance: boolean;
+  centered?: boolean;
+}) {
+  return (
+    <View style={[styles.figure, centered && styles.figureCentered]} testID="goal-figure">
+      <Text
+        tabular={size !== "plain"}
+        style={[FIGURE[size], styles.figurePart]}
+        numberOfLines={glance ? undefined : 1}
+        adjustsFontSizeToFit={!glance}
+        testID="goal-value"
+      >
+        {value}
+      </Text>
+      <Text tone="ink3" style={[styles.of, styles.figurePart]} testID="goal-target">
+        {of}
+      </Text>
+    </View>
+  );
+}
+
 export const goalView = defineView("goal", {
   skeleton: () => ({ lines: 2 }),
   Render: GoalView,
@@ -166,6 +193,9 @@ const styles = StyleSheet.create({
   eyebrow: { fontFamily: FONTS.medium },
   grow: { flex: 1, minWidth: 0, gap: SPACE.xs },
   of: { fontSize: TYPE.md },
+  figure: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: SPACE.xs },
+  figureCentered: { justifyContent: "center" },
+  figurePart: { flexShrink: 1 },
   center: {
     position: "absolute",
     top: 0,
@@ -190,3 +220,5 @@ const styles = StyleSheet.create({
   glanceBar: { gap: GLANCE.gap },
   glanceHead: { alignItems: "flex-start" },
 });
+
+const FIGURE = { big: figureStyles.big, mid: figureStyles.mid, plain: styles.of };

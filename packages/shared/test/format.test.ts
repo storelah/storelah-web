@@ -5,6 +5,7 @@ import {
   addLocalDays,
   ago,
   dayLabels,
+  formatDate,
   formatDateTime,
   formatValue,
   type IntlLike,
@@ -85,6 +86,17 @@ test("formatValue and shortValue: MYR currency, compact numbers, units, choices"
   const s = shortValue(1234.5, money);
   assert.deepEqual([sp(s.short), sp(s.full)], ["RM 1.2K", "RM 1,234.50"]);
   assert.deepEqual(shortValue(2_500_000, { type: "number", options: { unit: "km" } }).short, "2.5M km");
+});
+
+test("formatValue writes a date field as a day, like a datetime, with no time zone shift", () => {
+  const day = { type: "date" as const, options: {} };
+  assert.equal(formatValue("2026-11-13", day), "13 Nov 2026");
+  assert.equal(shortValue("2026-01-01", day).full, "1 Jan 2026");
+  assert.equal(formatValue("2026-11-13T00:00:00.000Z", day), "13 Nov 2026");
+  assert.equal(formatValue("soon", day), "soon");
+  assert.equal(formatValue("2026-13-01", day), "2026-13-01");
+  assert.equal(formatValue(42, day), "42");
+  assert.equal(formatDate("2026-10-14", false), "14 Oct");
 });
 
 test("makeFormat falls back when formatToParts and compact notation are missing", () => {

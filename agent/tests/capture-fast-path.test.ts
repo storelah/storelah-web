@@ -4,11 +4,12 @@
  * scores, Jev's pick questions, and the per-tenant schema cache. No network, no database.
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues } from "@/lib/ingest/parse";
-import { buildRecord, type Clock } from "@/lib/ingest/record";
-import { llmReason, rescue, severalItems, tableScores } from "@/lib/ingest/plan";
+import { APP_TZ, localDate } from "@/lib/ingest/clock";
+import { buildRecord, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
+import { captureScopes, extractOrHold, holdsOnExtractFailure, llmReason, numericDoubt, numericReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import type { JevAnswer, RecordTable } from "@/lib/ingest/types";
 import { buildQuestions, NONE, type AppCtx } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
@@ -57,10 +58,44 @@ const label = (choice: string, p = 0.9): JevAnswer => ({ choice, probabilities: 
 function fast(table: RecordTable, text: string, answers: Record<string, JevAnswer> = {}) {
   const parsed = parseValues(text, ctx);
   const built = buildRecord(table, text, parsed, answers, cfg, clock);
-  return { parsed, built, several: severalItems(text, parsed), reason: llmReason(table, text, parsed, built, cfg) };
+  return { parsed, built, several: severalItems(text, parsed), reason: llmReason(table, text, parsed, built, cfg), doubt: numericDoubt(table, text, parsed, built) };
 }
 
 // ---------- Fast path: one item, no LLM ----------
+
+test("an entry is dated by when it was said, not when it is processed (a resumed job, an upload sent late)", () => {
+  // Said on 17 Oct at 13:00 in Kuala Lumpur (the capture's created_at), processed on 19 Oct.
+  const said = clockAt("Asia/Kuala_Lumpur", new Date("2026-10-17T05:00:00Z"));
+  assert.deepEqual(said, { today: "2026-10-17", now: "2026-10-17T13:00:00+08:00" });
+  const text = "Teh tarik RM2.50";
+  const built = buildRecord(EXPENSES, text, parseValues(text, { ...said, timeZone: "Asia/Kuala_Lumpur" }), {}, cfg, said);
+  assert.equal(built.data.date, "2026-10-17");
+  // "semalam" (yesterday) is the day before it was said.
+  const late = "beli barang dapur 45 hinggit semalam";
+  assert.equal(buildRecord(EXPENSES, late, parseValues(late, { ...said, timeZone: "Asia/Kuala_Lumpur" }), {}, cfg, said).data.date, "2026-10-16");
+  // Late at night in KL is still that local day, though UTC has not reached it.
+  assert.equal(clockAt("Asia/Kuala_Lumpur", new Date("2026-10-17T16:30:00Z")).today, "2026-10-18");
+});
+
+test("a voice entry is dated in the app's zone, the day a typed entry and the records' 'today' use, wherever the tenant is", () => {
+  // 21:00 on 20 Oct in New York is 09:00 on 21 Oct in Kuala Lumpur (APP_TZ): the form, the records routes and the
+  // period queries call that moment the 21st, so the capture must too.
+  const at = new Date("2026-10-21T01:00:00Z");
+  const said = clockAt(ENTRY_TZ, at);
+  assert.equal(said.today, localDate(APP_TZ, at));
+  assert.equal(said.today, "2026-10-21");
+  const text = "Teh tarik RM2.50";
+  assert.equal(buildRecord(EXPENSES, text, parseValues(text, { ...said, timeZone: ENTRY_TZ }), {}, cfg, said).data.date, "2026-10-21");
+  assert.notEqual(clockAt("America/New_York", at).today, said.today);
+});
+
+test("fast path: a time said right before RM<amount> is cut from the item ('Lunch at 1pm RM12')", () => {
+  const r = fast(EXPENSES, "Lunch at 1pm RM12", { "label:c0:category": label("food") });
+  assert.equal(r.built.data.item, "Lunch");
+  assert.equal(r.built.data.amount, 12);
+  assert.equal(r.built.data.date, "2026-10-06");
+  assert.deepEqual(r.built.unused, []);
+});
 
 test("fast path: 'I spent 55 ringgit on KBBQ' fills amount, item, label and today's date", () => {
   const r = fast(EXPENSES, "I spent 55 ringgit on KBBQ.", { "label:c0:category": label("food") });
@@ -110,6 +145,31 @@ test("fast path: workout fields named after units take their quantities ('3 sets
   assert.deepEqual(r.built.data, { date: "2026-10-06", exercise: "bench press", weight: 60, sets: 3, reps: 12 });
 });
 
+/** The Water template's Drinks table (2026-10-19): a datetime and an amount in ml, no text field. */
+const DRINKS: RecordTable = {
+  key: "c4",
+  requiredFieldKeys: [],
+  fields: [field("drank_at", "When", "datetime", { defaultNow: true }), field("amount", "Amount", "number", { unit: "ml" })],
+};
+const RUNS: RecordTable = {
+  key: "c5",
+  requiredFieldKeys: [],
+  fields: [field("date", "Date", "date", { defaultNow: true }), field("distance", "Distance", "number", { unit: "km" }), field("duration", "Duration", "number", { unit: "minutes" })],
+};
+
+test("a unit field converts litres and miles, and never takes a quantity in a unit it cannot convert", () => {
+  assert.equal(fast(DRINKS, "Water 1.5l").built.data.amount, 1500);
+  assert.equal(fast(DRINKS, "water 2 litres").built.data.amount, 2000);
+  assert.equal(fast(DRINKS, "250 millilitres of water").built.data.amount, 250);
+  assert.equal(fast(RUNS, "ran 3 miles in 30 minutes").built.data.distance, 4.828);
+  // "2 glasses" has no ml size: the amount stays empty and the capture goes to the LLM, not saved as 2 ml.
+  const glasses = fast(DRINKS, "2 glasses of water");
+  assert.equal(glasses.built.data.amount, null);
+  assert.equal(glasses.reason, "a value went into no field");
+  // A unit field still never takes a bare number ("run 30" could be minutes or km).
+  assert.equal(fast(RUNS, "run 30").built.data.distance, null);
+});
+
 test("fast path: several amounts resolved by Jev's confident pick are not ambiguous", () => {
   const text = "parking RM3 for the RM40 dinner";
   const parsed = parseValues(text, ctx);
@@ -128,6 +188,94 @@ test("several items → LLM: two amounts, or a list ('and', 'dan', 'each')", () 
   assert.equal(fast(EXPENSES, "Nasi lemak, fried rice, and chicken curry mee. Each of them is ten ringgit.").several, "list words");
   assert.equal(fast(EXPENSES, "roti canai dan teh tarik 8 ringgit").several, "list words");
   assert.equal(fast(WORKOUTS, "squat 3 sets, deadlift 4 sets").several, "several quantities in one unit");
+});
+
+test("a fraction said before a scale word, a leading scale word, grand and seringgit: the record holds the said value", () => {
+  const said: [string, number, string][] = [
+    ["rumah dua setengah juta", 2500000, "rumah"],
+    ["house two and a half million", 2500000, "house"],
+    ["house 2 and a half million", 2500000, "house"],
+    ["kereta dua setengah ribu", 2500, "kereta"],
+    ["sofa one and a half thousand", 1500, "sofa"],
+    ["sofa satu setengah ribu", 1500, "sofa"],
+    ["sofa setengah juta", 500000, "sofa"],
+    ["rumah tiga suku juta", 750000, "rumah"],
+    ["shoes hundred fifty", 150, "shoes"],
+    ["phone thousand two hundred", 1200, "phone"],
+    ["car hundred and fifty thousand", 150000, "car"],
+    ["car fifty grand", 50000, "car"],
+    ["kopi seringgit", 1, "kopi"],
+  ];
+  for (const [text, amount, item] of said) {
+    const { data } = fast(EXPENSES, text).built;
+    assert.equal(data.amount, amount, text);
+    assert.equal(data.item, item, text);
+  }
+});
+
+test("safety net: a number read through a complex construction goes to EXTRACT; plain numbers stay on the fast path", () => {
+  for (const t of ["nasi lemak 5", "RM12.50", "grab 15", "coffee five", "lunch twelve ringgit"]) {
+    assert.equal(fast(EXPENSES, t).reason, null, t);
+  }
+  for (const t of ["car fifty grand", "house quarter of a million", "sofa one and a half thousand", "kopi seringgit", "kuih seringgit lima puluh", "lunch seven fifty", "teh 80 sen", "tv 3k", "house a third of a million", "hotel 10 grand hotel"]) {
+    assert.ok(fast(EXPENSES, t).reason, t);
+  }
+  assert.equal(fast(EXPENSES, "car fifty grand").reason, "a number said in words that needs reading");
+  assert.equal(fast(EXPENSES, "kuih seringgit lima puluh").reason, "a number said in words that needs reading");
+  // A table with no numeric field has nothing for the number: the reading does not matter there.
+  const notes: RecordTable = { key: "c9", requiredFieldKeys: [], fields: [field("note", "Note", "text")] };
+  assert.notEqual(fast(notes, "car fifty grand").reason, "a number said in words that needs reading");
+});
+
+test("'one' then a number after a determiner and a noun never fast-saves the second word: EXTRACT reads it", () => {
+  for (const text of ["my lunch one twenty", "my haircut one ten", "the cake one thirty five", "the dinner one sixty", "paid my mechanic one eighty", "gift for my mum one fifty", "shoes for my sister one ninety nine", "my rent one thousand", "gift for my wife one hundred ringgit"]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.reason, "a number said in words that needs reading", text);
+    assert.ok(![20, 10, 35, 60, 80, 50, 99, null].includes(r.built.data.amount as number | null), `${text}: ${r.built.data.amount}`);
+  }
+  assert.equal(fast(EXPENSES, "my rent one thousand").built.data.amount, 1000);
+  assert.equal(fast(EXPENSES, "gift for my wife one hundred ringgit").built.data.amount, 100);
+});
+
+test("any doubt about the numbers goes to EXTRACT: a number word left in the text, a correction, a range, money with no amount, '1.5 k'", () => {
+  const doubted = [
+    // A number word left unread in the item.
+    "rent a grand",
+    "lunch twelve no fifteen ringgit",
+    "my lunch one, twenty",
+    // A correction cue before a number.
+    "lunch 12 ringgit, sorry, 15",
+    "lunch 12 ringgit I mean 15",
+    "lunch 12 eh 15",
+    "makan 12 ringgit, bukan, 15 ringgit",
+    // A range or alternatives.
+    "lunch 15 or 20",
+    "lunch 15 to 20 ringgit",
+    "lunch 15-20",
+    "makan antara 15 dan 20",
+    "dinner between 30 and 40 ringgit",
+    // A money word with the money field empty.
+    "lunch a dollar",
+    // "k" said after digits.
+    "tv 1.5 k",
+    "tv 1.5k",
+    "paid 1.5 k",
+  ];
+  for (const text of doubted) {
+    const r = fast(EXPENSES, text);
+    assert.ok(r.reason || r.several, `${text}: fast-saved`);
+    assert.ok(r.doubt, `${text}: no numeric doubt`);
+    assert.ok(numericReason(r.doubt), text);
+  }
+  assert.equal(fast(EXPENSES, "lunch a dollar").reason, "money said but no amount read");
+  assert.equal(fast(EXPENSES, "lunch 15 to 20 ringgit").reason, "a range of numbers");
+  assert.equal(fast(EXPENSES, "lunch 12 ringgit, sorry, 15").reason, "a correction before a number");
+  assert.equal(fast(EXPENSES, "rent a grand").reason, "a number word left in the text");
+  for (const text of ["nasi lemak 5", "RM12.50", "coffee five", "lunch twelve ringgit", "grab 15", "kopi o kosong 3 ringgit"]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
 });
 
 test("one and a half is a number, not a list", () => {
@@ -182,6 +330,36 @@ test("rescue: chit-chat and questions still fail", () => {
   assert.equal(rescue(0.1, parseValues("how much did I spend on food this week", ctx), cfg), false);
 });
 
+test("routeOutcome: routed when a table wins confidently, held when unsure or rescued, else none", () => {
+  const c = { ...cfg, autosave: 0.6 };
+  const entry = parseValues("bench press 3 sets 60kg", ctx);
+  assert.equal(routeOutcome({ target: true, targetConfidence: 0.9, best: 0.9 }, entry, c), "routed");
+  assert.equal(routeOutcome({ target: true, targetConfidence: 0.4, best: 0.4 }, entry, c), "held");
+  assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0.08 }, entry, c), "held");
+  assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0 }, entry, c), "none");
+  assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0.05 }, parseValues("Thank you.", ctx), c), "none");
+  // A question is held only when a table was nearly as likely as "none" (rescue with the transcript).
+  const question = "how much did I spend on food this week";
+  assert.equal(routeOutcome({ target: false, targetConfidence: 0, best: 0.25 }, parseValues(question, ctx), c, question), "none");
+});
+
+// Recorded on /apps/money, "bench press 3 sets 60kg" failed as "This did not match any of your apps." because only
+// Money's tables were ever asked about; an entry queued in an app deleted before it went out failed as "No app to save
+// into yet." although the person had other apps.
+test("captureScopes: an in-app entry tries its app first, then every table; a missing app is ignored", () => {
+  const tables = [
+    { id: "expenses", appId: "money" },
+    { id: "bills", appId: "money" },
+    { id: "workouts", appId: "gym" },
+  ];
+  const ids = (scopes: { id: string }[][]) => scopes.map((s) => s.map((c) => c.id));
+  assert.deepEqual(ids(captureScopes(tables, "money")), [["expenses", "bills"], ["expenses", "bills", "workouts"]]);
+  assert.deepEqual(ids(captureScopes(tables, "deleted-app")), [["expenses", "bills", "workouts"]]);
+  assert.deepEqual(ids(captureScopes(tables)), [["expenses", "bills", "workouts"]]);
+  assert.deepEqual(ids(captureScopes(tables.slice(0, 2), "money")), [["expenses", "bills"]]);
+  assert.deepEqual(captureScopes([], "money"), [[]]);
+});
+
 test("tableScores: P(app) × P(table | app), best first", () => {
   const apps = [
     { key: "a0", tables: [{ key: "c0" }, { key: "c1" }] },
@@ -212,17 +390,17 @@ function appsOf(): AppCtx[] {
 test("questions: pick:amount is asked in the same request when several amounts were said, never otherwise", () => {
   const two = buildQuestions(appsOf(), parseValues("parking RM3 for the RM40 dinner", ctx));
   assert.deepEqual(Object.keys(two["pick:amount"].criteria).sort(), ["c0", "c1"]);
-  assert.ok(two.app && Object.keys(two).some((k) => k.startsWith("label:")));
+  assert.ok(two.route && Object.keys(two).some((k) => k.startsWith("label:")));
   const one = buildQuestions(appsOf(), parseValues("lunch 12 ringgit", ctx));
   assert.equal(one["pick:amount"], undefined);
   assert.equal(buildQuestions(appsOf())["pick:amount"], undefined);
 });
 
-test("questions: 'none of these' on a table question refuses money statements like 'X owes me 1000'", () => {
+test("questions: 'none of these' is narrow: never for a short, verbless statement of a value", () => {
   const q = buildQuestions(appsOf());
-  const none = q["table:a0"].criteria[NONE] as { not?: string };
-  assert.match(none.not ?? "", /owes me/);
-  assert.match(q["table:a0"].instructions, /owed or billed/);
+  const none = q.route.criteria[NONE] as { not?: string };
+  assert.match(none.not ?? "", /states a fact or a value/);
+  assert.match(q.route.instructions, /plain statement of a fact or a value/);
 });
 
 // ---------- Schema cache ----------
@@ -274,4 +452,64 @@ test("items said one sentence each are several items even when only the first pr
   // One item with its price and a quantity in the same sentence stays a single item.
   const one = "Lunch 12 ringgit, 2 plates.";
   assert.equal(severalItems(one, parseValues(one, ctx)), null);
+});
+
+// ---------- EXTRACT failing: hold a doubted reading, keep a plain one ----------
+
+describe("extractOrHold (EXTRACT mocked to fail)", () => {
+  const failing = async (): Promise<never> => {
+    throw new Error("extract timed out");
+  };
+  const reasonsOf = (table: RecordTable, text: string) => {
+    const f = fast(table, text);
+    return [f.several, f.reason];
+  };
+
+  test("a reading sent to EXTRACT for its numbers is held when EXTRACT fails", async () => {
+    // "half each": severalItems says "list words", llmReason "a fraction beside money"; the latter holds it.
+    for (const text of ["paid school fees twenty twenty six 500", "dinner 80 ringgit, half each", "Ten ringgit nasi lemak and five ringgit coffee."]) {
+      const reasons = reasonsOf(EXPENSES, text);
+      assert.ok(reasons.some(numericReason), `${text}: ${reasons.join(" / ")}`);
+      const out = await extractOrHold(failing, reasons, EXPENSES.fields);
+      assert.ok("error" in out);
+      assert.equal(out.hold, true, text);
+      assert.match(out.error.message, /timed out/);
+    }
+  });
+
+  test("a reason about text only keeps the fast-path fallback; so does a table without a number field", async () => {
+    for (const reason of ["several text fields", "long text", "list words", "missing required", "nothing parsed", "ambiguous date", null]) {
+      const out = await extractOrHold(failing, [reason, null], EXPENSES.fields);
+      assert.ok("error" in out && out.hold === false, String(reason));
+    }
+    const notes = [field("title", "Title", "text"), field("body", "Body", "text")];
+    assert.equal(holdsOnExtractFailure(["a number said in words that needs reading"], notes), false);
+    assert.equal(holdsOnExtractFailure(["ambiguous amount, date"], EXPENSES.fields), true);
+    assert.equal(holdsOnExtractFailure([null, "a number said in words that needs reading"], WORKOUTS.fields), true);
+    assert.equal(holdsOnExtractFailure(["list words", "several amounts"], WORKOUTS.fields), true);
+  });
+
+  test("a numeric doubt holds the entry even when a text reason sent it first ('list words', 'long text')", async () => {
+    const texts = [
+      "so yesterday I went to the shopping mall with my whole family and bought new shoes for my sister one ninety nine",
+      "I bought a really nice pair of running shoes for my sister at the mall one ninety nine",
+    ];
+    for (const text of texts) {
+      const f = fast(EXPENSES, text);
+      const first = f.several ?? f.reason;
+      assert.ok(first && !numericReason(first), `${text}: first reason ${first}`);
+      // The first reason alone would keep the fast path's doubted reading.
+      const firstOnly = await extractOrHold(failing, [f.several, f.reason], EXPENSES.fields);
+      assert.ok("error" in firstOnly && firstOnly.hold === false, text);
+      assert.ok(f.doubt, text);
+      const out = await extractOrHold(failing, [f.several, f.reason, f.doubt], EXPENSES.fields);
+      assert.ok("error" in out && out.hold === true, text);
+    }
+  });
+
+  test("a reading that comes back is used as it is, never held", async () => {
+    const rows = [{ item: "fees", amount: 500 }];
+    const out = await extractOrHold(async () => rows, [null, "a year-like number beside money"], EXPENSES.fields);
+    assert.deepEqual(out, { read: rows });
+  });
 });

@@ -2,7 +2,9 @@
  * Sign-in for the mobile app (src/lib/auth.ts): storelah:// is a trusted origin, dev-build origins only outside
  * production, Apple only when configured (checked against the app's bundle id), Google and Apple accounts link, and
  * the expo() plugin runs before nextCookies(). With TEST_DATABASE_URL set it also starts a Google sign-in the way the
- * app does (an `expo-origin` header, no Origin) and gets the provider URL back; an untrusted callback is refused.
+ * app does (an `expo-origin` header, no Origin) and gets the provider URL back; an untrusted callback is refused. A
+ * cancelled or failed Google sign-in comes back to the landing page (keeping `?next=`) with a plain message, never to
+ * Better Auth's developer error page at /api/auth/error.
  */
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -71,6 +73,15 @@ describe("auth configuration", () => {
     assert.equal(options.user?.deleteUser?.beforeDelete, mod.beforeDeleteUser);
   });
 
+  test("a failed sign-in goes to the landing page, which says so in plain words", async () => {
+    assert.equal(mod.auth.options.onAPIError?.errorURL, "/");
+    const { signInErrorMessage } = await import("@/lib/sign-in-error");
+    assert.equal(signInErrorMessage("access_denied"), "Sign-in was cancelled. Try again.");
+    assert.equal(signInErrorMessage("state_mismatch"), "Sign-in didn't work. Try again.");
+    assert.equal(signInErrorMessage(null), null);
+    assert.equal(signInErrorMessage(""), null);
+  });
+
   test("deleting an account is refused while an admin simulates one", async () => {
     const request = new Request("http://localhost:3000/api/auth/delete-user", { method: "POST", headers: { cookie: "a=1; storelah.simulate=token" } });
     assert.equal(mod.isSimulating(request), true);
@@ -107,5 +118,37 @@ describe("mobile sign-in request", { skip: url ? false : "set TEST_DATABASE_URL 
 
   test("a callback outside the trusted origins is refused", async () => {
     assert.equal((await signIn("evil://steal")).status, 403);
+  });
+
+  test("cancelling at Google on the web lands back on the landing page with ?next=, not Better Auth's error page", async () => {
+    const { gateHref } = await import("@/lib/next-path");
+    const start = await mod.auth.handler(
+      new Request("http://localhost:3000/api/auth/sign-in/social", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ provider: "google", callbackURL: "/api/prerelease/claim?next=%2Fapps%2Fgym", errorCallbackURL: gateHref("/apps/gym") }),
+      }),
+    );
+    assert.equal(start.status, 200);
+    const { url: authorizationUrl = "" } = (await start.json()) as { url?: string };
+    const state = new URL(authorizationUrl).searchParams.get("state") ?? "";
+    states.push(state);
+    const cookie = start.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+
+    const callback = (query: string, headers: Record<string, string> = {}) =>
+      mod.auth.handler(new Request(`http://localhost:3000/api/auth/callback/google?${query}`, { headers }));
+
+    const cancelled = await callback(`error=access_denied&state=${encodeURIComponent(state)}`, { cookie });
+    assert.equal(cancelled.status, 302);
+    assert.equal(cancelled.headers.get("location"), "/?next=%2Fapps%2Fgym&error=access_denied");
+
+    // A state it cannot read (Back after the sign-in finished, an old tab): the landing page too, without `next`.
+    const unknown = await callback("error=access_denied&state=not-a-state");
+    assert.equal(unknown.status, 302);
+    const location = unknown.headers.get("location") ?? "";
+    assert.ok(location.startsWith("/?error="), location);
   });
 });

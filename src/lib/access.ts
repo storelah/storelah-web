@@ -87,9 +87,11 @@ export async function requireAccess() {
 }
 
 /**
- * The gate on every app page (the (app) layout calls it; a page may too): the member, or a redirect to the landing
- * page for anyone not signed in or without the pre-release code, carrying the page they asked for (stamped by the
- * proxy) so they come back to it once in. An admin simulating an account passes: the target counts as admitted.
+ * The gate on every app page: the member, or a redirect to the landing page for anyone not signed in or without the
+ * pre-release code, carrying the page they asked for (stamped by the proxy) so they come back to it once in. An admin
+ * simulating an account passes: the target counts as admitted. The (app) layout calls it, and so must every page
+ * (agent/tests/page-gate.test.ts): a layout does not render again on a client-side navigation, so a session that ended
+ * meanwhile would otherwise reach the page as no one and show it empty.
  */
 export async function requirePageAccess(): Promise<Extract<Access, { signedIn: true }>> {
   const access = await getAccess();
@@ -98,8 +100,8 @@ export async function requirePageAccess(): Promise<Extract<Access, { signedIn: t
 }
 
 /**
- * The member, or null. Behind the layout's gate a page always has one on its first render; a later client-side
- * navigation does not run the layout again, so a session that ended meanwhile reads as null (the page shows empty).
+ * The member, or null, for code that runs behind a page's gate or answers a non-member quietly (a server action that
+ * returns null, the template gallery's reader). Never a page's own gate: pages call requirePageAccess().
  */
 export async function pageMember(): Promise<Extract<Access, { signedIn: true }> | null> {
   const access = await getAccess();

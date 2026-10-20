@@ -89,6 +89,16 @@ export function formatDateTime(value: Date | string, withYear = true): string {
   return `${p.day} ${MONTHS[p.month - 1]}${withYear ? ` ${p.year}` : ""}, ${p.hour % 12 || 12}:${pad2(p.minute)} ${p.hour < 12 ? "am" : "pm"}`;
 }
 
+/**
+ * A calendar day (YYYY-MM-DD, or an ISO string that starts with one) as "13 Nov 2026", or "13 Nov" without the year.
+ * Calendar only, no time zone: a date field holds a day, not a moment. Anything that is not a day is returned as it is.
+ */
+export function formatDate(value: string, withYear = true): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  return m && month ? `${Number(m[3])} ${month}${withYear ? ` ${m[1]}` : ""}` : value;
+}
+
 /** "3 min ago", "5 h ago", "12 d ago", then the date. Computed from `now` so server and client agree when passed one. */
 export function ago(iso: string | null, now = Date.now()) {
   if (!iso) return "Never";
@@ -137,6 +147,8 @@ export function formatValue(value: unknown, field?: Pick<FieldLike, "type" | "op
       return value ? "Yes" : "No";
     case "select":
       return field.options.choices?.find((c) => c.value === value)?.label ?? String(value);
+    case "date":
+      return formatDate(String(value));
     case "datetime":
       return formatDateTime(String(value));
     default:

@@ -5,6 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { useEffect, type ReactNode } from "react";
+import { Text as RNText } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
@@ -13,6 +14,7 @@ import { HomeScreen } from "@/features/home/HomeScreen";
 import { TopSheet } from "@/features/home/TopSheet";
 import { qk } from "@/lib/api/queries/keys";
 import { useHomeStore } from "@/store/home";
+import { TEXT_SCALE_CAP } from "@/ui/Text";
 
 const mockPush = jest.fn();
 const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
@@ -239,6 +241,15 @@ describe("Home", () => {
       nativeEvent: { actionName: "activate" },
     });
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data");
+  });
+
+  it("holds its words to TEXT_SCALE_CAP under Dynamic Type, so the largest sizes are not cut off", () => {
+    show();
+    // The sheet's date row, a Today row and its head: laid out in fixed shares of the screen, so capped.
+    for (const text of [screen.getByText("Teh tarik"), screen.getByText("Cash"), ...screen.getAllByText(/RM\s121\.00/)])
+      expect(text.props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
+    for (const text of within(screen.getByTestId("home-date")).UNSAFE_getAllByType(RNText))
+      expect(text.props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
   });
 
   it("lists as many of today's entries as fit under the sheet, fewer as the sheet grows to its cap", () => {

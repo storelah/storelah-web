@@ -93,3 +93,17 @@ export function pageFilterKey(collectionId: string, filters: PageFilter[] | unde
     .sort()
     .join("&");
 }
+
+/**
+ * A figure's `only` (summary_card, goal, streak: registry/module.ts ONLY_PROPS) as a filter on its own collection, for
+ * the loaders to AND in with the page's chips. A select's values are kept as written (entries may still hold a choice
+ * removed since); a boolean keeps "true" / "false". No `only`, or a field that is no longer a select or boolean, gives
+ * no filter.
+ */
+export function onlyFilters(col: FilterCollection, only: { field: string; values: string[] } | undefined): PageFilter[] {
+  if (!only) return [];
+  const field = col.fields.find((f) => f.key === only.field);
+  if (field?.type !== "select" && field?.type !== "boolean") return [];
+  const values = field.type === "boolean" ? only.values.filter((v) => v === "true" || v === "false") : only.values;
+  return values.length ? [{ collectionId: col.id, collection: col.key, field: field.key, kind: field.type, values }] : [];
+}

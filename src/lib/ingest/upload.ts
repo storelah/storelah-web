@@ -13,7 +13,9 @@
  *  - length: at most MAX_AUDIO_SECONDS. A WAV's comes from the bytes present at the fixed 32,000 bytes/s (its header's
  *    sizes and rates are checked, never trusted); an MP3's is the sum of every frame's duration.
  *  - typed text: at most MAX_TEXT_CHARS.
+ *  - recordedAt: when the entry was made (recordedAtOf), so one sent late from the outbox is dated when it was said.
  */
+import { MAX_AGE_MS } from "@storelah/shared/capture/outbox-core";
 import { WAV_FORMAT } from "@storelah/shared/capture/wav-format";
 
 /** Largest request body accepted (multipart framing included). */
@@ -200,4 +202,20 @@ export async function readCapped(req: Request, max: number): Promise<Uint8Array<
     at += c.byteLength;
   }
   return out;
+}
+
+/** A day of slack past the outbox's own limit, for a phone whose clock is a little behind. */
+const RECORDED_AT_SLACK_MS = 24 * 60 * 60_000;
+
+/**
+ * When the entry was made, from the upload's `recordedAt` (an ISO 8601 instant: the outbox item's createdAt), so an
+ * entry that waited in the outbox (offline, held back by Retry-After) is dated by when it was said rather than when it
+ * arrived. A time ahead of the server's clock is taken as now (never a capture from the future); an unreadable one,
+ * or one older than the outbox keeps anything (MAX_AGE_MS, plus a day), is ignored: the entry is dated on arrival.
+ */
+export function recordedAtOf(v: unknown, now = Date.now()): Date | undefined {
+  if (typeof v !== "string" || v.length > 40) return undefined;
+  const at = Date.parse(v);
+  if (!Number.isFinite(at) || at < now - MAX_AGE_MS - RECORDED_AT_SLACK_MS) return undefined;
+  return new Date(Math.min(at, now));
 }

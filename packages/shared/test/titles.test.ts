@@ -40,9 +40,11 @@ test("a budget's corner says the amount, and the word budget only when the title
 });
 
 test("a streak's unit leaves out a label that only says day or repeats the title", () => {
-  assert.equal(streakUnit(8, "workouts", "Streak"), "days of workouts");
+  assert.equal(streakUnit(8, "workout day", "Streak"), "workout days");
+  assert.equal(streakUnit(1, "workout day", "Streak"), "workout day");
   assert.equal(streakUnit(8, "workouts", "Workout streak"), "days");
-  assert.equal(streakUnit(1, "workouts", "Streak"), "day of workouts");
+  assert.equal(streakUnit(8, "workout day", "Workout streak"), "days");
+  assert.equal(streakUnit(0, "day at 2 L", "Water streak"), "days at 2 L");
   assert.equal(streakUnit(8, "day", "Streak"), "days");
   assert.equal(streakUnit(8, "active day", "Active days"), "days");
   assert.equal(streakUnit(8, undefined, "Streak"), "days");

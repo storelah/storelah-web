@@ -124,6 +124,16 @@ spinner (a failed pre-deploy logged only `applying migrations... ELIFECYCLE Comm
 runs the same migrator (`drizzle-orm`), under an advisory lock, and on failure prints the Postgres error code, message and
 object names (never row values). `pnpm db:migrate --dry-run` reports what it would do and writes nothing.
 
+Drizzle runs every pending migration in **one transaction**, so locks taken by one migration are held until the last one
+commits. Two consequences, both handled in the script:
+
+- Each statement waits at most `DB_MIGRATE_LOCK_TIMEOUT` (default `10s`) for a lock. An `ALTER TABLE` queued behind a long
+  transaction then fails the pre-deploy (the old deployment keeps serving; retry) instead of stalling every reader.
+- So never put a `CREATE INDEX` on a large, busy table in a migration: it blocks writes to that table for the whole
+  build and holds the batch's earlier locks until it ends. Build such an index with `CREATE INDEX CONCURRENTLY` outside
+  the migrator, and check first that the planner will use it (under RLS a non-leakproof operator such as pg_trgm's `%`
+  cannot use an index; that is why `0004_captures_transcript_trgm` only creates the extension).
+
 **How Drizzle decides what to run.** It reads only the newest row of `drizzle.__drizzle_migrations` and runs every journal
 entry whose `when` is newer than that row's `created_at`. It never compares hashes or tags. So: never edit an applied
 migration (the change never reaches a database that has it) and never give a new migration an older timestamp.

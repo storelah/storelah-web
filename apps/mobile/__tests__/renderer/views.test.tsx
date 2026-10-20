@@ -27,6 +27,7 @@ import { sampleRecords } from "@storelah/shared/templates/sample";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { APP_THEMES } from "@storelah/shared/theme/palettes";
 
+import { GlanceContext } from "@/renderer/glance";
 import { VIEWS, type Collection, type RenderCtx } from "@/renderer/views";
 import { COLORS } from "@/ui/tokens";
 
@@ -84,10 +85,20 @@ function ctxFor<C>(t: PreviewTable, config: C, over: Partial<RenderCtx<C>> = {})
   };
 }
 
-function draw<K extends ComponentType>(type: K, data: unknown, ctx: RenderCtx<ConfigOf<K>>) {
+function draw<K extends ComponentType>(
+  type: K,
+  data: unknown,
+  ctx: RenderCtx<ConfigOf<K>>,
+  wrapper?: React.ComponentType<{ children: React.ReactNode }>,
+) {
   const { Render } = VIEWS[type] as unknown as { Render: (p: { data: unknown; ctx: unknown }) => React.ReactNode };
-  return render(<Render data={data} ctx={ctx} />);
+  return render(<Render data={data} ctx={ctx} />, { wrapper });
 }
+
+/** Draws a view as Home's top sheet does. */
+const Glance = ({ children }: { children: React.ReactNode }) => (
+  <GlanceContext.Provider value>{children}</GlanceContext.Provider>
+);
 
 const field = (t: PreviewTable, key: string) => t.col.fields.find((f) => f.key === key)!;
 
@@ -222,7 +233,7 @@ describe("goal", () => {
     expect(screen.queryByText(GOAL_PERIOD.week)).toBeNull();
     expect(screen.queryByText("Workouts")).toBeNull();
     expect(screen.queryByText(/to go/)).toBeNull();
-    expect(screen.getByText(" of 4")).toBeOnTheScreen();
+    expect(screen.getByText("of 4")).toBeOnTheScreen();
   });
 
   it("keeps a label that adds something beside a plain title", () => {
@@ -238,6 +249,28 @@ describe("goal", () => {
     expect(screen.getByText("Check-ins")).toBeOnTheScreen();
     // The title "This week" is the only "This week" on the card.
     expect(screen.getAllByText(GOAL_PERIOD.week)).toHaveLength(1);
+  });
+
+  // Regression: the figure and its target were one single-line Text, so a half-width tile (or Home at a large text
+  // size) cut "RM 4.9K / RM 12K" to "RM 4.9…", which reads as RM 4.90.
+  it.each(["bar", "ring", "gauge"] as const)("as a %s never clips the figure: the target wraps under it", (style) => {
+    const config: ConfigOf<"goal"> = { ...base, style, target: 12_000 };
+    const amount = field(bills, "amount");
+    const data = { value: 4900, pace: null };
+    const { unmount } = draw("goal", data, ctxFor(bills, config));
+    const figure = screen.getByTestId("goal-value");
+    expect(figure.props.children).toBe(shortValue(4900, amount).short);
+    // One line on the app page, but shrunk to fit rather than cut.
+    expect(figure.props.numberOfLines).toBe(1);
+    expect(figure.props.adjustsFontSizeToFit).toBe(true);
+    const sep = style === "bar" ? "/" : "of";
+    expect(screen.getByTestId("goal-target").props.children).toBe(`${sep} ${shortValue(12_000, amount).short}`);
+    expect(StyleSheet.flatten(screen.getByTestId("goal-figure").props.style)).toMatchObject({ flexWrap: "wrap" });
+    unmount();
+    // On Home's glance (no fitting mid-fade) the figure has no line cap at all, so it wraps whole.
+    draw("goal", data, ctxFor(bills, config), Glance);
+    expect(screen.getByTestId("goal-value").props.numberOfLines).toBeUndefined();
+    expect(screen.getByTestId("goal-value").props.adjustsFontSizeToFit).toBe(false);
   });
 
   it("a limit gone over turns red and says how far over", () => {

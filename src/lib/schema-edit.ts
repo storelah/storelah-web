@@ -20,6 +20,7 @@ import { validateComponentConfig } from "@/lib/registry/validate";
 import { invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { MAX_FIELDS_PER_TABLE } from "@/lib/limits";
 import { FIELDS_FULL_MESSAGE, limitErrorMessage } from "@/lib/record-limits";
+import { isUuid } from "@/lib/route-checks";
 
 export type NewFieldInput = {
   label: string;
@@ -48,6 +49,20 @@ function slug(label: string, fallback: string): string {
   return /^[a-z]/.test(s) ? s : `${fallback}_${s}`;
 }
 
+/** How a person reads a name: "Home", " home " and "HOME" are the same choice; "Place" and "place" the same column. */
+const sameName = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The names with blanks dropped and later spellings of an earlier name left out, each trimmed and capped. */
+function distinctNames(names: string[], max: number): string[] {
+  const seen = new Set<string>();
+  return names.flatMap((raw) => {
+    const name = raw.trim().slice(0, max).trim();
+    if (!name || seen.has(sameName(name))) return [];
+    seen.add(sameName(name));
+    return [name];
+  });
+}
+
 function unique(base: string, taken: Set<string>): string {
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) if (!taken.has(`${base}_${n}`)) return `${base}_${n}`;
@@ -56,14 +71,14 @@ function unique(base: string, taken: Set<string>): string {
 function buildOptions(input: NewFieldInput, type: t.FieldType, firstDate: boolean): Result<{ options: t.FieldOptions }> {
   switch (type) {
     case "select": {
-      const labels = [...new Set((input.choices ?? []).map((c) => c.trim()).filter(Boolean))];
+      const labels = distinctNames(input.choices ?? [], 60);
       if (labels.length < 2) return { ok: false, error: "A choice column needs at least 2 choices." };
       if (labels.length > 30) return { ok: false, error: "A choice column can have at most 30 choices." };
       const taken = new Set<string>();
       const choices = labels.map((label) => {
         const value = unique(slug(label, "choice"), taken);
         taken.add(value);
-        return { value, label: label.slice(0, 60) };
+        return { value, label };
       });
       return { ok: true, options: { choices } };
     }
@@ -111,6 +126,7 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
   if (label.length > 60) return { ok: false, error: "Column names can be at most 60 characters." };
   if (!(t.FIELD_TYPES as readonly string[]).includes(input.type)) return { ok: false, error: "Unknown column type." };
   const type = input.type as t.FieldType;
+  if (!isUuid(collectionId)) return { ok: false, error: "Table not found." };
 
   // A new field changes what a capture can fill: the capture pipeline's cached schema is dropped once this commits.
   return withTenant(tenantId, async (tx): Promise<Result<{ field: t.Field }>> => {
@@ -120,6 +136,8 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
     const existing = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId)));
     // A table from before the limit keeps the columns it has; it just cannot get more.
     if (existing.length >= MAX_FIELDS_PER_TABLE) return { ok: false, error: FIELDS_FULL_MESSAGE };
+    const clash = existing.find((f) => sameName(f.label) === sameName(label));
+    if (clash) return { ok: false, error: `This table already has a column called "${clash.label}".` };
 
     const isDate = type === "date" || type === "datetime";
     const built = buildOptions(input, type, isDate && !collection.dateFieldKey);
@@ -160,6 +178,8 @@ export async function removeField(
   collectionId: string,
   fieldId: string,
 ): Promise<Result<{ key: string; removedComponents: string[]; clearedRecords: number }>> {
+  if (!isUuid(collectionId)) return { ok: false, error: "Table not found." };
+  if (!isUuid(fieldId)) return { ok: false, error: "Column not found." };
   return withTenant(tenantId, async (tx): Promise<Result<{ key: string; removedComponents: string[]; clearedRecords: number }>> => {
     const [collection] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
     if (!collection) return { ok: false, error: "Table not found." };

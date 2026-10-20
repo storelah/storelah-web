@@ -3,99 +3,103 @@
  * Sent as ONE request to Jev (or, without a Jev route, rendered into the Qwen fallback prompt in
  * fallback.ts). No free text comes back: each question is answered with an option key, a probability
  * distribution over its options and a confidence.
+ *
+ * Nothing here is about a particular app or domain. What the model knows of the person's apps comes from context the
+ * system derives itself: each table's card (cards.ts, from the schema: what kind of values an entry holds), the
+ * newest rows of each table, and the person's own past entries that read like this one, with where they went (memory.ts).
  */
 import type { listCollections } from "@/lib/apps";
 import type { ChoiceQuestion } from "@/lib/ai/jev";
 import type { App } from "@/lib/db/schema";
+import { NONE_KEY } from "@/lib/ingest/plan";
+import { summarizeRow, type HabitExample, type PastEntry, type RecentRows, type RelatedRecords } from "@/lib/ingest/memory";
 import type { Candidate, ParsedValues } from "@/lib/ingest/types";
+import { tableCard } from "./cards";
 
 type CollectionCtx = Awaited<ReturnType<typeof listCollections>>[number];
 
-/** Option key meaning "no app / no table fits", offered on every routing question. */
-export const NONE = "none_of_these";
+/** Option key meaning "no table fits", offered on the routing question. */
+export const NONE = NONE_KEY;
 /** Option key meaning "the entry says nothing about this label", offered on every label question. */
 export const UNKNOWN = "not_mentioned";
 
 export type AppCtx = { key: string; app: App; tables: { key: string; col: CollectionCtx }[] };
 
-/**
- * The questions, all answered in ONE request (Jev evaluates them in parallel):
- *   app              which app, from each app's name, description and tables (only when several apps are in play)
- *   table:<app>      which table within that app, or none (always; with one table it is a yes/no gate)
- *   label:<t>:<f>    the value of every choice field of every table, or "not mentioned"
- * Only the answers on the chosen path are used; all are stored.
- */
-/**
- * What a table records, for a decision model: its name and description, and the fields an entry fills. Fields matter
- * most: an app's own description often says what its view shows ("Shows overdue tasks…"), while the fields say what
- * a spoken entry for it contains ("title, due date, urgency").
- */
-const records = (x: { col: CollectionCtx }) => `${x.col.label}: ${x.col.description} Each entry has: ${x.col.fields.map((f) => f.label).join(", ")}.`;
+/** Context derived from the person's own data (memory.ts), all optional: without it the questions read the schema only. */
+export type DecideContext = {
+  /** collectionId -> its newest rows. */
+  recent?: RecentRows;
+  /** Past entries that read like this one, most similar first. */
+  similar?: PastEntry[];
+  /** The person's records whose text shares this entry's words, per table, best first (memory.ts affinityShares). */
+  related?: RelatedRecords[];
+  /** Where the person's past entries said the same way (the same kinds of values, with words or not) went (memory.ts habitExamples). */
+  habits?: HabitExample[];
+};
 
-/** Spoken and typed entries are loose. Said once, for every routing question. */
+/** Jev's Choice limit is 255 options: at most 254 tables plus "none of these" on the routing question. */
+const MAX_OPTIONS = 255;
+
+/** Spoken and typed entries are loose. Said once, on the routing question. */
 const LOOSE =
-  "People dictate entries loosely, in English, Malay or a mix (Manglish), and speech-to-text mishears words. A wish, plan, request or to-do (\"I want to…\", \"I need to…\", \"add…\", \"remind me to…\") is still an entry for the app or table it is about, and so is a rambling or half-misheard sentence with fillers (uh, um, lah). A statement about money (an amount spent, paid, received, saved, owed or billed: \"Jeff owes me 1000 ringgit\", \"invoice for the logo\", \"5 ringgit for the bicycle\") is an entry for the table that records that kind of money, even without a verb like \"add\". When the entry names an app, a table or its subject (\"for my work tasks\", \"in notes\", \"for the gym\", \"invoice\"), follow it, even if the name is misheard or approximate.";
+  "Entries are dictated or typed loosely, in any language or a mix of languages, with filler words, and speech-to-text can mishear words and numbers. A wish, plan, request or to-do is still an entry for the table it is about, and so is a plain statement of a fact or a value without any verb like \"add\" or \"save\". When the entry names an app, a table or its subject, follow it, even if the name is misheard or approximate.";
 
-/** "None of these" for a table question: narrow, and never for an amount of money about the table's subject. */
-const noneFor = (appName: string) => ({
-  what: `Only when the entry is not meant to be kept in ${appName} at all: small talk, a question to the assistant, or a subject the app is not about.`,
-  not: "Never just because the entry is short, informal, misheard in places, or states a fact (\"X owes me 1000\", \"10 ringgit for coffee\") instead of asking to save it.",
-});
+/** "None of these": narrow, so it never absorbs a plain entry (see buildQuestions). */
+const NONE_CRITERION = {
+  what: "Only when the entry is not meant to be kept in any of these tables: a greeting, thanks or small talk, a question or command to the assistant, a microphone test, or a subject none of the tables records.",
+  not: "Never just because the entry is short, informal, has no verb, is partly misheard, or states a fact or a value instead of asking to save it.",
+};
+
+/** A table as a routing option: its card, then what its newest entries look like (their real wording and values). */
+function tableOption(x: { col: CollectionCtx }, recent?: RecentRows): string {
+  const rows = (recent?.get(x.col.id) ?? []).map((r) => summarizeRow(x.col.fields, r)).filter(Boolean);
+  return `${tableCard(x.col)}${rows.length ? ` Latest entries: ${rows.map((r) => `{${r}}`).join("; ")}.` : ""}`;
+}
 
 /**
  * The questions, all answered in ONE request (Jev evaluates them in parallel):
- *   app              which app, from each app's name, description and tables (only when several apps are in play)
- *   table:<app>      which table within that app, or none (always; with one table it is a yes/no gate)
+ *   route            which table, over every table of every app plus "none of these", in ONE distribution
  *   label:<t>:<f>    the value of every choice field of every table, or "not mentioned"
  *   pick:<role>      which parsed amount / date is THE one, only when the parsers found several (see `parsed`)
  * Only the answers on the chosen path are used; all are stored.
  *
+ * One joint routing question, not "which app" then "which table": asked separately, the app level's "none of these"
+ * vetoed entries the table level would have taken (2026-10: an entry scored "none" 0.77 among apps while its table
+ * scored well inside the app). One distribution over (app, table) pairs plus none lets the pipeline weigh it with
+ * fill-ability and memory (plan.ts fuseRoute).
+ *
  * "None of these" is defined narrowly on purpose: offered as "not a data entry at all", it absorbed every to-do phrased
- * as a wish ("I want to add…"), which is how people dictate tasks and notes (2026-10-05, 94% none for a work task), and
- * plain money statements ("Jeff owes me 1000 ringgit… invoice": Invoices 0.42 vs none 0.58, 2026-10-06).
+ * as a wish and every plain statement of a value, which is how people dictate.
  */
-export function buildQuestions(apps: AppCtx[], parsed?: ParsedValues): Record<string, ChoiceQuestion> {
+export function buildQuestions(apps: AppCtx[], parsed?: ParsedValues, ctx: DecideContext = {}): Record<string, ChoiceQuestion> {
   const q: Record<string, ChoiceQuestion> = {};
-  if (apps.length > 1) {
-    const criteria: ChoiceQuestion["criteria"] = {};
-    for (const a of apps) {
-      criteria[a.key] = { app: a.app.name, about: a.app.description, records: a.tables.map(records) };
-    }
-    criteria[NONE] = {
-      what: "Only for speech that is not meant to be kept in any of these apps: small talk, a question to the assistant, or a subject none of the apps is about.",
-      not: "Never for an entry about one of the apps' subjects just because it is phrased as a wish, a request, a to-do or a plain statement (\"X owes me 1000\"), or is partly misheard.",
-    };
-    q.app = { type: "choice", instructions: `Which of the person's apps should this spoken or typed entry be saved into? ${LOOSE}`, criteria };
-  }
-  for (const a of apps) {
-    const criteria: ChoiceQuestion["criteria"] = {};
-    for (const x of a.tables) criteria[x.key] = records(x);
-    criteria[NONE] = noneFor(a.app.name);
-    q[`table:${a.key}`] = {
-      type: "choice",
-      instructions:
-        a.tables.length > 1
-          ? `If this entry is for the ${a.app.name} app, which table should it be saved into? Choose the table whose entries the person is adding: a new item (a new task, purchase, workout, note) goes to the table that records such items, not to a table of details about existing ones. ${LOOSE}`
-          : `Is this entry something to keep in the "${a.tables[0].col.label}" table of the ${a.app.name} app? ${LOOSE}`,
-      criteria,
-    };
-    for (const x of a.tables) {
-      for (const f of x.col.fields) {
-        if (f.type !== "select" || !f.options.choices?.length) continue;
-        const opts: ChoiceQuestion["criteria"] = {};
-        for (const ch of f.options.choices) opts[ch.value] = ch.description ? `${ch.label}: ${ch.description}` : ch.label;
-        opts[UNKNOWN] = "The entry gives no information about this.";
-        q[`label:${x.key}:${f.key}`] = {
-          type: "choice",
-          instructions: `If this entry is a "${x.col.label}" entry, what is its ${f.label}?${f.description ? ` (${f.description})` : ""}`,
-          criteria: opts,
-        };
-      }
+  const tables = apps.flatMap((a) => a.tables).slice(0, MAX_OPTIONS - 1);
+  const criteria: ChoiceQuestion["criteria"] = {};
+  for (const x of tables) criteria[x.key] = tableOption(x, ctx.recent);
+  criteria[NONE] = NONE_CRITERION;
+  q.route = {
+    type: "choice",
+    instructions:
+      tables.length > 1
+        ? `Which of the person's tables should this spoken or typed entry be saved into? Each option says what an entry of that table holds. Choose the table whose entries the person is adding: values that match what a table holds (the kinds of numbers, units, dates and words it takes) point to that table, and a new item goes to the table that records such items, not to a table of details about existing ones. When the person's past entries like this one are listed, they show where such entries belong. ${LOOSE}`
+        : `Is this spoken or typed entry something to keep in the "${tables[0]?.col.label ?? ""}" table? The option says what an entry of it holds. When the person's past entries like this one are listed, they show where such entries belong. ${LOOSE}`,
+    criteria,
+  };
+  for (const x of tables) {
+    for (const f of x.col.fields) {
+      if (f.type !== "select" || !f.options.choices?.length) continue;
+      const opts: ChoiceQuestion["criteria"] = {};
+      for (const ch of f.options.choices.slice(0, MAX_OPTIONS - 1)) opts[ch.value] = ch.description ? `${ch.label}: ${ch.description}` : ch.label;
+      opts[UNKNOWN] = "The entry gives no information about this.";
+      q[`label:${x.key}:${f.key}`] = {
+        type: "choice",
+        instructions: `If this entry is a "${x.col.label}" entry, what is its ${f.label}?${f.description ? ` (${f.description})` : ""}${pastLabels(ctx.similar, x.col.id, f.key, f.options.choices)}`,
+        criteria: opts,
+      };
     }
   }
   // Several amounts or dates in one entry: which one is THE amount / date, asked in the same request so the fast path
-  // can fill the field without a model call. The candidates are the parsers' (src/lib/ingest/parse.ts), as in the
-  // voice agent's router (agent/router/questions.ts).
+  // can fill the field without a model call. The candidates are the parsers' (src/lib/ingest/parse.ts).
   for (const role of ["amount", "date"] as const) {
     const list = (parsed?.candidates ?? []).filter((c) => c.role === role).slice(0, MAX_OPTIONS);
     if (list.length < 2) continue;
@@ -103,7 +107,7 @@ export function buildQuestions(apps: AppCtx[], parsed?: ParsedValues): Record<st
       type: "choice",
       instructions:
         role === "amount"
-          ? "Several amounts were said. Which one is the amount of the entry (the price paid, received or owed), not a quantity or a total of something else? When they are prices of different things and none is singled out, no option is better than another."
+          ? "Several amounts were said. Which one is the amount this entry records, rather than a quantity or the total of something else? When they belong to different items and none is singled out, no option is better than another."
           : "Several dates were said. Which one is when the entry happened (or is due)?",
       criteria: Object.fromEntries(list.map((c) => [c.key, describeCandidate(c)])),
     };
@@ -111,8 +115,56 @@ export function buildQuestions(apps: AppCtx[], parsed?: ParsedValues): Record<st
   return q;
 }
 
-/** Jev's Choice limit is 255 options. */
-const MAX_OPTIONS = 255;
+/** " The person's similar past entries here had: Food, Food." — only values they actually stored, most similar first. */
+function pastLabels(similar: PastEntry[] | undefined, collectionId: string, fieldKey: string, choices: { value: string; label: string }[]): string {
+  const seen: string[] = [];
+  for (const e of similar ?? []) {
+    if (e.collectionId !== collectionId) continue;
+    for (const row of e.values) {
+      const v = row[fieldKey];
+      const label = choices.find((c) => c.value === v)?.label;
+      if (label) seen.push(`${label} ("${e.transcript.slice(0, 60)}")`);
+    }
+  }
+  return seen.length ? ` The person's similar past entries in this table had: ${seen.slice(0, 3).join(", ")}.` : "";
+}
+
+/**
+ * The person's past entries most like this one, as lines for the state (what they said, where it went, what was stored),
+ * then the tables whose records hold the same words (what they already keep there), then where entries said the same
+ * way went (their habits: a person who says "<item> <price>" all day). Null when there is none of these.
+ */
+export function pastEntriesBlock(apps: AppCtx[], similar: PastEntry[] = [], related: RelatedRecords[] = [], habits: HabitExample[] = []): string | null {
+  const tableOf = new Map(apps.flatMap((a) => a.tables.map((x) => [x.col.id, x.col] as const)));
+  const lines = similar.flatMap((e) => {
+    const col = tableOf.get(e.collectionId);
+    if (!col) return [];
+    const row = e.values[0] ? summarizeRow(col.fields, e.values[0]) : "";
+    return [`- "${e.transcript.slice(0, 120)}" went to ${col.label} (${col.app.name} app)${row ? `: ${row}` : ""}${e.strong ? " (confirmed by the person)" : ""}`];
+  });
+  const kept = related.slice(0, 3).flatMap((r) => {
+    const col = tableOf.get(r.collectionId);
+    return col && r.values.length ? [`- ${col.label} (${col.app.name} app) has ${r.values.map((v) => JSON.stringify(v.slice(0, 40))).join(", ")}`] : [];
+  });
+  const usual = habits.flatMap((h) => {
+    const col = tableOf.get(h.collectionId);
+    return col ? [`- ${col.label} (${col.app.name} app): ${h.count} time${h.count === 1 ? "" : "s"}${h.examples.length ? `, such as ${h.examples.map((x) => JSON.stringify(x)).join(", ")}` : ""}`] : [];
+  });
+  const blocks = [
+    lines.length ? `The person's past entries that read most like this one:\n${lines.join("\n")}` : null,
+    kept.length ? `The person's own records with the same words:\n${kept.join("\n")}` : null,
+    usual.length ? `Where the person's past entries said the same way (the same kinds of values) went:\n${usual.join("\n")}` : null,
+  ].filter(Boolean);
+  return blocks.length ? blocks.join("\n\n") : null;
+}
+
+/**
+ * The state Jev answers about: the person's past entries most like this one, then the new entry, last and clearly
+ * marked. Just the transcript when there is no memory, as before.
+ */
+export function decideState(transcript: string, past: string | null): string {
+  return past ? `${past}\n\nNew entry to file: """${transcript}"""` : transcript;
+}
 
 function describeCandidate(c: Candidate): string {
   return `${c.role} ${c.value}${c.unit ? ` (${c.unit})` : ""}, said as "${c.text}"`;
