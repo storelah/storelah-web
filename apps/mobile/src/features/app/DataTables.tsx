@@ -28,11 +28,11 @@ import type { Collection, Field } from "@/renderer/views";
 import { mergePending, useRoutedEntries } from "@/store/pending";
 import { Banner } from "@/ui/Banner";
 import { label } from "@/ui/copy";
-import { GlassSurface } from "@/ui/GlassSurface";
+import { GLASS_BLEED, GlassSurface } from "@/ui/GlassSurface";
 import { haptic } from "@/ui/haptics";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { RADII, SPACE, useAppTheme } from "@/ui/tokens";
+import { RADII, SPACE } from "@/ui/tokens";
 
 type AddForm = { title: string; config: FormConfig };
 
@@ -242,7 +242,8 @@ export function DataTables({ bundle, table }: { bundle: AppBundle; table?: strin
   );
 }
 
-/** The app's tables as small glass pills, the shown one washed with the app's colour and its name bolder. */
+/** The app's tables as small glass pills, the shown one on a slightly stronger grey glass with its name bold and dark
+ *  (the rest muted); no colour. */
 function TablePicker({
   tables,
   value,
@@ -252,7 +253,6 @@ function TablePicker({
   value: string;
   onChange: (key: string) => void;
 }) {
-  const theme = useAppTheme();
   return (
     // Scrolls sideways at large text sizes rather than wrapping.
     <ScrollView
@@ -278,8 +278,14 @@ function TablePicker({
             haptic={on ? undefined : "selection"}
             testID={`data-table-pick-${t.key}`}
           >
-            <GlassSurface tint={on ? theme.accent : undefined} style={styles.pill}>
-              <Text variant="label" system tone={on ? "ink" : "ink2"} numberOfLines={1} style={on ? styles.on : null}>
+            <GlassSurface selected={on} style={styles.pill}>
+              <Text
+                variant="label"
+                system
+                tone={on ? "ink" : "ink3"}
+                numberOfLines={1}
+                style={on ? styles.on : styles.off}
+              >
                 {t.label}
               </Text>
             </GlassSurface>
@@ -292,8 +298,9 @@ function TablePicker({
 
 const styles = StyleSheet.create({
   list: { gap: SPACE.lg },
-  picker: { marginHorizontal: -SPACE.md, flexGrow: 0 },
-  pickerRow: { paddingHorizontal: SPACE.md, gap: SPACE.sm },
+  // Vertical room for the glass's rim and shadow (a ScrollView clips to its own height), cancelled by the margin.
+  picker: { marginHorizontal: -SPACE.md, marginVertical: -GLASS_BLEED, flexGrow: 0 },
+  pickerRow: { paddingHorizontal: SPACE.md, paddingVertical: GLASS_BLEED, gap: SPACE.sm },
   // 32 pt: its touch area is the house pressable's 44 pt.
   pill: {
     minHeight: 32,
@@ -303,6 +310,7 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
   },
   on: { fontWeight: "700" },
+  off: { fontWeight: "500" },
   empty: { paddingVertical: SPACE.md },
   hidden: { display: "none" },
 });

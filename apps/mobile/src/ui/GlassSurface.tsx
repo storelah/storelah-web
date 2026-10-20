@@ -1,8 +1,9 @@
 // The system's glass as a surface: Liquid Glass where it is available (iOS 26 and later), else a plain pill with a
 // hairline edge. Every glass piece the app draws itself sits on it: the header's glass buttons (GlassButton), the
 // selected name in Home's app switcher (on the dark band), and the app page's tabs and My data's table pills (on the
-// light page). `dark` gives the glass its dark appearance (the band); `tint` washes it with a colour, which is how a
-// selected tab stands out among plain glass ones; `interactive` lets the glass answer a press itself (it lifts under
+// light page). `dark` gives the glass its dark appearance (the band); `selected` gives it a slightly stronger neutral
+// wash and edge (grey, never a colour), which with the label's darker, bolder ink is how a selected tab stands out
+// among plain glass ones; `interactive` lets the glass answer a press itself (it lifts under
 // the finger), for a surface that is the button.
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { ReactNode } from "react";
@@ -13,8 +14,11 @@ import { COLORS, HOME } from "./tokens";
 /** Whether the glass is drawn as Liquid Glass (else the plain pill). */
 export const LIQUID_GLASS = isLiquidGlassAvailable();
 
+/** How far the glass's rim and shadow reach past its box: the room a clipping parent (a ScrollView row) must leave. */
+export const GLASS_BLEED = 8;
+
 /** A `#rrggbb` colour at `alpha` (0 to 1) as `#rrggbbaa`; anything else as it is. */
-export function tintOf(hex: string, alpha: number): string {
+function tintOf(hex: string, alpha: number): string {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
   return `${hex}${Math.round(alpha * 255)
     .toString(16)
@@ -25,22 +29,22 @@ type Props = {
   style?: StyleProp<ViewStyle>;
   /** On the dark band: the glass's dark appearance, or the band's raised grey. */
   dark?: boolean;
-  /** A colour washed over the glass (a selected tab); the plain pill takes it, lighter, as its fill and edge. */
-  tint?: string;
+  /** A selected tab: a faint grey wash over the glass; the plain pill takes a stronger grey edge. No colour. */
+  selected?: boolean;
   /** The glass answers a press itself (the surface is the button). */
   interactive?: boolean;
   testID?: string;
   children?: ReactNode;
 };
 
-export function GlassSurface({ style, dark = false, tint, interactive = false, testID, children }: Props) {
+export function GlassSurface({ style, dark = false, selected = false, interactive = false, testID, children }: Props) {
   if (LIQUID_GLASS) {
     return (
       <GlassView
         isInteractive={interactive}
         glassEffectStyle="regular"
         colorScheme={dark ? "dark" : "auto"}
-        tintColor={tint ? tintOf(tint, 0.22) : undefined}
+        tintColor={selected ? tintOf(COLORS.ink, 0.06) : undefined}
         style={style}
         testID={testID}
       >
@@ -48,11 +52,7 @@ export function GlassSurface({ style, dark = false, tint, interactive = false, t
       </GlassView>
     );
   }
-  const look = tint
-    ? { backgroundColor: tintOf(tint, 0.12), borderColor: tintOf(tint, 0.45) }
-    : dark
-      ? styles.pillDark
-      : styles.pill;
+  const look = selected ? styles.pillSelected : dark ? styles.pillDark : styles.pill;
   return (
     <View style={[styles.edge, look, style]} testID={testID}>
       {children}
@@ -64,4 +64,5 @@ const styles = StyleSheet.create({
   edge: { borderWidth: StyleSheet.hairlineWidth },
   pillDark: { borderColor: HOME.hairline, backgroundColor: HOME.raised },
   pill: { borderColor: COLORS.line, backgroundColor: COLORS.bg },
+  pillSelected: { borderColor: COLORS.lineStrong, backgroundColor: COLORS.surface },
 });
