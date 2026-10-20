@@ -1,12 +1,15 @@
-// upcoming (web UpcomingComponent.tsx): what is due next and what is late, soonest first, each with a badge for how far
-// away it is (late in red, today in blue, renderer/ListItem.tsx). Each row: the title, then the subtitle (an amount,
-// shortened from 1,000 up, or a client or a priority), the status and the date. How far away and the date text come from @storelah/shared/render/upcoming, so they match the web.
+// upcoming (web UpcomingComponent.tsx): what is due next and what is late, soonest first, each with a badge for how long
+// is left or how long ago it was due (late in red, within the day amber, later grey: dueBadge in
+// @storelah/shared/render/due, drawn by renderer/ListItem.tsx). Each row: the title, then the subtitle (an amount,
+// shortened from 1,000 up, or a client or a priority), the status and the date. The date text comes from
+// @storelah/shared/render/upcoming, so it matches the web.
 import { StyleSheet, View } from "react-native";
 
 import { formatValue, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
-import { upcomingDayText, upcomingRelative } from "@storelah/shared/render/upcoming";
+import { appNow, dueBadge } from "@storelah/shared/render/due";
+import { upcomingDayText } from "@storelah/shared/render/upcoming";
 
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
@@ -18,7 +21,10 @@ import { Badge, dueTone, ListItem } from "../ListItem";
 import { defineView, type ViewProps } from "./view";
 
 function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, ComponentDataByType["upcoming"]>) {
-  const { config, today } = ctx;
+  const { config } = ctx;
+  const now = ctx.now ?? appNow();
+  const badgeOf = (row: (typeof rows)[number]) =>
+    dueBadge(now, row, { done: config.doneValue != null && row.status === String(config.doneValue) });
   // A glance shows the first few, each with one line under its title.
   const glance = useGlance();
   const shown = glance ? rows.slice(0, GLANCE_ROWS) : rows;
@@ -26,7 +32,7 @@ function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, Compo
   const titleField = ctx.field(config.titleField);
   const subtitleField = ctx.field(config.subtitleField);
   const statusField = ctx.field(config.statusField);
-  const overdue = rows.filter((r) => upcomingRelative(today, r).tone === "bad").length;
+  const overdue = rows.filter((r) => badgeOf(r)?.tone === "late").length;
   const hint = overdue ? (
     <Text variant="eyebrow" tone="bad" numberOfLines={1} style={styles.hint}>
       {`${overdue} overdue`}
@@ -45,7 +51,7 @@ function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, Compo
       ) : (
         <View accessibilityRole="list">
           {shown.map((row, i) => {
-            const rel = upcomingRelative(today, row);
+            const badge = badgeOf(row);
             const sub = row.subtitle != null && row.subtitle !== "" ? shortValue(row.subtitle, subtitleField) : null;
             const status = row.status && statusField ? formatValue(row.status, statusField) : null;
             const when = `${upcomingDayText(row.date)}${row.time ? `, ${row.time}` : ""}`;
@@ -60,12 +66,12 @@ function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, Compo
                 key={row.id}
                 title={title}
                 secondary={second}
-                trailing={<Badge tone={dueTone(rel.tone)}>{rel.label}</Badge>}
+                trailing={badge ? <Badge tone={dueTone(badge.tone)}>{badge.label}</Badge> : undefined}
                 divider={i < shown.length - 1}
                 // Read as shown: a glance's one line (the subtitle in full, else its status and day).
                 accessibilityLabel={(glance
-                  ? [title, sub?.full ?? second, rel.label]
-                  : [title, sub?.full, status, when, rel.label]
+                  ? [title, sub?.full ?? second, badge?.a11y]
+                  : [title, sub?.full, status, when, badge?.a11y]
                 )
                   .filter(Boolean)
                   .join(", ")}

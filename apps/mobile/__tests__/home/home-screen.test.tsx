@@ -51,6 +51,11 @@ jest.mock("@/features/capture/Dock", () => {
   return { useDock: () => ({ phase: mockPhase, queue: null, meter }) };
 });
 jest.mock("@/features/capture/queue", () => ({ useCaptureCards: () => mockCards }));
+// The due badges read the clock: pinned to 10:00 on TODAY.
+jest.mock("@storelah/shared/render/due", () => ({
+  ...jest.requireActual("@storelah/shared/render/due"),
+  appNow: () => "2026-10-16T10:00",
+}));
 
 const ISO = "2026-10-01T00:00:00Z";
 const field = (key: string, type: string, position: number, options: Record<string, unknown> = {}) => ({
@@ -335,7 +340,8 @@ describe("Home", () => {
     // The sheet's glance draws the same Upcoming card: the Today card lists its rows too.
     const today = within(screen.getByTestId("home-today"));
     expect(today.getByText("Renew road tax")).toBeOnTheScreen();
-    expect(today.getByText("Tomorrow")).toBeOnTheScreen();
+    // Due tomorrow (a date, no time): a day left, in grey.
+    expect(today.getByText("1d left")).toBeOnTheScreen();
     // The card's rows come from the Overview batch: the to-do table itself is never paged through.
     expect(client?.getQueryState(qk.collectionRows("c-tasks"))).toBeUndefined();
   });

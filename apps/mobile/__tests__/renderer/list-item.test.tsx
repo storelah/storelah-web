@@ -1,4 +1,4 @@
-// The list parts every list view draws (renderer/ListItem.tsx): badges as soft tints in the tone of the row's due day,
+// The list parts every list view draws (renderer/ListItem.tsx): badges as soft tints in the tone of the row's due badge,
 // readable on the page and on the dark band.
 import { render, screen } from "@testing-library/react-native";
 
@@ -16,7 +16,7 @@ function over(tint: string, ground: string): string {
   return `#${mixed.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 }
 
-const TONES: BadgeTone[] = ["bad", "today", "neutral"];
+const TONES: BadgeTone[] = ["bad", "soon", "neutral"];
 
 describe("badgeLook", () => {
   it("reads at 4.5:1 on its own tint, on the page's tiles and on the dark card", () => {
@@ -29,8 +29,13 @@ describe("badgeLook", () => {
     }
   });
 
-  it("maps a due day's tone: late red, today blue, the rest grey", () => {
-    expect([dueTone("bad"), dueTone("warn"), dueTone("neutral")]).toEqual(["bad", "today", "neutral"]);
+  it("maps a due badge's tone: late red, within the day amber, later grey", () => {
+    expect([dueTone("late"), dueTone("soon"), dueTone("later")]).toEqual(["bad", "soon", "neutral"]);
+  });
+
+  it("draws the amber as a dark amber on the page and a bright one on the band", () => {
+    expect(badgeLook("soon", lightInk()).text).toBe("#a14a07");
+    expect(badgeLook("soon", DARK_INK).text).toBe("#fbbf24");
   });
 });
 
@@ -51,16 +56,16 @@ describe("Badge and the card's head", () => {
     render(
       <>
         <CardTitle title="Due next" hint="1 overdue" />
-        <Badge tone="bad">2d overdue</Badge>
+        <Badge tone="bad">2d ago</Badge>
         <DarkInkProvider>
-          <Badge tone="today">Today</Badge>
+          <Badge tone="soon">Today</Badge>
         </DarkInkProvider>
       </>,
     );
     expect(screen.getByRole("header")).toHaveTextContent("Due next");
     expect(screen.getByRole("header")).toHaveStyle(TEXT.cardTitle);
-    expect(screen.getByText("2d overdue").props.numberOfLines).toBe(1);
-    expect(screen.getByText("Today")).toHaveStyle({ color: HOME.active });
+    expect(screen.getByText("2d ago").props.numberOfLines).toBe(1);
+    expect(screen.getByText("Today")).toHaveStyle({ color: DARK_INK.warn });
   });
 });
 

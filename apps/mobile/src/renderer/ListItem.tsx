@@ -1,10 +1,12 @@
 // The rows every list view draws (the upcoming list on the app page and on Home's sheet, Home's Today card on the dark
 // band): under the card's head (CardParts' CardTitle), rows with a title, a quieter second line and what
 // trails it (an amount, a badge), parted by a soft hairline from the text's left edge (none after the last row), as
-// the Notifications rows are. The badge is a soft tinted pill: late in red, due today in blue, anything else grey.
+// the Notifications rows are. The badge is a soft tinted pill: late in red, due within the day in amber, anything else grey.
 // Every look comes from the ink in place (useInk), so the same parts read on the page, a colour card and the band.
 import type { ReactNode } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+
+import type { DueTone } from "@storelah/shared/render/due";
 
 import { Text } from "@/ui/Text";
 import { badgeLook, RADII, SPACE, TEXT, useInk, type BadgeTone } from "@/ui/tokens";
@@ -18,7 +20,7 @@ export const ROW_PAD = { regular: SPACE.sm + SPACE.xs, compact: SPACE.sm } as co
  */
 export const COMPACT_ROW_HEIGHT = ROW_PAD.compact * 2 + 22 + 2 + 16;
 
-/** A soft tinted pill with a few words ("2d overdue", "Today", "Tomorrow"): one line, never wrapped. */
+/** A soft tinted pill with a few words ("7d left", "5h left", "Today", "3h ago"): one line, never wrapped. */
 export function Badge({ tone = "neutral", children, testID }: { tone?: BadgeTone; children: string; testID?: string }) {
   const look = badgeLook(tone, useInk());
   return (
@@ -30,9 +32,9 @@ export function Badge({ tone = "neutral", children, testID }: { tone?: BadgeTone
   );
 }
 
-/** `upcomingRelative`'s tone as a badge's: late is red, today blue, the rest grey. */
-export function dueTone(tone: "bad" | "warn" | "neutral"): BadgeTone {
-  return tone === "bad" ? "bad" : tone === "warn" ? "today" : "neutral";
+/** A due badge's tone (@storelah/shared/render/due) as a badge's: late is red, due within the day amber, later grey. */
+export function dueTone(tone: DueTone): BadgeTone {
+  return tone === "late" ? "bad" : tone === "soon" ? "soon" : "neutral";
 }
 
 export type ListItemProps = {

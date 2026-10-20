@@ -22,6 +22,8 @@ export type RenderCtx<C> = {
   col: Collection;
   /** The server's day (YYYY-MM-DD, app time zone): never the phone's clock. */
   today: string;
+  /** The app zone's wall clock ("YYYY-MM-DDTHH:MM", @storelah/shared/render/due appNow): tests pin it; absent, read now. */
+  now?: string;
   /** The palette's chart colours (the first also fills a colour card); undefined for an uncoloured app. */
   colors?: string[];
   /** A field of the collection by key (undefined for no key or an unknown one). */

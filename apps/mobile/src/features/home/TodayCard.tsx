@@ -25,6 +25,7 @@ import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import { TODAY_ROWS } from "@storelah/shared/records/shape";
+import { appNow } from "@storelah/shared/render/due";
 
 import {
   cardAppSlug,
@@ -201,8 +202,8 @@ function useTodayRead(
   const list = useMemo(() => {
     if (!todo) return todayList(collection, today ?? NO_ENTRIES);
     const due = result?.ok ? (result.data as ComponentDataByType["upcoming"]) : [];
-    return todoList(collection, todo, due, bundle.today);
-  }, [todo, collection, today, result, bundle.today]);
+    return todoList(collection, todo, due, appNow());
+  }, [todo, collection, today, result]);
   const query = todo ? overview : summary;
   return {
     list,
@@ -247,8 +248,8 @@ const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRo
   const fresh = useFreshRow(item.id);
   const amount = item.trailing ? (
     todo ? (
-      // The due day as the list views badge it: late in red, today in blue, later grey.
-      <Badge tone={dueTone(item.due ?? "neutral")}>{item.trailing}</Badge>
+      // The due badge as the list views draw it: late in red, due within the day amber, later grey.
+      <Badge tone={dueTone(item.due ?? "later")}>{item.trailing}</Badge>
     ) : (
       <Text tabular numberOfLines={1} accessible={false}>
         {item.trailing}
@@ -266,7 +267,7 @@ const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRo
         lead={todo ? <Icon name="circle" size={20} tone="ink3" strokeWidth={1.5} /> : null}
         title={item.title}
         meta={item.meta}
-        trailingLabel={item.trailing}
+        trailingLabel={item.trailingLabel ?? item.trailing}
         trailing={
           <>
             {amount}

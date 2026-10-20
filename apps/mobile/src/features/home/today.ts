@@ -6,7 +6,7 @@ import { timeOfDay } from "@storelah/shared/logs/days";
 import type { UpcomingRow } from "@storelah/shared/records/component-data";
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
-import { upcomingRelative } from "@storelah/shared/render/upcoming";
+import { dueBadge, type DueTone } from "@storelah/shared/render/due";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
@@ -78,12 +78,14 @@ export type TodayItem = {
   title: string;
   /** "Food · Cash · 10:42 am": the entry's choices and its time; empty for a to-do. */
   meta: string;
-  /** The amount on the right, or a to-do's due day ("Today", "Tomorrow", "Sat", "2d overdue"). */
+  /** The amount on the right, or a to-do's due badge ("7d left", "5h left", "Today", "3h ago"); empty for none. */
   trailing: string;
-  /** The due day is past. */
+  /** What VoiceOver reads for `trailing` when it differs ("Due in 7 days", "Overdue by 3 hours"). */
+  trailingLabel?: string;
+  /** Past the due moment. */
   late?: boolean;
-  /** A to-do's due day as upcomingRelative tones it (late, today, later): its badge's colour. */
-  due?: "bad" | "warn" | "neutral";
+  /** A to-do's due badge tone (dueBadge: later, soon, late): its badge's colour. */
+  due?: DueTone;
 };
 
 /** What the Today list holds: a to-do table's open tasks, or any other table's entries. Its head reads "Recently in <app>". */
@@ -93,22 +95,23 @@ const filled = (v: unknown) => v != null && v !== "";
 
 /**
  * A to-do table's Today list: its Upcoming card's rows (open entries, soonest due first, as the server reads them),
- * each with how far away it is due.
+ * each with how long is left until it is due or how long ago it was (dueBadge, at `now`: appNow()).
  */
-export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow[], today: string): TodayList {
-  const { titleField } = card.config as UpcomingConfig;
+export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow[], now: string): TodayList {
+  const { titleField, doneValue } = card.config as UpcomingConfig;
   const field = col.fields.find((f) => f.key === titleField);
   return {
     kind: "todo",
     items: rows.map((r) => {
-      const rel = upcomingRelative(today, r);
+      const badge = dueBadge(now, r, { done: doneValue != null && r.status === String(doneValue) });
       return {
         id: r.id,
         title: formatValue(r.title, field) || "Untitled",
         meta: "",
-        trailing: rel.label,
-        late: rel.tone === "bad",
-        due: rel.tone,
+        trailing: badge?.label ?? "",
+        trailingLabel: badge?.a11y,
+        late: badge?.tone === "late",
+        due: badge?.tone,
       };
     }),
   };

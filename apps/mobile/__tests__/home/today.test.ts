@@ -201,31 +201,37 @@ describe("todoList", () => {
     statusField: "status",
     doneValue: "done",
   });
-  const due = (id: string, title: unknown, date: string, total: number, overdue = false): UpcomingRow => ({
-    id,
-    title,
-    date,
-    time: null,
-    status: "todo",
-    overdue,
-    total,
-  });
+  const due = (
+    id: string,
+    title: unknown,
+    date: string,
+    total: number,
+    overdue = false,
+    time: string | null = null,
+    status = "todo",
+  ): UpcomingRow => ({ id, title, date, time, status, overdue, total });
 
-  it("lists the Upcoming card's rows in its order, each with how far away it is due", () => {
+  it("lists the Upcoming card's rows in its order, each with how long is left or how long ago it was due", () => {
     const rows = [
-      due("t3", "Renew road tax", "2026-10-14", 5, true),
-      due("t4", "Call TNB", "2026-10-17", 5),
-      due("t1", "Book dentist", "2026-10-18", 5),
-      due("t6", "", "2026-10-30", 5),
+      due("t3", "Renew road tax", "2026-10-14", 6, true),
+      due("t2", "Pay TNB", "2026-10-16", 6, false, "07:00"),
+      due("t5", "Water plants", "2026-10-16", 6),
+      due("t4", "Call Ali", "2026-10-16", 6, false, "15:00"),
+      due("t1", "Book dentist", "2026-10-18", 6),
+      due("t6", "", "2026-10-30", 6, false, null, "done"),
     ];
-    const list = todoList(tasks, card, rows, "2026-10-16");
+    const list = todoList(tasks, card, rows, "2026-10-16T10:00");
     expect(list.kind).toBe("todo");
-    expect(list.items.map((i) => [i.title, i.trailing, !!i.late])).toEqual([
-      ["Renew road tax", "2d overdue", true],
-      ["Call TNB", "Tomorrow", false],
-      ["Book dentist", "Sun", false],
-      ["Untitled", "in 14d", false],
+    expect(list.items.map((i) => [i.title, i.trailing, i.due, i.trailingLabel])).toEqual([
+      ["Renew road tax", "2d ago", "late", "Overdue by 2 days"],
+      ["Pay TNB", "3h ago", "late", "Overdue by 3 hours"],
+      ["Water plants", "Today", "soon", "Due today"],
+      ["Call Ali", "5h left", "soon", "Due in 5 hours"],
+      ["Book dentist", "2d left", "later", "Due in 2 days"],
+      // Done: no badge.
+      ["Untitled", "", undefined, undefined],
     ]);
+    expect(list.items.map((i) => !!i.late)).toEqual([true, true, false, false, false, false]);
   });
 });
 

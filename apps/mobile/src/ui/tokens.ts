@@ -416,24 +416,26 @@ export function InkProvider({ dark, children }: { dark: boolean; children: React
 }
 
 /** What a list badge says about its row: late, due today, or anything else. */
-export type BadgeTone = "bad" | "today" | "neutral";
+export type BadgeTone = "bad" | "soon" | "neutral";
 
 /** A badge's soft fill and its words' colour. */
 export type BadgeLook = { bg: string; text: string };
 
 /**
  * List badges (renderer/ListItem.tsx `Badge`): a soft tint of the tone with its words in the tone, deepened to read at
- * 4.5:1 on the tint. On the page: red, blue and a grey wash; on the dark band: the band's lifted red and blue over the
- * card grey; on a colour card: the card's own translucent white, with late in its re-declared red.
+ * 4.5:1 on the tint. On the page: red, a dark amber (#b45309 deepened to #a14a07, which
+ * #b45309 itself misses on the tint over the grey tiles) and a grey wash; on the dark band: the band's lifted red
+ * and a bright amber (#fbbf24) over the card grey; on a colour card: the card's own translucent white, with late in its
+ * re-declared red.
  */
 const BADGE_LIGHT: Record<BadgeTone, BadgeLook> = {
   bad: { bg: "rgba(220, 38, 38, 0.10)", text: "#b91c1c" },
-  today: { bg: "rgba(37, 99, 235, 0.10)", text: "#1d4ed8" },
+  soon: { bg: "rgba(217, 119, 6, 0.10)", text: "#a14a07" },
   neutral: { bg: "rgba(10, 10, 10, 0.05)", text: COLORS.ink2 },
 };
 const BADGE_DARK: Record<BadgeTone, BadgeLook> = {
   bad: { bg: "rgba(248, 113, 113, 0.16)", text: DARK_INK.bad },
-  today: { bg: "rgba(90, 162, 246, 0.18)", text: HOME.active },
+  soon: { bg: "rgba(251, 191, 36, 0.16)", text: DARK_INK.warn },
   neutral: { bg: "rgba(255, 255, 255, 0.08)", text: DARK_INK.ink2 },
 };
 
