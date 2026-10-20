@@ -1,6 +1,6 @@
 /**
  * The values a capture saves, made right from context the system has itself (src/lib/ingest/values.ts, parse.ts,
- * record.ts, locale.ts): text without filler, spoken prices, the tenant's currency and date order, "N each" lists,
+ * record.ts, locale.ts): text without filler, spoken prices, the tenant's currency and date order,
  * repeated takes, decimals speech-to-text dropped, the same entry sent twice, and the tenant locale profile.
  *
  * The tables are deliberately varied and made up for the test (a plant log, a reading log, a mileage log, a client
@@ -16,7 +16,7 @@ import { minorFactor, parseValues, type ParseContext } from "@/lib/ingest/parse"
 import { llmReason } from "@/lib/ingest/plan";
 import { buildRecord, cleanTextSpan, cleanTextValue, splitParts, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
-import { collapseRepeats, decimalSuspects, polishRows, recoverDecimals, sameEntry, splitEach } from "@/lib/ingest/values";
+import { collapseRepeats, decimalSuspects, polishRows, recoverDecimals, sameEntry } from "@/lib/ingest/values";
 import { describeFields, fieldOptionsSummary } from "@storelah/shared/registry/fields";
 import { currencyForRegion, localeHeaders, localeInZone, monthFirst, normalizeLocale, normalizeTimeZone, profileFromDevice, regionOfTimeZone } from "@storelah/shared/capture/locale";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
@@ -100,7 +100,7 @@ test("the transcript's text span keeps filler-like words inside a name", () => {
   assert.equal(textOf(CONTACTS, "add So Ji Sub"), "So Ji Sub");
   assert.equal(textOf(CONTACTS, "ok add Ya Ling"), "Ya Ling");
   const t = "add contact Oh Seung Min phone 0123456789";
-  assert.deepEqual(polishRows(t, parseValues(t, ctx), CONTACTS.fields, [{ name: "Oh Seung Min", phone: "0123456789" }]), [{ name: "Oh Seung Min", phone: "0123456789" }]);
+  assert.deepEqual(polishRows(t, CONTACTS.fields, [{ name: "Oh Seung Min", phone: "0123456789" }]), [{ name: "Oh Seung Min", phone: "0123456789" }]);
 });
 
 // ---------- numbers ----------
@@ -317,42 +317,6 @@ test("decimal recovery: a spoken whole number far above the person's usual amoun
 
 // ---------- lists and repeats ----------
 
-test("splitEach: 'X and Y, N each' and 'both N' are one row per item with N", () => {
-  const t1 = "scented candle and soap bar, ten each";
-  const rows1 = splitEach(t1, parseValues(t1, ctx), TILL.fields, [{ product: "scented candle and soap bar", price: 20 }]);
-  assert.deepEqual(rows1.map((r) => [r.product, r.price]), [["scented candle", 10], ["soap bar", 10]]);
-  const plants = table([field("plant", "Plant", "text"), field("water", "Water (ml)", "number")]);
-  const p2 = parseValues("fern and cactus both 150", ctx);
-  assert.deepEqual(splitEach("fern and cactus both 150", p2, plants.fields, [{ plant: "fern and cactus", water: 150 }]).map((r) => [r.plant, r.water]), [["fern", 150], ["cactus", 150]]);
-  // Rows that already match keep their names; a k × N value is corrected.
-  const t3 = "pen and notebook each 3";
-  assert.deepEqual(splitEach(t3, parseValues(t3, ctx), TILL.fields, [{ product: "pen", price: 6 }, { product: "notebook", price: 3 }]).map((r) => r.price), [3, 3]);
-  // No list, or no value next to the cue: unchanged.
-  const t4 = "two candles 10 each";
-  assert.deepEqual(splitEach(t4, parseValues(t4, ctx), TILL.fields, [{ product: "candles", price: 20 }]), [{ product: "candles", price: 20 }]);
-  const t5 = "candle and soap 20";
-  assert.deepEqual(splitEach(t5, parseValues(t5, ctx), TILL.fields, [{ product: "candle", price: 20 }]), [{ product: "candle", price: 20 }]);
-});
-
-test("splitEach: 'with' and 'plus' join a part to its item; never more rows than the model gave unless the count is certain", () => {
-  const each = (t: string, rows: Record<string, unknown>[]) => splitEach(t, parseValues(t, ctx), TILL.fields, rows).map((r) => [r.product, r.price]);
-  const t1 = "coffee with milk and toast, 5 each";
-  assert.deepEqual(each(t1, [{ product: "coffee with milk and toast", price: 10 }]), [["coffee with milk", 5], ["toast", 5]]);
-  assert.deepEqual(each(t1, [{ product: "coffee with milk", price: 5 }, { product: "toast", price: 5 }]), [["coffee with milk", 5], ["toast", 5]]);
-  const t2 = "nasi lemak with egg and teh tarik, 5 ringgit each";
-  const rows2 = each(t2, [{ product: "nasi lemak with egg and teh tarik", price: 10 }]);
-  assert.deepEqual(rows2, [["nasi lemak with egg", 5], ["teh tarik", 5]]);
-  assert.equal(rows2.reduce((a, r) => a + (r[1] as number), 0), 10);
-  const t3 = "toast plus jam and tea, 4 each";
-  assert.equal(each(t3, [{ product: "toast plus jam and tea", price: 8 }]).length, 2);
-  // Two joining words: one may be inside a name, so the model's two rows stay two.
-  const t4 = "mac and cheese and fries, 5 each";
-  assert.deepEqual(each(t4, [{ product: "mac and cheese", price: 5 }, { product: "fries", price: 5 }]), [["mac and cheese", 5], ["fries", 5]]);
-  assert.deepEqual(each(t4, [{ product: "mac and cheese and fries", price: 5 }]), [["mac and cheese and fries", 5]]);
-  // The model's own total says three items: then three.
-  assert.equal(each(t4, [{ product: "mac and cheese and fries", price: 15 }]).length, 3);
-});
-
 test("collapseRepeats: one take said again is one row; two named things stay two", () => {
   const row = { product: "rent", price: 300 };
   assert.deepEqual(collapseRepeats("Paid 300 today. Paid 300 today. Paid 300 today.", [row, row, row]), [row]);
@@ -360,17 +324,19 @@ test("collapseRepeats: one take said again is one row; two named things stay two
   assert.deepEqual(collapseRepeats("a candle and a candle", [{ product: "candle" }, { product: "candle" }]).length, 2);
 });
 
-test("polishRows cleans the model's text, splits 'each' lists and folds repeats", () => {
+test("polishRows cleans the model's text and folds repeats; an 'each' list stays as the model read it", () => {
   const t = "uh I said pen and notebook three each";
-  const out = polishRows(t, parseValues(t, ctx), TILL.fields, [{ product: "I said pen and notebook", price: 6 }]);
-  assert.deepEqual(out.map((r) => [r.product, r.price]), [["pen", 3], ["notebook", 3]]);
+  const rows = [{ product: "I said pen", price: 3 }, { product: "notebook", price: 3 }];
+  assert.deepEqual(polishRows(t, TILL.fields, rows).map((r) => [r.product, r.price]), [["pen", 3], ["notebook", 3]]);
+  // One row of the total stays one row: the EXTRACT rules ask for a row per item, the code does not rewrite it.
+  assert.deepEqual(polishRows(t, TILL.fields, [{ product: "pen and notebook", price: 6 }]).map((r) => [r.product, r.price]), [["pen and notebook", 6]]);
 });
 
 // ---------- amounts said as money that the model left out ----------
 
 const EXPENSES = table([field("item", "Item", "text"), field("cost", "Cost", "currency"), field("on", "On", "date", { defaultNow: true })]);
 const amountsOf = (rows: Record<string, unknown>[], key: string) => rows.map((r) => r[key]);
-const polish = (t: string, fields: Field[], rows: Record<string, unknown>[]) => polishRows(t, parseValues(t, ctx), fields, rows);
+const polish = (t: string, fields: Field[], rows: Record<string, unknown>[]) => polishRows(t, fields, rows);
 
 test("polishRows never adds a row: an amount the model left out stays out (visible, fixable), context amounts never become money rows", () => {
   const same = (t: string, rows: Record<string, unknown>[], fields = EXPENSES.fields) => {
@@ -394,56 +360,6 @@ test("polishRows never adds a row: an amount the model left out stays out (visib
   // Rows the model returned with said values are never dropped or changed.
   const rows = [{ item: "Taxi", cost: 12 }, { item: "museum", cost: 20 }, { item: "dinner", cost: 35 }];
   assert.deepEqual(polish("Taxi 12 dollars, museum 20 dollars, dinner 35 dollars", EXPENSES.fields, rows).map((r) => [r.item, r.cost]), rows.map((r) => [r.item, r.cost]));
-});
-
-test("splitEach: an item matches the model's row by whole words, never a word inside another", () => {
-  const t = "steak and tea and cake 4 dollars each";
-  const out = polish(t, EXPENSES.fields, [{ item: "steak", cost: 12, on: "2026-10-01" }, { item: "tea", cost: 4, on: "2026-10-02" }]);
-  assert.deepEqual(out.map((r) => [r.item, r.cost, r.on]), [["steak", 4, "2026-10-01"], ["tea", 4, "2026-10-02"], ["cake", 4, "2026-10-01"]]);
-  const t2 = "pencil and pen and eraser 2 dollars each";
-  const out2 = polish(t2, EXPENSES.fields, [{ item: "pencil", cost: 6, on: "2026-10-01" }, { item: "pen", cost: 2, on: "2026-10-02" }]);
-  assert.deepEqual(out2.map((r) => [r.item, r.on]), [["pencil", "2026-10-01"], ["pen", "2026-10-02"], ["eraser", "2026-10-01"]]);
-});
-
-test("splitEach: an item matches the model's row in singular or plural", () => {
-  const t = "cakes and tea and bun 4 dollars each";
-  const out = polish(t, EXPENSES.fields, [{ item: "cake", cost: 12, on: "2026-10-01" }, { item: "tea", cost: 4, on: "2026-10-02" }]);
-  assert.deepEqual(out.map((r) => [r.item, r.cost, r.on]), [["cakes", 4, "2026-10-01"], ["tea", 4, "2026-10-02"], ["bun", 4, "2026-10-01"]]);
-  const t2 = "cake and tea and bun 4 dollars each";
-  const out2 = polish(t2, EXPENSES.fields, [{ item: "tea", cost: 12, on: "2026-10-01" }, { item: "cakes", cost: 4, on: "2026-10-03" }]);
-  assert.deepEqual(out2.map((r) => [r.item, r.on]), [["cake", "2026-10-03"], ["tea", "2026-10-01"], ["bun", "2026-10-01"]]);
-});
-
-test("splitEach: an item the model read keeps its own date and choices; only an unread item takes the list's", () => {
-  const t = "Pens and folders and tape, 3 dollars each";
-  const out = polish(t, EXPENSES.fields, [{ item: "Pens", cost: 9, on: "2026-10-01" }, { item: "tape", cost: 3, on: "2026-10-02" }]);
-  assert.deepEqual(out.map((r) => [r.item, r.cost, r.on]), [["Pens", 3, "2026-10-01"], ["folders", 3, "2026-10-01"], ["tape", 3, "2026-10-02"]]);
-});
-
-test("a reading said after a measurement word is never money and never a row of its own (car, gym, reading)", () => {
-  const SERVICE = [field("job", "Job", "text"), field("cost", "Cost", "currency"), field("odometer", "Odometer", "number", { unit: "km" })];
-  const SERVICE_NO_ODO = [field("job", "Job", "text"), field("cost", "Cost", "currency")];
-  const GYM = [field("session", "Session", "text"), field("fee", "Fee", "currency"), field("bodyweight", "Bodyweight", "number", { unit: "kg" })];
-  const BOOKS = [field("title", "Title", "text"), field("price", "Price", "currency"), field("pages", "Pages", "number")];
-  // The model split the reading into a money row: it goes to the field its word names, and the extra row goes.
-  let t = "engine oil and filter at the workshop RM 230, odometer 46000";
-  assert.deepEqual(polish(t, SERVICE, [{ job: "engine oil and filter", cost: 230 }, { job: "odometer", cost: 46000 }]), [{ job: "engine oil and filter", cost: 230, odometer: 46000 }]);
-  // Already held by the reading's own field: the duplicate money row goes, nothing is added again.
-  assert.deepEqual(polish(t, SERVICE, [{ job: "engine oil and filter", cost: 230, odometer: 46000 }, { job: "odometer", cost: 46000 }]), [{ job: "engine oil and filter", cost: 230, odometer: 46000 }]);
-  // No field for it: still not money, and still no row of its own (with or without a value).
-  assert.deepEqual(polish(t, SERVICE_NO_ODO, [{ job: "engine oil and filter", cost: 230 }, { job: "odometer", cost: 46000 }]), [{ job: "engine oil and filter", cost: 230 }]);
-  assert.deepEqual(polish(t, SERVICE_NO_ODO, [{ job: "engine oil and filter", cost: 230 }, { job: "odometer", cost: null }]), [{ job: "engine oil and filter", cost: 230 }]);
-  // A money value nobody said is the amount said with its currency, never the reading.
-  assert.deepEqual(polish(t, SERVICE_NO_ODO, [{ job: "engine oil and filter", cost: 46230 }]).map((r) => r.cost), [230]);
-  // The model's right reading is kept as it is.
-  assert.deepEqual(polish(t, SERVICE, [{ job: "engine oil and filter", cost: 230, odometer: 46000 }]), [{ job: "engine oil and filter", cost: 230, odometer: 46000 }]);
-  t = "gym day pass RM 15, bodyweight 72 kg";
-  assert.deepEqual(polish(t, GYM, [{ session: "gym day pass", fee: 15 }, { session: "bodyweight", fee: 72 }]), [{ session: "gym day pass", fee: 15, bodyweight: 72 }]);
-  t = "Bought Middlemarch for $18, pages 880";
-  assert.deepEqual(polish(t, BOOKS, [{ title: "Middlemarch", price: 18 }, { title: "pages", price: 880 }]), [{ title: "Middlemarch", price: 18, pages: 880 }]);
-  // A price said without its currency after an item name is still a price.
-  t = "nasi lemak RM 10, teh tarik 3";
-  assert.deepEqual(polish(t, BOOKS, [{ title: "nasi lemak", price: 10 }, { title: "teh tarik", price: 3 }]).map((r) => r.price), [10, 3]);
 });
 
 test("sameEntry: only the identical entry, never a similar one", () => {

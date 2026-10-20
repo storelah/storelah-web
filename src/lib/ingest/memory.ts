@@ -202,7 +202,7 @@ const SHOWN_ROWS = 2;
 /**
  * The similar past entries of one table as EXTRACT is shown them: what each said and its stored rows without the
  * numbers it did not say (a jar's target, a running total came from somewhere else: shown, they get copied into the new
- * row). The only past numbers the model can have copied, so the polish checks its rows against these (values.ts).
+ * row). The model cannot copy a number it is never shown, so its numbers are trusted as it returns them (values.ts).
  */
 export function shownEntries(col: { id: string; fields: Pick<Field, "key" | "type">[] }, similar: PastEntry[]): { transcript: string; rows: Record<string, unknown>[] }[] {
   const numeric = new Set(col.fields.filter((f) => f.type === "number" || f.type === "currency").map((f) => f.key));

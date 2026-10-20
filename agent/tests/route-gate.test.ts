@@ -297,6 +297,8 @@ test("money direction from the entry's grammar: who owes or pays whom, not a phr
   for (const t of ["Saya hutang adik saya 50", "semalam saya hutang kawan 20"]) assert.equal(entryDirection(t), "out", t);
   // A capital that only starts the sentence, on a word that heads the speaker's own debt, is not a person.
   for (const t of ["Jumlah hutang saya 500", "Total hutang saya RM500", "Kereta hutang saya 300"]) assert.equal(entryDirection(t), null, t);
+  // An acronym in capitals names an institution, not a person owing the speaker.
+  for (const t of ["PTPTN hutang saya 300", "semalam MARA hutang saya 200"]) assert.equal(entryDirection(t), null, t);
   assert.ok(againstDirection("in", "out"));
   assert.ok(!againstDirection("in", null) && !againstDirection(null, "out") && !againstDirection("out", "out"));
   // The fit factor moves "<someone> owes me" from a table that pays out to the one that takes money in.

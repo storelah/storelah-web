@@ -1,8 +1,7 @@
 /**
  * Value extraction and text cleanup (src/lib/ingest/parse.ts, homophones.ts, names.ts, values.ts): spoken fractions,
  * a day of the month said as an ordinal, number words inside a name, currency names with a qualifier, "the blue one",
- * a homophone where the amount goes, name fields holding the noun phrase, and the model's numbers checked against
- * what was said.
+ * a homophone where the amount goes, name fields holding the noun phrase, and the model's numbers kept as it read them.
  *
  * The tables are made up for the test and deliberately varied (a herb garden, a savings pot, a corner shop, freelance
  * billing, a to-do list, a reading log, a travel wallet): every rule must hold for any table, not for one app.
@@ -15,7 +14,7 @@ import { buildRecord, cleanTextSpan, cleanTextValue, type Clock } from "@/lib/in
 import type { RecordTable } from "@/lib/ingest/types";
 import { numberContext, repairNumberHomophones, repairPhraseEnd } from "@/lib/ingest/homophones";
 import { learnedLeads, nameFields, namesPerson, namesThing, nounPhrase } from "@/lib/ingest/names";
-import { groundNumbers, keepPlaced, oneTake, polishRows } from "@/lib/ingest/values";
+import { keepPlaced, oneTake, polishRows } from "@/lib/ingest/values";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
 
 const clock: Clock = { today: "2026-10-06", now: "2026-10-06T12:00:00+08:00" };
@@ -276,87 +275,21 @@ test("a hedge goes with its value, a reminder's preamble is not the task, punctu
   assert.equal(span("book about birds 12 ringgit"), "book about birds");
 });
 
-// ---------- the model's numbers checked against what was said ----------
+// ---------- the model's numbers kept as it read them ----------
 
-test("a number the entry never said is not copied from the person's earlier rows", () => {
-  const t = "add twenty to the bike pot";
-  const past = [{ pot: "bike", goal: 800, saved: 120 }];
-  const out = groundNumbers(POTS.fields, [{ pot: "bike", goal: 800, saved: 20 }], parseValues(t, ctx), past);
-  assert.deepEqual(out.rows, [{ pot: "bike", goal: null, saved: 20 }]);
-  assert.deepEqual(out.fixes, [{ field: "goal", from: 800, to: null, why: "copied" }]);
-  // Said in another unit is still said: 1.5 litres is 1500 ml, whatever the earlier rows hold.
-  const w = "gave the mint 1.5 litres";
-  assert.deepEqual(groundNumbers(HERBS.fields, [{ herb: "mint", water_ml: 1500 }], parseValues(w, ctx), [{ water_ml: 1500 }]).rows, [{ herb: "mint", water_ml: 1500 }]);
-  // A number nobody had before is the model's own reading and is kept.
-  assert.deepEqual(groundNumbers(POTS.fields, [{ pot: "bike", goal: 950 }], parseValues("bike pot", ctx), past).rows, [{ pot: "bike", goal: 950 }]);
-  // A count said in words the parser does not read is said, whatever the earlier rows hold.
-  const FRUIT = table([field("item", "Item", "text"), field("qty", "Qty", "number"), field("price", "Price", "currency")]);
-  const before = [{ item: "mango", qty: 2, price: 4 }, { item: "eggs", qty: 6, price: 7 }];
-  for (const [t, qty] of [["bought a couple of mangoes for RM5", 2], ["a pair of socks RM12", 2], ["half a dozen eggs RM7", 6]] as const) {
-    const out = groundNumbers(FRUIT.fields, [{ item: "x", qty, price: Number(/\d+/.exec(t)![0]) }], parseValues(t, ctx), before, t);
-    assert.equal(out.rows[0].qty, qty, t);
-  }
-  // The count word names its count only: a price nobody said is still a copy ("double espresso" says no price).
-  const CAFE = table([field("drink", "Drink", "text"), field("price", "Price", "currency")]);
-  const espresso = "double espresso";
-  const copied = groundNumbers(CAFE.fields, [{ drink: "double espresso", price: 9 }], parseValues(espresso, ctx), [{ drink: "latte", price: 9 }], espresso);
-  assert.equal(copied.rows[0].price, null);
-  assert.deepEqual(copied.fixes, [{ field: "price", from: 9, to: null, why: "copied" }]);
-  // A count field holding a number other than the one the word names is still checked.
-  const six = "a couple of eggs";
-  assert.equal(groundNumbers(FRUIT.fields, [{ item: "eggs", qty: 6 }], parseValues(six, ctx), before, six).rows[0].qty, null);
-  // The count the word names is kept.
-  const eggs = "a couple of eggs";
-  assert.equal(groundNumbers(FRUIT.fields, [{ item: "eggs", qty: 2 }], parseValues(eggs, ctx), before, eggs).rows[0].qty, 2);
-});
-
-test("polishRows checks copies only against the numbers the model was shown", () => {
-  const FRUIT = table([field("item", "Item", "text"), field("qty", "Qty", "number"), field("price", "Price", "currency")]);
-  const t = "mangoes RM5";
-  // The newest rows reach EXTRACT without their numbers: a value they hold cannot have been copied from them.
-  const recent = [{ item: "mango", qty: 3, price: 4 }];
-  assert.equal(polishRows(t, parseValues(t, ctx), FRUIT.fields, [{ item: "mangoes", qty: 3, price: 5 }], { recent })[0].qty, 3);
-  // A similar entry's number it said was shown, and is not this entry's.
-  assert.equal(polishRows(t, parseValues(t, ctx), FRUIT.fields, [{ item: "mangoes", qty: 3, price: 5 }], { recent, shown: [{ item: "mango", qty: 3, price: 4 }] })[0].qty, null);
-});
-
-test("two numbers said apart are never one decimal; the later one is the item's", () => {
-  const t = "Thirty one ringgit soap, six ringgit, and candles, nine.";
-  const parsed = parseValues(t, ctx);
-  const out = groundNumbers(SHOP.fields, [{ product: "soap", price: 31.06 }, { product: "candles", price: 9 }], parsed);
-  assert.deepEqual(out.rows.map((r) => r.price), [6, 9]);
-  // A price said as one ("twelve fifty") is one parsed value and is left alone.
-  const one = "candle twelve fifty ringgit";
-  assert.deepEqual(groundNumbers(SHOP.fields, [{ product: "candle", price: 12.5 }], parseValues(one, ctx)).rows[0].price, 12.5);
-  // Fused as tenths ("thirty one … six" read as 31.6) is the same mistake.
-  const tenths = groundNumbers(SHOP.fields, [{ product: "soap", price: 31.6 }, { product: "candles", price: 9 }], parsed);
-  assert.deepEqual(tenths.rows.map((r) => r.price), [6, 9]);
-  assert.equal(tenths.fixes[0].why, "fused");
-});
-
-test("a decimal written after a comma is one number: read in the tenant's locale, and never unfused", () => {
+test("a decimal written after a comma is one number, read in the tenant's locale", () => {
   const at = (locale: string, currency: string): ParseContext => ({ ...ctx, locale, currency });
-  const STOCK = table([field("item", "Item", "text"), field("qty", "Quantity", "number", { unit: "kg" })]);
-  const cases: [string, ParseContext, RecordTable, Record<string, unknown>, string, number][] = [
-    ["Kartoffeln 3,5 kg", at("de-DE", "EUR"), STOCK, { item: "Kartoffeln", qty: 3.5 }, "qty", 3.5],
-    ["Kaffee 2,5 Euro", at("de-DE", "EUR"), SHOP, { product: "Kaffee", price: 2.5 }, "price", 2.5],
-    ["kopi 2,50 €", at("id-ID", "EUR"), SHOP, { product: "kopi", price: 2.5 }, "price", 2.5],
-    ["Miete 1.234,50 €", at("de-DE", "EUR"), SHOP, { product: "Miete", price: 1234.5 }, "price", 1234.5],
+  const cases: [string, ParseContext, number][] = [
+    ["Kartoffeln 3,5 kg", at("de-DE", "EUR"), 3.5],
+    ["Kaffee 2,5 Euro", at("de-DE", "EUR"), 2.5],
+    ["kopi 2,50 €", at("id-ID", "EUR"), 2.5],
+    ["Miete 1.234,50 €", at("de-DE", "EUR"), 1234.5],
     // The point is that locale's thousands group: dot groups of three with no comma after are one whole number.
-    ["kopi Rp25.000", at("id-ID", "IDR"), SHOP, { product: "kopi", price: 25000 }, "price", 25000],
-    ["Kaffee 12.500 Euro", at("de-DE", "EUR"), SHOP, { product: "Kaffee", price: 12500 }, "price", 12500],
-    ["sewa 1.250.000 rupiah", at("id-ID", "IDR"), SHOP, { product: "sewa", price: 1250000 }, "price", 1250000],
+    ["kopi Rp25.000", at("id-ID", "IDR"), 25000],
+    ["Kaffee 12.500 Euro", at("de-DE", "EUR"), 12500],
+    ["sewa 1.250.000 rupiah", at("id-ID", "IDR"), 1250000],
   ];
-  for (const [text, c, t, row, key, v] of cases) {
-    const p = parseValues(text, c);
-    assert.ok(p.candidates.some((x) => x.value === v), `${text}: parsed as one number`);
-    // And a parser told another locale (the tenant's profile not adopted yet) still never makes it the later digits.
-    for (const q of [p, parseValues(text, ctx)]) {
-      const g = groundNumbers(t.fields, [row], q, [], text);
-      assert.equal(g.rows[0][key], v, text);
-      assert.deepEqual(g.fixes, [], text);
-    }
-  }
+  for (const [text, c, v] of cases) assert.ok(parseValues(text, c).candidates.some((x) => x.value === v), `${text}: parsed as one number`);
   // A point locale reads the comma as thousands, as before; three digits after a comma stay thousands everywhere.
   assert.deepEqual(of("rent 1,234 ringgit", "amount"), [1234]);
   assert.deepEqual(of("Miete 1,500 Euro", "amount", at("de-DE", "EUR")), [1500]);
@@ -365,66 +298,7 @@ test("a decimal written after a comma is one number: read in the tenant's locale
   assert.equal(built(SHOP, "kopi Rp25.000", at("id-ID", "IDR")).price, 25000);
   assert.equal(built(SHOP, "Kaffee 12.500 Euro", at("de-DE", "EUR")).price, 12500);
   // Two numbers said apart with a space after the comma are still two.
-  const apart = "Kaffee 22 Euro, 5 Euro";
-  assert.equal(groundNumbers(SHOP.fields, [{ product: "Kaffee", price: 22.5 }], parseValues(apart, at("de-DE", "EUR")), [], apart).rows[0].price, 5);
-});
-
-test("a fraction nobody said is not added to a said number", () => {
-  const t = "candle 14 and a mug 2";
-  const out = groundNumbers(SHOP.fields, [{ product: "candle", price: 14.5 }, { product: "mug", price: 2 }], parseValues(t, ctx), [], t);
-  assert.deepEqual(out.rows.map((r) => r.price), [14, 2]);
-  assert.deepEqual(out.fixes, [{ field: "price", from: 14.5, to: 14, why: "fraction" }]);
-  // Said with its fraction, it is kept.
-  const half = "candle 14 and a half";
-  assert.equal(groundNumbers(SHOP.fields, [{ product: "candle", price: 14.5 }], parseValues(half, ctx)).rows[0].price, 14.5);
-  // A decimal the parser read apart ("one point five", "1 1/2") is the model's to read.
-  for (const t of ["candle one point five", "candle 1 1/2"]) {
-    assert.equal(groundNumbers(SHOP.fields, [{ product: "candle", price: 1.5 }], parseValues(t, ctx), [], t).rows[0].price, 1.5, t);
-  }
-  // A fraction said after the number and its unit, or before the unit, is said however the parser read it: as its own
-  // value ("and a half", "three quarter"), as a date ("1/2") or not at all ("½", "and a quarter").
-  const STUDY = table([field("subject", "Subject", "text"), field("hours", "Hours", "number", { unit: "h" })]);
-  const STOCK = table([field("item", "Item", "text"), field("qty", "Quantity", "number")]);
-  const saidFractions: [RecordTable, string, Record<string, unknown>[], string, number][] = [
-    [STUDY, "maths 2 hours and a half, physics 1 hour", [{ subject: "maths", hours: 2.5 }, { subject: "physics", hours: 1 }], "hours", 2.5],
-    [STOCK, "chicken 1 kilo and a half", [{ item: "chicken", qty: 1.5 }], "qty", 1.5],
-    [STUDY, "worked six and three quarter hours", [{ subject: "work", hours: 6.75 }], "hours", 6.75],
-    [STOCK, "used 1 and 1/2 cups", [{ item: "flour", qty: 1.5 }], "qty", 1.5],
-    [STOCK, "sugar 2 and ½ cups", [{ item: "sugar", qty: 2.5 }], "qty", 2.5],
-    [STOCK, "rice 2 kg and a quarter", [{ item: "rice", qty: 2.25 }], "qty", 2.25],
-    [STOCK, "jogged 1 jam setengah", [{ item: "jog", qty: 1.5 }], "qty", 1.5],
-  ];
-  for (const [t, text, rows, key, v] of saidFractions) {
-    const p = parseValues(text, ctx);
-    const g = groundNumbers(t.fields, rows, p, [], text);
-    assert.equal(g.rows[0][key], v, text);
-    assert.deepEqual(g.fixes, [], text);
-    assert.equal(polishRows(text, p, t.fields, rows)[0][key], v, text);
-  }
-  // A whole part another row already holds as said is not taken twice.
-  const both = "candle 14 and mug 14";
-  assert.deepEqual(groundNumbers(SHOP.fields, [{ product: "candle", price: 14 }, { product: "mug", price: 14.5 }], parseValues(both, ctx)).rows.map((r) => r.price), [14, 14.5]);
-});
-
-test("a compound measure said in two units is the model's one decimal, not a fraction nobody said", () => {
-  const STUDY = table([field("subject", "Subject", "text"), field("notes", "Notes", "text"), field("hours", "Hours", "number", { unit: "h" })]);
-  const WALKS = table([field("route", "Route", "text"), field("km", "Distance", "number", { unit: "km" })]);
-  const BABY = table([field("weight", "Weight", "number", { unit: "kg" })]);
-  const cases: [RecordTable, string, string, number][] = [
-    [STUDY, "studied maths for 2 hours 30 minutes", "hours", 2.5],
-    [STUDY, "ran 1 hour 30 minutes", "hours", 1.5],
-    [STUDY, "read 2 hours and 15 minutes", "hours", 2.25],
-    [WALKS, "walked 2 km 500 m", "km", 2.5],
-    [BABY, "baby weighs 3 kg 200 g", "weight", 3.2],
-  ];
-  for (const [t, text, key, v] of cases) {
-    const out = groundNumbers(t.fields, [{ [key]: v }], parseValues(text, ctx), [], text);
-    assert.equal(out.rows[0][key], v, text);
-    assert.deepEqual(out.fixes, [], text);
-  }
-  // Two prices said apart are still not one decimal, and an item between two numbers is not a smaller unit.
-  const t = "candle 14 and a mug 2";
-  assert.deepEqual(groundNumbers(SHOP.fields, [{ product: "candle", price: 14.5 }, { product: "mug", price: 2 }], parseValues(t, ctx), [], t).rows.map((r) => r.price), [14, 2]);
+  assert.deepEqual(of("Kaffee 22 Euro, 5 Euro", "amount", at("de-DE", "EUR")), [22, 5]);
 });
 
 test("one take said again is read once; a number said twice or two things named alike are not a repeat", () => {
@@ -449,13 +323,11 @@ test("the value the record builder placed is kept when the model's one row dropp
   assert.deepEqual(keepPlaced(POTS.fields, two, fast), two);
 });
 
-test("polishRows applies the name and number checks to the model's rows", () => {
+test("polishRows applies the name checks to the model's rows", () => {
   const t = "uh watered the rosemary, about 250ml";
-  const out = polishRows(t, parseValues(t, ctx), HERBS.fields, [{ herb: "watered the rosemary", water_ml: 250, when: null }]);
+  const out = polishRows(t, HERBS.fields, [{ herb: "watered the rosemary", water_ml: 250, when: null }]);
   assert.equal(out[0].herb, "rosemary");
-  const j = "put thirty into the camera pot";
-  const rows = polishRows(j, parseValues(j, ctx), POTS.fields, [{ pot: "camera", goal: 2000, saved: 450 }], { shown: [{ pot: "camera", goal: 2000, saved: 450 }] });
-  assert.deepEqual(rows, [{ pot: "camera", goal: null, saved: null }]);
+  assert.equal(out[0].water_ml, 250);
 });
 
 test("the EXTRACT prompt states the value rules for any table", () => {
@@ -465,6 +337,9 @@ test("the EXTRACT prompt states the value rules for any table", () => {
   assert.match(prompt, /holds only the noun phrase that names it/);
   assert.match(prompt, /ordinal .* is a date/);
   assert.match(prompt, /never take a value from the earlier entries/);
+  assert.match(prompt, /is the amount said, not the new balance/);
+  assert.match(prompt, /N each for k things is k rows of N/);
+  assert.match(prompt, /measurement word .* never to a money field/);
 });
 
 // ---------- one reading for the fast path and the LLM; no value nobody said ----------
@@ -508,74 +383,27 @@ test("tree before an amount of its own is the tree: 'Bought Christmas tree 120 r
   }
 });
 
-test("a running total of a shown balance becomes the amount said; nothing else the model worked out is touched", () => {
-  const JARS = table([field("jar", "Jar", "text"), field("amount", "Amount", "currency"), field("date", "Date", "date", { defaultNow: true })]);
-  const GOALS = table([field("goal", "Goal", "text"), field("target", "Target", "currency"), field("added", "Added", "currency")]);
-  const FUND = table([field("fund", "Fund", "text"), field("deposit", "Deposit", "currency"), field("note", "Note", "text")]);
-  // The model added the said amount to (or took it from) the balance an earlier row it was shown holds.
-  const cases: [RecordTable, string, Record<string, unknown>, string, number, Record<string, unknown>][] = [
-    [JARS, "put fifty into the holiday jar", { jar: "holiday", amount: 1250 }, "amount", 50, { jar: "holiday", amount: 1200 }],
-    [JARS, "added 30 ringgit to the rainy day jar", { jar: "rainy day", amount: 530 }, "amount", 30, { jar: "rainy day", amount: 500 }],
-    [JARS, "took 100 out of the holiday jar", { jar: "holiday", amount: 1100 }, "amount", 100, { jar: "holiday", amount: 1200 }],
-    [GOALS, "put twenty five into the bike goal", { goal: "bike", added: 325 }, "added", 25, { goal: "bike", added: 300 }],
-    [FUND, "deposit 200 into the emergency fund", { fund: "emergency", deposit: 4200 }, "deposit", 200, { fund: "emergency", deposit: 4000 }],
+test("polishRows never changes the model's numbers: totals, decimals, fractions, copies and lists are the model's reading", () => {
+  const JARS = table([field("jar", "Jar", "text"), field("amount", "Amount", "currency")]);
+  const FRUIT = table([field("item", "Item", "text"), field("qty", "Qty", "number"), field("price", "Price", "currency")]);
+  const STUDY = table([field("subject", "Subject", "text"), field("hours", "Hours", "number", { unit: "h" })]);
+  const CAR = table([field("job", "Job", "text"), field("cost", "Cost", "currency"), field("odometer", "Odometer", "number", { unit: "km" })]);
+  const cases: [RecordTable, string, Record<string, unknown>[]][] = [
+    [JARS, "put fifty into the holiday jar", [{ jar: "holiday", amount: 1250 }]],
+    [SHOP, "Thirty one ringgit soap, six ringgit, and candles, nine.", [{ product: "soap", price: 31.06 }, { product: "candles", price: 9 }]],
+    [SHOP, "candle 14 and a mug 2", [{ product: "candle", price: 14.5 }, { product: "mug", price: 2 }]],
+    [POTS, "add twenty to the bike pot", [{ pot: "bike", goal: 800, saved: 20 }]],
+    [FRUIT, "mangoes and apples, ten each", [{ item: "mangoes and apples", qty: null, price: 20 }]],
+    [STUDY, "studied maths for 2 hours 30 minutes", [{ subject: "maths", hours: 2.5 }]],
+    [CAR, "service RM 230, odometer 46000", [{ job: "service", cost: 46000, odometer: null }]],
   ];
-  for (const [t, said, row, key, v, before] of cases) {
-    const g = groundNumbers(t.fields, [row], parseValues(said, ctx), [before], said);
-    assert.equal(g.rows[0][key], v, said);
-    assert.deepEqual(g.fixes, [{ field: key, from: row[key], to: v, why: "unsaid" }], said);
-    // Shown to EXTRACT with its numbers, or a newest row (DECIDE sees its numbers): either is a balance the model had.
-    assert.equal(polishRows(said, parseValues(said, ctx), t.fields, [row], { shown: [before] })[0][key], v, said);
-    assert.equal(polishRows(said, parseValues(said, ctx), t.fields, [row], { recent: [before] })[0][key], v, said);
-    // No earlier row holds a balance it fits: the model's value is kept.
-    assert.equal(polishRows(said, parseValues(said, ctx), t.fields, [row])[0][key], row[key], said);
+  const nums = (rows: Record<string, unknown>[], t: RecordTable) => rows.map((r) => t.fields.filter((f) => f.type === "number" || f.type === "currency").map((f) => r[f.key] ?? null));
+  for (const [t, said, rows] of cases) {
+    const recent = rows.map((r) => ({ ...r }));
+    for (const past of [{}, { recent }, { said: [{ transcript: said, rows: recent }], recent }]) {
+      const out = polishRows(said, t.fields, rows, past);
+      assert.deepEqual(nums(out, t), nums(rows, t), said);
+    }
   }
-  // Two said amounts that could each be it: the model's value is kept, nothing is guessed.
-  const two = "moved 40 from the trip jar and 60 from the gift jar";
-  assert.equal(groundNumbers(JARS.fields, [{ jar: "trip", amount: 1100 }], parseValues(two, ctx), [{ amount: 1060 }, { amount: 1040 }], two).rows[0].amount, 1100);
-  // The entry's own arithmetic is the model's, even when an earlier row happens to hold one of its numbers.
-  const SALARY = table([field("what", "What", "text"), field("amount", "Amount", "currency")]);
-  const net = "salary 5000 minus 500";
-  assert.equal(groundNumbers(SALARY.fields, [{ what: "salary", amount: 4500 }], parseValues(net, ctx), [{ amount: 5000 }], net).rows[0].amount, 4500);
-  // The past-rows protection still comes first: the jar's old target the model copied is null.
-  const t = "add twenty to the bike pot";
-  assert.deepEqual(groundNumbers(POTS.fields, [{ pot: "bike", goal: 800, saved: 20 }], parseValues(t, ctx), [{ pot: "bike", goal: 800, saved: 120 }], t).rows[0], { pot: "bike", goal: null, saved: 20 });
 });
 
-test("a value the model worked out from the entry is kept: unit conversions, sums, differences, percentages, durations", () => {
-  const LEAVE = table([field("what", "What", "text"), field("days", "Days", "number")]);
-  const WEIGHT = table([field("note", "Note", "text"), field("kg", "Weight lost", "number", { unit: "kg" })]);
-  const FAST = table([field("what", "What", "text"), field("hours", "Hours", "number", { unit: "h" })]);
-  const RUNS = table([field("run", "Run", "text"), field("km", "Distance", "number", { unit: "km" })]);
-  const MONEY = table([field("what", "What", "text"), field("amount", "Amount", "currency")]);
-  const SLEEP = table([field("what", "What", "text"), field("hours", "Hours slept", "number")]);
-  const BOOK = table([field("book", "Book", "text"), field("pages", "Pages read", "number")]);
-  const cases: [RecordTable, string, Record<string, unknown>, string, Record<string, unknown>[]][] = [
-    [LEAVE, "holiday 2 weeks", { what: "holiday", days: 14 }, "days", [{ days: 5 }, { days: 3 }]],
-    [WEIGHT, "lost 5 lbs", { note: "lost", kg: 2.27 }, "kg", [{ kg: 1 }, { kg: 0.5 }]],
-    [FAST, "fasted 1 day", { what: "fasted", hours: 24 }, "hours", [{ hours: 16 }, { hours: 18 }]],
-    [RUNS, "ran 5 miles", { run: "ran", km: 8.05 }, "km", [{ km: 10 }, { km: 5 }]],
-    [MONEY, "rent one point two k", { what: "rent", amount: 1200 }, "amount", [{ amount: 1150 }, { amount: 300 }]],
-    [MONEY, "salary 5000 minus 500", { what: "salary", amount: 4500 }, "amount", [{ amount: 4800 }, { amount: 200 }]],
-    [MONEY, "lunch RM 12 and tip 10 percent", { what: "lunch", amount: 13.2 }, "amount", [{ amount: 15 }, { amount: 8.5 }]],
-    [SLEEP, "slept from 11 to 7", { what: "slept", hours: 8 }, "hours", [{ hours: 6 }, { hours: 7.5 }]],
-    [BOOK, "pages 10 to 45", { book: "book", pages: 35 }, "pages", [{ pages: 20 }, { pages: 12 }]],
-  ];
-  for (const [t, said, row, key, before] of cases) {
-    const parsed = parseValues(said, ctx);
-    const g = groundNumbers(t.fields, [row], parsed, before, said);
-    assert.equal(g.rows[0][key], row[key], said);
-    assert.deepEqual(g.fixes, [], said);
-    assert.equal(polishRows(said, parsed, t.fields, [row], { shown: before, recent: before })[0][key], row[key], said);
-    assert.equal(polishRows(said, parsed, t.fields, [row])[0][key], row[key], said);
-  }
-  // Worked out from what was said is kept as before: a per-item split, a k × N total, the total of the amounts said, a count word.
-  const BOOKSHOP = table([field("item", "Item", "text"), field("qty", "Qty", "number"), field("price", "Price", "currency")]);
-  const kept: [RecordTable, string, Record<string, unknown>, string][] = [
-    [BOOKSHOP, "3 notebooks for 30 ringgit", { item: "notebooks", qty: 3, price: 10 }, "price"],
-    [BOOKSHOP, "4 pens at 2.50 each", { item: "pens", qty: 4, price: 10 }, "price"],
-    [SHOP, "cake 12 ringgit and candles 3 ringgit", { product: "cake and candles", price: 15 }, "price"],
-    [BOOKSHOP, "a couple of mangoes for 10 ringgit", { item: "mangoes", qty: 2, price: 5 }, "price"],
-  ];
-  for (const [t, said, row, key] of kept) assert.equal(groundNumbers(t.fields, [row], parseValues(said, ctx), [], said).rows[0][key], row[key], said);
-});

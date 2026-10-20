@@ -53,8 +53,8 @@ const OWED_TO_SPEAKER = new RegExp(String.raw`(?:^|[^\p{L}])(?:owes?|owed|owing)
 const HUTANG_SPEAKER = /(\p{L}+)\s+(?:ber)?hutang\s+(?:(?:dengan|kepada|pada)\s+)?(?:saya|aku|kami|kita)(?![\p{L}])/giu;
 /**
  * Words for other people that can owe the speaker, written in lower case ("dia hutang saya", "kawan hutang dengan saya").
- * Any capitalised word not a verb is read as a name too ("Ali hutang saya 50"). Grammar and kinship words, not anyone's
- * contacts.
+ * Any capitalised word not a verb is read as a name too ("Ali hutang saya 50"), except one written all in capitals: an
+ * acronym names an institution, not a person. Grammar and kinship words, not anyone's contacts.
  */
 const OTHER_PEOPLE = new Set([
   "dia", "mereka", "dorang", "diorang", "depa", "kawan", "member", "abang", "adik", "kakak", "akak", "mak", "emak", "ayah", "bapa", "pakcik",
@@ -100,6 +100,8 @@ function owedInMalay(transcript: string): boolean {
     if (/^(?:saya|aku|kami|kita|i|we)$/.test(lower) || DEBT_PAYING.has(lower)) continue;
     if (OTHER_PEOPLE.has(lower)) return true;
     if (!/^\p{Lu}/u.test(word)) continue;
+    // An acronym in capitals ("PTPTN hutang saya 300") names an institution the speaker owes, never a person owing them.
+    if (/^\p{Lu}{2,}$/u.test(word)) continue;
     // A capital in mid-sentence is a name ("semalam Ali hutang saya 50"). At the start of a sentence every word is
     // capitalised, so there it is a name only when it is not a word that heads the speaker's own debt.
     const before = transcript.slice(0, m.index).trimEnd();

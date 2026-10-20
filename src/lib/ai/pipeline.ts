@@ -54,7 +54,6 @@ import {
   habitShares,
   memoryShares,
   recentRows,
-  shownEntries,
   similarEntries,
   subjectWeighted,
   tenantHabits,
@@ -675,11 +674,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   if (endFix.fixes.length) transcript = endFix.text;
   const memoryCtx: DecideContext = { similar, recent: recentRowsByTable };
   const contextFor = (col: CollectionCtx) => extractContext(col, similar, recentRowsByTable);
-  // The same past entries as values: what the polish checks the model's rows against (values.ts polishRows).
+  // The same past entries as values: their wording, for the name fields (values.ts polishRows).
   const pastOf = (col: CollectionCtx): TablePast => ({
     said: similar.filter((e) => e.collectionId === col.id).map((e) => ({ transcript: e.transcript, rows: e.values })),
     recent: recentRowsByTable.get(col.id) ?? [],
-    shown: shownEntries(col, similar).flatMap((e) => e.rows),
   });
 
   // PARSE: deterministic, well under a millisecond. Its candidates feed Jev's pick questions and the fast path.
@@ -847,15 +845,12 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       // The LLM failed: the fast-path record is still better than nothing when it has anything in it.
       console.warn(`extraction failed, keeping the fast-path record: ${failureCode(extracted)}`);
       if (isBlankRecord(built.data)) throw extracted;
-      // "X and Y, N each" still becomes one row per item without the model.
-      return { rows: polishRows(text, values, col.fields, [built.data], past), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0 };
+      return { rows: polishRows(text, col.fields, [built.data], past), built, path: "fast-fallback" as const, reason, extracted: null, ms: wait, wait, attempts: 0 };
     }
     // The model's rows made right where the transcript can tell (src/lib/ingest/values.ts): text values without filler,
-    // "N each" lists one row per item, a repeated take one row, name fields their noun phrase, no number the entry
-    // did not say copied from the earlier rows the model was shown, an amount said as money that the model left out of
-    // every row kept, the value the record builder placed kept when the model's one row dropped every number, and the
-    // currency the entry named on each row.
-    const rows = keepPlaced(col.fields, polishRows(text, values, col.fields, mergeLabels(extracted.entries, labels), past), built.data).map((r) => withCurrency(col.fields, r, said?.code ?? null));
+    // a repeated take one row, name fields their noun phrase (its numbers as the model read them), the value the record
+    // builder placed kept when the model's one row dropped every number, and the currency the entry named on each row.
+    const rows = keepPlaced(col.fields, polishRows(text, col.fields, mergeLabels(extracted.entries, labels), past), built.data).map((r) => withCurrency(col.fields, r, said?.code ?? null));
     return { rows, built, path, reason, extracted, ms: extracted.ms, wait, attempts: extracted.attempts };
   };
 
@@ -1374,8 +1369,7 @@ export async function confirmCapture(tenantId: string, captureId: string, entrie
       const locale = await tenantLocale(tenantId);
       const clock = clockAt(ENTRY_TZ, cap.createdAt);
       const extracted = await extractEntries(cap.transcript, col, clock.now, locale);
-      const parsed = parseValues(cap.transcript, { ...clock, timeZone: ENTRY_TZ, currency: locale.currency, locale: locale.locale });
-      rows = polishRows(cap.transcript, parsed, col.fields, mergeLabels(extracted.entries, {})).map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable);
+      rows = polishRows(cap.transcript, col.fields, mergeLabels(extracted.entries, {})).map((r) => lenient(col.fields, withDefaults(col.fields, r, clock))).filter(usable);
       via = "extracted";
     }
   }
