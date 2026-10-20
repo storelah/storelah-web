@@ -166,24 +166,59 @@ const fieldWords = (table: RecordTable) =>
   new Set(
     table.fields.flatMap((f) => [...f.key.split(/[^\p{L}]+/u), ...f.label.split(/[^\p{L}]+/u), fieldUnit(f) ?? ""]).filter((w) => w.length > 1).map((w) => singular(w.toLowerCase())),
   );
+/** Whether the number is followed by a count classifier ("2 orang", "4 pax", "30 biji", "2 piece") or "of us" / "of kami". */
+function classifierAfter(lower: string, c: Candidate): boolean {
+  const w = wordAfter(lower, c);
+  if (w === "of") return /^\s*of\s+(?:us|kami)\b/u.test(lower.slice(c.span[1]));
+  return w !== null && CLASSIFIERS.has(w);
+}
 /**
- * Whether the word said right after an unused bare number names what it counts, so the number may stay on the fast
- * path, whether it was said before or after the values that went into fields. An
- * allow rule (anything else, unknown words included, goes to EXTRACT): never a linking, total, time, hedge, correction
- * or filler word; else a word naming one of the table's fields ("5 laps" for a laps field), a count classifier ("2
- * orang", "3 pax", "2 cups", "2 piece"), "of us" / "of kami" ("for 3 of us"), or an English plural noun that is not a
- * unit the parser measures in ("3 people", "2 tickets", "400 calories"; not "hours", "litres").
+ * Whether the word said right after an unused bare number said AFTER the values that went into fields names what it
+ * counts, so the number may stay on the fast path. An allow rule (anything else, unknown words included, goes to
+ * EXTRACT): never a linking, total, time, hedge, correction or filler word; else a word naming one of the table's
+ * fields ("5 laps" for a laps field), a count classifier ("2 orang", "3 pax", "2 cups", "2 piece"), "of us" / "of kami"
+ * ("for 3 of us"), or an English plural noun that is not a unit the parser measures in ("3 people", "2 tickets", "400
+ * calories"; not "hours", "litres").
  */
 function countedNoun(lower: string, c: Candidate, table: RecordTable): boolean {
   const w = wordAfter(lower, c);
   if (w === null) return false;
-  if (w === "of") return /^\s*of\s+(?:us|kami)\b/u.test(lower.slice(c.span[1]));
-  if (NOT_COUNTED.has(w) || hedgeWord(w)) return false;
+  if (classifierAfter(lower, c)) return true;
+  if (w === "of" || NOT_COUNTED.has(w) || hedgeWord(w)) return false;
   if (fieldWords(table).has(singular(w))) return true;
-  if (CLASSIFIERS.has(w)) return true;
   const unit = knownUnit(w);
   if (unit && !COUNT_UNITS.has(unit)) return false;
   return /^\p{L}{3,}s$/u.test(w) && !NOT_PLURAL.test(w);
+}
+/** Words said before a count that open the entry: what was done ("beli", "bought", "order") or what it is for ("for", "untuk"). */
+const COUNT_LEAD = new Set(["beli", "bought", "buy", "got", "ambil", "order", "for", "with", "untuk", "dengan", "i", "saya", "aku"]);
+/**
+ * Whether an unused bare number said BEFORE (or between) the values that went into fields opens a count, so it may
+ * stay on the fast path: by its position, not by the shape of the noun after it. It opens the entry or its clause
+ * when only fillers ("uh", "like"), a purchase or count lead ("beli", "bought", "got", "order", "for", "untuk") or a
+ * clause boundary (the start, a comma or other punctuation, "and" / "dan") stand between it and the clause's start,
+ * and a word naming something follows it, any noun, Malay or singular included ("2 roti canai 3 ringgit", "3 teh 6
+ * ringgit", "beli 3 kopi 6 ringgit", "bought 2 burgers 20 ringgit"). A number said after an item or content word
+ * ("lunch 12 drinks 5 ringgit", "kopi 2 roti 3 ringgit", "breakfast 8 lunch 15 ringgit") is an earlier item's price
+ * with the currency said once at the end, whatever noun follows it. A count classifier ("dinner 4 pax 120 ringgit",
+ * "telur 30 biji 15 ringgit", "kfc 2 piece 15") opens a count in any position: a classifier is never a price.
+ */
+function opensCount(lower: string, u: Candidate): boolean {
+  if (classifierAfter(lower, u)) return true;
+  const w = wordAfter(lower, u);
+  if (!namesSomething(w) || hedgeWord(w) || isNumberWord(w)) return false;
+  const unit = knownUnit(w);
+  if (unit && !COUNT_UNITS.has(unit)) return false;
+  // Walk back from the number: fillers and leads may stand before it; a boundary ends the clause; any other word
+  // (an item, a content word, another number) means the number follows something it may be the price of.
+  const before = lower.slice(0, u.span[0]).match(/[\p{L}\p{N}']+|[,.;:!?]/gu) ?? [];
+  for (let k = before.length - 1; k >= 0; k--) {
+    const t = before[k];
+    if (/^[,.;:!?]$/.test(t) || t === "and" || t === "dan") return true;
+    if (isFillerWord(t) || COUNT_LEAD.has(t)) continue;
+    return false;
+  }
+  return true;
 }
 /** Seconds said after a duration ("28 min 45 seconds"): the parser reads no unit, so the value is a bare number. */
 const SECONDS = /^(?:s|sec|secs|second|seconds|saat)$/;
@@ -205,8 +240,8 @@ const RANGE_LEAD = /\b(?:between|antara)\s*$/;
  *  - a range or alternatives between two numbers ("15 or 20", "15 to 20", "15-20", "antara 15 dan 20")
  *  - a multiplication between two numbers ("12 x 2", "12 times 2", "12 kali 2")
  *  - money said ("rent a grand", "lunch a dollar") while every money field is empty
- *  - a number that went into no field while others did (unusedNumberDoubt: a bare number with no counted noun after
- *    it, said before or after them, in a comma list, or of the same kind as one of them)
+ *  - a number that went into no field while others did (unusedNumberDoubt: a later bare number with no counted noun
+ *    after it, an earlier one that does not open a count, one in a comma list, or of the same kind as one of them)
  * The pipeline passes it to extractOrHold on its own, so a text reason that sent the entry first ("long text", "list
  * words") never hides it.
  */
@@ -248,10 +283,11 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
  *  - in a list of numbers, said with commas or one after another ("3 sets 10, 10, 8 reps", "3 sets 12 10 8 reps")
  *  - of the same kind as a value that went into a field: money beside money, minutes beside an hour ("1 hour 5
  *    minutes"), kg beside kg, or the same word counted ("5 cakes … 6 cakes")
- *  - a bare number said before (or between) the values that went into fields, unless the word after it is a counted
- *    noun (countedNoun: "3 coffees 15 ringgit"): a number followed by anything else may be an earlier item's price
- *    with the currency said once at the end ("breakfast 8 lunch 15 ringgit", "kopi 2 roti 3 ringgit", "nasi lemak 5,
- *    teh tarik 2 ringgit", "petrol 50 toll 10 ringgit")
+ *  - a bare number said before (or between) the values that went into fields, unless it opens a count (opensCount:
+ *    "3 coffees 15 ringgit", "2 roti canai 3 ringgit", "beli 3 kopi 6 ringgit", or a classifier anywhere: "dinner 4
+ *    pax 120 ringgit"): a number said after an item or content word may be an earlier item's price with the currency
+ *    said once at the end ("breakfast 8 lunch 15 ringgit", "kopi 2 roti 3 ringgit", "lunch 12 drinks 5 ringgit",
+ *    "nasi lemak 5, teh tarik 2 ringgit", "petrol 50 toll 10 ringgit")
  * A count said with its unit before the values ("2 piece kfc 15", "beli 3 kg ayam 30 ringgit", "telur 30 biji 15
  * ringgit", "petrol 40 litres 80") is a quantity, not a bare number, and stays fast unless a rule above names it.
  */
@@ -281,7 +317,8 @@ function unusedNumberDoubt(table: RecordTable, lower: string, numeric: Candidate
     if (u.role === "number" && numeric.some((c) => c !== u && /^\s*,\s*$/.test(lower.slice(u.span[1], c.span[0])))) return "a list of numbers went into no field";
     if (bare(u) && numeric.some((c) => c !== u && (gapOnlySpace(u, c) || (bare(c) && gapOnlySpace(c, u))))) return "a list of numbers went into no field";
     if (u.span[0] >= lastPlaced && u.role === "amount") return "a later number went into no field";
-    if (u.role === "number" && !countedNoun(lower, u, table)) return u.span[0] >= lastPlaced ? "a later number went into no field" : "an earlier number went into no field";
+    if (u.role === "number" && u.span[0] >= lastPlaced && !countedNoun(lower, u, table)) return "a later number went into no field";
+    if (u.role === "number" && u.span[0] < lastPlaced && !opensCount(lower, u)) return "an earlier number went into no field";
     if (namesSomething(noun(u)) && countedItem.some((c) => c.span[1] <= u.span[0])) return "a second item's count went into no field";
   }
   return null;
