@@ -21,7 +21,9 @@
  *    is the "two ringgit fifty" form;
  *  - never before a currency word that opens a name ("went to dollar store, spent 12 dollars", "for dollar store 8"):
  *    when a word that can be a noun follows the currency word and the sentence says another number, that number is
- *    the amount; with no other number ("soap and fire ringgit candles") the homophone is still the amount;
+ *    the amount; with no other number ("soap and fire ringgit candles") the homophone is still the amount, and so is
+ *    a strong one when another amount is said the same way, number then that currency word then its item ("Ten
+ *    ringgit nasi lemak and fire ringgit cafe coffee");
  *  - never after an article or a possessive ("the tree", "a free ride"); the short function words (for, to, too) never
  *    before a time unit ("worked for hours" stays), and never right after a number or a currency word or within a few
  *    words of "from" ("100 ringgit to dollars", "from euro to dollars": a conversion), since there they are far more
@@ -176,9 +178,18 @@ export function repairNumberHomophones(text: string, ctx: NumberContext): { text
   // in the same phrase. Then a homophone before it is read as a number only when the sentence says no other number:
   // "went to dollar store spent 12 dollars" and "for dollar store 8" say their amount elsewhere.
   const numberAt = (k: number) => /^\p{N}/u.test(toks[k].word) || isNumberWord(toks[k].word);
-  const opensName = (c: number) => {
+  const nounAfter = (c: number) => {
     const after = c + 1 < toks.length && adjacent(text, toks[c], toks[c + 1]) ? toks[c + 1].word : null;
-    if (!after || NOT_A_NOUN.has(after) || numberAt(c + 1) || STRONG[after] || WEAK[after] || isCurrency(after)) return false;
+    return !!after && !NOT_A_NOUN.has(after) && !numberAt(c + 1) && !STRONG[after] && !WEAK[after] && !isCurrency(after);
+  };
+  // Another amount of the sentence said the same way: a number, then the same currency word, then the item ("Ten
+  // ringgit nasi lemak and fire ringgit cafe coffee"). The person puts the amount before the item, so a strong
+  // homophone in that place is that form too, not a name ("tree euro shop items 20 euro" says its amount after).
+  const sameForm = (c: number) =>
+    toks.some((_, k) => k !== c - 1 && numberAt(k) && k + 1 < toks.length && adjacent(text, toks[k], toks[k + 1]) && singular(toks[k + 1].word) === singular(toks[c].word) && nounAfter(k + 1));
+  const opensName = (c: number) => {
+    if (!nounAfter(c)) return false;
+    if (STRONG[toks[c - 1]?.word] && sameForm(c)) return false;
     return toks.some((t, k) => k !== c - 1 && numberAt(k));
   };
   // The number said right after the homophone at `i`: that token and the number words joined to it ("fifty five").

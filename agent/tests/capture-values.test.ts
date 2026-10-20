@@ -308,6 +308,47 @@ test("keepSaid: never a total, a correction, change in the same sentence, an 'ea
   assert.deepEqual(amountsOf(polish(t, EXPENSES.fields, [{ item: "coffee", cost: 22.05 }, { item: "chicken rice", cost: 10 }]), "cost"), [5, 10]);
 });
 
+test("a reading said after a measurement word is never money and never a row of its own (car, gym, reading)", () => {
+  const SERVICE = [field("job", "Job", "text"), field("cost", "Cost", "currency"), field("odometer", "Odometer", "number", { unit: "km" })];
+  const SERVICE_NO_ODO = [field("job", "Job", "text"), field("cost", "Cost", "currency")];
+  const GYM = [field("session", "Session", "text"), field("fee", "Fee", "currency"), field("bodyweight", "Bodyweight", "number", { unit: "kg" })];
+  const BOOKS = [field("title", "Title", "text"), field("price", "Price", "currency"), field("pages", "Pages", "number")];
+  // The model split the reading into a money row: it goes to the field its word names, and the extra row goes.
+  let t = "engine oil and filter at the workshop RM 230, odometer 46000";
+  assert.deepEqual(polish(t, SERVICE, [{ job: "engine oil and filter", cost: 230 }, { job: "odometer", cost: 46000 }]), [{ job: "engine oil and filter", cost: 230, odometer: 46000 }]);
+  // Already held by the reading's own field: the duplicate money row goes, nothing is added again.
+  assert.deepEqual(polish(t, SERVICE, [{ job: "engine oil and filter", cost: 230, odometer: 46000 }, { job: "odometer", cost: 46000 }]), [{ job: "engine oil and filter", cost: 230, odometer: 46000 }]);
+  // No field for it: still not money, and still no row of its own (with or without a value).
+  assert.deepEqual(polish(t, SERVICE_NO_ODO, [{ job: "engine oil and filter", cost: 230 }, { job: "odometer", cost: 46000 }]), [{ job: "engine oil and filter", cost: 230 }]);
+  assert.deepEqual(polish(t, SERVICE_NO_ODO, [{ job: "engine oil and filter", cost: 230 }, { job: "odometer", cost: null }]), [{ job: "engine oil and filter", cost: 230 }]);
+  // A money value nobody said is the amount said with its currency, never the reading.
+  assert.deepEqual(polish(t, SERVICE_NO_ODO, [{ job: "engine oil and filter", cost: 46230 }]).map((r) => r.cost), [230]);
+  // The model's right reading is kept as it is.
+  assert.deepEqual(polish(t, SERVICE, [{ job: "engine oil and filter", cost: 230, odometer: 46000 }]), [{ job: "engine oil and filter", cost: 230, odometer: 46000 }]);
+  t = "gym day pass RM 15, bodyweight 72 kg";
+  assert.deepEqual(polish(t, GYM, [{ session: "gym day pass", fee: 15 }, { session: "bodyweight", fee: 72 }]), [{ session: "gym day pass", fee: 15, bodyweight: 72 }]);
+  t = "Bought Middlemarch for $18, pages 880";
+  assert.deepEqual(polish(t, BOOKS, [{ title: "Middlemarch", price: 18 }, { title: "pages", price: 880 }]), [{ title: "Middlemarch", price: 18, pages: 880 }]);
+  // A price said without its currency after an item name is still a price.
+  t = "nasi lemak RM 10, teh tarik 3";
+  assert.deepEqual(polish(t, BOOKS, [{ title: "nasi lemak", price: 10 }, { title: "teh tarik", price: 3 }]).map((r) => r.price), [10, 3]);
+});
+
+test("keepSaid adds a row only for an amount said with its currency, never a reading or a value a row holds", () => {
+  const SERVICE = [field("job", "Job", "text"), field("cost", "Cost", "currency"), field("odometer", "Odometer", "number", { unit: "km" })];
+  // "paid" makes both numbers money to the parser; neither the bare one nor the reading becomes a row.
+  let t = "Paid 230 for the tyres. odometer 46000.";
+  assert.deepEqual(keepSaid(t, parseValues(t, ctx), SERVICE, [{ job: "tyres", cost: 230 }]), [{ job: "tyres", cost: 230 }]);
+  t = "Spent 40 on lunch. Then 12 on parking.";
+  assert.deepEqual(amountsOf(keepSaid(t, parseValues(t, ctx), EXPENSES.fields, [{ item: "lunch", cost: 40 }]), "cost"), [40]);
+  // Said with its currency: kept.
+  t = "Lunch RM 40. Parking RM 12.";
+  assert.deepEqual(amountsOf(keepSaid(t, parseValues(t, ctx), EXPENSES.fields, [{ item: "Lunch", cost: 40 }]), "cost"), [40, 12]);
+  // A value any field of any row holds is never added again.
+  t = "Wash RM 30. Polish RM 46.";
+  assert.deepEqual(keepSaid(t, parseValues(t, ctx), SERVICE, [{ job: "Wash", cost: 30, odometer: 46 }]), [{ job: "Wash", cost: 30, odometer: 46 }]);
+});
+
 test("sameEntry: only the identical entry, never a similar one", () => {
   assert.equal(sameEntry("Paid 300 today", "paid 300 today."), true);
   assert.equal(sameEntry("Bench press 60 kg, 10 reps", "bench press 60 kg 10 reps"), true);

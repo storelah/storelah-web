@@ -234,3 +234,16 @@ test("a currency word that opens a name is not money for the word before it when
   assert.equal(fix("Lunch RM tree, tea 2 ringgit"), "Lunch RM three, tea 2 ringgit");
   assert.equal(fix("Lunch tree ringgit, tea 2 ringgit"), "Lunch three ringgit, tea 2 ringgit");
 });
+
+test("a strong homophone before the currency word is the amount when another amount is said the same way, number then currency then item", () => {
+  assert.equal(fix("Ten Ringgit Nasi Lemak and Fire Ringgit Cafe coffee."), "Ten Ringgit Nasi Lemak and Five Ringgit Cafe coffee.");
+  assert.equal(fix("Ten ringgit nasi lemak and tree ringgit kopi"), "Ten ringgit nasi lemak and three ringgit kopi");
+  assert.equal(fix("12 dollars burger and ate dollars fries", dollars), "12 dollars burger and eight dollars fries");
+  // Only the strong ones: a preposition before a name stays ("for ringgit cafe").
+  assert.equal(fix("Ten ringgit nasi lemak, for ringgit cafe"), "Ten ringgit nasi lemak, for ringgit cafe");
+  // The other amount said after its item is not the same form: the name stays a name.
+  assert.equal(fix("tree ringgit shop items 20 ringgit"), "tree ringgit shop items 20 ringgit");
+  // The reviewed false repairs stay.
+  for (const s of ["went to dollar store spent 12 dollars", "for dollar store 8", "Is it for real"]) assert.equal(fix(s, dollars), s, s);
+  for (const s of ["Bought Christmas tree 120 ringgit", "Saved for Malaysia"]) assert.equal(fix(s), s, s);
+});

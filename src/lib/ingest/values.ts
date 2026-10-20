@@ -13,12 +13,14 @@
  *                    a fraction nobody said is not added to a said number ("<item> 14 and a <item> 2" is not 14.5)
  *   oneTake          an utterance that is one take said again ("<item> ten, <item> ten") is read as that one take
  *   keepPlaced       the one value the record builder placed is kept when the model's one row dropped every number
- *   keepSaid         an amount said as money that the model left out of every row of a list is its own row
+ *   keepSaid         an amount said with its currency that the model left out of every row of a list is its own row
+ *   measuresNotMoney a number said after a measurement word ("odometer 46000") is that reading, never money or a row
  *   nameFields       a field that names a thing or a person holds the noun phrase, not the action (names.ts)
  */
 import type { Field } from "@/lib/db/schema";
 import type { Candidate, ParsedValues } from "./types";
 import { isNoteLike } from "./plan";
+import { canonicalUnit, knownUnit, singular } from "./parse";
 import { cleanTextSpan, cleanTextValue } from "./record";
 import { nameFields, type SaidRows } from "./names";
 
@@ -108,7 +110,7 @@ export function polishRows(transcript: string, parsed: ParsedValues, fields: Fie
   const ground = groundNumbers(fields, cleanTextFields(fields, rows), parsed, past.shown ?? [], transcript);
   // An amount the model fused with a later one and that was read as corrected by it stays out (groundNumbers "fused").
   const corrected = ground.fixes.filter((f) => f.why === "fused").map((f) => Math.trunc(f.from));
-  const grounded = keepSaid(transcript, parsed, fields, ground.rows, corrected);
+  const grounded = measuresNotMoney(transcript, parsed, fields, keepSaid(transcript, parsed, fields, ground.rows, corrected));
   return collapseRepeats(transcript, splitEach(transcript, parsed, fields, nameFields(fields, grounded, past.said, past.recent, transcript)));
 }
 
@@ -160,6 +162,9 @@ export function keepSaid(transcript: string, parsed: ParsedValues, fields: Field
     .sort((a, b) => a.span[0] - b.span[0]);
   const amounts = values.filter((c) => c.role === "amount" && (c.value as number) > 0);
   if (amounts.length < 2) return rows;
+  // Only an amount said WITH its currency (a word or a sign) is kept as a row of its own: a bare number the parser read
+  // as money from a money verb may be a reading of something else ("paid 230, odometer 46000").
+  const withCurrency = (c: Candidate) => !!c.unit && !reading(transcript, c, measureFieldWords(fields));
   const close = (a: number, b: number) => Math.abs(a - b) < 0.005;
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const inRows = (v: number) => rows.some((r) => fields.some((f) => numeric(f) && typeof r[f.key] === "number" && close(r[f.key] as number, v)));
@@ -175,7 +180,7 @@ export function keepSaid(transcript: string, parsed: ParsedValues, fields: Field
   const out = [...rows];
   for (const c of amounts) {
     const v = c.value as number;
-    if (inRows(v) || corrected.some((x) => close(x, v))) continue;
+    if (!withCurrency(c) || inRows(v) || corrected.some((x) => close(x, v))) continue;
     const others = amounts.filter((o) => o !== c).map((o) => o.value as number);
     if (close(v, sum(held)) || close(v, sum(others))) continue;
     if (held.some((h) => close(Math.trunc(h), v) || close(Math.round((h - Math.trunc(h)) * 100), v))) continue;
@@ -202,6 +207,104 @@ export function keepSaid(transcript: string, parsed: ParsedValues, fields: Field
     });
     out.splice(at < 0 ? out.length : at, 0, row);
   }
+  return out;
+}
+
+// ---------- a measurement is not money ----------
+
+/**
+ * Words that name a measurement read off something, said right before its number ("odometer 46000", "weight 72",
+ * "page 120"): the number is that reading, never a price. Grammar of measuring, English and Malay, not anyone's items;
+ * the table's own number fields (their key, label and unit) and the parser's unit words count too.
+ */
+const MEASURE_WORDS = new Set([
+  "odometer", "odo", "mileage", "milage", "weight", "bodyweight", "weighed", "height", "distance", "page", "pages", "pg", "calorie", "calories",
+  "kcal", "temperature", "pulse", "bpm", "km", "kms", "kilometre", "kilometres", "kilometer", "kilometers", "mile", "miles", "berat", "jarak",
+  "halaman", "tinggi",
+]);
+/** Words of a number field that say money, not a reading ("Price per kg"): never a measurement word. */
+const MONEY_WORDS = new Set(["price", "cost", "fee", "amount", "total", "paid", "pay", "spent", "harga", "bayar", "jumlah", "per"]);
+
+const wordsOf = (s: string) => s.toLowerCase().match(/\p{L}+/gu) ?? [];
+
+/** The words a number field is named by (its key, label and unit), money words left out. */
+const fieldWords = (f: Field) =>
+  new Set([...wordsOf(f.key.replace(/_/g, " ")), ...wordsOf(f.label ?? ""), ...wordsOf((f.options as { unit?: string } | null)?.unit ?? "")].map(singular).filter((w) => !MONEY_WORDS.has(w)));
+/** The words of all the table's number fields: each names a measurement said before its number. */
+const measureFieldWords = (fields: Field[]) => new Set(fields.filter((f) => f.type === "number").flatMap((f) => [...fieldWords(f)]));
+
+/**
+ * The measurement word said right before `c` in its clause ("odometer 46000", "odometer reading: 46000"), or the
+ * non-currency unit said with it ("46000 km"); null when none. `extra`: more words that name a measurement (the
+ * table's number fields).
+ */
+function measureLabel(transcript: string, c: Candidate, extra: ReadonlySet<string> = new Set()): string | null {
+  const isMeasure = (w: string) => MEASURE_WORDS.has(w) || extra.has(w) || extra.has(singular(w));
+  if (c.role === "quantity" && c.unit && (isMeasure(c.unit.toLowerCase()) || knownUnit(c.unit))) return c.unit.toLowerCase();
+  // Up to two words before the number, in the same clause, with nothing but a colon or "is"/"at" between.
+  const before = transcript.slice(0, c.span[0]);
+  const m = /(\p{L}+)(?:\s+(\p{L}+))?\s*(?:[:=]|\s(?:is|at|was|now|of)\b)?\s*$/u.exec(before);
+  if (!m) return null;
+  for (const w of [m[2], m[1]].filter((x): x is string => !!x).map((x) => x.toLowerCase())) if (isMeasure(w)) return w;
+  return null;
+}
+
+/** The measurement `c` is a reading of (measureLabel), or null; an amount said with its currency is never one. */
+function reading(transcript: string, c: Candidate, extra: ReadonlySet<string>): string | null {
+  if (c.role === "amount" && c.unit && !knownUnit(c.unit)) return null;
+  return measureLabel(transcript, c, extra);
+}
+
+/**
+ * A number said as a reading of something ("<service> RM 230, odometer 46000", "<pass> RM 15, weight 72", "<book>
+ * RM 45, page 120") is never a money amount, and never a row of its own:
+ *  - it is a number said without a currency, right after a measurement word (MEASURE_WORDS, a unit word, or a word
+ *    of one of the table's number fields: its key, label or unit) or with a non-currency unit;
+ *  - a money field holding it becomes null; when the table has a number field that word names and no row holds the
+ *    reading, the reading goes there (on that row, or on the first row when that row is only the reading);
+ *  - a row left with no number and nothing named but the measurement word ("odometer") is dropped, when other rows
+ *    remain: the model split the reading into a row of its own.
+ * Only when the entry says some amount with its currency, so the money it means is known. Unchanged otherwise.
+ */
+export function measuresNotMoney(transcript: string, parsed: ParsedValues, fields: Field[], rows: Row[]): Row[] {
+  const money = fields.filter((f) => f.type === "currency");
+  if (money.length === 0 || rows.length === 0) return rows;
+  if (!parsed.candidates.some((c) => c.role === "amount" && !!c.unit && typeof c.value === "number")) return rows;
+  const numbers = fields.filter((f) => f.type === "number");
+  const extra = measureFieldWords(fields);
+  const close = (a: number, b: number) => Math.abs(a - b) < 0.005;
+  const readings = parsed.candidates
+    .filter((c) => typeof c.value === "number")
+    .map((c) => ({ value: c.value as number, label: reading(transcript, c, extra) }))
+    .filter((r): r is { value: number; label: string } => !!r.label);
+  if (readings.length === 0) return rows;
+  const text = fields.find((f) => f.type === "text" && !isNoteLike(f));
+  const target = (label: string) => numbers.find((f) => fieldWords(f).has(singular(label)) || (!!knownUnit(label) && canonicalUnit((f.options as { unit?: string } | null)?.unit) === knownUnit(label)));
+  // The row names nothing but the reading: its text is the measurement word, a word of the field it belongs to, or none.
+  const onlyLabel = (r: Row, label: string, nf: Field | undefined) => {
+    const t = text && typeof r[text.key] === "string" ? wordsOf(r[text.key] as string) : [];
+    const own = nf ? fieldWords(nf) : new Set<string>();
+    return t.every((w) => singular(w) === singular(label) || MEASURE_WORDS.has(w) || own.has(singular(w)) || w === "reading");
+  };
+  const hasNumber = (r: Row) => fields.some((f) => numeric(f) && typeof r[f.key] === "number");
+  let out = rows.map((r) => ({ ...r }));
+  const drop = new Set<Row>();
+  for (const { value, label } of readings) {
+    const nf = target(label);
+    for (const r of out) {
+      for (const m of money) {
+        if (typeof r[m.key] !== "number" || !close(r[m.key] as number, value)) continue;
+        r[m.key] = null;
+        const held = nf && out.some((x) => typeof x[nf.key] === "number" && close(x[nf.key] as number, value));
+        if (nf && !held) {
+          const home = out.length > 1 && onlyLabel(r, label, nf) ? (out.find((x) => x !== r && x[nf.key] == null) ?? r) : r;
+          home[nf.key] = value;
+        }
+      }
+      if (out.length > 1 && !hasNumber(r) && onlyLabel(r, label, nf)) drop.add(r);
+    }
+  }
+  if (drop.size && drop.size < out.length) out = out.filter((r) => !drop.has(r));
   return out;
 }
 
@@ -310,13 +413,17 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
   const close = (x: number, y: number) => Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(y));
   const saidValues = nums.map((c) => c.value as number).filter((x) => x > 0);
   const amounts = nums.filter((c) => c.role === "amount" && (c.value as number) > 0).map((c) => c.value as number);
+  // A reading said after a measurement word ("odometer 46000") is never money: not a total's part, not the amount lost.
+  const measures = measureFieldWords(fields);
+  const readings = new Set(nums.filter((c) => reading(transcript, c, measures)).map((c) => c.value as number));
   const heldElsewhere = (f: Field, row: Row, x: number) => fields.some((g) => g.key !== f.key && numeric(g) && typeof row[g.key] === "number" && close(row[g.key] as number, x));
   // A value worked out from what was said, which the model may write: a per-item split or a k × N total of two said
   // numbers ("3 books for 30" as 10 each), a count word's split ("a couple for 10" as 5), a percentage of a said amount,
   // or the total of the amounts said.
   // A total counts only over values no other field of the row holds ("target 800, put 25" is not 825 added).
   const derived = (v: number, f: Field, row: Row) => {
-    const free = (xs: number[]) => xs.filter((x) => !heldElsewhere(f, row, x));
+    // A reading ("odometer 46000") adds to no money total.
+    const free = (xs: number[]) => xs.filter((x) => !heldElsewhere(f, row, x) && !(f.type === "currency" && readings.has(x)));
     const total = (xs: number[]) => xs.length > 1 && close(v, xs.reduce((x, y) => x + y, 0));
     if (total(free(amounts)) || total(free(saidValues)) || written(v)) return true;
     // The parser's values and the numbers written as digits, whatever role the parser gave them ("at 2.50 each" as a time).
@@ -341,7 +448,7 @@ export function groundNumbers(fields: Field[], rows: Row[], parsed: ParsedValues
     const held = (x: number) => heldElsewhere(f, row, x);
     const fits = new Set(
       nums
-        .filter((c) => (c.value as number) > 0 && (f.type === "currency" ? c.role === "amount" || (c.role === "number" && !c.unit) : c.role !== "amount"))
+        .filter((c) => (c.value as number) > 0 && (f.type === "currency" ? (c.role === "amount" || (c.role === "number" && !c.unit)) && !reading(transcript, c, measures) : c.role !== "amount"))
         .map((c) => c.value as number)
         .filter((x) => !held(x)),
     );
