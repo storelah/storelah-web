@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
-import { parseValues } from "@/lib/ingest/parse";
+import { isShareWord, parseValues } from "@/lib/ingest/parse";
 import { APP_TZ, localDate } from "@/lib/ingest/clock";
 import { buildRecord, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
 import { captureScopes, extractOrHold, holdsOnExtractFailure, llmReason, numericDoubt, numericReason, rescue, routeOutcome, severalItems, tableScores } from "@/lib/ingest/plan";
@@ -507,6 +507,51 @@ test("a price per unit said as 'a' / 'an' / 'one' / 'satu' / '1' and a unit afte
   }
   // "sekali" ("once", "together") is no Malay se- per-unit word.
   assert.notEqual(fast(EXPENSES, "makan 20 ringgit sekali").doubt, "a price or value per unit");
+});
+
+test("a share or per-unit word from the one shared list, said after or before a price beside another number, goes to EXTRACT", () => {
+  for (const text of [
+    "2 tiket wayang 15 ringgit sorang",
+    "dinner 3 people 40 ringgit sorang",
+    "makan 4 orang 15 ringgit masing-masing",
+    "makan 4 orang seorang 15 ringgit",
+    "beli 4 durian sebiji 10 ringgit",
+    "beli 3 kopi, secawan 2 ringgit",
+    "parking 2 hours 3 ringgit hourly",
+    "beli kain 3 meter 10 ringgit semeter",
+    "3 coffees 5 ringgit apiece",
+    "3 coffees @ RM5",
+  ]) {
+    const r = fast(EXPENSES, text);
+    assert.equal(r.doubt, "a price or value per unit", `${text}: ${JSON.stringify(r.built.data)}`);
+  }
+  for (const word of ["per", "each", "apiece", "setiap", "tiap", "every", "seorang", "sorang", "masing-masing", "masing", "hourly", "daily", "secawan", "segelas", "sebungkus", "sebiji", "sekeping", "sekilo", "seliter", "semeter", "sejam", "sebulan"]) {
+    assert.ok(isShareWord(word), word);
+  }
+  for (const word of ["sekali", "semalam", "seratus", "coffee"]) assert.ok(!isShareWord(word), word);
+});
+
+test("a single number said per month or per unit stays fast; a time after the price is no unit", () => {
+  const single: [RecordTable, string][] = [
+    [EXPENSES, "rent 1200 ringgit a month"],
+    [EXPENSES, "internet 129 ringgit per month"],
+    [EXPENSES, "netflix 55 ringgit a month"],
+    [EXPENSES, "gym 150 ringgit every month"],
+    [EXPENSES, "insurance 200 ringgit sebulan"],
+    [EXPENSES, "parking 3 ringgit an hour"],
+    [INCOME, "gaji 5000 ringgit sebulan"],
+    [INCOME, "salary 5000 ringgit a month"],
+    [EXPENSES, "lunch 12 ringgit 1 pm"],
+    [EXPENSES, "lunch 12 ringgit 1 p.m."],
+    [EXPENSES, "lunch 12 ringgit at 1pm"],
+    [EXPENSES, "lunch 2 people 12 ringgit 1 pm"],
+  ];
+  for (const [table, text] of single) {
+    const r = fast(table, text);
+    assert.equal(r.reason, null, text);
+    assert.equal(r.doubt, null, text);
+  }
+  for (const text of ["3 coffees 5 ringgit per cup", "coffee 2 cups 2.50 a cup", "petrol 20 litres 2.05 a litre"]) assert.equal(fast(EXPENSES, text).doubt, "a price or value per unit", text);
 });
 
 test("a count said after who did it or a speaker verb opens the entry; after an item word it may be a price", () => {

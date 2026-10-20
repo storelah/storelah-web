@@ -28,7 +28,7 @@
  */
 import type { Field } from "@/lib/db/schema";
 import { clauseDirection, type MoneyDirection } from "./direction";
-import { MINOR_UNIT_WORDS, minorFactor } from "./parse";
+import { isShareWord, MINOR_UNIT_WORDS, minorFactor } from "./parse";
 import type { ParsedValues } from "./types";
 import type { NumberCheck } from "@storelah/shared/capture/held-reason";
 
@@ -99,8 +99,8 @@ function clauseAt(transcript: string, [start, end]: [number, number]): string {
   return transcript.slice(from, to);
 }
 
-/** Words that make several identical rows expected ("N each", "both", "setiap", "masing-masing", "per"). */
-const EACH_WORDS = /\b(?:each|both|every|per|setiap|masing|seorang|sorang|sebiji|satu satu)\b/i;
+/** Whether the entry says a share or per-unit word (isShareWord: "N each", "both", "setiap", "masing-masing", "per", "sebiji") or "satu satu": several identical rows are then expected. */
+const saysEach = (transcript: string): boolean => /\bsatu satu\b/i.test(transcript) || transcript.split(/[^\p{L}]+/u).some((w) => w && isShareWord(w));
 
 /** The numbers the entry says: the parser's amounts, numbers and quantities (and a two-word price's parts), and any digits. */
 function saidNumbers(transcript: string, parsed: ParsedValues): { values: number[]; separate: number[]; money: { value: number; span: [number, number] }[] } {
@@ -322,7 +322,7 @@ export function numberCheck(transcript: string, parsed: ParsedValues, fields: Fi
   }
 
   // duplicate: identical rows for a thing said once.
-  if (rows.length >= 2 && !EACH_WORDS.test(transcript)) {
+  if (rows.length >= 2 && !saysEach(transcript)) {
     const groups = new Map<string, Row[]>();
     for (const r of rows) groups.set(rowKey(r), [...(groups.get(rowKey(r)) ?? []), r]);
     for (const group of groups.values()) {

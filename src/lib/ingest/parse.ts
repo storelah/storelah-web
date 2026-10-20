@@ -353,8 +353,40 @@ const SE_SCALES: Record<string, number> = { seratus: 100, seribu: 1000, sejuta: 
 const scaleOf = (w: string): number => DIGIT_SCALES[w] ?? (w === "k" || w === "grand" ? 1000 : 0);
 /** Scale words said first with a number after them, one of the scale: "hundred fifty" = 150, "thousand two hundred" = 1200. */
 const LEAD_SCALES = new Set(["hundred", "thousand"]);
-/** Words after a bare "half" that say it is a share, not a fraction of the number before it ("lunch 30 half each"). */
-const SHARE_WORDS = new Set(["each", "both", "per", "setiap", "masing", "seorang", "sorang"]);
+/**
+ * The one list of share and per-unit words: a value said with one of them is for each person or unit, not the whole
+ * ("lunch 30 half each", "3 coffees 5 ringgit per cup", "15 ringgit sorang", "3 ringgit hourly"). Used for a bare
+ * "half" that is a share (parse), several identical rows that are expected (verify) and a price per unit (plan). The
+ * Malay se- forms on a classifier or unit ("secawan", "sebiji", "semeter", "sebulan") are SE_SHARE; "sekali" ("once")
+ * and "semalam" ("last night") are not among them.
+ */
+export const SHARE_WORDS: ReadonlySet<string> = new Set([
+  "per",
+  "each",
+  "apiece",
+  "both",
+  "every",
+  "setiap",
+  "tiap",
+  "seorang",
+  "sorang",
+  "masing",
+  "masing-masing",
+  "hourly",
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
+  "annually",
+]);
+/** A Malay se- classifier or unit word: one of it, so a price said with it is per unit ("2 ringgit secawan"). */
+const SE_SHARE =
+  /^se(?:cawan|gelas|bungkus|orang|biji|keping|kilo|kg|liter|litre|meter|botol|tin|pinggan|mangkuk|kotak|paket|pek|ekor|buah|batang|helai|unit|pax|set|ikat|jam|minit|hari|minggu|bulan|tahun)$/;
+/** Whether a word is a share or per-unit word: SHARE_WORDS or a Malay se- classifier or unit (SE_SHARE). */
+export function isShareWord(word: string): boolean {
+  const w = word.toLowerCase();
+  return SHARE_WORDS.has(w) || SE_SHARE.test(w);
+}
 
 const SE_UNITS: Record<string, [number, string]> = { sejam: [1, "h"], sekilo: [1, "kg"], seminit: [1, "min"] };
 
@@ -855,7 +887,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     if (nx.kind !== "word") return false;
     const x = nx.t;
     if (x in UNITS || MONEY_SUFFIX.has(x) || minorAt(k) || scaleOf(x) || readDate(k)) return true;
-    if (SHARE_WORDS.has(x) || strict) return false;
+    if (isShareWord(x) || strict) return false;
     return FUNCTION_WORDS.has(x) || AFTER_DAY.has(x);
   }
 
@@ -914,7 +946,7 @@ function parse(text: string, ctx: ParseContext): ParsedValues {
     // followed by more words it says something else ("8 hours half from home", "2 kg half for mum").
     if (unit && bare && nx && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s))) return null;
     // "30 ringgit half each": a share, not half a ringgit.
-    if (bare && nx && !used[end] && SHARE_WORDS.has(nx.t) && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s))) return null;
+    if (bare && nx && !used[end] && isShareWord(nx.t) && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s))) return null;
     if (nx && !used[end] && nx.kind === "word" && !/[,.;:!?]/.test(lower.slice(toks[end - 1].e, nx.s)) && !FUNCTION_WORDS.has(nx.t) && !AFTER_DAY.has(nx.t) && !readDate(end)) return null;
     return { value, end };
   }

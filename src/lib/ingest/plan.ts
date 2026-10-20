@@ -17,7 +17,7 @@ import type { BuiltRecord } from "./record";
 import { cleanTextSpan, fieldUnit, isFillerWord, sameUnitKind, SPEAKER_VERBS } from "./record";
 import { OPENING_VERBS } from "./homophones";
 import type { CaptureConfig } from "./config";
-import { canonicalUnit, isNumberWord, knownUnit, looksLikeIngest, singular } from "./parse";
+import { canonicalUnit, isNumberWord, isShareWord, knownUnit, looksLikeIngest, singular } from "./parse";
 import type { Candidate, JevAnswer, ParsedValues, RecordTable } from "./types";
 
 /** The roles of parsed values that are numbers. */
@@ -273,7 +273,8 @@ const RANGE_LEAD = /\b(?:between|antara)\s*$/;
  *  - a multiplication between two numbers ("12 x 2", "12 times 2", "12 kali 2")
  *  - money said ("rent a grand", "lunch a dollar") while every money field is empty
  *  - a price or value per unit, or a multiplier, said with a value that went into a field (perUnitDoubt: "3 coffees 5
- *    ringgit per cup", "RM5 a cup", "2 ringgit secawan", "5 ringgit each", "coffee 5 ringgit 2 times", "500 ml 3x")
+ *    ringgit per cup", "RM5 a cup", "2 ringgit secawan", "5 ringgit each", "seorang 15 ringgit"), with another number it
+ *    would multiply, or a multiplier ("coffee 5 ringgit 2 times", "500 ml 3x")
  *  - a number that went into no field while others did (unusedNumberDoubt: a later bare number with no counted noun
  *    after it, an earlier one that does not open a count, one in a comma list, or of the same kind as one of them)
  * The pipeline passes it to extractOrHold on its own, so a text reason that sent the entry first ("long text", "list
@@ -302,25 +303,24 @@ export function numericDoubt(table: RecordTable, transcript: string, parsed: Par
     if (MULTIPLY.test(lower.slice(numeric[k - 1].span[0], numeric[k].span[0]))) return "a multiplication of numbers";
   }
   if (parsed.moneyWord && moneyFields.length > 0 && moneyFields.every((f) => built.data[f.key] == null)) return "money said but no amount read";
-  const perUnit = perUnitDoubt(lower, built.placed ?? [], built.priced);
-  if (perUnit) return perUnit;
   const dateSpans = parsed.candidates.filter((c) => c.role === "date" || c.role === "datetime").map((c) => c.span);
+  const perUnit = perUnitDoubt(lower, built.placed ?? [], built.priced, numeric, dateSpans);
+  if (perUnit) return perUnit;
   return unusedNumberDoubt(table, lower, numeric, built, dateSpans);
 }
 
-/**
- * A per-unit cue said right after a value that went into a field: "per" ("5 ringgit per cup", "2.05 per litre"), "a" /
- * "an" and a word after a price ("RM5 a cup", "15 ringgit an hour"), "each", "apiece", "setiap", a slash ("5
- * ringgit/cup"), or the Malay se- prefix on a classifier or unit ("2 ringgit secawan", "5 ringgit sebungkus", "15
- * ringgit seorang", "12 ringgit sekilo"). Not "sekali" ("once", "together"): it says nothing per unit.
- */
-const PER_UNIT_AFTER =
-  /^\s*,?\s*(?:(?:per|each|apiece|setiap|tiap|every)\b|\/\s*\p{L}|se(?:cawan|gelas|bungkus|orang|biji|kilo|kg|liter|litre|keping|botol|tin|pinggan|mangkuk|kotak|paket|pek|ekor|buah|batang|helai|unit|pax|set|ikat|jam|hari|minggu|bulan|tahun)\b)/u;
+/** The word said first after a value (a comma between allowed), with a hyphen kept ("masing-masing"). */
+const WORD_AFTER = /^(\s*,?\s*)(\p{L}+(?:-\p{L}+)*)/u;
+/** The word said last before a value (a comma between allowed). */
+const WORD_BEFORE = /(?:^|[^\p{L}-])(\p{L}+(?:-\p{L}+)*)\s*,?\s*$/u;
+/** A slash and a word right after a value: "5 ringgit/cup". */
+const SLASH_AFTER = /^\s*\/\s*\p{L}+/u;
 /**
  * One of a unit said right after a price: "a" / "an" / "one" / "satu" / "1" and a word ("RM5 a cup", "2.50 a cup", "3
- * an hour", "5 ringgit one cup", "8 ringgit 1 can", "30 ringgit a head").
+ * an hour", "5 ringgit one cup", "8 ringgit 1 can", "30 ringgit a head"). Never a time of day ("12 ringgit 1 pm", "1
+ * p.m.", "1 o'clock", "1 petang").
  */
-const A_UNIT_AFTER = /^\s*,?\s*(?:an?|one|satu|1)\s+\p{L}/u;
+const A_UNIT_AFTER = /^\s*,?\s*(?:an?|one|satu|1)\s+(?!(?:am|pm|a\.\s*m|p\.\s*m|o'?\s*clock|pagi|petang|malam|tengahari|tengah\s+hari)\b)\p{L}+/u;
 /** "@" said before a price: "3 coffees @ RM5". */
 const AT_PRICE_BEFORE = /@\s*$/;
 /**
@@ -330,18 +330,46 @@ const AT_PRICE_BEFORE = /@\s*$/;
 const MULTIPLIER_AFTER = /\b(?:times|twice|thrice)\b|\bkali\b(?!\s+(?:ni|ini)\b)|\d\s*[x×](?![\p{L}\p{N}])|(?:^|[^\p{L}\p{N}])[x×]\s*\d/u;
 
 /**
+ * Where a per-unit cue is said beside a value that went into a field, or null: a share or per-unit word right after it
+ * (isShareWord, the one list parse and verify use: "5 ringgit per cup", "15 ringgit sorang", "15 ringgit
+ * masing-masing", "3 ringgit hourly", "2 ringgit secawan", "10 ringgit semeter") or a slash ("5 ringgit/cup"); and for a
+ * price, one of a unit after it (A_UNIT_AFTER), or a share word or "@" right before it ("seorang 15 ringgit", "sebiji 10
+ * ringgit", "secawan 2 ringgit", "@ RM5").
+ */
+function perUnitCue(lower: string, c: Candidate, price: boolean): [number, number] | null {
+  const rest = lower.slice(c.span[1]);
+  const after = WORD_AFTER.exec(rest);
+  if (after && isShareWord(after[2])) return [c.span[1] + after[1].length, c.span[1] + after[0].length];
+  const slash = SLASH_AFTER.exec(rest);
+  if (slash) return [c.span[1], c.span[1] + slash[0].length];
+  if (!price) return null;
+  const one = A_UNIT_AFTER.exec(rest);
+  if (one) return [c.span[1], c.span[1] + one[0].length];
+  const head = lower.slice(0, c.span[0]);
+  const before = WORD_BEFORE.exec(head);
+  if (before && isShareWord(before[1])) return [head.length - before[0].length, c.span[0]];
+  if (AT_PRICE_BEFORE.test(head)) return [head.lastIndexOf("@"), c.span[0]];
+  return null;
+}
+
+/**
  * Whether a value that went into a field may be a price or measure per unit, or one to multiply: the fast path would
  * save the unit price as the total ("3 coffees 5 ringgit per cup" saved as 5), so EXTRACT reads it, whatever else went
- * into no field. A per-unit cue right after a placed value (PER_UNIT_AFTER), one of a unit after a price or "@" before
- * one (A_UNIT_AFTER, AT_PRICE_BEFORE; a price is whatever went into the money field, an amount or a bare number:
- * "coffee 2 cups 2.50 a cup", "parking 2 hours 3 an hour"), or a multiplier anywhere after one (MULTIPLIER_AFTER).
+ * into no field. A per-unit cue beside a placed value (perUnitCue; a price is whatever went into the money field, an
+ * amount or a bare number: "coffee 2 cups 2.50 a cup", "parking 2 hours 3 an hour") counts only when the entry says
+ * another amount, number or quantity, one the per-unit value would multiply ("2 tiket wayang 15 ringgit sorang", "beli
+ * 4 durian sebiji 10 ringgit"): a single number said per month or per unit is the value meant ("rent 1200 ringgit a
+ * month", "gaji 5000 ringgit sebulan") and stays fast. A number inside the cue ("a litre", "sejam") or a time of day
+ * ("1 pm") is none. A multiplier anywhere after a placed value (MULTIPLIER_AFTER) always counts.
  */
-function perUnitDoubt(lower: string, placed: readonly Candidate[], priced: Candidate | undefined): string | null {
+function perUnitDoubt(lower: string, placed: readonly Candidate[], priced: Candidate | undefined, numeric: readonly Candidate[], dateSpans: readonly (readonly [number, number])[]): string | null {
   if (!placed.length) return null;
+  const overlaps = (x: readonly [number, number], y: readonly [number, number]) => x[0] < y[1] && y[0] < x[1];
   for (const c of placed) {
-    const rest = lower.slice(c.span[1]);
-    if (PER_UNIT_AFTER.test(rest)) return "a price or value per unit";
-    if ((c.role === "amount" || c.key === priced?.key) && (A_UNIT_AFTER.test(rest) || AT_PRICE_BEFORE.test(lower.slice(0, c.span[0])))) return "a price or value per unit";
+    const cue = perUnitCue(lower, c, c.role === "amount" || c.key === priced?.key);
+    if (!cue) continue;
+    if (dateSpans.some((d) => overlaps(d, cue))) continue;
+    if (numeric.some((o) => o !== c && !overlaps(o.span, c.span) && !overlaps(o.span, cue) && !dateSpans.some((d) => overlaps(d, o.span)))) return "a price or value per unit";
   }
   const firstPlaced = Math.min(...placed.map((c) => c.span[1]));
   if (MULTIPLIER_AFTER.test(lower.slice(firstPlaced))) return "a value said with a multiplier";
