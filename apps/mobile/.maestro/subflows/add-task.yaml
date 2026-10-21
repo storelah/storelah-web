@@ -1,4 +1,4 @@
-# My data on the To-dos app: Add Entry, type ${TASK}, submit, and the row is in the table.
+# Data on the To-do app: Add Entry, type ${TASK}, submit, and the row is in the table.
 appId: com.storelah.app
 ---
 - scrollUntilVisible:
@@ -8,10 +8,11 @@ appId: com.storelah.app
 - tapOn:
     id: "table-tasks-add"
 - tapOn:
-    id: "table-tasks-form-task"
+    id: "table-tasks-form-title"
 - inputText: ${TASK}
-# A tap outside the fields closes the keyboard (the page keeps taps "handled"), so Add task is not under it.
-- tapOn: "How urgent"
+# A tap outside the fields (the Due field's label) closes the keyboard (the page keeps taps "handled"), so Add task is
+# not under it.
+- tapOn: "Due"
 - waitForAnimationToEnd
 - scrollUntilVisible:
     element:

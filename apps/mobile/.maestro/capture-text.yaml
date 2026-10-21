@@ -51,18 +51,12 @@ tags: [capture]
           duration: 300
 - waitForAnimationToEnd
 - tapOn:
-    id: "app-view-data"
+    id: "app-data-button"
 # What it stored, not the words typed: the exercise may be written "Leg press".
 - extendedWaitUntil:
     visible: "(?i).*leg press.*"
     timeout: 30000
 - takeScreenshot: SIM-M6-capture-text-in-app
-- tapOn:
-    id: "app-view-recordings"
-- extendedWaitUntil:
-    visible: ".*leg press 3 sets of 10 at 80kg.*"
-    timeout: 20000
-- assertNotVisible: "Couldn't load recordings"
 - tapOn:
     id: "tab-notifications"
 - extendedWaitUntil:

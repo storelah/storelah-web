@@ -20,10 +20,13 @@ tags: [apps]
     point: "50%,20%"
 - extendedWaitUntil:
     visible:
-      id: "app-header"
+      id: "app-bar"
     timeout: 30000
+# The bar's gear (Settings) and the Data button beside the dock.
 - assertVisible:
-    id: "app-view-overview"
+    id: "app-settings-button"
+- assertVisible:
+    id: "app-data-button"
 - assertNotVisible:
     id: "overview-error"
 - takeScreenshot: SIM-M4-gym-overview

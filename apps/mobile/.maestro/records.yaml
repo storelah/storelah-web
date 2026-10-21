@@ -1,4 +1,4 @@
-# Entries in My data (the Overview draws no forms or tables: they live here). Add Entry opens the app's own form for
+# Entries in Data (the Overview draws no forms or tables: they live here). Add Entry opens the app's own form for
 # the table; add two entries, delete one, undo, then delete both. (Entries cannot be edited in place: the API has no
 # record update, on the web either.)
 appId: com.storelah.app
@@ -8,9 +8,10 @@ tags: [apps, records]
 - runFlow:
     file: subflows/open-app.yaml
     env:
-      SLUG: todos
+      SLUG: todo
+# The Data button beside the dock.
 - tapOn:
-    id: "app-view-data"
+    id: "app-data-button"
 - extendedWaitUntil:
     visible:
       id: "table-tasks-add"

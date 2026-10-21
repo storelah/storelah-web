@@ -148,7 +148,7 @@ tags: [build, ai]
       id: "build-prompt"
 - extendedWaitUntil:
     visible:
-      id: "app-header"
+      id: "app-bar"
     timeout: 30000
 - extendedWaitUntil:
     notVisible:
