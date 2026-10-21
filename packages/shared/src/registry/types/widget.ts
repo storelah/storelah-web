@@ -125,17 +125,30 @@ export const widget = defineComponent({
     return { update: rest };
   },
   fieldKeys: (cfg) => [...builtOn(cfg), ...(cfg.metaFields ?? [])],
-  // A removed detail line is dropped from the list; any other field it reads takes the widget with it.
+  // A field the widget cannot draw without (its measured `field`, the date it buckets by, a key its kind requires)
+  // takes the widget with it. One it only reads when there (a trailing value, when a to-do was done, a detail line) is
+  // dropped from the config and the widget stays: Recent workouts without its minutes, a to-do list whose tick writes
+  // no done time.
   onFieldRemoved: (cfg, key) => {
-    if (builtOn(cfg).includes(key)) return "remove";
-    if (cfg.metaFields?.includes(key)) return { update: { ...cfg, metaFields: cfg.metaFields.filter((k) => k !== key) } };
-    return "keep";
+    if (cfg.field === key || cfg.dateField === key) return "remove";
+    let next: WidgetConfig = cfg;
+    for (const k of FIELD_KEYS) {
+      if (cfg[k] !== key) continue;
+      if (REQUIRED[cfg.kind].includes(k)) return "remove";
+      next = { ...next };
+      delete next[k];
+    }
+    if (cfg.metaFields?.includes(key)) next = { ...next, metaFields: cfg.metaFields.filter((k) => k !== key) };
+    return next === cfg ? "keep" : { update: next };
   },
 });
 
-/** The fields a widget cannot do without: every one it reads but its detail lines. */
+/** The config keys that name one field of the widget's collection (besides `field`, `dateField` and `metaFields`). */
+const FIELD_KEYS = ["groupBy", "titleField", "trailingField", "dueField", "doneField", "doneAtField"] as const;
+
+/** Every field the widget reads but its detail lines. */
 function builtOn(cfg: WidgetConfig): (string | undefined)[] {
-  return [cfg.field, cfg.dateField, cfg.groupBy, cfg.titleField, cfg.trailingField, cfg.dueField, cfg.doneField, cfg.doneAtField];
+  return [cfg.field, cfg.dateField, ...FIELD_KEYS.map((k) => cfg[k])];
 }
 
 const TEXTUAL = ["text", "select"] as const;

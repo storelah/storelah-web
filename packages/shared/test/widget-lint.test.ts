@@ -3,8 +3,11 @@ import { test } from "node:test";
 
 import { Value } from "@sinclair/typebox/value";
 
+import { flagRule } from "../src/records/mark-done";
+import { planFieldRemoval } from "../src/registry/dependents";
 import type { LintCollection } from "../src/registry/module";
 import { widget, WidgetV1, type WidgetConfig } from "../src/registry/types/widget";
+import { seededSpecs } from "./seeded";
 import { expenses, lifts, SPECS, tasks, workouts } from "./widget-fixtures";
 
 const tables = new Map<string, LintCollection>([expenses, tasks, workouts, lifts].map((c) => [c.key, c]));
@@ -183,4 +186,63 @@ test("a heatmap with a trend spans 26 weeks at most on either surface", () => {
   assert.deepEqual(lint(heat(30, 12)), ["a heatmap with a trend spans 26 weeks at most (home: 30)"]);
   assert.deepEqual(lint(heat(26, 40)), ["a heatmap with a trend spans 26 weeks at most (page: 40)"]);
   assert.deepEqual(lint({ ...heat(40, 40), status: undefined, compare: undefined }), []);
+});
+
+test("removing a field a widget only reads when there keeps the widget without it (the seeded templates)", async () => {
+  const specs = await seededSpecs();
+  const refs = (slug: string) =>
+    specs
+      .find((s) => s.slug === slug)!
+      .spec.components.map((c, i) => ({
+        id: `c${i}`,
+        type: c.type,
+        title: c.title,
+        config: c.config as Record<string, unknown>,
+      }));
+  // The widgets only (the template's table and form drop the column on their own).
+  const titles = (list: { title: string; type: string }[]) =>
+    list.filter((c) => c.type === "widget").map((c) => c.title);
+  const widgetUpdates = (plan: ReturnType<typeof planFieldRemoval>) =>
+    plan.update.filter((u) => u.component.type === "widget");
+
+  // To-do: deleting "Done at" takes "Done this week" (it buckets by it), and keeps Today and Tasks without doneAtField.
+  const todo = planFieldRemoval(refs("todo-list"), "tasks", "done_at", []);
+  assert.deepEqual(titles(todo.remove), ["Done this week"]);
+  assert.deepEqual(titles(todo.update.map((u) => u.component)).sort(), ["Tasks", "Today"]);
+  for (const u of widgetUpdates(todo)) assert.equal((u.config as WidgetConfig).doneAtField, undefined);
+  // Their tick still works: the done flag alone.
+  for (const u of widgetUpdates(todo))
+    assert.deepEqual(flagRule(u.config as WidgetConfig), { field: "done", value: true, label: "Done" });
+
+  // Exercise: deleting "Duration" takes the heatmap (it sums it), and keeps Recent workouts without its minutes.
+  const ex = planFieldRemoval(refs("exercise"), "workouts", "duration", []);
+  assert.deepEqual(titles(ex.remove), ["Last 6 months"]);
+  assert.deepEqual(titles(ex.update.map((u) => u.component)), ["Recent workouts"]);
+  const recent = widgetUpdates(ex)[0].config as WidgetConfig;
+  assert.equal(recent.trailingField, undefined);
+  assert.equal(recent.titleField, "name");
+});
+
+test("removing a field a kind requires, or its measured field or date, takes the widget", () => {
+  const board: WidgetConfig = {
+    collection: "tasks",
+    kind: "item_board",
+    titleField: "title",
+    dueField: "due",
+    doneField: "done",
+    doneAtField: "done_at",
+  };
+  for (const key of ["title", "due", "done"]) assert.equal(widget.onFieldRemoved(board, key, []), "remove");
+  const share: WidgetConfig = {
+    collection: "expenses",
+    kind: "group_share",
+    aggregate: "sum",
+    field: "amount",
+    groupBy: "category",
+  };
+  assert.equal(widget.onFieldRemoved(share, "category", []), "remove");
+  assert.equal(widget.onFieldRemoved(share, "amount", []), "remove");
+  const bars: WidgetConfig = { collection: "tasks", kind: "week_bars", aggregate: "count", dateField: "done_at" };
+  assert.equal(widget.onFieldRemoved(bars, "done_at", []), "remove");
+  assert.equal(widget.onFieldRemoved(bars, "title", []), "keep");
 });
