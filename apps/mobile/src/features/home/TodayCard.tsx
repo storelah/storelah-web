@@ -54,6 +54,7 @@ import type { ComponentDataByType, UpcomingRow } from "@storelah/shared/records/
 import {
   doneAtNow,
   donePatch,
+  flagItem,
   markDoneLabel,
   markedDoneText,
   undonePatch,
@@ -245,7 +246,9 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
       setLeaving((s) => withId(s, item.id));
       const text = markedDoneText(rule, item.title);
       AccessibilityInfo.announceForAccessibility(text);
-      const done = change({ id: item.id, collectionId: collection.id, data: donePatch(rule, doneAtNow()) })
+      // A widget's to-do (a flag rule) shows done at once in every cached widget listing it, the sheet's card too.
+      const data = donePatch(rule, doneAtNow());
+      const done = change({ id: item.id, collectionId: collection.id, data, item: flagItem(rule, data) })
         .then(() => true)
         .catch(() => {
           // Nothing changed on the server: the row comes back, and nothing is offered back.
@@ -270,7 +273,8 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     setLeaving((s) => withoutId(s, u.id));
     setLeft((s) => withoutId(s, u.id));
     try {
-      await change({ id: u.id, collectionId: u.collectionId, data: undonePatch(rule, u.before) });
+      const data = undonePatch(rule, u.before);
+      await change({ id: u.id, collectionId: u.collectionId, data, item: flagItem(rule, data) });
       haptic.success();
       AccessibilityInfo.announceForAccessibility(`${u.title} is open again`);
     } catch {

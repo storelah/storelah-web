@@ -495,6 +495,8 @@ describe("heatmap", () => {
     // A workout today, and one 27 weeks back: inside the 25 weeks before the 25 shown, outside the 26 before 26.
     const days = [{ day: TODAY, count: 1, value: 40 }, { day: day(-7 * 27), count: 1, value: 60 }];
     draw(workouts, cfg, { kind: "heatmap", days }, { home: true, title: "Last 6 months" });
+    // Not measured yet: no trend for a span it may not draw.
+    expect(screen.queryByTestId("trend-indicator")).toBeNull();
     act(() => {
       fireEvent(screen.getByTestId("heatmap"), "layout", { nativeEvent: { layout: { width: 329, height: 103 } } });
     });

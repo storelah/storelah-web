@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   doneAtNow,
   donePatch,
+  flagItem,
   doneRule,
   flagRule,
   isDone,
@@ -130,4 +131,17 @@ test("a date done-at field takes the day of the moment only; undoing clears it",
   ])!;
   assert.deepEqual(donePatch(dt, at), { done: true, done_at: "2026-10-22T01:00:00+08:00" });
   assert.deepEqual(undonePatch(dt), { done: false, done_at: null });
+});
+
+test("flagItem: how a flag's patch leaves the to-do in a widget's rows; nothing for a select rule", () => {
+  const rule = flagRule({ doneField: "done", doneAtField: "done_at" })!;
+  const at = "2026-10-21T22:00:00+08:00";
+  assert.deepEqual(flagItem(rule, donePatch(rule, at)), { done: true, doneAt: at });
+  assert.deepEqual(flagItem(rule, undonePatch(rule)), { done: false, doneAt: null });
+  const bare = flagRule({ doneField: "done" })!;
+  assert.deepEqual(flagItem(bare, donePatch(bare, at)), { done: true, doneAt: null });
+  const status = doneRule({ statusField: "status", doneValue: "paid" }, [
+    select("status", [{ value: "paid", label: "Paid" }]),
+  ])!;
+  assert.equal(flagItem(status, donePatch(status)), undefined);
 });

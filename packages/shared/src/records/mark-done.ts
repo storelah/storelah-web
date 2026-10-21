@@ -97,6 +97,17 @@ export function undonePatch(rule: DoneRule, before?: string | null): Patch {
   return { [rule.field]: before ?? null };
 }
 
+/**
+ * How a patch of a flag rule (a widget's done flag) leaves the to-do's rows in a widget's data: done, and when (the
+ * at-field's value it writes, else null). Undefined for a select rule (an Upcoming card's status), whose rows a widget
+ * does not list. What a change sends as its `item`, so every cached widget shows it at once.
+ */
+export function flagItem(rule: DoneRule, patch: Patch): { done: boolean; doneAt: string | null } | undefined {
+  if (rule.value !== true) return undefined;
+  const at = rule.atField ? patch[rule.atField] : null;
+  return { done: patch[rule.field] === true, doneAt: typeof at === "string" ? at : null };
+}
+
 /** What a screen reader says for the control that finishes an entry: "Mark TNB Paid". */
 export function markDoneLabel(rule: DoneRule, title: string): string {
   return `Mark ${title} ${rule.label}`;

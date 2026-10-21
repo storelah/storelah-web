@@ -2,6 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
+import { donePatch, flagItem, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
+import type { WidgetData } from "@storelah/shared/widgets/data";
+import { openLeft } from "@storelah/shared/widgets/derive";
+
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { serverNow, unsavedOf, useCaptures, useUnsavedCount } from "@/lib/api/queries/captures";
@@ -300,5 +304,47 @@ describe("useUpdateRecord: overlapping changes take back only their own row", ()
     });
     expect(rowsInvalidated()).toBe(true);
     expect(reads()).toBe(1);
+  });
+});
+
+describe("useUpdateRecord with the band's check: the sheet's to-do card shows it at once", () => {
+  it("a check with flagItem marks the item done in the cached Overview (one fewer left), and Undo opens it again", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const open = (id: string) => ({ id, title: id, due: "2026-10-21", time: null, done: false, doneAt: null });
+    client.setQueryData(qk.appData("todo", []), {
+      components: { w: { ok: true, data: { kind: "open_items", items: [open("x"), open("y")], total: 2, any: true } } },
+      today: "2026-10-21",
+      filters: [],
+    });
+    const hook = renderHook(() => useUpdateRecord(), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    type Open = Extract<WidgetData, { items: unknown }>;
+    const card = () => client.getQueryData<{ components: { w: { data: Open } } }>(qk.appData("todo", []))!.components.w.data;
+    const rule = flagRule({ doneField: "done", doneAtField: "done_at" })!;
+    // The band's check (TodayCard markDone): the patch, and the item it leaves.
+    const data = donePatch(rule, "2026-10-21T10:00:00+08:00");
+    let answer!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)));
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data, item: flagItem(rule, data) });
+    });
+    // Before the server answers: done in the sheet's card, one fewer left.
+    await waitFor(() => expect(card().items[0].done).toBe(true));
+    expect(card().items[0].doneAt).toBe("2026-10-21T10:00:00+08:00");
+    expect(openLeft(card())).toBe(1);
+    await act(async () => {
+      answer(new Response(JSON.stringify({ ok: true, id: "x" }), { status: 200, headers: { "content-type": "application/json" } }));
+      await pending;
+    });
+    // Undo (TodayCard onUndo): open again at once.
+    const back = undonePatch(rule, null);
+    respond(200, { ok: true, id: "x" });
+    await act(async () => {
+      await hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: back, item: flagItem(rule, back) });
+    });
+    expect([card().items[0].done, card().items[0].doneAt]).toEqual([false, null]);
+    expect(openLeft(card())).toBe(2);
   });
 });

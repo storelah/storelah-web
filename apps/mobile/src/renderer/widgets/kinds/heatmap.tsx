@@ -23,7 +23,8 @@ export function HeatmapKind({ cfg, data, ctx, look, title, on }: KindProps<"heat
     <StatCard
       title={title}
       status={
-        cfg.status === "trend" ? (
+        // With fixed cells the weeks drawn are known once the card is measured: no trend for the wrong span before then.
+        cfg.status === "trend" && (!look.cell || width > 0) ? (
           <TrendIndicator
             current={totals.current}
             previous={totals.previous}
