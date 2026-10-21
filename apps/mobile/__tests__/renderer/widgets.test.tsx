@@ -8,7 +8,6 @@ import { Text as SvgText } from "react-native-svg";
 
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { WidgetData } from "@storelah/shared/widgets/data";
-import { daysLeft } from "@storelah/shared/widgets/derive";
 
 import { GlanceContext } from "@/renderer/glance";
 import { overviewComponents, STACK_GAP, stacksCards } from "@/renderer/Renderer";
@@ -136,7 +135,7 @@ describe("total", () => {
     kind: "total",
     value: 1284,
     previous: 1189,
-    range: { from: "2026-10-01", to: "2026-10-31" },
+    range: { from: "2026-10-01", to: "2026-11-01" },
     count: 30,
   };
 
@@ -146,16 +145,14 @@ describe("total", () => {
     expect(screen.getByTestId("stat-value")).toHaveTextContent("RM 1,284");
     expect(screen.getByTestId("trend-pct")).toHaveStyle({ color: COLORS.bad });
     expect(screen.getByTestId("glance-trend-up")).toBeOnTheScreen();
-    const left = daysLeft(TODAY, data.kind === "total" ? data.range : { from: TODAY, to: TODAY });
-    expect(screen.getByTestId("stat-subtitle")).toHaveTextContent(`of RM 3,000 · ${left} days left`);
+    expect(screen.getByTestId("stat-subtitle")).toHaveTextContent("of RM 3,000 · 10 days left");
   });
 
   it("on the page: the month as its title, ' spent' after the figure and what is left", () => {
     draw(expenses, cfg, data, { title: "Spent this month" });
     expect(screen.getByText("October")).toBeOnTheScreen();
     expect(screen.getByTestId("stat-value")).toHaveTextContent("RM 1,284 spent");
-    const left = daysLeft(TODAY, data.kind === "total" ? data.range : { from: TODAY, to: TODAY });
-    expect(screen.getByTestId("stat-subtitle")).toHaveTextContent(`of RM 3,000 · RM 1,716 left · ${left} days left`);
+    expect(screen.getByTestId("stat-subtitle")).toHaveTextContent("of RM 3,000 · RM 1,716 left · 10 days left");
   });
 
   it("keeps a real zero but says Nothing yet in place of the bar for an empty month, with no trend", () => {
