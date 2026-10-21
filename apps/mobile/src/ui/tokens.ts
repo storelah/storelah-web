@@ -489,3 +489,46 @@ export function badgeLook(tone: BadgeTone, ink: Ink): BadgeLook {
   if (ink === BASE_INK) return BADGE_LIGHT[tone];
   return { bg: ON_COLOR_RAISED, text: tone === "bad" ? ink.bad : ink.ink };
 }
+
+/**
+ * The heatmap's green ramp (renderer/blocks/Heatmap.tsx), level 0 to 3: an empty day in the hairline grey, then a
+ * light, a mid and the ok green.
+ */
+export const HEAT_RAMP = [COLORS.line, "#bbf7d0", "#4ade80", COLORS.ok] as const;
+
+/**
+ * The widget blocks' sizes (renderer/blocks): the grey card and its inset, the gaps between its parts, a progress bar,
+ * the bar chart's bars, bands and dotted limit line, the week's day dots, the heatmap's cells, a list row's height by
+ * where it is drawn (`band` on Home's dark band, `page` on an app page, `card` inside a grey card), a to-do's
+ * checkbox, and the segmented control.
+ */
+export const WIDGET = {
+  card: { radius: RADII.lg, padX: GLANCE.pad, padY: GLANCE.padY, bodyGap: SPACE.sm, subtitleGap: 6 },
+  progress: { height: 6 },
+  bar: {
+    /** Bar width: a value over every bar, a value over today's only, a timeline across the card, a timeline inline. */
+    width: { all: 26, some: 20, timeline: 28, inline: 12 },
+    /** An inline chart's width, beside the card's figure. */
+    inlineWidth: 172,
+    radius: 4,
+    radiusSmall: 3,
+    /** A zero day's flat stub, and a timeline's (and a timeline bar's least height). */
+    stub: 2,
+    stubTimeline: 3,
+    /** Room over the plot for the values, and under it for the day labels (their baseline `labelBase` below the plot). */
+    valueBand: 18,
+    valueGap: 6,
+    labelBand: 22,
+    labelBase: 18,
+    limitStroke: 1.5,
+    limitDash: "1 4",
+  },
+  dots: { size: 28, check: 16, ring: 1.5, labelGap: 2 },
+  heat: { monthBand: 18, monthBandSmall: 14, monthBase: 6, bigCell: 16, radius: 5, radiusSmall: 3, scaleCell: 12, scaleRadius: 3 },
+  category: { padTop: 6, padBottom: 8, barGap: 6, shareWidth: 40 },
+  row: { band: 47, page: 56, card: 46 },
+  task: { band: 47, page: 56, card: 32, check: { band: 20, page: 20, card: 18 }, gap: { band: SPACE.sm, page: SPACE.md - SPACE.xs, card: 10 } },
+  segmented: { height: 36, pad: 3, radius: 12, innerRadius: 9 },
+  /** The ↗ beside a recent personal best. */
+  trendIcon: 16,
+} as const;
