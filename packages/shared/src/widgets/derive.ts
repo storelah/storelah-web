@@ -5,9 +5,9 @@
  * Every day is a local YYYY-MM-DD string in the app time zone; `now` is the app zone's wall clock "YYYY-MM-DDTHH:MM"
  * (render/due.ts appNow).
  */
-import { addDays, MONTH_NAMES } from "../clock";
+import { addDays, APP_TZ, localIso, MONTH_NAMES } from "../clock";
 import { formatDate, MONTHS, WEEKDAYS } from "../format";
-import type { DayBucket, SeriesPoint } from "../records/component-data";
+import type { DayBucket, SeriesPoint, TableRow } from "../records/component-data";
 import type { DayRange } from "../records/shape";
 import type { WidgetConfig } from "../registry/types/widget";
 import { heatLevel } from "../render/heat-scale";
@@ -187,6 +187,37 @@ export function openItems(items: ItemRow[], today: string): { left: number; over
 export function openLeft(data: { kind: "open_items" | "item_board"; items: ItemRow[]; total: number }): number {
   if (data.kind === "item_board") return data.items.filter((i) => !i.done).length;
   return Math.max(0, data.total - data.items.filter((i) => i.done).length);
+}
+
+/**
+ * A table's own rows (GET /api/collections/:id/rows pages, newest first) as a to-do widget's open items, the way the
+ * server's widget read makes them (records.ts itemRows): the title, the due day and, for a datetime, its time in the
+ * app's zone, done only when the flag is true. Rows already listed (`except`) and done ones are left out. Home's raised
+ * band pages on through these once a to-do widget has more open than its own read holds.
+ */
+export function openItemsFromRows(
+  rows: readonly TableRow[],
+  cfg: { titleField: string; dueField: string; doneField: string; doneAtField?: string },
+  dueType: string | undefined,
+  except: ReadonlySet<string> = new Set(),
+): ItemRow[] {
+  const out: ItemRow[] = [];
+  for (const { id, data } of rows) {
+    if (except.has(id) || data[cfg.doneField] === true) continue;
+    const raw = data[cfg.dueField];
+    let due: string | null = null;
+    let time: string | null = null;
+    if (typeof raw === "string" && raw !== "") {
+      const ms = dueType === "datetime" ? Date.parse(raw) : NaN;
+      if (!Number.isNaN(ms)) {
+        const local = localIso(APP_TZ, new Date(ms));
+        due = local.slice(0, 10);
+        time = local.slice(11, 16);
+      } else due = raw.slice(0, 10);
+    }
+    out.push({ id, title: data[cfg.titleField], due, time, done: false, doneAt: null });
+  }
+  return out;
 }
 
 export type BoardSectionKey = "overdue" | "today" | "tomorrow" | "later" | "done";

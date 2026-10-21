@@ -20,8 +20,10 @@
 // light tap, the row fades and slides out of the open list, and the entry's status is written at once (PATCH
 // /api/records/:id, the same write as the widget's own tick). Undo is the delete's own pattern on the app page (a
 // banner with Undo that stays until dismissed): it writes back the status the entry had (a flag: open again).
-// An app made from a template lists its band widget's rows (bandSource): a to-do widget's open items (all of them in its
-// one read, so no pages), or an entry list's rows, then the table's own pages once raised.
+// An app made from a template lists its band widget's rows (bandSource): a to-do widget's open items, or an entry
+// list's rows. Raised, either goes on through the table's own pages: an entry list always, a to-do widget when the table
+// has more open ones than its read sends (its `total`; the server caps that read), those pages' open rows merged in due
+// order.
 import { FlashList, type FlashListRef, type ListRenderItemInfo } from "@shopify/flash-list";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -57,6 +59,8 @@ import {
   undonePatch,
   type DoneRule,
 } from "@storelah/shared/records/mark-done";
+import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
+import { openItemsFromRows } from "@storelah/shared/widgets/derive";
 import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
 import {
@@ -551,9 +555,10 @@ const NO_ENTRIES: CollectionSummary["today"] = { rows: [], sum: null };
  * is what that card shows), and any other table its summary's `today` (today's newest entries and the day's sum, one
  * SQL read).
  * `open` (the band raised) goes on past them, a page at a time: the same Upcoming read from its start, or the table's
- * own pages, newest first, without the entries already listed (a widget's entry list too; a widget's open to-dos are
- * all in its own read, so it has no pages). `held` is every entry any of these reads still holds (the pages too while
- * the band is down), so a row checked off is hidden only until the server stops listing it.
+ * own pages, newest first, without the entries already listed (a widget's entry list too, and a widget's open to-dos
+ * when its read holds fewer than the table's open total: the pages' open rows, merged by due day). `held` is every entry
+ * any of these reads still holds (the pages too while the band is down), so a row checked off is hidden only until the
+ * server stops listing it.
  */
 function useTodayRead(
   bundle: AppBundle,
@@ -571,14 +576,17 @@ function useTodayRead(
   const result = source ? overview.data?.components[source.id] : undefined;
   const due = todo && result?.ok ? (result.data as ComponentDataByType["upcoming"]) : NO_DUE;
   const widgetData = widget && result?.ok ? (result.data as ComponentDataByType["widget"]) : null;
-  // A widget's entry list pages on through the table's own rows once raised; its open to-dos are already all there.
+  // A widget's entry list pages on through the table's own rows once raised; so do its open to-dos when the table holds
+  // more open ones than the widget's own read sends (the server's `total` past its rows).
   const widgetEntries = widget != null && (widgetData == null || widgetData.kind === "entries");
+  const widgetTodos = widgetData && (widgetData.kind === "open_items" || widgetData.kind === "item_board") ? widgetData : null;
+  const widgetBeyond = !!widgetTodos && widgetTodos.total > widgetTodos.items.filter((i) => !i.done).length;
   const last = due.at(-1);
   // The card's window holds more than it lists: the rest are read past its last row.
   const beyond = !!last && last.total > due.length;
   // Paged from the start, keyed by the card alone: checking a row off changes the card's last row, never the pages.
   const upcoming = useUpcomingPages(todo?.id ?? "", { enabled: open && !!todo && beyond });
-  const tablePaged = !source || widgetEntries;
+  const tablePaged = !source || widgetEntries || widgetBeyond;
   const table = useCollectionRows(collection.id, { enabled: open && tablePaged });
   const today = summary.data?.today;
   // The badges read the clock: the list is made again as the minute turns ("40m left" goes red once it is late).
@@ -586,6 +594,16 @@ function useTodayRead(
   const day = overview.data?.today ?? bundle.today;
   const list = useMemo(() => {
     if (widget) {
+      if (widgetTodos && open && widgetBeyond) {
+        // The widget's own open rows, then the table's pages past them, all in due order (widgetList sorts them).
+        const cfg = widget.config as WidgetConfig;
+        const listed = new Set(widgetTodos.items.map((i) => i.id));
+        const dueType = collection.fields.find((f) => f.key === cfg.dueField)?.type;
+        const rest = cfg.titleField && cfg.dueField && cfg.doneField
+          ? openItemsFromRows(flattenRows(table.data), { titleField: cfg.titleField, dueField: cfg.dueField, doneField: cfg.doneField }, dueType, listed)
+          : [];
+        return widgetList(collection, widget, { ...widgetTodos, items: [...widgetTodos.items, ...rest] }, day, now);
+      }
       const own = widgetData
         ? widgetList(collection, widget, widgetData, day, now)
         : { kind: "log" as const, items: [] };
@@ -612,6 +630,8 @@ function useTodayRead(
     widget,
     widgetData,
     widgetEntries,
+    widgetTodos,
+    widgetBeyond,
     day,
     todo,
     collection,

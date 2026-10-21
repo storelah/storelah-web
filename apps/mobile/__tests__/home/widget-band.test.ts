@@ -2,6 +2,7 @@
 // open to-dos (with "1d ago" / "Today" / "Tomorrow" badges) or its newest entries ("Food · Cash", "RM 9.50"). An app
 // without widgets keeps the older glance and band reads (today.test.ts).
 import { donePatch, undonePatch } from "@storelah/shared/records/mark-done";
+import { openItemsFromRows } from "@storelah/shared/widgets/derive";
 
 import { bandSource, glanceComponents, homeCollection, todoRule, widgetList } from "@/features/home/today";
 import type { AppBundle } from "@/lib/api/queries/apps";
@@ -119,6 +120,19 @@ describe("widgetList", () => {
       ["Call TNB", "Today", "soon"],
       ["Book dentist", "Tomorrow", "later"],
     ]);
+  });
+
+  it("merges the table's paged open rows past the widget's own read, in due order (the raised band)", () => {
+    const own = [{ id: "a", title: "Renew road tax", due: "2026-10-20", time: null, done: false, doneAt: null }];
+    const rows = [
+      { id: "z", seq: 9, source: "form", data: { title: "Later one", due: "2026-10-30T01:00:00Z", done: false } },
+      { id: "a", seq: 1, source: "form", data: { title: "Renew road tax", due: "2026-10-20T01:00:00Z", done: false } },
+      { id: "y", seq: 8, source: "form", data: { title: "Due today", due: "2026-10-21T01:00:00Z", done: false } },
+      { id: "x", seq: 7, source: "form", data: { title: "Done", due: "2026-10-19T01:00:00Z", done: true } },
+    ];
+    const rest = openItemsFromRows(rows, { titleField: "title", dueField: "due", doneField: "done" }, "datetime", new Set(["a"]));
+    const list = widgetList(tasks, open, { kind: "open_items", items: [...own, ...rest], total: 3, any: true }, TODAY, NOW);
+    expect(list.items.map((i) => i.title)).toEqual(["Renew road tax", "Due today", "Later one"]);
   });
 
   it("lists entries with their detail line and amount", () => {

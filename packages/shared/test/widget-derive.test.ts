@@ -509,3 +509,27 @@ describe("widgetHeadline and widgetIsEmpty", () => {
     );
   });
 });
+
+describe("openItemsFromRows", () => {
+  const cfg = { titleField: "title", dueField: "due", doneField: "done", doneAtField: "done_at" };
+  const row = (id: string, data: Record<string, unknown>) => ({ id, seq: 1, source: "form", data });
+  test("a table's rows as open items: due day and time in the app's zone, done and listed ones left out", () => {
+    const rows = [
+      row("a", { title: "Call the bank", due: "2026-10-21T02:00:00Z", done: false }),
+      row("b", { title: "Book dentist", due: "2026-10-22T09:30:00+08:00" }),
+      row("c", { title: "Undated", due: null, done: "true" }),
+      row("d", { title: "Done", due: "2026-10-20T01:00:00Z", done: true }),
+      row("e", { title: "Listed", due: "2026-10-20T01:00:00Z", done: false }),
+    ];
+    assert.deepEqual(D.openItemsFromRows(rows, cfg, "datetime", new Set(["e"])), [
+      { id: "a", title: "Call the bank", due: "2026-10-21", time: "10:00", done: false, doneAt: null },
+      { id: "b", title: "Book dentist", due: "2026-10-22", time: "09:30", done: false, doneAt: null },
+      { id: "c", title: "Undated", due: null, time: null, done: false, doneAt: null },
+    ]);
+  });
+  test("a date field keeps its day and has no time", () => {
+    assert.deepEqual(D.openItemsFromRows([row("a", { title: "x", due: "2026-10-23" })], cfg, "date"), [
+      { id: "a", title: "x", due: "2026-10-23", time: null, done: false, doneAt: null },
+    ]);
+  });
+});
