@@ -371,6 +371,8 @@ export const HOME = {
    * its foot and below it.
    */
   edge: "linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, rgba(10, 10, 10, 0.14) 12%, rgba(10, 10, 10, 0.45) 25%, rgba(10, 10, 10, 0.8) 45%, rgba(10, 10, 10, 0.96) 70%, #0a0a0a 100%)",
+  /** The band's black faded in behind the dock on Home (FloatingTabBar's DockFade): clear at its top, the band's black at the foot. */
+  dockFade: "linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, #0a0a0a 100%)",
   /** The foot of the sheet's glance when it scrolls (past the fixed sheet's room): the cards fade into the sheet's white. */
   sheetEdge: "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)",
 } as const;

@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: DOCK_FADE,
-    experimental_backgroundImage: `linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, ${HOME.band} 100%)`,
+    experimental_backgroundImage: HOME.dockFade,
   },
   // Its top ORB_RISE over the pill's, its centre 16 pt under it: the triangle's peak, higher than the two tabs.
   orb: {
