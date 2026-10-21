@@ -764,6 +764,7 @@ const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLef
                   label: markDoneLabel(rule, item.title),
                   disabled: leaving,
                   testID: `home-today-done-${item.id}`,
+                  role: "button",
                   haptic: "light",
                 }
               : undefined

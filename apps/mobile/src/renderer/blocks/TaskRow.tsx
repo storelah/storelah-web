@@ -22,7 +22,14 @@ export type TaskRowProps = {
    * The check's own words and state when it does more than tick (Home's band: "Mark TNB Paid", held while the row
    * leaves); the title, by default.
    */
-  toggle?: { label?: string; disabled?: boolean; testID?: string; haptic?: "light" };
+  toggle?: {
+    label?: string;
+    disabled?: boolean;
+    testID?: string;
+    haptic?: "light";
+    /** "button" for a check that does one thing (marks it done) rather than switch both ways. */
+    role?: "button";
+  };
   size: RowSize;
   divider?: boolean;
   /** A 1 pt line on the row's top edge, its whole width. */
@@ -74,7 +81,7 @@ export function TaskRow({
         <PressableScale
           onPress={onToggle}
           disabled={toggle?.disabled}
-          accessibilityRole="checkbox"
+          accessibilityRole={toggle?.role ?? "checkbox"}
           accessibilityLabel={toggle?.label ?? title}
           accessibilityState={{ checked: done, disabled: toggle?.disabled }}
           haptic={toggle?.haptic ?? "selection"}

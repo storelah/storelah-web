@@ -1,7 +1,9 @@
 // Home for an app made from a template: its two `home` widgets on the sheet (by their order), and the band listing its
 // open to-dos (with "1d ago" / "Today" / "Tomorrow" badges) or its newest entries ("Food · Cash", "RM 9.50"). An app
 // without widgets keeps the older glance and band reads (today.test.ts).
-import { bandSource, glanceComponents, homeCollection, widgetList } from "@/features/home/today";
+import { donePatch, undonePatch } from "@storelah/shared/records/mark-done";
+
+import { bandSource, glanceComponents, homeCollection, todoRule, widgetList } from "@/features/home/today";
 import type { AppBundle } from "@/lib/api/queries/apps";
 
 type Comp = AppBundle["components"][number];
@@ -20,7 +22,17 @@ const field = (key: string, type: string, options: Record<string, unknown> = {})
   position: 0,
 });
 const col = (key: string, dateFieldKey: string | null, fields: ReturnType<typeof field>[]) =>
-  ({ id: `c-${key}`, appId: "a", key, label: key, description: "", dateFieldKey, position: 0, createdAt: "", fields }) as unknown as Collection;
+  ({
+    id: `c-${key}`,
+    appId: "a",
+    key,
+    label: key,
+    description: "",
+    dateFieldKey,
+    position: 0,
+    createdAt: "",
+    fields,
+  }) as unknown as Collection;
 
 const TODAY = "2026-10-21";
 const NOW = `${TODAY}T10:00`;
@@ -44,7 +56,13 @@ const recent = comp("w-recent", "widget", {
   metaFields: ["category", "payment"],
   trailingField: "amount",
 });
-const open = comp("w-open", "widget", { collection: "tasks", kind: "open_items", titleField: "title", home: { order: 1 }, page: false });
+const open = comp("w-open", "widget", {
+  collection: "tasks",
+  kind: "open_items",
+  titleField: "title",
+  home: { order: 1 },
+  page: false,
+});
 const board = comp("w-board", "widget", { collection: "tasks", kind: "item_board", titleField: "title" });
 
 describe("glanceComponents for an app with widgets", () => {
@@ -109,7 +127,14 @@ describe("widgetList", () => {
       recent,
       {
         kind: "entries",
-        rows: [{ id: "r1", seq: 1, source: "voice", data: { date: TODAY, item: "Nasi lemak", amount: 9.5, category: "food", payment: "cash" } }],
+        rows: [
+          {
+            id: "r1",
+            seq: 1,
+            source: "voice",
+            data: { date: TODAY, item: "Nasi lemak", amount: 9.5, category: "food", payment: "cash" },
+          },
+        ],
         total: 1,
       },
       TODAY,
@@ -118,5 +143,38 @@ describe("widgetList", () => {
     expect(list.kind).toBe("log");
     expect(list.items[0]).toMatchObject({ title: "Nasi lemak", meta: "Food · Cash" });
     expect(list.items[0].trailing).toMatch(/^RM\s9\.50$/);
+  });
+});
+
+describe("todoRule for a to-do widget on the band", () => {
+  it("checks a row off with the widget's own done flag and when, the same patch its tick sends", () => {
+    const withAt = col("tasks", "due", [...tasks.fields, field("done_at", "datetime")]);
+    const w = comp("w", "widget", {
+      collection: "tasks",
+      kind: "open_items",
+      doneField: "done",
+      doneAtField: "done_at",
+    });
+    const rule = todoRule(withAt, w)!;
+    expect(rule).toEqual({ field: "done", value: true, label: "Done", atField: "done_at" });
+    expect(donePatch(rule, "2026-10-21T02:00:00.000Z")).toEqual({ done: true, done_at: "2026-10-21T02:00:00.000Z" });
+    expect(undonePatch(rule, null)).toEqual({ done: false, done_at: null });
+  });
+
+  it("offers no check without a boolean done field, or on a widget that lists no to-dos", () => {
+    expect(todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "open_items" }))).toBeNull();
+    expect(
+      todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "open_items", doneField: "title" })),
+    ).toBeNull();
+    expect(
+      todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "entries", doneField: "done" })),
+    ).toBeNull();
+    expect(
+      todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "item_board", doneField: "done" })),
+    ).toEqual({
+      field: "done",
+      value: true,
+      label: "Done",
+    });
   });
 });
