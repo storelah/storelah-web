@@ -4,6 +4,7 @@
 // (a boolean) and `doneAtField` (when it was done, checked by the widget's lint, registry/types/widget.ts). So bills
 // turn "Paid", doses "Taken" and tasks "Done" by the same code, and a template made later works without a change
 // here. Every write that finishes or reopens an entry is donePatch or undonePatch. Pure: no React, no network.
+import { APP_TZ, localIso } from "../clock";
 import type { FieldLike } from "../domain/dto";
 
 /** What an Upcoming card's config says about finishing an entry (its other keys do not matter here). */
@@ -54,6 +55,15 @@ export function flagRule(config: FlagConfig): DoneRule | null {
     label: "Done",
     ...(config.doneAtField ? { atField: config.doneAtField } : {}),
   };
+}
+
+/**
+ * When an entry is finished, as a done-at field stores it: the app's local ISO form with its offset
+ * ("2026-10-21T22:45:44+08:00"), as the capture pipeline writes a datetime (clock.ts localIso in APP_TZ), so every
+ * stored done-at reads the same way whichever client ticked it.
+ */
+export function doneAtNow(at: Date = new Date()): string {
+  return localIso(APP_TZ, at);
 }
 
 /** Whether an entry with this status value is finished under the rule. */

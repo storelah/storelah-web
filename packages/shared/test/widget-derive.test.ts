@@ -68,7 +68,14 @@ describe("months, budget and daily limit", () => {
   });
 
   test("openLeft: the server's open total past its row cap, less ticks not read back yet", () => {
-    const open = Array.from({ length: 50 }, (_, i) => ({ id: `o${i}`, title: "t", due: null, time: null, done: false, doneAt: null }));
+    const open = Array.from({ length: 50 }, (_, i) => ({
+      id: `o${i}`,
+      title: "t",
+      due: null,
+      time: null,
+      done: false,
+      doneAt: null,
+    }));
     assert.equal(D.openLeft({ kind: "open_items", items: open, total: 73 }), 73);
     const ticked = open.map((o, i) => (i < 2 ? { ...o, done: true } : o));
     assert.equal(D.openLeft({ kind: "open_items", items: ticked, total: 73 }), 71);
@@ -153,17 +160,6 @@ describe("days and bars", () => {
 });
 
 describe("streaks", () => {
-  test("currentStreak counts back from today", () => {
-    assert.equal(D.currentStreak(["2026-10-18", "2026-10-19", "2026-10-20", "2026-10-21"], TODAY), 4);
-  });
-  test("still alive through yesterday when today has none yet", () => {
-    assert.equal(D.currentStreak(["2026-10-19", "2026-10-20"], TODAY), 2);
-  });
-  test("broken by a missed day", () => {
-    assert.equal(D.currentStreak(["2026-10-17", "2026-10-18", "2026-10-19"], TODAY), 0);
-    assert.equal(D.currentStreak(["2026-10-17", "2026-10-19", "2026-10-21"], TODAY), 1);
-    assert.equal(D.currentStreak([], TODAY), 0);
-  });
   test("streakLabel from the minimum on", () => {
     assert.equal(D.streakLabel(4), "4-day streak");
     assert.equal(D.streakLabel(2), "2-day streak");
@@ -249,6 +245,19 @@ describe("to-dos", () => {
     ]);
     assert.deepEqual(sec("done"), [["done", 2, ["done-new", "done-old"]]]);
     assert.deepEqual(D.boardSections([item("x", "2026-10-30")], "today", TODAY), []);
+  });
+  test("boardSections' done list is latest first by the instant, whatever the offset, unreadable times last", () => {
+    const done = [
+      // 09:30 in KL is 01:30Z: later than 01:00Z, earlier than 02:00Z, though the strings sort the other way.
+      item("kl-0930", null, { done: true, doneAt: "2026-10-21T09:30:00+08:00" }),
+      item("z-0100", null, { done: true, doneAt: "2026-10-21T01:00:00Z" }),
+      item("z-0200", null, { done: true, doneAt: "2026-10-21T02:00:00.000Z" }),
+      item("none", null, { done: true, doneAt: null }),
+      item("garbled", null, { done: true, doneAt: "yesterday-ish" }),
+    ];
+    const ids = D.boardSections(done, "done", TODAY)[0].items.map((i) => i.id);
+    assert.deepEqual(ids.slice(0, 3), ["z-0200", "kl-0930", "z-0100"]);
+    assert.deepEqual(ids.slice(3).sort(), ["garbled", "none"]);
   });
   test("dueText", () => {
     assert.deepEqual(D.dueText(NOW, { date: "2026-10-20" }), { label: "Yesterday", tone: "bad" });

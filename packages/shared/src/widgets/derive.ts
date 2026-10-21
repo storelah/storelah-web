@@ -8,7 +8,7 @@
 import { addDays, MONTH_NAMES } from "../clock";
 import { formatDate, MONTHS, WEEKDAYS } from "../format";
 import type { DayBucket, SeriesPoint } from "../records/component-data";
-import { periodRange, type DayRange } from "../records/shape";
+import type { DayRange } from "../records/shape";
 import type { WidgetConfig } from "../registry/types/widget";
 import { heatLevel } from "../render/heat-scale";
 import { compareChip } from "../render/summary";
@@ -140,18 +140,6 @@ export function weekTotal(days: { value: number }[]): number {
   return round2(days.reduce((sum, d) => sum + d.value, 0));
 }
 
-/** Consecutive active days up to today, or up to yesterday when today has none yet. */
-export function currentStreak(activeDays: string[], today: string): number {
-  const active = new Set(activeDays.map((d) => d.slice(0, 10)));
-  let day = active.has(today) ? today : addDays(today, -1);
-  let n = 0;
-  while (active.has(day)) {
-    n++;
-    day = addDays(day, -1);
-  }
-  return n;
-}
-
 /** "4-day streak", or null below `min` days. */
 export function streakLabel(n: number, min = 2): string | null {
   return n >= Math.max(1, min) ? `${n}-day streak` : null;
@@ -239,13 +227,23 @@ export function boardSections(
               open.filter((i) => !i.due || i.due > tomorrow),
             ),
           ]
-        : [
-            section(
-              "done",
-              items.filter((i) => i.done).sort((a, b) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "")),
-            ),
-          ];
+        : [section("done", items.filter((i) => i.done).sort(byDoneAtDesc))];
   return sections.filter((s) => s.count > 0);
+}
+
+/** An instant as ms since the epoch, whatever its offset ("Z", "+08:00"); null when missing or unreadable. */
+function instantMs(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** Latest done first, by the instant (not the string: "Z" and "+08:00" forms mix); no readable time last. */
+function byDoneAtDesc(a: ItemRow, b: ItemRow): number {
+  const x = instantMs(a.doneAt);
+  const y = instantMs(b.doneAt);
+  if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+  return y - x;
 }
 
 /**
@@ -478,9 +476,4 @@ export function widgetIsEmpty(cfg: WidgetConfig, data: WidgetData): boolean {
     case "top_values":
       return data.tops.length === 0;
   }
-}
-
-/** The current period of a widget as a DayRange (default the month), for callers that build a `total`'s range. */
-export function widgetRange(cfg: Pick<WidgetConfig, "period">, today: string): DayRange {
-  return periodRange(cfg.period ?? "month", 0, today)!;
 }

@@ -50,6 +50,7 @@ import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import type { ComponentDataByType, UpcomingRow } from "@storelah/shared/records/component-data";
 import {
+  doneAtNow,
   donePatch,
   markDoneLabel,
   markedDoneText,
@@ -238,7 +239,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
       setLeaving((s) => withId(s, item.id));
       const text = markedDoneText(rule, item.title);
       AccessibilityInfo.announceForAccessibility(text);
-      const done = change({ id: item.id, collectionId: collection.id, data: donePatch(rule, new Date().toISOString()) })
+      const done = change({ id: item.id, collectionId: collection.id, data: donePatch(rule, doneAtNow()) })
         .then(() => true)
         .catch(() => {
           // Nothing changed on the server: the row comes back, and nothing is offered back.

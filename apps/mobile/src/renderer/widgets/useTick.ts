@@ -4,7 +4,7 @@
 // read again. Without a doneField the widget cannot tick anything: no handler.
 import { useCallback, useMemo } from "react";
 
-import { donePatch, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
+import { doneAtNow, donePatch, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { ItemRow } from "@storelah/shared/widgets/data";
 
@@ -19,7 +19,7 @@ export function useTick(cfg: WidgetConfig, collectionId: string): ((item: ItemRo
     (item: ItemRow) => {
       if (!rule) return;
       const done = !item.done;
-      const at = new Date().toISOString();
+      const at = doneAtNow();
       mutate({
         id: item.id,
         collectionId,

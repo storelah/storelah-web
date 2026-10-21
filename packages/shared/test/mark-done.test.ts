@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  doneAtNow,
   donePatch,
   doneRule,
   flagRule,
@@ -102,4 +103,10 @@ test("a flag's patch sets it and when; undoing clears both, whatever was there b
   assert.equal(isDone(rule, true), true);
   assert.equal(isDone(rule, false), false);
   assert.equal(markedDoneText(rule, "Call the bank"), "Call the bank marked Done");
+});
+
+test("doneAtNow: the app's local ISO form with its offset, the same instant", () => {
+  const at = new Date("2026-10-21T14:45:44.853Z");
+  assert.equal(doneAtNow(at), "2026-10-21T22:45:44+08:00");
+  assert.equal(Date.parse(doneAtNow(at)), Date.parse("2026-10-21T14:45:44Z"));
 });
