@@ -96,6 +96,22 @@ test("a widget on a dropped table, or whose field changed type, is left out; a g
   assert.equal(fitWidget(heat, textDuration), null);
 });
 
+test("a related table that keeps no date to join by is dropped from the widget, which stays (Customise)", async () => {
+  const { spec } = (await featured())[2];
+  const answer = baseOf(spec);
+  const noLiftDate: Blueprint = {
+    ...answer,
+    collections: answer.collections.map((c) => (c.key === "lifts" ? { ...c, fields: c.fields.filter((f) => f.key !== "date") } : c)),
+  };
+  const recentComp = spec.components.find((c) => c.title === "Recent workouts")!;
+  assert.equal((recentComp.config as WidgetConfig).related?.dateField, undefined);
+  const fitted = fitWidget(recentComp, noLiftDate);
+  assert.ok(fitted, "Recent workouts is kept");
+  assert.equal((fitted.config as WidgetConfig).related, undefined);
+  // With its date still there, the join stays.
+  assert.ok((fitWidget(recentComp, answer)!.config as WidgetConfig).related);
+});
+
 const cfgOf = (bp: Blueprint, title: string) => bp.components.find((c) => c.title === title)!.config as WidgetConfig;
 
 test("keptThresholds lists every kept card, with the limit or goal it holds now and its period", async () => {

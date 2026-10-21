@@ -279,6 +279,34 @@ test("a dated widget without a dateField stays while another date is left, or wh
   assert.equal(widget.onFieldRemoved(list, "done_at", [], { removed: "datetime", remaining: ["text", "boolean"] }), "keep");
 });
 
+test("a join by the related table's own date is dropped once that table has no date left (Schema tab)", () => {
+  const recent: WidgetConfig = {
+    collection: "workouts",
+    kind: "entries",
+    titleField: "name",
+    related: { collection: "lifts", label: "exercises" },
+  };
+  const remaining = lifts.fields.filter((f) => f.key !== "date");
+  const plan = planFieldRemoval([{ id: "r", type: "widget", title: "Recent workouts", config: recent }], "lifts", "date", remaining, "date");
+  assert.equal(plan.remove.length, 0);
+  assert.equal(plan.update.length, 1);
+  const updated = plan.update[0].config as WidgetConfig;
+  assert.equal(updated.related, undefined);
+  assert.equal(updated.titleField, "name");
+  assert.deepEqual(widget.lintRelated(updated, new Map(tables).set("lifts", { ...lifts, fields: remaining })), []);
+  // Another date left, a column that is not a date, or no types known: the join stays.
+  const types = (removed: string, rest: string[]) => ({ removed, remaining: rest });
+  assert.equal(widget.onRelatedFieldRemoved(recent, "lifts", "date", types("date", ["text", "datetime"])), "keep");
+  assert.equal(widget.onRelatedFieldRemoved(recent, "lifts", "exercise", types("text", ["number"])), "keep");
+  assert.equal(widget.onRelatedFieldRemoved(recent, "lifts", "date"), "keep");
+  // A named related.dateField goes with its own column, as before.
+  const named: WidgetConfig = { ...recent, related: { collection: "lifts", dateField: "date", label: "exercises" } };
+  assert.equal(
+    (widget.onRelatedFieldRemoved(named, "lifts", "date") as { update: WidgetConfig }).update.related,
+    undefined,
+  );
+});
+
 test("aggregate max only where a real max is read (total, top_values), never on the day-bucket kinds", () => {
   const lint = (c: Partial<WidgetConfig>) => widget.lint({ collection: "workouts", ...c } as WidgetConfig, workouts);
   for (const kind of ["daily_bars", "week_bars", "week_days", "heatmap"] as const) {

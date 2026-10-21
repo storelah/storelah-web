@@ -116,10 +116,14 @@ export const widget = defineComponent({
     else kit.check(hasDate(col), `related: ${related.collection} has no date or datetime field to join by`);
     return kit.errors;
   },
-  // A related table's date field gone: the entries keep working without their "N exercises".
-  onRelatedFieldRemoved: (cfg, collection, fieldKey) => {
+  // A related table's date gone: the entries keep working without their "N exercises". Without a related.dateField the
+  // join reads that table's own date, so it goes once its last date or datetime column does (`types`).
+  onRelatedFieldRemoved: (cfg, collection, fieldKey, types) => {
     if (!cfg.related || cfg.related.collection !== collection) return "keep";
-    if (cfg.related.dateField !== fieldKey) return "keep";
+    const joinedBy = cfg.related.dateField
+      ? cfg.related.dateField === fieldKey
+      : !!types && isDated(types.removed) && !types.remaining.some(isDated);
+    if (!joinedBy) return "keep";
     const rest = { ...cfg };
     delete rest.related;
     return { update: rest };

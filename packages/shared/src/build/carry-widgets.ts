@@ -6,7 +6,8 @@
 //  - for each field it names that the collection no longer has, onFieldRemoved decides: left out (its measured field,
 //    its date, a key its kind requires), or kept without that key (a trailing value, when a to-do was done, a detail
 //    line);
-//  - a `related` table or date that is gone is dropped (onRelatedFieldRemoved);
+//  - a `related` table or date that is gone is dropped (onRelatedFieldRemoved), and so is a join by that table's own
+//    date once it has no date or datetime column left;
 //  - whatever is left must still pass the component's lint on the new tables (a field whose type changed), else it is
 //    left out.
 // The model never sees the widgets, but it decides their numbers: the prompt lists each kept card's thresholds
@@ -18,8 +19,11 @@
 import { Type, type Static } from "@sinclair/typebox";
 
 import { moduleFor } from "../registry/components";
+import { DATED } from "../registry/module";
 import { lintComponent } from "../registry/rules";
 import type { Blueprint } from "./blueprint";
+
+const isDated = (type: string) => (DATED as readonly string[]).includes(type);
 
 type Comp = { type: string; version: number; title: string; config: Record<string, unknown> };
 
@@ -192,6 +196,10 @@ export function fitWidget(comp: Comp, bp: Pick<Blueprint, "collections">): Comp 
       const effect = m.onRelatedFieldRemoved(config, related.collection, related.dateField);
       if (effect === "remove") return null;
       if (effect !== "keep") config = effect.update as Record<string, unknown>;
+    } else if (!related.dateField && !other.fields.some((f) => isDated(f.type))) {
+      // Joined by that table's own date, and it has none: the card stays without the join.
+      config = { ...config };
+      delete config.related;
     }
   }
   const fitted = { ...comp, config };

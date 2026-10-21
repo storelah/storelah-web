@@ -63,7 +63,7 @@ export interface ComponentModule<T extends string = string, S extends TSchema = 
   /** The config with a newly added field in it (a table's column), or null to leave it as it is. */
   onFieldAdded(config: Static<S>, fieldKey: string): Static<S> | null;
   /** What removing a field of another collection it reads does to it. Default "keep". */
-  onRelatedFieldRemoved(config: Static<S>, collectionKey: string, fieldKey: string): FieldRemoval<Static<S>>;
+  onRelatedFieldRemoved(config: Static<S>, collectionKey: string, fieldKey: string, types?: RemovalTypes): FieldRemoval<Static<S>>;
 }
 
 type Definition<T extends string, S extends TSchema> = {
@@ -89,7 +89,12 @@ type Definition<T extends string, S extends TSchema> = {
   /** Default: removed when it reads the field, kept otherwise. */
   onFieldRemoved?: (config: Static<S>, fieldKey: string, remainingKeys: string[], types?: RemovalTypes) => FieldRemoval<Static<S>>;
   onFieldAdded?: (config: Static<S>, fieldKey: string) => Static<S> | null;
-  onRelatedFieldRemoved?: (config: Static<S>, collectionKey: string, fieldKey: string) => FieldRemoval<Static<S>>;
+  onRelatedFieldRemoved?: (
+    config: Static<S>,
+    collectionKey: string,
+    fieldKey: string,
+    types?: RemovalTypes,
+  ) => FieldRemoval<Static<S>>;
 };
 
 export function defineComponent<const T extends string, S extends TSchema>(def: Definition<T, S>): ComponentModule<T, S> {

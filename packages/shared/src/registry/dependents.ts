@@ -41,7 +41,7 @@ export function planFieldRemoval(
     // A field of another collection it reads (a heatmap's `also`): the module decides too.
     const effect = onCollection(component, collectionKey)
       ? m.onFieldRemoved(component.config, fieldKey, remainingKeys, types)
-      : m.onRelatedFieldRemoved(component.config, collectionKey, fieldKey);
+      : m.onRelatedFieldRemoved(component.config, collectionKey, fieldKey, types);
     if (effect === "remove") plan.remove.push(component);
     else if (effect !== "keep") plan.update.push({ component, config: effect.update as Record<string, unknown> });
   }
