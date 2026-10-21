@@ -179,35 +179,39 @@ describe("summary_card on a glance", () => {
   const glance = (data: { value: number; previous: number | null }, over: Partial<ConfigOf<"summary_card">> = {}) =>
     draw("summary_card", data, ctxFor(bills, { ...config, ...over }, { title: "Spent this month" }), Glance);
 
-  it("puts the trend in the corner, up and green for a rise, as the percentage only", () => {
+  it("puts the trend in the corner as the percentage only, coloured by meaning: spending up is red", () => {
     glance({ value: 112, previous: 100 });
-    expect(screen.getByTestId("glance-trend-pct")).toHaveTextContent("12%");
+    expect(screen.getByTestId("trend-pct")).toHaveTextContent("12%");
     expect(screen.getByTestId("glance-trend-up")).toBeOnTheScreen();
-    expect(screen.getByTestId("glance-trend-pct")).toHaveStyle({ color: COLORS.ok });
-    expect(screen.getByTestId("summary-value")).toHaveTextContent(shortValue(112, field(bills, "amount")).short);
+    expect(screen.getByTestId("trend-pct")).toHaveStyle({ color: COLORS.bad });
+    expect(screen.getByTestId("stat-value")).toHaveTextContent(shortValue(112, field(bills, "amount")).short);
     // No chip, no "vs last month" line, no period hint.
     expect(screen.queryByTestId("summary-delta")).toBeNull();
     expect(screen.queryByText(/^vs /)).toBeNull();
     expect(screen.queryByTestId("summary-period")).toBeNull();
   });
 
-  it("mirrors the arrow and turns red for a fall, whichever way is good", () => {
+  it("mirrors the arrow for a fall: red when a rise is good, green when lower is better", () => {
     glance({ value: 2, previous: 3 }, { goodDirection: "up" });
     expect(screen.getByTestId("glance-trend-down")).toBeOnTheScreen();
-    expect(screen.getByTestId("glance-trend-pct")).toHaveTextContent("33%");
-    expect(screen.getByTestId("glance-trend-pct")).toHaveStyle({ color: COLORS.bad });
+    expect(screen.getByTestId("trend-pct")).toHaveTextContent("33%");
+    expect(screen.getByTestId("trend-pct")).toHaveStyle({ color: COLORS.bad });
+    screen.unmount();
+    glance({ value: 2, previous: 3 });
+    expect(screen.getByTestId("glance-trend-down")).toBeOnTheScreen();
+    expect(screen.getByTestId("trend-pct")).toHaveStyle({ color: COLORS.ok });
   });
 
   it("hides the trend when the previous period is 0 or missing, never saying New", () => {
     glance({ value: 809, previous: 0 });
-    expect(screen.queryByTestId("glance-trend")).toBeNull();
+    expect(screen.queryByTestId("trend-indicator")).toBeNull();
     expect(screen.queryByText("New")).toBeNull();
     screen.unmount();
     glance({ value: 809, previous: null });
-    expect(screen.queryByTestId("glance-trend")).toBeNull();
+    expect(screen.queryByTestId("trend-indicator")).toBeNull();
     screen.unmount();
     glance({ value: 809, previous: 700 }, { compare: undefined });
-    expect(screen.queryByTestId("glance-trend")).toBeNull();
+    expect(screen.queryByTestId("trend-indicator")).toBeNull();
   });
 });
 
@@ -419,7 +423,7 @@ describe("upcoming", () => {
     draw("upcoming", rows, ctxFor(bills, config, { now: NOW }), Glance);
     const late = dueBadge(NOW, rows[0])!;
     const soon = dueBadge(NOW, rows[1])!;
-    expect(screen.getByTestId("glance-status")).toHaveTextContent("1 overdue");
+    expect(screen.getByTestId("status-badge")).toHaveTextContent("1 overdue");
     const sub = shortValue(1800, field(bills, "amount")).short;
     expect(screen.getByText(`${sub} · ${late.label}`)).toBeOnTheScreen();
     expect(screen.getByText(`Due · ${soon.label}`)).toBeOnTheScreen();
@@ -452,7 +456,7 @@ describe("upcoming", () => {
   it("on a glance leaves the corner empty when nothing is late", () => {
     const rows = [{ id: "b", title: "Grocer", date: TODAY, time: "17:30", status: "due", overdue: false, total: 1 }];
     draw("upcoming", rows, ctxFor(bills, config, { now: NOW }), Glance);
-    expect(screen.queryByTestId("glance-status")).toBeNull();
+    expect(screen.queryByTestId("status-badge")).toBeNull();
     expect(screen.queryByText(/overdue|^Next /)).toBeNull();
   });
 

@@ -2,8 +2,8 @@
 // is left or how long ago it was due (late in red, within the day amber, later grey: dueBadge in
 // @storelah/shared/render/due, drawn by renderer/ListItem.tsx). Each row: the title, then the subtitle (an amount,
 // shortened from 1,000 up, or a client or a priority), the status and the date. The date text comes from
-// @storelah/shared/render/upcoming, so it matches the web. On Home's glance the overdue count is the badge in the
-// title's corner ("1 overdue", nothing there when none is late) and the first few rows are plain words: the title, and
+// @storelah/shared/render/upcoming, so it matches the web. On Home's glance (the shared card, GlanceCard: StatCard)
+// the overdue count is the badge in the title's corner ("1 overdue", nothing there when none is late) and the first few rows are plain words: the title, and
 // one grey line of its subtitle (else its status) and how long is left or ago ("Jiba Technologies · 1d ago"), parted
 // by hairlines, with no coloured badges.
 import { StyleSheet, View } from "react-native";
@@ -16,12 +16,13 @@ import { upcomingDayText } from "@storelah/shared/render/upcoming";
 
 import { useNow } from "@/lib/now";
 import { Text } from "@/ui/Text";
-import { GLANCE, SPACE, useInk } from "@/ui/tokens";
+import { GLANCE, SPACE, useInk, WIDGET } from "@/ui/tokens";
 
 import { CardTitle } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
 import { GLANCE_ROWS, useGlance } from "../glance";
-import { GlanceTitle, StatusBadge } from "../GlanceParts";
+import { StatusBadge } from "../blocks/StatusBadge";
+import { GlanceCard } from "../widgets/GlanceCard";
 import { Badge, dueTone, ListItem } from "../ListItem";
 import { defineView, type ViewProps } from "./view";
 
@@ -50,11 +51,12 @@ function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, Compo
 
   if (glance) {
     return (
-      <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
-        <GlanceTitle
-          title={ctx.title}
-          status={overdue ? <StatusBadge tone="bad">{`${overdue} overdue`}</StatusBadge> : null}
-        />
+      <GlanceCard
+        fill={fill}
+        testID={`card-${ctx.componentId}`}
+        title={ctx.title}
+        status={overdue ? <StatusBadge label={`${overdue} overdue`} tone="bad" /> : null}
+      >
         {rows.length === 0 ? (
           <Text variant="label" tone="ink3" style={styles.glanceEmpty}>
             {config.doneValue != null ? "All caught up. Nothing due." : "Nothing coming up."}
@@ -81,7 +83,7 @@ function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, Compo
             })}
           </View>
         )}
-      </ColorCard>
+      </GlanceCard>
     );
   }
   return (
@@ -161,8 +163,9 @@ export const upcomingView = defineView("upcoming", {
 const styles = StyleSheet.create({
   hint: { flexShrink: 0, maxWidth: "50%" },
   empty: { textAlign: "center", paddingVertical: SPACE.lg },
-  // The rows start a little under the head (GLANCE.belowHead); each is its two lines with 4 pt over and under them.
-  glanceList: { marginTop: GLANCE.belowHead },
+  // The rows start a little under the head (GLANCE.belowHead, not the card's body gap); each is its two lines with 4 pt
+  // over and under them.
+  glanceList: { marginTop: GLANCE.belowHead - WIDGET.card.bodyGap },
   glanceRow: { justifyContent: "center", paddingVertical: SPACE.xs },
-  glanceEmpty: { paddingTop: GLANCE.belowHead },
+  glanceEmpty: { marginTop: GLANCE.belowHead - WIDGET.card.bodyGap },
 });

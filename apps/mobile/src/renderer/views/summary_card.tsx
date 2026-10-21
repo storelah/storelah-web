@@ -1,9 +1,10 @@
 // summary_card (web SummaryCard.tsx): the headline figure under its title and, with `compare: "previous"`, a chip with
 // the change against the period before. The period shows as a small hint only when the title does not already name it
 // ("Total spent" says "This month"; "Spent this month" says nothing more). Hint, comparison wording and the chip come
-// from @storelah/shared/render/summary. On Home's glance it is the title with the trend in its corner (an arrow and
-// "12%", renderer/glance.ts glanceTrend; none without a previous figure to compare with) and the figure: no chip, no
-// "vs last month" line, no period hint.
+// from @storelah/shared/render/summary. On Home's glance it is the shared card (GlanceCard: StatCard) with the trend
+// in its corner (TrendIndicator: an arrow and "12%", coloured by what it means, so with `goodDirection: "down"`
+// spending up is red; none without a previous figure to compare with) and the figure: no chip, no "vs last month"
+// line, no period hint.
 import { StyleSheet, View } from "react-native";
 
 import { shortNumber, shortValue } from "@storelah/shared/format";
@@ -17,8 +18,9 @@ import { GLANCE, SPACE } from "@/ui/tokens";
 
 import { figureStyles, Short } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
-import { glanceTrend, useGlance } from "../glance";
-import { GlanceFigure, GlanceTitle, Trend } from "../GlanceParts";
+import { TrendIndicator, trendSpoken } from "../blocks/TrendIndicator";
+import { useGlance } from "../glance";
+import { GlanceCard } from "../widgets/GlanceCard";
 import { defineView, type ViewProps } from "./view";
 
 function SummaryCardView({
@@ -36,22 +38,24 @@ function SummaryCardView({
   const before = compare ? short(previous) : null;
   const hint = summaryPeriodHint(ctx.title, config.period);
   if (glance) {
-    const trend = compare ? glanceTrend(value, previous) : null;
     return (
-      <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
-        <GlanceTitle
-          title={ctx.title}
-          status={
-            trend && before ? (
-              <Trend
-                trend={trend}
-                label={`${trend.up ? "Up" : "Down"} ${trend.pct} on ${SUMMARY_PREVIOUS[config.period]} (${before.full})`}
-              />
-            ) : null
-          }
-        />
-        <GlanceFigure value={shown.short} full={shown.full} testID="summary-value" />
-      </ColorCard>
+      <GlanceCard
+        fill={fillOf(config, ctx.colors)}
+        testID={`card-${ctx.componentId}`}
+        title={ctx.title}
+        status={
+          compare && before ? (
+            <TrendIndicator
+              current={value}
+              previous={previous}
+              goodDirection={config.goodDirection}
+              label={(t) => `${trendSpoken(t)} on ${SUMMARY_PREVIOUS[config.period]} (${before.full})`}
+            />
+          ) : null
+        }
+        value={shown.short}
+        valueFull={shown.full}
+      />
     );
   }
   return (

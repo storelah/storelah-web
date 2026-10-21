@@ -273,8 +273,8 @@ describe("burndown on a glance", () => {
 
   it("puts the verdict badge in the corner, what is left with ' left', and one spent-of line", () => {
     glance([{ day: "2026-10-02", count: 1, value: 53 }]);
-    expect(screen.getByTestId("glance-status")).toHaveTextContent("On track");
-    expect(screen.getByTestId("burndown-left")).toHaveTextContent(`${money(2947).short} left`);
+    expect(screen.getByTestId("status-badge")).toHaveTextContent("On track");
+    expect(screen.getByTestId("stat-value")).toHaveTextContent(`${money(2947).short} left`);
     const amount = bills.col.fields.find((f) => f.key === "amount");
     expect(screen.getByTestId("burndown-line")).toHaveTextContent(
       `${compactValue(53, amount)} spent of ${compactValue(3000, amount)}`,
@@ -287,8 +287,8 @@ describe("burndown on a glance", () => {
 
   it("says over budget in a red badge", () => {
     glance([{ day: "2026-10-02", count: 1, value: 900 }], 500);
-    expect(screen.getByTestId("glance-status")).toHaveTextContent(`Over by ${money(400).short}`);
-    expect(screen.getByTestId("burndown-left")).toHaveTextContent(`${money(400).short} over`);
+    expect(screen.getByTestId("status-badge")).toHaveTextContent(`Over by ${money(400).short}`);
+    expect(screen.getByTestId("stat-value")).toHaveTextContent(`${money(400).short} over`);
   });
 });
 

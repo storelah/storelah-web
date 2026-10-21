@@ -3,7 +3,8 @@
 // The corner names the period only when the title does not, and the inner label shows only when the title does not
 // already say it. With a pace, a tick marks where an even pace would have it by today and the
 // verdict compares against it. Verdict, pace and meter tone come from @storelah/shared/render/goal. On Home's glance
-// the verdict is the badge in the title's corner (renderer/GlanceParts.tsx), with no period there, and not a chip.
+// it is the shared card (GlanceCard: StatCard) with the verdict as the badge in the title's corner, with no period
+// there, and not a chip.
 import { StyleSheet, View } from "react-native";
 
 import { shortNumber, shortValue } from "@storelah/shared/format";
@@ -14,12 +15,13 @@ import { labelBesides, periodHint } from "@storelah/shared/render/titles";
 
 import { Chip } from "@/ui/Chip";
 import { Text } from "@/ui/Text";
-import { FONTS, GLANCE, SPACE, TYPE } from "@/ui/tokens";
+import { FONTS, GLANCE, SPACE, TYPE, WIDGET } from "@/ui/tokens";
 
 import { CardTitle, figureStyles } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
 import { useGlance } from "../glance";
-import { GlanceTitle, StatusBadge } from "../GlanceParts";
+import { StatusBadge } from "../blocks/StatusBadge";
+import { GlanceCard } from "../widgets/GlanceCard";
 import { Gauge, Ring, Track } from "../Meters";
 import { defineView, type ViewProps } from "./view";
 
@@ -133,24 +135,32 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
     );
   }
 
+  const meters = (
+    <View
+      style={glance ? styles.glanceBottom : styles.bottom}
+      accessible
+      accessibilityLabel={spoken}
+      testID="goal-body"
+    >
+      {body}
+    </View>
+  );
+  if (glance) {
+    return (
+      <GlanceCard
+        fill={fillOf(config, ctx.colors)}
+        testID={`card-${ctx.componentId}`}
+        title={ctx.title}
+        status={status.verdict ? <StatusBadge label={status.verdict} tone={status.tone} /> : null}
+      >
+        {meters}
+      </GlanceCard>
+    );
+  }
   return (
     <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
-      {glance ? (
-        <GlanceTitle
-          title={ctx.title}
-          status={status.verdict ? <StatusBadge tone={status.tone}>{status.verdict}</StatusBadge> : null}
-        />
-      ) : (
-        <CardTitle title={ctx.title} hint={periodHint(ctx.title, config.period, GOAL_PERIOD)} />
-      )}
-      <View
-        style={glance ? styles.glanceBottom : styles.bottom}
-        accessible
-        accessibilityLabel={spoken}
-        testID="goal-body"
-      >
-        {body}
-      </View>
+      <CardTitle title={ctx.title} hint={periodHint(ctx.title, config.period, GOAL_PERIOD)} />
+      {meters}
     </ColorCard>
   );
 }
@@ -225,7 +235,7 @@ const styles = StyleSheet.create({
   chip: { paddingBottom: 6 },
   // On a glance the card sets its own spacing (renderer/glance.ts): the figure a little under the title, its chip
   // level with its top as the budget card's is, and the track a glance gap below.
-  glanceBottom: { marginTop: SPACE.xs },
+  glanceBottom: { marginTop: SPACE.xs - WIDGET.card.bodyGap },
   glanceBar: { gap: GLANCE.gap },
   glanceHead: { alignItems: "flex-start" },
 });

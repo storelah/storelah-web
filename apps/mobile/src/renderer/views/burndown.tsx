@@ -1,9 +1,9 @@
 // burndown (web BurndownComponent.tsx): a budget being used up. Above the plot, what is left (red once over) with what
 // is spent and a verdict chip; below, the running total day by day (solid, up to today, a faint fill under it) beside
 // an even-pace line (dashed unless config.paceStyle is "solid") from the first day to the budget. Pace, series and verdict come from
-// @storelah/shared/render/burndown; hold to scrub a day's spend against the even pace. On Home's glance: the verdict as
-// the badge in the title's corner (no budget amount there), what is left with " left" after it, one line ("RM 53 spent
-// of RM 3K") and the compact GlancePlot under it.
+// @storelah/shared/render/burndown; hold to scrub a day's spend against the even pace. On Home's glance, the shared
+// card (GlanceCard: StatCard): the verdict as the badge in the title's corner (no budget amount there), what is left
+// with " left" after it, one line ("RM 53 spent of RM 3K") and the compact GlancePlot under it.
 import { StyleSheet, View } from "react-native";
 import { DashPathEffect } from "@shopify/react-native-skia";
 import { Area, Line } from "victory-native";
@@ -16,7 +16,7 @@ import { chartInk, REFERENCE_LINE, seriesColors } from "@storelah/shared/theme/c
 
 import { Chip } from "@/ui/Chip";
 import { Text } from "@/ui/Text";
-import { COLORS, GLANCE_TEXT, SPACE } from "@/ui/tokens";
+import { COLORS, GLANCE_TEXT, SPACE, WIDGET } from "@/ui/tokens";
 
 import { CardTitle, figureStyles } from "../CardParts";
 import { CartesianPlot } from "../charts/CartesianPlot";
@@ -24,7 +24,8 @@ import { GlancePlot } from "../charts/GlancePlot";
 import { axisLabels, burndownSummary, type Fmt, type PlotRow } from "../charts/model";
 import { ColorCard, fillOf, GlassWell, ON_COLOR_STATUS } from "../ColorCard";
 import { useGlance } from "../glance";
-import { GlanceFigure, GlanceTitle, StatusBadge } from "../GlanceParts";
+import { StatusBadge } from "../blocks/StatusBadge";
+import { GlanceCard } from "../widgets/GlanceCard";
 import { defineView, type ViewProps } from "./view";
 
 /** The day of the month of a YYYY-MM-DD day, as a glance's axis writes it ("16"). */
@@ -62,26 +63,25 @@ function BurndownView({
   const dash = paceDash(config.paceStyle);
   if (glance) {
     return (
-      <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
-        <GlanceTitle
-          title={ctx.title}
-          status={
-            // "Not started" (nothing elapsed yet) judges nothing: grey, not the ok green.
-            <StatusBadge tone={pace.tone === "ok" && pace.elapsed === 0 ? "neutral" : pace.tone}>{verdict}</StatusBadge>
-          }
-        />
+      <GlanceCard
+        fill={fill}
+        testID={`card-${ctx.componentId}`}
+        title={ctx.title}
+        status={
+          // "Not started" (nothing elapsed yet) judges nothing: grey, not the ok green.
+          <StatusBadge label={verdict} tone={pace.tone === "ok" && pace.elapsed === 0 ? "neutral" : pace.tone} />
+        }
+        value={left.short}
+        valueFull={left.full}
+        unit={pace.left < 0 ? " over" : " left"}
+        valueTone={pace.tone === "bad" ? "bad" : "ink"}
+      >
         <View
+          style={styles.glanceLine}
           accessible
           accessibilityLabel={burndownSummary(pace, config.budget, spent, verdict, fmt)}
           testID="burndown-body"
         >
-          <GlanceFigure
-            value={left.short}
-            full={left.full}
-            unit={pace.left < 0 ? " over" : " left"}
-            tone={pace.tone === "bad" ? "bad" : "ink"}
-            testID="burndown-left"
-          />
           {/* One line in whole amounts ("RM 53 spent of RM 3K"): the figure above carries the detail. */}
           <Text tone="ink3" style={GLANCE_TEXT.line} numberOfLines={1} testID="burndown-line">
             {`${compactValue(spent, field)} spent of ${compactValue(config.budget, field)}`}
@@ -100,7 +100,7 @@ function BurndownView({
             last: dayOfMonth(dates.at(-1)),
           }}
         />
-      </ColorCard>
+      </GlanceCard>
     );
   }
   return (
@@ -169,4 +169,6 @@ const styles = StyleSheet.create({
     gap: SPACE.sm,
   },
   grow: { gap: SPACE.xs },
+  // On a glance the line sits straight under the figure, as before the shared card: not the card's body gap below it.
+  glanceLine: { marginTop: -WIDGET.card.bodyGap },
 });
