@@ -10,7 +10,7 @@ import { formatDate, MONTHS, WEEKDAYS } from "../format";
 import type { DayBucket, SeriesPoint, TableRow } from "../records/component-data";
 import type { DayRange } from "../records/shape";
 import type { WidgetConfig } from "../registry/types/widget";
-import { heatLevel } from "../render/heat-scale";
+import { heatLevel, heatThresholds } from "../render/heat-scale";
 import { compareChip } from "../render/summary";
 import type { ItemRow, TopValue, WidgetData } from "./data";
 import { surfaceOf } from "./surface";
@@ -407,16 +407,23 @@ export function heatWeeksDrawn(weeks: number, width: number, fit?: { cell: numbe
 }
 
 /**
- * A value's shade: 0 for none, then 1..levels by the spread of the active `values` (split at their quantiles, as
- * heat-scale.ts splits its shades, so one huge day does not leave the rest in the palest one).
+ * A value's shade: 0 for none, then 1..levels, by heat-scale.ts's own steps (heatThresholds: the active days split at
+ * their quartiles, or one step per count for small counts with `whole`), spread over the `levels` shades as heatMix
+ * spreads them, so the busiest step is always the darkest and days sharing a value share a shade.
  */
-export function heatLevels(values: number[], levels = 3): (v: number) => 0 | 1 | 2 | 3 {
+export function heatLevels(values: number[], levels = 3, whole = false): (v: number) => 0 | 1 | 2 | 3 {
   const n = Math.max(1, Math.min(3, levels));
-  const active = values.filter((v) => v > 0).sort((a, b) => a - b);
-  const at = (q: number) => active[Math.min(active.length - 1, Math.floor(q * active.length))];
-  const raw = active.length ? Array.from({ length: n }, (_, i) => (i === 0 ? active[0] : at(i / n))) : [];
-  const steps = raw.filter((t, i) => i === 0 || t > raw[i - 1]);
-  return (v) => (v > 0 ? (Math.max(1, Math.min(n, heatLevel(v, steps))) as 1 | 2 | 3) : 0);
+  const steps = heatThresholds(undefined, values, whole);
+  return (v) => {
+    if (!(v > 0)) return 0;
+    const level = heatLevel(v, steps);
+    return Math.max(1, Math.min(n, Math.round((level * n) / steps.length))) as 1 | 2 | 3;
+  };
+}
+
+/** How many days in `values` had anything (a heatmap's active days: none means "Nothing yet"). */
+export function activeDays(values: readonly number[]): number {
+  return values.filter((v) => v > 0).length;
 }
 
 /**

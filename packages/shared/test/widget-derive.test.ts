@@ -355,16 +355,22 @@ describe("heatmap", () => {
     assert.equal(D.heatColumnsFor(0, 11, 2), 1);
     assert.equal(D.heatColumnsFor(24, 11, 2), 2);
   });
-  test("heatLevels: 0 for none, 1..3 by spread", () => {
+  test("heatLevels: 0 for none, then heat-scale's steps spread over 3 shades", () => {
+    // Steps 0.01, 45, 60, 90 (quartiles): four levels over three shades, the busiest the darkest.
     const level = D.heatLevels([30, 45, 60, 90, 0]);
-    assert.equal(level(0), 0);
-    assert.equal(level(30), 1);
-    assert.equal(level(45), 2);
-    assert.equal(level(60), 3);
-    assert.equal(level(90), 3);
-    assert.equal(level(500), 3);
-    assert.equal(D.heatLevels([])(10), 1);
-    assert.equal(D.heatLevels([5, 5, 5])(5), 1);
+    assert.deepEqual([0, 30, 45, 60, 90, 500].map(level), [0, 1, 2, 2, 3, 3]);
+    // Most days at the lowest value no longer collapse into one shade: steps 0.01, 30, 90.
+    assert.deepEqual([30, 30, 30, 90].map(D.heatLevels([30, 30, 30, 90])), [2, 2, 2, 3]);
+    // And the top shade is used.
+    assert.deepEqual([10, 90, 90].map(D.heatLevels([10, 90, 90])), [2, 3, 3]);
+    // Days sharing one value share the darkest shade, as the web's heatmap draws them.
+    assert.deepEqual([5, 5, 5].map(D.heatLevels([5, 5, 5])), [3, 3, 3]);
+    // Small counts: one step per count (1, 2, 3, 4+), spread over three shades.
+    assert.deepEqual([1, 2, 3, 4, 7].map(D.heatLevels([1, 1, 2, 3, 4], 3, true)), [1, 2, 2, 3, 3]);
+  });
+  test("activeDays counts the days with anything", () => {
+    assert.equal(D.activeDays([0, 30, 0, 5]), 2);
+    assert.equal(D.activeDays([]), 0);
   });
   test("windowTrendTotals: the window and the same span before it", () => {
     // 2 weeks to Wed 21 Oct: Mon 12 Oct .. 21 Oct (10 days); before: 2 .. 11 Oct.

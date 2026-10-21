@@ -3,7 +3,7 @@
 // with small fixed cells; the page spreads its weeks across the width with a less-to-more scale under it.
 import { useState } from "react";
 
-import { heatLevels, heatWeeks, heatWeeksDrawn, windowTrendTotals } from "@storelah/shared/widgets/derive";
+import { activeDays, heatLevels, heatWeeks, heatWeeksDrawn, windowTrendTotals } from "@storelah/shared/widgets/derive";
 
 import { Heatmap, StatCard, TrendIndicator, trendSpoken } from "../../blocks";
 import type { KindProps } from "./types";
@@ -15,10 +15,11 @@ export function HeatmapKind({ cfg, data, ctx, look, title, on }: KindProps<"heat
   const weeks = heatWeeksDrawn(look.weeks ?? (on === "home" ? 26 : 12), width, look.cell ? { cell: look.cell, gap } : undefined);
   const { columns, months } = heatWeeks(ctx.today, weeks, data.days);
   const values = columns.flat().filter((c) => !c.future).map(({ value }) => value);
-  const level = heatLevels(values);
+  // Counts get one shade per count while they are small (heat-scale.ts), sums their quartiles.
+  const level = heatLevels(values, 3, cfg.aggregate === "count");
   const levels = columns.map((col) => col.map(({ future, value }) => (future ? -1 : level(value))));
   const totals = windowTrendTotals(data.days, ctx.today, weeks);
-  const active = values.filter((v) => v > 0).length;
+  const active = activeDays(values);
   return (
     <StatCard
       title={title}
