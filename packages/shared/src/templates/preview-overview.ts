@@ -86,6 +86,9 @@ export function previewComponentData(
         (config as { queries?: Parameters<typeof P.previewCustom>[1] }).queries ?? [],
         today,
       );
+    case "widget":
+      // Placeholder until the widget preview lands: an empty list, drawn as "Nothing yet".
+      return { kind: "entries", rows: [], total: 0 };
     default: {
       // A new component type fails here at compile time, and loudly at run time, until it has a preview.
       const never: never = type;

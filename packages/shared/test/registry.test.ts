@@ -38,6 +38,10 @@ const FIXTURES: { type: ComponentType; config: Record<string, unknown> }[] = [
   { type: "goal", config: { collection: "steps", aggregate: "sum", field: "count", period: "week", target: 70000 } },
   { type: "streak", config: { collection: "workouts" } },
   { type: "filter_chips", config: { collection: "expenses", field: "category" } },
+  {
+    type: "widget",
+    config: { collection: "expenses", kind: "total", aggregate: "sum", field: "amount", period: "month", limit: 3000, home: { order: 1, caption: ["of_limit", "days_left"] }, page: { title: "{month}" } },
+  },
 ];
 
 test("fixtures validate against the latest schema", () => {

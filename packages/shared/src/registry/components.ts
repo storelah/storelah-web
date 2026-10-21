@@ -29,12 +29,13 @@ import { streak } from "./types/streak";
 import { summary_card } from "./types/summary_card";
 import { table } from "./types/table";
 import { upcoming } from "./types/upcoming";
+import { widget } from "./types/widget";
 
 export { AGGREGATES, BUCKETS, HEAT_SHADES, PERIODS } from "./vocab";
 export type { ComponentModule, FieldRemoval, LintCollection, Tile, TileSize } from "./module";
 
 /** Every component type, in prompt order (the builder's schemas are listed in this order). */
-export const MODULES = [form, table, chart, summary_card, calendar, funnel, heatmap, burndown, goal, streak, leaderboard, upcoming, kanban, filter_chips, custom] as const;
+export const MODULES = [form, table, chart, summary_card, calendar, funnel, heatmap, burndown, goal, streak, leaderboard, upcoming, kanban, filter_chips, custom, widget] as const;
 
 type AnyModule = (typeof MODULES)[number];
 export type ComponentType = AnyModule["type"];
@@ -146,3 +147,4 @@ export { UPCOMING_DEFAULTS, type UpcomingConfig } from "./types/upcoming";
 export { KANBAN_DEFAULTS, type KanbanConfig } from "./types/kanban";
 export type { FilterChipsConfig } from "./types/filter_chips";
 export type { CustomConfig } from "./custom";
+export { WIDGET_KINDS, WIDGET_STATUS, type CaptionPart, type ValueLabels, type WidgetConfig, type WidgetKind, type WidgetSurface } from "./types/widget";

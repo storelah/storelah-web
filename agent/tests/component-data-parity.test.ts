@@ -22,6 +22,7 @@ import type { streakView } from "@/components/renderer/views/streak";
 import type { summaryCardView } from "@/components/renderer/views/summary_card";
 import type { tableView } from "@/components/renderer/views/table";
 import type { upcomingView } from "@/components/renderer/views/upcoming";
+import type { widgetView } from "@/components/renderer/views/widget";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type DataOf<V> = V extends ComponentView<any, infer D> ? D : never;
@@ -43,6 +44,7 @@ type Views = {
   kanban: typeof kanbanView;
   filter_chips: typeof filterChipsView;
   custom: typeof customView;
+  widget: typeof widgetView;
 };
 
 // Every type with data has a view here, and each view's data is exactly the shared type.
@@ -61,9 +63,10 @@ const covered: { [K in Exclude<keyof ComponentDataByType, "form">]: Same<DataOf<
   kanban: true,
   filter_chips: true,
   custom: true,
+  widget: true,
 };
 
 test("every component type with data is checked against the shared wire type", () => {
   assert.ok(Object.values(covered).every((v) => v === true));
-  assert.equal(Object.keys(covered).length, 14);
+  assert.equal(Object.keys(covered).length, 15);
 });
