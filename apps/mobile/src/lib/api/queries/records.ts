@@ -84,6 +84,28 @@ type UpdateUndo = {
 const UPDATE_RECORD = ["records", "update"] as const;
 
 /**
+ * Record changes on their way, per query client and collection: counted up as each starts (first thing in onMutate,
+ * before anything there can throw; onSettled runs even when it does) and down as each settles, so the collection is
+ * read again exactly once, when the last one settles, even when several settle in the same task.
+ */
+const inFlight = new WeakMap<QueryClient, Map<string, number>>();
+
+function countUp(client: QueryClient, collectionId: string): void {
+  const counts = inFlight.get(client) ?? new Map<string, number>();
+  inFlight.set(client, counts);
+  counts.set(collectionId, (counts.get(collectionId) ?? 0) + 1);
+}
+
+/** Counts one change down; true when it was the last on its way to that collection. */
+function countDown(client: QueryClient, collectionId: string): boolean {
+  const counts = inFlight.get(client);
+  const left = Math.max(0, (counts?.get(collectionId) ?? 0) - 1);
+  if (left === 0) counts?.delete(collectionId);
+  else counts?.set(collectionId, left);
+  return left === 0;
+}
+
+/**
  * PATCH /api/records/:id {data}: merges fields into one entry (the server validates the whole entry again). A refused
  * change throws an ApiFailure with the validator's `errors`. The change shows at once and goes back if the server
  * refuses: in every cached table of the entry's collection (its rows' pages, patchRowPages: Home's raised band and My
@@ -103,6 +125,7 @@ export function useUpdateRecord() {
         body: JSON.stringify({ data } satisfies RequestOf<"recordUpdate">),
       }),
     onMutate: async ({ id, collectionId, data, item }): Promise<UpdateUndo> => {
+      countUp(client, collectionId);
       const undo: UpdateUndo = { rows: [], items: [] };
       const rowsKey = qk.collectionRows(collectionId);
       await client.cancelQueries({ queryKey: rowsKey });
@@ -144,14 +167,8 @@ export function useUpdateRecord() {
           return { ...v, components: { ...v.components, [cid]: { ok: true, data: restoreItem(wd, id, before) } } };
         });
     },
-    onSettled: (_res, _e, { collectionId }) => {
-      // This change is still counted while it settles: read again only when it is the last one on its way here.
-      const pending = client.isMutating({
-        mutationKey: UPDATE_RECORD,
-        predicate: (m) => (m.state.variables as RecordUpdate | undefined)?.collectionId === collectionId,
-      });
-      return pending <= 1 ? invalidateRecords(client, collectionId) : undefined;
-    },
+    onSettled: (_res, _e, { collectionId }) =>
+      countDown(client, collectionId) ? invalidateRecords(client, collectionId) : undefined,
   });
 }
 

@@ -218,14 +218,18 @@ describe("useUpdateRecord: overlapping changes take back only their own row", ()
         ),
       );
     const rowsInvalidated = () => client.getQueryState(qk.collectionRows("col1"))?.isInvalidated;
-    return { a, b, pageDone, boardDone, rowsInvalidated };
+    // How many times the collection was read again (invalidateRecords invalidates it by its prefix).
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+    const reads = () =>
+      invalidate.mock.calls.filter(([f]) => JSON.stringify((f as { queryKey?: unknown })?.queryKey) === JSON.stringify(qk.collection("col1"))).length;
+    return { a, b, pageDone, boardDone, rowsInvalidated, reads };
   }
   const reply = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const tick = (id: string) => ({ id, collectionId: "col1", data: { done: true, done_at: "2026-10-21T10:00:00+08:00" }, item: { done: true, doneAt: "2026-10-21T10:00:00+08:00" } });
 
   it("X refused while Y goes through: Y stays done in the pages and the Overview, X goes back; one read, after the last", async () => {
-    const { a, b, pageDone, boardDone, rowsInvalidated } = setup();
+    const { a, b, pageDone, boardDone, rowsInvalidated, reads } = setup();
     let answerX!: (r: Response) => void;
     let answerY!: (r: Response) => void;
     fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answerX = r)));
@@ -254,10 +258,11 @@ describe("useUpdateRecord: overlapping changes take back only their own row", ()
     });
     expect(pageDone()).toEqual({ x: false, y: true });
     expect(rowsInvalidated()).toBe(true);
+    expect(reads()).toBe(1);
   });
 
-  it("both refused: both go back", async () => {
-    const { a, b, pageDone, boardDone } = setup();
+  it("both refused: both go back, and the collection is read again once", async () => {
+    const { a, b, pageDone, boardDone, rowsInvalidated, reads } = setup();
     respond(422, { ok: false, error: "Not valid", errors: [] });
     respond(422, { ok: false, error: "Not valid", errors: [] });
     await act(async () => {
@@ -268,5 +273,32 @@ describe("useUpdateRecord: overlapping changes take back only their own row", ()
     });
     expect(pageDone()).toEqual({ x: false, y: false });
     expect(boardDone()).toEqual({ x: [false, false], y: [false, false] });
+    expect(rowsInvalidated()).toBe(true);
+    expect(reads()).toBe(1);
+  });
+
+  it.each([200, 422])("two changes answered in the same task (%i): the collection is read again exactly once", async (status) => {
+    const { a, b, rowsInvalidated, reads } = setup();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const body = status === 200 ? { ok: true, id: "x" } : { ok: false, error: "Not valid", errors: [] };
+    fetchMock.mockImplementation(() => gate.then(() => reply(status, body)));
+    let both!: Promise<unknown>;
+    act(() => {
+      both = Promise.all([
+        a.result.current.mutateAsync(tick("x")).catch(() => undefined),
+        b.result.current.mutateAsync(tick("y")).catch(() => undefined),
+      ]);
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(reads()).toBe(0);
+    await act(async () => {
+      release();
+      await both;
+    });
+    expect(rowsInvalidated()).toBe(true);
+    expect(reads()).toBe(1);
   });
 });
