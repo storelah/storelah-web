@@ -366,6 +366,20 @@ describe("item_board", () => {
     expect(screen.getByText("Old one")).toBeOnTheScreen();
   });
 
+  it("says All done for Today and Upcoming when every to-do is done", () => {
+    const finished = items.map((i) => ({ ...i, done: true, doneAt: i.doneAt ?? "2026-10-21T09:00:00+08:00" }));
+    draw(tasks, cfg, { kind: "item_board", items: finished, total: 0, any: true });
+    expect(screen.getByText("All done")).toBeOnTheScreen();
+    fireEvent.press(screen.getByText("Upcoming"));
+    expect(screen.getByText("All done")).toBeOnTheScreen();
+  });
+
+  it("says Nothing yet for an empty Done segment", () => {
+    draw(tasks, cfg, { kind: "item_board", items: items.filter((i) => !i.done), total: 4, any: true });
+    fireEvent.press(screen.getByText("Done"));
+    expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
+  });
+
   it("completes a task from its tick: PATCH with the done flag and when, shown at once", async () => {
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ ok: true, id: "t2", data: {} }), { status: 200, headers: { "content-type": "application/json" } }),

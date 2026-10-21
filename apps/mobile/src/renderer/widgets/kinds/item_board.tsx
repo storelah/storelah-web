@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { boardSections, dueText, type BoardSectionKey } from "@storelah/shared/widgets/derive";
+import { boardEmptyText, boardSections, dueText, type BoardSectionKey } from "@storelah/shared/widgets/derive";
 
 import { useNow } from "@/lib/now";
 import { WIDGET } from "@/ui/tokens";
@@ -42,7 +42,7 @@ export function ItemBoardKind({ cfg, data, ctx, look, title }: KindProps<"item_b
       <Segmented options={SEGMENTS} value={segment} onChange={setSegment} testID="board-segments" />
       {sections.length === 0 ? (
         <View style={styles.section}>
-          <EmptyLine />
+          <EmptyLine text={boardEmptyText(data, segment)} />
         </View>
       ) : (
         sections.map((s) => {

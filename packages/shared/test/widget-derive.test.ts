@@ -613,3 +613,12 @@ test("emptyText: a to-do list with to-dos but none open is all done; anything el
   assert.equal(D.emptyText({ kind: "open_items", items: [], total: 0, any: false }), "Nothing yet");
   assert.equal(D.emptyText({ kind: "entries", rows: [], total: 0 }), "Nothing yet");
 });
+
+test("boardEmptyText: Today and Upcoming all done once the table has to-dos, Done nothing yet", () => {
+  const done = { kind: "item_board" as const, items: [item("d", null, { done: true })], total: 0, any: true };
+  const none = { kind: "item_board" as const, items: [], total: 0, any: false };
+  assert.equal(D.boardEmptyText(done, "today"), "All done");
+  assert.equal(D.boardEmptyText(done, "upcoming"), "All done");
+  assert.equal(D.boardEmptyText(none, "today"), "Nothing yet");
+  assert.equal(D.boardEmptyText({ ...done, items: [] }, "done"), "Nothing yet");
+});

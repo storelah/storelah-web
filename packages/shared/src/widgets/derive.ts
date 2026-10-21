@@ -491,8 +491,8 @@ const plain = (n: number) => String(round2(n)).replace(/\B(?=(\d{3})+(?!\d))/g, 
  * The card's big figure (null for a list) and a plain caption under it (no currency: the web's fallback card and
  * accessibility labels; the Expo blocks build their own words). total: the period's figure ("of 3,000 · 10 days
  * left" with a limit); daily_bars: today's; group_share: the total; open_items / item_board: open ones ("1
- * overdue"); week_bars: the week's total; week_days: the week's total ("of 4" with a goal); heatmap: the last 52
- * weeks' total; entries and top_values: none.
+ * overdue"); week_bars: the week's total; week_days: the week's total ("of 4" with a goal); heatmap: the total over
+ * the card's own weeks (heatmapWeeks, Monday-aligned as the phone draws them); entries and top_values: none.
  */
 export function widgetHeadline(
   cfg: WidgetConfig,
@@ -544,6 +544,14 @@ export function heatmapWeeks(cfg: WidgetConfig): number {
  */
 export function emptyText(data: WidgetData): string {
   return (data.kind === "open_items" || data.kind === "item_board") && data.any ? "All done" : "Nothing yet";
+}
+
+/**
+ * What an empty segment of a to-do board says: Today and Upcoming as an empty card does (emptyText: "All done" once the
+ * table has any to-do), Done "Nothing yet" (none finished yet is not all done).
+ */
+export function boardEmptyText(data: WidgetData, segment: "today" | "upcoming" | "done"): string {
+  return segment === "done" ? "Nothing yet" : emptyText(data);
 }
 
 /**
