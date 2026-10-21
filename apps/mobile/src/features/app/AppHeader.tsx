@@ -8,6 +8,7 @@ import { StyleSheet, View } from "react-native";
 
 import { BinTarget } from "@/features/capture/BinTarget";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { label } from "@/ui/copy";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
@@ -65,7 +66,7 @@ export function AppAbout({ app, canEdit }: { app: AppBundle["app"]; canEdit: boo
       ) : null}
       {canEdit ? (
         <View style={styles.section} testID="app-colour">
-          <Text variant="heading">App Colour</Text>
+          <Text variant="heading">{label("App Colour")}</Text>
           <AppAppearance app={app} />
         </View>
       ) : null}
