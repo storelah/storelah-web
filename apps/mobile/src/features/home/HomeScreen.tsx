@@ -18,11 +18,16 @@
 // "Open <app>" at the sheet's foot opens the app page: it fades in over Home as the sheet's content fades out, driven by
 // Home's own transition progress, which also turns the tab bar from the band's look to the glass in step
 // (features/shell/home-shown.ts).
+//
+// A drag up on the band raises it like a drawer over the sheet, up to the status bar, and the Today list then scrolls
+// through every entry, loading more as it goes (features/home/drawer.tsx says how the band, the list and this pager
+// hand the touches off). Raised, the pager is off; scrolled back to the top and pulled down, the band goes back to rest.
+// The floating bar and its orb stay over it either way.
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import {
+import Animated, {
   useAnimatedReaction,
   useDerivedValue,
   useSharedValue,
@@ -32,6 +37,7 @@ import {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReanimatedTransitionProgress } from "react-native-screens/reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -61,9 +67,10 @@ import { COLORS, DarkInkProvider, HOME, SPACE } from "@/ui/tokens";
 
 import { AppSwitcher, SWITCHER_HEIGHT } from "./AppSwitcher";
 import { BinLayer } from "./BinFlight";
+import { DrawerScrollProvider, useBandDrawer } from "./drawer";
 import { ListenCard, ListeningHeader } from "./Listening";
-import { HOME_BAND, orbReach, sheetHeight, todayRoom } from "./layout";
-import { TodayCard, TodayCardLoading } from "./TodayCard";
+import { drawerLift, HOME_BAND, openRoom, orbReach, sheetHeight, todayRoom } from "./layout";
+import { TodayCard, TodayCardLoading, type TodayDrawer } from "./TodayCard";
 import { glanceComponents, homeCollection } from "./today";
 import { TopSheet } from "./TopSheet";
 
@@ -132,6 +139,7 @@ export function HomeScreen() {
   const tabBarInset = useFloatingTabBarInset();
   const barHeight = useFloatingTabBarHeight();
   const { height: screen } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const homeShown = useHomeShown();
   const { state: session } = useSession();
   const setFocused = useHomeStore((s) => s.setFocused);
@@ -161,6 +169,34 @@ export function HomeScreen() {
   const all = useCaptureCards(queue);
   const cards = here ? all : NO_CARDS;
   const dismiss = useCallback((key: string) => queue?.dismiss(key), [queue]);
+
+  // The band's drawer: raised over the sheet by a drag up, while there is a list to raise (features/home/drawer.tsx).
+  const shown = useMemo(() => (bundle.data ? glanceComponents(bundle.data.components) : []), [bundle.data]);
+  const listed = !recording && !!bundle.data && !!homeCollection(bundle.data, shown);
+  const [bandTop, setBandTop] = useState(0);
+  const onBand = useCallback((e: LayoutChangeEvent) => setBandTop(e.nativeEvent.layout.y), []);
+  const lift = drawerLift(bandTop, insets.top);
+  const {
+    raised,
+    pan: bandPan,
+    scroll,
+    bandStyle,
+    toggle,
+    reset,
+  } = useBandDrawer({
+    enabled: listed && lift > 0,
+    lift,
+  });
+  // Recording turns the list into the listening card, and another app brings another list: the band goes back to rest.
+  useEffect(() => {
+    if (recording) reset();
+  }, [recording, reset]);
+  const bandSlug = useRef(app?.slug);
+  useEffect(() => {
+    if (bandSlug.current === app?.slug) return;
+    bandSlug.current = app?.slug;
+    reset();
+  }, [app?.slug, reset]);
 
   // The pager. Set straight away the first time the apps are known; afterwards a change from a tap (or a capture
   // landing elsewhere) springs there, while a swipe has already sent it on its way.
@@ -214,7 +250,8 @@ export function HomeScreen() {
   // The pager runs one past the last app, to "+ New".
   const last = apps.length;
   const pan = Gesture.Pan()
-    .enabled(!recording && apps.length > 0)
+    // Raised, the band's list has the screen: no swiping between apps under it.
+    .enabled(!recording && apps.length > 0 && !raised)
     .activeOffsetX([-16, 16])
     .failOffsetY([-12, 12])
     .onBegin(() => {
@@ -259,7 +296,6 @@ export function HomeScreen() {
     }
   }, [cards, apps, app?.slug, choose]);
 
-  const shown = useMemo(() => (bundle.data ? glanceComponents(bundle.data.components) : []), [bundle.data]);
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
   const today = bundle.data?.today ?? localToday();
   const slug = app?.slug;
@@ -296,6 +332,10 @@ export function HomeScreen() {
     setPageH((p) => ({ ...p, view }));
   }, []);
   const onSwitcher = useCallback((e: LayoutChangeEvent) => setSwitcherH(e.nativeEvent.layout.height), []);
+  const drawer = useMemo<TodayDrawer>(
+    () => ({ open: raised, room: openRoom(screen, insets.top, switcherH), bottomInset: tabBarInset, onToggle: toggle }),
+    [raised, screen, insets.top, switcherH, tabBarInset, toggle],
+  );
   const onNotice = useCallback((e: LayoutChangeEvent) => setNoticeH(e.nativeEvent.layout.height), []);
 
   const noApps = data != null && apps.length === 0;
@@ -316,7 +356,7 @@ export function HomeScreen() {
         <ScrollView
           testID="home-scroll"
           // While recording the page holds still, as the veil keeps every other page (the recording ends where it began).
-          scrollEnabled={!recording && overflows}
+          scrollEnabled={!recording && overflows && !raised}
           onContentSizeChange={onPageSize}
           onLayout={onPageLayout}
           style={styles.screen}
@@ -363,36 +403,41 @@ export function HomeScreen() {
             </View>
           ) : null}
           <DarkInkProvider>
-            <View style={styles.band}>
-              <View style={styles.aboveSwitcher} testID="home-band-gap" />
-              <View onLayout={onSwitcher}>
-                {recording ? (
-                  <ListeningHeader />
-                ) : apps.length > 0 ? (
-                  <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} onNew={openNew} />
-                ) : null}
-              </View>
-              <View style={styles.belowSwitcher} testID="home-band-gap" />
-              <View testID="home-today-slot">
-                {recording ? (
-                  <ListenCard meter={meter} />
-                ) : bundle.data && collection ? (
-                  <TodayCard
-                    bundle={bundle.data}
-                    collection={collection}
-                    cards={cards}
-                    onDismiss={dismiss}
-                    onOpenAll={openAll}
-                    room={room}
-                  />
-                ) : loadingApp ? (
-                  <TodayCardLoading cards={cards} onDismiss={dismiss} room={room} />
-                ) : null}
-              </View>
-              <View style={styles.foot} testID="home-band-gap" />
-              {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
-              <BinLayer stopped={recording} />
-            </View>
+            <DrawerScrollProvider value={scroll}>
+              <GestureDetector gesture={bandPan}>
+                <Animated.View style={[styles.band, bandStyle]} onLayout={onBand} testID="home-band">
+                  <View style={styles.aboveSwitcher} testID="home-band-gap" />
+                  <View onLayout={onSwitcher}>
+                    {recording ? (
+                      <ListeningHeader />
+                    ) : apps.length > 0 ? (
+                      <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} onNew={openNew} />
+                    ) : null}
+                  </View>
+                  <View style={styles.belowSwitcher} testID="home-band-gap" />
+                  <View testID="home-today-slot">
+                    {recording ? (
+                      <ListenCard meter={meter} />
+                    ) : bundle.data && collection ? (
+                      <TodayCard
+                        bundle={bundle.data}
+                        collection={collection}
+                        cards={cards}
+                        onDismiss={dismiss}
+                        onOpenAll={openAll}
+                        room={room}
+                        drawer={drawer}
+                      />
+                    ) : loadingApp ? (
+                      <TodayCardLoading cards={cards} onDismiss={dismiss} room={room} />
+                    ) : null}
+                  </View>
+                  <View style={styles.foot} testID="home-band-gap" />
+                  {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
+                  <BinLayer stopped={recording} />
+                </Animated.View>
+              </GestureDetector>
+            </DrawerScrollProvider>
           </DarkInkProvider>
         </ScrollView>
       </GestureDetector>

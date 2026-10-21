@@ -112,6 +112,25 @@ export const TablePage = Type.Object({
   rows: Type.Array(TableRow),
   nextCursor: Nullable(Type.String()),
 });
+/** One row of an Upcoming card (records/component-data.ts UpcomingRow). */
+const UpcomingRowBody = Type.Object({
+  id: Type.String(),
+  title: Type.Unknown(),
+  date: Day,
+  time: Nullable(Type.String()),
+  status: Nullable(Type.String()),
+  overdue: Type.Boolean(),
+  total: Type.Number(),
+});
+/**
+ * GET /api/components/[id]/upcoming?after=<entry id>: an Upcoming card's open entries in its own order (soonest due
+ * first), a page at a time after the entry given; `nextCursor` is the last row's id, or null at the end.
+ */
+export const UpcomingPage = Type.Object({
+  rows: Type.Array(UpcomingRowBody),
+  nextCursor: Nullable(Type.String()),
+});
+export const AfterQuery = Type.Object({ after: Type.Optional(Type.String()) });
 export const PageFilter = Type.Object({
   collectionId: Type.String(),
   collection: Type.String(),
@@ -269,6 +288,11 @@ export const CaptureActionResponse = Type.Union([
 export const Audio = Type.Uint8Array();
 export const RecordRequest = Type.Object({ collectionId: Type.String(), data: Json });
 export const RecordResponse = Type.Union([Type.Object({ ok: Type.Literal(true), id: Type.String() }), RecordsFailure]);
+/**
+ * PATCH /api/records/[id]: some of an entry's values (keys of its table's fields; the rest are dropped), merged over
+ * the ones it holds and checked again against the table's fields as a whole. A null clears a value.
+ */
+export const RecordPatchRequest = Type.Object({ data: Json });
 export const RestoreRequest = Type.Object({ batchId: Uuid });
 export const RestoreResponse = Type.Object({ restored: Type.Number() });
 export const CursorQuery = Type.Object({ cursor: Type.Optional(Type.String()) });
@@ -496,12 +520,14 @@ export const CONTRACTS = {
   captures: c("GET", "/api/captures", null, CaptureLogPage, { query: CapturesQuery }),
   records: c("POST", "/api/records", RecordRequest, RecordResponse),
   recordsRestore: c("POST", "/api/records/restore", RestoreRequest, RestoreResponse),
+  recordUpdate: c("PATCH", "/api/records/[id]", RecordPatchRequest, RecordResponse),
   collectionRows: c("GET", "/api/collections/[id]/rows", null, TablePage, { query: CursorQuery }),
   recordsDelete: c("POST", "/api/collections/[id]/records/delete", RecordsDeleteRequest, RecordsDeleteResponse),
   fieldAdd: c("POST", "/api/collections/[id]/fields", AddFieldRequest, AddFieldResponse),
   fieldRemove: c("DELETE", "/api/collections/[id]/fields/[fieldId]", null, RemoveFieldResponse),
   fieldContext: c("PATCH", "/api/collections/[id]/fields/[fieldId]", FieldContextRequest, FieldContextResponse),
   componentRows: c("GET", "/api/components/[id]/rows", null, TablePage, { query: FilteredQuery }),
+  componentUpcoming: c("GET", "/api/components/[id]/upcoming", null, UpcomingPage, { query: AfterQuery }),
   componentDelete: c("DELETE", "/api/components/[id]", null, Ok),
   templates: c("GET", "/api/templates", null, TemplatesResponse, { query: TemplatesQuery }),
   templateCreate: c("POST", "/api/templates", NewTemplateRequest, NewTemplateResponse),

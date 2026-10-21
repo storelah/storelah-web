@@ -8,22 +8,51 @@
 // the entry in the list. An entry still being saved with no card here (sent from elsewhere) reads "Saving…" too. Their
 // look, haptics and VoiceOver announcements are the floating cards' own (ENDING_LOOK, useCardOutcome); one that ended
 // without a save stays FAILED_STAY_MS and can be dismissed.
+//
+// At rest the list shows as many whole rows as fit over the orb. Raised with the band (features/home/drawer.tsx) it
+// holds every entry in one virtualised list (FlashList) and loads more as its end nears, a quiet spinner at its foot
+// while a page comes: a to-do table's open tasks in its Upcoming card's order (the card's own rows, then pages of the
+// same read past the last of them, GET /api/components/:id/upcoming), any other table's entries (today's, then the
+// table's pages newest first, GET /api/collections/:id/rows, each older entry saying its day).
+//
+// A to-do row's check marks it done when its table can (records/mark-done.ts: the Upcoming card's status field and
+// done value, never a hard-coded "done"): the check fills with a light tap, the row fades and slides out of the open
+// list, and the entry's status is written at once (PATCH /api/records/:id). Undo is the delete's own pattern on the
+// app page (a banner with Undo that stays until dismissed): it writes back the status the entry had.
+import { FlashList, type FlashListRef, type ListRenderItemInfo } from "@shopify/flash-list";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  LayoutAnimation,
+  StyleSheet,
+  View,
+  type AccessibilityActionEvent,
+  type LayoutChangeEvent,
+} from "react-native";
 import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
+import { scheduleOnRN } from "react-native-worklets";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
-import type { ComponentDataByType } from "@storelah/shared/records/component-data";
+import type { ComponentDataByType, UpcomingRow } from "@storelah/shared/records/component-data";
+import {
+  donePatch,
+  markDoneLabel,
+  markedDoneText,
+  undonePatch,
+  type DoneRule,
+} from "@storelah/shared/records/mark-done";
 import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
 import {
@@ -37,6 +66,8 @@ import {
 } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
+import { useUpdateRecord } from "@/lib/api/queries/records";
+import { flattenRows, useCollectionRows, useUpcomingPages } from "@/lib/api/queries/rows";
 import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
 import { useNow } from "@/lib/now";
 import { FreshRemoveButton, useRemoveFresh } from "@/renderer/FreshRemove";
@@ -44,18 +75,30 @@ import { Badge, COMPACT_ROW_HEIGHT, dueTone, ListItem } from "@/renderer/ListIte
 import { FILED_REST_MS } from "@/store/dock";
 import { useFreshRow } from "@/store/fresh";
 import { mergePending, useRoutedEntries } from "@/store/pending";
+import { Banner } from "@/ui/Banner";
 import { label as platformLabel } from "@/ui/copy";
+import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
-import { FADE_IN, FADE_OUT } from "@/ui/motion";
+import { EASE_OUT, FADE_IN, FADE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { QuietToast } from "@/ui/Toast";
+import { QuietToast, TOAST_MS } from "@/ui/Toast";
 import { HOME, RADII, SPACE, TEXT, useInk } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
+import { DrawerScroller } from "./drawer";
 import { rowsThatFit } from "./layout";
-import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
+import {
+  homeStage,
+  stillSaving,
+  todayList,
+  todoCard,
+  todoList,
+  todoRule,
+  type TodayItem,
+  type TodayList,
+} from "./today";
 
 /** Every row's height: the compact list row's, with or without a second line, so the rows that fit are counted exactly. */
 const ROW_HEIGHT = COMPACT_ROW_HEIGHT;
@@ -66,6 +109,26 @@ const ROW_HEIGHT = COMPACT_ROW_HEIGHT;
 const HEAD_MIN = TEXT.heading.lineHeight;
 /** The longest a filed row waits for the list to show its entry. */
 const LIST_WAIT_MS = 4_000;
+/** A checked row rests this long with its check filled before it leaves. */
+const CHECK_REST_MS = 250;
+/** Then it fades and slides out over this long, this far to the right (only the fade under Reduce Motion). */
+const LEAVE_MS = 220;
+const LEAVE_SLIDE = 24;
+
+const NONE: ReadonlySet<string> = new Set();
+const NO_DUE: ComponentDataByType["upcoming"] = [];
+
+/** The band raised like a drawer (HomeScreen): whether it is, the card's room then, and raising it without a drag. */
+export type TodayDrawer = {
+  /** The band is up or on its way: the list holds every entry and scrolls. */
+  open: boolean;
+  /** The card's height with the band all the way up (pt): from its head to the screen's foot. */
+  room: number;
+  /** Room left under the last row for the floating bar (pt), once raised. */
+  bottomInset: number;
+  /** Raises (true) or lowers the band without a drag: VoiceOver's actions on the card's head. */
+  onToggle: (open: boolean) => void;
+};
 
 type Props = {
   bundle: AppBundle;
@@ -79,6 +142,8 @@ type Props = {
    * row cut in half; unknown, up to TODAY_ROWS.
    */
   room?: number;
+  /** The band's drawer: without one the list stays at its resting rows. */
+  drawer?: TodayDrawer;
 };
 
 /**
@@ -91,15 +156,114 @@ function useRowRoom(room: number | undefined) {
   const onHead = useCallback((e: LayoutChangeEvent) => setHead(e.nativeEvent.layout.height), []);
   const onRow = useCallback((e: LayoutChangeEvent) => setRow(Math.max(ROW_HEIGHT, e.nativeEvent.layout.height)), []);
   const rows = room == null ? TODAY_ROWS : rowsThatFit(room - head, row, 1, TODAY_ROWS);
-  return { rows, onHead, onRow };
+  return { rows, head, row, onHead, onRow };
 }
 
-export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, room: space }: Props) {
-  const { rows, onHead, onRow } = useRowRoom(space);
+/** One row of the list, by what it draws. `first` marks the row that reports its height (useRowRoom). */
+type Entry =
+  | { key: string; kind: "job"; card: CaptureCard; first: boolean }
+  | { key: string; kind: "ghost"; transcript: string }
+  | { key: string; kind: "loading" }
+  | { key: string; kind: "error" }
+  | { key: string; kind: "item"; item: TodayItem; first: boolean }
+  | { key: string; kind: "empty" };
+
+/** A to-do just marked done, while its Undo is offered. */
+type Undoing = {
+  /** The table it was checked off in: another table's list offers nothing back. */
+  collectionId: string;
+  id: string;
+  title: string;
+  before: string | null;
+  text: string;
+  done: Promise<boolean>;
+};
+
+export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, room: space, drawer }: Props) {
+  const { rows, head, onHead, onRow, row } = useRowRoom(space);
+  const open = drawer?.open ?? false;
+  const reduced = useReducedMotion();
   const summary = useCollectionSummary(collection.id);
-  const { list, loading, failed: failedRead, listAt, retry } = useTodayRead(bundle, collection, summary);
+  const {
+    list,
+    todo,
+    loading,
+    failed: failedRead,
+    listAt,
+    retry,
+    more,
+  } = useTodayRead(bundle, collection, summary, open);
   const routed = useRoutedEntries();
   const fresh = useRemoveFresh(collection.id);
+  const listRef = useRef<FlashListRef<Entry>>(null);
+
+  // Marking a to-do done: the rule comes from the table's Upcoming card, never from the words "done" or "status".
+  const rule = useMemo(() => (todo ? todoRule(collection, todo) : null), [todo, collection]);
+  const { mutateAsync: change } = useUpdateRecord(collection.id);
+  /** Checked: its check is filled and it is on its way out. */
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(NONE);
+  /** Out of the open list (until it is read again without them). */
+  const [left, setLeft] = useState<ReadonlySet<string>>(NONE);
+  const [undoing, setUndo] = useState<Undoing | null>(null);
+  const undo = undoing?.collectionId === collection.id ? undoing : null;
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(null), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [note]);
+
+  const markDone = useCallback(
+    (item: TodayItem) => {
+      if (!rule) return;
+      setLeaving((s) => withId(s, item.id));
+      const text = markedDoneText(rule, item.title);
+      AccessibilityInfo.announceForAccessibility(text);
+      const done = change({ id: item.id, data: donePatch(rule) })
+        .then(() => true)
+        .catch(() => {
+          // Nothing changed on the server: the row comes back, and nothing is offered back.
+          setLeaving((s) => withoutId(s, item.id));
+          setLeft((s) => withoutId(s, item.id));
+          setUndo((u) => (u?.id === item.id ? null : u));
+          setNote(`Couldn't mark it ${rule.label}. Try again.`);
+          haptic.error();
+          return false;
+        });
+      setUndo({ collectionId: collection.id, id: item.id, title: item.title, before: item.status ?? null, text, done });
+    },
+    [rule, change, collection.id],
+  );
+
+  const onUndo = useCallback(async () => {
+    const u = undo;
+    setUndo(null);
+    if (!u || !rule) return;
+    // A change still on its way is waited for: what it wrote is what comes back.
+    if (!(await u.done)) return;
+    setLeaving((s) => withoutId(s, u.id));
+    setLeft((s) => withoutId(s, u.id));
+    try {
+      await change({ id: u.id, data: undonePatch(rule, u.before) });
+      haptic.success();
+      AccessibilityInfo.announceForAccessibility(`${u.title} is open again`);
+    } catch {
+      setLeft((s) => withId(s, u.id));
+      setNote("Couldn't undo it. Try again.");
+      haptic.error();
+    }
+  }, [undo, rule, change]);
+
+  /** A checked row has faded out: it leaves the list, the rows under it closing up. */
+  const onLeft = useCallback(
+    (id: string) => {
+      listRef.current?.prepareForLayoutAnimationRender();
+      if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(200, "easeInEaseOut", "opacity"));
+      setLeft((s) => withId(s, id));
+    },
+    [reduced],
+  );
+
   // A capture with its own row is not also a pending row.
   const busy = new Set(cards.map((c) => c.captureId).filter(Boolean));
   const pending = mergePending(collection.id, routed, summary.data?.pending).filter((p) => !busy.has(p.captureId));
@@ -109,99 +273,240 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     for (const c of cards)
       if (c.routed && !c.result && cards.some((o) => o.key === `${c.key}:final`)) dismissCard(c.key, onDismiss);
   }, [cards, onDismiss]);
-  // Newest first, as the list below them.
-  const jobs = [...cards].reverse().slice(0, rows);
-  const room = Math.max(0, rows - jobs.length);
+  // Newest first, as the list below them. At rest only the rows that fit; raised, all of them.
+  const cap = open ? Infinity : rows;
+  const jobs = [...cards].reverse().slice(0, cap);
+  const room = Math.max(0, cap - jobs.length);
   const ghosts = pending.slice(0, room);
-  // An entry just removed with its × leaves at once, before the list is read again.
-  const items = list.items.filter((i) => !fresh.gone.has(i.id)).slice(0, Math.max(0, room - ghosts.length));
+  // An entry just removed with its ×, or checked off, leaves at once, before the list is read again.
+  const kept = list.items.filter((i) => !fresh.gone.has(i.id) && !left.has(i.id));
+  const items = kept.slice(0, Math.max(0, room - ghosts.length));
   const total = summary.data?.total;
   // Until the list is read it is built from nothing: no empty line before it lands.
   const read = !loading && !failedRead;
-  const empty = read && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
+  const empty = read && jobs.length === 0 && ghosts.length === 0 && kept.length === 0;
+
+  const entries: Entry[] = [
+    ...jobs.map((card, i): Entry => ({ key: `job:${card.key}`, kind: "job", card, first: i === 0 })),
+    ...ghosts.map((p): Entry => ({ key: `ghost:${p.captureId}`, kind: "ghost", transcript: p.transcript })),
+    ...(loading
+      ? Array.from({ length: Math.min(2, rows) }, (_, i): Entry => ({ key: `loading:${i}`, kind: "loading" }))
+      : []),
+    ...(failedRead ? [{ key: "error", kind: "error" } as const] : []),
+    ...items.map((item, i): Entry => ({
+      key: `item:${item.id}`,
+      kind: "item",
+      item,
+      first: i === 0 && jobs.length === 0,
+    })),
+    ...(empty ? [{ key: "empty", kind: "empty" } as const] : []),
+  ];
+
+  const renderItem = useCallback(
+    ({ item: entry }: ListRenderItemInfo<Entry>) => {
+      switch (entry.kind) {
+        case "job":
+          return (
+            <JobRow
+              key={entry.card.key}
+              card={entry.card}
+              onDismiss={onDismiss}
+              listAt={listAt}
+              onLayout={entry.first ? onRow : undefined}
+            />
+          );
+        case "ghost":
+          return <Row lead={<Ring />} title={`“${entry.transcript}”`} meta={NOTIFICATION_STATUS.working} />;
+        case "loading":
+          return (
+            <View style={[styles.row, styles.topLine]} testID="home-today-loading">
+              <Skeleton height={14} radius={RADII.sm} style={styles.bar} />
+            </View>
+          );
+        case "error":
+          return (
+            <View style={[styles.row, styles.topLine]} testID="home-today-error">
+              <Text tone="ink3" style={styles.text} numberOfLines={2}>
+                {`${bundle.app.name} did not load.`}
+              </Text>
+              <PressableScale
+                onPress={retry}
+                accessibilityRole="button"
+                accessibilityLabel={platformLabel("Try Again")}
+                testID="home-today-retry"
+              >
+                <Text variant="label">{platformLabel("Try Again")}</Text>
+              </PressableScale>
+            </View>
+          );
+        case "item":
+          return (
+            <ItemRow
+              // Keyed by the entry, so a recycled row never carries another's moment (its ×, its check, its fade).
+              key={entry.item.id}
+              item={entry.item}
+              todo={list.kind === "todo"}
+              rule={rule}
+              leaving={leaving.has(entry.item.id)}
+              onDone={markDone}
+              onLeft={onLeft}
+              onRemove={fresh.remove}
+              onLayout={entry.first ? onRow : undefined}
+            />
+          );
+        case "empty":
+          return (
+            <View style={[styles.row, styles.topLine]} testID="home-today-empty">
+              <Text tone="ink3">{list.kind === "todo" ? "Nothing open" : "Nothing yet today"}</Text>
+            </View>
+          );
+      }
+    },
+    [onDismiss, listAt, onRow, bundle.app.name, retry, list.kind, rule, leaving, markDone, onLeft, fresh.remove],
+  );
+
+  const onEndReached = useCallback(() => {
+    if (open && more.hasNext && !more.fetching && !more.failed) more.load();
+  }, [open, more]);
+
+  // The rows the band has room for at rest, in the band's flow; the list itself reaches past them, down to the screen's
+  // foot once raised, so raising the band only moves it (no list grows a frame at a time).
+  const restHeight = (open ? Math.min(entries.length, rows) : entries.length) * row;
+  const listHeight = drawer ? Math.max(restHeight, drawer.room - head) : restHeight;
+  const actions = drawer
+    ? [open ? { name: "collapse", label: "Show less" } : { name: "expand", label: "Show all" }]
+    : undefined;
+  const onAction = (e: AccessibilityActionEvent) => {
+    const expand = e.nativeEvent.actionName === "expand";
+    // Lowered from wherever it was scrolled to: back at its top, as a drag would have left it.
+    if (!expand) listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    drawer?.onToggle(expand);
+  };
 
   return (
     <View style={styles.card} testID="home-today">
-      <View style={styles.head} onLayout={onHead} testID="home-today-head">
-        <View style={styles.title} accessible accessibilityRole="header">
-          <Text variant="heading" tone="ink3" accessibilityRole="none" numberOfLines={1}>
-            {`Recently in ${bundle.app.name}`}
-          </Text>
-        </View>
-        {/* One line high, centred on the heading's line; PressableScale grows its touch area to 44 pt. */}
-        <PressableScale
-          onPress={onOpenAll}
-          accessibilityRole="link"
-          accessibilityLabel={
-            total != null ? `${collection.label}, all ${total} in ${bundle.app.name}` : `All ${collection.label}`
-          }
-          accessibilityHint="Shows the full list"
-          testID="home-today-all"
-          style={styles.more}
-        >
-          {total != null ? (
-            <Text variant="label" tone="ink3" tabular style={styles.countText} numberOfLines={1}>
-              {String(total)}
-            </Text>
-          ) : null}
-          <Icon name="chevronRight" size={18} tone="ink3" strokeWidth={1.7} />
-        </PressableScale>
-      </View>
-      {jobs.map((card, i) => (
-        <JobRow
-          key={card.key}
-          card={card}
-          onDismiss={onDismiss}
-          listAt={listAt}
-          onLayout={i === 0 ? onRow : undefined}
-        />
-      ))}
-      {ghosts.map((p, i) => (
-        <Row key={p.captureId} lead={<Ring />} title={`“${p.transcript}”`} meta={NOTIFICATION_STATUS.working} />
-      ))}
-      {loading ? <Placeholder rows={Math.min(2, rows)} /> : null}
-      {failedRead ? (
-        <View style={[styles.row, styles.topLine]} testID="home-today-error">
-          <Text tone="ink3" style={styles.text} numberOfLines={2}>
-            {`${bundle.app.name} did not load.`}
-          </Text>
-          <PressableScale
-            onPress={retry}
-            accessibilityRole="button"
-            accessibilityLabel={platformLabel("Try Again")}
-            testID="home-today-retry"
+      <View onLayout={onHead}>
+        <View style={styles.head} testID="home-today-head">
+          <View
+            style={styles.title}
+            accessible
+            accessibilityRole="header"
+            accessibilityActions={actions}
+            onAccessibilityAction={onAction}
           >
-            <Text variant="label">{platformLabel("Try Again")}</Text>
+            <Text variant="heading" tone="ink3" accessibilityRole="none" numberOfLines={1}>
+              {`Recently in ${bundle.app.name}`}
+            </Text>
+          </View>
+          {/* One line high, centred on the heading's line; PressableScale grows its touch area to 44 pt. */}
+          <PressableScale
+            onPress={onOpenAll}
+            accessibilityRole="link"
+            accessibilityLabel={
+              total != null ? `${collection.label}, all ${total} in ${bundle.app.name}` : `All ${collection.label}`
+            }
+            accessibilityHint="Shows the full list"
+            testID="home-today-all"
+            style={styles.more}
+          >
+            {total != null ? (
+              <Text variant="label" tone="ink3" tabular style={styles.countText} numberOfLines={1}>
+                {String(total)}
+              </Text>
+            ) : null}
+            <Icon name="chevronRight" size={18} tone="ink3" strokeWidth={1.7} />
           </PressableScale>
         </View>
-      ) : null}
-      {items.map((item, i) => (
-        <ItemRow
-          key={item.id}
-          item={item}
-          todo={list.kind === "todo"}
-          onRemove={fresh.remove}
-          onLayout={i === 0 && jobs.length === 0 ? onRow : undefined}
+        {/* The delete's Undo on the app page, for a to-do just checked off: it stays until dismissed. */}
+        {undo ? (
+          <View style={styles.undo}>
+            <Banner
+              tone="info"
+              title={undo.text}
+              verbatim
+              action={{ label: "Undo", onPress: () => void onUndo() }}
+              onDismiss={() => setUndo(null)}
+              testID="home-today-undo"
+            />
+          </View>
+        ) : null}
+      </View>
+      <View style={{ height: restHeight }}>
+        <FlashList
+          ref={listRef}
+          data={entries}
+          renderItem={renderItem}
+          keyExtractor={entryKey}
+          getItemType={entryType}
+          extraData={renderItem}
+          renderScrollComponent={drawer ? DrawerScroller : undefined}
+          style={{ ...styles.list, height: listHeight }}
+          contentContainerStyle={open && drawer ? { paddingBottom: drawer.bottomInset } : undefined}
+          scrollEventThrottle={16}
+          // Pulled down at its top, the band follows the finger instead of the list bouncing.
+          bounces={false}
+          overScrollMode="never"
+          showsVerticalScrollIndicator={open}
+          onEndReached={onEndReached}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={open ? <MoreFoot more={more} /> : null}
         />
-      ))}
-      {empty ? (
-        <View style={[styles.row, styles.topLine]} testID="home-today-empty">
-          <Text tone="ink3">{list.kind === "todo" ? "Nothing open" : "Nothing yet today"}</Text>
-        </View>
-      ) : null}
-      {fresh.toast ? <QuietToast message={fresh.toast} testID="home-today-toast" /> : null}
+      </View>
+      {(fresh.toast ?? note) ? <QuietToast message={(fresh.toast ?? note)!} testID="home-today-toast" /> : null}
     </View>
   );
 }
 
+const entryKey = (e: Entry) => e.key;
+const entryType = (e: Entry) => e.kind;
+const withId = (s: ReadonlySet<string>, id: string): ReadonlySet<string> => new Set(s).add(id);
+const withoutId = (s: ReadonlySet<string>, id: string): ReadonlySet<string> => {
+  if (!s.has(id)) return s;
+  const next = new Set(s);
+  next.delete(id);
+  return next;
+};
+
+/** Paging at the list's foot: a quiet spinner while a page comes, Try Again when one failed, nothing at the end. */
+function MoreFoot({ more }: { more: TodayRead["more"] }) {
+  const ink = useInk();
+  if (more.fetching)
+    return (
+      <View style={styles.foot} testID="home-today-more">
+        <ActivityIndicator color={ink.ink3} accessibilityLabel="Loading more" />
+      </View>
+    );
+  if (more.failed)
+    return (
+      <View style={[styles.row, styles.topLine]} testID="home-today-more-error">
+        <Text tone="ink3" style={styles.text} numberOfLines={2}>
+          {"Couldn't load more."}
+        </Text>
+        <PressableScale
+          onPress={more.load}
+          accessibilityRole="button"
+          accessibilityLabel={platformLabel("Try Again")}
+          testID="home-today-more-retry"
+        >
+          <Text variant="label">{platformLabel("Try Again")}</Text>
+        </PressableScale>
+      </View>
+    );
+  return null;
+}
+
 type TodayRead = {
   list: TodayList;
+  /** A to-do table's Upcoming card (its rows are the list), or null for any other table. */
+  todo: ReturnType<typeof todoCard>;
   loading: boolean;
   /** The read failed with nothing to show: said, never drawn as an empty day. */
   failed: boolean;
   /** When the list last came back from the server (ms). */
   listAt: number;
   retry: () => void;
+  /** Paging past the first rows, once the band is raised. */
+  more: { hasNext: boolean; fetching: boolean; failed: boolean; load: () => void };
 };
 
 const NO_ENTRIES: CollectionSummary["today"] = { rows: [], sum: null };
@@ -210,30 +515,71 @@ const NO_ENTRIES: CollectionSummary["today"] = { rows: [], sum: null };
  * What the card lists, from a read the server makes for it: nothing is filtered or summed here. A to-do table lists
  * its Upcoming card's own rows (the Overview batch the sheet reads too: one request, and "open" is what that card
  * shows). Any other table lists its summary's `today` (today's newest entries and the day's sum, one SQL read).
+ * `open` (the band raised) goes on past them, a page at a time: the same Upcoming read past the card's last row, or
+ * the table's own pages, newest first, without the entries already listed.
  */
 function useTodayRead(
   bundle: AppBundle,
   collection: Props["collection"],
   summary: ReturnType<typeof useCollectionSummary>,
+  open: boolean,
 ): TodayRead {
   const todo = useMemo(() => todoCard(collection, bundle.components), [collection, bundle.components]);
   const overview = useOverviewData(bundle.app.slug, undefined, { enabled: todo != null });
   const result = todo ? overview.data?.components[todo.id] : undefined;
+  const due = result?.ok ? (result.data as ComponentDataByType["upcoming"]) : NO_DUE;
+  const last = due.at(-1);
+  // The card's window holds more than it lists: the rest are read past its last row.
+  const beyond = !!last && last.total > due.length;
+  const upcoming = useUpcomingPages(todo?.id ?? "", last?.id ?? null, { enabled: open && !!todo && beyond });
+  const table = useCollectionRows(collection.id, { enabled: open && !todo });
   const today = summary.data?.today;
   // The badges read the clock: the list is made again as the minute turns ("40m left" goes red once it is late).
   const now = useNow();
   const list = useMemo(() => {
-    if (!todo) return todayList(collection, today ?? NO_ENTRIES);
-    const due = result?.ok ? (result.data as ComponentDataByType["upcoming"]) : [];
-    return todoList(collection, todo, due, now);
-  }, [todo, collection, today, result, now]);
+    if (!todo) {
+      const rows = (today ?? NO_ENTRIES).rows;
+      if (!open) return todayList(collection, { rows });
+      const seen = new Set(rows.map((r) => r.id));
+      const older = flattenRows(table.data).filter((r) => !seen.has(r.id));
+      return todayList(collection, { rows: [...rows, ...older] }, { day: bundle.today, now: new Date() });
+    }
+    const pages: UpcomingRow[] = open && beyond ? (upcoming.data?.pages.flatMap((p) => p.rows) ?? []) : [];
+    const seen = new Set(due.map((r) => r.id));
+    return todoList(collection, todo, [...due, ...pages.filter((r) => !seen.has(r.id))], now);
+    // `now` also dates the older entries' days.
+  }, [todo, collection, today, open, table.data, bundle.today, due, beyond, upcoming.data, now]);
   const query = todo ? overview : summary;
+  const pager = todo ? upcoming : table;
+  const paging = open && (todo ? beyond : true);
+  const {
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    isFetching,
+    isError,
+    data: paged,
+    fetchNextPage,
+  } = pager;
+  const load = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
+  const more = useMemo(
+    () => ({
+      // Before the first page lands there may be more; after it, the server's cursor says.
+      hasNext: paging && (paged ? hasNextPage : false),
+      fetching: paging && (isFetchingNextPage || (!paged && isFetching)),
+      failed: paging && (isFetchNextPageError || (!paged && isError)),
+      load: paged ? load : () => void pager.refetch(),
+    }),
+    [paging, paged, hasNextPage, isFetchingNextPage, isFetching, isFetchNextPageError, isError, load, pager],
+  );
   return {
     list,
+    todo,
     loading: query.isPending,
     failed: (query.isError && !query.data) || result?.ok === false,
     listAt: query.dataUpdatedAt,
     retry: () => void query.refetch(),
+    more,
   };
 }
 
@@ -262,13 +608,42 @@ export function TodayCardLoading({ cards, onDismiss, room: space }: Pick<Props, 
 type ItemRowProps = {
   item: TodayItem;
   todo: boolean;
+  /** How a to-do is finished, when its table can be (its check); null keeps the plain circle. */
+  rule: DoneRule | null;
+  /** Checked: the check is filled and the row is on its way out. */
+  leaving: boolean;
+  onDone: (item: TodayItem) => void;
+  /** The row has faded out: it can leave the list. */
+  onLeft: (id: string) => void;
   /** Removes the entry: offered by its × for a moment after a capture saved it (store/fresh.ts). */
   onRemove: (id: string) => void;
   onLayout?: (e: LayoutChangeEvent) => void;
 };
 
-const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRowProps) {
+const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLeft, onRemove, onLayout }: ItemRowProps) {
   const fresh = useFreshRow(item.id);
+  const reduced = useReducedMotion();
+  // Checked: the filled check rests a moment, then the row fades (and slides, unless Reduce Motion is on) out.
+  const shown = useSharedValue(1);
+  useEffect(() => {
+    if (!leaving) {
+      shown.set(1);
+      return;
+    }
+    const id = item.id;
+    shown.set(
+      withDelay(
+        CHECK_REST_MS,
+        withTiming(0, { duration: LEAVE_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION }, (finished) => {
+          if (finished) scheduleOnRN(onLeft, id);
+        }),
+      ),
+    );
+  }, [leaving, item.id, shown, onLeft]);
+  const leave = useAnimatedStyle(() => ({
+    opacity: shown.get(),
+    transform: reduced ? [] : [{ translateX: (1 - shown.get()) * LEAVE_SLIDE }],
+  }));
   const amount = item.trailing ? (
     todo ? (
       // The due badge as the list views draw it: late in red, due within the day amber, later grey.
@@ -279,15 +654,35 @@ const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRo
       </Text>
     )
   ) : null;
+  const check =
+    todo && rule ? (
+      <PressableScale
+        onPress={() => onDone(item)}
+        disabled={leaving}
+        haptic="light"
+        accessibilityRole="button"
+        accessibilityLabel={markDoneLabel(rule, item.title)}
+        accessibilityState={{ checked: leaving, disabled: leaving }}
+        testID={`home-today-done-${item.id}`}
+      >
+        {leaving ? (
+          <Icon name="checkCircle" size={20} tone="ok" strokeWidth={2} />
+        ) : (
+          <Icon name="circle" size={20} tone="ink3" strokeWidth={1.5} />
+        )}
+      </PressableScale>
+    ) : null;
   return (
     <Animated.View
       entering={FADE_IN}
       exiting={fresh ? FADE_OUT : undefined}
       onLayout={onLayout}
+      style={leave}
       testID={`home-today-row-${item.id}`}
     >
       <Row
-        lead={todo ? <Icon name="circle" size={20} tone="ink3" strokeWidth={1.5} /> : null}
+        lead={todo && !rule ? <Icon name="circle" size={20} tone="ink3" strokeWidth={1.5} /> : null}
+        control={check}
         title={item.title}
         meta={item.meta}
         trailingLabel={item.trailingLabel ?? item.trailing}
@@ -384,6 +779,8 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt, onLayout }: JobRo
 
 type RowProps = {
   lead: React.ReactNode;
+  /** A control in the lead's place, read on its own (a to-do's check). */
+  control?: React.ReactNode;
   title: string;
   meta?: string;
   metaTone?: "ink3" | "bad";
@@ -396,10 +793,11 @@ type RowProps = {
 };
 
 /** One row of the card: the list rows every list view draws (renderer/ListItem.tsx), compact so more of them fit. */
-function Row({ lead, title, meta, metaTone = "ink3", trailing, label, trailingLabel, testID }: RowProps) {
+function Row({ lead, control, title, meta, metaTone = "ink3", trailing, label, trailingLabel, testID }: RowProps) {
   return (
     <ListItem
       lead={lead}
+      control={control}
       title={title}
       secondary={meta}
       secondaryTone={metaTone}
@@ -457,7 +855,6 @@ function Placeholder({ rows = 2 }: { rows?: number }) {
   );
 }
 
-// The list is short (as many rows as fit, TODAY_ROWS at most) and never scrolls: plain views, no list virtualisation.
 const styles = StyleSheet.create({
   // No card: the list sits on the band, its edges level with the switcher's.
   card: { marginHorizontal: SPACE.md },
@@ -481,4 +878,8 @@ const styles = StyleSheet.create({
   text: { flex: 1, minWidth: 0 },
   dismiss: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   bar: { flex: 1 },
+  // Over the band's flow: as tall as the rows at rest, as tall as the screen allows once the band is raised.
+  list: { position: "absolute", top: 0, left: 0, right: 0 },
+  undo: { paddingBottom: SPACE.sm },
+  foot: { minHeight: ROW_HEIGHT, alignItems: "center", justifyContent: "center" },
 });

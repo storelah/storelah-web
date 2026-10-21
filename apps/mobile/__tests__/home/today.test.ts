@@ -13,6 +13,7 @@ import {
   todayList,
   todoCard,
   todoList,
+  todoRule,
 } from "@/features/home/today";
 import type { AppBundle } from "@/lib/api/queries/apps";
 
@@ -193,6 +194,68 @@ describe("todoCard", () => {
   });
 });
 
+describe("todoRule", () => {
+  const card = (config: Record<string, unknown>) =>
+    comp("next", "upcoming", { collection: "bills", dateField: "due", titleField: "payee", ...config });
+  const bills = {
+    ...tasks,
+    key: "bills",
+    fields: [
+      field("payee", "text", 0),
+      field("due", "date", 1),
+      field("paid", "select", 2, {
+        choices: [
+          { value: "no", label: "Unpaid" },
+          { value: "yes", label: "Paid" },
+        ],
+      }),
+    ],
+  } as unknown as Collection;
+
+  it("reads what to write from the card and the table, whatever the field and its choices are called", () => {
+    expect(todoRule(bills, card({ statusField: "paid", doneValue: "yes" }))).toEqual({
+      field: "paid",
+      value: "yes",
+      label: "Paid",
+    });
+  });
+
+  it("is none when the status is not a choice the table offers: the row keeps its plain circle", () => {
+    expect(todoRule(bills, card({ statusField: "paid", doneValue: "done" }))).toBeNull();
+    // The plain status field of `tasks` has no choices.
+    expect(todoRule(tasks, card({ statusField: "status", doneValue: "done" }))).toBeNull();
+  });
+});
+
+describe("todayList, raised past today", () => {
+  const timed = {
+    ...expenses,
+    fields: [field("at", "datetime", 0), field("item", "text", 1)],
+    dateFieldKey: "at",
+  } as unknown as Collection;
+  const older = { day: "2026-10-16", now: new Date("2026-10-16T02:00:00Z") };
+
+  it("says the day of an entry from another day, and only the time of today's", () => {
+    const list = todayList(
+      timed,
+      {
+        rows: [
+          row("a", { at: "2026-10-16T01:00:00Z", item: "Kopi" }),
+          row("b", { at: "2026-10-15T13:10:00Z", item: "Roti" }),
+          row("c", { at: "2026-10-09T04:00:00Z", item: "Mee" }),
+        ],
+      },
+      older,
+    );
+    expect(list.items.map((i) => i.meta)).toEqual(["9:00 am", "Yesterday, 9:10 pm", "Fri, 9 Oct, 12:00 pm"]);
+  });
+
+  it("names a date-only entry's day alone", () => {
+    const list = todayList(expenses, { rows: [row("d", { date: "2026-10-14", item: "Nasi lemak" })] }, older);
+    expect(list.items[0].meta).toBe("Wed, 14 Oct");
+  });
+});
+
 describe("todoList", () => {
   const card = comp("next", "upcoming", {
     collection: "tasks",
@@ -232,6 +295,8 @@ describe("todoList", () => {
       ["Untitled", "", undefined, undefined],
     ]);
     expect(list.items.map((i) => !!i.late)).toEqual([true, true, false, false, false, false]);
+    // Each keeps its stored status: an Undo of marking it done writes it back.
+    expect(list.items.map((i) => i.status)).toEqual(["todo", "todo", "todo", "todo", "todo", "done"]);
   });
 });
 

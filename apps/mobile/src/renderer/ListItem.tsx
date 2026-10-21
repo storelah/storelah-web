@@ -44,6 +44,11 @@ export type ListItemProps = {
   secondaryTone?: "ink3" | "bad";
   /** Before the words (a ring, a tick, a to-do's circle). */
   lead?: ReactNode;
+  /**
+   * A control in the lead's place (a to-do's check on Home): outside the words' one accessible element, so VoiceOver
+   * reaches it on its own. A row has a lead or a control, not both.
+   */
+  control?: ReactNode;
   /** After them (an amount, a badge, a button). */
   trailing?: ReactNode;
   /** The hairline under the row: every row but the last. */
@@ -72,6 +77,7 @@ export function ListItem({
   secondary,
   secondaryTone = "ink3",
   lead,
+  control,
   trailing,
   divider = false,
   dividerFull = false,
@@ -91,6 +97,7 @@ export function ListItem({
       testID={rowTestID}
     >
       {topLine ? <View pointerEvents="none" style={[styles.topLine, { backgroundColor: ink.line }]} /> : null}
+      {control ? <View style={[styles.lead, pad === "compact" ? styles.compactControl : null]}>{control}</View> : null}
       <View
         style={[styles.body, pad === "compact" ? styles.compactBody : null]}
         accessible
@@ -140,6 +147,8 @@ const styles = StyleSheet.create({
   compact: { minHeight: COMPACT_ROW_HEIGHT },
   body: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: GAP },
   compactBody: { gap: COMPACT_GAP },
+  // The row's gap is the regular one; a compact row's control keeps the compact gap to its words, as a lead does.
+  compactControl: { marginRight: COMPACT_GAP - GAP },
   lead: { width: LEAD, alignItems: "center" },
   text: { flex: 1, minWidth: 0, gap: 2 },
   // From the words' left edge to the row's end, on the row's bottom edge.

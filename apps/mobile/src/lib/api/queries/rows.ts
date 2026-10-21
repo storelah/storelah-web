@@ -15,14 +15,38 @@ const firstPage = null as string | null;
 const SEEDED_FRESH_MS = 30_000;
 const nextCursor = (p: TablePage) => p.nextCursor;
 
-/** GET /api/collections/:id/rows?cursor=: a collection's "My data" table (every field, newest first), page by page. */
-export function useCollectionRows(collectionId: string) {
+/**
+ * GET /api/collections/:id/rows?cursor=: a collection's "My data" table (every field, newest first), page by page.
+ * `enabled: false` holds it unread (Home reads it only once its list is pulled open).
+ */
+export function useCollectionRows(collectionId: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useInfiniteQuery({
     queryKey: qk.collectionRows(collectionId),
     queryFn: ({ pageParam }) => apiFetch<TablePage>(routes.collectionRows(collectionId, { cursor: pageParam })),
     initialPageParam: firstPage,
     getNextPageParam: nextCursor,
-    enabled: collectionId !== "",
+    enabled: enabled && collectionId !== "",
+  });
+}
+
+export type UpcomingPage = ResponseOf<"componentUpcoming">;
+
+/**
+ * GET /api/components/:id/upcoming?after=: an Upcoming card's open entries in its own order, 50 a page, starting past
+ * the entry `after` (the last one the card itself already lists; from the start without one). Read only while
+ * `enabled`: Home asks for it once its list is pulled open and the card holds more than it shows.
+ */
+export function useUpcomingPages(
+  componentId: string,
+  after: string | null,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
+  return useInfiniteQuery({
+    queryKey: qk.componentUpcoming(componentId, after),
+    queryFn: ({ pageParam }) => apiFetch<UpcomingPage>(routes.componentUpcoming(componentId, { after: pageParam })),
+    initialPageParam: after,
+    getNextPageParam: (p: UpcomingPage) => p.nextCursor,
+    enabled: enabled && componentId !== "",
   });
 }
 

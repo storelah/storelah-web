@@ -565,23 +565,22 @@ export async function streakDays(
 
 // ---- lists: upcoming, kanban -------------------------------------------------
 
+type UpcomingOpts = { dateField: string; titleField: string; statusField?: string; doneValue?: string; overdueDays?: number };
+
 /**
- * Entries dated from `overdueDays` days ago onwards, soonest first: bills due, upcoming sessions, open tasks.
- * With `statusField` and `doneValue`, entries whose status equals doneValue are left out (so paid bills vanish,
- * unpaid ones stay as overdue). At most MAX_UPCOMING (20); each row also carries how many entries match in all (`total`).
+ * The upcoming read: entries dated from `overdueDays` days ago onwards that are not done, soonest first (by the date,
+ * then the entry number, so the order is total). `after` (an entry id of this collection) starts after that entry's
+ * place in the order: a keyset, so marking an entry done between pages skips nothing.
  */
-export async function upcomingRows(
-  tenantId: string,
-  col: Col,
-  opts: { dateField: string; titleField: string; statusField?: string; doneValue?: string; overdueDays?: number; limit?: number },
-  filters?: PageFilter[],
-): Promise<UpcomingRow[]> {
+async function upcomingSelect(tenantId: string, col: Col, opts: UpcomingOpts, limit: number, filters?: PageFilter[], after?: string): Promise<UpcomingRow[]> {
   const today = localToday();
   const when = ts(col, opts.dateField);
   const local = sql`(${when} at time zone ${APP_TZ})`;
   const datetime = col.fields.find((f) => f.key === opts.dateField)?.type === "datetime";
   const from = addLocalDays(today, -Math.max(0, Math.min(opts.overdueDays ?? 0, MAX_DAY_SPAN)));
   const notDone = opts.statusField && opts.doneValue != null ? sql`and ${text(opts.statusField)} is distinct from ${opts.doneValue}` : sql``;
+  // The subquery's unqualified columns are its own row's (the entry paged after), in this tenant's collection only.
+  const past = after ? sql`and (${when}, seq) > (select ${when}, seq from records where ${inCollection(tenantId, col.id)} and id = ${after}::uuid)` : sql``;
   const { rows } = await withTenant(tenantId, (tx) =>
     tx.execute<UpcomingRow>(sql`
       select id, ${json(opts.titleField)} as title, to_char(${local}, 'YYYY-MM-DD') as date,
@@ -590,11 +589,37 @@ export async function upcomingRows(
         ${local}::date < ${today}::date as overdue,
         count(*) over ()::int as total
       from records
-      where ${inCollection(tenantId, col.id)} and ${when} >= ${dayStart(from).toISOString()}::timestamptz ${notDone} ${pageWhere(col, filters)}
+      where ${inCollection(tenantId, col.id)} and ${when} >= ${dayStart(from).toISOString()}::timestamptz ${notDone} ${pageWhere(col, filters)} ${past}
       order by ${when} asc, seq asc
-      limit ${Math.max(1, Math.min(opts.limit ?? 10, MAX_UPCOMING))}`),
+      limit ${limit}`),
   );
   return rows;
+}
+
+/**
+ * Entries dated from `overdueDays` days ago onwards, soonest first: bills due, upcoming sessions, open tasks.
+ * With `statusField` and `doneValue`, entries whose status equals doneValue are left out (so paid bills vanish,
+ * unpaid ones stay as overdue). At most MAX_UPCOMING (20); each row also carries how many entries match in all (`total`).
+ */
+export async function upcomingRows(
+  tenantId: string,
+  col: Col,
+  opts: UpcomingOpts & { limit?: number },
+  filters?: PageFilter[],
+): Promise<UpcomingRow[]> {
+  return upcomingSelect(tenantId, col, opts, Math.max(1, Math.min(opts.limit ?? 10, MAX_UPCOMING)), filters);
+}
+
+/**
+ * The same entries in the same order as upcomingRows, a page of PAGE_SIZE at a time after the entry `after` (from the
+ * start without one), for a list that keeps going past the card's limit (Home's to-do list on the phone). Each row's
+ * `total` counts what is left from this page on. `nextCursor` is the page's last entry id, or null at the end. An
+ * `after` that is not an entry of this collection gives an empty page.
+ */
+export async function upcomingPage(tenantId: string, col: Col, opts: UpcomingOpts, after?: string | null): Promise<{ rows: UpcomingRow[]; nextCursor: string | null }> {
+  const rows = await upcomingSelect(tenantId, col, opts, PAGE_SIZE + 1, undefined, after ?? undefined);
+  const page = rows.slice(0, PAGE_SIZE);
+  return { rows: page, nextCursor: rows.length > PAGE_SIZE ? (page.at(-1)?.id ?? null) : null };
 }
 
 /**

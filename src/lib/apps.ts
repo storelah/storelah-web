@@ -6,7 +6,7 @@
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { isComponentType, migrateConfig, type TableConfig } from "@/lib/registry/components";
+import { isComponentType, migrateConfig, type TableConfig, type UpcomingConfig } from "@/lib/registry/components";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
@@ -103,15 +103,20 @@ export async function getAppBundle(tenantId: string, slug: string): Promise<AppB
   });
 }
 
-/** What a table component needs to fetch a page: its (migrated, validated) config and its collection. */
-export async function getTableContext(tenantId: string, componentId: string): Promise<{ config: TableConfig; collection: CollectionWithFields } | null> {
+type ConfigOf = { table: TableConfig; upcoming: UpcomingConfig };
+
+/**
+ * A component of `type` with its (migrated, validated) config and its collection, or null when it is not this
+ * tenant's, not of that type, or its config no longer validates.
+ */
+async function getComponentContext<K extends keyof ConfigOf>(tenantId: string, componentId: string, type: K): Promise<{ config: ConfigOf[K]; collection: CollectionWithFields } | null> {
   if (!isUuid(componentId)) return null;
   return withTenant(tenantId, async (tx) => {
     const [comp] = await tx.select().from(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, componentId))).limit(1);
-    if (!comp || comp.type !== "table") return null;
-    const migrated = migrateConfig("table", comp.version, comp.config);
-    if (!validateComponentConfig("table", migrated.version, migrated.config).ok) return null;
-    const config = migrated.config as TableConfig;
+    if (!comp || comp.type !== type) return null;
+    const migrated = migrateConfig(type, comp.version, comp.config);
+    if (!validateComponentConfig(type, migrated.version, migrated.config).ok) return null;
+    const config = migrated.config as ConfigOf[K];
     const [col] = await tx
       .select()
       .from(t.collections)
@@ -121,6 +126,16 @@ export async function getTableContext(tenantId: string, componentId: string): Pr
     const fields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, col.id))).orderBy(asc(t.fields.position));
     return { config, collection: { ...col, fields } };
   });
+}
+
+/** What a table component needs to fetch a page: its (migrated, validated) config and its collection. */
+export function getTableContext(tenantId: string, componentId: string): Promise<{ config: TableConfig; collection: CollectionWithFields } | null> {
+  return getComponentContext(tenantId, componentId, "table");
+}
+
+/** What an Upcoming card needs to page through its entries: its (migrated, validated) config and its collection. */
+export function getUpcomingContext(tenantId: string, componentId: string): Promise<{ config: UpcomingConfig; collection: CollectionWithFields } | null> {
+  return getComponentContext(tenantId, componentId, "upcoming");
 }
 
 export type CaptureLogRow = t.Capture & {

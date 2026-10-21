@@ -15,6 +15,8 @@ export const qk = {
   component: (id: string) => ["components", id] as const,
   componentData: (id: string, f?: Filters) => ["components", id, "data", f ?? []] as const,
   componentRows: (id: string, f?: Filters) => ["components", id, "rows", f ?? []] as const,
+  /** An Upcoming card's open entries paged on past `after` (GET /api/components/:id/upcoming): Home's to-do list. */
+  componentUpcoming: (id: string, after: string | null) => ["components", id, "upcoming", after] as const,
   /** Prefix of everything cached for every collection. */
   collections: ["collections"] as const,
   /** Prefix of everything cached for one collection (its "My data" rows and its summary). */
