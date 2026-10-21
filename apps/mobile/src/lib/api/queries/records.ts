@@ -4,9 +4,9 @@ import type { RequestOf, ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
 
 import type { ComponentDataResult, OverviewData } from "@storelah/shared/records/component-data";
-import { patchRowPages, type RowPages } from "@storelah/shared/records/row-patch";
+import { patchRowPages, rowFields, type RowPages } from "@storelah/shared/records/row-patch";
 import type { ItemRow, WidgetData } from "@storelah/shared/widgets/data";
-import { withItem } from "@storelah/shared/widgets/derive";
+import { itemState, restoreItem, withItem } from "@storelah/shared/widgets/derive";
 
 import { apiFetch, apiPost } from "../client";
 import { qk } from "./keys";
@@ -75,53 +75,88 @@ export type RecordUpdate = {
   item?: Partial<Pick<ItemRow, "done" | "doneAt">>;
 };
 
+/** What one record change put aside to take itself back: that row's previous fields, per cache that showed it. */
+type UpdateUndo = {
+  rows: [readonly unknown[], Record<string, unknown>][];
+  items: [readonly unknown[], string, Pick<ItemRow, "done" | "doneAt" | "ticked">][];
+};
+
+const UPDATE_RECORD = ["records", "update"] as const;
+
 /**
  * PATCH /api/records/:id {data}: merges fields into one entry (the server validates the whole entry again). A refused
  * change throws an ApiFailure with the validator's `errors`. The change shows at once and goes back if the server
  * refuses: in every cached table of the entry's collection (its rows' pages, patchRowPages: Home's raised band and My
  * data read them, so a to-do checked off with the band down is already done in the pages it shows when raised) and,
- * with `item`, in every cached Overview batch (the tick lands under the finger). Either way the entry's collection and
- * every card reading it are read again.
+ * with `item`, in every cached Overview batch (the tick lands under the finger). A refusal puts back that row alone
+ * (rowFields, itemState), so another change made meanwhile stays. The entry's collection and every card reading it
+ * are read again once the last change to that collection still on its way has settled, so an earlier one's read can't
+ * take back a later one's tick before the server has it.
  */
 export function useUpdateRecord() {
   const client = useQueryClient();
   return useMutation({
+    mutationKey: UPDATE_RECORD,
     mutationFn: ({ id, data }: RecordUpdate) =>
       apiFetch<Extract<ResponseOf<"recordUpdate">, { ok: true }>>(routes.record(id), {
         method: "PATCH",
         body: JSON.stringify({ data } satisfies RequestOf<"recordUpdate">),
       }),
-    onMutate: async ({ id, collectionId, data, item }) => {
-      const snapshot: [readonly unknown[], unknown][] = [];
+    onMutate: async ({ id, collectionId, data, item }): Promise<UpdateUndo> => {
+      const undo: UpdateUndo = { rows: [], items: [] };
       const rowsKey = qk.collectionRows(collectionId);
       await client.cancelQueries({ queryKey: rowsKey });
       for (const [key, value] of client.getQueriesData<RowPages>({ queryKey: rowsKey })) {
-        const next = patchRowPages(value, id, data);
-        if (next === value) continue;
-        snapshot.push([key, value]);
-        client.setQueryData(key, next);
+        const before = rowFields(value, id, Object.keys(data));
+        if (!before) continue;
+        undo.rows.push([key, before]);
+        client.setQueryData(key, patchRowPages(value, id, data));
       }
-      if (!item) return { snapshot };
+      if (!item) return undo;
       const isData = (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === "apps" && q.queryKey[2] === "data";
       await client.cancelQueries({ predicate: isData });
       for (const [key, value] of client.getQueriesData<OverviewData>({ predicate: isData })) {
-        snapshot.push([key, value]);
         if (!value?.components) continue;
+        let changed = false;
         const components: Record<string, ComponentDataResult> = {};
         for (const [cid, result] of Object.entries(value.components)) {
-          const wd = result.ok ? (result.data as WidgetData | null) : null;
-          components[cid] =
-            result.ok && wd && typeof wd === "object" && "kind" in wd
-              ? { ok: true, data: withItem(wd, id, item) }
-              : result;
+          const wd = widgetDataOf(result);
+          const before = wd ? itemState(wd, id) : undefined;
+          if (!wd || !before) {
+            components[cid] = result;
+            continue;
+          }
+          undo.items.push([key, cid, before]);
+          components[cid] = { ok: true, data: withItem(wd, id, item) };
+          changed = true;
         }
-        client.setQueryData(key, { ...value, components });
+        if (changed) client.setQueryData(key, { ...value, components });
       }
-      return { snapshot };
+      return undo;
     },
-    onError: (_e, _vars, ctx) => {
-      for (const [key, value] of ctx?.snapshot ?? []) client.setQueryData(key, value);
+    onError: (_e, { id }, undo) => {
+      for (const [key, before] of undo?.rows ?? []) client.setQueryData<RowPages>(key, (v) => patchRowPages(v, id, before));
+      for (const [key, cid, before] of undo?.items ?? [])
+        client.setQueryData<OverviewData>(key, (v) => {
+          const result = v?.components?.[cid];
+          const wd = result ? widgetDataOf(result) : null;
+          if (!v || !wd) return v;
+          return { ...v, components: { ...v.components, [cid]: { ok: true, data: restoreItem(wd, id, before) } } };
+        });
     },
-    onSettled: (_res, _e, { collectionId }) => invalidateRecords(client, collectionId),
+    onSettled: (_res, _e, { collectionId }) => {
+      // This change is still counted while it settles: read again only when it is the last one on its way here.
+      const pending = client.isMutating({
+        mutationKey: UPDATE_RECORD,
+        predicate: (m) => (m.state.variables as RecordUpdate | undefined)?.collectionId === collectionId,
+      });
+      return pending <= 1 ? invalidateRecords(client, collectionId) : undefined;
+    },
   });
+}
+
+/** A component's widget data in an Overview batch, or null for any other result. */
+function widgetDataOf(result: ComponentDataResult): WidgetData | null {
+  const data = result.ok ? (result.data as WidgetData | null) : null;
+  return data && typeof data === "object" && "kind" in data ? data : null;
 }

@@ -206,6 +206,26 @@ export function withItem(data: WidgetData, id: string, item: Partial<Pick<ItemRo
   };
 }
 
+/** The to-do `id`'s done state in a widget's data (done, doneAt, ticked), to put back later; undefined when not listed. */
+export function itemState(data: WidgetData, id: string): Pick<ItemRow, "done" | "doneAt" | "ticked"> | undefined {
+  if (data.kind !== "open_items" && data.kind !== "item_board") return undefined;
+  const row = data.items.find((i) => i.id === id);
+  return row ? { done: row.done, doneAt: row.doneAt, ticked: row.ticked } : undefined;
+}
+
+/**
+ * The to-do `id` set back to `state` (itemState's), exactly, with no tick marking: a refused change put back on that row
+ * alone, leaving the rest of the data (and any other row's change since) as it is. The same object when not listed.
+ */
+export function restoreItem(
+  data: WidgetData,
+  id: string,
+  state: Pick<ItemRow, "done" | "doneAt" | "ticked">,
+): WidgetData {
+  if ((data.kind !== "open_items" && data.kind !== "item_board") || !data.items.some((i) => i.id === id)) return data;
+  return { ...data, items: data.items.map((i) => (i.id === id ? { ...i, ...state } : i)) };
+}
+
 /**
  * Whether a to-do widget's read holds fewer open rows than the table has (the server caps it): the rest are paged.
  * Counted on the server's side of every row, so a tick shown here but not read back yet changes neither side: an

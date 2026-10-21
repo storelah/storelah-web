@@ -192,3 +192,81 @@ describe("useUpdateRecord: a change shown at once in the collection's cached pag
     expect(rows().find((r) => r.id === "x")?.data.done).toBe(false);
   });
 });
+
+describe("useUpdateRecord: overlapping changes take back only their own row", () => {
+  const row = (id: string) => ({ id, seq: 1, source: "form", data: { title: id, done: false, done_at: null } });
+  const item = (id: string) => ({ id, title: id, due: null, time: null, done: false, doneAt: null });
+  type Pages = { pages: { rows: ReturnType<typeof row>[] }[] };
+  type Board = { kind: "item_board"; items: (ReturnType<typeof item> & { ticked?: boolean })[] };
+  function setup() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    client.setQueryData(qk.collectionRows("col1"), { pages: [{ rows: [row("x"), row("y")], nextCursor: null }], pageParams: [null] });
+    client.setQueryData(qk.appData("todo", []), {
+      components: { w: { ok: true, data: { kind: "item_board", items: [item("x"), item("y")], total: 2, any: true } } },
+      today: "2026-10-21",
+      filters: [],
+    });
+    const wrap = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const a = renderHook(() => useUpdateRecord(), { wrapper: wrap });
+    const b = renderHook(() => useUpdateRecord(), { wrapper: wrap });
+    const pageDone = () =>
+      Object.fromEntries(client.getQueryData<Pages>(qk.collectionRows("col1"))!.pages[0].rows.map((r) => [r.id, r.data.done]));
+    const boardDone = () =>
+      Object.fromEntries(
+        (client.getQueryData<{ components: { w: { data: Board } } }>(qk.appData("todo", []))!.components.w.data.items).map(
+          (i) => [i.id, [i.done, i.ticked ?? false]],
+        ),
+      );
+    const rowsInvalidated = () => client.getQueryState(qk.collectionRows("col1"))?.isInvalidated;
+    return { a, b, pageDone, boardDone, rowsInvalidated };
+  }
+  const reply = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const tick = (id: string) => ({ id, collectionId: "col1", data: { done: true, done_at: "2026-10-21T10:00:00+08:00" }, item: { done: true, doneAt: "2026-10-21T10:00:00+08:00" } });
+
+  it("X refused while Y goes through: Y stays done in the pages and the Overview, X goes back; one read, after the last", async () => {
+    const { a, b, pageDone, boardDone, rowsInvalidated } = setup();
+    let answerX!: (r: Response) => void;
+    let answerY!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answerX = r)));
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answerY = r)));
+    let px!: Promise<unknown>;
+    let py!: Promise<unknown>;
+    act(() => {
+      px = a.result.current.mutateAsync(tick("x")).catch(() => "refused");
+    });
+    await waitFor(() => expect(pageDone().x).toBe(true));
+    act(() => {
+      py = b.result.current.mutateAsync(tick("y"));
+    });
+    await waitFor(() => expect(pageDone()).toEqual({ x: true, y: true }));
+    await act(async () => {
+      answerX(reply(422, { ok: false, error: "Not valid", errors: [] }));
+      await px;
+    });
+    expect(pageDone()).toEqual({ x: false, y: true });
+    expect(boardDone()).toEqual({ x: [false, false], y: [true, true] });
+    // Y is still on its way: X's settling does not read the table again (that read could take Y's tick back).
+    expect(rowsInvalidated()).toBe(false);
+    await act(async () => {
+      answerY(reply(200, { ok: true, id: "y" }));
+      await py;
+    });
+    expect(pageDone()).toEqual({ x: false, y: true });
+    expect(rowsInvalidated()).toBe(true);
+  });
+
+  it("both refused: both go back", async () => {
+    const { a, b, pageDone, boardDone } = setup();
+    respond(422, { ok: false, error: "Not valid", errors: [] });
+    respond(422, { ok: false, error: "Not valid", errors: [] });
+    await act(async () => {
+      await Promise.all([
+        a.result.current.mutateAsync(tick("x")).catch(() => undefined),
+        b.result.current.mutateAsync(tick("y")).catch(() => undefined),
+      ]);
+    });
+    expect(pageDone()).toEqual({ x: false, y: false });
+    expect(boardDone()).toEqual({ x: [false, false], y: [false, false] });
+  });
+});

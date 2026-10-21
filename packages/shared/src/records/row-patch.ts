@@ -23,3 +23,20 @@ export function patchRowPages<D extends RowPages<{ rows: TableRow[] }>>(
     ),
   };
 }
+
+/**
+ * What row `id` held, in the first page that has it, for each of `keys` (null where it had none): what a refused
+ * change puts back on that row alone (patchRowPages with these), leaving any other change made since in place.
+ * Undefined when no page holds the row.
+ */
+export function rowFields(
+  data: RowPages | undefined,
+  id: string,
+  keys: readonly string[],
+): Record<string, unknown> | undefined {
+  for (const p of data?.pages ?? []) {
+    const row = p.rows.find((r) => r.id === id);
+    if (row) return Object.fromEntries(keys.map((k) => [k, k in row.data ? row.data[k] : null]));
+  }
+  return undefined;
+}

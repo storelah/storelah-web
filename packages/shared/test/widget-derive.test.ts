@@ -97,6 +97,17 @@ describe("months, budget and daily limit", () => {
     const entries: WidgetData = { kind: "entries", rows: [], total: 0 };
     assert.equal(D.withItem(entries, "a", { done: true }), entries);
   });
+  test("itemState and restoreItem put one to-do back exactly, other rows' changes kept", () => {
+    const data: WidgetData = { kind: "item_board", items: [item("x", null), item("y", null)], total: 2, any: true };
+    const before = D.itemState(data, "x")!;
+    const both = D.withItem(D.withItem(data, "x", { done: true, doneAt: "t1" }), "y", { done: true, doneAt: "t2" });
+    const back = D.restoreItem(both, "x", before);
+    assert.ok(back.kind === "item_board");
+    assert.deepEqual([back.items[0].done, back.items[0].doneAt, back.items[0].ticked], [false, null, undefined]);
+    assert.deepEqual([back.items[1].done, back.items[1].ticked], [true, true]);
+    assert.equal(D.itemState(data, "zz"), undefined);
+    assert.equal(D.restoreItem(data, "zz", before), data);
+  });
   test("openLeft: the server's open total past its row cap, less ticks not read back yet", () => {
     const open = Array.from({ length: 50 }, (_, i) => ({
       id: `o${i}`,
