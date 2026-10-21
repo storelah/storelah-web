@@ -26,7 +26,7 @@ import { Banner } from "@/ui/Banner";
 import { PortalScope } from "@/ui/Portal";
 import type { WindowRect } from "@/ui/Menu";
 import { Skeleton } from "@/ui/Skeleton";
-import { AppThemeProvider, RADII, SPACE } from "@/ui/tokens";
+import { AppThemeProvider, COLORS, RADII, SPACE } from "@/ui/tokens";
 
 import { AppHeader, AppMenu, BarTitle, MenuButton } from "./AppHeader";
 import { useScrollAnchor } from "./scroll-anchor";
@@ -120,6 +120,11 @@ export function AppPage({
         headerTitleAlign: "center",
         headerLargeTitleEnabled: false,
         headerShadowVisible: true,
+        // A white bar with its hairline over the white page, as the mock draws it, at the top edge and scrolled: not
+        // the clear bar over the navigator's grey ground, nor the system's grey material.
+        headerBlurEffect: "none",
+        headerStyle: { backgroundColor: COLORS.bg },
+        headerLargeStyle: { backgroundColor: COLORS.bg },
         headerBackTitle: "Apps",
         headerRight: app ? barRight : undefined,
       }}

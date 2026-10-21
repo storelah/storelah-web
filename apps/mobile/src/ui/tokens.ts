@@ -361,6 +361,11 @@ export const HOME = {
   /** A hairline on the dark ground (the "Aa" badge's edge). */
   hairline: "rgba(255, 255, 255, 0.10)",
   /**
+   * A dark wash over the dock's glass: the dark material alone turns a mid grey over a white page; with it the pill is
+   * the same near-black over Home's band (rgb 20) and a dark smoke over a white app page (about rgb 67), as the mock has.
+   */
+  dockTint: "rgba(20, 20, 20, 0.65)",
+  /**
    * The bottom scroll edge where a list on the band runs under the floating bar (Notifications, TabBarEdge): the band's
    * black (rgb 10, 10, 10), clear a little above the bar, at about half strength by the bar's top edge, and solid by
    * its foot and below it.

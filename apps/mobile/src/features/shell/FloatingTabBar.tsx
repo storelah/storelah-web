@@ -202,6 +202,7 @@ export function FloatingTabBar({
                 style={StyleSheet.absoluteFill}
               />
             ) : null}
+            {glass ? <View testID="tab-bar-tint" style={[StyleSheet.absoluteFill, styles.tint]} /> : null}
           </View>
           {tab("apps")}
           <View pointerEvents="box-none" testID="tab-bar-orb" style={styles.orb}>
@@ -246,6 +247,7 @@ const styles = StyleSheet.create({
   // as a dark interface's elevated layer is (HIG Dark Mode), so over a black list it never reads as a black strip.
   edge: { borderWidth: StyleSheet.hairlineWidth, borderColor: DARK_INK.line },
   opaque: { backgroundColor: DARK_INK.surface },
+  tint: { backgroundColor: HOME.dockTint },
   edgeFade: { position: "absolute", left: 0, right: 0, bottom: 0, experimental_backgroundImage: HOME.edge },
   // At the bell's top right, over its edge: the dark band's red (the late badge's), ringed in the bar's dark (the
   // opaque pill's surface, close to the glass's tone).
