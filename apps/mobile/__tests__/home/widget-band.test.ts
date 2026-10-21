@@ -6,6 +6,7 @@ import { patchRowPages } from "@storelah/shared/records/row-patch";
 import { openItemsFromRows } from "@storelah/shared/widgets/derive";
 
 import {
+  aboveOf,
   bandSource,
   glanceComponents,
   homeCollection,
@@ -283,34 +284,61 @@ describe("a row checked off on the band, on its way out (leaving)", () => {
   const it_ = (id: string, due: string, done = false) => ({ id, title: id, due, time: null, done, doneAt: null });
   // The cached item already reads done (the change shows at once in every widget).
   const data = { kind: "open_items" as const, items: [it_("a", "2026-10-20", true), it_("b", "2026-10-22")], total: 2, any: true };
-  /** Rows leaving, as the band drew them (snapshots) and where. */
-  const going = (...rows: [string, number][]) =>
-    new Map(rows.map(([id, index]) => [id, { item: { id, title: id, meta: "", trailing: "1d ago" }, index }]));
+  /** Rows leaving, as the band drew them (snapshots) and the ids drawn above them then. */
+  const going = (...rows: [string, string[]][]) =>
+    new Map(rows.map(([id, above]) => [id, { item: { id, title: id, meta: "", trailing: "1d ago" }, above }]));
 
   it("stays listed, in its place, while leaving; then the done item is no longer listed", () => {
-    expect(widgetList(tasks, w, data, TODAY, NOW, going(["a", 0])).items.map((i) => i.id)).toEqual(["a", "b"]);
+    expect(widgetList(tasks, w, data, TODAY, NOW, going(["a", []])).items.map((i) => i.id)).toEqual(["a", "b"]);
     expect(widgetList(tasks, w, data, TODAY, NOW).items.map((i) => i.id)).toEqual(["b"]);
   });
 
   it("is held while leaving, so the band does not let it go before it has left", () => {
-    expect(widgetHeld(tasks, w, data, [], false, going(["a", 0])).has("a")).toBe(true);
+    expect(widgetHeld(tasks, w, data, [], false, going(["a", []])).has("a")).toBe(true);
     expect(widgetHeld(tasks, w, data, [], false).has("a")).toBe(false);
   });
 
   it("a paged row leaving stays listed too", () => {
     const own = { ...data, items: [it_("b", "2026-10-22")], total: 3 };
     const pages = [{ id: "p", seq: 1, source: "form", data: { title: "p", due: "2026-10-21T01:00:00Z", done: true } }];
-    expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW, going(["p", 0])).items.map((i) => i.id)).toEqual(["p", "b"]);
+    expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW, going(["p", []])).items.map((i) => i.id)).toEqual(["p", "b"]);
     expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW).items.map((i) => i.id)).toEqual(["b"]);
   });
 
   it("stays in its place from its snapshot when a read no longer returns it at all (an open_items read sends no done rows)", () => {
     const refetched = { kind: "open_items" as const, items: [it_("b", "2026-10-22"), it_("c", "2026-10-23")], total: 2, any: true };
-    const list = widgetList(tasks, w, refetched, TODAY, NOW, going(["a", 0]));
+    const list = widgetList(tasks, w, refetched, TODAY, NOW, going(["a", []]));
     expect(list.items.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect(list.items[0].trailing).toBe("1d ago");
-    // Its index past the end: last. Several, each at its own place.
-    expect(withLeaving({ kind: "todo", items: list.items.slice(1) }, going(["a", 9])).items.map((i) => i.id)).toEqual(["b", "c", "a"]);
-    expect(withLeaving({ kind: "todo", items: list.items.slice(1, 2) }, going(["a", 0], ["c", 2])).items.map((i) => i.id)).toEqual(["a", "b", "c"]);
+    // Below the nearest row above it that is still drawn.
+    expect(withLeaving({ kind: "todo", items: list.items.slice(1) }, going(["a", ["b", "c"]])).items.map((i) => i.id)).toEqual(["b", "c", "a"]);
+    expect(withLeaving({ kind: "todo", items: list.items.slice(1, 2) }, going(["a", []], ["c", ["a", "b"]])).items.map((i) => i.id)).toEqual(["a", "b", "c"]);
+  });
+
+  const ids = (l: { items: { id: string }[] }) => l.items.map((i) => i.id);
+  const todo = (...rest: string[]) => ({ kind: "todo" as const, items: rest.map((id) => ({ id, title: id, meta: "", trailing: "" })) });
+
+  it("two quick ticks then a read without both: B stays above C once A has left (anchored, not indexed)", () => {
+    // Drawn [A, B, C]: A checked, then B (A still drawn above it).
+    expect(ids(withLeaving(todo("C"), going(["A", []], ["B", ["A"]])))).toEqual(["A", "B", "C"]);
+    // A's fade ends (onLeft): B, still fading, stays first.
+    expect(ids(withLeaving(todo("C"), going(["B", ["A"]])))).toEqual(["B", "C"]);
+  });
+
+  it("three quick ticks keep their order, whichever have left", () => {
+    const all = going(["A", []], ["B", ["A"]], ["C", ["A", "B"]]);
+    expect(ids(withLeaving(todo("D"), all))).toEqual(["A", "B", "C", "D"]);
+    expect(ids(withLeaving(todo("D"), going(["B", ["A"]], ["C", ["A", "B"]])))).toEqual(["B", "C", "D"]);
+    expect(ids(withLeaving(todo("D"), going(["A", []], ["C", ["A", "B"]])))).toEqual(["A", "C", "D"]);
+  });
+
+  it("a missing anchor falls back to the nearest row above that is still drawn, else first", () => {
+    // Drawn [X, Y, B, Z]: B checked; then Y is gone too: B goes below X.
+    expect(ids(withLeaving(todo("X", "Z"), going(["B", ["X", "Y"]])))).toEqual(["X", "B", "Z"]);
+    // Every row above it gone: first.
+    expect(ids(withLeaving(todo("Z"), going(["B", ["X", "Y"]])))).toEqual(["B", "Z"]);
+    // aboveOf: the ids drawn above a row, nearest last.
+    expect(aboveOf(todo("X", "Y", "B", "Z"), "B")).toEqual(["X", "Y"]);
+    expect(aboveOf(todo("X"), "B")).toEqual([]);
   });
 });

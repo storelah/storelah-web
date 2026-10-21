@@ -99,6 +99,7 @@ import { useBinHandOff } from "./BinFlight";
 import { DrawerScroller } from "./drawer";
 import { rowsThatFit } from "./layout";
 import {
+  aboveOf,
   bandSource,
   homeStage,
   onlyHeld,
@@ -244,9 +245,9 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const markDone = useCallback(
     (item: TodayItem) => {
       if (!rule) return;
-      // Kept as the band drew it, and where, so it stays in place through its fade whatever the reads say meanwhile.
-      const index = list.items.findIndex((i) => i.id === item.id);
-      setLeaving((s) => new Map(s).set(item.id, { item, index: Math.max(0, index) }));
+      // Kept as the band drew it, and below which rows, so it stays in place through its fade whatever the reads say.
+      const above = aboveOf(list, item.id);
+      setLeaving((s) => new Map(s).set(item.id, { item, above }));
       const text = markedDoneText(rule, item.title);
       AccessibilityInfo.announceForAccessibility(text);
       // A widget's to-do (a flag rule) shows done at once in every cached widget listing it, the sheet's card too.
@@ -264,7 +265,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
         });
       setUndo({ collectionId: collection.id, id: item.id, title: item.title, before: item.status ?? null, text, done });
     },
-    [rule, change, collection.id, list.items],
+    [rule, change, collection.id, list],
   );
 
   const onUndo = useCallback(async () => {

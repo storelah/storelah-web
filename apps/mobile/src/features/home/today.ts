@@ -124,22 +124,42 @@ const BAND_TONE = { bad: "late", warn: "soon", neutral: "later" } as const;
 
 /**
  * A row checked off on the band and on its way out (its check resting, then fading): the row as the band drew it and
- * where (its index), so it stays in place through its fade even once a read no longer returns it (an open_items read
- * leaves out done ones).
+ * the ids drawn above it then (nearest last), so it stays in place through its fade even once a read no longer returns
+ * it (an open_items read leaves out done ones), below the nearest of them still drawn.
  */
-export type LeavingRow = { item: TodayItem; index: number };
+export type LeavingRow = { item: TodayItem; above: readonly string[] };
 /** The rows leaving, by id. */
 export type Leaving = ReadonlyMap<string, LeavingRow>;
 /** Nothing leaving. */
 const NO_IDS: Leaving = new Map();
 
-/** `list` with every leaving row it no longer holds put back as it was, at its index (the rows after it shift down). */
+/** The ids drawn above `id` in `list`, nearest last: where a row checked now goes back while it fades (withLeaving). */
+export function aboveOf(list: TodayList, id: string): string[] {
+  const at = list.items.findIndex((i) => i.id === id);
+  return at < 0 ? [] : list.items.slice(0, at).map((i) => i.id);
+}
+
+/**
+ * `list` with every leaving row it no longer holds put back as it was: right below the nearest row drawn above it
+ * that is still there (a leaving one put back too, so rows checked one after another keep their order), else first.
+ */
 export function withLeaving(list: TodayList, leaving: Leaving): TodayList {
   if (leaving.size === 0) return list;
   const items = [...list.items];
   const shown = new Set(items.map((i) => i.id));
-  const missing = [...leaving.entries()].filter(([id]) => !shown.has(id)).sort(([, a], [, b]) => a.index - b.index);
-  for (const [, { item, index }] of missing) items.splice(Math.min(index, items.length), 0, item);
+  // Higher rows first (fewer above them), so a row's anchor that is leaving too is back before it.
+  const missing = [...leaving.entries()].filter(([id]) => !shown.has(id)).sort(([, a], [, b]) => a.above.length - b.above.length);
+  for (const [, { item, above }] of missing) {
+    let at = 0;
+    for (let k = above.length - 1; k >= 0; k--) {
+      const i = items.findIndex((x) => x.id === above[k]);
+      if (i >= 0) {
+        at = i + 1;
+        break;
+      }
+    }
+    items.splice(at, 0, item);
+  }
   return { ...list, items };
 }
 
