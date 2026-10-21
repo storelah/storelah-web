@@ -75,7 +75,8 @@ function CollectionSchema({ collection, bundle }: { collection: CollectionWithFi
         bundle.components.filter((c) => c.valid),
         collection.key,
         removing.key,
-        collection.fields.filter((f) => f.id !== removing.id).map((f) => f.key),
+        collection.fields.filter((f) => f.id !== removing.id),
+        removing.type,
       )
     : null;
 

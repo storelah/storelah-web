@@ -256,7 +256,7 @@ export async function removeField(
     if (remaining.length === 0) return { ok: false, error: "A table needs at least one column." };
 
     const components = await appComponents(tx, tenantId, collection.appId);
-    const plan = planFieldRemoval(components, collection.key, field.key, remaining.map((f) => f.key));
+    const plan = planFieldRemoval(components, collection.key, field.key, remaining, field.type);
     for (const c of plan.remove) await tx.delete(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, c.id)));
     await applyUpdates(tx, tenantId, plan.update, new Map(components.map((c) => [c.id, c.version])));
 

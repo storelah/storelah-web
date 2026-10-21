@@ -4,6 +4,7 @@
  * user confirms and the server applies exactly the same plan.
  */
 import { moduleFor } from "./components";
+import type { RemovalTypes } from "./module";
 
 export type ComponentRef = { id: string; type: string; title: string; config: Record<string, unknown> };
 
@@ -16,14 +17,30 @@ export type FieldRemovalPlan = {
 
 const onCollection = (component: ComponentRef, collectionKey: string) => (component.config as { collection?: string }).collection === collectionKey;
 
-export function planFieldRemoval(components: ComponentRef[], collectionKey: string, fieldKey: string, remainingKeys: string[]): FieldRemovalPlan {
+/**
+ * `remaining` is the table's columns left, as keys or (better) as fields with their types, and `removedType` the removed
+ * column's type: with both, a widget bucketing by the table's own date field goes once no date is left.
+ */
+export function planFieldRemoval(
+  components: ComponentRef[],
+  collectionKey: string,
+  fieldKey: string,
+  remaining: readonly (string | { key: string; type: string })[],
+  removedType?: string,
+): FieldRemovalPlan {
+  const remainingKeys = remaining.map((f) => (typeof f === "string" ? f : f.key));
+  const typed = remaining.every((f) => typeof f !== "string");
+  const types: RemovalTypes | undefined =
+    removedType && typed
+      ? { removed: removedType, remaining: remaining.map((f) => (f as { type: string }).type) }
+      : undefined;
   const plan: FieldRemovalPlan = { remove: [], update: [] };
   for (const component of components) {
     const m = moduleFor(component.type);
     if (!m) continue;
     // A field of another collection it reads (a heatmap's `also`): the module decides too.
     const effect = onCollection(component, collectionKey)
-      ? m.onFieldRemoved(component.config, fieldKey, remainingKeys)
+      ? m.onFieldRemoved(component.config, fieldKey, remainingKeys, types)
       : m.onRelatedFieldRemoved(component.config, collectionKey, fieldKey);
     if (effect === "remove") plan.remove.push(component);
     else if (effect !== "keep") plan.update.push({ component, config: effect.update as Record<string, unknown> });

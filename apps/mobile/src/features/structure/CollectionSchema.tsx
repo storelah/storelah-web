@@ -33,7 +33,7 @@ type Field = Collection["fields"][number];
 /** What the confirmation says before `field` is removed from `collection`. */
 export function removalMessage(
   collection: Pick<Collection, "key" | "label" | "fields">,
-  field: Pick<Field, "id" | "key">,
+  field: Pick<Field, "id" | "key" | "type">,
   components: AppBundle["components"],
 ): string {
   const refs: ComponentRef[] = components
@@ -43,7 +43,8 @@ export function removalMessage(
     refs,
     collection.key,
     field.key,
-    collection.fields.filter((f) => f.id !== field.id).map((f) => f.key),
+    collection.fields.filter((f) => f.id !== field.id),
+    field.type,
   );
   const base = `The column and its values are deleted from every entry in ${collection.label}. This can't be undone.`;
   if (plan.remove.length === 0) return base;

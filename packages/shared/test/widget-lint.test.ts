@@ -247,6 +247,38 @@ test("removing a field a kind requires, or its measured field or date, takes the
   assert.equal(widget.onFieldRemoved(bars, "title", []), "keep");
 });
 
+test("removing the table's last date takes the dated widgets that bucket by it without a dateField, as Customise does", () => {
+  for (const [spec, table] of [
+    [SPECS.find((sp) => sp.collections.some((c) => c.key === "expenses"))!, expenses],
+    [SPECS.find((sp) => sp.collections.some((c) => c.key === "workouts"))!, workouts],
+  ] as const) {
+    const comps = spec.components.map((c, i) => ({ id: String(i), type: c.type, title: c.title, config: c.config as Record<string, unknown> }));
+    const remaining = table.fields.filter((f) => f.key !== "date");
+    const plan = planFieldRemoval(comps, table.key, "date", remaining, "date");
+    const after = new Map(tables).set(table.key, { ...table, fields: remaining });
+    // Nothing kept fails its lint for good ("Nothing yet" forever): a dated widget goes, the rest stay.
+    for (const c of comps.filter((c) => c.config.collection === table.key)) {
+      const gone = plan.remove.includes(c);
+      const cfg = (plan.update.find((u) => u.component === c)?.config ?? c.config) as WidgetConfig;
+      if (!gone) assert.deepEqual(widget.lint(cfg, after.get(table.key)!), [], `${c.title} kept but failing`);
+    }
+    assert.ok(plan.remove.length > 0, `${table.key}: some dated widget goes`);
+  }
+});
+
+test("a dated widget without a dateField stays while another date is left, or when the column removed is not a date", () => {
+  const total: WidgetConfig = { collection: "tasks", kind: "total", aggregate: "count" };
+  // tasks keeps "due" and "done_at" (datetimes) when one goes.
+  assert.equal(widget.onFieldRemoved(total, "due", [], { removed: "datetime", remaining: ["text", "boolean", "datetime"] }), "keep");
+  assert.equal(widget.onFieldRemoved(total, "due", [], { removed: "datetime", remaining: ["text", "boolean"] }), "remove");
+  assert.equal(widget.onFieldRemoved(total, "title", [], { removed: "text", remaining: ["boolean"] }), "keep");
+  // Without the types (a caller that only knows keys) it is left to the lint, as before.
+  assert.equal(widget.onFieldRemoved(total, "due", []), "keep");
+  // A kind that does not bucket by day keeps.
+  const list: WidgetConfig = { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done" };
+  assert.equal(widget.onFieldRemoved(list, "done_at", [], { removed: "datetime", remaining: ["text", "boolean"] }), "keep");
+});
+
 test("aggregate max only where a real max is read (total, top_values), never on the day-bucket kinds", () => {
   const lint = (c: Partial<WidgetConfig>) => widget.lint({ collection: "workouts", ...c } as WidgetConfig, workouts);
   for (const kind of ["daily_bars", "week_bars", "week_days", "heatmap"] as const) {

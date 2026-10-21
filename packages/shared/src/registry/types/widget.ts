@@ -129,8 +129,12 @@ export const widget = defineComponent({
   // takes the widget with it. One it only reads when there (a trailing value, when a to-do was done, a detail line) is
   // dropped from the config and the widget stays: Recent workouts without its minutes, a to-do list whose tick writes
   // no done time.
-  onFieldRemoved: (cfg, key) => {
+  // A widget that buckets by day without a dateField reads the table's own date: once the last date or datetime column
+  // goes (`types`), it goes too, as a Customise build drops it (fitWidget), instead of failing its lint for good.
+  onFieldRemoved: (cfg, key, _keys, types) => {
     if (cfg.field === key || cfg.dateField === key) return "remove";
+    if (types && DATED_KINDS.includes(cfg.kind) && !cfg.dateField && isDated(types.removed) && !types.remaining.some(isDated))
+      return "remove";
     let next: WidgetConfig = cfg;
     for (const k of FIELD_KEYS) {
       if (cfg[k] !== key) continue;
@@ -152,6 +156,7 @@ function builtOn(cfg: WidgetConfig): (string | undefined)[] {
 }
 
 const TEXTUAL = ["text", "select"] as const;
+const isDated = (type: string) => (DATED as readonly string[]).includes(type);
 const hasDate = (col: LintCollection) => col.fields.some((f) => (DATED as readonly string[]).includes(f.type));
 
 /** The keys each kind cannot draw without (beyond collection and kind). */
