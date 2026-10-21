@@ -9,12 +9,89 @@
 //  - a `related` table or date that is gone is dropped (onRelatedFieldRemoved);
 //  - whatever is left must still pass the component's lint on the new tables (a field whose type changed), else it is
 //    left out.
+// The model never sees the widgets, but it decides their numbers: the prompt lists each kept card's thresholds
+// (keptThresholds: a limit, a goal, with their values), and the reply may set new ones (KeptValues, from the person's
+// brief); carryWidgets applies them, a limit to every kept widget sharing it on the same table (a budget shown twice
+// stays one budget). A builder card the model added that repeats a kept threshold on the same table (a burndown or a
+// goal "down" beside a kept limit, a goal "up" beside a kept goal) is dropped: one number, one card.
 // Pure: no React, no network.
+import { Type, type Static } from "@sinclair/typebox";
+
 import { moduleFor } from "../registry/components";
 import { lintComponent } from "../registry/rules";
 import type { Blueprint } from "./blueprint";
 
 type Comp = { type: string; version: number; title: string; config: Record<string, unknown> };
+
+/** What the design reply may say about the kept cards' numbers: by title, a new limit or goal (positive). */
+export const KeptValuesSchema = Type.Array(
+  Type.Object(
+    {
+      title: Type.String({ minLength: 1, maxLength: 60 }),
+      limit: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+      goal: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+    },
+    { additionalProperties: false },
+  ),
+  { maxItems: 20 },
+);
+export type KeptValues = Static<typeof KeptValuesSchema>;
+
+/** A kept card's numbers the person may set, with their current values (for the prompt). */
+export type KeptThreshold = { title: string; limit?: number; goal?: number; period?: string };
+
+/** Each kept widget by title, with its limit or goal (and the period it is for) when it has one. */
+export function keptThresholds(components: readonly Comp[]): KeptThreshold[] {
+  return components.filter(isWidget).flatMap((c) => {
+    const { limit, goal, period, kind } = c.config as { limit?: number; goal?: number; period?: string; kind?: string };
+    if (limit === undefined && goal === undefined) return [{ title: c.title }];
+    // A daily_bars widget's limit is the period's budget it divides by the days (widgets/derive.ts dailyLimit).
+    const span =
+      period ?? (kind === "daily_bars" ? "month" : kind === "week_days" || kind === "week_bars" ? "week" : undefined);
+    return [
+      {
+        title: c.title,
+        ...(limit !== undefined ? { limit } : {}),
+        ...(goal !== undefined ? { goal } : {}),
+        ...(span ? { period: span } : {}),
+      },
+    ];
+  });
+}
+
+/**
+ * The template's widgets with the reply's numbers: a `limit` set on one sets it on every kept widget of the same table
+ * that had the same limit (so a budget drawn twice stays equal); a `goal` likewise. Titles it does not know, and a
+ * number for a threshold the widget has not got, are ignored.
+ */
+export function applyKeptValues(components: readonly Comp[], values: KeptValues = []): Comp[] {
+  let out = [...components];
+  for (const v of values) {
+    const target = out.find((c) => isWidget(c) && c.title === v.title);
+    if (!target) continue;
+    for (const key of ["limit", "goal"] as const) {
+      const next = v[key];
+      const was = target.config[key];
+      if (next === undefined || was === undefined) continue;
+      out = out.map((c) =>
+        isWidget(c) && c.config.collection === target.config.collection && c.config[key] === was
+          ? { ...c, config: { ...c.config, [key]: next } }
+          : c,
+      );
+    }
+  }
+  return out;
+}
+
+/** Whether a builder card repeats a kept widget's threshold on the same table (see the header). */
+function repeatsKept(comp: { type: string; config: Record<string, unknown> }, kept: readonly Comp[]): boolean {
+  const on = kept.filter((k) => k.config.collection === comp.config.collection);
+  const hasLimit = on.some((k) => k.config.limit !== undefined);
+  const hasGoal = on.some((k) => k.config.goal !== undefined);
+  if (comp.type === "burndown") return hasLimit;
+  if (comp.type === "goal") return comp.config.direction === "down" ? hasLimit : hasGoal;
+  return false;
+}
 
 const isWidget = (c: { type: string }) => c.type === "widget";
 
@@ -23,7 +100,7 @@ export function withoutWidgets<C extends { type: string }>(components: readonly 
   return components.filter((c) => !isWidget(c));
 }
 
-/** The template's widget titles, for the prompt to say they come back on their own. */
+/** The template's widget titles. */
 export function widgetTitles(components: readonly Comp[]): string[] {
   return components.filter(isWidget).map((c) => c.title);
 }
@@ -63,13 +140,15 @@ export function fitWidget(comp: Comp, bp: Pick<Blueprint, "collections">): Comp 
 
 /**
  * The blueprint the model answered with, its template's widgets put back in front (in the template's order, as the
- * template draws them) wherever they still fit its tables (fitWidget).
+ * template draws them) with the reply's numbers (applyKeptValues) wherever they still fit its tables (fitWidget), and
+ * without the model's own cards that repeat a kept threshold (repeatsKept).
  */
-export function carryWidgets(bp: Blueprint, templateComponents: readonly Comp[]): Blueprint {
-  const carried = templateComponents.filter(isWidget).flatMap((c) => {
+export function carryWidgets(bp: Blueprint, templateComponents: readonly Comp[], values: KeptValues = []): Blueprint {
+  const carried = applyKeptValues(templateComponents.filter(isWidget), values).flatMap((c) => {
     const fitted = fitWidget(c, bp);
     return fitted ? [fitted] : [];
   });
   if (carried.length === 0) return bp;
-  return { ...bp, components: [...carried, ...bp.components] } as Blueprint;
+  const own = bp.components.filter((c) => !repeatsKept(c, carried));
+  return { ...bp, components: [...carried, ...own] } as Blueprint;
 }

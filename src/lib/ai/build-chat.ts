@@ -33,7 +33,7 @@ import {
 import { getAppBundle } from "@/lib/apps";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { templatesChanged } from "@/lib/templates/cache";
-import { carryWidgets, widgetTitles, withoutWidgets } from "@storelah/shared/build/carry-widgets";
+import { carryWidgets, keptThresholds, withoutWidgets } from "@storelah/shared/build/carry-widgets";
 import { toBlueprint } from "@/lib/templates/spec";
 import { countAdoption, freeAppName, type TemplateDetail } from "@/lib/templates/templates";
 import { applyBlueprint, generateBlueprint, type BlueprintBase } from "./blueprint";
@@ -59,11 +59,12 @@ export function lastStructure(messages: BuildChatMessage[]): Structure | null {
 /**
  * The base template's blueprint for a build: designed views and widgets left out (the design model writes neither:
  * BlueprintSchema holds it to the builder's types). The widgets come back after it answers (carryWidgets), fitted to
- * the tables it settled on; `kept` names them so the prompt can say so.
+ * the tables it settled on; `kept` names them with their limits and goals so the prompt can say so, and the reply can
+ * set those numbers.
  */
 export function baseOf(template: Pick<TemplateDetail, "name" | "spec">, agreed: Structure | null): BlueprintBase {
   const components = withoutWidgets(template.spec.components).filter((c) => c.type !== "custom");
-  return { name: template.name, blueprint: toBlueprint({ ...template.spec, components }), agreed, kept: widgetTitles(template.spec.components) };
+  return { name: template.name, blueprint: toBlueprint({ ...template.spec, components }), agreed, kept: keptThresholds(template.spec.components) };
 }
 
 /**
@@ -121,7 +122,8 @@ export function buildChatTools(
             // From a template: a free name (as adopting gives), the template's palette, and one more adoption on its count.
             const name = await freeAppName(tenantId, generated.blueprint.app.name);
             // The template's widgets, left out of what the model saw, put back wherever its tables still hold them.
-            const carried = carryWidgets(generated.blueprint, base.spec.components);
+            // With the person's numbers for them (their budget, their goal), as the model read them from the brief.
+            const carried = carryWidgets(generated.blueprint, base.spec.components, generated.kept);
             const blueprint = { ...carried, app: { ...carried.app, name } };
             const { slug } = await applyBlueprint(tenantId, brief, blueprint, { color: base.spec.app.color ?? null, themed: base.spec.app.themed ?? true });
             await countAdoption(tenantId, base.slug).catch((e) => console.error("counting the adoption", e));
