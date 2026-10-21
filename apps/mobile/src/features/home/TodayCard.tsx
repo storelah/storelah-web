@@ -124,7 +124,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     <View style={styles.card} testID="home-today">
       <View style={styles.head} onLayout={onHead} testID="home-today-head">
         <View style={styles.title} accessible accessibilityRole="header">
-          <Text variant="heading" accessibilityRole="none" numberOfLines={1}>
+          <Text variant="heading" tone="ink3" accessibilityRole="none" numberOfLines={1}>
             {`Recently in ${bundle.app.name}`}
           </Text>
         </View>
