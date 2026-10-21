@@ -8,6 +8,7 @@ import AppScreen from "../../app/(tabs)/apps/[slug]";
 import { parseView } from "@/features/app/AppPage";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
+import { useAppPageStore } from "@/store/app-page";
 import { useDockTargetStore } from "@/store/dock-target";
 
 /**
@@ -29,7 +30,9 @@ let mockOptions: {
   headerBackTitle?: string;
   headerTitleAlign?: string;
 } = {};
-let mockBlur: (() => void) | null = null;
+/** Every focus effect's blur now in place: mockBlur blurs the page (each of them). */
+const mockBlurs = new Set<() => void>();
+const mockBlur = () => [...mockBlurs].forEach((blur) => blur());
 const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
 jest.mock("expo-router", () => ({
   useRouter: () => ({ setParams: mockSetParams, navigate: mockNavigate, push: jest.fn() }),
@@ -38,8 +41,12 @@ jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockUseEffect(() => {
       const cleanup = effect();
-      mockBlur = typeof cleanup === "function" ? cleanup : null;
-      return () => mockBlur?.();
+      if (typeof cleanup !== "function") return;
+      mockBlurs.add(cleanup);
+      return () => {
+        mockBlurs.delete(cleanup);
+        cleanup();
+      };
     }, [effect]);
   },
   Stack: {
@@ -172,13 +179,13 @@ beforeEach(() => {
   mockOptions = {};
   (useSession as jest.Mock).mockReturnValue({ state: "ready" });
   useDockTargetStore.setState({ appId: null });
+  useAppPageStore.setState({ front: null });
 });
 afterEach(() => client?.clear());
 
-/** Presses the bar's palette button, as the native header draws it: its menu opens beside where it is. */
-function openMenu() {
-  const button = mockOptions.headerRight?.() as ReactElement<{ onOpen: (at: object) => void }>;
-  act(() => button.props.onOpen({ x: 330, y: 50, width: 44, height: 44 }));
+/** The bar's Settings button, as the native header draws it. */
+function settingsButton() {
+  return mockOptions.headerRight?.() as ReactElement<{ on: boolean; onPress: () => void }>;
 }
 
 describe("app page frame", () => {
@@ -191,7 +198,7 @@ describe("app page frame", () => {
     // The Overview draws from one batch query, after the bundle.
     expect(call(1).path).toBe("/api/apps/gym/data");
     expect(screen.getByText("12")).toBeTruthy();
-    // The mock's bar: "‹ Apps", the name centred, the palette button; no title row or tabs on the page.
+    // The mock's bar: "‹ Apps", the name centred, the Settings button; no title row, tabs or switcher on the page.
     expect(mockOptions.title).toBe("Gym");
     expect(mockOptions.headerBackTitle).toBe("Apps");
     expect(mockOptions.headerTitleAlign).toBe("center");
@@ -211,35 +218,62 @@ describe("app page frame", () => {
     expect(screen.getByTestId("app-bar-title")).toHaveTextContent("Gym");
   });
 
-  it("switches views from the palette button's menu, the overview keeping a clean URL", async () => {
+  it("opens Settings from the bar's gear and goes back to the Overview from it, the overview keeping a clean URL", async () => {
     respond(200, bundle());
-    show();
+    const { rerender } = show();
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
-    openMenu();
-    // The view showing is ticked; structure is labelled "Settings", as on the web.
-    expect(screen.getByTestId("app-view-overview")).toBeTruthy();
-    expect(screen.getByLabelText("Settings")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("app-view-data"));
-    expect(mockSetParams).toHaveBeenLastCalledWith({ view: "data" });
-    expect(screen.queryByTestId("app-menu")).toBeNull();
+    render(<>{mockOptions.headerRight?.()}</>);
+    expect(screen.getByTestId("app-settings-button").props.accessibilityLabel).toBe("Settings");
+    act(() => settingsButton().props.onPress());
+    expect(mockSetParams).toHaveBeenLastCalledWith({ view: "structure", table: undefined });
+    mockParams = { slug: "gym", view: "structure" };
+    rerender(<Page />);
+    expect(settingsButton().props.on).toBe(true);
+    act(() => settingsButton().props.onPress());
+    expect(mockSetParams).toHaveBeenLastCalledWith({ view: undefined, table: undefined });
     expect(parseView("structure")).toBe("structure");
     expect(parseView("nope")).toBe("overview");
     expect(parseView(["data", "data"])).toBe("overview");
   });
 
-  it("shows the description from the menu's About", async () => {
+  it("maps an old Recordings link to the Overview, and has no Recordings anywhere", async () => {
+    expect(parseView("recordings")).toBe("overview");
+    mockParams = { slug: "gym", view: "recordings" };
     respond(200, bundle());
     show();
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
-    openMenu();
-    fireEvent.press(screen.getByTestId("app-menu-about"));
-    expect(screen.getByText("Sets and reps")).toBeTruthy();
-    openMenu();
-    fireEvent.press(screen.getByTestId("app-menu-about"));
-    expect(screen.queryByText("Sets and reps")).toBeNull();
+    expect(screen.queryByText("Recordings")).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/captures"))).toBe(false);
   });
 
-  it("shows My data and Settings from the bundle", async () => {
+  it("heads Settings with the description (About) and the colour (App Colour)", async () => {
+    mockParams = { slug: "gym", view: "structure" };
+    respond(200, bundle());
+    show();
+    await screen.findByTestId("structure-view");
+    expect(screen.getByText("About")).toBeTruthy();
+    expect(screen.getByText("Sets and reps")).toBeTruthy();
+    expect(screen.getByText("App Colour")).toBeTruthy();
+    expect(screen.getByTestId("app-appearance")).toBeTruthy();
+  });
+
+  it("offers the dock's Data button while focused: Data, then back to the Overview, handed back on blur", async () => {
+    respond(200, bundle());
+    const { rerender } = show();
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    await waitFor(() => expect(useAppPageStore.getState().front).toMatchObject({ slug: "gym", data: false }));
+    act(() => useAppPageStore.getState().front?.toggleData());
+    expect(mockSetParams).toHaveBeenLastCalledWith({ view: "data", table: undefined });
+    mockParams = { slug: "gym", view: "data" };
+    rerender(<Page />);
+    await waitFor(() => expect(useAppPageStore.getState().front?.data).toBe(true));
+    act(() => useAppPageStore.getState().front?.toggleData());
+    expect(mockSetParams).toHaveBeenLastCalledWith({ view: undefined, table: undefined });
+    act(() => mockBlur());
+    expect(useAppPageStore.getState().front).toBeNull();
+  });
+
+  it("shows Data and Settings from the bundle", async () => {
     mockParams = { slug: "gym", view: "data" };
     respond(200, bundle());
     const { rerender } = show();
@@ -252,15 +286,6 @@ describe("app page frame", () => {
     expect(screen.getByTestId("structure-view")).toBeTruthy();
   });
 
-  it("Recordings lists only this app's captures", async () => {
-    mockParams = { slug: "gym", view: "recordings" };
-    respond(200, bundle());
-    respond(200, { rows: [], nextCursor: null, now: "2026-10-16T00:00:00Z" });
-    show();
-    await screen.findByText(/saves into this app/);
-    expect(call(1).path).toBe("/api/captures?app=app-1");
-  });
-
   it("makes the open app the dock's target while focused and hands it back on blur", async () => {
     respond(200, bundle());
     const { unmount } = show();
@@ -269,7 +294,7 @@ describe("app page frame", () => {
     await waitFor(() => expect(useDockTargetStore.getState().appId).toBe("app-1"));
     // Another app claimed meanwhile: this page's blur leaves that claim alone.
     act(() => useDockTargetStore.getState().claim("app-2"));
-    act(() => mockBlur?.());
+    act(() => mockBlur());
     expect(useDockTargetStore.getState().appId).toBe("app-2");
     act(() => useDockTargetStore.getState().claim("app-1"));
     unmount();
@@ -277,12 +302,10 @@ describe("app page frame", () => {
   });
 
   it("PATCHes {color} at once from the palette, and rolls back when the save fails", async () => {
+    mockParams = { slug: "gym", view: "structure" };
     respond(200, bundle());
     show();
-    await screen.findByText("This week", {}, OVERVIEW_WAIT);
-    // The palette button lives in the native header: its menu's "App Colour" opens the colour settings.
-    openMenu();
-    fireEvent.press(screen.getByTestId("app-menu-colour"));
+    // App Colour heads the Settings view.
     await screen.findByTestId("app-appearance");
     expect(screen.UNSAFE_getByType(Switch).props.disabled).toBe(true);
 
@@ -296,6 +319,7 @@ describe("app page frame", () => {
         return json(200, { ok: true });
       }
       if (url.includes("/api/apps/gym/data")) return json(200, OVERVIEW);
+      if (url.includes("/api/collections/")) return json(200, { rows: [], nextCursor: null, total: 0, pending: [] });
       return url.endsWith("/api/apps/gym") ? json(200, bundle(saved)) : json(200, { apps: [] });
     });
     const patches = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit).method === "PATCH");
@@ -319,15 +343,23 @@ describe("app page frame", () => {
     expect(screen.getByTestId("app-colour-blue").props.accessibilityState).toMatchObject({ checked: true });
   });
 
-  it("leaves the colour out of the menu for a read-only account, the views still in it", async () => {
+  it("leaves the colour out of Settings for a read-only account, every view still open to it", async () => {
     (useSession as jest.Mock).mockReturnValue({ state: "readOnly" });
     respond(200, bundle());
-    show();
+    const { rerender } = show();
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
     expect(screen.getByTestId("read-only-notice")).toBeTruthy();
-    openMenu();
-    expect(screen.queryByTestId("app-menu-colour")).toBeNull();
-    expect(screen.getByTestId("app-view-data")).toBeTruthy();
+    expect(settingsButton()).toBeTruthy();
+    await waitFor(() => expect(useAppPageStore.getState().front?.slug).toBe("gym"));
+    mockParams = { slug: "gym", view: "structure" };
+    rerender(<Page />);
+    await screen.findByTestId("structure-view");
+    expect(screen.getByText("Sets and reps")).toBeTruthy();
+    expect(screen.queryByTestId("app-appearance")).toBeNull();
+    expect(screen.queryByText("App Colour")).toBeNull();
+    mockParams = { slug: "gym", view: "data" };
+    rerender(<Page />);
+    await screen.findByText("3 entries");
   });
 
   it("says when the app is not there", async () => {

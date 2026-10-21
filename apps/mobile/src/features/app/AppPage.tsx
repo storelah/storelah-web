@@ -1,18 +1,16 @@
 // One app's page (web apps/[slug]/page.tsx + AppView.tsx): the bundle from GET /api/apps/:slug, the app's palette on
-// its components (the canvas stays white), the bar ("‹ Apps", the name, the palette button whose menu switches views)
-// and the view itself, its cards stacked under the bar. While the page is focused the capture dock files into this
-// app. Recordings is a paged feed, so it owns the scroll and takes the page's top as its list header; the other views
-// scroll in a plain ScrollView, padded clear of the floating dock.
+// its components (the canvas stays white), the bar ("‹ Apps", the name, the Settings button) and the view itself, its
+// cards stacked under the bar, in a plain ScrollView padded clear of the floating dock. While the page is focused the
+// capture dock files into this app, and the dock's Data button beside the pill (store/app-page.ts) switches it to Data
+// and back. Three views: Overview, Data, Settings; an old link to Recordings opens the Overview.
 import { Stack, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 
-import { APP_VIEWS, type AppViewName } from "@storelah/shared/app/views";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
-import { LogsFeed } from "@/features/logs/LogsFeed";
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
@@ -20,24 +18,28 @@ import { useAppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { TileRegistryContext } from "@/renderer/tile-registry";
+import { useAppPageClaim } from "@/store/app-page";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
 import { PortalScope } from "@/ui/Portal";
-import type { WindowRect } from "@/ui/Menu";
 import { Skeleton } from "@/ui/Skeleton";
 import { AppThemeProvider, COLORS, RADII, SPACE } from "@/ui/tokens";
 
-import { AppHeader, AppMenu, BarTitle, MenuButton } from "./AppHeader";
+import { BarTitle, SettingsButton } from "./AppHeader";
 import { useScrollAnchor } from "./scroll-anchor";
 import { ViewBody } from "./ViewBody";
 
+/** The phone's app page views: the Overview, Data (`data`) and Settings (`structure`, as the URL has kept it). */
+export const PAGE_VIEWS = ["overview", "data", "structure"] as const;
+export type PageView = (typeof PAGE_VIEWS)[number];
+
 /**
- * `?view=` as one of the app page's views (Overview, My data, Recordings, Settings: the bar's menu switches them, and
- * a deep link opens on one); anything else (missing, unknown, repeated) is the overview, as on the web.
+ * `?view=` as one of the app page's views (a deep link opens on one); anything else (missing, unknown, repeated, or
+ * the old `recordings`, which the phone's app page no longer has) is the overview.
  */
-export function parseView(raw: string | string[] | undefined): AppViewName {
-  return APP_VIEWS.find((v) => v === raw) ?? "overview";
+export function parseView(raw: string | string[] | undefined): PageView {
+  return PAGE_VIEWS.find((v) => v === raw) ?? "overview";
 }
 
 function Loading() {
@@ -59,13 +61,13 @@ export function AppPage({
   table,
 }: {
   slug: string;
-  view: AppViewName;
-  onView: (view: AppViewName) => void;
+  view: PageView;
+  onView: (view: PageView) => void;
   /** The Overview's page filters from the route (`?f=`). */
   f?: readonly string[];
   /** Replaces the route's page filters (the filter chips). */
   onFilters?: (f: string[]) => void;
-  /** The table My data opens on, from the route (`?table=`). */
+  /** The table Data opens on, from the route (`?table=`). */
   table?: string;
 }) {
   const router = useRouter();
@@ -80,10 +82,6 @@ export function AppPage({
     void qc.invalidateQueries({ queryKey: qk.app(slug) }).finally(() => setRefreshing(false));
   }, [qc, slug]);
   const app = bundle?.app;
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const [about, setAbout] = useState(false);
-  // Where the bar's palette button is while its menu is open (the menu opens beside it), else null.
-  const [menuAt, setMenuAt] = useState<WindowRect | null>(null);
   // An Overview tile in the hand (SortableBento): the page holds still under it.
   const [dragging, setDragging] = useState(false);
   useDockTarget(app?.id);
@@ -106,14 +104,20 @@ export function AppPage({
     remeasureBinTargets();
     saveAnchor();
   }, [saveAnchor]);
-  const menuOpen = menuAt != null;
   const barTitle = useCallback(() => (app ? <BarTitle app={app} /> : null), [app]);
-  const barRight = useCallback(() => <MenuButton open={menuOpen} onOpen={setMenuAt} />, [menuOpen]);
+  const settings = view === "structure";
+  const barRight = useCallback(
+    () => <SettingsButton on={settings} onPress={() => onView(settings ? "overview" : "structure")} />,
+    [settings, onView],
+  );
+  // The dock's Data button: Data, or back to the Overview from it.
+  const toggleData = useCallback(() => onView(view === "data" ? "overview" : "data"), [view, onView]);
+  useAppPageClaim(app ? slug : "", view === "data", toggleData);
 
   const screen = (
     <Stack.Screen
       options={{
-        // The bar as the mock draws it: "‹ Apps" (headerBackTitle), the app's name centred, the palette button. `title`
+        // The bar as the mock draws it: "‹ Apps" (headerBackTitle), the app's name centred, the Settings button. `title`
         // names the screen for the back menu.
         title: app?.name ?? "",
         headerTitle: barTitle,
@@ -131,13 +135,9 @@ export function AppPage({
     />
   );
 
-  // The page's top holds something only now and then (a notice, the loading placeholder, a failure, the description,
-  // the colour settings): without any of it the cards start right under the bar.
-  const hasTop =
-    state === "readOnly" ||
-    isPending ||
-    (!!error && !bundle) ||
-    (!!app && ((about && !!app.description.trim()) || (paletteOpen && canEdit)));
+  // The page's top holds something only now and then (a notice, the loading placeholder, a failure): without any of it
+  // the cards start right under the bar.
+  const hasTop = state === "readOnly" || isPending || (!!error && !bundle);
   const top: ReactElement = (
     <View style={styles.top}>
       <ReadOnlyNotice />
@@ -161,7 +161,6 @@ export function AppPage({
           />
         )
       ) : null}
-      {app ? <AppHeader app={app} about={about} paletteOpen={paletteOpen && canEdit} /> : null}
     </View>
   );
 
@@ -170,65 +169,45 @@ export function AppPage({
       {/* The Overview tiles' menus float over the page, clear of the tab bar. */}
       <PortalScope bottomInset={tabBarInset}>
         {screen}
-        {app && menuAt ? (
-          <AppMenu
-            app={app}
-            at={menuAt}
-            view={view}
-            onView={onView}
-            onColour={canEdit ? () => setPaletteOpen((o) => !o) : undefined}
-            onAbout={app.description.trim() ? () => setAbout((o) => !o) : undefined}
-            onClose={() => setMenuAt(null)}
-          />
-        ) : null}
-        {bundle && view === "recordings" ? (
-          <LogsFeed
-            app={bundle.app.id}
-            bottomInset={tabBarInset}
-            header={hasTop ? top : undefined}
-            onScrollEnd={remeasureBinTargets}
-          />
-        ) : (
-          <View ref={frame} collapsable={false} style={styles.frame}>
-            {/* Keyboard-aware: My data's entry forms scroll the focused field clear of the keyboard. */}
-            <KeyboardAwareScrollView
-              ref={scroll as never}
-              testID="app-scroll"
-              bottomOffset={SPACE.lg}
-              keyboardShouldPersistTaps="handled"
-              // A form's multiline field has no return key to close the keyboard: dragging the page does.
-              keyboardDismissMode="interactive"
-              contentInsetAdjustmentBehavior="automatic"
-              contentContainerStyle={{ paddingBottom: tabBarInset }}
-              scrollIndicatorInsets={{ bottom: tabBarInset }}
-              scrollEnabled={!dragging}
-              onLayout={onScrollLayout}
-              onContentSizeChange={onContentSizeChange}
-              onScrollBeginDrag={onScrollBeginDrag}
-              // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
-              onScrollEndDrag={onScrollEnd}
-              onMomentumScrollEnd={onScrollEnd}
-              refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
-            >
-              <View ref={content} collapsable={false} style={styles.content}>
-                {hasTop ? top : null}
-                {bundle && view !== "recordings" ? (
-                  <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
-                    <ViewBody
-                      view={view}
-                      bundle={bundle}
-                      f={f}
-                      onFilters={onFilters}
-                      table={table}
-                      canEdit={canEdit}
-                      onDragging={setDragging}
-                    />
-                  </TileRegistryContext.Provider>
-                ) : null}
-              </View>
-            </KeyboardAwareScrollView>
-          </View>
-        )}
+        <View ref={frame} collapsable={false} style={styles.frame}>
+          {/* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */}
+          <KeyboardAwareScrollView
+            ref={scroll as never}
+            testID="app-scroll"
+            bottomOffset={SPACE.lg}
+            keyboardShouldPersistTaps="handled"
+            // A form's multiline field has no return key to close the keyboard: dragging the page does.
+            keyboardDismissMode="interactive"
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={{ paddingBottom: tabBarInset }}
+            scrollIndicatorInsets={{ bottom: tabBarInset }}
+            scrollEnabled={!dragging}
+            onLayout={onScrollLayout}
+            onContentSizeChange={onContentSizeChange}
+            onScrollBeginDrag={onScrollBeginDrag}
+            // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
+            onScrollEndDrag={onScrollEnd}
+            onMomentumScrollEnd={onScrollEnd}
+            refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+          >
+            <View ref={content} collapsable={false} style={styles.content}>
+              {hasTop ? top : null}
+              {bundle ? (
+                <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
+                  <ViewBody
+                    view={view}
+                    bundle={bundle}
+                    f={f}
+                    onFilters={onFilters}
+                    table={table}
+                    canEdit={canEdit}
+                    onDragging={setDragging}
+                  />
+                </TileRegistryContext.Provider>
+              ) : null}
+            </View>
+          </KeyboardAwareScrollView>
+        </View>
       </PortalScope>
     </AppThemeProvider>
   );

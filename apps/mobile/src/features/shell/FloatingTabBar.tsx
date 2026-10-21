@@ -10,6 +10,11 @@
 // dot at its top right, ringed in the bar's own dark so it reads on the glass, and its label says how many ("Notifications,
 // 2 unsaved"). The dot is never dimmed with an idle glyph. It goes by the count alone (useUnsavedCount): opening
 // Notifications does not clear it, only settling the last one does.
+//
+// While an app page is open a round button of the same glass floats beside the pill (`side`, DockSideButton: the app
+// page's Data view), on its right, SIDE_GAP from it and centred on it. Right on every phone: on a 375 pt screen the
+// pill leaves 79.5 pt each side, room for the 52 pt button and its 12 pt gap with 15.5 pt to the edge, and the bell
+// and the orb's badge are inside the pill, so nothing meets it.
 import { BlurView } from "expo-blur";
 import { router, type Tabs } from "expo-router";
 import type { ComponentProps, ReactNode } from "react";
@@ -38,6 +43,8 @@ export type FloatingTabBarProps = TabBarProps & {
   unsaved?: number;
   /** How strongly the band's black fades in behind the dock, 0..1 (Home's share of the screen); left out, none. */
   fade?: SharedValue<number>;
+  /** A round button beside the pill, on its right (an app page's Data button, DockSideButton). */
+  side?: ReactNode;
 };
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
@@ -64,6 +71,9 @@ export const DOCK_FADE = 80;
 /** The bell's red dot, and the ring of the bar's dark around it that keeps it apart from the glyph and the glass. */
 export const UNSAVED_DOT = 8;
 const UNSAVED_RING = 2;
+/** A button beside the pill: round, as tall as the pill, this far from its right end. */
+export const SIDE_SIZE = TAB_BAR_HEIGHT;
+export const SIDE_GAP = 12;
 
 /** The Notifications tab's spoken name: with the Unsaved count while there are any ("Notifications, 2 unsaved"). */
 export const notificationsLabel = (unsaved: number) =>
@@ -134,6 +144,7 @@ export function FloatingTabBar({
   locked = false,
   unsaved = 0,
   fade,
+  side,
 }: FloatingTabBarProps) {
   const reduceTransparency = useReduceTransparency();
   const glass = Platform.OS === "ios" && !reduceTransparency;
@@ -220,8 +231,67 @@ export function FloatingTabBar({
           </View>
           {tab("notifications")}
         </View>
+        {side ? (
+          <View pointerEvents="box-none" testID="tab-bar-side" style={styles.side}>
+            {side}
+          </View>
+        ) : null}
       </View>
     </>
+  );
+}
+
+/**
+ * A round button beside the dock's pill, in the pill's own look: the dark chrome glass on iOS, the dark ground's raised
+ * surface on Android and under Reduce Transparency, edged with the dark hairline. Its glyph is the tabs' (22 pt, white);
+ * `active` dims nothing and puts the tabs' white dot under it, as the tab in front has.
+ */
+export function DockSideButton({
+  icon,
+  label,
+  hint,
+  active,
+  locked = false,
+  onPress,
+  testID,
+}: {
+  icon: IconName;
+  label: string;
+  hint?: string;
+  active: boolean;
+  /** Holds still and steps back (while recording), as the tabs do. */
+  locked?: boolean;
+  onPress: () => void;
+  testID?: string;
+}) {
+  const reduceTransparency = useReduceTransparency();
+  const glass = Platform.OS === "ios" && !reduceTransparency;
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={locked}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ selected: active, disabled: locked }}
+      testID={testID}
+      style={styles.sideButton}
+    >
+      <View pointerEvents="none" style={[styles.sideGlass, styles.edge, !glass && styles.opaque]}>
+        {glass ? (
+          <BlurView intensity={60} tint="systemChromeMaterialDark" style={StyleSheet.absoluteFill} />
+        ) : null}
+        {glass ? <View style={[StyleSheet.absoluteFill, styles.tint]} /> : null}
+      </View>
+      <View style={[styles.tabFace, locked && styles.locked]}>
+        <View style={!active && styles.idle}>
+          <DarkInkProvider>
+            <Icon name={icon} size={22} tone="ink" strokeWidth={active ? 2 : 1.7} />
+          </DarkInkProvider>
+        </View>
+        {active ? <View pointerEvents="none" testID={testID ? `${testID}-dot` : undefined} style={styles.dot} /> : null}
+      </View>
+    </PressableScale>
   );
 }
 
@@ -286,6 +356,17 @@ const styles = StyleSheet.create({
     width: MIN_TARGET,
     height: MIN_TARGET,
   },
+  // Beside the pill on its right: half the pill and the gap right of the screen's centre, level with the pill.
+  side: {
+    position: "absolute",
+    top: PILL_TOP,
+    left: "50%",
+    marginLeft: TAB_BAR_WIDTH / 2 + SIDE_GAP,
+    width: SIDE_SIZE,
+    height: SIDE_SIZE,
+  },
+  sideButton: { width: SIDE_SIZE, height: SIDE_SIZE },
+  sideGlass: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: RADII.pill, overflow: "hidden" },
   left: { left: TAB_SIDE },
   right: { right: TAB_SIDE },
   tabFace: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3 },

@@ -1,13 +1,14 @@
-// The views of the app page under its header: the Overview (the renderer, over the batch data query, then "Add
-// Component" for a writable session), My data (every table's entries, with add, delete and undo: DataTables) and
-// Settings (the structure editor: name, columns, components, publish, delete); Recordings has its own feed.
-import type { AppViewName } from "@storelah/shared/app/views";
+// The views of the app page under its bar: the Overview (the renderer, over the batch data query, then "Add
+// Component" for a writable session), Data (every table's entries, with add, delete and undo: DataTables) and Settings
+// (the app's description and colour, AppAbout, then the structure editor: name, columns, components, publish, delete).
 
 import { AddComponentButton } from "@/features/design/DesignViewBox";
 import { StructureView } from "@/features/structure/StructureView";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { Renderer } from "@/renderer/Renderer";
 
+import { AppAbout } from "./AppHeader";
+import type { PageView } from "./AppPage";
 import { DataTables } from "./DataTables";
 
 export function ViewBody({
@@ -19,13 +20,13 @@ export function ViewBody({
   canEdit = false,
   onDragging,
 }: {
-  view: Exclude<AppViewName, "recordings">;
+  view: PageView;
   bundle: AppBundle;
   /** The page filters from the route (`?f=`), for the Overview. */
   f?: readonly string[];
   /** Replaces the route's page filters (the filter chips). */
   onFilters?: (f: string[]) => void;
-  /** The table My data opens on, from the route (`?table=`). */
+  /** The table Data opens on, from the route (`?table=`). */
   table?: string;
   /** A writable session: the Overview ends with "Add Component" (the design sheet); Settings can change the app. */
   canEdit?: boolean;
@@ -43,6 +44,11 @@ export function ViewBody({
     case "data":
       return <DataTables bundle={bundle} table={table} />;
     case "structure":
-      return <StructureView bundle={bundle} canEdit={canEdit} />;
+      return (
+        <>
+          <AppAbout app={bundle.app} canEdit={canEdit} />
+          <StructureView bundle={bundle} canEdit={canEdit} />
+        </>
+      );
   }
 }
