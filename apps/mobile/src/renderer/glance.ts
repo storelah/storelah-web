@@ -15,8 +15,11 @@ export function useGlance(): boolean {
   return useContext(GlanceContext);
 }
 
-/** Upcoming rows a glance shows (the app page shows them all). */
-export const GLANCE_ROWS = 3;
+/**
+ * Upcoming rows a glance shows (the app page shows them all): two, so the card stays whole inside the fixed sheet
+ * beside the figure card above it.
+ */
+export const GLANCE_ROWS = 2;
 
 /** A glance figure's change against the period before: which way it went and by how much ("12%"). */
 export type GlanceTrend = { up: boolean; pct: string };

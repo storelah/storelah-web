@@ -28,7 +28,7 @@ import { sampleRecords } from "@storelah/shared/templates/sample";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { APP_THEMES } from "@storelah/shared/theme/palettes";
 
-import { GlanceContext } from "@/renderer/glance";
+import { GLANCE_ROWS, GlanceContext } from "@/renderer/glance";
 import { VIEWS, type Collection, type RenderCtx } from "@/renderer/views";
 import { COLORS } from "@/ui/tokens";
 
@@ -427,6 +427,26 @@ describe("upcoming", () => {
     // No coloured pills inside the card: the when is plain words, and the only badge is the corner's.
     expect(screen.queryByText(late.label)).toBeNull();
     expect(screen.queryByText(/^Next /)).toBeNull();
+  });
+
+  it("on a glance lists the first two rows only; the app page lists them all", () => {
+    const rows = ["a", "b", "c"].map((id, i) => ({
+      id,
+      title: `Bill ${id}`,
+      date: `2026-10-2${i}`,
+      time: null,
+      status: "due",
+      overdue: false,
+      total: 3,
+    }));
+    const { unmount } = draw("upcoming", rows, ctxFor(bills, config, { now: NOW }), Glance);
+    expect(GLANCE_ROWS).toBe(2);
+    expect(screen.getByTestId("upcoming-a")).toBeOnTheScreen();
+    expect(screen.getByTestId("upcoming-b")).toBeOnTheScreen();
+    expect(screen.queryByTestId("upcoming-c")).toBeNull();
+    unmount();
+    draw("upcoming", rows, ctxFor(bills, config, { now: NOW }));
+    expect(screen.getByTestId("upcoming-c")).toBeOnTheScreen();
   });
 
   it("on a glance leaves the corner empty when nothing is late", () => {
