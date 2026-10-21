@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { guardApi } from "@/lib/access";
-import { getUpcomingContext } from "@/lib/apps";
+import { componentUpcomingPage } from "@/lib/component-data";
 import { currentTenantId } from "@/lib/db/tenant";
-import { upcomingPage } from "@/lib/records";
-import { UPCOMING_DEFAULTS } from "@/lib/registry/components";
 import { isUuid } from "@/lib/route-checks";
 import { failureCode } from "@/lib/ingest/capture-log";
 
@@ -21,21 +19,8 @@ export async function GET(req: Request, ctx: RouteContext<"/api/components/[id]/
   if (after != null && !isUuid(after)) return NextResponse.json({ error: "after must be an entry id" }, { status: 400 });
   const tenantId = await currentTenantId();
   try {
-    const card = await getUpcomingContext(tenantId, id);
-    if (!card) return NextResponse.json({ error: "Component not found" }, { status: 404 });
-    const { config } = card;
-    const page = await upcomingPage(
-      tenantId,
-      card.collection,
-      {
-        dateField: config.dateField,
-        titleField: config.titleField,
-        statusField: config.statusField,
-        doneValue: config.doneValue,
-        overdueDays: config.overdueDays ?? UPCOMING_DEFAULTS.overdueDays,
-      },
-      after,
-    );
+    const page = await componentUpcomingPage(tenantId, id, after);
+    if (!page) return NextResponse.json({ error: "Component not found" }, { status: 404 });
     return NextResponse.json(page satisfies ResponseOf<"componentUpcoming">);
   } catch (e) {
     // Never the raw error: a database error carries the SQL and the caller's tenant id.

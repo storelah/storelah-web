@@ -265,12 +265,23 @@ const LEAD = new RegExp(String.raw`^\s*(?:(?:hey|hi|please|tolong|can you|could 
 const TRAIL_WHEN = /\s+(?:just now|earlier|already|a (?:moment|while|bit) ago|right now|tadi|just|each|both|apiece)\s*$/i;
 const LONE_I = /^\s*i\s+(?=\S)/i;
 /**
+ * A distributive phrase at the end that points back at the things already named: "nasi lemak and fried rice, each of
+ * them", "both of them", "all of them", "each one". Its "them" or "one" is no stand-in for an unnamed thing ("the blue
+ * one"), so it goes, like a trailing "each".
+ */
+const TRAIL_EACH = /\s+(?:(?:each|both|every)(?:\s+ones?)?(?:\s+of\s+(?:them|these|those|it))?|all\s+of\s+(?:them|these|those|it))\s*$/i;
+/**
  * A transaction verb and its article in front of the thing: "sold a tote bag", "bought the lamp", "got some soap". The
  * verb says what happened to the thing; the text field names the thing.
  */
 const VERB_ARTICLE = new RegExp(String.raw`^\s*(?:i\s+)?(?:just\s+)?(?:bought|sold|got|ordered|received|sent|gave|returned|rented|borrowed|lent|paid for)\s+(?:a|an|the|some|my|one)\s+(?=\S)`, "i");
 const TRAIL_TARGET = /\s+(?:to|in|into|under|dalam|ke dalam)\s+(?:my\s+)?[\w\s-]{0,24}(?:list|to-?dos?|tasks?|notes?|expenses?|log|table)\s*$/i;
-const DANGLING = /^(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|it's|it|its|ke|di)\b\s*|\s*\b(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|ke|di|total|only|je|jer|saja|sahaja)$/i;
+/**
+ * A small word left dangling at either end ("for nasi lemak", "teh tarik and"). Never one joined to the next word by a
+ * hyphen or apostrophe: "To-dos" and "check-in" are one word each (cutting "To" left "-dos", which no gate could read as
+ * the app's name). A cut-off "To-" is still cut.
+ */
+const DANGLING = /^(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|it's|it|its|ke|di)\b(?![-'’][a-z])\s*|\s*(?<![a-z][-'’])\b(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|ke|di|total|only|je|jer|saja|sahaja)$/i;
 /** Words that introduce how something was paid or what kind it was: "bayar cash", "paid by card", "guna tng". */
 const LABEL_CUE = "(?:paid|pay|bayar|by|with|via|using|guna|pakai|in|on)";
 
@@ -308,7 +319,7 @@ export function cleanTextSpan(transcript: string, parsed: ParsedValues): string 
   }
   s = s.replace(FILLERS, (m: string, _w: string, at: number, all: string) => (fillerInName(all, m, at) ? m : " ")).replace(/[,.;:!?]+/g, " ").replace(/\s+/g, " ").trim();
   s = s.replace(LEAD, "").replace(TRAIL_TARGET, "");
-  for (let k = 0; k < 4; k++) s = s.replace(DANGLING, "").replace(TRAIL_WHEN, "").trim();
+  for (let k = 0; k < 4; k++) s = s.replace(DANGLING, "").replace(TRAIL_EACH, "").replace(TRAIL_WHEN, "").trim();
   s = s.replace(VERB_ARTICLE, "");
   // "I fried rice": a lone "I" left in front once its verb was misheard or cut.
   if (LONE_I.test(s)) s = s.replace(LONE_I, "");

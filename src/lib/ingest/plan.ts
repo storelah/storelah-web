@@ -271,15 +271,18 @@ const EMPTY = new Set(
  * a person's name, a book title do.
  */
 export function namesSubject(span: string): boolean {
-  const ws = span.toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter((w) => /[\p{L}\p{N}]/u.test(w));
+  const ws = words(span).filter((w) => /[\p{L}\p{N}]/u.test(w));
   if (ws.length === 0) return false;
   if (PROFORM.test(ws[ws.length - 1])) return false;
   return ws.some((w) => !EMPTY.has(w));
 }
 
+/** A span's words, lower-cased: a hyphen or apostrophe inside a word keeps it whole ("to-dos"), one at its edge goes ("to-"). */
+const words = (span: string) => span.toLowerCase().split(/[^\p{L}\p{N}'’-]+/u).map((w) => w.replace(/^['’-]+|['’-]+$/g, ""));
+
 /** The words of a span that name something (not pronouns, articles or particles; a word has a letter), lower-cased, in order. */
 export function subjectWords(span: string): string[] {
-  return span.toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter((w) => w && /\p{L}/u.test(w) && !EMPTY.has(w) && !/^\d/.test(w));
+  return words(span).filter((w) => w && /\p{L}/u.test(w) && !EMPTY.has(w) && !/^\d/.test(w));
 }
 
 /** A text field that names what an entry is (item, title, client, plant): short text, not prose (notes, details). */
@@ -287,8 +290,51 @@ export function subjectFields<F extends Pick<Field, "key" | "label" | "type">>(f
   return fields.filter((f) => f.type === "text" && !isNoteLike(f));
 }
 
-/** A word without a plural "s", lower-cased: "Invoices" and "invoice" are one word. */
-const stem = (w: string) => singular(w.toLowerCase());
+/** A word without a plural "s", hyphen or apostrophe, lower-cased: "Invoices" and "invoice", "To-dos" and "todo" are one word. */
+const stem = (w: string) => singular(w.toLowerCase().replace(/['’-]/g, ""));
+
+/** Words that name where an entry goes, not what it is, next to the place's own name: "my to-do list", "the money app". */
+const CONTAINER = new Set(["list", "lists", "app", "apps", "table", "tables", "tracker", "sheet", "page"]);
+
+/**
+ * Whether the words of an entry (its text span) are only the names of the place it goes (`places`: its table's name and
+ * its app's), in any spelling: "To-dos", "todos", "To do list" and "my to-do list" for the To-dos app, "Money" for the
+ * Money app. A word the person has saved as an entry's name there (`owned`, stemmed) names what the entry is instead.
+ * Read-only: it judges the words, it changes no value.
+ */
+function onlyPlace(span: string, places: readonly string[], owned: ReadonlySet<string>): boolean {
+  const place = new Set(places.flatMap(subjectWords).map(stem));
+  if (place.size === 0) return false;
+  const ws = subjectWords(span).filter((w) => !CONTAINER.has(w));
+  // Nothing left but "list" or "app" ("To do list" once "To" and "do" are cut): the place, said as a container.
+  if (ws.length === 0) return subjectWords(span).length > 0;
+  return ws.every((w) => place.has(stem(w)) && !owned.has(stem(w)));
+}
+
+/**
+ * An entry that is only the name of its app or table, with no value in it ("To-dos", "Money"): it names nothing to
+ * record, so it fails as an entry that names nothing does, however sure the table is. Only for a table that names its
+ * entries (a short text field), the same tables subjectGate holds such an entry for; one that names nothing ("sleep" for
+ * a sleep table) keeps asking for the details. A place word the person has saved as an entry's name there (`own`) names
+ * what the entry is.
+ */
+export function onlyNamesPlace(
+  fields: Pick<Field, "key" | "label" | "type" | "options">[],
+  span: string,
+  parsed: ParsedValues,
+  places: readonly string[],
+  own: readonly Record<string, unknown>[] = [],
+): boolean {
+  if (parsed.candidates.length > 0) return false;
+  const named = subjectFields(fields);
+  if (named.length === 0) return false;
+  return onlyPlace(span, places, ownedWords(named, own));
+}
+
+/** The stemmed words the person's own rows (`own`) hold in the fields that name an entry. */
+function ownedWords(named: Pick<Field, "key">[], own: readonly Record<string, unknown>[]): Set<string> {
+  return new Set(own.flatMap((r) => named.map((f) => r[f.key])).filter((v): v is string => typeof v === "string").flatMap(subjectWords).map(stem));
+}
 
 /**
  * Why an entry routed to `fields` must not be saved without a question, or null when it may be. An entry has to say
@@ -311,14 +357,12 @@ export function subjectGate(
   const named = subjectFields(fields);
   // Only the names of the place it goes ("<app>, <table>"): the entry says where, not what. A place word the person
   // has saved as an entry's name in this table names what it is.
-  const place = new Set(places.flatMap(subjectWords).map(stem));
-  const owned = new Set(own.flatMap((r) => named.map((f) => r[f.key])).filter((v): v is string => typeof v === "string").flatMap(subjectWords).map(stem));
-  const onlyPlace = place.size > 0 && subjectWords(span).every((w) => place.has(stem(w)) && !owned.has(stem(w)));
+  const placeOnly = onlyPlace(span, places, ownedWords(named, own));
   if (named.length > 0) {
     // A unit the table counts in names what was measured ("500ml" for a table with a drink and an amount in ml).
     const units = fields.filter((f) => f.type === "number").map(fieldUnit).filter((u): u is string => !!u);
     const measured = parsed.candidates.some((c) => c.role === "quantity" && units.includes(canonicalUnit(c.unit) ?? ""));
-    if ((!namesSubject(span) || onlyPlace) && !measured) return "no subject";
+    if ((!namesSubject(span) || placeOnly) && !measured) return "no subject";
     for (const row of rows) {
       const said = named.map((f) => row[f.key]).filter((v): v is string => typeof v === "string" && v.trim() !== "");
       if (said.length > 0 && !said.some(namesSubject)) return "no subject";

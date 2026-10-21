@@ -23,7 +23,7 @@ import {
 } from "@/lib/ingest/memory";
 import { againstDirection, entryDirection, tableDirection } from "@/lib/ingest/direction";
 import { canonicalUnit, parseValues } from "@/lib/ingest/parse";
-import { fillability, fuseRoute, habitDisagrees, asksWithoutValue, namesSubject, NONE_KEY, nothingToRecord, routeOutcome, subjectGate, subjectWords, thinEntry, withoutProformOnes } from "@/lib/ingest/plan";
+import { fillability, fuseRoute, habitDisagrees, asksWithoutValue, namesSubject, NONE_KEY, nothingToRecord, onlyNamesPlace, routeOutcome, subjectGate, subjectWords, thinEntry, withoutProformOnes } from "@/lib/ingest/plan";
 import { cleanTextSpan } from "@/lib/ingest/record";
 import { attachCurrency, currencyFit, currencyField, saidCurrency, withCurrency } from "@/lib/ingest/said-currency";
 import { tableCard } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/cards";
@@ -109,6 +109,46 @@ test("subject gate: the names of the place it goes are not what the entry is abo
   assert.equal(subjectGate(SALES.fields, spanOf("studio teapot 60"), parse("studio teapot 60"), [], places), null);
   // A table that names nothing keeps its own rule (a lone app name there asks for the details as before).
   assert.equal(subjectGate(NIGHTS.fields, spanOf("sleep"), parse("sleep"), [], [sleep.name, NIGHTS.label]), null);
+});
+
+test("only the app's or table's name, in any spelling, with no value: the gate sees it, and it is nothing to record", () => {
+  const todos = app("To-dos");
+  const TASKS = col(todos, "Tasks", "", [["task", "Task", "text"], ["due", "Due", "date"], ["status", "Status", "select", choices("todo", "done")]]);
+  const money = app("Money");
+  const EXPENSES = col(money, "Expenses", "", [["item", "Item", "text"], ["amount", "Amount", "currency"]]);
+  const tasks = [todos.name, TASKS.label];
+  const spend = [money.name, EXPENSES.label];
+  // A hyphenated word stays whole once the dangling "to" is cut ("To-dos" was "-dos", which no gate read as the name).
+  assert.equal(spanOf("To-dos"), "To-dos");
+  assert.equal(spanOf("check-in"), "check-in");
+  for (const t of ["To-dos", "todos", "To do list", "TODOS!", "my to-do list", "To-do.", "Tasks", "To-dos tasks"]) {
+    assert.equal(subjectGate(TASKS.fields, spanOf(t), parse(t), [], tasks), "no subject", t);
+    assert.ok(onlyNamesPlace(TASKS.fields, spanOf(t), parse(t), tasks), t);
+  }
+  for (const t of ["Money", "money app", "Expenses", "money expenses"]) assert.ok(onlyNamesPlace(EXPENSES.fields, spanOf(t), parse(t), spend), t);
+  // A value, a word that is not the place's name, or a word the person has saved as a task's name: not this rule.
+  for (const t of ["Money 12 ringgit", "money for lunch", "to-dos tomorrow"]) assert.ok(!onlyNamesPlace(t.startsWith("to-dos") ? TASKS.fields : EXPENSES.fields, spanOf(t), parse(t), t.startsWith("to-dos") ? tasks : spend), t);
+  assert.ok(!onlyNamesPlace(TASKS.fields, spanOf("call mum"), parse("call mum"), tasks));
+  assert.ok(!onlyNamesPlace(TASKS.fields, spanOf("Tasks"), parse("Tasks"), tasks, [{ task: "tasks for the week" }]));
+  // A table that names nothing keeps asking for the details of a lone app name (subjectGate's rule for it).
+  assert.ok(!onlyNamesPlace(NIGHTS.fields, spanOf("sleep"), parse("sleep"), [sleep.name, NIGHTS.label]));
+  // Edge hyphens name nothing: "To-" still is nothing to record.
+  assert.deepEqual(subjectWords("To- -dos"), ["dos"]);
+});
+
+test("a trailing \"each of them\" points back at the things named: no stand-in, the gate lets it through (benchmark 1191c074)", () => {
+  const money = app("Money");
+  const EXPENSES = col(money, "Expenses", "", [["item", "Item", "text"], ["amount", "Amount", "currency"]]);
+  const places = [money.name, EXPENSES.label];
+  const t = "Dak Silama, fried rice, and chicken curry mee, each of them is ten ringgit.";
+  assert.equal(spanOf(t), "Dak Silama fried rice and chicken curry mee");
+  assert.equal(subjectGate(EXPENSES.fields, spanOf(t), parse(t), [], places), null);
+  for (const s of ["nasi lemak and teh tarik, both of them five pounds", "three kopi, each one is two pounds", "milo and roti canai, all of them 5 pounds"]) {
+    assert.ok(namesSubject(spanOf(s)), s);
+    assert.equal(subjectGate(EXPENSES.fields, spanOf(s), parse(s), [], places), null, s);
+  }
+  // With nothing named before it, it still names nothing.
+  for (const s of ["each of them 10 pounds", "the blue one 45"]) assert.equal(subjectGate(EXPENSES.fields, spanOf(s), parse(s), [], places), "no subject", s);
 });
 
 test("subject gate: a place name the person has saved as an entry's name in that table names what it is", () => {

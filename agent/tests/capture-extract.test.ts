@@ -378,6 +378,33 @@ describe("runCapture with the models stood in for (database)", { skip }, () => {
     assert.equal(forThis.error, "This did not match any of your apps.");
   });
 
+  test("only the app's or table's name (\"Money\", \"Expenses.\"), however sure the table: failed as nothing to record", async () => {
+    for (const text of ["Money", "Expenses.", "the money app"]) {
+      lib.cache.rememberLastTable(tenantId, expensesId);
+      stub(() => expensesId, () => [{ item: null, amount: null }]);
+      const { capture: cap } = await capture(text);
+      assert.equal(cap.status, "failed", text);
+      assert.equal(cap.error, "This did not match any of your apps.", text);
+      assert.equal((cap.decision as Record<string, unknown>).onlyPlace, true, text);
+      assert.deepEqual(cap.entries, [], text);
+    }
+    // With a value it is an entry: "Money 12 ringgit" is not this rule (saved or held by the usual ones).
+    lib.cache.rememberLastTable(tenantId, expensesId);
+    stub(() => expensesId, () => [{ item: null, amount: 12 }]);
+    const { capture: withValue } = await capture("Money 12 ringgit");
+    assert.notEqual((withValue.decision as Record<string, unknown>).onlyPlace, true);
+  });
+
+  test("benchmark 1191c074: three dishes \"each of them is ten ringgit\", the table sure: saved, never held as naming nothing", async () => {
+    lib.cache.rememberLastTable(tenantId, expensesId);
+    const rows = [{ item: "Dak Silama", amount: 10 }, { item: "fried rice", amount: 10 }, { item: "chicken curry mee", amount: 10 }];
+    stub(() => expensesId, () => rows);
+    const { capture: cap } = await capture("Dak Silama, fried rice, and chicken curry mee, each of them is ten ringgit.");
+    assert.equal(cap.status, "saved", cap.error ?? "");
+    assert.deepEqual(cap.entries, rows);
+    assert.equal((cap.decision as Record<string, unknown>).rescued, undefined);
+  });
+
   test("held unsure (a table won under the gate) with an unusable EXTRACT answer: held there unread, the place still offered", async () => {
     lib.cache.rememberLastTable(tenantId, expensesId);
     stub(() => expensesId, () => new InvalidModelOutputError("Model output failed validation after 2 attempts"), undefined, { [expensesId]: 0.4, [notesId]: 0.35, none: 0.25 });

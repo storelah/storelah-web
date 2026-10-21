@@ -41,7 +41,7 @@ import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
-import { captureScopes, fillability, fuseRoute, habitDisagrees, asksWithoutValue, namesSubject, nothingToRecord, routeOutcome, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
+import { captureScopes, fillability, fuseRoute, habitDisagrees, asksWithoutValue, namesSubject, nothingToRecord, onlyNamesPlace, routeOutcome, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
 import { againstDirection, entryDirection, tableDirection } from "@/lib/ingest/direction";
 import { attachCurrency, currencyFit, saidCurrency } from "@/lib/ingest/said-currency";
 import { cleanTextSpan, clockAt, ENTRY_TZ, type Clock } from "@/lib/ingest/record";
@@ -846,7 +846,12 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // its money goes the other way (direction.ts): held there for the person to confirm or move.
   const wrongWay =
     routedOutcome === "routed" && !noSubject && !thin && !!decision.target && againstDirection(entryDirection(transcript), tableDirection(decision.target));
-  const outcome = noSubject || thin || wrongWay ? "held" : routedOutcome;
+  // Only the name of its app or table and no value ("To-dos", "Money"): nothing to record, failed like an entry that
+  // names nothing, however sure the table (plan.ts onlyNamesPlace). Not saved, not held.
+  const placeOnly =
+    routedOutcome !== "none" && !!decision.target && onlyNamesPlace(decision.target.fields, span, parsed, [decision.target.app.name, decision.target.label], ownRows(decision.target));
+  if (placeOnly) decisionJson.onlyPlace = true;
+  const outcome = placeOnly ? "none" : noSubject || thin || wrongWay ? "held" : routedOutcome;
   const unsure = outcome === "held" && !!decision.target;
   if (outcome !== "routed" || !decision.target) {
     if (outcome === "held") {
