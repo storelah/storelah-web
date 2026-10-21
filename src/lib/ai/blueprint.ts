@@ -43,7 +43,13 @@ export type BuildStep = (label: string) => void;
  * What a build starts from when the conversation began with a template: its name, its blueprint (designed views left
  * out: a build cannot make those) and the tables the person agreed to in the chat, if any were shown.
  */
-export type BlueprintBase = { name: string; blueprint: Blueprint; agreed: Structure | null };
+export type BlueprintBase = {
+  name: string;
+  blueprint: Blueprint;
+  agreed: Structure | null;
+  /** The template's own cards left out of `blueprint` and put back after the build (its widgets), by title. */
+  kept?: string[];
+};
 
 async function generateBlueprintInner(prompt: string, onStep?: BuildStep, base?: BlueprintBase): Promise<{ blueprint: Blueprint; need: Need; attempts: number }> {
   onStep?.(base ? `Starting from ${base.name}, then fitting it to how you work` : "Working out what you need, then the tables and components");
