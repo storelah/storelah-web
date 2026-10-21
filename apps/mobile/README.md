@@ -86,8 +86,8 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_UR
 | --------------------- | --------------------------------------------------------------------------------------- |
 | `sign-in.yaml`        | dev session link → Apps tab                                                             |
 | `apps-grid.yaml`      | seeded grid → an app's Overview                                                         |
-| `app-views.yaml`      | every view type draws (Gym, Kedai, Money)                                               |
-| `records.yaml`        | My data: add two entries, delete, undo, delete                                          |
+| `app-views.yaml`      | every view type draws (Gym, Kedai, Finance)                                             |
+| `records.yaml`        | Data: add two entries, delete, undo, delete                                             |
 | `structure.yaml`      | tile menu, the app's Settings view, identity sheet                                      |
 | `edit-mode.yaml`      | the grid's edit menu                                                                    |
 | `notifications.yaml`  | Notifications by day                                                                    |
