@@ -2,7 +2,8 @@
  * Mobile API smoke test: the routes the Expo app reads (app-development/01-BACKEND-CONTRACT.md §4.2), over HTTP
  * against a real `next dev`, checked against their shared contracts (packages/shared/src/api/contracts.ts).
  * Mints a session (scripts/dev-session.ts), gives its workspace one app, an entry, a capture, a conversation and a
- * published template, starts `next dev` on a free port, then: the proxy's 401, every §4.2 read, and last the app's
+ * published template, starts `next dev` on a free port, then: the proxy's 401, every §4.2 read, an entry edit
+ * (PATCH /api/records/[id]), and last the app's
  * "Delete account" (POST /api/auth/delete-user with `expo-origin: storelah://`), after which the workspace and the user
  * are gone.
  * Needs Postgres and MinIO (docker compose) but no AI keys. Test database only: it refuses anything but localhost:5499.
@@ -17,7 +18,7 @@ import { Value } from "@sinclair/typebox/value";
 import { CLIENT_HEADER, CONTRACTS, type ContractName } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
 import { SIGN_IN_MESSAGE } from "@storelah/shared/api/errors";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { applyBlueprint } from "@/lib/ai/blueprint";
 import { saveConversation } from "@/lib/conversations";
 import { db, pool, withTenant } from "@/lib/db/client";
@@ -83,11 +84,12 @@ async function main() {
     const tpl = DEFAULT_TEMPLATES.find((d) => d.spec.collections.length > 0 && d.spec.components.length > 0) ?? DEFAULT_TEMPLATES[0];
     const { slug } = await applyBlueprint(tenantId, "smoke:mobile", toBlueprint(tpl.spec));
     const tid = tenantId;
-    const collectionId = await withTenant(tid, async (tx) => {
+    const { collectionId, recordId, textKey } = await withTenant(tid, async (tx) => {
       const [col] = await tx.select({ id: t.collections.id }).from(t.collections).where(eq(t.collections.tenantId, tid)).limit(1);
-      await tx.insert(t.records).values({ tenantId: tid, collectionId: col.id, data: {}, source: "form" });
+      const [rec] = await tx.insert(t.records).values({ tenantId: tid, collectionId: col.id, data: {}, source: "form" }).returning({ id: t.records.id });
       await tx.insert(t.captures).values({ tenantId: tid, kind: "text", transcript: "smoke entry", status: "saved", collectionId: col.id });
-      return col.id;
+      const [text] = await tx.select({ key: t.fields.key }).from(t.fields).where(and(eq(t.fields.collectionId, col.id), eq(t.fields.type, "text"))).limit(1);
+      return { collectionId: col.id, recordId: rec.id, textKey: text?.key ?? null };
     });
     const conversationId = randomUUID();
     const messages = [{ id: "m1", role: "user", parts: [{ type: "text", text: "A smoke tracker" }] }] as never;
@@ -184,6 +186,20 @@ async function main() {
     await get("template", routes.template(templateSlug));
     const log1 = (await get("captures", routes.captures())) as { rows: { transcript: string }[]; now?: string };
     expect(typeof log1.now === "string" && log1.rows.some((r) => r.transcript === "smoke entry"), "/api/captures has the capture and the server's now");
+
+    // PATCH /api/records/[id]: a partial edit is merged and checked; unknown keys alone change nothing; another id is 404.
+    expect(textKey, "the smoke table has a text field to edit");
+    const patch = (id: string, data: unknown) =>
+      call(routes.record(id), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ data }) });
+    const edited = await patch(recordId, { [textKey]: "smoke edit" });
+    expect(edited.status === 200, `PATCH ${routes.record(recordId)} is 200${edited.status === 200 ? "" : ` (got ${edited.status})`}`);
+    expectShape("recordUpdate", edited.body, `PATCH ${routes.record(recordId)}`);
+    const [saved] = await withTenant(tid, (tx) => tx.select({ data: t.records.data }).from(t.records).where(eq(t.records.id, recordId)));
+    expect((saved?.data as Record<string, unknown> | undefined)?.[textKey] === "smoke edit", "the edit is saved");
+    const nothing = await patch(recordId, { no_such_field: 1 });
+    expect(nothing.status === 400, "a PATCH with no field of the table is 400");
+    expectShape("recordUpdate", nothing.body, "PATCH with no field");
+    expect((await patch(randomUUID(), { [textKey]: "x" })).status === 404, "PATCH of an unknown entry is 404");
 
     // Delete account, as the app does it: Better Auth's endpoint, through the expo() origin check.
     const del = await call(routes.auth("delete-user"), {
