@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { WIDGET_KINDS, type WidgetConfig } from "../src/registry/types/widget";
 import { homeWidgets, surfaceOf } from "../src/widgets/surface";
+import { seededSpecs } from "./seeded";
 import { EXERCISE, FINANCE, TODO } from "./widget-fixtures";
 
 const cfgOf = (list: typeof FINANCE, title: string) => list.find((c) => c.title === title)!.config as WidgetConfig;
@@ -79,4 +80,23 @@ test("homeWidgets: the widgets with home, by order, other types left out", () =>
 
 test("the two Finance widgets that carry the budget agree", () => {
   assert.equal(cfgOf(FINANCE, "Spent this month").limit, cfgOf(FINANCE, "Last 7 days").limit);
+});
+
+test("a seeded template's to-do widgets on one table tick the same way: each names the done flag and when it was done", async () => {
+  // Home's band ticks through the "Today" card's rule, the page through the board's: if only one wrote when, a to-do
+  // ticked on Home would never count in "Done this week".
+  for (const { slug, spec } of await seededSpecs()) {
+    const rules = new Map<string, string>();
+    for (const c of spec.components) {
+      const cfg = c.config as Partial<WidgetConfig>;
+      if (c.type !== "widget" || !cfg.doneField || !cfg.collection) continue;
+      const rule = `${cfg.doneField}/${cfg.doneAtField ?? ""}`;
+      const seen = rules.get(cfg.collection);
+      assert.ok(
+        seen == null || seen === rule,
+        `${slug} ${c.title}: ${rule}, another widget on ${cfg.collection} has ${seen}`,
+      );
+      rules.set(cfg.collection, rule);
+    }
+  }
 });

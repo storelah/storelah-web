@@ -110,6 +110,7 @@ export const TODO: TemplateComponent[] = [
     titleField: "title",
     dueField: "due",
     doneField: "done",
+    doneAtField: "done_at",
     status: "overdue",
     home: { order: 1, rows: 3, unit: " left" },
     page: false,

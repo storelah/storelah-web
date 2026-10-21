@@ -659,7 +659,7 @@ const todoList: DefaultTemplate = {
       ]),
     ],
     components: [
-      c("widget", "Today", { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done", status: "overdue", home: { order: 1, rows: 3, unit: " left" }, page: false }),
+      c("widget", "Today", { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done", doneAtField: "done_at", status: "overdue", home: { order: 1, rows: 3, unit: " left" }, page: false }),
       c("widget", "Tasks", { collection: "tasks", kind: "item_board", titleField: "title", dueField: "due", doneField: "done", doneAtField: "done_at", page: { bare: true } }),
       c("widget", "Done this week", {
         collection: "tasks",
