@@ -4,6 +4,7 @@ import type { RequestOf, ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
 
 import type { ComponentDataResult, OverviewData } from "@storelah/shared/records/component-data";
+import { patchRowPages, type RowPages } from "@storelah/shared/records/row-patch";
 import type { ItemRow, WidgetData } from "@storelah/shared/widgets/data";
 import { withItem } from "@storelah/shared/widgets/derive";
 
@@ -76,9 +77,11 @@ export type RecordUpdate = {
 
 /**
  * PATCH /api/records/:id {data}: merges fields into one entry (the server validates the whole entry again). A refused
- * change throws an ApiFailure with the validator's `errors`. With `item`, every cached Overview batch shows the to-do's
- * new state at once (the tick lands under the finger) and goes back if the server refuses; either way the entry's
- * collection and every card reading it are read again.
+ * change throws an ApiFailure with the validator's `errors`. The change shows at once and goes back if the server
+ * refuses: in every cached table of the entry's collection (its rows' pages, patchRowPages: Home's raised band and My
+ * data read them, so a to-do checked off with the band down is already done in the pages it shows when raised) and,
+ * with `item`, in every cached Overview batch (the tick lands under the finger). Either way the entry's collection and
+ * every card reading it are read again.
  */
 export function useUpdateRecord() {
   const client = useQueryClient();
@@ -88,24 +91,33 @@ export function useUpdateRecord() {
         method: "PATCH",
         body: JSON.stringify({ data } satisfies RequestOf<"recordUpdate">),
       }),
-    onMutate: async ({ id, item }) => {
-      if (!item) return { snapshot: [] as [readonly unknown[], unknown][] };
+    onMutate: async ({ id, collectionId, data, item }) => {
+      const snapshot: [readonly unknown[], unknown][] = [];
+      const rowsKey = qk.collectionRows(collectionId);
+      await client.cancelQueries({ queryKey: rowsKey });
+      for (const [key, value] of client.getQueriesData<RowPages>({ queryKey: rowsKey })) {
+        const next = patchRowPages(value, id, data);
+        if (next === value) continue;
+        snapshot.push([key, value]);
+        client.setQueryData(key, next);
+      }
+      if (!item) return { snapshot };
       const isData = (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === "apps" && q.queryKey[2] === "data";
       await client.cancelQueries({ predicate: isData });
-      const snapshot = client.getQueriesData<OverviewData>({ predicate: isData });
-      for (const [key, value] of snapshot) {
+      for (const [key, value] of client.getQueriesData<OverviewData>({ predicate: isData })) {
+        snapshot.push([key, value]);
         if (!value?.components) continue;
         const components: Record<string, ComponentDataResult> = {};
         for (const [cid, result] of Object.entries(value.components)) {
-          const data = result.ok ? (result.data as WidgetData | null) : null;
+          const wd = result.ok ? (result.data as WidgetData | null) : null;
           components[cid] =
-            result.ok && data && typeof data === "object" && "kind" in data
-              ? { ok: true, data: withItem(data, id, item ?? {}) }
+            result.ok && wd && typeof wd === "object" && "kind" in wd
+              ? { ok: true, data: withItem(wd, id, item) }
               : result;
         }
         client.setQueryData(key, { ...value, components });
       }
-      return { snapshot: snapshot as [readonly unknown[], unknown][] };
+      return { snapshot };
     },
     onError: (_e, _vars, ctx) => {
       for (const [key, value] of ctx?.snapshot ?? []) client.setQueryData(key, value);

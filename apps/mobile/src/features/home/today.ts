@@ -189,16 +189,15 @@ export function widgetHeld(
 
 /**
  * A to-do widget's band list with the table's pages merged in (the band raised and paging past the widget's read):
- * the widget's own rows, then the pages' open rows it does not list, all in due order (widgetList). The pages count
- * only once they were read after the last change to the table (`fresh`): a check made with the band down leaves the
- * rows query stale but unread, and its old pages would list the to-do as open again until they are read.
+ * the widget's own rows, then the pages' open rows it does not list, all in due order (widgetList). The cached pages
+ * already show a check made here (useUpdateRecord patches them at once, and back on Undo or a refusal), so a to-do
+ * checked off with the band down is done in them when the band is raised, before they are read again.
  */
 export function pagedTodoList(
   col: Collection,
   widget: Comp,
   data: Extract<WidgetData, { kind: "open_items" | "item_board" }>,
   tableRows: readonly TableRow[],
-  fresh: boolean,
   today: string,
   now: string,
 ): TodayList {
@@ -206,7 +205,7 @@ export function pagedTodoList(
   const listed = new Set(data.items.map((i) => i.id));
   const dueType = col.fields.find((f) => f.key === cfg.dueField)?.type;
   const rest =
-    fresh && cfg.titleField && cfg.dueField && cfg.doneField
+    cfg.titleField && cfg.dueField && cfg.doneField
       ? openItemsFromRows(
           tableRows,
           { titleField: cfg.titleField, dueField: cfg.dueField, doneField: cfg.doneField },

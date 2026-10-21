@@ -9,6 +9,7 @@ import { useComponentData, useOverviewData } from "@/lib/api/queries/data";
 import { useAddColumn, useRemoveColumn } from "@/lib/api/queries/fields";
 import { qk } from "@/lib/api/queries/keys";
 import { useMe } from "@/lib/api/queries/me";
+import { useUpdateRecord } from "@/lib/api/queries/records";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -136,4 +137,58 @@ describe("column changes", () => {
       expect([stale(qk.apps), stale(qk.app("gym")), stale(qk.app("reads"))]).toEqual([true, true, false]);
     },
   );
+});
+
+describe("useUpdateRecord: a change shown at once in the collection's cached pages", () => {
+  const row = (id: string, done: boolean) => ({ id, seq: 1, source: "form", data: { title: id, done } });
+  const pages = () => ({
+    pages: [
+      { rows: [row("a", false), row("b", false)], nextCursor: "c1" },
+      { rows: [row("x", false)], nextCursor: null },
+    ],
+    pageParams: [null, "c1"],
+  });
+  type Pages = ReturnType<typeof pages>;
+  function setup() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    client.setQueryData(qk.collectionRows("col1"), pages());
+    const hook = renderHook(() => useUpdateRecord(), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    const rows = () => client.getQueryData<Pages>(qk.collectionRows("col1"))!.pages.flatMap((p) => p.rows);
+    return { client, hook, rows };
+  }
+
+  it("patches the row in the pages before the server answers; the other rows stay, and Undo opens it again", async () => {
+    const { hook, rows } = setup();
+    let answer!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)));
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: { done: true } });
+    });
+    await waitFor(() => expect(rows().find((r) => r.id === "x")?.data.done).toBe(true));
+    expect(rows().map((r) => [r.id, r.data.done])).toEqual([["a", false], ["b", false], ["x", true]]);
+    await act(async () => {
+      answer(new Response(JSON.stringify({ ok: true, id: "x" }), { status: 200, headers: { "content-type": "application/json" } }));
+      await pending;
+    });
+    // Nothing observes the pages here, so the invalidation leaves them as patched: the other rows are still there.
+    expect(rows().map((r) => r.id)).toEqual(["a", "b", "x"]);
+    // Undo: the undone patch puts it back open.
+    respond(200, { ok: true, id: "x" });
+    await act(async () => {
+      await hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: { done: false } });
+    });
+    expect(rows().find((r) => r.id === "x")?.data.done).toBe(false);
+  });
+
+  it("puts the pages back when the server refuses", async () => {
+    const { hook, rows } = setup();
+    respond(422, { ok: false, error: "Not valid", errors: [] });
+    await act(async () => {
+      await hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: { done: true } }).catch(() => undefined);
+    });
+    expect(rows().find((r) => r.id === "x")?.data.done).toBe(false);
+  });
 });
