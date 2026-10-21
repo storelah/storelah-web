@@ -17,7 +17,7 @@ import {
   sheetHeight,
   todayRoom,
 } from "@/features/home/layout";
-import { COMPACT_ROW_HEIGHT } from "@/renderer/ListItem";
+import { WIDGET } from "@/ui/tokens";
 
 describe("SHEET_GLANCE_TOP", () => {
   it("is where the glance starts under the status bar: the date block and the step before the glance", () => {
@@ -67,12 +67,12 @@ describe("todayRoom", () => {
 
   it("fits fewer whole rows on a smaller screen, at least one, and is never negative", () => {
     // A 460 pt sheet and the 44 pt switcher: iPhone 18 Pro (874 pt) leaves the card 229 pt, an 812 pt screen 62 pt
-    // less, so the 56 pt Today rows (COMPACT_ROW_HEIGHT, with or without a second line) under a 30 pt head drop from 3
-    // to 2.
-    const pro = rowsThatFit(todayRoom(874 - 94 - 460, 44) - 30, COMPACT_ROW_HEIGHT, 1, 8);
-    const small = rowsThatFit(todayRoom(812 - 94 - 460, 44) - 30, COMPACT_ROW_HEIGHT, 1, 8);
-    expect(COMPACT_ROW_HEIGHT).toBe(56);
-    expect(pro).toBe(3);
+    // less, so the 47 pt band rows (EntryRow and TaskRow at size "band", with or without a second line) under a 30 pt
+    // head drop from 4 to 2.
+    const pro = rowsThatFit(todayRoom(874 - 94 - 460, 44) - 30, WIDGET.row.band, 1, 8);
+    const small = rowsThatFit(todayRoom(812 - 94 - 460, 44) - 30, WIDGET.row.band, 1, 8);
+    expect(WIDGET.row.band).toBe(47);
+    expect(pro).toBe(4);
     expect(small).toBe(2);
     expect(todayRoom(100, 36)).toBe(17);
     expect(todayRoom(40, 36)).toBe(0);

@@ -3,8 +3,7 @@ import { useCallback, useMemo } from "react";
 
 import type { AppViewName } from "@storelah/shared/app/views";
 
-import { AppPage } from "@/features/app/AppPage";
-import { parseView } from "@/features/app/ViewSwitcher";
+import { AppPage, parseView } from "@/features/app/AppPage";
 
 // storelah://apps/<slug>?view=<overview|data|recordings|structure>&f=<filter>&table=<key> lands here on that view. The
 // view and the Overview's page filters (`f`, repeatable) stay in the route, so the overview keeps a clean URL as on the

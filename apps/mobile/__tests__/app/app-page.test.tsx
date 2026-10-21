@@ -5,7 +5,7 @@ import { Switch } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import AppScreen from "../../app/(tabs)/apps/[slug]";
-import { parseView } from "@/features/app/ViewSwitcher";
+import { parseView } from "@/features/app/AppPage";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { useDockTargetStore } from "@/store/dock-target";

@@ -9,7 +9,7 @@ import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 
-import type { AppViewName } from "@storelah/shared/app/views";
+import { APP_VIEWS, type AppViewName } from "@storelah/shared/app/views";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { LogsFeed } from "@/features/logs/LogsFeed";
@@ -31,6 +31,14 @@ import { AppThemeProvider, RADII, SPACE } from "@/ui/tokens";
 import { AppHeader, AppMenu, BarTitle, MenuButton } from "./AppHeader";
 import { useScrollAnchor } from "./scroll-anchor";
 import { ViewBody } from "./ViewBody";
+
+/**
+ * `?view=` as one of the app page's views (Overview, My data, Recordings, Settings: the bar's menu switches them, and
+ * a deep link opens on one); anything else (missing, unknown, repeated) is the overview, as on the web.
+ */
+export function parseView(raw: string | string[] | undefined): AppViewName {
+  return APP_VIEWS.find((v) => v === raw) ?? "overview";
+}
 
 function Loading() {
   return (

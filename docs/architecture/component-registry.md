@@ -83,7 +83,7 @@ The schema is not recursive on purpose (blocks hold items, items hold nothing). 
 
 ## Widgets: templates as data
 
-A `widget` (`src/lib/registry/types/widget.ts`) is how a template configures a card without new code: the kind picks the shape, the rest of the config says what it reads and its thresholds, so Finance's budget is `limit: 3000` on two widgets (the month's total and the per-day limit; `packages/shared/test/blueprint.test.ts` keeps them equal), Exercise's weekly goal `goal: 4`. Three files hold everything that is not drawing:
+A `widget` (`packages/shared/src/registry/types/widget.ts`, re-exported at `src/lib/registry/types/widget.ts` like every other type) is how a template configures a card without new code: the kind picks the shape, the rest of the config says what it reads and its thresholds, so Finance's budget is `limit: 3000` on two widgets (the month's total and the per-day limit; `packages/shared/test/blueprint.test.ts` keeps them equal), Exercise's weekly goal `goal: 4`. Three files hold everything that is not drawing:
 
 - `packages/shared/src/widgets/data.ts`: what each kind's read returns (`WidgetData`), the same on Home and the app page;
 - `packages/shared/src/widgets/derive.ts`: the derived numbers (trend, daily limit, budget share, streak, week days, heatmap columns, personal bests, day groups), pure and unit-tested;

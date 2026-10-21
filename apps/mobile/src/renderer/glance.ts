@@ -6,8 +6,6 @@
 // and nothing changes.
 import { createContext, useContext } from "react";
 
-import { compareChip } from "@storelah/shared/render/summary";
-
 export const GlanceContext = createContext(false);
 
 /** The card is drawn as a glance on Home's top sheet. */
@@ -20,17 +18,3 @@ export function useGlance(): boolean {
  * beside the figure card above it.
  */
 export const GLANCE_ROWS = 2;
-
-/** A glance figure's change against the period before: which way it went and by how much ("12%"). */
-export type GlanceTrend = { up: boolean; pct: string };
-
-/**
- * The trend a glance card shows in its corner: the change from `previous` to `value` as a percentage of `previous`,
- * worded as the app page's comparison chip words it (compareChip: whole percent from 10 % up, one decimal under it,
- * ">999%" past that), without its arrow. None when there is nothing to compare with (no previous figure, or a previous
- * of 0, where no percentage exists) or nothing changed. The direction is the figure's own, not a verdict: up is up.
- */
-export function glanceTrend(value: number, previous: number | null | undefined): GlanceTrend | null {
-  if (previous == null || previous === 0 || !Number.isFinite(previous) || value === previous) return null;
-  return { up: value > previous, pct: compareChip(value, previous).text.replace(/^[▲▼]\s*/, "") };
-}
