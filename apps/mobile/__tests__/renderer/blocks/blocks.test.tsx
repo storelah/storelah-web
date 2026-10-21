@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Line, Rect, Text as SvgText } from "react-native-svg";
+import { Text } from "react-native";
 
 import { COLORS, HEAT_RAMP, WIDGET } from "@/ui/tokens";
 
@@ -344,5 +345,46 @@ describe("Segmented", () => {
     expect(onChange).toHaveBeenCalledWith("b");
     activate(screen.getByRole("tab", { name: "A" }));
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("rows on a list parted above each row (Home's band)", () => {
+  it("EntryRow draws a lead, a red meta line and its own button outside the spoken words", () => {
+    const onPress = jest.fn();
+    render(
+      <EntryRow
+        title="“nasi lemak”"
+        meta="Couldn't save"
+        metaTone="bad"
+        lead={<Text testID="lead">o</Text>}
+        accessory={<Text testID="dismiss" onPress={onPress} accessibilityRole="button">x</Text>}
+        size="band"
+        topLine
+        accessibilityLabel="nasi lemak, Couldn't save"
+        bodyTestID="row-body"
+      />,
+    );
+    expect(screen.getByTestId("row-body").props.accessibilityLabel).toBe("nasi lemak, Couldn't save");
+    expect(screen.getByTestId("lead")).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("dismiss"));
+    expect(onPress).toHaveBeenCalled();
+    expect(screen.getByText("Couldn't save")).not.toHaveStyle({ color: COLORS.ink3 });
+    expect(screen.getByTestId("entry-row")).toHaveStyle({ minHeight: WIDGET.row.band });
+  });
+
+  it("TaskRow takes a top line and an accessory", () => {
+    render(
+      <TaskRow
+        title="Renew road tax"
+        due={{ label: "1d ago", tone: "bad" }}
+        dueStyle="badge"
+        done={false}
+        size="band"
+        topLine
+        accessory={<Text testID="remove">x</Text>}
+      />,
+    );
+    expect(screen.getByTestId("remove")).toBeOnTheScreen();
+    expect(screen.getByTestId("task-due")).toHaveTextContent("1d ago");
   });
 });

@@ -71,7 +71,8 @@ import { flattenRows, useCollectionRows, useUpcomingPages } from "@/lib/api/quer
 import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
 import { useNow } from "@/lib/now";
 import { FreshRemoveButton, useRemoveFresh } from "@/renderer/FreshRemove";
-import { Badge, COMPACT_ROW_HEIGHT, dueTone, ListItem } from "@/renderer/ListItem";
+import { EntryRow, type RowTone } from "@/renderer/blocks/EntryRow";
+import { TaskRow } from "@/renderer/blocks/TaskRow";
 import { FILED_REST_MS } from "@/store/dock";
 import { useFreshRow } from "@/store/fresh";
 import { mergePending, useRoutedEntries } from "@/store/pending";
@@ -84,7 +85,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { QuietToast, TOAST_MS } from "@/ui/Toast";
-import { HOME, RADII, SPACE, TEXT, useInk } from "@/ui/tokens";
+import { HOME, RADII, SPACE, TEXT, useInk, WIDGET } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
 import { DrawerScroller } from "./drawer";
@@ -102,8 +103,11 @@ import {
   type TodayList,
 } from "./today";
 
-/** Every row's height: the compact list row's, with or without a second line, so the rows that fit are counted exactly. */
-const ROW_HEIGHT = COMPACT_ROW_HEIGHT;
+/**
+ * Every row's height: the band row's (EntryRow and TaskRow at size "band"), with or without a second line, so the rows
+ * that fit are counted exactly.
+ */
+const ROW_HEIGHT = WIDGET.row.band;
 /**
  * The head's one line (the heading role's line), held by its words' box (not the head, whose padding is in its height):
  * a head still loading is as tall as a loaded one, so its rows land where the list's will.
@@ -574,11 +578,16 @@ function useTodayRead(
   const day = overview.data?.today ?? bundle.today;
   const list = useMemo(() => {
     if (widget) {
-      const own = widgetData ? widgetList(collection, widget, widgetData, day, now) : { kind: "log" as const, items: [] };
+      const own = widgetData
+        ? widgetList(collection, widget, widgetData, day, now)
+        : { kind: "log" as const, items: [] };
       if (!open || !widgetEntries) return own;
       const seen = new Set(own.items.map((r) => r.id));
       const older = flattenRows(table.data).filter((r) => !seen.has(r.id));
-      return { ...own, items: [...own.items, ...todayList(collection, { rows: older }, { day: bundle.today, now: new Date() }).items] };
+      return {
+        ...own,
+        items: [...own.items, ...todayList(collection, { rows: older }, { day: bundle.today, now: new Date() }).items],
+      };
     }
     if (!todo) {
       const rows = (today ?? NO_ENTRIES).rows;
@@ -591,7 +600,22 @@ function useTodayRead(
     const seen = new Set(due.map((r) => r.id));
     return todoList(collection, todo, [...due, ...pages.filter((r) => !seen.has(r.id))], now);
     // `now` also dates the older entries' days.
-  }, [widget, widgetData, widgetEntries, day, todo, collection, today, open, table.data, bundle.today, due, beyond, upcoming.data, now]);
+  }, [
+    widget,
+    widgetData,
+    widgetEntries,
+    day,
+    todo,
+    collection,
+    today,
+    open,
+    table.data,
+    bundle.today,
+    due,
+    beyond,
+    upcoming.data,
+    now,
+  ]);
   const held = useMemo(() => {
     const ids = new Set<string>();
     if (widget) {
@@ -680,6 +704,9 @@ type ItemRowProps = {
   onLayout?: (e: LayoutChangeEvent) => void;
 };
 
+/** A to-do's due badge (dueBadge, dueBand) as a row's tone: late red, due within the day amber, later grey. */
+const ROW_TONE = { late: "bad", soon: "warn", later: "neutral" } as const satisfies Record<string, RowTone>;
+
 const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLeft, onRemove, onLayout }: ItemRowProps) {
   const fresh = useFreshRow(item.id);
   const reduced = useReducedMotion();
@@ -704,34 +731,9 @@ const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLef
     opacity: shown.get(),
     transform: reduced ? [] : [{ translateX: (1 - shown.get()) * LEAVE_SLIDE }],
   }));
-  const amount = item.trailing ? (
-    todo ? (
-      // The due badge as the list views draw it: late in red, due within the day amber, later grey.
-      <Badge tone={dueTone(item.due ?? "later")}>{item.trailing}</Badge>
-    ) : (
-      <Text tabular numberOfLines={1} accessible={false}>
-        {item.trailing}
-      </Text>
-    )
+  const remove = fresh ? (
+    <FreshRemoveButton onPress={() => onRemove(item.id)} testID={`home-today-remove-${item.id}`} />
   ) : null;
-  const check =
-    todo && rule ? (
-      <PressableScale
-        onPress={() => onDone(item)}
-        disabled={leaving}
-        haptic="light"
-        accessibilityRole="button"
-        accessibilityLabel={markDoneLabel(rule, item.title)}
-        accessibilityState={{ checked: leaving, disabled: leaving }}
-        testID={`home-today-done-${item.id}`}
-      >
-        {leaving ? (
-          <Icon name="checkCircle" size={20} tone="ok" strokeWidth={2} />
-        ) : (
-          <Icon name="circle" size={20} tone="ink3" strokeWidth={1.5} />
-        )}
-      </PressableScale>
-    ) : null;
   return (
     <Animated.View
       entering={FADE_IN}
@@ -740,21 +742,40 @@ const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLef
       style={leave}
       testID={`home-today-row-${item.id}`}
     >
-      <Row
-        lead={todo && !rule ? <Icon name="circle" size={20} tone="ink3" strokeWidth={1.5} /> : null}
-        control={check}
-        title={item.title}
-        meta={item.meta}
-        trailingLabel={item.trailingLabel ?? item.trailing}
-        trailing={
-          <>
-            {amount}
-            {fresh ? (
-              <FreshRemoveButton onPress={() => onRemove(item.id)} testID={`home-today-remove-${item.id}`} />
-            ) : null}
-          </>
-        }
-      />
+      {todo ? (
+        // A to-do as the band draws it: its circle, its title and its due badge, as the list views draw them. Its
+        // circle is the check when the table can mark it done (rule): filled while the row is on its way out.
+        <TaskRow
+          title={item.title}
+          due={item.trailing ? { label: item.trailing, tone: ROW_TONE[item.due ?? "later"] } : undefined}
+          dueStyle="badge"
+          done={leaving}
+          onToggle={rule ? () => onDone(item) : undefined}
+          toggle={
+            rule
+              ? {
+                  label: markDoneLabel(rule, item.title),
+                  disabled: leaving,
+                  testID: `home-today-done-${item.id}`,
+                  haptic: "light",
+                }
+              : undefined
+          }
+          size="band"
+          topLine
+          accessory={remove}
+        />
+      ) : (
+        <EntryRow
+          title={item.title}
+          meta={item.meta || undefined}
+          trailing={item.trailing || undefined}
+          size="band"
+          topLine
+          accessory={remove}
+          accessibilityLabel={[item.title, item.meta, item.trailingLabel ?? item.trailing].filter(Boolean).join(", ")}
+        />
+      )}
     </Animated.View>
   );
 });
@@ -839,34 +860,31 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt, onLayout }: JobRo
 
 type RowProps = {
   lead: React.ReactNode;
-  /** A control in the lead's place, read on its own (a to-do's check). */
-  control?: React.ReactNode;
   title: string;
   meta?: string;
   metaTone?: "ink3" | "bad";
+  /** Its own button after the row (dismiss). */
   trailing?: React.ReactNode;
   /** What VoiceOver reads for the row; its words by default. */
   label?: string;
-  /** The trailing words (an amount, a due day), read with the row. */
-  trailingLabel?: string;
+  /** On the row's words: what VoiceOver reads, announced as it changes. */
   testID?: string;
 };
 
-/** One row of the card: the list rows every list view draws (renderer/ListItem.tsx), compact so more of them fit. */
-function Row({ lead, control, title, meta, metaTone = "ink3", trailing, label, trailingLabel, testID }: RowProps) {
+/** A capture's row on the band: the entry row every list draws (EntryRow at the band's size), its ring or tick first. */
+function Row({ lead, title, meta, metaTone = "ink3", trailing, label, testID }: RowProps) {
   return (
-    <ListItem
+    <EntryRow
       lead={lead}
-      control={control}
       title={title}
-      secondary={meta}
-      secondaryTone={metaTone}
-      trailing={trailing}
+      meta={meta}
+      metaTone={metaTone}
+      accessory={trailing}
+      size="band"
       topLine
-      pad="compact"
-      accessibilityLabel={label ?? [title, meta, trailingLabel].filter(Boolean).join(", ")}
+      accessibilityLabel={label ?? [title, meta].filter(Boolean).join(", ")}
       live={!!testID}
-      testID={testID}
+      bodyTestID={testID}
     />
   );
 }

@@ -1,6 +1,8 @@
 // One to-do: a round checkbox, its title, and when it is due on the right, either as grey words (red when late) or as
-// a tinted badge (Home's band). Ticking the box calls onToggle; without it the box is drawn but not pressable.
-import { StyleSheet, View } from "react-native";
+// a tinted badge (Home's band). Ticking the box calls onToggle; without it the box is drawn but not pressable. On a
+// list parted above every row (Home's band) `topLine` draws the row's top edge; `accessory` is a button after it all.
+import type { ReactNode } from "react";
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 
 import { Badge } from "@/renderer/ListItem";
 import { Icon } from "@/ui/Icon";
@@ -16,14 +18,37 @@ export type TaskRowProps = {
   dueStyle: "text" | "badge";
   done: boolean;
   onToggle?: () => void;
+  /**
+   * The check's own words and state when it does more than tick (Home's band: "Mark TNB Paid", held while the row
+   * leaves); the title, by default.
+   */
+  toggle?: { label?: string; disabled?: boolean; testID?: string; haptic?: "light" };
   size: RowSize;
   divider?: boolean;
+  /** A 1 pt line on the row's top edge, its whole width. */
+  topLine?: boolean;
+  /** After everything: its own button (remove, dismiss). */
+  accessory?: ReactNode;
+  onLayout?: (e: LayoutChangeEvent) => void;
   testID?: string;
 };
 
 const T = WIDGET.task;
 
-export function TaskRow({ title, due, dueStyle, done, onToggle, size, divider = false, testID }: TaskRowProps) {
+export function TaskRow({
+  title,
+  due,
+  dueStyle,
+  done,
+  onToggle,
+  toggle,
+  size,
+  divider = false,
+  topLine = false,
+  accessory,
+  onLayout,
+  testID,
+}: TaskRowProps) {
   const ink = useInk();
   const box = T.check[size];
   const circle = (
@@ -39,20 +64,31 @@ export function TaskRow({ title, due, dueStyle, done, onToggle, size, divider = 
     </View>
   );
   return (
-    <View style={[styles.row, { minHeight: T[size], gap: T.gap[size] }]} testID={testID ?? "task-row"}>
+    <View
+      style={[styles.row, { minHeight: T[size], gap: T.gap[size] }]}
+      onLayout={onLayout}
+      testID={testID ?? "task-row"}
+    >
+      {topLine ? <View pointerEvents="none" style={[styles.topLine, { backgroundColor: ink.line }]} /> : null}
       {onToggle ? (
         <PressableScale
           onPress={onToggle}
+          disabled={toggle?.disabled}
           accessibilityRole="checkbox"
-          accessibilityLabel={title}
-          accessibilityState={{ checked: done }}
-          haptic="selection"
-          testID="task-toggle"
+          accessibilityLabel={toggle?.label ?? title}
+          accessibilityState={{ checked: done, disabled: toggle?.disabled }}
+          haptic={toggle?.haptic ?? "selection"}
+          testID={toggle?.testID ?? "task-toggle"}
         >
           {circle}
         </PressableScale>
       ) : (
-        <View accessible accessibilityRole="checkbox" accessibilityLabel={title} accessibilityState={{ checked: done, disabled: true }}>
+        <View
+          accessible
+          accessibilityRole="checkbox"
+          accessibilityLabel={title}
+          accessibilityState={{ checked: done, disabled: true }}
+        >
           {circle}
         </View>
       )}
@@ -80,7 +116,10 @@ export function TaskRow({ title, due, dueStyle, done, onToggle, size, divider = 
           </Text>
         )
       ) : null}
-      {divider ? <View pointerEvents="none" testID="row-divider" style={[styles.divider, { backgroundColor: ink.line }]} /> : null}
+      {accessory}
+      {divider ? (
+        <View pointerEvents="none" testID="row-divider" style={[styles.divider, { backgroundColor: ink.line }]} />
+      ) : null}
     </View>
   );
 }
@@ -91,4 +130,5 @@ const styles = StyleSheet.create({
   title: { flex: 1, minWidth: 0 },
   struck: { textDecorationLine: "line-through" },
   divider: { position: "absolute", left: 0, right: 0, bottom: 0, height: 1 },
+  topLine: { position: "absolute", left: 0, right: 0, top: 0, height: 1 },
 });
