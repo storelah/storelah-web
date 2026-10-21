@@ -202,7 +202,7 @@ describe("Settings on the band", () => {
   it("writes in the dark inks", () => {
     show(me());
     expect(screen.getByText("Ada")).toHaveStyle({ color: DARK_INK.ink });
-    expect(screen.getByText("ada@example.com")).toHaveStyle({ color: DARK_INK.ink2 });
+    expect(screen.getByText("ada@example.com")).toHaveStyle({ color: DARK_INK.ink3 });
     expect(screen.getByText("Delete Account")).toHaveStyle({ color: DARK_INK.bad });
   });
 

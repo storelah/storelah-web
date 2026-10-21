@@ -42,7 +42,7 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
   const shownLabel = labelBesides(config.label, ctx.title);
   const chip = status.verdict ? <Chip tone={status.tone}>{status.verdict}</Chip> : null;
   const label = shownLabel ? (
-    <Text variant="caption" tone="ink3" style={styles.eyebrow} numberOfLines={1}>
+    <Text variant="eyebrow" numberOfLines={1}>
       {shownLabel}
     </Text>
   ) : null;
@@ -190,7 +190,6 @@ export const goalView = defineView("goal", {
 
 const styles = StyleSheet.create({
   bottom: { marginTop: "auto" },
-  eyebrow: { fontFamily: FONTS.medium },
   grow: { flex: 1, minWidth: 0, gap: SPACE.xs },
   of: { fontSize: TYPE.md },
   figure: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: SPACE.xs },

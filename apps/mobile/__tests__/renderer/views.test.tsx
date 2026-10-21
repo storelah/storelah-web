@@ -12,7 +12,8 @@ import { GOAL_PERIOD, goalPace, goalStatus } from "@storelah/shared/render/goal"
 import { LEADERBOARD_PERIOD, leaderLabel } from "@storelah/shared/render/leaderboard";
 import { streakBest, streakChip, streakDayName } from "@storelah/shared/render/streak";
 import { compareChip, SUMMARY_PREVIOUS } from "@storelah/shared/render/summary";
-import { upcomingDayText, upcomingRelative } from "@storelah/shared/render/upcoming";
+import { dueBadge } from "@storelah/shared/render/due";
+import { upcomingDayText } from "@storelah/shared/render/upcoming";
 import {
   previewFilterChips,
   previewGoal,
@@ -320,7 +321,9 @@ describe("upcoming", () => {
     doneValue: "paid",
   };
 
-  it("lists what is due with the shared relative labels and dates", () => {
+  const NOW = `${TODAY}T10:00`;
+
+  it("lists what is due with the shared due badges and dates", () => {
     const rows = [
       {
         id: "a",
@@ -335,15 +338,37 @@ describe("upcoming", () => {
       { id: "b", title: "Grocer", date: TODAY, time: "09:30", status: "due", overdue: false, total: 3 },
       { id: "c", title: "", date: "2026-10-30", time: null, status: null, overdue: false, total: 3 },
     ];
-    draw("upcoming", rows, ctxFor(bills, config));
-    expect(screen.getByText("1 overdue")).toBeOnTheScreen();
+    draw("upcoming", rows, ctxFor(bills, config, { now: NOW }));
+    // The head counts the late ones: 4 days ago, and 09:30 today seen at 10:00.
+    expect(screen.getByText("2 overdue")).toBeOnTheScreen();
     for (const r of rows) {
       const row = within(screen.getByTestId(`upcoming-${r.id}`));
-      expect(row.getByText(upcomingRelative(TODAY, r).label)).toBeOnTheScreen();
+      expect(row.getByText(dueBadge(NOW, r)!.label)).toBeOnTheScreen();
     }
-    expect(screen.getByText("4d overdue")).toBeOnTheScreen();
+    expect(screen.getByText("4d ago")).toBeOnTheScreen();
+    // 09:30 today, seen at 10:00: half an hour late.
+    expect(within(screen.getByTestId("upcoming-b")).getByText("30m ago")).toBeOnTheScreen();
+    expect(screen.getByText("14d left")).toBeOnTheScreen();
     expect(screen.getByText("Untitled")).toBeOnTheScreen();
     expect(screen.getByText(new RegExp(`Due · ${upcomingDayText(TODAY)}, 09:30`))).toBeOnTheScreen();
+    // Soft hairlines between the rows, none after the last.
+    expect(screen.getByTestId("upcoming-a-divider")).toBeOnTheScreen();
+    expect(screen.getByTestId("upcoming-b-divider")).toBeOnTheScreen();
+    expect(screen.queryByTestId("upcoming-c-divider")).toBeNull();
+  });
+
+  it("on a glance reads each row's one line as shown: the subtitle in full, else its status and day", () => {
+    const rows = [
+      { id: "a", title: "Landlord", date: TODAY, time: null, status: "due", overdue: false, total: 2, subtitle: 1800 },
+      { id: "b", title: "Grocer", date: TODAY, time: "09:30", status: "due", overdue: false, total: 2 },
+    ];
+    draw("upcoming", rows, ctxFor(bills, config, { now: NOW }), Glance);
+    const rel = dueBadge(NOW, rows[1])!.a11y;
+    const second = `Due · ${upcomingDayText(TODAY)}, 09:30`;
+    expect(screen.getByText(second)).toBeOnTheScreen();
+    expect(screen.getByLabelText(`Grocer, ${second}, ${rel}`)).toBeOnTheScreen();
+    // A row with a subtitle shows only it, so the label leaves out the status and day.
+    expect(screen.getByLabelText(new RegExp(`^Landlord, [^,]*1,800[^,]*, Due today$`))).toBeOnTheScreen();
   });
 
   it("draws the sample's rows and says all caught up when nothing is due", () => {

@@ -5,9 +5,13 @@
 // opens the app's own form for the collection (its field order and submit label) or a plain one. Rows are selected by
 // tapping; Delete removes them on the server at once (POST .../records/delete) and Undo, offered until dismissed,
 // brings the batch back (POST /api/records/restore).
+// An app with two or three tables shows one at a time: a row of small glass pills with the tables' names picks which
+// (the first table at first; the last one picked is kept per app until the app is closed), and "Add Entry" adds to the
+// table shown. A table once shown stays mounted, hidden, while another is picked, so its "N deleted · Undo" offer is
+// still there on the way back (the delete has run on the server; only that offer can bring the batch back).
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
 
 import { fullTableConfig } from "@storelah/shared/render/table";
 import type { FormConfig } from "@storelah/shared/registry/components";
@@ -24,9 +28,11 @@ import type { Collection, Field } from "@/renderer/views";
 import { mergePending, useRoutedEntries } from "@/store/pending";
 import { Banner } from "@/ui/Banner";
 import { label } from "@/ui/copy";
+import { GLASS_BLEED, GlassSurface } from "@/ui/GlassSurface";
 import { haptic } from "@/ui/haptics";
+import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { SPACE } from "@/ui/tokens";
+import { RADII, SPACE } from "@/ui/tokens";
 
 type AddForm = { title: string; config: FormConfig };
 
@@ -182,25 +188,129 @@ function CollectionTable({ col, addForm, today }: { col: Collection; addForm: Ad
   );
 }
 
-export function DataTables({ bundle }: { bundle: AppBundle }) {
+/** The table picked in each app's My data (by app slug), kept while the app runs. */
+const pickedTables = new Map<string, string>();
+
+/** Forgets the tables picked (tests). */
+export function forgetPickedTables() {
+  pickedTables.clear();
+}
+
+/** `table`: the table a link opens on (Home's Today card), over the one picked last; it becomes the pick. */
+export function DataTables({ bundle, table }: { bundle: AppBundle; table?: string }) {
   const forms = useMemo(() => addFormsFor(bundle), [bundle]);
-  if (bundle.collections.length === 0) {
+  const slug = bundle.app.slug;
+  const cols = bundle.collections;
+  const [picked, setPicked] = useState(() => {
+    // A key the app no longer has is ignored: the table picked last, or the first, as without a link.
+    if (!table || !cols.some((c) => c.key === table)) return pickedTables.get(slug);
+    pickedTables.set(slug, table);
+    return table;
+  });
+  // The tables shown so far (by collection id): mounted from their first showing on, so an unseen one is not fetched.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  if (cols.length === 0) {
     return (
       <Text tone="ink2" style={styles.empty}>
         This app has no tables yet.
       </Text>
     );
   }
+  // The table picked, or the first (a table since removed falls back to the first too).
+  const shown = cols.find((c) => c.key === picked) ?? cols[0];
+  if (!opened.has(shown.id)) setOpened(new Set(opened).add(shown.id));
+  const pick = (key: string) => {
+    pickedTables.set(slug, key);
+    setPicked(key);
+  };
   return (
     <View style={styles.list}>
-      {bundle.collections.map((col) => (
-        <CollectionTable key={col.id} col={col} addForm={forms.get(col.key)!} today={bundle.today} />
-      ))}
+      {cols.length > 1 ? <TablePicker tables={cols} value={shown.key} onChange={pick} /> : null}
+      {cols.map((c) =>
+        c.id === shown.id || opened.has(c.id) ? (
+          <View
+            key={c.id}
+            style={c.id === shown.id ? null : styles.hidden}
+            accessibilityElementsHidden={c.id !== shown.id}
+            importantForAccessibility={c.id === shown.id ? "auto" : "no-hide-descendants"}
+          >
+            <CollectionTable col={c} addForm={forms.get(c.key)!} today={bundle.today} />
+          </View>
+        ) : null,
+      )}
     </View>
+  );
+}
+
+/** The app's tables as small glass pills, the shown one on a slightly stronger grey glass with its name bold and dark
+ *  (the rest muted); no colour. */
+function TablePicker({
+  tables,
+  value,
+  onChange,
+}: {
+  tables: readonly Collection[];
+  value: string;
+  onChange: (key: string) => void;
+}) {
+  return (
+    // Scrolls sideways at large text sizes rather than wrapping.
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityRole="tablist"
+      accessibilityLabel="Table"
+      style={styles.picker}
+      contentContainerStyle={styles.pickerRow}
+      testID="data-tables-picker"
+    >
+      {tables.map((t) => {
+        const on = t.key === value;
+        return (
+          <PressableScale
+            key={t.id}
+            onPress={() => {
+              if (!on) onChange(t.key);
+            }}
+            accessibilityRole="tab"
+            accessibilityLabel={t.label}
+            accessibilityState={{ selected: on }}
+            haptic={on ? undefined : "selection"}
+            testID={`data-table-pick-${t.key}`}
+          >
+            <GlassSurface selected={on} style={styles.pill}>
+              <Text
+                variant="label"
+                system
+                tone={on ? "ink" : "ink3"}
+                numberOfLines={1}
+                style={on ? styles.on : styles.off}
+              >
+                {t.label}
+              </Text>
+            </GlassSurface>
+          </PressableScale>
+        );
+      })}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   list: { gap: SPACE.lg },
+  // Vertical room for the glass's rim and shadow (a ScrollView clips to its own height), cancelled by the margin.
+  picker: { marginHorizontal: -SPACE.md, marginVertical: -GLASS_BLEED, flexGrow: 0 },
+  pickerRow: { paddingHorizontal: SPACE.md, paddingVertical: GLASS_BLEED, gap: SPACE.sm },
+  // 32 pt: its touch area is the house pressable's 44 pt.
+  pill: {
+    minHeight: 32,
+    paddingHorizontal: SPACE.sm + SPACE.xs,
+    justifyContent: "center",
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
+  },
+  on: { fontWeight: "700" },
+  off: { fontWeight: "500" },
   empty: { paddingVertical: SPACE.md },
+  hidden: { display: "none" },
 });

@@ -47,6 +47,7 @@ export function AppPage({
   onView,
   f,
   onFilters,
+  table,
 }: {
   slug: string;
   view: AppViewName;
@@ -55,6 +56,8 @@ export function AppPage({
   f?: readonly string[];
   /** Replaces the route's page filters (the filter chips). */
   onFilters?: (f: string[]) => void;
+  /** The table My data opens on, from the route (`?table=`). */
+  table?: string;
 }) {
   const router = useRouter();
   const tabBarInset = useFloatingTabBarInset();
@@ -195,6 +198,7 @@ export function AppPage({
                       bundle={bundle}
                       f={f}
                       onFilters={onFilters}
+                      table={table}
                       canEdit={canEdit}
                       onDragging={setDragging}
                     />

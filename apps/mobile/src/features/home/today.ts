@@ -1,12 +1,12 @@
 // The pure half of Home (app/(tabs)/apps/index.tsx): which of an app's Overview cards its top sheet shows, which table
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
-import { formatValue, MONTHS, WEEKDAYS } from "@storelah/shared/format";
+import { formatValue, MONTHS } from "@storelah/shared/format";
 import { timeOfDay } from "@storelah/shared/logs/days";
 import type { UpcomingRow } from "@storelah/shared/records/component-data";
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
-import { upcomingRelative } from "@storelah/shared/render/upcoming";
+import { dueBadge, type DueTone } from "@storelah/shared/render/due";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
@@ -78,37 +78,40 @@ export type TodayItem = {
   title: string;
   /** "Food · Cash · 10:42 am": the entry's choices and its time; empty for a to-do. */
   meta: string;
-  /** The amount on the right, or a to-do's due day ("Today", "Tomorrow", "Sat", "2d overdue"). */
+  /** The amount on the right, or a to-do's due badge ("7d left", "5h left", "Today", "3h ago"); empty for none. */
   trailing: string;
-  /** The due day is past. */
+  /** What VoiceOver reads for `trailing` when it differs ("Due in 7 days", "Overdue by 3 hours"). */
+  trailingLabel?: string;
+  /** Past the due moment. */
   late?: boolean;
+  /** A to-do's due badge tone (dueBadge: later, soon, late): its badge's colour. */
+  due?: DueTone;
 };
 
-export type TodayList =
-  | { kind: "log"; label: string; total: string | null; items: TodayItem[] }
-  | { kind: "todo"; label: string; total: string; items: TodayItem[] };
+/** What the Today list holds: a to-do table's open tasks, or any other table's entries. Its head reads "Recently in <app>". */
+export type TodayList = { kind: "log" | "todo"; items: TodayItem[] };
 
 const filled = (v: unknown) => v != null && v !== "";
 
 /**
  * A to-do table's Today list: its Upcoming card's rows (open entries, soonest due first, as the server reads them),
- * each with how far away it is due, headed "To do · 3 open" (every open entry in the card's window, not just these).
+ * each with how long is left until it is due or how long ago it was (dueBadge, at `now`: appNow()).
  */
-export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow[], today: string): TodayList {
-  const { titleField } = card.config as UpcomingConfig;
+export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow[], now: string): TodayList {
+  const { titleField, doneValue } = card.config as UpcomingConfig;
   const field = col.fields.find((f) => f.key === titleField);
   return {
     kind: "todo",
-    label: "To do",
-    total: `${rows[0]?.total ?? 0} open`,
     items: rows.map((r) => {
-      const rel = upcomingRelative(today, r);
+      const badge = dueBadge(now, r, { done: doneValue != null && r.status === String(doneValue) });
       return {
         id: r.id,
         title: formatValue(r.title, field) || "Untitled",
         meta: "",
-        trailing: rel.label,
-        late: rel.tone === "bad",
+        trailing: badge?.label ?? "",
+        trailingLabel: badge?.a11y,
+        late: badge?.tone === "late",
+        due: badge?.tone,
       };
     }),
   };
@@ -116,8 +119,8 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
 
 /**
  * Any other table's Today list, from its summary's `today` (todayEntries in src/lib/records.ts: today's newest entries
- * by its date field and the day's sum over all of them, read by the server): each entry with its choices and time and
- * its amount, headed "Today · RM 121.00"; without a date field, the latest.
+ * by its date field, read by the server; without a date field, the latest): each entry with its choices and time and
+ * its amount.
  */
 export function todayList(col: Collection, today: ResponseOf<"collectionSummary">["today"]): TodayList {
   const fields = [...col.fields].sort((a, b) => a.position - b.position);
@@ -127,8 +130,6 @@ export function todayList(col: Collection, today: ResponseOf<"collectionSummary"
   const choices = fields.filter((f) => f.type === "select");
   return {
     kind: "log",
-    label: dateField ? "Today" : "Latest",
-    total: amount && today.sum != null ? formatValue(today.sum, amount) : null,
     items: today.rows.map((r) => {
       const at = dateField?.type === "datetime" && filled(r.data[dateField.key]) ? String(r.data[dateField.key]) : null;
       const time = at && !Number.isNaN(new Date(at).getTime()) ? timeOfDay(at) : null;
@@ -163,10 +164,18 @@ const MONTH_NAME = (() => {
   }
 })();
 
-/** The sheet's date row for a YYYY-MM-DD day: "Thu", "October", "16". Calendar numbers only, no time zone. */
-export function homeDate(day: string): { weekday: string; month: string; day: string } {
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/**
+ * The sheet's date for a YYYY-MM-DD day, as it heads the sheet: the weekday in full ("Tuesday") over the day and month
+ * ("20 October"). Calendar numbers only, no time zone.
+ */
+export function homeDate(day: string): { weekday: string; date: string } {
   const [y, m, d] = day.split("-").map(Number);
-  return { weekday: WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()], month: MONTH_NAME(m), day: String(d) };
+  return {
+    weekday: WEEKDAY_NAMES[new Date(Date.UTC(y, m - 1, d)).getUTCDay()],
+    date: `${d} ${MONTH_NAME(m)}`,
+  };
 }
 
 /**

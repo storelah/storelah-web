@@ -10,7 +10,7 @@ import { LEADERBOARD_PERIOD, leaderLabel, leaderRatios } from "@storelah/shared/
 import { periodHint } from "@storelah/shared/render/titles";
 
 import { Text } from "@/ui/Text";
-import { FONTS, RADII, SPACE, TYPE, useAppTheme, useInk } from "@/ui/tokens";
+import { FONTS, RADII, SPACE, TEXT, useAppTheme, useInk } from "@/ui/tokens";
 
 import { CardTitle, Short } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
   list: { gap: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: SPACE.md - 4 },
   rank: { width: 28, height: 28, borderRadius: RADII.pill, alignItems: "center", justifyContent: "center" },
-  rankText: { fontFamily: FONTS.medium, fontSize: TYPE.sm, lineHeight: 16 },
+  rankText: TEXT.eyebrow,
   grow: { flex: 1, minWidth: 0, gap: 6 },
   line: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: SPACE.md - 4 },
   label: { flexShrink: 1, fontFamily: FONTS.regular },

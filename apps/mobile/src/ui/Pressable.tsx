@@ -44,7 +44,7 @@ export type PressableScaleProps = {
   commitOnPressIn?: boolean;
   /**
    * `scale` for buttons and cards; `opacity` for full-width rows, where a scale reads as a wobble; `none` for a view that
-   * answers the press itself (interactive glass, GlassButton), so the two never stack.
+   * answers the press itself (interactive glass), so the two never stack.
    */
   feedback?: "scale" | "opacity" | "none";
   style?: StyleProp<ViewStyle>;

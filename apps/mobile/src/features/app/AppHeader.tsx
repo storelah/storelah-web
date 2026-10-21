@@ -25,7 +25,7 @@ import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { EASE_OUT, FADE_IN, FADE_OUT } from "@/ui/motion";
-import { COLORS, SPACE, TYPE } from "@/ui/tokens";
+import { COLORS, SPACE } from "@/ui/tokens";
 
 import { AppAppearance } from "./AppAppearance";
 
@@ -135,7 +135,12 @@ export function AppHeader({
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 180}deg` }] }));
   const description = app.description.trim();
   const title = (
-    <Text variant="title" numberOfLines={2} style={styles.title} accessibilityRole={description ? undefined : "header"}>
+    <Text
+      variant="display"
+      numberOfLines={2}
+      style={styles.title}
+      accessibilityRole={description ? undefined : "header"}
+    >
       {app.name}
     </Text>
   );
@@ -186,7 +191,7 @@ const styles = StyleSheet.create({
   top: { gap: SPACE.xs },
   titleWrap: { alignSelf: "flex-start" },
   titleRow: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: SPACE.xs, minHeight: 44 },
-  title: { flexShrink: 1, fontSize: TYPE.xxl, lineHeight: 36 },
+  title: { flexShrink: 1 },
   palette: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22 },
   paletteOn: { backgroundColor: COLORS.surface },
 });

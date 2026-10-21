@@ -25,7 +25,7 @@ import { haptic } from "@/ui/haptics";
 import type { WindowRect } from "@/ui/Menu";
 import { EASE_IN_OUT, EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
-import { COLORS, FONTS, HOME, RADII, SPACE, TYPE } from "@/ui/tokens";
+import { COLORS, HOME, RADII, SPACE, TEXT } from "@/ui/tokens";
 
 import {
   BALL_LAND_SCALE,
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     borderCurve: "continuous",
   },
-  words: { fontFamily: FONTS.medium, fontSize: TYPE.md, color: HOME.shinyLight },
+  words: { fontFamily: TEXT.label.fontFamily, fontSize: TEXT.label.fontSize, color: HOME.shinyLight },
   ball: {
     position: "absolute",
     width: BALL_SIZE,
@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
   creaseB: { left: 8, top: 16, width: 16, transform: [{ rotate: "-36deg" }] },
   creaseC: { left: 3, top: 20, width: 12, transform: [{ rotate: "12deg" }] },
   // The switcher's name (AppSwitcher) in the lit blue; under Reduce Motion with a soft glow round it.
-  name: { fontFamily: FONTS.semibold, fontSize: 30, lineHeight: 36, letterSpacing: -0.6, color: HOME.active },
+  name: { ...TEXT.title, color: HOME.active },
   glow: { textShadowColor: HOME.active, textShadowRadius: 12, textShadowOffset: { width: 0, height: 0 } },
   sweep: { position: "absolute", left: 0, top: 0 },
 });

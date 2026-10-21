@@ -4,19 +4,21 @@ import { useFont, vec } from "@shopify/react-native-skia";
 import { PixelRatio } from "react-native";
 import { useDerivedValue, type SharedValue } from "react-native-reanimated";
 
+import { TEXT } from "@/ui/tokens";
+
 const GEIST_SEMIBOLD = require("../../../assets/fonts/Geist-SemiBold.ttf");
 
-/** The word's size, as the switcher's names (30 pt, scaled with Dynamic Type up to twice). */
-export const WORD_SIZE = 30;
-export const WORD_LINE = 36;
-/** The names' tracking (-0.6 at 30 pt), applied glyph by glyph in Skia. */
-const WORD_TRACKING = -0.6;
+/** The word's size, as the switcher's names (the title role, scaled with Dynamic Type up to twice). */
+export const WORD_SIZE = TEXT.title.fontSize;
+export const WORD_LINE = TEXT.title.lineHeight;
+/** The names' tracking, applied glyph by glyph in Skia. */
+const WORD_TRACKING = TEXT.title.letterSpacing;
 
 /** Where a sweep's five colour stops sit: its light is the middle one. */
 export const SWEEP_STOPS = [0, 0.35, 0.5, 0.65, 1];
 
 /**
- * A word laid out in Skia as the switcher's names are drawn (Geist semibold 30 pt on a 36 pt line, their tracking,
+ * A word laid out in Skia as the switcher's names are drawn (Geist semibold on the title role's line, its tracking,
  * scaled with Dynamic Type up to twice), glyph by glyph on the line's baseline; null until the face has loaded.
  */
 export function useWordGlyphs(text: string) {

@@ -42,7 +42,7 @@ function FilterChipsView({
 
   return (
     <View style={styles.box} testID={`card-${ctx.componentId}`}>
-      <Text variant="caption" tone="ink3" style={styles.eyebrow} numberOfLines={1}>
+      <Text variant="eyebrow" style={styles.eyebrow} numberOfLines={1}>
         {ctx.title}
       </Text>
       <ScrollView
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     borderCurve: "continuous",
   },
-  eyebrow: { fontFamily: FONTS.medium, paddingHorizontal: SPACE.md },
+  eyebrow: { paddingHorizontal: SPACE.md },
   scroll: { flexGrow: 0 },
   row: { gap: 6, paddingHorizontal: SPACE.md },
   chip: {

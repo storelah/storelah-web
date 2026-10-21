@@ -1,6 +1,7 @@
-# Home, the screen sign-in lands on: the selected app's glance in the light sheet, the switcher and its Today card on
-# the dark band. Sideways swipes page between apps (one per swipe), "Open" opens the app full screen, and the Apps
-# button opens the grid over Home (and from an app goes back to Home).
+# Home, the screen sign-in lands on: the wordmark and the day over the selected app's glance in the light sheet, the
+# switcher and its Today card on the dark band. Sideways swipes page between apps (one per swipe), "Open <app>" at the
+# sheet's foot opens the app full screen, "+ New" at the switcher's end opens Build's templates, and the Apps button
+# opens the grid over Home (and from an app goes back to Home).
 appId: com.storelah.app
 name: Home pages through apps
 tags: [home]
@@ -49,6 +50,8 @@ tags: [home]
       id: "home-today"
     timeout: 30000
 - takeScreenshot: SIM-HOME-next
+- assertVisible:
+    id: "home-today-all"
 - tapOn:
     id: "home-open"
 - extendedWaitUntil:
@@ -61,6 +64,30 @@ tags: [home]
     visible:
       id: "home-switcher"
     timeout: 10000
+# "+ New", one swipe past the last app: Build opens on its templates; back, Home is on the last app, not on "+ New".
+- repeat:
+    while:
+      notVisible:
+        id: "build-screen"
+    times: 30
+    commands:
+      - swipe:
+          start: 85%, 75%
+          end: 15%, 75%
+          duration: 400
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "build-pick"
+    timeout: 30000
+- takeScreenshot: SIM-HOME-new
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible:
+      id: "home-today"
+    timeout: 30000
+- assertVisible:
+    id: "home-switcher-new"
 - tapOn:
     id: "tab-apps"
 - extendedWaitUntil:

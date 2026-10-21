@@ -8,7 +8,7 @@ import Svg, { Circle, Line, Polyline } from "react-native-svg";
 import { chartInk, REFERENCE_LINE, REFERENCE_ON_DARK } from "@storelah/shared/theme/chart";
 
 import { Text } from "@/ui/Text";
-import { onDark, SPACE, TYPE, useInk } from "@/ui/tokens";
+import { onDark, SPACE, TEXT, useInk } from "@/ui/tokens";
 
 /** The plot's height, without the day labels under it. */
 export const GLANCE_PLOT_HEIGHT = 58;
@@ -105,7 +105,7 @@ export function GlancePlot({ actual, paceEnd, paceDash, top, color, reference, l
 const styles = StyleSheet.create({
   plot: { height: GLANCE_PLOT_HEIGHT, marginTop: SPACE.sm },
   axis: { marginTop: SPACE.xs, flexDirection: "row", justifyContent: "space-between" },
-  label: { fontSize: TYPE.xs, lineHeight: 12 },
+  label: TEXT.axis,
   today: { position: "absolute", top: 0, width: LABEL_ROOM * 2, textAlign: "center" },
   last: { textAlign: "right" },
 });

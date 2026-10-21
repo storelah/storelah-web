@@ -1,5 +1,7 @@
-// Home's Today card: what the selected app holds for today (today's entries with their sum, or a to-do app's open
-// tasks), the capture rows of what is being saved right now on top, and a link to everything ("19 >", the app's data).
+// Home's Today list: what the selected app holds for today (today's entries with their sum, or a to-do app's open
+// tasks), the capture rows of what is being saved right now on top. It sits straight on the dark band, no card: its
+// head is one line, "Recently in Money", beside the table's count in quiet words ("26 ›"), which opens the table's full
+// list (My data on that table); a 1 pt line on top of every row, the first included, none after the last.
 // The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page, in
 // the floating card's own words (homeStage): a ring, what was heard and the step the server is on ("Understanding what
 // you want", "Choosing where to save", then "Saving…" once it is in its table), a tick once saved, then gone, leaving
@@ -36,7 +38,9 @@ import {
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
 import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
+import { useNow } from "@/lib/now";
 import { FreshRemoveButton, useRemoveFresh } from "@/renderer/FreshRemove";
+import { Badge, COMPACT_ROW_HEIGHT, dueTone, ListItem } from "@/renderer/ListItem";
 import { FILED_REST_MS } from "@/store/dock";
 import { useFreshRow } from "@/store/fresh";
 import { mergePending, useRoutedEntries } from "@/store/pending";
@@ -47,15 +51,19 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { QuietToast } from "@/ui/Toast";
-import { FONTS, GLANCE, HOME, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
+import { HOME, RADII, SPACE, TEXT, useInk } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
 import { rowsThatFit } from "./layout";
 import { homeStage, stillSaving, todayList, todoCard, todoList, type TodayItem, type TodayList } from "./today";
 
-const ROW_HEIGHT = GLANCE.row;
-/** The card's foot under its last row. */
-const CARD_FOOT = SPACE.sm;
+/** Every row's height: the compact list row's, with or without a second line, so the rows that fit are counted exactly. */
+const ROW_HEIGHT = COMPACT_ROW_HEIGHT;
+/**
+ * The head's one line (the heading role's line), held by its words' box (not the head, whose padding is in its height):
+ * a head still loading is as tall as a loaded one, so its rows land where the list's will.
+ */
+const HEAD_MIN = TEXT.heading.lineHeight;
 /** The longest a filed row waits for the list to show its entry. */
 const LIST_WAIT_MS = 4_000;
 
@@ -64,7 +72,7 @@ type Props = {
   collection: AppBundle["collections"][number];
   cards: readonly CaptureCard[];
   onDismiss: (key: string) => void;
-  /** Opens the app's full list (its data view). */
+  /** Opens the app's full list (its data view, on this table). */
   onOpenAll: () => void;
   /**
    * The height the card may take (pt): under the sheet, above the tab bar. It lists as many whole rows as fit, never a
@@ -75,14 +83,14 @@ type Props = {
 
 /**
  * How many rows the card has room for: from `room`, less its head and foot as drawn (they grow with the text size), in
- * rows as tall as its first one is drawn. At least one, so a capture on its way always shows.
+ * rows as tall as its first one is drawn (every row is as tall: ROW_HEIGHT, or more with larger text). At least one, so a capture on its way always shows.
  */
 function useRowRoom(room: number | undefined) {
-  const [head, setHead] = useState(48);
+  const [head, setHead] = useState(HEAD_MIN + SPACE.sm);
   const [row, setRow] = useState<number>(ROW_HEIGHT);
   const onHead = useCallback((e: LayoutChangeEvent) => setHead(e.nativeEvent.layout.height), []);
   const onRow = useCallback((e: LayoutChangeEvent) => setRow(Math.max(ROW_HEIGHT, e.nativeEvent.layout.height)), []);
-  const rows = room == null ? TODAY_ROWS : rowsThatFit(room - head - CARD_FOOT, row, 1, TODAY_ROWS);
+  const rows = room == null ? TODAY_ROWS : rowsThatFit(room - head, row, 1, TODAY_ROWS);
   return { rows, onHead, onRow };
 }
 
@@ -108,35 +116,36 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   // An entry just removed with its × leaves at once, before the list is read again.
   const items = list.items.filter((i) => !fresh.gone.has(i.id)).slice(0, Math.max(0, room - ghosts.length));
   const total = summary.data?.total;
-  // Until the list is read it is built from nothing: no total and no empty line ("0 open", "RM 0.00") before it lands.
+  // Until the list is read it is built from nothing: no empty line before it lands.
   const read = !loading && !failedRead;
   const empty = read && jobs.length === 0 && ghosts.length === 0 && list.items.length === 0;
 
   return (
     <View style={styles.card} testID="home-today">
-      <View style={styles.head} onLayout={onHead}>
-        <Text style={styles.headText} tone="ink3" numberOfLines={1} accessibilityRole="header">
-          {list.label}
-          {list.total && read ? (
-            <Text style={styles.headText} tone="ink2" tabular>
-              {` · ${list.total}`}
-            </Text>
-          ) : null}
-        </Text>
-        {total != null ? (
-          <PressableScale
-            onPress={onOpenAll}
-            accessibilityRole="link"
-            accessibilityLabel={`All ${total} in ${bundle.app.name}`}
-            testID="home-today-all"
-            style={styles.more}
-          >
-            <Text style={styles.headText} tone="ink3" tabular>
+      <View style={styles.head} onLayout={onHead} testID="home-today-head">
+        <View style={styles.title} accessible accessibilityRole="header">
+          <Text variant="heading" tone="ink3" accessibilityRole="none" numberOfLines={1}>
+            {`Recently in ${bundle.app.name}`}
+          </Text>
+        </View>
+        {/* One line high, centred on the heading's line; PressableScale grows its touch area to 44 pt. */}
+        <PressableScale
+          onPress={onOpenAll}
+          accessibilityRole="link"
+          accessibilityLabel={
+            total != null ? `${collection.label}, all ${total} in ${bundle.app.name}` : `All ${collection.label}`
+          }
+          accessibilityHint="Shows the full list"
+          testID="home-today-all"
+          style={styles.more}
+        >
+          {total != null ? (
+            <Text variant="label" tone="ink3" tabular style={styles.countText} numberOfLines={1}>
               {String(total)}
             </Text>
-            <Icon name="chevronRight" size={16} tone="ink3" strokeWidth={1.7} />
-          </PressableScale>
-        ) : null}
+          ) : null}
+          <Icon name="chevronRight" size={18} tone="ink3" strokeWidth={1.7} />
+        </PressableScale>
       </View>
       {jobs.map((card, i) => (
         <JobRow
@@ -147,12 +156,12 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           onLayout={i === 0 ? onRow : undefined}
         />
       ))}
-      {ghosts.map((p) => (
+      {ghosts.map((p, i) => (
         <Row key={p.captureId} lead={<Ring />} title={`“${p.transcript}”`} meta={NOTIFICATION_STATUS.working} />
       ))}
       {loading ? <Placeholder rows={Math.min(2, rows)} /> : null}
       {failedRead ? (
-        <View style={styles.row} testID="home-today-error">
+        <View style={[styles.row, styles.topLine]} testID="home-today-error">
           <Text tone="ink3" style={styles.text} numberOfLines={2}>
             {`${bundle.app.name} did not load.`}
           </Text>
@@ -162,9 +171,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
             accessibilityLabel={platformLabel("Try Again")}
             testID="home-today-retry"
           >
-            <Text style={styles.due} tone="ink">
-              {platformLabel("Try Again")}
-            </Text>
+            <Text variant="label">{platformLabel("Try Again")}</Text>
           </PressableScale>
         </View>
       ) : null}
@@ -178,7 +185,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
         />
       ))}
       {empty ? (
-        <View style={styles.row}>
+        <View style={[styles.row, styles.topLine]} testID="home-today-empty">
           <Text tone="ink3">{list.kind === "todo" ? "Nothing open" : "Nothing yet today"}</Text>
         </View>
       ) : null}
@@ -213,11 +220,13 @@ function useTodayRead(
   const overview = useOverviewData(bundle.app.slug, undefined, { enabled: todo != null });
   const result = todo ? overview.data?.components[todo.id] : undefined;
   const today = summary.data?.today;
+  // The badges read the clock: the list is made again as the minute turns ("40m left" goes red once it is late).
+  const now = useNow();
   const list = useMemo(() => {
     if (!todo) return todayList(collection, today ?? NO_ENTRIES);
     const due = result?.ok ? (result.data as ComponentDataByType["upcoming"]) : [];
-    return todoList(collection, todo, due, bundle.today);
-  }, [todo, collection, today, result, bundle.today]);
+    return todoList(collection, todo, due, now);
+  }, [todo, collection, today, result, now]);
   const query = todo ? overview : summary;
   return {
     list,
@@ -237,8 +246,12 @@ export function TodayCardLoading({ cards, onDismiss, room: space }: Pick<Props, 
   const jobs = [...cards].reverse().slice(0, rows);
   return (
     <View style={styles.card} testID="home-today-loading-card">
-      <View style={styles.head} onLayout={onHead} />
-      {jobs.map((card) => (
+      <View style={styles.head} onLayout={onHead} testID="home-today-head">
+        <View style={styles.title}>
+          <Skeleton height={14} radius={RADII.sm} style={styles.headBar} />
+        </View>
+      </View>
+      {jobs.map((card, i) => (
         <JobRow key={card.key} card={card} onDismiss={onDismiss} listAt={0} />
       ))}
       {jobs.length < rows ? <Placeholder rows={Math.min(2, rows - jobs.length)} /> : null}
@@ -258,10 +271,8 @@ const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRo
   const fresh = useFreshRow(item.id);
   const amount = item.trailing ? (
     todo ? (
-      // Late reads in the words ("2d overdue"), as the design keeps every due label quiet on the band.
-      <Text style={styles.due} tone="ink2" numberOfLines={1} accessible={false}>
-        {item.trailing}
-      </Text>
+      // The due badge as the list views draw it: late in red, due within the day amber, later grey.
+      <Badge tone={dueTone(item.due ?? "later")}>{item.trailing}</Badge>
     ) : (
       <Text tabular numberOfLines={1} accessible={false}>
         {item.trailing}
@@ -279,7 +290,7 @@ const ItemRow = memo(function ItemRow({ item, todo, onRemove, onLayout }: ItemRo
         lead={todo ? <Icon name="circle" size={20} tone="ink3" strokeWidth={1.5} /> : null}
         title={item.title}
         meta={item.meta}
-        trailingLabel={item.trailing}
+        trailingLabel={item.trailingLabel ?? item.trailing}
         trailing={
           <>
             {amount}
@@ -384,28 +395,21 @@ type RowProps = {
   testID?: string;
 };
 
+/** One row of the card: the list rows every list view draws (renderer/ListItem.tsx), compact so more of them fit. */
 function Row({ lead, title, meta, metaTone = "ink3", trailing, label, trailingLabel, testID }: RowProps) {
   return (
-    <View style={styles.row}>
-      <View
-        style={styles.body}
-        accessible
-        accessibilityLabel={label ?? [title, meta, trailingLabel].filter(Boolean).join(", ")}
-        accessibilityLiveRegion={testID ? "polite" : undefined}
-        testID={testID}
-      >
-        <View style={styles.lead}>{lead}</View>
-        <View style={styles.text}>
-          <Text numberOfLines={1}>{title}</Text>
-          {meta ? (
-            <Text variant="caption" tone={metaTone} numberOfLines={1}>
-              {meta}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-      {trailing}
-    </View>
+    <ListItem
+      lead={lead}
+      title={title}
+      secondary={meta}
+      secondaryTone={metaTone}
+      trailing={trailing}
+      topLine
+      pad="compact"
+      accessibilityLabel={label ?? [title, meta, trailingLabel].filter(Boolean).join(", ")}
+      live={!!testID}
+      testID={testID}
+    />
   );
 }
 
@@ -445,8 +449,7 @@ function Placeholder({ rows = 2 }: { rows?: number }) {
   return (
     <View testID="home-today-loading">
       {Array.from({ length: rows }, (_, i) => i).map((i) => (
-        <View key={i} style={styles.row}>
-          <View style={styles.lead} />
+        <View key={i} style={[styles.row, styles.topLine]}>
           <Skeleton height={14} radius={RADII.sm} style={styles.bar} />
         </View>
       ))}
@@ -456,29 +459,26 @@ function Placeholder({ rows = 2 }: { rows?: number }) {
 
 // The list is short (as many rows as fit, TODAY_ROWS at most) and never scrolls: plain views, no list virtualisation.
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: SPACE.md,
-    paddingHorizontal: SPACE.md,
-    paddingBottom: CARD_FOOT,
-    borderRadius: RADII.lg,
-    borderCurve: "continuous",
-    backgroundColor: HOME.card,
-  },
+  // No card: the list sits on the band, its edges level with the switcher's.
+  card: { marginHorizontal: SPACE.md },
+  // Its one line and the count beside it; the first row's top line parts it from the rows.
   head: {
-    minHeight: 48,
-    paddingTop: SPACE.md,
+    paddingBottom: SPACE.sm,
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
     gap: SPACE.sm,
   },
-  headText: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20 },
-  more: { flexDirection: "row", alignItems: "center", gap: SPACE.xs },
+  // One line tall whatever it holds (HEAD_MIN): the loading bar sits in its middle.
+  title: { flex: 1, minWidth: 0, minHeight: HEAD_MIN, justifyContent: "center" },
+  headBar: { width: 140 },
+  // As tall as the heading's line, so the head stays one line high.
+  more: { height: HEAD_MIN, flexDirection: "row", alignItems: "center", gap: SPACE.xs },
+  countText: { maxWidth: 100 },
   row: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: SPACE.sm },
-  body: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: SPACE.sm },
-  lead: { width: 20, alignItems: "center" },
+  // The rows' 1 pt top line (ListItem `topLine`) on the empty, failed and loading rows too.
+  topLine: { borderTopWidth: 1, borderTopColor: HOME.hairline },
   text: { flex: 1, minWidth: 0 },
-  due: { fontFamily: FONTS.medium, fontSize: TYPE.md, lineHeight: 20 },
   dismiss: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   bar: { flex: 1 },
 });

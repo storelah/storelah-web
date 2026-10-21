@@ -4,20 +4,20 @@ import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
 import { HugeiconsIcon } from "@hugeicons/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { useEffect, type ReactNode } from "react";
-import { Text as RNText } from "react-native";
+import type { ReactNode } from "react";
+import { Text as RNText, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { HomeScreen } from "@/features/home/HomeScreen";
-import { TopSheet } from "@/features/home/TopSheet";
+import { TodayCardLoading } from "@/features/home/TodayCard";
 import { qk } from "@/lib/api/queries/keys";
 import { useHomeStore } from "@/store/home";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
+import { TEXT } from "@/ui/tokens";
 
 const mockPush = jest.fn();
-const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
 const mockListeners: Record<string, ((e: { data?: { closing?: boolean } }) => void)[]> = {};
 const mockNavigation = {
   addListener: (type: string, cb: (e: { data?: { closing?: boolean } }) => void) => {
@@ -30,8 +30,9 @@ const mockNavigation = {
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
   useNavigation: () => mockNavigation,
-  useFocusEffect: (effect: () => void | (() => void)) => {
-    mockUseEffect(() => effect(), [effect]);
+  useFocusEffect: function useFocusEffect(effect: () => void | (() => void)) {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react");
+    useEffect(() => effect(), [effect]);
   },
 }));
 // An iPhone's 393 × 852 pt screen (the sheet's cap and Today's room are measured against it).
@@ -50,6 +51,11 @@ jest.mock("@/features/capture/Dock", () => {
   return { useDock: () => ({ phase: mockPhase, queue: null, meter }) };
 });
 jest.mock("@/features/capture/queue", () => ({ useCaptureCards: () => mockCards }));
+// The due badges read the clock: pinned to 10:00 on TODAY.
+jest.mock("@storelah/shared/render/due", () => ({
+  ...jest.requireActual("@storelah/shared/render/due"),
+  appNow: () => "2026-10-16T10:00",
+}));
 
 const ISO = "2026-10-01T00:00:00Z";
 const field = (key: string, type: string, position: number, options: Record<string, unknown> = {}) => ({
@@ -111,6 +117,8 @@ let mockPending: { captureId: string; transcript: string }[] = [];
 /** Today's entries the summary returns (one by default). */
 let todayRows: { id: string; seq: number; source: string; data: Record<string, unknown> }[] | null = null;
 let seedSummary = true;
+/** The to-do app's Overview batch (its list): left unseeded, its list is still loading. */
+let seedTodos = true;
 /** Money's Overview has a figure card, so its glance reads the batch (left unseeded). */
 let moneyGlance = false;
 function seed() {
@@ -154,26 +162,27 @@ function seed() {
     ),
   );
   // The to-do list is the Upcoming card's own rows, from the Overview batch.
-  client.setQueryData(qk.appData("todos", []), {
-    components: {
-      next: {
-        ok: true,
-        data: [
-          {
-            id: "t1",
-            title: "Renew road tax",
-            date: "2026-10-17",
-            time: null,
-            status: "todo",
-            overdue: false,
-            total: 4,
-          },
-        ],
+  if (seedTodos)
+    client.setQueryData(qk.appData("todos", []), {
+      components: {
+        next: {
+          ok: true,
+          data: [
+            {
+              id: "t1",
+              title: "Renew road tax",
+              date: "2026-10-17",
+              time: null,
+              status: "todo",
+              overdue: false,
+              total: 4,
+            },
+          ],
+        },
       },
-    },
-    today: TODAY,
-    filters: [],
-  });
+      today: TODAY,
+      filters: [],
+    });
   // Today's entries and the day's sum come with the table's summary (todayEntries on the server).
   if (seedSummary)
     client.setQueryData(qk.collectionSummary("c-exp"), {
@@ -214,11 +223,37 @@ beforeEach(() => {
   mockCards = [];
   mockPending = [];
   seedSummary = true;
+  seedTodos = true;
   moneyGlance = false;
   todayRows = null;
   mockPush.mockClear();
   useHomeStore.setState({ focused: false, slug: null });
 });
+
+type ReactTestInstance = ReturnType<typeof screen.getByTestId>;
+
+/** The host element a component draws (its first host descendant, or itself). */
+const hostOf = (node: ReactTestInstance): ReactTestInstance =>
+  typeof node.type === "string" ? node : hostOf(node.children[0] as ReactTestInstance);
+/**
+ * How tall Today's head is drawn at the default text size, as Yoga lays it out (border-box: a minHeight includes the
+ * padding): its words stacked (a line's lineHeight, a bar's height) in their box, the link beside them, plus the padding.
+ */
+function headHeight(head: ReactTestInstance) {
+  const box = (n: ReactTestInstance) => StyleSheet.flatten(n.props.style) ?? {};
+  const [title, more] = head.children.map((c) => hostOf(c as ReactTestInstance));
+  const words = title.children
+    .map((c) => hostOf(c as ReactTestInstance))
+    .reduce((sum, n) => sum + Number(String(n.type) === "Text" ? box(n).lineHeight : box(n).height), 0);
+  // The loading head has no link.
+  const link = more ? Number(box(more).minHeight ?? 0) : 0;
+  const inner = Math.max(Number(box(title).minHeight ?? 0), words, link);
+  const pad = box(head);
+  return Math.max(
+    Number(pad.minHeight ?? 0),
+    inner + Number(pad.paddingTop ?? pad.paddingVertical ?? 0) + Number(pad.paddingBottom ?? pad.paddingVertical ?? 0),
+  );
+}
 
 describe("Home", () => {
   it("shows the first app's Today, and opens the app and its full list", () => {
@@ -229,32 +264,31 @@ describe("Home", () => {
     expect(within(screen.getByTestId("home-switcher")).UNSAFE_queryAllByType(HugeiconsIcon)).toHaveLength(0);
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.getByText("Teh tarik")).toBeOnTheScreen();
-    // The day's total is the server's sum over every entry of the day, not the rows the card lists.
-    expect(screen.getAllByText(/RM\s121\.00/).length).toBeGreaterThan(0);
     expect(screen.getByText("Cash")).toBeOnTheScreen();
     fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
     // Out of the sheet: the page fades in over it (app/(tabs)/apps/_layout.tsx reads `from`).
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money?from=sheet");
-    fireEvent(screen.getByRole("link", { name: "All 19 in Money" }), "accessibilityAction", {
+    fireEvent(screen.getByRole("link", { name: "Expenses, all 19 in Money" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
-    expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data");
+    // My data on the table the link names, whichever one was picked there last.
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data&table=expenses");
   });
 
   it("holds its words to TEXT_SCALE_CAP under Dynamic Type, so the largest sizes are not cut off", () => {
     show();
     // The sheet's date row, a Today row and its head: laid out in fixed shares of the screen, so capped.
-    for (const text of [screen.getByText("Teh tarik"), screen.getByText("Cash"), ...screen.getAllByText(/RM\s121\.00/)])
+    for (const text of [screen.getByText("Teh tarik"), screen.getByText("Cash"), screen.getByText("Recently in Money")])
       expect(text.props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
     for (const text of within(screen.getByTestId("home-date")).UNSAFE_getAllByType(RNText))
       expect(text.props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
   });
 
-  it("lists as many of today's entries as fit under the sheet, fewer as the sheet grows to its cap", () => {
-    // An 852 pt screen: the sheet's own parts take 175 pt (59 status bar, 44 header, 12 + 8 above and below the
-    // glance, 48 date row, 4 foot), so its cap (55 %, 468.6 pt) leaves the glance 293.6 pt.
+  it("holds the sheet at one height whatever the glance holds, scrolling a tall glance inside it", () => {
+    // An 852 pt screen: the sheet is 55 % of it, 469 pt. Its own parts take 193 pt (59 status bar, 62 for the date
+    // with the wordmark beside it, 44 for "Open Money", two 8 pt steps and the 12 pt foot), leaving the glance 276 pt.
     todayRows = Array.from({ length: 8 }, (_, i) => ({
       id: `r${i}`,
       seq: 20 - i,
@@ -262,42 +296,39 @@ describe("Home", () => {
       data: { date: TODAY, item: `Entry ${i}`, amount: 2, payment: "cash" },
     }));
     show();
+    const sheet = () => screen.getByTestId("home-sheet");
     const listed = () => within(screen.getByTestId("home-today")).queryAllByText(/^Entry \d$/).length;
     const glance = (height: number) =>
       act(() => {
+        fireEvent(screen.getByTestId("home-glance-box"), "layout", { nativeEvent: { layout: { height: 276 } } });
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // A short glance (120 pt): 852 − 295 sheet − 94 down to the orb's top = 463 pt of band, less the 36 pt switcher
-    // and the 20, 12 and 24 pt gaps: 371 pt, less the card's head and foot: 6 rows.
+    // The band: 852 − 469 sheet − 94 down to the orb's top = 289 pt, less the 44 pt switcher and the 17, 12 and 24 pt
+    // gaps: 192 pt, less the card's 30 pt head: 2 whole rows of 56 pt, never most of a third.
     glance(120);
-    expect(listed()).toBe(6);
+    expect(sheet()).toHaveStyle({ height: 469 });
+    expect(listed()).toBe(2);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
-    // A tall one stops at the cap and scrolls inside the sheet (its foot fades): 3 whole rows, never half of a fourth.
+    // A tall glance changes nothing below: it scrolls inside the sheet, its foot fading.
     glance(600);
-    expect(listed()).toBe(3);
+    expect(sheet()).toHaveStyle({ height: 469 });
+    expect(listed()).toBe(2);
     expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
   });
 
-  it("keeps the band's spacing fixed and grows the sheet so a short card ends 24 pt over the orb", () => {
+  it("keeps the band's spacing fixed", () => {
     show();
     const gaps = screen.getAllByTestId("home-band-gap");
-    // Sheet to switcher 20 pt, switcher to card 12 pt; the foot runs to the bar's top edge, 20 pt at least (the orb
+    // Sheet to switcher 17 pt, switcher to card 12 pt (an even 18 pt to the eye round the pill); the foot runs to the bar's top edge, 20 pt at least (the orb
     // sits 4 pt into the 64 pt pill).
     expect(gaps).toHaveLength(3);
-    expect(gaps[0]).toHaveStyle({ height: 20 });
+    expect(gaps[0]).toHaveStyle({ height: 17 });
     expect(gaps[1]).toHaveStyle({ height: 12 });
     expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 20 });
     // The page runs to the bar's top edge (64 pt pill over the 34 pt home indicator), not to the inset rows clear.
     expect(screen.getByTestId("home-scroll").props.contentContainerStyle).toEqual(
       expect.arrayContaining([{ flexGrow: 1 }, { paddingBottom: 98 }]),
     );
-    act(() => {
-      fireEvent(screen.getByTestId("home-today-slot"), "layout", { nativeEvent: { layout: { height: 150 } } });
-      fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height: 120 } } });
-    });
-    // 852 − 94 down to the orb = 758; less 20 + 36 + 12, the 150 pt card and 24: the sheet is held at 516 pt, over its
-    // own 295 (how the sheet shares that out is sheetFill's, features/home/layout.ts).
-    expect(screen.UNSAFE_getByType(TopSheet).props.floor).toBe(516);
   });
 
   it("selects another app from the switcher and lists its open tasks", () => {
@@ -309,13 +340,61 @@ describe("Home", () => {
     });
     expect(useHomeStore.getState().slug).toBe("todos");
     expect(screen.getByRole("tab", { name: "To-dos", selected: true })).toBeOnTheScreen();
-    expect(screen.getByText("To do · 4 open")).toBeOnTheScreen();
+    expect(screen.getByText("Recently in To-dos")).toBeOnTheScreen();
+    expect(screen.queryByText("4 open")).toBeNull();
     // The sheet's glance draws the same Upcoming card: the Today card lists its rows too.
     const today = within(screen.getByTestId("home-today"));
     expect(today.getByText("Renew road tax")).toBeOnTheScreen();
-    expect(today.getByText("Tomorrow")).toBeOnTheScreen();
+    // Due tomorrow (a date, no time): a day left, in grey.
+    expect(today.getByText("1d left")).toBeOnTheScreen();
     // The card's rows come from the Overview batch: the to-do table itself is never paged through.
     expect(client?.getQueryState(qk.collectionRows("c-tasks"))).toBeUndefined();
+  });
+
+  it("ends the switcher with + New, which opens Build's templates without selecting anything", () => {
+    show();
+    const names = within(screen.getByTestId("home-switcher"));
+    expect(names.getByText("+ New")).toBeOnTheScreen();
+    // Smaller and quieter than the app names (the label role, not the title), so it never reads as an app.
+    expect(names.getByText("+ New")).toHaveStyle({ fontSize: TEXT.label.fontSize, fontFamily: TEXT.label.fontFamily });
+    expect(names.getByText("Money")).toHaveStyle({ fontSize: TEXT.title.fontSize });
+    // The selected name sits on a glass pill; "+ New" never does.
+    expect(screen.getByTestId("home-switcher-pill")).toBeOnTheScreen();
+    // The reference's 42 pt pill (the name's 30 pt line, 6 pt over and under), centred in a 44 pt row of targets.
+    expect(screen.getByTestId("home-switcher-glass")).toHaveStyle({ height: 42 });
+    expect(screen.getByTestId("home-switcher")).toHaveStyle({ minHeight: 44 });
+    fireEvent(screen.getByRole("button", { name: "New app" }), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
+    // The same screen Apps' "+" opens: Build, its templates first.
+    expect(mockPush).toHaveBeenLastCalledWith("/build");
+    expect(useHomeStore.getState().slug).not.toBe("new");
+    expect(screen.getByRole("tab", { name: "Money", selected: true })).toBeOnTheScreen();
+    // Only the apps are tabs (and bin names): "+ New" is a button beside them.
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+  });
+
+  it("heads the sheet with the day in words and ends it with Open and the app's name", () => {
+    show();
+    const date = within(screen.getByTestId("home-date"));
+    expect(date.getByText("Friday")).toBeOnTheScreen();
+    expect(date.getByText("16 October")).toBeOnTheScreen();
+    expect(screen.getByTestId("home-date").props.accessibilityLabel).toBe("Friday, 16 October");
+    expect(screen.getByTestId("home-open")).toBeOnTheScreen();
+    expect(screen.getByText("Open Money")).toBeOnTheScreen();
+    expect(screen.queryByText("View more")).toBeNull();
+  });
+
+  it("titles Today in one line, Recently in <app>, with the table's count beside it as a link to its full list", () => {
+    show();
+    const today = within(screen.getByTestId("home-today"));
+    expect(today.getByRole("header")).toHaveTextContent(/^Recently in Money$/);
+    expect(within(today.getByTestId("home-today-all")).getByText("19")).toBeOnTheScreen();
+    // On the heading's one line: as tall as it, so the head stays one line high.
+    expect(today.getByTestId("home-today-all")).toHaveStyle({ height: TEXT.heading.lineHeight });
+    expect(today.queryByText(/Today ·/)).toBeNull();
+    expect(today.queryByText("Expenses")).toBeNull();
+    expect(today.queryByText(/logs?/i)).toBeNull();
   });
 
   it("draws a capture on its way as a row at the top of Today, with its step in the floating card's words", () => {
@@ -343,23 +422,26 @@ describe("Home", () => {
       createdAt: 0,
       ...over,
     });
-    mockCards = [
-      ended("n", "twenty", { held: true, needs: "choose", error: NEEDS_NOTICE }),
-      ended("x", "teh o", { discarded: true }),
-      ended("f", "zxq", { error: "Nothing was heard." }),
-    ];
-    show();
     const marks = (key: string) =>
       within(screen.getByTestId(`job-card-${key}`))
         .UNSAFE_getAllByType(HugeiconsIcon)
         .map((i) => i.props.icon);
-    expect(marks("n")).toContain(HelpCircleIcon);
+    // Two at a time: the band under the fixed sheet has room for two rows on this screen.
+    mockCards = [ended("x", "teh o", { discarded: true })];
+    show();
     expect(marks("x")).toContain(MinusSignIcon);
+    expect(marks("x")).not.toContain(CancelCircleIcon);
+    expect(within(screen.getByTestId("job-card-x")).getByText("Discarded")).toBeOnTheScreen();
+    screen.unmount();
+    mockCards = [
+      ended("n", "twenty", { held: true, needs: "choose", error: NEEDS_NOTICE }),
+      ended("f", "zxq", { error: "Nothing was heard." }),
+    ];
+    show();
+    expect(marks("n")).toContain(HelpCircleIcon);
     expect(marks("f")).toContain(CancelCircleIcon);
     expect(marks("n")).not.toContain(CancelCircleIcon);
-    expect(marks("x")).not.toContain(CancelCircleIcon);
     expect(screen.getByText(`Choose where to save. ${NEEDS_NOTICE}`)).toBeOnTheScreen();
-    expect(within(screen.getByTestId("job-card-x")).getByText("Discarded")).toBeOnTheScreen();
     expect(screen.getByText("Couldn't save. Nothing was heard.")).toBeOnTheScreen();
   });
 
@@ -391,7 +473,7 @@ describe("Home", () => {
     expect(screen.getAllByText("“teh tarik ringgit two”")).toHaveLength(1);
     // Still being saved, as its Notifications row says it, on its one row (no "Saved" yet: it has not landed).
     expect(screen.getAllByText("Saving…")).toHaveLength(1);
-    expect(screen.queryByText(/^Saved/)).toBeNull();
+    expect(screen.queryByText(/^Saved to /)).toBeNull();
   });
 
   it("words an entry still being saved from elsewhere as its own capture's row would", () => {
@@ -410,19 +492,64 @@ describe("Home", () => {
     expect(screen.queryByTestId("home-today")).toBeNull();
   });
 
-  it("heads Today without a total until its list is read, never a zero figure", () => {
+  it("heads Today with the app's name alone while its list is read, never a zero figure", () => {
     seedSummary = false;
     const before = globalThis.fetch;
     globalThis.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
     try {
       show();
       expect(screen.getByTestId("home-today")).toBeOnTheScreen();
-      expect(screen.getByText("Today")).toBeOnTheScreen();
+      expect(screen.getByText("Recently in Money")).toBeOnTheScreen();
       expect(screen.queryByText(/RM 0\.00/)).toBeNull();
       expect(screen.queryByText("Nothing yet today")).toBeNull();
     } finally {
       globalThis.fetch = before;
     }
+  });
+
+  it("draws Today's head as tall loading as loaded, so its rows do not jump when the list lands", () => {
+    seedSummary = false;
+    seedTodos = false;
+    const before = globalThis.fetch;
+    globalThis.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    try {
+      const heights: number[] = [];
+      // The app still loading: one bar.
+      const loading = render(<TodayCardLoading cards={[]} onDismiss={() => {}} room={400} />);
+      heights.push(headHeight(screen.getByTestId("home-today-head")));
+      loading.unmount();
+      // Money's list still loading.
+      show();
+      heights.push(headHeight(screen.getByTestId("home-today-head")));
+      // To-dos' list still loading.
+      act(() => {
+        fireEvent(screen.getByRole("tab", { name: "To-dos" }), "accessibilityAction", {
+          nativeEvent: { actionName: "activate" },
+        });
+      });
+      expect(screen.getByText("Recently in To-dos")).toBeOnTheScreen();
+      heights.push(headHeight(screen.getByTestId("home-today-head")));
+      // Loaded.
+      screen.unmount();
+      seedSummary = true;
+      seedTodos = true;
+      useHomeStore.setState({ slug: null });
+      show();
+      expect(screen.getByText("Teh tarik")).toBeOnTheScreen();
+      heights.push(headHeight(screen.getByTestId("home-today-head")));
+      // The heading's one 22 pt line over 8 pt of padding, every time.
+      expect(heights).toEqual([30, 30, 30, 30]);
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
+
+  it('heads an empty day with just its one line, no zero total over "Nothing yet today"', () => {
+    todayRows = [];
+    show();
+    expect(screen.getByText("Nothing yet today")).toBeOnTheScreen();
+    expect(screen.getByText("Recently in Money")).toBeOnTheScreen();
+    expect(screen.queryByText(/RM\s0\.00/)).toBeNull();
   });
 
   it("says when today's entries did not load, instead of showing an empty day", async () => {
