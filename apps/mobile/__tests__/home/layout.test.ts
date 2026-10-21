@@ -15,8 +15,10 @@ import {
   SHEET_HEADER,
   SHEET_HEADER_HEIGHT,
   sheetHeight,
+  sheetShare,
   todayRoom,
 } from "@/features/home/layout";
+import { DOCK_HEIGHT, dockBottom } from "@/features/shell/FloatingTabBar";
 import { WIDGET } from "@/ui/tokens";
 
 describe("SHEET_GLANCE_TOP", () => {
@@ -29,10 +31,16 @@ describe("SHEET_GLANCE_TOP", () => {
 });
 
 describe("sheetHeight", () => {
-  it("is one fixed share of the screen, whatever the glance holds", () => {
-    expect(HOME_SHEET_SHARE).toBe(0.59);
-    expect(sheetHeight(852)).toBe(503);
+  it("is one fixed share of the screen, whatever the glance holds: the larger share from 850 pt up", () => {
+    expect(HOME_SHEET_SHARE).toEqual({ tall: 0.59, short: 0.55, from: 850 });
+    expect(sheetShare(874)).toBe(0.59);
+    expect(sheetShare(850)).toBe(0.59);
+    expect(sheetShare(849)).toBe(0.55);
+    expect(sheetShare(667)).toBe(0.55);
     expect(sheetHeight(874)).toBe(516);
+    expect(sheetHeight(852)).toBe(503);
+    expect(sheetHeight(812)).toBe(447);
+    expect(sheetHeight(667)).toBe(367);
   });
 
   it("scrolls the glance only when its cards are taller than its box", () => {
@@ -58,22 +66,32 @@ describe("rowsThatFit", () => {
 });
 
 describe("todayRoom", () => {
+  // The band's room on a screen: under the sheet down to the dock's top (its height and its gap over the home
+  // indicator), as HomeScreen measures it.
+  const band = (screen: number, insetBottom: number) => screen - sheetHeight(screen) - (DOCK_HEIGHT + dockBottom(insetBottom));
+  // Whole 47 pt band rows (EntryRow and TaskRow at size "band") under the card's 30 pt head, beside the 44 pt switcher.
+  const rows = (screen: number, insetBottom: number) =>
+    rowsThatFit(todayRoom(band(screen, insetBottom), 44) - 30, WIDGET.row.band, 1, 8);
+
   it("leaves the card the band down to the orb less the switcher and the fixed gaps (11, 12, 24)", () => {
-    // iPhone 18 Pro (874 pt): the dock's top 94 pt over the foot and a 470 pt sheet leave 310 pt.
     // 11 pt over the switcher's 44 pt row puts its 42 pt pill 12 pt under the sheet's edge.
     expect(HOME_BAND).toEqual({ aboveSwitcher: 11, belowSwitcher: 12, aboveOrb: 24 });
-    expect(todayRoom(874 - 94 - 470, 36)).toBe(227);
+    // iPhone 18 Pro (874 pt, 34 pt home indicator): 874 − 516 sheet − 85 to the dock's top = 273 pt, less 44 + 11 +
+    // 12 + 24 = 182 pt.
+    expect(DOCK_HEIGHT + dockBottom(34)).toBe(85);
+    expect(band(874, 34)).toBe(273);
+    expect(todayRoom(band(874, 34), 44)).toBe(182);
   });
 
   it("fits fewer whole rows on a smaller screen, at least one, and is never negative", () => {
-    // A 460 pt sheet and the 44 pt switcher: iPhone 18 Pro (874 pt) leaves the card 229 pt, an 812 pt screen 62 pt
-    // less, so the 47 pt band rows (EntryRow and TaskRow at size "band", with or without a second line) under a 30 pt
-    // head drop from 4 to 2.
-    const pro = rowsThatFit(todayRoom(874 - 94 - 460, 44) - 30, WIDGET.row.band, 1, 8);
-    const small = rowsThatFit(todayRoom(812 - 94 - 460, 44) - 30, WIDGET.row.band, 1, 8);
     expect(WIDGET.row.band).toBe(47);
-    expect(pro).toBe(4);
-    expect(small).toBe(2);
+    // 874 pt: 152 pt under the head, 3 rows. 852 pt (503 pt sheet): 143 pt, 3 rows.
+    expect(rows(874, 34)).toBe(3);
+    expect(rows(852, 34)).toBe(3);
+    // 812 pt with the smaller share (447 pt sheet): 159 pt, still 3 (the larger share would leave 2).
+    expect(rows(812, 34)).toBe(3);
+    // 667 pt, no home indicator (the dock 12 pt over the edge), 367 pt sheet: 98 pt, 2 rows.
+    expect(rows(667, 0)).toBe(2);
     expect(todayRoom(100, 36)).toBe(17);
     expect(todayRoom(40, 36)).toBe(0);
   });
@@ -103,7 +121,7 @@ describe("scroll anchors", () => {
 
 describe("the band's drawer", () => {
   it("travels from its resting top to just under the status bar", () => {
-    expect(drawerLift(469, 59)).toBe(410);
+    expect(drawerLift(503, 59)).toBe(444);
     expect(drawerLift(40, 59)).toBe(0);
   });
 

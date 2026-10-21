@@ -4,11 +4,20 @@
 import type { ScrollAnchor } from "@/store/home";
 import { GLANCE, SPACE, TEXT } from "@/ui/tokens";
 
-/** The top sheet's share of the screen's height: one fixed height, whatever the app. */
-export const HOME_SHEET_SHARE = 0.59;
+/**
+ * The top sheet's share of the screen's height, one fixed height whatever the app: on a tall screen (`from` pt and up,
+ * the 6.1" Pro class) enough for a template's two cards (the mock's sheet is about 510 pt of 852); on a shorter one
+ * the smaller share, so the band under it keeps its rows (an 812 pt screen three, a 667 pt one two).
+ */
+export const HOME_SHEET_SHARE = { tall: 0.59, short: 0.55, from: 850 } as const;
+
+/** The sheet's share on a screen this tall (pt). */
+export function sheetShare(screen: number): number {
+  return screen >= HOME_SHEET_SHARE.from ? HOME_SHEET_SHARE.tall : HOME_SHEET_SHARE.short;
+}
 
 /** The top sheet's height (pt) on a screen this tall: the glance scrolls inside it when its cards are taller. */
-export function sheetHeight(screen: number, share = HOME_SHEET_SHARE): number {
+export function sheetHeight(screen: number, share = sheetShare(screen)): number {
   return Math.round(screen * share);
 }
 
