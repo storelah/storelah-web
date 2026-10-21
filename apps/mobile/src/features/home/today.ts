@@ -122,16 +122,29 @@ export function bandSource(col: Collection, components: readonly Comp[]): Comp |
 /** The band's tones for a due badge (dueBand): late red, today amber, later grey, as the list badges draw them. */
 const BAND_TONE = { bad: "late", warn: "soon", neutral: "later" } as const;
 
+/** No ids: what nothing is leaving. */
+const NO_IDS: ReadonlySet<string> = new Set();
+
 /**
  * The band's list from a widget's data: a to-do's open items, overdue first (openItems), each with its due badge ("1d
  * ago", "Today", "Tomorrow"); an entry list's newest rows with their detail line and value ("Food · Cash", "RM 9.50").
  */
-export function widgetList(col: Collection, widget: Comp, data: WidgetData, today: string, now: string): TodayList {
+export function widgetList(
+  col: Collection,
+  widget: Comp,
+  data: WidgetData,
+  today: string,
+  now: string,
+  leaving: ReadonlySet<string> = NO_IDS,
+): TodayList {
   const cfg = widget.config as WidgetConfig;
   if (data.kind === "open_items" || data.kind === "item_board") {
+    // A row checked off here stays in place, as it was, while its check rests and it fades (`leaving`), though the
+    // cached item already reads done (the change shows at once in every widget); then the band lets it go.
+    const items = leaving.size ? data.items.map((i) => (i.done && leaving.has(i.id) ? { ...i, done: false } : i)) : data.items;
     return {
       kind: "todo",
-      items: openItems(data.items, today).next.map((item) => {
+      items: openItems(items, today).next.map((item) => {
         const due = item.due ? dueBand(now, { date: item.due, time: item.time }) : null;
         return {
           id: item.id,
@@ -170,8 +183,10 @@ export function widgetHeld(
   data: WidgetData | null,
   tableRows: readonly TableRow[],
   paging: boolean,
+  leaving: ReadonlySet<string> = NO_IDS,
 ): Set<string> {
-  const ids = new Set<string>();
+  // A row on its way out (checked here, its check resting and fading) is held until it has left (onLeft).
+  const ids = new Set<string>(leaving);
   if (data && (data.kind === "open_items" || data.kind === "item_board")) {
     for (const r of data.items) if (!r.done) ids.add(r.id);
     const cfg = widget.config as WidgetConfig;
@@ -200,20 +215,26 @@ export function pagedTodoList(
   tableRows: readonly TableRow[],
   today: string,
   now: string,
+  leaving: ReadonlySet<string> = NO_IDS,
 ): TodayList {
   const cfg = widget.config as WidgetConfig;
   const listed = new Set(data.items.map((i) => i.id));
+  // A paged row on its way out stays as it was, open, like the widget's own (widgetList).
+  const rows =
+    leaving.size && cfg.doneField
+      ? tableRows.map((r) => (leaving.has(r.id) ? { ...r, data: { ...r.data, [cfg.doneField as string]: false } } : r))
+      : tableRows;
   const dueType = col.fields.find((f) => f.key === cfg.dueField)?.type;
   const rest =
     cfg.titleField && cfg.dueField && cfg.doneField
       ? openItemsFromRows(
-          tableRows,
+          rows,
           { titleField: cfg.titleField, dueField: cfg.dueField, doneField: cfg.doneField },
           dueType,
           listed,
         )
       : [];
-  return widgetList(col, widget, { ...data, items: [...data.items, ...rest] }, today, now);
+  return widgetList(col, widget, { ...data, items: [...data.items, ...rest] }, today, now, leaving);
 }
 
 /** `s` without the ids `held` no longer holds (the same set when it keeps them all). */

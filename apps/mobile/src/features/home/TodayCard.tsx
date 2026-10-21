@@ -201,6 +201,8 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const open = drawer?.open ?? false;
   const reduced = useReducedMotion();
   const summary = useCollectionSummary(collection.id);
+  /** Checked: its check is filled and it is on its way out (kept in the list, as it was, until it has left). */
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(NONE);
   const {
     list,
     checks,
@@ -210,7 +212,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     retry,
     more,
     held,
-  } = useTodayRead(bundle, collection, summary, open);
+  } = useTodayRead(bundle, collection, summary, open, leaving);
   const routed = useRoutedEntries();
   const fresh = useRemoveFresh(collection.id);
   const listRef = useRef<FlashListRef<Entry>>(null);
@@ -219,8 +221,6 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   // "status".
   const rule = useMemo(() => (checks ? todoRule(collection, checks) : null), [checks, collection]);
   const { mutateAsync: change } = useUpdateRecord();
-  /** Checked: its check is filled and it is on its way out. */
-  const [leaving, setLeaving] = useState<ReadonlySet<string>>(NONE);
   /** Out of the open list (until it is read again without them). */
   const [left, setLeft] = useState<ReadonlySet<string>>(NONE);
   // Once no read holds an entry any more it is forgotten here, so one reopened elsewhere later shows again (adjusted
@@ -290,6 +290,8 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
       listRef.current?.prepareForLayoutAnimationRender();
       if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(200, "easeInEaseOut", "opacity"));
       setLeft((s) => withId(s, id));
+      // It has left: from here on the reads decide (a done item is no longer listed; `left` is let go once unheld).
+      setLeaving((s) => withoutId(s, id));
     },
     [reduced],
   );
@@ -566,6 +568,8 @@ function useTodayRead(
   collection: Props["collection"],
   summary: ReturnType<typeof useCollectionSummary>,
   open: boolean,
+  /** Rows checked off here and still on their way out: listed as they were, and held, until they have left. */
+  leaving: ReadonlySet<string>,
 ): TodayRead {
   const widget = useMemo(() => bandSource(collection, bundle.components), [collection, bundle.components]);
   const todo = useMemo(
@@ -596,9 +600,9 @@ function useTodayRead(
   const list = useMemo(() => {
     if (widget) {
       if (widgetTodos && open && widgetBeyond)
-        return pagedTodoList(collection, widget, widgetTodos, flattenRows(table.data), day, now);
+        return pagedTodoList(collection, widget, widgetTodos, flattenRows(table.data), day, now, leaving);
       const own = widgetData
-        ? widgetList(collection, widget, widgetData, day, now)
+        ? widgetList(collection, widget, widgetData, day, now, leaving)
         : { kind: "log" as const, items: [] };
       if (!open || !widgetEntries) return own;
       const seen = new Set(own.items.map((r) => r.id));
@@ -625,6 +629,7 @@ function useTodayRead(
     widgetEntries,
     widgetTodos,
     widgetBeyond,
+    leaving,
     day,
     todo,
     collection,
@@ -639,7 +644,7 @@ function useTodayRead(
   ]);
   const held = useMemo(() => {
     const ids = new Set<string>();
-    if (widget) return widgetHeld(collection, widget, widgetData, flattenRows(table.data), open && tablePaged);
+    if (widget) return widgetHeld(collection, widget, widgetData, flattenRows(table.data), open && tablePaged, leaving);
     if (todo) {
       for (const r of due) ids.add(r.id);
       for (const p of upcoming.data?.pages ?? []) for (const r of p.rows) ids.add(r.id);
@@ -648,7 +653,7 @@ function useTodayRead(
       for (const r of flattenRows(table.data)) ids.add(r.id);
     }
     return ids;
-  }, [widget, widgetData, collection, todo, due, upcoming.data, today, table.data, open, tablePaged]);
+  }, [widget, widgetData, collection, todo, due, upcoming.data, today, table.data, open, tablePaged, leaving]);
   const query = source ? overview : summary;
   const pager = todo ? upcoming : table;
   const paging = open && (todo ? beyond : tablePaged);

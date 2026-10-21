@@ -276,3 +276,27 @@ describe("pagedTodoList: the raised band's pages past a to-do widget's read", ()
     expect(ids(patchRowPages(ticked, "X", { done: false })!)).toEqual(["X", "Y", "a"]);
   });
 });
+
+describe("a row checked off on the band, on its way out (leaving)", () => {
+  const w = comp("w", "widget", { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done" });
+  const it_ = (id: string, due: string, done = false) => ({ id, title: id, due, time: null, done, doneAt: null });
+  // The cached item already reads done (the change shows at once in every widget).
+  const data = { kind: "open_items" as const, items: [it_("a", "2026-10-20", true), it_("b", "2026-10-22")], total: 2, any: true };
+
+  it("stays listed, in its place, while leaving; then the done item is no longer listed", () => {
+    expect(widgetList(tasks, w, data, TODAY, NOW, new Set(["a"])).items.map((i) => i.id)).toEqual(["a", "b"]);
+    expect(widgetList(tasks, w, data, TODAY, NOW).items.map((i) => i.id)).toEqual(["b"]);
+  });
+
+  it("is held while leaving, so the band does not let it go before it has left", () => {
+    expect(widgetHeld(tasks, w, data, [], false, new Set(["a"])).has("a")).toBe(true);
+    expect(widgetHeld(tasks, w, data, [], false).has("a")).toBe(false);
+  });
+
+  it("a paged row leaving stays listed too", () => {
+    const own = { ...data, items: [it_("b", "2026-10-22")], total: 3 };
+    const pages = [{ id: "p", seq: 1, source: "form", data: { title: "p", due: "2026-10-21T01:00:00Z", done: true } }];
+    expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW, new Set(["p"])).items.map((i) => i.id)).toEqual(["p", "b"]);
+    expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW).items.map((i) => i.id)).toEqual(["b"]);
+  });
+});

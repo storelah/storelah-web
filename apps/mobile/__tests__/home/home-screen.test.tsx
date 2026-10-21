@@ -130,6 +130,24 @@ let seedSummary = true;
 let seedTodos = true;
 /** Money's Overview has a figure card, so its glance reads the batch (left unseeded). */
 let moneyGlance = false;
+/** The to-do app is made from the To-do template: its band and sheet read a to-do widget (a done flag and when). */
+let widgetTodos = false;
+const flagTasks = {
+  ...tasks,
+  fields: [field("task", "text", 0), field("due", "date", 1), field("done", "boolean", 2), field("done_at", "datetime", 3)],
+};
+const todoWidget = comp("today", "widget", {
+  collection: "tasks",
+  kind: "open_items",
+  titleField: "task",
+  dueField: "due",
+  doneField: "done",
+  doneAtField: "done_at",
+  status: "overdue",
+  home: { order: 1, rows: 3, unit: " left" },
+  page: false,
+});
+const openTask = (id: string, title: string, due: string) => ({ id, title, due, time: null, done: false, doneAt: null });
 function seed() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(qk.apps, {
@@ -154,7 +172,30 @@ function seed() {
       [comp("spent", moneyGlance ? "summary_card" : "table", { collection: "expenses" })],
     ),
   );
-  client.setQueryData(
+  if (widgetTodos) {
+    client.setQueryData(qk.apps, {
+      apps: [
+        { ...app("money", "Money", "wallet"), collections: [expenses] },
+        { ...app("todos", "To-dos", "check"), collections: [flagTasks] },
+      ],
+    });
+    client.setQueryData(qk.app("todos"), bundle(app("todos", "To-dos", "check"), [flagTasks], [todoWidget]));
+    client.setQueryData(qk.appData("todos", []), {
+      components: {
+        today: {
+          ok: true,
+          data: {
+            kind: "open_items",
+            items: [openTask("t1", "Renew road tax", "2026-10-17"), openTask("t2", "Pay TNB", "2026-10-18")],
+            total: 2,
+            any: true,
+          },
+        },
+      },
+      today: TODAY,
+      filters: [],
+    });
+  } else client.setQueryData(
     qk.app("todos"),
     bundle(
       app("todos", "To-dos", "check"),
@@ -171,7 +212,7 @@ function seed() {
     ),
   );
   // The to-do list is the Upcoming card's own rows, from the Overview batch.
-  if (seedTodos)
+  if (seedTodos && !widgetTodos)
     client.setQueryData(qk.appData("todos", []), {
       components: {
         next: {
@@ -234,6 +275,7 @@ beforeEach(() => {
   seedSummary = true;
   seedTodos = true;
   moneyGlance = false;
+  widgetTodos = false;
   todayRows = null;
   mockPush.mockClear();
   useHomeStore.setState({ focused: false, slug: null });
@@ -773,6 +815,45 @@ describe("Home's band raised and its to-dos checked off", () => {
     await act(async () => {
       for (const resolve of later) resolve(json({ rows: [], nextCursor: null }));
     });
+  });
+
+  it("a to-do widget's row checked on the band rests checked and fades out in place, while the sheet's card counts it at once", async () => {
+    widgetTodos = true;
+    show();
+    serve((_url, method) => (method === "PATCH" ? { ok: true, id: "t1" } : undefined));
+    // The row's leave animation, held: its rest and fade end only when the test lets them.
+    const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
+    const ends: (() => void)[] = [];
+    const timing = jest.spyOn(R, "withTiming").mockImplementation(((to: number, _c: unknown, done?: (f: boolean) => void) => {
+      if (done) ends.push(() => done(true));
+      return to;
+    }) as typeof R.withTiming);
+    openTodos();
+    const card = () => client!.getQueryData<{ components: { today: { data: { items: { id: string; done: boolean }[] } } } }>(qk.appData("todos", []))!.components.today.data;
+    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
+    await check("Mark Renew road tax Done");
+    // The cached item reads done at once (the sheet's card has one fewer left)...
+    expect(card().items.find((i) => i.id === "t1")?.done).toBe(true);
+    expect(within(screen.getByTestId("home-sheet")).getByTestId("stat-value")).toHaveTextContent("1 left");
+    // ...while the band's row stays, in place, with its check filled, until it has faded.
+    const row = screen.getByTestId("home-today-row-t1");
+    expect(within(row).getByTestId("task-check-on")).toBeOnTheScreen();
+    const rows = () => within(screen.getByTestId("home-today")).queryAllByTestId(/^home-today-row-/).map((r) => r.props.testID);
+    expect(rows()).toEqual(["home-today-row-t1", "home-today-row-t2"]);
+    // The fade ends: it leaves the list.
+    await act(async () => {
+      for (const end of ends.splice(0)) end();
+    });
+    await waitFor(() => expect(screen.queryByTestId("home-today-row-t1")).toBeNull());
+    expect(rows()).toEqual(["home-today-row-t2"]);
+    // Undo: it comes back, open, and the sheet's card counts it again. (FlashList recycles the leaving row's cell, so
+    // the host order is not the drawn order here: the list's own order is widgetList's, by due day.)
+    await pressUndo();
+    await waitFor(() => expect(rows().sort()).toEqual(["home-today-row-t1", "home-today-row-t2"]));
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    expect(card().items.find((i) => i.id === "t1")?.done).toBe(false);
+    expect(within(screen.getByTestId("home-sheet")).getByTestId("stat-value")).toHaveTextContent("2 left");
+    timing.mockRestore();
   });
 
   it("hides the row again, and says so, when Undo's change is refused", async () => {
