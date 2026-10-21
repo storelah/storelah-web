@@ -48,7 +48,12 @@ export function doneRule(
  */
 export function flagRule(config: FlagConfig): DoneRule | null {
   if (!config.doneField) return null;
-  return { field: config.doneField, value: true, label: "Done", ...(config.doneAtField ? { atField: config.doneAtField } : {}) };
+  return {
+    field: config.doneField,
+    value: true,
+    label: "Done",
+    ...(config.doneAtField ? { atField: config.doneAtField } : {}),
+  };
 }
 
 /** Whether an entry with this status value is finished under the rule. */

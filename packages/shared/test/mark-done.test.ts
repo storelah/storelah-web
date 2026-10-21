@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { donePatch, doneRule, flagRule, isDone, markDoneLabel, markedDoneText, undonePatch } from "../src/records/mark-done";
+import {
+  donePatch,
+  doneRule,
+  flagRule,
+  isDone,
+  markDoneLabel,
+  markedDoneText,
+  undonePatch,
+} from "../src/records/mark-done";
 
 const select = (key: string, choices: { value: string; label: string }[]) => ({
   key,
