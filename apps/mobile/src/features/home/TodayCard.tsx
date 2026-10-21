@@ -101,11 +101,13 @@ import { rowsThatFit } from "./layout";
 import {
   bandSource,
   homeStage,
+  onlyHeld,
   stillSaving,
   todayList,
   todoCard,
   todoList,
   todoRule,
+  widgetHeld,
   widgetList,
   type TodayItem,
   type TodayList,
@@ -487,11 +489,6 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
 const entryKey = (e: Entry) => e.key;
 const entryType = (e: Entry) => e.kind;
 const withId = (s: ReadonlySet<string>, id: string): ReadonlySet<string> => new Set(s).add(id);
-/** `s` without the ids `held` no longer holds (the same set when it keeps them all). */
-const onlyHeld = (s: ReadonlySet<string>, held: ReadonlySet<string>): ReadonlySet<string> => {
-  if ([...s].every((id) => held.has(id))) return s;
-  return new Set([...s].filter((id) => held.has(id)));
-};
 const withoutId = (s: ReadonlySet<string>, id: string): ReadonlySet<string> => {
   if (!s.has(id)) return s;
   const next = new Set(s);
@@ -557,8 +554,8 @@ const NO_ENTRIES: CollectionSummary["today"] = { rows: [], sum: null };
  * `open` (the band raised) goes on past them, a page at a time: the same Upcoming read from its start, or the table's
  * own pages, newest first, without the entries already listed (a widget's entry list too, and a widget's open to-dos
  * when its read holds fewer than the table's open total: the pages' open rows, merged by due day). `held` is every entry
- * any of these reads still holds (the pages too while the band is down), so a row checked off is hidden only until the
- * server stops listing it.
+ * any of these reads still holds (the pages too while the band is down; for a to-do widget its open rows only,
+ * widgetHeld), so a row checked off is hidden only until the server stops listing it as open.
  */
 function useTodayRead(
   bundle: AppBundle,
@@ -646,12 +643,8 @@ function useTodayRead(
   ]);
   const held = useMemo(() => {
     const ids = new Set<string>();
-    if (widget) {
-      if (widgetData && (widgetData.kind === "open_items" || widgetData.kind === "item_board"))
-        for (const r of widgetData.items) ids.add(r.id);
-      else if (widgetData?.kind === "entries") for (const r of widgetData.rows) ids.add(r.id);
-      for (const r of flattenRows(table.data)) ids.add(r.id);
-    } else if (todo) {
+    if (widget) return widgetHeld(collection, widget, widgetData, flattenRows(table.data));
+    if (todo) {
       for (const r of due) ids.add(r.id);
       for (const p of upcoming.data?.pages ?? []) for (const r of p.rows) ids.add(r.id);
     } else {
@@ -659,7 +652,7 @@ function useTodayRead(
       for (const r of flattenRows(table.data)) ids.add(r.id);
     }
     return ids;
-  }, [widget, widgetData, todo, due, upcoming.data, today, table.data]);
+  }, [widget, widgetData, collection, todo, due, upcoming.data, today, table.data]);
   const query = source ? overview : summary;
   const pager = todo ? upcoming : table;
   const paging = open && (todo ? beyond : tablePaged);

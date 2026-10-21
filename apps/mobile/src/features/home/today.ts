@@ -4,12 +4,12 @@ import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { MONTH_NAMES } from "@storelah/shared/clock";
 import { formatValue } from "@storelah/shared/format";
 import { dayKey, dayLabel, timeOfDay } from "@storelah/shared/logs/days";
-import type { UpcomingRow } from "@storelah/shared/records/component-data";
+import type { TableRow, UpcomingRow } from "@storelah/shared/records/component-data";
 import { doneRule, flagRule, type DoneRule } from "@storelah/shared/records/mark-done";
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { WidgetData } from "@storelah/shared/widgets/data";
-import { dueBand, openItems } from "@storelah/shared/widgets/derive";
+import { dueBand, openItems, openItemsFromRows } from "@storelah/shared/widgets/derive";
 import { homeWidgets } from "@storelah/shared/widgets/surface";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { dueBadge, type DueTone } from "@storelah/shared/render/due";
@@ -154,6 +154,35 @@ export function widgetList(col: Collection, widget: Comp, data: WidgetData, toda
     };
   }
   return { kind: "log", items: [] };
+}
+
+/**
+ * The entries a template app's band reads still hold, for pruning what the band hid (a row checked off, a row removed):
+ * a hidden id stays hidden only while some read still lists it (onlyHeld). For a to-do widget only its OPEN rows count,
+ * the widget's own and the table's pages' (openItemsFromRows), so a to-do checked off here and later opened again
+ * (from the board's Done tab) is listed again once the server says it is done; an entry list holds every row it read.
+ */
+export function widgetHeld(col: Collection, widget: Comp, data: WidgetData | null, tableRows: readonly TableRow[]): Set<string> {
+  const ids = new Set<string>();
+  if (data && (data.kind === "open_items" || data.kind === "item_board")) {
+    for (const r of data.items) if (!r.done) ids.add(r.id);
+    const cfg = widget.config as WidgetConfig;
+    if (cfg.titleField && cfg.dueField && cfg.doneField) {
+      const dueType = col.fields.find((f) => f.key === cfg.dueField)?.type;
+      const fields = { titleField: cfg.titleField, dueField: cfg.dueField, doneField: cfg.doneField };
+      for (const r of openItemsFromRows(tableRows, fields, dueType)) ids.add(r.id);
+    }
+    return ids;
+  }
+  if (data?.kind === "entries") for (const r of data.rows) ids.add(r.id);
+  for (const r of tableRows) ids.add(r.id);
+  return ids;
+}
+
+/** `s` without the ids `held` no longer holds (the same set when it keeps them all). */
+export function onlyHeld(s: ReadonlySet<string>, held: ReadonlySet<string>): ReadonlySet<string> {
+  if ([...s].every((id) => held.has(id))) return s;
+  return new Set([...s].filter((id) => held.has(id)));
 }
 
 export type TodayItem = {

@@ -4,7 +4,15 @@
 import { donePatch, undonePatch } from "@storelah/shared/records/mark-done";
 import { openItemsFromRows } from "@storelah/shared/widgets/derive";
 
-import { bandSource, glanceComponents, homeCollection, todoRule, widgetList } from "@/features/home/today";
+import {
+  bandSource,
+  glanceComponents,
+  homeCollection,
+  onlyHeld,
+  todoRule,
+  widgetHeld,
+  widgetList,
+} from "@/features/home/today";
 import type { AppBundle } from "@/lib/api/queries/apps";
 
 type Comp = AppBundle["components"][number];
@@ -175,14 +183,6 @@ describe("todoRule for a to-do widget on the band", () => {
     expect(undonePatch(rule, null)).toEqual({ done: false, done_at: null });
   });
 
-  it("offers no check without a boolean done field, or on a widget that lists no to-dos", () => {
-    expect(todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "open_items" }))).toBeNull();
-    expect(
-      todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "open_items", doneField: "title" })),
-    ).toBeNull();
-    expect(
-      todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "entries", doneField: "done" })),
-    ).toBeNull();
   it("writes only the day to a date done-at field, and clears it on undo", () => {
     const withOn = col("tasks", "due", [...tasks.fields, field("done_on", "date")]);
     const w = comp("w", "widget", { collection: "tasks", kind: "open_items", doneField: "done", doneAtField: "done_on" });
@@ -191,6 +191,14 @@ describe("todoRule for a to-do widget on the band", () => {
     expect(undonePatch(rule, null)).toEqual({ done: false, done_on: null });
   });
 
+  it("offers no check without a boolean done field, or on a widget that lists no to-dos", () => {
+    expect(todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "open_items" }))).toBeNull();
+    expect(
+      todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "open_items", doneField: "title" })),
+    ).toBeNull();
+    expect(
+      todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "entries", doneField: "done" })),
+    ).toBeNull();
     expect(
       todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "item_board", doneField: "done" })),
     ).toEqual({
@@ -198,5 +206,37 @@ describe("todoRule for a to-do widget on the band", () => {
       value: true,
       label: "Done",
     });
+  });
+});
+
+describe("widgetHeld: what a to-do widget's band reads still hold", () => {
+  const w = comp("w", "widget", { collection: "tasks", kind: "item_board", titleField: "title", dueField: "due", doneField: "done" });
+  const it_ = (id: string, done: boolean) => ({ id, title: id, due: TODAY, time: null, done, doneAt: null });
+  const board = (items: ReturnType<typeof it_>[]) => ({ kind: "item_board" as const, items, total: items.filter((i) => !i.done).length, any: true });
+  const row = (id: string, done: boolean) => ({ id, seq: 1, source: "form", data: { title: id, due: `${TODAY}T01:00:00Z`, done } });
+
+  it("holds open rows only: the widget's own and the table's pages', never done ones", () => {
+    const held = widgetHeld(tasks, w, board([it_("a", false), it_("d", true)]), [row("p", false), row("q", true)]);
+    expect([...held].sort()).toEqual(["a", "p"]);
+  });
+
+  it("shows a to-do again when it comes back open after being checked off here", () => {
+    // Checked off on Home: hidden while the read still lists it open.
+    let left: ReadonlySet<string> = new Set(["a"]);
+    left = onlyHeld(left, widgetHeld(tasks, w, board([it_("a", false), it_("b", false)]), []));
+    expect(left.has("a")).toBe(true);
+    // The server reads it done (the board's Done list holds it): no longer held, so no longer hidden.
+    left = onlyHeld(left, widgetHeld(tasks, w, board([it_("a", true), it_("b", false)]), []));
+    expect(left.has("a")).toBe(false);
+    // Opened again from the board's Done tab: it is listed, and nothing hides it.
+    const data = board([it_("a", false), it_("b", false)]);
+    left = onlyHeld(left, widgetHeld(tasks, w, data, []));
+    const shown = widgetList(tasks, w, data, TODAY, NOW).items.filter((i) => !left.has(i.id));
+    expect(shown.map((i) => i.id)).toContain("a");
+  });
+
+  it("holds every row an entry list read", () => {
+    const entries = { kind: "entries" as const, rows: [{ id: "e1", seq: 1, source: "form", data: {} }], total: 1 };
+    expect([...widgetHeld(expenses, recent, entries, [{ id: "e2", seq: 2, source: "form", data: {} }])].sort()).toEqual(["e1", "e2"]);
   });
 });
