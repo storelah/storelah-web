@@ -37,7 +37,7 @@ import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
 import Sent02Icon from "@hugeicons/core-free-icons/Sent02Icon";
 import Share01Icon from "@hugeicons/core-free-icons/Share01Icon";
 import TextFontIcon from "@hugeicons/core-free-icons/TextFontIcon";
-import Table01Icon from "@hugeicons/core-free-icons/Table01Icon";
+import GridTableIcon from "@hugeicons/core-free-icons/GridTableIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
 import UserIcon from "@hugeicons/core-free-icons/UserIcon";
@@ -87,7 +87,7 @@ export const ICONS = {
   settings: Settings01Icon,
   share: Share01Icon,
   signOut: Logout01Icon,
-  table: Table01Icon,
+  table: GridTableIcon,
   text: TextFontIcon,
   undo: Undo02Icon,
   voice: VoiceIcon,
