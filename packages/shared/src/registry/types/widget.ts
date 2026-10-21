@@ -7,7 +7,7 @@
  * Templates only: the app builder never picks it.
  */
 import { Type, type Static } from "@sinclair/typebox";
-import { defineComponent, Key, literals } from "../module";
+import { DATED, defineComponent, GROUPABLE, Key, lintKit, literals, NUMERIC, type LintCollection } from "../module";
 
 export const WIDGET_KINDS = ["total", "daily_bars", "group_share", "entries", "open_items", "item_board", "week_bars", "week_days", "heatmap", "top_values"] as const;
 export type WidgetKind = (typeof WIDGET_KINDS)[number];
@@ -104,8 +104,26 @@ export const widget = defineComponent({
   builder: false,
   onOverview: true,
   tile: () => ({ size: "l" }),
-  // TODO: required keys per kind, field types, limit and goal above 0, and lintRelated for `related`.
-  lint: () => [],
+  lint: (cfg, collection) => lintWidget(cfg, collection),
+  lintRelated: (cfg, collections) => {
+    if (!cfg.related) return [];
+    const { related } = cfg;
+    if (related.collection === cfg.collection) return [`related.collection is the widget's own collection ${related.collection}`];
+    const col = collections.get(related.collection);
+    if (!col) return [`related: unknown collection ${related.collection}`];
+    const kit = lintKit(col);
+    if (related.dateField) kit.need(related.dateField, "related.dateField", DATED, "a date or datetime field");
+    else kit.check(hasDate(col), `related: ${related.collection} has no date or datetime field to join by`);
+    return kit.errors;
+  },
+  // A related table's date field gone: the entries keep working without their "N exercises".
+  onRelatedFieldRemoved: (cfg, collection, fieldKey) => {
+    if (!cfg.related || cfg.related.collection !== collection) return "keep";
+    if (cfg.related.dateField !== fieldKey) return "keep";
+    const rest = { ...cfg };
+    delete rest.related;
+    return { update: rest };
+  },
   fieldKeys: (cfg) => [...builtOn(cfg), ...(cfg.metaFields ?? [])],
   // A removed detail line is dropped from the list; any other field it reads takes the widget with it.
   onFieldRemoved: (cfg, key) => {
@@ -118,4 +136,66 @@ export const widget = defineComponent({
 /** The fields a widget cannot do without: every one it reads but its detail lines. */
 function builtOn(cfg: WidgetConfig): (string | undefined)[] {
   return [cfg.field, cfg.dateField, cfg.groupBy, cfg.titleField, cfg.trailingField, cfg.dueField, cfg.doneField, cfg.doneAtField];
+}
+
+const TEXTUAL = ["text", "select"] as const;
+const hasDate = (col: LintCollection) => col.fields.some((f) => (DATED as readonly string[]).includes(f.type));
+
+/** The keys each kind cannot draw without (beyond collection and kind). */
+const REQUIRED: Record<WidgetKind, (keyof WidgetConfig)[]> = {
+  total: ["aggregate"],
+  daily_bars: ["aggregate"],
+  group_share: ["aggregate", "groupBy"],
+  entries: ["titleField"],
+  open_items: ["titleField", "dueField", "doneField"],
+  item_board: ["titleField", "dueField", "doneField"],
+  week_bars: ["aggregate"],
+  week_days: ["aggregate"],
+  heatmap: ["aggregate"],
+  top_values: ["aggregate", "groupBy", "field"],
+};
+
+/** The corner status each kind can show. */
+const STATUS_OF: Record<WidgetKind, readonly (typeof WIDGET_STATUS)[number][]> = {
+  total: ["trend"],
+  daily_bars: ["per_day_limit"],
+  group_share: [],
+  entries: [],
+  open_items: ["overdue"],
+  item_board: ["overdue"],
+  week_bars: ["trend"],
+  week_days: ["streak"],
+  heatmap: ["trend"],
+  top_values: [],
+};
+
+/** Kinds that bucket entries by day, so they need a date to bucket by. */
+const DATED_KINDS: readonly WidgetKind[] = ["total", "daily_bars", "week_bars", "week_days", "heatmap", "top_values"];
+
+function lintWidget(cfg: WidgetConfig, collection: LintCollection): string[] {
+  const kit = lintKit(collection);
+  const { kind } = cfg;
+  for (const key of REQUIRED[kind]) kit.check(cfg[key] !== undefined, `${kind} needs ${key}`);
+  if (cfg.aggregate) kit.aggregate(cfg.aggregate, cfg.field);
+  else kit.need(cfg.field, "field", NUMERIC, "a number or currency field");
+  if (kind === "top_values") kit.check(cfg.aggregate === undefined || cfg.aggregate === "max", "top_values needs aggregate max");
+  kit.need(cfg.dateField, "dateField", DATED, "a date or datetime field");
+  if (DATED_KINDS.includes(kind) && !cfg.dateField) kit.check(hasDate(collection), `${kind} needs a date or datetime field in the collection, or a dateField`);
+  kit.choices(kit.need(cfg.groupBy, "groupBy", [...GROUPABLE, ...TEXTUAL], "a select, boolean or text field"), "groupBy");
+  kit.need(cfg.titleField, "titleField");
+  for (const [i, key] of (cfg.metaFields ?? []).entries()) kit.need(key, `metaFields[${i}]`);
+  kit.check(new Set(cfg.metaFields ?? []).size === (cfg.metaFields ?? []).length, "metaFields lists a field twice");
+  kit.need(cfg.trailingField, "trailingField");
+  kit.need(cfg.dueField, "dueField", DATED, "a date or datetime field");
+  kit.need(cfg.doneField, "doneField", ["boolean"], "a boolean field");
+  kit.need(cfg.doneAtField, "doneAtField", DATED, "a date or datetime field");
+  if (cfg.limit !== undefined) kit.check(cfg.limit > 0, "limit must be above 0");
+  if (cfg.goal !== undefined) kit.check(cfg.goal > 0, "goal must be above 0");
+  if (cfg.status) {
+    kit.check(STATUS_OF[kind].includes(cfg.status), `status ${cfg.status} does not fit a ${kind} widget`);
+    if (cfg.status === "trend") kit.check(cfg.compare === "previous", "status trend needs compare previous");
+    if (cfg.status === "per_day_limit") kit.check(cfg.limit !== undefined, "status per_day_limit needs a limit");
+  }
+  if (cfg.related) kit.check(kind === "entries", "related is only read by an entries widget");
+  return kit.errors;
 }
