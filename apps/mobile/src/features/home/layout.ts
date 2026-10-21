@@ -2,7 +2,7 @@
 // has room for, and which glance card is at the top of a scrolled glance. Pure numbers in pt, no React, so they are
 // tested alone.
 import type { ScrollAnchor } from "@/store/home";
-import { GLANCE, SPACE, TEXT } from "@/ui/tokens";
+import { GLANCE, GLANCE_TEXT, SPACE, TEXT } from "@/ui/tokens";
 
 /**
  * The top sheet's share of the screen's height, one fixed height whatever the app: on a tall screen (`from` pt and up,
@@ -57,6 +57,23 @@ export function rowsThatFit(room: number, row: number, min: number, max: number)
  * the sheet keeps around "Open <app>" (GLANCE.around); 12 pt below leaves 13 pt from the pill to the card's head.
  */
 export const HOME_BAND = { aboveSwitcher: GLANCE.around - 1, belowSwitcher: 12, aboveOrb: SPACE.lg };
+
+/**
+ * The quiet "↓ N more" line under the band's rows at rest (TodayCard): one 14/20 line, no padding of its own. It may
+ * reach `overlap` into the gap over the dock (HOME_BAND.aboveOrb), which keeps the rest: HomeScreen hands the card that
+ * much more room and its foot that much less, so rows alone still stop `aboveOrb` over the dock.
+ */
+export const BAND_MORE = { height: GLANCE_TEXT.line.lineHeight, overlap: HOME_BAND.aboveOrb / 2 } as const;
+
+/**
+ * Whole rows the Today card lists at rest in `room` (pt, the card's room: todayRoom plus BAND_MORE.overlap), less its
+ * `head`, in rows `row` tall, up to `max`. Without the "more" line they stop BAND_MORE.overlap short of the room (the
+ * full gap over the dock); with it, the rows and the line fill the room.
+ */
+export function bandRows(room: number, head: number, row: number, max: number, more: boolean): number {
+  const space = more ? room - head - BAND_MORE.height : room - head - BAND_MORE.overlap;
+  return rowsThatFit(space, row, 1, max);
+}
 
 /**
  * The Today card's room on the band: `band` is the screen under the sheet down to the dock's top (the bar's height);

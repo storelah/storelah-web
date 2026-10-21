@@ -10,6 +10,7 @@ import {
   homeCollection,
   homeDate,
   homeStage,
+  moreCount,
   todayList,
   todoCard,
   todoList,
@@ -365,5 +366,19 @@ describe("homeStage", () => {
       card({ state: "failed", discarded: true }),
     ];
     for (const c of cards) expect(homeStage(c)).toBe(cardStatus(c));
+  });
+});
+
+describe("moreCount: the band's ↓ N more", () => {
+  it("is everything the list stands for less the rows shown", () => {
+    expect(moreCount(19, 3)).toBe(16);
+    expect(moreCount(5, 2)).toBe(3);
+  });
+  it("is zero when every one is shown, more are shown than counted, or the total is unknown", () => {
+    expect(moreCount(3, 3)).toBe(0);
+    expect(moreCount(2, 3)).toBe(0);
+    expect(moreCount(0, 0)).toBe(0);
+    expect(moreCount(null, 2)).toBe(0);
+    expect(moreCount(undefined, 0)).toBe(0);
   });
 });

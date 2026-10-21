@@ -9,7 +9,9 @@
 // look, haptics and VoiceOver announcements are the floating cards' own (ENDING_LOOK, useCardOutcome); one that ended
 // without a save stays FAILED_STAY_MS and can be dismissed.
 //
-// At rest the list shows as many whole rows as fit over the orb. Raised with the band (features/home/drawer.tsx) it
+// At rest the list shows as many whole rows as fit over the orb, the newest entries whatever their day (an entry list
+// reads the table's first page beside today's), and under them a quiet "↓ N more" line (moreCount: everything the list
+// stands for, less the rows shown) that raises the band; "Nothing yet" only when the table has no entry at all. Raised with the band (features/home/drawer.tsx) it
 // holds every entry in one virtualised list (FlashList) and loads more as its end nears, a quiet spinner at its foot
 // while a page comes: a to-do table's open tasks in its Upcoming card's order (the card's own rows, then pages of the
 // same read from its start without them, GET /api/components/:id/upcoming), any other table's entries (today's, then the
@@ -61,7 +63,7 @@ import {
   markingLabel,
   type DoneRule,
 } from "@storelah/shared/records/mark-done";
-import { openBeyond } from "@storelah/shared/widgets/derive";
+import { openBeyond, openLeft } from "@storelah/shared/widgets/derive";
 import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
 import {
@@ -93,15 +95,16 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { QuietToast, TOAST_MS } from "@/ui/Toast";
-import { HOME, RADII, SPACE, TEXT, useInk, WIDGET } from "@/ui/tokens";
+import { GLANCE_TEXT, HOME, RADII, SPACE, TEXT, useInk, WIDGET } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
 import { DrawerScroller } from "./drawer";
-import { rowsThatFit } from "./layout";
+import { BAND_MORE, bandRows } from "./layout";
 import {
   aboveOf,
   bandSource,
   homeStage,
+  moreCount,
   onlyHeld,
   stillSaving,
   todayList,
@@ -166,16 +169,17 @@ type Props = {
 };
 
 /**
- * How many rows the card has room for: from `room`, less its head and foot as drawn (they grow with the text size), in
- * rows as tall as its first one is drawn (every row is as tall: ROW_HEIGHT, or more with larger text). At least one, so a capture on its way always shows.
+ * How many rows the card has room for: from `room`, less its head as drawn (it grows with the text size) and, with
+ * `more`, the "↓ N more" line under them (bandRows), in rows as tall as its first one is drawn (every row is as tall:
+ * ROW_HEIGHT, or more with larger text). At least one, so a capture on its way always shows.
  */
 function useRowRoom(room: number | undefined) {
   const [head, setHead] = useState(HEAD_MIN + SPACE.sm);
   const [row, setRow] = useState<number>(ROW_HEIGHT);
   const onHead = useCallback((e: LayoutChangeEvent) => setHead(e.nativeEvent.layout.height), []);
   const onRow = useCallback((e: LayoutChangeEvent) => setRow(Math.max(ROW_HEIGHT, e.nativeEvent.layout.height)), []);
-  const rows = room == null ? TODAY_ROWS : rowsThatFit(room - head, row, 1, TODAY_ROWS);
-  return { rows, head, row, onHead, onRow };
+  const fit = (more: boolean) => (room == null ? TODAY_ROWS : bandRows(room, head, row, TODAY_ROWS, more));
+  return { rows: fit(false), fit, head, row, onHead, onRow };
 }
 
 /** One row of the list, by what it draws. `first` marks the row that reports its height (useRowRoom). */
@@ -188,7 +192,7 @@ type Entry =
   | { key: string; kind: "empty" };
 
 export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, room: space, drawer }: Props) {
-  const { rows, head, onHead, onRow, row } = useRowRoom(space);
+  const { rows: full, fit, head, onHead, onRow, row } = useRowRoom(space);
   const open = drawer?.open ?? false;
   const reduced = useReducedMotion();
   const summary = useCollectionSummary(collection.id);
@@ -203,6 +207,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     retry,
     more,
     held,
+    count,
   } = useTodayRead(bundle, collection, summary, open, leaving);
   const routed = useRoutedEntries();
   const fresh = useRemoveFresh(collection.id);
@@ -290,18 +295,30 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     for (const c of cards)
       if (c.routed && !c.result && cards.some((o) => o.key === `${c.key}:final`)) dismissCard(c.key, onDismiss);
   }, [cards, onDismiss]);
-  // Newest first, as the list below them. At rest only the rows that fit; raised, all of them.
-  const cap = open ? Infinity : rows;
-  const jobs = [...cards].reverse().slice(0, cap);
-  const room = Math.max(0, cap - jobs.length);
-  const ghosts = pending.slice(0, room);
   // An entry just removed with its ×, or checked off, leaves at once, before the list is read again.
   const kept = list.items.filter((i) => !fresh.gone.has(i.id) && !left.has(i.id));
-  const items = kept.slice(0, Math.max(0, room - ghosts.length));
-  const total = summary.data?.total;
   // Until the list is read it is built from nothing: no empty line before it lands.
   const read = !loading && !failedRead;
-  const empty = read && jobs.length === 0 && ghosts.length === 0 && kept.length === 0;
+  /** The capture rows and entries shown when the list holds `cap` rows: newest first, captures on top. */
+  const shown = (cap: number) => {
+    const jobN = Math.min(cards.length, cap);
+    const ghostN = Math.min(pending.length, Math.max(0, cap - jobN));
+    return { jobN, ghostN, itemN: Math.min(kept.length, Math.max(0, cap - jobN - ghostN)) };
+  };
+  /** At rest, the entries left out under `cap` rows ("↓ N more"); raised, none (the list holds them all). */
+  const leftOut = (cap: number) => (open || !read ? 0 : moreCount(count, shown(cap).itemN));
+  // The rows that fit, fewer when the "more" line under them needs its room.
+  const rows = leftOut(full) > 0 ? fit(true) : full;
+  const moreN = leftOut(rows);
+  // At rest only the rows that fit; raised, all of them.
+  const cap = open ? Infinity : rows;
+  const { jobN, ghostN, itemN } = shown(cap);
+  const jobs = [...cards].reverse().slice(0, jobN);
+  const ghosts = pending.slice(0, ghostN);
+  const items = kept.slice(0, itemN);
+  const total = summary.data?.total;
+  // Nothing to show and nothing left out: the table (or its open list) is truly empty.
+  const empty = read && jobs.length === 0 && ghosts.length === 0 && kept.length === 0 && !count;
 
   const entries: Entry[] = [
     ...jobs.map((card, i): Entry => ({ key: `job:${card.key}`, kind: "job", card, first: i === 0 })),
@@ -376,7 +393,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
         case "empty":
           return (
             <View style={[styles.row, styles.topLine]} testID="home-today-empty">
-              <Text tone="ink3">{list.kind === "todo" ? "Nothing open" : "Nothing yet today"}</Text>
+              <Text tone="ink3">{list.kind === "todo" ? "Nothing open" : "Nothing yet"}</Text>
             </View>
           );
       }
@@ -461,6 +478,22 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           ListFooterComponent={open ? <MoreFoot more={more} /> : null}
         />
       </View>
+      {moreN > 0 ? (
+        <PressableScale
+          onPress={() => (drawer ? drawer.onToggle(true) : onOpenAll())}
+          accessibilityRole="button"
+          accessibilityLabel={`${moreN} more`}
+          accessibilityHint={drawer ? "Shows the full list" : undefined}
+          feedback="opacity"
+          testID="home-today-more-line"
+          style={styles.moreLine}
+        >
+          <Icon name="arrowDown" size={14} tone="ink3" strokeWidth={1.8} />
+          <Text tone="ink3" tabular style={GLANCE_TEXT.line} numberOfLines={1}>
+            {`${moreN} more`}
+          </Text>
+        </PressableScale>
+      ) : null}
       {(fresh.toast ?? note) ? <QuietToast message={(fresh.toast ?? note)!} testID="home-today-toast" /> : null}
     </View>
   );
@@ -534,6 +567,11 @@ type TodayRead = {
   more: { hasNext: boolean; fetching: boolean; failed: boolean; load: () => void };
   /** The ids every read behind the list holds, loaded pages included (read or not while the band is down). */
   held: ReadonlySet<string>;
+  /**
+   * Everything the list stands for, shown or not: the table's entries for an entry list (its summary's total), the open
+   * to-dos for a to-do list (the widget's open count, the Upcoming card's window total); null while unknown.
+   */
+  count: number | null;
 };
 
 const NO_ENTRIES: CollectionSummary["today"] = { rows: [], sum: null };
@@ -579,7 +617,8 @@ function useTodayRead(
   // Paged from the start, keyed by the card alone: checking a row off changes the card's last row, never the pages.
   const upcoming = useUpcomingPages(todo?.id ?? "", { enabled: open && !!todo && beyond });
   const tablePaged = !source || widgetEntries || widgetBeyond;
-  const table = useCollectionRows(collection.id, { enabled: open && tablePaged });
+  // A plain table's entry list reads its first page at rest too: the newest entries, whatever their day.
+  const table = useCollectionRows(collection.id, { enabled: (open && tablePaged) || !source });
   const today = summary.data?.today;
   // The badges read the clock: the list is made again as the minute turns ("40m left" goes red once it is late).
   const now = useNow();
@@ -600,8 +639,8 @@ function useTodayRead(
       };
     }
     if (!todo) {
+      // Today's entries, then the table's newest (its first page at rest, every page loaded once raised).
       const rows = (today ?? NO_ENTRIES).rows;
-      if (!open) return todayList(collection, { rows });
       const seen = new Set(rows.map((r) => r.id));
       const older = flattenRows(table.data).filter((r) => !seen.has(r.id));
       return todayList(collection, { rows: [...rows, ...older] }, { day: bundle.today, now: new Date() });
@@ -664,15 +703,24 @@ function useTodayRead(
     }),
     [paging, paged, hasNextPage, isFetchingNextPage, isFetching, isFetchNextPageError, isError, load, pager],
   );
+  const todayN = (today ?? NO_ENTRIES).rows.length;
+  // A plain table waits for its first page when today has nothing, so it never says "Nothing yet" before it has looked.
+  const tableWait = !source && todayN === 0 && !table.data;
+  const count = widgetTodos
+    ? openLeft(widgetTodos)
+    : todo
+      ? (last?.total ?? (result?.ok ? 0 : null))
+      : (summary.data?.total ?? null);
   return {
     list,
     checks: widgetData && widgetData.kind !== "entries" ? widget : todo,
-    loading: query.isPending,
-    failed: (query.isError && !query.data) || result?.ok === false,
+    loading: query.isPending || (tableWait && table.isPending),
+    failed: (query.isError && !query.data) || result?.ok === false || (tableWait && table.isError),
     listAt: query.dataUpdatedAt,
     retry: () => void query.refetch(),
     more,
     held,
+    count,
   };
 }
 
@@ -979,4 +1027,6 @@ const styles = StyleSheet.create({
   // Over the band's flow: as tall as the rows at rest, as tall as the screen allows once the band is raised.
   list: { position: "absolute", top: 0, left: 0, right: 0 },
   foot: { minHeight: ROW_HEIGHT, alignItems: "center", justifyContent: "center" },
+  // One 14/20 line under the rows, no padding: its height is the room bandRows keeps for it.
+  moreLine: { height: BAND_MORE.height, flexDirection: "row", alignItems: "center", gap: SPACE.xs, alignSelf: "flex-start" },
 });

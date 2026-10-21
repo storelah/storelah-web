@@ -276,6 +276,16 @@ export function pagedTodoList(
   return widgetList(col, widget, { ...data, items: [...data.items, ...rest] }, today, now, leaving);
 }
 
+/**
+ * How many entries the band leaves out at rest, for its "↓ N more" line: everything its list stands for (`total`: the
+ * table's entries for an entry list, its open to-dos for a to-do list; null while unknown) less the rows it shows. Zero
+ * when none are left out, or the total is not known.
+ */
+export function moreCount(total: number | null | undefined, shown: number): number {
+  if (total == null || !Number.isFinite(total)) return 0;
+  return Math.max(0, Math.floor(total) - shown);
+}
+
 /** `s` without the ids `held` no longer holds (the same set when it keeps them all). */
 export function onlyHeld(s: ReadonlySet<string>, held: ReadonlySet<string>): ReadonlySet<string> {
   if ([...s].every((id) => held.has(id))) return s;

@@ -2,6 +2,8 @@
 // rows only, and a scrolled glance is remembered by the card at its top.
 import {
   anchorAt,
+  BAND_MORE,
+  bandRows,
   DRAWER_FLICK,
   drawerLift,
   drawerTarget,
@@ -94,6 +96,40 @@ describe("todayRoom", () => {
     expect(rows(667, 0)).toBe(2);
     expect(todayRoom(100, 36)).toBe(17);
     expect(todayRoom(40, 36)).toBe(0);
+  });
+});
+
+describe("bandRows: the band's rows at rest, with or without the ↓ N more line", () => {
+  const band = (screen: number, insetBottom: number) => screen - sheetHeight(screen) - (DOCK_HEIGHT + dockBottom(insetBottom));
+  // The card's room as HomeScreen hands it (todayRoom plus the line's overlap), its head 30 pt, rows 47 pt.
+  const room = (screen: number) => todayRoom(band(screen, 34), 44) + BAND_MORE.overlap;
+  const rows = (screen: number, more: boolean) => bandRows(room(screen), 30, WIDGET.row.band, 8, more);
+  const used = (screen: number) => 30 + rows(screen, true) * WIDGET.row.band + BAND_MORE.height;
+
+  it("is one 14/20 line that may reach half the gap over the dock", () => {
+    expect(BAND_MORE).toEqual({ height: 20, overlap: 12 });
+  });
+
+  it("without the line, fits exactly the rows that fit over the full gap", () => {
+    for (const screen of [874, 852, 812]) expect(rows(screen, false)).toBe(rowsThatFit(room(screen) - 12 - 30, 47, 1, 8));
+    expect(rows(874, false)).toBe(3);
+    expect(rows(812, false)).toBe(3);
+  });
+
+  it("keeps 3 rows and the line on the 874 pt and 812 pt screens, clear of the dock", () => {
+    // 874 pt: 182 + 12 = 194 pt of room, less the 30 pt head: 164 pt, 3 rows (141) and the line (20) in 161.
+    // 812 pt: 159 + 12 = 171 pt under the head: 3 rows and the line in 161.
+    expect(rows(874, true)).toBe(3);
+    expect(rows(812, true)).toBe(3);
+    // Rows and line stay inside the card's room: at least 12 pt over the dock's top is left.
+    for (const screen of [874, 852, 812]) expect(used(screen)).toBeLessThanOrEqual(room(screen));
+    expect(room(874) - used(874)).toBe(3);
+    expect(room(812) - used(812)).toBe(10);
+  });
+
+  it("drops a row where the line would not fit beside 3 (852 pt)", () => {
+    expect(rows(852, false)).toBe(3);
+    expect(rows(852, true)).toBe(2);
   });
 });
 
