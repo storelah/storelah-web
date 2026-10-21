@@ -49,6 +49,10 @@ describe("months, budget and daily limit", () => {
     assert.equal(D.dailyLimit(3000, "2026-09-01"), 100);
     assert.equal(D.dailyLimit(2800, "2026-02-14"), 100);
   });
+  test("daysLeft on 21 Oct over October (a half-open DayRange, to = 1 Nov) is 10: 22..31 Oct", () => {
+    assert.equal(D.daysLeft("2026-10-21", { from: "2026-10-01", to: "2026-11-01" }), 10);
+    assert.deepEqual(periodRange("month", 0, "2026-10-21"), { from: "2026-10-01", to: "2026-11-01" });
+  });
   test("daysLeft counts the days after today in the range", () => {
     const oct = periodRange("month", 0, TODAY)!;
     assert.equal(D.daysLeft(TODAY, oct), 10);

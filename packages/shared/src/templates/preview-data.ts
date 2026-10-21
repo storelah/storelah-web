@@ -631,6 +631,9 @@ export function previewCustom(t: PreviewTable, queries: CustomQuery[], today: st
 
 /** Most entries an entries widget or a to-do list reads (the most a page surface lists). */
 const WIDGET_ROWS = 50;
+/** Most done to-dos an item board reads, and most groups a top_values widget reads (records.ts MAX_DONE_ITEMS, MAX_TOP_VALUES). */
+const WIDGET_DONE_ROWS = 20;
+const WIDGET_TOPS = 20;
 
 /**
  * widget: what src/lib/widget-data.ts reads for each kind, over the sample entries. `tables` (every table of the spec)
@@ -669,8 +672,11 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
       return { kind: "daily_bars", days: days({ from: addLocalDays(today, 1 - n), to: addLocalDays(today, 1) }) };
     }
     case "group_share": {
-      const groups = seriesData(t, { x: { field: cfg.groupBy!, bucket: "value" }, y: { aggregate: cfg.aggregate ?? "count", field: cfg.field }, order: "value_desc", period: cfg.period }, today);
-      return { kind: "group_share", groups, total: round2(groups.reduce((s, g) => s + g.value, 0)) };
+      const how = cfg.aggregate ?? "count";
+      const groups = seriesData(t, { x: { field: cfg.groupBy!, bucket: "value" }, y: { aggregate: how, field: how === "count" ? undefined : cfg.field }, order: "value_desc", period: cfg.period }, today);
+      // The period's exact total (not just the groups returned); a max has no total, so its groups are summed.
+      const sum = how === "max" ? round2(groups.reduce((s, g) => s + g.value, 0)) : round2(aggregate(t.entries.filter((e) => inPeriod(e, cfg.period, today)), how, cfg.field));
+      return { kind: "group_share", groups, total: sum };
     }
     case "entries": {
       const sorted = [...t.entries].sort((a, b) => b.at - a.at || b.seq - a.seq);
@@ -690,16 +696,34 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
     }
     case "open_items":
     case "item_board": {
-      const items = t.entries.map((e): ItemRow => {
-        const dueMs = cfg.dueField ? tsOf(t, e, cfg.dueField) : null;
-        const datetime = fieldOf(t, cfg.dueField)?.type === "datetime";
-        const due = dueMs === null ? null : local(dueMs);
-        const doneAt = cfg.doneAtField ? text(e.data[cfg.doneAtField]) : null;
-        return { id: e.id, title: cfg.titleField ? (e.data[cfg.titleField] ?? null) : null, due: due?.day ?? null, time: due && datetime ? due.time : null, done: cfg.doneField ? e.data[cfg.doneField] === true : false, doneAt };
-      });
-      const rank = (i: ItemRow) => (i.due ? `${i.due}T${i.time ?? "99:99"}` : "~");
-      const sorted = items.sort((a, b) => Number(a.done) - Number(b.done) || (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0));
-      return { kind: cfg.kind, items: sorted.slice(0, WIDGET_ROWS), total: items.length };
+      // itemRows: the due field's own value (an undated to-do has none, not its entry's time), open ones soonest first and
+      // undated last, then (item board only) the newest done by doneAtField; `total` counts every open one.
+      const datetime = fieldOf(t, cfg.dueField)?.type === "datetime";
+      const dueMs = (e: PreviewEntry) => (cfg.dueField ? recordTs(text(e.data[cfg.dueField]) || null) : null);
+      const doneMs = (e: PreviewEntry) => (cfg.doneAtField ? recordTs(text(e.data[cfg.doneAtField]) || null) : null);
+      const toItem = (e: PreviewEntry, done: boolean): ItemRow => {
+        const ms = dueMs(e);
+        const due = ms === null ? null : local(ms);
+        return {
+          id: e.id,
+          title: cfg.titleField ? (e.data[cfg.titleField] ?? null) : null,
+          due: due?.day ?? null,
+          time: due && datetime ? due.time : null,
+          done,
+          doneAt: cfg.doneAtField ? text(e.data[cfg.doneAtField]) || null : null,
+        };
+      };
+      const isDone = (e: PreviewEntry) => !!cfg.doneField && e.data[cfg.doneField] === true;
+      const nullsLast = (a: number | null, b: number | null, sign: 1 | -1) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : sign * (a - b));
+      const open = t.entries.filter((e) => !isDone(e)).sort((a, b) => nullsLast(dueMs(a), dueMs(b), 1) || a.seq - b.seq);
+      const done =
+        cfg.kind === "item_board"
+          ? t.entries
+              .filter(isDone)
+              .sort((a, b) => nullsLast(doneMs(a), doneMs(b), -1) || b.seq - a.seq)
+              .slice(0, WIDGET_DONE_ROWS)
+          : [];
+      return { kind: cfg.kind, items: [...open.slice(0, WIDGET_ROWS).map((e) => toItem(e, false)), ...done.map((e) => toItem(e, true))], total: open.length };
     }
     case "week_bars": {
       const range = periodRange("week", 0, today)!;
@@ -731,16 +755,29 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
       return { kind: "heatmap", days: days({ from: addLocalDays(monday, -7 * 51), to: addLocalDays(today, 1) }) };
     }
     case "top_values": {
-      const best = new Map<string, TopValue>();
+      // groupMaxRows: a text group matched without case or surrounding spaces and shown as last written (a select by its
+      // choice label); the best value, first reached (earliest day, then entry); nothing dated after today.
+      const labels = cfg.groupBy ? choiceLabels(t, cfg.groupBy) : new Map<string, string>();
+      const groups = new Map<string, { label: string; labelSeq: number; best: { value: number; day: string; seq: number } }>();
       for (const e of t.entries) {
-        const group = cfg.groupBy ? text(e.data[cfg.groupBy]) : null;
+        const group = cfg.groupBy ? text(e.data[cfg.groupBy])?.trim() : undefined;
         const value = cfg.field ? num(e.data[cfg.field]) : null;
         const day = dayOfEntry(e);
         if (!group || value === null || !day || day > today) continue;
-        const b = best.get(group);
-        if (!b || value > b.value || (value === b.value && day < b.day)) best.set(group, { group, value, day });
+        const key = group.toLowerCase();
+        const g = groups.get(key);
+        if (!g) {
+          groups.set(key, { label: group, labelSeq: e.seq, best: { value, day, seq: e.seq } });
+          continue;
+        }
+        if (e.seq > g.labelSeq) Object.assign(g, { label: group, labelSeq: e.seq });
+        const b = g.best;
+        if (value > b.value || (value === b.value && (day < b.day || (day === b.day && e.seq < b.seq)))) g.best = { value, day, seq: e.seq };
       }
-      const tops = [...best.values()].sort((a, b) => b.value - a.value || cmp(a.group, b.group)).slice(0, MAX_VALUE_BUCKETS);
+      const tops: TopValue[] = [...groups]
+        .sort(([ka, a], [kb, b]) => b.best.value - a.best.value || cmp(ka, kb))
+        .slice(0, WIDGET_TOPS)
+        .map(([, g]) => ({ group: labels.get(g.label) ?? g.label, value: round2(g.best.value), day: g.best.day }));
       return { kind: "top_values", tops };
     }
   }

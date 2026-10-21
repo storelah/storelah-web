@@ -221,13 +221,10 @@ describe("widget data for the three widget templates", { skip }, () => {
           }
           case "open_items":
           case "item_board": {
-            // The open ones with a due date agree. The done ones the database lists newest done first, `total` counts the
-            // open ones, and a to-do with no due date has none (the preview dates it by its entry's own time instead).
             assert.ok(shown.kind === live.kind);
-            const undated = new Set(data[cfg.collection].filter((r) => !r[cfg.dueField!]).map((r) => r[cfg.titleField!]));
-            const open = (items: typeof live.items) =>
-              items.filter((i) => !i.done && !undated.has(i.title as string)).map(({ title, due, time }) => ({ title, due, time }));
-            assert.deepEqual(open(live.items), open(shown.items), what);
+            const items = (list: typeof live.items) => list.map(({ title, due, time, done, doneAt }) => ({ title, due, time, done, doneAt }));
+            assert.deepEqual(items(live.items), items(shown.items), what);
+            assert.equal(live.total, shown.total, what);
             break;
           }
           case "daily_bars":
