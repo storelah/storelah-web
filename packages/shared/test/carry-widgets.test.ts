@@ -126,39 +126,75 @@ test("the reply's numbers reach the kept widgets: a limit on one sets the budget
   assert.equal(cfgOf(odd, "Spent this month").goal, undefined);
 });
 
-test("a builder card the model added for a kept budget or goal on the same table is dropped; others stay", async () => {
+test("a builder card the model added that measures a kept budget or goal again is dropped; one measuring something else stays", async () => {
   const [finance, , exercise] = await featured();
+  const card = (type: string, title: string, config: Record<string, unknown>) => ({ type, version: 1, title, config });
+  const titlesOf = (bp: Blueprint, type: string) => bp.components.filter((c) => c.type === type).map((c) => c.title);
+
   const answer = baseOf(finance.spec);
-  const burndown = {
-    type: "burndown",
-    version: 1,
-    title: "Monthly budget",
-    config: { collection: "expenses", budget: 4000 },
-  };
-  const ceiling = {
-    type: "goal",
-    version: 1,
-    title: "Today's ceiling",
-    config: { collection: "expenses", target: 130, direction: "down" },
-  };
-  const withExtras = { ...answer, components: [...answer.components, burndown, ceiling] } as Blueprint;
-  const out = carryWidgets(withExtras, finance.spec.components, [{ title: "Spent this month", limit: 4000 }]);
-  assert.equal(
-    out.components.some((c) => c.title === "Monthly budget" || c.title === "Today's ceiling"),
-    false,
+  const extras = [
+    // The same monthly amount: duplicates of "Spent this month"'s budget.
+    card("burndown", "Monthly budget", { collection: "expenses", field: "amount", budget: 4000, period: "month" }),
+    card("goal", "Month's ceiling", {
+      collection: "expenses",
+      aggregate: "sum",
+      field: "amount",
+      period: "month",
+      target: 4000,
+      direction: "down",
+    }),
+    // Something else: one category, another period, a fixed span.
+    card("goal", "Food under RM600", {
+      collection: "expenses",
+      aggregate: "sum",
+      field: "amount",
+      period: "month",
+      target: 600,
+      direction: "down",
+      only: { field: "category", values: ["food"] },
+    }),
+    card("goal", "Today's ceiling", {
+      collection: "expenses",
+      aggregate: "sum",
+      field: "amount",
+      period: "today",
+      target: 130,
+      direction: "down",
+    }),
+    card("burndown", "Trip budget", {
+      collection: "expenses",
+      field: "amount",
+      budget: 2000,
+      from: "2026-11-01",
+      to: "2026-11-10",
+    }),
+  ];
+  const out = carryWidgets(
+    { ...answer, components: [...answer.components, ...extras] } as Blueprint,
+    finance.spec.components,
   );
-  // Without kept widgets on that table nothing is dropped.
-  assert.equal(carryWidgets(withExtras, []).components.length, withExtras.components.length);
-  // Exercise: a goal "up" on workouts repeats "This week"'s goal; one on lifts does not.
+  assert.deepEqual(titlesOf(out, "burndown"), ["Trip budget"]);
+  assert.deepEqual(titlesOf(out, "goal"), ["Food under RM600", "Today's ceiling"]);
+  // Without kept widgets nothing is dropped.
+  const plain = { ...answer, components: [...answer.components, ...extras] } as Blueprint;
+  assert.equal(carryWidgets(plain, []).components.length, plain.components.length);
+
+  // Exercise: a weekly count of workouts repeats "This week"'s goal; 300 minutes a week, or lifts a week, do not.
   const ex = baseOf(exercise.spec);
-  const weekly = { type: "goal", version: 1, title: "Workouts a week", config: { collection: "workouts", target: 5 } };
-  const lifts = { type: "goal", version: 1, title: "Lifts a week", config: { collection: "lifts", target: 20 } };
+  const exExtras = [
+    card("goal", "Workouts a week", { collection: "workouts", aggregate: "count", period: "week", target: 5 }),
+    card("goal", "300 minutes a week", {
+      collection: "workouts",
+      aggregate: "sum",
+      field: "duration",
+      period: "week",
+      target: 300,
+    }),
+    card("goal", "Lifts a week", { collection: "lifts", aggregate: "count", period: "week", target: 20 }),
+  ];
   const exOut = carryWidgets(
-    { ...ex, components: [...ex.components, weekly, lifts] } as Blueprint,
+    { ...ex, components: [...ex.components, ...exExtras] } as Blueprint,
     exercise.spec.components,
   );
-  assert.deepEqual(
-    exOut.components.filter((c) => c.type === "goal").map((c) => c.title),
-    ["Lifts a week"],
-  );
+  assert.deepEqual(titlesOf(exOut, "goal"), ["300 minutes a week", "Lifts a week"]);
 });

@@ -12,8 +12,8 @@
 // The model never sees the widgets, but it decides their numbers: the prompt lists each kept card's thresholds
 // (keptThresholds: a limit, a goal, with their values), and the reply may set new ones (KeptValues, from the person's
 // brief); carryWidgets applies them, a limit to every kept widget sharing it on the same table (a budget shown twice
-// stays one budget). A builder card the model added that repeats a kept threshold on the same table (a burndown or a
-// goal "down" beside a kept limit, a goal "up" beside a kept goal) is dropped: one number, one card.
+// stays one budget). A builder card the model added that repeats a kept threshold, measuring the same thing (a burndown
+// or a goal "down" for the same monthly amount, a goal "up" for the same weekly count), is dropped: one number, one card.
 // Pure: no React, no network.
 import { Type, type Static } from "@sinclair/typebox";
 
@@ -83,14 +83,79 @@ export function applyKeptValues(components: readonly Comp[], values: KeptValues 
   return out;
 }
 
-/** Whether a builder card repeats a kept widget's threshold on the same table (see the header). */
+/** What a card counts against its threshold: the table, the aggregate, the summed field, the span, whether filtered. */
+type Measure = { collection: unknown; aggregate: unknown; field?: unknown; period: unknown; filtered: boolean };
+
+const sameMeasure = (a: Measure, b: Measure) =>
+  !a.filtered &&
+  !b.filtered &&
+  a.collection === b.collection &&
+  a.aggregate === b.aggregate &&
+  (a.aggregate === "count" || a.field === b.field) &&
+  a.period === b.period;
+
+/**
+ * A kept widget's threshold as a measure: a limit is a budget over the summed field for the period (a daily_bars
+ * widget's limit is the month's, divided by the days); week_days' goal counts this week's entries.
+ */
+function keptMeasure(k: Comp): { limit?: Measure; goal?: Measure } {
+  const c = k.config as {
+    collection?: string;
+    kind?: string;
+    aggregate?: string;
+    field?: string;
+    period?: string;
+    limit?: number;
+    goal?: number;
+  };
+  const period =
+    c.period ??
+    (c.kind === "daily_bars" ? "month" : c.kind === "week_days" || c.kind === "week_bars" ? "week" : "month");
+  const m: Measure = {
+    collection: c.collection,
+    aggregate: c.aggregate ?? "sum",
+    field: c.field,
+    period,
+    filtered: false,
+  };
+  return { ...(c.limit !== undefined ? { limit: m } : {}), ...(c.goal !== undefined ? { goal: m } : {}) };
+}
+
+/**
+ * Whether a builder card the model added repeats a kept widget's threshold: the same kind of threshold (a burndown or
+ * a goal "down" against a kept limit, a goal "up" against a kept goal) measuring the same thing (same table, aggregate,
+ * summed field and period, and no `only` filter). A card measuring something else (another field, one category,
+ * another period, a fixed span) stays.
+ */
 function repeatsKept(comp: { type: string; config: Record<string, unknown> }, kept: readonly Comp[]): boolean {
-  const on = kept.filter((k) => k.config.collection === comp.config.collection);
-  const hasLimit = on.some((k) => k.config.limit !== undefined);
-  const hasGoal = on.some((k) => k.config.goal !== undefined);
-  if (comp.type === "burndown") return hasLimit;
-  if (comp.type === "goal") return comp.config.direction === "down" ? hasLimit : hasGoal;
-  return false;
+  const c = comp.config as {
+    collection?: string;
+    aggregate?: string;
+    field?: string;
+    period?: string;
+    only?: unknown;
+    direction?: string;
+  };
+  let side: "limit" | "goal";
+  let m: Measure;
+  if (comp.type === "burndown") {
+    side = "limit";
+    // A burndown without a period runs over a fixed span (a trip): never the same as a running week or month.
+    m = { collection: c.collection, aggregate: "sum", field: c.field, period: c.period ?? "span", filtered: false };
+  } else if (comp.type === "goal") {
+    side = c.direction === "down" ? "limit" : "goal";
+    m = {
+      collection: c.collection,
+      aggregate: c.aggregate,
+      field: c.field,
+      period: c.period,
+      filtered: c.only != null,
+    };
+  } else return false;
+  return kept.some((k) => {
+    const theirs = keptMeasure(k)[side];
+    return !!theirs && sameMeasure(theirs, m);
+  });
 }
 
 const isWidget = (c: { type: string }) => c.type === "widget";

@@ -24,7 +24,8 @@ const keptCard = (k: KeptCard) => {
 const keptLines = (kept: KeptCard[]) => `
 The template also has these cards, not in the blueprint below. They are added back on their own wherever the tables still
 have their columns, so do not add components that repeat them, and no other card (burndown, goal) for the same budget or
-goal:
+goal over the same amount and period. Cards that measure something else are welcome: another field, one category,
+another period (a goal for food alone, minutes a week, today's ceiling):
 ${kept.map(keptCard).join("\n")}
 When the person's request names their own number for one of these (their budget, their weekly goal), put it in "kept" as
 {"title": <the card's title>, "limit": <number>} or {"title": <title>, "goal": <number>}: cards with the same limit take it
