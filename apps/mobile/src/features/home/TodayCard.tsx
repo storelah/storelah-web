@@ -399,7 +399,7 @@ type RowProps = {
 function Row({ lead, title, meta, metaTone = "ink3", trailing, label, trailingLabel, testID }: RowProps) {
   return (
     <ListItem
-      lead={lead ?? <View />}
+      lead={lead}
       title={title}
       secondary={meta}
       secondaryTone={metaTone}
@@ -450,7 +450,6 @@ function Placeholder({ rows = 2 }: { rows?: number }) {
     <View testID="home-today-loading">
       {Array.from({ length: rows }, (_, i) => i).map((i) => (
         <View key={i} style={[styles.row, styles.topLine]}>
-          <View style={styles.lead} />
           <Skeleton height={14} radius={RADII.sm} style={styles.bar} />
         </View>
       ))}
@@ -479,7 +478,6 @@ const styles = StyleSheet.create({
   row: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   // The rows' 1 pt top line (ListItem `topLine`) on the empty, failed and loading rows too.
   topLine: { borderTopWidth: 1, borderTopColor: HOME.hairline },
-  lead: { width: 20, alignItems: "center" },
   text: { flex: 1, minWidth: 0 },
   dismiss: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   bar: { flex: 1 },
