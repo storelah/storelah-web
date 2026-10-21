@@ -1,7 +1,8 @@
 // One app's page (web apps/[slug]/page.tsx + AppView.tsx): the bundle from GET /api/apps/:slug, the app's palette on
-// its components (the canvas stays white), the header, the view switcher and the view itself. While the page is
-// focused the capture dock files into this app. Recordings is a paged feed, so it owns the scroll and takes the header
-// as its list header; the other views scroll in a plain ScrollView under the same header.
+// its components (the canvas stays white), the bar ("‹ Apps", the name, the palette button whose menu switches views)
+// and the view itself, its cards stacked under the bar. While the page is focused the capture dock files into this
+// app. Recordings is a paged feed, so it owns the scroll and takes the page's top as its list header; the other views
+// scroll in a plain ScrollView, padded clear of the floating dock.
 import { Stack, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, type ReactElement } from "react";
@@ -23,13 +24,13 @@ import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
 import { PortalScope } from "@/ui/Portal";
+import type { WindowRect } from "@/ui/Menu";
 import { Skeleton } from "@/ui/Skeleton";
 import { AppThemeProvider, RADII, SPACE } from "@/ui/tokens";
 
-import { AppHeader, BarTitle, PaletteButton, useBarTitle } from "./AppHeader";
+import { AppHeader, AppMenu, BarTitle, MenuButton } from "./AppHeader";
 import { useScrollAnchor } from "./scroll-anchor";
 import { ViewBody } from "./ViewBody";
-import { ViewSwitcher } from "./ViewSwitcher";
 
 function Loading() {
   return (
@@ -72,6 +73,9 @@ export function AppPage({
   }, [qc, slug]);
   const app = bundle?.app;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [about, setAbout] = useState(false);
+  // Where the bar's palette button is while its menu is open (the menu opens beside it), else null.
+  const [menuAt, setMenuAt] = useState<WindowRect | null>(null);
   // An Overview tile in the hand (SortableBento): the page holds still under it.
   const [dragging, setDragging] = useState(false);
   useDockTarget(app?.id);
@@ -90,38 +94,37 @@ export function AppPage({
     onScrollBeginDrag,
     onScrollEnd: saveAnchor,
   } = useScrollAnchor(slug, view === "overview");
-  // The name comes back in the bar once the title row has scrolled under it.
-  const bar = useBarTitle();
-  const { measure: measureTitle, shown: titleShown } = bar;
-  const name = app?.name ?? "";
-  const barTitle = useCallback(() => <BarTitle name={name} shown={titleShown} />, [name, titleShown]);
-  const onScrollBegin = useCallback(() => {
-    // Whatever moved above the title since (a notice, a banner) is caught before the page moves.
-    measureTitle();
-    onScrollBeginDrag();
-  }, [measureTitle, onScrollBeginDrag]);
   const onScrollEnd = useCallback(() => {
     remeasureBinTargets();
     saveAnchor();
   }, [saveAnchor]);
+  const menuOpen = menuAt != null;
+  const barTitle = useCallback(() => (app ? <BarTitle app={app} /> : null), [app]);
+  const barRight = useCallback(() => <MenuButton open={menuOpen} onOpen={setMenuAt} />, [menuOpen]);
 
   const screen = (
     <Stack.Screen
       options={{
-        // The app's name is the page's own title row (AppHeader), next to its description toggle; the bar shows it
-        // small only once that row has scrolled under it (BarTitle). `title` names the screen for the back menu.
-        title: name,
+        // The bar as the mock draws it: "‹ Apps" (headerBackTitle), the app's name centred, the palette button. `title`
+        // names the screen for the back menu.
+        title: app?.name ?? "",
         headerTitle: barTitle,
+        headerTitleAlign: "center",
         headerLargeTitleEnabled: false,
+        headerShadowVisible: true,
         headerBackTitle: "Apps",
-        headerRight:
-          app && canEdit
-            ? () => <PaletteButton open={paletteOpen} onPress={() => setPaletteOpen((o) => !o)} />
-            : undefined,
+        headerRight: app ? barRight : undefined,
       }}
     />
   );
 
+  // The page's top holds something only now and then (a notice, the loading placeholder, a failure, the description,
+  // the colour settings): without any of it the cards start right under the bar.
+  const hasTop =
+    state === "readOnly" ||
+    isPending ||
+    (!!error && !bundle) ||
+    (!!app && ((about && !!app.description.trim()) || (paletteOpen && canEdit)));
   const top: ReactElement = (
     <View style={styles.top}>
       <ReadOnlyNotice />
@@ -145,11 +148,7 @@ export function AppPage({
           />
         )
       ) : null}
-      {app ? (
-        <AppHeader app={app} paletteOpen={paletteOpen && canEdit} titleRef={bar.titleRef} onTitleLayout={measureTitle}>
-          <ViewSwitcher value={view} onChange={onView} />
-        </AppHeader>
-      ) : null}
+      {app ? <AppHeader app={app} about={about} paletteOpen={paletteOpen && canEdit} /> : null}
     </View>
   );
 
@@ -158,12 +157,22 @@ export function AppPage({
       {/* The Overview tiles' menus float over the page, clear of the tab bar. */}
       <PortalScope bottomInset={tabBarInset}>
         {screen}
+        {app && menuAt ? (
+          <AppMenu
+            app={app}
+            at={menuAt}
+            view={view}
+            onView={onView}
+            onColour={canEdit ? () => setPaletteOpen((o) => !o) : undefined}
+            onAbout={app.description.trim() ? () => setAbout((o) => !o) : undefined}
+            onClose={() => setMenuAt(null)}
+          />
+        ) : null}
         {bundle && view === "recordings" ? (
           <LogsFeed
             app={bundle.app.id}
             bottomInset={tabBarInset}
-            header={top}
-            onScroll={bar.onScrollJS}
+            header={hasTop ? top : undefined}
             onScrollEnd={remeasureBinTargets}
           />
         ) : (
@@ -182,15 +191,14 @@ export function AppPage({
               scrollEnabled={!dragging}
               onLayout={onScrollLayout}
               onContentSizeChange={onContentSizeChange}
-              onScroll={bar.onScroll}
-              onScrollBeginDrag={onScrollBegin}
+              onScrollBeginDrag={onScrollBeginDrag}
               // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
               onScrollEndDrag={onScrollEnd}
               onMomentumScrollEnd={onScrollEnd}
               refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
             >
               <View ref={content} collapsable={false} style={styles.content}>
-                {top}
+                {hasTop ? top : null}
                 {bundle && view !== "recordings" ? (
                   <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
                     <ViewBody
@@ -214,9 +222,9 @@ export function AppPage({
 }
 
 const styles = StyleSheet.create({
-  top: { gap: SPACE.lg, paddingBottom: SPACE.sm },
+  top: { gap: SPACE.lg },
   frame: { flex: 1 },
-  // The scroll view pads the end by the tab bar's inset.
-  content: { padding: SPACE.md, paddingBottom: 0, gap: SPACE.md },
+  // The cards start 12 pt under the bar, 16 pt in from the sides; the scroll view pads the end by the dock's inset.
+  content: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm + SPACE.xs, gap: SPACE.md },
   loading: { gap: SPACE.lg },
 });

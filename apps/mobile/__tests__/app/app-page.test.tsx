@@ -22,7 +22,13 @@ jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async (
 const mockSetParams = jest.fn();
 const mockNavigate = jest.fn();
 let mockParams: { slug: string; view?: string } = { slug: "gym" };
-let mockOptions: { title?: string; headerTitle?: () => ReactNode; headerRight?: () => ReactNode } = {};
+let mockOptions: {
+  title?: string;
+  headerTitle?: () => ReactNode;
+  headerRight?: () => ReactNode;
+  headerBackTitle?: string;
+  headerTitleAlign?: string;
+} = {};
 let mockBlur: (() => void) | null = null;
 const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
 jest.mock("expo-router", () => ({
@@ -169,8 +175,14 @@ beforeEach(() => {
 });
 afterEach(() => client?.clear());
 
+/** Presses the bar's palette button, as the native header draws it: its menu opens beside where it is. */
+function openMenu() {
+  const button = mockOptions.headerRight?.() as ReactElement<{ onOpen: (at: object) => void }>;
+  act(() => button.props.onOpen({ x: 330, y: 50, width: 44, height: 44 }));
+}
+
 describe("app page frame", () => {
-  it("loads the bundle, titles the native header and draws the overview", async () => {
+  it("loads the bundle, titles the bar with the name and draws the overview under it", async () => {
     respond(200, bundle());
     show();
     expect(screen.getByTestId("app-loading")).toBeTruthy();
@@ -179,44 +191,52 @@ describe("app page frame", () => {
     // The Overview draws from one batch query, after the bundle.
     expect(call(1).path).toBe("/api/apps/gym/data");
     expect(screen.getByText("12")).toBeTruthy();
+    // The mock's bar: "‹ Apps", the name centred, the palette button; no title row or tabs on the page.
     expect(mockOptions.title).toBe("Gym");
-    // The name is the page's own title row; the description stays hidden until the title is tapped.
-    const title = screen.getByTestId("app-title");
-    expect(title.props.accessibilityState).toMatchObject({ expanded: false });
+    expect(mockOptions.headerBackTitle).toBe("Apps");
+    expect(mockOptions.headerTitleAlign).toBe("center");
+    expect(screen.queryByTestId("app-title")).toBeNull();
+    expect(screen.queryByTestId("app-view-overview")).toBeNull();
     expect(screen.queryByText("Sets and reps")).toBeNull();
-    fireEvent.press(title);
-    expect(screen.getByText("Sets and reps")).toBeTruthy();
-    expect(screen.getByTestId("app-title").props.accessibilityState).toMatchObject({ expanded: true });
-    fireEvent.press(screen.getByTestId("app-title"));
-    expect(screen.queryByText("Sets and reps")).toBeNull();
-    // No app icon (nor its old "Edit name and icon" button): the title names the app.
+    // No app icon (nor its old "Edit name and icon" button).
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.queryByTestId("app-identity")).toBeNull();
-    expect(screen.getByTestId("app-view-overview").props.accessibilityState).toMatchObject({ selected: true });
-    // structure is labelled "Settings", as on the web.
-    expect(screen.getByLabelText("Settings")).toBeTruthy();
   });
 
-  it("hands the bar a small title with the app's name, for once the title row scrolls under it", async () => {
+  it("hands the bar the app's name as its title, always shown", async () => {
     respond(200, bundle());
     show();
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
-    // Rendered on its own, as the native header renders it (hidden from VoiceOver: the title row is the heading).
     render(<>{mockOptions.headerTitle?.()}</>);
-    expect(screen.getByTestId("app-bar-title", { includeHiddenElements: true })).toBeTruthy();
-    expect(screen.getByText("Gym", { includeHiddenElements: true })).toBeTruthy();
-    expect(screen.queryByText("Gym")).toBeNull();
+    expect(screen.getByTestId("app-bar-title")).toHaveTextContent("Gym");
   });
 
-  it("switches views through the route, the overview keeping a clean URL", async () => {
+  it("switches views from the palette button's menu, the overview keeping a clean URL", async () => {
     respond(200, bundle());
     show();
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    openMenu();
+    // The view showing is ticked; structure is labelled "Settings", as on the web.
+    expect(screen.getByTestId("app-view-overview")).toBeTruthy();
+    expect(screen.getByLabelText("Settings")).toBeTruthy();
     fireEvent.press(screen.getByTestId("app-view-data"));
     expect(mockSetParams).toHaveBeenLastCalledWith({ view: "data" });
+    expect(screen.queryByTestId("app-menu")).toBeNull();
     expect(parseView("structure")).toBe("structure");
     expect(parseView("nope")).toBe("overview");
     expect(parseView(["data", "data"])).toBe("overview");
+  });
+
+  it("shows the description from the menu's About", async () => {
+    respond(200, bundle());
+    show();
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    openMenu();
+    fireEvent.press(screen.getByTestId("app-menu-about"));
+    expect(screen.getByText("Sets and reps")).toBeTruthy();
+    openMenu();
+    fireEvent.press(screen.getByTestId("app-menu-about"));
+    expect(screen.queryByText("Sets and reps")).toBeNull();
   });
 
   it("shows My data and Settings from the bundle", async () => {
@@ -260,9 +280,9 @@ describe("app page frame", () => {
     respond(200, bundle());
     show();
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
-    // The palette button lives in the native header: press it through the options the page handed the stack.
-    const button = mockOptions.headerRight?.() as ReactElement<{ onPress: () => void }>;
-    act(() => button.props.onPress());
+    // The palette button lives in the native header: its menu's "App Colour" opens the colour settings.
+    openMenu();
+    fireEvent.press(screen.getByTestId("app-menu-colour"));
     await screen.findByTestId("app-appearance");
     expect(screen.UNSAFE_getByType(Switch).props.disabled).toBe(true);
 
@@ -299,13 +319,15 @@ describe("app page frame", () => {
     expect(screen.getByTestId("app-colour-blue").props.accessibilityState).toMatchObject({ checked: true });
   });
 
-  it("hides the palette for a read-only account", async () => {
+  it("leaves the colour out of the menu for a read-only account, the views still in it", async () => {
     (useSession as jest.Mock).mockReturnValue({ state: "readOnly" });
     respond(200, bundle());
     show();
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
-    expect(mockOptions.headerRight).toBeUndefined();
     expect(screen.getByTestId("read-only-notice")).toBeTruthy();
+    openMenu();
+    expect(screen.queryByTestId("app-menu-colour")).toBeNull();
+    expect(screen.getByTestId("app-view-data")).toBeTruthy();
   });
 
   it("says when the app is not there", async () => {
