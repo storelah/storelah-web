@@ -108,8 +108,8 @@ describe("the band's drawer", () => {
   });
 
   it("gives the raised card the screen under the status bar, less the switcher and its gaps", () => {
-    // 852 − 59 − 17 − 44 − 12.
-    expect(openRoom(852, 59, 44)).toBe(720);
+    // 852 − 59 − 11 − 44 − 12.
+    expect(openRoom(852, 59, 44)).toBe(726);
   });
 
   it("settles a flick the way it went, and a slower release at the nearer end of where it carries", () => {

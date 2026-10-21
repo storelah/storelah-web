@@ -19,6 +19,7 @@ import {
   TAB_BAR_HEIGHT,
   TAB_BAR_WIDTH,
   TabBarEdge,
+  UNSAVED_DOT,
   useFloatingTabBarInset,
   useTabBarEdgeInset,
   type FloatingTabBarProps,
@@ -268,10 +269,15 @@ describe("FloatingTabBar", () => {
     expect(screen.getByRole("tab", { name: "Notifications, 2 unsaved" })).toBeOnTheScreen();
     const dot = StyleSheet.flatten(screen.getByTestId("tab-notifications-unsaved").props.style);
     expect(dot).toMatchObject({ backgroundColor: DARK_INK.bad, borderColor: DARK_INK.surface });
-    // In front, the ring takes the selected capsule's grey.
+    // 8 pt with a 2 pt ring, at the glyph's top right, in the glyph's own box: never dimmed with an idle glyph.
+    expect(dot).toMatchObject({ width: UNSAVED_DOT + 4, height: UNSAVED_DOT + 4, top: -1, right: -1 });
+    const glyph = screen.getByTestId("tab-notifications-glyph");
+    expect(screen.getByTestId("tab-notifications-unsaved").parent?.parent).toBe(glyph);
+    expect(StyleSheet.flatten(glyph.props.style)?.opacity).toBeUndefined();
+    // In front (no dot under an idle glyph's dim either way), the ring stays the bar's dark.
     rerender(<FloatingTabBar {...props(1).p} unsaved={1} />);
     expect(StyleSheet.flatten(screen.getByTestId("tab-notifications-unsaved").props.style).borderColor).toBe(
-      DARK_INK.surface2,
+      DARK_INK.surface,
     );
     rerender(<FloatingTabBar {...p} unsaved={0} />);
     expect(screen.queryByTestId("tab-notifications-unsaved")).toBeNull();
