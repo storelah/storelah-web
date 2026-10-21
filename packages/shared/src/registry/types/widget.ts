@@ -172,6 +172,9 @@ const STATUS_OF: Record<WidgetKind, readonly (typeof WIDGET_STATUS)[number][]> =
 /** Kinds that bucket entries by day, so they need a date to bucket by. */
 const DATED_KINDS: readonly WidgetKind[] = ["total", "daily_bars", "week_bars", "week_days", "heatmap", "top_values"];
 
+/** The most weeks a heatmap with a trend may span: its 52 weeks of data hold the window and the one before it. */
+export const HEAT_TREND_WEEKS = 26;
+
 function lintWidget(cfg: WidgetConfig, collection: LintCollection): string[] {
   const kit = lintKit(collection);
   const { kind } = cfg;
@@ -197,5 +200,12 @@ function lintWidget(cfg: WidgetConfig, collection: LintCollection): string[] {
     if (cfg.status === "per_day_limit") kit.check(cfg.limit !== undefined, "status per_day_limit needs a limit");
   }
   if (cfg.related) kit.check(kind === "entries", "related is only read by an entries widget");
+  // A heatmap's trend compares its weeks with as many before them, and its data holds 52 weeks: 26 at most.
+  if (kind === "heatmap" && cfg.status === "trend") {
+    const page = cfg.page === false ? undefined : cfg.page;
+    for (const [where, weeks] of [["home", cfg.home?.weeks], ["page", page?.weeks]] as const) {
+      kit.check(weeks === undefined || weeks <= HEAT_TREND_WEEKS, `a heatmap with a trend spans ${HEAT_TREND_WEEKS} weeks at most (${where}: ${weeks})`);
+    }
+  }
   return kit.errors;
 }

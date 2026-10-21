@@ -167,3 +167,20 @@ test("removing fields", () => {
   assert.equal(widget.onRelatedFieldRemoved(entries, "lifts", "weight"), "keep");
   assert.equal(widget.onRelatedFieldRemoved(entries, "expenses", "date"), "keep");
 });
+
+test("a heatmap with a trend spans 26 weeks at most on either surface", () => {
+  const heat = (home: number, page: number): WidgetConfig => ({
+    collection: "workouts",
+    kind: "heatmap",
+    aggregate: "sum",
+    field: "duration",
+    compare: "previous",
+    status: "trend",
+    home: { order: 2, weeks: home },
+    page: { weeks: page },
+  });
+  assert.deepEqual(lint(heat(26, 12)), []);
+  assert.deepEqual(lint(heat(30, 12)), ["a heatmap with a trend spans 26 weeks at most (home: 30)"]);
+  assert.deepEqual(lint(heat(26, 40)), ["a heatmap with a trend spans 26 weeks at most (page: 40)"]);
+  assert.deepEqual(lint({ ...heat(40, 40), status: undefined, compare: undefined }), []);
+});
