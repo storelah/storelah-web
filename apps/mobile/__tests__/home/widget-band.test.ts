@@ -216,27 +216,41 @@ describe("widgetHeld: what a to-do widget's band reads still hold", () => {
   const row = (id: string, done: boolean) => ({ id, seq: 1, source: "form", data: { title: id, due: `${TODAY}T01:00:00Z`, done } });
 
   it("holds open rows only: the widget's own and the table's pages', never done ones", () => {
-    const held = widgetHeld(tasks, w, board([it_("a", false), it_("d", true)]), [row("p", false), row("q", true)]);
+    const held = widgetHeld(tasks, w, board([it_("a", false), it_("d", true)]), [row("p", false), row("q", true)], true);
     expect([...held].sort()).toEqual(["a", "p"]);
   });
 
   it("shows a to-do again when it comes back open after being checked off here", () => {
     // Checked off on Home: hidden while the read still lists it open.
     let left: ReadonlySet<string> = new Set(["a"]);
-    left = onlyHeld(left, widgetHeld(tasks, w, board([it_("a", false), it_("b", false)]), []));
+    left = onlyHeld(left, widgetHeld(tasks, w, board([it_("a", false), it_("b", false)]), [], false));
     expect(left.has("a")).toBe(true);
     // The server reads it done (the board's Done list holds it): no longer held, so no longer hidden.
-    left = onlyHeld(left, widgetHeld(tasks, w, board([it_("a", true), it_("b", false)]), []));
+    left = onlyHeld(left, widgetHeld(tasks, w, board([it_("a", true), it_("b", false)]), [], false));
     expect(left.has("a")).toBe(false);
     // Opened again from the board's Done tab: it is listed, and nothing hides it.
     const data = board([it_("a", false), it_("b", false)]);
-    left = onlyHeld(left, widgetHeld(tasks, w, data, []));
+    left = onlyHeld(left, widgetHeld(tasks, w, data, [], false));
     const shown = widgetList(tasks, w, data, TODAY, NOW).items.filter((i) => !left.has(i.id));
     expect(shown.map((i) => i.id)).toContain("a");
   });
 
+  it("leaves out the table's pages while the band is not paging them, stale as they may be", () => {
+    // The rows query is off (the band down, or nothing past the widget's read): its cached pages still list "a" open.
+    const stale = [row("a", false), row("b", false)];
+    let left: ReadonlySet<string> = new Set(["a"]);
+    left = onlyHeld(left, widgetHeld(tasks, w, board([it_("a", true), it_("b", false)]), stale, false));
+    expect(left.has("a")).toBe(false);
+    // Opened again: it shows.
+    const data = board([it_("a", false), it_("b", false)]);
+    left = onlyHeld(left, widgetHeld(tasks, w, data, stale, false));
+    expect(widgetList(tasks, w, data, TODAY, NOW).items.filter((i) => !left.has(i.id)).map((i) => i.id)).toContain("a");
+    // While paging, the pages' open rows count.
+    expect(widgetHeld(tasks, w, board([it_("b", false)]), stale, true).has("a")).toBe(true);
+  });
+
   it("holds every row an entry list read", () => {
     const entries = { kind: "entries" as const, rows: [{ id: "e1", seq: 1, source: "form", data: {} }], total: 1 };
-    expect([...widgetHeld(expenses, recent, entries, [{ id: "e2", seq: 2, source: "form", data: {} }])].sort()).toEqual(["e1", "e2"]);
+    expect([...widgetHeld(expenses, recent, entries, [{ id: "e2", seq: 2, source: "form", data: {} }], false)].sort()).toEqual(["e1", "e2"]);
   });
 });

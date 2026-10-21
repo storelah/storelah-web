@@ -158,16 +158,24 @@ export function widgetList(col: Collection, widget: Comp, data: WidgetData, toda
 
 /**
  * The entries a template app's band reads still hold, for pruning what the band hid (a row checked off, a row removed):
- * a hidden id stays hidden only while some read still lists it (onlyHeld). For a to-do widget only its OPEN rows count,
- * the widget's own and the table's pages' (openItemsFromRows), so a to-do checked off here and later opened again
- * (from the board's Done tab) is listed again once the server says it is done; an entry list holds every row it read.
+ * a hidden id stays hidden only while some read still lists it (onlyHeld). For a to-do widget only its OPEN rows count:
+ * the widget's own and, only while the band is paging them (`paging`: the rows query is live), the table's pages'
+ * (openItemsFromRows). A disabled rows query keeps stale pages (shared with My data, persisted), which would hold a row
+ * checked off here as open for ever. So a to-do checked off here and later opened again (from the board's Done tab)
+ * is listed again once the server says it is done. An entry list holds every row it read.
  */
-export function widgetHeld(col: Collection, widget: Comp, data: WidgetData | null, tableRows: readonly TableRow[]): Set<string> {
+export function widgetHeld(
+  col: Collection,
+  widget: Comp,
+  data: WidgetData | null,
+  tableRows: readonly TableRow[],
+  paging: boolean,
+): Set<string> {
   const ids = new Set<string>();
   if (data && (data.kind === "open_items" || data.kind === "item_board")) {
     for (const r of data.items) if (!r.done) ids.add(r.id);
     const cfg = widget.config as WidgetConfig;
-    if (cfg.titleField && cfg.dueField && cfg.doneField) {
+    if (paging && cfg.titleField && cfg.dueField && cfg.doneField) {
       const dueType = col.fields.find((f) => f.key === cfg.dueField)?.type;
       const fields = { titleField: cfg.titleField, dueField: cfg.dueField, doneField: cfg.doneField };
       for (const r of openItemsFromRows(tableRows, fields, dueType)) ids.add(r.id);

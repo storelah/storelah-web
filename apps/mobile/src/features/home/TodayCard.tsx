@@ -643,7 +643,7 @@ function useTodayRead(
   ]);
   const held = useMemo(() => {
     const ids = new Set<string>();
-    if (widget) return widgetHeld(collection, widget, widgetData, flattenRows(table.data));
+    if (widget) return widgetHeld(collection, widget, widgetData, flattenRows(table.data), open && tablePaged);
     if (todo) {
       for (const r of due) ids.add(r.id);
       for (const p of upcoming.data?.pages ?? []) for (const r of p.rows) ids.add(r.id);
@@ -652,7 +652,7 @@ function useTodayRead(
       for (const r of flattenRows(table.data)) ids.add(r.id);
     }
     return ids;
-  }, [widget, widgetData, collection, todo, due, upcoming.data, today, table.data]);
+  }, [widget, widgetData, collection, todo, due, upcoming.data, today, table.data, open, tablePaged]);
   const query = source ? overview : summary;
   const pager = todo ? upcoming : table;
   const paging = open && (todo ? beyond : tablePaged);
