@@ -99,7 +99,7 @@ import { GLANCE_TEXT, HOME, RADII, SPACE, TEXT, useInk, WIDGET } from "@/ui/toke
 
 import { useBinHandOff } from "./BinFlight";
 import { DrawerScroller } from "./drawer";
-import { BAND_MORE, bandRows } from "./layout";
+import { BAND_MORE, bandLayout } from "./layout";
 import {
   aboveOf,
   bandSource,
@@ -170,7 +170,7 @@ type Props = {
 
 /**
  * How many rows the card has room for: from `room`, less its head as drawn (it grows with the text size) and, with
- * `more`, the "↓ N more" line under them (bandRows), in rows as tall as its first one is drawn (every row is as tall:
+ * `more`, the "↓ N more" line under them (bandLayout), in rows as tall as its first one is drawn (every row is as tall:
  * ROW_HEIGHT, or more with larger text). At least one, so a capture on its way always shows.
  */
 function useRowRoom(room: number | undefined) {
@@ -178,8 +178,9 @@ function useRowRoom(room: number | undefined) {
   const [row, setRow] = useState<number>(ROW_HEIGHT);
   const onHead = useCallback((e: LayoutChangeEvent) => setHead(e.nativeEvent.layout.height), []);
   const onRow = useCallback((e: LayoutChangeEvent) => setRow(Math.max(ROW_HEIGHT, e.nativeEvent.layout.height)), []);
-  const fit = (more: boolean) => (room == null ? TODAY_ROWS : bandRows(room, head, row, TODAY_ROWS, more));
-  return { rows: fit(false), fit, head, row, onHead, onRow };
+  const fit = (wantMore: boolean) =>
+    room == null ? { rows: TODAY_ROWS, more: wantMore } : bandLayout(room, head, row, TODAY_ROWS, wantMore);
+  return { rows: fit(false).rows, fit, head, row, onHead, onRow };
 }
 
 /** One row of the list, by what it draws. `first` marks the row that reports its height (useRowRoom). */
@@ -307,9 +308,10 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   };
   /** At rest, the entries left out under `cap` rows ("↓ N more"); raised, none (the list holds them all). */
   const leftOut = (cap: number) => (open || !read ? 0 : moreCount(count, shown(cap).itemN));
-  // The rows that fit, fewer when the "more" line under them needs its room.
-  const rows = leftOut(full) > 0 ? fit(true) : full;
-  const moreN = leftOut(rows);
+  // The rows that fit, fewer when the "more" line under them needs its room (never below two: then no line).
+  const band = fit(leftOut(full) > 0);
+  const rows = band.rows;
+  const moreN = band.more ? leftOut(rows) : 0;
   // At rest only the rows that fit; raised, all of them.
   const cap = open ? Infinity : rows;
   const { jobN, ghostN, itemN } = shown(cap);

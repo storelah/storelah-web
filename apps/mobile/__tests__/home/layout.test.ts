@@ -3,6 +3,8 @@
 import {
   anchorAt,
   BAND_MORE,
+  BAND_MORE_MIN_ROWS,
+  bandLayout,
   bandRows,
   DRAWER_FLICK,
   drawerLift,
@@ -130,6 +132,30 @@ describe("bandRows: the band's rows at rest, with or without the ↓ N more line
   it("drops a row where the line would not fit beside 3 (852 pt)", () => {
     expect(rows(852, false)).toBe(3);
     expect(rows(852, true)).toBe(2);
+  });
+});
+
+describe("bandLayout: the line shows only beside at least two rows", () => {
+  const band = (screen: number, insetBottom: number) => screen - sheetHeight(screen) - (DOCK_HEIGHT + dockBottom(insetBottom));
+  const layout = (screen: number, insetBottom: number, wantMore = true) =>
+    bandLayout(todayRoom(band(screen, insetBottom), 44) + BAND_MORE.overlap, 30, WIDGET.row.band, 8, wantMore);
+
+  it("keeps 3 rows and the line on 874 and 812 pt, 2 rows and the line on 852 pt", () => {
+    expect(BAND_MORE_MIN_ROWS).toBe(2);
+    expect(layout(874, 34)).toEqual({ rows: 3, more: true });
+    expect(layout(852, 34)).toEqual({ rows: 2, more: true });
+    expect(layout(812, 34)).toEqual({ rows: 3, more: true });
+  });
+
+  it("leaves the line out on 667 pt rather than drop to one row", () => {
+    // 98 pt under the head: 2 rows; with the line only 90 pt, 1 row.
+    expect(bandRows(todayRoom(band(667, 0), 44) + BAND_MORE.overlap, 30, WIDGET.row.band, 8, true)).toBe(1);
+    expect(layout(667, 0)).toEqual({ rows: 2, more: false });
+  });
+
+  it("never shows the line when nothing is left out", () => {
+    for (const screen of [874, 852, 812]) expect(layout(screen, 34, false).more).toBe(false);
+    expect(layout(874, 34, false).rows).toBe(3);
   });
 });
 

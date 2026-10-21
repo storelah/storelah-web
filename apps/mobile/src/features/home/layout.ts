@@ -7,7 +7,9 @@ import { GLANCE, GLANCE_TEXT, SPACE, TEXT } from "@/ui/tokens";
 /**
  * The top sheet's share of the screen's height, one fixed height whatever the app: on a tall screen (`from` pt and up,
  * the 6.1" Pro class) enough for a template's two cards (the mock's sheet is about 510 pt of 852); on a shorter one
- * the smaller share, so the band under it keeps its rows (an 812 pt screen three, a 667 pt one two).
+ * the smaller share, so the band under it keeps its rows (an 812 pt screen three, a 667 pt one two). The "↓ N more"
+ * line under them never takes one of those two (bandLayout): an 874 or 812 pt screen keeps three rows beside it, an
+ * 852 pt one two, and a 667 pt one leaves the line out.
  */
 export const HOME_SHEET_SHARE = { tall: 0.59, short: 0.55, from: 850 } as const;
 
@@ -73,6 +75,27 @@ export const BAND_MORE = { height: GLANCE_TEXT.line.lineHeight, overlap: HOME_BA
 export function bandRows(room: number, head: number, row: number, max: number, more: boolean): number {
   const space = more ? room - head - BAND_MORE.height : room - head - BAND_MORE.overlap;
   return rowsThatFit(space, row, 1, max);
+}
+
+/** The fewest rows the band keeps beside its "↓ N more" line: with fewer, the line gives way to the rows. */
+export const BAND_MORE_MIN_ROWS = 2;
+
+/**
+ * The band at rest: its rows and whether the "↓ N more" line shows under them. `wantMore` says entries are left out at
+ * the rows that fit without the line. The line shows only while at least BAND_MORE_MIN_ROWS rows still fit beside it;
+ * otherwise it is left out and the rows keep their room (the head's "N ›" still opens the full list).
+ */
+export function bandLayout(
+  room: number,
+  head: number,
+  row: number,
+  max: number,
+  wantMore: boolean,
+): { rows: number; more: boolean } {
+  const plain = bandRows(room, head, row, max, false);
+  if (!wantMore) return { rows: plain, more: false };
+  const withLine = bandRows(room, head, row, max, true);
+  return withLine >= BAND_MORE_MIN_ROWS ? { rows: withLine, more: true } : { rows: plain, more: false };
 }
 
 /**
