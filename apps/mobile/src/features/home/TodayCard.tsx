@@ -110,6 +110,7 @@ import {
   pagedTodoList,
   widgetHeld,
   widgetList,
+  type Leaving,
   type TodayItem,
   type TodayList,
 } from "./today";
@@ -202,7 +203,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const reduced = useReducedMotion();
   const summary = useCollectionSummary(collection.id);
   /** Checked: its check is filled and it is on its way out (kept in the list, as it was, until it has left). */
-  const [leaving, setLeaving] = useState<ReadonlySet<string>>(NONE);
+  const [leaving, setLeaving] = useState<Leaving>(NO_LEAVING);
   const {
     list,
     checks,
@@ -228,7 +229,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const [heldBefore, setHeldBefore] = useState(held);
   if (heldBefore !== held) {
     setHeldBefore(held);
-    setLeaving((s) => onlyHeld(s, held));
+    setLeaving((s) => leavingHeld(s, held));
     setLeft((s) => onlyHeld(s, held));
   }
   const [undoing, setUndo] = useState<Undoing | null>(null);
@@ -243,7 +244,9 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const markDone = useCallback(
     (item: TodayItem) => {
       if (!rule) return;
-      setLeaving((s) => withId(s, item.id));
+      // Kept as the band drew it, and where, so it stays in place through its fade whatever the reads say meanwhile.
+      const index = list.items.findIndex((i) => i.id === item.id);
+      setLeaving((s) => new Map(s).set(item.id, { item, index: Math.max(0, index) }));
       const text = markedDoneText(rule, item.title);
       AccessibilityInfo.announceForAccessibility(text);
       // A widget's to-do (a flag rule) shows done at once in every cached widget listing it, the sheet's card too.
@@ -252,7 +255,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
         .then(() => true)
         .catch(() => {
           // Nothing changed on the server: the row comes back, and nothing is offered back.
-          setLeaving((s) => withoutId(s, item.id));
+          setLeaving((s) => notLeaving(s, item.id));
           setLeft((s) => withoutId(s, item.id));
           setUndo((u) => (u?.id === item.id ? null : u));
           setNote(`Couldn't mark it ${rule.label}. Try again.`);
@@ -261,7 +264,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
         });
       setUndo({ collectionId: collection.id, id: item.id, title: item.title, before: item.status ?? null, text, done });
     },
-    [rule, change, collection.id],
+    [rule, change, collection.id, list.items],
   );
 
   const onUndo = useCallback(async () => {
@@ -270,7 +273,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     if (!u || !rule) return;
     // A change still on its way is waited for: what it wrote is what comes back.
     if (!(await u.done)) return;
-    setLeaving((s) => withoutId(s, u.id));
+    setLeaving((s) => notLeaving(s, u.id));
     setLeft((s) => withoutId(s, u.id));
     try {
       const data = undonePatch(rule, u.before);
@@ -291,10 +294,29 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
       if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(200, "easeInEaseOut", "opacity"));
       setLeft((s) => withId(s, id));
       // It has left: from here on the reads decide (a done item is no longer listed; `left` is let go once unheld).
-      setLeaving((s) => withoutId(s, id));
+      setLeaving((s) => notLeaving(s, id));
     },
     [reduced],
   );
+
+  /** How many drawn rows are fading each leaving id now (a remount draws it again before the old one is gone). */
+  const fading = useRef(new Map<string, number>());
+  const onStart = useCallback((id: string) => {
+    fading.current.set(id, (fading.current.get(id) ?? 0) + 1);
+  }, []);
+  /**
+   * A row's fade stopped without finishing (`unmounted`: its row went; else its animation was cancelled): once no drawn
+   * row is fading it (checked a moment later, so a remount that starts it over keeps it), it is no longer on its way
+   * out, nothing pins it any more and the reads decide. After onLeft or an Undo it is already gone from `leaving`.
+   */
+  const onStop = useCallback((id: string, unmounted: boolean) => {
+    if (unmounted) fading.current.set(id, Math.max(0, (fading.current.get(id) ?? 0) - 1));
+    setTimeout(() => {
+      if ((fading.current.get(id) ?? 0) > 0) return;
+      fading.current.delete(id);
+      setLeaving((s) => notLeaving(s, id));
+    }, 0);
+  }, []);
 
   // A capture with its own row is not also a pending row.
   const busy = new Set(cards.map((c) => c.captureId).filter(Boolean));
@@ -382,6 +404,8 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
               leaving={leaving.has(entry.item.id)}
               onDone={markDone}
               onLeft={onLeft}
+              onStart={onStart}
+              onStop={onStop}
               onRemove={fresh.remove}
               onLayout={entry.first ? onRow : undefined}
             />
@@ -394,7 +418,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           );
       }
     },
-    [onDismiss, listAt, onRow, bundle.app.name, retry, list.kind, rule, leaving, markDone, onLeft, fresh.remove],
+    [onDismiss, listAt, onRow, bundle.app.name, retry, list.kind, rule, leaving, markDone, onLeft, onStart, onStop, fresh.remove],
   );
 
   const onEndReached = useCallback(() => {
@@ -495,6 +519,19 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
 const entryKey = (e: Entry) => e.key;
 const entryType = (e: Entry) => e.kind;
 const withId = (s: ReadonlySet<string>, id: string): ReadonlySet<string> => new Set(s).add(id);
+const NO_LEAVING: Leaving = new Map();
+/** `s` without the leaving row `id` (the same map when it has none). */
+const notLeaving = (s: Leaving, id: string): Leaving => {
+  if (!s.has(id)) return s;
+  const next = new Map(s);
+  next.delete(id);
+  return next;
+};
+/** The leaving rows a read still holds (the same map when it holds them all). */
+const leavingHeld = (s: Leaving, held: ReadonlySet<string>): Leaving => {
+  if ([...s.keys()].every((id) => held.has(id))) return s;
+  return new Map([...s].filter(([id]) => held.has(id)));
+};
 const withoutId = (s: ReadonlySet<string>, id: string): ReadonlySet<string> => {
   if (!s.has(id)) return s;
   const next = new Set(s);
@@ -569,7 +606,7 @@ function useTodayRead(
   summary: ReturnType<typeof useCollectionSummary>,
   open: boolean,
   /** Rows checked off here and still on their way out: listed as they were, and held, until they have left. */
-  leaving: ReadonlySet<string>,
+  leaving: Leaving,
 ): TodayRead {
   const widget = useMemo(() => bandSource(collection, bundle.components), [collection, bundle.components]);
   const todo = useMemo(
@@ -721,6 +758,10 @@ type ItemRowProps = {
   onDone: (item: TodayItem) => void;
   /** The row has faded out: it can leave the list. */
   onLeft: (id: string) => void;
+  /** Its fade started (it is drawn leaving). */
+  onStart: (id: string) => void;
+  /** Its fade stopped before the end (`unmounted`, or cancelled): no longer leaving unless drawn again. */
+  onStop: (id: string, unmounted: boolean) => void;
   /** Removes the entry: offered by its × for a moment after a capture saved it (store/fresh.ts). */
   onRemove: (id: string) => void;
   onLayout?: (e: LayoutChangeEvent) => void;
@@ -729,7 +770,7 @@ type ItemRowProps = {
 /** A to-do's due badge (dueBadge, dueBand) as a row's tone: late red, due within the day amber, later grey. */
 const ROW_TONE = { late: "bad", soon: "warn", later: "neutral" } as const satisfies Record<string, RowTone>;
 
-const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLeft, onRemove, onLayout }: ItemRowProps) {
+const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLeft, onStart, onStop, onRemove, onLayout }: ItemRowProps) {
   const fresh = useFreshRow(item.id);
   const reduced = useReducedMotion();
   // Checked: the filled check rests a moment, then the row fades (and slides, unless Reduce Motion is on) out.
@@ -740,15 +781,20 @@ const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLef
       return;
     }
     const id = item.id;
+    onStart(id);
     shown.set(
       withDelay(
         CHECK_REST_MS,
         withTiming(0, { duration: LEAVE_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION }, (finished) => {
           if (finished) scheduleOnRN(onLeft, id);
+          else scheduleOnRN(onStop, id, false);
         }),
       ),
     );
-  }, [leaving, item.id, shown, onLeft]);
+    // Unmounted (or recycled for another row) mid-fade: never left pinned as leaving, unless the row is drawn again
+    // (a list re-render can remount it, its fade starting over). After onLeft, or an Undo, this changes nothing.
+    return () => onStop(id, true);
+  }, [leaving, item.id, shown, onLeft, onStart, onStop]);
   const leave = useAnimatedStyle(() => ({
     opacity: shown.get(),
     transform: reduced ? [] : [{ translateX: (1 - shown.get()) * LEAVE_SLIDE }],

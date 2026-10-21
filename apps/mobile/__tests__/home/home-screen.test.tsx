@@ -856,6 +856,107 @@ describe("Home's band raised and its to-dos checked off", () => {
     timing.mockRestore();
   });
 
+  it("a checked row fades in place though the refetch without it lands mid-fade, then leaves, and a later reopen shows it open", async () => {
+    widgetTodos = true;
+    show();
+    let reopened = false;
+    const overview = (items: unknown[]) => ({
+      components: { today: { ok: true, data: { kind: "open_items", items, total: items.length, any: true } } },
+      today: TODAY,
+      filters: [],
+    });
+    serve((url, method) => {
+      if (method === "PATCH") return { ok: true, id: "t1" };
+      // An open_items read sends no done rows: after the check t1 is not in it at all, until it is opened again.
+      if (url.includes("/apps/todos/data"))
+        return reopened
+          ? overview([openTask("t1", "Renew road tax", "2026-10-17"), openTask("t2", "Pay TNB", "2026-10-18")])
+          : overview([openTask("t2", "Pay TNB", "2026-10-18")]);
+      return undefined;
+    });
+    const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
+    const ends: (() => void)[] = [];
+    const timing = jest.spyOn(R, "withTiming").mockImplementation(((to: number, _c: unknown, done?: (f: boolean) => void) => {
+      if (done) ends.push(() => done(true));
+      return to;
+    }) as typeof R.withTiming);
+    openTodos();
+    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
+    await check("Mark Renew road tax Done");
+    const rows = () =>
+      within(screen.getByTestId("home-today"))
+        .queryAllByTestId(/^home-today-row-/)
+        .map((r) => r.props.testID);
+    // The PATCH settles and the Overview is read again without t1, while the fade is still running.
+    await waitFor(() => expect(calls.filter((c) => c.url.includes("/apps/todos/data")).length).toBeGreaterThan(0));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    // Still there, in place, checked: drawn from its snapshot.
+    expect(rows().sort()).toEqual(["home-today-row-t1", "home-today-row-t2"]);
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-on")).toBeOnTheScreen();
+    // The fade ends: it leaves.
+    await act(async () => {
+      for (const end of ends.splice(0)) end();
+    });
+    await waitFor(() => expect(rows()).toEqual(["home-today-row-t2"]));
+    // Opened again elsewhere: the band lists it open and unchecked, and nothing fades it away.
+    fireEvent.press(within(screen.getByTestId("home-today-undo")).getByLabelText(/Dismiss|Close/));
+    reopened = true;
+    await act(async () => {
+      await client!.invalidateQueries({ queryKey: qk.appData("todos", []) });
+    });
+    await waitFor(() => expect(rows()).toContain("home-today-row-t1"));
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    await act(async () => {
+      for (const end of ends.splice(0)) end();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(rows().sort()).toEqual(["home-today-row-t1", "home-today-row-t2"]);
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    timing.mockRestore();
+  });
+
+  it("a row unmounted mid-fade is no longer leaving: opened again later, the band shows it open", async () => {
+    widgetTodos = true;
+    show();
+    let reopened = false;
+    const overview = (items: unknown[]) => ({
+      components: { today: { ok: true, data: { kind: "open_items", items, total: items.length, any: true } } },
+      today: TODAY,
+      filters: [],
+    });
+    serve((url, method) => {
+      if (method === "PATCH") return { ok: true, id: "t1" };
+      if (url.includes("/apps/todos/data"))
+        return reopened
+          ? overview([openTask("t1", "Renew road tax", "2026-10-17"), openTask("t2", "Pay TNB", "2026-10-18")])
+          : overview([openTask("t2", "Pay TNB", "2026-10-18")]);
+      return undefined;
+    });
+    // The fade never ends on its own here.
+    const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
+    const timing = jest.spyOn(R, "withTiming").mockImplementation(((to: number) => to) as typeof R.withTiming);
+    openTodos();
+    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
+    await check("Mark Renew road tax Done");
+    // Away to Money mid-fade (the to-do band and its row unmount), the to-do opened again elsewhere, then back.
+    act(() => {
+      fireEvent(screen.getByRole("tab", { name: "Money" }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    reopened = true;
+    await act(async () => {
+      await client!.invalidateQueries({ queryKey: qk.appData("todos", []) });
+    });
+    openTodos();
+    const row = await screen.findByTestId("home-today-row-t1");
+    expect(within(row).getByTestId("task-check-off")).toBeOnTheScreen();
+    timing.mockRestore();
+  });
+
   it("hides the row again, and says so, when Undo's change is refused", async () => {
     show();
     let patches = 0;

@@ -122,8 +122,26 @@ export function bandSource(col: Collection, components: readonly Comp[]): Comp |
 /** The band's tones for a due badge (dueBand): late red, today amber, later grey, as the list badges draw them. */
 const BAND_TONE = { bad: "late", warn: "soon", neutral: "later" } as const;
 
-/** No ids: what nothing is leaving. */
-const NO_IDS: ReadonlySet<string> = new Set();
+/**
+ * A row checked off on the band and on its way out (its check resting, then fading): the row as the band drew it and
+ * where (its index), so it stays in place through its fade even once a read no longer returns it (an open_items read
+ * leaves out done ones).
+ */
+export type LeavingRow = { item: TodayItem; index: number };
+/** The rows leaving, by id. */
+export type Leaving = ReadonlyMap<string, LeavingRow>;
+/** Nothing leaving. */
+const NO_IDS: Leaving = new Map();
+
+/** `list` with every leaving row it no longer holds put back as it was, at its index (the rows after it shift down). */
+export function withLeaving(list: TodayList, leaving: Leaving): TodayList {
+  if (leaving.size === 0) return list;
+  const items = [...list.items];
+  const shown = new Set(items.map((i) => i.id));
+  const missing = [...leaving.entries()].filter(([id]) => !shown.has(id)).sort(([, a], [, b]) => a.index - b.index);
+  for (const [, { item, index }] of missing) items.splice(Math.min(index, items.length), 0, item);
+  return { ...list, items };
+}
 
 /**
  * The band's list from a widget's data: a to-do's open items, overdue first (openItems), each with its due badge ("1d
@@ -135,14 +153,15 @@ export function widgetList(
   data: WidgetData,
   today: string,
   now: string,
-  leaving: ReadonlySet<string> = NO_IDS,
+  leaving: Leaving = NO_IDS,
 ): TodayList {
   const cfg = widget.config as WidgetConfig;
   if (data.kind === "open_items" || data.kind === "item_board") {
     // A row checked off here stays in place, as it was, while its check rests and it fades (`leaving`), though the
     // cached item already reads done (the change shows at once in every widget); then the band lets it go.
+    // One the read no longer returns at all goes back from its snapshot, in its place (withLeaving).
     const items = leaving.size ? data.items.map((i) => (i.done && leaving.has(i.id) ? { ...i, done: false } : i)) : data.items;
-    return {
+    return withLeaving({
       kind: "todo",
       items: openItems(items, today).next.map((item) => {
         const due = item.due ? dueBand(now, { date: item.due, time: item.time }) : null;
@@ -155,7 +174,7 @@ export function widgetList(
           due: due ? BAND_TONE[due.tone] : undefined,
         };
       }),
-    };
+    }, leaving);
   }
   if (data.kind === "entries") {
     return {
@@ -183,10 +202,10 @@ export function widgetHeld(
   data: WidgetData | null,
   tableRows: readonly TableRow[],
   paging: boolean,
-  leaving: ReadonlySet<string> = NO_IDS,
+  leaving: Leaving = NO_IDS,
 ): Set<string> {
   // A row on its way out (checked here, its check resting and fading) is held until it has left (onLeft).
-  const ids = new Set<string>(leaving);
+  const ids = new Set<string>(leaving.keys());
   if (data && (data.kind === "open_items" || data.kind === "item_board")) {
     for (const r of data.items) if (!r.done) ids.add(r.id);
     const cfg = widget.config as WidgetConfig;
@@ -215,7 +234,7 @@ export function pagedTodoList(
   tableRows: readonly TableRow[],
   today: string,
   now: string,
-  leaving: ReadonlySet<string> = NO_IDS,
+  leaving: Leaving = NO_IDS,
 ): TodayList {
   const cfg = widget.config as WidgetConfig;
   const listed = new Set(data.items.map((i) => i.id));

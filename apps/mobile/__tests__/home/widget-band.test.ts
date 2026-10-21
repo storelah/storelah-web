@@ -13,6 +13,7 @@ import {
   pagedTodoList,
   todoRule,
   widgetHeld,
+  withLeaving,
   widgetList,
 } from "@/features/home/today";
 import type { AppBundle } from "@/lib/api/queries/apps";
@@ -282,21 +283,34 @@ describe("a row checked off on the band, on its way out (leaving)", () => {
   const it_ = (id: string, due: string, done = false) => ({ id, title: id, due, time: null, done, doneAt: null });
   // The cached item already reads done (the change shows at once in every widget).
   const data = { kind: "open_items" as const, items: [it_("a", "2026-10-20", true), it_("b", "2026-10-22")], total: 2, any: true };
+  /** Rows leaving, as the band drew them (snapshots) and where. */
+  const going = (...rows: [string, number][]) =>
+    new Map(rows.map(([id, index]) => [id, { item: { id, title: id, meta: "", trailing: "1d ago" }, index }]));
 
   it("stays listed, in its place, while leaving; then the done item is no longer listed", () => {
-    expect(widgetList(tasks, w, data, TODAY, NOW, new Set(["a"])).items.map((i) => i.id)).toEqual(["a", "b"]);
+    expect(widgetList(tasks, w, data, TODAY, NOW, going(["a", 0])).items.map((i) => i.id)).toEqual(["a", "b"]);
     expect(widgetList(tasks, w, data, TODAY, NOW).items.map((i) => i.id)).toEqual(["b"]);
   });
 
   it("is held while leaving, so the band does not let it go before it has left", () => {
-    expect(widgetHeld(tasks, w, data, [], false, new Set(["a"])).has("a")).toBe(true);
+    expect(widgetHeld(tasks, w, data, [], false, going(["a", 0])).has("a")).toBe(true);
     expect(widgetHeld(tasks, w, data, [], false).has("a")).toBe(false);
   });
 
   it("a paged row leaving stays listed too", () => {
     const own = { ...data, items: [it_("b", "2026-10-22")], total: 3 };
     const pages = [{ id: "p", seq: 1, source: "form", data: { title: "p", due: "2026-10-21T01:00:00Z", done: true } }];
-    expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW, new Set(["p"])).items.map((i) => i.id)).toEqual(["p", "b"]);
+    expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW, going(["p", 0])).items.map((i) => i.id)).toEqual(["p", "b"]);
     expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW).items.map((i) => i.id)).toEqual(["b"]);
+  });
+
+  it("stays in its place from its snapshot when a read no longer returns it at all (an open_items read sends no done rows)", () => {
+    const refetched = { kind: "open_items" as const, items: [it_("b", "2026-10-22"), it_("c", "2026-10-23")], total: 2, any: true };
+    const list = widgetList(tasks, w, refetched, TODAY, NOW, going(["a", 0]));
+    expect(list.items.map((i) => i.id)).toEqual(["a", "b", "c"]);
+    expect(list.items[0].trailing).toBe("1d ago");
+    // Its index past the end: last. Several, each at its own place.
+    expect(withLeaving({ kind: "todo", items: list.items.slice(1) }, going(["a", 9])).items.map((i) => i.id)).toEqual(["b", "c", "a"]);
+    expect(withLeaving({ kind: "todo", items: list.items.slice(1, 2) }, going(["a", 0], ["c", 2])).items.map((i) => i.id)).toEqual(["a", "b", "c"]);
   });
 });
