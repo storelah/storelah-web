@@ -45,7 +45,7 @@ Rows. A per-user physical table would need DDL at runtime, per-table RLS, per-ta
 
 ## Editing an entry
 
-`PATCH /api/records/[id]` (`src/lib/record-update.ts`, contract `recordUpdate`) changes some values of one entry, as ticking a to-do off does (`done`, `done_at`): the values given are merged over the stored ones, null or "" clears one, keys that are not the table's fields are ignored, and the merged entry goes through `validateRecord` like a new one (an entry left blank is refused). `occurred_at` follows by trigger.
+`PATCH /api/records/[id]` (`src/lib/record-change.ts` `changeRecord`, contract `recordUpdate`) changes some values of one entry, as checking a to-do off does (an Upcoming card's status set to its done value, or a widget's `done` and `done_at`; `packages/shared/src/records/mark-done.ts` gives both): the values given are merged over the stored ones, null or "" clears one, keys that are not the table's fields are ignored (a patch with none of them is refused), and the merged entry goes through `validateRecord` like a new one (an entry left blank is refused). The entry's row is locked until it is written, and another tenant's entry is not found. `occurred_at` follows by trigger.
 
 ## Dynamic columns
 

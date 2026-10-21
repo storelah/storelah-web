@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { donePatch, doneRule, isDone, markDoneLabel, markedDoneText, undonePatch } from "../src/records/mark-done";
+import { donePatch, doneRule, flagRule, isDone, markDoneLabel, markedDoneText, undonePatch } from "../src/records/mark-done";
 
 const select = (key: string, choices: { value: string; label: string }[]) => ({
   key,
@@ -70,4 +70,28 @@ test("the words name the entry and the done choice's label", () => {
   const rule = doneRule({ statusField: "status", doneValue: "paid" }, bills)!;
   assert.equal(markDoneLabel(rule, "TNB"), "Mark TNB Paid");
   assert.equal(markedDoneText(rule, "TNB"), "TNB marked Paid");
+});
+
+test("flagRule: a widget's done flag, and when, from its config; null without a doneField", () => {
+  assert.deepEqual(flagRule({ doneField: "done", doneAtField: "done_at" }), {
+    field: "done",
+    value: true,
+    label: "Done",
+    atField: "done_at",
+  });
+  assert.deepEqual(flagRule({ doneField: "done" }), { field: "done", value: true, label: "Done" });
+  assert.equal(flagRule({}), null);
+});
+
+test("a flag's patch sets it and when; undoing clears both, whatever was there before", () => {
+  const at = "2026-10-21T01:41:00.000Z";
+  const rule = flagRule({ doneField: "done", doneAtField: "done_at" })!;
+  assert.deepEqual(donePatch(rule, at), { done: true, done_at: at });
+  assert.deepEqual(undonePatch(rule), { done: false, done_at: null });
+  assert.deepEqual(undonePatch(rule, "anything"), { done: false, done_at: null });
+  assert.deepEqual(donePatch(flagRule({ doneField: "done" })!, at), { done: true });
+  assert.deepEqual(undonePatch(flagRule({ doneField: "done" })!), { done: false });
+  assert.equal(isDone(rule, true), true);
+  assert.equal(isDone(rule, false), false);
+  assert.equal(markedDoneText(rule, "Call the bank"), "Call the bank marked Done");
 });

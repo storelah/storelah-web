@@ -5,7 +5,7 @@ import { MONTH_NAMES } from "@storelah/shared/clock";
 import { formatValue } from "@storelah/shared/format";
 import { dayKey, dayLabel, timeOfDay } from "@storelah/shared/logs/days";
 import type { UpcomingRow } from "@storelah/shared/records/component-data";
-import { doneRule, type DoneRule } from "@storelah/shared/records/mark-done";
+import { doneRule, flagRule, type DoneRule } from "@storelah/shared/records/mark-done";
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { WidgetData } from "@storelah/shared/widgets/data";
@@ -86,12 +86,19 @@ export function todoCard(col: Collection, components: readonly Comp[]): Comp | n
 }
 
 /**
- * How a to-do row is finished from Home (records/mark-done.ts): the rule its Upcoming card's config gives on the
- * table's fields, or null when the table cannot (its status is not a select with the done value among its choices),
- * and then the row keeps its plain circle.
+ * How a to-do row is finished from Home (records/mark-done.ts): the rule its card's config gives on the table's fields.
+ * An Upcoming card's status select and done value (doneRule), or a template's to-do widget's done flag and when
+ * (flagRule, the same rule its own tick uses). Null when the table cannot (a status that is not a select with the done
+ * value among its choices, a widget without a boolean doneField, a widget that lists no to-dos), and then the row keeps
+ * its plain circle.
  */
 export function todoRule(col: Collection, card: Comp): DoneRule | null {
-  return doneRule(card.config as Partial<UpcomingConfig>, col.fields);
+  if (card.type !== "widget") return doneRule(card.config as Partial<UpcomingConfig>, col.fields);
+  const cfg = card.config as Partial<WidgetConfig>;
+  if (!BAND_ITEMS.includes(cfg.kind ?? "")) return null;
+  const flag = col.fields.find((f) => f.key === cfg.doneField);
+  if (flag?.type !== "boolean") return null;
+  return flagRule({ doneField: cfg.doneField, doneAtField: cfg.doneAtField });
 }
 
 /** The kinds of widget whose rows Home's band lists: a to-do's open items, else an entry list. */

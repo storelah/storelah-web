@@ -1,20 +1,27 @@
-// Marking an entry done from a list (Home's to-do rows on the phone; the web may reuse it). Nothing here knows what
-// "done" is called: the rule is data, an Upcoming card's `statusField` (a select) and `doneValue` (one of its choices,
-// checked by the card's lint, registry/types/upcoming.ts). So bills turn "Paid", doses "Taken" and tasks "Done" by
-// the same code, and a template made later works without a change here. Pure: no React, no network.
+// Marking an entry done from a list (Home's to-do rows on the phone, a template widget's tick; the web may reuse it).
+// Nothing here knows what "done" is called: the rule is data, either an Upcoming card's `statusField` (a select) and
+// `doneValue` (one of its choices, checked by the card's lint, registry/types/upcoming.ts), or a widget's `doneField`
+// (a boolean) and `doneAtField` (when it was done, checked by the widget's lint, registry/types/widget.ts). So bills
+// turn "Paid", doses "Taken" and tasks "Done" by the same code, and a template made later works without a change
+// here. Every write that finishes or reopens an entry is donePatch or undonePatch. Pure: no React, no network.
 import type { FieldLike } from "../domain/dto";
 
 /** What an Upcoming card's config says about finishing an entry (its other keys do not matter here). */
 export type DoneConfig = { statusField?: string; doneValue?: string };
 
+/** What a widget's config says about ticking a to-do off (its other keys do not matter here). */
+export type FlagConfig = { doneField?: string; doneAtField?: string };
+
 /** A table's rule for finishing an entry: which field to write, the value meaning done, and that value's own label. */
 export type DoneRule = {
-  /** The select field holding the entry's state. */
+  /** The field holding the entry's state: a select (an Upcoming card's status) or a boolean (a widget's done flag). */
   field: string;
-  /** The choice value that means finished. */
-  value: string;
-  /** That choice's label as the table names it ("Paid", "Taken", "Done"). */
+  /** The value that means finished: a choice of the select, or true for a flag. */
+  value: string | true;
+  /** How the table names finished ("Paid", "Taken", "Done"). */
   label: string;
+  /** With a flag: the date or datetime field that says when it was done, written with it and cleared when reopened. */
+  atField?: string;
 };
 
 /**
@@ -35,18 +42,36 @@ export function doneRule(
   return { field: field.key, value: choice.value, label: choice.label || choice.value };
 }
 
+/**
+ * The rule a widget's config gives (an open_items or item_board to-do list): its done flag, and when, if it names a
+ * field for that. Null without a doneField (the widget's lint has checked the fields' types).
+ */
+export function flagRule(config: FlagConfig): DoneRule | null {
+  if (!config.doneField) return null;
+  return { field: config.doneField, value: true, label: "Done", ...(config.doneAtField ? { atField: config.doneAtField } : {}) };
+}
+
 /** Whether an entry with this status value is finished under the rule. */
 export function isDone(rule: DoneRule, status: unknown): boolean {
-  return status != null && String(status) === rule.value;
+  return status != null && String(status) === String(rule.value);
 }
 
-/** The values to write to finish an entry: its status field set to the done value, nothing else. */
-export function donePatch(rule: DoneRule): Record<string, string> {
-  return { [rule.field]: rule.value };
+type Patch = Record<string, string | boolean | null>;
+
+/**
+ * The values to write to finish an entry: its status field set to the done value and, for a flag with an `atField`,
+ * when (`at`, an ISO instant; the server's clock is not asked). Nothing else.
+ */
+export function donePatch(rule: DoneRule, at?: string): Patch {
+  return { [rule.field]: rule.value, ...(rule.atField ? { [rule.atField]: at ?? null } : {}) };
 }
 
-/** The values that take a finish back: the status the entry had before (null when it had none). */
-export function undonePatch(rule: DoneRule, before: string | null | undefined): Record<string, string | null> {
+/**
+ * The values that take a finish back: the status the entry had before (null when it had none), or for a flag, false
+ * with its `atField` cleared.
+ */
+export function undonePatch(rule: DoneRule, before?: string | null): Patch {
+  if (rule.value === true) return { [rule.field]: false, ...(rule.atField ? { [rule.atField]: null } : {}) };
   return { [rule.field]: before ?? null };
 }
 

@@ -279,15 +279,6 @@ export function dueBand(
   return { label: weekdayDate(due.date, today), tone: "neutral" };
 }
 
-/** The fields a to-do's tick writes: its done flag and, with a doneAtField, when (cleared when unticked). */
-export function completionPatch(
-  done: boolean,
-  nowIso: string,
-  cfg: { doneField: string; doneAtField?: string },
-): Record<string, unknown> {
-  return { [cfg.doneField]: done, ...(cfg.doneAtField ? { [cfg.doneAtField]: done ? nowIso : null } : {}) };
-}
-
 /** A month label closer than this to the next one is dropped (it would overlap). */
 const MONTH_LABEL_GAP = 3;
 

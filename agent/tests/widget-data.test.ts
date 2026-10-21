@@ -5,7 +5,8 @@
  *    after, each lift's best weight on the first day it was reached, "N exercises" per workout day);
  *  - the same data as the template preview computes in memory from the same entries (previewWidget), where the two are
  *    meant to agree;
- *  - an entry edit (src/lib/record-update.ts, PATCH /api/records/[id]): merged and checked, another tenant's is not found.
+ *  - a to-do ticked off and back (src/lib/record-change.ts, PATCH /api/records/[id], with records/mark-done.ts's patches):
+ *    merged and checked, another tenant's is not found.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -22,7 +23,7 @@ const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgr
 if (url) process.env.DATABASE_URL = url;
 
 async function load() {
-  const [client, t, drizzle, apps, blueprint, spec, defaults, widgets, update, format, preview] = await Promise.all([
+  const [client, t, drizzle, apps, blueprint, spec, defaults, widgets, change, markDone, format, preview] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
@@ -31,11 +32,12 @@ async function load() {
     import("@/lib/templates/spec"),
     import("@/lib/templates/defaults"),
     import("@/lib/widget-data"),
-    import("@/lib/record-update"),
+    import("@/lib/record-change"),
+    import("@storelah/shared/records/mark-done"),
     import("@/lib/format"),
     import("@storelah/shared/templates/preview-data"),
   ]);
-  return { ...client, t, ...drizzle, ...apps, ...blueprint, ...spec, ...defaults, ...widgets, ...update, ...format, ...preview };
+  return { ...client, t, ...drizzle, ...apps, ...blueprint, ...spec, ...defaults, ...widgets, ...change, ...markDone, ...format, ...preview };
 }
 
 type Lib = Awaited<ReturnType<typeof load>>;
@@ -257,29 +259,37 @@ describe("widget data for the three widget templates", { skip }, () => {
     assert.equal(tops.tops.length, 3);
   });
 
-  test("an entry edit merges the values given, clears with null, and checks the whole entry", async () => {
-    const { data } = await read("todo-list", "Tasks");
+  test("a to-do ticked off merges its done flag and when, unticked clears them, and the whole entry is checked", async () => {
+    const { data, cfg } = await read("todo-list", "Tasks");
     assert.ok(data.kind === "item_board");
     const id = data.items.find((i) => i.title === "Call the bank")!.id;
-    const done = await lib.updateRecord(tenantIds[0], id, { done: true, done_at: at(0, "19:00"), nonsense: 1 });
-    assert.ok(done && done.ok, JSON.stringify(done));
-    assert.equal(done.data.done, true);
-    assert.equal(done.data.title, "Call the bank", "the other values are kept");
-    assert.equal(done.data.due, at(0, "18:00"));
-    assert.equal("nonsense" in done.data, false);
+    const rule = lib.flagRule(cfg)!;
+    assert.equal(rule.atField, "done_at");
+    const doneAt = at(0, "19:00");
+    const stored = async () => {
+      const [row] = await lib.withTenant(tenantIds[0], (tx) => tx.select({ data: lib.t.records.data }).from(lib.t.records).where(lib.eq(lib.t.records.id, id)));
+      return row.data as Record<string, unknown>;
+    };
+    assert.deepEqual(await lib.changeRecord(tenantIds[0], id, { ...lib.donePatch(rule, doneAt), nonsense: 1 }), { ok: true, id });
+    const done = await stored();
+    assert.equal(done.done, true);
+    assert.equal(done.title, "Call the bank", "the other values are kept");
+    assert.equal(done.due, at(0, "18:00"));
+    assert.equal("nonsense" in done, false);
     const after = (await read("todo-list", "Tasks")).data;
     assert.ok(after.kind === "item_board");
     assert.equal(after.total, 3);
     assert.equal(after.items.find((i) => i.id === id)?.done, true);
 
-    const undone = await lib.updateRecord(tenantIds[0], id, { done: false, done_at: null });
-    assert.ok(undone && undone.ok);
-    assert.equal(undone.data.done_at, null);
+    assert.deepEqual(await lib.changeRecord(tenantIds[0], id, lib.undonePatch(rule)), { ok: true, id });
+    const undone = await stored();
+    assert.equal(undone.done, false);
+    assert.equal(undone.done_at ?? null, null);
 
-    assert.deepEqual(await lib.updateRecord(tenantIds[0], id, { nonsense: 1 }), { ok: false, errors: ["Nothing to change."] });
-    const bad = await lib.updateRecord(tenantIds[0], id, { due: "not a date" });
+    assert.deepEqual(await lib.changeRecord(tenantIds[0], id, { nonsense: 1 }), { ok: false, errors: ["Change at least one field."] });
+    const bad = await lib.changeRecord(tenantIds[0], id, { due: "not a date" });
     assert.ok(bad && !bad.ok && bad.errors.length > 0);
-    assert.equal(await lib.updateRecord(tenantIds[1], id, { done: true }), null, "another tenant's entry is not found");
-    assert.equal(await lib.updateRecord(tenantIds[0], "00000000-0000-4000-8000-000000000000", { done: true }), null);
+    assert.equal(await lib.changeRecord(tenantIds[1], id, { done: true }), null, "another tenant's entry is not found");
+    assert.equal(await lib.changeRecord(tenantIds[0], "00000000-0000-4000-8000-000000000000", { done: true }), null);
   });
 });

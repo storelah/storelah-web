@@ -16,9 +16,12 @@
 // table's pages newest first, GET /api/collections/:id/rows, each older entry saying its day).
 //
 // A to-do row's check marks it done when its table can (records/mark-done.ts: the Upcoming card's status field and
-// done value, never a hard-coded "done"): the check fills with a light tap, the row fades and slides out of the open
-// list, and the entry's status is written at once (PATCH /api/records/:id). Undo is the delete's own pattern on the
-// app page (a banner with Undo that stays until dismissed): it writes back the status the entry had.
+// done value, or a template's to-do widget's done flag and when, never a hard-coded "done"): the check fills with a
+// light tap, the row fades and slides out of the open list, and the entry's status is written at once (PATCH
+// /api/records/:id, the same write as the widget's own tick). Undo is the delete's own pattern on the app page (a
+// banner with Undo that stays until dismissed): it writes back the status the entry had (a flag: open again).
+// An app made from a template lists its band widget's rows (bandSource): a to-do widget's open items (all of them in its
+// one read, so no pages), or an entry list's rows, then the table's own pages once raised.
 import { FlashList, type FlashListRef, type ListRenderItemInfo } from "@shopify/flash-list";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -192,7 +195,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const summary = useCollectionSummary(collection.id);
   const {
     list,
-    todo,
+    checks,
     loading,
     failed: failedRead,
     listAt,
@@ -204,8 +207,9 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const fresh = useRemoveFresh(collection.id);
   const listRef = useRef<FlashListRef<Entry>>(null);
 
-  // Marking a to-do done: the rule comes from the table's Upcoming card, never from the words "done" or "status".
-  const rule = useMemo(() => (todo ? todoRule(collection, todo) : null), [todo, collection]);
+  // Marking a to-do done: the rule comes from the table's Upcoming card or to-do widget, never from the words "done" or
+  // "status".
+  const rule = useMemo(() => (checks ? todoRule(collection, checks) : null), [checks, collection]);
   const { mutateAsync: change } = useUpdateRecord();
   /** Checked: its check is filled and it is on its way out. */
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(NONE);
@@ -234,7 +238,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
       setLeaving((s) => withId(s, item.id));
       const text = markedDoneText(rule, item.title);
       AccessibilityInfo.announceForAccessibility(text);
-      const done = change({ id: item.id, collectionId: collection.id, data: donePatch(rule) })
+      const done = change({ id: item.id, collectionId: collection.id, data: donePatch(rule, new Date().toISOString()) })
         .then(() => true)
         .catch(() => {
           // Nothing changed on the server: the row comes back, and nothing is offered back.
@@ -520,8 +524,11 @@ function MoreFoot({ more }: { more: TodayRead["more"] }) {
 
 type TodayRead = {
   list: TodayList;
-  /** A to-do table's Upcoming card (its rows are the list), or null for any other table. */
-  todo: ReturnType<typeof todoCard>;
+  /**
+   * The card whose rows are to-dos the band can check off: a to-do table's Upcoming card, or a template's to-do widget
+   * (open_items, item_board); null for any other table.
+   */
+  checks: ReturnType<typeof todoCard>;
   loading: boolean;
   /** The read failed with nothing to show: said, never drawn as an empty day. */
   failed: boolean;
@@ -657,7 +664,7 @@ function useTodayRead(
   );
   return {
     list,
-    todo,
+    checks: widgetData && widgetData.kind !== "entries" ? widget : todo,
     loading: query.isPending,
     failed: (query.isError && !query.data) || result?.ok === false,
     listAt: query.dataUpdatedAt,

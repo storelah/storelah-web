@@ -67,7 +67,7 @@ export function useRestoreRecords(collectionId: string) {
 export type RecordUpdate = {
   id: string;
   collectionId: string;
-  /** The fields to merge into the entry (donePatch / undonePatch on Home's band, completionPatch on a widget's tick). */
+  /** The fields to merge into the entry (records/mark-done.ts donePatch or undonePatch, by the table's done rule). */
   data: Record<string, unknown>;
   /** How the entry's to-do rows read once saved, shown at once in every cached widget that lists it. */
   item?: Partial<Pick<ItemRow, "done" | "doneAt">>;

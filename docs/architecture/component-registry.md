@@ -102,5 +102,5 @@ A `widget` (`packages/shared/src/registry/types/widget.ts`, re-exported at `src/
 | `heatmap` | per-day buckets from the Monday 51 weeks back to today (52 columns) |
 | `top_values` | each group's max of `field` on the first day it was reached, up to 20; a text group matched without case or spaces |
 
-Day buckets are by `dateField`, else the collection's date field; `max` is summed per day. A ticked to-do is written through `PATCH /api/records/[id]` (`src/lib/record-update.ts`): the values given are merged over the entry's and the whole entry is checked again.
+Day buckets are by `dateField`, else the collection's date field; `max` is summed per day. A ticked to-do is written through `PATCH /api/records/[id]` (`src/lib/record-change.ts`) with the values its done rule gives (`packages/shared/src/records/mark-done.ts` `flagRule`: `doneField` true and `doneAtField` now, both cleared when unticked), the same write Home's band makes when it checks a row off: the values given are merged over the entry's and the whole entry is checked again.
 

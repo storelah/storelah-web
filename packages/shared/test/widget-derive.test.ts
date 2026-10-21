@@ -269,18 +269,6 @@ describe("to-dos", () => {
     assert.deepEqual(D.dueBand(NOW, { date: "2026-10-26" }), { label: "Mon 26 Oct", tone: "neutral" });
     assert.equal(D.dueBand(NOW, { date: "" }), null);
   });
-  test("completionPatch sets and clears when it was done", () => {
-    const at = "2026-10-21T01:41:00.000Z";
-    assert.deepEqual(D.completionPatch(true, at, { doneField: "done", doneAtField: "done_at" }), {
-      done: true,
-      done_at: at,
-    });
-    assert.deepEqual(D.completionPatch(false, at, { doneField: "done", doneAtField: "done_at" }), {
-      done: false,
-      done_at: null,
-    });
-    assert.deepEqual(D.completionPatch(true, at, { doneField: "done" }), { done: true });
-  });
 });
 
 describe("heatmap", () => {
