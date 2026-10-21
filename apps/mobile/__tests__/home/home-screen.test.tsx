@@ -296,9 +296,9 @@ describe("Home", () => {
   });
 
   it("holds the sheet at one height whatever the glance holds, scrolling a tall glance inside it", () => {
-    // An 852 pt screen: the sheet is 55 % of it, 469 pt. Its own parts take 197 pt (59 status bar, 62 for the date
+    // An 852 pt screen: the sheet is 59 % of it, 503 pt. Its own parts take 197 pt (59 status bar, 62 for the date
     // with the wordmark beside it, 44 for "Open Money", the 8 pt step under the date, 12 pt over "Open Money" and the
-    // 12 pt foot), leaving the glance 272 pt.
+    // 12 pt foot), leaving the glance 306 pt.
     todayRows = Array.from({ length: 8 }, (_, i) => ({
       id: `r${i}`,
       seq: 20 - i,
@@ -310,18 +310,18 @@ describe("Home", () => {
     const listed = () => within(screen.getByTestId("home-today")).queryAllByText(/^Entry \d$/).length;
     const glance = (height: number) =>
       act(() => {
-        fireEvent(screen.getByTestId("home-glance-box"), "layout", { nativeEvent: { layout: { height: 272 } } });
+        fireEvent(screen.getByTestId("home-glance-box"), "layout", { nativeEvent: { layout: { height: 306 } } });
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // The band: 852 − 469 sheet − 85 down to the dock's top = 298 pt, less the 44 pt switcher and the 11, 12 and 24 pt
-    // gaps: 207 pt, less the card's 30 pt head: 3 whole rows of 56 pt, never most of a fourth.
+    // The band: 852 − 503 sheet − 85 down to the dock's top = 264 pt, less the 44 pt switcher and the 11, 12 and 24 pt
+    // gaps: 173 pt, less the card's 30 pt head: 3 whole rows of 47 pt, never most of a fourth.
     glance(120);
-    expect(sheet()).toHaveStyle({ height: 469 });
+    expect(sheet()).toHaveStyle({ height: 503 });
     expect(listed()).toBe(3);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
     // A tall glance changes nothing below: it scrolls inside the sheet, its foot fading.
     glance(600);
-    expect(sheet()).toHaveStyle({ height: 469 });
+    expect(sheet()).toHaveStyle({ height: 503 });
     expect(listed()).toBe(3);
     expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
   });

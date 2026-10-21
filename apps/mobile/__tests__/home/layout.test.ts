@@ -30,9 +30,9 @@ describe("SHEET_GLANCE_TOP", () => {
 
 describe("sheetHeight", () => {
   it("is one fixed share of the screen, whatever the glance holds", () => {
-    expect(HOME_SHEET_SHARE).toBe(0.55);
-    expect(sheetHeight(852)).toBe(469);
-    expect(sheetHeight(874)).toBe(481);
+    expect(HOME_SHEET_SHARE).toBe(0.59);
+    expect(sheetHeight(852)).toBe(503);
+    expect(sheetHeight(874)).toBe(516);
   });
 
   it("scrolls the glance only when its cards are taller than its box", () => {
