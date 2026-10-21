@@ -23,6 +23,8 @@ export type DoneRule = {
   label: string;
   /** With a flag: the date or datetime field that says when it was done, written with it and cleared when reopened. */
   atField?: string;
+  /** What `atField` holds: a datetime (the default) or a date, which takes only the day of the moment it was done. */
+  atType?: "date" | "datetime";
 };
 
 /**
@@ -45,15 +47,17 @@ export function doneRule(
 
 /**
  * The rule a widget's config gives (an open_items or item_board to-do list): its done flag, and when, if it names a
- * field for that. Null without a doneField (the widget's lint has checked the fields' types).
+ * field for that, typed by the table's `fields` (a date field takes the day only; without them, a datetime). Null without
+ * a doneField (the widget's lint has checked the fields' types).
  */
-export function flagRule(config: FlagConfig): DoneRule | null {
+export function flagRule(config: FlagConfig, fields: readonly { key: string; type: string }[] = []): DoneRule | null {
   if (!config.doneField) return null;
+  const atType = fields.find((f) => f.key === config.doneAtField)?.type === "date" ? "date" : "datetime";
   return {
     field: config.doneField,
     value: true,
     label: "Done",
-    ...(config.doneAtField ? { atField: config.doneAtField } : {}),
+    ...(config.doneAtField ? { atField: config.doneAtField, atType } : {}),
   };
 }
 
@@ -75,10 +79,13 @@ type Patch = Record<string, string | boolean | null>;
 
 /**
  * The values to write to finish an entry: its status field set to the done value and, for a flag with an `atField`,
- * when (`at`, an ISO instant; the server's clock is not asked). Nothing else.
+ * when (`at`, doneAtNow()'s local ISO form; the server's clock is not asked): the whole moment for a datetime field, its
+ * day ("2026-10-21") for a date field. Nothing else.
  */
 export function donePatch(rule: DoneRule, at?: string): Patch {
-  return { [rule.field]: rule.value, ...(rule.atField ? { [rule.atField]: at ?? null } : {}) };
+  if (!rule.atField) return { [rule.field]: rule.value };
+  const when = at == null ? null : rule.atType === "date" ? at.slice(0, 10) : at;
+  return { [rule.field]: rule.value, [rule.atField]: when };
 }
 
 /**

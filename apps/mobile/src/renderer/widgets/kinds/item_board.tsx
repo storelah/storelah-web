@@ -33,7 +33,7 @@ const SECTION_LABEL: Record<BoardSectionKey, string> = {
 export function ItemBoardKind({ cfg, data, ctx, look, title }: KindProps<"item_board">) {
   const clock = useNow();
   const now = ctx.now ?? clock;
-  const tick = useTick(cfg, ctx.col.id);
+  const tick = useTick(cfg, ctx.col);
   const [segment, setSegment] = useState<Segment>("today");
   const sections = boardSections(data.items, segment, ctx.today);
   const size = look.bare ? "page" : "card";

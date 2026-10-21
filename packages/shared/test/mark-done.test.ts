@@ -87,6 +87,7 @@ test("flagRule: a widget's done flag, and when, from its config; null without a 
     value: true,
     label: "Done",
     atField: "done_at",
+    atType: "datetime",
   });
   assert.deepEqual(flagRule({ doneField: "done" }), { field: "done", value: true, label: "Done" });
   assert.equal(flagRule({}), null);
@@ -109,4 +110,24 @@ test("doneAtNow: the app's local ISO form with its offset, the same instant", ()
   const at = new Date("2026-10-21T14:45:44.853Z");
   assert.equal(doneAtNow(at), "2026-10-21T22:45:44+08:00");
   assert.equal(Date.parse(doneAtNow(at)), Date.parse("2026-10-21T14:45:44Z"));
+});
+
+test("a date done-at field takes the day of the moment only; undoing clears it", () => {
+  const fields = [
+    { key: "done", type: "boolean" },
+    { key: "done_on", type: "date" },
+  ];
+  const rule = flagRule({ doneField: "done", doneAtField: "done_on" }, fields)!;
+  assert.equal(rule.atType, "date");
+  // 01:00 in KL on the 22nd is still the 21st in UTC: the app's day is written.
+  const at = doneAtNow(new Date("2026-10-21T17:00:00Z"));
+  assert.deepEqual(donePatch(rule, at), { done: true, done_on: "2026-10-22" });
+  assert.deepEqual(undonePatch(rule), { done: false, done_on: null });
+  // A datetime field on the same table keeps the whole moment.
+  const dt = flagRule({ doneField: "done", doneAtField: "done_at" }, [
+    ...fields,
+    { key: "done_at", type: "datetime" },
+  ])!;
+  assert.deepEqual(donePatch(dt, at), { done: true, done_at: "2026-10-22T01:00:00+08:00" });
+  assert.deepEqual(undonePatch(dt), { done: false, done_at: null });
 });

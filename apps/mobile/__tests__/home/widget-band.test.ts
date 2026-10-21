@@ -170,7 +170,7 @@ describe("todoRule for a to-do widget on the band", () => {
       doneAtField: "done_at",
     });
     const rule = todoRule(withAt, w)!;
-    expect(rule).toEqual({ field: "done", value: true, label: "Done", atField: "done_at" });
+    expect(rule).toEqual({ field: "done", value: true, label: "Done", atField: "done_at", atType: "datetime" });
     expect(donePatch(rule, "2026-10-21T02:00:00.000Z")).toEqual({ done: true, done_at: "2026-10-21T02:00:00.000Z" });
     expect(undonePatch(rule, null)).toEqual({ done: false, done_at: null });
   });
@@ -183,6 +183,14 @@ describe("todoRule for a to-do widget on the band", () => {
     expect(
       todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "entries", doneField: "done" })),
     ).toBeNull();
+  it("writes only the day to a date done-at field, and clears it on undo", () => {
+    const withOn = col("tasks", "due", [...tasks.fields, field("done_on", "date")]);
+    const w = comp("w", "widget", { collection: "tasks", kind: "open_items", doneField: "done", doneAtField: "done_on" });
+    const rule = todoRule(withOn, w)!;
+    expect(donePatch(rule, "2026-10-22T01:00:00+08:00")).toEqual({ done: true, done_on: "2026-10-22" });
+    expect(undonePatch(rule, null)).toEqual({ done: false, done_on: null });
+  });
+
     expect(
       todoRule(tasks, comp("w", "widget", { collection: "tasks", kind: "item_board", doneField: "done" })),
     ).toEqual({

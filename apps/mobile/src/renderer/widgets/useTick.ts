@@ -10,21 +10,28 @@ import type { ItemRow } from "@storelah/shared/widgets/data";
 
 import { useUpdateRecord } from "@/lib/api/queries/records";
 
-export function useTick(cfg: WidgetConfig, collectionId: string): ((item: ItemRow) => void) | undefined {
+export function useTick(
+  cfg: WidgetConfig,
+  col: { id: string; fields: readonly { key: string; type: string }[] },
+): ((item: ItemRow) => void) | undefined {
   const update = useUpdateRecord();
   const { mutate } = update;
   const { doneField, doneAtField } = cfg;
-  const rule = useMemo(() => flagRule({ doneField, doneAtField }), [doneField, doneAtField]);
+  const collectionId = col.id;
+  const { fields } = col;
+  // Typed by the table: a date done-at field takes the day only.
+  const rule = useMemo(() => flagRule({ doneField, doneAtField }, fields), [doneField, doneAtField, fields]);
   const tick = useCallback(
     (item: ItemRow) => {
       if (!rule) return;
       const done = !item.done;
-      const at = doneAtNow();
+      const data = done ? donePatch(rule, doneAtNow()) : undonePatch(rule);
+      const at = rule.atField ? data[rule.atField] : null;
       mutate({
         id: item.id,
         collectionId,
-        data: done ? donePatch(rule, at) : undonePatch(rule),
-        item: { done, doneAt: done && rule.atField ? at : null },
+        data,
+        item: { done, doneAt: done && typeof at === "string" ? at : null },
       });
     },
     [mutate, collectionId, rule],

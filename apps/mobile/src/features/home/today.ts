@@ -98,7 +98,7 @@ export function todoRule(col: Collection, card: Comp): DoneRule | null {
   if (!BAND_ITEMS.includes(cfg.kind ?? "")) return null;
   const flag = col.fields.find((f) => f.key === cfg.doneField);
   if (flag?.type !== "boolean") return null;
-  return flagRule({ doneField: cfg.doneField, doneAtField: cfg.doneAtField });
+  return flagRule({ doneField: cfg.doneField, doneAtField: cfg.doneAtField }, col.fields);
 }
 
 /** The kinds of widget whose rows Home's band lists: a to-do's open items, else an entry list. */
