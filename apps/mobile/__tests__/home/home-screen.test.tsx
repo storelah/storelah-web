@@ -296,8 +296,9 @@ describe("Home", () => {
   });
 
   it("holds the sheet at one height whatever the glance holds, scrolling a tall glance inside it", () => {
-    // An 852 pt screen: the sheet is 55 % of it, 469 pt. Its own parts take 193 pt (59 status bar, 62 for the date
-    // with the wordmark beside it, 44 for "Open Money", two 8 pt steps and the 12 pt foot), leaving the glance 276 pt.
+    // An 852 pt screen: the sheet is 55 % of it, 469 pt. Its own parts take 197 pt (59 status bar, 62 for the date
+    // with the wordmark beside it, 44 for "Open Money", the 8 pt step under the date, 12 pt over "Open Money" and the
+    // 12 pt foot), leaving the glance 272 pt.
     todayRows = Array.from({ length: 8 }, (_, i) => ({
       id: `r${i}`,
       seq: 20 - i,
@@ -309,34 +310,35 @@ describe("Home", () => {
     const listed = () => within(screen.getByTestId("home-today")).queryAllByText(/^Entry \d$/).length;
     const glance = (height: number) =>
       act(() => {
-        fireEvent(screen.getByTestId("home-glance-box"), "layout", { nativeEvent: { layout: { height: 276 } } });
+        fireEvent(screen.getByTestId("home-glance-box"), "layout", { nativeEvent: { layout: { height: 272 } } });
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // The band: 852 − 469 sheet − 94 down to the orb's top = 289 pt, less the 44 pt switcher and the 17, 12 and 24 pt
-    // gaps: 192 pt, less the card's 30 pt head: 2 whole rows of 56 pt, never most of a third.
+    // The band: 852 − 469 sheet − 85 down to the dock's top = 298 pt, less the 44 pt switcher and the 11, 12 and 24 pt
+    // gaps: 207 pt, less the card's 30 pt head: 3 whole rows of 56 pt, never most of a fourth.
     glance(120);
     expect(sheet()).toHaveStyle({ height: 469 });
-    expect(listed()).toBe(2);
+    expect(listed()).toBe(3);
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
     // A tall glance changes nothing below: it scrolls inside the sheet, its foot fading.
     glance(600);
     expect(sheet()).toHaveStyle({ height: 469 });
-    expect(listed()).toBe(2);
+    expect(listed()).toBe(3);
     expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
   });
 
   it("keeps the band's spacing fixed", () => {
     show();
     const gaps = screen.getAllByTestId("home-band-gap");
-    // Sheet to switcher 17 pt, switcher to card 12 pt (an even 18 pt to the eye round the pill); the foot runs to the bar's top edge, 20 pt at least (the orb
-    // sits 4 pt into the 64 pt pill).
+    // Sheet to switcher 11 pt (12 pt to its pill), switcher to card 12 pt; the foot runs to the dock's top, 24 pt at
+    // least.
     expect(gaps).toHaveLength(3);
-    expect(gaps[0]).toHaveStyle({ height: 17 });
+    expect(gaps[0]).toHaveStyle({ height: 11 });
     expect(gaps[1]).toHaveStyle({ height: 12 });
-    expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 20 });
-    // The page runs to the bar's top edge (64 pt pill over the 34 pt home indicator), not to the inset rows clear.
+    expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 24 });
+    // The page runs to the dock's top (its 69 pt over a 16 pt gap above the 34 pt home indicator), not to the inset
+    // rows clear.
     expect(screen.getByTestId("home-scroll").props.contentContainerStyle).toEqual(
-      expect.arrayContaining([{ flexGrow: 1 }, { paddingBottom: 98 }]),
+      expect.arrayContaining([{ flexGrow: 1 }, { paddingBottom: 85 }]),
     );
   });
 

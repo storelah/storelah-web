@@ -4,7 +4,7 @@
 import { render, screen } from "@testing-library/react-native";
 import { Area, Bar, BarGroup, Line, StackedBar } from "victory-native";
 
-import { shortNumber, shortValue } from "@storelah/shared/format";
+import { compactValue, shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentType, ConfigOf } from "@storelah/shared/registry/components";
 import { burndownSeries, burndownVerdict } from "@storelah/shared/render/burndown";
 import { donutCenterValue } from "@storelah/shared/render/donut";
@@ -32,6 +32,7 @@ import {
   tickIndices,
   type Fmt,
 } from "@/renderer/charts/model";
+import { GlanceContext } from "@/renderer/glance";
 import { VIEWS, type Collection, type RenderCtx } from "@/renderer/views";
 
 // The form and table views in the same map reach the API client; the session cookie is stubbed.
@@ -249,6 +250,45 @@ describe("burndown", () => {
     // The running total stops at today: later days have not happened.
     expect(actual[15]).toBe(900);
     expect(actual[16]).toBeNull();
+  });
+});
+
+describe("burndown on a glance", () => {
+  const config: ConfigOf<"burndown"> = {
+    collection: "bills",
+    field: "amount",
+    dateField: "due",
+    budget: 3000,
+    period: "month",
+  };
+  const range = { from: "2026-10-01", to: "2026-11-01" };
+  const glance = (days: { day: string; count: number; value: number }[], budget = 3000) => {
+    const { Render } = VIEWS.burndown as unknown as { Render: (p: { data: unknown; ctx: unknown }) => React.ReactNode };
+    return render(
+      <GlanceContext.Provider value>
+        <Render data={{ range, days }} ctx={ctxFor(bills, { ...config, budget })} />
+      </GlanceContext.Provider>,
+    );
+  };
+
+  it("puts the verdict badge in the corner, what is left with ' left', and one spent-of line", () => {
+    glance([{ day: "2026-10-02", count: 1, value: 53 }]);
+    expect(screen.getByTestId("glance-status")).toHaveTextContent("On track");
+    expect(screen.getByTestId("burndown-left")).toHaveTextContent(`${money(2947).short} left`);
+    const amount = bills.col.fields.find((f) => f.key === "amount");
+    expect(screen.getByTestId("burndown-line")).toHaveTextContent(
+      `${compactValue(53, amount)} spent of ${compactValue(3000, amount)}`,
+    );
+    // No budget amount in the corner, no chip, no "left · spent" caption.
+    expect(screen.queryByText(`${money(3000).short} budget`)).toBeNull();
+    expect(screen.queryByText(/ · .* spent$/)).toBeNull();
+    expect(screen.getByTestId("glance-plot", { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it("says over budget in a red badge", () => {
+    glance([{ day: "2026-10-02", count: 1, value: 900 }], 500);
+    expect(screen.getByTestId("glance-status")).toHaveTextContent(`Over by ${money(400).short}`);
+    expect(screen.getByTestId("burndown-left")).toHaveTextContent(`${money(400).short} over`);
   });
 });
 

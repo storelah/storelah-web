@@ -17,17 +17,21 @@ export const SPACE = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
 
 /**
  * A card drawn as a glance on Home's top sheet (renderer/glance.ts): its inset at the sides (`pad`) and at its top and
- * foot (`padY`, less by the leading its first and last lines carry, so the words sit as far from every edge), the
- * sheet's one step (`stack`: between its cards, and between them and the rows above and below), the gap between the
- * parts inside a card, the gap between a chip and the words beside it, and a chip's height.
+ * foot (`padY`), the sheet's one step (`stack`: between its cards, and between the date and the first), the room
+ * above and below "Open <app>" (`around`), the gap between the parts inside a card, the gap between a chip and the
+ * words beside it, a chip's height, and the title row's height (`head`: the title on the left, the card's status in
+ * the corner on the right, both centred in it), with the figure `belowHead` under it.
  */
 export const GLANCE = {
-  pad: SPACE.sm + SPACE.xs,
-  padY: SPACE.sm + SPACE.xs,
+  pad: SPACE.md,
+  padY: 14,
   stack: SPACE.sm,
+  around: SPACE.sm + SPACE.xs,
   gap: SPACE.sm,
   chipGap: 6,
   chip: 22,
+  head: 22,
+  belowHead: SPACE.xs,
 } as const;
 
 /** Type sizes in pt. Hierarchy comes from weight and colour, not from more sizes. */
@@ -76,6 +80,19 @@ export const TEXT = {
 } as const;
 
 export type TextRole = keyof typeof TEXT;
+
+/**
+ * The glance cards' own type (renderer/GlanceParts.tsx), the Home reference's: the title and a card's one grey line at
+ * 14/20 Regular, the figure at the display role's 30/36 SemiBold, the word after it (" left") at the body's 16, and a
+ * trend's percentage at the label role's 14/20 Medium.
+ */
+export const GLANCE_TEXT = {
+  title: { fontFamily: FONTS.regular, fontSize: TYPE.md, lineHeight: 20 },
+  line: { fontFamily: FONTS.regular, fontSize: TYPE.md, lineHeight: 20 },
+  figure: TEXT.display,
+  unit: { fontFamily: FONTS.regular, fontSize: TYPE.lg, letterSpacing: 0 },
+  trend: TEXT.label,
+} as const;
 
 /** The one elevation in the system: cards. */
 export const CARD_SHADOW = "0 1px 2px rgba(0, 0, 0, 0.08)";
@@ -441,6 +458,30 @@ const BADGE_DARK: Record<BadgeTone, BadgeLook> = {
   soon: { bg: "rgba(251, 191, 36, 0.16)", text: DARK_INK.warn },
   neutral: { bg: "rgba(255, 255, 255, 0.08)", text: DARK_INK.ink2 },
 };
+
+/** The tones a glance card's status takes in its corner (renderer/GlanceParts.tsx `StatusBadge`). */
+export type StatusTone = "ok" | "warn" | "bad" | "neutral";
+
+/**
+ * A glance card's status badge: the status colour itself at 10 % behind the words in that colour, no outline ("On
+ * track" in the ok green, "1 overdue" in the bad red), unlike the list badges' deepened words. On a colour card, its
+ * translucent white with the card's re-declared inks.
+ */
+const STATUS_LIGHT: Record<StatusTone, BadgeLook> = {
+  ok: { bg: "rgba(22, 163, 74, 0.10)", text: COLORS.ok },
+  warn: { bg: "rgba(217, 119, 6, 0.10)", text: COLORS.warn },
+  bad: { bg: "rgba(220, 38, 38, 0.10)", text: COLORS.bad },
+  neutral: { bg: "rgba(10, 10, 10, 0.05)", text: COLORS.ink2 },
+};
+
+/** How a glance card's status badge of `tone` is drawn where `ink` is (the sheet's page, or a colour card). */
+export function statusLook(tone: StatusTone, ink: Ink): BadgeLook {
+  if (ink === BASE_INK) return STATUS_LIGHT[tone];
+  return { bg: ON_COLOR_RAISED, text: tone === "neutral" ? ink.ink : ink[tone] };
+}
+
+/** A glance budget's even-pace line on the page (GlancePlot): a mid grey, lighter than the axis words. */
+export const GLANCE_PACE = "#b5b5bb";
 
 /** How a badge of `tone` is drawn where `ink` is (the page, the dark band, or a colour card's re-declared inks). */
 export function badgeLook(tone: BadgeTone, ink: Ink): BadgeLook {

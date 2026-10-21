@@ -43,20 +43,14 @@ export function rowsThatFit(room: number, row: number, min: number, max: number)
 
 /**
  * The band's spacing under the sheet: the switcher's row starts `aboveSwitcher` under the sheet's foot, the Today card
- * `belowSwitcher` under the row, and the card's foot stays `aboveOrb` over the top of the bar's orb. The two switcher
- * gaps read as one even 18 pt to the eye: the row is 44 pt round a 42 pt pill (1 pt over and under it), and the
- * card's heading draws its capitals about 5 pt into its 22 pt line, so 17 pt above and 12 pt below leave 18 pt from the
- * sheet's edge to the pill and 18 pt from the pill to the heading's letters.
+ * `belowSwitcher` under the row, and the card's foot stays `aboveOrb` over the dock's top (its raised orb). The row is 44 pt
+ * round a 42 pt pill (1 pt over and under it), so 11 pt above leaves 12 pt from the sheet's edge to the pill, the room
+ * the sheet keeps around "Open <app>" (GLANCE.around); 12 pt below leaves 13 pt from the pill to the card's head.
  */
-export const HOME_BAND = { aboveSwitcher: 17, belowSwitcher: 12, aboveOrb: SPACE.lg };
-
-/** From the screen's foot to the top of the bar's orb: the bar's height, less the orb's inset in the pill. */
-export function orbReach(barHeight: number, pill: number, orb: number): number {
-  return barHeight - Math.max(0, (pill - orb) / 2);
-}
+export const HOME_BAND = { aboveSwitcher: GLANCE.around - 1, belowSwitcher: 12, aboveOrb: SPACE.lg };
 
 /**
- * The Today card's room on the band: `band` is the screen under the sheet down to the orb's top;
+ * The Today card's room on the band: `band` is the screen under the sheet down to the dock's top (the bar's height);
  * the switcher's row and the band's fixed gaps take theirs, the card lists the whole rows that fit in what is left.
  */
 export function todayRoom(band: number, switcher: number): number {

@@ -2,7 +2,8 @@
 // with what is left of a limit (or how far over) and a verdict chip; "N to go" is not shown, "2 of 4" already says it.
 // The corner names the period only when the title does not, and the inner label shows only when the title does not
 // already say it. With a pace, a tick marks where an even pace would have it by today and the
-// verdict compares against it. Verdict, pace and meter tone come from @storelah/shared/render/goal.
+// verdict compares against it. Verdict, pace and meter tone come from @storelah/shared/render/goal. On Home's glance
+// the verdict is the badge in the title's corner (renderer/GlanceParts.tsx), with no period there, and not a chip.
 import { StyleSheet, View } from "react-native";
 
 import { shortNumber, shortValue } from "@storelah/shared/format";
@@ -18,6 +19,7 @@ import { FONTS, GLANCE, SPACE, TYPE } from "@/ui/tokens";
 import { CardTitle, figureStyles } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
 import { useGlance } from "../glance";
+import { GlanceTitle, StatusBadge } from "../GlanceParts";
 import { Gauge, Ring, Track } from "../Meters";
 import { defineView, type ViewProps } from "./view";
 
@@ -40,7 +42,8 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
         : `${amount(-status.remaining)} over`
       : null;
   const shownLabel = labelBesides(config.label, ctx.title);
-  const chip = status.verdict ? <Chip tone={status.tone}>{status.verdict}</Chip> : null;
+  // On a glance the verdict is in the title's corner instead.
+  const chip = status.verdict && !glance ? <Chip tone={status.tone}>{status.verdict}</Chip> : null;
   const label = shownLabel ? (
     <Text variant="eyebrow" numberOfLines={1}>
       {shownLabel}
@@ -132,7 +135,14 @@ function GoalView({ data: { value, pace }, ctx }: ViewProps<ConfigOf<"goal">, Co
 
   return (
     <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
-      <CardTitle title={ctx.title} hint={periodHint(ctx.title, config.period, GOAL_PERIOD)} />
+      {glance ? (
+        <GlanceTitle
+          title={ctx.title}
+          status={status.verdict ? <StatusBadge tone={status.tone}>{status.verdict}</StatusBadge> : null}
+        />
+      ) : (
+        <CardTitle title={ctx.title} hint={periodHint(ctx.title, config.period, GOAL_PERIOD)} />
+      )}
       <View
         style={glance ? styles.glanceBottom : styles.bottom}
         accessible

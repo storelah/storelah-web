@@ -1,7 +1,9 @@
 // summary_card (web SummaryCard.tsx): the headline figure under its title and, with `compare: "previous"`, a chip with
 // the change against the period before. The period shows as a small hint only when the title does not already name it
 // ("Total spent" says "This month"; "Spent this month" says nothing more). Hint, comparison wording and the chip come
-// from @storelah/shared/render/summary.
+// from @storelah/shared/render/summary. On Home's glance it is the title with the trend in its corner (an arrow and
+// "12%", renderer/glance.ts glanceTrend; none without a previous figure to compare with) and the figure: no chip, no
+// "vs last month" line, no period hint.
 import { StyleSheet, View } from "react-native";
 
 import { shortNumber, shortValue } from "@storelah/shared/format";
@@ -15,7 +17,8 @@ import { GLANCE, SPACE } from "@/ui/tokens";
 
 import { figureStyles, Short } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
-import { useGlance } from "../glance";
+import { glanceTrend, useGlance } from "../glance";
+import { GlanceFigure, GlanceTitle, Trend } from "../GlanceParts";
 import { defineView, type ViewProps } from "./view";
 
 function SummaryCardView({
@@ -32,22 +35,34 @@ function SummaryCardView({
   const delta = compare ? compareChip(value, previous, config.goodDirection) : null;
   const before = compare ? short(previous) : null;
   const hint = summaryPeriodHint(ctx.title, config.period);
+  if (glance) {
+    const trend = compare ? glanceTrend(value, previous) : null;
+    return (
+      <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
+        <GlanceTitle
+          title={ctx.title}
+          status={
+            trend && before ? (
+              <Trend
+                trend={trend}
+                label={`${trend.up ? "Up" : "Down"} ${trend.pct} on ${SUMMARY_PREVIOUS[config.period]} (${before.full})`}
+              />
+            ) : null
+          }
+        />
+        <GlanceFigure value={shown.short} full={shown.full} testID="summary-value" />
+      </ColorCard>
+    );
+  }
   return (
     <ColorCard fill={fillOf(config, ctx.colors)} testID={`card-${ctx.componentId}`}>
       <Text variant="eyebrow" numberOfLines={2}>
         {ctx.title}
       </Text>
-      <View style={glance ? styles.glanceBottom : styles.bottom}>
-        <Short
-          {...shown}
-          style={figureStyles.big}
-          numberOfLines={1}
-          // Not on a glance: Home's sheet fades its cards in, and iOS fits the text to the width it has mid-fade.
-          adjustsFontSizeToFit={!glance}
-          testID="summary-value"
-        />
+      <View style={styles.bottom}>
+        <Short {...shown} style={figureStyles.big} numberOfLines={1} adjustsFontSizeToFit testID="summary-value" />
         {delta && before ? (
-          <View style={[styles.compare, glance && styles.glanceCompare]}>
+          <View style={styles.compare}>
             <Chip tone={delta.tone} testID="summary-delta">
               {delta.text}
             </Chip>
@@ -60,9 +75,8 @@ function SummaryCardView({
             </Text>
           </View>
         ) : null}
-        {/* A glance keeps one line under the figure: the comparison, or the period hint when there is none. */}
-        {hint && !(glance && delta) ? (
-          <Text variant="caption" tone="ink3" style={glance ? styles.glanceSub : undefined} testID="summary-period">
+        {hint ? (
+          <Text variant="caption" tone="ink3" testID="summary-period">
             {hint}
           </Text>
         ) : null}
@@ -78,9 +92,6 @@ export const summaryCardView = defineView("summary_card", {
 
 const styles = StyleSheet.create({
   bottom: { marginTop: "auto", paddingTop: SPACE.xs, gap: SPACE.xs },
-  glanceBottom: { gap: 0 },
-  glanceCompare: { minHeight: GLANCE.chip, flexWrap: "nowrap" },
-  glanceSub: { lineHeight: GLANCE.chip },
   compare: {
     flexDirection: "row",
     flexWrap: "wrap",
