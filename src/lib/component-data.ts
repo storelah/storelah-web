@@ -6,16 +6,18 @@
  * the Renderer's Problem text instead of data; a view without `load` (a form) gives null.
  *
  *  - overviewData: every Overview component (OVERVIEW_TYPES), loaded in parallel (GET /api/apps/[slug]/data);
- *  - componentData: one component of any type (GET /api/components/[id]/data).
+ *  - componentData: one component of any type (GET /api/components/[id]/data);
+ *  - componentUpcomingPage: an Upcoming card's open entries past its own few (GET /api/components/[id]/upcoming).
  */
 import { and, eq } from "drizzle-orm";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
-import { getAppBundle, type AppBundle, type CollectionWithFields } from "@/lib/apps";
+import { getAppBundle, getUpcomingContext, type AppBundle, type CollectionWithFields } from "@/lib/apps";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { localToday } from "@/lib/format";
 import { filtersFor, parsePageFilters, type PageFilter } from "@/lib/page-filters";
-import { collectionOf, isComponentType, latestVersion, OVERVIEW_TYPES } from "@/lib/registry/components";
+import { upcomingPage } from "@/lib/records";
+import { collectionOf, isComponentType, latestVersion, OVERVIEW_TYPES, UPCOMING_DEFAULTS } from "@/lib/registry/components";
 import { timeCard } from "@/lib/usage/card-timing";
 import { viewFor } from "@/components/renderer/views";
 
@@ -93,4 +95,27 @@ export async function componentData(
   const r = await loadOne(tenantId, comp, keyed(bundle), filters, today);
   if (!r.ok) return { ok: false, status: 400, error: r.error };
   return { ok: true, body: { type: comp.type, version: comp.version, data: r.data, today, filters } };
+}
+
+/**
+ * A page of 50 of an Upcoming card's open entries in its own order (soonest due first), after the entry `after` (from
+ * the start without one). Which entries count as open, and the window back, come from the stored config, never the
+ * caller. null when the id is not one of the tenant's Upcoming components.
+ */
+export async function componentUpcomingPage(tenantId: string, componentId: string, after?: string | null): Promise<ResponseOf<"componentUpcoming"> | null> {
+  const card = await getUpcomingContext(tenantId, componentId);
+  if (!card) return null;
+  const { config } = card;
+  return upcomingPage(
+    tenantId,
+    card.collection,
+    {
+      dateField: config.dateField,
+      titleField: config.titleField,
+      statusField: config.statusField,
+      doneValue: config.doneValue,
+      overdueDays: config.overdueDays ?? UPCOMING_DEFAULTS.overdueDays,
+    },
+    after,
+  );
 }

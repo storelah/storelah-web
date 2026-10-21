@@ -40,6 +40,7 @@ export const routes = {
   captureAudio: (id: string) => `/api/captures/${seg(id)}/audio`,
   records: () => "/api/records",
   recordsRestore: () => "/api/records/restore",
+  record: (id: string) => `/api/records/${seg(id)}`,
   collectionRows: (id: string, o: Page = {}) => `/api/collections/${seg(id)}/rows${query({ cursor: o.cursor })}`,
   collectionSummary: (id: string) => `/api/collections/${seg(id)}/summary`,
   recordsDelete: (id: string) => `/api/collections/${seg(id)}/records/delete`,
@@ -48,6 +49,8 @@ export const routes = {
   component: (id: string) => `/api/components/${seg(id)}`,
   componentRows: (id: string, o: Page & Filtered = {}) =>
     `/api/components/${seg(id)}/rows${query({ cursor: o.cursor, f: o.f })}`,
+  componentUpcoming: (id: string, o: { after?: string | null } = {}) =>
+    `/api/components/${seg(id)}/upcoming${query({ after: o.after })}`,
   componentData: (id: string, o: Filtered = {}) => `/api/components/${seg(id)}/data${query({ f: o.f })}`,
   conversations: () => "/api/conversations",
   conversation: (id: string) => `/api/conversations/${seg(id)}`,

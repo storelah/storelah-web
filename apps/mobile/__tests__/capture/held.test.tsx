@@ -149,6 +149,21 @@ function missingHeld(): CaptureResponse {
   };
 }
 
+/** A routed entry the job gave up on reading (decision.unfilled "extract_failed"): held in its table, every field empty. */
+function unreadHeld(): CaptureResponse {
+  return {
+    capture: capture({ decision: { unfilled: "extract_failed" }, collectionId: "col-1", entries: [] }),
+    collection: {
+      id: "col-1",
+      key: "expenses",
+      label: "Expenses",
+      appSlug: "money",
+      appName: "Money",
+      fields: EXPENSE_FIELDS,
+    },
+  };
+}
+
 function Wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   return (
@@ -302,6 +317,23 @@ describe("HeldConfirm: a missing detail", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     expect(call(2).body).toEqual({ action: "discard" });
     expect((onChange.mock.calls[0][0] as CaptureResponse).capture.status).toBe("discarded");
+  });
+});
+
+describe("HeldConfirm: details it could not read", () => {
+  it("says so plainly over What should be saved? and every empty field", () => {
+    render(<HeldConfirm result={unreadHeld()} heard="nasi lemak twelve" onChange={jest.fn()} onPick={jest.fn()} />, {
+      wrapper: Wrapper,
+    });
+    expect(screen.getByTestId("held-question")).toHaveTextContent("What should be saved?");
+    expect(screen.getByTestId("held-note")).toHaveTextContent("Couldn't read this one, fill it in.");
+    expect(screen.getByTestId("held-field-item-input")).toBeTruthy();
+    expect(screen.getByTestId("held-field-amount-input")).toBeTruthy();
+  });
+
+  it("another missing detail carries no such note", () => {
+    render(<HeldConfirm result={missingHeld()} onChange={jest.fn()} onPick={jest.fn()} />, { wrapper: Wrapper });
+    expect(screen.queryByTestId("held-note")).toBeNull();
   });
 });
 
@@ -565,6 +597,19 @@ describe("auto-open", () => {
   it("picks a held card made here and now, not one reported later or already offered", () => {
     expect(nextHeld([held("a", { late: true }), held("b")], [])?.key).toBe("b");
     expect(nextHeld([held("a"), { ...held("b"), held: false }], ["a"])).toBeUndefined();
+  });
+
+  it("also picks an entry held in its table because nothing of it could be read, under the same rules", () => {
+    const unread = (key: string, over: Partial<CaptureCard> = {}) =>
+      held(key, { held: false, needs: "details", result: unreadHeld(), ...over });
+    expect(nextHeld([unread("a")], [])?.key).toBe("a");
+    expect(nextHeld([unread("a")], ["a"])).toBeUndefined();
+    expect(nextHeld([unread("a", { late: true })], [])).toBeUndefined();
+    // A routed entry's ending card is reported late when its routed card was.
+    expect(nextHeld([held("a", { held: false, late: true }), unread("a:final")], [])).toBeUndefined();
+    expect(nextHeld([held("a", { held: false }), unread("a:final")], [])?.key).toBe("a:final");
+    // Any other details hold (the agent's question) waits in Notifications.
+    expect(nextHeld([held("a", { held: false, needs: "details", result: missingHeld() })], [])).toBeUndefined();
   });
 
   it("opens the sheet once, waits for the dock to be idle and for an open sheet to close", () => {

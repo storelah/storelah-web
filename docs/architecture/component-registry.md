@@ -66,7 +66,7 @@ Two files, then one line in each registry list. Everything else (ComponentType, 
 
 ## Rules (`src/lib/registry/rules.ts`)
 
-`lintBlueprint` = `lintCollections` (unique keys, select choices, one date field, at most `MAX_TABLES_PER_APP` collections and `MAX_FIELDS_PER_TABLE` fields each, from `src/lib/limits.ts`) + `lintComponent` per component (latest version, schema, known collection, the module's lint) + `lintPage` (at most 2 `card: "color"`, at most 3 summary cards and 2 charts per app, filter chips on a select of 3+ choices with 2+ other cards and one per collection, a form per collection).
+`lintBlueprint` = `lintCollections` (unique keys, select choices, one date field, at most `MAX_TABLES_PER_APP` collections and `MAX_FIELDS_PER_TABLE` fields each, from `src/lib/limits.ts`) + no field description of only spaces (the schema's `minLength: 1` refuses an empty one) + `lintComponent` per component (latest version, schema, known collection, the module's lint) + `lintPage` (at most 2 `card: "color"`, at most 3 summary cards and 2 charts per app, filter chips on a select of 3+ choices with 2+ other cards and one per collection, a form per collection).
 
 ## The `custom` component: designed views
 

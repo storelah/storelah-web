@@ -85,3 +85,33 @@ export function offsetOf(boxes: readonly CardBox[], anchor: ScrollAnchor | undef
   const box = boxes.find((b) => b.id === anchor.id);
   return box ? box.y + anchor.frac * box.height : null;
 }
+
+/**
+ * The band raised like a drawer (HomeScreen): a drag up on it lifts it over the sheet until its top meets the status
+ * bar. `rise` runs 0 (resting under the sheet) to 1 (raised); the band moves `lift` pt for the whole of it.
+ */
+export function drawerLift(bandTop: number, statusBar: number): number {
+  return Math.max(0, bandTop - statusBar);
+}
+
+/** The Today card's room with the band raised: the screen under the status bar, less the switcher's row and its gaps. */
+export function openRoom(screen: number, statusBar: number, switcher: number): number {
+  return Math.max(0, screen - statusBar - HOME_BAND.aboveSwitcher - switcher - HOME_BAND.belowSwitcher);
+}
+
+/** A flick at least this fast (pt/s) settles the band the way it was going, however little it moved. */
+export const DRAWER_FLICK = 600;
+/** How far a slower release still carries the band (s of its velocity) before the nearer end is picked. */
+export const DRAWER_CARRY_S = 0.12;
+
+/**
+ * Where the band settles when the finger lifts at `rise`, moving at `velocityY` (pt/s, down positive) over a `lift`
+ * pt travel: raised (1) or resting (0). A flick goes its way; otherwise the end nearer to where the release carries it.
+ * A worklet: the band's pan calls it on the UI thread.
+ */
+export function drawerTarget(rise: number, velocityY: number, lift: number): 0 | 1 {
+  "worklet";
+  if (Math.abs(velocityY) >= DRAWER_FLICK) return velocityY < 0 ? 1 : 0;
+  const aim = lift > 0 ? rise - (velocityY * DRAWER_CARRY_S) / lift : rise;
+  return aim >= 0.5 ? 1 : 0;
+}

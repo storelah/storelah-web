@@ -1,7 +1,7 @@
 /**
- * The values a capture saves, made right from context the system has itself (src/lib/ingest/values.ts, parse.ts,
- * record.ts, locale.ts): text without filler, spoken prices, the tenant's currency and date order,
- * repeated takes, decimals speech-to-text dropped, the same entry sent twice, and the tenant locale profile.
+ * The values the parsers read from an entry (parse.ts, record.ts: what routing scores and the voice agent's record
+ * builder use; the web pipeline saves EXTRACT's rows only), the tenant's currency and date order, the same entry sent
+ * twice (values.ts sameEntry), and the tenant locale profile (locale.ts).
  *
  * The tables are deliberately varied and made up for the test (a plant log, a reading log, a mileage log, a client
  * billing table, a lifting log, a shop till): every rule must hold for any table, not for one app.
@@ -13,10 +13,9 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { minorFactor, parseValues, type ParseContext } from "@/lib/ingest/parse";
-import { llmReason, numericDoubt } from "@/lib/ingest/plan";
 import { buildRecord, cleanTextSpan, cleanTextValue, splitParts, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
-import { collapseRepeats, decimalSuspects, polishRows, recoverDecimals, sameEntry } from "@/lib/ingest/values";
+import { sameEntry } from "@/lib/ingest/values";
 import { describeFields, fieldOptionsSummary } from "@storelah/shared/registry/fields";
 import { currencyForRegion, localeHeaders, localeInZone, monthFirst, normalizeLocale, normalizeTimeZone, profileFromDevice, regionOfTimeZone } from "@storelah/shared/capture/locale";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
@@ -72,14 +71,14 @@ test("a past night's small hours save the same day in a date-only field and a da
   assert.equal(save(SUPPER_AT, said, late).at, "2026-10-05T02:00:00+08:00");
 });
 
-test("a count of nights or a time beside a past night keeps the date said and goes to EXTRACT", () => {
+test("a count of nights or a time beside a past night keeps the date said", () => {
   const STAY = table([field("item", "Item", "text"), field("price", "Price", "currency"), field("day", "Day", "date", { defaultNow: true })]);
   const now = "2026-10-06T20:00:00+08:00";
   const at: Clock = { today: now.slice(0, 10), now };
   const read = (text: string) => {
     const parsed = parseValues(text, { ...at, timeZone: "Asia/Kuala_Lumpur" });
     const built = buildRecord(STAY, text, parsed, null, cfg, at);
-    return { day: built.data.day, doubt: numericDoubt(STAY, text, parsed, built) };
+    return { day: built.data.day };
   };
   for (const [text, day] of [
     ["semalam sewa chalet 2 malam 600 ringgit", "2026-10-05"],
@@ -90,7 +89,7 @@ test("a count of nights or a time beside a past night keeps the date said and go
     ["kelmarin malam hotel 2 malam 300 ringgit", "2026-10-04"],
     ["supper semalam 12 malam 15 ringgit", "2026-10-05"],
   ]) {
-    assert.deepEqual(read(text), { day, doubt: "a count of nights or a time" }, text);
+    assert.deepEqual(read(text), { day }, text);
   }
   // Said as a time (a cue before, or a clock form after): the night moves to the next day, no doubt.
   for (const text of [
@@ -100,7 +99,7 @@ test("a count of nights or a time beside a past night keeps the date said and go
     "supper malam tadi 02:15 15 ringgit",
     "supper semalam 12 tengah malam 15 ringgit",
   ]) {
-    assert.deepEqual(read(text), { day: "2026-10-06", doubt: null }, text);
+    assert.deepEqual(read(text), { day: "2026-10-06" }, text);
   }
 });
 
@@ -155,8 +154,6 @@ test("the transcript's text span keeps filler-like words inside a name", () => {
   assert.equal(textOf(CONTACTS, "add Ya Ling"), "Ya Ling");
   assert.equal(textOf(CONTACTS, "add So Ji Sub"), "So Ji Sub");
   assert.equal(textOf(CONTACTS, "ok add Ya Ling"), "Ya Ling");
-  const t = "add contact Oh Seung Min phone 0123456789";
-  assert.deepEqual(polishRows(t, CONTACTS.fields, [{ name: "Oh Seung Min", phone: "0123456789" }]), [{ name: "Oh Seung Min", phone: "0123456789" }]);
 });
 
 // ---------- numbers ----------
@@ -233,62 +230,53 @@ test("year-like number words are a price only as the entry's one number, said ri
   const build = (t: string) => {
     const parsed = parseValues(t, my);
     const built = buildRecord(SPEND, t, parsed, null, cfg, clock);
-    return { parsed, built, reason: llmReason(SPEND, t, parsed, built, { spanWords: 6, noteWords: 25 }) };
+    return { parsed, built };
   };
   const amounts = (t: string) => parseValues(t, my).candidates.filter((c) => c.role === "amount").map((c) => c.value);
   // Money said elsewhere is not enough: the words stay a year.
   assert.deepEqual(amounts("paid road tax twenty twenty six"), []);
   assert.equal(build("paid road tax twenty twenty six").built.data.amount, null);
-  assert.ok(build("paid road tax twenty twenty six").reason, "a held year in a money table: EXTRACT decides");
-  // Money said, the year-like words held, nothing in the money field: never saved by the fast path with an empty price.
+  // Money said, the year-like words held, nothing in the money field: the record builder leaves the price empty.
   for (const t of ["paid the plumber twenty twenty", "bought shoes nineteen ninety", "paid for parking nineteen fifty", "spent on groceries twenty twenty"]) {
     const b = build(t);
     assert.ok(b.parsed.heldYear, `${t}: held as a year`);
-    assert.ok(b.reason, `${t}: routed to EXTRACT`);
   }
-  // No money word at all, an item and two year-like words: the price may be in them, so the fast path never saves the
-  // item with the price left in its words and the amount empty.
+  // No money word at all, an item and two year-like words: the words are held as a year.
   for (const t of ["shirt nineteen ninety nine", "Grab nineteen fifty", "shoes nineteen ninety"]) {
     const b = build(t);
     assert.ok(b.parsed.heldYear, `${t}: held as a year`);
-    assert.equal(b.reason, "a year-like number beside money", t);
   }
-  // A held year in a table with no money field stays in the words, the fast path keeps it.
+  // A held year in a table with no money field stays in the words.
   const BORN = table([field("name", "Name", "text"), field("note", "Note", "text")]);
   const bp = parseValues("cat born nineteen ninety", my);
   const bb = buildRecord(BORN, "cat born nineteen ninety", bp, null, cfg, clock);
   assert.ok(bp.heldYear);
-  assert.notEqual(llmReason(BORN, "cat born nineteen ninety", bp, bb, { spanWords: 6, noteWords: 25 }), "a year-like number beside money");
+  assert.equal(bb.data.name, "cat born nineteen ninety");
   // Beside another number the year is never the price, and which one is the price is left to EXTRACT.
   for (const [t, real] of [["paid school fees twenty twenty six 500", 500], ["bayar yuran twenty twenty six 500", 500], ["bought a twenty twenty calendar paid 15", 15]] as const) {
     assert.deepEqual(amounts(t), [real], t);
     const b = build(t);
     assert.equal(b.built.data.amount, real, t);
-    assert.ok(b.reason, `${t}: routed to EXTRACT`);
   }
-  // "paid nineteen ninety nine for 2 tickets": the 2 is not saved as the price by the fast path.
-  assert.ok(build("paid nineteen ninety nine for 2 tickets").reason);
   // Right against the money and the only number: the price.
   assert.deepEqual(amounts("paid nineteen ninety nine"), [19.99]);
   assert.deepEqual(amounts("it cost nineteen fifty"), [19.5]);
   assert.deepEqual(amounts("spent twenty thirty"), [20.3]);
   assert.deepEqual(amounts("nineteen ninety nine ringgit"), [19.99]);
-  // A two-word price beside a number that went into no field is never saved by the fast path.
+  // A two-word price beside a number that went into no field.
   const p = build("paid fifteen sixty nine for 3 cups");
   assert.equal(p.built.data.amount, 15.69);
-  assert.equal(p.reason, "a two-word price beside another number");
 });
 
 test("a fraction after the currency is part of the price only in the same phrase: a comma or full stop ends it", () => {
   const my: ParseContext = { ...ctx, currency: "MYR", locale: "en-MY" };
-  const SPEND = table([field("item", "Item", "text"), field("amount", "Amount", "currency"), field("date", "Date", "date", { defaultNow: true })]);
   const amounts = (t: string) => parseValues(t, my).candidates.filter((c) => c.role === "amount").map((c) => c.value);
   // Said straight after the money: the fraction is the price's.
   assert.deepEqual(amounts("dua ringgit setengah"), [2.5]);
   assert.deepEqual(amounts("RM2 setengah"), [2.5]);
   assert.deepEqual(amounts("nasi lemak five ringgit half"), [5.5]);
   assert.deepEqual(amounts("five ringgit and a half"), [5.5]);
-  // After a comma or full stop it says something else (a split, a share): never added, and EXTRACT reads it.
+  // After a comma or full stop it says something else (a split, a share): never added to the price.
   for (const [t, whole] of [
     ["lunch 30 ringgit, half", 30],
     ["dinner 80 ringgit, half each", 80],
@@ -298,9 +286,6 @@ test("a fraction after the currency is part of the price only in the same phrase
     ["lunch RM30, half", 30],
   ] as const) {
     assert.deepEqual(amounts(t), [whole], t);
-    const parsed = parseValues(t, my);
-    const built = buildRecord(SPEND, t, parsed, null, cfg, clock);
-    assert.equal(llmReason(SPEND, t, parsed, built, { spanWords: 6, noteWords: 25 }), "a fraction beside money", t);
   }
 });
 
@@ -370,84 +355,6 @@ test("the tenant's locale decides the order of a numeric date", () => {
   assert.deepEqual(vals("dentist 3/4", { ...ctx, locale: "en-US" }).map((x) => x.value), ["2026-03-04"]);
   assert.deepEqual(vals("dentist 3/4", { ...ctx, locale: "en-GB" }).map((x) => x.value), ["2026-04-03"]);
   assert.deepEqual(vals("dentist 3/4").map((x) => x.value), ["2026-04-03"], "day first without a locale");
-});
-
-test("decimal recovery: a spoken whole number far above the person's usual amounts in that field", () => {
-  const history = { price: [3.5, 4, 6.2, 8, 9.9, 12, 15, 22, 28, 30] };
-  const rows = [{ product: "candle", price: 1569 }];
-  assert.deepEqual(decimalSuspects(TILL.fields, rows, "candle 1569"), ["price"]);
-  const fixed = recoverDecimals(TILL.fields, rows, "candle 1569", history);
-  assert.equal(fixed.rows[0].price, 15.69);
-  assert.deepEqual(fixed.fixes, [{ field: "price", from: 1569, to: 15.69 }]);
-  // Never: too little history, a field whose amounts are large, a round number, typed separators, "k".
-  assert.equal(recoverDecimals(TILL.fields, rows, "candle 1569", { price: [4, 5, 6] }).rows[0].price, 1569);
-  assert.equal(recoverDecimals(TILL.fields, rows, "candle 1569", { price: [900, 1200, 1500, 1800, 2100, 2400] }).rows[0].price, 1569);
-  assert.equal(recoverDecimals(TILL.fields, [{ price: 1500 }], "candle 1500", history).rows[0].price, 1500);
-  assert.equal(recoverDecimals(TILL.fields, [{ price: 1569 }], "candle 1,569", history).rows[0].price, 1569);
-  assert.equal(recoverDecimals(TILL.fields, [{ price: 1569 }], "candle 15.69", history).rows[0].price, 1569);
-  // The cents reading must itself be usual: 98.76 is not, for a field of 3 to 30.
-  assert.equal(recoverDecimals(TILL.fields, [{ price: 9876 }], "candle 9876", history).rows[0].price, 9876);
-  // Works on any numeric field, with that field's own history.
-  const water = recoverDecimals(PLANTS.fields, [{ plant: "fern", water_ml: 25050 }], "fern 25050", { water_ml: [150, 200, 220, 250, 300, 250] });
-  assert.equal(water.rows[0].water_ml, 250.5);
-});
-
-test("decimal recovery reads a money field in its currency's minor unit: none for JPY, thousandths for KWD", () => {
-  const rows = [{ product: "candle", price: 1569 }];
-  // JPY has no minor unit: 1569 yen is never a second reading.
-  assert.deepEqual(recoverDecimals(TILL.fields, rows, "candle 1569", { price: [3.5, 4, 6.2, 8, 9.9, 12, 15, 22, 28, 30] }, 5, "JPY").fixes, []);
-  const yenField = table([field("product", "Product", "text"), field("price", "Price", "currency", { currency: "JPY" })]);
-  assert.deepEqual(recoverDecimals(yenField.fields, rows, "candle 1569", { price: [3.5, 4, 6.2, 8, 9.9, 12, 15, 22, 28, 30] }).fixes, []);
-  // KWD has thousandths: 1569 reads as 1.569 against a history of 0.5 to 3.
-  const kwd = recoverDecimals(TILL.fields, rows, "candle 1569", { price: [0.5, 0.8, 1, 1.2, 1.5, 2, 2.5, 3] }, 5, "KWD");
-  assert.deepEqual(kwd.fixes, [{ field: "price", from: 1569, to: 1.569, digits: 3 }]);
-});
-
-// ---------- lists and repeats ----------
-
-test("collapseRepeats: one take said again is one row; two named things stay two", () => {
-  const row = { product: "rent", price: 300 };
-  assert.deepEqual(collapseRepeats("Paid 300 today. Paid 300 today. Paid 300 today.", [row, row, row]), [row]);
-  assert.deepEqual(collapseRepeats("paid 300 today paid 300 today", [row, row]), [row]);
-  assert.deepEqual(collapseRepeats("a candle and a candle", [{ product: "candle" }, { product: "candle" }]).length, 2);
-});
-
-test("polishRows cleans the model's text and folds repeats; an 'each' list stays as the model read it", () => {
-  const t = "uh I said pen and notebook three each";
-  const rows = [{ product: "I said pen", price: 3 }, { product: "notebook", price: 3 }];
-  assert.deepEqual(polishRows(t, TILL.fields, rows).map((r) => [r.product, r.price]), [["pen", 3], ["notebook", 3]]);
-  // One row of the total stays one row: the EXTRACT rules ask for a row per item, the code does not rewrite it.
-  assert.deepEqual(polishRows(t, TILL.fields, [{ product: "pen and notebook", price: 6 }]).map((r) => [r.product, r.price]), [["pen and notebook", 6]]);
-});
-
-// ---------- amounts said as money that the model left out ----------
-
-const EXPENSES = table([field("item", "Item", "text"), field("cost", "Cost", "currency"), field("on", "On", "date", { defaultNow: true })]);
-const amountsOf = (rows: Record<string, unknown>[], key: string) => rows.map((r) => r[key]);
-const polish = (t: string, fields: Field[], rows: Record<string, unknown>[]) => polishRows(t, fields, rows);
-
-test("polishRows never adds a row: an amount the model left out stays out (visible, fixable), context amounts never become money rows", () => {
-  const same = (t: string, rows: Record<string, unknown>[], fields = EXPENSES.fields) => {
-    const key = fields.find((f) => f.type === "currency")!.key;
-    const out = polish(t, fields, rows);
-    assert.equal(out.length, rows.length, t);
-    assert.deepEqual(amountsOf(out, key), amountsOf(rows, key), t);
-  };
-  // Context amounts said with their currency: change, the note paid with, a debt, a habit, an instalment, a discount.
-  same("Lunch 12 ringgit, gave 20 ringgit", [{ item: "Lunch", cost: 12 }]);
-  same("Coffee 3 dollars, got 7 dollars back", [{ item: "Coffee", cost: 3 }]);
-  same("Sofa RM 500, paid RM 100 already", [{ item: "Sofa", cost: 500 }]);
-  same("Lunch RM 12. Ali owes me RM 4.", [{ item: "Lunch", cost: 12 }]);
-  same("Parking RM 6 today, usually RM 10.", [{ item: "Parking", cost: 6 }]);
-  same("Phone RM 2400. Installment RM 200 a month.", [{ item: "Phone", cost: 2400 }]);
-  same("Shirt RM 100. Got RM 20 discount.", [{ item: "Shirt", cost: 100 }]);
-  same("Coffee RM 8, cake RM 12, paid with a RM 50 note", [{ item: "Coffee", cost: 8 }, { item: "cake", cost: 12 }]);
-  // Even a plain list item the model left out is not invented: the person sees two rows and adds the third.
-  same("Twenty two ringgit coffee, five ringgit, and chicken rice, ten.", [{ item: "coffee", cost: 22 }, { item: "chicken rice", cost: 10 }]);
-  same("Lunch RM 40. Parking RM 12.", [{ item: "Lunch", cost: 40 }]);
-  // Rows the model returned with said values are never dropped or changed.
-  const rows = [{ item: "Taxi", cost: 12 }, { item: "museum", cost: 20 }, { item: "dinner", cost: 35 }];
-  assert.deepEqual(polish("Taxi 12 dollars, museum 20 dollars, dinner 35 dollars", EXPENSES.fields, rows).map((r) => [r.item, r.cost]), rows.map((r) => [r.item, r.cost]));
 });
 
 test("sameEntry: only the identical entry, never a similar one", () => {

@@ -48,9 +48,9 @@ describe("a figure's only counts one kind of entry", { skip }, () => {
         { value: "coffee", label: "Coffee" },
       ];
       await tx.insert(t.fields).values([
-        { tenantId, collectionId: col.id, key: "when", label: "When", type: "datetime", position: 0 },
-        { tenantId, collectionId: col.id, key: "amount", label: "Amount", type: "number", position: 1 },
-        { tenantId, collectionId: col.id, key: "type", label: "Type", type: "select", options: { choices }, position: 2 },
+        { tenantId, collectionId: col.id, key: "when", label: "When", description: "When", type: "datetime", position: 0 },
+        { tenantId, collectionId: col.id, key: "amount", label: "Amount", description: "Amount", type: "number", position: 1 },
+        { tenantId, collectionId: col.id, key: "type", label: "Type", description: "Type", type: "select", options: { choices }, position: 2 },
       ]);
       await tx.insert(t.records).values(
         [

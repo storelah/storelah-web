@@ -27,6 +27,26 @@ export function serverNow(data: InfiniteData<CapturesPage> | undefined): string 
   return data?.pages[0]?.now;
 }
 
+/**
+ * How many of the person's captures are Unsaved, waiting on them (needs_confirmation, for any reason): the server's
+ * count on the whole log's first page (`unsaved`), else, from a server that does not send it yet, the held rows of the
+ * pages loaded so far. Zero while nothing is loaded.
+ */
+export function unsavedOf(data: InfiniteData<CapturesPage> | undefined): number {
+  const counted = data?.pages[0]?.unsaved;
+  if (typeof counted === "number") return counted;
+  return data?.pages.reduce((n, p) => n + p.rows.filter((r) => r.status === "needs_confirmation").length, 0) ?? 0;
+}
+
+/**
+ * The red dot on the bar's Notifications tab: the Unsaved count, read from the same query as the Notifications feed
+ * (all apps' log), so every refetch the feed, the dock and the held sheets already cause (a capture reaching its
+ * outcome, a held one saved or discarded) moves it too. Count-based: it clears only when none is left.
+ */
+export function useUnsavedCount(): number {
+  return unsavedOf(useCaptures().data);
+}
+
 // One capture over the wire (01-BACKEND-CONTRACT.md: GET/POST /api/captures/[id]): the held sheet and the Notifications
 // detail read it with the session cookie through apiFetch, and the held sheet settles it with the same bodies the web
 // picker sends (confirmBody, DISCARD_BODY: the shared CaptureActionRequest). A refusal comes back as an ApiFailure

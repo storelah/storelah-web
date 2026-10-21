@@ -2,8 +2,9 @@
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { formatValue, MONTHS } from "@storelah/shared/format";
-import { timeOfDay } from "@storelah/shared/logs/days";
+import { dayKey, dayLabel, timeOfDay } from "@storelah/shared/logs/days";
 import type { UpcomingRow } from "@storelah/shared/records/component-data";
+import { doneRule, type DoneRule } from "@storelah/shared/records/mark-done";
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { dueBadge, type DueTone } from "@storelah/shared/render/due";
@@ -73,6 +74,15 @@ export function todoCard(col: Collection, components: readonly Comp[]): Comp | n
   );
 }
 
+/**
+ * How a to-do row is finished from Home (records/mark-done.ts): the rule its Upcoming card's config gives on the
+ * table's fields, or null when the table cannot (its status is not a select with the done value among its choices),
+ * and then the row keeps its plain circle.
+ */
+export function todoRule(col: Collection, card: Comp): DoneRule | null {
+  return doneRule(card.config as Partial<UpcomingConfig>, col.fields);
+}
+
 export type TodayItem = {
   id: string;
   title: string;
@@ -86,6 +96,8 @@ export type TodayItem = {
   late?: boolean;
   /** A to-do's due badge tone (dueBadge: later, soon, late): its badge's colour. */
   due?: DueTone;
+  /** A to-do's stored status value (null for none): what an Undo of marking it done puts back. */
+  status?: string | null;
 };
 
 /** What the Today list holds: a to-do table's open tasks, or any other table's entries. Its head reads "Recently in <app>". */
@@ -112,6 +124,7 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
         trailingLabel: badge?.a11y,
         late: badge?.tone === "late",
         due: badge?.tone,
+        status: r.status,
       };
     }),
   };
@@ -120,9 +133,14 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
 /**
  * Any other table's Today list, from its summary's `today` (todayEntries in src/lib/records.ts: today's newest entries
  * by its date field, read by the server; without a date field, the latest): each entry with its choices and time and
- * its amount.
+ * its amount. The list pulled open goes on into older entries (the table's pages): given `day` (today, YYYY-MM-DD) and
+ * `now`, an entry dated another day says which ("Yesterday, 9:10 pm", "Fri, 9 Oct") where today's say only the time.
  */
-export function todayList(col: Collection, today: ResponseOf<"collectionSummary">["today"]): TodayList {
+export function todayList(
+  col: Collection,
+  today: { rows: ResponseOf<"collectionSummary">["today"]["rows"]; sum?: number | null },
+  older?: { day: string; now: Date },
+): TodayList {
   const fields = [...col.fields].sort((a, b) => a.position - b.position);
   const dateField = fields.find((f) => f.key === col.dateFieldKey);
   const amountKey = pickAmountFieldKey(fields);
@@ -132,7 +150,9 @@ export function todayList(col: Collection, today: ResponseOf<"collectionSummary"
     kind: "log",
     items: today.rows.map((r) => {
       const at = dateField?.type === "datetime" && filled(r.data[dateField.key]) ? String(r.data[dateField.key]) : null;
-      const time = at && !Number.isNaN(new Date(at).getTime()) ? timeOfDay(at) : null;
+      const valid = at != null && !Number.isNaN(new Date(at).getTime());
+      const clock = valid ? timeOfDay(at) : null;
+      const time = older ? withDay(clock, entryDay(dateField, r.data, valid ? at : null), older) : clock;
       const picked = choices.map((f) => formatValue(r.data[f.key], f)).filter(Boolean);
       // Named by its words or its place (a run: "Taman Tasik Titiwangsa"); a table with neither (a drink: a time and
       // an amount) by its first choice, else its time. A place that is not the title joins the meta line.
@@ -153,6 +173,20 @@ export function todayList(col: Collection, today: ResponseOf<"collectionSummary"
       };
     }),
   };
+}
+
+/** The local day an entry is dated (YYYY-MM-DD), from a datetime's instant or a date's own text; null without one. */
+function entryDay(field: Collection["fields"][number] | undefined, data: Record<string, unknown>, at: string | null) {
+  if (at) return dayKey(at);
+  const v = field ? data[field.key] : null;
+  return field?.type === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+}
+
+/** An entry's time with its day in front when that is not today ("Yesterday, 9:10 pm"); today's keep just the time. */
+function withDay(time: string | null, day: string | null, older: { day: string; now: Date }): string | null {
+  if (!day || day === older.day) return time;
+  const label = dayLabel(day, older.now);
+  return time ? `${label}, ${time}` : label;
 }
 
 const MONTH_NAME = (() => {

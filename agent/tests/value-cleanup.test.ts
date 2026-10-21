@@ -1,7 +1,8 @@
 /**
- * Value extraction and text cleanup (src/lib/ingest/parse.ts, homophones.ts, names.ts, values.ts): spoken fractions,
- * a day of the month said as an ordinal, number words inside a name, currency names with a qualifier, "the blue one",
- * a homophone where the amount goes, name fields holding the noun phrase, and the model's numbers kept as it read them.
+ * What the parsers and the record builder read (src/lib/ingest/parse.ts, record.ts; routing scores and the voice
+ * agent use them, the web pipeline saves EXTRACT's rows only): spoken fractions, a day of the month said as an
+ * ordinal, number words inside a name, currency names with a qualifier, "the blue one", and the EXTRACT prompt's
+ * general rules, which read what speech-to-text and filler words leave in the transcript.
  *
  * The tables are made up for the test and deliberately varied (a herb garden, a savings pot, a corner shop, freelance
  * billing, a to-do list, a reading log, a travel wallet): every rule must hold for any table, not for one app.
@@ -12,9 +13,6 @@ import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues, type ParseContext } from "@/lib/ingest/parse";
 import { buildRecord, cleanTextSpan, cleanTextValue, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
-import { numberContext, repairNumberHomophones, repairPhraseEnd } from "@/lib/ingest/homophones";
-import { learnedLeads, nameFields, namesPerson, namesThing, nounPhrase } from "@/lib/ingest/names";
-import { keepPlaced, oneTake, polishRows } from "@/lib/ingest/values";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
 
 const clock: Clock = { today: "2026-10-06", now: "2026-10-06T12:00:00+08:00" };
@@ -27,12 +25,8 @@ function field(key: string, label: string, type: FieldType, options: FieldOption
 }
 const table = (fields: Field[]): RecordTable => ({ key: "c0", requiredFieldKeys: [], fields });
 
-const HERBS = table([field("herb", "Herb", "text"), field("water_ml", "Water", "number", { unit: "ml" }), field("when", "When", "datetime", { defaultNow: true })]);
-const POTS = table([field("pot", "Pot", "text"), field("goal", "Goal", "currency"), field("saved", "Saved", "currency")]);
 const SHOP = table([field("product", "Product", "text"), field("price", "Price", "currency"), field("sold_on", "Sold on", "date", { defaultNow: true })]);
-const BILLING = table([field("client", "Client", "text"), field("job", "Job", "text"), field("fee", "Fee", "currency")]);
 const TODO = table([field("task", "Task", "text"), field("due", "Due", "date")]);
-const BOOKS = table([field("title", "Book title", "text"), field("pages", "Pages", "number")]);
 
 const cands = (text: string, c: ParseContext = ctx) => parseValues(text, c).candidates.map((x) => ({ role: x.role, value: x.value, ...(x.unit ? { unit: x.unit } : {}) }));
 const of = (text: string, role: string, c: ParseContext = ctx) => parseValues(text, c).candidates.filter((x) => x.role === role).map((x) => x.value);
@@ -122,145 +116,6 @@ test("'<N> US dollars', 'Australian dollars', 'US$': the qualifier belongs to th
   assert.equal(built(SHOP, "US$12 for cloud storage").product, "cloud storage");
 });
 
-// ---------- a homophone where the amount goes ----------
-
-const money = numberContext([{ type: "text" }, { type: "currency", options: { currency: "MYR" } }]);
-const garden = numberContext([{ type: "text" }, { type: "number", options: { unit: "ml" } }]);
-const fix = (text: string, c = money) => repairNumberHomophones(text, c).text;
-
-test("a homophone that ends the phrase stays the word in what was heard: only the word after it makes it a number there", () => {
-  for (const said of ["Bought Christmas tree", "Planted lemon tree", "Baby ate", "kaya toast tree", "Curry puff tree.", "we ate", "the puppy ate"]) assert.equal(fix(said), said);
-  for (const said of ["pear tree"]) assert.equal(fix(said, garden), said);
-  // Before a currency word it is still the number.
-  assert.equal(fix("laksa ate ringgit, cendol two ringgit"), "laksa eight ringgit, cendol two ringgit");
-});
-
-const priced = { money: true, names: true };
-const end = (said: string, table: { money: boolean; names: boolean; own?: string[] } = priced) => repairPhraseEnd(said, table).text;
-
-test("phrase end: a bare item name then a strong homophone, in a table that takes a price and a name, is that price", () => {
-  assert.equal(end("chicken rice tree"), "chicken rice three");
-  assert.equal(end("Kaya toast tree."), "Kaya toast three.");
-  assert.equal(end("Lunch today, beef noodle soup won"), "Lunch today, beef noodle soup one");
-  assert.equal(end("pad thai ate"), "pad thai eight");
-  assert.equal(end("Iced lemon tea tree"), "Iced lemon tea three", "an adjective that is not a verb form opens a name");
-});
-
-test("phrase end: never a verb's object, a subject's verb, a lone word, a sentence middle, or a table without a price", () => {
-  // The false repairs a phrase-end rule made before: a verb or a determiner in front, a lone word, a pronoun.
-  for (const said of ["Bought Christmas tree", "Planted lemon tree", "Decorating the tree", "Baby ate", "we ate", "the puppy ate", "Our team won", "lemon tree", "Christmas tree", "Climbed up the tree"]) {
-    assert.equal(end(said), said, said);
-  }
-  // Another number said, or the homophone inside the sentence: the amount is elsewhere or it is the word.
-  for (const said of ["chicken rice tree, teh tarik 2", "two coffees and a cake tree", "chicken rice tree yesterday", "rice tree free"]) assert.equal(end(said), said, said);
-  // "free" says a price of nothing; "fire" is not read at the end either.
-  for (const said of ["gift wrap free", "camp side fire"]) assert.equal(end(said), said, said);
-  // The table: no money field, or no field that names a thing.
-  assert.equal(end("chicken rice tree", { money: false, names: true }), "chicken rice tree");
-  assert.equal(end("chicken rice tree", { money: true, names: false }), "chicken rice tree");
-  // The person's own stored text holds the phrase: a grove log with "Meyer lemon tree" keeps it.
-  assert.equal(end("Meyer lemon tree", { ...priced, own: ["Meyer lemon tree", "Fig"] }), "Meyer lemon tree");
-  assert.deepEqual(repairPhraseEnd("mango sticky rice tree", priced).fixes, [{ from: "tree", to: "three", index: 18 }]);
-});
-
-// ---------- name fields ----------
-
-test("which text fields name a thing or a person, from the field itself", () => {
-  assert.equal(namesThing(HERBS.fields[0]), true);
-  assert.equal(namesThing(TODO.fields[0]), false);
-  assert.equal(namesThing(field("notes", "Notes", "text")), false);
-  assert.equal(namesPerson(BILLING.fields[0]), true);
-  assert.equal(namesPerson(BILLING.fields[1]), false);
-});
-
-test("a name field holds the noun phrase, not the action said about it", () => {
-  const herb = HERBS.fields[0];
-  assert.equal(nounPhrase("misted the fern", herb), "fern");
-  assert.equal(nounPhrase("fed the orchid some fertiliser", herb), "orchid");
-  assert.equal(nounPhrase("pruned all the roses", herb), "roses");
-  assert.equal(nounPhrase("repotted my aloe into a bigger pot", herb), "aloe");
-  assert.equal(nounPhrase("thai basil", herb), "thai basil");
-  // A title keeps its article and its prepositions.
-  assert.equal(nounPhrase("finished The Little Prince", BOOKS.fields[0]), "The Little Prince");
-  assert.equal(nounPhrase("Into the Woods", BOOKS.fields[0]), "Into the Woods");
-  // A time phrase is not an object: "rent the whole month" stays.
-  assert.equal(nounPhrase("rent the whole month", SHOP.fields[0]), "rent the whole month");
-  // A task keeps its verb.
-  assert.equal(nounPhrase("submit the grant form", TODO.fields[0]), "submit the grant form");
-});
-
-test("a field that holds what to do keeps its verb: its description, its label, or a table that measures nothing", () => {
-  const described = (key: string, label: string, description: string): Field => ({ ...field(key, label, "text"), description });
-  // A job described as what needs doing, beside the thing it is done to and its cost.
-  const UPKEEP = [described("thing", "Thing", "The thing looked after"), described("job", "Job", "What needs doing"), field("due", "Due", "date"), field("cost", "Cost", "currency")];
-  assert.equal(namesThing(UPKEEP[1]), false);
-  assert.equal(nameFields(UPKEEP, [{ thing: "car", job: "replace the brake pads" }])[0].job, "replace the brake pads");
-  // A reminder is what to do.
-  const REMIND = [field("reminder", "Reminder", "text"), field("when", "When", "datetime")];
-  assert.equal(nameFields(REMIND, [{ reminder: "renew the passport" }])[0].reminder, "renew the passport");
-  // A title in a table that measures nothing is the entry itself.
-  const NOTES = [field("title", "Title", "text"), field("due", "Due", "date")];
-  for (const v of ["call the plumber tomorrow", "finish the report for Ali"]) assert.equal(nameFields(NOTES, [{ title: v }])[0].title, v);
-  // The person's own entries decide: stored as said, the action stays even where the table measures something.
-  const LOG = [field("title", "Title", "text"), field("minutes", "Minutes", "number")];
-  assert.equal(nameFields(LOG, [{ title: "call the bank" }], [], [{ title: "email the landlord" }])[0].title, "call the bank");
-  // Written with a capital (a form, the model's own rows), they are still actions; a title is not.
-  const JOBS = [field("item", "Item", "text"), field("cost", "Cost", "currency")];
-  assert.equal(nameFields(JOBS, [{ item: "Fix the gate" }], [], [{ item: "Fix the fence" }, { item: "Paint the wall" }])[0].item, "Fix the gate");
-  assert.equal(nameFields(JOBS, [{ item: "fix the gate" }], [], [{ item: "fix the fence" }])[0].item, "fix the gate");
-  assert.equal(nameFields(JOBS, [{ item: "bought the gate" }], [], [{ item: "Read The Hobbit" }])[0].item, "gate");
-  // Stored cut, they teach the cut even in a table that measures nothing.
-  const cutBefore = [{ transcript: "visited the museum", rows: [{ title: "museum" }] }];
-  assert.equal(nameFields(NOTES, [{ title: "toured the castle" }], cutBefore)[0].title, "castle");
-});
-
-test("one past entry is not a habit: a word said once in front of a value is not learned", () => {
-  const once = [{ transcript: "iced latte 14", rows: [{ product: "latte" }] }];
-  assert.deepEqual([...learnedLeads("product", once)], []);
-  assert.equal(nameFields(SHOP.fields, [{ product: "iced chocolate" }], once)[0].product, "iced chocolate");
-});
-
-test("a person field holds the person's name", () => {
-  const client = BILLING.fields[0];
-  assert.equal(nounPhrase("Mei Ling owes me for the poster", client), "Mei Ling");
-  assert.equal(nounPhrase("Paid Rahim", client), "Rahim");
-  assert.equal(nounPhrase("mei ling owes me", client, { values: ["Mei Ling"] }), "mei ling");
-  // Cut only before what is said about the person; a brand and its noun, or a multi-word name, is the whole name.
-  assert.equal(nounPhrase("Grab food", client), "Grab food");
-  assert.equal(nounPhrase("Shell station", client), "Shell station");
-  assert.equal(nounPhrase("Tan Ah Kow", client), "Tan Ah Kow");
-  assert.equal(nounPhrase("Jeff paid 50", client), "Jeff");
-  assert.equal(nounPhrase("Ali booked the hall", client), "Ali");
-  assert.equal(nounPhrase("Siti wants the logo redone", client), "Siti");
-  assert.equal(nounPhrase("Ah Kow dah bayar", client), "Ah Kow");
-});
-
-test("the words a person always says before a value are learned from their own past entries", () => {
-  const said = [
-    { transcript: "siram pokok serai 300ml", rows: [{ herb: "pokok serai" }] },
-    { transcript: "siram daun kari", rows: [{ herb: "daun kari" }] },
-  ];
-  assert.deepEqual([...learnedLeads("herb", said)], ["siram"]);
-  const rows = nameFields(HERBS.fields, [{ herb: "siram pokok kunyit", water_ml: 200 }], said);
-  assert.equal(rows[0].herb, "pokok kunyit");
-  // Without that history the words are left as said.
-  assert.equal(nameFields(HERBS.fields, [{ herb: "siram pokok kunyit" }])[0].herb, "siram pokok kunyit");
-  // A lead cut leaves no determiner in front of the name.
-  const misted = [{ transcript: "misted the fern", rows: [{ herb: "fern" }] }];
-  assert.equal(nameFields(HERBS.fields, [{ herb: "misted all the orchids" }], misted)[0].herb, "orchids");
-});
-
-test("a first word the entry says right after a determiner is the thing named, not a verb", () => {
-  const herb = HERBS.fields[0];
-  // The record builder cut "gave the" already: "orchid" opens the value, and the entry says "the orchid".
-  assert.equal(nounPhrase("orchid some fertiliser", herb, { transcript: "gave the orchid some fertiliser, about 50ml" }), "orchid");
-  assert.equal(nameFields(HERBS.fields, [{ herb: "orchid some fertiliser" }], [], [], "gave the orchid some fertiliser")[0].herb, "orchid");
-  // Said as a verb (no determiner before it), it is still cut as one.
-  assert.equal(nounPhrase("misted the fern", herb, { transcript: "misted the fern" }), "fern");
-  // A name with no determiner after its first word is left whole.
-  assert.equal(nounPhrase("thai basil with lime", herb, { transcript: "bought a thai basil with lime" }), "thai basil with lime");
-});
-
 test("a hedge goes with its value, a reminder's preamble is not the task, punctuation alone names nothing", () => {
   const span = (t: string) => cleanTextSpan(t, parseValues(t, ctx));
   assert.equal(span("misted the fern, about 200ml"), "misted the fern");
@@ -294,40 +149,11 @@ test("a decimal written after a comma is one number, read in the tenant's locale
   assert.deepEqual(of("rent 1,234 ringgit", "amount"), [1234]);
   assert.deepEqual(of("Miete 1,500 Euro", "amount", at("de-DE", "EUR")), [1500]);
   assert.deepEqual(of("Miete 12.5 Euro", "amount", at("de-DE", "EUR")), [12.5]);
-  // The fast path builds the whole amount, not a thousandth of it.
+  // The record builder reads the whole amount, not a thousandth of it.
   assert.equal(built(SHOP, "kopi Rp25.000", at("id-ID", "IDR")).price, 25000);
   assert.equal(built(SHOP, "Kaffee 12.500 Euro", at("de-DE", "EUR")).price, 12500);
   // Two numbers said apart with a space after the comma are still two.
   assert.deepEqual(of("Kaffee 22 Euro, 5 Euro", "amount", at("de-DE", "EUR")), [22, 5]);
-});
-
-test("one take said again is read once; a number said twice or two things named alike are not a repeat", () => {
-  assert.equal(oneTake("Soap ten, soap ten,"), "Soap ten");
-  assert.equal(oneTake("Paid 300 today. Paid 300 today."), "Paid 300 today");
-  assert.equal(oneTake("ten ten"), "ten ten");
-  assert.equal(oneTake("a candle and a candle"), "a candle and a candle");
-  assert.equal(oneTake("soap ten, soap ten, soap ten"), "soap ten");
-  assert.equal(oneTake("soap ten soap"), "soap ten soap");
-});
-
-test("the value the record builder placed is kept when the model's one row dropped every number", () => {
-  const t = "put thirty into the camera pot";
-  const fast = built(POTS, t);
-  // Of a goal and what was saved, an amount said on its own is what was saved.
-  assert.equal(fast.saved, 30);
-  assert.equal(fast.goal, null);
-  assert.deepEqual(keepPlaced(POTS.fields, [{ pot: "camera", goal: null, saved: null }], fast), [{ pot: "camera", goal: null, saved: 30 }]);
-  // A row with a number of its own, or several rows, are the model's reading.
-  assert.deepEqual(keepPlaced(POTS.fields, [{ pot: "camera", goal: 500, saved: null }], fast), [{ pot: "camera", goal: 500, saved: null }]);
-  const two = [{ pot: "camera", goal: null, saved: null }, { pot: "bike", goal: null, saved: null }];
-  assert.deepEqual(keepPlaced(POTS.fields, two, fast), two);
-});
-
-test("polishRows applies the name checks to the model's rows", () => {
-  const t = "uh watered the rosemary, about 250ml";
-  const out = polishRows(t, HERBS.fields, [{ herb: "watered the rosemary", water_ml: 250, when: null }]);
-  assert.equal(out[0].herb, "rosemary");
-  assert.equal(out[0].water_ml, 250);
 });
 
 test("the EXTRACT prompt states the value rules for any table", () => {
@@ -342,68 +168,17 @@ test("the EXTRACT prompt states the value rules for any table", () => {
   assert.match(prompt, /measurement word .* never to a money field/);
 });
 
-// ---------- one reading for the fast path and the LLM; no value nobody said ----------
-
-test("the fast path builds the phrase-end reading: '<item> tree' is the item at 3, in any priced table", () => {
-  const EXPENSES = table([field("item", "Item", "text"), field("amount", "Amount", "currency"), field("date", "Date", "date", { defaultNow: true })]);
-  const cases: [RecordTable, string, string, string, number][] = [
-    [EXPENSES, "chicken rice tree", "item", "chicken rice", 3],
-    [EXPENSES, "mee goreng mamak ate", "item", "mee goreng mamak", 8],
-    [SHOP, "nasi kandar ayam ate", "product", "nasi kandar ayam", 8],
-    [SHOP, "Iced lemon tea tree.", "product", "Iced lemon tea", 3],
-  ];
-  for (const [t, said, name, item, amount] of cases) {
-    const read = repairPhraseEnd(said, priced).text;
-    const data = built(t, read);
-    const money = t.fields.find((f) => f.type === "currency")!.key;
-    assert.equal(data[money], amount, said);
-    assert.equal(nameFields(t.fields, [data], [], [], read)[0][name], item, said);
-  }
-  // The narrow conditions hold for the fast path too: a verb first, the person's own text, no money field.
-  for (const said of ["Bought Christmas tree", "Planted lemon tree"]) assert.equal(built(SHOP, repairPhraseEnd(said, priced).text).price ?? null, null, said);
-  assert.equal(built(SHOP, repairPhraseEnd("dwarf lemon tree", { ...priced, own: ["dwarf lemon tree"] }).text).price ?? null, null);
-  assert.equal(repairPhraseEnd("chicken rice tree", { money: false, names: true }).text, "chicken rice tree");
+test("the EXTRACT prompt reads the raw transcript: the field's context, misheard number words, a repeated take, a leading verb", () => {
+  const prompt = extractSystemPrompt(clock.now, { timeZone: "Asia/Kuala_Lumpur", currency: "MYR", currencyName: "Malaysian ringgits", monthFirst: false });
+  assert.match(prompt, /exactly what speech-to-text heard or the person typed, not cleaned up/);
+  assert.match(prompt, /The description is the field's meaning: fill each field with what its description asks for/);
+  assert.match(prompt, /a word that sounds like it .*next to a currency, a unit or a scale word, where only a number makes sense, it is that number/);
+  assert.match(prompt, /the whole entry said again \(one take repeated\) is one row/);
+  assert.match(prompt, /hesitations and filler words/);
+  // What the speaker says they did before the thing is left out of its name: one general rule, not a list of verbs.
+  assert.match(prompt, /what the person says they did to or about the thing \(whoever did it, any verb in any language, tense or form, with the preposition that ties it to the thing/);
+  assert.doesNotMatch(prompt, /spend on|spent on|paid for/);
+  // General rules only: no app, currency or place named in the fixed wording.
+  const fixed = prompt.replace(/Malaysian ringgits \(MYR\)|Asia\/Kuala_Lumpur/g, "");
+  assert.doesNotMatch(fixed, /ringgit|nasi|lemak|RM\d|KLCC/i);
 });
-
-test("tree before an amount of its own is the tree: 'Bought Christmas tree 120 ringgit' keeps its item", () => {
-  for (const said of ["Bought Christmas tree 120 ringgit", "lemon tree 20 ringgit", "Christmas tree 85, lights 20", "olive tree 45 dollars", "Bought Christmas tree 120"]) {
-    assert.equal(fix(said), said, said);
-  }
-  // Two digits that can be the cents of "three <cents>", with nothing else said, are still the price.
-  assert.equal(fix("Bread tree 20"), "Bread three 20");
-  assert.equal(fix("Coffee tree fifty five"), "Coffee three fifty five");
-  // The sentence already has its amount: a tens word after tree is the next word, not cents.
-  assert.equal(fix("apple tree fifty ringgit, pot 12 ringgit"), "apple tree fifty ringgit, pot 12 ringgit");
-  // The item keeps its tree (a leading verb may or may not be cut by the name rules).
-  for (const [said, item, price] of [["Bought Christmas tree 120 ringgit", "Christmas tree", 120], ["Bought a bonsai tree 85 ringgit", "bonsai tree", 85]] as const) {
-    const read = fix(said);
-    const data = built(SHOP, read);
-    assert.equal(data.price, price, said);
-    assert.match(String(nameFields(SHOP.fields, [data], [], [], read)[0].product), new RegExp(`(?:^|\\s)${item}$`, "i"), said);
-  }
-});
-
-test("polishRows never changes the model's numbers: totals, decimals, fractions, copies and lists are the model's reading", () => {
-  const JARS = table([field("jar", "Jar", "text"), field("amount", "Amount", "currency")]);
-  const FRUIT = table([field("item", "Item", "text"), field("qty", "Qty", "number"), field("price", "Price", "currency")]);
-  const STUDY = table([field("subject", "Subject", "text"), field("hours", "Hours", "number", { unit: "h" })]);
-  const CAR = table([field("job", "Job", "text"), field("cost", "Cost", "currency"), field("odometer", "Odometer", "number", { unit: "km" })]);
-  const cases: [RecordTable, string, Record<string, unknown>[]][] = [
-    [JARS, "put fifty into the holiday jar", [{ jar: "holiday", amount: 1250 }]],
-    [SHOP, "Thirty one ringgit soap, six ringgit, and candles, nine.", [{ product: "soap", price: 31.06 }, { product: "candles", price: 9 }]],
-    [SHOP, "candle 14 and a mug 2", [{ product: "candle", price: 14.5 }, { product: "mug", price: 2 }]],
-    [POTS, "add twenty to the bike pot", [{ pot: "bike", goal: 800, saved: 20 }]],
-    [FRUIT, "mangoes and apples, ten each", [{ item: "mangoes and apples", qty: null, price: 20 }]],
-    [STUDY, "studied maths for 2 hours 30 minutes", [{ subject: "maths", hours: 2.5 }]],
-    [CAR, "service RM 230, odometer 46000", [{ job: "service", cost: 46000, odometer: null }]],
-  ];
-  const nums = (rows: Record<string, unknown>[], t: RecordTable) => rows.map((r) => t.fields.filter((f) => f.type === "number" || f.type === "currency").map((f) => r[f.key] ?? null));
-  for (const [t, said, rows] of cases) {
-    const recent = rows.map((r) => ({ ...r }));
-    for (const past of [{}, { recent }, { said: [{ transcript: said, rows: recent }], recent }]) {
-      const out = polishRows(said, t.fields, rows, past);
-      assert.deepEqual(nums(out, t), nums(rows, t), said);
-    }
-  }
-});
-

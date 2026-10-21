@@ -1,7 +1,8 @@
 /**
  * Background capture jobs (src/lib/ingest/jobs.ts): the keyed queue's concurrency and de-duplication, idempotent
  * accept, claiming, retries up to the maximum, and the resume of captures abandoned by a crash. An in-memory store
- * stands in for Postgres; nothing here touches a database or the network.
+ * stands in for Postgres; nothing there touches a database or the network. The Postgres store's own rules (when an entry
+ * was made, giving up on a routed capture) run against the test database (TEST_DATABASE_URL) at the end.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -281,6 +282,41 @@ describe("pgCaptureStore", { skip: pgUrl ? false : "set TEST_DATABASE_URL to a m
       const before = Date.now();
       const fresh = await pgCaptureStore.insert(job({ tenantId: tenant.id, userId: null }));
       assert.ok(Math.abs(fresh.row.createdAt.getTime() - before) < 60_000);
+    } finally {
+      await db.delete(t.tenants).where(eq(t.tenants.id, tenant.id));
+    }
+  });
+
+  test("giving up holds a routed capture in its table with every field empty and UNREAD_NOTE; an unrouted one fails", async () => {
+    const [{ db }, t, { eq }, { pgCaptureStore }, { UNREAD_NOTE }] = await Promise.all([
+      import("@/lib/db/client"),
+      import("@/lib/db/schema"),
+      import("drizzle-orm"),
+      import("@/lib/ingest/capture-jobs"),
+      import("@storelah/shared/capture/held-reason"),
+    ]);
+    const [tenant] = await db.insert(t.tenants).values({ name: "give-up test" }).returning({ id: t.tenants.id });
+    try {
+      const [app] = await db.insert(t.apps).values({ tenantId: tenant.id, slug: `money-${Date.now()}`, name: "Money", prompt: "money" }).returning({ id: t.apps.id });
+      const [col] = await db.insert(t.collections).values({ tenantId: tenant.id, appId: app.id, key: "expenses", label: "Expenses" }).returning({ id: t.collections.id });
+      // An attempt routed it (collection_id written at "routed") and left a partial reading on the row before it threw.
+      const routed = await pgCaptureStore.insert(job({ tenantId: tenant.id, userId: null }));
+      await db.update(t.captures).set({ collectionId: col.id, attempts: 3, entries: [{ item: "half read" }], decision: { model: "jev" } }).where(eq(t.captures.id, routed.row.id));
+      await pgCaptureStore.fail(routed.row.id, 3, "EXTRACT timed out after 3 attempts");
+      const [held] = await db.select().from(t.captures).where(eq(t.captures.id, routed.row.id));
+      assert.equal(held.status, "needs_confirmation");
+      assert.equal(held.collectionId, col.id);
+      assert.deepEqual(held.entries, []);
+      assert.equal(held.error, UNREAD_NOTE);
+      assert.deepEqual(held.decision, { model: "jev", unfilled: "extract_failed" });
+      assert.equal(held.stage, null);
+
+      const lost = await pgCaptureStore.insert(job({ tenantId: tenant.id, userId: null }));
+      await db.update(t.captures).set({ attempts: 3 }).where(eq(t.captures.id, lost.row.id));
+      await pgCaptureStore.fail(lost.row.id, 3, "speech-to-text failed after 3 attempt(s): http_429");
+      const [failed] = await db.select().from(t.captures).where(eq(t.captures.id, lost.row.id));
+      assert.deepEqual([failed.status, failed.collectionId, failed.error], ["failed", null, "speech-to-text failed after 3 attempt(s): http_429"]);
+      assert.equal((failed.decision as Record<string, unknown>).unfilled, undefined);
     } finally {
       await db.delete(t.tenants).where(eq(t.tenants.id, tenant.id));
     }

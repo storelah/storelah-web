@@ -198,7 +198,7 @@ async function main() {
   expect(ctx?.collection.id === collectionId && ctx.config.columns.length === 4, "table component resolves its config and collection");
 
   // Dynamic columns: add is an INSERT, remove strips values and fixes dependent components.
-  const added = await addField(DEMO_TENANT_ID, collectionId, { label: "Where bought", type: "select", choices: ["Mamak", "Mall", "Online"] });
+  const added = await addField(DEMO_TENANT_ID, collectionId, { label: "Where bought", type: "select", choices: ["Mamak", "Mall", "Online"], description: "Where it was bought" });
   expect(added.ok && added.field.key === "where_bought" && added.field.required === false && added.field.options.choices?.[0].value === "mamak", "add column: new optional field with a generated key");
   let after = (await getAppBundle(DEMO_TENANT_ID, slug))!;
   expect((after.components.find((c) => c.type === "table")!.config as TableConfig).columns.includes("where_bought"), "add column: the table shows the new column");

@@ -206,6 +206,24 @@ describe("FloatingTabBar", () => {
     expect(screen.getByRole("button", { name: "Capture" })).toBeOnTheScreen();
   });
 
+  it("shows a red dot on the bell while captures are Unsaved, and says how many", async () => {
+    mockReduceTransparency(false);
+    const { p } = props(0);
+    const { rerender } = render(<FloatingTabBar {...p} unsaved={2} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    expect(screen.getByRole("tab", { name: "Notifications, 2 unsaved" })).toBeOnTheScreen();
+    const dot = StyleSheet.flatten(screen.getByTestId("tab-notifications-unsaved").props.style);
+    expect(dot).toMatchObject({ backgroundColor: DARK_INK.bad, borderColor: DARK_INK.surface });
+    // In front, the ring takes the selected capsule's grey.
+    rerender(<FloatingTabBar {...props(1).p} unsaved={1} />);
+    expect(StyleSheet.flatten(screen.getByTestId("tab-notifications-unsaved").props.style).borderColor).toBe(
+      DARK_INK.surface2,
+    );
+    rerender(<FloatingTabBar {...p} unsaved={0} />);
+    expect(screen.queryByTestId("tab-notifications-unsaved")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Notifications" })).toBeOnTheScreen();
+  });
+
   it("steps aside when hidden", () => {
     mockReduceTransparency(false);
     render(<FloatingTabBar {...props().p} hidden />);

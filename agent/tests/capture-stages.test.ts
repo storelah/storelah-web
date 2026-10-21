@@ -1,7 +1,7 @@
 /**
  * The capture job's steps (captures.stage + stage_detail, src/lib/ingest/stages.ts) as GET /api/captures/:id reports
- * them: true and in order for each path (entry on the fast path, entry with the LLM, typed entry, nothing heard, no
- * table), the table carried from filing onto extracting and saving, older stage names read as today's, and each step in
+ * them: true and in order for each path (an entry with no extracting step, as older jobs reported it; an entry EXTRACT
+ * fills in, every capture today; a typed entry, nothing heard, no table), the table carried from filing onto extracting and saving, older stage names read as today's, and each step in
  * the words the capture card shows (src/lib/audio/capture-stage.ts).
  */
 import { test } from "node:test";
@@ -19,7 +19,7 @@ test("stages: the names the view reports", () => {
   assert.deepEqual([...CAPTURE_STAGES], ["transcribing", "understanding", "filing", "routed", "extracting", "saving"]);
 });
 
-test("stages: a spoken entry on the fast path: transcribing → understanding → routed (table, app, slug, id) → saving", () => {
+test("stages: a spoken entry with no extracting step (older jobs): transcribing → understanding → routed (table, app, slug, id) → saving", () => {
   const steps = stagePlan({ transcribed: true, table: EXPENSES, llm: false, saves: true });
   assert.deepEqual(steps, [
     { stage: "transcribing", detail: null },
@@ -29,7 +29,7 @@ test("stages: a spoken entry on the fast path: transcribing → understanding �
   ]);
 });
 
-test("stages: extracting only when the LLM fills the entry in, and it names the routed table too", () => {
+test("stages: extracting when EXTRACT fills the entry in (every capture today), and it names the routed table too", () => {
   const steps = stagePlan({ transcribed: true, table: EXPENSES, llm: true, saves: true });
   assert.deepEqual(names(steps), ["transcribing", "understanding", "routed", "extracting", "saving"]);
   assert.deepEqual(steps[3].detail, routedAt);

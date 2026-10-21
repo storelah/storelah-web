@@ -1,6 +1,6 @@
 # Capture replay benchmark (web microphone)
 
-This benchmark replays the user's real stored recordings through the capture pipeline. It measures how long each stage takes and how often the pipeline files an entry correctly, before and after pipeline changes. Harness: `scripts/capture-bench.ts` (`pnpm capture:bench`). Labels: `agent/tests/fixtures/capture-labels.json`. Results: `.agent-logs/capture-bench-<label>.json` (gitignored).
+This benchmark replays the user's real stored recordings through the capture pipeline. It measures how long each stage takes and how often the pipeline files an entry correctly, before and after pipeline changes. Harness: `scripts/capture-bench.ts` (`pnpm capture:bench`). Labels: `agent/tests/fixtures/capture-labels-v2.json` (the default since 2026-10-21; the 2026-10-06 runs below used `capture-labels.json`, which names the tables the demo tenant had then). Frozen transcripts: `agent/tests/fixtures/capture-transcripts.json`. Results: `.agent-logs/capture-bench-<label>.json` (gitignored).
 
 ## Method
 
@@ -23,6 +23,7 @@ This benchmark replays the user's real stored recordings through the capture pip
   - `--out <file>`
   - `--labels <file>`
   - `--rescore <result.json>`: scores a finished run again against edited labels without calling any model
+  - `--transcripts <file>`: a JSON map of capture id to transcript. Speech-to-text is stubbed: the OpenRouter transcription request is answered in process with the clip's frozen text (matched by the audio it carries), so the capture stays `kind: "voice"` and every voice path runs, with no paid STT call. Two runs on the same transcripts differ only in what happens after speech-to-text.
 - **Cost.** Spend is estimated from the observed calls:
   - qwen3-asr-flash: USD 0.000035 per second of audio
   - mai-transcribe-2: USD 0.10 per audio hour (a 9 s clip returned `usage.cost` 0.00025)
@@ -70,6 +71,34 @@ A non-entry scores as:
 Amounts are compared on the rows that would be kept: saved correctly, or held with the right suggestion #1. The baseline was scored again under these rules with `--rescore` and nothing changed, because it never held a capture.
 
 **Counts:** 71 clips. 47 are entries and 13 are not entries, both scored in the headline numbers. 11 are uncertain (5 entries, 6 silent). Amounts are scored on 40 of the 47 entries.
+
+## Field scoring (labels v2, 2026-10-21)
+
+Routing says which table a capture went to. Field scoring says whether the values in it are right.
+
+- **Labels v2** (`capture-labels-v2.json`) are written for the demo tenant's current tables: `money/expenses` (date, item, amount, category, payment, where), `money/bills` (payee, amount, due, status), `money/jars` (goal, kind, saved, target, updated) and `todos/tasks` (task, due, priority, status). Each clip has `expect`, one `target` table, or `"none"` when no current table fits (money owed to the user, salary income, gym logs). Entries with target `none` leave the routing headline. Each entry also has `rows`: the expected value of every field in each row. A field the row does not list is expected null, and `alt` lists other readings a reasonable person could give ("Cafe Coffee" or "coffee", category food or null). `notes` explains every judgement call.
+- **Judged from the frozen transcript only** (`heard`, the same text in `capture-transcripts.json`, frozen from the 3ca2785 replay of 2026-10-21). Misheard words are expected as heard, with the intended word as an alt ("kasih lemak", alt "nasi lemak"). Dates are expected null unless one is said. A `defaultNow` date filled with the replay day counts as null, and a said date is `{offsetDays}` or `{offsetMonths}` from the replay day. `where` is expected as the place said, or null. It is scored only when the run's schema has the field: the dev tenant has no `where` field yet, so it is not scored.
+- **Yes or no per expected row × field.** Yes means the stored value equals the expected value or an alt, after normalisation: case, surrounding punctuation and whitespace are ignored, numbers are compared numerically, and select fields are compared by choice value. Both null also counts as yes. Got rows are paired with expected rows by the assignment that matches the most fields. An unmatched expected row scores no on every field (`rowsMissing`), and unmatched got rows are counted as `extraRows`.
+- **Two views.**
+  - `asStored`: every scorable entry (target not `none`, confidence not low). The rows are the saved ones, or suggestion #1's rows when the capture is held. A capture that failed, or whose table is not the target, scores no on every field.
+  - `onTarget`: only the clips whose stored or suggested table is the target.
+- **Report** (`summary.<route>.fields`): per field, per table, per kind (text, numeric, select, date), overall %, rows missing and extra rows. Each clip's cells are in `clipsDetail[].fields`.
+
+### main against the branch, same frozen transcripts (2026-10-21)
+
+`--transcripts agent/tests/fixtures/capture-transcripts.json --concurrency 3`. main = origin/main 3ca2785, branch = feat/ingest-llm-extract b1707d1, each in a detached worktree. 35 scorable entries, 60 expected rows, 300 field cells. qwen3.8-max (main's number re-check) failed on all 5 calls with `AllocationQuota.FreeTierOnly` ("The free quota has been exhausted"), so main ran without that check. Estimated spend: USD 0.019 (main) and 0.026 (branch). No STT was paid for.
+
+| | main (asStored) | branch (asStored) | main (onTarget) | branch (onTarget) |
+| --- | --- | --- | --- | --- |
+| All fields | 292/300 (97.3%) | 293/300 (97.7%) | 292/300 (97.3%) | 293/295 (99.3%) |
+| Text | 58/60 | 58/60 | 58/60 | 58/59 |
+| Numeric and select | 175/180 | 176/180 | 175/180 | 176/177 |
+| Date | 59/60 | 59/60 | 59/60 | 59/59 |
+| money/expenses | 272/280 (97.1%) | 278/280 (99.3%) | 272/280 | 278/280 |
+| money/jars | 20/20 | 15/20 (75%) | 20/20 | 15/15 |
+| Rows missing / extra | 1 / 1 | 1 / 3 | 1 / 1 | 0 / 3 |
+
+13 cells changed outcome. The branch gains 49d7e4d9 (the item-less RM50 row is now saved), a8350bff (one RM1500 "car radiator and the axle bush" row in place of two RM1500 rows) and 64db29ba (no guessed category). It loses ad9b0a5a (item "lemak" for "kasih lemak") and 3eea0242 ("add five ringgit to the same bicycle" is saved to Expenses, not the jar: 5 cells). The branch also adds 3 extra rows: a stray RM5 on 520901e7, RM10 next to RM10.25 on 64db29ba, and RM0.89 on f7409a87. Field accuracy does not count extra rows, so they appear only in the extra-row count and in the amount score (27/33 against main's 28/33). The branch also leaves `category` empty more often (8 of 56 rows, against 3 of 56 on main). That costs nothing here, because null is an accepted alternative whenever the category was not said.
 
 ## Baseline (commit eff035d, 2026-10-06)
 

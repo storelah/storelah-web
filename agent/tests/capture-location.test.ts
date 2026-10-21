@@ -1,5 +1,5 @@
 /**
- * Location tagging on the server: a place said in a capture sends it to the LLM (llmReason "place said"), and
+ * Location tagging on the server: EXTRACT asks for a place said in a capture as the person named it, and
  * POST /api/captures/:id { action: "locate" } (src/lib/ingest/locate.ts) fills the empty place of the entries a capture
  * saved, keeps a place the person said (coordinates only when it is the same place), changes a held capture's rows, and
  * never stores anything for a table without a location field.
@@ -15,33 +15,22 @@ const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
 process.env.DATABASE_URL = url ?? process.env.DATABASE_URL ?? "postgres://unused@127.0.0.1:1/unused";
 
-const { llmReason } = await import("@/lib/ingest/plan");
-const { buildRecord } = await import("@/lib/ingest/record");
-const { parseValues } = await import("@/lib/ingest/parse");
+const { extractRequest } = await import("@/lib/ingest/read-entry");
 
-const CFG = { spanWords: 8, noteWords: 40, label: 0.5, pick: 0.6 };
-const CLOCK = { today: "2026-10-19", now: "2026-10-19T08:00:00+08:00" };
 const field = (key: string, type: string, options: Record<string, unknown> = {}) =>
-  ({ id: key, key, label: key, type, options, description: "", required: false, position: 0 }) as never;
+  ({ id: key, key, label: key, type, options, description: `The ${key}`, required: false, position: 0 }) as never;
 const RUNS = {
-  key: "c0",
   label: "Runs",
-  requiredFieldKeys: [],
+  description: "Runs",
   fields: [field("date", "date", { defaultNow: true }), field("distance", "number", { unit: "km" }), field("duration", "number", { unit: "min" }), field("where", "location"), field("note", "text")],
 } as never;
 
-function reason(text: string) {
-  const parsed = parseValues(text, { ...CLOCK, timeZone: "Asia/Kuala_Lumpur" });
-  const built = buildRecord(RUNS, text, parsed, null, CFG, CLOCK);
-  return llmReason(RUNS, text, parsed, built, CFG);
-}
-
-test("a place said for a table that keeps one goes to the extraction; no place stays on the fast path", () => {
-  assert.equal(reason("ran 5 km at KLCC Park in 28 minutes"), "place said");
-  assert.equal(reason("5k kat Titiwangsa, 30 minutes"), "place said");
-  assert.equal(reason("ran 5 km in Bangsar, 30 minutes"), "place said");
-  assert.equal(reason("ran 5 km in 28 minutes"), null);
-  assert.equal(reason("ran 5 km in the morning, 28 minutes"), null, "'in the morning' is not a place");
+test("EXTRACT reads every capture of a table that keeps a place, and asks for the place as the person named it", () => {
+  const req = extractRequest("ran 5 km at KLCC Park in 28 minutes", RUNS, "2026-10-19T08:00:00+08:00", { currency: "MYR", locale: "en-MY" });
+  const where = (req.schema as { properties: { entries: { items: { properties: Record<string, { type?: string[]; description: string }> } } } }).properties.entries.items.properties.where;
+  assert.deepEqual(where.type, ["string", "null"]);
+  assert.match(where.description, /The place as the person named it; null unless a place was said\. Never guess one\./);
+  assert.match(req.prompt, /Entry: """ran 5 km at KLCC Park in 28 minutes"""/);
 });
 
 test("a failed write is logged by name and code only, never the query's values (a place's coordinates)", async () => {
@@ -98,9 +87,9 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       runsId = runs.id;
       notesId = notes.id;
       await tx.insert(t.fields).values([
-        { tenantId, collectionId: runs.id, key: "distance", label: "Distance", type: "number", position: 0 },
-        { tenantId, collectionId: runs.id, key: "where", label: "Where", type: "location", position: 1 },
-        { tenantId, collectionId: notes.id, key: "text", label: "Text", type: "text", position: 0 },
+        { tenantId, collectionId: runs.id, key: "distance", label: "Distance", description: "Distance", type: "number", position: 0 },
+        { tenantId, collectionId: runs.id, key: "where", label: "Where", description: "Where", type: "location", position: 1 },
+        { tenantId, collectionId: notes.id, key: "text", label: "Text", description: "Text", type: "text", position: 0 },
       ]);
     });
   });
@@ -214,8 +203,8 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       const [app] = await tx.select({ appId: lib.t.collections.appId }).from(lib.t.collections).where(lib.eq(lib.t.collections.id, runsId));
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.appId, key: `walks_${randomUUID().slice(0, 6)}`, label: "Walks", position: 2 }).returning();
       await tx.insert(lib.t.fields).values([
-        { tenantId, collectionId: col.id, key: "distance", label: "Distance", type: "number", position: 0 },
-        { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+        { tenantId, collectionId: col.id, key: "distance", label: "Distance", description: "Distance", type: "number", position: 0 },
+        { tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 1 },
       ]);
       return col.id;
     });
@@ -279,7 +268,7 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       // An app of its own: the Gym app above is at its 3 tables.
       const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `visits-${randomUUID().slice(0, 8)}`, name: "Visits", prompt: "visits" }).returning({ appId: lib.t.apps.id });
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.appId, key: "visits", label: "Visits" }).returning();
-      const fields = await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 0 }]).returning();
+      const fields = await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 0 }]).returning();
       await tx.insert(lib.t.records).values([
         { tenantId, collectionId: col.id, data: { where: { label: "KLCC Park", lat: 3.1554, lng: 101.7145 } } },
         { tenantId, collectionId: col.id, data: { where: { label: "KLCC Park", lat: 3.1561, lng: 101.7139 } } },
@@ -333,7 +322,7 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     const { visitsId } = await lib.withTenant(tenantId, async (tx) => {
       const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `walks-${randomUUID().slice(0, 8)}`, name: "Walks", prompt: "walks" }).returning({ id: lib.t.apps.id });
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "walks", label: "Walks" }).returning();
-      await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 0 }]);
+      await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 0 }]);
       await tx.insert(lib.t.records).values([
         { tenantId, collectionId: col.id, data: { where: { label: "3.17890, 101.70360", lat: 3.1789, lng: 101.7036 } } },
         { tenantId, collectionId: col.id, data: { where: { label: "3.15540, 101.71450", lat: 3.1554, lng: 101.7145 } } },
@@ -372,8 +361,8 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `swims-${randomUUID().slice(0, 8)}`, name: "Swims", prompt: "swims" }).returning({ id: lib.t.apps.id });
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "swims", label: "Swims" }).returning();
       await tx.insert(lib.t.fields).values([
-        { tenantId, collectionId: col.id, key: "mins", label: "Minutes", type: "number", position: 0 },
-        { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+        { tenantId, collectionId: col.id, key: "mins", label: "Minutes", description: "Minutes", type: "number", position: 0 },
+        { tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 1 },
       ]);
       // "Kuala Lumpur" and a Plus Code plus "Kuala Lumpur": two groups in SQL, one place in words.
       await tx.insert(lib.t.records).values([

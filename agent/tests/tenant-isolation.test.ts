@@ -63,7 +63,7 @@ async function workspace(lib: Lib, name: string): Promise<Workspace> {
   return withTenant(tenantId, async (tx) => {
     const [app] = await tx.insert(t.apps).values({ tenantId, slug, name: `${name}'s shop`, prompt: "a shop" }).returning({ id: t.apps.id });
     const [col] = await tx.insert(t.collections).values({ tenantId, appId: app.id, key: "sales", label: "Sales" }).returning({ id: t.collections.id });
-    await tx.insert(t.fields).values({ tenantId, collectionId: col.id, key: "item", label: "Item", type: "text" });
+    await tx.insert(t.fields).values({ tenantId, collectionId: col.id, key: "item", label: "Item", description: "Item", type: "text" });
     const [rec] = await tx.insert(t.records).values({ tenantId, collectionId: col.id, data: { item: `${name}'s secret` } }).returning({ id: t.records.id });
     const [cap] = await tx
       .insert(t.captures)
@@ -165,7 +165,7 @@ describe("one user cannot reach another user's data", { skip }, () => {
     const { withTenant, t } = lib;
     const before = await bAsItIs();
     await assert.rejects(withTenant(a.tenantId, (tx) => tx.insert(t.records).values({ tenantId: a.tenantId, collectionId: b.collectionId, data: { item: "x" } })), refusedByRls);
-    await assert.rejects(withTenant(a.tenantId, (tx) => tx.insert(t.fields).values({ tenantId: a.tenantId, collectionId: b.collectionId, key: "planted", label: "Planted", type: "text" })), refusedByRls);
+    await assert.rejects(withTenant(a.tenantId, (tx) => tx.insert(t.fields).values({ tenantId: a.tenantId, collectionId: b.collectionId, key: "planted", label: "Planted", description: "Planted", type: "text" })), refusedByRls);
     await assert.rejects(withTenant(a.tenantId, (tx) => tx.insert(t.collections).values({ tenantId: a.tenantId, appId: b.appId, key: "planted", label: "Planted" })), refusedByRls);
     await assert.rejects(withTenant(a.tenantId, (tx) => tx.insert(t.components).values({ tenantId: a.tenantId, appId: b.appId, type: "table", version: 1, config: {} })), refusedByRls);
     const added = await lib.schemaEdit.addField(a.tenantId, b.collectionId, { label: "Planted", type: "text" });

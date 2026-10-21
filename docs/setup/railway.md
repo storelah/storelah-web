@@ -134,6 +134,19 @@ commits. Two consequences, both handled in the script:
   the migrator, and check first that the planner will use it (under RLS a non-leakproof operator such as pg_trgm's `%`
   cannot use an index; that is why `0004_captures_transcript_trgm` only creates the extension).
 
+**Order against running instances.** The pre-deploy migrates while the old deployment still serves, so a migration must
+not break the code it replaces. Two to know:
+
+- `0007_fields_description_nonempty` drops the default of `fields.description` and refuses an empty one. An instance from
+  before it writes `""` for a column added without a context (the old `addField`), which the check refuses, so `0007`
+  must run after the old instances have drained. The pre-deploy runs it while the previous deployment still serves: for
+  the deploy that carries it, stop the previous deployment first (a short pause), or accept that a column added on an
+  old instance between the pre-deploy and the switch fails (the person adds it again on the new one). Rows from before
+  stay (NOT VALID) and are filled on use (`ensureFieldContexts`).
+- `0008_captures_tenant_unsaved` is a partial index on `captures (tenant_id) WHERE status = 'needs_confirmation'` (the
+  Unsaved count). Built inside the migrator: the table is small and the index holds only held captures. Planner use
+  checked with `EXPLAIN` under `app_user` and RLS (a bitmap index scan on `captures_tenant_unsaved`).
+
 **How Drizzle decides what to run.** It reads only the newest row of `drizzle.__drizzle_migrations` and runs every journal
 entry whose `when` is newer than that row's `created_at`. It never compares hashes or tags. So: never edit an applied
 migration (the change never reaches a database that has it) and never give a new migration an older timestamp.

@@ -112,6 +112,25 @@ export const TablePage = Type.Object({
   rows: Type.Array(TableRow),
   nextCursor: Nullable(Type.String()),
 });
+/** One row of an Upcoming card (records/component-data.ts UpcomingRow). */
+const UpcomingRowBody = Type.Object({
+  id: Type.String(),
+  title: Type.Unknown(),
+  date: Day,
+  time: Nullable(Type.String()),
+  status: Nullable(Type.String()),
+  overdue: Type.Boolean(),
+  total: Type.Number(),
+});
+/**
+ * GET /api/components/[id]/upcoming?after=<entry id>: an Upcoming card's open entries in its own order (soonest due
+ * first), a page at a time after the entry given; `nextCursor` is the last row's id, or null at the end.
+ */
+export const UpcomingPage = Type.Object({
+  rows: Type.Array(UpcomingRowBody),
+  nextCursor: Nullable(Type.String()),
+});
+export const AfterQuery = Type.Object({ after: Type.Optional(Type.String()) });
 export const PageFilter = Type.Object({
   collectionId: Type.String(),
   collection: Type.String(),
@@ -227,6 +246,11 @@ export const CaptureLogPage = Type.Object({
   ),
   nextCursor: Nullable(Type.String()),
   now: Type.Optional(Iso),
+  /**
+   * On the whole log's first page (no cursor, no app): how many captures are Unsaved, waiting on the person
+   * (needs_confirmation, any reason). The Expo app's red dot on Notifications reads it.
+   */
+  unsaved: Type.Optional(Type.Integer({ minimum: 0 })),
 });
 /** §4.2 #10: `action` checked by this schema, message "Unknown action.". */
 /** Where the device is, as POST /api/captures/:id { action: "locate" } sends it; `label` is the phone's own reverse geocode. */
@@ -264,6 +288,11 @@ export const CaptureActionResponse = Type.Union([
 export const Audio = Type.Uint8Array();
 export const RecordRequest = Type.Object({ collectionId: Type.String(), data: Json });
 export const RecordResponse = Type.Union([Type.Object({ ok: Type.Literal(true), id: Type.String() }), RecordsFailure]);
+/**
+ * PATCH /api/records/[id]: some of an entry's values (keys of its table's fields; the rest are dropped), merged over
+ * the ones it holds and checked again against the table's fields as a whole. A null clears a value.
+ */
+export const RecordPatchRequest = Type.Object({ data: Json });
 export const RestoreRequest = Type.Object({ batchId: Uuid });
 export const RestoreResponse = Type.Object({ restored: Type.Number() });
 export const CursorQuery = Type.Object({ cursor: Type.Optional(Type.String()) });
@@ -283,6 +312,15 @@ export const AddFieldRequest = Type.Object({
   description: Type.Optional(Type.String()),
 });
 export const AddFieldResponse = Type.Object({ ok: Type.Literal(true), field: Field });
+/**
+ * PATCH .../fields/[fieldId]: a column's context only (key, name and type never change), so any other key is refused.
+ * Blank means "write it for me". At most 200 characters (FIELD_CONTEXT_MAX on the server).
+ */
+export const FieldContextRequest = Type.Object(
+  { description: Type.String({ maxLength: 200 }) },
+  { additionalProperties: false },
+);
+export const FieldContextResponse = Type.Object({ ok: Type.Literal(true), field: Field });
 export const RemoveFieldResponse = Type.Object({
   ok: Type.Literal(true),
   key: Type.String(),
@@ -416,6 +454,8 @@ export type RecordsDeleteResponse = Static<typeof RecordsDeleteResponse>;
 export type AddFieldRequest = Static<typeof AddFieldRequest>;
 export type AddFieldResponse = Static<typeof AddFieldResponse>;
 export type RemoveFieldResponse = Static<typeof RemoveFieldResponse>;
+export type FieldContextRequest = Static<typeof FieldContextRequest>;
+export type FieldContextResponse = Static<typeof FieldContextResponse>;
 export type TemplatesResponse = Static<typeof TemplatesResponse>;
 export type NewTemplateRequest = Static<typeof NewTemplateRequest>;
 export type NewTemplateResponse = Static<typeof NewTemplateResponse>;
@@ -480,11 +520,14 @@ export const CONTRACTS = {
   captures: c("GET", "/api/captures", null, CaptureLogPage, { query: CapturesQuery }),
   records: c("POST", "/api/records", RecordRequest, RecordResponse),
   recordsRestore: c("POST", "/api/records/restore", RestoreRequest, RestoreResponse),
+  recordUpdate: c("PATCH", "/api/records/[id]", RecordPatchRequest, RecordResponse),
   collectionRows: c("GET", "/api/collections/[id]/rows", null, TablePage, { query: CursorQuery }),
   recordsDelete: c("POST", "/api/collections/[id]/records/delete", RecordsDeleteRequest, RecordsDeleteResponse),
   fieldAdd: c("POST", "/api/collections/[id]/fields", AddFieldRequest, AddFieldResponse),
   fieldRemove: c("DELETE", "/api/collections/[id]/fields/[fieldId]", null, RemoveFieldResponse),
+  fieldContext: c("PATCH", "/api/collections/[id]/fields/[fieldId]", FieldContextRequest, FieldContextResponse),
   componentRows: c("GET", "/api/components/[id]/rows", null, TablePage, { query: FilteredQuery }),
+  componentUpcoming: c("GET", "/api/components/[id]/upcoming", null, UpcomingPage, { query: AfterQuery }),
   componentDelete: c("DELETE", "/api/components/[id]", null, Ok),
   templates: c("GET", "/api/templates", null, TemplatesResponse, { query: TemplatesQuery }),
   templateCreate: c("POST", "/api/templates", NewTemplateRequest, NewTemplateResponse),

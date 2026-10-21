@@ -15,7 +15,7 @@ import { getObjectBytes } from "@/lib/storage/s3";
 import { captureRowEntries, wantsLocation, withRecordPlaces } from "@storelah/shared/location";
 import { withUsageContext, type UsageContext } from "@/lib/usage/context";
 import { recordRequest, recordStep } from "@/lib/usage/queue";
-import { UNFILLED_PREFIX, type HeldPlaceOption } from "@/lib/held-reason";
+import { UNREAD_NOTE, type HeldPlaceOption } from "@/lib/held-reason";
 import { hasCaptureFollowers, publishCapture } from "./capture-events";
 import { readStage, readStageDetail } from "./stages";
 import { failureCode } from "./capture-log";
@@ -99,8 +99,9 @@ export const pgCaptureStore: CaptureStore = {
   /**
    * Gives up on a capture. One that any attempt routed to a table (collection_id is written only at "routed" while a
    * capture is processing, and kept across attempts) is not dropped: it is held in that table, the latest routed one,
-   * with `decision.unfilled`, so Notifications shows it as "Add details" and the person can fill it in. Anything else is
-   * failed with the reason.
+   * with every field empty, `decision.unfilled: "extract_failed"` and the note the apps show over its empty fields
+   * (UNREAD_NOTE), so Notifications shows it as "Add details" and the person can fill it in. Anything else is failed
+   * with the reason.
    */
   async fail(id, attempts, reason) {
     const routed = sql`(${t.captures.collectionId} is not null)`;
@@ -108,7 +109,8 @@ export const pgCaptureStore: CaptureStore = {
       .update(t.captures)
       .set({
         status: sql`case when ${routed} then 'needs_confirmation' else 'failed' end`,
-        error: sql`case when ${routed} then ${`${UNFILLED_PREFIX} ${reason}`} else ${reason} end`,
+        error: sql`case when ${routed} then ${UNREAD_NOTE} else ${reason} end`,
+        entries: sql`case when ${routed} then '[]'::jsonb else ${t.captures.entries} end`,
         decision: sql`case when ${routed} then ${t.captures.decision} || ${JSON.stringify({ unfilled: "extract_failed" })}::jsonb else ${t.captures.decision} end`,
         collectionId: sql`case when ${routed} then ${t.captures.collectionId} else null end`,
         stage: null,

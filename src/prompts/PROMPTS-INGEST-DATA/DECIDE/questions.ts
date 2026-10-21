@@ -60,7 +60,10 @@ function tableOption(x: { col: CollectionCtx }, recent?: RecentRows): string {
  * The questions, all answered in ONE request (Jev evaluates them in parallel):
  *   route            which table, over every table of every app plus "none of these", in ONE distribution
  *   label:<t>:<f>    the value of every choice field of every table, or "not mentioned"
- *   pick:<role>      which parsed amount / date is THE one, only when the parsers found several (see `parsed`)
+ *   pick:<role>      which parsed amount / date is THE one, only with `picks` and when the parsers found several
+ *                    (see `parsed`). For a caller that builds the row from the parsed values (record.ts buildRecord
+ *                    reads a `pick:` answer); the web capture pipeline never does (EXTRACT reads every value), so it
+ *                    does not ask them.
  * Only the answers on the chosen path are used; all are stored.
  *
  * One joint routing question, not "which app" then "which table": asked separately, the app level's "none of these"
@@ -71,7 +74,7 @@ function tableOption(x: { col: CollectionCtx }, recent?: RecentRows): string {
  * "None of these" is defined narrowly on purpose: offered as "not a data entry at all", it absorbed every to-do phrased
  * as a wish and every plain statement of a value, which is how people dictate.
  */
-export function buildQuestions(apps: AppCtx[], parsed?: ParsedValues, ctx: DecideContext = {}): Record<string, ChoiceQuestion> {
+export function buildQuestions(apps: AppCtx[], parsed?: ParsedValues, ctx: DecideContext = {}, opts: { picks?: boolean } = {}): Record<string, ChoiceQuestion> {
   const q: Record<string, ChoiceQuestion> = {};
   const tables = apps.flatMap((a) => a.tables).slice(0, MAX_OPTIONS - 1);
   const criteria: ChoiceQuestion["criteria"] = {};
@@ -98,9 +101,10 @@ export function buildQuestions(apps: AppCtx[], parsed?: ParsedValues, ctx: Decid
       };
     }
   }
-  // Several amounts or dates in one entry: which one is THE amount / date, asked in the same request so the fast path
-  // can fill the field without a model call. The candidates are the parsers' (src/lib/ingest/parse.ts).
-  for (const role of ["amount", "date"] as const) {
+  // Several amounts or dates in one entry: which one is THE amount / date, asked in the same request for a caller that
+  // fills the field from the parsed candidates (src/lib/ingest/parse.ts) through buildRecord. Off unless asked for: the
+  // web pipeline's EXTRACT reads every value, so no answer of these would be read.
+  for (const role of opts.picks ? (["amount", "date"] as const) : []) {
     const list = (parsed?.candidates ?? []).filter((c) => c.role === role).slice(0, MAX_OPTIONS);
     if (list.length < 2) continue;
     q[`pick:${role}`] = {

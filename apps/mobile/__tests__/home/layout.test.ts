@@ -2,6 +2,10 @@
 // rows only, and a scrolled glance is remembered by the card at its top.
 import {
   anchorAt,
+  DRAWER_FLICK,
+  drawerLift,
+  drawerTarget,
+  openRoom,
   glanceScrolls,
   HOME_BAND,
   HOME_SHEET_SHARE,
@@ -95,5 +99,27 @@ describe("scroll anchors", () => {
     expect(offsetOf(boxes, { id: "b", frac: 0.5 })).toBe(198);
     expect(offsetOf(boxes, { id: "gone", frac: 0.5 })).toBeNull();
     expect(offsetOf(boxes, undefined)).toBeNull();
+  });
+});
+
+describe("the band's drawer", () => {
+  it("travels from its resting top to just under the status bar", () => {
+    expect(drawerLift(469, 59)).toBe(410);
+    expect(drawerLift(40, 59)).toBe(0);
+  });
+
+  it("gives the raised card the screen under the status bar, less the switcher and its gaps", () => {
+    // 852 − 59 − 17 − 44 − 12.
+    expect(openRoom(852, 59, 44)).toBe(720);
+  });
+
+  it("settles a flick the way it went, and a slower release at the nearer end of where it carries", () => {
+    expect(drawerTarget(0.1, -DRAWER_FLICK, 400)).toBe(1);
+    expect(drawerTarget(0.9, DRAWER_FLICK, 400)).toBe(0);
+    expect(drawerTarget(0.6, 0, 400)).toBe(1);
+    expect(drawerTarget(0.4, 0, 400)).toBe(0);
+    // 0.4 up, moving up at 500 pt/s: carried 0.15 further, past half.
+    expect(drawerTarget(0.4, -500, 400)).toBe(1);
+    expect(drawerTarget(0.6, 500, 400)).toBe(0);
   });
 });

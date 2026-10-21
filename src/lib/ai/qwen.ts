@@ -21,6 +21,7 @@ import { currentUsage, withUsageStep, type UsageContext } from "@/lib/usage/cont
 import { contentText, promptPayload, responsePayload, type ToolCallSummary } from "@/lib/usage/payload";
 import { logModelCall } from "@/lib/usage/queue";
 import { currentDefaultBuildModel } from "./build-models";
+import { InvalidModelOutputError } from "./model-output";
 
 function provider() {
   const cfg = env.dashscope();
@@ -154,10 +155,12 @@ export function generateModel() {
   return chatModel(buildModel.getStore() ?? currentDefaultBuildModel() ?? env.dashscope().generateModel);
 }
 
-/** The capture's EXTRACT model (QWEN_MODEL_EXTRACT), or `id` when given (the number re-check's stronger model). */
-export function extractModel(id?: string) {
-  return chatModel(id ?? env.dashscope().extractModel);
+/** The capture's EXTRACT model (QWEN_MODEL_EXTRACT): its first reading and the number re-check alike. */
+export function extractModel() {
+  return chatModel(env.dashscope().extractModel);
 }
+
+export { InvalidModelOutputError };
 
 export type JsonCall<T> = {
   model: ReturnType<typeof generateModel>;
@@ -227,5 +230,5 @@ export async function generateValidatedJson<T>(call: JsonCall<T>): Promise<{ val
     ];
   }
   const tail = raw.length > 400 ? `…${raw.slice(-400)}` : raw;
-  throw new Error(`Model output failed validation after 2 attempts: ${lastErrors.join("; ")}. Last reply (${raw.length} chars): ${tail}`);
+  throw new InvalidModelOutputError(`Model output failed validation after 2 attempts: ${lastErrors.join("; ")}. Last reply (${raw.length} chars): ${tail}`);
 }

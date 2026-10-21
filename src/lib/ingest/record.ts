@@ -4,7 +4,8 @@
  * from the transcript itself with the values and filler words cut out. Everything passes `validateRecord` (the same
  * rule the form and the capture pipeline use) and a value that fails its field's rule is dropped, never saved.
  *
- * Shared by the voice agent (agent/extract/record.ts re-exports it) and the web capture pipeline's fast path.
+ * Used by the voice agent (agent/extract/record.ts re-exports it). The web capture pipeline never builds a row: it
+ * reads only cleanTextSpan, the words left once the values are cut, for its routing scores and gates.
  */
 import type { Field } from "@/lib/db/schema";
 import { validateRecord } from "@/lib/registry/validate";
@@ -67,13 +68,6 @@ const CONVERT: Record<string, Record<string, number>> = {
   ml: { l: 1000 },
   l: { ml: 1 / 1000 },
 };
-
-/** Whether two units measure the same kind of thing (the same unit, or one a unit field converts from the other). */
-export function sameUnitKind(a: string | undefined, b: string | undefined): boolean {
-  const ca = canonicalUnit(a);
-  const cb = canonicalUnit(b);
-  return !!ca && !!cb && (ca === cb || CONVERT[ca]?.[cb] !== undefined);
-}
 
 function systemClock(): Clock {
   const d = new Date();
@@ -247,7 +241,7 @@ export function splitParts(table: Pick<RecordTable, "fields">, parsed: ParsedVal
 }
 
 /** validateRecord on the whole row; when it fails, field by field, nulling each value its field rejects. */
-export function dropInvalid(fields: Field[], data: Record<string, unknown>): Record<string, unknown> {
+function dropInvalid(fields: Field[], data: Record<string, unknown>): Record<string, unknown> {
   const all = validateRecord(fields, data);
   if (all.ok) return all.value;
   const out: Record<string, unknown> = {};
@@ -259,14 +253,11 @@ export function dropInvalid(fields: Field[], data: Record<string, unknown>): Rec
 }
 
 const FILLERS = /\b(uh+|um+|umm+|erm+|er|eh+|ah+|ahh+|hmm+|mm+|lah|leh|lor|loh|meh|mah|wor|ya|yeah|okay|ok|so|like|actually|basically|you know|i mean|i said|i think|i guess|let me see|let's see)\b/gi;
-/** Whether a single word is a filler ("uh", "lah", "actually", "like"): says nothing about the value next to it. */
-const FILLER_WORD = new RegExp(`^${FILLERS.source}$`, "i");
-export const isFillerWord = (w: string) => FILLER_WORD.test(w);
 /**
  * Generic verbs a speaker puts before the thing itself ("I ate …", "I got …", "I went …"): what they did, not what to
  * store. Only after "I" at the start; a verb that IS the content ("ran", "read", "swam") is kept.
  */
-export const SPEAKER_VERBS = "spent|paid(?: for)?|bought|had|ate|drank|got|ordered|grabbed|took|did|went|made|want to add|wanna add|need to add";
+const SPEAKER_VERBS = "spent|paid(?: for)?|bought|had|ate|drank|got|ordered|grabbed|took|did|went|made|want to add|wanna add|need to add";
 /** A reminder's preamble: what the person asks to be reminded of follows it ("remind me to …", "jangan lupa …"). */
 const REMINDER = String.raw`(?:remind me to|(?:do not|don't|dont)\s+forget\s+to|remember to|jangan lupa(?:\s+(?:nak|untuk))?)`;
 const LEAD = new RegExp(String.raw`^\s*(?:(?:hey|hi|please|tolong|can you|could you|boleh|just now|earlier)\s+)*(?:i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\b|(?:i\s+)?(?:need|have|got|must)\s+to\s+(?:buy|get)|${REMINDER}|(?:i\s+)?(?:spent|paid|add|log|record|save|catat|note|put|masukkan|simpan|tambah|buy)\b|(?:saya\s+|nak\s+|kena\s+)?(?:beli|bayar|belanja))\s*`, "i");
@@ -274,17 +265,28 @@ const LEAD = new RegExp(String.raw`^\s*(?:(?:hey|hi|please|tolong|can you|could 
 const TRAIL_WHEN = /\s+(?:just now|earlier|already|a (?:moment|while|bit) ago|right now|tadi|just|each|both|apiece)\s*$/i;
 const LONE_I = /^\s*i\s+(?=\S)/i;
 /**
+ * A distributive phrase at the end that points back at the things already named: "nasi lemak and fried rice, each of
+ * them", "both of them", "all of them", "each one". Its "them" or "one" is no stand-in for an unnamed thing ("the blue
+ * one"), so it goes, like a trailing "each".
+ */
+const TRAIL_EACH = /\s+(?:(?:each|both|every)(?:\s+ones?)?(?:\s+of\s+(?:them|these|those|it))?|all\s+of\s+(?:them|these|those|it))\s*$/i;
+/**
  * A transaction verb and its article in front of the thing: "sold a tote bag", "bought the lamp", "got some soap". The
  * verb says what happened to the thing; the text field names the thing.
  */
 const VERB_ARTICLE = new RegExp(String.raw`^\s*(?:i\s+)?(?:just\s+)?(?:bought|sold|got|ordered|received|sent|gave|returned|rented|borrowed|lent|paid for)\s+(?:a|an|the|some|my|one)\s+(?=\S)`, "i");
 const TRAIL_TARGET = /\s+(?:to|in|into|under|dalam|ke dalam)\s+(?:my\s+)?[\w\s-]{0,24}(?:list|to-?dos?|tasks?|notes?|expenses?|log|table)\s*$/i;
-const DANGLING = /^(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|it's|it|its|ke|di)\b\s*|\s*\b(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|ke|di|total|only|je|jer|saja|sahaja)$/i;
+/**
+ * A small word left dangling at either end ("for nasi lemak", "teh tarik and"). Never one joined to the next word by a
+ * hyphen or apostrophe: "To-dos" and "check-in" are one word each (cutting "To" left "-dos", which no gate could read as
+ * the app's name). A cut-off "To-" is still cut.
+ */
+const DANGLING = /^(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|it's|it|its|ke|di)\b(?![-'’][a-z])\s*|\s*(?<![a-z][-'’])\b(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an|is|was|ke|di|total|only|je|jer|saja|sahaja)$/i;
 /** Words that introduce how something was paid or what kind it was: "bayar cash", "paid by card", "guna tng". */
 const LABEL_CUE = "(?:paid|pay|bayar|by|with|via|using|guna|pakai|in|on)";
 
 /** Escapes a string for use as a literal inside a RegExp. */
-export function escapeRe(s: string) {
+function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
@@ -317,7 +319,7 @@ export function cleanTextSpan(transcript: string, parsed: ParsedValues): string 
   }
   s = s.replace(FILLERS, (m: string, _w: string, at: number, all: string) => (fillerInName(all, m, at) ? m : " ")).replace(/[,.;:!?]+/g, " ").replace(/\s+/g, " ").trim();
   s = s.replace(LEAD, "").replace(TRAIL_TARGET, "");
-  for (let k = 0; k < 4; k++) s = s.replace(DANGLING, "").replace(TRAIL_WHEN, "").trim();
+  for (let k = 0; k < 4; k++) s = s.replace(DANGLING, "").replace(TRAIL_EACH, "").replace(TRAIL_WHEN, "").trim();
   s = s.replace(VERB_ARTICLE, "");
   // "I fried rice": a lone "I" left in front once its verb was misheard or cut.
   if (LONE_I.test(s)) s = s.replace(LONE_I, "");

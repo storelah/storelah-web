@@ -155,6 +155,30 @@ test("echo strip (ordered): a run of the key terms in the order sent is removed;
   assert.equal(stripVocabularyEcho("Greenhouse, Plantings, Garden Journal. Watered", ["Garden Journal", "Plantings", "Greenhouse"]), "Watered");
 });
 
+test("echo strip (any order): the select labels sent as key terms, echoed back as the whole transcript, are cut (clip f328d450)", () => {
+  // The key terms the benchmark tenant's first grok request carried (termsFromSchema), and what grok returned for a
+  // near-silent clip on 2026-10-21: its choice labels from "High" on, then the currency name.
+  const sent = ["To-dos", "Money", "Tasks", "Expenses", "Bills", "Savings jars", "High", "Medium", "Low", "To do", "Doing", "Done", "Food", "Transport", "Shopping", "Fun", "Health", "Card", "E-wallet", "Cash", "Unpaid", "Paid", "Travel", "Home", "Gift", "Tech", "ringgit"];
+  const echo = "High, Medium, Low, To do, Doing, Done, Food, Transport, Shopping, Fun, Health, Card, E-wallet, Cash, Unpaid, Paid, Travel, Home, Gift, Tech, ringgit";
+  // main cut only the hint replayed from its head in order, and app or table names: this echo starts at "High", so it
+  // stayed, and DECIDE held it in Tasks with every label as the task's text.
+  const mainOrdered = stripVocabularyEcho(echo, sent, { minRun: 4, ordered: true });
+  assert.equal(mainOrdered, echo);
+  assert.equal(stripVocabularyEcho(mainOrdered, ["To-dos", "Money", "Tasks", "Expenses", "Bills", "Savings jars"]), echo);
+  // The pipeline now also cuts the app and table names with the select labels in any order (≥ 4, or ≥ 3 that are the
+  // whole transcript), and what the hint also held (the currency name) once nothing else is left.
+  const labels = sent.filter((t) => t !== "ringgit");
+  const opts = { minRun: 4, whole: 3, listed: true, leftover: sent };
+  assert.equal(stripVocabularyEcho(echo, labels, opts), "");
+  assert.equal(stripVocabularyEcho("Tech, Gift, Food, Fun", labels, opts), "", "any order");
+  assert.equal(stripVocabularyEcho("Food, Transport and Shopping.", labels, opts), "", "three, but the whole transcript");
+  assert.equal(stripVocabularyEcho("Lunch 12 ringgit. Tech, Gift, Home, Travel. Coffee 5 ringgit", labels, opts), "Lunch 12 ringgit. Coffee 5 ringgit");
+  // Ordinary sentences that mention one, two or three labels are left alone, and so is a price before them.
+  for (const said of ["Ten ringgit food paid by card", "Paid cash for food, health and fun stuff 20 ringgit", "Doing the shopping, high priority", "Bought food, transport card and shopping bags", "Grab home 15 ringgit, transport"]) {
+    assert.equal(stripVocabularyEcho(said, labels, opts), said, said);
+  }
+});
+
 test("echo strip (ordered): the person's usual items, said in the hint's own order, are kept (real key terms)", () => {
   const groceries: KeytermTable = {
     id: "gr1",
@@ -179,19 +203,12 @@ test("echo strip (ordered): the person's usual items, said in the hint's own ord
   assert.equal(stripVocabularyEcho(`${terms.slice(0, 5).join(", ")}. Bought milk`, terms, { minRun: 4, ordered: true }), "Bought milk");
 });
 
-test("cleanHeard: a transcript saved before the schema was read is cleaned on reuse the same way, and cleaning twice changes nothing", async () => {
-  const { cleanHeard } = await import("@/lib/ingest/vocab-echo");
-  const { numberContext } = await import("@/lib/ingest/homophones");
+test("a transcript saved before the schema was read loses the echoed names on reuse, keeps every word the person said, and stripping twice changes nothing", () => {
   const names = ["Daily Spending", "Expenses", "Groceries", "Car Log", "Fuel"];
-  const numbers = numberContext([{ type: "text" }, { type: "currency", options: { currency: "MYR" } }]);
   // As saved by an attempt whose listing read failed: only the key terms it was sent were stripped.
   const saved = "Daily Spending, Expenses, Groceries, Car Log. Fried rice tree ringgit";
-  const once = cleanHeard(saved, names, numbers);
-  assert.equal(once.text, "Fried rice three ringgit");
-  assert.equal(once.echo, true);
-  assert.deepEqual(once.fixes.map((f) => `${f.from}->${f.to}`), ["tree->three"]);
-  const twice = cleanHeard(once.text, names, numbers);
-  assert.equal(twice.text, once.text);
-  assert.equal(twice.echo, false);
-  assert.deepEqual(twice.fixes, []);
+  const once = stripVocabularyEcho(saved, names);
+  // The misheard number word stays as heard: EXTRACT reads it (its prompt says how), no rule rewrites it.
+  assert.equal(once, "Fried rice tree ringgit");
+  assert.equal(stripVocabularyEcho(once, names), once);
 });

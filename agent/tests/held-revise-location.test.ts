@@ -42,8 +42,8 @@ describe("held voice settle: revise with a place, then confirm", { skip }, () =>
       const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `gym-${randomUUID().slice(0, 8)}`, name: "Gym", prompt: "gym" }).returning({ id: lib.t.apps.id });
       const [runs] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "runs", label: "Runs" }).returning({ id: lib.t.collections.id });
       await tx.insert(lib.t.fields).values([
-        { tenantId, collectionId: runs.id, key: "distance", label: "Distance", type: "number", position: 0 },
-        { tenantId, collectionId: runs.id, key: "where", label: "Where", type: "location", position: 1 },
+        { tenantId, collectionId: runs.id, key: "distance", label: "Distance", description: "Distance", type: "number", position: 0 },
+        { tenantId, collectionId: runs.id, key: "where", label: "Where", description: "Where", type: "location", position: 1 },
       ]);
       return runs.id;
     });
@@ -124,8 +124,8 @@ describe("held voice settle: revise with a place, then confirm", { skip }, () =>
       const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `laps-${randomUUID().slice(0, 8)}`, name: "Laps", prompt: "laps" }).returning({ id: lib.t.apps.id });
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "laps", label: "Laps" }).returning({ id: lib.t.collections.id });
       await tx.insert(lib.t.fields).values([
-        { tenantId, collectionId: col.id, key: "fee", label: "Fee", type: "currency", position: 0, options: { currency: "MYR" } },
-        { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+        { tenantId, collectionId: col.id, key: "fee", label: "Fee", description: "Fee", type: "currency", position: 0, options: { currency: "MYR" } },
+        { tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 1 },
       ]);
       return { strictId: col.id };
     });
@@ -177,8 +177,8 @@ describe("held voice settle: revise with a place, then confirm", { skip }, () =>
       const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `hikes-${randomUUID().slice(0, 8)}`, name: "Hikes", prompt: "hikes" }).returning({ id: lib.t.apps.id });
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "hikes", label: "Hikes" }).returning({ id: lib.t.collections.id });
       await tx.insert(lib.t.fields).values([
-        { tenantId, collectionId: col.id, key: "km", label: "Km", type: "number", position: 0 },
-        { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+        { tenantId, collectionId: col.id, key: "km", label: "Km", description: "Km", type: "number", position: 0 },
+        { tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 1 },
       ]);
       return { otherId: col.id };
     });
@@ -246,8 +246,8 @@ describe("held voice settle: revise with a place, then confirm", { skip }, () =>
       for (const [key, label] of [["rides", "Rides"], ["treks", "Treks"]]) {
         const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key, label, position: ids.length }).returning({ id: lib.t.collections.id });
         await tx.insert(lib.t.fields).values([
-          { tenantId, collectionId: col.id, key: "fee", label: "Fee", type: "currency", position: 0, options: { currency: "MYR" } },
-          { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+          { tenantId, collectionId: col.id, key: "fee", label: "Fee", description: "Fee", type: "currency", position: 0, options: { currency: "MYR" } },
+          { tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 1 },
         ]);
         ids.push(col.id);
       }

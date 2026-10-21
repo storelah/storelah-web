@@ -31,16 +31,15 @@ export type ParsedValues = {
   looksLikeIngest: boolean;
   /**
    * True when two number words that may be a price were kept as a year, money said or not ("paid school fees twenty
-   * twenty six 500", "shirt nineteen ninety nine"): in a table with a money field, which number is the price (if any)
-   * is then a reading of the sentence, never the fast path's.
+   * twenty six 500", "shirt nineteen ninety nine"): which number is the price (if any) is then a reading of the
+   * sentence.
    */
   heldYear?: boolean;
   /**
    * True when a number was read through a construction a rule can misread, or left unread beside one: a scale word
    * (hundred, thousand, juta, k, grand), a fraction (half, quarter, setengah, suku, "and a half", "a third of"), the
    * Malay se- prefix, a price said as two numbers ("seven fifty"), a minor-unit word (sen, cents, pence) or a year-like
-   * reading. Such an entry never saves on the fast path when its table has a numeric field: EXTRACT reads it, checked
-   * by numberCheck.
+   * reading.
    */
   complexRead?: boolean;
   /**
@@ -51,7 +50,7 @@ export type ParsedValues = {
   /**
    * True when a whole number and "malam" with no time cue ("2 malam") was said beside a past night ("semalam", "last
    * night", "kelmarin malam"): maybe the small hours, maybe a count of nights ("hotel 2 malam"). The date said is kept
-   * as said; such an entry never saves on the fast path when its table has a numeric field.
+   * as said.
    */
   nightsOrTime?: boolean;
 };

@@ -8,8 +8,9 @@
  * When several candidates share a role (two amounts, two dates) the router asks Jev a `pick:<role>` question with the
  * candidate keys as options instead of guessing.
  *
- * Shared by the voice agent (agent/extract/parse.ts re-exports it) and the web capture pipeline's fast path
- * (src/lib/ai/pipeline.ts), so a number or a date reads the same whichever way it was captured.
+ * Shared by the voice agent (agent/extract/parse.ts re-exports it, and its record builder fills rows from it) and the
+ * web capture pipeline (src/lib/ai/pipeline.ts), which reads it only for routing scores and gates and the number check:
+ * no value it reads is saved there (EXTRACT reads every web capture).
  */
 import { monthFirst } from "@storelah/shared/capture/locale";
 import type { Candidate, ParsedValues, ValueRole } from "./types";
@@ -123,7 +124,7 @@ function currencyNoun(name: string | undefined, code: string, locale: string): s
 
 /**
  * Spoken names of currencies by ISO 4217 code, including the everyday ones Intl does not know ("quid", "bucks"):
- * generic locale data, not any one app's vocabulary. The parser, the number-homophone repair and the key terms read it.
+ * generic locale data, not any one app's vocabulary. The parser and the key terms read it.
  */
 export const CURRENCY_WORDS: Record<string, string[]> = {
   MYR: ["ringgit", "rm", "sen"],
@@ -238,7 +239,7 @@ const names = new Map<string, string[]>();
 /**
  * The spoken names of a currency from Intl, lower-cased: the noun of its singular and plural names in `locale` and in
  * English ("pound", "pounds", "zloty", "euros", "ringgit" of "Ringgit Malaysia"; never the country, see currencyNoun). Built once per currency and locale; empty for an unknown code or an
- * engine without the data. Shared by the parser, the number-homophone repair and the speech-to-text key terms.
+ * engine without the data. Shared by the parser and the speech-to-text key terms.
  */
 export function currencyNames(currency: string | undefined, locale?: string): string[] {
   const code = currency?.toUpperCase();
@@ -310,8 +311,7 @@ function moneyVocab(currency: string | undefined, locale: string | undefined): M
 
 /**
  * The words the parser reads as a currency said before its number ("RM 5", "USD 12", "rp 5000"): the tenant currency's
- * code and symbols plus the built-in ones. The number-homophone repair reads it so it agrees with the parser on which
- * currency words open an amount.
+ * code and symbols plus the built-in ones.
  */
 export function moneyPrefixes(currency: string | undefined, locale?: string): ReadonlySet<string> {
   return moneyVocab(currency, locale).prefix;
@@ -626,7 +626,7 @@ type Draft = Omit<Candidate, "key">;
 /**
  * A number read and where it ends. `complex` when it was read through a construction a rule can misread: a scale word
  * (hundred, thousand, juta, k, grand), a fraction (half, quarter, setengah, suku), the Malay se- prefix, a price said as
- * two numbers ("seven fifty") or a minor-unit word (sen, cents, pence). Such a reading never saves on the fast path.
+ * two numbers ("seven fifty") or a minor-unit word (sen, cents, pence).
  */
 type Num = { value: number; end: number; complex?: boolean };
 

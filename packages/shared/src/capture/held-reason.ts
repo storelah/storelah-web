@@ -24,6 +24,25 @@ export type CaptureLike = { decision: unknown; collectionId: string | null; entr
 export type Unfilled = "nothing_found" | "no_usable_values" | "extract_failed" | "table_full";
 /** How a routed entry's hold reason starts (captures.error); the rest says what went wrong. */
 export const UNFILLED_PREFIX = "Couldn't fill in the details.";
+/**
+ * What a capture that only named its app or table says when it fails (`decision.onlyPlace`: "To-dos", "Money", "the money
+ * app", no value): there is nothing in it to save.
+ */
+export const ONLY_PLACE_ERROR = "That only named the app. Say what to add.";
+/**
+ * What a routed entry says when its details could not be read at all (`unfilled: "extract_failed"`: the LLM failed on
+ * every attempt, so every field is empty), over "What should be saved?" and its empty fields.
+ */
+export const UNREAD_NOTE = "Couldn't read this one, fill it in.";
+
+/**
+ * A hold in a known table because its details could not be read (`decision.unfilled === "extract_failed"`): the entry
+ * went to its table, but nothing of it was filled in. The Expo app opens its sheet by itself, as for an unclear app.
+ */
+export function unreadHold(capture: CaptureLike): boolean {
+  const d = (capture.decision ?? {}) as Decision;
+  return d.unfilled === "extract_failed" && !!capture.collectionId;
+}
 
 /**
  * A spoken whole number the pipeline also read as hundredths ("1299" heard, 12.99 the person's usual amount there):
@@ -47,7 +66,7 @@ type Decision = {
   unfilled?: Unfilled;
   decimalsRecovered?: AmountReading[];
   numberCheck?: NumberCheck;
-  /** EXTRACT failed on an entry sent to it for its numbers: the fast path's reading is held for the person to check. */
+  /** Older captures: EXTRACT failed on an entry sent to it for its numbers, and the rule-built reading was held to check. */
   extractFailed?: boolean;
   reason?: string;
   suggestions?: { collectionId: string; appName: string; label: string; probability: number; entries?: Record<string, unknown>[] }[];
@@ -103,7 +122,7 @@ export function amountQuestion(readings: readonly AmountReading[], fields?: read
  *    question naming both readings (amountQuestion);
  *  - the pipeline's routed entry whose numbers looked wrong on two readings (`decision.numberCheck.held`): the
  *    table's number and money fields, and "Check the amounts."; the same for one whose numbers EXTRACT failed to read
- *    (`decision.extractFailed`), held with the fast path's reading;
+ *    (`decision.extractFailed`, older captures), held with a rule-built reading;
  *  - the voice agent's (the agent's `missing`; for an unclear date, which it does not list, the table's date fields),
  *    with its question.
  * Null for every other hold. Without `fields` (a Notifications row, which does not load its table's columns) both still count,

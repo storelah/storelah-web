@@ -3,7 +3,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import type { RequestOf, ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
 
-import { apiPost } from "../client";
+import { apiFetch, apiPost } from "../client";
 import { qk } from "./keys";
 import { hideRows, restoreRows } from "./rows";
 
@@ -53,6 +53,22 @@ export function useRestoreRecords(collectionId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (batchId: string) => apiPost<ResponseOf<"recordsRestore">>(routes.recordsRestore(), { batchId }),
+    onSettled: () => invalidateRecords(client, collectionId),
+  });
+}
+
+type Changed = Extract<ResponseOf<"recordUpdate">, { ok: true }>;
+
+/**
+ * PATCH /api/records/:id {data}: changes some of an entry's values (Home's to-do check sets its status to the done
+ * value). A refused change throws an ApiFailure with the validator's `errors`. Every list of the table reads again
+ * after it, whichever way it went.
+ */
+export function useUpdateRecord(collectionId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: RequestOf<"recordUpdate">["data"] }) =>
+      apiFetch<Changed>(routes.record(id), { method: "PATCH", body: JSON.stringify({ data }) }),
     onSettled: () => invalidateRecords(client, collectionId),
   });
 }

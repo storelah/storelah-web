@@ -17,8 +17,9 @@ const dash = <span className="text-ink-3">—</span>;
 
 /**
  * The Structure view: every table with its columns, and the components built on them.
- * Columns can be added and removed here. Both are row operations on the server
- * (an INSERT or a DELETE in `fields`), never a migration.
+ * Columns can be added and removed here, and each column's context (the line voice entries
+ * are filled from) edited. All are row operations on the server (an INSERT, a DELETE or an
+ * UPDATE in `fields`), never a migration.
  */
 export function SchemaEditor({ bundle }: { bundle: AppBundle }) {
   return (
@@ -115,9 +116,10 @@ function CollectionSchema({ collection, bundle }: { collection: CollectionWithFi
         hideOnPhone={[1, 3]}
         head={["Column", "Key", "Type", "Options", ""]}
         rows={collection.fields.map((f) => [
-          <span key="l" className="font-medium text-ink">
-            {f.label}
-          </span>,
+          <div key="l" className="min-w-0 sm:min-w-56 sm:whitespace-normal">
+            <span className="font-medium text-ink">{f.label}</span>
+            <FieldContext collectionId={collection.id} field={f} />
+          </div>,
           <code key="k" className="font-mono text-xs text-ink-2">
             {f.key}
           </code>,
@@ -169,6 +171,86 @@ function CollectionSchema({ collection, bundle }: { collection: CollectionWithFi
         )}
       </Modal>
     </section>
+  );
+}
+
+/**
+ * A column's context under its name: what goes in it, which voice and text entries are filled from. Click to edit;
+ * saved empty, a new one is written for the person from the table (PATCH .../fields/[fieldId]).
+ */
+function FieldContext({ collectionId, field }: { collectionId: string; field: Field }) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(field.description);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function open() {
+    setText(field.description);
+    setError(null);
+    setEditing(true);
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/collections/${collectionId}/fields/${field.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ description: text.trim() }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error ?? "Could not save it.");
+      setEditing(false);
+      router.refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={open}
+        title="Edit what goes in this column"
+        className="mt-0.5 block text-left text-xs text-ink-2 underline-offset-2 transition hover:text-ink hover:underline"
+      >
+        {field.description.trim() || <span className="text-ink-3">Add what goes in it</span>}
+      </button>
+    );
+  }
+
+  return (
+    <form onSubmit={save} className="mt-2 space-y-2">
+      <input
+        className="input"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="What goes in it"
+        aria-label={`What goes in ${field.label}`}
+        maxLength={200}
+        autoFocus
+        disabled={busy}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !busy) setEditing(false);
+        }}
+      />
+      <p className="text-xs text-ink-3">Voice entries fill the column from this. Leave it empty and it will be written for you.</p>
+      <div className="flex items-center gap-2">
+        <Button size="sm" disabled={busy}>
+          {busy ? "Saving…" : "Save"}
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={() => setEditing(false)} disabled={busy}>
+          Cancel
+        </Button>
+        {error && <span className="text-xs text-bad">{error}</span>}
+      </div>
+    </form>
   );
 }
 
@@ -240,8 +322,9 @@ function AddColumn({ collectionId, onDone }: { collectionId: string; onDone: () 
           </div>
         )}
         <div className="sm:col-span-2">
-          <label className="label">What goes in it (optional, helps voice entries fill it)</label>
+          <label className="label">What goes in it (optional)</label>
           <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Where the purchase was made" maxLength={200} />
+          <p className="mt-1 text-xs text-ink-3">Voice entries fill the column from this. Leave it empty and it will be written for you.</p>
         </div>
       </div>
       <div className="flex items-center gap-3">

@@ -24,8 +24,7 @@ import type { Candidate, ParsedValues } from "./types";
 export type SaidCurrency = { code: string; span: [number, number]; candidateKey: string; factor?: number };
 
 /**
- * Currency names that are also everyday words or verbs ("for real", "to pound the garlic", "I won", "mark it"). The
- * number-homophone repair (homophones.ts) never reads a preposition before one as a number.
+ * Currency names that are also everyday words or verbs ("for real", "to pound the garlic", "I won", "mark it").
  */
 export const EVERYDAY_CURRENCY_WORDS: ReadonlySet<string> = new Set(["won", "dong", "pound", "rand", "real", "mark"]);
 

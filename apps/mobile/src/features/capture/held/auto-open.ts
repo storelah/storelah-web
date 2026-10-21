@@ -1,5 +1,7 @@
 // A capture held because its app was unclear opens the held sheet by itself (web CaptureDock), once, while the person
-// is here: not one reported later (`late`), and not over a recording or the text field (it waits until the dock is
+// is here. So does one held in its table because its details could not be read at all (unreadHold: the LLM failed on
+// every attempt, every field empty), which the sheet asks to fill in ("What should be saved?"); the phone alone does
+// this, the web's dock still opens only for an unclear app. Either way: not one reported later (`late`), and not over a recording or the text field (it waits until the dock is
 // idle). One sheet at a time: while one is open the next waits, and opens once that one closes. Only for a session
 // that can settle it: the held route (app/held/[id].tsx) shows its sheet to a writable session alone and sends any
 // other back through the gate, so opening it there would only bounce the person through "/".
@@ -7,6 +9,7 @@ import { router, type Href } from "expo-router";
 import { useEffect } from "react";
 import { create } from "zustand";
 
+import { unreadHold } from "@storelah/shared/capture/held-reason";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { useSession } from "@/lib/auth/session";
@@ -43,9 +46,32 @@ export function claimHeldSheet(captureId: string): () => void {
 export const heldHref = (captureId: string, key?: string): Href =>
   `/held/${encodeURIComponent(captureId)}${key ? `?key=${encodeURIComponent(key)}` : ""}` as Href;
 
-/** The next card whose sheet should open by itself: held for its app, here and now, not offered yet. */
+/** The card a routed entry's own ending card (`<key>:final`, queue-core's settle) stands for, when it is one. */
+const FINAL_SUFFIX = ":final";
+
+/**
+ * Whether a card was reported on a later visit: its own flag, or, for a routed entry's ending card (which the queue
+ * makes without one), its routed card's.
+ */
+function reportedLate(c: CaptureCard, cards: readonly CaptureCard[]): boolean {
+  if (c.late) return true;
+  if (!c.key.endsWith(FINAL_SUFFIX)) return false;
+  const routed = c.key.slice(0, -FINAL_SUFFIX.length);
+  return !!cards.find((o) => o.key === routed)?.late;
+}
+
+/** Held for its app, or held in its table with nothing of it read (unreadHold). */
+const opensItself = (c: CaptureCard) =>
+  !!c.held || (c.needs === "details" && !!c.result && unreadHold(c.result.capture));
+
+/**
+ * The next card whose sheet should open by itself: held for its app or unread in its table, here and now, not offered
+ * yet.
+ */
 export function nextHeld(cards: readonly CaptureCard[], offered: readonly string[]): CaptureCard | undefined {
-  return cards.find((c) => c.held && !c.late && !!c.captureId && !!c.result && !offered.includes(c.key));
+  return cards.find(
+    (c) => opensItself(c) && !!c.captureId && !!c.result && !offered.includes(c.key) && !reportedLate(c, cards),
+  );
 }
 
 /**

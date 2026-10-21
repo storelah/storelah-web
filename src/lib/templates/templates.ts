@@ -80,7 +80,22 @@ function summary(row: t.Template, tenantId: string): TemplateSummary {
   };
 }
 
-const detail = (row: t.Template, tenantId: string): TemplateDetail => ({ ...summary(row, tenantId), spec: row.spec as TemplateSpec });
+/**
+ * A stored spec with every blank field context given its label. Specs saved before the context was mandatory may have
+ * blank ones, which the spec check (the blueprint's minLength) now refuses; they still publish and adopt.
+ */
+function withFieldContexts(spec: TemplateSpec): TemplateSpec {
+  if (!Array.isArray(spec?.collections)) return spec;
+  return {
+    ...spec,
+    collections: spec.collections.map((c) => ({
+      ...c,
+      fields: Array.isArray(c?.fields) ? c.fields.map((f) => (typeof f?.description === "string" && !f.description.trim() ? { ...f, description: f.label } : f)) : c.fields,
+    })),
+  };
+}
+
+const detail = (row: t.Template, tenantId: string): TemplateDetail => ({ ...summary(row, tenantId), spec: withFieldContexts(row.spec as TemplateSpec) });
 
 /** Defaults first (in the order they were seeded), then the community's, newest published first. */
 function byListOrder(a: t.Template, b: t.Template): number {
@@ -131,7 +146,8 @@ export async function exportAppSpec(
       key: c.key,
       label: clip(c.label, 60),
       description: clip(c.description || c.label, 300),
-      fields: c.fields.map((f) => ({ key: f.key, label: clip(f.label, 60), type: f.type, description: clip(f.description, 200), options: fieldOptions(f) })),
+      // A field from before the context was mandatory may have none: its label stands in, as the spec needs one.
+      fields: c.fields.map((f) => ({ key: f.key, label: clip(f.label, 60), type: f.type, description: clip(f.description.trim() || f.label, 200), options: fieldOptions(f) })),
     })),
     components: bundle.components
       .filter((c) => c.valid)
@@ -215,7 +231,7 @@ export async function publish(tenantId: string, slug: string): Promise<TemplateR
   return withTenant(tenantId, async (tx) => {
     const [row] = await tx.select().from(t.templates).where(and(eq(t.templates.slug, slug), eq(t.templates.tenantId, tenantId))).limit(1);
     if (!row) return { ok: false as const, status: 404 as const, errors: ["Template not found"] };
-    const check = checkTemplateSpec(row.spec);
+    const check = checkTemplateSpec(withFieldContexts(row.spec as TemplateSpec));
     if (!check.ok) return { ok: false as const, status: 400 as const, errors: check.errors };
     const [updated] = await tx
       .update(t.templates)

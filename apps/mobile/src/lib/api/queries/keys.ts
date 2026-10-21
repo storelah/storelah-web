@@ -15,6 +15,11 @@ export const qk = {
   component: (id: string) => ["components", id] as const,
   componentData: (id: string, f?: Filters) => ["components", id, "data", f ?? []] as const,
   componentRows: (id: string, f?: Filters) => ["components", id, "rows", f ?? []] as const,
+  /**
+   * An Upcoming card's open entries paged from the start (GET /api/components/:id/upcoming): Home's to-do list. Keyed by
+   * the card alone, never by its last row, so a row checked off on the card keeps the pages already loaded.
+   */
+  componentUpcoming: (id: string) => ["components", id, "upcoming"] as const,
   /** Prefix of everything cached for every collection. */
   collections: ["collections"] as const,
   /** Prefix of everything cached for one collection (its "My data" rows and its summary). */

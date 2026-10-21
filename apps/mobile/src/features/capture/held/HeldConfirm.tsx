@@ -6,7 +6,8 @@
 //
 // A known table waiting on a detail (heldMissing: the voice agent's question, or an entry routed to a table whose values
 // could not be filled in) asks its question instead ("How much was it?", "What should be saved?") with only those
-// inputs, Save, and a "Saving to" line naming the app. Discard throws the entry away. Saved or discarded elsewhere
+// inputs, Save, and a "Saving to" line naming the app. One whose details could not be read at all (unreadHold) says so
+// first, plainly ("Couldn't read this one, fill it in."), over the same question and its empty fields. Discard throws the entry away. Saved or discarded elsewhere
 // meanwhile (the web, the voice agent), a refused request shows how it ended instead of the error.
 //
 // It follows the ink it sits on (useInk): the held sheet's light page, or an entry's dark detail sheet (logs/Detail.tsx).
@@ -23,7 +24,7 @@ import {
   type PlaceApp,
   type Rows,
 } from "@storelah/shared/capture/held-places";
-import { heldMissing, placeName } from "@storelah/shared/capture/held-reason";
+import { heldMissing, placeName, unreadHold, UNREAD_NOTE } from "@storelah/shared/capture/held-reason";
 import type { CaptureResponse, FieldDTO } from "@storelah/shared/domain/dto";
 import { timeOfDay } from "@storelah/shared/logs/days";
 
@@ -136,7 +137,13 @@ export function HeldConfirm({
     };
     return (
       <View style={styles.body} testID="held-missing">
-        <HeldHeading text={missing.question} heard={heard} kind={kind} aside={aside} />
+        <HeldHeading
+          text={missing.question}
+          note={unreadHold(capture) ? UNREAD_NOTE : undefined}
+          heard={heard}
+          kind={kind}
+          aside={aside}
+        />
         <View style={styles.inputs}>
           {fields.map((f, n) => (
             <View key={f.key} style={styles.labelled}>
@@ -274,16 +281,18 @@ export function HeldConfirm({
 }
 
 /**
- * A held entry's heading: the question, `aside` beside it, then smaller and grey what was heard or typed. Also the
- * voice session's heading (T46).
+ * A held entry's heading: the question, `aside` beside it, then `note` (why it is asked, when that needs saying) and,
+ * smaller and grey, what was heard or typed. Also the voice session's heading (T46).
  */
 export function HeldHeading({
   text,
+  note,
   heard,
   kind = "voice",
   aside,
 }: {
   text: string;
+  note?: string;
   heard?: string;
   kind?: "voice" | "text";
   aside?: ReactNode;
@@ -296,6 +305,11 @@ export function HeldHeading({
         </Text>
         {aside}
       </View>
+      {note ? (
+        <Text variant="body" tone="ink2" testID="held-note">
+          {note}
+        </Text>
+      ) : null}
       {heard ? (
         <Text variant="body" tone="ink3" testID="held-heard">
           {kind === "text" ? "You typed" : "You said"} “{heard}”

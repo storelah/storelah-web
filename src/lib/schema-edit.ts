@@ -5,6 +5,11 @@
  *  - add:    INSERT into `fields`, then show the column in the collection's tables.
  *  - remove: DELETE from `fields`, strip the key from the collection's records, and
  *            fix the components that referenced it (see registry/dependents.ts).
+ *  - context: UPDATE of one field's `description`, the only part of a column that can change.
+ *
+ * A column's context (what its value is, for the capture's EXTRACT step) is mandatory. The person's own words win; when
+ * they leave it blank, src/lib/ai/field-context.ts writes one before the write, outside the transaction, so no lock is
+ * held while the model answers.
  *
  * Keys are generated here and never reused within a collection while a field
  * with that key exists; removal strips the old values, so a later column that
@@ -18,6 +23,7 @@ import { planFieldAddition, planFieldRemoval, type ComponentRef, type FieldRemov
 import { pickDateFieldKey } from "@/lib/registry/fields";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { invalidateTenantSchema } from "@/lib/ingest/schema-cache";
+import { contextInput, FIELD_CONTEXT_MAX, readTableContext, writeFieldContext, type ContextWriter } from "@/lib/ai/field-context";
 import { MAX_FIELDS_PER_TABLE } from "@/lib/limits";
 import { FIELDS_FULL_MESSAGE, limitErrorMessage } from "@/lib/record-limits";
 import { isUuid } from "@/lib/route-checks";
@@ -31,7 +37,7 @@ export type NewFieldInput = {
   unit?: string;
   /** currency: ISO 4217 code. */
   currency?: string;
-  /** Optional hint for the extraction model: what goes in this column. */
+  /** What goes in this column, for the extraction model. Optional for the person: left blank, one is written for them. */
   description?: string;
 };
 
@@ -120,7 +126,33 @@ async function applyUpdates(tx: Tx, tenantId: string, updates: FieldRemovalPlan[
   }
 }
 
-export async function addField(tenantId: string, collectionId: string, input: NewFieldInput): Promise<Result<{ field: t.Field }>> {
+/** The full table and name clash checks, shared by the read before a context is written and the insert itself. */
+function addRefusal(existing: Pick<t.Field, "label">[], label: string): string | null {
+  // A table from before the limit keeps the columns it has; it just cannot get more.
+  if (existing.length >= MAX_FIELDS_PER_TABLE) return FIELDS_FULL_MESSAGE;
+  const clash = existing.find((f) => sameName(f.label) === sameName(label));
+  return clash ? `This table already has a column called "${clash.label}".` : null;
+}
+
+/**
+ * The column's context: the person's, else one written from the app, the table and its columns. Read before the
+ * insert's transaction, so a refusal the insert would give (no table, a full table, a taken name, bad choices) is given
+ * here without a model call.
+ */
+async function newColumnContext(tenantId: string, collectionId: string, input: NewFieldInput, label: string, type: t.FieldType, ask?: ContextWriter): Promise<Result<{ description: string }>> {
+  const own = input.description?.trim().slice(0, FIELD_CONTEXT_MAX).trim();
+  if (own) return { ok: true, description: own };
+  const ctx = await withTenant(tenantId, (tx) => readTableContext(tx, tenantId, collectionId));
+  if (!ctx) return { ok: false, error: "Table not found." };
+  const refused = addRefusal(ctx.fields, label);
+  if (refused) return { ok: false, error: refused };
+  const built = buildOptions(input, type, false);
+  if (!built.ok) return built;
+  return { ok: true, description: await writeFieldContext(contextInput(ctx, { label, type, options: built.options }), ask) };
+}
+
+/** `ask` writes the context when the person gave none (default: the Qwen writer); tests pass their own. */
+export async function addField(tenantId: string, collectionId: string, input: NewFieldInput, ask?: ContextWriter): Promise<Result<{ field: t.Field }>> {
   const label = input.label?.trim() ?? "";
   if (!label) return { ok: false, error: "Give the column a name." };
   if (label.length > 60) return { ok: false, error: "Column names can be at most 60 characters." };
@@ -128,16 +160,18 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
   const type = input.type as t.FieldType;
   if (!isUuid(collectionId)) return { ok: false, error: "Table not found." };
 
+  const context = await newColumnContext(tenantId, collectionId, input, label, type, ask);
+  if (!context.ok) return context;
+  const description = context.description;
+
   // A new field changes what a capture can fill: the capture pipeline's cached schema is dropped once this commits.
   return withTenant(tenantId, async (tx): Promise<Result<{ field: t.Field }>> => {
     // Locked, so two columns added at once cannot both slip under the limit.
     const [collection] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1).for("update");
     if (!collection) return { ok: false, error: "Table not found." };
     const existing = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId)));
-    // A table from before the limit keeps the columns it has; it just cannot get more.
-    if (existing.length >= MAX_FIELDS_PER_TABLE) return { ok: false, error: FIELDS_FULL_MESSAGE };
-    const clash = existing.find((f) => sameName(f.label) === sameName(label));
-    if (clash) return { ok: false, error: `This table already has a column called "${clash.label}".` };
+    const refused = addRefusal(existing, label);
+    if (refused) return { ok: false, error: refused };
 
     const isDate = type === "date" || type === "datetime";
     const built = buildOptions(input, type, isDate && !collection.dateFieldKey);
@@ -153,7 +187,7 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
         label,
         type,
         options: built.options,
-        description: input.description?.trim().slice(0, 200) ?? "",
+        description,
         position: Math.max(-1, ...existing.map((f) => f.position)) + 1,
       })
       .returning();
@@ -171,6 +205,38 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
       throw e;
     })
     .finally(() => invalidateTenantSchema(tenantId));
+}
+
+/**
+ * Sets one column's context, the only part of a column that can change (its key, name and type stay). Blank means
+ * "write it for me": a line is written from the table, as for a new column. Never stores an empty context.
+ */
+export async function updateFieldContext(
+  tenantId: string,
+  collectionId: string,
+  fieldId: string,
+  given: string,
+  ask?: ContextWriter,
+): Promise<Result<{ field: t.Field }>> {
+  if (!isUuid(collectionId)) return { ok: false, error: "Table not found." };
+  if (!isUuid(fieldId)) return { ok: false, error: "Column not found." };
+  let description = given.trim().slice(0, FIELD_CONTEXT_MAX).trim();
+  if (!description) {
+    const ctx = await withTenant(tenantId, (tx) => readTableContext(tx, tenantId, collectionId));
+    if (!ctx) return { ok: false, error: "Table not found." };
+    const field = ctx.fields.find((f) => f.id === fieldId);
+    if (!field) return { ok: false, error: "Column not found." };
+    description = await writeFieldContext(contextInput(ctx, field), ask);
+  }
+  // The capture pipeline's cached schema carries the old context: dropped once this commits.
+  return withTenant(tenantId, async (tx): Promise<Result<{ field: t.Field }>> => {
+    const [field] = await tx
+      .update(t.fields)
+      .set({ description })
+      .where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId), eq(t.fields.id, fieldId)))
+      .returning();
+    return field ? { ok: true, field } : { ok: false, error: "Column not found." };
+  }).finally(() => invalidateTenantSchema(tenantId));
 }
 
 export async function removeField(

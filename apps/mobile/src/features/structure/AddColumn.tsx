@@ -1,5 +1,6 @@
 // Adding a column to a table (web SchemaEditor AddColumn): a name, a type, and what the type needs (a choice's
-// options, a number's unit, a money column's currency), plus an optional line that helps voice entries fill it.
+// options, a number's unit, a money column's currency), plus an optional line that helps voice entries fill it (left
+// empty, the server writes one).
 // The server checks it all again and answers in its own words (a full table, a missing name).
 import { useState } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
@@ -132,7 +133,7 @@ export function AddColumn({ slug, collectionId, onDone }: { slug: string; collec
       ) : null}
       <TextField
         label="What goes in it (optional)"
-        hint="Helps voice entries fill it."
+        hint="Voice entries fill the column from this. Leave it empty and it will be written for you."
         value={draft.description}
         onChangeText={(description) => set({ description })}
         placeholder="e.g. Where the purchase was made"

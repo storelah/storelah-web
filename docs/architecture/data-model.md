@@ -16,7 +16,7 @@ tenants ─┬─ apps ─┬─ collections ─┬─ fields
 | `tenants` | a customer account (org id once auth exists) | `id`, `name` |
 | `apps` | a mini-app | `tenant_id`, `slug` (unique per tenant), `name`, `description`, `prompt` (original request), `color` (one of five colour palettes, or null), `themed` (whether the palette colours the app's components; false = the app looks uncoloured) |
 | `collections` | a user-defined table | `app_id`, `key` (stable, unique per app), `label` (cosmetic), `description` (one sentence the decision model reads), `date_field_key` (which field says when an entry happened), `position` |
-| `fields` | a column of a collection | `collection_id`, `key` (stable, unique per collection), `label`, `type`, `required` (reserved, never set: no field is mandatory), `options` JSONB, `description` (hint for the extraction model), `position` |
+| `fields` | a column of a collection | `collection_id`, `key` (stable, unique per collection), `label`, `type`, `required` (reserved, never set: no field is mandatory), `options` JSONB, `description` (the field's context: one line saying what its value is, which the extraction model fills the field from; mandatory, see "Field context" below), `position` |
 | `records` | one entry | `collection_id`, `seq` (entry number per collection), `data` JSONB `{ [field.key]: value or null }`, `occurred_at` (typed copy of the date field, set by trigger), `source` (form, voice, text), timestamps; indexes `(collection_id, occurred_at, seq)`, unique `(collection_id, seq)`, GIN `jsonb_path_ops` on `data` |
 | `components` | one UI block on the app page | `app_id`, `type`, `version`, `title`, `config` JSONB, `position` |
 | `captures` | one ingestion attempt | `kind`, `media_key` (S3), `recorded_at` (when the client recorded it, clamped; only for the location window), `transcript`, `decision` JSONB, `extraction` JSONB, `entries` JSONB (one row per item), `confidence`, `status`, `collection_id`, `record_ids`, `error`, `timings` JSONB |
@@ -45,11 +45,22 @@ Rows. A per-user physical table would need DDL at runtime, per-table RLS, per-ta
 
 ## Dynamic columns
 
-`src/lib/schema-edit.ts`, used by the Schema view and `POST|DELETE /api/collections/[id]/fields`.
+`src/lib/schema-edit.ts`, used by the Schema view (web and phone) and `POST /api/collections/[id]/fields`, `PATCH|DELETE /api/collections/[id]/fields/[fieldId]`.
 
 - **Add**: INSERT into `fields` with a generated snake_case key, unique in the collection. The column is appended to that collection's table components and to forms that list their fields. Existing records simply lack the key, which reads as null. The first date column added to a table becomes its `date_field_key`.
 - **Remove**: `planFieldRemoval` (`src/lib/registry/dependents.ts`, pure, also used by the UI to preview) decides per component: tables and forms drop the column, a table sorted by it loses the sort, and charts, summary cards and calendars that need it are deleted. Then the field row is deleted and the key is stripped from the collection's records. A table keeps at least one column.
 - If the removed column was the date field, the role passes to the next date column (or none) and every row's `occurred_at` is recomputed by the trigger.
+- **Edit the context**: `PATCH .../fields/[fieldId]` takes `{ description }` only (`updateFieldContext`); a column's key, label and type never change there. Saved empty, a context is written for the person.
+
+## Field context
+
+`fields.description` is a field's context: one line that says what its value is ("Amount in ringgit, digits only", "Day the bill is due"). The capture's EXTRACT step reads it to know what goes in the field, so every field has one.
+
+- The database refuses an empty one: `fields_description_nonempty` (`CHECK (description <> '') NOT VALID`, `drizzle/0007_fields_description_nonempty.sql`), and the column has no default. NOT VALID: rows from before keep their empty context until it is filled; only new and changed rows are checked.
+- Every write path writes one. A build's blueprint schema has `minLength: 1` (and `lintBlueprint` refuses one of only spaces), so a build without one gets the repair turn; the insert falls back to the label. Templates go through the same schema (`checkTemplateSpec`); an app exported as a template gives a blank context its label, and a stored spec from before is read the same way. `addField` keeps the person's words when they give any, else writes one.
+- Written for the person by `src/lib/ai/field-context.ts`: one short Qwen call (`QWEN_MODEL_EXTRACT`, `src/prompts/PROMPTS-FIELD-CONTEXT`) from the app's and table's names and descriptions, the field's name, type, choices, unit and currency, and the table's other fields. It runs before the write's transaction, so no lock is held while the model answers. When the model fails, the label is stored.
+- `ensureFieldContexts(tenantId, collectionId)` fills the blank contexts of one table (rows from before the constraint): it saves each line only where the context is still blank, drops the tenant's cached schema, and returns the table's fields with the label standing in for any it could not write (those stay blank in the database; this process does not ask for them again for `FIELD_CONTEXT_RETRY_MS`, 10 minutes, so a writer that keeps failing is not paid for by every capture). Two runs at once in one process share one; across processes the first saved line wins. It runs before EXTRACT reads a table that has a blank context: the speculative guess (started beside DECIDE), the winning table, the held capture's top table, and `confirmCapture` when it extracts for the table the person chose. On a capture's path the wait is bounded (`FIELD_CONTEXT_WAIT_MS`, 1.5 s, `src/lib/ingest/read-entry.ts` `withContexts`): past it, or when the run fails, a blank context reads as the field's label for that capture and the run goes on in the background.
+- Edited in the Structure view: the context is the line under each column's name (web `SchemaEditor`, the phone's `CollectionSchema`); click or tap it to edit, and Save. The add-column forms keep it optional for the person, with a hint that it is written for them when left empty.
 
 ## Reading records: each component fetches only what it draws
 

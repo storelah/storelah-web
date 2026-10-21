@@ -14,7 +14,7 @@
  * role `app_user`, which cannot bypass RLS.
  */
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, date, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, check, date, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { APP_COLORS, CAPTURE_STAGES, CAPTURE_STATUSES, FIELD_TYPES, TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX, TEMPLATE_STATUSES, USER_ROLES } from "@storelah/shared/domain/enums";
 import type { CaptureStageDetail, FieldOptions } from "@storelah/shared/domain/enums";
 
@@ -156,11 +156,19 @@ export const fields = pgTable(
     /** Reserved. Nothing sets it: every field is optional and a value that was not given is stored as null. */
     required: boolean("required").notNull().default(false),
     options: jsonb("options").$type<FieldOptions>().notNull().default({}),
-    /** Hint for the extraction model, e.g. "amount in ringgit, digits only". */
-    description: text("description").notNull().default(""),
+    /**
+     * The field's context: one line saying what its value is ("Amount in ringgit, digits only"), the hint the capture's
+     * EXTRACT model fills it from. Mandatory: no default, and `fields_description_nonempty` refuses an empty one (NOT
+     * VALID, so rows from before it stay until src/lib/ai/field-context.ts ensureFieldContexts fills them).
+     */
+    description: text("description").notNull(),
     position: integer("position").notNull().default(0),
   },
-  (t) => [uniqueIndex("fields_collection_key").on(t.collectionId, t.key), tenantPolicy("fields", [["collection_id", "collections"]])],
+  (t) => [
+    uniqueIndex("fields_collection_key").on(t.collectionId, t.key),
+    tenantPolicy("fields", [["collection_id", "collections"]]),
+    check("fields_description_nonempty", sql`${t.description} <> ''`),
+  ],
 ).enableRLS();
 
 /** One entry in a collection. Values keyed by field key. */
@@ -317,6 +325,9 @@ export const captures = pgTable(
     uniqueIndex("captures_tenant_client_key").on(t.tenantId, t.clientKey),
     // The resume sweep reads only unfinished rows; partial, so it stays tiny.
     index("captures_processing").on(t.updatedAt).where(sql`status = 'processing'`),
+    // The Unsaved count (apps.ts unsavedCount, the Expo app's red dot, read with every first page of the log): partial,
+    // so it holds only the captures waiting on the person.
+    index("captures_tenant_unsaved").on(t.tenantId).where(sql`status = 'needs_confirmation'`),
     // No trigram index for memory's `%` lookup (src/lib/ingest/memory.ts): under RLS the planner cannot use one (pg_trgm's
     // operators are not leakproof, so the tenant policy filters first), so the lookup scans the tenant's own captures.
     tenantPolicy("captures", [["collection_id", "collections"]]),
