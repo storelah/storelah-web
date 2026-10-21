@@ -21,24 +21,24 @@ export function Segmented<T extends string>({
   const ink = useInk();
   return (
     <View style={[styles.well, { backgroundColor: ink.surface }]} accessibilityRole="tablist" testID={testID ?? "segmented"}>
-      {options.map((o) => {
-        const on = o.value === value;
+      {options.map(({ value: option, label }) => {
+        const on = option === value;
         return (
           <PressableScale
-            key={o.value}
+            key={option}
             onPress={() => {
-              if (!on) onChange(o.value);
+              if (!on) onChange(option);
             }}
             accessibilityRole="tab"
-            accessibilityLabel={o.label}
+            accessibilityLabel={label}
             accessibilityState={{ selected: on }}
             feedback="opacity"
             haptic={on ? undefined : "selection"}
             style={[styles.segment, on ? [styles.on, { backgroundColor: ink.bg, borderColor: ink.line }] : null]}
-            testID={`segment-${o.value}`}
+            testID={`segment-${option}`}
           >
             <Text tone={on ? "ink" : "ink2"} style={TEXT.label} numberOfLines={1}>
-              {o.label}
+              {label}
             </Text>
           </PressableScale>
         );
