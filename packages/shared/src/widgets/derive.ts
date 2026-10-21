@@ -190,6 +190,17 @@ export function openLeft(data: { kind: "open_items" | "item_board"; items: ItemR
 }
 
 /**
+ * Whether a to-do widget's read holds fewer open rows than the table has (the server caps it): the rest are paged.
+ * Counted as openLeft counts: an open_items read sends no done rows, so a done one there is a tick not read back yet
+ * and counts on neither side; an item board's done rows are real, so its open rows are compared with the server's
+ * open total.
+ */
+export function openBeyond(data: { kind: "open_items" | "item_board"; items: ItemRow[]; total: number }): boolean {
+  const held = data.items.filter((i) => !i.done).length;
+  return (data.kind === "open_items" ? openLeft(data) : data.total) > held;
+}
+
+/**
  * A table's own rows (GET /api/collections/:id/rows pages, newest first) as a to-do widget's open items, the way the
  * server's widget read makes them (records.ts itemRows): the title, the due day and, for a datetime, its time in the
  * app's zone, done only when the flag is true. Rows already listed (`except`) and done ones are left out. Home's raised

@@ -67,6 +67,15 @@ describe("months, budget and daily limit", () => {
     assert.deepEqual(D.budgetProgress(3500, 3000).overBy, 500);
   });
 
+  test("openBeyond: more open in the table than the read holds, a tick not read back yet counting on neither side", () => {
+    const rows = (n: number, done = 0) => Array.from({ length: n }, (_, i) => item(`o${i}`, null, { done: i < done }));
+    assert.equal(D.openBeyond({ kind: "open_items", items: rows(50), total: 73 }), true);
+    assert.equal(D.openBeyond({ kind: "open_items", items: rows(5), total: 5 }), false);
+    // Ticked here, the server's total not read again yet: nothing past the read.
+    assert.equal(D.openBeyond({ kind: "open_items", items: rows(5, 1), total: 5 }), false);
+    assert.equal(D.openBeyond({ kind: "item_board", items: rows(8, 3), total: 5 }), false);
+    assert.equal(D.openBeyond({ kind: "item_board", items: rows(8, 3), total: 9 }), true);
+  });
   test("openLeft: the server's open total past its row cap, less ticks not read back yet", () => {
     const open = Array.from({ length: 50 }, (_, i) => ({
       id: `o${i}`,

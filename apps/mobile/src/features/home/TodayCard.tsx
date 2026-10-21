@@ -60,7 +60,7 @@ import {
   type DoneRule,
 } from "@storelah/shared/records/mark-done";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
-import { openItemsFromRows } from "@storelah/shared/widgets/derive";
+import { openBeyond, openItemsFromRows } from "@storelah/shared/widgets/derive";
 import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
 import {
@@ -580,7 +580,7 @@ function useTodayRead(
   // more open ones than the widget's own read sends (the server's `total` past its rows).
   const widgetEntries = widget != null && (widgetData == null || widgetData.kind === "entries");
   const widgetTodos = widgetData && (widgetData.kind === "open_items" || widgetData.kind === "item_board") ? widgetData : null;
-  const widgetBeyond = !!widgetTodos && widgetTodos.total > widgetTodos.items.filter((i) => !i.done).length;
+  const widgetBeyond = !!widgetTodos && openBeyond(widgetTodos);
   const last = due.at(-1);
   // The card's window holds more than it lists: the rest are read past its last row.
   const beyond = !!last && last.total > due.length;
