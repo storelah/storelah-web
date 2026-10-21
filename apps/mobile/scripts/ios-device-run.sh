@@ -68,14 +68,17 @@ fi
 # --- The connected iPhone: physical (not a simulator), paired, from devicectl's JSON.
 JSON="$(mktemp)"
 trap 'rm -f "$JSON"' EXIT
-if ! xcrun devicectl list devices --json-output "$JSON" >/dev/null 2>&1; then
-  echo "xcrun devicectl failed: is Xcode (15 or later) installed and selected (xcode-select -p)?" >&2
-  exit 1
-fi
-DEVICE=$(node -e '
+# Prints "connected<TAB>id<TAB>udid<TAB>name" for the first connected iPhone, else "asleep<TAB>udid" for each paired
+# iPhone that is reachable but has no tunnel yet.
+find_device() {
+  if ! xcrun devicectl list devices --json-output "$JSON" >/dev/null 2>&1; then
+    echo "xcrun devicectl failed: is Xcode (15 or later) installed and selected (xcode-select -p)?" >&2
+    exit 1
+  fi
+  node -e '
 const devices = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).result?.devices ?? [];
 const want = process.argv[2];
-const pick = devices
+const phones = devices
   .map((d) => {
     const p = d.properties ?? {};
     const hw = p.hardware ?? d.hardwareProperties ?? {};
@@ -84,16 +87,33 @@ const pick = devices
     return { id: d.identifier, udid: hw.udid, name, hw, conn };
   })
   .filter((d) => d.hw.platform === "iOS" && d.hw.deviceType === "iPhone" && d.hw.reality !== "simulated" && d.udid)
-  // devicectl also lists every iPhone this Mac ever paired with; offline ones have no tunnel.
-  .filter((d) => d.conn.tunnelState !== "unavailable" && !["disconnected", "unavailable"].includes(d.conn.state))
-  .filter((d) => (want ? d.id === want || d.udid === want : d.conn.pairingState === "paired"))[0];
-if (pick) console.log([pick.id, pick.udid, pick.name].join("\t"));
-' "$JSON" "${IOS_DEVICE_ID:-}")
+  .filter((d) => (want ? d.id === want || d.udid === want : d.conn.pairingState === "paired"))
+  // devicectl also lists every iPhone this Mac ever paired with; those out of reach report the tunnel "unavailable".
+  .filter((d) => d.conn.tunnelState !== "unavailable");
+const pick = phones.find((d) => !["disconnected", "unavailable"].includes(d.conn.state));
+if (pick) console.log(["connected", pick.id, pick.udid, pick.name].join("\t"));
+else for (const d of phones) console.log(["asleep", d.udid].join("\t"));
+' "$JSON" "${IOS_DEVICE_ID:-}"
+}
+# A plugged-in, trusted iPhone often lists as "disconnected": `list devices` never opens the CoreDevice tunnel, only
+# a request to the phone itself does. So ask each such phone for its details, which opens the tunnel, and look again.
+FOUND=$(find_device)
+for attempt in 1 2 3; do
+  case "$FOUND" in connected*) break ;; esac
+  [ "$attempt" = 1 ] && echo "waking the iPhone connection…"
+  for udid in $(printf '%s\n' "$FOUND" | grep '^asleep' | cut -f2); do
+    xcrun devicectl device info details --timeout 20 --device "$udid" >/dev/null 2>&1 || true
+  done
+  [ -z "$FOUND" ] && [ "$attempt" -lt 3 ] && sleep 2
+  FOUND=$(find_device)
+done
+DEVICE=$(printf '%s\n' "$FOUND" | grep '^connected' | cut -f2- || true)
 if [ -z "$DEVICE" ]; then
   cat >&2 <<'EOF'
 No connected iPhone found.
 Plug the iPhone in with a cable, unlock it and tap "Trust This Computer"; enable Settings > Privacy & Security >
-Developer Mode (the phone restarts). Check it shows up with: xcrun devicectl list devices
+Developer Mode (the phone restarts). If the cable only charges, try another. Check it shows up as "connected" with:
+  xcrun devicectl list devices
 EOF
   exit 1
 fi
@@ -147,10 +167,31 @@ fi
 
 # --- Install and open.
 xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH"
+# Its own file: in a --debug run this is called after the main shell removed $JSON and exec'd Metro.
+phone_locked() {
+  lock_json="$(mktemp)"
+  xcrun devicectl device info lockState --timeout 20 --device "$DEVICE_ID" --json-output "$lock_json" >/dev/null 2>&1 &&
+    locked=$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).result?.passcodeRequired))' "$lock_json") ||
+    locked=unknown
+  rm -f "$lock_json"
+  [ "$locked" = true ]
+}
+# iOS refuses to open an app on a locked phone, and it usually locks itself during the build: wait up to 3 min.
 launch() {
-  if ! xcrun devicectl device process launch --terminate-existing --device "$DEVICE_ID" "$@" "$BUNDLE_ID" >/dev/null; then
-    echo "installed, but could not open it: on the iPhone trust the developer in Settings > General >" >&2
-    echo "VPN & Device Management, then open Storelah from the Home Screen." >&2
+  i=0
+  while phone_locked && [ "$i" -lt 90 ]; do
+    [ "$i" = 0 ] && echo "unlock $DEVICE_NAME to open Storelah…"
+    i=$((i + 1))
+    sleep 2
+  done
+  if ! ERR=$(xcrun devicectl device process launch --terminate-existing --device "$DEVICE_ID" "$@" "$BUNDLE_ID" 2>&1 >/dev/null); then
+    if printf '%s' "$ERR" | grep -q Locked; then
+      echo "installed, but the iPhone stayed locked: unlock it and open Storelah from the Home Screen." >&2
+    else
+      printf '%s\n' "$ERR" | grep -E "ERROR|Reason" >&2 || true
+      echo "installed, but could not open it: on the iPhone trust the developer in Settings > General >" >&2
+      echo "VPN & Device Management, then open Storelah from the Home Screen." >&2
+    fi
     return 1
   fi
   echo "opened $BUNDLE_ID on $DEVICE_NAME"
