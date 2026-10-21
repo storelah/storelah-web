@@ -29,6 +29,7 @@ export function OpenItemsKind({ cfg, data, ctx, look, title }: KindProps<"open_i
       empty={shown.length === 0}
       emptyText={data.any ? "All done" : undefined}
       bare={look.bare}
+      tight
       testID={`widget-${ctx.componentId}`}
     >
       <View accessibilityRole="list">

@@ -17,7 +17,7 @@ test("every kind has defaults on both surfaces", () => {
 
 test("defaults per kind, the config's keys over them, home's order left out", () => {
   const bars = { collection: "x", kind: "daily_bars", home: { order: 2 } } as WidgetConfig;
-  assert.deepEqual(surfaceOf(bars, "home"), { valueLabels: "today", height: 56 });
+  assert.deepEqual(surfaceOf(bars, "home"), { valueLabels: "today", height: 72 });
   assert.deepEqual(surfaceOf(bars, "page"), { valueLabels: "all", height: 120 });
   assert.deepEqual(surfaceOf({ ...bars, home: { order: 2, height: 80 } }, "home"), {
     valueLabels: "today",
@@ -31,7 +31,7 @@ test("defaults per kind, the config's keys over them, home's order left out", ()
   assert.deepEqual(surfaceOf({ collection: "x", kind: "week_bars", home: { order: 1 } }, "home"), {
     layout: "inline",
     valueLabels: "none",
-    height: 40,
+    height: 28,
   });
 });
 

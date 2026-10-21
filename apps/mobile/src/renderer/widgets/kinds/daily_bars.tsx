@@ -32,7 +32,7 @@ export function DailyBarsKind({ cfg, data, ctx, look, title }: KindProps<"daily_
         highlight={perDay != null ? "over_limit" : "none"}
         valueLabels={look.valueLabels}
         format={fmt.bare}
-        height={look.height ?? 56}
+        height={look.height ?? 72}
         accessibilityLabel={`${title}: ${spoken}`}
       />
     </StatCard>

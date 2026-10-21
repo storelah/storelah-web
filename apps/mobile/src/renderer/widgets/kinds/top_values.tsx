@@ -14,7 +14,7 @@ export function TopValuesKind({ cfg, data, ctx, look, title }: KindProps<"top_va
   const groupField = ctx.field(cfg.groupBy);
   const bests = personalBests(data.tops, { today: ctx.today, limit: look.rows ?? 3, recentDays: cfg.recentDays });
   return (
-    <StatCard title={title} empty={bests.length === 0} bare={look.bare} testID={`widget-${ctx.componentId}`}>
+    <StatCard title={title} empty={bests.length === 0} bare={look.bare} tight testID={`widget-${ctx.componentId}`}>
       <View accessibilityRole="list">
         {bests.map(({ group, day, value, recent }, i) => (
           <EntryRow

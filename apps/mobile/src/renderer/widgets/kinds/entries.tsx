@@ -1,10 +1,11 @@
 // entries: the newest entries as rows: the title, a grey detail line ("Food · Cash", "Chest · 6 exercises") and the
 // value at the end. On the page with `groupByDay` they sit under day headings (Today, Yesterday, 19 Oct) and the
 // headings stand in for the title; `bare` draws them straight on the page, else in the grey card.
-import { Fragment } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { entryGroups } from "@storelah/shared/widgets/derive";
+
+import { WIDGET } from "@/ui/tokens";
 
 import { EmptyLine, EntryRow, SectionHeader, StatCard } from "../../blocks";
 import { entryLine, type EntryLine } from "../lines";
@@ -30,11 +31,11 @@ export function EntriesKind({ cfg, data, ctx, look, title, on }: KindProps<"entr
     lines.length === 0 ? (
       <EmptyLine />
     ) : grouped ? (
-      entryGroups(lines, (l) => l.day ?? "", ctx.today).map((g) => (
-        <Fragment key={g.key}>
+      entryGroups(lines, (l) => l.day ?? "", ctx.today).map((g, i) => (
+        <View key={g.key} style={i > 0 ? styles.group : undefined}>
           <SectionHeader label={g.label} />
           <View>{rows(g.rows)}</View>
-        </Fragment>
+        </View>
       ))
     ) : (
       rows(lines)
@@ -53,3 +54,6 @@ export function EntriesKind({ cfg, data, ctx, look, title, on }: KindProps<"entr
     </StatCard>
   );
 }
+
+// The page's gap between one day's rows and the next day's head (the head adds its own step above it).
+const styles = StyleSheet.create({ group: { marginTop: WIDGET.section.groupGap } });

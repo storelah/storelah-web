@@ -20,7 +20,7 @@ export function WeekBarsKind({ cfg, data, ctx, look, title }: KindProps<"week_ba
       highlight="timeline"
       valueLabels={look.valueLabels}
       format={fmt.bare}
-      height={look.height ?? (inline ? 40 : 140)}
+      height={look.height ?? (inline ? 28 : 72)}
       layout={inline ? "inline" : "fill"}
       accessibilityLabel={`${title}: ${days.map(({ day, value }) => `${day} ${fmt.full(value)}`).join(", ")}`}
     />

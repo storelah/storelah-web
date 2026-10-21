@@ -30,6 +30,7 @@ export function HeatmapKind({ cfg, data, ctx, look, title, on }: KindProps<"heat
       }
       empty={active === 0}
       bare={look.bare}
+      tight={!!look.cell}
       testID={`widget-${ctx.componentId}`}
     >
       <Heatmap

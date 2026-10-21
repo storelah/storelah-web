@@ -1,13 +1,13 @@
 // item_board: every to-do, by when it is due. A segmented control picks Today (overdue, today), Upcoming (tomorrow,
 // later) or Done; each section has its heading and count ("Overdue (1)" with the count in red) over plain rows parted
 // by hairlines: a tick box, the title and its time. Ticking one completes it (or, under Done, opens it again).
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { boardSections, dueText, type BoardSectionKey } from "@storelah/shared/widgets/derive";
 
 import { useNow } from "@/lib/now";
-import { SPACE } from "@/ui/tokens";
+import { WIDGET } from "@/ui/tokens";
 
 import { EmptyLine, Segmented, SectionHeader, StatCard, TaskRow } from "../../blocks";
 import { itemTitle } from "../lines";
@@ -41,12 +41,14 @@ export function ItemBoardKind({ cfg, data, ctx, look, title }: KindProps<"item_b
     <View style={styles.board} testID={`widget-${ctx.componentId}-board`}>
       <Segmented options={SEGMENTS} value={segment} onChange={setSegment} testID="board-segments" />
       {sections.length === 0 ? (
-        <EmptyLine />
+        <View style={styles.section}>
+          <EmptyLine />
+        </View>
       ) : (
         sections.map((s) => {
           const items = s.items.slice(0, look.rows ?? s.items.length);
           return (
-            <Fragment key={s.key}>
+            <View key={s.key} style={styles.section}>
               <SectionHeader label={SECTION_LABEL[s.key]} count={s.count} countTone={s.key === "overdue" ? "bad" : "ink2"} />
               <View accessibilityRole="list" testID={`board-${s.key}`}>
                 {items.map((item, i) => {
@@ -72,7 +74,7 @@ export function ItemBoardKind({ cfg, data, ctx, look, title }: KindProps<"item_b
                   );
                 })}
               </View>
-            </Fragment>
+            </View>
           );
         })
       )}
@@ -86,4 +88,5 @@ export function ItemBoardKind({ cfg, data, ctx, look, title }: KindProps<"item_b
   );
 }
 
-const styles = StyleSheet.create({ board: { gap: SPACE.sm } });
+// The page's gap before each section (its head adds its own step above it), as between the page's cards.
+const styles = StyleSheet.create({ board: { gap: 0 }, section: { marginTop: WIDGET.section.groupGap } });

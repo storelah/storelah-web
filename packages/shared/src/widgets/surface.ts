@@ -9,12 +9,12 @@ export type Surface = "home" | "page";
 /** Each kind's look on each surface when the config says nothing: Home compact, the page roomier. */
 const DEFAULTS: Record<WidgetKind, Record<Surface, WidgetSurface>> = {
   total: { home: { caption: ["of_limit", "days_left"] }, page: { caption: ["of_limit", "left", "days_left"] } },
-  daily_bars: { home: { valueLabels: "today", height: 56 }, page: { valueLabels: "all", height: 120 } },
+  daily_bars: { home: { valueLabels: "today", height: 72 }, page: { valueLabels: "all", height: 120 } },
   group_share: { home: { rows: 3 }, page: { rows: 4 } },
   entries: { home: { rows: 3 }, page: { rows: 20 } },
   open_items: { home: { rows: 3 }, page: { rows: 10 } },
   item_board: { home: { rows: 3 }, page: { rows: 50, bare: true } },
-  week_bars: { home: { layout: "inline", valueLabels: "none", height: 40 }, page: { valueLabels: "all", height: 140 } },
+  week_bars: { home: { layout: "inline", valueLabels: "none", height: 28 }, page: { valueLabels: "all", height: 72 } },
   week_days: { home: {}, page: {} },
   heatmap: { home: { weeks: 26, cell: 11, gap: 2 }, page: { weeks: 12, gap: 3, scale: true } },
   top_values: { home: { rows: 3 }, page: { rows: 3 } },

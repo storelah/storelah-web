@@ -508,7 +508,7 @@ export const HEAT_RAMP = [COLORS.line, "#bbf7d0", "#4ade80", COLORS.ok] as const
  * checkbox, and the segmented control.
  */
 export const WIDGET = {
-  card: { radius: RADII.lg, padX: GLANCE.pad, padY: GLANCE.padY, bodyGap: SPACE.sm, subtitleGap: 6 },
+  card: { radius: RADII.lg, padX: GLANCE.pad, padY: GLANCE.padY, bodyGap: SPACE.sm, bodyGapTight: SPACE.xs, subtitleGap: 6 },
   progress: { height: 6 },
   bar: {
     /** Bar width: a value over every bar, a value over today's only, a timeline across the card, a timeline inline. */
@@ -525,6 +525,9 @@ export const WIDGET = {
     valueGap: 6,
     labelBand: 22,
     labelBase: 18,
+    /** A timeline's day labels sit closer (M T W …): the band and the baseline under the plot. */
+    labelBandTimeline: 20,
+    labelBaseTimeline: 16,
     limitStroke: 1.5,
     limitDash: "1 4",
   },
@@ -533,6 +536,8 @@ export const WIDGET = {
   category: { padTop: 6, padBottom: 8, barGap: 6, shareWidth: 40 },
   row: { band: 47, page: 56, card: 46 },
   task: { band: 47, page: 56, card: 32, check: { band: 20, page: 20, card: 18 }, gap: { band: SPACE.sm, page: SPACE.md - SPACE.xs, card: 10 } },
+  /** A section's head on the page: its room above (over the page's gap) and to its rows below. */
+  section: { above: SPACE.sm, below: SPACE.xs, groupGap: 12 },
   segmented: { height: 36, pad: 3, radius: 12, innerRadius: 9 },
   /** The ↗ beside a recent personal best. */
   trendIcon: 16,

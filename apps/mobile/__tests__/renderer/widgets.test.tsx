@@ -177,7 +177,7 @@ describe("daily_bars", () => {
     days: 7,
     limit: 3000,
     status: "per_day_limit",
-    home: { order: 2, valueLabels: "today", height: 56 },
+    home: { order: 2, valueLabels: "today", height: 72 },
   };
 
   it("says the daily limit in the corner and labels the last bar Today", () => {
@@ -394,7 +394,7 @@ describe("week_bars", () => {
     goodDirection: "up",
     status: "trend",
     home: { order: 2, layout: "inline", valueLabels: "none" },
-    page: { valueLabels: "all", height: 140 },
+    page: { valueLabels: "all", height: 72 },
   };
   const data: WidgetData = {
     kind: "week_bars",

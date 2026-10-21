@@ -79,7 +79,8 @@ export function BarChart({
   const radius = bw >= B.width.some ? B.radius : B.radiusSmall;
   const stub = timeline ? B.stubTimeline : B.stub;
   const top = valueLabels === "none" ? 0 : B.valueBand;
-  const bottom = labels.length > 0 ? B.labelBand : 0;
+  const bottom = labels.length > 0 ? (timeline ? B.labelBandTimeline : B.labelBand) : 0;
+  const labelBase = timeline ? B.labelBaseTimeline : B.labelBase;
   const showLimit = highlight === "over_limit" && limit != null && limit > 0;
   const max = Math.max(...values, showLimit ? (limit as number) : 0);
   const y = (v: number) => top + height - (v / max) * height;
@@ -155,7 +156,7 @@ export function BarChart({
                   key={`l${i}`}
                   testID={`bar-label-${i}`}
                   x={cx}
-                  y={top + height + B.labelBase}
+                  y={top + height + labelBase}
                   textAnchor="middle"
                   fontFamily={i === todayIndex ? FONTS.medium : FONTS.regular}
                   fontSize={TYPE.sm}

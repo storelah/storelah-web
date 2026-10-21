@@ -27,6 +27,8 @@ export type StatCardProps = {
   empty?: boolean;
   emptyText?: string;
   bare?: boolean;
+  /** The visual sits closer over the figure or title (a list of rows, a small heatmap): half the usual gap. */
+  tight?: boolean;
   children?: ReactNode;
   testID?: string;
 };
@@ -43,6 +45,7 @@ export function StatCard({
   empty = false,
   emptyText,
   bare = false,
+  tight = false,
   children,
   testID,
 }: StatCardProps) {
@@ -60,7 +63,7 @@ export function StatCard({
       ) : (
         figure
       )}
-      {body ? <View style={styles.body}>{body}</View> : null}
+      {body ? <View style={tight ? styles.bodyTight : styles.body}>{body}</View> : null}
       {subtitle ? (
         <Text tone="ink3" style={[GLANCE_TEXT.line, styles.subtitle]} numberOfLines={1} testID="stat-subtitle">
           {subtitle}
@@ -80,5 +83,6 @@ const styles = StyleSheet.create({
   inline: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
   inlineFigure: { flexShrink: 1 },
   body: { marginTop: WIDGET.card.bodyGap },
+  bodyTight: { marginTop: WIDGET.card.bodyGapTight },
   subtitle: { marginTop: WIDGET.card.subtitleGap },
 });

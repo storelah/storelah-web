@@ -81,7 +81,7 @@ export const FINANCE: TemplateComponent[] = [
     days: 7,
     limit: 3000,
     status: "per_day_limit",
-    home: { order: 2, valueLabels: "today", height: 56 },
+    home: { order: 2, valueLabels: "today", height: 72 },
     page: { valueLabels: "all", height: 120 },
   }),
   w("By category", {
@@ -133,7 +133,7 @@ export const TODO: TemplateComponent[] = [
     goodDirection: "up",
     status: "trend",
     home: { order: 2, layout: "inline", valueLabels: "none" },
-    page: { valueLabels: "all", height: 140 },
+    page: { valueLabels: "all", height: 72 },
   }),
 ];
 export const EXERCISE: TemplateComponent[] = [
