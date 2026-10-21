@@ -518,6 +518,17 @@ describe("heatmap", () => {
     expect(screen.getByLabelText(/on the 25 weeks before$/)).toBeOnTheScreen();
   });
 
+  it("draws workouts logged without minutes in the lowest shade, not Nothing yet", () => {
+    draw(workouts, cfg, { kind: "heatmap", days: [{ day: TODAY, count: 1, value: 0 }, { day: day(-1), count: 1, value: 0 }] }, { title: "Last 6 months" });
+    expect(screen.queryByText("Nothing yet")).toBeNull();
+    expect(screen.getByLabelText(/2 active days$/)).toBeOnTheScreen();
+    act(() => {
+      fireEvent(screen.getByTestId("heatmap"), "layout", { nativeEvent: { layout: { width: 329, height: 204 } } });
+    });
+    // Both days in the lowest shade.
+    expect(screen.getAllByTestId("heat-1")).toHaveLength(2);
+  });
+
   it("says Nothing yet with no workouts", () => {
     draw(workouts, cfg, { kind: "heatmap", days: [] }, { home: true });
     expect(screen.getByText("Nothing yet")).toBeOnTheScreen();

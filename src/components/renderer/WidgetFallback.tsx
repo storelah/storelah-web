@@ -55,7 +55,8 @@ export function WidgetFallback({
   const { value, caption } = widgetHeadline(config, data, today);
   const money = config.aggregate !== "count" ? field(config.field) : undefined;
   const shown = value === null ? null : money ? shortValue(value, money) : shortNumber(value);
-  const empty = widgetIsEmpty(config, data);
+  // Given today, a heatmap counts only the weeks it is titled by, as the phone draws them.
+  const empty = widgetIsEmpty(config, data, today);
   return <Stat label={name} value={shown ? <Short {...shown} /> : "–"} sub={empty ? emptyText(data) : caption} />;
 }
 

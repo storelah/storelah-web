@@ -368,9 +368,41 @@ describe("heatmap", () => {
     // Small counts: one step per count (1, 2, 3, 4+), spread over three shades.
     assert.deepEqual([1, 2, 3, 4, 7].map(D.heatLevels([1, 1, 2, 3, 4], 3, true)), [1, 2, 2, 3, 3]);
   });
-  test("activeDays counts the days with anything", () => {
-    assert.equal(D.activeDays([0, 30, 0, 5]), 2);
+  test("activeDays counts the days with anything, an entry without minutes included", () => {
+    const cell = (value: number, count: number) => ({ value, count });
+    assert.equal(D.activeDays([cell(0, 0), cell(30, 1), cell(0, 0), cell(5, 1)]), 2);
+    assert.equal(D.activeDays([cell(0, 1), cell(0, 2)]), 2);
     assert.equal(D.activeDays([]), 0);
+  });
+  test("heatCellLevels: workouts without minutes get the lowest shade; bigger days keep the higher ones", () => {
+    // Two workouts this week logged without a duration ("did leg day"): summed 0, but there.
+    const blank = D.heatWeeks(TODAY, 2, [b("2026-10-19", 1, 0), b("2026-10-20", 2, 0)]).columns;
+    const levels = D.heatCellLevels(blank);
+    assert.deepEqual(levels[1], [1, 1, 0, -1, -1, -1, -1]);
+    assert.equal(D.activeDays(blank.flat()), 2);
+    // A mix: the blank day is the palest, the longer days darker.
+    const mix = D.heatWeeks(TODAY, 2, [
+      b("2026-10-12", 1, 0),
+      b("2026-10-13", 1, 30),
+      b("2026-10-14", 1, 30),
+      b("2026-10-19", 1, 90),
+    ]).columns;
+    const ml = D.heatCellLevels(mix);
+    assert.deepEqual([ml[0][0], ml[0][1], ml[0][2], ml[1][0]], [1, 2, 2, 3]);
+    assert.equal(D.activeDays(mix.flat()), 4);
+  });
+  test("widgetIsEmpty: a heatmap with entries but no minutes is not empty; given today, only its own weeks count", () => {
+    const heat = {
+      collection: "workouts",
+      kind: "heatmap",
+      aggregate: "sum",
+      field: "duration",
+      page: { weeks: 12 },
+    } as WidgetConfig;
+    assert.equal(D.widgetIsEmpty(heat, { kind: "heatmap", days: [b("2026-10-20", 1, 0)] }, TODAY), false);
+    // Only a day long before the card's 12 weeks: nothing in them.
+    assert.equal(D.widgetIsEmpty(heat, { kind: "heatmap", days: [b("2026-03-02", 1, 50)] }, TODAY), true);
+    assert.equal(D.widgetIsEmpty(heat, { kind: "heatmap", days: [b("2026-03-02", 1, 50)] }), false);
   });
   test("windowTrendTotals: the window and the same span before it", () => {
     // 2 weeks to Wed 21 Oct: Mon 12 Oct .. 21 Oct (10 days); before: 2 .. 11 Oct.

@@ -367,17 +367,21 @@ const MONTH_LABEL_GAP = 3;
  * and the column each month's label starts at: the first column whose Monday is in that month. The first column's
  * month is only labelled when the next label is MONTH_LABEL_GAP or more columns away.
  */
+/** A heatmap day: what it summed (or counted), how many entries it held, and whether it is still to come. */
+export type HeatCell = { day: string; value: number; count: number; future: boolean };
+
 export function heatWeeks(
   today: string,
   weeks: number,
   buckets: DayBucket[],
-): { columns: { day: string; value: number; future: boolean }[][]; months: { col: number; label: string }[] } {
-  const byDay = new Map(buckets.map((b) => [b.day, b.value]));
+): { columns: HeatCell[][]; months: { col: number; label: string }[] } {
+  const byDay = new Map(buckets.map((b) => [b.day, b]));
   const first = addDays(mondayOf(today), -7 * (Math.max(1, weeks) - 1));
   const columns = Array.from({ length: Math.max(1, weeks) }, (_, c) =>
     Array.from({ length: 7 }, (_, r) => {
       const day = addDays(first, c * 7 + r);
-      return { day, value: byDay.get(day) ?? 0, future: day > today };
+      const b = byDay.get(day);
+      return { day, value: b?.value ?? 0, count: b?.count ?? 0, future: day > today };
     }),
   );
   const starts: { col: number; label: string }[] = [];
@@ -421,9 +425,27 @@ export function heatLevels(values: number[], levels = 3, whole = false): (v: num
   };
 }
 
-/** How many days in `values` had anything (a heatmap's active days: none means "Nothing yet"). */
-export function activeDays(values: readonly number[]): number {
-  return values.filter((v) => v > 0).length;
+/** A day with anything logged: an entry, even one whose summed field was left blank ("did leg day", no minutes). */
+const isActive = (c: { value: number; count: number }) => c.count > 0 || c.value > 0;
+
+/** How many days held anything (a heatmap's active days: none means "Nothing yet"). */
+export function activeDays(cells: readonly { value: number; count: number }[]): number {
+  return cells.filter(isActive).length;
+}
+
+/**
+ * Each cell's shade on the heatmap's columns: -1 for a day to come, 0 for none, else 1..3 by its value among the
+ * active days' (heatLevels); a day with entries but nothing summed (a workout logged without minutes) still gets the
+ * lowest shade, so it shows.
+ */
+export function heatCellLevels(columns: readonly (readonly HeatCell[])[], whole = false): number[][] {
+  const past = columns.flat().filter((c) => !c.future);
+  const level = heatLevels(
+    past.map((c) => c.value),
+    3,
+    whole,
+  );
+  return columns.map((col) => col.map((c) => (c.future ? -1 : isActive(c) ? Math.max(1, level(c.value)) : 0)));
 }
 
 /**
@@ -576,15 +598,17 @@ export function boardEmptyText(data: WidgetData, segment: "today" | "upcoming" |
  * Whether the card has nothing to draw: "Nothing yet" instead of bars, cells or rows. A threshold figure (total,
  * week_days) still shows its real 0 beside it; this says only that its visual has nothing behind it.
  */
-export function widgetIsEmpty(cfg: WidgetConfig, data: WidgetData): boolean {
-  void cfg;
+export function widgetIsEmpty(cfg: WidgetConfig, data: WidgetData, today?: string): boolean {
   switch (data.kind) {
     case "total":
       return data.count === 0;
     case "daily_bars":
     case "week_bars":
-    case "heatmap":
-      return !data.days.some((d) => d.count > 0 || d.value !== 0);
+    case "heatmap": {
+      // Within the weeks the card spans, given today (the phone draws those): any day with an entry, minutes or not.
+      const shown = today ? heatWeeks(today, heatmapWeeks(cfg), data.days).columns.flat() : data.days;
+      return !shown.some((d) => d.count > 0 || d.value !== 0);
+    }
     case "week_days":
       return data.streak.lastDay === null && !data.days.some((d) => d.count > 0);
     case "group_share":
