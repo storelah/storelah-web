@@ -274,7 +274,7 @@ describe("pagedTodoList: the raised band's pages past a to-do widget's read", ()
   it("a to-do checked off with the band down is done in the cached pages (useUpdateRecord patches them): not shown when raised", () => {
     const ticked = patchRowPages(cached, "X", { done: true })!;
     expect(ids(ticked)).toEqual(["Y", "a"]);
-    // Undo patches it back: open again in the pages, listed again.
+    // A refused save patches it back: open again in the pages, listed again.
     expect(ids(patchRowPages(ticked, "X", { done: false })!)).toEqual(["X", "Y", "a"]);
   });
 });

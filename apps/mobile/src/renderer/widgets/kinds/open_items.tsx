@@ -17,7 +17,7 @@ import type { KindProps } from "./types";
 export function OpenItemsKind({ cfg, data, ctx, look, title }: KindProps<"open_items">) {
   const clock = useNow();
   const now = ctx.now ?? clock;
-  const tick = useTick(cfg, ctx.col);
+  const { tick, marking } = useTick(cfg, ctx.col);
   const { overdue, next } = openItems(data.items, ctx.today);
   const shown = next.slice(0, look.rows ?? 3);
   return (
@@ -43,6 +43,8 @@ export function OpenItemsKind({ cfg, data, ctx, look, title }: KindProps<"open_i
               dueStyle="text"
               done={item.done}
               onToggle={tick ? () => tick(item) : undefined}
+              toggle={{ pendingLabel: marking }}
+              slideOut
               size="card"
               divider={i < shown.length - 1}
               testID={`task-${item.id}`}

@@ -295,8 +295,6 @@ describe("todoList", () => {
       ["Untitled", "", undefined, undefined],
     ]);
     expect(list.items.map((i) => !!i.late)).toEqual([true, true, false, false, false, false]);
-    // Each keeps its stored status: an Undo of marking it done writes it back.
-    expect(list.items.map((i) => i.status)).toEqual(["todo", "todo", "todo", "todo", "todo", "done"]);
   });
 });
 

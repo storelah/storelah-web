@@ -33,7 +33,7 @@ const SECTION_LABEL: Record<BoardSectionKey, string> = {
 export function ItemBoardKind({ cfg, data, ctx, look, title }: KindProps<"item_board">) {
   const clock = useNow();
   const now = ctx.now ?? clock;
-  const tick = useTick(cfg, ctx.col);
+  const { tick, marking } = useTick(cfg, ctx.col);
   const [segment, setSegment] = useState<Segment>("today");
   const sections = boardSections(data.items, segment, ctx.today);
   const size = look.bare ? "page" : "card";
@@ -67,6 +67,8 @@ export function ItemBoardKind({ cfg, data, ctx, look, title }: KindProps<"item_b
                       dueStyle="text"
                       done={item.done}
                       onToggle={tick ? () => tick(item) : undefined}
+                      toggle={{ pendingLabel: marking }}
+                      slideOut
                       size={size}
                       divider={i < items.length - 1}
                       testID={`task-${item.id}`}

@@ -50,6 +50,7 @@ export const ICONS = {
   alert: Alert02Icon,
   apps: DashboardSquare01Icon,
   arrowUp: ArrowUp02Icon,
+  arrowDown: ArrowDown02Icon,
   arrowUpRight: ArrowUpRight01Icon,
   back: ArrowLeft01Icon,
   check: Tick02Icon,

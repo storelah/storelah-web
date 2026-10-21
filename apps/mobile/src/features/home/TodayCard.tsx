@@ -16,10 +16,11 @@
 // table's pages newest first, GET /api/collections/:id/rows, each older entry saying its day).
 //
 // A to-do row's check marks it done when its table can (records/mark-done.ts: the Upcoming card's status field and
-// done value, or a template's to-do widget's done flag and when, never a hard-coded "done"): the check fills with a
-// light tap, the row fades and slides out of the open list, and the entry's status is written at once (PATCH
-// /api/records/:id, the same write as the widget's own tick). Undo is the delete's own pattern on the app page (a
-// banner with Undo that stays until dismissed): it writes back the status the entry had (a flag: open again).
+// done value, or a template's to-do widget's done flag and when, never a hard-coded "done") after the row's own ring
+// (TaskRow): a tap draws a ring round the check like a short timer, the title reading done, and a second tap meanwhile
+// takes it back with nothing saved. When the ring closes the check fills, the entry's status is written (PATCH
+// /api/records/:id, the same write as the widget's own tick) and the row fades and slides out of the open list. So
+// there is nothing to undo: a save the server refuses puts the row back and says so in the quiet toast.
 // An app made from a template lists its band widget's rows (bandSource): a to-do widget's open items, or an entry
 // list's rows. Raised, either goes on through the table's own pages: an entry list always, a to-do widget when the table
 // has more open ones than its read sends (its `total`; the server caps that read), those pages' open rows merged in due
@@ -57,7 +58,7 @@ import {
   flagItem,
   markDoneLabel,
   markedDoneText,
-  undonePatch,
+  markingLabel,
   type DoneRule,
 } from "@storelah/shared/records/mark-done";
 import { openBeyond } from "@storelah/shared/widgets/derive";
@@ -84,7 +85,6 @@ import { TaskRow } from "@/renderer/blocks/TaskRow";
 import { FILED_REST_MS } from "@/store/dock";
 import { useFreshRow } from "@/store/fresh";
 import { mergePending, useRoutedEntries } from "@/store/pending";
-import { Banner } from "@/ui/Banner";
 import { label as platformLabel } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
@@ -187,17 +187,6 @@ type Entry =
   | { key: string; kind: "item"; item: TodayItem; first: boolean }
   | { key: string; kind: "empty" };
 
-/** A to-do just marked done, while its Undo is offered. */
-type Undoing = {
-  /** The table it was checked off in: another table's list offers nothing back. */
-  collectionId: string;
-  id: string;
-  title: string;
-  before: string | null;
-  text: string;
-  done: Promise<boolean>;
-};
-
 export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, room: space, drawer }: Props) {
   const { rows, head, onHead, onRow, row } = useRowRoom(space);
   const open = drawer?.open ?? false;
@@ -233,8 +222,6 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     setLeaving((s) => leavingHeld(s, held));
     setLeft((s) => onlyHeld(s, held));
   }
-  const [undoing, setUndo] = useState<Undoing | null>(null);
-  const undo = undoing?.collectionId === collection.id ? undoing : null;
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     if (!note) return;
@@ -248,45 +235,20 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
       // Kept as the band drew it, and below which rows, so it stays in place through its fade whatever the reads say.
       const above = aboveOf(list, item.id);
       setLeaving((s) => new Map(s).set(item.id, { item, above }));
-      const text = markedDoneText(rule, item.title);
-      AccessibilityInfo.announceForAccessibility(text);
-      // A widget's to-do (a flag rule) shows done at once in every cached widget listing it, the sheet's card too.
+      AccessibilityInfo.announceForAccessibility(markedDoneText(rule, item.title));
+      // Called once the row's ring has closed: the change is made now. A widget's to-do (a flag rule) shows done at
+      // once in every cached widget listing it, the sheet's card too.
       const data = donePatch(rule, doneAtNow());
-      const done = change({ id: item.id, collectionId: collection.id, data, item: flagItem(rule, data) })
-        .then(() => true)
-        .catch(() => {
-          // Nothing changed on the server: the row comes back, and nothing is offered back.
-          setLeaving((s) => notLeaving(s, item.id));
-          setLeft((s) => withoutId(s, item.id));
-          setUndo((u) => (u?.id === item.id ? null : u));
-          setNote(`Couldn't mark it ${rule.label}. Try again.`);
-          haptic.error();
-          return false;
-        });
-      setUndo({ collectionId: collection.id, id: item.id, title: item.title, before: item.status ?? null, text, done });
+      change({ id: item.id, collectionId: collection.id, data, item: flagItem(rule, data) }).catch(() => {
+        // Nothing changed on the server: the row comes back, open, and the quiet toast says so.
+        setLeaving((s) => notLeaving(s, item.id));
+        setLeft((s) => withoutId(s, item.id));
+        setNote(`Couldn't mark it ${rule.label}. Try again.`);
+        haptic.error();
+      });
     },
     [rule, change, collection.id, list],
   );
-
-  const onUndo = useCallback(async () => {
-    const u = undo;
-    setUndo(null);
-    if (!u || !rule) return;
-    // A change still on its way is waited for: what it wrote is what comes back.
-    if (!(await u.done)) return;
-    setLeaving((s) => notLeaving(s, u.id));
-    setLeft((s) => withoutId(s, u.id));
-    try {
-      const data = undonePatch(rule, u.before);
-      await change({ id: u.id, collectionId: u.collectionId, data, item: flagItem(rule, data) });
-      haptic.success();
-      AccessibilityInfo.announceForAccessibility(`${u.title} is open again`);
-    } catch {
-      setLeft((s) => withId(s, u.id));
-      setNote("Couldn't undo it. Try again.");
-      haptic.error();
-    }
-  }, [undo, rule, change]);
 
   /** A checked row has faded out: it leaves the list, the rows under it closing up. */
   const onLeft = useCallback(
@@ -308,7 +270,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   /**
    * A row's fade stopped without finishing (`unmounted`: its row went; else its animation was cancelled): once no drawn
    * row is fading it (checked a moment later, so a remount that starts it over keeps it), it is no longer on its way
-   * out, nothing pins it any more and the reads decide. After onLeft or an Undo it is already gone from `leaving`.
+   * out, nothing pins it any more and the reads decide. After onLeft or a refused save it is already gone from `leaving`.
    */
   const onStop = useCallback((id: string, unmounted: boolean) => {
     if (unmounted) fading.current.set(id, Math.max(0, (fading.current.get(id) ?? 0) - 1));
@@ -474,19 +436,6 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
             <Icon name="chevronRight" size={18} tone="ink3" strokeWidth={1.7} />
           </PressableScale>
         </View>
-        {/* The delete's Undo on the app page, for a to-do just checked off: it stays until dismissed. */}
-        {undo ? (
-          <View style={styles.undo}>
-            <Banner
-              tone="info"
-              title={undo.text}
-              verbatim
-              action={{ label: "Undo", onPress: () => void onUndo() }}
-              onDismiss={() => setUndo(null)}
-              testID="home-today-undo"
-            />
-          </View>
-        ) : null}
       </View>
       <View style={{ height: restHeight }}>
         <FlashList
@@ -503,7 +452,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           // Pulled down at its top, the band follows the finger instead of the list bouncing.
           bounces={false}
           overScrollMode="never"
-          // A row put back at the top (a to-do's Undo, a new capture) shows there: FlashList's default would scroll
+          // A row put back at the top (a to-do whose save was refused, a new capture) shows there: FlashList's default would scroll
           // the list down a row to keep the old first row in place, leaving the new one hidden above the card's top.
           maintainVisibleContentPosition={{ disabled: true }}
           showsVerticalScrollIndicator={open}
@@ -774,7 +723,7 @@ const ROW_TONE = { late: "bad", soon: "warn", later: "neutral" } as const satisf
 const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLeft, onStart, onStop, onRemove, onLayout }: ItemRowProps) {
   const fresh = useFreshRow(item.id);
   const reduced = useReducedMotion();
-  // Checked: the filled check rests a moment, then the row fades (and slides, unless Reduce Motion is on) out.
+  // Checked (its ring closed and the change made): the filled check rests a moment, then the row fades (and slides, unless Reduce Motion is on) out.
   const shown = useSharedValue(1);
   useEffect(() => {
     if (!leaving) {
@@ -793,7 +742,7 @@ const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLef
       ),
     );
     // Unmounted (or recycled for another row) mid-fade: never left pinned as leaving, unless the row is drawn again
-    // (a list re-render can remount it, its fade starting over). After onLeft, or an Undo, this changes nothing.
+    // (a list re-render can remount it, its fade starting over). After onLeft, or a refused save, this changes nothing.
     return () => onStop(id, true);
   }, [leaving, item.id, shown, onLeft, onStart, onStop]);
   const leave = useAnimatedStyle(() => ({
@@ -824,6 +773,7 @@ const ItemRow = memo(function ItemRow({ item, todo, rule, leaving, onDone, onLef
             rule
               ? {
                   label: markDoneLabel(rule, item.title),
+                  pendingLabel: markingLabel(rule),
                   disabled: leaving,
                   testID: `home-today-done-${item.id}`,
                   role: "button",
@@ -1028,6 +978,5 @@ const styles = StyleSheet.create({
   bar: { flex: 1 },
   // Over the band's flow: as tall as the rows at rest, as tall as the screen allows once the band is raised.
   list: { position: "absolute", top: 0, left: 0, right: 0 },
-  undo: { paddingBottom: SPACE.sm },
   foot: { minHeight: ROW_HEIGHT, alignItems: "center", justifyContent: "center" },
 });

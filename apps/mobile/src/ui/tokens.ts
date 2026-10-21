@@ -537,7 +537,19 @@ export const WIDGET = {
   heat: { monthBand: 18, monthBandSmall: 14, monthBase: 6, bigCell: 16, radius: 5, radiusSmall: 3, scaleCell: 12, scaleRadius: 3 },
   category: { padTop: 6, padBottom: 8, barGap: 6, shareWidth: 40 },
   row: { band: 47, page: 56, card: 46 },
-  task: { band: 47, page: 56, card: 32, check: { band: 20, page: 20, card: 18 }, gap: { band: SPACE.sm, page: SPACE.md - SPACE.xs, card: 10 } },
+  task: {
+    band: 47,
+    page: 56,
+    card: 32,
+    check: { band: 20, page: 20, card: 18 },
+    gap: { band: SPACE.sm, page: SPACE.md - SPACE.xs, card: 10 },
+    /**
+     * A tick confirms itself: a ring draws round the check for `confirmMs` (a tap meanwhile takes it back), then the
+     * change is made; `ring` is the ring's stroke. Under Reduce Motion the ring stands whole for the same hold.
+     */
+    confirmMs: 2000,
+    ring: 2,
+  },
   /** A section's head on the page: its room above (over the page's gap) and to its rows below. */
   section: { above: SPACE.sm, below: SPACE.xs, groupGap: 12 },
   segmented: { height: 36, pad: 3, radius: 12, innerRadius: 9 },

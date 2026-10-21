@@ -117,3 +117,8 @@ export function markDoneLabel(rule: DoneRule, title: string): string {
 export function markedDoneText(rule: DoneRule, title: string): string {
   return `${title} marked ${rule.label}`;
 }
+
+/** What a screen reader says while a tick's ring runs, before it is saved: "Marking Paid, tap to cancel". */
+export function markingLabel(rule: DoneRule): string {
+  return `Marking ${rule.label}, tap to cancel`;
+}

@@ -244,7 +244,7 @@ export function widgetHeld(
 /**
  * A to-do widget's band list with the table's pages merged in (the band raised and paging past the widget's read):
  * the widget's own rows, then the pages' open rows it does not list, all in due order (widgetList). The cached pages
- * already show a check made here (useUpdateRecord patches them at once, and back on Undo or a refusal), so a to-do
+ * already show a check made here (useUpdateRecord patches them at once, and back on a refusal), so a to-do
  * checked off with the band down is done in them when the band is raised, before they are read again.
  */
 export function pagedTodoList(
@@ -295,8 +295,6 @@ export type TodayItem = {
   late?: boolean;
   /** A to-do's due badge tone (dueBadge: later, soon, late): its badge's colour. */
   due?: DueTone;
-  /** A to-do's stored status value (null for none): what an Undo of marking it done puts back. */
-  status?: string | null;
 };
 
 /** What the Today list holds: a to-do table's open tasks, or any other table's entries. Its head reads "Recently in <app>". */
@@ -323,7 +321,6 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
         trailingLabel: badge?.a11y,
         late: badge?.tone === "late",
         due: badge?.tone,
-        status: r.status,
       };
     }),
   };

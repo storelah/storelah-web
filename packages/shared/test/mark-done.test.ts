@@ -10,6 +10,7 @@ import {
   isDone,
   markDoneLabel,
   markedDoneText,
+  markingLabel,
   undonePatch,
 } from "../src/records/mark-done";
 
@@ -80,6 +81,8 @@ test("the words name the entry and the done choice's label", () => {
   const rule = doneRule({ statusField: "status", doneValue: "paid" }, bills)!;
   assert.equal(markDoneLabel(rule, "TNB"), "Mark TNB Paid");
   assert.equal(markedDoneText(rule, "TNB"), "TNB marked Paid");
+  assert.equal(markingLabel(rule), "Marking Paid, tap to cancel");
+  assert.equal(markingLabel(flagRule({ doneField: "done" })!), "Marking Done, tap to cancel");
 });
 
 test("flagRule: a widget's done flag, and when, from its config; null without a doneField", () => {

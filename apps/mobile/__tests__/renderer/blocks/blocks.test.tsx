@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Line, Rect, Text as SvgText } from "react-native-svg";
 import { Text } from "react-native";
 
@@ -306,12 +306,13 @@ describe("EntryRow", () => {
 });
 
 describe("TaskRow", () => {
-  it("is a checkbox that toggles, with a red late label", () => {
+  it("is a checkbox that toggles, with a red late label", async () => {
     const onToggle = jest.fn();
     render(<TaskRow title="Pay" due={{ label: "Yesterday", tone: "bad" }} dueStyle="text" done={false} onToggle={onToggle} size="card" />);
     const box = screen.getByRole("checkbox", { name: "Pay" });
     expect(box.props.accessibilityState).toMatchObject({ checked: false });
-    activate(box);
+    // Its ring closes at once under the Reanimated mock.
+    await act(async () => activate(box));
     expect(onToggle).toHaveBeenCalledTimes(1);
     expect(flat(screen.getByTestId("task-due").props.style).color).toBe(COLORS.bad);
   });
@@ -320,6 +321,83 @@ describe("TaskRow", () => {
     expect(screen.getByText("1d ago")).toBeOnTheScreen();
     expect(screen.getByTestId("task-check-on", { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Pay" }).props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  /** Holds the ring's timing: it closes only when the test calls the returned function. */
+  function holdRing() {
+    const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
+    const ends: ((finished: boolean) => void)[] = [];
+    const spy = jest.spyOn(R, "withTiming").mockImplementation(((to: number, _c: unknown, done?: (f: boolean) => void) => {
+      if (done) ends.push(done);
+      return to;
+    }) as typeof R.withTiming);
+    return {
+      close: () =>
+        act(async () => {
+          ends.splice(0).forEach((end) => end(true));
+        }),
+      restore: () => spy.mockRestore(),
+    };
+  }
+
+  it("confirms a tick with a timed ring: the title reads done at once, the change is made when the ring closes", async () => {
+    const ring = holdRing();
+    const onToggle = jest.fn();
+    render(
+      <TaskRow
+        title="Pay"
+        dueStyle="text"
+        done={false}
+        onToggle={onToggle}
+        toggle={{ pendingLabel: "Marking Done, tap to cancel" }}
+        size="card"
+      />,
+    );
+    await act(async () => activate(screen.getByRole("checkbox", { name: "Pay" })));
+    // Running: the ring is drawn, the title struck through, the check still open, nothing saved.
+    expect(screen.getByTestId("task-ring")).toBeTruthy();
+    expect(flat(screen.getByText("Pay").props.style).textDecorationLine).toBe("line-through");
+    expect(screen.getByTestId("task-check-off")).toBeTruthy();
+    expect(onToggle).not.toHaveBeenCalled();
+    const box = screen.getByRole("checkbox", { name: "Marking Done, tap to cancel" });
+    expect(box.props.accessibilityState).toMatchObject({ busy: true });
+    await ring.close();
+    // Closed: the check fills and the change is made, once.
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("task-check-on")).toBeTruthy();
+    expect(screen.queryByTestId("task-ring")).toBeNull();
+    ring.restore();
+  });
+
+  it("takes a tick back with a second tap while the ring runs: nothing is saved", async () => {
+    const ring = holdRing();
+    const onToggle = jest.fn();
+    render(<TaskRow title="Pay" dueStyle="text" done={false} onToggle={onToggle} size="card" />);
+    await act(async () => activate(screen.getByRole("checkbox", { name: "Pay" })));
+    await act(async () => activate(screen.getByRole("checkbox", { name: "Pay, tap to cancel" })));
+    expect(screen.queryByTestId("task-ring")).toBeNull();
+    expect(flat(screen.getByText("Pay").props.style).textDecorationLine).toBeUndefined();
+    // The cancelled ring closing late confirms nothing.
+    await ring.close();
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(screen.getByTestId("task-check-off")).toBeTruthy();
+    ring.restore();
+  });
+
+  it("opens a done row again at once, and shows a confirmed tick open again when the row reads open after it (a refused save)", async () => {
+    const onToggle = jest.fn();
+    const { rerender } = render(<TaskRow title="Pay" dueStyle="text" done onToggle={onToggle} size="card" />);
+    await act(async () => activate(screen.getByRole("checkbox", { name: "Pay" })));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    // Reopened (done false), ticked again: the ring closes at once under the mock and the row reads done...
+    rerender(<TaskRow title="Pay" dueStyle="text" done={false} onToggle={onToggle} size="card" />);
+    await act(async () => activate(screen.getByRole("checkbox", { name: "Pay" })));
+    expect(onToggle).toHaveBeenCalledTimes(2);
+    rerender(<TaskRow title="Pay" dueStyle="text" done onToggle={onToggle} size="card" />);
+    // ...then the save is refused: open again, and tickable.
+    rerender(<TaskRow title="Pay" dueStyle="text" done={false} onToggle={onToggle} size="card" />);
+    expect(screen.getByTestId("task-check-off")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Pay" }).props.accessibilityState).toMatchObject({ checked: false });
   });
 });
 

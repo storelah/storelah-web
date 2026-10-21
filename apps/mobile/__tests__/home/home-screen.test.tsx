@@ -770,12 +770,23 @@ describe("Home's band raised and its to-dos checked off", () => {
     act(async () => {
       fireEvent(screen.getByRole("button", { name }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
     });
-  const pressUndo = () =>
-    act(async () => {
-      fireEvent(screen.getByRole("button", { name: "Undo" }), "accessibilityAction", {
-        nativeEvent: { actionName: "activate" },
+  /**
+   * Holds every Reanimated timing (a check's ring, a row's rest and fade): each ends only when the test runs the end it
+   * pushed. `ends` in the order they started.
+   */
+  const holdTimings = () => {
+    const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
+    const ends: (() => void)[] = [];
+    const spy = jest.spyOn(R, "withTiming").mockImplementation(((to: number, _c: unknown, done?: (f: boolean) => void) => {
+      if (done) ends.push(() => done(true));
+      return to;
+    }) as typeof R.withTiming);
+    const finish = () =>
+      act(async () => {
+        for (const end of ends.splice(0)) end();
       });
-    });
+    return { ends, finish, restore: () => spy.mockRestore() };
+  };
 
   it("keeps the loaded pages when a row of the card's own is checked off (its last row changes)", async () => {
     show();
@@ -821,18 +832,20 @@ describe("Home's band raised and its to-dos checked off", () => {
     widgetTodos = true;
     show();
     serve((_url, method) => (method === "PATCH" ? { ok: true, id: "t1" } : undefined));
-    // The row's leave animation, held: its rest and fade end only when the test lets them.
-    const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
-    const ends: (() => void)[] = [];
-    const timing = jest.spyOn(R, "withTiming").mockImplementation(((to: number, _c: unknown, done?: (f: boolean) => void) => {
-      if (done) ends.push(() => done(true));
-      return to;
-    }) as typeof R.withTiming);
+    // The check's ring and the row's leave animation, held: each ends only when the test lets it.
+    const timing = holdTimings();
     openTodos();
     const card = () => client!.getQueryData<{ components: { today: { data: { items: { id: string; done: boolean }[] } } } }>(qk.appData("todos", []))!.components.today.data;
     expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
     await check("Mark Renew road tax Done");
-    // The cached item reads done at once (the sheet's card has one fewer left)...
+    // The ring runs: the title reads done, the check is still open, nothing is saved and the sheet's card is unchanged.
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-ring")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Marking Done, tap to cancel" })).toBeOnTheScreen();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    expect(within(screen.getByTestId("home-sheet")).getByTestId("stat-value")).toHaveTextContent("2 left");
+    // The ring closes: the change is made. The cached item reads done at once (the sheet's card has one fewer left)...
+    await timing.finish();
     expect(card().items.find((i) => i.id === "t1")?.done).toBe(true);
     expect(within(screen.getByTestId("home-sheet")).getByTestId("stat-value")).toHaveTextContent("1 left");
     // ...while the band's row stays, in place, with its check filled, until it has faded.
@@ -840,20 +853,33 @@ describe("Home's band raised and its to-dos checked off", () => {
     expect(within(row).getByTestId("task-check-on")).toBeOnTheScreen();
     const rows = () => within(screen.getByTestId("home-today")).queryAllByTestId(/^home-today-row-/).map((r) => r.props.testID);
     expect(rows()).toEqual(["home-today-row-t1", "home-today-row-t2"]);
-    // The fade ends: it leaves the list.
-    await act(async () => {
-      for (const end of ends.splice(0)) end();
-    });
+    // The fade ends: it leaves the list. No popup offers it back at any point.
+    await timing.finish();
     await waitFor(() => expect(screen.queryByTestId("home-today-row-t1")).toBeNull());
     expect(rows()).toEqual(["home-today-row-t2"]);
-    // Undo: it comes back, open, and the sheet's card counts it again. (FlashList recycles the leaving row's cell, so
-    // the host order is not the drawn order here: the list's own order is widgetList's, by due day.)
-    await pressUndo();
-    await waitFor(() => expect(rows().sort()).toEqual(["home-today-row-t1", "home-today-row-t2"]));
-    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
-    expect(card().items.find((i) => i.id === "t1")?.done).toBe(false);
+    expect(screen.queryByText("Undo")).toBeNull();
+    expect(screen.queryByText("Renew road tax marked Done")).toBeNull();
+    timing.restore();
+  });
+
+  it("takes a tick back with a second tap while its ring runs: nothing is saved and the row stays open", async () => {
+    widgetTodos = true;
+    show();
+    serve((_url, method) => (method === "PATCH" ? { ok: true, id: "t1" } : undefined));
+    const timing = holdTimings();
+    openTodos();
+    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
+    await check("Mark Renew road tax Done");
+    await check("Marking Done, tap to cancel");
+    // The cancelled ring closing late confirms nothing.
+    await timing.finish();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    const row = screen.getByTestId("home-today-row-t1");
+    expect(within(row).getByTestId("task-check-off")).toBeOnTheScreen();
+    expect(within(row).queryByTestId("task-ring")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark Renew road tax Done" })).toBeOnTheScreen();
     expect(within(screen.getByTestId("home-sheet")).getByTestId("stat-value")).toHaveTextContent("2 left");
-    timing.mockRestore();
+    timing.restore();
   });
 
   it("a checked row fades in place though the refetch without it lands mid-fade, then leaves, and a later reopen shows it open", async () => {
@@ -874,15 +900,13 @@ describe("Home's band raised and its to-dos checked off", () => {
           : overview([openTask("t2", "Pay TNB", "2026-10-18")]);
       return undefined;
     });
-    const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
-    const ends: (() => void)[] = [];
-    const timing = jest.spyOn(R, "withTiming").mockImplementation(((to: number, _c: unknown, done?: (f: boolean) => void) => {
-      if (done) ends.push(() => done(true));
-      return to;
-    }) as typeof R.withTiming);
+    const timing = holdTimings();
+    const { ends } = timing;
     openTodos();
     expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
     await check("Mark Renew road tax Done");
+    // Its ring closes: the change is made, and the row starts on its way out.
+    await timing.finish();
     const rows = () =>
       within(screen.getByTestId("home-today"))
         .queryAllByTestId(/^home-today-row-/)
@@ -901,7 +925,6 @@ describe("Home's band raised and its to-dos checked off", () => {
     });
     await waitFor(() => expect(rows()).toEqual(["home-today-row-t2"]));
     // Opened again elsewhere: the band lists it open and unchecked, and nothing fades it away.
-    fireEvent.press(within(screen.getByTestId("home-today-undo")).getByLabelText(/Dismiss|Close/));
     reopened = true;
     await act(async () => {
       await client!.invalidateQueries({ queryKey: qk.appData("todos", []) });
@@ -914,7 +937,7 @@ describe("Home's band raised and its to-dos checked off", () => {
     });
     expect(rows().sort()).toEqual(["home-today-row-t1", "home-today-row-t2"]);
     expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
-    timing.mockRestore();
+    timing.restore();
   });
 
   it("a row unmounted mid-fade is no longer leaving: opened again later, the band shows it open", async () => {
@@ -934,12 +957,12 @@ describe("Home's band raised and its to-dos checked off", () => {
           : overview([openTask("t2", "Pay TNB", "2026-10-18")]);
       return undefined;
     });
-    // The fade never ends on its own here.
-    const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
-    const timing = jest.spyOn(R, "withTiming").mockImplementation(((to: number) => to) as typeof R.withTiming);
+    // The fade never ends on its own here (the ring is let close).
+    const timing = holdTimings();
     openTodos();
     expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
     await check("Mark Renew road tax Done");
+    await timing.finish();
     // Away to Money mid-fade (the to-do band and its row unmount), the to-do opened again elsewhere, then back.
     act(() => {
       fireEvent(screen.getByRole("tab", { name: "Money" }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
@@ -954,71 +977,40 @@ describe("Home's band raised and its to-dos checked off", () => {
     openTodos();
     const row = await screen.findByTestId("home-today-row-t1");
     expect(within(row).getByTestId("task-check-off")).toBeOnTheScreen();
-    timing.mockRestore();
+    timing.restore();
   });
 
-  it("hides the row again, and says so, when Undo's change is refused", async () => {
-    show();
-    let patches = 0;
-    serve((_url, method) => {
-      if (method !== "PATCH") return undefined;
-      patches += 1;
-      return patches === 1 ? { ok: true, id: "t1" } : json({ ok: false, errors: ["No."] }, 400);
-    });
-    openTodos();
-    await check("Mark Renew road tax Done");
-    expect(screen.queryByTestId("home-today-row-t1")).toBeNull();
-    await pressUndo();
-    await waitFor(() => expect(screen.getByText("Couldn't undo it. Try again.")).toBeOnTheScreen());
-    expect(patches).toBe(2);
-    expect(screen.queryByTestId("home-today-row-t1")).toBeNull();
-    expect(screen.queryByText("Renew road tax marked Done")).toBeNull();
-  });
-
-  it("waits for a check still on its way before Undo writes the old status back", async () => {
-    show();
-    let finish: (r: Response) => void = () => {};
-    const bodies: unknown[] = [];
-    serve((_url, method) => {
-      if (method !== "PATCH") return undefined;
-      bodies.push(calls.at(-1)?.body);
-      if (bodies.length === 1) return new Promise<Response>((resolve) => (finish = resolve));
-      return { ok: true, id: "t1" };
-    });
-    openTodos();
-    await check("Mark Renew road tax Done");
-    await pressUndo();
-    // Nothing is written back before the first change lands.
-    expect(bodies).toEqual([{ data: { status: "done" } }]);
-    await act(async () => finish(json({ ok: true, id: "t1" })));
-    await waitFor(() => expect(bodies).toEqual([{ data: { status: "done" } }, { data: { status: "todo" } }]));
-    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
-    expect(screen.queryByText("Couldn't undo it. Try again.")).toBeNull();
-  });
-
-  it("checks a to-do off with the card's own done value, and Undo writes back the status it had", async () => {
+  it("checks an older app's to-do off with the card's own done value once its ring closes, never before", async () => {
     show();
     serve((_url, method) => (method === "PATCH" ? { ok: true, id: "t1" } : undefined));
+    const timing = holdTimings();
     openTodos();
     // Named with the done choice's own label.
-    const check = screen.getByRole("button", { name: "Mark Renew road tax Done" });
-    await act(async () => {
-      fireEvent(check, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
-    });
+    await check("Mark Renew road tax Done");
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    expect(screen.getByTestId("home-today-row-t1")).toBeOnTheScreen();
+    // The ring closes: the status is written, and the row goes once its fade ends.
+    await timing.finish();
     const patch = calls.find((c) => c.method === "PATCH");
     expect(patch?.url).toMatch(/\/api\/records\/t1$/);
     expect(patch?.body).toEqual({ data: { status: "done" } });
-    // It no longer matches "open": out of the list at once, and Undo is offered until dismissed.
-    expect(screen.queryByTestId("home-today-row-t1")).toBeNull();
-    expect(screen.getByText("Renew road tax marked Done")).toBeOnTheScreen();
-    calls = [];
-    await act(async () => {
-      fireEvent(screen.getByRole("button", { name: "Undo" }), "accessibilityAction", {
-        nativeEvent: { actionName: "activate" },
-      });
-    });
-    await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ data: { status: "todo" } }));
-    expect(screen.queryByText("Renew road tax marked Done")).toBeNull();
+    await timing.finish();
+    await waitFor(() => expect(screen.queryByTestId("home-today-row-t1")).toBeNull());
+    expect(screen.queryByText("Undo")).toBeNull();
+    timing.restore();
+  });
+
+  it("takes an older app's tick back during its ring: no PATCH", async () => {
+    show();
+    serve((_url, method) => (method === "PATCH" ? { ok: true, id: "t1" } : undefined));
+    const timing = holdTimings();
+    openTodos();
+    await check("Mark Renew road tax Done");
+    await check("Marking Done, tap to cancel");
+    await timing.finish();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    timing.restore();
   });
 
   it("brings a checked to-do back when the server refuses it", async () => {
@@ -1031,7 +1023,11 @@ describe("Home's band raised and its to-dos checked off", () => {
       });
     });
     await waitFor(() => expect(screen.getByText("Couldn't mark it Done. Try again.")).toBeOnTheScreen());
+    // Back, open and tickable again: the quiet toast, no popup.
     expect(within(screen.getByTestId("home-today")).getByText("Renew road tax")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Mark Renew road tax Done" })).toBeOnTheScreen();
     expect(screen.queryByText("Renew road tax marked Done")).toBeNull();
+    expect(screen.queryByText("Undo")).toBeNull();
   });
 });
