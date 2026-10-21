@@ -406,6 +406,7 @@ export function HomeScreen() {
             <DrawerScrollProvider value={scroll}>
               <GestureDetector gesture={bandPan}>
                 <Animated.View style={[styles.band, bandStyle]} onLayout={onBand} testID="home-band">
+                  <View pointerEvents="none" style={[styles.bandFill, { bottom: -screen }]} />
                   <View style={styles.aboveSwitcher} testID="home-band-gap" />
                   <View onLayout={onSwitcher}>
                     {recording ? (
@@ -452,6 +453,9 @@ const styles = StyleSheet.create({
   // Fills the screen under the sheet down to the bar's top edge. The gaps above and below the switcher are fixed; the
   // foot runs from the card to the bar (at least HOME_BAND.aboveOrb over the orb: the card lists only the rows that fit).
   band: { flexGrow: 1 },
+  // The band's own dark, behind its content: raised, it covers the light sheet as a sheet of its own. It runs a screen
+  // past the band's box, since the raised list reaches past the band's resting height (TodayCard's absolute list).
+  bandFill: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: HOME.band },
   aboveSwitcher: { height: HOME_BAND.aboveSwitcher },
   belowSwitcher: { height: HOME_BAND.belowSwitcher },
   foot: { flexGrow: 1, flexShrink: 0, flexBasis: HOME_BAND.aboveOrb - (TAB_BAR_HEIGHT - ORB_SIZE) / 2 },

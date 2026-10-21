@@ -446,6 +446,9 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
           // Pulled down at its top, the band follows the finger instead of the list bouncing.
           bounces={false}
           overScrollMode="never"
+          // A row put back at the top (a to-do's Undo, a new capture) shows there: FlashList's default would scroll
+          // the list down a row to keep the old first row in place, leaving the new one hidden above the card's top.
+          maintainVisibleContentPosition={{ disabled: true }}
           showsVerticalScrollIndicator={open}
           onEndReached={onEndReached}
           onEndReachedThreshold={0.5}
