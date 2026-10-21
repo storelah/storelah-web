@@ -67,6 +67,8 @@ describe("FloatingTabBar", () => {
     const { toJSON } = render(<FloatingTabBar {...props().p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
     expect(screen.getByTestId("tab-bar-blur")).toBeOnTheScreen();
+    // A dark wash over the glass, so the pill stays dark over a white app page.
+    expect(screen.getByTestId("tab-bar-tint")).toHaveStyle({ backgroundColor: HOME.dockTint });
     expect(toJSON()).toMatchSnapshot();
   });
 
