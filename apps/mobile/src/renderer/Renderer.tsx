@@ -4,7 +4,7 @@
 // still draw. Until a card's data is there it shows its view's skeleton; under new page filters (`f`) only the cards
 // on a collection whose filters changed fall back to it (filter chips never do: they update in place).
 import { useMemo, type ReactNode } from "react";
-import { StyleSheet, useWindowDimensions } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { arrangeOverview, tileOf, withChipsFirst } from "@storelah/shared/layout/bento";
@@ -17,6 +17,7 @@ import {
   OVERVIEW_TYPES,
   typed,
 } from "@storelah/shared/registry/components";
+import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { useOverviewData } from "@/lib/api/queries/data";
@@ -30,15 +31,33 @@ import { Fit } from "./Fit";
 import { CardBoundary, Problem } from "./Problem";
 import { CardSkeleton } from "./Skeleton";
 import { SortableBento, type SortableTile } from "./SortableBento";
+import { useTileRef } from "./tile-registry";
 import { viewFor, type Collection, type RenderCtx } from "./views";
 
 type Comp = AppBundle["components"][number];
 type Overview = ResponseOf<"appData">;
 
-/** The Overview's components, in the person's order: only the types the Overview draws (forms and tables live in My data). */
+/** A widget that leaves the app page to Home (`page: false`, a to-do's "Today": its board says the same). */
+const homeOnly = (c: Comp) => c.type === "widget" && (c.config as Partial<WidgetConfig> | null)?.page === false;
+
+/**
+ * The Overview's components, in the person's order: only the types the Overview draws (forms and tables live in My
+ * data), less the widgets drawn on Home only.
+ */
 export function overviewComponents(bundle: AppBundle): Comp[] {
-  return bundle.components.filter((c) => (OVERVIEW_TYPES as string[]).includes(c.type));
+  return bundle.components.filter((c) => (OVERVIEW_TYPES as string[]).includes(c.type) && !homeOnly(c));
 }
+
+/**
+ * A page of template widgets is a column, not a bento: every card full width, 12 pt apart, a bare one (a list drawn
+ * straight on the page) as much as a grey card. An app without widgets keeps its bento.
+ */
+export function stacksCards(components: readonly Comp[]): boolean {
+  return components.some((c) => c.type === "widget");
+}
+
+/** The gap between a widget page's cards. */
+export const STACK_GAP = SPACE.sm + SPACE.xs;
 
 /** The skeleton's lines for a component: its view's, or three for a type or config this build cannot read. */
 function skeletonLines(comp: Comp): number {
@@ -207,6 +226,18 @@ export function Renderer({
     };
   };
 
+  if (stacksCards(shown)) {
+    return (
+      <View testID="widget-stack" style={styles.stack}>
+        {shown.map((comp) => (
+          <StackItem key={comp.id} id={comp.id}>
+            {cardNode(comp, { bundle, overview, stale, current, byKey, f, onFilters, formFor, colors })}
+          </StackItem>
+        ))}
+      </View>
+    );
+  }
+
   const tiles = shown.map(tile);
   // A saved order as this page draws it: the chips go back above the cards they narrow (arrangeOverview).
   const byId = new Map(shown.map((c) => [c.id, c]));
@@ -218,6 +249,17 @@ export function Renderer({
   );
 }
 
+/** One card of a widget page, kept in the page's tile registry so the page can open on it (scroll-anchor.ts). */
+function StackItem({ id, children }: { id: string; children: ReactNode }) {
+  const ref = useTileRef(id);
+  return (
+    <View ref={ref} collapsable={false} testID={`stack-item-${id}`}>
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  stack: { gap: STACK_GAP },
   empty: { textAlign: "center", paddingVertical: SPACE.xl + SPACE.sm },
 });

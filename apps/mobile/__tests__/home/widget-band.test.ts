@@ -1,0 +1,121 @@
+// Home for an app made from a template: its two `home` widgets on the sheet (by their order), and the band listing its
+// open to-dos (with "1d ago" / "Today" / "Tomorrow" badges) or its newest entries ("Food · Cash", "RM 9.50"). An app
+// without widgets keeps the older glance and band reads (today.test.ts).
+import { bandSource, glanceComponents, homeCollection, widgetList } from "@/features/home/today";
+import type { AppBundle } from "@/lib/api/queries/apps";
+
+type Comp = AppBundle["components"][number];
+type Collection = AppBundle["collections"][number];
+
+const comp = (id: string, type: string, config: Record<string, unknown> = {}): Comp =>
+  ({ id, type, version: 1, title: id, config, position: 0 }) as unknown as Comp;
+const field = (key: string, type: string, options: Record<string, unknown> = {}) => ({
+  id: key,
+  key,
+  label: key,
+  type,
+  options,
+  required: false,
+  description: "",
+  position: 0,
+});
+const col = (key: string, dateFieldKey: string | null, fields: ReturnType<typeof field>[]) =>
+  ({ id: `c-${key}`, appId: "a", key, label: key, description: "", dateFieldKey, position: 0, createdAt: "", fields }) as unknown as Collection;
+
+const TODAY = "2026-10-21";
+const NOW = `${TODAY}T10:00`;
+
+const expenses = col("expenses", "date", [
+  field("date", "date"),
+  field("item", "text"),
+  field("amount", "currency", { currency: "MYR" }),
+  field("category", "select", { choices: [{ value: "food", label: "Food" }] }),
+  field("payment", "select", { choices: [{ value: "cash", label: "Cash" }] }),
+]);
+const tasks = col("tasks", "due", [field("title", "text"), field("due", "datetime"), field("done", "boolean")]);
+
+const total = comp("w-total", "widget", { collection: "expenses", kind: "total", home: { order: 1 } });
+const bars = comp("w-bars", "widget", { collection: "expenses", kind: "daily_bars", home: { order: 2 } });
+const share = comp("w-share", "widget", { collection: "expenses", kind: "group_share" });
+const recent = comp("w-recent", "widget", {
+  collection: "expenses",
+  kind: "entries",
+  titleField: "item",
+  metaFields: ["category", "payment"],
+  trailingField: "amount",
+});
+const open = comp("w-open", "widget", { collection: "tasks", kind: "open_items", titleField: "title", home: { order: 1 }, page: false });
+const board = comp("w-board", "widget", { collection: "tasks", kind: "item_board", titleField: "title" });
+
+describe("glanceComponents for an app with widgets", () => {
+  it("shows its two home widgets, by their order, and nothing else", () => {
+    expect(glanceComponents([share, bars, recent, total]).map((c) => c.id)).toEqual(["w-total", "w-bars"]);
+  });
+
+  it("keeps the older pick for an app without home widgets", () => {
+    const summary = comp("s", "summary_card", { collection: "expenses" });
+    expect(glanceComponents([share, summary]).map((c) => c.id)).toEqual(["s"]);
+  });
+
+  it("reads the band's table from the first home widget", () => {
+    const bundle = { collections: [tasks, expenses], components: [total, bars] };
+    expect(homeCollection(bundle, glanceComponents(bundle.components)).key).toBe("expenses");
+  });
+});
+
+describe("bandSource", () => {
+  it("lists a to-do table's open items, the Today card's before the board's", () => {
+    expect(bandSource(tasks, [board, open])?.id).toBe("w-open");
+    expect(bandSource(tasks, [board])?.id).toBe("w-board");
+  });
+
+  it("lists an entry table's entry widget, and nothing for an app without one", () => {
+    expect(bandSource(expenses, [total, recent])?.id).toBe("w-recent");
+    expect(bandSource(expenses, [total, bars])).toBeNull();
+    expect(bandSource(expenses, [comp("u", "upcoming", { collection: "expenses" })])).toBeNull();
+  });
+});
+
+describe("widgetList", () => {
+  it("lists open to-dos overdue first with the band's due badges", () => {
+    const list = widgetList(
+      tasks,
+      open,
+      {
+        kind: "open_items",
+        items: [
+          { id: "b", title: "Book dentist", due: "2026-10-22", time: null, done: false, doneAt: null },
+          { id: "a", title: "Renew road tax", due: "2026-10-20", time: null, done: false, doneAt: null },
+          { id: "c", title: "Call TNB", due: TODAY, time: null, done: false, doneAt: null },
+          { id: "d", title: "Done one", due: TODAY, time: null, done: true, doneAt: null },
+        ],
+        total: 4,
+      },
+      TODAY,
+      NOW,
+    );
+    expect(list.kind).toBe("todo");
+    expect(list.items.map((i) => [i.title, i.trailing, i.due])).toEqual([
+      ["Renew road tax", "1d ago", "late"],
+      ["Call TNB", "Today", "soon"],
+      ["Book dentist", "Tomorrow", "later"],
+    ]);
+  });
+
+  it("lists entries with their detail line and amount", () => {
+    const list = widgetList(
+      expenses,
+      recent,
+      {
+        kind: "entries",
+        rows: [{ id: "r1", seq: 1, source: "voice", data: { date: TODAY, item: "Nasi lemak", amount: 9.5, category: "food", payment: "cash" } }],
+        total: 1,
+      },
+      TODAY,
+      NOW,
+    );
+    expect(list.kind).toBe("log");
+    expect(list.items[0]).toMatchObject({ title: "Nasi lemak", meta: "Food · Cash" });
+    expect(list.items[0].trailing).toMatch(/^RM\s9\.50$/);
+  });
+});

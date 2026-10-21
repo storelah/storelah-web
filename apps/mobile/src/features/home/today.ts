@@ -6,6 +6,10 @@ import { dayKey, dayLabel, timeOfDay } from "@storelah/shared/logs/days";
 import type { UpcomingRow } from "@storelah/shared/records/component-data";
 import { doneRule, type DoneRule } from "@storelah/shared/records/mark-done";
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
+import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
+import type { WidgetData } from "@storelah/shared/widgets/data";
+import { dueBand, openItems } from "@storelah/shared/widgets/derive";
+import { homeWidgets } from "@storelah/shared/widgets/surface";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { dueBadge, type DueTone } from "@storelah/shared/render/due";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
@@ -13,6 +17,7 @@ import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
 import { cardStatus, entryName } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { entryLine, itemTitle } from "@/renderer/widgets/lines";
 
 type Comp = AppBundle["components"][number];
 type Collection = AppBundle["collections"][number];
@@ -37,6 +42,8 @@ const GLANCE_MAX = 4;
  * the sheet's cap and scrolls inside it (features/home/layout.ts).
  */
 export function glanceComponents(components: readonly Comp[]): Comp[] {
+  // An app made from a template names its own two: the widgets it puts on Home, by their order.
+  if (components.some(isHomeWidget)) return homeWidgets([...components]);
   const start = components.findIndex((c) => FIGURES.has(c.type));
   const figures: Comp[] = [];
   for (let i = start; i >= 0 && i < components.length && figures.length < GLANCE_FIGURES; i++) {
@@ -48,6 +55,9 @@ export function glanceComponents(components: readonly Comp[]): Comp[] {
     detail || figures.length !== 1 ? undefined : components.find((c) => c !== figures[0] && DETAILS.has(c.type));
   return [...figures, detail ?? rest].filter((c): c is Comp => c != null).slice(0, GLANCE_MAX);
 }
+
+/** A widget its template puts on Home (`home: {order}`). */
+const isHomeWidget = (c: Comp) => c.type === "widget" && (c.config as Partial<WidgetConfig> | null)?.home != null;
 
 const collectionKey = (c: Comp): string | undefined => {
   const key = (c.config as { collection?: unknown }).collection;
@@ -81,6 +91,61 @@ export function todoCard(col: Collection, components: readonly Comp[]): Comp | n
  */
 export function todoRule(col: Collection, card: Comp): DoneRule | null {
   return doneRule(card.config as Partial<UpcomingConfig>, col.fields);
+}
+
+/** The kinds of widget whose rows Home's band lists: a to-do's open items, else an entry list. */
+const BAND_ITEMS = ["open_items", "item_board"];
+
+/**
+ * The widget whose rows Home's band lists for a table, for an app made from a template: its open to-dos (the "Today"
+ * card's, else the board's), else its entry list ("Recent transactions"). Null for an app without one: the band keeps
+ * its own read (todoCard, else the summary's today).
+ */
+export function bandSource(col: Collection, components: readonly Comp[]): Comp | null {
+  const on = components.filter((c) => c.type === "widget" && collectionKey(c) === col.key);
+  const kind = (c: Comp) => (c.config as Partial<WidgetConfig>).kind ?? "";
+  for (const k of BAND_ITEMS) {
+    const found = on.find((c) => kind(c) === k);
+    if (found) return found;
+  }
+  return on.find((c) => kind(c) === "entries") ?? null;
+}
+
+/** The band's tones for a due badge (dueBand): late red, today amber, later grey, as the list badges draw them. */
+const BAND_TONE = { bad: "late", warn: "soon", neutral: "later" } as const;
+
+/**
+ * The band's list from a widget's data: a to-do's open items, overdue first (openItems), each with its due badge ("1d
+ * ago", "Today", "Tomorrow"); an entry list's newest rows with their detail line and value ("Food · Cash", "RM 9.50").
+ */
+export function widgetList(col: Collection, widget: Comp, data: WidgetData, today: string, now: string): TodayList {
+  const cfg = widget.config as WidgetConfig;
+  if (data.kind === "open_items" || data.kind === "item_board") {
+    return {
+      kind: "todo",
+      items: openItems(data.items, today).next.map((item) => {
+        const due = item.due ? dueBand(now, { date: item.due, time: item.time }) : null;
+        return {
+          id: item.id,
+          title: itemTitle(item, cfg, col),
+          meta: "",
+          trailing: due?.label ?? "",
+          late: due?.tone === "bad",
+          due: due ? BAND_TONE[due.tone] : undefined,
+        };
+      }),
+    };
+  }
+  if (data.kind === "entries") {
+    return {
+      kind: "log",
+      items: data.rows.map((row) => {
+        const line = entryLine(row, cfg, col, data.related);
+        return { id: line.id, title: line.title, meta: line.meta, trailing: line.trailing };
+      }),
+    };
+  }
+  return { kind: "log", items: [] };
 }
 
 export type TodayItem = {

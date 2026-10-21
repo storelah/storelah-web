@@ -90,12 +90,14 @@ import { useBinHandOff } from "./BinFlight";
 import { DrawerScroller } from "./drawer";
 import { rowsThatFit } from "./layout";
 import {
+  bandSource,
   homeStage,
   stillSaving,
   todayList,
   todoCard,
   todoList,
   todoRule,
+  widgetList,
   type TodayItem,
   type TodayList,
 } from "./today";
@@ -531,12 +533,15 @@ type TodayRead = {
 const NO_ENTRIES: CollectionSummary["today"] = { rows: [], sum: null };
 
 /**
- * What the card lists, from a read the server makes for it: nothing is filtered or summed here. A to-do table lists
- * its Upcoming card's own rows (the Overview batch the sheet reads too: one request, and "open" is what that card
- * shows). Any other table lists its summary's `today` (today's newest entries and the day's sum, one SQL read).
+ * What the card lists, from a read the server makes for it: nothing is filtered or summed here. An app made from a
+ * template lists its band widget's rows (bandSource: its open to-dos, else its entry list) from the Overview batch the
+ * sheet reads too. Otherwise a to-do table lists its Upcoming card's own rows (the same batch: one request, and "open"
+ * is what that card shows), and any other table its summary's `today` (today's newest entries and the day's sum, one
+ * SQL read).
  * `open` (the band raised) goes on past them, a page at a time: the same Upcoming read from its start, or the table's
- * own pages, newest first, without the entries already listed. `held` is every entry any of these reads still holds
- * (the pages too while the band is down), so a row checked off is hidden only until the server stops listing it.
+ * own pages, newest first, without the entries already listed (a widget's entry list too; a widget's open to-dos are
+ * all in its own read, so it has no pages). `held` is every entry any of these reads still holds (the pages too while
+ * the band is down), so a row checked off is hidden only until the server stops listing it.
  */
 function useTodayRead(
   bundle: AppBundle,
@@ -544,20 +549,37 @@ function useTodayRead(
   summary: ReturnType<typeof useCollectionSummary>,
   open: boolean,
 ): TodayRead {
-  const todo = useMemo(() => todoCard(collection, bundle.components), [collection, bundle.components]);
-  const overview = useOverviewData(bundle.app.slug, undefined, { enabled: todo != null });
-  const result = todo ? overview.data?.components[todo.id] : undefined;
-  const due = result?.ok ? (result.data as ComponentDataByType["upcoming"]) : NO_DUE;
+  const widget = useMemo(() => bandSource(collection, bundle.components), [collection, bundle.components]);
+  const todo = useMemo(
+    () => (widget ? null : todoCard(collection, bundle.components)),
+    [widget, collection, bundle.components],
+  );
+  const source = widget ?? todo;
+  const overview = useOverviewData(bundle.app.slug, undefined, { enabled: source != null });
+  const result = source ? overview.data?.components[source.id] : undefined;
+  const due = todo && result?.ok ? (result.data as ComponentDataByType["upcoming"]) : NO_DUE;
+  const widgetData = widget && result?.ok ? (result.data as ComponentDataByType["widget"]) : null;
+  // A widget's entry list pages on through the table's own rows once raised; its open to-dos are already all there.
+  const widgetEntries = widget != null && (widgetData == null || widgetData.kind === "entries");
   const last = due.at(-1);
   // The card's window holds more than it lists: the rest are read past its last row.
   const beyond = !!last && last.total > due.length;
   // Paged from the start, keyed by the card alone: checking a row off changes the card's last row, never the pages.
   const upcoming = useUpcomingPages(todo?.id ?? "", { enabled: open && !!todo && beyond });
-  const table = useCollectionRows(collection.id, { enabled: open && !todo });
+  const tablePaged = !source || widgetEntries;
+  const table = useCollectionRows(collection.id, { enabled: open && tablePaged });
   const today = summary.data?.today;
   // The badges read the clock: the list is made again as the minute turns ("40m left" goes red once it is late).
   const now = useNow();
+  const day = overview.data?.today ?? bundle.today;
   const list = useMemo(() => {
+    if (widget) {
+      const own = widgetData ? widgetList(collection, widget, widgetData, day, now) : { kind: "log" as const, items: [] };
+      if (!open || !widgetEntries) return own;
+      const seen = new Set(own.items.map((r) => r.id));
+      const older = flattenRows(table.data).filter((r) => !seen.has(r.id));
+      return { ...own, items: [...own.items, ...todayList(collection, { rows: older }, { day: bundle.today, now: new Date() }).items] };
+    }
     if (!todo) {
       const rows = (today ?? NO_ENTRIES).rows;
       if (!open) return todayList(collection, { rows });
@@ -569,10 +591,15 @@ function useTodayRead(
     const seen = new Set(due.map((r) => r.id));
     return todoList(collection, todo, [...due, ...pages.filter((r) => !seen.has(r.id))], now);
     // `now` also dates the older entries' days.
-  }, [todo, collection, today, open, table.data, bundle.today, due, beyond, upcoming.data, now]);
+  }, [widget, widgetData, widgetEntries, day, todo, collection, today, open, table.data, bundle.today, due, beyond, upcoming.data, now]);
   const held = useMemo(() => {
     const ids = new Set<string>();
-    if (todo) {
+    if (widget) {
+      if (widgetData && (widgetData.kind === "open_items" || widgetData.kind === "item_board"))
+        for (const r of widgetData.items) ids.add(r.id);
+      else if (widgetData?.kind === "entries") for (const r of widgetData.rows) ids.add(r.id);
+      for (const r of flattenRows(table.data)) ids.add(r.id);
+    } else if (todo) {
       for (const r of due) ids.add(r.id);
       for (const p of upcoming.data?.pages ?? []) for (const r of p.rows) ids.add(r.id);
     } else {
@@ -580,10 +607,10 @@ function useTodayRead(
       for (const r of flattenRows(table.data)) ids.add(r.id);
     }
     return ids;
-  }, [todo, due, upcoming.data, today, table.data]);
-  const query = todo ? overview : summary;
+  }, [widget, widgetData, todo, due, upcoming.data, today, table.data]);
+  const query = source ? overview : summary;
   const pager = todo ? upcoming : table;
-  const paging = open && (todo ? beyond : true);
+  const paging = open && (todo ? beyond : tablePaged);
   const {
     hasNextPage,
     isFetchingNextPage,
