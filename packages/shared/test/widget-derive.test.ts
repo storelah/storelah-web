@@ -75,6 +75,27 @@ describe("months, budget and daily limit", () => {
     assert.equal(D.openBeyond({ kind: "open_items", items: rows(5, 1), total: 5 }), false);
     assert.equal(D.openBeyond({ kind: "item_board", items: rows(8, 3), total: 5 }), false);
     assert.equal(D.openBeyond({ kind: "item_board", items: rows(8, 3), total: 9 }), true);
+    // A board: 5 open, 3 done, the server's open total 5. One open row ticked done here (not read back): the server
+    // still counts it, and so does the read's side.
+    const board = rows(8, 3);
+    const tick = board.map((r, i) => (i === 7 ? { ...r, done: true, ticked: true } : r));
+    assert.equal(D.openBeyond({ kind: "item_board", items: tick, total: 5 }), false);
+    // A done row opened again here: the server still counts it done, and so does the read's side.
+    const untick = board.map((r, i) => (i === 0 ? { ...r, done: false, ticked: true } : r));
+    assert.equal(D.openBeyond({ kind: "item_board", items: untick, total: 5 }), false);
+    assert.equal(D.openBeyond({ kind: "item_board", items: tick, total: 6 }), true);
+  });
+  test("withItem: a done change marks the row ticked, a second one takes the mark off; other rows and kinds untouched", () => {
+    const data: WidgetData = { kind: "item_board", items: [item("a", null), item("b", null)], total: 2, any: true };
+    const once = D.withItem(data, "a", { done: true, doneAt: "2026-10-21T10:00:00+08:00" });
+    assert.ok(once.kind === "item_board");
+    assert.deepEqual([once.items[0].done, once.items[0].ticked, once.items[1].ticked], [true, true, undefined]);
+    const twice = D.withItem(once, "a", { done: false, doneAt: null });
+    assert.ok(twice.kind === "item_board");
+    assert.deepEqual([twice.items[0].done, twice.items[0].ticked], [false, false]);
+    assert.equal(D.withItem(data, "zz", { done: true }), data);
+    const entries: WidgetData = { kind: "entries", rows: [], total: 0 };
+    assert.equal(D.withItem(entries, "a", { done: true }), entries);
   });
   test("openLeft: the server's open total past its row cap, less ticks not read back yet", () => {
     const open = Array.from({ length: 50 }, (_, i) => ({

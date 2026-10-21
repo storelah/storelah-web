@@ -5,6 +5,7 @@ import { routes } from "@storelah/shared/api/routes";
 
 import type { ComponentDataResult, OverviewData } from "@storelah/shared/records/component-data";
 import type { ItemRow, WidgetData } from "@storelah/shared/widgets/data";
+import { withItem } from "@storelah/shared/widgets/derive";
 
 import { apiFetch, apiPost } from "../client";
 import { qk } from "./keys";
@@ -73,12 +74,6 @@ export type RecordUpdate = {
   item?: Partial<Pick<ItemRow, "done" | "doneAt">>;
 };
 
-/** A widget's data with the to-do `id` changed by `item`; the same object when it does not list it. */
-function withItem(data: WidgetData, id: string, item: RecordUpdate["item"]): WidgetData {
-  if ((data.kind !== "open_items" && data.kind !== "item_board") || !data.items.some((i) => i.id === id)) return data;
-  return { ...data, items: data.items.map((i) => (i.id === id ? { ...i, ...item } : i)) };
-}
-
 /**
  * PATCH /api/records/:id {data}: merges fields into one entry (the server validates the whole entry again). A refused
  * change throws an ApiFailure with the validator's `errors`. With `item`, every cached Overview batch shows the to-do's
@@ -105,7 +100,7 @@ export function useUpdateRecord() {
           const data = result.ok ? (result.data as WidgetData | null) : null;
           components[cid] =
             result.ok && data && typeof data === "object" && "kind" in data
-              ? { ok: true, data: withItem(data, id, item) }
+              ? { ok: true, data: withItem(data, id, item ?? {}) }
               : result;
         }
         client.setQueryData(key, { ...value, components });

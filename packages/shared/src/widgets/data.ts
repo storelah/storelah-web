@@ -5,7 +5,19 @@ import type { DayBucket, SeriesPoint, Streak, TableRow } from "../records/compon
 import type { DayRange } from "../records/shape";
 
 /** One to-do: its title field's raw value, due day and time (null when it has none), and whether and when it was done. */
-export type ItemRow = { id: string; title: unknown; due: string | null; time: string | null; done: boolean; doneAt: string | null };
+export type ItemRow = {
+  id: string;
+  title: unknown;
+  due: string | null;
+  time: string | null;
+  done: boolean;
+  doneAt: string | null;
+  /**
+   * Set only on the phone: `done` was changed here (a tick or untick shown at once) and not read back from the server
+   * yet, so the server's own state is the other one. The server never sends it.
+   */
+  ticked?: boolean;
+};
 /** One group's best value (a lift's heaviest weight) and the day it was reached. */
 export type TopValue = { group: string; value: number; day: string };
 

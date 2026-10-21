@@ -190,14 +190,32 @@ export function openLeft(data: { kind: "open_items" | "item_board"; items: ItemR
 }
 
 /**
+ * A widget's data with the to-do `id` changed by `item` (a tick or untick shown at once, before the server is read
+ * again); the same object when it does not list it. A change of `done` marks the row `ticked` (its server state is the
+ * other one; a second change takes the mark off), so counts made against the server's totals leave it out (openBeyond).
+ */
+export function withItem(data: WidgetData, id: string, item: Partial<Pick<ItemRow, "done" | "doneAt">>): WidgetData {
+  if ((data.kind !== "open_items" && data.kind !== "item_board") || !data.items.some((i) => i.id === id)) return data;
+  return {
+    ...data,
+    items: data.items.map((i) => {
+      if (i.id !== id) return i;
+      const flips = item.done != null && item.done !== i.done;
+      return { ...i, ...item, ...(flips ? { ticked: !i.ticked } : {}) };
+    }),
+  };
+}
+
+/**
  * Whether a to-do widget's read holds fewer open rows than the table has (the server caps it): the rest are paged.
- * Counted as openLeft counts: an open_items read sends no done rows, so a done one there is a tick not read back yet
- * and counts on neither side; an item board's done rows are real, so its open rows are compared with the server's
- * open total.
+ * Counted on the server's side of every row, so a tick shown here but not read back yet changes neither side: an
+ * open_items read sends open rows only (each one it holds was open there); an item board's row was open there when it
+ * is open and untouched here, or done here by a tick not read back (`ticked`).
  */
 export function openBeyond(data: { kind: "open_items" | "item_board"; items: ItemRow[]; total: number }): boolean {
-  const held = data.items.filter((i) => !i.done).length;
-  return (data.kind === "open_items" ? openLeft(data) : data.total) > held;
+  const seen =
+    data.kind === "open_items" ? data.items.length : data.items.filter((i) => (i.ticked ? i.done : !i.done)).length;
+  return data.total > seen;
 }
 
 /**
