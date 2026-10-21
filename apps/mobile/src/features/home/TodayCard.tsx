@@ -202,7 +202,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
 
   // Marking a to-do done: the rule comes from the table's Upcoming card, never from the words "done" or "status".
   const rule = useMemo(() => (todo ? todoRule(collection, todo) : null), [todo, collection]);
-  const { mutateAsync: change } = useUpdateRecord(collection.id);
+  const { mutateAsync: change } = useUpdateRecord();
   /** Checked: its check is filled and it is on its way out. */
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(NONE);
   /** Out of the open list (until it is read again without them). */
@@ -230,7 +230,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
       setLeaving((s) => withId(s, item.id));
       const text = markedDoneText(rule, item.title);
       AccessibilityInfo.announceForAccessibility(text);
-      const done = change({ id: item.id, data: donePatch(rule) })
+      const done = change({ id: item.id, collectionId: collection.id, data: donePatch(rule) })
         .then(() => true)
         .catch(() => {
           // Nothing changed on the server: the row comes back, and nothing is offered back.
@@ -255,7 +255,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     setLeaving((s) => withoutId(s, u.id));
     setLeft((s) => withoutId(s, u.id));
     try {
-      await change({ id: u.id, data: undonePatch(rule, u.before) });
+      await change({ id: u.id, collectionId: u.collectionId, data: undonePatch(rule, u.before) });
       haptic.success();
       AccessibilityInfo.announceForAccessibility(`${u.title} is open again`);
     } catch {
