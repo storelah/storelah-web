@@ -246,3 +246,17 @@ test("removing a field a kind requires, or its measured field or date, takes the
   assert.equal(widget.onFieldRemoved(bars, "done_at", []), "remove");
   assert.equal(widget.onFieldRemoved(bars, "title", []), "keep");
 });
+
+test("aggregate max only where a real max is read (total, top_values), never on the day-bucket kinds", () => {
+  const lint = (c: Partial<WidgetConfig>) => widget.lint({ collection: "workouts", ...c } as WidgetConfig, workouts);
+  for (const kind of ["daily_bars", "week_bars", "week_days", "heatmap"] as const) {
+    assert.ok(
+      lint({ kind, aggregate: "max", field: "duration" }).includes(
+        `${kind} sums or counts each day: aggregate max does not fit`,
+      ),
+      kind,
+    );
+    assert.deepEqual(lint({ kind, aggregate: "sum", field: "duration" }), [], kind);
+  }
+  assert.deepEqual(lint({ kind: "total", aggregate: "max", field: "duration" }), []);
+});

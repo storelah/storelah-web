@@ -182,6 +182,9 @@ const STATUS_OF: Record<WidgetKind, readonly (typeof WIDGET_STATUS)[number][]> =
   top_values: [],
 };
 
+/** Kinds drawn from per-day buckets (summed or counted per day). */
+const DAY_BUCKET_KINDS: readonly WidgetKind[] = ["daily_bars", "week_bars", "week_days", "heatmap"];
+
 /** Kinds that bucket entries by day, so they need a date to bucket by. */
 const DATED_KINDS: readonly WidgetKind[] = ["total", "daily_bars", "week_bars", "week_days", "heatmap", "top_values"];
 
@@ -195,6 +198,9 @@ function lintWidget(cfg: WidgetConfig, collection: LintCollection): string[] {
   if (cfg.aggregate) kit.aggregate(cfg.aggregate, cfg.field);
   else kit.need(cfg.field, "field", NUMERIC, "a number or currency field");
   if (kind === "top_values") kit.check(cfg.aggregate === undefined || cfg.aggregate === "max", "top_values needs aggregate max");
+  // Day buckets are summed (a day's max added to the next day's means nothing) while the previous span is a real max:
+  // the kinds drawn from day buckets sum or count.
+  if (DAY_BUCKET_KINDS.includes(kind)) kit.check(cfg.aggregate !== "max", `${kind} sums or counts each day: aggregate max does not fit`);
   kit.need(cfg.dateField, "dateField", DATED, "a date or datetime field");
   if (DATED_KINDS.includes(kind) && !cfg.dateField) kit.check(hasDate(collection), `${kind} needs a date or datetime field in the collection, or a dateField`);
   kit.choices(kit.need(cfg.groupBy, "groupBy", [...GROUPABLE, ...TEXTUAL], "a select, boolean or text field"), "groupBy");
