@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { BlueprintSchema, lintBlueprint, type Blueprint } from "../src/build/blueprint";
 import { needLines, NeedSchema } from "../src/build/need";
 import { asTemplateField, structureLines, structureOfSpec, StructureSchema } from "../src/build/structure";
+import { pickDateFieldKey } from "../src/registry/fields";
 import { validateAgainst } from "../src/registry/validate";
 import { checkTemplateSpec, toBlueprint } from "../src/templates/spec";
 import { fieldHint, overviewCards, storesLine } from "../src/templates/describe";
@@ -34,6 +35,7 @@ const blueprint = (): Blueprint => ({
   ],
 });
 
+// The template-only types (custom, widget: never the builder's) are not in the blueprint schema the model answers in.
 test("every seeded template passes the spec checks with no errors and no warnings (TypeBox seam)", async () => {
   for (const { slug, spec } of await seededSpecs()) {
     const check = checkTemplateSpec(spec);
@@ -42,7 +44,7 @@ test("every seeded template passes the spec checks with no errors and no warning
     assert.ok(
       validateAgainst(
         BlueprintSchema,
-        toBlueprint({ ...spec, components: spec.components.filter((c) => c.type !== "custom") }),
+        toBlueprint({ ...spec, components: spec.components.filter((c) => c.type !== "custom" && c.type !== "widget") }),
       ).ok,
       `${slug} as a blueprint`,
     );
@@ -109,9 +111,35 @@ test("describe and gallery helpers", async () => {
     { slug: "habit-tracker", isDefault: true },
     { slug: "todo-list", isDefault: true },
     { slug: "gym-dashboard", isDefault: true },
+    { slug: "exercise", isDefault: true },
+    { slug: "personal-finance", isDefault: true },
   ];
   assert.deepEqual(
     builtIn(list).map((t) => t.slug),
-    ["gym-dashboard", "todo-list"],
+    ["personal-finance", "todo-list", "exercise"],
   );
+});
+
+// The three featured templates are built from widgets; a figure two cards read lives in both configs, so they must agree.
+test("Finance's monthly budget is the same in both widgets that read it", async () => {
+  const finance = (await seededSpecs()).find((s) => s.slug === "personal-finance");
+  assert.ok(finance);
+  const limits = finance.spec.components
+    .filter((c) => c.type === "widget" && (c.config as { limit?: number }).limit !== undefined)
+    .map((c) => (c.config as { limit: number }).limit);
+  assert.equal(limits.length, 2);
+  assert.equal(limits[0], limits[1]);
+});
+
+test("To-do's due date is its table's date field, and each featured template uses only widgets on its page", async () => {
+  const seeded = await seededSpecs();
+  const todo = seeded.find((s) => s.slug === "todo-list")!;
+  const tasks = todo.spec.collections.find((c) => c.key === "tasks")!;
+  assert.equal(pickDateFieldKey(tasks.fields), "due");
+  for (const slug of ["personal-finance", "todo-list", "exercise"]) {
+    const spec = seeded.find((s) => s.slug === slug)!.spec;
+    assert.deepEqual([...new Set(spec.components.map((c) => c.type))].sort(), ["form", "table", "widget"], slug);
+    const home = spec.components.filter((c) => c.type === "widget" && (c.config as { home?: unknown }).home);
+    assert.deepEqual(home.map((c) => (c.config as { home: { order: number } }).home.order).sort(), [1, 2], `${slug}: two Home widgets`);
+  }
 });

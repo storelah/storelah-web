@@ -206,9 +206,10 @@ describe("mobile data routes: overview and single component data", { skip }, () 
       tenantIds.push(tenant.id);
     }
     const tenantId = tenantIds[0];
-    // Three defaults hold every type but calendar between them (custom included); each gets its sample entries. The Gym
-    // adds a heatmap over two tables (`also`).
-    for (const slug of ["shop-sales", "habits-meds", "trip-budget", "gym-dashboard"]) {
+    // Three defaults hold every type but calendar and widget between them (custom included); each gets its sample
+    // entries. The Gym adds a heatmap over two tables (`also`); Exercise every widget kind but the to-do ones (and an
+    // entries widget reading another table, `related`).
+    for (const slug of ["shop-sales", "habits-meds", "trip-budget", "gym-dashboard", "exercise"]) {
       const d = DEFAULT_TEMPLATES.find((x) => x.slug === slug);
       assert.ok(d, `default template ${slug}`);
       const app = await applyBlueprint(tenantId, "test", toBlueprint(d.spec));

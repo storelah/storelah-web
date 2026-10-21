@@ -124,7 +124,7 @@ describe("Apps grid", () => {
         templates: [
           template("expense-tracker", "Expense tracker"),
           template("todo-list", "To-dos"),
-          template("gym-dashboard", "Gym"),
+          template("exercise", "Exercise"),
           template("wedding-budget", "Wedding budget", false),
         ],
         mine: [],
@@ -132,10 +132,10 @@ describe("Apps grid", () => {
     );
     show();
     expect(screen.getByText("Start with a template")).toBeOnTheScreen();
-    // Only the featured six, in their order: a hidden default and a community template are left out.
+    // Only the featured three, in their order: a hidden default and a community template are left out.
     expect(screen.getAllByTestId(/^starter-/).map((n) => n.props.testID)).toEqual([
-      "starter-gym-dashboard",
       "starter-todo-list",
+      "starter-exercise",
     ]);
     expect(screen.queryByText("Expense tracker")).toBeNull();
     expect(screen.queryByText("Wedding budget")).toBeNull();
