@@ -139,6 +139,21 @@ describe("total", () => {
     count: 30,
   };
 
+  it("an empty period says Nothing yet beside its real zero, with or without a limit", () => {
+    const empty: WidgetData = { kind: "total", value: 0, previous: null, range: { from: "2026-10-01", to: "2026-11-01" }, count: 0 };
+    draw(expenses, cfg, empty, { home: true, title: "Spent this month" });
+    expect(screen.getByTestId("stat-value")).toHaveTextContent("RM 0");
+    expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
+  });
+
+  it("with no limit, an empty period says Nothing yet too", () => {
+    const empty: WidgetData = { kind: "total", value: 0, previous: null, range: { from: "2026-10-01", to: "2026-11-01" }, count: 0 };
+    const { limit: _l, ...noLimit } = cfg;
+    void _l;
+    draw(expenses, { ...noLimit, home: { order: 1 } }, empty, { home: true, title: "Spent this month" });
+    expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
+  });
+
   it("on Home: the figure, spending up in red, the budget bar and its line", () => {
     draw(expenses, cfg, data, { home: true, title: "Spent this month" });
     expect(screen.getByText("Spent this month")).toBeOnTheScreen();

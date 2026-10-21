@@ -1,7 +1,8 @@
 // total: one figure over a period ("RM 1,284" spent this month), the trend against the period before in the corner,
 // and with a `limit` the progress bar toward it and the grey line under it ("of RM 3,000 · RM 1,716 left · 10 days
-// left"). An empty period keeps its real zero but says "Nothing yet" in place of the bar.
-import { budgetProgress, daysLeft } from "@storelah/shared/widgets/derive";
+// left"). An empty period (widgetIsEmpty, as the web's card reads it) keeps its real zero but says "Nothing yet" in place
+// of the bar, with or without a limit.
+import { budgetProgress, daysLeft, widgetIsEmpty } from "@storelah/shared/widgets/derive";
 
 import { ProgressBar, StatCard, TrendIndicator, trendSpoken } from "../../blocks";
 import { fmtFor } from "../format";
@@ -10,7 +11,7 @@ import type { KindProps } from "./types";
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function TotalKind({ cfg, data, ctx, look, title }: KindProps<"total">) {
-  const { value, previous, range, count } = data;
+  const { value, previous, range } = data;
   const fmt = fmtFor(cfg.aggregate === "count" ? undefined : ctx.field(cfg.field));
   const limit = cfg.limit;
   const progress = limit ? budgetProgress(value, limit) : null;
@@ -39,7 +40,7 @@ export function TotalKind({ cfg, data, ctx, look, title }: KindProps<"total">) {
       value={fmt.whole(value)}
       valueFull={fmt.full(value)}
       unit={look.unit}
-      empty={!!progress && count === 0}
+      empty={widgetIsEmpty(cfg, data)}
       subtitle={caption || undefined}
       bare={look.bare}
       testID={`widget-${ctx.componentId}`}
