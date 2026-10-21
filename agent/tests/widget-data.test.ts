@@ -37,7 +37,22 @@ async function load() {
     import("@/lib/format"),
     import("@storelah/shared/templates/preview-data"),
   ]);
-  return { ...client, t, ...drizzle, ...apps, ...blueprint, ...spec, ...defaults, ...widgets, ...change, ...markDone, ...format, ...preview };
+  const records = await import("@/lib/records");
+  return {
+    ...client,
+    t,
+    ...drizzle,
+    ...apps,
+    ...blueprint,
+    ...spec,
+    ...defaults,
+    ...widgets,
+    ...change,
+    ...markDone,
+    ...format,
+    ...preview,
+    relatedDayCounts: records.relatedDayCounts,
+  };
 }
 
 type Lib = Awaited<ReturnType<typeof load>>;
@@ -197,6 +212,25 @@ describe("widget data for the three widget templates", { skip }, () => {
     const week = (await read("exercise", "This week")).data;
     assert.ok(week.kind === "week_days");
     assert.ok(week.streak.current >= 1 && week.streak.lastDay === today);
+  });
+
+  test("lifts are counted on exactly the days shown, however far apart (no span cut), and only the reader's own", async () => {
+    const { withTenant, t, and, eq } = lib;
+    const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === "exercise")!;
+    const app = await lib.applyBlueprint(tenantIds[1], "test", lib.toBlueprint(d.spec));
+    const lifts = (await lib.getAppBundle(tenantIds[1], app.slug))!.collections.find((c) => c.key === "lifts")!;
+    await withTenant(tenantIds[1], async (tx) => {
+      const [col] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantIds[1]), eq(t.collections.id, lifts.id)));
+      for (const [n, k] of [[-700, 2], [-300, 1], [0, 1]] as const)
+        for (let i = 0; i < k; i++)
+          await tx.insert(t.records).values({ tenantId: tenantIds[1], collectionId: col.id, data: { date: day(n), exercise: "Squat", weight: 50 }, source: "form" });
+    });
+    // Two shown days 700 days apart (past the 400-day span a range read is cut to), and one with none.
+    const counts = await lib.relatedDayCounts(tenantIds[1], lifts, { days: [day(-700), day(0), day(-100)] });
+    assert.deepEqual(counts, { [day(-700)]: 2, [today]: 1 });
+    // Tenant a's lifts on today are not counted for tenant b, and tenant b's not for a.
+    const own = (await lib.getAppBundle(tenantIds[0], bundles.get("exercise")!.app.slug))!.collections.find((c) => c.key === "lifts")!;
+    assert.deepEqual(await lib.relatedDayCounts(tenantIds[0], own, { days: [day(-700)] }), {});
   });
 
   test("every widget reads what the template preview computes from the same entries", async () => {

@@ -678,7 +678,8 @@ export async function groupMaxRows(
 
 /**
  * How many entries of a collection fall on each of `days` (local YYYY-MM-DD, by `dateField`, default its date field):
- * "5 exercises" beside a workout of that day. Days with none are left out. One dayBuckets read over the days' span.
+ * "5 exercises" beside a workout of that day. Days with none are left out. One read grouped by local day and kept to
+ * exactly those days (however far apart: no span is clamped), bounded by the first and last for the date index.
  */
 export async function relatedDayCounts(
   tenantId: string,
@@ -687,12 +688,21 @@ export async function relatedDayCounts(
   filters?: PageFilter[],
 ): Promise<Record<string, number>> {
   const dateField = opts.dateField ?? col.dateFieldKey;
-  const days = [...new Set(opts.days)].sort();
+  const days = [...new Set(opts.days)].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   if (!dateField || days.length === 0) return {};
+  const when = ts(col, dateField);
+  const day = sql`to_char(${when} at time zone ${APP_TZ}, 'YYYY-MM-DD')`;
   const range = { from: days[0], to: addLocalDays(days[days.length - 1], 1) };
-  const buckets = await dayBuckets(tenantId, col, { dateField, range, aggregate: "count" }, filters);
-  const wanted = new Set(days);
-  return Object.fromEntries(buckets.filter((b) => wanted.has(b.day) && b.count > 0).map((b) => [b.day, b.count]));
+  const { rows } = await withTenant(tenantId, (tx) =>
+    tx.execute<{ day: string; count: number }>(sql`
+      select ${day} as day, count(*)::int as count
+      from records
+      where ${inCollection(tenantId, col.id)} ${rangeSql(range, when)}
+        and ${text(dateField)} is not null ${pageWhere(col, filters)}
+        and ${day} in (${sql.join(days.map((d) => sql`${d}`), sql`, `)})
+      group by 1`),
+  );
+  return Object.fromEntries(rows.filter((r) => r.count > 0).map((r) => [r.day, r.count]));
 }
 
 // ---- lists: upcoming, kanban -------------------------------------------------
