@@ -25,6 +25,7 @@
 // has more open ones than its read sends (its `total`; the server caps that read), those pages' open rows merged in due
 // order.
 import { FlashList, type FlashListRef, type ListRenderItemInfo } from "@shopify/flash-list";
+import { useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -59,8 +60,7 @@ import {
   undonePatch,
   type DoneRule,
 } from "@storelah/shared/records/mark-done";
-import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
-import { openBeyond, openItemsFromRows } from "@storelah/shared/widgets/derive";
+import { openBeyond } from "@storelah/shared/widgets/derive";
 import { TODAY_ROWS } from "@storelah/shared/records/shape";
 
 import {
@@ -74,6 +74,7 @@ import {
 } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
+import { qk } from "@/lib/api/queries/keys";
 import { useUpdateRecord } from "@/lib/api/queries/records";
 import { flattenRows, useCollectionRows, useUpcomingPages } from "@/lib/api/queries/rows";
 import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
@@ -107,6 +108,7 @@ import {
   todoCard,
   todoList,
   todoRule,
+  pagedTodoList,
   widgetHeld,
   widgetList,
   type TodayItem,
@@ -585,22 +587,18 @@ function useTodayRead(
   const upcoming = useUpcomingPages(todo?.id ?? "", { enabled: open && !!todo && beyond });
   const tablePaged = !source || widgetEntries || widgetBeyond;
   const table = useCollectionRows(collection.id, { enabled: open && tablePaged });
+  // The pages were read since the table last changed: a check made with the band down invalidates the (then disabled)
+  // rows query without reading it, and its old pages must not list that to-do as open until they are read again.
+  const client = useQueryClient();
+  const pagesFresh = !!table.data && client.getQueryState(qk.collectionRows(collection.id))?.isInvalidated !== true;
   const today = summary.data?.today;
   // The badges read the clock: the list is made again as the minute turns ("40m left" goes red once it is late).
   const now = useNow();
   const day = overview.data?.today ?? bundle.today;
   const list = useMemo(() => {
     if (widget) {
-      if (widgetTodos && open && widgetBeyond) {
-        // The widget's own open rows, then the table's pages past them, all in due order (widgetList sorts them).
-        const cfg = widget.config as WidgetConfig;
-        const listed = new Set(widgetTodos.items.map((i) => i.id));
-        const dueType = collection.fields.find((f) => f.key === cfg.dueField)?.type;
-        const rest = cfg.titleField && cfg.dueField && cfg.doneField
-          ? openItemsFromRows(flattenRows(table.data), { titleField: cfg.titleField, dueField: cfg.dueField, doneField: cfg.doneField }, dueType, listed)
-          : [];
-        return widgetList(collection, widget, { ...widgetTodos, items: [...widgetTodos.items, ...rest] }, day, now);
-      }
+      if (widgetTodos && open && widgetBeyond)
+        return pagedTodoList(collection, widget, widgetTodos, flattenRows(table.data), pagesFresh, day, now);
       const own = widgetData
         ? widgetList(collection, widget, widgetData, day, now)
         : { kind: "log" as const, items: [] };
@@ -629,6 +627,7 @@ function useTodayRead(
     widgetEntries,
     widgetTodos,
     widgetBeyond,
+    pagesFresh,
     day,
     todo,
     collection,
@@ -643,7 +642,7 @@ function useTodayRead(
   ]);
   const held = useMemo(() => {
     const ids = new Set<string>();
-    if (widget) return widgetHeld(collection, widget, widgetData, flattenRows(table.data), open && tablePaged);
+    if (widget) return widgetHeld(collection, widget, widgetData, flattenRows(table.data), open && tablePaged && pagesFresh);
     if (todo) {
       for (const r of due) ids.add(r.id);
       for (const p of upcoming.data?.pages ?? []) for (const r of p.rows) ids.add(r.id);
@@ -652,7 +651,7 @@ function useTodayRead(
       for (const r of flattenRows(table.data)) ids.add(r.id);
     }
     return ids;
-  }, [widget, widgetData, collection, todo, due, upcoming.data, today, table.data, open, tablePaged]);
+  }, [widget, widgetData, collection, todo, due, upcoming.data, today, table.data, open, tablePaged, pagesFresh]);
   const query = source ? overview : summary;
   const pager = todo ? upcoming : table;
   const paging = open && (todo ? beyond : tablePaged);

@@ -9,6 +9,7 @@ import {
   glanceComponents,
   homeCollection,
   onlyHeld,
+  pagedTodoList,
   todoRule,
   widgetHeld,
   widgetList,
@@ -252,5 +253,23 @@ describe("widgetHeld: what a to-do widget's band reads still hold", () => {
   it("holds every row an entry list read", () => {
     const entries = { kind: "entries" as const, rows: [{ id: "e1", seq: 1, source: "form", data: {} }], total: 1 };
     expect([...widgetHeld(expenses, recent, entries, [{ id: "e2", seq: 2, source: "form", data: {} }], false)].sort()).toEqual(["e1", "e2"]);
+  });
+});
+
+describe("pagedTodoList: the raised band's pages past a to-do widget's read", () => {
+  const w = comp("w", "widget", { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done" });
+  const own = { kind: "open_items" as const, items: [{ id: "a", title: "Own", due: TODAY, time: null, done: false, doneAt: null }], total: 3, any: true };
+  const row = (id: string, done: boolean) => ({ id, seq: 1, source: "form", data: { title: id, due: `${TODAY}T01:00:00Z`, done } });
+
+  it("leaves out pages not read since the last change: a to-do just checked off with the band down never flashes back", () => {
+    // X was checked off on Home while the rows query was off: its cached pages still list it open.
+    const stale = [row("X", false), row("Y", false)];
+    expect(pagedTodoList(tasks, w, own, stale, false, TODAY, NOW).items.map((i) => i.id)).toEqual(["a"]);
+  });
+
+  it("merges fresh pages' open rows, in due order", () => {
+    const fresh = [row("X", true), row("Y", false)];
+    // Y is due at 09:00 today, "a" today with no time: Y first; X is done.
+    expect(pagedTodoList(tasks, w, own, fresh, true, TODAY, NOW).items.map((i) => i.id)).toEqual(["Y", "a"]);
   });
 });

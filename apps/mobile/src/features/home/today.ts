@@ -187,6 +187,36 @@ export function widgetHeld(
   return ids;
 }
 
+/**
+ * A to-do widget's band list with the table's pages merged in (the band raised and paging past the widget's read):
+ * the widget's own rows, then the pages' open rows it does not list, all in due order (widgetList). The pages count
+ * only once they were read after the last change to the table (`fresh`): a check made with the band down leaves the
+ * rows query stale but unread, and its old pages would list the to-do as open again until they are read.
+ */
+export function pagedTodoList(
+  col: Collection,
+  widget: Comp,
+  data: Extract<WidgetData, { kind: "open_items" | "item_board" }>,
+  tableRows: readonly TableRow[],
+  fresh: boolean,
+  today: string,
+  now: string,
+): TodayList {
+  const cfg = widget.config as WidgetConfig;
+  const listed = new Set(data.items.map((i) => i.id));
+  const dueType = col.fields.find((f) => f.key === cfg.dueField)?.type;
+  const rest =
+    fresh && cfg.titleField && cfg.dueField && cfg.doneField
+      ? openItemsFromRows(
+          tableRows,
+          { titleField: cfg.titleField, dueField: cfg.dueField, doneField: cfg.doneField },
+          dueType,
+          listed,
+        )
+      : [];
+  return widgetList(col, widget, { ...data, items: [...data.items, ...rest] }, today, now);
+}
+
 /** `s` without the ids `held` no longer holds (the same set when it keeps them all). */
 export function onlyHeld(s: ReadonlySet<string>, held: ReadonlySet<string>): ReadonlySet<string> {
   if ([...s].every((id) => held.has(id))) return s;
