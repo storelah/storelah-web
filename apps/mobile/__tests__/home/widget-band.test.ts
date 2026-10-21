@@ -90,6 +90,7 @@ describe("widgetList", () => {
           { id: "d", title: "Done one", due: TODAY, time: null, done: true, doneAt: null },
         ],
         total: 4,
+        any: true,
       },
       TODAY,
       NOW,

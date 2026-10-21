@@ -14,7 +14,9 @@ export type WidgetData =
   | { kind: "daily_bars"; days: DayBucket[] }
   | { kind: "group_share"; groups: SeriesPoint[]; total: number }
   | { kind: "entries"; rows: TableRow[]; total: number; related?: Record<string, number> }
-  | { kind: "open_items" | "item_board"; items: ItemRow[]; total: number }
+  // `total`: how many are open in all (more than `items` holds past its cap); `any`: the table has any to-do at all,
+  // open or done (an open_items read sends no done rows), so nothing open reads "All done", not "Nothing yet".
+  | { kind: "open_items" | "item_board"; items: ItemRow[]; total: number; any: boolean }
   | { kind: "week_bars"; days: DayBucket[]; previous: number | null }
   | { kind: "week_days"; days: DayBucket[]; streak: Streak }
   // The last 52 weeks.

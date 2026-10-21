@@ -155,6 +155,11 @@ describe("total", () => {
     expect(screen.getByTestId("stat-subtitle")).toHaveTextContent("of RM 3,000 · RM 1,716 left · 10 days left");
   });
 
+  it("says how far over the budget a month went", () => {
+    draw(expenses, cfg, { ...data, value: 3500 }, { title: "Spent this month" });
+    expect(screen.getByTestId("stat-subtitle")).toHaveTextContent("of RM 3,000 · RM 500 over · 10 days left");
+  });
+
   it("keeps a real zero but says Nothing yet in place of the bar for an empty month, with no trend", () => {
     draw(expenses, cfg, { ...data, value: 0, previous: null, count: 0 }, { home: true });
     expect(screen.getByTestId("stat-value")).toHaveTextContent("RM 0");
@@ -299,7 +304,7 @@ describe("open_items", () => {
   };
 
   it("on Home: the overdue badge, what is left and the next three, overdue first", () => {
-    draw(tasks, cfg, { kind: "open_items", items, total: items.length }, { home: true, title: "Today" });
+    draw(tasks, cfg, { kind: "open_items", items: items.filter((i) => !i.done), total: 4, any: true }, { home: true, title: "Today" });
     expect(screen.getByTestId("status-badge")).toHaveTextContent("1 overdue");
     expect(screen.getByTestId("stat-value")).toHaveTextContent("4 left");
     const rows = screen.getAllByTestId(/^task-t\d$/).map((r) => r.props.testID);
@@ -309,12 +314,26 @@ describe("open_items", () => {
   });
 
   it("is not drawn on the app page (page: false)", () => {
-    draw(tasks, cfg, { kind: "open_items", items, total: items.length });
+    draw(tasks, cfg, { kind: "open_items", items: items.filter((i) => !i.done), total: 4, any: true });
     expect(screen.toJSON()).toBeNull();
   });
 
+  it("counts every open to-do, past the rows the server sends, less a tick not read back yet", () => {
+    const open = items.filter((i) => !i.done);
+    draw(tasks, cfg, { kind: "open_items", items: [{ ...open[0], done: true }, ...open.slice(1)], total: 73, any: true }, { home: true });
+    expect(screen.getByTestId("stat-value")).toHaveTextContent("72 left");
+  });
+
+  it("says All done with nothing open in a table that has to-dos, Nothing yet in an empty one", () => {
+    draw(tasks, cfg, { kind: "open_items", items: [], total: 0, any: true }, { home: true });
+    expect(screen.getByText("All done")).toBeOnTheScreen();
+    screen.unmount();
+    draw(tasks, cfg, { kind: "open_items", items: [], total: 0, any: false }, { home: true });
+    expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
+  });
+
   it("hides the badge when nothing is overdue", () => {
-    draw(tasks, cfg, { kind: "open_items", items: items.slice(1, 3), total: 2 }, { home: true });
+    draw(tasks, cfg, { kind: "open_items", items: items.slice(1, 3), total: 2, any: true }, { home: true });
     expect(screen.queryByTestId("status-badge")).toBeNull();
   });
 });
@@ -336,7 +355,7 @@ describe("item_board", () => {
   });
 
   it("shows Today's sections with the overdue count, then Upcoming with times under Tomorrow", () => {
-    draw(tasks, cfg, { kind: "item_board", items, total: items.length }, { title: "Tasks" });
+    draw(tasks, cfg, { kind: "item_board", items, total: 4, any: true }, { title: "Tasks" });
     expect(screen.getByTestId("board-overdue")).toBeOnTheScreen();
     expect(screen.getByTestId("board-today")).toBeOnTheScreen();
     expect(screen.getByText("9:00")).toBeOnTheScreen();
@@ -351,7 +370,7 @@ describe("item_board", () => {
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ ok: true, id: "t2", data: {} }), { status: 200, headers: { "content-type": "application/json" } }),
     );
-    draw(tasks, cfg, { kind: "item_board", items, total: items.length });
+    draw(tasks, cfg, { kind: "item_board", items, total: 4, any: true });
     const row = screen.getByTestId("task-t2");
     await act(async () => fireEvent.press(within(row).getByTestId("task-toggle")));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -419,7 +438,8 @@ describe("week_days", () => {
       cfg,
       {
         kind: "week_days",
-        days: [0, -1, -2].map((n) => ({ day: day(n), count: 1, value: 40 })),
+        // Two workouts yesterday are one day trained, one circle.
+        days: [0, -1, -2].map((n) => ({ day: day(n), count: n === -1 ? 2 : 1, value: 40 })),
         streak: { current: 4, best: 4, lastDay: TODAY },
       },
       { home: true, title: "This week" },

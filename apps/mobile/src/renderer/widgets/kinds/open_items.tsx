@@ -1,9 +1,11 @@
 // open_items: what is left to do. The corner says how many are overdue (red, only when some are), the figure how many
 // are left (" left" in grey), and the next few follow, overdue first, each with a tick box and its due day or time
-// ("Yesterday" in red, "9:00", "Today"). Ticking one completes it.
+// ("Yesterday" in red, "9:00", "Today"). Ticking one completes it. The figure counts every open one (openLeft: the
+// server's total, past the rows it sends); with none open it says "All done" once the table has any to-do, else
+// "Nothing yet".
 import { View } from "react-native";
 
-import { dueText, openItems } from "@storelah/shared/widgets/derive";
+import { dueText, openItems, openLeft } from "@storelah/shared/widgets/derive";
 
 import { useNow } from "@/lib/now";
 
@@ -16,16 +18,16 @@ export function OpenItemsKind({ cfg, data, ctx, look, title }: KindProps<"open_i
   const clock = useNow();
   const now = ctx.now ?? clock;
   const tick = useTick(cfg, ctx.col.id);
-  const { left, overdue, next } = openItems(data.items, ctx.today);
+  const { overdue, next } = openItems(data.items, ctx.today);
   const shown = next.slice(0, look.rows ?? 3);
   return (
     <StatCard
       title={title}
       status={cfg.status === "overdue" && overdue > 0 ? <StatusBadge label={`${overdue} overdue`} tone="bad" /> : null}
-      value={String(left)}
+      value={String(openLeft(data))}
       unit={look.unit}
       empty={shown.length === 0}
-      emptyText={data.items.length > 0 ? "All done" : undefined}
+      emptyText={data.any ? "All done" : undefined}
       bare={look.bare}
       testID={`widget-${ctx.componentId}`}
     >

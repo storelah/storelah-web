@@ -61,10 +61,19 @@ describe("months, budget and daily limit", () => {
     assert.equal(D.daysLeft("2026-10-01", oct), 30);
   });
   test("budgetProgress: share, what is left, over", () => {
-    assert.deepEqual(D.budgetProgress(1284, 3000), { ratio: 0.428, pct: 43, left: 1716, over: false });
-    assert.deepEqual(D.budgetProgress(3000, 3000), { ratio: 1, pct: 100, left: 0, over: false });
-    assert.deepEqual(D.budgetProgress(3300, 3000), { ratio: 1, pct: 110, left: 0, over: true });
-    assert.deepEqual(D.budgetProgress(0, 3000), { ratio: 0, pct: 0, left: 3000, over: false });
+    assert.deepEqual(D.budgetProgress(1284, 3000), { ratio: 0.428, pct: 43, left: 1716, over: false, overBy: 0 });
+    assert.deepEqual(D.budgetProgress(3000, 3000), { ratio: 1, pct: 100, left: 0, over: false, overBy: 0 });
+    assert.deepEqual(D.budgetProgress(3300, 3000), { ratio: 1, pct: 110, left: 0, over: true, overBy: 300 });
+    assert.deepEqual(D.budgetProgress(3500, 3000).overBy, 500);
+  });
+
+  test("openLeft: the server's open total past its row cap, less ticks not read back yet", () => {
+    const open = Array.from({ length: 50 }, (_, i) => ({ id: `o${i}`, title: "t", due: null, time: null, done: false, doneAt: null }));
+    assert.equal(D.openLeft({ kind: "open_items", items: open, total: 73 }), 73);
+    const ticked = open.map((o, i) => (i < 2 ? { ...o, done: true } : o));
+    assert.equal(D.openLeft({ kind: "open_items", items: ticked, total: 73 }), 71);
+    assert.equal(D.openLeft({ kind: "item_board", items: ticked.slice(0, 5), total: 73 }), 3);
+    assert.deepEqual(D.budgetProgress(0, 3000), { ratio: 0, pct: 0, left: 3000, over: false, overBy: 0 });
   });
 });
 
@@ -131,6 +140,7 @@ describe("days and bars", () => {
       [1, 0, 2, 0, 0, 0, 0],
     );
     assert.equal(D.weekTotal(days), 3);
+    assert.equal(D.weekDaysDone(TODAY, [b("2026-10-20", 2), b(TODAY, 1), b("2026-10-12", 3)]), 2);
   });
   test("weekDays on a Sunday and a Monday", () => {
     assert.equal(D.weekDays("2026-10-25", [], "count")[6].when, "today");
@@ -435,14 +445,15 @@ describe("widgetHeadline and widgetIsEmpty", () => {
         kind: "open_items",
         items: [item("a", "2026-10-20"), item("b", TODAY), item("c", null, { done: true })],
         total: 3,
+        any: true,
       },
-      empty: { kind: "open_items", items: [item("c", null, { done: true })], total: 1 },
+      empty: { kind: "open_items", items: [item("c", null, { done: true })], total: 1, any: true },
       headline: { value: 2, caption: "1 overdue" },
     },
     {
       cfg: cfg({ kind: "item_board", titleField: "t", dueField: "d", doneField: "x" }),
-      full: { kind: "item_board", items: [item("c", null, { done: true })], total: 1 },
-      empty: { kind: "item_board", items: [], total: 0 },
+      full: { kind: "item_board", items: [item("c", null, { done: true })], total: 1, any: true },
+      empty: { kind: "item_board", items: [], total: 0, any: false },
       headline: { value: 0 },
     },
     {
@@ -455,7 +466,8 @@ describe("widgetHeadline and widgetIsEmpty", () => {
       cfg: cfg({ kind: "week_days", aggregate: "count", goal: 4 }),
       full: {
         kind: "week_days",
-        days: [b("2026-10-19", 1), b("2026-10-20", 1), b(TODAY, 1)],
+        // Two workouts on the 20th count as one day trained, as its circle does.
+        days: [b("2026-10-19", 1), b("2026-10-20", 2), b(TODAY, 1)],
         streak: { current: 3, best: 3, lastDay: TODAY },
       },
       empty: { kind: "week_days", days: [], streak: { current: 0, best: 0, lastDay: null } },

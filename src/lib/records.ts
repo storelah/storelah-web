@@ -599,7 +599,7 @@ export async function itemRows(
   col: Col,
   opts: { titleField: string; dueField: string; doneField: string; doneAtField?: string; open?: number; done?: number },
   filters?: PageFilter[],
-): Promise<{ items: ItemRow[]; total: number }> {
+): Promise<{ items: ItemRow[]; total: number; any: boolean }> {
   const hasDue = sql`coalesce(${text(opts.dueField)}, '') <> ''`;
   const dueLocal = sql`(${ts(col, opts.dueField)} at time zone ${APP_TZ})`;
   const datetime = col.fields.find((f) => f.key === opts.dueField)?.type === "datetime";
@@ -613,7 +613,7 @@ export async function itemRows(
   const openLimit = Math.max(0, Math.min(opts.open ?? MAX_OPEN_ITEMS, MAX_OPEN_ITEMS));
   const doneLimit = Math.max(0, Math.min(opts.done ?? MAX_DONE_ITEMS, MAX_DONE_ITEMS));
   type Row = { id: string; title: unknown; due: string | null; time: string | null; done_at: string | null };
-  const { open, done, total } = await withTenant(tenantId, async (tx) => {
+  const { open, done, total, any } = await withTenant(tenantId, async (tx) => {
     const open = await tx.execute<Row & { total: number }>(sql`
       ${select}, count(*) over ()::int as total
       from records where ${scope} and ${json(opts.doneField)} is distinct from 'true'::jsonb
@@ -625,10 +625,18 @@ export async function itemRows(
           order by ${opts.doneAtField ? sql`${ts(col, opts.doneAtField)} desc nulls last,` : sql``} seq desc
           limit ${doneLimit}`)
       : { rows: [] as Row[] };
-    return { open: openLimit ? open.rows : [], done: done.rows, total: open.rows[0]?.total ?? 0 };
+    const total = open.rows[0]?.total ?? 0;
+    // Whether the table has any to-do, open or done: known from the rows already read unless both came back empty.
+    const any =
+      total > 0 ||
+      done.rows.length > 0 ||
+      (
+        await tx.execute<{ any: boolean }>(sql`select exists (select 1 from records where ${scope}) as any`)
+      ).rows[0]?.any === true;
+    return { open: openLimit ? open.rows : [], done: done.rows, total, any };
   });
   const item = (r: Row, isDoneRow: boolean): ItemRow => ({ id: r.id, title: r.title, due: r.due, time: r.time, done: isDoneRow, doneAt: r.done_at });
-  return { items: [...open.map((r) => item(r, false)), ...done.map((r) => item(r, true))], total };
+  return { items: [...open.map((r) => item(r, false)), ...done.map((r) => item(r, true))], total, any };
 }
 
 /** Most groups groupMaxRows returns. */

@@ -697,7 +697,8 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
     case "open_items":
     case "item_board": {
       // itemRows: the due field's own value (an undated to-do has none, not its entry's time), open ones soonest first and
-      // undated last, then (item board only) the newest done by doneAtField; `total` counts every open one.
+      // undated last, then (item board only) the newest done by doneAtField; `total` counts every open one, `any` says
+      // the table has any to-do at all.
       const datetime = fieldOf(t, cfg.dueField)?.type === "datetime";
       const dueMs = (e: PreviewEntry) => (cfg.dueField ? recordTs(text(e.data[cfg.dueField]) || null) : null);
       const doneMs = (e: PreviewEntry) => (cfg.doneAtField ? recordTs(text(e.data[cfg.doneAtField]) || null) : null);
@@ -723,7 +724,7 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
               .sort((a, b) => nullsLast(doneMs(a), doneMs(b), -1) || b.seq - a.seq)
               .slice(0, WIDGET_DONE_ROWS)
           : [];
-      return { kind: cfg.kind, items: [...open.slice(0, WIDGET_ROWS).map((e) => toItem(e, false)), ...done.map((e) => toItem(e, true))], total: open.length };
+      return { kind: cfg.kind, items: [...open.slice(0, WIDGET_ROWS).map((e) => toItem(e, false)), ...done.map((e) => toItem(e, true))], total: open.length, any: t.entries.length > 0 };
     }
     case "week_bars": {
       const range = periodRange("week", 0, today)!;

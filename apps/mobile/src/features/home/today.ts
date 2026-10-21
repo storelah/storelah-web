@@ -1,7 +1,8 @@
 // The pure half of Home (app/(tabs)/apps/index.tsx): which of an app's Overview cards its top sheet shows, which table
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
-import { formatValue, MONTHS } from "@storelah/shared/format";
+import { MONTH_NAMES } from "@storelah/shared/clock";
+import { formatValue } from "@storelah/shared/format";
 import { dayKey, dayLabel, timeOfDay } from "@storelah/shared/logs/days";
 import type { UpcomingRow } from "@storelah/shared/records/component-data";
 import { doneRule, type DoneRule } from "@storelah/shared/records/mark-done";
@@ -254,15 +255,6 @@ function withDay(time: string | null, day: string | null, older: { day: string; 
   return time ? `${label}, ${time}` : label;
 }
 
-const MONTH_NAME = (() => {
-  try {
-    const f = new Intl.DateTimeFormat("en-MY", { month: "long", timeZone: "UTC" });
-    return (month: number) => f.format(new Date(Date.UTC(2026, month - 1, 1)));
-  } catch {
-    return (month: number) => MONTHS[month - 1];
-  }
-})();
-
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /**
@@ -273,7 +265,7 @@ export function homeDate(day: string): { weekday: string; date: string } {
   const [y, m, d] = day.split("-").map(Number);
   return {
     weekday: WEEKDAY_NAMES[new Date(Date.UTC(y, m - 1, d)).getUTCDay()],
-    date: `${d} ${MONTH_NAME(m)}`,
+    date: `${d} ${MONTH_NAMES[m - 1]}`,
   };
 }
 

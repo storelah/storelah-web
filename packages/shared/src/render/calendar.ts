@@ -1,9 +1,9 @@
 /** The pure half of a month calendar (web: CalendarComponent.tsx): the month's grid, its name and the heat steps. */
+import { MONTH_NAMES } from "../clock";
 import { HEAT_SHADES } from "../registry/vocab";
 
 /** Column heads, Monday first. */
 export const CALENDAR_WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /**
  * The month holding `today` (YYYY-MM-DD) as a Monday-first grid: `cells` are blanks (null) up to the 1st, then the

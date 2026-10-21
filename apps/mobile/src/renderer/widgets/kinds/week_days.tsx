@@ -1,14 +1,14 @@
 // week_days: this week as seven day circles, Monday to Sunday (a filled circle with a tick for a day with an entry),
-// the figure against the weekly goal ("3 of 4" workouts) and the streak in the corner once it reaches `streakMin`. A
+// the figure against the weekly goal in days trained ("3 of 4" workouts: two on one day are one circle) and the streak in the corner once it reaches `streakMin`. A
 // table with nothing in it keeps its real zero and says "Nothing yet" in place of the circles.
-import { streakLabel, weekDays } from "@storelah/shared/widgets/derive";
+import { streakLabel, weekDays, weekDaysDone } from "@storelah/shared/widgets/derive";
 
 import { DayDots, StatCard, StatusBadge } from "../../blocks";
 import type { KindProps } from "./types";
 
 export function WeekDaysKind({ cfg, data, ctx, look, title }: KindProps<"week_days">) {
   const days = weekDays(ctx.today, data.days, "count");
-  const done = days.filter(({ value }) => value > 0).length;
+  const done = weekDaysDone(ctx.today, data.days);
   const streak = cfg.status === "streak" ? streakLabel(data.streak.current, cfg.streakMin ?? 2) : null;
   return (
     <StatCard

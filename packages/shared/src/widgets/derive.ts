@@ -5,7 +5,7 @@
  * Every day is a local YYYY-MM-DD string in the app time zone; `now` is the app zone's wall clock "YYYY-MM-DDTHH:MM"
  * (render/due.ts appNow).
  */
-import { addDays } from "../clock";
+import { addDays, MONTH_NAMES } from "../clock";
 import { formatDate, MONTHS, WEEKDAYS } from "../format";
 import type { DayBucket, SeriesPoint } from "../records/component-data";
 import { periodRange, type DayRange } from "../records/shape";
@@ -26,21 +26,6 @@ const weekdayDate = (day: string, today: string) =>
 /** "09:05" → "9:05". */
 const clockTime = (time: string) => time.slice(0, 5).replace(/^0(\d)/, "$1");
 const round2 = (v: number) => Math.round(v * 100) / 100;
-
-const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
 /** The change against the previous figure: its direction, the percentage as compareChip words it, and whether it is good news. */
 export type Trend = { direction: "up" | "down"; pct: string; tone: "ok" | "bad" };
@@ -85,14 +70,15 @@ export function dailyLimit(monthlyLimit: number, today: string): number {
 export function budgetProgress(
   spent: number,
   limit: number,
-): { ratio: number; pct: number; left: number; over: boolean } {
-  if (!(limit > 0)) return { ratio: 0, pct: 0, left: 0, over: false };
+): { ratio: number; pct: number; left: number; over: boolean; overBy: number } {
+  if (!(limit > 0)) return { ratio: 0, pct: 0, left: 0, over: false, overBy: 0 };
   const raw = Math.max(0, spent) / limit;
   return {
     ratio: Math.min(1, raw),
     pct: Math.round(raw * 100),
     left: round2(Math.max(0, limit - spent)),
     over: spent > limit,
+    overBy: round2(Math.max(0, spent - limit)),
   };
 }
 
@@ -143,6 +129,11 @@ export function weekDays(
       when: day < today ? "past" : day === today ? "today" : "future",
     };
   });
+}
+
+/** Days this week (Monday to Sunday) with at least one entry: the circles a week_days card fills, and its figure. */
+export function weekDaysDone(today: string, buckets: DayBucket[]): number {
+  return weekDays(today, buckets, "count").filter((d) => d.value > 0).length;
 }
 
 export function weekTotal(days: { value: number }[]): number {
@@ -198,6 +189,16 @@ const isOverdue = (i: ItemRow, today: string) => !i.done && !!i.due && i.due < t
 export function openItems(items: ItemRow[], today: string): { left: number; overdue: number; next: ItemRow[] } {
   const open = items.filter((i) => !i.done);
   return { left: open.length, overdue: open.filter((i) => isOverdue(i, today)).length, next: [...open].sort(byDue) };
+}
+
+/**
+ * How many to-dos are open in all for an open_items card: the server's `total` (past the rows it sends), less those
+ * ticked off here since it was read (an open_items read sends no done rows, so a done one is a tick not yet read back).
+ * An item board's rows hold done ones too: there it is the open rows it holds.
+ */
+export function openLeft(data: { kind: "open_items" | "item_board"; items: ItemRow[]; total: number }): number {
+  if (data.kind === "item_board") return data.items.filter((i) => !i.done).length;
+  return Math.max(0, data.total - data.items.filter((i) => i.done).length);
 }
 
 export type BoardSectionKey = "overdue" | "today" | "tomorrow" | "later" | "done";
@@ -443,15 +444,13 @@ export function widgetHeadline(
       return { value: data.total };
     case "open_items":
     case "item_board": {
-      const { left, overdue } = openItems(data.items, today);
-      return { value: left, ...(overdue > 0 ? { caption: `${overdue} overdue` } : {}) };
+      const { overdue } = openItems(data.items, today);
+      return { value: openLeft(data), ...(overdue > 0 ? { caption: `${overdue} overdue` } : {}) };
     }
     case "week_bars":
       return { value: weekTotal(weekDays(today, data.days, cfg.aggregate === "count" ? "count" : "value")) };
     case "week_days": {
-      const value = weekTotal(
-        weekDays(today, data.days, cfg.aggregate === "sum" || cfg.aggregate === "max" ? "value" : "count"),
-      );
+      const value = weekDaysDone(today, data.days);
       return { value, ...(cfg.goal ? { caption: `of ${plain(cfg.goal)}` } : {}) };
     }
     case "heatmap":

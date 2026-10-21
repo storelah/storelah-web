@@ -15,12 +15,12 @@
  *  - heatmap: this week and the 51 before it (52 columns);
  *  - top_values: each group's best value, up to 20.
  */
-import { localDate } from "@storelah/shared/clock";
+import { localDayOf } from "@storelah/shared/clock";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { DayRange } from "@storelah/shared/records/shape";
 import type { WidgetData } from "@storelah/shared/widgets/data";
 import type { LoadCtx } from "@/components/renderer/views/view";
-import { addLocalDays, APP_TZ } from "@/lib/format";
+import { addLocalDays } from "@/lib/format";
 import {
   countRecords,
   dayBuckets,
@@ -39,14 +39,6 @@ import { MAX_VALUE_BUCKETS, periodRange, previousPeriodToDate } from "@/lib/reco
 export const WIDGET_ENTRY_ROWS = 50;
 /** Weeks before this one a heatmap reads: 52 columns in all, enough for 26 weeks set against the 26 before. */
 const HEATMAP_WEEKS_BEFORE = 51;
-
-/** A stored date or datetime as its local day: "2026-10-21" as is, an ISO time in the app zone; null for anything else. */
-export function localDayOf(value: unknown): string | null {
-  if (typeof value !== "string" || value === "") return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  const ms = Date.parse(value);
-  return Number.isNaN(ms) ? null : localDate(APP_TZ, new Date(ms));
-}
 
 export async function widgetData(ctx: LoadCtx<WidgetConfig>): Promise<WidgetData> {
   const { tenantId, col, config: cfg, filters, today, related } = ctx;
@@ -102,13 +94,13 @@ export async function widgetData(ctx: LoadCtx<WidgetConfig>): Promise<WidgetData
     }
     case "open_items":
     case "item_board": {
-      const { items, total } = await itemRows(
+      const { items, total, any } = await itemRows(
         tenantId,
         col,
         { titleField: cfg.titleField!, dueField: cfg.dueField!, doneField: cfg.doneField!, doneAtField: cfg.doneAtField, done: cfg.kind === "open_items" ? 0 : undefined },
         filters,
       );
-      return { kind: cfg.kind, items, total };
+      return { kind: cfg.kind, items, total, any };
     }
     case "week_bars": {
       const before = cfg.compare === "previous" ? previousPeriodToDate("week", today) : null;

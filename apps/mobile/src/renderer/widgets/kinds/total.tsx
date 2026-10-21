@@ -19,7 +19,7 @@ export function TotalKind({ cfg, data, ctx, look, title }: KindProps<"total">) {
       if (part === "days_left") return `${plural(daysLeft(ctx.today, range), "day")} left`;
       if (!progress || !limit) return null;
       if (part === "of_limit") return `of ${fmt.whole(limit)}`;
-      return progress.over ? `${fmt.whole(-progress.left)} over` : `${fmt.whole(progress.left)} left`;
+      return progress.over ? `${fmt.whole(progress.overBy)} over` : `${fmt.whole(progress.left)} left`;
     })
     .filter(Boolean)
     .join(" · ");
