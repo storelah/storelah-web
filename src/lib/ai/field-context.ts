@@ -125,6 +125,22 @@ export function contextInput(ctx: TableContext, field: { id?: string; label: str
 /** Runs of ensureFieldContexts in progress in this process, by tenant and collection: a second caller shares the first. */
 const running = new Map<string, Promise<t.Field[]>>();
 
+/** How long a field whose context could not be written is not asked for again in this process (ms). */
+export const FIELD_CONTEXT_RETRY_MS = 10 * 60_000;
+/** Field id -> when its context last could not be written: such a field reads as its label until FIELD_CONTEXT_RETRY_MS has passed. */
+const failedAt = new Map<string, number>();
+const recentlyFailed = (fieldId: string, now: number) => {
+  const at = failedAt.get(fieldId);
+  if (at === undefined) return false;
+  if (now - at < FIELD_CONTEXT_RETRY_MS) return true;
+  failedAt.delete(fieldId);
+  return false;
+};
+/** Forgets which fields failed (tests). */
+export function forgetFieldContextFailures(): void {
+  failedAt.clear();
+}
+
 /**
  * Fills every blank context of one collection and returns its fields (in position order) with the contexts they now
  * have. Contract, for the capture pipeline:
@@ -132,8 +148,9 @@ const running = new Map<string, Promise<t.Field[]>>();
  *  - Otherwise one model call per blank field, in parallel and outside any transaction, then one short transaction that
  *    saves each line only where the context is still blank (a person's edit or another run that got there first wins),
  *    and the tenant's cached schema (src/lib/ingest/schema-cache.ts) is dropped so the next capture reads them.
- *  - A field whose line could not be written keeps its blank context in the database (a later call tries again) and
- *    comes back with its label as the context, so what the caller hands to EXTRACT is never empty.
+ *  - A field whose line could not be written keeps its blank context in the database and comes back with its label as
+ *    the context, so what the caller hands to EXTRACT is never empty. It is not asked for again in this process for
+ *    FIELD_CONTEXT_RETRY_MS (10 min), so a writer that keeps failing is not paid for (nor waited on) by every capture.
  *  - Safe to run twice at once: in one process the second call shares the first; across processes the conditional
  *    save keeps the first line written.
  *  - Returns [] when the collection is not the tenant's. Database errors are thrown; model failures never are.
@@ -150,10 +167,15 @@ export function ensureFieldContexts(tenantId: string, collectionId: string, ask:
 async function fillBlankContexts(tenantId: string, collectionId: string, ask: ContextWriter): Promise<t.Field[]> {
   const ctx = await withTenant(tenantId, (tx) => readTableContext(tx, tenantId, collectionId));
   if (!ctx) return [];
-  const blank = ctx.fields.filter((f) => !f.description.trim());
-  if (blank.length === 0) return ctx.fields;
+  const started = Date.now();
+  const blank = ctx.fields.filter((f) => !f.description.trim() && !recentlyFailed(f.id, started));
+  if (blank.length === 0) return ctx.fields.map((f) => (f.description.trim() ? f : { ...f, description: labelContext(f.label) }));
 
   const drafts = await Promise.all(blank.map(async (f) => ({ field: f, line: await draftContext(contextInput(ctx, f), ask) })));
+  for (const d of drafts) {
+    if (d.line == null) failedAt.set(d.field.id, Date.now());
+    else failedAt.delete(d.field.id);
+  }
   const written = drafts.filter((d): d is { field: t.Field; line: string } => d.line != null);
   let saved = new Map<string, string>();
   if (written.length) {

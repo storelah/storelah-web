@@ -61,8 +61,8 @@ export function clipTranscript(text: string | null | undefined): string | undefi
  * (decision.rawConfidence; decision.targetConfidence on rows from before calibration), and `confidenceCalibrated` when
  * the tenant's curve was applied (decision.calibration.applied, src/lib/ingest/calibration.ts). `memory` counts the
  * similar past entries DECIDE saw, `noneDiscounted` marks a "none of these" that fill-ability outweighed, `duplicateOf`
- * and `decimals` the values step's dedup and decimal recovery (src/lib/ingest/values.ts). Unknown parts are left out,
- * not null.
+ * the values step's dedup (src/lib/ingest/values.ts). The line is written for the capture runCapture just finished, so
+ * it reads only what today's pipeline writes. Unknown parts are left out, not null.
  */
 export function captureLine(obs: CaptureObservation, capture: LoggedCapture | null, failure?: unknown): Record<string, unknown> {
   const d = obj(capture?.decision);
@@ -92,12 +92,10 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
     memory: Array.isArray(d.memory) && d.memory.length ? d.memory.length : undefined,
     noneDiscounted: route.noneDiscounted === true || undefined,
     duplicateOf: str(d.duplicateOf),
-    decimals: Array.isArray(d.decimalsRecovered) && d.decimalsRecovered.length ? d.decimalsRecovered.length : undefined,
     // The number check's kinds as fixed codes (unsaid, dropped, duplicate), never the values.
     numberCheck: Array.isArray(obj(d.numberCheck).kinds) ? (obj(d.numberCheck).kinds as unknown[]).filter((k): k is string => k === "unsaid" || k === "dropped" || k === "duplicate").join(",") || undefined : undefined,
     decideModel: str(d.model),
     extractPath: str(d.extractPath) ?? str(rescued.extractPath),
-    extractReason: str(d.extractReason) ?? str(rescued.extractReason),
     records: capture?.recordIds?.length || undefined,
     stt: Object.keys(stt).length
       ? compact({
@@ -107,7 +105,6 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
           hedged: stt.hedged === true || undefined,
           keyterms: typeof stt.keyterms === "number" && stt.keyterms > 0 ? stt.keyterms : undefined,
           failures: Array.isArray(stt.failures) && stt.failures.length ? stt.failures : undefined,
-          homophones: Array.isArray(stt.homophones) && stt.homophones.length ? stt.homophones : undefined,
         })
       : undefined,
     timings,
@@ -121,15 +118,13 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
 }
 
 /**
- * Why an entry was held, as a fixed code: `unfilled:<why>` (`unfilled:extract_failed`: EXTRACT could not read it),
- * `numbers` (the model's numbers looked wrong on two readings, src/lib/ingest/verify.ts) or `unsure`. Captures written
- * by older pipelines may also read `decimals` (a number heard without its point) or `extract_failed`.
+ * Why an entry was held, as a fixed code: `unfilled:<why>` (`unfilled:extract_failed`: EXTRACT could not read it;
+ * `unfilled:nothing_found` / `no_usable_values`: its answer held nothing usable), `numbers` (the model's numbers looked
+ * wrong on two readings, src/lib/ingest/verify.ts) or `unsure`.
  */
 function heldKind(d: Record<string, unknown>): string {
   if (str(d.unfilled)) return `unfilled:${String(d.unfilled)}`;
-  if (Array.isArray(d.decimalsRecovered) && d.decimalsRecovered.length) return "decimals";
-  if (obj(d.numberCheck).held === true) return "numbers";
-  return d.extractFailed === true ? "extract_failed" : "unsure";
+  return obj(d.numberCheck).held === true ? "numbers" : "unsure";
 }
 
 /**

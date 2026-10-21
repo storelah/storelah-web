@@ -69,13 +69,6 @@ const CONVERT: Record<string, Record<string, number>> = {
   l: { ml: 1 / 1000 },
 };
 
-/** Whether two units measure the same kind of thing (the same unit, or one a unit field converts from the other). */
-export function sameUnitKind(a: string | undefined, b: string | undefined): boolean {
-  const ca = canonicalUnit(a);
-  const cb = canonicalUnit(b);
-  return !!ca && !!cb && (ca === cb || CONVERT[ca]?.[cb] !== undefined);
-}
-
 function systemClock(): Clock {
   const d = new Date();
   const off = -d.getTimezoneOffset();
@@ -248,7 +241,7 @@ export function splitParts(table: Pick<RecordTable, "fields">, parsed: ParsedVal
 }
 
 /** validateRecord on the whole row; when it fails, field by field, nulling each value its field rejects. */
-export function dropInvalid(fields: Field[], data: Record<string, unknown>): Record<string, unknown> {
+function dropInvalid(fields: Field[], data: Record<string, unknown>): Record<string, unknown> {
   const all = validateRecord(fields, data);
   if (all.ok) return all.value;
   const out: Record<string, unknown> = {};
@@ -260,14 +253,11 @@ export function dropInvalid(fields: Field[], data: Record<string, unknown>): Rec
 }
 
 const FILLERS = /\b(uh+|um+|umm+|erm+|er|eh+|ah+|ahh+|hmm+|mm+|lah|leh|lor|loh|meh|mah|wor|ya|yeah|okay|ok|so|like|actually|basically|you know|i mean|i said|i think|i guess|let me see|let's see)\b/gi;
-/** Whether a single word is a filler ("uh", "lah", "actually", "like"): says nothing about the value next to it. */
-const FILLER_WORD = new RegExp(`^${FILLERS.source}$`, "i");
-export const isFillerWord = (w: string) => FILLER_WORD.test(w);
 /**
  * Generic verbs a speaker puts before the thing itself ("I ate …", "I got …", "I went …"): what they did, not what to
  * store. Only after "I" at the start; a verb that IS the content ("ran", "read", "swam") is kept.
  */
-export const SPEAKER_VERBS = "spent|paid(?: for)?|bought|had|ate|drank|got|ordered|grabbed|took|did|went|made|want to add|wanna add|need to add";
+const SPEAKER_VERBS = "spent|paid(?: for)?|bought|had|ate|drank|got|ordered|grabbed|took|did|went|made|want to add|wanna add|need to add";
 /** A reminder's preamble: what the person asks to be reminded of follows it ("remind me to …", "jangan lupa …"). */
 const REMINDER = String.raw`(?:remind me to|(?:do not|don't|dont)\s+forget\s+to|remember to|jangan lupa(?:\s+(?:nak|untuk))?)`;
 const LEAD = new RegExp(String.raw`^\s*(?:(?:hey|hi|please|tolong|can you|could you|boleh|just now|earlier)\s+)*(?:i\s+(?:just\s+)?(?:${SPEAKER_VERBS})\b|(?:i\s+)?(?:need|have|got|must)\s+to\s+(?:buy|get)|${REMINDER}|(?:i\s+)?(?:spent|paid|add|log|record|save|catat|note|put|masukkan|simpan|tambah|buy)\b|(?:saya\s+|nak\s+|kena\s+)?(?:beli|bayar|belanja))\s*`, "i");
@@ -285,7 +275,7 @@ const DANGLING = /^(?:on|for|at|of|to|and|in|with|untuk|pada|dan|dengan|the|a|an
 const LABEL_CUE = "(?:paid|pay|bayar|by|with|via|using|guna|pakai|in|on)";
 
 /** Escapes a string for use as a literal inside a RegExp. */
-export function escapeRe(s: string) {
+function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 

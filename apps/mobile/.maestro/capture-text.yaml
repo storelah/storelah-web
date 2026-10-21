@@ -15,7 +15,7 @@ tags: [capture]
     file: subflows/type-capture.yaml
     env:
       TEXT: "Gym: leg press 3 sets of 10 at 80kg"
-# The fast path can file a short entry within a second or two, and the ticked card rests only a moment: the card is
+# A short entry can be filed within two seconds or so, and the ticked card rests only a moment: the card is
 # looked at while it is there, and what proves the save is the entry in the app's data, Recordings and Notifications below.
 - extendedWaitUntil:
     visible:

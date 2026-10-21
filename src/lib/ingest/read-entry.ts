@@ -7,9 +7,10 @@
  *   extractRequest   the system prompt, the user prompt and the JSON schema EXTRACT is sent for one table
  *   withContexts     a table's fields with a context for every one: ensureFieldContexts only when one is blank
  *   speculate        EXTRACT started on the pre-decision guess, in parallel with DECIDE
- *   readOnWinner     the speculative reading when DECIDE chose the guess, else a fresh one on the winner
+ *   readOnWinner     the speculative reading when DECIDE chose the guess (read once more when it failed), else a
+ *                    fresh one on the winner
  *   readEntry        the reading checked for its numbers (verify.ts), asked once more when flagged
- *   unreadHold       a routed entry EXTRACT could not read: held in its table, every field empty
+ *   unreadHold       an entry EXTRACT could not read (a model failure): held in its table, every field empty
  */
 import type { Field } from "@/lib/db/schema";
 import { currencyName } from "@/lib/registry/fields";
@@ -74,18 +75,42 @@ export function extractRequest(
 /** Whether any of the fields has no context yet (a field from before the context was mandatory). */
 export const hasBlankContext = (fields: readonly Pick<Field, "description">[]) => fields.some((f) => !f.description?.trim());
 
+const toError = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
+
+/** How long a capture waits for a table's missing field contexts before it reads the table without them (ms). */
+export const FIELD_CONTEXT_WAIT_MS = 1500;
+
+/** The fields with every blank context read as the field's label: what EXTRACT gets while a context is not written yet. */
+export const labelContexts = <F extends Pick<Field, "label" | "description">>(fields: F[]): F[] =>
+  fields.map((f) => (f.description?.trim() ? f : { ...f, description: f.label.trim() || "Value" }));
+
 /**
  * The table with a context for every field. The common case (every field has one) is a check of the in-memory schema
  * and no call at all; otherwise `ensure` (field-context.ts ensureFieldContexts) writes the missing ones and its fields
- * are used, or the table as it is when it returns none (the table is gone).
+ * are used, or the table as it is when it returns none (the table is gone). `waitMs` bounds the wait (a capture's
+ * critical path): past it, or when `ensure` fails, a blank context reads as the field's label and the writer goes on in
+ * the background, so the next capture finds its line stored.
  */
-export async function withContexts<C extends { id: string; fields: Field[] }>(col: C, ensure: (collectionId: string) => Promise<Field[]>): Promise<C> {
+export async function withContexts<C extends { id: string; fields: Field[] }>(
+  col: C,
+  ensure: (collectionId: string) => Promise<Field[]>,
+  waitMs?: number,
+): Promise<C> {
   if (!hasBlankContext(col.fields)) return col;
-  const fields = await ensure(col.id);
-  return fields.length ? { ...col, fields } : col;
+  const labelled = { ...col, fields: labelContexts(col.fields) };
+  const writing = ensure(col.id);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const fields = await Promise.race([
+    writing.catch((e: unknown) => {
+      console.warn(`[capture] field contexts not written: ${toError(e).name}`);
+      return null;
+    }),
+    ...(waitMs != null ? [new Promise<null>((ok) => (timer = setTimeout(() => ok(null), waitMs)))] : []),
+  ]);
+  clearTimeout(timer);
+  if (fields === null) return labelled;
+  return fields.length ? { ...col, fields: labelContexts(fields) } : col;
 }
-
-const toError = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
 
 /** EXTRACT started on the pre-decision guess: the table and its reading (an error is kept, not thrown, until it is used). */
 export type Speculation<C> = { table: C; result: Promise<ExtractRead | Error> };
@@ -99,15 +124,21 @@ export function speculate<C extends { id: string }>(guess: C | null, read: (col:
 /**
  * The reading for the table DECIDE chose: the speculative one when it ran on that table (`llm-speculative`), else a
  * fresh EXTRACT on the winner (`llm`), the speculative one then discarded (its cost is paid, its latency is not on the
- * critical path).
+ * critical path). A speculative reading of the winner that failed (a provider error or an unusable answer) is read once
+ * more on the winner (`retried`), so the capture's own rules (throw, or hold unread) apply to a reading made for it.
  */
 export async function readOnWinner<C extends { id: string }>(
   winner: C,
   spec: Speculation<C> | null,
   read: (col: C) => Promise<ExtractRead>,
-): Promise<{ first: ExtractRead | Error; path: "llm-speculative" | "llm"; discarded: boolean }> {
-  if (spec && spec.table.id === winner.id) return { first: await spec.result, path: "llm-speculative", discarded: false };
-  return { first: await read(winner).catch(toError), path: "llm", discarded: !!spec };
+): Promise<{ first: ExtractRead | Error; path: "llm-speculative" | "llm"; discarded: boolean; retried: boolean }> {
+  if (spec && spec.table.id === winner.id) {
+    const got = await spec.result;
+    if (!(got instanceof Error)) return { first: got, path: "llm-speculative", discarded: false, retried: false };
+    console.warn(`[capture] the speculative reading of the winner failed (${got.name}); reading it once more`);
+    return { first: await read(winner).catch(toError), path: "llm", discarded: false, retried: true };
+  }
+  return { first: await read(winner).catch(toError), path: "llm", discarded: !!spec, retried: false };
 }
 
 /** What became of EXTRACT's reading of an entry. */
@@ -164,9 +195,10 @@ export async function readEntry(
 }
 
 /**
- * A routed entry EXTRACT could not read (an unusable answer, no usable value in it, or the job's last attempt failing):
- * held in its table with every field empty, `decision.unfilled: "extract_failed"`, and the note the apps show over its
- * empty fields (UNREAD_NOTE). Never a guessed row.
+ * An entry EXTRACT could not read (a model failure: an answer that still failed its schema after the repair turn, or
+ * the job's last attempt failing): held in its table with every field empty, `decision.unfilled: "extract_failed"`,
+ * and the note the apps show over its empty fields (UNREAD_NOTE). Never a guessed row. A valid answer that holds
+ * nothing is not this: the pipeline's nothing-to-save rules decide it.
  */
 export function unreadHold(decision: Record<string, unknown>) {
   return { status: "needs_confirmation" as const, decision: { ...decision, unfilled: "extract_failed" as const }, entries: [] as Row[], error: UNREAD_NOTE };

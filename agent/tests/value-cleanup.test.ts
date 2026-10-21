@@ -175,7 +175,9 @@ test("the EXTRACT prompt reads the raw transcript: the field's context, misheard
   assert.match(prompt, /a word that sounds like it .*next to a currency, a unit or a scale word, where only a number makes sense, it is that number/);
   assert.match(prompt, /the whole entry said again \(one take repeated\) is one row/);
   assert.match(prompt, /hesitations and filler words/);
-  assert.match(prompt, /spend on, spent on, paid for/);
+  // What the speaker says they did before the thing is left out of its name: one general rule, not a list of verbs.
+  assert.match(prompt, /what the person says they did to or about the thing \(whoever did it, any verb in any language, tense or form, with the preposition that ties it to the thing/);
+  assert.doesNotMatch(prompt, /spend on|spent on|paid for/);
   // General rules only: no app, currency or place named in the fixed wording.
   const fixed = prompt.replace(/Malaysian ringgits \(MYR\)|Asia\/Kuala_Lumpur/g, "");
   assert.doesNotMatch(fixed, /ringgit|nasi|lemak|RM\d|KLCC/i);

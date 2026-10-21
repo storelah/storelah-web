@@ -285,13 +285,19 @@ function appsOf(): AppCtx[] {
   return apps;
 }
 
-test("questions: pick:amount is asked in the same request when several amounts were said, never otherwise", () => {
-  const two = buildQuestions(appsOf(), parseValues("parking RM3 for the RM40 dinner", ctx));
+test("questions: pick:amount is asked, with `picks`, in the same request when several amounts were said, never otherwise", () => {
+  const picks = { picks: true };
+  const two = buildQuestions(appsOf(), parseValues("parking RM3 for the RM40 dinner", ctx), {}, picks);
   assert.deepEqual(Object.keys(two["pick:amount"].criteria).sort(), ["c0", "c1"]);
   assert.ok(two.route && Object.keys(two).some((k) => k.startsWith("label:")));
-  const one = buildQuestions(appsOf(), parseValues("lunch 12 ringgit", ctx));
+  const one = buildQuestions(appsOf(), parseValues("lunch 12 ringgit", ctx), {}, picks);
   assert.equal(one["pick:amount"], undefined);
-  assert.equal(buildQuestions(appsOf())["pick:amount"], undefined);
+  assert.equal(buildQuestions(appsOf(), undefined, {}, picks)["pick:amount"], undefined);
+});
+
+test("questions: the web pipeline's DECIDE asks no pick questions (EXTRACT reads every value)", () => {
+  const q = buildQuestions(appsOf(), parseValues("parking RM3 for the RM40 dinner on the 3rd and 5th of May", ctx));
+  assert.deepEqual(Object.keys(q).filter((k) => k.startsWith("pick:")), []);
 });
 
 test("questions: 'none of these' is narrow: never for a short, verbless statement of a value", () => {

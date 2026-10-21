@@ -138,4 +138,37 @@ describe("addField: names a person reads as the same", { skip }, () => {
     assert.equal((await ensureFieldContexts(tenantId, collectionId, counting)).length, a.length);
     assert.equal(calls, 1, "nothing blank is left, so no model call");
   });
+
+  test("ensureFieldContexts: a field whose context could not be written is not asked for again for a while (its label stands in)", async () => {
+    const { ensureFieldContexts, forgetFieldContextFailures } = await import("@/lib/ai/field-context");
+    await lib.db.transaction(async (tx) => {
+      await tx.execute(lib.sql`alter table fields drop constraint fields_description_nonempty`);
+      await tx.execute(lib.sql`update fields set description = '' where tenant_id = ${tenantId}::uuid and key = 'item'`);
+      await tx.execute(lib.sql`alter table fields add constraint fields_description_nonempty check (description <> '') not valid`);
+    });
+    let asked = 0;
+    const failing = async () => {
+      asked++;
+      throw new Error("timeout");
+    };
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      forgetFieldContextFailures();
+      const first = await ensureFieldContexts(tenantId, collectionId, failing);
+      assert.equal(asked, 1);
+      assert.equal(first.find((f) => f.key === "item")?.description, "Item", "the label stands in");
+      const again = await ensureFieldContexts(tenantId, collectionId, failing);
+      assert.equal(asked, 1, "not asked again within FIELD_CONTEXT_RETRY_MS");
+      assert.equal(again.find((f) => f.key === "item")?.description, "Item");
+      const [item] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.fields).where(lib.eq(lib.t.fields.key, "item")));
+      assert.equal(item.description, "", "nothing is stored for it");
+      // Once the window has passed (here: forgotten), it is asked for again and its line is stored.
+      forgetFieldContextFailures();
+      const written = await ensureFieldContexts(tenantId, collectionId, async () => "What was bought");
+      assert.equal(written.find((f) => f.key === "item")?.description, "What was bought");
+    } finally {
+      console.warn = warn;
+    }
+  });
 });

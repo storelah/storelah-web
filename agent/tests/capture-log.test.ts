@@ -26,23 +26,23 @@ test("a saved capture: table, confidence, extract path, stt model and timings; t
       calibration: { raw: 0.88, value: 0.93, n: 40, applied: true },
       route: { noneDiscounted: true },
       memory: [{ transcript: "Planted two", collectionId: "c", similarity: 0.6, strong: true }],
-      extractPath: "fast",
-      stt: { route: "openrouter", model: "x-ai/grok-stt-1.0", attempts: 2, hedged: false, keyterms: 12, homophones: ["tree->three"] },
+      extractPath: "llm-speculative",
+      stt: { route: "openrouter", model: "x-ai/grok-stt-1.0", attempts: 2, hedged: false, keyterms: 12 },
     },
     timings: { transcribe: 910, decide: 410, total: 1580 },
   });
   assert.equal(line.evt, "capture");
   assert.equal(line.tenant, tenantTag(obs.tenantId));
   assert.ok(!JSON.stringify(line).includes(obs.tenantId), "never the tenant id itself");
-  assert.deepEqual([line.status, line.app, line.table, line.extractPath, line.records], ["saved", "Garden Journal", "Plantings", "fast", 1]);
+  assert.deepEqual([line.status, line.app, line.table, line.extractPath, line.records], ["saved", "Garden Journal", "Plantings", "llm-speculative", 1]);
   assert.deepEqual([line.confidence, line.confidenceRaw, line.confidenceCalibrated], [0.912, 0.88, 0.93]);
   assert.deepEqual([line.memory, line.noneDiscounted], [1, true]);
-  assert.deepEqual(line.stt, { route: "openrouter", model: "x-ai/grok-stt-1.0", attempts: 2, keyterms: 12, homophones: ["tree->three"] });
+  assert.deepEqual(line.stt, { route: "openrouter", model: "x-ai/grok-stt-1.0", attempts: 2, keyterms: 12 });
   assert.deepEqual(line.timings, { transcribe: 910, decide: 410, total: 1580 }, "the row's timings win");
   assert.equal((line.transcript as string).length, TRANSCRIPT_CHARS + 1);
 });
 
-test("raw confidence only when the curve was not applied; dedup and decimal recovery are flagged", () => {
+test("raw confidence only when the curve was not applied; dedup is flagged", () => {
   const line = captureLine(obs, {
     id: "cap-9",
     kind: "voice",
@@ -52,10 +52,9 @@ test("raw confidence only when the curve was not applied; dedup and decimal reco
       rawConfidence: 0.7,
       calibration: { raw: 0.7, value: 0.7, n: 0, applied: false },
       duplicateOf: "cap-8",
-      decimalsRecovered: [{ field: "price", from: 1569, to: 15.69 }],
     },
   });
-  assert.deepEqual([line.confidenceRaw, line.confidenceCalibrated, line.duplicateOf, line.decimals], [0.7, undefined, "cap-8", 1]);
+  assert.deepEqual([line.confidenceRaw, line.confidenceCalibrated, line.duplicateOf], [0.7, undefined, "cap-8"]);
 });
 
 test("a held capture names its top suggestion and why it was held", () => {
@@ -70,12 +69,12 @@ test("a held capture names its top suggestion and why it was held", () => {
   const unfilled = captureLine(obs, { id: "cap-3", kind: "text", status: "needs_confirmation", decision: { unfilled: "nothing_found", target: { label: "Sessions" } } });
   assert.equal(unfilled.held, "unfilled:nothing_found");
   assert.equal(unfilled.reason, "unfilled:nothing_found");
-  const decimals = captureLine(obs, { id: "cap-4", kind: "voice", status: "needs_confirmation", error: "Was the amount 15.69 or 1569?", decision: { decimalsRecovered: [{ field: "price", from: 1569, to: 15.69 }] } });
-  assert.deepEqual([decimals.held, decimals.reason], ["decimals", "decimals"]);
-  const unread = captureLine(obs, { id: "cap-5", kind: "voice", status: "needs_confirmation", error: "Check the amounts.", decision: { extractFailed: true, extractPath: "fast-fallback" } });
-  assert.deepEqual([unread.held, unread.reason, unread.extractPath], ["extract_failed", "extract_failed", "fast-fallback"]);
-  // The hold's question names the person's amounts; the line never carries it.
-  assert.doesNotMatch(JSON.stringify(decimals), /1569|15\.69|Was the amount/);
+  const unread = captureLine(obs, { id: "cap-5", kind: "voice", status: "needs_confirmation", error: "Couldn't read this one, fill it in.", decision: { unfilled: "extract_failed", extractPath: "llm" } });
+  assert.deepEqual([unread.held, unread.reason, unread.extractPath], ["unfilled:extract_failed", "unfilled:extract_failed", "llm"]);
+  const numbers = captureLine(obs, { id: "cap-4", kind: "voice", status: "needs_confirmation", error: "Check the amounts.", decision: { numberCheck: { kinds: ["unsaid"], held: true } } });
+  assert.deepEqual([numbers.held, numbers.reason, numbers.numberCheck], ["numbers", "numbers", "unsaid"]);
+  // The hold's question can name the person's amounts; the line never carries it.
+  assert.doesNotMatch(JSON.stringify(numbers), /Check the amounts/);
 });
 
 test("a thrown attempt: status error, the stage it reached, a code and never the message", () => {

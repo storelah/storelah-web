@@ -325,6 +325,9 @@ export const captures = pgTable(
     uniqueIndex("captures_tenant_client_key").on(t.tenantId, t.clientKey),
     // The resume sweep reads only unfinished rows; partial, so it stays tiny.
     index("captures_processing").on(t.updatedAt).where(sql`status = 'processing'`),
+    // The Unsaved count (apps.ts unsavedCount, the Expo app's red dot, read with every first page of the log): partial,
+    // so it holds only the captures waiting on the person.
+    index("captures_tenant_unsaved").on(t.tenantId).where(sql`status = 'needs_confirmation'`),
     // No trigram index for memory's `%` lookup (src/lib/ingest/memory.ts): under RLS the planner cannot use one (pg_trgm's
     // operators are not leakproof, so the tenant policy filters first), so the lookup scans the tenant's own captures.
     tenantPolicy("captures", [["collection_id", "collections"]]),

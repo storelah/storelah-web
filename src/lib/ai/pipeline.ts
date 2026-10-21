@@ -8,22 +8,24 @@
  * PARSE reads amounts, numbers, quantities and dates out of it deterministically (src/lib/ingest/parse.ts, shared with
  * the voice agent), for routing only: its readings score and gate the decision and never become a saved value. DECIDE
  * answers the questions that have a closed set of answers in ONE Jev request: which collection ("bin") the entry belongs
- * to (one joint question over every app's tables plus "none of these"), the value of every select field ("labels"), and
- * which parsed amount or date is THE one when several were said, each with a probability distribution. It reads context
+ * to (one joint question over every app's tables plus "none of these") and the value of every select field ("labels"),
+ * each with a probability distribution. It reads context
  * the system derives itself: each table's card (from its schema), the newest rows, and the person's similar past entries
  * (src/lib/ingest/memory.ts); its route distribution is fused with fill-ability and memory (plan.ts fuseRoute) and the
  * winner's confidence calibrated per tenant (calibration.ts) before the auto-save gate (CAPTURE_AUTOSAVE_THRESHOLD).
  * EXTRACT, the Qwen LLM, reads every capture's values from the raw transcript and each field's context
  * (src/lib/ingest/read-entry.ts). It starts at once on the most likely table, in parallel with DECIDE, and is read
- * again on the winner when DECIDE chose another. Its numbers are checked (verify.ts) and asked for once more when they
+ * again on the winner when DECIDE chose another (or when that early reading failed). Its numbers are checked (verify.ts) and asked for once more when they
  * look wrong; no rule edits its rows. VALIDATE applies the collection's record schema (types only). No field is
  * mandatory: whatever the entry did not mention is stored as null.
  *
  * A "none of these" decision for something that still looks like an entry is held for confirmation with the top two
  * tables as suggestions, never silently dropped; "failed" is for chit-chat, silence and nothing usable. Once a table
  * has won with confidence the entry is "routed" there (the card bins it at once), and from then on it is never failed:
- * when EXTRACT cannot read it (an unusable answer, nothing usable in it, every attempt failing) it is held in that table
- * with every field empty and `decision.unfilled: "extract_failed"`, and when the table is full it is held with its rows.
+ * when EXTRACT cannot read it (a model failure: an answer still unusable after its repair turn, every attempt failing)
+ * it is held in that table with every field empty and `decision.unfilled: "extract_failed"`; when EXTRACT's valid
+ * answer holds nothing usable it is held for its details (`nothing_found`, `no_usable_values`); when the table is full
+ * it is held with its rows.
  * A provider error is thrown, so the job retries the capture; should every attempt throw, the job's give-up holds the
  * entry in the last table it was routed to.
  */
@@ -34,7 +36,7 @@ import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
-import { captureRowEntries, stripDevicePlaces } from "@storelah/shared/location";
+import { captureRowEntries } from "@storelah/shared/location";
 import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { captureConfig } from "@/lib/ingest/config";
@@ -47,7 +49,7 @@ import { canonicalUnit } from "@/lib/ingest/parse";
 import { tenantLocale, type TenantLocale } from "@/lib/ingest/locale";
 import { numberCheck } from "@/lib/ingest/verify";
 import { sameEntry } from "@/lib/ingest/values";
-import { extractRequest, readEntry, readOnWinner, speculate, unreadHold, withContexts, type EntryReading, type ExtractRead, type ExtractTable, type Speculation } from "@/lib/ingest/read-entry";
+import { extractRequest, FIELD_CONTEXT_WAIT_MS, readEntry, readOnWinner, speculate, unreadHold, withContexts, type EntryReading, type ExtractRead, type ExtractTable, type Speculation } from "@/lib/ingest/read-entry";
 import { calibrate, tenantCalibration, type Calibrated, type CalibrationTable } from "@/lib/ingest/calibration";
 import {
   affinityShares,
@@ -574,12 +576,19 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     if (!input.audio?.upload) stage("storage", Date.now() - w);
   };
 
-  // What speech-to-text heard, as it was, without a leaked list of the app and table names (any order) that the ASR
-  // returned as if it had been said (vocab-echo.ts). Nothing else is rewritten: EXTRACT reads the words as heard.
+  // What speech-to-text heard, as it was, without a leaked list that the ASR returned as if it had been said
+  // (vocab-echo.ts): the app and table names (≥ 3 in a row, any order), or those names and the select labels sent as
+  // key terms (≥ 4 in a row in any order, written as a list, or ≥ 3 that are the whole transcript). Currency names, units and the person's
+  // frequent words are not in that list (a price said before a list of things keeps its currency word): they are cut
+  // only as the hint replayed in order (below). Nothing else is rewritten: EXTRACT reads the words as heard.
   // Idempotent: a retry that reuses an earlier attempt's transcript runs it again, so one saved before the schema could
   // be read is cleaned the same way.
+  const names = vocabularyNames(collections);
+  const labels = [...names, ...selectLabels(collections)];
+  // What else the hint holds of the schema (currency names, units): left alone once a list was cut, it was the hint too.
+  const echoTail = input.kind === "voice" ? termsFromSchema(collections, await localeRead) : [];
   const clean = (text: string) => {
-    const out = stripVocabularyEcho(text, vocabularyNames(collections));
+    const out = stripVocabularyEcho(stripVocabularyEcho(text, names), labels, { minRun: 4, whole: 3, listed: true, leftover: echoTail });
     if (out !== text) console.warn(`[capture] ASR returned its vocabulary hint; ${out ? "stripped it" : "nothing else was heard"}`);
     return out;
   };
@@ -646,8 +655,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   /** The person's own rows of a table the memory read: its newest rows and those of the similar past entries. */
   const ownRows = (col: CollectionCtx) => [...(recentRowsByTable.get(col.id) ?? []), ...similar.filter((e) => e.collectionId === col.id).flatMap((e) => e.values)];
 
-  // PARSE: deterministic, well under a millisecond, read-only. Its candidates feed Jev's pick questions and the routing
-  // scores and gates (fill-ability, habits, the subject gate); no value it reads is saved.
+  // PARSE: deterministic, well under a millisecond, read-only. Its candidates feed the routing scores and gates
+  // (fill-ability, habits, the subject gate) and the number check; no value it reads is saved.
   const locale = await localeRead;
   const p0 = Date.now();
   const clock = clockAt(ENTRY_TZ, input.recordedAt);
@@ -661,20 +670,24 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   let apps = groupByApp(collections);
   stage("parse", Date.now() - p0);
 
-  // EXTRACT for one table: its fields with a context for every one (ensureFieldContexts only when one is blank), the
-  // transcript as it is, and the person's earlier entries there; `note` is the number re-check's.
+  // EXTRACT for one table: its fields with a context for every one (ensureFieldContexts only when one is blank, waited
+  // for at most FIELD_CONTEXT_WAIT_MS, past which a blank one reads as its label), the transcript as it is, and the
+  // person's earlier entries there; `note` is the number re-check's.
   const readTable = async (col: CollectionCtx, note?: string) => {
-    const table = await withContexts(col, (id) => captureModels.fieldContexts(input.tenantId, id));
+    const table = await withContexts(col, (id) => captureModels.fieldContexts(input.tenantId, id), FIELD_CONTEXT_WAIT_MS);
     return captureModels.extract(transcript, table, clock.now, locale, [contextFor(col), note].filter(Boolean).join("\n\n") || null);
   };
 
-  // Speculative extraction: EXTRACT starts now on the most likely table (the only one, else the one this tenant saved
-  // into last, else the table of the most similar past entry), so it overlaps the decision. A different decision
-  // discards it (its cost is logged; its latency is not on the critical path) and EXTRACT reads the winner.
+  // Speculative extraction: EXTRACT starts now on the most likely table (the only one, which is the app's own when the
+  // entry was recorded in an app with one table, else the one this tenant saved into last, else the table of the most
+  // similar past entry, else the table whose fields take the most of what was said), so it always overlaps the
+  // decision. A different decision discards it (its cost is logged; its latency is not on the critical path) and
+  // EXTRACT reads the winner.
   const r0 = Date.now();
   const lastId = collections.length === 1 ? collections[0].id : await recent;
   stage("recent", Date.now() - r0);
-  const guess = collections.find((c) => c.id === lastId) ?? collections.find((c) => c.id === similar[0]?.collectionId) ?? null;
+  const guess =
+    collections.find((c) => c.id === lastId) ?? collections.find((c) => c.id === similar[0]?.collectionId) ?? bestFilled(collections, parsed, span);
   const speculative: Speculation<CollectionCtx> | null = speculate(guess, (col) => readTable(col));
 
   // DECIDE ("understanding"): the one Jev request answers the table and the labels together, with the tables' cards
@@ -778,7 +791,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const rowsFor = async (col: CollectionCtx) => {
     const e0 = Date.now();
     report("extracting");
-    const { first, path, discarded } = await readOnWinner(col, speculative, (c) => readTable(c));
+    const { first, path, discarded, retried } = await readOnWinner(col, speculative, (c) => readTable(c));
     const direction = tableDirection(col);
     const reading = await readEntry(
       first,
@@ -787,7 +800,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     );
     if (!reading.read) console.warn(`[capture] EXTRACT's answer was unusable after its repair turn (${path})`);
     const ms = reading.read ? reading.ms : Date.now() - e0;
-    return { reading, path, discarded, ms };
+    return { reading, path, discarded, retried, ms };
   };
   /** The rows as they are stored: EXTRACT's own, without the empty ones, dated now where a date field says so, validated. */
   const storable = (col: CollectionCtx, reading: EntryReading) =>
@@ -800,6 +813,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     timings.extractLlm = 1;
     if (out.path === "llm-speculative") timings.extractOverlapped = 1;
     if (out.discarded) timings.extractDiscarded = 1;
+    if (out.retried) timings.extractRetried = 1;
     timings.extractAttempts = out.reading.read ? out.reading.attempts : 0;
     if (out.reading.read && out.reading.numbers) {
       timings.extractRecheck = 1;
@@ -878,8 +892,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
         collectionId: target.id,
         error: `Not sure where this goes: ${target.label} looks closest (${Math.round(best.p * 100)}%). Check it and save, or pick another table.`,
       };
-      // EXTRACT could not read it: held in that table with every field empty, the place still offered to change.
-      const capture = await finish(draft, rows.length ? held : { ...held, ...unreadHold(decisionJson) });
+      // EXTRACT could not read it (a model failure): a table that won holds it there with every field empty, the place
+      // still offered to change; when "none of these" won the question stays which table it goes in, with nothing
+      // filled in. A valid answer with nothing usable in it keeps this hold and its reason.
+      const capture = await finish(draft, first.reading.read || !decision.target ? held : { ...held, ...unreadHold(decisionJson) });
       return { capture, collection: ctxOf(target) };
     }
     return {
@@ -908,11 +924,16 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   const extraction = extractionOf(out.reading);
 
   // No confirmation step: EXTRACT's rows are saved as it returned them. A value that fails its field's type is dropped
-  // (the row keeps its other values); a row with nothing left is skipped. None left (an unusable answer, or nothing
-  // usable in it): held in this table with every field empty, never a guessed row.
+  // (the row keeps its other values); a row with nothing left is skipped. None left: held in this table, never a
+  // guessed row. EXTRACT failed (an answer still unusable after its repair turn): every field empty, "Couldn't read
+  // this one" (unreadHold). EXTRACT answered with nothing usable in it: held for its details, as it said them.
   const entries = storable(target, out.reading);
   if (entries.length === 0) {
-    return { capture: await finish(draft, { ...base(), ...unreadHold(decisionJson), extraction, confidence: decision.targetConfidence, collectionId: target.id }), collection: ctxOf(target) };
+    const kept = { ...base(), extraction, confidence: decision.targetConfidence, collectionId: target.id };
+    if (!out.reading.read) return { capture: await finish(draft, { ...kept, ...unreadHold(decisionJson) }), collection: ctxOf(target) };
+    const said = out.reading.rows.map(compact).some((r) => !isBlankRecord(r));
+    const why = said ? unfilled(decisionJson, "no_usable_values", "No usable values were found in the entry.") : unfilled(decisionJson, "nothing_found", "Nothing to save was found in that entry.");
+    return { capture: await finish(draft, { ...kept, ...why, entries: [] }), collection: ctxOf(target) };
   }
   const usedLabels = Object.keys(decision.labels).filter((k) => entries.some((e) => e[k] === decision.labels[k].value));
   const confidence = Math.min(decision.targetConfidence, ...usedLabels.map((k) => decision.labels[k].confidence));
@@ -1018,9 +1039,8 @@ async function finish(d: Draft, given: Omit<typeof t.captures.$inferInsert, "tim
 const isRow = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /**
- * A capture row's values with every copy of the rows it keeps (entries, the extraction's entries or fast row, the
- * decision's suggestions) taken through captureRowEntries / stripDevicePlaces: no device place on the capture row,
- * whichever step built the copy.
+ * A capture row's values with every copy of the rows it keeps (entries, the extraction's entries, the decision's
+ * suggestions) taken through captureRowEntries: no device place on the capture row, whichever step built the copy.
  */
 function withoutDevicePlaces<V extends Omit<typeof t.captures.$inferInsert, "timings">>(v: V): V {
   const out = { ...v };
@@ -1030,7 +1050,6 @@ function withoutDevicePlaces<V extends Omit<typeof t.captures.$inferInsert, "tim
     out.extraction = {
       ...ex,
       ...(Array.isArray(ex.entries) ? { entries: captureRowEntries(ex.entries as Record<string, unknown>[]) } : {}),
-      ...(isRow(ex.fast) ? { fast: stripDevicePlaces(ex.fast) } : {}),
     };
   }
   const suggestions = v.decision?.suggestions;
@@ -1320,6 +1339,25 @@ export async function heldCaptureState(tenantId: string, captureId: string): Pro
   );
   if (!cap) return null;
   return cap.status === "needs_confirmation" ? "held" : "settled";
+}
+
+/**
+ * The table whose fields take the most of what was said (plan.ts fillability), the first one on a tie: the speculative
+ * reading's table when nothing else points to one. Null without tables.
+ */
+function bestFilled(collections: CollectionCtx[], parsed: ParsedValues, span: string): CollectionCtx | null {
+  let best: CollectionCtx | null = null;
+  let top = -1;
+  for (const c of collections) {
+    const f = fillability(c.fields, parsed, span) ?? 0;
+    if (f > top) [best, top] = [c, f];
+  }
+  return best;
+}
+
+/** Every select field's choice labels, as the key terms carry them (keyterms.ts). */
+function selectLabels(collections: CollectionCtx[]): string[] {
+  return collections.flatMap((c) => c.fields.flatMap((f) => (f.type === "select" ? (f.options.choices ?? []).map((ch) => ch.label) : [])));
 }
 
 /** The names a speaker uses for their own apps and tables (the speech-to-text hint). Empty when there are none. */

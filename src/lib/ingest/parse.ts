@@ -9,8 +9,8 @@
  * candidate keys as options instead of guessing.
  *
  * Shared by the voice agent (agent/extract/parse.ts re-exports it, and its record builder fills rows from it) and the
- * web capture pipeline (src/lib/ai/pipeline.ts), which reads it only for routing scores, Jev's pick questions and the
- * number check: no value it reads is saved there (EXTRACT reads every web capture).
+ * web capture pipeline (src/lib/ai/pipeline.ts), which reads it only for routing scores and gates and the number check:
+ * no value it reads is saved there (EXTRACT reads every web capture).
  */
 import { monthFirst } from "@storelah/shared/capture/locale";
 import type { Candidate, ParsedValues, ValueRole } from "./types";

@@ -307,7 +307,7 @@ test("questions: newest rows and similar past entries become context, only when 
 });
 
 test("questions: the fixed wording carries no app-, domain- or locale-specific examples", () => {
-  const q = buildQuestions(appsOf([HABIT]), parseValues("10 and 20 on the 3rd and 5th of May", ctx));
+  const q = buildQuestions(appsOf([HABIT]), parseValues("10 and 20 on the 3rd and 5th of May", ctx), {}, { picks: true });
   // Everything the prompt itself says, with the person's own schema text taken out.
   const fixed = [
     q.route.instructions,
