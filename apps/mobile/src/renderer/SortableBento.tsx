@@ -1,5 +1,6 @@
 // The Overview's bento, rearranged by hand (web SortableBento.tsx + ComponentMenu.tsx). The tiles are drawn by the
-// Renderer and laid out by Bento; this lets a writable session move and delete them.
+// Renderer and laid out by Bento (or, on a page of template widgets, stacked full width: `stack`); this lets a
+// writable session move and delete them.
 //
 // Holding a tile (HOLD_MS, so the page still scrolls under a swipe) lifts it and opens its menu where the finger is;
 // moving the finger then closes the menu and drags the tile. Its place in the grid shows as a dashed outline, and the
@@ -47,7 +48,7 @@ import { SPRING_SETTLE, SPRING_SNAP } from "@/ui/motion";
 import { Text } from "@/ui/Text";
 import { COLORS, LIFT_SHADOW, RADII, useAppTheme } from "@/ui/tokens";
 
-import { Bento, type BentoTile } from "./Bento";
+import { Bento, Stack, type BentoTile } from "./Bento";
 import { ComponentMenu } from "./ComponentMenu";
 
 /**
@@ -126,10 +127,13 @@ export function SortableBento({
   columns,
   arrange = AS_IS,
   onDragging,
+  stack,
 }: {
   slug: string;
   tiles: SortableTile[];
   columns?: 2 | 4;
+  /** A widget page's column (Renderer stacksCards): the tiles stacked full width, `gap` apart, instead of the bento. */
+  stack?: { gap: number };
   /** How the page draws a saved order (Renderer: arrangeOverview's chips-first rule). */
   arrange?: Arrange;
   /** A tile is in the hand (the page stops scrolling under it) or has been let go. */
@@ -303,7 +307,11 @@ export function SortableBento({
   return (
     <View>
       <View ref={container} collapsable={false}>
-        <Bento tiles={wrapped} columns={columns} raised={drag?.active ?? null} />
+        {stack ? (
+          <Stack tiles={wrapped} gap={stack.gap} raised={drag?.active ?? null} />
+        ) : (
+          <Bento tiles={wrapped} columns={columns} raised={drag?.active ?? null} />
+        )}
       </View>
       {menu && menuTile ? (
         <ComponentMenu

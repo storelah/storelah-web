@@ -4,7 +4,7 @@
 // still draw. Until a card's data is there it shows its view's skeleton; under new page filters (`f`) only the cards
 // on a collection whose filters changed fall back to it (filter chips never do: they update in place).
 import { useMemo, type ReactNode } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, useWindowDimensions } from "react-native";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { arrangeOverview, tileOf, withChipsFirst } from "@storelah/shared/layout/bento";
@@ -26,12 +26,11 @@ import { Banner } from "@/ui/Banner";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
 
-import { Bento, bentoColumns } from "./Bento";
+import { Bento, bentoColumns, Stack } from "./Bento";
 import { Fit } from "./Fit";
 import { CardBoundary, Problem } from "./Problem";
 import { CardSkeleton } from "./Skeleton";
 import { SortableBento, type SortableTile } from "./SortableBento";
-import { useTileRef } from "./tile-registry";
 import { viewFor, type Collection, type RenderCtx } from "./views";
 
 type Comp = AppBundle["components"][number];
@@ -58,6 +57,7 @@ export function stacksCards(components: readonly Comp[]): boolean {
 
 /** The gap between a widget page's cards. */
 export const STACK_GAP = SPACE.sm + SPACE.xs;
+const STACK = { gap: STACK_GAP };
 
 /** The skeleton's lines for a component: its view's, or three for a type or config this build cannot read. */
 function skeletonLines(comp: Comp): number {
@@ -214,34 +214,37 @@ export function Renderer({
   const { shown, formFor } = arrangeOverview(components);
   const stale = query.isPlaceholderData;
 
-  const tile = (comp: Comp): SortableTile => {
+  const cardOf = (comp: Comp) =>
+    cardNode(comp, { bundle, overview, stale, current, byKey, f, onFilters, formFor, colors });
+  const tile = (comp: Comp, stacked: boolean): SortableTile => {
     const { size, fit } = tileOf(comp);
-    const node = cardNode(comp, { bundle, overview, stale, current, byKey, f, onFilters, formFor, colors });
+    const node = cardOf(comp);
     return {
       id: comp.id,
       size,
-      node: fit ? <Fit width={fit}>{node}</Fit> : node,
+      // A widget page's card is full width as drawn: never fitted to a tile's width.
+      node: fit && !stacked ? <Fit width={fit}>{node}</Fit> : node,
       title: comp.title,
       kind: isComponentType(comp.type) ? KIND[comp.type] : comp.type,
     };
   };
 
-  if (stacksCards(shown)) {
-    return (
-      <View testID="widget-stack" style={styles.stack}>
-        {shown.map((comp) => (
-          <StackItem key={comp.id} id={comp.id}>
-            {cardNode(comp, { bundle, overview, stale, current, byKey, f, onFilters, formFor, colors })}
-          </StackItem>
-        ))}
-      </View>
-    );
-  }
-
-  const tiles = shown.map(tile);
   // A saved order as this page draws it: the chips go back above the cards they narrow (arrangeOverview).
   const byId = new Map(shown.map((c) => [c.id, c]));
   const arrange = (ids: readonly string[]) => withChipsFirst(ids.flatMap((id) => byId.get(id) ?? [])).map((c) => c.id);
+
+  // A page of template widgets is a column, every card full width; held, a card opens the same menu as a bento tile
+  // (Move Earlier, Move Later, Delete) and can be dragged within the column.
+  if (stacksCards(shown)) {
+    const tiles = shown.map((c) => tile(c, true));
+    return canEdit ? (
+      <SortableBento slug={slug} tiles={tiles} stack={STACK} arrange={arrange} onDragging={onDragging} />
+    ) : (
+      <Stack tiles={tiles} gap={STACK_GAP} />
+    );
+  }
+
+  const tiles = shown.map((c) => tile(c, false));
   return canEdit ? (
     <SortableBento slug={slug} tiles={tiles} columns={bentoColumns(width)} arrange={arrange} onDragging={onDragging} />
   ) : (
@@ -249,17 +252,6 @@ export function Renderer({
   );
 }
 
-/** One card of a widget page, kept in the page's tile registry so the page can open on it (scroll-anchor.ts). */
-function StackItem({ id, children }: { id: string; children: ReactNode }) {
-  const ref = useTileRef(id);
-  return (
-    <View ref={ref} collapsable={false} testID={`stack-item-${id}`}>
-      {children}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  stack: { gap: STACK_GAP },
   empty: { textAlign: "center", paddingVertical: SPACE.xl + SPACE.sm },
 });
