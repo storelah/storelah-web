@@ -622,3 +622,19 @@ test("boardEmptyText: Today and Upcoming all done once the table has to-dos, Don
   assert.equal(D.boardEmptyText(none, "today"), "Nothing yet");
   assert.equal(D.boardEmptyText({ ...done, items: [] }, "done"), "Nothing yet");
 });
+
+test("heatWeeksDrawn: Home's fixed cells draw the weeks that fit the card, the page all of its weeks", () => {
+  // A 393 pt screen: the card's inside is 329 pt, 11 pt cells with 2 pt gaps fit 25 weeks of the 26.
+  assert.equal(D.heatWeeksDrawn(26, 329, { cell: 11, gap: 2 }), 25);
+  assert.equal(D.heatWeeksDrawn(26, 311, { cell: 11, gap: 2 }), 24);
+  assert.equal(D.heatWeeksDrawn(26, 1000, { cell: 11, gap: 2 }), 26);
+  // Before the width is known, and without fixed cells: every week.
+  assert.equal(D.heatWeeksDrawn(26, 0, { cell: 11, gap: 2 }), 26);
+  assert.equal(D.heatWeeksDrawn(12, 329), 12);
+});
+
+test("clockTime drops a leading zero and any seconds", () => {
+  assert.equal(D.clockTime("09:30"), "9:30");
+  assert.equal(D.clockTime("09:30:00"), "9:30");
+  assert.equal(D.clockTime("14:05"), "14:05");
+});

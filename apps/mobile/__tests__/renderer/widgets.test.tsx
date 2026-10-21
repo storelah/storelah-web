@@ -287,7 +287,7 @@ const items = [
   { id: "t1", title: "Renew road tax", due: day(-1), time: null, done: false, doneAt: null },
   { id: "t2", title: "Standup", due: TODAY, time: "09:00", done: false, doneAt: null },
   { id: "t3", title: "Call TNB", due: TODAY, time: null, done: false, doneAt: null },
-  { id: "t4", title: "Book dentist", due: day(1), time: "10:30", done: false, doneAt: null },
+  { id: "t4", title: "Book dentist", due: day(1), time: "09:30", done: false, doneAt: null },
   { id: "t5", title: "Old one", due: day(-2), time: null, done: true, doneAt: `${day(-2)}T03:00:00Z` },
 ];
 
@@ -361,7 +361,7 @@ describe("item_board", () => {
     expect(screen.getByText("9:00")).toBeOnTheScreen();
     fireEvent.press(screen.getByText("Upcoming"));
     expect(screen.getByTestId("board-tomorrow")).toBeOnTheScreen();
-    expect(screen.getByText("10:30")).toBeOnTheScreen();
+    expect(screen.getByText("9:30")).toBeOnTheScreen();
     fireEvent.press(screen.getByText("Done"));
     expect(screen.getByText("Old one")).toBeOnTheScreen();
   });
@@ -489,6 +489,16 @@ describe("heatmap", () => {
     draw(workouts, cfg, { kind: "heatmap", days: [{ day: TODAY, count: 1, value: 40 }, { day: day(-3), count: 1, value: 60 }] }, { title: "Last 6 months" });
     expect(screen.getByText("Last 12 weeks")).toBeOnTheScreen();
     expect(screen.getByTestId("heatmap")).toBeOnTheScreen();
+  });
+
+  it("on Home, trends over the weeks that fit the card (25 of 26 at 393 pt)", () => {
+    // A workout today, and one 27 weeks back: inside the 25 weeks before the 25 shown, outside the 26 before 26.
+    const days = [{ day: TODAY, count: 1, value: 40 }, { day: day(-7 * 27), count: 1, value: 60 }];
+    draw(workouts, cfg, { kind: "heatmap", days }, { home: true, title: "Last 6 months" });
+    act(() => {
+      fireEvent(screen.getByTestId("heatmap"), "layout", { nativeEvent: { layout: { width: 329, height: 103 } } });
+    });
+    expect(screen.getByLabelText(/on the 25 weeks before$/)).toBeOnTheScreen();
   });
 
   it("says Nothing yet with no workouts", () => {

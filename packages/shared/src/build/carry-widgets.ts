@@ -165,11 +165,6 @@ export function withoutWidgets<C extends { type: string }>(components: readonly 
   return components.filter((c) => !isWidget(c));
 }
 
-/** The template's widget titles. */
-export function widgetTitles(components: readonly Comp[]): string[] {
-  return components.filter(isWidget).map((c) => c.title);
-}
-
 /** One template widget fitted to the blueprint's tables, or null when it cannot draw on them. */
 export function fitWidget(comp: Comp, bp: Pick<Blueprint, "collections">): Comp | null {
   const m = moduleFor(comp.type);

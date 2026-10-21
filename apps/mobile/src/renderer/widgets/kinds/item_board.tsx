@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { boardEmptyText, boardSections, dueText, type BoardSectionKey } from "@storelah/shared/widgets/derive";
+import { boardEmptyText, boardSections, clockTime, dueText, type BoardSectionKey } from "@storelah/shared/widgets/derive";
 
 import { useNow } from "@/lib/now";
 import { WIDGET } from "@/ui/tokens";
@@ -52,10 +52,10 @@ export function ItemBoardKind({ cfg, data, ctx, look, title }: KindProps<"item_b
               <SectionHeader label={SECTION_LABEL[s.key]} count={s.count} countTone={s.key === "overdue" ? "bad" : "ink2"} />
               <View accessibilityRole="list" testID={`board-${s.key}`}>
                 {items.map((item, i) => {
-                  // Under "Tomorrow" the heading already says the day: a timed one shows its time ("10:30").
+                  // Under "Tomorrow" the heading already says the day: a timed one shows its time ("9:30").
                   const due =
                     s.key === "tomorrow" && item.time
-                      ? { label: item.time, tone: "neutral" as const }
+                      ? { label: clockTime(item.time), tone: "neutral" as const }
                       : !item.done && item.due
                         ? dueText(now, { date: item.due, time: item.time })
                         : null;

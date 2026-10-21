@@ -4,12 +4,16 @@ import { test } from "node:test";
 import { Value } from "@sinclair/typebox/value";
 
 import { BlueprintSchema, lintBlueprint, type Blueprint } from "../src/build/blueprint";
-import { carryWidgets, fitWidget, keptThresholds, widgetTitles, withoutWidgets } from "../src/build/carry-widgets";
+import { carryWidgets, fitWidget, keptThresholds, withoutWidgets } from "../src/build/carry-widgets";
 import type { WidgetConfig } from "../src/registry/types/widget";
 import { toBlueprint } from "../src/templates/spec";
 import { seededSpecs } from "./seeded";
 
 const FEATURED = ["personal-finance", "todo-list", "exercise"];
+
+/** A template's widget titles, in its order. */
+const widgetTitles = (components: readonly { type: string; title: string }[]) =>
+  components.filter((c) => c.type === "widget").map((c) => c.title);
 
 async function featured() {
   const specs = await seededSpecs();

@@ -23,6 +23,8 @@ export type HeatmapProps = {
   accessibilityLabel: string;
   emptyText?: string;
   testID?: string;
+  /** Told the width the map has, once laid out (a card that draws only the weeks that fit counts them from it). */
+  onWidth?: (width: number) => void;
 };
 
 const H = WIDGET.heat;
@@ -35,13 +37,16 @@ export function heatLayout(width: number, total: number, fit: HeatmapFit): { cou
   return { count, cell: count > 0 ? (width - (count - 1) * fit.gap) / count : 0 };
 }
 
-export function Heatmap({ columns, months, fit, scale = false, accessibilityLabel, emptyText, testID }: HeatmapProps) {
+export function Heatmap({ columns, months, fit, scale = false, accessibilityLabel, emptyText, testID, onWidth }: HeatmapProps) {
   const ink = useInk();
   const [width, setWidth] = useState(0);
   const active = columns.some((col) => col.some((v) => v > 0));
   if (!active) return <EmptyLine text={emptyText} testID="heatmap-empty" />;
 
-  const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
+  const onLayout = (e: LayoutChangeEvent) => {
+    setWidth(e.nativeEvent.layout.width);
+    onWidth?.(e.nativeEvent.layout.width);
+  };
   const { count, cell } = width > 0 ? heatLayout(width, columns.length, fit) : { count: 0, cell: 0 };
   const offset = columns.length - count;
   const shown = columns.slice(offset);

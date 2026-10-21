@@ -25,7 +25,8 @@ const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 const weekdayDate = (day: string, today: string) =>
   `${WEEKDAYS[weekdayOf(day)]} ${formatDate(day, day.slice(0, 4) !== today.slice(0, 4))}`;
 /** "09:05" → "9:05". */
-const clockTime = (time: string) => time.slice(0, 5).replace(/^0(\d)/, "$1");
+/** A wall time as a line shows it: "09:30:00" → "9:30". */
+export const clockTime = (time: string) => time.slice(0, 5).replace(/^0(\d)/, "$1");
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** The change against the previous figure: its direction, the percentage as compareChip words it, and whether it is good news. */
@@ -393,6 +394,16 @@ export function heatWeeks(
 export function heatColumnsFor(width: number, cell: number, gap: number): number {
   if (!(cell > 0)) return 1;
   return Math.max(1, Math.floor((width + gap) / (cell + gap)));
+}
+
+/**
+ * The weeks a heatmap actually draws: with fixed cells (`fit`, Home's 11 pt squares) as many of its `weeks` as fit the
+ * card's measured `width` (heatColumnsFor), else all of them (and before the width is known). Its trend, its shades and
+ * the words for them span these weeks, the ones on the screen.
+ */
+export function heatWeeksDrawn(weeks: number, width: number, fit?: { cell: number; gap: number }): number {
+  if (!fit || !(width > 0)) return weeks;
+  return Math.max(1, Math.min(weeks, heatColumnsFor(width, fit.cell, fit.gap)));
 }
 
 /**
