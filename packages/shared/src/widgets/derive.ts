@@ -13,6 +13,7 @@ import type { WidgetConfig } from "../registry/types/widget";
 import { heatLevel } from "../render/heat-scale";
 import { compareChip } from "../render/summary";
 import type { ItemRow, TopValue, WidgetData } from "./data";
+import { surfaceOf } from "./surface";
 
 const dayNumber = (day: string) => Date.parse(`${day.slice(0, 10)}T00:00:00Z`) / 86_400_000;
 /** Whole days from `a` to `b` (positive when `b` is later). */
@@ -523,11 +524,26 @@ export function widgetHeadline(
       return { value, ...(cfg.goal ? { caption: `of ${plain(cfg.goal)}` } : {}) };
     }
     case "heatmap":
-      return { value: round2(data.days.reduce((sum, d) => sum + d.value, 0)) };
+      // The weeks the card is titled by (the page's, else Home's): the same Monday-aligned window the phone draws and
+      // trends over (windowTrendTotals), not the 52 weeks the data holds.
+      return { value: windowTrendTotals(data.days, today, heatmapWeeks(cfg)).current };
     case "entries":
     case "top_values":
       return { value: null };
   }
+}
+
+/** The weeks a heatmap widget spans: its page's, else its Home's, else its kind's page default. */
+export function heatmapWeeks(cfg: WidgetConfig): number {
+  return surfaceOf(cfg, "page")?.weeks ?? surfaceOf(cfg, "home")?.weeks ?? 12;
+}
+
+/**
+ * What an empty card says: a to-do list whose table has to-dos but none open says "All done" (data.any), anything
+ * else "Nothing yet".
+ */
+export function emptyText(data: WidgetData): string {
+  return (data.kind === "open_items" || data.kind === "item_board") && data.any ? "All done" : "Nothing yet";
 }
 
 /**

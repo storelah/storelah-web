@@ -513,9 +513,10 @@ describe("widgetHeadline and widgetIsEmpty", () => {
     },
     {
       cfg: cfg({ kind: "heatmap", aggregate: "sum", field: "duration" }),
+      // 12 weeks (the page's default): 1 Jun is long before them.
       full: { kind: "heatmap", days: [b("2026-10-19", 1, 45), b("2026-06-01", 1, 30)] },
       empty: { kind: "heatmap", days: [] },
-      headline: { value: 75 },
+      headline: { value: 45 },
     },
     {
       cfg: cfg({ kind: "top_values", groupBy: "exercise", aggregate: "max", field: "weight" }),
@@ -573,4 +574,42 @@ describe("openItemsFromRows", () => {
       { id: "a", title: "x", due: "2026-10-23", time: null, done: false, doneAt: null },
     ]);
   });
+});
+
+describe("widgetHeadline: a heatmap sums the weeks it is titled by", () => {
+  const days = [
+    b("2026-10-21", 1, 50),
+    b("2026-10-20", 1, 30),
+    b("2026-08-03", 1, 60),
+    b("2026-08-02", 1, 7),
+    b("2026-03-02", 1, 500),
+  ];
+  const heat = (page?: WidgetConfig["page"], home?: WidgetConfig["home"]): WidgetConfig =>
+    ({ collection: "workouts", kind: "heatmap", aggregate: "sum", field: "duration", page, home }) as WidgetConfig;
+  test("the page's 12 weeks from Thu 22 Oct: Monday 3 Aug to today, as the phone draws them, not the 52 the data holds", () => {
+    // 50 + 30 + 60; Sunday 2 Aug is the week before the first column, 2 Mar long before.
+    assert.deepEqual(
+      D.widgetHeadline(heat({ title: "Last 12 weeks", weeks: 12 }), { kind: "heatmap", days }, "2026-10-22"),
+      { value: 140 },
+    );
+  });
+  test("the page's weeks, else Home's, else 12", () => {
+    assert.equal(D.heatmapWeeks(heat({ weeks: 8 }, { order: 2, weeks: 26 })), 8);
+    assert.equal(D.heatmapWeeks(heat(false, { order: 2, weeks: 26 })), 26);
+    assert.equal(D.heatmapWeeks(heat()), 12);
+    // 26 weeks reach back to Monday 27 Apr: 2 Mar stays out, 2 Aug comes in.
+    assert.deepEqual(D.widgetHeadline(heat(false, { order: 2, weeks: 26 }), { kind: "heatmap", days }, "2026-10-22"), {
+      value: 147,
+    });
+  });
+});
+
+test("emptyText: a to-do list with to-dos but none open is all done; anything else has nothing yet", () => {
+  assert.equal(D.emptyText({ kind: "open_items", items: [], total: 0, any: true }), "All done");
+  assert.equal(
+    D.emptyText({ kind: "item_board", items: [item("d", null, { done: true })], total: 0, any: true }),
+    "All done",
+  );
+  assert.equal(D.emptyText({ kind: "open_items", items: [], total: 0, any: false }), "Nothing yet");
+  assert.equal(D.emptyText({ kind: "entries", rows: [], total: 0 }), "Nothing yet");
 });

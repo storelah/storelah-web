@@ -10,7 +10,7 @@ import { Short } from "@/components/ui/Short";
 import { formatValue, shortNumber, shortValue } from "@/lib/format";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { WidgetData } from "@storelah/shared/widgets/data";
-import { expandTitle, widgetHeadline, widgetIsEmpty } from "@storelah/shared/widgets/derive";
+import { emptyText, expandTitle, widgetHeadline, widgetIsEmpty } from "@storelah/shared/widgets/derive";
 
 /** Most lines a list kind shows here. */
 const LINES = 5;
@@ -38,7 +38,7 @@ export function WidgetFallback({
       <Card className="flex flex-col">
         <CardTitle>{name}</CardTitle>
         {lines.length === 0 ? (
-          <p className="py-6 text-center text-sm text-ink-3">Nothing yet</p>
+          <p className="py-6 text-center text-sm text-ink-3">{emptyText(data)}</p>
         ) : (
           <ul className="flex flex-col divide-y divide-line">
             {lines.map((l) => (
@@ -56,7 +56,7 @@ export function WidgetFallback({
   const money = config.aggregate !== "count" ? field(config.field) : undefined;
   const shown = value === null ? null : money ? shortValue(value, money) : shortNumber(value);
   const empty = widgetIsEmpty(config, data);
-  return <Stat label={name} value={shown ? <Short {...shown} /> : "–"} sub={empty ? "Nothing yet" : caption} />;
+  return <Stat label={name} value={shown ? <Short {...shown} /> : "–"} sub={empty ? emptyText(data) : caption} />;
 }
 
 /** The lines of a list kind (entries, to-dos, best values), or null for a kind that shows a figure. */
