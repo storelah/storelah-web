@@ -17,7 +17,7 @@ const one = (v: string | string[] | undefined) => (typeof v === "string" && v ? 
 const choiceOf = (t: Pick<TemplateDetail, "slug" | "name" | "icon">): TemplateChoice => ({ slug: t.slug, name: t.name, icon: t.icon });
 
 /**
- * The Build page (/build): templates come first. A new app starts from a template picked here (Storelah's six featured
+ * The Build page (/build): templates come first. A new app starts from a template picked here (Storelah's three featured
  * ones, as the gallery's cards under the prompt bar, each opening its preview: `?preview=<slug>`, read by BuildPrompt)
  * or handed in as `?template=<slug>` (a template page's "Customise template", which may be a community template); then
  * either it is used as it is, or the builder fits it in a conversation. `?c=<id>` reopens a saved conversation of the

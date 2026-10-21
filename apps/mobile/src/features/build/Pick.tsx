@@ -1,4 +1,4 @@
-// Build's templates (web TemplatePickGrid.tsx + BuildPrompt's `chosen`): Storelah's six featured, as the same
+// Build's templates (web TemplatePickGrid.tsx + BuildPrompt's `chosen`): Storelah's three featured, as the same
 // cards as the gallery, each opening its preview in a sheet over Build; the picked one carries a quiet ring in the
 // data blue. Once picked, the template stands at the top with Preview, ✕ to un-pick, and the two ways on: "Create
 // App" (made as it is, then straight into it) and "Customise" (the prompt opens for how they will use it).

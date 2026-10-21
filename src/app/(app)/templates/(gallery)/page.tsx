@@ -15,9 +15,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * The template gallery (/templates): ready-made apps to start from, under a line that says what a template is, all
- * drawn the same way (TemplateCard): Storelah's six featured templates (the same set, in the same order, as the Build
+ * drawn the same way (TemplateCard): Storelah's three featured templates (the same set, in the same order, as the Build
  * page's grid). When the reader has templates of their own, "All" and "Yours" chips (`?category=yours`) switch between
- * the six and theirs, drafts included; an old category link falls back to All. Each card opens the template's page
+ * the three and theirs, drafts included; an old category link falls back to All. Each card opens the template's page
  * (/templates/[slug]), with "Customise template" and "Use template". The components docs (/docs) hang off here.
  */
 export default async function TemplatesPage({ searchParams }: PageProps<"/templates">) {

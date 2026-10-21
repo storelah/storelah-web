@@ -111,7 +111,7 @@ export function BuildPrompt({
   quotas: ModelQuota[];
   /** A saved conversation to continue (from /build?c=<id>). */
   conversation?: SavedConversation | null;
-  /** Storelah's six featured templates, as choices below the prompt bar until the first message, at the page's full width. */
+  /** Storelah's three featured templates, as choices below the prompt bar until the first message, at the page's full width. */
   templates?: PickItem[];
   initialTemplate?: TemplateChoice | null;
 }) {

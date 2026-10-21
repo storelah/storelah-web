@@ -1,4 +1,4 @@
-// No apps yet (web apps/page.tsx NoAppsYet + StarterCard): Storelah's six featured templates, each opening Build with
+// No apps yet (web apps/page.tsx NoAppsYet + StarterCard): Storelah's three featured templates, each opening Build with
 // it picked, and a way on to the whole gallery.
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";

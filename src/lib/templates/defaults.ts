@@ -998,7 +998,8 @@ export const STARTER_TEMPLATES: DefaultTemplate[] = [
 export const SPECIFIC_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits, workList, boothOrders];
 
 /**
- * Everything the seed writes: the specific templates, then the starters, then the two added with the featured six
- * (Work list, Booth orders), last so the apps scripts/mobile-e2e-seed.ts makes from the others keep their order.
+ * Everything the seed writes: the specific templates, then the starters, then those added later (Work list, Booth
+ * orders, and Exercise, one of the three featured), last so the apps scripts/mobile-e2e-seed.ts makes from the others
+ * keep their order.
  */
 export const DEFAULT_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits, ...STARTER_TEMPLATES, workList, boothOrders, exercise];
