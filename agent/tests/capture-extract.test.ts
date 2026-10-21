@@ -25,7 +25,7 @@ process.env.CAPTURE_LOG = "off";
 const { extractRequest, FIELD_CONTEXT_WAIT_MS, hasBlankContext, readEntry, readOnWinner, speculate, unreadHold, withContexts } = await import("@/lib/ingest/read-entry");
 const { InvalidModelOutputError } = await import("@/lib/ai/model-output");
 const { NUMBER_CHECK_NOTE } = await import("@/lib/ingest/verify");
-const { UNFILLED_PREFIX, UNREAD_NOTE } = await import("@storelah/shared/capture/held-reason");
+const { ONLY_PLACE_ERROR, UNFILLED_PREFIX, UNREAD_NOTE } = await import("@storelah/shared/capture/held-reason");
 const { captureConfig } = await import("@/lib/ingest/config");
 const { env } = await import("@/lib/env");
 
@@ -384,7 +384,7 @@ describe("runCapture with the models stood in for (database)", { skip }, () => {
       stub(() => expensesId, () => [{ item: null, amount: null }]);
       const { capture: cap } = await capture(text);
       assert.equal(cap.status, "failed", text);
-      assert.equal(cap.error, "This did not match any of your apps.", text);
+      assert.equal(cap.error, ONLY_PLACE_ERROR, text);
       assert.equal((cap.decision as Record<string, unknown>).onlyPlace, true, text);
       assert.deepEqual(cap.entries, [], text);
     }

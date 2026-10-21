@@ -71,7 +71,7 @@ import {
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
-import { CHECK_AMOUNTS, UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
+import { CHECK_AMOUNTS, ONLY_PLACE_ERROR, UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { keytermWaitMs, peekKeyterms, RECENT_PER_TABLE, refreshKeyterms, termsFromSchema, type KeytermRecord, type KeytermTable } from "@/lib/ingest/keyterms";
@@ -909,7 +909,7 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
         status: "failed",
         decision: decisionJson,
         confidence: decision.targetConfidence,
-        error: "This did not match any of your apps.",
+        error: placeOnly ? ONLY_PLACE_ERROR : "This did not match any of your apps.",
       }),
     };
   }

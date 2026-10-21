@@ -32,19 +32,16 @@ export function useCollectionRows(collectionId: string, { enabled = true }: { en
 export type UpcomingPage = ResponseOf<"componentUpcoming">;
 
 /**
- * GET /api/components/:id/upcoming?after=: an Upcoming card's open entries in its own order, 50 a page, starting past
- * the entry `after` (the last one the card itself already lists; from the start without one). Read only while
- * `enabled`: Home asks for it once its list is pulled open and the card holds more than it shows.
+ * GET /api/components/:id/upcoming?after=: an Upcoming card's open entries in its own order, 50 a page, from the start
+ * (the first page repeats the card's own rows; Home drops them by id). Not started past the card's last row: that row
+ * changes whenever one is checked off, and a key that followed it would throw the loaded pages away each time. Read
+ * only while `enabled`: Home asks for it once its list is pulled open and the card holds more than it shows.
  */
-export function useUpcomingPages(
-  componentId: string,
-  after: string | null,
-  { enabled = true }: { enabled?: boolean } = {},
-) {
+export function useUpcomingPages(componentId: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useInfiniteQuery({
-    queryKey: qk.componentUpcoming(componentId, after),
+    queryKey: qk.componentUpcoming(componentId),
     queryFn: ({ pageParam }) => apiFetch<UpcomingPage>(routes.componentUpcoming(componentId, { after: pageParam })),
-    initialPageParam: after,
+    initialPageParam: firstPage,
     getNextPageParam: (p: UpcomingPage) => p.nextCursor,
     enabled: enabled && componentId !== "",
   });

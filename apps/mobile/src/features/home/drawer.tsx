@@ -20,12 +20,14 @@ import Animated, {
   scrollTo,
   useAnimatedRef,
   useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
   useScrollOffset,
   useSharedValue,
   withSpring,
   withTiming,
   type AnimatedRef,
+  type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -68,16 +70,28 @@ function fillRefs(node: ScrollView | null, ...refs: unknown[]) {
 /**
  * The band's drawer: `rise` (0 resting, 1 raised) and the band's style from it, the pan to put on the band, the list's
  * scroll for DrawerScrollProvider, `raised` (the band is up or on its way: the list holds every entry) and `toggle` to
- * raise or lower it without a drag (VoiceOver's actions, a recording starting). `lift` is the band's travel in pt;
- * `enabled` is false while there is no list to raise (no table, still loading, recording).
+ * raise or lower it without a drag (VoiceOver's actions, a recording starting). `lift` is the band's travel in pt from
+ * its place in the page; `scrolled`, how far the page around it is scrolled (pt), is taken off it, so a band the page
+ * has already carried up stops at the status bar too. `enabled` is false while there is no list to raise (no table,
+ * still loading, recording).
  */
-export function useBandDrawer({ enabled, lift }: { enabled: boolean; lift: number }) {
+export function useBandDrawer({
+  enabled,
+  lift,
+  scrolled,
+}: {
+  enabled: boolean;
+  lift: number;
+  scrolled?: SharedValue<number>;
+}) {
   const reduced = useReducedMotion();
   const rise = useSharedValue(0);
-  const travel = useSharedValue(lift);
+  const full = useSharedValue(lift);
   useEffect(() => {
-    travel.set(lift);
-  }, [travel, lift]);
+    full.set(lift);
+  }, [full, lift]);
+  /** The band's travel on screen: its lift less the page's scroll. */
+  const travel = useDerivedValue(() => Math.max(0, full.get() - (scrolled?.get() ?? 0)));
   /** Where the band was when the drag began, or where it was handed to the list. */
   const from = useSharedValue(0);
   /** The drag's translation at the frame the band last took it over. */

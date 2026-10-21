@@ -305,9 +305,11 @@ const CONTAINER = new Set(["list", "lists", "app", "apps", "table", "tables", "t
 function onlyPlace(span: string, places: readonly string[], owned: ReadonlySet<string>): boolean {
   const place = new Set(places.flatMap(subjectWords).map(stem));
   if (place.size === 0) return false;
-  const ws = subjectWords(span).filter((w) => !CONTAINER.has(w));
-  // Nothing left but "list" or "app" ("To do list" once "To" and "do" are cut): the place, said as a container.
-  if (ws.length === 0) return subjectWords(span).length > 0;
+  const all = subjectWords(span);
+  const ws = all.filter((w) => !CONTAINER.has(w));
+  // Nothing left but "list" or "app" ("To do list" once "To" and "do" are cut): the place, said as a container, unless
+  // the person has saved that word as an entry's name there (a "Table" bought for the house).
+  if (ws.length === 0) return all.length > 0 && !all.some((w) => owned.has(stem(w)));
   return ws.every((w) => place.has(stem(w)) && !owned.has(stem(w)));
 }
 

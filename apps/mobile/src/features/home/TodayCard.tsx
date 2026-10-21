@@ -12,7 +12,7 @@
 // At rest the list shows as many whole rows as fit over the orb. Raised with the band (features/home/drawer.tsx) it
 // holds every entry in one virtualised list (FlashList) and loads more as its end nears, a quiet spinner at its foot
 // while a page comes: a to-do table's open tasks in its Upcoming card's order (the card's own rows, then pages of the
-// same read past the last of them, GET /api/components/:id/upcoming), any other table's entries (today's, then the
+// same read from its start without them, GET /api/components/:id/upcoming), any other table's entries (today's, then the
 // table's pages newest first, GET /api/collections/:id/rows, each older entry saying its day).
 //
 // A to-do row's check marks it done when its table can (records/mark-done.ts: the Upcoming card's status field and
@@ -192,6 +192,7 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
     listAt,
     retry,
     more,
+    held,
   } = useTodayRead(bundle, collection, summary, open);
   const routed = useRoutedEntries();
   const fresh = useRemoveFresh(collection.id);
@@ -204,6 +205,14 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(NONE);
   /** Out of the open list (until it is read again without them). */
   const [left, setLeft] = useState<ReadonlySet<string>>(NONE);
+  // Once no read holds an entry any more it is forgotten here, so one reopened elsewhere later shows again (adjusted
+  // while rendering, as the reads change, not in an effect a frame later).
+  const [heldBefore, setHeldBefore] = useState(held);
+  if (heldBefore !== held) {
+    setHeldBefore(held);
+    setLeaving((s) => onlyHeld(s, held));
+    setLeft((s) => onlyHeld(s, held));
+  }
   const [undoing, setUndo] = useState<Undoing | null>(null);
   const undo = undoing?.collectionId === collection.id ? undoing : null;
   const [note, setNote] = useState<string | null>(null);
@@ -463,6 +472,11 @@ export function TodayCard({ bundle, collection, cards, onDismiss, onOpenAll, roo
 const entryKey = (e: Entry) => e.key;
 const entryType = (e: Entry) => e.kind;
 const withId = (s: ReadonlySet<string>, id: string): ReadonlySet<string> => new Set(s).add(id);
+/** `s` without the ids `held` no longer holds (the same set when it keeps them all). */
+const onlyHeld = (s: ReadonlySet<string>, held: ReadonlySet<string>): ReadonlySet<string> => {
+  if ([...s].every((id) => held.has(id))) return s;
+  return new Set([...s].filter((id) => held.has(id)));
+};
 const withoutId = (s: ReadonlySet<string>, id: string): ReadonlySet<string> => {
   if (!s.has(id)) return s;
   const next = new Set(s);
@@ -510,6 +524,8 @@ type TodayRead = {
   retry: () => void;
   /** Paging past the first rows, once the band is raised. */
   more: { hasNext: boolean; fetching: boolean; failed: boolean; load: () => void };
+  /** The ids every read behind the list holds, loaded pages included (read or not while the band is down). */
+  held: ReadonlySet<string>;
 };
 
 const NO_ENTRIES: CollectionSummary["today"] = { rows: [], sum: null };
@@ -518,8 +534,9 @@ const NO_ENTRIES: CollectionSummary["today"] = { rows: [], sum: null };
  * What the card lists, from a read the server makes for it: nothing is filtered or summed here. A to-do table lists
  * its Upcoming card's own rows (the Overview batch the sheet reads too: one request, and "open" is what that card
  * shows). Any other table lists its summary's `today` (today's newest entries and the day's sum, one SQL read).
- * `open` (the band raised) goes on past them, a page at a time: the same Upcoming read past the card's last row, or
- * the table's own pages, newest first, without the entries already listed.
+ * `open` (the band raised) goes on past them, a page at a time: the same Upcoming read from its start, or the table's
+ * own pages, newest first, without the entries already listed. `held` is every entry any of these reads still holds
+ * (the pages too while the band is down), so a row checked off is hidden only until the server stops listing it.
  */
 function useTodayRead(
   bundle: AppBundle,
@@ -534,7 +551,8 @@ function useTodayRead(
   const last = due.at(-1);
   // The card's window holds more than it lists: the rest are read past its last row.
   const beyond = !!last && last.total > due.length;
-  const upcoming = useUpcomingPages(todo?.id ?? "", last?.id ?? null, { enabled: open && !!todo && beyond });
+  // Paged from the start, keyed by the card alone: checking a row off changes the card's last row, never the pages.
+  const upcoming = useUpcomingPages(todo?.id ?? "", { enabled: open && !!todo && beyond });
   const table = useCollectionRows(collection.id, { enabled: open && !todo });
   const today = summary.data?.today;
   // The badges read the clock: the list is made again as the minute turns ("40m left" goes red once it is late).
@@ -552,6 +570,17 @@ function useTodayRead(
     return todoList(collection, todo, [...due, ...pages.filter((r) => !seen.has(r.id))], now);
     // `now` also dates the older entries' days.
   }, [todo, collection, today, open, table.data, bundle.today, due, beyond, upcoming.data, now]);
+  const held = useMemo(() => {
+    const ids = new Set<string>();
+    if (todo) {
+      for (const r of due) ids.add(r.id);
+      for (const p of upcoming.data?.pages ?? []) for (const r of p.rows) ids.add(r.id);
+    } else {
+      for (const r of (today ?? NO_ENTRIES).rows) ids.add(r.id);
+      for (const r of flattenRows(table.data)) ids.add(r.id);
+    }
+    return ids;
+  }, [todo, due, upcoming.data, today, table.data]);
   const query = todo ? overview : summary;
   const pager = todo ? upcoming : table;
   const paging = open && (todo ? beyond : true);
@@ -583,6 +612,7 @@ function useTodayRead(
     listAt: query.dataUpdatedAt,
     retry: () => void query.refetch(),
     more,
+    held,
   };
 }
 

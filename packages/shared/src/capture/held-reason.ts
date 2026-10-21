@@ -25,6 +25,11 @@ export type Unfilled = "nothing_found" | "no_usable_values" | "extract_failed" |
 /** How a routed entry's hold reason starts (captures.error); the rest says what went wrong. */
 export const UNFILLED_PREFIX = "Couldn't fill in the details.";
 /**
+ * What a capture that only named its app or table says when it fails (`decision.onlyPlace`: "To-dos", "Money", "the money
+ * app", no value): there is nothing in it to save.
+ */
+export const ONLY_PLACE_ERROR = "That only named the app. Say what to add.";
+/**
  * What a routed entry says when its details could not be read at all (`unfilled: "extract_failed"`: the LLM failed on
  * every attempt, so every field is empty), over "What should be saved?" and its empty fields.
  */

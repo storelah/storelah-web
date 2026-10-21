@@ -130,6 +130,13 @@ test("only the app's or table's name, in any spelling, with no value: the gate s
   for (const t of ["Money 12 ringgit", "money for lunch", "to-dos tomorrow"]) assert.ok(!onlyNamesPlace(t.startsWith("to-dos") ? TASKS.fields : EXPENSES.fields, spanOf(t), parse(t), t.startsWith("to-dos") ? tasks : spend), t);
   assert.ok(!onlyNamesPlace(TASKS.fields, spanOf("call mum"), parse("call mum"), tasks));
   assert.ok(!onlyNamesPlace(TASKS.fields, spanOf("Tasks"), parse("Tasks"), tasks, [{ task: "tasks for the week" }]));
+  // A container word alone is the place too, unless the person's own rows name an entry with it.
+  for (const t of ["table", "page", "list"]) assert.ok(onlyNamesPlace(EXPENSES.fields, spanOf(t), parse(t), spend), t);
+  for (const t of ["table", "Tables", "page"]) {
+    const own = [{ item: t === "page" ? "Page boy fee" : "Dining table" }];
+    assert.ok(!onlyNamesPlace(EXPENSES.fields, spanOf(t), parse(t), spend, own), t);
+    assert.equal(subjectGate(EXPENSES.fields, spanOf(t), parse(t), [], spend, own), null, t);
+  }
   // A table that names nothing keeps asking for the details of a lone app name (subjectGate's rule for it).
   assert.ok(!onlyNamesPlace(NIGHTS.fields, spanOf("sleep"), parse("sleep"), [sleep.name, NIGHTS.label]));
   // Edge hyphens name nothing: "To-" still is nothing to record.

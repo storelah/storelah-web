@@ -103,6 +103,8 @@ test("a failed capture logs a fixed code, never its text", async () => {
   assert.equal(reason(STT_FAILED_MESSAGE), "stt_failed");
   assert.equal(reason("No app to save into yet."), "no_apps");
   assert.equal(reason("This did not match any of your apps."), "no_match");
+  const { ONLY_PLACE_ERROR } = await import("@storelah/shared/capture/held-reason");
+  assert.equal(reason(ONLY_PLACE_ERROR), "only_place");
   assert.equal(reason(TABLE_FULL_MESSAGE), "limit");
   assert.equal(reason("This table only has room for 3 more entries (10,000 max)."), "limit");
   assert.equal(reason("Rent 1234 for Oh Seung Min"), "failed");

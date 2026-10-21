@@ -127,6 +127,17 @@ describe("PATCH /api/records/[id]: changeRecord", { skip }, () => {
     assert.equal((await stored(lib, a, id)).data.task, "Buy milk");
   });
 
+  test("a blank text value clears it as a null does, never stored as \"\"", async () => {
+    const id = await insertTask(lib, a, { task: "Water plants", priority: "low", status: "todo" });
+    assert.deepEqual(await lib.changeRecord(a.tenantId, id, { task: "" }), { ok: true, id });
+    assert.deepEqual((await stored(lib, a, id)).data, { task: null, due: null, priority: "low", status: "todo" });
+    // Blanking the only value left is a blank entry, refused as a null would be.
+    const only = await insertTask(lib, a, { task: "Sweep" });
+    const blank = await lib.changeRecord(a.tenantId, only, { task: "" });
+    assert.equal(blank?.ok, false);
+    assert.equal((await stored(lib, a, only)).data.task, "Sweep");
+  });
+
   test("changing the date field recomputes occurred_at (the trigger, never the route)", async () => {
     const id = await insertTask(lib, a, { task: "Renew passport", due: "2026-01-05" });
     assert.equal((await stored(lib, a, id)).occurredAt.toISOString(), "2026-01-04T16:00:00.000Z");

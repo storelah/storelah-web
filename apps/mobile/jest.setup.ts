@@ -12,10 +12,11 @@ jest.mock("react-native-keyboard-controller", () => require("react-native-keyboa
 jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock"));
 // The Reanimated mock leaves out useReducedMotion, useFrameCallback and LayoutAnimationConfig ("ADD ME IF NEEDED" in
 // its source): motion is on in tests, a frame callback never ticks (there are no frames), and layout animation config
-// just draws its children.
+// just draws its children. Its scroll offset is a bare `{ value: 0 }`; here it is a shared value (`get()`), never scrolled.
 jest.mock("react-native-reanimated", () => {
   const mock = require("react-native-reanimated/mock");
   const extra = {
+    useScrollOffset: () => mock.useSharedValue(0),
     useReducedMotion: () => false,
     useFrameCallback: () => ({ setActive: () => {}, isActive: false, callbackId: -1 }),
     LayoutAnimationConfig: ({ children }: { children: unknown }) => children,

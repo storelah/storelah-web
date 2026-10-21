@@ -10,8 +10,8 @@ export type RecordChange = { ok: true; id: string } | { ok: false; errors: strin
 
 /**
  * Merges `patch` over the entry's stored values and keeps the rest. Only the keys of the entry's own table count; the
- * merged entry is checked again against that table's fields, by the same validator as a new entry, and a null clears a
- * value (left out, as a value that was never given is). The date trigger recomputes `occurred_at`. Scoped to the
+ * merged entry is checked again against that table's fields, by the same validator as a new entry, and a null or a blank
+ * ("", as POST's givenValues drops it) clears a value (left out, as a value that was never given is). The date trigger recomputes `occurred_at`. Scoped to the
  * tenant: null when the entry is not one of theirs.
  */
 export async function changeRecord(tenantId: string, id: string, patch: Readonly<Record<string, unknown>>): Promise<RecordChange | null> {
@@ -23,7 +23,7 @@ export async function changeRecord(tenantId: string, id: string, patch: Readonly
     const given = Object.entries(patch).filter(([k]) => known.has(k));
     if (given.length === 0) return { ok: false, errors: ["Change at least one field."] };
     const merged: Record<string, unknown> = { ...(row.data as Record<string, unknown>), ...Object.fromEntries(given) };
-    for (const [k, v] of given) if (v == null) delete merged[k];
+    for (const [k, v] of given) if (v == null || v === "") delete merged[k];
     if (isBlankRecord(merged)) return { ok: false, errors: ["Fill in at least one field."] };
     const v = validateRecord(fieldRows, merged);
     if (!v.ok) return { ok: false, errors: v.errors };

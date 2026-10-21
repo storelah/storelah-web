@@ -25,11 +25,13 @@
 // The floating bar and its orb stay over it either way.
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedReaction,
+  useAnimatedRef,
   useDerivedValue,
+  useScrollOffset,
   useSharedValue,
   withDelay,
   withSequence,
@@ -176,6 +178,10 @@ export function HomeScreen() {
   const [bandTop, setBandTop] = useState(0);
   const onBand = useCallback((e: LayoutChangeEvent) => setBandTop(e.nativeEvent.layout.y), []);
   const lift = drawerLift(bandTop, insets.top);
+  // The band's place is measured in the page's content; a page scrolled down (large text) has already carried it that
+  // far up, so the drawer travels that much less (read on the UI thread; the page holds still while the band is up).
+  const pageRef = useAnimatedRef<Animated.ScrollView>();
+  const pageY = useScrollOffset(pageRef);
   const {
     raised,
     pan: bandPan,
@@ -186,6 +192,7 @@ export function HomeScreen() {
   } = useBandDrawer({
     enabled: listed && lift > 0,
     lift,
+    scrolled: pageY,
   });
   // Recording turns the list into the listening card, and another app brings another list: the band goes back to rest.
   useEffect(() => {
@@ -353,7 +360,8 @@ export function HomeScreen() {
   return (
     <CapTextScale>
       <GestureDetector gesture={pan}>
-        <ScrollView
+        <Animated.ScrollView
+          ref={pageRef}
           testID="home-scroll"
           // While recording the page holds still, as the veil keeps every other page (the recording ends where it began).
           scrollEnabled={!recording && overflows && !raised}
@@ -440,7 +448,7 @@ export function HomeScreen() {
               </GestureDetector>
             </DrawerScrollProvider>
           </DarkInkProvider>
-        </ScrollView>
+        </Animated.ScrollView>
       </GestureDetector>
     </CapTextScale>
   );

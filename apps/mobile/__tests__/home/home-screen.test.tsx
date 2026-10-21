@@ -622,7 +622,8 @@ describe("Home's band raised and its to-dos checked off", () => {
       const url = String(input);
       const method = init?.method ?? "GET";
       calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      const given = answer(url, method);
+      // An answer may be a promise: one the test settles itself, or one that never settles (a read still on its way).
+      const given = await answer(url, method);
       if (given instanceof Response) return given;
       return json(given ?? seeded(url) ?? {});
     }) as unknown as typeof fetch;
@@ -702,8 +703,113 @@ describe("Home's band raised and its to-dos checked off", () => {
     openTodos();
     raise();
     expect(await screen.findByText("Pay TNB")).toBeOnTheScreen();
-    // Paged on past the card's last row, by its id.
-    expect(calls.find((c) => c.url.includes("/upcoming"))?.url).toMatch(/\/api\/components\/next\/upcoming\?after=t1$/);
+    // Paged from the start, keyed by the card alone (the card's own rows are dropped by id).
+    expect(calls.find((c) => c.url.includes("/upcoming"))?.url).toMatch(/\/api\/components\/next\/upcoming$/);
+  });
+
+  /** An Upcoming row as the card's read and its pages return it. */
+  const task = (id: string, title: string, date: string, total: number) => ({
+    id,
+    title,
+    date,
+    time: null,
+    status: "todo",
+    overdue: false,
+    total,
+  });
+  const card = (rows: ReturnType<typeof task>[]) => ({
+    components: { next: { ok: true, data: rows } },
+    today: TODAY,
+    filters: [],
+  });
+  const check = (name: string) =>
+    act(async () => {
+      fireEvent(screen.getByRole("button", { name }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    });
+  const pressUndo = () =>
+    act(async () => {
+      fireEvent(screen.getByRole("button", { name: "Undo" }), "accessibilityAction", {
+        nativeEvent: { actionName: "activate" },
+      });
+    });
+
+  it("keeps the loaded pages when a row of the card's own is checked off (its last row changes)", async () => {
+    show();
+    let checked = false;
+    let paged = 0;
+    const later: ((r: Response) => void)[] = [];
+    serve((url, method) => {
+      if (method === "PATCH") {
+        checked = true;
+        return { ok: true, id: "t1" };
+      }
+      // The card read again after the check: t1 is done, so its last row is t2 now.
+      if (url.includes("/api/apps/todos/data") && checked) return card([task("t2", "Pay TNB", "2026-10-18", 2)]);
+      if (url.includes("/upcoming")) {
+        paged += 1;
+        // The first page; any read after it is still on its way while the test looks.
+        if (paged > 1) return new Promise<Response>((resolve) => later.push(resolve));
+        return {
+          rows: [
+            task("t1", "Renew road tax", "2026-10-17", 3),
+            task("t2", "Pay TNB", "2026-10-18", 3),
+            task("t3", "Book dentist", "2026-10-20", 3),
+          ],
+          nextCursor: null,
+        };
+      }
+      return undefined;
+    });
+    openTodos();
+    raise();
+    expect(await screen.findByText("Book dentist")).toBeOnTheScreen();
+    await check("Mark Renew road tax Done");
+    await waitFor(() => expect(within(screen.getByTestId("home-today")).getAllByText("Pay TNB")).toHaveLength(1));
+    // The page already loaded stays: never emptied while the card's last row moved from t1 to t2.
+    expect(screen.getByText("Book dentist")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-today-row-t1")).toBeNull();
+    await act(async () => {
+      for (const resolve of later) resolve(json({ rows: [], nextCursor: null }));
+    });
+  });
+
+  it("hides the row again, and says so, when Undo's change is refused", async () => {
+    show();
+    let patches = 0;
+    serve((_url, method) => {
+      if (method !== "PATCH") return undefined;
+      patches += 1;
+      return patches === 1 ? { ok: true, id: "t1" } : json({ ok: false, errors: ["No."] }, 400);
+    });
+    openTodos();
+    await check("Mark Renew road tax Done");
+    expect(screen.queryByTestId("home-today-row-t1")).toBeNull();
+    await pressUndo();
+    await waitFor(() => expect(screen.getByText("Couldn't undo it. Try again.")).toBeOnTheScreen());
+    expect(patches).toBe(2);
+    expect(screen.queryByTestId("home-today-row-t1")).toBeNull();
+    expect(screen.queryByText("Renew road tax marked Done")).toBeNull();
+  });
+
+  it("waits for a check still on its way before Undo writes the old status back", async () => {
+    show();
+    let finish: (r: Response) => void = () => {};
+    const bodies: unknown[] = [];
+    serve((_url, method) => {
+      if (method !== "PATCH") return undefined;
+      bodies.push(calls.at(-1)?.body);
+      if (bodies.length === 1) return new Promise<Response>((resolve) => (finish = resolve));
+      return { ok: true, id: "t1" };
+    });
+    openTodos();
+    await check("Mark Renew road tax Done");
+    await pressUndo();
+    // Nothing is written back before the first change lands.
+    expect(bodies).toEqual([{ data: { status: "done" } }]);
+    await act(async () => finish(json({ ok: true, id: "t1" })));
+    await waitFor(() => expect(bodies).toEqual([{ data: { status: "done" } }, { data: { status: "todo" } }]));
+    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
+    expect(screen.queryByText("Couldn't undo it. Try again.")).toBeNull();
   });
 
   it("checks a to-do off with the card's own done value, and Undo writes back the status it had", async () => {
