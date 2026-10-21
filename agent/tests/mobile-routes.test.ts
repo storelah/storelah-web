@@ -404,9 +404,9 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
         .values({ tenantId, appId: base.appId, key: "today_spend", label: "Spend", dateFieldKey: "date", position: 9 })
         .returning({ id: t.collections.id });
       await tx.insert(t.fields).values([
-        { tenantId, collectionId: col.id, key: "date", label: "Date", type: "date" as const, position: 0 },
-        { tenantId, collectionId: col.id, key: "item", label: "Item", type: "text" as const, position: 1 },
-        { tenantId, collectionId: col.id, key: "amount", label: "Amount", type: "currency" as const, position: 2 },
+        { tenantId, collectionId: col.id, key: "date", label: "Date", description: "Date", type: "date" as const, position: 0 },
+        { tenantId, collectionId: col.id, key: "item", label: "Item", description: "Item", type: "text" as const, position: 1 },
+        { tenantId, collectionId: col.id, key: "amount", label: "Amount", description: "Amount", type: "currency" as const, position: 2 },
       ]);
       // Two more of today's entries than the card shows (TODAY_ROWS), then older ones and an undated one, entered after them.
       const rows = [

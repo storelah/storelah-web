@@ -6,7 +6,7 @@
 // that does not fit is refused before the query, so a bad id is a plain 404, never a database error.
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { AddFieldRequest, CaptureActionRequest, ComponentOrderRequest, DevicePositionBody, UUID_PATTERN } from "@storelah/shared/api/contracts";
+import { AddFieldRequest, CaptureActionRequest, FieldContextRequest, ComponentOrderRequest, DevicePositionBody, UUID_PATTERN } from "@storelah/shared/api/contracts";
 import type { DevicePosition } from "@storelah/shared/location";
 import { MAX_AGE_MS } from "@storelah/shared/capture/outbox-core";
 
@@ -87,6 +87,19 @@ export function captureEntries(body: Record<string, unknown>): Record<string, un
  */
 export function newFieldInput(body: unknown): AddFieldRequest | null {
   return Value.Check(AddFieldRequest, body) ? body : null;
+}
+
+/**
+ * PATCH /api/collections/[id]/fields/[fieldId]: the column's new context, or why the body is refused. Only
+ * `description` may be sent (a column's key, name and type never change); blank asks for one to be written.
+ */
+export function fieldContextInput(body: unknown): { ok: true; description: string } | { ok: false; error: string } {
+  if (Value.Check(FieldContextRequest, body)) return { ok: true, description: body.description };
+  const sent = body !== null && typeof body === "object" && !Array.isArray(body) ? Object.keys(body) : [];
+  if (sent.some((k) => k !== "description")) return { ok: false, error: "Only a column's context can be changed." };
+  const d = (body as { description?: unknown } | null)?.description;
+  if (typeof d === "string") return { ok: false, error: "A column's context can be at most 200 characters." };
+  return { ok: false, error: "Send the column's context as description." };
 }
 
 const UUID = new RegExp(UUID_PATTERN);

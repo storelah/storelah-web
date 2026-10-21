@@ -75,7 +75,7 @@ async function workspace(lib: Lib, name: string): Promise<Workspace> {
   await withTenant(tenantId, async (tx) => {
     const [app] = await tx.insert(t.apps).values({ tenantId, slug: `shop-${name}-${randomUUID().slice(0, 8)}`, name: `${name}'s shop`, prompt: "a shop" }).returning({ id: t.apps.id });
     const [col] = await tx.insert(t.collections).values({ tenantId, appId: app.id, key: "sales", label: "Sales" }).returning({ id: t.collections.id });
-    await tx.insert(t.fields).values({ tenantId, collectionId: col.id, key: "item", label: "Item", type: "text" });
+    await tx.insert(t.fields).values({ tenantId, collectionId: col.id, key: "item", label: "Item", description: "Item", type: "text" });
     await tx.insert(t.records).values({ tenantId, collectionId: col.id, data: { item: `${name}'s secret` } });
     const now = new Date();
     await tx.insert(t.deletedRecords).values({ id: randomUUID(), tenantId, collectionId: col.id, seq: 1, data: { item: "gone" }, source: "manual", createdAt: now, updatedAt: now, batchId: randomUUID() });

@@ -32,7 +32,7 @@ Last updated 2026-10-15.
 | Browser recorder (16 kHz WAV) | `src/lib/audio/recorder.ts` |
 | Structure reads (apps, collections, fields, components, captures) | `src/lib/apps.ts` |
 | Record reads: per-component SQL (aggregates, GROUP BY, keyset pages, calendar month) | `src/lib/records.ts` |
-| Add / remove columns | `src/lib/schema-edit.ts`, impact plan in `src/lib/registry/dependents.ts` |
+| Add / remove columns, edit a column's context | `src/lib/schema-edit.ts`, impact plan in `src/lib/registry/dependents.ts`, context writer in `src/lib/ai/field-context.ts` |
 | Display formatting, app time zone | `src/lib/format.ts` |
 | App page views (`?view=overview\|data\|recordings\|structure`) and their labels | `src/lib/views.ts` |
 | Capture dock: record button (tap to start, tap to send), recording veil, thought cards, file-into-app flight | `src/components/CaptureDock.tsx` (flight target: `data-bin-target="<app slug>"`) |
@@ -63,6 +63,7 @@ Last updated 2026-10-15.
 - New tables need `tenant_id`, `tenantPolicy(...)`, and `.enableRLS()`; then `pnpm db:generate`.
 - Keep model IDs in env, never hard-coded.
 - No field is mandatory. Never add a required field; a value that was not given is stored as null. See `architecture/data-model.md`.
+- 2026-10-21: every field's context (`fields.description`, what its value is, for the EXTRACT step) is mandatory: `fields_description_nonempty` refuses an empty one. A new insert path into `fields` must write one (the person's, else `writeFieldContext` in `src/lib/ai/field-context.ts`, else the label). See "Field context" in `architecture/data-model.md`.
 - Never load a collection's records in bulk. A component gets its data from a query in `src/lib/records.ts` that returns only what it draws. A new component type gets a new query there and its own Suspense boundary in the Renderer.
 - Never write `records.occurred_at` from application code; the trigger owns it.
 - A constant exported from a `"use client"` file is not usable on the server (it becomes a client reference, and `next build` does not catch it). Put shared constants in `src/lib`.

@@ -1,4 +1,5 @@
-// Adding and removing a table's columns (web SchemaEditor.tsx): one row in `fields` on the server, never a migration.
+// Adding and removing a table's columns, and editing a column's context (web SchemaEditor.tsx): one row in `fields` on
+// the server, never a migration.
 // Either way the app's bundle refetches (its columns, and the components a removal took with it), and so does what is
 // drawn from the table: the Overview's data, every component's own queries and the collection's rows. The apps grid
 // refetches too: its card shows the table's column headers. Exact, so the other apps' bundles are left alone.
@@ -37,5 +38,21 @@ export function useRemoveColumn(slug: string, collectionId: string) {
     mutationFn: (fieldId: string) =>
       apiFetch<ResponseOf<"fieldRemove">>(routes.field(collectionId, fieldId), { method: "DELETE" }),
     onSuccess: () => columnsChanged(qc, slug, collectionId),
+  });
+}
+
+/**
+ * PATCH /api/collections/:id/fields/:fieldId {description} → {ok, field}. A column's context, the line voice entries
+ * fill it from; empty asks the server to write one. Only the app's bundle carries contexts, so only it refetches.
+ */
+export function useFieldContext(slug: string, collectionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ fieldId, description }: { fieldId: string } & RequestOf<"fieldContext">) =>
+      apiFetch<ResponseOf<"fieldContext">>(routes.field(collectionId, fieldId), {
+        method: "PATCH",
+        body: JSON.stringify({ description }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.app(slug) }),
   });
 }

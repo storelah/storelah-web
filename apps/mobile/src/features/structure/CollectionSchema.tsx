@@ -1,9 +1,10 @@
-// One table in the Settings view (web SchemaEditor CollectionSchema): its columns, each with its type and options,
-// "Add Column" (up to MAX_FIELDS_PER_TABLE) and Remove. Removing deletes the column's values from every entry and the
+// One table in the Settings view (web SchemaEditor CollectionSchema): its columns, each with its type and options and
+// the line voice entries fill it from (tap it to edit; saved empty, the server writes one), "Add Column" (up to
+// MAX_FIELDS_PER_TABLE) and Remove. Removing deletes the column's values from every entry and the
 // components that cannot work without it, so it asks first and names those components: the same plan the server
 // applies (planFieldRemoval), computed here before the person confirms.
 import { useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 
 import { MAX_FIELDS_PER_TABLE } from "@storelah/shared/domain/limits";
 import { planFieldRemoval, type ComponentRef } from "@storelah/shared/registry/dependents";
@@ -11,7 +12,7 @@ import { FIELD_TYPE_SHORT_LABELS, fieldOptionsSummary } from "@storelah/shared/r
 
 import { ApiFailure } from "@/lib/api/client";
 import type { AppBundle } from "@/lib/api/queries/apps";
-import { useRemoveColumn } from "@/lib/api/queries/fields";
+import { useFieldContext, useRemoveColumn } from "@/lib/api/queries/fields";
 import { confirmDestructive } from "@/ui/alerts";
 import { label } from "@/ui/copy";
 import { optionsOf } from "@/lib/validate";
@@ -24,6 +25,7 @@ import { Text } from "@/ui/Text";
 import { COLORS, SPACE } from "@/ui/tokens";
 
 import { AddColumn } from "./AddColumn";
+import { TextField } from "./inputs";
 
 type Collection = AppBundle["collections"][number];
 type Field = Collection["fields"][number];
@@ -54,19 +56,101 @@ export function columnSummary(field: Pick<Field, "type" | "options">): string {
   return [FIELD_TYPE_SHORT_LABELS[field.type] ?? field.type, options].filter(Boolean).join(" · ");
 }
 
+/** The longest context the server keeps (PATCH /api/collections/:id/fields/:fieldId). */
+export const CONTEXT_MAX = 200;
+
+/** A column's context, edited in place: the field, Save and Cancel. Saved empty, the server writes one. */
+function ContextEditor({
+  slug,
+  collectionId,
+  field,
+  onDone,
+}: {
+  slug: string;
+  collectionId: string;
+  field: Field;
+  onDone: () => void;
+}) {
+  const save = useFieldContext(slug, collectionId);
+  const [text, setText] = useState(field.description);
+  const busy = save.isPending;
+
+  const onSave = () => {
+    if (busy) return;
+    Keyboard.dismiss();
+    save.mutate(
+      { fieldId: field.id, description: text.trim() },
+      {
+        onSuccess: () => {
+          haptic.success();
+          onDone();
+        },
+        onError: () => haptic.error(),
+      },
+    );
+  };
+
+  const error = save.error
+    ? save.error instanceof ApiFailure
+      ? save.error.message
+      : "Not saved. Check your connection, then try again."
+    : null;
+
+  return (
+    <View style={styles.editor} testID={`column-${field.key}-context-editor`}>
+      <TextField
+        label="What goes in it"
+        hint="Voice entries fill the column from this. Leave it empty and it will be written for you."
+        value={text}
+        onChangeText={setText}
+        maxLength={CONTEXT_MAX}
+        autoFocus
+        editable={!busy}
+        returnKeyType="done"
+        onSubmitEditing={onSave}
+        testID={`column-${field.key}-context-input`}
+      />
+      {error ? (
+        <Text variant="label" tone="bad" accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
+      <View style={styles.actions}>
+        <Button label="Cancel" variant="secondary" onPress={onDone} disabled={busy} style={styles.grow} />
+        <Button
+          label="Save"
+          onPress={onSave}
+          loading={busy}
+          testID={`column-${field.key}-context-save`}
+          style={styles.grow}
+        />
+      </View>
+    </View>
+  );
+}
+
 function ColumnRow({
+  slug,
+  collectionId,
   field,
   onRemove,
   canRemove,
   editable,
   busy,
 }: {
+  slug: string;
+  collectionId: string;
   field: Field;
   onRemove: () => void;
   canRemove: boolean;
   editable: boolean;
   busy: boolean;
 }) {
+  const [editing, setEditing] = useState(false);
+  const context = field.description.trim();
+  if (editing) {
+    return <ContextEditor slug={slug} collectionId={collectionId} field={field} onDone={() => setEditing(false)} />;
+  }
   return (
     <View style={styles.row} testID={`column-${field.key}`}>
       <View style={styles.grow}>
@@ -74,6 +158,25 @@ function ColumnRow({
         <Text variant="caption" tone="ink2" numberOfLines={2}>
           {columnSummary(field)}
         </Text>
+        {editable ? (
+          <PressableScale
+            onPress={() => setEditing(true)}
+            accessibilityRole="button"
+            accessibilityLabel={context ? `What goes in ${field.label}: ${context}` : `Add what goes in ${field.label}`}
+            accessibilityHint="Edit the line voice entries fill this column from"
+            testID={`column-${field.key}-context`}
+            feedback="opacity"
+            style={styles.context}
+          >
+            <Text variant="caption" tone={context ? "ink2" : "ink3"} numberOfLines={3}>
+              {context || "Add what goes in it"}
+            </Text>
+          </PressableScale>
+        ) : context ? (
+          <Text variant="caption" tone="ink3" numberOfLines={3} style={styles.context}>
+            {context}
+          </Text>
+        ) : null}
       </View>
       {editable ? (
         <PressableScale
@@ -160,6 +263,8 @@ export function CollectionSchema({
           <View key={f.id}>
             {i > 0 ? <View style={styles.divider} /> : null}
             <ColumnRow
+              slug={slug}
+              collectionId={collection.id}
               field={f}
               editable={editable}
               canRemove={!lastColumn}
@@ -185,4 +290,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, minHeight: 52, paddingVertical: SPACE.sm },
   remove: { width: 44, height: 44, marginRight: -SPACE.sm, alignItems: "center", justifyContent: "center" },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: COLORS.line },
+  context: { marginTop: SPACE.xs, alignSelf: "flex-start" },
+  editor: { gap: SPACE.md, paddingVertical: SPACE.sm },
+  actions: { flexDirection: "row", gap: SPACE.sm },
 });

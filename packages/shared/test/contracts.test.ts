@@ -157,6 +157,7 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
   recordsDelete: { request: { ids: [uuid] }, response: { batchId: uuid, count: 1 } },
   fieldAdd: { request: { label: "Tip", type: "currency", currency: "MYR" }, response: { ok: true, field } },
   fieldRemove: { response: { ok: true, key: "tip", removedComponents: [], clearedRecords: 3 } },
+  fieldContext: { request: { description: "Tip left on top of the bill" }, response: { ok: true, field } },
   componentRows: { query: { f: ["category:food"] }, response: page },
   componentDelete: { response: { ok: true } },
   templates: { query: { detail: "1" }, response: { templates: [{ ...template, spec: {} }], mine: [] } },

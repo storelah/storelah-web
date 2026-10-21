@@ -98,7 +98,8 @@ export async function applyBlueprint(
           key: f.key,
           label: f.label,
           type: f.type,
-          description: f.description,
+          // The schema and lint refuse a blank one; the label is the backstop, as fields_description_nonempty refuses "".
+          description: f.description.trim() || f.label,
           options: f.options,
           position: fi,
         })),

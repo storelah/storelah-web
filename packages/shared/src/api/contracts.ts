@@ -227,6 +227,11 @@ export const CaptureLogPage = Type.Object({
   ),
   nextCursor: Nullable(Type.String()),
   now: Type.Optional(Iso),
+  /**
+   * On the whole log's first page (no cursor, no app): how many captures are Unsaved, waiting on the person
+   * (needs_confirmation, any reason). The Expo app's red dot on Notifications reads it.
+   */
+  unsaved: Type.Optional(Type.Integer({ minimum: 0 })),
 });
 /** §4.2 #10: `action` checked by this schema, message "Unknown action.". */
 /** Where the device is, as POST /api/captures/:id { action: "locate" } sends it; `label` is the phone's own reverse geocode. */
@@ -283,6 +288,15 @@ export const AddFieldRequest = Type.Object({
   description: Type.Optional(Type.String()),
 });
 export const AddFieldResponse = Type.Object({ ok: Type.Literal(true), field: Field });
+/**
+ * PATCH .../fields/[fieldId]: a column's context only (key, name and type never change), so any other key is refused.
+ * Blank means "write it for me". At most 200 characters (FIELD_CONTEXT_MAX on the server).
+ */
+export const FieldContextRequest = Type.Object(
+  { description: Type.String({ maxLength: 200 }) },
+  { additionalProperties: false },
+);
+export const FieldContextResponse = Type.Object({ ok: Type.Literal(true), field: Field });
 export const RemoveFieldResponse = Type.Object({
   ok: Type.Literal(true),
   key: Type.String(),
@@ -416,6 +430,8 @@ export type RecordsDeleteResponse = Static<typeof RecordsDeleteResponse>;
 export type AddFieldRequest = Static<typeof AddFieldRequest>;
 export type AddFieldResponse = Static<typeof AddFieldResponse>;
 export type RemoveFieldResponse = Static<typeof RemoveFieldResponse>;
+export type FieldContextRequest = Static<typeof FieldContextRequest>;
+export type FieldContextResponse = Static<typeof FieldContextResponse>;
 export type TemplatesResponse = Static<typeof TemplatesResponse>;
 export type NewTemplateRequest = Static<typeof NewTemplateRequest>;
 export type NewTemplateResponse = Static<typeof NewTemplateResponse>;
@@ -484,6 +500,7 @@ export const CONTRACTS = {
   recordsDelete: c("POST", "/api/collections/[id]/records/delete", RecordsDeleteRequest, RecordsDeleteResponse),
   fieldAdd: c("POST", "/api/collections/[id]/fields", AddFieldRequest, AddFieldResponse),
   fieldRemove: c("DELETE", "/api/collections/[id]/fields/[fieldId]", null, RemoveFieldResponse),
+  fieldContext: c("PATCH", "/api/collections/[id]/fields/[fieldId]", FieldContextRequest, FieldContextResponse),
   componentRows: c("GET", "/api/components/[id]/rows", null, TablePage, { query: FilteredQuery }),
   componentDelete: c("DELETE", "/api/components/[id]", null, Ok),
   templates: c("GET", "/api/templates", null, TemplatesResponse, { query: TemplatesQuery }),

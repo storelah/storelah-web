@@ -37,7 +37,9 @@ export const BlueprintSchema = Type.Object(
                 key: Key,
                 label: Type.String({ minLength: 1, maxLength: 60 }),
                 type: Type.Union(FIELD_TYPES.map((f) => Type.Literal(f))),
-                description: Type.String({ maxLength: 200 }),
+                // What the value is, in one line: the hint the capture's EXTRACT model fills the field from. Never
+                // empty (fields.description has a check constraint), so a build without one gets the repair turn.
+                description: Type.String({ minLength: 1, maxLength: 200 }),
                 options: Type.Object(
                   {
                     choices: Type.Optional(
@@ -89,15 +91,23 @@ export type Blueprint = Static<typeof BlueprintSchema>;
 
 /**
  * Semantic checks the JSON Schema cannot express, all from the registry's rules (../registry/rules.ts): the
- * collections (keys, choices, a date field, the product limits), each component (version, schema, collection, its
- * module's lint) and the page across components (colour cards, filter chips, the card budget, a form per collection).
- * `validateConfig` is the schema check (default: the validator seam's strict validator; the web passes Ajv).
+ * collections (keys, choices, a date field, the product limits, no blank field description), each component (version,
+ * schema, collection, its module's lint) and the page across components (colour cards, filter chips, the card budget,
+ * a form per collection). `validateConfig` is the schema check (default: the validator seam's strict validator; the
+ * web passes Ajv).
  */
 export function lintBlueprint(bp: Blueprint, validateConfig?: ConfigValidator): string[] {
   const collections = new Map(bp.collections.map((c) => [c.key, c]));
   const where = (i: number) => `components[${i}] (${bp.components[i].type})`;
+  // The schema's minLength lets a description of only spaces through; it says nothing to the EXTRACT model either.
+  const blankContexts = bp.collections.flatMap((c) =>
+    c.fields
+      .filter((f) => !f.description.trim())
+      .map((f) => `collection ${c.key}, field ${f.key}: write a one-line description of what its value is`),
+  );
   return [
     ...lintCollections(bp.collections),
+    ...blankContexts,
     ...bp.components.flatMap((comp, i) => lintComponent(comp, collections, where(i), validateConfig)),
     ...lintPage(bp.components, collections, where),
   ];

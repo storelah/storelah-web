@@ -98,9 +98,9 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       runsId = runs.id;
       notesId = notes.id;
       await tx.insert(t.fields).values([
-        { tenantId, collectionId: runs.id, key: "distance", label: "Distance", type: "number", position: 0 },
-        { tenantId, collectionId: runs.id, key: "where", label: "Where", type: "location", position: 1 },
-        { tenantId, collectionId: notes.id, key: "text", label: "Text", type: "text", position: 0 },
+        { tenantId, collectionId: runs.id, key: "distance", label: "Distance", description: "Distance", type: "number", position: 0 },
+        { tenantId, collectionId: runs.id, key: "where", label: "Where", description: "Where", type: "location", position: 1 },
+        { tenantId, collectionId: notes.id, key: "text", label: "Text", description: "Text", type: "text", position: 0 },
       ]);
     });
   });
@@ -214,8 +214,8 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       const [app] = await tx.select({ appId: lib.t.collections.appId }).from(lib.t.collections).where(lib.eq(lib.t.collections.id, runsId));
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.appId, key: `walks_${randomUUID().slice(0, 6)}`, label: "Walks", position: 2 }).returning();
       await tx.insert(lib.t.fields).values([
-        { tenantId, collectionId: col.id, key: "distance", label: "Distance", type: "number", position: 0 },
-        { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+        { tenantId, collectionId: col.id, key: "distance", label: "Distance", description: "Distance", type: "number", position: 0 },
+        { tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 1 },
       ]);
       return col.id;
     });
@@ -279,7 +279,7 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       // An app of its own: the Gym app above is at its 3 tables.
       const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `visits-${randomUUID().slice(0, 8)}`, name: "Visits", prompt: "visits" }).returning({ appId: lib.t.apps.id });
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.appId, key: "visits", label: "Visits" }).returning();
-      const fields = await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 0 }]).returning();
+      const fields = await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 0 }]).returning();
       await tx.insert(lib.t.records).values([
         { tenantId, collectionId: col.id, data: { where: { label: "KLCC Park", lat: 3.1554, lng: 101.7145 } } },
         { tenantId, collectionId: col.id, data: { where: { label: "KLCC Park", lat: 3.1561, lng: 101.7139 } } },
@@ -333,7 +333,7 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     const { visitsId } = await lib.withTenant(tenantId, async (tx) => {
       const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `walks-${randomUUID().slice(0, 8)}`, name: "Walks", prompt: "walks" }).returning({ id: lib.t.apps.id });
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "walks", label: "Walks" }).returning();
-      await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 0 }]);
+      await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 0 }]);
       await tx.insert(lib.t.records).values([
         { tenantId, collectionId: col.id, data: { where: { label: "3.17890, 101.70360", lat: 3.1789, lng: 101.7036 } } },
         { tenantId, collectionId: col.id, data: { where: { label: "3.15540, 101.71450", lat: 3.1554, lng: 101.7145 } } },
@@ -372,8 +372,8 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
       const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `swims-${randomUUID().slice(0, 8)}`, name: "Swims", prompt: "swims" }).returning({ id: lib.t.apps.id });
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.id, key: "swims", label: "Swims" }).returning();
       await tx.insert(lib.t.fields).values([
-        { tenantId, collectionId: col.id, key: "mins", label: "Minutes", type: "number", position: 0 },
-        { tenantId, collectionId: col.id, key: "where", label: "Where", type: "location", position: 1 },
+        { tenantId, collectionId: col.id, key: "mins", label: "Minutes", description: "Minutes", type: "number", position: 0 },
+        { tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 1 },
       ]);
       // "Kuala Lumpur" and a Plus Code plus "Kuala Lumpur": two groups in SQL, one place in words.
       await tx.insert(lib.t.records).values([

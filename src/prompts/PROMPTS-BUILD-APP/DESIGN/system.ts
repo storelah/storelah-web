@@ -76,7 +76,7 @@ Rules:
 - use one "location" field (a place, shown with a map link) only when where it happened matters to the need: a run, a meal or spend out,
   a site visit. New entries in a table with one are tagged with where the phone was, so never add one where a place means nothing.
 - categorical fields use type "select" with 3 to 8 choices; choice values are lowercase snake_case; add a short description per choice when the meaning is not obvious. These choices are what a decision model uses to label voice entries, so make them mutually exclusive and cover the common cases (add an "other" choice).
-- give every field a one-line description that tells an extraction model how to fill it from a spoken sentence.
+- every field needs a one-line description (never empty, at most 200 characters) that says what its value is, so an extraction model knows what to fill it with from a spoken sentence.
 - component configs must validate against the registry schema of their type and reference only collections/fields you defined.
 - a good page has one form and one table per collection, plus 3 to 6 overview cards chosen from the menu above for the need: at most
   2 summary_card, at most one chart, and no two cards that answer the same question (a goal of today's spend makes a summary_card of it redundant).

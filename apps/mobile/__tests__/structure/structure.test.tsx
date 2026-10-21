@@ -1,8 +1,9 @@
 // The Settings view (T35; web SchemaEditor, PublishTemplateSection, DeleteAppSection, AppIdentityEditor), round-tripped
 // against a mocked API: columns are listed with their type and options, added (POST .../fields with only what the type
-// uses) and removed after an alert that names the components going with them (DELETE .../fields/:id); the publish
-// sheet makes a draft (POST /api/templates), shows it and publishes or discards it; Delete App needs the typed name and
-// an alert, sends it, and leaves for the Apps tab; the rename sheet PATCHes {name}.
+// uses), their context edited in place (PATCH .../fields/:id {description}) and removed after an alert that names the
+// components going with them (DELETE .../fields/:id); the publish sheet makes a draft (POST /api/templates), shows it
+// and publishes or discards it; Delete App needs the typed name and an alert, sends it, and leaves for the Apps tab;
+// the rename sheet PATCHes {name}.
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Alert, type AlertButton } from "react-native";
@@ -278,6 +279,40 @@ describe("Settings view", () => {
     ]);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.app("gym") });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.collection("col-1") });
+  });
+
+  it("edits a column's context in place and sends only {description}; empty asks the server to write one", async () => {
+    const saved = field("weight", "Weight", "number", { unit: "kg" }, 1);
+    reply = (s) =>
+      s.method === "PATCH"
+        ? json(200, { ok: true, field: { ...saved, description: "Weight lifted in kg" } })
+        : json(200, makeBundle());
+    mount(<StructureView bundle={makeBundle()} canEdit />);
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+    // A column without one says so, and offers to add it.
+    expect(screen.getByTestId("column-weight-context")).toHaveTextContent("Add what goes in it");
+    activate("column-weight-context");
+    fireEvent.changeText(screen.getByTestId("column-weight-context-input"), " Weight lifted in kg ");
+    activate("column-weight-context-save");
+    await act(async () => {});
+    await waitFor(() => expect(screen.queryByTestId("column-weight-context-editor")).toBeNull());
+    activate("column-cost-context");
+    activate("column-cost-context-save");
+    await act(async () => {});
+    await waitFor(() => expect(screen.queryByTestId("column-cost-context-editor")).toBeNull());
+    expect(writes()).toEqual([
+      { path: "/api/collections/col-1/fields/f-weight", method: "PATCH", body: { description: "Weight lifted in kg" } },
+      { path: "/api/collections/col-1/fields/f-cost", method: "PATCH", body: { description: "" } },
+    ]);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.app("gym") });
+  });
+
+  it("shows a column's context without the edit control for a read-only session", () => {
+    const b = makeBundle();
+    b.collections[0].fields[1] = { ...b.collections[0].fields[1], description: "Weight lifted in kg" };
+    mount(<StructureView bundle={b} canEdit={false} />, b);
+    expect(screen.getByText("Weight lifted in kg")).toBeOnTheScreen();
+    expect(screen.queryByTestId("column-weight-context")).toBeNull();
   });
 
   it("says why a column was not added, in the server's words", async () => {

@@ -53,8 +53,8 @@ describe("a summary's previous figure stops at the same day of last month", { sk
       const [app] = await tx.insert(t.apps).values({ tenantId, slug, name: "Money", prompt: "expenses" }).returning({ id: t.apps.id });
       const [col] = await tx.insert(t.collections).values({ tenantId, appId: app.id, key: "expenses", label: "Expenses", dateFieldKey: "date" }).returning({ id: t.collections.id });
       await tx.insert(t.fields).values([
-        { tenantId, collectionId: col.id, key: "date", label: "Date", type: "date", position: 0 },
-        { tenantId, collectionId: col.id, key: "amount", label: "Amount", type: "number", position: 1 },
+        { tenantId, collectionId: col.id, key: "date", label: "Date", description: "Date", type: "date", position: 0 },
+        { tenantId, collectionId: col.id, key: "amount", label: "Amount", description: "Amount", type: "number", position: 1 },
       ]);
       await tx.insert(t.records).values(rows.map((data) => ({ tenantId, collectionId: col.id, data })));
     });

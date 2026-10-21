@@ -120,6 +120,7 @@ Every entry of `CONTRACTS` in `api/contracts.ts`, in its order (§4.1 first, the
 | `recordsDelete` | POST | `/api/collections/[id]/records/delete` | `RecordsDeleteRequest` | `RecordsDeleteResponse` |  |
 | `fieldAdd` | POST | `/api/collections/[id]/fields` | `AddFieldRequest` | `AddFieldResponse` |  |
 | `fieldRemove` | DELETE | `/api/collections/[id]/fields/[fieldId]` | none | `RemoveFieldResponse` |  |
+| `fieldContext` | PATCH | `/api/collections/[id]/fields/[fieldId]` | `FieldContextRequest` | `FieldContextResponse` |  |
 | `componentRows` | GET | `/api/components/[id]/rows` | query `FilteredQuery` | `TablePage` |  |
 | `componentDelete` | DELETE | `/api/components/[id]` | none | `Ok` |  |
 | `templates` | GET | `/api/templates` | query `TemplatesQuery` | `TemplatesResponse` |  |

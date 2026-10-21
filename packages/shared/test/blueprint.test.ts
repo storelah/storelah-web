@@ -18,8 +18,14 @@ const blueprint = (): Blueprint => ({
       label: "Workouts",
       description: "Each set lifted.",
       fields: [
-        { key: "done_at", label: "Done at", type: "datetime", description: "", options: { defaultNow: true } },
-        { key: "reps", label: "Reps", type: "number", description: "", options: {} },
+        {
+          key: "done_at",
+          label: "Done at",
+          type: "datetime",
+          description: "When the set was done",
+          options: { defaultNow: true },
+        },
+        { key: "reps", label: "Reps", type: "number", description: "How many reps, digits only", options: {} },
       ],
     },
   ],
@@ -48,6 +54,23 @@ test("the blueprint schema refuses a bad slug and an unknown component type", ()
   assert.equal(validateAgainst(BlueprintSchema, bad).ok, false);
   const unknown = { ...blueprint(), components: [{ type: "pie_of_doom", version: 1, title: "x", config: {} }] };
   assert.equal(validateAgainst(BlueprintSchema, unknown).ok, false);
+});
+
+test("every field needs a context: the schema refuses an empty one and the lint one of only spaces", () => {
+  const withContext = (description: string): Blueprint => {
+    const bp = blueprint();
+    const [col] = bp.collections;
+    return { ...bp, collections: [{ ...col, fields: [col.fields[0], { ...col.fields[1], description }] }] };
+  };
+  assert.equal(validateAgainst(BlueprintSchema, withContext("")).ok, false);
+  const spaces = withContext("   ");
+  assert.equal(validateAgainst(BlueprintSchema, spaces).ok, true);
+  assert.ok(
+    lintBlueprint(spaces).includes(
+      "collection workouts, field reps: write a one-line description of what its value is",
+    ),
+  );
+  assert.deepEqual(lintBlueprint(withContext("How many reps, digits only")), []);
 });
 
 test("lintBlueprint reports collection and component problems, and takes a config validator", () => {
