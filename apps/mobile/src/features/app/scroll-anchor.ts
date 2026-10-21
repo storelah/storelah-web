@@ -1,16 +1,14 @@
 // Where an app page's Overview is scrolled to, kept per app (store/home.ts `useScrollAnchors`) by the card at the top:
 // opened from Home's sheet the page comes up on the card the sheet was showing, at the height the sheet showed it
-// (just under the header, where the glance's top is on Home); scrolled and left, it comes back there next time, and
+// (just under the date, where the glance's top is on Home); scrolled and left, it comes back there next time, and
 // Home's sheet follows it too. The tiles say where they are through a TileRegistry (renderer/tile-registry.ts).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { anchorAt, type CardBox } from "@/features/home/layout";
+import { anchorAt, SHEET_GLANCE_TOP, type CardBox } from "@/features/home/layout";
 import type { TileRegistry } from "@/renderer/tile-registry";
 import { scrollAnchorOf, useScrollAnchors } from "@/store/home";
-import { GLASS_BUTTON_HEIGHT } from "@/ui/GlassButton";
-import { SPACE } from "@/ui/tokens";
 
 /** How long after the page opens a late layout (the cards' data landing) still moves it to its anchor. */
 const RESTORE_MS = 1500;
@@ -39,8 +37,8 @@ function windowY(view: View): Promise<number> {
  */
 export function useScrollAnchor(slug: string, enabled: boolean) {
   const { top } = useSafeAreaInsets();
-  // The glance's top on Home: under the status bar, the sheet's header row and the space above the glance.
-  const line = top + GLASS_BUTTON_HEIGHT + SPACE.sm;
+  // The glance's top on Home: under the status bar, the sheet's date and the step above the glance.
+  const line = top + SHEET_GLANCE_TOP;
   const registry = useMemo<TileRegistry>(() => new Map(), []);
   const frame = useRef<View>(null);
   const content = useRef<View>(null);

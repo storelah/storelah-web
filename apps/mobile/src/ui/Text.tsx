@@ -32,7 +32,7 @@ export function bolder(style: RNTextProps["style"]): TextStyle {
 
 /**
  * The most text may grow with Dynamic Type (a multiple of its size) where the surface does not grow with it: a control
- * of fixed height (GlassButton), or a screen laid out in fixed shares of the screen (Home's sheet, switcher and Today
+ * of fixed height, or a screen laid out in fixed shares of the screen (Home's sheet, switcher and Today
  * card). At the accessibility sizes such text would be cut off; held at twice its size it stays whole and readable.
  * Pages that scroll and wrap (lists, settings, an app's page) keep the full range.
  */

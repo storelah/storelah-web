@@ -8,9 +8,10 @@ import { StyleSheet, View } from "react-native";
 import { formatValue, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
-import { appNow, dueBadge } from "@storelah/shared/render/due";
+import { dueBadge } from "@storelah/shared/render/due";
 import { upcomingDayText } from "@storelah/shared/render/upcoming";
 
+import { useNow } from "@/lib/now";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
 
@@ -22,7 +23,9 @@ import { defineView, type ViewProps } from "./view";
 
 function UpcomingView({ data: rows, ctx }: ViewProps<ConfigOf<"upcoming">, ComponentDataByType["upcoming"]>) {
   const { config } = ctx;
-  const now = ctx.now ?? appNow();
+  // Pinned by ctx.now (tests); else the clock, ticking with the minute so the badges turn late on time.
+  const clock = useNow();
+  const now = ctx.now ?? clock;
   const badgeOf = (row: (typeof rows)[number]) =>
     dueBadge(now, row, { done: config.doneValue != null && row.status === String(config.doneValue) });
   // A glance shows the first few, each with one line under its title.

@@ -1,10 +1,9 @@
 // The system's glass as a surface: Liquid Glass where it is available (iOS 26 and later), else a plain pill with a
-// hairline edge. Every glass piece the app draws itself sits on it: the header's glass buttons (GlassButton), the
-// selected name in Home's app switcher (on the dark band), and the app page's tabs and My data's table pills (on the
-// light page). `dark` gives the glass its dark appearance (the band); `selected` gives it a slightly stronger neutral
-// wash and edge (grey, never a colour), which with the label's darker, bolder ink is how a selected tab stands out
-// among plain glass ones; `interactive` lets the glass answer a press itself (it lifts under
-// the finger), for a surface that is the button.
+// hairline edge. Every glass piece the app draws itself sits on it: the selected name in Home's app switcher (on the
+// dark band), and the app page's tabs and My data's table pills (on the light page). `dark` gives the glass its dark
+// appearance (the band); `selected` gives it a slightly stronger neutral wash and edge (grey, never a colour), which
+// with the label's darker, bolder ink is how a selected tab stands out among plain glass ones; `interactive` lets the
+// glass answer a press itself (it lifts under the finger), for a surface that is the button.
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";

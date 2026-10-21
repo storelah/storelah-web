@@ -1,6 +1,5 @@
 import { render, screen } from "@testing-library/react-native";
 
-import { GlassButton } from "../../src/ui/GlassButton";
 import { CapTextScale, Text, TEXT_SCALE_CAP, type TextVariant } from "../../src/ui/Text";
 
 import { TEXT } from "../../src/ui/tokens";
@@ -50,14 +49,5 @@ describe("Text", () => {
     expect(screen.getByTestId("capped").props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
     expect(screen.getByTestId("capped").props.allowFontScaling).toBe(true);
     expect(screen.getByTestId("own").props.maxFontSizeMultiplier).toBe(1.3);
-  });
-
-  it("caps a glass button's label, which sits in a fixed 44 pt height", () => {
-    render(
-      <GlassButton onPress={() => {}} accessibilityLabel="Open">
-        <Text testID="label">Open</Text>
-      </GlassButton>,
-    );
-    expect(screen.getByTestId("label").props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
   });
 });

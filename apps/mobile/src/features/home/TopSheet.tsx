@@ -32,15 +32,21 @@ import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { AppThemeProvider, COLORS, GLANCE, HOME, RADII, SPACE, TEXT } from "@/ui/tokens";
+import { AppThemeProvider, COLORS, GLANCE, HOME, RADII, SPACE } from "@/ui/tokens";
 
-import { anchorAt, glanceScrolls, offsetOf, sheetHeight, type CardBox } from "./layout";
+import {
+  anchorAt,
+  glanceScrolls,
+  offsetOf,
+  SHEET_HEADER,
+  SHEET_HEADER_HEIGHT,
+  sheetHeight,
+  type CardBox,
+} from "./layout";
 import { glanceComponents, homeDate } from "./today";
 
 /** The wordmark's drawn height. */
 const WORDMARK_H = 16;
-/** The weekday's line (the display role): the sheet's title; the wordmark is centred on it. */
-const WEEKDAY_LINE = TEXT.display.lineHeight;
 
 const NO_FILTERS: readonly string[] = [];
 
@@ -264,10 +270,18 @@ const styles = StyleSheet.create({
   },
   // The date, the glance and "Open <app>", one step (GLANCE.stack) apart; the glance takes what the others leave.
   body: { flex: 1, gap: GLANCE.stack },
-  // The day on the left; the wordmark on the right, centred on the weekday's line.
-  header: { paddingTop: SPACE.xs, flexDirection: "row", alignItems: "flex-start", gap: SPACE.md },
+  // The day on the left; the wordmark on the right, centred on the weekday's line. At the default text size it is
+  // SHEET_HEADER_HEIGHT tall, so the glance starts at SHEET_GLANCE_TOP, where an app page anchors its card; under
+  // Dynamic Type the date's lines grow it.
+  header: {
+    minHeight: SHEET_HEADER_HEIGHT,
+    paddingTop: SHEET_HEADER.padTop,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: SPACE.md,
+  },
   date: { flex: 1, minWidth: 0 },
-  wordmark: { minHeight: WEEKDAY_LINE, justifyContent: "center" },
+  wordmark: { minHeight: SHEET_HEADER.weekday, justifyContent: "center" },
   tiles: { flex: 1, minHeight: 0 },
   // The cards' rounded corners stay whole at the glance's edges: it clips only what scrolls past them.
   glance: { overflow: "hidden", borderRadius: RADII.lg, borderCurve: "continuous" },

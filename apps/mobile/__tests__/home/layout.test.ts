@@ -8,10 +8,22 @@ import {
   offsetOf,
   orbReach,
   rowsThatFit,
+  SHEET_GLANCE_TOP,
+  SHEET_HEADER,
+  SHEET_HEADER_HEIGHT,
   sheetHeight,
   todayRoom,
 } from "@/features/home/layout";
 import { COMPACT_ROW_HEIGHT } from "@/renderer/ListItem";
+
+describe("SHEET_GLANCE_TOP", () => {
+  it("is where the glance starts under the status bar: the date block and the step before the glance", () => {
+    // 4 pt over the weekday's 36 pt line, the date's 22 pt line, then the sheet's 8 pt step.
+    expect(SHEET_HEADER).toEqual({ padTop: 4, weekday: 36, date: 22 });
+    expect(SHEET_HEADER_HEIGHT).toBe(62);
+    expect(SHEET_GLANCE_TOP).toBe(70);
+  });
+});
 
 describe("sheetHeight", () => {
   it("is one fixed share of the screen, whatever the glance holds", () => {

@@ -2,7 +2,7 @@
 // has room for, and which glance card is at the top of a scrolled glance. Pure numbers in pt, no React, so they are
 // tested alone.
 import type { ScrollAnchor } from "@/store/home";
-import { SPACE } from "@/ui/tokens";
+import { GLANCE, SPACE, TEXT } from "@/ui/tokens";
 
 /** The top sheet's share of the screen's height: one fixed height, whatever the app. */
 export const HOME_SHEET_SHARE = 0.55;
@@ -11,6 +11,21 @@ export const HOME_SHEET_SHARE = 0.55;
 export function sheetHeight(screen: number, share = HOME_SHEET_SHARE): number {
   return Math.round(screen * share);
 }
+
+/**
+ * The sheet's header (TopSheet): a small step under the status bar, the weekday on the display role's line and the date
+ * on the body's line under it. The wordmark beside them is centred on the weekday's line, inside the same height.
+ */
+export const SHEET_HEADER = { padTop: SPACE.xs, weekday: TEXT.display.lineHeight, date: TEXT.body.lineHeight };
+
+/** The header's height at the default text size (the sheet lays it out at least this tall). */
+export const SHEET_HEADER_HEIGHT = SHEET_HEADER.padTop + SHEET_HEADER.weekday + SHEET_HEADER.date;
+
+/**
+ * The glance's top on Home, under the status bar: the header and the one step (GLANCE.stack) before the glance. An
+ * app page opened from the sheet puts its card at this height (features/app/scroll-anchor.ts), where the sheet showed it.
+ */
+export const SHEET_GLANCE_TOP = SHEET_HEADER_HEIGHT + GLANCE.stack;
 
 /** The glance's content is taller than the sheet lets it be: it scrolls. */
 export function glanceScrolls(content: number, shown: number): boolean {

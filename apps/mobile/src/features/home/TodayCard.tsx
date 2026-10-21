@@ -25,7 +25,6 @@ import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import { TODAY_ROWS } from "@storelah/shared/records/shape";
-import { appNow } from "@storelah/shared/render/due";
 
 import {
   cardAppSlug,
@@ -39,6 +38,7 @@ import {
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
 import { useCollectionSummary, type CollectionSummary } from "@/lib/api/queries/summary";
+import { useNow } from "@/lib/now";
 import { FreshRemoveButton, useRemoveFresh } from "@/renderer/FreshRemove";
 import { Badge, COMPACT_ROW_HEIGHT, dueTone, ListItem } from "@/renderer/ListItem";
 import { FILED_REST_MS } from "@/store/dock";
@@ -220,11 +220,13 @@ function useTodayRead(
   const overview = useOverviewData(bundle.app.slug, undefined, { enabled: todo != null });
   const result = todo ? overview.data?.components[todo.id] : undefined;
   const today = summary.data?.today;
+  // The badges read the clock: the list is made again as the minute turns ("40m left" goes red once it is late).
+  const now = useNow();
   const list = useMemo(() => {
     if (!todo) return todayList(collection, today ?? NO_ENTRIES);
     const due = result?.ok ? (result.data as ComponentDataByType["upcoming"]) : [];
-    return todoList(collection, todo, due, appNow());
-  }, [todo, collection, today, result]);
+    return todoList(collection, todo, due, now);
+  }, [todo, collection, today, result, now]);
   const query = todo ? overview : summary;
   return {
     list,
