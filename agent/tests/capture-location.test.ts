@@ -1,5 +1,5 @@
 /**
- * Location tagging on the server: a place said in a capture sends it to the LLM (llmReason "place said"), and
+ * Location tagging on the server: EXTRACT asks for a place said in a capture as the person named it, and
  * POST /api/captures/:id { action: "locate" } (src/lib/ingest/locate.ts) fills the empty place of the entries a capture
  * saved, keeps a place the person said (coordinates only when it is the same place), changes a held capture's rows, and
  * never stores anything for a table without a location field.
@@ -15,33 +15,22 @@ const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
 process.env.DATABASE_URL = url ?? process.env.DATABASE_URL ?? "postgres://unused@127.0.0.1:1/unused";
 
-const { llmReason } = await import("@/lib/ingest/plan");
-const { buildRecord } = await import("@/lib/ingest/record");
-const { parseValues } = await import("@/lib/ingest/parse");
+const { extractRequest } = await import("@/lib/ingest/read-entry");
 
-const CFG = { spanWords: 8, noteWords: 40, label: 0.5, pick: 0.6 };
-const CLOCK = { today: "2026-10-19", now: "2026-10-19T08:00:00+08:00" };
 const field = (key: string, type: string, options: Record<string, unknown> = {}) =>
-  ({ id: key, key, label: key, type, options, description: "", required: false, position: 0 }) as never;
+  ({ id: key, key, label: key, type, options, description: `The ${key}`, required: false, position: 0 }) as never;
 const RUNS = {
-  key: "c0",
   label: "Runs",
-  requiredFieldKeys: [],
+  description: "Runs",
   fields: [field("date", "date", { defaultNow: true }), field("distance", "number", { unit: "km" }), field("duration", "number", { unit: "min" }), field("where", "location"), field("note", "text")],
 } as never;
 
-function reason(text: string) {
-  const parsed = parseValues(text, { ...CLOCK, timeZone: "Asia/Kuala_Lumpur" });
-  const built = buildRecord(RUNS, text, parsed, null, CFG, CLOCK);
-  return llmReason(RUNS, text, parsed, built, CFG);
-}
-
-test("a place said for a table that keeps one goes to the extraction; no place stays on the fast path", () => {
-  assert.equal(reason("ran 5 km at KLCC Park in 28 minutes"), "place said");
-  assert.equal(reason("5k kat Titiwangsa, 30 minutes"), "place said");
-  assert.equal(reason("ran 5 km in Bangsar, 30 minutes"), "place said");
-  assert.equal(reason("ran 5 km in 28 minutes"), null);
-  assert.equal(reason("ran 5 km in the morning, 28 minutes"), null, "'in the morning' is not a place");
+test("EXTRACT reads every capture of a table that keeps a place, and asks for the place as the person named it", () => {
+  const req = extractRequest("ran 5 km at KLCC Park in 28 minutes", RUNS, "2026-10-19T08:00:00+08:00", { currency: "MYR", locale: "en-MY" });
+  const where = (req.schema as { properties: { entries: { items: { properties: Record<string, { type?: string[]; description: string }> } } } }).properties.entries.items.properties.where;
+  assert.deepEqual(where.type, ["string", "null"]);
+  assert.match(where.description, /The place as the person named it; null unless a place was said\. Never guess one\./);
+  assert.match(req.prompt, /Entry: """ran 5 km at KLCC Park in 28 minutes"""/);
 });
 
 test("a failed write is logged by name and code only, never the query's values (a place's coordinates)", async () => {

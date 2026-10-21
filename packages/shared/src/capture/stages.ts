@@ -66,7 +66,7 @@ export type CapturePath = {
   table: { label: string; appName: string; appSlug?: string; id?: string } | null;
   /** Held for confirmation (not sure of the table): "filing" the closest one instead of "routed". */
   held?: boolean;
-  /** The LLM extraction ran (the fast path was not enough). */
+  /** EXTRACT ran (every web capture that reaches a table; the voice agent's record builder may skip it). */
   llm: boolean;
   /** Records are written (status "saved"). */
   saves: boolean;

@@ -2,7 +2,6 @@
  * Tunables of the web capture pipeline (src/lib/ai/pipeline.ts), all from the environment so the benchmark can move
  * them without a code change. Read on every capture (cheap), so a changed env applies on the next request in dev.
  */
-import { env as appEnv } from "@/lib/env";
 
 /** A number from the environment (`env`, process.env by default): `fallback` when it is unset, blank, not a number or below `min`. */
 export function envNum(name: string, fallback: number, min = -Infinity, env: Record<string, string | undefined> = process.env): number {
@@ -13,10 +12,6 @@ export function envNum(name: string, fallback: number, min = -Infinity, env: Rec
 }
 
 export type CaptureConfig = {
-  /** Minimum probability for a select-field label from Jev to be used (CAPTURE_T_LABEL). */
-  label: number;
-  /** Minimum probability for Jev's pick among several parsed amounts or dates (CAPTURE_T_PICK). */
-  pick: number;
   /**
    * "None of these" won, but the best real table still got at least this much: held for confirmation with the top
    * two tables as suggestions instead of failing (CAPTURE_RESCUE_TABLE).
@@ -79,10 +74,6 @@ export type CaptureConfig = {
   calibrationPrior: number;
   /** How long a tenant's calibration table is reused in process (CAPTURE_CALIBRATION_CACHE_MS). */
   calibrationCacheMs: number;
-  /** Longest cleaned transcript span (in words) the fast path puts into a short text field such as an item or title (CAPTURE_SPAN_WORDS). */
-  spanWords: number;
-  /** Longest span (in words) for a note-like text field (notes, description, details) (CAPTURE_NOTE_WORDS). */
-  noteWords: number;
   /** How long the per-tenant list of apps, tables and fields is reused before it is read again (CAPTURE_SCHEMA_CACHE_MS; 0 = off). */
   schemaCacheMs: number;
   /**
@@ -90,19 +81,10 @@ export type CaptureConfig = {
    * (CAPTURE_DEDUP_WINDOW_MS; 0 = off). Seconds, not minutes: identical entries a minute apart are normal in many apps.
    */
   dedupWindowMs: number;
-  /** Whether a spoken whole number far above a field's usual amounts is read as a price whose point was lost (CAPTURE_DECIMAL_RECOVERY; 0 = off). */
-  decimalRecovery: boolean;
-  /**
-   * The model EXTRACT is asked again with when the number check flagged its first reading (verify.ts): stronger than
-   * the first pass (QWEN_MODEL_RECHECK; default the generate model, QWEN_MODEL_GENERATE).
-   */
-  recheckModel: string;
 };
 
 export function captureConfig(): CaptureConfig {
   return {
-    label: envNum("CAPTURE_T_LABEL", 0.5),
-    pick: envNum("CAPTURE_T_PICK", 0.6),
     rescueTable: envNum("CAPTURE_RESCUE_TABLE", 0.2),
     rescueFloor: envNum("CAPTURE_RESCUE_FLOOR", 0.05),
     autosave: envNum("CAPTURE_AUTOSAVE_THRESHOLD", envNum("CAPTURE_HOLD_BELOW", 0.6)),
@@ -121,11 +103,7 @@ export function captureConfig(): CaptureConfig {
     calibrationMin: envNum("CAPTURE_CALIBRATION_MIN", 20),
     calibrationPrior: envNum("CAPTURE_CALIBRATION_PRIOR", 8),
     calibrationCacheMs: envNum("CAPTURE_CALIBRATION_CACHE_MS", 600_000),
-    spanWords: envNum("CAPTURE_SPAN_WORDS", 8),
-    noteWords: envNum("CAPTURE_NOTE_WORDS", 40),
     schemaCacheMs: envNum("CAPTURE_SCHEMA_CACHE_MS", 45_000),
     dedupWindowMs: envNum("CAPTURE_DEDUP_WINDOW_MS", 10_000),
-    decimalRecovery: envNum("CAPTURE_DECIMAL_RECOVERY", 1) !== 0,
-    recheckModel: appEnv.recheckModelName(),
   };
 }

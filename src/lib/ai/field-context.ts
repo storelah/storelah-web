@@ -8,8 +8,8 @@
  * Callers:
  *  - addField and updateFieldContext (src/lib/schema-edit.ts): a column added or edited with a blank context.
  *  - ensureFieldContexts: fills the blank contexts of one table, for fields from before the context was mandatory.
- *    The capture pipeline calls it when a capture is routed to a table (wired separately), so the EXTRACT step reads
- *    a context for every field.
+ *    The capture pipeline (src/lib/ingest/read-entry.ts withContexts) calls it before EXTRACT reads a table that has a
+ *    field with a blank context, and confirmCapture likewise, so EXTRACT reads a context for every field.
  */
 import { Type } from "@sinclair/typebox";
 import { and, asc, eq } from "drizzle-orm";

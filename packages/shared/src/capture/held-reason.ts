@@ -61,7 +61,7 @@ type Decision = {
   unfilled?: Unfilled;
   decimalsRecovered?: AmountReading[];
   numberCheck?: NumberCheck;
-  /** EXTRACT failed on an entry sent to it for its numbers: the fast path's reading is held for the person to check. */
+  /** Older captures: EXTRACT failed on an entry sent to it for its numbers, and the rule-built reading was held to check. */
   extractFailed?: boolean;
   reason?: string;
   suggestions?: { collectionId: string; appName: string; label: string; probability: number; entries?: Record<string, unknown>[] }[];
@@ -117,7 +117,7 @@ export function amountQuestion(readings: readonly AmountReading[], fields?: read
  *    question naming both readings (amountQuestion);
  *  - the pipeline's routed entry whose numbers looked wrong on two readings (`decision.numberCheck.held`): the
  *    table's number and money fields, and "Check the amounts."; the same for one whose numbers EXTRACT failed to read
- *    (`decision.extractFailed`), held with the fast path's reading;
+ *    (`decision.extractFailed`, older captures), held with a rule-built reading;
  *  - the voice agent's (the agent's `missing`; for an unclear date, which it does not list, the table's date fields),
  *    with its question.
  * Null for every other hold. Without `fields` (a Notifications row, which does not load its table's columns) both still count,

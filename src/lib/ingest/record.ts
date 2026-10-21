@@ -4,7 +4,8 @@
  * from the transcript itself with the values and filler words cut out. Everything passes `validateRecord` (the same
  * rule the form and the capture pipeline use) and a value that fails its field's rule is dropped, never saved.
  *
- * Shared by the voice agent (agent/extract/record.ts re-exports it) and the web capture pipeline's fast path.
+ * Used by the voice agent (agent/extract/record.ts re-exports it). The web capture pipeline never builds a row: it
+ * reads only cleanTextSpan, the words left once the values are cut, for its routing scores and gates.
  */
 import type { Field } from "@/lib/db/schema";
 import { validateRecord } from "@/lib/registry/validate";

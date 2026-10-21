@@ -121,9 +121,9 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
 }
 
 /**
- * Why an entry was held, as a fixed code: `unfilled:<why>`, `decimals` (a number heard without its point), `numbers`
- * (the model's numbers looked wrong on two readings, src/lib/ingest/verify.ts), `extract_failed` (EXTRACT failed on an
- * entry sent to it for its numbers, so the fast path's record waits for a check) or `unsure`.
+ * Why an entry was held, as a fixed code: `unfilled:<why>` (`unfilled:extract_failed`: EXTRACT could not read it),
+ * `numbers` (the model's numbers looked wrong on two readings, src/lib/ingest/verify.ts) or `unsure`. Captures written
+ * by older pipelines may also read `decimals` (a number heard without its point) or `extract_failed`.
  */
 function heldKind(d: Record<string, unknown>): string {
   if (str(d.unfilled)) return `unfilled:${String(d.unfilled)}`;
