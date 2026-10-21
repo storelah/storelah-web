@@ -7,11 +7,14 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { dockBottom, TAB_BAR_HEIGHT } from "@/features/shell/FloatingTabBar";
+import { dockBottom } from "@/features/shell/FloatingTabBar";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
 import { MAX_TEXT_CHARS } from "@/store/dock";
+
+/** The field keeps the full-width bar it always had: the dock's pill is too short and narrow to type in. */
+const FIELD_HEIGHT = 64;
 
 export const TEXT_PLACEHOLDER = "nasi lemak, five ringgit, cash";
 
@@ -98,7 +101,7 @@ const styles = StyleSheet.create({
   bar: {
     width: "100%",
     maxWidth: 384,
-    height: TAB_BAR_HEIGHT,
+    height: FIELD_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
     gap: SPACE.sm,

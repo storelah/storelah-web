@@ -2,7 +2,7 @@ import { Redirect, Tabs, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useLayoutEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import { useSharedValue } from "react-native-reanimated";
+import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
@@ -58,8 +58,9 @@ export default function TabsLayout() {
 
 /**
  * The veil, then the bar with the dock's orb in its middle; the tabs are locked while recording. The bar is the same
- * on every page (FloatingTabBar), so switching tabs or pushing a page never changes it. The bell's red dot counts the
- * Unsaved captures from the Notifications feed's own query (useUnsavedCount).
+ * on every page (FloatingTabBar), so switching tabs or pushing a page never changes it; only Home's black fade behind
+ * it follows Home in and out. The bell's red dot counts the Unsaved captures from the Notifications feed's own query
+ * (useUnsavedCount).
  */
 function DockTabBar(props: FloatingTabBarProps) {
   const recording = useDockPhase() === "recording";
@@ -70,6 +71,8 @@ function DockTabBar(props: FloatingTabBarProps) {
   // The Apps stack has said which screens it holds (until it draws, it is taken to be on Home).
   const known = apps?.state != null;
   const homeShown = useHomeShown(0);
+  // The band's black behind the dock comes and goes with Home itself (Notifications' list draws its own, TabBarEdge).
+  const fade = useDerivedValue(() => (notifications ? 0 : homeShown.get()));
   // Home's transition says nothing on a tab switch (its screen is just shown again) nor on a cold start on an app page
   // (Home is under it, never drawn): there the stack's own state sets where it starts.
   useLayoutEffect(() => {
@@ -81,7 +84,7 @@ function DockTabBar(props: FloatingTabBarProps) {
     <>
       <DockVeil />
       <NotificationsStatusBar shown={notifications && !recording} />
-      <FloatingTabBar {...props} orb={<DockOrb />} locked={recording} unsaved={unsaved} />
+      <FloatingTabBar {...props} orb={<DockOrb />} locked={recording} fade={fade} unsaved={unsaved} />
     </>
   );
 }

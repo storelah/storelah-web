@@ -276,8 +276,11 @@ export const ORB = {
   rimLight: ["#e6f8fff2", "#8fdcffb3", "#c8f0fff2"],
   innerRim: "#ffffff2e",
   bar: "#fffffff7",
-  /** The orb's halo on the page (web `.glass-orb` box-shadow). */
-  halo: "0 0 0 1px rgba(150, 220, 255, 0.55), 0 0 16px 1px rgba(70, 150, 255, 0.55), 0 10px 22px -8px rgba(30, 80, 220, 0.55)",
+  /**
+   * The orb's halo in the dock: a 2 pt ring of the band's black, so it reads cleanly where it crosses the pill's edge,
+   * a faint blue line round that, and a soft glow cast mostly downward.
+   */
+  halo: "0 0 0 2px #0a0a0a, 0 0 0 2.5px rgba(150, 220, 255, 0.25), 0 8px 16px -4px rgba(70, 150, 255, 0.45)",
 } as const;
 
 /**
