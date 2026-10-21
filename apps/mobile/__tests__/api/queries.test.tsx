@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
-import { serverNow, useCaptures } from "@/lib/api/queries/captures";
+import { serverNow, unsavedOf, useCaptures, useUnsavedCount } from "@/lib/api/queries/captures";
 import { useComponentData, useOverviewData } from "@/lib/api/queries/data";
 import { useAddColumn, useRemoveColumn } from "@/lib/api/queries/fields";
 import { qk } from "@/lib/api/queries/keys";
@@ -80,6 +80,22 @@ describe("query hooks", () => {
     expect(result.current.hasNextPage).toBe(false);
     expect(serverNow(result.current.data)).toBe("2026-10-15T10:00:00Z");
     expect(serverNow(undefined)).toBeUndefined();
+  });
+
+  it("useUnsavedCount reads the server's count from the whole log's first page", async () => {
+    respond(200, { rows: [{ id: "1", status: "saved" }], nextCursor: null, now: "2026-10-15T10:00:00Z", unsaved: 2 });
+    const { result } = renderHook(() => useUnsavedCount(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current).toBe(2));
+    expect(call(0).path).toBe("/api/captures");
+  });
+
+  it("unsavedOf counts the loaded held rows from a server that sends no count, and is zero before a load", () => {
+    const page = (statuses: string[]) => ({ rows: statuses.map((status, n) => ({ id: String(n), status })), nextCursor: null });
+    const data = { pages: [page(["needs_confirmation", "saved"]), page(["needs_confirmation"])], pageParams: [null, "c"] };
+    expect(unsavedOf(data as unknown as Parameters<typeof unsavedOf>[0])).toBe(2);
+    const counted = { pages: [{ ...page(["saved"]), unsaved: 0 }], pageParams: [null] };
+    expect(unsavedOf(counted as unknown as Parameters<typeof unsavedOf>[0])).toBe(0);
+    expect(unsavedOf(undefined)).toBe(0);
   });
 
   it("a 401 surfaces as an ApiFailure with action signIn", async () => {

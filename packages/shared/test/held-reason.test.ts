@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { FieldDTO as Field } from "../src/domain/dto";
-import { heldMissing, heldPlaces, heldReason, placeName } from "../src/capture/held-reason";
+import { heldMissing, heldPlaces, heldReason, placeName, unreadHold } from "../src/capture/held-reason";
 
 const field = (key: string, type: Field["type"]): Field => ({ id: key, tenantId: "t", collectionId: "col-1", key, label: key, type, required: false, options: {}, description: "", position: 0 });
 const fields = [field("item", "text"), field("amount", "currency"), field("date", "date")];
@@ -56,4 +56,13 @@ test("held reason: a reading in a currency with three decimals shows all three (
   assert.equal(heldMissing({ ...capture, decision: { decimalsRecovered: [{ field: "amount", from: 1200, to: 1.2, digits: 3 }] } }, fields)?.question, "Was the amount 1.200 or 1200?");
   // An older capture without digits: every decimal the reading has, never rounded to two.
   assert.equal(heldMissing({ ...capture, decision: { decimalsRecovered: [{ field: "amount", from: 1299, to: 1.299 }] } }, fields)?.question, "Was the amount 1.299 or 1299?");
+});
+
+test("held reason: an entry whose details could not be read at all is an unread hold, in its table only", () => {
+  const capture = { decision: { unfilled: "extract_failed" }, collectionId: "col-1", entries: [] };
+  assert.equal(unreadHold(capture), true);
+  assert.deepEqual(heldMissing(capture, fields), { keys: ["item", "amount", "date"], question: "What should be saved?", any: true });
+  assert.equal(unreadHold({ ...capture, collectionId: null }), false);
+  assert.equal(unreadHold({ ...capture, decision: { unfilled: "nothing_found" } }), false);
+  assert.equal(unreadHold({ decision: { suggestions: [] }, collectionId: null }), false);
 });

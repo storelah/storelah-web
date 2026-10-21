@@ -11,6 +11,7 @@ import { atHome, FloatingTabBar, type FloatingTabBarProps } from "@/features/she
 import { HomeShownContext, useHomeShown } from "@/features/shell/home-shown";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useActivityHeartbeat } from "@/lib/activity";
+import { useUnsavedCount } from "@/lib/api/queries/captures";
 import { useSession } from "@/lib/auth/session";
 import { useAppsEdit } from "@/store/apps-edit";
 import { useDockPhase } from "@/store/dock";
@@ -57,10 +58,12 @@ export default function TabsLayout() {
 
 /**
  * The veil, then the bar with the dock's orb in its middle; the tabs are locked while recording. The bar is the same
- * on every page (FloatingTabBar), so switching tabs or pushing a page never changes it.
+ * on every page (FloatingTabBar), so switching tabs or pushing a page never changes it. The bell's red dot counts the
+ * Unsaved captures from the Notifications feed's own query (useUnsavedCount).
  */
 function DockTabBar(props: FloatingTabBarProps) {
   const recording = useDockPhase() === "recording";
+  const unsaved = useUnsavedCount();
   const notifications = props.state.routes[props.state.index]?.name === "notifications";
   const apps = props.state.routes.find((r) => r.name === "apps");
   const onHome = apps ? atHome(apps) : true;
@@ -78,7 +81,7 @@ function DockTabBar(props: FloatingTabBarProps) {
     <>
       <DockVeil />
       <NotificationsStatusBar shown={notifications && !recording} />
-      <FloatingTabBar {...props} orb={<DockOrb />} locked={recording} />
+      <FloatingTabBar {...props} orb={<DockOrb />} locked={recording} unsaved={unsaved} />
     </>
   );
 }

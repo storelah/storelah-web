@@ -50,6 +50,8 @@ jest.mock("@/features/shell/FloatingTabBar", () => ({
   useFloatingTabBarInset: () => 0,
 }));
 jest.mock("@/lib/activity", () => ({ useActivityHeartbeat: () => {} }));
+// The bar's Unsaved count reads the capture log; these tests draw no bar of their own.
+jest.mock("@/lib/api/queries/captures", () => ({ useUnsavedCount: () => 0 }));
 jest.mock("@/features/capture/Dock", () => ({
   DockProvider: ({ children }: { children: React.ReactNode }) => children,
   DockOrb: () => null,

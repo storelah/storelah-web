@@ -180,6 +180,21 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
   };
 }
 
+/**
+ * How many of the tenant's captures are Unsaved and waiting on the person (needs_confirmation, for any reason: which
+ * app, details it could not read, amounts to check). The Expo app's bar shows a red dot on Notifications while this is
+ * above zero; GET /api/captures sends it with the log's first page. One count over the tenant's own captures.
+ */
+export async function unsavedCount(tenantId: string): Promise<number> {
+  const [row] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(t.captures)
+      .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.status, "needs_confirmation"))),
+  );
+  return row?.n ?? 0;
+}
+
 /** An entry routed to a table and still being filled in: one definition, in the shared package. */
 export type { PendingEntry };
 

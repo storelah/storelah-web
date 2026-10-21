@@ -24,6 +24,20 @@ export type CaptureLike = { decision: unknown; collectionId: string | null; entr
 export type Unfilled = "nothing_found" | "no_usable_values" | "extract_failed" | "table_full";
 /** How a routed entry's hold reason starts (captures.error); the rest says what went wrong. */
 export const UNFILLED_PREFIX = "Couldn't fill in the details.";
+/**
+ * What a routed entry says when its details could not be read at all (`unfilled: "extract_failed"`: the LLM failed on
+ * every attempt, so every field is empty), over "What should be saved?" and its empty fields.
+ */
+export const UNREAD_NOTE = "Couldn't read this one, fill it in.";
+
+/**
+ * A hold in a known table because its details could not be read (`decision.unfilled === "extract_failed"`): the entry
+ * went to its table, but nothing of it was filled in. The Expo app opens its sheet by itself, as for an unclear app.
+ */
+export function unreadHold(capture: CaptureLike): boolean {
+  const d = (capture.decision ?? {}) as Decision;
+  return d.unfilled === "extract_failed" && !!capture.collectionId;
+}
 
 /**
  * A spoken whole number the pipeline also read as hundredths ("1299" heard, 12.99 the person's usual amount there):

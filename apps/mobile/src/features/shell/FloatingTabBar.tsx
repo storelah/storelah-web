@@ -2,6 +2,11 @@
 // the orb is an action, not a tab). One look on every page, Notifications' own: blurred glass in the dark chrome
 // material on iOS, the dark ground's raised surface on Android and under Reduce Transparency, edged with the dark
 // hairline. So switching tabs or pushing a page never changes the bar; the selected capsule just moves.
+//
+// While any of the person's captures is Unsaved (held, waiting on them, for any reason), the bell carries a small red
+// dot at its top right, ringed in the bar's own dark so it reads on the glass, and its label says how many ("Notifications,
+// 2 unsaved"). It goes by the count alone (useUnsavedCount): opening Notifications does not clear it, only settling the
+// last one does.
 import { BlurView } from "expo-blur";
 import { router, type Tabs } from "expo-router";
 import type { ComponentProps, ReactNode } from "react";
@@ -25,6 +30,8 @@ export type FloatingTabBarProps = TabBarProps & {
   orb?: ReactNode;
   /** The tabs hold still and step back (while recording, so the page behind the veil never changes); the orb stays. */
   locked?: boolean;
+  /** How many captures are Unsaved, waiting on the person: above zero, the bell shows a red dot. */
+  unsaved?: number;
 };
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
@@ -33,6 +40,14 @@ const TABS: Record<string, { label: string; icon: IconName }> = {
 };
 
 export const ORB_SIZE = 56;
+/** The bell's red dot, and the ring of the bar's dark around it that keeps it apart from the glyph and the glass. */
+export const UNSAVED_DOT = 8;
+const UNSAVED_RING = 2;
+
+/** The Notifications tab's spoken name: with the Unsaved count while there are any ("Notifications, 2 unsaved"). */
+export const notificationsLabel = (unsaved: number) =>
+  unsaved > 0 ? `${TABS.notifications.label}, ${unsaved} unsaved` : TABS.notifications.label;
+
 export const TAB_BAR_HEIGHT = 64;
 /** The Apps tab's stack is on its first screen, Home (app/(tabs)/apps/index.tsx), or has not drawn yet. */
 export function atHome(route: TabBarProps["state"]["routes"][number]): boolean {
@@ -90,6 +105,7 @@ export function FloatingTabBar({
   hidden = false,
   orb,
   locked = false,
+  unsaved = 0,
 }: FloatingTabBarProps) {
   const reduceTransparency = useReduceTransparency();
   const glass = Platform.OS === "ios" && !reduceTransparency;
@@ -111,13 +127,14 @@ export function FloatingTabBar({
       if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
     };
     const weight = focused ? 2 : 1.7;
+    const dot = name === "notifications" && unsaved > 0;
     return (
       <PressableScale
         key={route.key}
         onPress={onPress}
         disabled={locked}
         accessibilityRole="tab"
-        accessibilityLabel={label}
+        accessibilityLabel={name === "notifications" ? notificationsLabel(unsaved) : label}
         accessibilityHint={focused && name === "apps" && atHome(route) ? "Shows all apps" : undefined}
         accessibilityState={{ selected: focused }}
         testID={`tab-${name}`}
@@ -129,6 +146,7 @@ export function FloatingTabBar({
             <DarkInkProvider>
               <Icon name={icon} size={24} tone={focused ? "ink" : "ink2"} strokeWidth={weight} />
             </DarkInkProvider>
+            {dot ? <View pointerEvents="none" testID="tab-notifications-unsaved" style={[styles.unsaved, focused && styles.unsavedOnCapsule]} /> : null}
           </View>
         </View>
       </PressableScale>
@@ -197,6 +215,20 @@ const styles = StyleSheet.create({
   edgeFade: { position: "absolute", left: 0, right: 0, bottom: 0, experimental_backgroundImage: HOME.edge },
   slot: { flex: 1, alignItems: "center", justifyContent: "center" },
   locked: { opacity: 0.4 },
+  // At the bell's top right, over its edge: the dark band's red (the late badge's), ringed in the bar's dark (the
+  // opaque pill's surface, close to the glass's tone), or in the selected capsule's grey when the tab is in front.
+  unsaved: {
+    position: "absolute",
+    top: -UNSAVED_RING / 2,
+    right: -UNSAVED_RING / 2,
+    width: UNSAVED_DOT + UNSAVED_RING * 2,
+    height: UNSAVED_DOT + UNSAVED_RING * 2,
+    borderRadius: RADII.pill,
+    borderWidth: UNSAVED_RING,
+    borderColor: DARK_INK.surface,
+    backgroundColor: DARK_INK.bad,
+  },
+  unsavedOnCapsule: { borderColor: DARK_INK.surface2 },
   capsule: {
     width: 64,
     height: 48,
