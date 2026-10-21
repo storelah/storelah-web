@@ -2,7 +2,7 @@
  * Gives a signed-up dev account the three widget templates' apps (Finance, To-do, Exercise) filled with realistic
  * entries, so the Expo app's Home cards and app pages can be checked (and screenshot) against real data: a month of
  * spending a little under budget with one day over the daily limit, to-dos overdue, due today, tomorrow and later with
- * some done this week and last, and six months of workouts about four a week with lifts that slowly get heavier (a
+ * some done this week and last, and a year of workouts about four a week with lifts that slowly get heavier (a
  * personal best in the last 30 days). Deterministic: the same day gives the same entries.
  *
  *   pnpm tsx --tsconfig tsconfig.json scripts/seed-widget-samples.ts <email> [--reseed]
@@ -55,7 +55,8 @@ function financeRows(today: string, r: ReturnType<typeof rng>): Record<string, R
     ["Shopee order", "shopping", 20, 70, ["online_banking", "card"]],
   ];
   const expenses: Row[] = [];
-  for (let n = -45; n <= 0; n++) {
+  // Back into the month before last, so this month's trend has last month's same point to compare with.
+  for (let n = -80; n <= 0; n++) {
     const day = addLocalDays(today, n);
     const count = n === 0 ? 2 : r.int(1, 2);
     for (let k = 0; k < count; k++) {
@@ -111,19 +112,22 @@ function exerciseRows(today: string, r: ReturnType<typeof rng>): Record<string, 
   const workouts: Row[] = [];
   const lifts: Row[] = [];
   const thisMonday = mondayOf(today);
-  const start = addLocalDays(thisMonday, -7 * 26);
+  // A year back: the Home heatmap's six months have the six before them to compare with (its trend).
+  const start = addLocalDays(thisMonday, -7 * 52);
+  const halfway = addLocalDays(thisMonday, -7 * 26);
   let i = 0;
   for (let d = start; d <= today; d = addLocalDays(d, 1)) {
     const weekday = (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7;
     // About four a week (Mon, Tue, Thu, Sat), now and then one missed; this week every planned day so far, and today.
     const planned = [0, 1, 3, 5].includes(weekday) || d === today;
-    if (!planned || (d < thisMonday && r.next() < 0.15)) continue;
+    // The older half a little less often, so the trend shows a modest rise.
+    if (!planned || (d < thisMonday && r.next() < (d < halfway ? 0.3 : 0.15))) continue;
     const [name, group, moves] = PLANS[i++ % PLANS.length];
     const weeksIn = Math.floor((Date.parse(d) - Date.parse(start)) / (7 * 86_400_000));
     workouts.push({ date: d, name, muscle_group: group, duration: name === "Morning run" ? r.int(25, 40) : r.int(45, 75), where: { label: r.pick(GYMS) }, note: null });
     for (const [exercise, base] of moves) {
       // A little heavier every few weeks: the best of each lift lands in the last month.
-      const weight = base === 0 ? null : Math.round((base + weeksIn * (base > 60 ? 1.25 : 0.5)) / 2.5) * 2.5;
+      const weight = base === 0 ? null : Math.round((base + weeksIn * (base > 60 ? 0.6 : 0.25)) / 2.5) * 2.5;
       lifts.push({ date: d, exercise, sets: r.int(3, 5), reps: r.pick([5, 6, 8, 10, 12]), weight, workout: name });
     }
   }
