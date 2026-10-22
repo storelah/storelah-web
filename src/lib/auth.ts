@@ -1,17 +1,39 @@
 /**
  * Better Auth: Google sign-in (web and the mobile app), plus Sign in with Apple for the iOS app when configured.
  * Sessions live in Postgres (auth_* tables) and are read with `auth.api.getSession({ headers })` on the server.
+ *
+ * It is also the OAuth 2.1 authorization server of the MCP layer (docs/architecture/mcp.md): jwt() signs the access
+ * tokens, mcp() issues them for `<BETTER_AUTH_URL>/mcp`, cimd() accepts clients that name themselves by a metadata URL
+ * (Claude, Claude Code, ChatGPT), and DCR stays on for the clients that register instead (Cursor, Gemini CLI).
  */
+import { cimd } from "@better-auth/cimd";
 import { expo } from "@better-auth/expo";
+import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { jwt } from "better-auth/plugins";
 import { deleteAccountData } from "@/lib/account-delete";
 import { SIMULATE_COOKIE } from "@/lib/admin/simulation-token";
 import { db } from "@/lib/db/client";
-import { authAccounts, authSessions, authUsers, authVerifications } from "@/lib/db/schema";
+import {
+  authAccounts,
+  authJwks,
+  authOauthAccessTokens,
+  authOauthClientAssertions,
+  authOauthClientResources,
+  authOauthClients,
+  authOauthConsents,
+  authOauthRefreshTokens,
+  authOauthResources,
+  authSessions,
+  authUsers,
+  authVerifications,
+} from "@/lib/db/schema";
 import { env } from "@/lib/env";
+import { fetchClientMetadataResource } from "@/lib/mcp/cimd-fetch";
+import { CONNECT_CONSENT_PAGE, CONNECT_LOGIN_PAGE, mcpResourceUrl, OAUTH_SCOPES } from "@/lib/mcp/scopes";
 
 const cfg = env.auth();
 if (!cfg.google) console.warn("[auth] GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set: Google sign-in is disabled.");
@@ -55,13 +77,32 @@ export async function beforeDeleteUser(user: { id: string; tenantId?: string | n
   await deleteAccountData(user.id, user.tenantId ?? null);
 }
 
+/** The MCP endpoint, as tokens name it in `aud` and the protected-resource metadata names it in `resource`. */
+export const MCP_RESOURCE = mcpResourceUrl(cfg.baseUrl);
+
 export const auth = betterAuth({
   secret: cfg.secret,
   baseURL: cfg.baseUrl,
   database: drizzleAdapter(db, {
     provider: "pg",
-    schema: { user: authUsers, session: authSessions, account: authAccounts, verification: authVerifications },
+    schema: {
+      user: authUsers,
+      session: authSessions,
+      account: authAccounts,
+      verification: authVerifications,
+      jwks: authJwks,
+      oauthClient: authOauthClients,
+      oauthResource: authOauthResources,
+      oauthClientResource: authOauthClientResources,
+      oauthRefreshToken: authOauthRefreshTokens,
+      oauthAccessToken: authOauthAccessTokens,
+      oauthConsent: authOauthConsents,
+      oauthClientAssertion: authOauthClientAssertions,
+    },
   }),
+  // The JWT plugin's own session-token endpoint is off: in OAuth mode the only JWTs are the access tokens mcp() signs
+  // (Better Auth's JWT docs mark this, and disableSettingJwtHeader below, as required next to an OAuth provider).
+  disabledPaths: ["/token"],
   trustedOrigins: trustedOrigins(cfg),
   socialProviders: socialProviders(cfg),
   // One person, one account (auth_users.tenant_id is unique): signing in with Google or Apple under the same verified
@@ -86,7 +127,28 @@ export const auth = betterAuth({
   },
   // expo(): lets the app's requests through the origin check (expo-origin header) and hands the session cookie back
   // to the storelah:// redirect. nextCookies() must stay last.
-  plugins: [expo(), nextCookies()],
+  plugins: [
+    expo(),
+    jwt({ disableSettingJwtHeader: true }),
+    mcp({
+      resource: MCP_RESOURCE,
+      // Public pages, outside the (app) gate (src/app/(marketing)/connect): sign in, then allow the client.
+      loginPage: CONNECT_LOGIN_PAGE,
+      consentPage: CONNECT_CONSENT_PAGE,
+      scopes: OAUTH_SCOPES,
+      // No client_credentials: every token acts for a person who signed in, never for a client on its own.
+      grantTypes: ["authorization_code", "refresh_token"],
+      // DCR for the clients without a metadata document; "infer" lets one that omits application_type (Cursor, older
+      // Claude Code) register its loopback or custom-scheme callback, which the "web" default refuses.
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+      clientRegistrationDefaultApplicationType: "infer",
+    }),
+    // The fetch transport resolves the document's host once, refuses private addresses, never follows a redirect and
+    // prefers IPv4 (src/lib/mcp/cimd-fetch.ts says why).
+    cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
+    nextCookies(),
+  ],
 });
 
 export type Session = typeof auth.$Infer.Session;

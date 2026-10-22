@@ -9,6 +9,8 @@ import { requireAccess } from "@/lib/access";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { ensureWorkspace, NO_WORKSPACE_TENANT_ID } from "@/lib/db/workspace";
+import { env } from "@/lib/env";
+import { isAdmitted } from "@/lib/me";
 
 export { DEMO_TENANT_ID } from "@/lib/db/workspace";
 
@@ -21,3 +23,18 @@ export const currentTenantId = cache(async (): Promise<string> => {
   }
   return ensureWorkspace(access.userId, access.name);
 });
+
+/** Why tenantForUser found no workspace: no such user (deleted since the token was issued), or not let in yet. */
+export type NoTenant = "no_user" | "not_admitted";
+
+/**
+ * The workspace of a user named by a verified access token (the /mcp route; there is no session cookie there). The
+ * same rule as currentTenantId(): only an admitted user (pre-release code entered, or the gate off) gets one, created
+ * on first use by ensureWorkspace. Never a simulation: a token always acts as the person who signed in.
+ */
+export async function tenantForUser(userId: string): Promise<{ tenantId: string } | { refused: NoTenant }> {
+  const [user] = await db.select({ name: t.authUsers.name, prereleaseAt: t.authUsers.prereleaseAt }).from(t.authUsers).where(eq(t.authUsers.id, userId)).limit(1);
+  if (!user) return { refused: "no_user" };
+  if (!isAdmitted(user.prereleaseAt, env.prereleaseGate())) return { refused: "not_admitted" };
+  return { tenantId: await ensureWorkspace(userId, user.name) };
+}

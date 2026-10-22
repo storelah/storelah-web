@@ -5,10 +5,11 @@ This folder is the shared memory of the project. Every agent working here should
 | Folder | What is in it |
 | --- | --- |
 | `agents/` | Working notes for AI agents: conventions, what is verified, what is not, how to test |
-| `architecture/` | Data model (schema as data), component registry, capture pipeline, voice agent (`voice-agent.md`: LiveKit worker, token route, /voice page), tenancy and RLS, the shared package and the Expo app (`mobile.md`) |
+| `architecture/` | Data model (schema as data), component registry, capture pipeline, voice agent (`voice-agent.md`: LiveKit worker, token route, /voice page), tenancy and RLS, the shared package and the Expo app (`mobile.md`), the MCP layer (`mcp.md`: OAuth for AI clients, the `/mcp` tools) |
 | `AI-ENGINEERING/` | Prompt structure (where every prompt lives) and future plans (the LangChain/LangGraph decision and what to improve first) |
 | `ai/` | The AI providers actually used (Qwen on DashScope, Jev), request shapes, prompting and validation rules |
 | `decisions/` | Architecture decision records: what was decided, why, and what it overrides |
+| `plans/` | Plans for work not yet shipped: the voice ingest agent, the MCP layer (`mcp-layer.md`) and which AI clients it supports (`mcp-supported-platforms.md`) |
 | `research/` | Condensed stack research (2026-09-30) and the Malaysian speech test set |
 | `setup/` | Local development and Railway deployment, with every environment variable |
 | `design/` | Design system: tokens, primitives, React Bits components, the three frames |

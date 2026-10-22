@@ -445,6 +445,231 @@ export const authVerifications = pgTable("auth_verifications", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/*
+ * OAuth tables of the MCP layer (src/lib/auth.ts: the jwt(), mcp() and cimd() plugins), owned by Better Auth like the
+ * auth_* tables above and mapped to its model names in drizzleAdapter's schema option. Property names are Better
+ * Auth's field names (the adapter matches columns by them), column names snake_case. Not tenant-scoped and not under
+ * RLS: they hang off the user, not a workspace, and only the auth server and the /mcp route's consent check read them,
+ * on the owner connection. String lists are text[] and JSON is jsonb, as Better Auth's own generator writes them.
+ */
+
+/** The signing keys of the access tokens (jwt()). The private key is encrypted with BETTER_AUTH_SECRET. */
+export const authJwks = pgTable("auth_jwks", {
+  id: text("id").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateKey: text("private_key").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  alg: text("alg"),
+  crv: text("crv"),
+});
+
+/**
+ * An AI client that may ask for tokens: registered by DCR (POST /api/auth/oauth2/register, no user), or discovered from
+ * its Client ID Metadata Document (`client_discovery_id` "cimd", `client_id` is the document's URL).
+ */
+export const authOauthClients = pgTable(
+  "auth_oauth_clients",
+  {
+    id: text("id").primaryKey(),
+    clientId: text("client_id").notNull().unique(),
+    clientSecret: text("client_secret"),
+    clientDiscoveryId: text("client_discovery_id"),
+    disabled: boolean("disabled").default(false),
+    skipConsent: boolean("skip_consent"),
+    enableEndSession: boolean("enable_end_session"),
+    subjectType: text("subject_type"),
+    scopes: text("scopes").array(),
+    clientCredentialsScopes: text("client_credentials_scopes").array().default(sql`'{}'::text[]`),
+    userId: text("user_id").references(() => authUsers.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
+    name: text("name"),
+    uri: text("uri"),
+    icon: text("icon"),
+    contacts: text("contacts").array(),
+    tos: text("tos"),
+    policy: text("policy"),
+    softwareId: text("software_id"),
+    softwareVersion: text("software_version"),
+    softwareStatement: text("software_statement"),
+    redirectUris: text("redirect_uris").array().notNull(),
+    postLogoutRedirectUris: text("post_logout_redirect_uris").array(),
+    backchannelLogoutUri: text("backchannel_logout_uri"),
+    backchannelLogoutSessionRequired: boolean("backchannel_logout_session_required"),
+    tokenEndpointAuthMethod: text("token_endpoint_auth_method"),
+    applicationType: text("application_type"),
+    jwks: text("jwks"),
+    jwksUri: text("jwks_uri"),
+    grantTypes: text("grant_types").array(),
+    responseTypes: text("response_types").array(),
+    requirePKCE: boolean("require_pkce"),
+    dpopBoundAccessTokens: boolean("dpop_bound_access_tokens").default(false),
+    referenceId: text("reference_id"),
+    metadata: jsonb("metadata"),
+  },
+  (t) => [index("auth_oauth_clients_user").on(t.userId)],
+);
+
+/** A protected resource tokens are issued for: mcp() seeds one row, `<BETTER_AUTH_URL>/mcp`, when the server starts. */
+export const authOauthResources = pgTable("auth_oauth_resources", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull().unique(),
+  name: text("name").notNull(),
+  accessTokenTtl: integer("access_token_ttl"),
+  refreshTokenTtl: integer("refresh_token_ttl"),
+  signingAlgorithm: text("signing_algorithm"),
+  signingKeyId: text("signing_key_id"),
+  allowedScopes: text("allowed_scopes").array(),
+  customClaims: jsonb("custom_claims"),
+  dpopBoundAccessTokensRequired: boolean("dpop_bound_access_tokens_required").default(false),
+  disabled: boolean("disabled").default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+  policyVersion: integer("policy_version").default(1),
+  metadata: jsonb("metadata"),
+});
+
+/** Which client may ask for which resource; every registered client is linked to the MCP resource. */
+export const authOauthClientResources = pgTable(
+  "auth_oauth_client_resources",
+  {
+    id: text("id").primaryKey(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => authOauthClients.clientId, { onDelete: "cascade" }),
+    resourceId: text("resource_id")
+      .notNull()
+      .references(() => authOauthResources.identifier, { onDelete: "cascade" }),
+    metadata: jsonb("metadata"),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+  },
+  (t) => [index("auth_oauth_client_resources_client").on(t.clientId), index("auth_oauth_client_resources_resource").on(t.resourceId), uniqueIndex("auth_oauth_client_resources_pair").on(t.clientId, t.resourceId)],
+);
+
+/**
+ * A refresh token (only with the offline_access scope). Rotated on every use: the old row gets `revoked` and
+ * `rotated_at`, and a reuse after the 30 s window revokes the whole family.
+ */
+export const authOauthRefreshTokens = pgTable(
+  "auth_oauth_refresh_tokens",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull().unique(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => authOauthClients.clientId, { onDelete: "cascade" }),
+    sessionId: text("session_id").references(() => authSessions.id, { onDelete: "set null" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    referenceId: text("reference_id"),
+    authorizationCodeId: text("authorization_code_id"),
+    resources: text("resources").array(),
+    requestedUserInfoClaims: text("requested_user_info_claims").array(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+    revoked: timestamp("revoked", { withTimezone: true }),
+    rotatedAt: timestamp("rotated_at", { withTimezone: true }),
+    rotationReplayResponse: text("rotation_replay_response"),
+    rotationReplayExpiresAt: timestamp("rotation_replay_expires_at", { withTimezone: true }),
+    authTime: timestamp("auth_time", { withTimezone: true }),
+    confirmation: jsonb("confirmation"),
+    scopes: text("scopes").array().notNull(),
+  },
+  (t) => [
+    index("auth_oauth_refresh_tokens_client").on(t.clientId),
+    index("auth_oauth_refresh_tokens_session").on(t.sessionId),
+    index("auth_oauth_refresh_tokens_user").on(t.userId),
+    index("auth_oauth_refresh_tokens_code").on(t.authorizationCodeId),
+  ],
+);
+
+/** An opaque access token. Only written for a token request without `resource`; /mcp's tokens are JWTs and never land here. */
+export const authOauthAccessTokens = pgTable(
+  "auth_oauth_access_tokens",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").unique(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => authOauthClients.clientId, { onDelete: "cascade" }),
+    sessionId: text("session_id").references(() => authSessions.id, { onDelete: "set null" }),
+    userId: text("user_id").references(() => authUsers.id, { onDelete: "cascade" }),
+    referenceId: text("reference_id"),
+    authorizationCodeId: text("authorization_code_id"),
+    resources: text("resources").array(),
+    requestedUserInfoClaims: text("requested_user_info_claims").array(),
+    refreshId: text("refresh_id").references(() => authOauthRefreshTokens.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+    revoked: timestamp("revoked", { withTimezone: true }),
+    confirmation: jsonb("confirmation"),
+    scopes: text("scopes").array().notNull(),
+  },
+  (t) => [
+    index("auth_oauth_access_tokens_client").on(t.clientId),
+    index("auth_oauth_access_tokens_session").on(t.sessionId),
+    index("auth_oauth_access_tokens_user").on(t.userId),
+    index("auth_oauth_access_tokens_code").on(t.authorizationCodeId),
+    index("auth_oauth_access_tokens_refresh").on(t.refreshId),
+  ],
+);
+
+/**
+ * What a person allowed a client (the consent page's Allow), one row per client and user. The /mcp route reads it on
+ * every call, so deleting it disconnects the client at once, not when its access token expires.
+ */
+export const authOauthConsents = pgTable(
+  "auth_oauth_consents",
+  {
+    id: text("id").primaryKey(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => authOauthClients.clientId, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => authUsers.id, { onDelete: "cascade" }),
+    referenceId: text("reference_id"),
+    resources: text("resources").array(),
+    requestedUserInfoClaims: text("requested_user_info_claims").array(),
+    scopes: text("scopes").array().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
+  },
+  (t) => [index("auth_oauth_consents_client").on(t.clientId), index("auth_oauth_consents_user").on(t.userId)],
+);
+
+/** Replay guard for private_key_jwt client assertions (ChatGPT signs its token requests): the id is a digest of the jti. */
+export const authOauthClientAssertions = pgTable("auth_oauth_client_assertions", {
+  id: text("id").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+/**
+ * One tool call over MCP (src/lib/mcp/server.ts): who, from which AI client, which tool and app, whether it worked
+ * and how long it took. Feeds the Connected AIs activity list and the usage metrics. Tenant-scoped under RLS like the
+ * person's data, written inside withTenant; never holds the arguments or the values.
+ */
+export const mcpCalls = pgTable(
+  "mcp_calls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    /** The OAuth client (the token's azp): a CIMD URL or a DCR client id. */
+    clientId: text("client_id").notNull(),
+    tool: text("tool").notNull(),
+    appSlug: text("app_slug"),
+    ok: boolean("ok").notNull(),
+    ms: integer("ms").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("mcp_calls_tenant_created").on(t.tenantId, t.createdAt), tenantPolicy("mcp_calls")],
+).enableRLS();
+
 export type App = typeof apps.$inferSelect;
 export type Collection = typeof collections.$inferSelect;
 export type Field = typeof fields.$inferSelect;

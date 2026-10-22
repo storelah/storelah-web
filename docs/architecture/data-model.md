@@ -22,6 +22,13 @@ tenants ─┬─ apps ─┬─ collections ─┬─ fields
 | `captures` | one ingestion attempt | `kind`, `media_key` (S3), `recorded_at` (when the client recorded it, clamped; only for the location window), `transcript`, `decision` JSONB, `extraction` JSONB, `entries` JSONB (one row per item), `confidence`, `status`, `collection_id`, `record_ids`, `error`, `timings` JSONB |
 | `conversations` | one chat with the builder on the Build page (`/build`) | `id` (made in the browser, in the URL as `/build?c=<id>`), `user_id` (owner), `title` (first message, shortened), `template_slug` (the template it starts from, written on the first save and kept; null for chats from before templates came first), `messages` JSONB (AI SDK UI messages, saved after every reply); index `(user_id, updated_at)` |
 
+Besides these, the auth tables (`auth_*`, Better Auth's) hang off the user, not a workspace, and are not under RLS.
+The MCP layer ([mcp.md](mcp.md)) adds eight of them: `auth_jwks` (token signing keys), `auth_oauth_clients` (AI apps,
+registered or discovered from a metadata URL), `auth_oauth_resources` and `auth_oauth_client_resources` (the `/mcp`
+resource and which client may ask for it), `auth_oauth_refresh_tokens`, `auth_oauth_access_tokens` (opaque tokens only;
+`/mcp` tokens are JWTs and never stored), `auth_oauth_consents` (what a person allowed which client) and
+`auth_oauth_client_assertions` (replay guard for signed client assertions).
+
 Field types: `text`, `number`, `currency`, `date`, `datetime`, `boolean`, `select`, `location`. Options: `choices[{value,label,description}]` for select (value is stable, label cosmetic), `unit`, `currency` (ISO 4217), `defaultNow` for date fields.
 
 A `location` value is `{ label, lat?, lng?, accuracy?, said? }` (`said`: the words are the person's own, the coordinates the device's) (`packages/shared/src/location.ts`): the place in words, plus the device's coordinates when it gave them. A place typed or said arrives as a string and `validateRecord` stores it as `{ label }`. Every surface shows the label with a map pin and links it to Google Maps (`mapsUrl`: the coordinates, else the label as a search). `fields.type` has no check constraint, so the new type needed no migration. Grouping, sorting and filtering read a place by its words (`placeText` in `src/lib/records.ts` and the voice agent's tools, `text()` in the template preview), never the stored JSON. How the device's position gets there: [capture pipeline, Location](capture-pipeline.md#location).
