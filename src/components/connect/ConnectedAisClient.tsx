@@ -63,3 +63,38 @@ export function DisconnectButton({ clientId, name }: { clientId: string; name: s
     </Button>
   );
 }
+
+/** "Clear activity": asks once, then deletes every recorded tool call of this person (DELETE /api/connections/activity). */
+export function ClearActivityButton() {
+  const router = useRouter();
+  const [state, setState] = useState<"idle" | "confirm" | "busy" | "error">("idle");
+  if (state === "idle")
+    return (
+      <Button variant="ghost" size="sm" onClick={() => setState("confirm")}>
+        Clear activity
+      </Button>
+    );
+  return (
+    <span className="flex items-center gap-2">
+      {state === "error" ? <span className="text-xs text-bad">Didn&apos;t work</span> : null}
+      <Button variant="ghost" size="sm" disabled={state === "busy"} onClick={() => setState("idle")}>
+        Keep
+      </Button>
+      <Button
+        variant="danger"
+        size="sm"
+        disabled={state === "busy"}
+        onClick={async () => {
+          setState("busy");
+          const res = await fetch("/api/connections/activity", { method: "DELETE" }).catch(() => null);
+          if (res?.ok) {
+            setState("idle");
+            router.refresh();
+          } else setState("error");
+        }}
+      >
+        {state === "busy" ? "Clearing…" : "Clear"}
+      </Button>
+    </span>
+  );
+}

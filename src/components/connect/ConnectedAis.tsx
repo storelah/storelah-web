@@ -1,10 +1,10 @@
 import { listApps } from "@/lib/apps";
 import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/format";
-import { listConnections, recentActivity } from "@/lib/mcp/connections";
+import { ACTIVITY_DAYS, listConnections, recentActivity } from "@/lib/mcp/connections";
 import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
 import { Chip } from "@/components/ui";
-import { CopyLink, DisconnectButton } from "./ConnectedAisClient";
+import { ClearActivityButton, CopyLink, DisconnectButton } from "./ConnectedAisClient";
 
 /** Claude's own "add a custom connector" dialog, filled in with Storelah and this server's link. */
 export const claudeConnectUrl = (mcpUrl: string) =>
@@ -81,7 +81,11 @@ export async function ConnectedAis({ userId, tenantId, readOnly }: { userId: str
 
       {activity.length > 0 && (
         <>
-          <h3 className="pt-2 text-base text-ink">Recent activity</h3>
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <h3 className="text-base text-ink">Recent activity</h3>
+            {readOnly ? null : <ClearActivityButton />}
+          </div>
+          <p className="text-xs text-ink-3">What each app did, without what it asked or what it got back. Kept for {ACTIVITY_DAYS} days.</p>
           <ul className="surface divide-y divide-line">
             {activity.map((a) => (
               <li key={a.id} className="flex items-baseline gap-3 px-5 py-3">

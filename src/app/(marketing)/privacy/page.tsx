@@ -61,7 +61,9 @@ export default function PrivacyPage() {
           {/*
             Keep this list in step with what the app stores per person (src/lib/db/schema.ts and the Payload collections):
             auth_users / auth_sessions, the tenant's apps, records, captures and conversations, ai_usage_daily,
-            latency_daily, voice_conversations, user_activity_daily, rate_limits, ai_usage_log and payload.waitlist.
+            latency_daily, voice_conversations, user_activity_daily, rate_limits, ai_usage_log, payload.waitlist, mcp_calls
+            and the AI app connections (auth_oauth_clients, auth_oauth_consents, auth_oauth_refresh_tokens,
+            auth_oauth_access_tokens; auth_jwks and the rest of auth_oauth_* hold no personal data).
           */}
           <ul className={list}>
             <li>Your account: the name, email address and profile image from your Google or Apple account.</li>
@@ -94,6 +96,14 @@ export default function PrivacyPage() {
               many seconds a day you actively use the app, so we can apply fair-use limits and understand our costs.
             </li>
             <li>
+              AI apps you connect (Claude, ChatGPT and others): which app, what you allowed it to do (read your data, or
+              also change entries) and when you connected it, with the sign-in tokens that let it act for you.
+            </li>
+            <li>
+              What a connected AI app did: for each request it made, which kind of request (for example &quot;read
+              entries&quot;), in which app, when, and whether it worked. Never what it asked for or what it got back.
+            </li>
+            <li>
               AI request samples: for every AI request that fails and a small sample of the others, a shortened copy of
               what was sent and returned (for example a transcript), so we can find and fix errors.
             </li>
@@ -116,10 +126,18 @@ export default function PrivacyPage() {
 
         <section className="mt-10">
           <h2 className={sectionTitle}>How long we keep it</h2>
-          {/* The 14 days is the debug log's purge age (USAGE_CALL_LOG_DAYS, src/lib/usage/queue.ts); change both together. */}
+          {/*
+            The 14 days is the debug log's purge age (USAGE_CALL_LOG_DAYS, src/lib/usage/queue.ts); the 90 days is the AI
+            activity log's (ACTIVITY_DAYS, src/lib/mcp/connections.ts purgeOldActivity). Change each together with its code.
+          */}
           <p className={body}>
             We keep your account, apps, entries, build chats, recordings and transcripts for as long as your account
             exists. AI request samples are deleted after 14 days. Usage is kept as daily totals per person.
+          </p>
+          <p className={body}>
+            A connected AI app stays connected until you disconnect it. What connected AI apps did is kept for 90 days,
+            then deleted. In Settings, under Connected AIs, Disconnect removes an app&apos;s access at once (and its
+            sign-in tokens), and Clear activity deletes the record of what they did.
           </p>
         </section>
 

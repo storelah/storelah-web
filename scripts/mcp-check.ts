@@ -71,7 +71,7 @@ async function person(label: string, admitted: boolean): Promise<Person> {
 
 async function cleanup(people: Person[], clientIds: string[]) {
   // The registration limiter's counters this run filled (a local database: nobody else registers here).
-  await pg.query(`delete from rate_limits where bucket = 'burst:register'`);
+  await pg.query(`delete from rate_limits where bucket in ('burst:register', 'burst:discover')`);
   // Every test person, also those of an earlier run that ended before its cleanup.
   const ids = [...new Set([...people.map((p) => p.id), ...(await pg.query<{ id: string }>(`select id from auth_users where email like '%@mcp-check.invalid'`)).rows.map((r) => r.id)])];
   const tenants = (await pg.query<{ tenant_id: string }>(`select tenant_id from auth_users where id = any($1) and tenant_id is not null`, [ids])).rows.map((r) => r.tenant_id);
@@ -892,6 +892,49 @@ async function main() {
       return "/connect and /connect/consent: frame-ancestors 'none', X-Frame-Options DENY";
     });
 
+    await check("prompt=login on /connect asks for a fresh sign-in, never 'Continue as'", async () => {
+      const { challenge, verifier } = pkce();
+      const q = new URLSearchParams({ response_type: "code", client_id: dcrClient, redirect_uri: redirectUri, scope: "data:read", state: "pl", code_challenge: challenge, code_challenge_method: "S256", resource: MCP_URL, prompt: "login" });
+      const a = (await (await fetch(`${ISSUER}/oauth2/authorize?${q}`, { headers: { cookie: alice.cookie } })).json()) as { url?: string };
+      const to = new URL(a.url ?? "", BASE);
+      assert(to.pathname === "/connect", `prompt=login went to ${to}`);
+      const html = await (await fetch(to, { headers: { cookie: alice.cookie } })).text();
+      assert(html.includes("asks you to sign in again") && !html.includes("Continue as"), "the page offered to carry on the old session");
+      void verifier;
+      return "signed in, prompt=login -> /connect offers Google sign-in only";
+    });
+
+    await check("search matches a choice by its label, and ChatGPT search is newest first across tables", async () => {
+      const q = ok(await call(client, "query_entries", { app: "spending", search: "drinks", limit: 50 })) as { total: number };
+      const [n] = await sq<{ n: number }>(`select count(*)::int as n from records where collection_id = $1 and (data->>'category' = 'food' or data->>'item' ilike '%drinks%')`, [data.col]);
+      assert(q.total === n.n && n.n > 0, `label search ${q.total} vs SQL ${n.n}`);
+      const s = ok(await call(client, "search", { query: "e" })) as { results: { id: string }[] };
+      const ids = s.results.filter((r) => r.id.startsWith("entry:")).map((r) => r.id.slice(6));
+      const rows = await sq<{ id: string; at: Date }>(`select id, occurred_at as at from records where id = any($1)`, [ids]);
+      const at = new Map(rows.map((r) => [r.id, new Date(r.at).getTime()]));
+      assert(ids.every((id, i) => i === 0 || at.get(id)! <= at.get(ids[i - 1])!), "search results are not newest first");
+      return `search "drinks" (a label) -> ${q.total} = SQL ${n.n}; search "e": ${ids.length} entries in date order`;
+    });
+
+    await check("a double-submitted consent leaves two rows; the token must satisfy both", async () => {
+      const cid = await registerClient("MCP check double consent", redirectUri);
+      clients.push(cid);
+      const { challenge, verifier } = pkce();
+      const q = new URLSearchParams({ response_type: "code", client_id: cid, redirect_uri: redirectUri, scope: "data:read data:write offline_access", state: "dc", code_challenge: challenge, code_challenge_method: "S256", resource: MCP_URL });
+      const a = (await (await fetch(`${ISSUER}/oauth2/authorize?${q}`, { headers: { cookie: alice.cookie } })).json()) as { url: string };
+      const [one] = await Promise.all([consent(alice.cookie, a.url, true), consent(alice.cookie, a.url, true).catch(() => null)]);
+      const rows = await sq<{ id: string }>(`select id from auth_oauth_consents where client_id = $1 and user_id = $2 order by created_at`, [cid, alice.id]);
+      const t = await tokenRequest({ grant_type: "authorization_code", code: one.searchParams.get("code") ?? "", redirect_uri: redirectUri, client_id: cid, code_verifier: verifier, resource: MCP_URL });
+      assert(t.status === 200, `token ${t.status} ${JSON.stringify(t.body)}`);
+      const ping = () => fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${t.body.access_token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) });
+      const before = (await ping()).status;
+      // Narrow the oldest row only: the token (read and write) must now be refused, whichever row a lookup would find.
+      await pg.query(`update auth_oauth_consents set scopes = '{data:read,offline_access}' where id = $1`, [rows[0].id]);
+      const after = (await ping()).status;
+      assert(before === 200 && after === 401, `before ${before}, after narrowing one of ${rows.length} rows ${after}`);
+      return `${rows.length} consent row(s) after a double submit; token ${before}, after one row narrowed ${after}`;
+    });
+
     await check("Disconnect then reconnect: the old token and an unexchanged code stay dead, the new token works", async () => {
       const cid = await registerClient("MCP check reconnecting client", redirectUri);
       clients.push(cid);
@@ -902,6 +945,11 @@ async function main() {
       assert((await ping(first.tokens.access_token)).status === 200, "the first token did not work");
       const off = await fetch(`${BASE}/api/connections/disconnect`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ clientId: cid }) });
       assert(off.ok, `disconnect ${off.status}`);
+      // A refresh racing Disconnect can leave its new token live (Better Auth revokes and inserts outside a transaction):
+      // that is what un-revoking the old row here stands for.
+      await pg.query(`update auth_oauth_refresh_tokens set revoked = null where client_id = $1 and user_id = $2`, [cid, alice.id]);
+      const whileOff = await tokenRequest({ grant_type: "refresh_token", refresh_token: first.tokens.refresh_token!, client_id: cid, resource: MCP_URL });
+      assert(whileOff.status === 400 && whileOff.body.error === "invalid_grant", `refresh while disconnected: ${whileOff.status} ${JSON.stringify(whileOff.body)}`);
       // A new consent in a later second than the old token's iat (whole seconds), as a person going through the page again.
       await new Promise((r) => setTimeout(r, 1100));
       const again = await connect(alice, cid, redirectUri, "data:read offline_access");
@@ -910,7 +958,12 @@ async function main() {
       const newRes = await ping(again.tokens.access_token);
       const code = await tokenRequest({ grant_type: "authorization_code", code: stale.code, redirect_uri: redirectUri, client_id: cid, code_verifier: stale.verifier, resource: MCP_URL });
       assert(oldRes.status === 401 && newRes.status === 200 && code.status === 400 && code.body.error === "invalid_grant", `old ${oldRes.status}, new ${newRes.status}, stale code ${code.status} ${JSON.stringify(code.body)}`);
-      return `old token -> 401 (${/error_description="([^"]*)"/.exec(oldRes.headers.get("www-authenticate") ?? "")?.[1]}); new token -> 200; code from before Disconnect -> ${code.body.error}`;
+      // The old connection's refresh token is refused before Better Auth sees it, so its reuse detection does not revoke
+      // the new connection's tokens: the new refresh token still works afterwards.
+      const oldRefresh = await tokenRequest({ grant_type: "refresh_token", refresh_token: first.tokens.refresh_token!, client_id: cid, resource: MCP_URL });
+      const newRefresh = await tokenRequest({ grant_type: "refresh_token", refresh_token: again.tokens.refresh_token!, client_id: cid, resource: MCP_URL });
+      assert(oldRefresh.status === 400 && oldRefresh.body.error === "invalid_grant" && newRefresh.status === 200, `old refresh ${oldRefresh.status} ${JSON.stringify(oldRefresh.body)}, new refresh ${newRefresh.status} ${JSON.stringify(newRefresh.body)}`);
+      return `old token -> 401 (${/error_description="([^"]*)"/.exec(oldRes.headers.get("www-authenticate") ?? "")?.[1]}); new token -> 200; code from before Disconnect -> ${code.body.error}; old refresh while off -> ${whileOff.body.error_description}; old refresh after reconnect -> ${oldRefresh.body.error_description}; new refresh after that -> ${newRefresh.status}`;
     });
 
     await check("a POST body that is not JSON gets a JSON-RPC parse error, not a 500", async () => {
@@ -922,16 +975,39 @@ async function main() {
       return `invalid JSON -> 400 ${body.error?.code}; empty body -> 400 ${emptyBody.error?.code}`;
     });
 
-    await check("revoking the consent makes the next call 401", async () => {
+    await check("Better Auth's delete-consent is off; Disconnect revokes and the next call is 401 with both scopes in the challenge", async () => {
       const list = await fetch(`${ISSUER}/oauth2/get-consents`, { headers: { cookie: alice.cookie } });
       const consents = (await list.json()) as { id: string; clientId: string }[];
       const mine = consents.find((c) => c.clientId === dcrClient);
       assert(mine, `no consent for the client in ${JSON.stringify(consents)}`);
       const del = await fetch(`${ISSUER}/oauth2/delete-consent`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ id: mine.id }) });
-      assert(del.ok, `delete-consent ${del.status}`);
+      assert(del.status === 404, `delete-consent answered ${del.status}`);
+      const off = await fetch(`${BASE}/api/connections/disconnect`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ clientId: dcrClient }) });
+      assert(off.ok, `disconnect ${off.status}`);
       const res = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${state.accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
-      assert(res.status === 401, `after revoking: ${res.status}`);
-      return `401 ${res.headers.get("www-authenticate")}`;
+      const header = res.headers.get("www-authenticate") ?? "";
+      assert(res.status === 401 && header.includes('scope="data:read data:write"'), `after Disconnect: ${res.status} ${header}`);
+      return `delete-consent ${del.status}; after Disconnect 401 ${header}`;
+    });
+
+    await check("Clear activity deletes the person's AI activity log", async () => {
+      const [before] = await sq<{ n: number }>(`select count(*)::int as n from mcp_calls where user_id = $1`, [alice.id]);
+      const res = await fetch(`${BASE}/api/connections/activity`, { method: "DELETE", headers: { cookie: alice.cookie, origin: BASE } });
+      const body = (await res.json()) as { cleared?: number };
+      const [after] = await sq<{ n: number }>(`select count(*)::int as n from mcp_calls where user_id = $1`, [alice.id]);
+      const privacy = await (await fetch(`${BASE}/privacy`)).text();
+      assert(res.ok && body.cleared === before.n && after.n === 0 && privacy.includes("kept for 90 days"), `${res.status} ${JSON.stringify(body)}; ${before.n} -> ${after.n}`);
+      return `cleared ${body.cleared} rows (${before.n} -> ${after.n}); the privacy page states the 90 days`;
+    });
+
+    await check("the OAuth tables are not readable by app_user (custom migration 0010)", async () => {
+      const [r] = await sq<{ readable: string[] }>(
+        `select coalesce(array_agg(c.relname::text), '{}'::text[]) as readable from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public' and (c.relname = 'auth_jwks' or c.relname like 'auth_oauth_%') and c.relkind = 'r' and has_table_privilege('app_user', c.oid, 'select')`,
+        [],
+      );
+      assert(r.readable.length === 0, `app_user can read ${r.readable}`);
+      return "auth_jwks and every auth_oauth_* table: no app_user privilege";
     });
     await client.close();
     await modern.close();
@@ -954,6 +1030,25 @@ async function main() {
       }
       assert(status === 429 && retry && /app registrations/.test(body.error ?? ""), `${status} ${JSON.stringify(body)}`);
       return `429 after at most ${limit} per minute: "${body.error}", Retry-After ${retry}`;
+    });
+
+    await check("authorize requests for unknown metadata-document clients are limited per IP; a stored client is not", async () => {
+      const limit = Number(process.env.RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE || 10);
+      const { challenge } = pkce();
+      let status = 0;
+      let body: { error?: string } = {};
+      let tries = 0;
+      for (let i = 0; i <= limit + 1 && status !== 429; i++, tries++) {
+        const q = new URLSearchParams({ response_type: "code", client_id: `https://cimd-check-${randomUUID()}.invalid/client.json`, redirect_uri: "https://x.invalid/cb", scope: "data:read", state: "d", code_challenge: challenge, code_challenge_method: "S256", resource: MCP_URL });
+        const res = await fetch(`${ISSUER}/oauth2/authorize?${q}`, { redirect: "manual", headers: { cookie: alice.cookie } });
+        status = res.status;
+        body = (await res.json().catch(() => ({}))) as { error?: string };
+      }
+      // Claude Code's document is stored already (the CIMD check above): it costs nothing and still goes through.
+      const known = new URLSearchParams({ response_type: "code", client_id: CLAUDE_CODE_CIMD, redirect_uri: "http://127.0.0.1:41234/callback", scope: "data:read", state: "k", code_challenge: challenge, code_challenge_method: "S256", resource: MCP_URL });
+      const ok = await fetch(`${ISSUER}/oauth2/authorize?${known}`, { redirect: "manual", headers: { cookie: alice.cookie } });
+      assert(status === 429 && /new apps connecting/.test(body.error ?? "") && ok.status !== 429, `${status} ${JSON.stringify(body)}; known client ${ok.status}`);
+      return `unknown client URLs: 429 after ${tries} ("${body.error}"); a stored client: ${ok.status}`;
     });
   } finally {
     // The DCR client's consent is revoked by the last check; Claude Code's (CIMD, data:read) is still connected.

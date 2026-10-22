@@ -184,7 +184,9 @@ export const env = {
    *  - burst, per action and minute (internal, against scripts and stuck clients): `capture` covers recordings, typed
    *    entries and confirming a held entry; `build` the Build chat; `generate` one-shot app builds; `design` designed
    *    views; `voice` voice-session tokens; `mcp` every request an AI client makes to /mcp (no weekly quota);
-   *    `register` an AI client registering itself (per IP address, no weekly quota).
+   *    `register` an AI client registering itself and `discover` an authorize request for a metadata-document client not
+   *    stored yet (both per IP address, no weekly quota). Their variables: RATE_LIMIT_REGISTER_PER_MINUTE,
+   *    RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE.
    *    RATE_LIMIT_<ACTION>_PER_MINUTE.
    *  - the weekly quota the person sees on Settings, per kind of work, from Monday 00:00 Kuala Lumpur time: Build
    *    (build chat turns, app builds, view designs) and Ingest (entries, confirmations, voice sessions).
@@ -199,6 +201,7 @@ export const env = {
     voice: count("RATE_LIMIT_VOICE_PER_MINUTE", 3),
     mcp: count("RATE_LIMIT_MCP_PER_MINUTE", 120),
     register: count("RATE_LIMIT_REGISTER_PER_MINUTE", 10),
+    discover: count("RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE", 10),
   }),
   quotas: () => ({
     build: count("QUOTA_BUILD_PER_WEEK", 200),

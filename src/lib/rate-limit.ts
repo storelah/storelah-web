@@ -2,7 +2,9 @@
  * Per-user limits on the routes that call paid models (rules in ./rate-limit-core.ts): a burst limit per action and
  * minute, then the weekly quota the person sees on Settings. Actions: POST /api/capture and confirming a held capture
  * ("capture") and voice-session tokens ("voice") count against Ingest; the Build chat ("build"), one-shot app builds
- * ("generate") and designed views ("design") against Build. Limits come from env.rateLimits() and env.quotas().
+ * ("generate") and designed views ("design") against Build. The MCP layer's actions have no quota, only a per-minute
+ * limit: every request to /mcp ("mcp", per user) and, per IP address, client registrations ("register") and
+ * authorize requests for a client not known yet ("discover"). Limits come from env.rateLimits() and env.quotas().
  *
  * Usage is measured in requests, not tokens. Token use per user is metered (ai_usage_daily, src/lib/usage/*), but it is
  * written after the fact by a buffered queue, so it cannot stop the request that crosses a line; voice is billed in
@@ -72,12 +74,16 @@ function cleanup() {
  * Counts one request of `userId` for `action`. Null when it may go ahead; otherwise the response to return: 429 with
  * the message for the person and Retry-After, or 503 when the count could not be read.
  */
-export async function rateLimit(action: RateAction, userId: string, store: HitStore = pgHitStore): Promise<NextResponse | null> {
+/**
+ * `subject` is who is counted: a user id, or "ip:<address>" for the MCP layer's per-IP limits. Only the subject is
+ * logged with a refusal.
+ */
+export async function rateLimit(action: RateAction, subject: string, store: HitStore = pgHitStore): Promise<NextResponse | null> {
   try {
-    const decision = await checkRate(store, action, userId, limitsFor(action));
+    const decision = await checkRate(store, action, subject, limitsFor(action));
     cleanup();
     if (decision.ok) return null;
-    console.warn(`[rate-limit] ${action} refused for user ${userId} (${decision.scope}: ${decision.rule.limit}/${decision.rule.windowSeconds}s)`);
+    console.warn(`[rate-limit] ${action} refused for ${subject.startsWith("ip:") ? subject : `user ${subject}`} (${decision.scope}: ${decision.rule.limit}/${decision.rule.windowSeconds}s)`);
     return NextResponse.json(
       { error: decision.message, retryAfter: decision.retryAfterSeconds, ...(decision.scope === "quota" ? { quota: true } : {}) },
       { status: 429, headers: { "retry-after": String(decision.retryAfterSeconds), "cache-control": "no-store" } },

@@ -122,4 +122,27 @@ describe("Connected AIs", { skip }, () => {
     assert.ok(rows.every((r) => r.tool !== "delete_entry"), "another person's activity is not shown");
     assert.ok(rows.every((r, i) => i === 0 || r.at <= rows[i - 1].at));
   });
+
+  test("Clear activity deletes this person's calls only; the purge removes calls older than 90 days and keeps newer ones", async () => {
+    const { t, withTenant, conn, db, eq } = lib;
+    const a = await person("a4");
+    const b = await person("b4");
+    const row = (p: { id: string; tenantId: string }, createdAt?: Date) =>
+      withTenant(p.tenantId, (tx) => tx.insert(t.mcpCalls).values({ tenantId: p.tenantId, userId: p.id, clientId: CIMD, tool: "list_apps", ok: true, ms: 1, ...(createdAt ? { createdAt } : {}) }));
+    await row(a);
+    await row(a);
+    await row(b);
+    assert.equal(await conn.clearActivity(a.id, a.tenantId), 2);
+    assert.deepEqual(await conn.recentActivity(a.id, a.tenantId), []);
+    assert.equal((await conn.recentActivity(b.id, b.tenantId)).length, 1, "another person's activity stays");
+    // Retention: 91 days old goes, 89 days old stays.
+    const day = 86_400_000;
+    await row(a, new Date(Date.now() - 91 * day));
+    await row(a, new Date(Date.now() - 89 * day));
+    assert.ok((await conn.purgeOldActivity(true)) >= 1);
+    const left = await db.select().from(t.mcpCalls).where(eq(t.mcpCalls.userId, a.id));
+    assert.equal(left.length, 1);
+    assert.ok(Date.now() - left[0].createdAt.getTime() < 90 * day);
+    assert.equal(conn.ACTIVITY_DAYS, 90);
+  });
 });

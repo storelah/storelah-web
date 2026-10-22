@@ -17,7 +17,7 @@
 import { createInsufficientScopeError } from "better-auth/oauth2";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler, hostHeaderValidationResponse, originValidationResponse, type AuthInfo } from "@modelcontextprotocol/server";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { PRERELEASE_MESSAGE } from "@storelah/shared/api/errors";
 import { auth, MCP_RESOURCE } from "@/lib/auth";
 import { db } from "@/lib/db/client";
@@ -53,7 +53,7 @@ const resourceMetadata = () => `${new URL(env.publicBaseUrl()).origin}/.well-kno
 
 /** 401 that starts the client's sign-in again: the token is fine but what it stood for (the consent, the user) is gone. */
 function signInAgain(message: string) {
-  return rpcError(401, message, { "WWW-Authenticate": bearerChallenge(resourceMetadata(), "invalid_token", message) });
+  return rpcError(401, message, { "WWW-Authenticate": bearerChallenge(resourceMetadata(), "invalid_token", message, CHALLENGE_SCOPES.join(" ")) });
 }
 
 /** The JSON-RPC messages of the body (one, or a batch from an older client); [] when it is not JSON. */
@@ -100,22 +100,26 @@ async function serve(request: Request): Promise<Response> {
 
       // The consent must still stand and cover every scope the token carries: one narrowed or deleted since the token
       // was issued (it lives an hour) cuts the token off now.
-      const [consent] = await db
+      // Every consent row of this client and person: Better Auth finds then creates without a transaction, so a double
+      // submit can leave two. The token must satisfy all of them (the narrowest scopes, the newest creation), and a
+      // switched-off client none.
+      const consents = await db
         .select({ scopes: authOauthConsents.scopes, createdAt: authOauthConsents.createdAt, disabled: authOauthClients.disabled })
         .from(authOauthConsents)
         .innerJoin(authOauthClients, eq(authOauthClients.clientId, authOauthConsents.clientId))
         .where(and(eq(authOauthConsents.clientId, clientId), eq(authOauthConsents.userId, userId)))
-        .limit(1);
-      if (!consent) return signInAgain("This app is no longer connected to Storelah. Connect it again.");
+        .orderBy(desc(authOauthConsents.createdAt));
+      if (consents.length === 0) return signInAgain("This app is no longer connected to Storelah. Connect it again.");
       // A client switched off (auth_oauth_clients.disabled) gets no new tokens from Better Auth; its live JWTs stop here.
-      if (consent.disabled) return signInAgain("This app has been switched off for Storelah.");
-      if (!scopes.every((sc) => consent.scopes.includes(sc))) return signInAgain("What this app may do has changed. Connect it again.");
+      if (consents[0].disabled) return signInAgain("This app has been switched off for Storelah.");
+      if (!consents.every((c) => scopes.every((sc) => c.scopes.includes(sc)))) return signInAgain("What this app may do has changed. Connect it again.");
       // A token from before this consent belongs to an earlier connection the person ended (Disconnect deletes the
       // consent; connecting again makes a new one). iat is in whole seconds, so it is compared with the consent's
       // second: a token minted within the same second as a new consent cannot be told apart, and a reconnection needs
       // the person to pass the consent page again, so none is.
       const issuedAt = typeof claims.iat === "number" ? claims.iat : 0;
-      if (consent.createdAt && issuedAt < Math.floor(consent.createdAt.getTime() / 1000)) return signInAgain("This app was disconnected since. Connect it again.");
+      const newest = consents[0].createdAt;
+      if (newest && issuedAt < Math.floor(newest.getTime() / 1000)) return signInAgain("This app was disconnected since. Connect it again.");
       const tenant = await tenantForUser(userId);
       if ("refused" in tenant) return tenant.refused === "no_user" ? signInAgain("This Storelah account no longer exists.") : rpcError(403, PRERELEASE_MESSAGE);
 

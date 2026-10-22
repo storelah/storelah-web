@@ -289,7 +289,7 @@ const queryInput = z.object({
   table: tableArg,
   filter: filterArg,
   period: periodArg,
-  search: z.string().max(200).optional().describe("Text the entry's text, select or place fields contain (any case)."),
+  search: z.string().max(200).optional().describe("Text the entry's text or place fields contain, or a choice's label or value (any case)."),
   fields: z.array(z.string()).max(20).optional().describe("Return only these fields' values."),
   sort: z.object({ field: z.string().describe("A field key, or occurred_at."), direction: z.enum(["asc", "desc"]).default("desc") }).optional().describe("Default: newest entry first."),
   cursor: z.string().optional().describe("next_cursor from the previous page of the same query."),

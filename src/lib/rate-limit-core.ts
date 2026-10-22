@@ -1,6 +1,7 @@
 /**
- * Per-user limits on the routes that call paid models (speech-to-text, the LLMs, voice sessions), with no database or
- * Next.js imports so the rules are unit-tested (agent/tests/rate-limit.test.ts). The Postgres store, the 429 response
+ * Per-user limits on the routes that call paid models (speech-to-text, the LLMs, voice sessions), plus the per-minute
+ * limits of the MCP layer (requests to /mcp per user; client registrations and discoveries per IP address), with no
+ * database or Next.js imports so the rules are unit-tested (agent/tests/rate-limit.test.ts). The Postgres store, the 429 response
  * and the usage read for the Settings page live in src/lib/rate-limit.ts.
  *
  * Two layers, checked in this order for every request:
@@ -19,16 +20,17 @@
  * The limited actions; each has its own burst limit. All but "mcp" spend money on models; "mcp" (every request an AI
  * client makes to /mcp: initialize, tools/list, ping, each tool call) is limited per minute only, against a stuck or
  * looping client, and counts against no weekly quota (QUOTA_OF.mcp is null). "register" (an AI client registering itself,
- * POST /api/auth/oauth2/register, unauthenticated) is counted per IP address, per minute only. A tool that does call a model (log_entry)
+ * POST /api/auth/oauth2/register, unauthenticated) and "discover" (an authorize request naming a metadata-document
+ * client not stored yet) are counted per IP address, per minute only. A tool that does call a model (log_entry)
  * also counts as a "capture", and that one does count against the Entries quota.
  */
-export const RATE_ACTIONS = ["capture", "build", "generate", "design", "voice", "mcp", "register"] as const;
+export const RATE_ACTIONS = ["capture", "build", "generate", "design", "voice", "mcp", "register", "discover"] as const;
 export type RateAction = (typeof RATE_ACTIONS)[number];
 
 /** The weekly quotas the person sees, and which actions count against each (null: none, a burst limit only). */
 export const QUOTAS = ["build", "ingest"] as const;
 export type Quota = (typeof QUOTAS)[number];
-export const QUOTA_OF: Record<RateAction, Quota | null> = { build: "build", generate: "build", design: "build", capture: "ingest", voice: "ingest", mcp: null, register: null };
+export const QUOTA_OF: Record<RateAction, Quota | null> = { build: "build", generate: "build", design: "build", capture: "ingest", voice: "ingest", mcp: null, register: null, discover: null };
 /** The names the person sees on Settings and in the quota-used message: plain words, so "ingest" stays internal. */
 export const QUOTA_LABEL: Record<Quota, string> = { build: "Build", ingest: "Entries" };
 
@@ -80,6 +82,7 @@ const NOUN: Record<RateAction, string> = {
   voice: "voice sessions",
   mcp: "requests from your AI app",
   register: "app registrations",
+  discover: "new apps connecting",
 };
 
 function wait(seconds: number): string {

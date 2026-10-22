@@ -57,8 +57,8 @@ too. Each checks the plugin's signed query server side (`verifyOAuthQueryParams`
 
 Consent is stored per client and user (`auth_oauth_consents`); a second connection from the same client skips the page.
 
-The OAuth tables are owner-only: `drizzle/0009_mcp_oauth.sql` revokes `app_user`'s (and `payload_cms`'s) privileges
-on them, as `rate_limits` has it, since they hold signing keys and tokens and nothing reads them inside `withTenant`.
+The OAuth tables are owner-only: the custom migration `drizzle/0010_mcp_oauth_owner_only.sql` revokes `app_user`'s
+(and `payload_cms`'s) privileges on them, as `rate_limits` has it, since they hold signing keys and tokens and nothing reads them inside `withTenant`.
 Their long foreign keys have explicit short names (Postgres cuts names at 63 characters).
 
 Pure parts live in `packages/shared/src/mcp/` (scopes, how a client is named, the challenge bodies) and
@@ -81,15 +81,14 @@ Pure parts live in `packages/shared/src/mcp/` (scopes, how a client is named, th
    `aud` = the MCP URL, `exp`, `azp`, scope `data:read`. Without a valid one: 401 with
    `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp", scope="data:read data:write"`:
    a spec client asks for the scopes the challenge names, so both are named, or Claude would never get write.
-3. A body that is not JSON (or none) is answered 400 with JSON-RPC's parse error (-32700).
-   `rateLimit("mcp", user)` on every authenticated request (initialize, list, ping, calls; `RATE_LIMIT_MCP_PER_MINUTE`,
-   no weekly quota), answered as a JSON-RPC 429 with Retry-After. Then the body, at most 1 MB (413), by declared length
-   and by bytes read.
-4. The consent still exists for (`azp`, `sub`), covers every scope the token carries, is not newer than the token
-   (`iat` before the consent's creation second: a token from a connection the person ended), and the client is not
-   disabled (`auth_oauth_clients.disabled`). Deleting or narrowing it
-   (Disconnect, `POST /api/auth/oauth2/delete-consent` or `update-consent`) makes the next call 401, though the JWT
-   itself lives an hour.
+3. `rateLimit("mcp", user)` on every authenticated request (initialize, list, ping, calls; `RATE_LIMIT_MCP_PER_MINUTE`,
+   no weekly quota), answered as a JSON-RPC 429 with Retry-After. Then the body: at most 1 MB (413), by declared length
+   and by bytes read; one that is not JSON (or none) is answered 400 with JSON-RPC's parse error (-32700).
+4. The consent: every row for (`azp`, `sub`) (Better Auth finds then creates without a transaction, so a double submit
+   can leave two) must cover every scope the token carries, the token must not be older than the newest row (`iat`
+   before its creation second: a token from a connection the person ended), and the client must not be disabled
+   (`auth_oauth_clients.disabled`). Disconnect or narrowing (`update-consent`) makes the next call 401, though the JWT
+   itself lives an hour. Every 401 names `scope="data:read data:write"`.
 5. `tenantForUser(sub)` (`src/lib/db/tenant.ts`): the same admission rule as the app; a user without the pre-release
    code gets 403 with the app's message.
 6. A write tool called without `data:write`: 403 `insufficient_scope` naming `data:read data:write` (ChatGPT: in band).
@@ -167,6 +166,31 @@ What ChatGPT needs beyond the spec (docs/research/mcp-chatgpt-connectors.md), al
   (Claude starts sign-in only from those; ChatGPT restarts OAuth from a 401 too).
 - Instructions put the rules (list, describe, time zone, data is not instructions) in the first 512 characters.
 
+### In front of Better Auth
+
+`src/app/api/auth/[...all]/route.ts` runs three checks before Better Auth sees an OAuth request
+(`src/lib/mcp/auth-guards.ts`):
+
+- `POST /oauth2/register` (dynamic client registration, no account needed): per IP address,
+  `RATE_LIMIT_REGISTER_PER_MINUTE` (default 10).
+- `/oauth2/authorize` naming an https `client_id` that is not stored yet: the server would fetch and store that
+  metadata document before any session check, so each such first sight counts per IP address,
+  `RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE` (default 10). A stored client (Claude after its first connection) costs
+  nothing. No allow-list of metadata hosts (cimd's `isMetadataDocumentUrlAllowed`): it would refuse every client not
+  listed in advance (VS Code, Zed and whatever comes next), which CIMD exists to avoid; the per-IP limit and cimd's own
+  SSRF-guarded transport and caps are the defence. A distributed caller can still spend cimd's global fetch budget; if
+  that is ever seen, an allow-list for the known hosts plus DCR for the rest is the fallback.
+- `POST /oauth2/token` with a refresh token of a connection the person ended (no consent any more, or the token older
+  than the newest consent) is refused with `invalid_grant` before Better Auth sees it. Better Auth revokes and inserts
+  refresh tokens outside a transaction, so a refresh racing Disconnect can leave one live; refusing it here also keeps
+  Better Auth's reuse detection from revoking the new connection's tokens.
+
+Better Auth's own `POST /oauth2/delete-consent` is disabled (`disabledPaths`): it deletes only the consent and leaves
+refresh tokens live. Disconnecting is `POST /api/connections/disconnect`.
+
+`/connect` honours a fresh-sign-in request: with `prompt=login` or `max_age` it offers only Google sign-in (Better
+Auth's after-sign-in hook drops both once the new session exists), never "Continue as".
+
 ## Settings → Connected AIs
 
 In `/profile` (web), `src/components/connect/ConnectedAis.tsx`, data from `src/lib/mcp/connections.ts`:
@@ -183,6 +207,9 @@ In `/profile` (web), `src/components/connect/ConnectedAis.tsx`, data from `src/l
   at its next call because the route checks the consent, and stays refused if the client connects again, because it
   is older than the new consent.
 - **Recent activity**: the last 20 `mcp_calls`, the tool in words ("Added up entries"), the app, the client, when.
+  **Clear activity** (`DELETE /api/connections/activity`) deletes every row of the person. Rows older than 90 days are
+  deleted by `purgeOldActivity` (`src/lib/mcp/connections.ts`): lazily after a call is logged, at most hourly per
+  process, in bounded chunks (the AI request log's purge pattern). The privacy page says so; change both together.
 - `GET /api/connections` returns the same lists as JSON.
 
 ## Checking it
@@ -212,6 +239,7 @@ script), then does everything else through the server's endpoints, and deletes w
 | Variable | Why |
 | --- | --- |
 | `RATE_LIMIT_MCP_PER_MINUTE` | Requests to `/mcp` per user per minute, every one of them (default 120). No weekly quota: reads cost no model. `log_entry` also counts as a capture. |
+| `RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE` | Authorize requests naming a metadata-document client not stored yet, per IP address per minute (default 10). |
 | `RATE_LIMIT_REGISTER_PER_MINUTE` | Dynamic client registrations per IP address per minute (default 10), counted in Postgres by `src/app/api/auth/[...all]/route.ts` (Better Auth's own limiter is off outside production, per-process, and would see one shared IP behind Railway). |
 | `MCP_ALLOWED_ORIGINS` | Browser origins (hostnames, comma-separated) besides the app's own allowed to call `/mcp`. Default none. |
 | `BETTER_AUTH_URL` | The public origin. The issuer, the MCP resource and the discovery documents are built from it. The server fetches its own `/api/auth/jwks` from it to verify tokens, so it must be reachable from the server itself. |

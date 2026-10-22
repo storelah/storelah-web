@@ -68,7 +68,7 @@ describe("auth configuration", () => {
       options.plugins?.map((p) => p.id),
       ["expo", "jwt", "oauth-provider", "cimd", "next-cookies"],
     );
-    assert.deepEqual(options.disabledPaths, ["/token"]);
+    assert.deepEqual(options.disabledPaths, ["/token", "/oauth2/delete-consent"]);
     assert.deepEqual(options.account?.accountLinking, { enabled: true, trustedProviders: ["google", "apple"] });
     assert.ok((options.trustedOrigins as string[]).includes("storelah://"));
     assert.equal(options.user?.deleteUser?.enabled, true);

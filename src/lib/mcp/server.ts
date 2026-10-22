@@ -11,6 +11,7 @@ import { apps, mcpCalls } from "@/lib/db/schema";
 import { APP_TZ } from "@/lib/format";
 import { SCOPE_WRITE } from "@storelah/shared/mcp/scopes";
 import { CHATGPT_TOOLS } from "@/lib/mcp/chatgpt-tools";
+import { purgeOldActivity } from "@/lib/mcp/connections";
 import { READ_TOOLS, ToolError, type McpCaller, type ToolDef } from "@/lib/mcp/tools";
 import { WRITE_TOOLS } from "@/lib/mcp/write-tools";
 
@@ -78,6 +79,8 @@ async function logCall(caller: McpCaller, tool: string, appSlug: string | null, 
   } catch (e) {
     console.error(`[mcp] could not log a ${tool} call: ${(e as Error).message}`);
   }
+  // Rows older than 90 days go, lazily and at most hourly (src/lib/mcp/connections.ts purgeOldActivity).
+  void purgeOldActivity();
 }
 
 /** The server for one request of one caller: the write tools only with data:write. */

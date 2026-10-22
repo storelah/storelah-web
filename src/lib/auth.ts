@@ -102,7 +102,10 @@ export const auth = betterAuth({
   }),
   // The JWT plugin's own session-token endpoint is off: in OAuth mode the only JWTs are the access tokens mcp() signs
   // (Better Auth's JWT docs mark this, and disableSettingJwtHeader below, as required next to an OAuth provider).
-  disabledPaths: ["/token"],
+  // And Better Auth's own POST /oauth2/delete-consent is off: it deletes the consent only and leaves the app's refresh
+  // tokens live. Disconnecting goes through POST /api/connections/disconnect (src/lib/mcp/connections.ts), which also
+  // revokes the tokens and deletes the unexchanged codes.
+  disabledPaths: ["/token", "/oauth2/delete-consent"],
   trustedOrigins: trustedOrigins(cfg),
   socialProviders: socialProviders(cfg),
   // One person, one account (auth_users.tenant_id is unique): signing in with Google or Apple under the same verified

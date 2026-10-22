@@ -949,9 +949,17 @@ function entryWhereSql(col: Col, w: EntryWhere): SQL {
   if (w.conditions.length) parts.push(sql`and (${sql.join(w.conditions.map((c) => conditionSql(col, c)), w.match === "any" ? sql` or ` : sql` and `)})`);
   const term = w.search?.trim();
   if (term) {
-    const words = col.fields.filter((f) => f.type === "text" || f.type === "select" || f.type === "location").map((f) => fieldText(col, f.key));
     const like = `%${term.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
-    parts.push(words.length ? sql`and (${sql.join(words.map((w) => sql`${w} ilike ${like}`), sql` or `)})` : sql`and false`);
+    const lower = term.toLowerCase();
+    const matches = col.fields.flatMap((f) => {
+      if (f.type === "text" || f.type === "location") return [sql`${fieldText(col, f.key)} ilike ${like}`];
+      if (f.type !== "select") return [];
+      // A select stores the choice's value; the person (and the model) know it by its label. Both match: the labels
+      // that contain the words are mapped to their values here, bound like any value.
+      const values = (f.options.choices ?? []).filter((c) => c.label.toLowerCase().includes(lower)).map((c) => c.value);
+      return [sql`${text(f.key)} ilike ${like}`, ...(values.length ? [sql`${text(f.key)} in (${sql.join(values.map((v) => sql`${v}`), sql`, `)})`] : [])];
+    });
+    parts.push(matches.length ? sql`and (${sql.join(matches, sql` or `)})` : sql`and false`);
   }
   return sql.join(parts, sql` `);
 }

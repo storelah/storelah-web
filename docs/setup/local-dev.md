@@ -35,6 +35,7 @@ shows its pools.
 | `TYPESAFE_AI_API_KEY` (older `TYPESAFE_API_KEY` still read), `JEV_MODEL` | Jev | optional, jev-latest |
 | `CAPTURE_AUTOSAVE_THRESHOLD` | auto-save gate: a capture whose calibrated routing confidence is under it is held for confirmation (`CAPTURE_HOLD_BELOW` is its old name, still read) | 0.6 |
 | `RATE_LIMIT_MCP_PER_MINUTE` | requests per user per minute to `/mcp` (every request, not only tool calls) | 120 |
+| `RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE` | authorize requests naming an AI client metadata URL not seen before, per IP address per minute | 10 |
 | `RATE_LIMIT_REGISTER_PER_MINUTE` | AI client registrations (`POST /api/auth/oauth2/register`) per IP address per minute | 10 |
 | `MCP_ALLOWED_ORIGINS` | browser origins (hostnames) besides the app's own that may call `/mcp`; set `localhost` only for MCP Inspector's web UI on another port | unset |
 | `RESEND_API_KEY` | Resend, for the waitlist confirmation email | unset = no email sent (signups still work) |

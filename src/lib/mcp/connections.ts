@@ -7,7 +7,7 @@
  * the owner connection like the rest of auth_*; the client's JWT is refused at its next /mcp call, because the route
  * checks the consent on every call (src/app/mcp/route.ts). Activity comes from mcp_calls under the person's tenant (RLS).
  */
-import { and, desc, eq, gt, inArray, isNull, max, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lt, max, or, sql } from "drizzle-orm";
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { clientView, scopeWords, UNNAMED_CLIENT } from "@storelah/shared/mcp/client-view";
@@ -150,4 +150,51 @@ export async function recentActivity(userId: string, tenantId: string, limit = A
       at: r.createdAt,
     };
   });
+}
+
+/** How long a tool call stays in mcp_calls (the privacy page says so; change both together). */
+export const ACTIVITY_DAYS = 90;
+const PURGE_EVERY_MS = 60 * 60 * 1000;
+const PURGE_CHUNK = 1000;
+const PURGE_CHUNKS = 20;
+const purge = globalThis as unknown as { mcpCallsPurgedAt?: number; mcpCallsPurging?: Promise<number> | null };
+
+/**
+ * Deletes mcp_calls rows older than ACTIVITY_DAYS, every tenant's, on the owner connection, in bounded chunks, at most
+ * once an hour per process unless `force` (the debug log's purge pattern, src/lib/usage/queue.ts purgeCallLog). Run
+ * lazily after a call is logged (src/lib/mcp/server.ts); never throws; resolves to the rows deleted.
+ */
+export function purgeOldActivity(force = false, now = Date.now()): Promise<number> {
+  if (purge.mcpCallsPurging) return purge.mcpCallsPurging;
+  if (!force && now - (purge.mcpCallsPurgedAt ?? 0) < PURGE_EVERY_MS) return Promise.resolve(0);
+  purge.mcpCallsPurgedAt = now;
+  purge.mcpCallsPurging = (async () => {
+    const cutoff = new Date(now - ACTIVITY_DAYS * 86_400_000);
+    let deleted = 0;
+    try {
+      for (let i = 0; i < PURGE_CHUNKS; i++) {
+        const old = db.select({ id: t.mcpCalls.id }).from(t.mcpCalls).where(lt(t.mcpCalls.createdAt, cutoff)).limit(PURGE_CHUNK);
+        const gone = await db.delete(t.mcpCalls).where(inArray(t.mcpCalls.id, old)).returning({ id: t.mcpCalls.id });
+        deleted += gone.length;
+        if (gone.length < PURGE_CHUNK) break;
+      }
+    } catch (e) {
+      console.warn(`[mcp] activity purge failed: ${(e as Error).message}`);
+    }
+    return deleted;
+  })().finally(() => {
+    purge.mcpCallsPurging = null;
+  });
+  return purge.mcpCallsPurging;
+}
+
+/** Settings → Connected AIs' "Clear activity": deletes every tool call of this person, under RLS. Returns how many. */
+export async function clearActivity(userId: string, tenantId: string): Promise<number> {
+  const gone = await withTenant(tenantId, (tx) =>
+    tx
+      .delete(t.mcpCalls)
+      .where(and(eq(t.mcpCalls.tenantId, tenantId), eq(t.mcpCalls.userId, userId)))
+      .returning({ id: t.mcpCalls.id }),
+  );
+  return gone.length;
 }

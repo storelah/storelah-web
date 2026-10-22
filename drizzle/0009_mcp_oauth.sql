@@ -176,9 +176,4 @@ CREATE INDEX "auth_oauth_refresh_tokens_session" ON "auth_oauth_refresh_tokens" 
 CREATE INDEX "auth_oauth_refresh_tokens_user" ON "auth_oauth_refresh_tokens" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "auth_oauth_refresh_tokens_code" ON "auth_oauth_refresh_tokens" USING btree ("authorization_code_id");--> statement-breakpoint
 CREATE INDEX "mcp_calls_tenant_created" ON "mcp_calls" USING btree ("tenant_id","created_at");--> statement-breakpoint
-CREATE POLICY "mcp_calls_tenant_isolation" ON "mcp_calls" AS PERMISSIVE FOR ALL TO "app_user" USING (tenant_id = current_setting('app.tenant_id', true)::uuid) WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);--> statement-breakpoint
--- Hand-written. The OAuth tables hold signing keys (auth_jwks), token hashes, consents and clients; like rate_limits
--- they are read and written only on the owner connection (Better Auth, the /mcp route, src/lib/mcp/connections.ts),
--- never inside withTenant. The default privileges in 0000_baseline hand every new table to app_user, so take them back.
-REVOKE ALL ON "auth_jwks", "auth_oauth_clients", "auth_oauth_resources", "auth_oauth_client_resources", "auth_oauth_refresh_tokens", "auth_oauth_access_tokens", "auth_oauth_consents", "auth_oauth_client_assertions" FROM "app_user";--> statement-breakpoint
-REVOKE ALL ON "auth_jwks", "auth_oauth_clients", "auth_oauth_resources", "auth_oauth_client_resources", "auth_oauth_refresh_tokens", "auth_oauth_access_tokens", "auth_oauth_consents", "auth_oauth_client_assertions" FROM payload_cms;
+CREATE POLICY "mcp_calls_tenant_isolation" ON "mcp_calls" AS PERMISSIVE FOR ALL TO "app_user" USING (tenant_id = current_setting('app.tenant_id', true)::uuid) WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
