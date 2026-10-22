@@ -8,7 +8,8 @@
  *   3. The consent still stands: a JWT lives for an hour, but a person who disconnects the client (deletes the
  *      consent) cuts it off at the next call, not at expiry.
  *   4. The person's workspace (tenantForUser): only an admitted user has one.
- *   5. A write tool called without data:write: 403 insufficient_scope, so a client can ask for it.
+ *   5. A write tool called without data:write: 403 insufficient_scope, so a client can ask for it; to ChatGPT an
+ *      in-band tool error carrying _meta["mcp/www_authenticate"] instead (src/lib/mcp/challenge.ts).
  *   6. The per-minute limit on tool calls.
  *   7. The SDK handler, stateless, both protocol eras, with the caller in authInfo.
  */
@@ -22,6 +23,7 @@ import { db } from "@/lib/db/client";
 import { authOauthConsents } from "@/lib/db/schema";
 import { tenantForUser } from "@/lib/db/tenant";
 import { env } from "@/lib/env";
+import { bearerChallenge, inBandAuthError, isChatGptClient } from "@/lib/mcp/challenge";
 import { SCOPE_READ, SCOPE_WRITE } from "@/lib/mcp/scopes";
 import { createMcpServer, WRITE_TOOL_NAMES } from "@/lib/mcp/server";
 import type { McpCaller } from "@/lib/mcp/tools";
@@ -44,16 +46,19 @@ function rpcError(status: number, message: string, headers?: Record<string, stri
   return Response.json({ jsonrpc: "2.0", error: { code: -32000, message }, id: null }, { status, headers });
 }
 
+/** The protected-resource metadata document every challenge points at. */
+const resourceMetadata = () => `${new URL(env.publicBaseUrl()).origin}/.well-known/oauth-protected-resource/mcp`;
+
 /** 401 that starts the client's sign-in again: the token is fine but what it stood for (the consent, the user) is gone. */
 function signInAgain(message: string) {
-  const metadata = `${new URL(env.publicBaseUrl()).origin}/.well-known/oauth-protected-resource/mcp`;
-  return rpcError(401, message, { "WWW-Authenticate": `Bearer error="invalid_token", error_description="${message}", resource_metadata="${metadata}"` });
+  return rpcError(401, message, { "WWW-Authenticate": bearerChallenge(resourceMetadata(), "invalid_token", message) });
 }
 
 /** The JSON-RPC messages of the body (one, or a batch from an older client); [] when it is not JSON. */
-function messages(body: unknown): { method?: string; params?: { name?: unknown } }[] {
+type RpcMessage = { id?: unknown; method?: string; params?: { name?: unknown; _meta?: Record<string, unknown> } };
+function messages(body: unknown): RpcMessage[] {
   const list = Array.isArray(body) ? body : [body];
-  return list.filter((m): m is { method?: string; params?: { name?: unknown } } => !!m && typeof m === "object");
+  return list.filter((m): m is RpcMessage => !!m && typeof m === "object");
 }
 
 async function serve(request: Request): Promise<Response> {
@@ -85,8 +90,15 @@ async function serve(request: Request): Promise<Response> {
       if ("refused" in tenant) return tenant.refused === "no_user" ? signInAgain("This Storelah account no longer exists.") : rpcError(403, PRERELEASE_MESSAGE);
 
       const calls = messages(parsedBody).filter((m) => m.method === "tools/call");
-      if (calls.some((m) => WRITE_TOOL_NAMES.has(String(m.params?.name))) && !scopes.includes(SCOPE_WRITE)) {
-        throw createInsufficientScopeError([SCOPE_READ, SCOPE_WRITE], "Changing entries needs the data:write permission.");
+      const denied = calls.find((m) => WRITE_TOOL_NAMES.has(String(m.params?.name)));
+      if (denied && !scopes.includes(SCOPE_WRITE)) {
+        const why = "Changing entries needs the data:write permission.";
+        // ChatGPT shows its linking UI from an in-band challenge; every other client steps up from the 403.
+        if (isChatGptClient(clientId)) {
+          const modern = req.headers.get("mcp-protocol-version") === "2026-07-28" || !!denied.params?._meta?.["io.modelcontextprotocol/protocolVersion"];
+          return inBandAuthError(denied.id, why, [bearerChallenge(resourceMetadata(), "insufficient_scope", why, `${SCOPE_READ} ${SCOPE_WRITE}`)], modern);
+        }
+        throw createInsufficientScopeError([SCOPE_READ, SCOPE_WRITE], why);
       }
       if (calls.length) {
         const limited = await rateLimit("mcp", userId);

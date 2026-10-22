@@ -50,7 +50,8 @@ DCR is the common denominator: a server with DCR only breaks none of the clients
 | `resource` sent by the client, so the token is a JWT for `/mcp` | all; a client that omits it cannot use the server | Better Auth |
 | Rotating refresh tokens, `invalid_grant` when dead, `offline_access` in the authorization-server metadata | Claude, ChatGPT | Better Auth |
 | Tool `title`, all annotation hints, read and write in separate tools, names ≤ 64 characters | Claude directory, ChatGPT | tool registry |
-| `get_profile`, `search`, `fetch`, `_meta["mcp/www_authenticate"]` | ChatGPT | step 4 |
+| `get_profile`, `search`, `fetch`, `_meta["mcp/www_authenticate"]` (array of challenge strings, in band, ChatGPT clients only) | ChatGPT | step 4, `src/lib/mcp/chatgpt-tools.ts`, `src/lib/mcp/challenge.ts` |
+| `private_key_jwt` client assertions verified against the client's `jwks_uri` (ChatGPT's CIMD declares it; advertising only `none` would not make it a public client) | ChatGPT | Better Auth, checked by `pnpm mcp:check` |
 | Results under ~150k characters (Claude) and 25k tokens (Claude Code) | Claude | 50-row pages |
 | OAuth endpoints answer in under 10 s, refresh under 30 s | Claude | no upstream calls on those endpoints |
 

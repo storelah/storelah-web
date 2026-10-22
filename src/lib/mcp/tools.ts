@@ -49,6 +49,8 @@ export type ToolDef<I extends z.ZodType = z.ZodType> = {
   annotations: ToolAnnotations;
   /** The scope the tool needs; a write tool is hidden from a token without it and refused if called. */
   scope: string;
+  /** Extra `_meta` on the tool's tools/list entry (ChatGPT's "openai/profile" marker). */
+  meta?: Record<string, unknown>;
   run: (caller: McpCaller, input: z.infer<I>) => Promise<ToolOutput>;
 };
 
@@ -63,7 +65,7 @@ export const DEFAULT_ROWS = 20;
 type Schema = { apps: Awaited<ReturnType<typeof listApps>>; cols: Awaited<ReturnType<typeof listCollections>> };
 export type Col = Schema["cols"][number];
 
-async function loadSchema(tenantId: string): Promise<Schema> {
+export async function loadSchema(tenantId: string): Promise<Schema> {
   const [apps, cols] = await Promise.all([listApps(tenantId), listCollections(tenantId)]);
   return { apps, cols };
 }
@@ -177,7 +179,7 @@ export function localIso(pgText: string): string {
 }
 
 /** An entry as the tools return it: its values keyed by field key (only the fields asked for, when a list is given). */
-function entryOut(r: EntryRow, keys?: string[]) {
+export function entryOut(r: EntryRow, keys?: string[]) {
   const values = keys ? Object.fromEntries(keys.map((k) => [k, r.data[k] ?? null])) : r.data;
   return { id: r.id, seq: r.seq, occurred_at: localIso(r.occurredAt), values };
 }

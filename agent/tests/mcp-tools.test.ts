@@ -55,6 +55,27 @@ describe("MCP tools, no database", () => {
     assert.throws(() => tools.resolveChoice(field, "groceries"), /Choices: food \(Food & drinks\), bills \(Bills\)/);
   });
 
+  test("ChatGPT gets the auth challenge in band: isError and _meta mcp/www_authenticate as an array of challenge strings", async () => {
+    const { isChatGptClient, inBandAuthError, bearerChallenge } = await import("@/lib/mcp/challenge");
+    assert.ok(isChatGptClient("https://chatgpt.com/oauth/client.json"));
+    assert.ok(isChatGptClient("https://chatgpt.com/oauth/abc_123/client.json"));
+    assert.ok(isChatGptClient("https://chatgpt.com/oauth/codex/client.json"));
+    assert.ok(!isChatGptClient("https://claude.ai/oauth/claude-code-client-metadata"));
+    assert.ok(!isChatGptClient("https://chatgpt.com.evil.example/oauth/client.json"));
+    assert.ok(!isChatGptClient("PEmYFUHLKHqvpzbMrpMaroTlQZtTJbcf"));
+    const challenge = bearerChallenge("https://s.example/.well-known/oauth-protected-resource/mcp", "insufficient_scope", 'Needs "write".', "data:read data:write");
+    assert.equal(challenge, 'Bearer resource_metadata="https://s.example/.well-known/oauth-protected-resource/mcp", error="insufficient_scope", error_description="Needs write.", scope="data:read data:write"');
+    const res = inBandAuthError(4, "Needs write.", [challenge], false);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { id: number; result: { isError: boolean; _meta: Record<string, unknown>; content: unknown[]; resultType?: string } };
+    assert.equal(body.id, 4);
+    assert.equal(body.result.isError, true);
+    assert.deepEqual(body.result._meta["mcp/www_authenticate"], [challenge]);
+    assert.equal(body.result.resultType, undefined);
+    const modern = (await inBandAuthError(5, "x", [challenge], true).json()) as { result: { resultType?: string } };
+    assert.equal(modern.result.resultType, "complete");
+  });
+
   test("periods resolve to whole days in Asia/Kuala_Lumpur", () => {
     const today = "2026-10-22";
     const r = (p: Parameters<typeof resolvePeriod>[0]) => {
@@ -229,15 +250,42 @@ describe("MCP tools through an MCP client", { skip }, () => {
     assert.equal(mine.total, 0);
   });
 
+  test("get_profile: the user id as the opaque id, the openai/profile marker", async () => {
+    const tool = (await asA.client.listTools()).tools.find((x) => x.name === "get_profile");
+    assert.equal(tool?._meta?.["openai/profile"], true);
+    assert.deepEqual(tool?._meta?.securitySchemes, [{ type: "oauth2", scopes: ["data:read"] }]);
+    const r = data(await asA.call("get_profile", {})) as { id: string; name: string };
+    assert.deepEqual(r, { id: a.userId, name: "a", email: `${a.userId}@test.invalid` });
+  });
+
+  test("search and fetch: OpenAI's shapes over the caller's own entries and tables only", async () => {
+    const s = data(await asA.call("search", { query: "nasi" })) as { results: { id: string; title: string; url: string }[] };
+    assert.deepEqual(s.results.map((x) => [x.id, x.title]), [[`entry:${a.recordIds[0]}`, "a's spending · Expenses #1: a nasi lemak"]]);
+    assert.match(s.results[0].url, new RegExp(`^https?://[^/]+/apps/${a.slug}\\?view=data$`));
+    const f = data(await asA.call("fetch", { id: s.results[0].id })) as { id: string; text: string; url: string; metadata: Record<string, unknown> };
+    assert.equal(f.text, "a's spending · Expenses #1, 2026-10-01T00:00:00+08:00\nItem: a nasi lemak\nAmount: MYR 5\nCategory: Food & drinks\nWhen: 2026-10-01");
+    assert.deepEqual(f.metadata, { app: a.slug, table: "expenses", seq: 1, occurred_at: "2026-10-01T00:00:00+08:00", entry_id: a.recordIds[0] });
+    const t = data(await asA.call("search", { query: "expenses" })) as { results: { id: string }[] };
+    assert.equal(t.results[0].id, `table:${a.slug}/expenses`);
+    const ft = data(await asA.call("fetch", { id: `table:${a.slug}/expenses` })) as { text: string };
+    assert.match(ft.text, /5 entries\./);
+    // B searches the same words and fetches A's ids: nothing of A's comes back.
+    const sb = data(await asB.call("search", { query: "a nasi" })) as { results: unknown[] };
+    assert.deepEqual(sb.results, []);
+    assert.match(errorText(await asB.call("fetch", { id: `entry:${a.recordIds[0]}` })), /No entry with id/);
+    assert.match(errorText(await asB.call("fetch", { id: `table:${a.slug}/expenses` })), /No app/);
+    assert.match(errorText(await asA.call("fetch", { id: "nonsense" })), /Unknown id/);
+  });
+
   test("a token without data:write: the write tools are not listed and cannot be called", async () => {
     const ro = await connect(lib, a, ["data:read"]);
     const names = (await ro.client.listTools()).tools.map((x) => x.name);
-    assert.deepEqual(names, ["list_apps", "describe_app", "query_entries", "aggregate_entries", "get_entry"]);
+    assert.deepEqual(names, ["list_apps", "describe_app", "query_entries", "aggregate_entries", "get_entry", "get_profile", "search", "fetch"]);
     const r = (await ro.client.callTool({ name: "add_entry", arguments: { app: a.slug, values: { item: "x" } } }).catch((e: Error) => ({ isError: true, content: [{ type: "text", text: e.message }] }))) as Res;
     assert.ok(r.isError, "add_entry ran without data:write");
     await ro.close();
     const full = (await asA.client.listTools()).tools;
-    assert.deepEqual(full.map((x) => x.name).slice(5), ["add_entry", "log_entry", "update_entry", "delete_entry"]);
+    assert.deepEqual(full.map((x) => x.name).slice(8), ["add_entry", "log_entry", "update_entry", "delete_entry"]);
     const del = full.find((x) => x.name === "delete_entry")!;
     assert.equal(del.annotations?.destructiveHint, true);
     assert.equal(full.find((x) => x.name === "add_entry")!.annotations?.destructiveHint, false);

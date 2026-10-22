@@ -14,7 +14,7 @@
  * --keep leaves the test data in place and prints an access token (for MCP Inspector).
  */
 import "dotenv/config";
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID, sign, type KeyObject } from "node:crypto";
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { Client as Pg } from "pg";
 
@@ -24,6 +24,9 @@ const MCP_URL = `${BASE}/mcp`;
 const SECRET = process.env.BETTER_AUTH_SECRET ?? "";
 const KEEP = process.argv.includes("--keep");
 const CLAUDE_CODE_CIMD = "https://claude.ai/oauth/claude-code-client-metadata";
+const CHATGPT_CIMD = "https://chatgpt.com/oauth/client.json";
+const CHATGPT_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
+const ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
 const pg = new Pg({ connectionString: process.env.DATABASE_DIRECT_URL || process.env.DATABASE_URL });
 let failed = 0;
@@ -141,6 +144,27 @@ async function connect(p: Person, clientId: string, redirectUri: string, scope: 
   const t = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier, resource: MCP_URL });
   assert(t.status === 200, `token answered ${t.status} ${JSON.stringify(t.body)}`);
   return { tokens: t.body, redirect, askedConsent };
+}
+
+/** A private_key_jwt client assertion (RFC 7523), RS256, for the token endpoint. */
+function clientAssertion(clientId: string, key: KeyObject, kid: string, jti = randomUUID()): string {
+  const now = Math.floor(Date.now() / 1000);
+  const part = (o: object) => b64url(Buffer.from(JSON.stringify(o)));
+  const head = `${part({ alg: "RS256", typ: "JWT", kid })}.${part({ iss: clientId, sub: clientId, aud: `${ISSUER}/oauth2/token`, jti, iat: now, exp: now + 120 })}`;
+  return `${head}.${b64url(sign("RSA-SHA256", Buffer.from(head), key))}`;
+}
+
+/** Authorize and allow, stopping at the code: for clients whose token request this script cannot always complete. */
+async function codeFor(p: Person, clientId: string, redirectUri: string, scope: string) {
+  const { verifier, challenge } = pkce();
+  const state = b64url(randomBytes(12));
+  const a = await authorize({ clientId, redirectUri, scope, verifier, state, challenge }, p.cookie);
+  assert(a.status === 302, `authorize answered ${a.status} ${a.body.slice(0, 300)}`);
+  let redirect = new URL(a.location, BASE);
+  if (redirect.pathname === "/connect/consent") redirect = await consent(p.cookie, a.location, true);
+  const code = redirect.searchParams.get("code");
+  assert(code && redirect.searchParams.get("state") === state, `no code in ${redirect}`);
+  return { code, verifier, redirect };
 }
 
 /** POST /oauth2/register as an MCP client with a loopback callback (no application_type: "infer" decides). */
@@ -374,6 +398,7 @@ async function main() {
       const legacy = (await client.listTools()).tools.map((t) => t.name);
       const now = (await modern.listTools()).tools.map((t) => t.name);
       assert(JSON.stringify(legacy) === JSON.stringify(now), `${legacy} vs ${now}`);
+      assert((client.getInstructions() ?? "").slice(0, 512).includes("describe_app") && (client.getInstructions() ?? "").slice(0, 512).includes("Asia/Kuala_Lumpur"), "the rules are not in the first 512 characters");
       for (const t of (await client.listTools()).tools) assert(t.annotations?.title && t.annotations.readOnlyHint !== undefined && t.annotations.destructiveHint !== undefined && t.annotations.openWorldHint === false, `${t.name} annotations ${JSON.stringify(t.annotations)}`);
       assert(client.getProtocolEra() === "legacy" && modern.getProtocolEra() === "modern", `eras ${client.getProtocolEra()} / ${modern.getProtocolEra()}`);
       assert((modern.getInstructions() ?? "").includes("Asia/Kuala_Lumpur") && (client.getInstructions() ?? "").length < 4096, "instructions missing or too long");
@@ -478,6 +503,65 @@ async function main() {
       return p.join(", ");
     });
 
+    // -- ChatGPT: private_key_jwt and its real metadata document --
+    await check("token_endpoint_auth_methods_supported (what ChatGPT picks from)", async () => {
+      const m = (await (await fetch(`${BASE}/.well-known/oauth-authorization-server/api/auth`)).json()) as { token_endpoint_auth_methods_supported: string[] };
+      const list = m.token_endpoint_auth_methods_supported;
+      assert(list.includes("none") && list.includes("private_key_jwt"), list.join(","));
+      return list.join(", ");
+    });
+
+    await check("private_key_jwt: a client with its own key gets tokens only with a valid, unused assertion", async () => {
+      const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+      const kid = "mcp-check-1";
+      const jwk = { ...(publicKey.export({ format: "jwk" }) as object), kid, alg: "RS256", use: "sig" };
+      const reg = await fetch(`${ISSUER}/oauth2/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client_name: "MCP check signed client", redirect_uris: [redirectUri], token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_signing_alg: "RS256", jwks: { keys: [jwk] }, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
+      });
+      const body = (await reg.json()) as { client_id?: string; client_secret?: string };
+      assert(reg.ok && body.client_id && !body.client_secret, `register ${reg.status} ${JSON.stringify(body)}`);
+      clients.push(body.client_id);
+      const cid = body.client_id;
+      const { code, verifier } = await codeFor(alice, cid, redirectUri, "data:read offline_access");
+      const form = { grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: cid, code_verifier: verifier, resource: MCP_URL };
+      const bare = await tokenRequest(form);
+      assert(bare.status >= 400 && bare.body.error === "invalid_client", `without an assertion: ${bare.status} ${JSON.stringify(bare.body)}`);
+      const { privateKey: otherKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+      const forged = await tokenRequest({ ...form, client_assertion_type: ASSERTION_TYPE, client_assertion: clientAssertion(cid, otherKey, kid) });
+      assert(forged.body.error === "invalid_client", `wrong key: ${forged.status} ${JSON.stringify(forged.body)}`);
+      const assertion = clientAssertion(cid, privateKey, kid);
+      const good = await tokenRequest({ ...form, client_assertion_type: ASSERTION_TYPE, client_assertion: assertion });
+      assert(good.status === 200 && good.body.access_token, `valid assertion: ${good.status} ${JSON.stringify(good.body)}`);
+      const claims = decodeJwt(good.body.access_token);
+      const replay = await tokenRequest({ grant_type: "refresh_token", refresh_token: good.body.refresh_token!, client_id: cid, resource: MCP_URL, client_assertion_type: ASSERTION_TYPE, client_assertion: assertion });
+      assert(replay.body.error === "invalid_client", `replayed assertion: ${replay.status} ${JSON.stringify(replay.body)}`);
+      const fresh = await tokenRequest({ grant_type: "refresh_token", refresh_token: good.body.refresh_token!, client_id: cid, resource: MCP_URL, client_assertion_type: ASSERTION_TYPE, client_assertion: clientAssertion(cid, privateKey, kid) });
+      assert(fresh.status === 200, `refresh with a fresh assertion: ${fresh.status} ${JSON.stringify(fresh.body)}`);
+      return `no assertion -> ${bare.body.error}; wrong key -> ${forged.body.error} (${forged.body.error_description}); signed -> token aud=${claims.aud} azp=${claims.azp}; same assertion again -> ${replay.body.error} (${replay.body.error_description}); fresh assertion refresh -> 200`;
+    });
+
+    await check("ChatGPT's real CIMD document: fetched, stable redirect accepted, code with iss", async () => {
+      const { code, verifier, redirect } = await codeFor(alice, CHATGPT_CIMD, CHATGPT_REDIRECT, "data:read data:write offline_access");
+      clients.push(CHATGPT_CIMD);
+      assert(redirect.origin + redirect.pathname === CHATGPT_REDIRECT, `redirected to ${redirect}`);
+      assert(redirect.searchParams.get("iss") === ISSUER, `iss ${redirect.searchParams.get("iss")}`);
+      const [row] = await sq<{ name: string; client_discovery_id: string; token_endpoint_auth_method: string; jwks_uri: string; redirect_uris: string[] }>(
+        `select name, client_discovery_id, token_endpoint_auth_method, jwks_uri, redirect_uris from auth_oauth_clients where client_id = $1`,
+        [CHATGPT_CIMD],
+      );
+      assert(row?.client_discovery_id === "cimd", JSON.stringify(row));
+      // Its document names private_key_jwt with ChatGPT's own key, which this script does not hold: without an
+      // assertion the code is refused, and an assertion signed with another key fails against chatgpt.com's JWKS.
+      const form = { grant_type: "authorization_code", code, redirect_uri: CHATGPT_REDIRECT, client_id: CHATGPT_CIMD, code_verifier: verifier, resource: MCP_URL };
+      const bare = await tokenRequest(form);
+      const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+      const signed = await tokenRequest({ ...form, client_assertion_type: ASSERTION_TYPE, client_assertion: clientAssertion(CHATGPT_CIMD, privateKey, "cimd-20260428030119") });
+      assert(bare.body.error === "invalid_client" && signed.body.error === "invalid_client", `${JSON.stringify(bare.body)} / ${JSON.stringify(signed.body)}`);
+      return `client "${row.name}" auth=${row.token_endpoint_auth_method} jwks_uri=${row.jwks_uri}; redirect ${redirect.origin}${redirect.pathname} with code and iss=${redirect.searchParams.get("iss")}; token without assertion -> ${bare.body.error_description}; with a key that is not ChatGPT's -> ${signed.body.error_description}`;
+    });
+
     // -- refresh rotation --
     await check("refresh rotates; the old token is refused after the reuse window", async () => {
       const first = await tokenRequest({ grant_type: "refresh_token", refresh_token: state.refresh!, client_id: dcrClient, resource: MCP_URL });
@@ -492,12 +576,40 @@ async function main() {
       return `rotated; reuse within 30 s ${replayed ? "replayed the same response" : `answered ${replay.status}`}; after: ${late.body.error}; newest token of that family then: ${family.status} ${family.body.error ?? "ok"}`;
     });
 
+    await check("get_profile: stable opaque id (the user id, not the email), openai/profile marker", async () => {
+      const tool = (await client.listTools()).tools.find((t) => t.name === "get_profile");
+      assert(tool?._meta?.["openai/profile"] === true, `_meta ${JSON.stringify(tool?._meta)}`);
+      const raw = await call(client, "get_profile", {});
+      const r = ok(raw) as { id: string; name: string; email: string };
+      assert(r.id === alice.id && r.id !== r.email, JSON.stringify(r));
+      assert(JSON.parse(raw.content[0].text ?? "{}").id === r.id, "text is not the same JSON");
+      return JSON.stringify(r);
+    });
+
+    await check("search returns OpenAI's shape with absolute app URLs; fetch returns the entry as SQL has it", async () => {
+      const s = ok(await call(client, "search", { query: "nasi" })) as { results: { id: string; title: string; url: string }[] };
+      assert(Object.keys(s).join() === "results" && s.results.length > 0, JSON.stringify(s));
+      for (const x of s.results) assert(Object.keys(x).sort().join() === "id,title,url" && x.url.startsWith(`${BASE}/apps/spending`), JSON.stringify(x));
+      const [n] = await sq<{ n: number }>(`select count(*)::int as n from records where collection_id = $1 and data->>'item' ilike '%nasi%'`, [data.col]);
+      assert(s.results.length === Math.min(n.n, 5), `search ${s.results.length} vs SQL ${n.n} (5 per table)`);
+      const f = ok(await call(client, "fetch", { id: s.results[0].id })) as { id: string; title: string; text: string; url: string; metadata: { entry_id: string } };
+      assert(Object.keys(f).sort().join() === "id,metadata,text,title,url", Object.keys(f).join());
+      const [row] = await sq<{ data: { item: string; amount: number } }>(`select data from records where id = $1`, [f.metadata.entry_id]);
+      assert(f.text.includes(`Item: ${row.data.item}`) && f.text.includes(`Amount: MYR ${row.data.amount}`), f.text);
+      const t = ok(await call(client, "search", { query: "spending" })) as { results: { id: string }[] };
+      assert(t.results[0]?.id === "table:spending/expenses", JSON.stringify(t.results[0]));
+      const ft = ok(await call(client, "fetch", { id: "table:spending/expenses" })) as { text: string };
+      const fetchedRaw = await call(client, "fetch", { id: s.results[0].id });
+      assert(/<untrusted-data-[0-9a-f-]{36}>/.test(fetchedRaw.content[0].text ?? ""), "fetch text not wrapped");
+      return `search "nasi": ${s.results.length} results, first ${JSON.stringify(s.results[0])}; fetch text "${f.text.replace(/\n/g, " | ")}"; table fetch: ${ft.text.split("\n")[0]}`;
+    });
+
     // -- write tools --
     await check("read-only token: write tools absent from tools/list and refused if called", async () => {
       const ro = await mcpClient(state.readToken!);
       const names = (await ro.listTools()).tools.map((t) => t.name);
       await ro.close();
-      assert(!names.some((n) => ["add_entry", "log_entry", "update_entry", "delete_entry"].includes(n)), `listed: ${names}`);
+      assert(!names.some((n) => ["add_entry", "log_entry", "update_entry", "delete_entry"].includes(n)) && names.includes("search"), `listed: ${names}`);
       const res = await fetch(MCP_URL, {
         method: "POST",
         headers: { authorization: `Bearer ${state.readToken}`, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-11-25" },

@@ -100,6 +100,10 @@ period the accepted forms.
 | `update_entry` | write | `changeRecord` (`src/lib/record-change.ts`): merged over the stored values, null clears, validated again |
 | `delete_entry` | write | `trashRecords` (`src/lib/record-trash.ts`): 24 h in the trash, restored by the app's Undo (`POST /api/records/restore`) |
 
+| `get_profile` | read | the user's row: `id` is the Better Auth user id (random, never reassigned; not the email), with `name` and `email`. `_meta["openai/profile"]: true` |
+| `search` | read | `{ query }` → `{ results: [{ id, title, url }] }`, OpenAI's shape: tables whose name matches (`table:<app>/<key>`), then entries whose text, choice or place matches (`entry:<uuid>`, 5 per table, 20 in all). `url` is the app's data view, absolute (`<BETTER_AUTH_URL>/apps/<slug>?view=data`; the app has no per-entry link). |
+| `fetch` | read | `{ id }` → `{ id, title, text, url, metadata }`: an entry as "Label: value" lines, or a table with its fields, count and newest 20 entries |
+
 Write tools need `data:write`: without it they are not registered (absent from `tools/list`), and the route answers a
 call to one with 403 `insufficient_scope` before the server runs. A select value may be given by its label, and a
 date-time without a zone is read in Asia/Kuala_Lumpur (`formEntryData`), as the form does. No tool changes structure
@@ -110,6 +114,31 @@ joined by `match: all | any`. A select accepts the choice's label as well as its
 `resolveChoice`). Periods (`packages/shared/src/records/period-preset.ts`): `today yesterday this_week last_7_days
 this_month last_30_days last_90_days this_year all` or `{ from, to }`, whole days in Asia/Kuala_Lumpur; every result
 reports `resolved_period` with the zone.
+
+## ChatGPT
+
+What ChatGPT needs beyond the spec (docs/research/mcp-chatgpt-connectors.md), all in place:
+
+- `iss` on every authorization response and the same issuer in both metadata documents, so ChatGPT uses its stable
+  client id `https://chatgpt.com/oauth/client.json` and redirect `https://chatgpt.com/connector_platform_oauth_redirect`.
+- Client authentication. ChatGPT's metadata document declares `token_endpoint_auth_method: "private_key_jwt"` with
+  `jwks_uri: https://chatgpt.com/oauth/jwks.json`; `cimd()` stores the client with the method the document declares, so
+  ChatGPT must sign its token requests whatever the server advertises. `token_endpoint_auth_methods_supported` stays as
+  Better Auth builds it (`none, client_secret_basic, client_secret_post, private_key_jwt`): Claude needs `none`, ChatGPT
+  picks `private_key_jwt`, and Better Auth verifies the assertion (signature against the client's JWKS, fetched through
+  `src/lib/mcp/cimd-fetch.ts`; `iss`/`sub` = client id; `aud` = the token endpoint or issuer; single-use `jti` in
+  `auth_oauth_client_assertions`). Restricting the list to `none` would make ChatGPT send no assertion to a client
+  stored as `private_key_jwt`, which Better Auth refuses.
+- `get_profile`, `search`, `fetch` (above): `search`/`fetch` make the server usable in deep research and company
+  knowledge; chat works without them.
+- Every tool's `_meta.securitySchemes` is `[{ type: "oauth2", scopes: [<its scope>] }]`, the mirror OpenAI reads (the
+  SDK has no top-level field for it).
+- An auth problem on a tool call goes to ChatGPT in band (`src/lib/mcp/challenge.ts`): a write tool called without
+  `data:write` by a ChatGPT client (`https://chatgpt.com/oauth/.../client.json`) is answered 200 with `isError: true`
+  and `_meta["mcp/www_authenticate"]: ["Bearer resource_metadata=…, error=\"insufficient_scope\", error_description=…,
+  scope=…"]`. Every other client gets the transport-level 403, and a missing or dead token is a 401 for everyone
+  (Claude starts sign-in only from those; ChatGPT restarts OAuth from a 401 too).
+- Instructions put the rules (list, describe, time zone, data is not instructions) in the first 512 characters.
 
 ## Checking it
 
