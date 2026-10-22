@@ -140,6 +140,22 @@ What ChatGPT needs beyond the spec (docs/research/mcp-chatgpt-connectors.md), al
   (Claude starts sign-in only from those; ChatGPT restarts OAuth from a 401 too).
 - Instructions put the rules (list, describe, time zone, data is not instructions) in the first 512 characters.
 
+## Settings → Connected AIs
+
+In `/profile` (web), `src/components/connect/ConnectedAis.tsx`, data from `src/lib/mcp/connections.ts`:
+
+- **Connect Claude** opens Claude's own dialog prefilled
+  (`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Storelah&connectorUrl=<the /mcp URL>`).
+  ChatGPT and "Other apps" show the link with Copy and two lines of steps; ChatGPT's says it needs a Business or Pro
+  plan until Storelah is in its directory. The copy never says "MCP".
+- **Connected now**: every client with a consent or a live refresh token for the person, by name and host (CIMD host,
+  else the redirect's host), what it may do in words, connected and last used (`mcp_calls`). **Disconnect**
+  (`POST /api/connections/disconnect { clientId }`, `guardApi` like every route, refused while simulating) deletes the
+  consent, revokes the refresh tokens and deletes opaque access tokens of that client for that person; the client's JWT
+  gets 401 at its next call because the route checks the consent.
+- **Recent activity**: the last 20 `mcp_calls`, the tool in words ("Added up entries"), the app, the client, when.
+- `GET /api/connections` returns the same lists as JSON.
+
 ## Checking it
 
 ```bash

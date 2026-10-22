@@ -243,7 +243,7 @@ async function main() {
   await pg.connect();
   const people: Person[] = [];
   const clients: string[] = [];
-  const state: { accessToken?: string; readToken?: string; refresh?: string; clientId?: string } = {};
+  const state: { accessToken?: string; readToken?: string; refresh?: string; clientId?: string; signed?: { clientId: string; access: string; refresh: string; key: KeyObject; kid: string } } = {};
   try {
     const alice = await person("a", true);
     const outsider = await person("x", false);
@@ -539,6 +539,7 @@ async function main() {
       assert(replay.body.error === "invalid_client", `replayed assertion: ${replay.status} ${JSON.stringify(replay.body)}`);
       const fresh = await tokenRequest({ grant_type: "refresh_token", refresh_token: good.body.refresh_token!, client_id: cid, resource: MCP_URL, client_assertion_type: ASSERTION_TYPE, client_assertion: clientAssertion(cid, privateKey, kid) });
       assert(fresh.status === 200, `refresh with a fresh assertion: ${fresh.status} ${JSON.stringify(fresh.body)}`);
+      state.signed = { clientId: cid, access: fresh.body.access_token, refresh: fresh.body.refresh_token!, key: privateKey, kid };
       return `no assertion -> ${bare.body.error}; wrong key -> ${forged.body.error} (${forged.body.error_description}); signed -> token aud=${claims.aud} azp=${claims.azp}; same assertion again -> ${replay.body.error} (${replay.body.error_description}); fresh assertion refresh -> 200`;
     });
 
@@ -678,6 +679,25 @@ async function main() {
       return `status=${r.status}${r.reason ? ` reason=${r.reason}` : ""}`;
     });
 
+    await check("Settings → Connected AIs lists the apps; Disconnect cuts the next /mcp call and the refresh token", async () => {
+      const s = state.signed!;
+      const listCall = (token: string) =>
+        fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+      assert((await listCall(s.access)).status === 200, "the signed client could not call before disconnecting");
+      const listed = (await (await fetch(`${BASE}/api/connections`, { headers: { cookie: alice.cookie } })).json()) as { connections: { clientId: string; name: string; host: string | null; allows: string[] }[]; activity: { what: string }[] };
+      const mine = listed.connections.find((c) => c.clientId === s.clientId);
+      assert(mine && mine.name === "MCP check signed client", JSON.stringify(listed.connections));
+      const res = await fetch(`${BASE}/api/connections/disconnect`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ clientId: s.clientId }) });
+      assert(res.ok, `disconnect ${res.status}`);
+      const after = await listCall(s.access);
+      assert(after.status === 401, `after disconnect: ${after.status}`);
+      const refresh = await tokenRequest({ grant_type: "refresh_token", refresh_token: s.refresh, client_id: s.clientId, resource: MCP_URL, client_assertion_type: ASSERTION_TYPE, client_assertion: clientAssertion(s.clientId, s.key, s.kid) });
+      assert(refresh.body.error === "invalid_grant", `refresh after disconnect: ${refresh.status} ${JSON.stringify(refresh.body)}`);
+      const again = (await (await fetch(`${BASE}/api/connections`, { headers: { cookie: alice.cookie } })).json()) as { connections: { clientId: string }[] };
+      assert(!again.connections.some((c) => c.clientId === s.clientId), "still listed");
+      return `listed ${listed.connections.map((c) => `${c.name}${c.host ? ` (${c.host})` : ""}`).join(", ")}; ${listed.activity.length} activity rows; after Disconnect: /mcp ${after.status}, refresh ${refresh.body.error}`;
+    });
+
     await check("revoking the consent makes the next call 401", async () => {
       const list = await fetch(`${ISSUER}/oauth2/get-consents`, { headers: { cookie: alice.cookie } });
       const consents = (await list.json()) as { id: string; clientId: string }[];
@@ -693,7 +713,7 @@ async function main() {
     await modern.close();
   } finally {
     // The DCR client's consent is revoked by the last check; Claude Code's (CIMD, data:read) is still connected.
-    if (KEEP) console.log(`kept test data; a live data:read access token (Claude Code's CIMD client):\n${state.readToken}`);
+    if (KEEP) console.log(`kept test data; a live data:read access token (Claude Code's CIMD client):\n${state.readToken}\nthe admitted test person's session cookie (for a browser on ${BASE}):\n${people[0]?.cookie}`);
     else await cleanup(people, clients).catch((e) => console.log(`cleanup failed: ${(e as Error).message}`));
     await pg.end();
   }
