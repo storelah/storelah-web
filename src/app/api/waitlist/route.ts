@@ -7,6 +7,7 @@
  */
 import { createHmac } from "node:crypto";
 import { after, NextResponse } from "next/server";
+import { clientIp } from "@storelah/shared/http/client-ip";
 import { addToWaitlist, maskEmail, sendWaitlistConfirmation, waitlistSender } from "@/lib/waitlist";
 
 const WINDOW_MS = 60 * 1000;
@@ -18,16 +19,6 @@ const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 const MAX_EMAIL = 254;
 const MAX_SOURCE = 64;
 const MAX_BODY = 2048;
-
-/**
- * The caller's address for rate limiting: x-real-ip when the platform sets it, else the LAST x-forwarded-for hop (the
- * one the platform proxy appends). The first hop is whatever the client sent, so keying on it could be spoofed.
- */
-function clientIp(req: Request) {
-  const real = req.headers.get("x-real-ip")?.trim();
-  if (real) return real;
-  return req.headers.get("x-forwarded-for")?.split(",").map((h) => h.trim()).filter(Boolean).at(-1) || "unknown";
-}
 
 function rateLimited(ip: string, now: number) {
   if (hits.size > 10_000) for (const [k, v] of hits) if (now - v.since >= WINDOW_MS) hits.delete(k);
@@ -47,7 +38,7 @@ function hashIp(ip: string) {
 }
 
 export async function POST(req: Request) {
-  const ip = clientIp(req);
+  const ip = clientIp((n) => req.headers.get(n));
   if (rateLimited(ip, Date.now())) return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
 
   const tooLarge = NextResponse.json({ ok: false, error: "invalid_email" }, { status: 400 });

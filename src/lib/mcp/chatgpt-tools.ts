@@ -12,7 +12,8 @@ import { z } from "zod";
 import { db } from "@/lib/db/client";
 import { authUsers, type Field } from "@/lib/db/schema";
 import { env } from "@/lib/env";
-import { SCOPE_READ } from "@/lib/mcp/scopes";
+import { formatValue } from "@/lib/format";
+import { SCOPE_READ } from "@storelah/shared/mcp/scopes";
 import { entryWithTable, findTable, loadSchema, ToolError, zoned, type Col, type ToolAnnotations, type ToolDef } from "@/lib/mcp/tools";
 import { entryPage, type EntryRow } from "@/lib/records";
 
@@ -27,15 +28,10 @@ const TABLE_FETCH_ROWS = 20;
 /** Where an app's entries are in Storelah: absolute, so a citation opens it. */
 export const appDataUrl = (slug: string) => `${env.publicBaseUrl()}/apps/${encodeURIComponent(slug)}?view=data`;
 
-/** A value as a person reads it: a select by its label, a place by its words, a yes/no in words. */
+/** A value as a person reads it, as the app shows it (the shared formatValue: "RM 5.00", "5 Oct 2026", "Food"), or null when empty. */
 function shown(f: Field, v: unknown): string | null {
-  if (v == null || v === "") return null;
-  if (f.type === "select") return f.options.choices?.find((c) => c.value === v)?.label ?? String(v);
-  if (f.type === "boolean") return v === true ? "Yes" : "No";
-  if (f.type === "location" && typeof v === "object") return String((v as { label?: unknown }).label ?? "");
-  if (f.type === "currency" && f.options.currency) return `${f.options.currency} ${v}`;
-  if (f.options.unit) return `${v} ${f.options.unit}`;
-  return typeof v === "object" ? JSON.stringify(v) : String(v);
+  const text = formatValue(v, f);
+  return text === "" ? null : text;
 }
 
 /** An entry's title: its table and number, then its first text value (or first value of any kind). */

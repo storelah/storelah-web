@@ -33,7 +33,7 @@ import {
 } from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { fetchClientMetadataResource } from "@/lib/mcp/cimd-fetch";
-import { CONNECT_CONSENT_PAGE, CONNECT_LOGIN_PAGE, mcpResourceUrl, OAUTH_SCOPES } from "@/lib/mcp/scopes";
+import { CONNECT_CONSENT_PAGE, CONNECT_LOGIN_PAGE, mcpResourceUrl, OAUTH_SCOPES } from "@storelah/shared/mcp/scopes";
 
 const cfg = env.auth();
 if (!cfg.google) console.warn("[auth] GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set: Google sign-in is disabled.");

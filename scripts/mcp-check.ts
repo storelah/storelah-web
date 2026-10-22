@@ -70,6 +70,8 @@ async function person(label: string, admitted: boolean): Promise<Person> {
 }
 
 async function cleanup(people: Person[], clientIds: string[]) {
+  // The registration limiter's counters this run filled (a local database: nobody else registers here).
+  await pg.query(`delete from rate_limits where bucket = 'burst:register'`);
   // Every test person, also those of an earlier run that ended before its cleanup.
   const ids = [...new Set([...people.map((p) => p.id), ...(await pg.query<{ id: string }>(`select id from auth_users where email like '%@mcp-check.invalid'`)).rows.map((r) => r.id)])];
   const tenants = (await pg.query<{ tenant_id: string }>(`select tenant_id from auth_users where id = any($1) and tenant_id is not null`, [ids])).rows.map((r) => r.tenant_id);
@@ -174,26 +176,38 @@ async function codeFor(p: Person, clientId: string, redirectUri: string, scope: 
  * drops the connection, which would otherwise poison a pooled socket for the next check. `declare`: send a
  * content-length; else stream it chunked. Resolves with the status and body as soon as the answer comes.
  */
-function rawPost(headers: Record<string, string>, body: string, declare: boolean): Promise<{ status: number; body: string }> {
+function rawPost(headers: Record<string, string>, body: string, declare: boolean, attempt = 1): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
+    let answered = false;
     const req = httpRequest(MCP_URL, { method: "POST", agent: false, headers: declare ? { ...headers, "content-length": String(Buffer.byteLength(body)) } : headers }, (res) => {
+      answered = true;
       let text = "";
       res.setEncoding("utf8");
       res.on("data", (d: string) => (text += d));
       res.on("end", () => resolve({ status: res.statusCode ?? 0, body: text }));
     });
-    req.on("error", (e) => (req.writableFinished ? undefined : reject(e)));
-    // Written in chunks; a server that has already answered may reset the socket mid-write, which is the point.
+    // The server may close the connection while the rest of the body is still being written (it answered already):
+    // that loses the answer on this socket, so the request is sent once more on a fresh one.
+    req.on("error", (e: NodeJS.ErrnoException) => {
+      if (answered) return;
+      if (attempt < 3 && (e.code === "EPIPE" || e.code === "ECONNRESET")) rawPost(headers, body, declare, attempt + 1).then(resolve, reject);
+      else reject(e);
+    });
     const chunk = 64_000;
     let at = 0;
     const pump = () => {
-      while (at < body.length) {
+      while (at < body.length && !answered) {
         const ok = req.write(body.slice(at, (at += chunk)));
         if (!ok) return void req.once("drain", pump);
       }
-      req.end();
+      if (!answered) req.end();
     };
-    pump();
+    // With a declared length the headers go first and the body only if no answer came within half a second: a server
+    // that refuses on the headers alone (no token, or a length over the cap) answers without the body being sent.
+    if (declare) {
+      req.flushHeaders();
+      setTimeout(pump, 500);
+    } else pump();
   });
 }
 
@@ -639,6 +653,9 @@ async function main() {
     await check("every tool call is in mcp_calls", async () => {
       const [r] = await sq<{ n: number; tools: string[] }>(`select count(*)::int as n, array_agg(distinct tool) as tools from mcp_calls where tenant_id = $1`, [data.tenant]);
       assert(r.n >= 10, `only ${r.n} rows`);
+      // describe_app "nope" failed: its row keeps no slug, never the raw argument.
+      const [raw] = await sq<{ n: number }>(`select count(*)::int as n from mcp_calls where tenant_id = $1 and app_slug = 'nope'`, [data.tenant]);
+      assert(raw.n === 0, "a failed call's raw app argument was stored");
       return `${r.n} rows: ${r.tools.join(", ")}`;
     });
 
@@ -743,7 +760,8 @@ async function main() {
       const f = ok(await call(client, "fetch", { id: s.results[0].id })) as { id: string; title: string; text: string; url: string; metadata: { entry_id: string } };
       assert(Object.keys(f).sort().join() === "id,metadata,text,title,url", Object.keys(f).join());
       const [row] = await sq<{ data: { item: string; amount: number } }>(`select data from records where id = $1`, [f.metadata.entry_id]);
-      assert(f.text.includes(`Item: ${row.data.item}`) && f.text.includes(`Amount: MYR ${row.data.amount}`), f.text);
+      // Values as the app shows them (the shared formatValue): ringgit with cents.
+      assert(f.text.includes(`Item: ${row.data.item}`) && f.text.replace(/\u00a0/g, " ").includes(`Amount: RM ${row.data.amount.toFixed(2)}`), f.text);
       const t = ok(await call(client, "search", { query: "spending" })) as { results: { id: string }[] };
       assert(t.results[0]?.id === "table:spending/expenses", JSON.stringify(t.results[0]));
       const ft = ok(await call(client, "fetch", { id: "table:spending/expenses" })) as { text: string };
@@ -874,6 +892,36 @@ async function main() {
       return "/connect and /connect/consent: frame-ancestors 'none', X-Frame-Options DENY";
     });
 
+    await check("Disconnect then reconnect: the old token and an unexchanged code stay dead, the new token works", async () => {
+      const cid = await registerClient("MCP check reconnecting client", redirectUri);
+      clients.push(cid);
+      const first = await connect(alice, cid, redirectUri, "data:read offline_access");
+      // A code issued before Disconnect and not yet exchanged (Better Auth's token endpoint does not re-check consent).
+      const stale = await codeFor(alice, cid, redirectUri, "data:read offline_access");
+      const ping = (token: string) => fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) });
+      assert((await ping(first.tokens.access_token)).status === 200, "the first token did not work");
+      const off = await fetch(`${BASE}/api/connections/disconnect`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ clientId: cid }) });
+      assert(off.ok, `disconnect ${off.status}`);
+      // A new consent in a later second than the old token's iat (whole seconds), as a person going through the page again.
+      await new Promise((r) => setTimeout(r, 1100));
+      const again = await connect(alice, cid, redirectUri, "data:read offline_access");
+      assert(again.askedConsent, "reconnecting did not ask for consent again");
+      const oldRes = await ping(first.tokens.access_token);
+      const newRes = await ping(again.tokens.access_token);
+      const code = await tokenRequest({ grant_type: "authorization_code", code: stale.code, redirect_uri: redirectUri, client_id: cid, code_verifier: stale.verifier, resource: MCP_URL });
+      assert(oldRes.status === 401 && newRes.status === 200 && code.status === 400 && code.body.error === "invalid_grant", `old ${oldRes.status}, new ${newRes.status}, stale code ${code.status} ${JSON.stringify(code.body)}`);
+      return `old token -> 401 (${/error_description="([^"]*)"/.exec(oldRes.headers.get("www-authenticate") ?? "")?.[1]}); new token -> 200; code from before Disconnect -> ${code.body.error}`;
+    });
+
+    await check("a POST body that is not JSON gets a JSON-RPC parse error, not a 500", async () => {
+      const res = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${state.accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: "{not json" });
+      const empty = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${state.accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" } });
+      const body = (await res.json()) as { error?: { code?: number } };
+      const emptyBody = (await empty.json()) as { error?: { code?: number } };
+      assert(res.status === 400 && body.error?.code === -32700 && empty.status === 400 && emptyBody.error?.code === -32700, `${res.status} ${JSON.stringify(body)} / empty ${empty.status} ${JSON.stringify(emptyBody)}`);
+      return `invalid JSON -> 400 ${body.error?.code}; empty body -> 400 ${emptyBody.error?.code}`;
+    });
+
     await check("revoking the consent makes the next call 401", async () => {
       const list = await fetch(`${ISSUER}/oauth2/get-consents`, { headers: { cookie: alice.cookie } });
       const consents = (await list.json()) as { id: string; clientId: string }[];
@@ -887,6 +935,26 @@ async function main() {
     });
     await client.close();
     await modern.close();
+
+    await check("unauthenticated client registration is limited per IP address", async () => {
+      const limit = Number(process.env.RATE_LIMIT_REGISTER_PER_MINUTE || 10);
+      let status = 0;
+      let body: { error?: string } = {};
+      let retry: string | null = null;
+      for (let i = 0; i <= limit + 1 && status !== 429; i++) {
+        const res = await fetch(`${ISSUER}/oauth2/register`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ client_name: "MCP check flood", redirect_uris: [redirectUri], token_endpoint_auth_method: "none", grant_types: ["authorization_code"], response_types: ["code"] }),
+        });
+        status = res.status;
+        retry = res.headers.get("retry-after");
+        body = (await res.json().catch(() => ({}))) as { error?: string };
+        if (res.ok) clients.push((body as { client_id?: string }).client_id ?? "");
+      }
+      assert(status === 429 && retry && /app registrations/.test(body.error ?? ""), `${status} ${JSON.stringify(body)}`);
+      return `429 after at most ${limit} per minute: "${body.error}", Retry-After ${retry}`;
+    });
   } finally {
     // The DCR client's consent is revoked by the last check; Claude Code's (CIMD, data:read) is still connected.
     if (KEEP) console.log(`kept test data; a live data:read access token (Claude Code's CIMD client):\n${state.readToken}\nthe admitted test person's session cookie (for a browser on ${BASE}):\n${people[0]?.cookie}`);

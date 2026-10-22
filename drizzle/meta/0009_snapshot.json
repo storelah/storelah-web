@@ -1,5 +1,5 @@
 {
-  "id": "beffe4d2-d97b-419d-a4a2-b3311bcf4382",
+  "id": "be3a390d-43b4-441f-af5f-a547cea75675",
   "prevId": "bd6b6770-1029-4150-b8a6-f6afbaaf4573",
   "version": "7",
   "dialect": "postgresql",
@@ -1009,19 +1009,6 @@
         }
       },
       "foreignKeys": {
-        "auth_oauth_access_tokens_client_id_auth_oauth_clients_client_id_fk": {
-          "name": "auth_oauth_access_tokens_client_id_auth_oauth_clients_client_id_fk",
-          "tableFrom": "auth_oauth_access_tokens",
-          "tableTo": "auth_oauth_clients",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "client_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "auth_oauth_access_tokens_session_id_auth_sessions_id_fk": {
           "name": "auth_oauth_access_tokens_session_id_auth_sessions_id_fk",
           "tableFrom": "auth_oauth_access_tokens",
@@ -1048,8 +1035,21 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "auth_oauth_access_tokens_refresh_id_auth_oauth_refresh_tokens_id_fk": {
-          "name": "auth_oauth_access_tokens_refresh_id_auth_oauth_refresh_tokens_id_fk",
+        "auth_oauth_access_tokens_client_fk": {
+          "name": "auth_oauth_access_tokens_client_fk",
+          "tableFrom": "auth_oauth_access_tokens",
+          "tableTo": "auth_oauth_clients",
+          "columnsFrom": [
+            "client_id"
+          ],
+          "columnsTo": [
+            "client_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "auth_oauth_access_tokens_refresh_fk": {
+          "name": "auth_oauth_access_tokens_refresh_fk",
           "tableFrom": "auth_oauth_access_tokens",
           "tableTo": "auth_oauth_refresh_tokens",
           "columnsFrom": [
@@ -1190,8 +1190,8 @@
         }
       },
       "foreignKeys": {
-        "auth_oauth_client_resources_client_id_auth_oauth_clients_client_id_fk": {
-          "name": "auth_oauth_client_resources_client_id_auth_oauth_clients_client_id_fk",
+        "auth_oauth_client_resources_client_fk": {
+          "name": "auth_oauth_client_resources_client_fk",
           "tableFrom": "auth_oauth_client_resources",
           "tableTo": "auth_oauth_clients",
           "columnsFrom": [
@@ -1203,8 +1203,8 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "auth_oauth_client_resources_resource_id_auth_oauth_resources_identifier_fk": {
-          "name": "auth_oauth_client_resources_resource_id_auth_oauth_resources_identifier_fk",
+        "auth_oauth_client_resources_resource_fk": {
+          "name": "auth_oauth_client_resources_resource_fk",
           "tableFrom": "auth_oauth_client_resources",
           "tableTo": "auth_oauth_resources",
           "columnsFrom": [
@@ -1794,19 +1794,6 @@
         }
       },
       "foreignKeys": {
-        "auth_oauth_refresh_tokens_client_id_auth_oauth_clients_client_id_fk": {
-          "name": "auth_oauth_refresh_tokens_client_id_auth_oauth_clients_client_id_fk",
-          "tableFrom": "auth_oauth_refresh_tokens",
-          "tableTo": "auth_oauth_clients",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "client_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "auth_oauth_refresh_tokens_session_id_auth_sessions_id_fk": {
           "name": "auth_oauth_refresh_tokens_session_id_auth_sessions_id_fk",
           "tableFrom": "auth_oauth_refresh_tokens",
@@ -1829,6 +1816,19 @@
           ],
           "columnsTo": [
             "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "auth_oauth_refresh_tokens_client_fk": {
+          "name": "auth_oauth_refresh_tokens_client_fk",
+          "tableFrom": "auth_oauth_refresh_tokens",
+          "tableTo": "auth_oauth_clients",
+          "columnsFrom": [
+            "client_id"
+          ],
+          "columnsTo": [
+            "client_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"

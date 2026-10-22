@@ -8,8 +8,8 @@ import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { clientView, hostOf, scopeWords } from "@/lib/mcp/client-view";
-import { SCOPE_READ } from "@/lib/mcp/scopes";
+import { clientView, hostOf, scopeWords } from "@storelah/shared/mcp/client-view";
+import { SCOPE_READ } from "@storelah/shared/mcp/scopes";
 
 type PageQuery = Record<string, string | string[] | undefined>;
 
@@ -33,7 +33,7 @@ export async function signedQueryValid(query: string): Promise<boolean> {
 export type ClientView = { name: string; host: string | null; redirectHost: string | null; discovered: boolean };
 
 /**
- * The client as the consent page names it (src/lib/mcp/client-view.ts): by its metadata URL's host when it has one;
+ * The client as the consent page names it (@storelah/shared/mcp/client-view): by its metadata URL's host when it has one;
  * a registered client only has the name it gave itself, so the page shows the redirect's host beside it (the MCP spec
  * asks for it: a name alone can be anything).
  */

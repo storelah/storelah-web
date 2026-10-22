@@ -53,11 +53,12 @@ export const pgHitStore: HitStore = async (key, subject, rule) => {
 };
 
 /**
- * The burst limit of an action and the week of the quota it counts against, from the environment. MCP tool calls have
- * no week: reading one's own data costs no model, so only the per-minute limit applies.
+ * The burst limit of an action and the week of the quota it counts against, from the environment. An action with no
+ * quota (mcp: requests to /mcp cost no model) has no week, only its per-minute limit.
  */
 export function limitsFor(action: RateAction): ActionLimits {
-  return { perMinute: env.rateLimits()[action], perWeek: action === "mcp" ? 0 : env.quotas()[QUOTA_OF[action]] };
+  const quota = QUOTA_OF[action];
+  return { perMinute: env.rateLimits()[action], perWeek: quota ? env.quotas()[quota] : 0 };
 }
 
 function cleanup() {

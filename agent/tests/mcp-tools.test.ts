@@ -288,7 +288,8 @@ describe("MCP tools through an MCP client", { skip }, () => {
     assert.deepEqual(s.results.map((x) => [x.id, x.title]), [[`entry:${a.recordIds[0]}`, "a's spending · Expenses #1: a nasi lemak"]]);
     assert.match(s.results[0].url, new RegExp(`^https?://[^/]+/apps/${a.slug}\\?view=data$`));
     const f = data(await asA.call("fetch", { id: s.results[0].id })) as { id: string; text: string; url: string; metadata: Record<string, unknown> };
-    assert.equal(f.text, "a's spending · Expenses #1, 2026-10-01T00:00:00+08:00\nItem: a nasi lemak\nAmount: MYR 5\nCategory: Food & drinks\nWhen: 2026-10-01");
+    // Values as the app shows them (shared formatValue; Intl puts a no-break space after the currency).
+    assert.equal(f.text.replace(/\u00a0/g, " "), "a's spending · Expenses #1, 2026-10-01T00:00:00+08:00\nItem: a nasi lemak\nAmount: RM 5.00\nCategory: Food & drinks\nWhen: 1 Oct 2026");
     assert.deepEqual(f.metadata, { app: a.slug, table: "expenses", seq: 1, occurred_at: "2026-10-01T00:00:00+08:00", entry_id: a.recordIds[0] });
     const t = data(await asA.call("search", { query: "expenses" })) as { results: { id: string }[] };
     assert.equal(t.results[0].id, `table:${a.slug}/expenses`);
@@ -384,6 +385,11 @@ describe("MCP tools through an MCP client", { skip }, () => {
     const app = (await lib.tools.loadSchema(a.tenantId)).cols.find((c) => c.id === made[0])!;
     const custom = await records.customData(a.tenantId, app, [{ name: "upto", kind: "rows", filters: [{ field: "at", op: "lte", value: "2026-10-05" }], limit: 24 }]);
     assert.equal((custom.upto as { rows: unknown[] }).rows.length, 3, "a custom view's lte keeps the whole day too");
+    // A value shaped like a day that does not exist matches nothing (record_ts gives NULL), for every operator.
+    for (const op of ["eq", "neq", "lt", "lte", "gt", "gte"] as const) {
+      const r = await records.customData(a.tenantId, app, [{ name: "bad", kind: "rows", filters: [{ field: "at", op, value: "2026-13-01" }], limit: 24 }]);
+      assert.equal((r.bad as { rows: unknown[] }).rows.length, 0, `custom view ${op} 2026-13-01`);
+    }
     // search's per-table reads skip the count (entryPage count: false).
     const page = await records.entryPage(a.tenantId, app, { match: "all", conditions: [], range: null }, { limit: 5, count: false });
     assert.equal(page.total, null);
@@ -395,6 +401,9 @@ describe("MCP tools through an MCP client", { skip }, () => {
     const rows = await db.select().from(t.mcpCalls).where(eq(t.mcpCalls.tenantId, a.tenantId));
     assert.ok(rows.length >= 5);
     assert.ok(rows.every((r) => r.userId === a.userId && r.clientId === "test-client"));
-    assert.ok(rows.some((r) => r.tool === "describe_app" && r.ok === false && r.appSlug === "nope"));
+    // The failed describe_app named "nope", which is not an app of theirs: the row keeps no slug, not the argument.
+    assert.ok(rows.some((r) => r.tool === "describe_app" && r.ok === false && r.appSlug === null));
+    assert.ok(!rows.some((r) => r.appSlug === "nope"));
+    assert.ok(rows.some((r) => r.tool === "describe_app" && r.ok === true && r.appSlug === a.slug));
   });
 });

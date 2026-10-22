@@ -16,17 +16,19 @@
  */
 
 /**
- * The limited actions; each has its own burst limit. All but "mcp" spend money on models; "mcp" (one tool call from an AI
- * client over MCP) is limited per minute only, against a stuck or looping client, and counts against no weekly quota
- * (limitsFor in ./rate-limit.ts). A tool that does call a model (log_entry) also counts as a "capture".
+ * The limited actions; each has its own burst limit. All but "mcp" spend money on models; "mcp" (every request an AI
+ * client makes to /mcp: initialize, tools/list, ping, each tool call) is limited per minute only, against a stuck or
+ * looping client, and counts against no weekly quota (QUOTA_OF.mcp is null). "register" (an AI client registering itself,
+ * POST /api/auth/oauth2/register, unauthenticated) is counted per IP address, per minute only. A tool that does call a model (log_entry)
+ * also counts as a "capture", and that one does count against the Entries quota.
  */
-export const RATE_ACTIONS = ["capture", "build", "generate", "design", "voice", "mcp"] as const;
+export const RATE_ACTIONS = ["capture", "build", "generate", "design", "voice", "mcp", "register"] as const;
 export type RateAction = (typeof RATE_ACTIONS)[number];
 
-/** The weekly quotas the person sees, and which actions count against each. */
+/** The weekly quotas the person sees, and which actions count against each (null: none, a burst limit only). */
 export const QUOTAS = ["build", "ingest"] as const;
 export type Quota = (typeof QUOTAS)[number];
-export const QUOTA_OF: Record<RateAction, Quota> = { build: "build", generate: "build", design: "build", capture: "ingest", voice: "ingest", mcp: "ingest" };
+export const QUOTA_OF: Record<RateAction, Quota | null> = { build: "build", generate: "build", design: "build", capture: "ingest", voice: "ingest", mcp: null, register: null };
 /** The names the person sees on Settings and in the quota-used message: plain words, so "ingest" stays internal. */
 export const QUOTA_LABEL: Record<Quota, string> = { build: "Build", ingest: "Entries" };
 
@@ -77,6 +79,7 @@ const NOUN: Record<RateAction, string> = {
   design: "view designs",
   voice: "voice sessions",
   mcp: "requests from your AI app",
+  register: "app registrations",
 };
 
 function wait(seconds: number): string {
@@ -104,7 +107,7 @@ export async function checkRate(store: HitStore, action: RateAction, subject: st
   }
   const quota = QUOTA_OF[action];
   const week = weekRule(limits.perWeek);
-  if (week.limit > 0 && !(await store(quotaKey(quota), subject, week))) {
+  if (quota && week.limit > 0 && !(await store(quotaKey(quota), subject, week))) {
     const retryAfterSeconds = secondsLeft(nowMs, WEEK, KL_WEEK_OFFSET);
     return { ok: false, scope: "quota", rule: week, retryAfterSeconds, message: quotaMessage(quota) };
   }

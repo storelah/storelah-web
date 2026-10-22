@@ -9,7 +9,7 @@ import { runCapture } from "@/lib/ai/pipeline";
 import { listApps, listCollections } from "@/lib/apps";
 import { formEntryData } from "@/lib/form-entry";
 import { MAX_TEXT_CHARS } from "@/lib/ingest/upload";
-import { SCOPE_WRITE } from "@/lib/mcp/scopes";
+import { SCOPE_WRITE } from "@storelah/shared/mcp/scopes";
 import { entryDetail, entryWithTable, findTable, resolveChoice, ToolError, type Col, type McpCaller, type ToolAnnotations, type ToolDef } from "@/lib/mcp/tools";
 import { rateLimit } from "@/lib/rate-limit";
 import { changeRecord } from "@/lib/record-change";

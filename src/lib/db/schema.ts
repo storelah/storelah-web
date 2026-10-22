@@ -14,7 +14,7 @@
  * role `app_user`, which cannot bypass RLS.
  */
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, check, date, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { APP_COLORS, CAPTURE_STAGES, CAPTURE_STATUSES, FIELD_TYPES, TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX, TEMPLATE_STATUSES, USER_ROLES } from "@storelah/shared/domain/enums";
 import type { CaptureStageDetail, FieldOptions } from "@storelah/shared/domain/enums";
 
@@ -535,16 +535,19 @@ export const authOauthClientResources = pgTable(
   "auth_oauth_client_resources",
   {
     id: text("id").primaryKey(),
-    clientId: text("client_id")
-      .notNull()
-      .references(() => authOauthClients.clientId, { onDelete: "cascade" }),
-    resourceId: text("resource_id")
-      .notNull()
-      .references(() => authOauthResources.identifier, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    resourceId: text("resource_id").notNull(),
     metadata: jsonb("metadata"),
     createdAt: timestamp("created_at", { withTimezone: true }),
   },
-  (t) => [index("auth_oauth_client_resources_client").on(t.clientId), index("auth_oauth_client_resources_resource").on(t.resourceId), uniqueIndex("auth_oauth_client_resources_pair").on(t.clientId, t.resourceId)],
+  // Foreign keys named here: drizzle's generated names run past Postgres's 63 characters and would be cut.
+  (t) => [
+    foreignKey({ name: "auth_oauth_client_resources_client_fk", columns: [t.clientId], foreignColumns: [authOauthClients.clientId] }).onDelete("cascade"),
+    foreignKey({ name: "auth_oauth_client_resources_resource_fk", columns: [t.resourceId], foreignColumns: [authOauthResources.identifier] }).onDelete("cascade"),
+    index("auth_oauth_client_resources_client").on(t.clientId),
+    index("auth_oauth_client_resources_resource").on(t.resourceId),
+    uniqueIndex("auth_oauth_client_resources_pair").on(t.clientId, t.resourceId),
+  ],
 );
 
 /**
@@ -556,9 +559,7 @@ export const authOauthRefreshTokens = pgTable(
   {
     id: text("id").primaryKey(),
     token: text("token").notNull().unique(),
-    clientId: text("client_id")
-      .notNull()
-      .references(() => authOauthClients.clientId, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
     sessionId: text("session_id").references(() => authSessions.id, { onDelete: "set null" }),
     userId: text("user_id")
       .notNull()
@@ -578,6 +579,7 @@ export const authOauthRefreshTokens = pgTable(
     scopes: text("scopes").array().notNull(),
   },
   (t) => [
+    foreignKey({ name: "auth_oauth_refresh_tokens_client_fk", columns: [t.clientId], foreignColumns: [authOauthClients.clientId] }).onDelete("cascade"),
     index("auth_oauth_refresh_tokens_client").on(t.clientId),
     index("auth_oauth_refresh_tokens_session").on(t.sessionId),
     index("auth_oauth_refresh_tokens_user").on(t.userId),
@@ -591,16 +593,14 @@ export const authOauthAccessTokens = pgTable(
   {
     id: text("id").primaryKey(),
     token: text("token").unique(),
-    clientId: text("client_id")
-      .notNull()
-      .references(() => authOauthClients.clientId, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
     sessionId: text("session_id").references(() => authSessions.id, { onDelete: "set null" }),
     userId: text("user_id").references(() => authUsers.id, { onDelete: "cascade" }),
     referenceId: text("reference_id"),
     authorizationCodeId: text("authorization_code_id"),
     resources: text("resources").array(),
     requestedUserInfoClaims: text("requested_user_info_claims").array(),
-    refreshId: text("refresh_id").references(() => authOauthRefreshTokens.id, { onDelete: "cascade" }),
+    refreshId: text("refresh_id"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }),
     revoked: timestamp("revoked", { withTimezone: true }),
@@ -608,6 +608,8 @@ export const authOauthAccessTokens = pgTable(
     scopes: text("scopes").array().notNull(),
   },
   (t) => [
+    foreignKey({ name: "auth_oauth_access_tokens_client_fk", columns: [t.clientId], foreignColumns: [authOauthClients.clientId] }).onDelete("cascade"),
+    foreignKey({ name: "auth_oauth_access_tokens_refresh_fk", columns: [t.refreshId], foreignColumns: [authOauthRefreshTokens.id] }).onDelete("cascade"),
     index("auth_oauth_access_tokens_client").on(t.clientId),
     index("auth_oauth_access_tokens_session").on(t.sessionId),
     index("auth_oauth_access_tokens_user").on(t.userId),

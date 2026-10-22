@@ -11,7 +11,7 @@
  *      the client or narrows what it may do cuts it off at the next call, not at expiry.
  *   4. The person's workspace (tenantForUser): only an admitted user has one.
  *   5. A write tool called without data:write: 403 insufficient_scope, so a client can ask for it; to ChatGPT an
- *      in-band tool error carrying _meta["mcp/www_authenticate"] instead (src/lib/mcp/challenge.ts).
+ *      in-band tool error carrying _meta["mcp/www_authenticate"] instead (@storelah/shared/mcp/challenge, wrapped in src/lib/mcp/challenge.ts).
  *   6. The SDK handler, stateless, both protocol eras, with the caller in authInfo.
  */
 import { createInsufficientScopeError } from "better-auth/oauth2";
@@ -26,7 +26,7 @@ import { tenantForUser } from "@/lib/db/tenant";
 import { env } from "@/lib/env";
 import { bearerChallenge, inBandAuthError, isChatGptClient, rateLimitedRpc } from "@/lib/mcp/challenge";
 import { readCapped } from "@/lib/ingest/upload";
-import { SCOPE_READ, SCOPE_WRITE } from "@/lib/mcp/scopes";
+import { SCOPE_READ, SCOPE_WRITE } from "@storelah/shared/mcp/scopes";
 import { createMcpServer, WRITE_TOOL_NAMES } from "@/lib/mcp/server";
 import type { McpCaller } from "@/lib/mcp/tools";
 import { rateLimit } from "@/lib/rate-limit";
@@ -89,17 +89,19 @@ async function serve(request: Request): Promise<Response> {
       if (req.method === "POST") {
         const raw = await readCapped(req, MAX_MCP_BODY_BYTES);
         if (!raw) return rpcError(413, "Request too large.");
+        // The body is consumed here, so the SDK gets it parsed; a body that is not JSON is answered here too, with
+        // JSON-RPC's parse error, as the SDK would (it cannot read the stream again).
         try {
-          parsedBody = raw.byteLength ? JSON.parse(new TextDecoder().decode(raw)) : undefined;
+          parsedBody = JSON.parse(new TextDecoder().decode(raw));
         } catch {
-          parsedBody = undefined;
+          return Response.json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error: the request body is not JSON." }, id: null }, { status: 400 });
         }
       }
 
       // The consent must still stand and cover every scope the token carries: one narrowed or deleted since the token
       // was issued (it lives an hour) cuts the token off now.
       const [consent] = await db
-        .select({ scopes: authOauthConsents.scopes, disabled: authOauthClients.disabled })
+        .select({ scopes: authOauthConsents.scopes, createdAt: authOauthConsents.createdAt, disabled: authOauthClients.disabled })
         .from(authOauthConsents)
         .innerJoin(authOauthClients, eq(authOauthClients.clientId, authOauthConsents.clientId))
         .where(and(eq(authOauthConsents.clientId, clientId), eq(authOauthConsents.userId, userId)))
@@ -108,6 +110,12 @@ async function serve(request: Request): Promise<Response> {
       // A client switched off (auth_oauth_clients.disabled) gets no new tokens from Better Auth; its live JWTs stop here.
       if (consent.disabled) return signInAgain("This app has been switched off for Storelah.");
       if (!scopes.every((sc) => consent.scopes.includes(sc))) return signInAgain("What this app may do has changed. Connect it again.");
+      // A token from before this consent belongs to an earlier connection the person ended (Disconnect deletes the
+      // consent; connecting again makes a new one). iat is in whole seconds, so it is compared with the consent's
+      // second: a token minted within the same second as a new consent cannot be told apart, and a reconnection needs
+      // the person to pass the consent page again, so none is.
+      const issuedAt = typeof claims.iat === "number" ? claims.iat : 0;
+      if (consent.createdAt && issuedAt < Math.floor(consent.createdAt.getTime() / 1000)) return signInAgain("This app was disconnected since. Connect it again.");
       const tenant = await tenantForUser(userId);
       if ("refused" in tenant) return tenant.refused === "no_user" ? signInAgain("This Storelah account no longer exists.") : rpcError(403, PRERELEASE_MESSAGE);
 

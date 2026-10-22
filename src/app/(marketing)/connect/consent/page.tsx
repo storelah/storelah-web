@@ -52,7 +52,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
       </ConnectText>
       <ul className="mt-6 w-full space-y-2 text-left">
         {scopeLines(param(params, "scope")).map((line) => (
-          <li key={line} className="rounded-2xl border border-[#e6e6e9] px-4 py-3 text-[15px] text-ink">
+          <li key={line} className="rounded-[var(--radius-lg)] border border-line px-4 py-3 text-[15px] text-ink">
             {line}
           </li>
         ))}

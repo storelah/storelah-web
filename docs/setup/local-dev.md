@@ -34,7 +34,8 @@ shows its pools.
 | `OPENROUTER_API_KEY`, `OPENROUTER_STT_MODEL` | voice-capture speech-to-text | required for voice captures, x-ai/grok-stt-1.0 |
 | `TYPESAFE_AI_API_KEY` (older `TYPESAFE_API_KEY` still read), `JEV_MODEL` | Jev | optional, jev-latest |
 | `CAPTURE_AUTOSAVE_THRESHOLD` | auto-save gate: a capture whose calibrated routing confidence is under it is held for confirmation (`CAPTURE_HOLD_BELOW` is its old name, still read) | 0.6 |
-| `RATE_LIMIT_MCP_PER_MINUTE` | tool calls per user per minute over MCP (`/mcp`) | 120 |
+| `RATE_LIMIT_MCP_PER_MINUTE` | requests per user per minute to `/mcp` (every request, not only tool calls) | 120 |
+| `RATE_LIMIT_REGISTER_PER_MINUTE` | AI client registrations (`POST /api/auth/oauth2/register`) per IP address per minute | 10 |
 | `MCP_ALLOWED_ORIGINS` | browser origins (hostnames) besides the app's own that may call `/mcp`; set `localhost` only for MCP Inspector's web UI on another port | unset |
 | `RESEND_API_KEY` | Resend, for the waitlist confirmation email | unset = no email sent (signups still work) |
 | `WAITLIST_FROM_EMAIL`, `WAITLIST_REPLY_TO` | sender and reply address of that email | `storelah <team@storelah.com>`, `team@storelah.com` |

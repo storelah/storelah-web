@@ -6,9 +6,10 @@
 import { randomUUID } from "node:crypto";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { withTenant } from "@/lib/db/client";
-import { mcpCalls } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
+import { apps, mcpCalls } from "@/lib/db/schema";
 import { APP_TZ } from "@/lib/format";
-import { SCOPE_WRITE } from "@/lib/mcp/scopes";
+import { SCOPE_WRITE } from "@storelah/shared/mcp/scopes";
 import { CHATGPT_TOOLS } from "@/lib/mcp/chatgpt-tools";
 import { READ_TOOLS, ToolError, type McpCaller, type ToolDef } from "@/lib/mcp/tools";
 import { WRITE_TOOLS } from "@/lib/mcp/write-tools";
@@ -68,7 +69,12 @@ const appOf = (input: unknown) => (input && typeof input === "object" && typeof 
 /** The audit row of one tool call. A failure to write it is logged, never the call's failure. */
 async function logCall(caller: McpCaller, tool: string, appSlug: string | null, ok: boolean, ms: number) {
   try {
-    await withTenant(caller.tenantId, (tx) => tx.insert(mcpCalls).values({ tenantId: caller.tenantId, userId: caller.userId, clientId: caller.clientId, tool, appSlug, ok, ms }));
+    await withTenant(caller.tenantId, async (tx) => {
+      // A failed call may name an app that does not exist (the model's guess): the row keeps only a slug that is one of
+      // this person's apps, never the raw argument.
+      const [known] = appSlug ? await tx.select({ slug: apps.slug }).from(apps).where(and(eq(apps.tenantId, caller.tenantId), eq(apps.slug, appSlug))).limit(1) : [];
+      await tx.insert(mcpCalls).values({ tenantId: caller.tenantId, userId: caller.userId, clientId: caller.clientId, tool, appSlug: known?.slug ?? null, ok, ms });
+    });
   } catch (e) {
     console.error(`[mcp] could not log a ${tool} call: ${(e as Error).message}`);
   }

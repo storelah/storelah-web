@@ -7,10 +7,10 @@
  * the owner connection like the rest of auth_*; the client's JWT is refused at its next /mcp call, because the route
  * checks the consent on every call (src/app/mcp/route.ts). Activity comes from mcp_calls under the person's tenant (RLS).
  */
-import { and, desc, eq, gt, inArray, isNull, max, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, max, or, sql } from "drizzle-orm";
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { clientView, scopeWords, UNNAMED_CLIENT } from "@/lib/mcp/client-view";
+import { clientView, scopeWords, UNNAMED_CLIENT } from "@storelah/shared/mcp/client-view";
 
 export type Connection = {
   clientId: string;
@@ -45,7 +45,7 @@ export const TOOL_WORDS: Record<string, string> = {
   delete_entry: "Deleted an entry",
 };
 
-/** A scope list in the person's words (the consent page's words: src/lib/mcp/client-view.ts). */
+/** A scope list in the person's words (the consent page's words: @storelah/shared/mcp/client-view). */
 export const allowsOf = scopeWords;
 
 /** The person's connected AI apps, most recently used (else connected) first. */
@@ -89,8 +89,9 @@ export async function listConnections(userId: string, tenantId: string): Promise
 }
 
 /**
- * Disconnects one AI app from the person: its consent goes, and its refresh and opaque access tokens are revoked, so
- * it can neither call /mcp again (the route checks the consent) nor get a new token. True when there was something to
+ * Disconnects one AI app from the person: its consent goes, its refresh and opaque access tokens are revoked and its
+ * unexchanged authorization codes deleted, so it can neither call /mcp again (the route checks the consent, and that a
+ * token is not older than it) nor get a new token. True when there was something to
  * disconnect. One transaction on the owner connection.
  */
 export async function disconnect(userId: string, clientId: string): Promise<boolean> {
@@ -106,7 +107,17 @@ export async function disconnect(userId: string, clientId: string): Promise<bool
       .where(and(eq(t.authOauthRefreshTokens.userId, userId), eq(t.authOauthRefreshTokens.clientId, clientId), isNull(t.authOauthRefreshTokens.revoked)))
       .returning({ id: t.authOauthRefreshTokens.id });
     await tx.delete(t.authOauthAccessTokens).where(and(eq(t.authOauthAccessTokens.userId, userId), eq(t.authOauthAccessTokens.clientId, clientId)));
-    return gone.length + revoked.length > 0;
+    // Codes issued but not yet exchanged: Better Auth's token endpoint does not look at the consent again, so a code
+    // from before Disconnect would still turn into tokens. They are verification rows whose value is the JSON
+    // {"type":"authorization_code","query":{…client_id…},"userId":…}; only those are parsed (other values are not JSON).
+    const codes = await tx
+      .delete(t.authVerifications)
+      .where(
+        // CASE, not AND: Postgres may evaluate AND's operands in any order, and a value that is not JSON must never be cast.
+        sql`case when ${t.authVerifications.value} like '{"type":"authorization_code"%' then (${t.authVerifications.value}::jsonb ->> 'userId') = ${userId} and (${t.authVerifications.value}::jsonb -> 'query' ->> 'client_id') = ${clientId} else false end`,
+      )
+      .returning({ id: t.authVerifications.id });
+    return gone.length + revoked.length + codes.length > 0;
   });
 }
 

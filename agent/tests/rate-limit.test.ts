@@ -78,6 +78,8 @@ test("actions share their quota's week: build chat, app builds and view designs 
 test("captures, confirmations and voice sessions are Ingest, shown as Entries; the quota resets on Monday", async () => {
   assert.equal(QUOTA_OF.capture, "ingest");
   assert.equal(QUOTA_OF.voice, "ingest");
+  // Requests to /mcp have a burst limit only: no quota to count against, and no week in their limits.
+  assert.equal(QUOTA_OF.mcp, null);
   let now = T0;
   const store = memoryHitStore(() => now);
   assert.equal((await checkRate(store, "voice", "u1", limits(0, 2), now)).ok, true);

@@ -57,6 +57,13 @@ too. Each checks the plugin's signed query server side (`verifyOAuthQueryParams`
 
 Consent is stored per client and user (`auth_oauth_consents`); a second connection from the same client skips the page.
 
+The OAuth tables are owner-only: `drizzle/0009_mcp_oauth.sql` revokes `app_user`'s (and `payload_cms`'s) privileges
+on them, as `rate_limits` has it, since they hold signing keys and tokens and nothing reads them inside `withTenant`.
+Their long foreign keys have explicit short names (Postgres cuts names at 63 characters).
+
+Pure parts live in `packages/shared/src/mcp/` (scopes, how a client is named, the challenge bodies) and
+`packages/shared/src/http/client-ip.ts`, per the shared-code rule.
+
 ### Tables
 
 `auth_jwks`, `auth_oauth_clients`, `auth_oauth_resources`, `auth_oauth_client_resources`, `auth_oauth_refresh_tokens`,
@@ -74,10 +81,12 @@ Consent is stored per client and user (`auth_oauth_consents`); a second connecti
    `aud` = the MCP URL, `exp`, `azp`, scope `data:read`. Without a valid one: 401 with
    `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp", scope="data:read data:write"`:
    a spec client asks for the scopes the challenge names, so both are named, or Claude would never get write.
-3. `rateLimit("mcp", user)` on every authenticated request (initialize, list, ping, calls; `RATE_LIMIT_MCP_PER_MINUTE`,
+3. A body that is not JSON (or none) is answered 400 with JSON-RPC's parse error (-32700).
+   `rateLimit("mcp", user)` on every authenticated request (initialize, list, ping, calls; `RATE_LIMIT_MCP_PER_MINUTE`,
    no weekly quota), answered as a JSON-RPC 429 with Retry-After. Then the body, at most 1 MB (413), by declared length
    and by bytes read.
-4. The consent still exists for (`azp`, `sub`) and covers every scope the token carries, and the client is not
+4. The consent still exists for (`azp`, `sub`), covers every scope the token carries, is not newer than the token
+   (`iat` before the consent's creation second: a token from a connection the person ended), and the client is not
    disabled (`auth_oauth_clients.disabled`). Deleting or narrowing it
    (Disconnect, `POST /api/auth/oauth2/delete-consent` or `update-consent`) makes the next call 401, though the JWT
    itself lives an hour.
@@ -150,7 +159,7 @@ What ChatGPT needs beyond the spec (docs/research/mcp-chatgpt-connectors.md), al
   knowledge; chat works without them.
 - Every tool's `_meta.securitySchemes` is `[{ type: "oauth2", scopes: [<its scope>] }]`, the mirror OpenAI reads (the
   SDK has no top-level field for it).
-- An auth problem on a tool call goes to ChatGPT in band (`src/lib/mcp/challenge.ts`): a write tool called without
+- An auth problem on a tool call goes to ChatGPT in band (`packages/shared/src/mcp/challenge.ts`, wrapped by `src/lib/mcp/challenge.ts`): a write tool called without
   `data:write` by a ChatGPT client (`https://chatgpt.com/oauth/.../client.json`) is answered 200 with `isError: true`
   and `_meta["mcp/www_authenticate"]: ["Bearer resource_metadata=…, error=\"insufficient_scope\", error_description=…,
   scope=…"]` (a batch from an older client gets an array: that challenge for each refused call, a not-run error for the
@@ -169,8 +178,10 @@ In `/profile` (web), `src/components/connect/ConnectedAis.tsx`, data from `src/l
 - **Connected now**: every client with a consent or a live refresh token for the person, by name and host (CIMD host,
   else the redirect's host), what it may do in words, connected and last used (`mcp_calls`). **Disconnect**
   (`POST /api/connections/disconnect { clientId }`, `guardApi` like every route, refused while simulating) deletes the
-  consent, revokes the refresh tokens and deletes opaque access tokens of that client for that person; the client's JWT
-  gets 401 at its next call because the route checks the consent.
+  consent, revokes the refresh tokens, deletes opaque access tokens and the authorization codes not yet exchanged (Better
+  Auth's token endpoint does not look at the consent again) of that client for that person; the client's JWT gets 401
+  at its next call because the route checks the consent, and stays refused if the client connects again, because it
+  is older than the new consent.
 - **Recent activity**: the last 20 `mcp_calls`, the tool in words ("Added up entries"), the app, the client, when.
 - `GET /api/connections` returns the same lists as JSON.
 
@@ -200,6 +211,7 @@ script), then does everything else through the server's endpoints, and deletes w
 
 | Variable | Why |
 | --- | --- |
-| `RATE_LIMIT_MCP_PER_MINUTE` | Tool calls per user per minute (default 120). No weekly quota: reads cost no model. `log_entry` also counts as a capture. |
+| `RATE_LIMIT_MCP_PER_MINUTE` | Requests to `/mcp` per user per minute, every one of them (default 120). No weekly quota: reads cost no model. `log_entry` also counts as a capture. |
+| `RATE_LIMIT_REGISTER_PER_MINUTE` | Dynamic client registrations per IP address per minute (default 10), counted in Postgres by `src/app/api/auth/[...all]/route.ts` (Better Auth's own limiter is off outside production, per-process, and would see one shared IP behind Railway). |
 | `MCP_ALLOWED_ORIGINS` | Browser origins (hostnames, comma-separated) besides the app's own allowed to call `/mcp`. Default none. |
 | `BETTER_AUTH_URL` | The public origin. The issuer, the MCP resource and the discovery documents are built from it. The server fetches its own `/api/auth/jwks` from it to verify tokens, so it must be reachable from the server itself. |

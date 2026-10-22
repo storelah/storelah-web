@@ -2,7 +2,7 @@ import { listApps } from "@/lib/apps";
 import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/format";
 import { listConnections, recentActivity } from "@/lib/mcp/connections";
-import { mcpResourceUrl } from "@/lib/mcp/scopes";
+import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
 import { Chip } from "@/components/ui";
 import { CopyLink, DisconnectButton } from "./ConnectedAisClient";
 

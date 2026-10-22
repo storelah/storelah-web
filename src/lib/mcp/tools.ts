@@ -28,7 +28,7 @@ import {
   type EntryRow,
 } from "@/lib/records";
 import { isDay, PERIOD_HELP, PERIOD_PRESETS, resolvePeriod, type PeriodInput, type ResolvedPeriod } from "@storelah/shared/records/period-preset";
-import { SCOPE_READ } from "@/lib/mcp/scopes";
+import { SCOPE_READ } from "@storelah/shared/mcp/scopes";
 
 /** Who is calling: the token's user and client, the workspace resolved from the user, and the granted scopes. */
 export type McpCaller = { tenantId: string; userId: string; clientId: string; scopes: readonly string[] };

@@ -16,6 +16,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { CollectionWithFields } from "@/lib/apps";
 import { withTenant } from "@/lib/db/client";
 import { addLocalDays, APP_TZ, localToday } from "@/lib/format";
+import { isDay } from "@storelah/shared/records/period-preset";
 import { MAX_ROWS_PER_TABLE } from "@/lib/limits";
 import type { PageFilter } from "@/lib/page-filters";
 import { isSeq, isTimestampText, isUuid } from "@/lib/route-checks";
@@ -832,7 +833,10 @@ export async function groupedRows(
  * and MCP conditions both come through here.
  */
 function datedSql(when: SQL, op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte", v: string): SQL {
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+  const dayShaped = /^\d{4}-\d{2}-\d{2}$/.test(v);
+  // A day that does not exist ("2026-13-01") matches nothing, as record_ts's NULL always made it (and every op).
+  if (dayShaped && !isDay(v)) return sql`false`;
+  const day = dayShaped ? v : null;
   if (!day) {
     const cmp = { eq: sql`=`, neq: sql`<>`, gt: sql`>`, gte: sql`>=`, lt: sql`<`, lte: sql`<=` }[op];
     return sql`${when} ${cmp} record_ts(${v})`;

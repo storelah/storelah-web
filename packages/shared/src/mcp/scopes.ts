@@ -1,6 +1,6 @@
 /**
- * The MCP layer's scopes and resource, with no auth or database imports so the check script and the tests read the
- * same values as the server (src/lib/auth.ts, src/app/mcp/route.ts).
+ * The MCP layer's scopes and resource, pure so the check script, the tests and any client read the same values as the
+ * server (src/lib/auth.ts, src/app/mcp/route.ts).
  */
 
 /** Read the person's apps, tables and entries. Every token for /mcp carries it. */
