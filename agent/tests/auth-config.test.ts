@@ -61,12 +61,14 @@ describe("auth configuration", () => {
     assert.equal(providers.google?.prompt, "select_account");
   });
 
-  test("the running instance: expo() before nextCookies(), Google and Apple accounts link", () => {
+  test("the running instance: expo() first, the MCP OAuth plugins, nextCookies() last; Google and Apple accounts link", () => {
     const options = mod.auth.options;
+    // jwt, mcp (its id is the OAuth provider's) and cimd: the MCP layer's authorization server (docs/architecture/mcp.md).
     assert.deepEqual(
       options.plugins?.map((p) => p.id),
-      ["expo", "next-cookies"],
+      ["expo", "jwt", "oauth-provider", "cimd", "next-cookies"],
     );
+    assert.deepEqual(options.disabledPaths, ["/token"]);
     assert.deepEqual(options.account?.accountLinking, { enabled: true, trustedProviders: ["google", "apple"] });
     assert.ok((options.trustedOrigins as string[]).includes("storelah://"));
     assert.equal(options.user?.deleteUser?.enabled, true);
