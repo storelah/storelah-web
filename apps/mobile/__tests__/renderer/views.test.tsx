@@ -28,7 +28,7 @@ import { sampleRecords } from "@storelah/shared/templates/sample";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { APP_THEMES } from "@storelah/shared/theme/palettes";
 
-import { GlanceContext } from "@/renderer/glance";
+import { GLANCE_ROWS, GlanceContext } from "@/renderer/glance";
 import { VIEWS, type Collection, type RenderCtx } from "@/renderer/views";
 import { COLORS } from "@/ui/tokens";
 
@@ -163,6 +163,55 @@ describe("summary_card", () => {
     expect(screen.getByTestId("summary-delta")).toHaveTextContent("New");
     expect(screen.queryByText(/▲|▼/)).toBeNull();
     expect(compareChip(809, 0, "down").tone).toBe("neutral");
+  });
+});
+
+describe("summary_card on a glance", () => {
+  const config: ConfigOf<"summary_card"> = {
+    collection: "bills",
+    label: "Spent",
+    aggregate: "sum",
+    field: "amount",
+    period: "month",
+    compare: "previous",
+    goodDirection: "down",
+  };
+  const glance = (data: { value: number; previous: number | null }, over: Partial<ConfigOf<"summary_card">> = {}) =>
+    draw("summary_card", data, ctxFor(bills, { ...config, ...over }, { title: "Spent this month" }), Glance);
+
+  it("puts the trend in the corner as the percentage only, coloured by meaning: spending up is red", () => {
+    glance({ value: 112, previous: 100 });
+    expect(screen.getByTestId("trend-pct")).toHaveTextContent("12%");
+    expect(screen.getByTestId("glance-trend-up")).toBeOnTheScreen();
+    expect(screen.getByTestId("trend-pct")).toHaveStyle({ color: COLORS.bad });
+    expect(screen.getByTestId("stat-value")).toHaveTextContent(shortValue(112, field(bills, "amount")).short);
+    // No chip, no "vs last month" line, no period hint.
+    expect(screen.queryByTestId("summary-delta")).toBeNull();
+    expect(screen.queryByText(/^vs /)).toBeNull();
+    expect(screen.queryByTestId("summary-period")).toBeNull();
+  });
+
+  it("mirrors the arrow for a fall: red when a rise is good, green when lower is better", () => {
+    glance({ value: 2, previous: 3 }, { goodDirection: "up" });
+    expect(screen.getByTestId("glance-trend-down")).toBeOnTheScreen();
+    expect(screen.getByTestId("trend-pct")).toHaveTextContent("33%");
+    expect(screen.getByTestId("trend-pct")).toHaveStyle({ color: COLORS.bad });
+    screen.unmount();
+    glance({ value: 2, previous: 3 });
+    expect(screen.getByTestId("glance-trend-down")).toBeOnTheScreen();
+    expect(screen.getByTestId("trend-pct")).toHaveStyle({ color: COLORS.ok });
+  });
+
+  it("hides the trend when the previous period is 0 or missing, never saying New", () => {
+    glance({ value: 809, previous: 0 });
+    expect(screen.queryByTestId("trend-indicator")).toBeNull();
+    expect(screen.queryByText("New")).toBeNull();
+    screen.unmount();
+    glance({ value: 809, previous: null });
+    expect(screen.queryByTestId("trend-indicator")).toBeNull();
+    screen.unmount();
+    glance({ value: 809, previous: 700 }, { compare: undefined });
+    expect(screen.queryByTestId("trend-indicator")).toBeNull();
   });
 });
 
@@ -357,18 +406,58 @@ describe("upcoming", () => {
     expect(screen.queryByTestId("upcoming-c-divider")).toBeNull();
   });
 
-  it("on a glance reads each row's one line as shown: the subtitle in full, else its status and day", () => {
+  it("on a glance puts the overdue count in the corner and lists plain rows: the subtitle (else status) · when", () => {
     const rows = [
-      { id: "a", title: "Landlord", date: TODAY, time: null, status: "due", overdue: false, total: 2, subtitle: 1800 },
-      { id: "b", title: "Grocer", date: TODAY, time: "09:30", status: "due", overdue: false, total: 2 },
+      {
+        id: "a",
+        title: "Landlord",
+        date: "2026-10-12",
+        time: null,
+        status: "due",
+        overdue: true,
+        total: 2,
+        subtitle: 1800,
+      },
+      { id: "b", title: "Grocer", date: TODAY, time: "17:30", status: "due", overdue: false, total: 2 },
     ];
     draw("upcoming", rows, ctxFor(bills, config, { now: NOW }), Glance);
-    const rel = dueBadge(NOW, rows[1])!.a11y;
-    const second = `Due · ${upcomingDayText(TODAY)}, 09:30`;
-    expect(screen.getByText(second)).toBeOnTheScreen();
-    expect(screen.getByLabelText(`Grocer, ${second}, ${rel}`)).toBeOnTheScreen();
-    // A row with a subtitle shows only it, so the label leaves out the status and day.
-    expect(screen.getByLabelText(new RegExp(`^Landlord, [^,]*1,800[^,]*, Due today$`))).toBeOnTheScreen();
+    const late = dueBadge(NOW, rows[0])!;
+    const soon = dueBadge(NOW, rows[1])!;
+    expect(screen.getByTestId("status-badge")).toHaveTextContent("1 overdue");
+    const sub = shortValue(1800, field(bills, "amount")).short;
+    expect(screen.getByText(`${sub} · ${late.label}`)).toBeOnTheScreen();
+    expect(screen.getByText(`Due · ${soon.label}`)).toBeOnTheScreen();
+    expect(screen.getByLabelText(`Grocer, Due, ${soon.a11y}`)).toBeOnTheScreen();
+    // No coloured pills inside the card: the when is plain words, and the only badge is the corner's.
+    expect(screen.queryByText(late.label)).toBeNull();
+    expect(screen.queryByText(/^Next /)).toBeNull();
+  });
+
+  it("on a glance lists the first two rows only; the app page lists them all", () => {
+    const rows = ["a", "b", "c"].map((id, i) => ({
+      id,
+      title: `Bill ${id}`,
+      date: `2026-10-2${i}`,
+      time: null,
+      status: "due",
+      overdue: false,
+      total: 3,
+    }));
+    const { unmount } = draw("upcoming", rows, ctxFor(bills, config, { now: NOW }), Glance);
+    expect(GLANCE_ROWS).toBe(2);
+    expect(screen.getByTestId("upcoming-a")).toBeOnTheScreen();
+    expect(screen.getByTestId("upcoming-b")).toBeOnTheScreen();
+    expect(screen.queryByTestId("upcoming-c")).toBeNull();
+    unmount();
+    draw("upcoming", rows, ctxFor(bills, config, { now: NOW }));
+    expect(screen.getByTestId("upcoming-c")).toBeOnTheScreen();
+  });
+
+  it("on a glance leaves the corner empty when nothing is late", () => {
+    const rows = [{ id: "b", title: "Grocer", date: TODAY, time: "17:30", status: "due", overdue: false, total: 1 }];
+    draw("upcoming", rows, ctxFor(bills, config, { now: NOW }), Glance);
+    expect(screen.queryByTestId("status-badge")).toBeNull();
+    expect(screen.queryByText(/overdue|^Next /)).toBeNull();
   });
 
   it("draws the sample's rows and says all caught up when nothing is due", () => {

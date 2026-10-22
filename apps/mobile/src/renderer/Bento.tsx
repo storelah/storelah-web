@@ -52,6 +52,31 @@ export function Bento({
   );
 }
 
+/**
+ * A page of template widgets (Renderer stacksCards): one column, every card full width, `gap` apart. Each card is a
+ * tile of the page's registry, so the page can open on it (scroll-anchor.ts); `raised` draws one over the rest (held).
+ */
+export function Stack({ tiles, gap, raised = null }: { tiles: readonly Pick<BentoTile, "id" | "node">[]; gap: number; raised?: string | null }) {
+  return (
+    <View testID="widget-stack" style={{ gap }}>
+      {tiles.map((tile) => (
+        <StackItem key={tile.id} id={tile.id} raised={raised === tile.id}>
+          {tile.node}
+        </StackItem>
+      ))}
+    </View>
+  );
+}
+
+function StackItem({ id, raised, children }: { id: string; raised: boolean; children: ReactNode }) {
+  const ref = useTileRef(id);
+  return (
+    <View ref={ref} collapsable={false} testID={`stack-item-${id}`} style={raised ? styles.raised : null}>
+      {children}
+    </View>
+  );
+}
+
 type Lift = (indexes: number[]) => typeof styles.raised | null;
 
 /** One tile's box: its share of the row by column span. */

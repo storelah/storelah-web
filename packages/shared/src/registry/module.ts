@@ -59,11 +59,11 @@ export interface ComponentModule<T extends string = string, S extends TSchema = 
   lintRelated(config: Static<S>, collections: LintCollections): string[];
   /** Every field key the config reads. */
   fieldKeys(config: Static<S>): string[];
-  onFieldRemoved(config: Static<S>, fieldKey: string, remainingKeys: string[]): FieldRemoval<Static<S>>;
+  onFieldRemoved(config: Static<S>, fieldKey: string, remainingKeys: string[], types?: RemovalTypes): FieldRemoval<Static<S>>;
   /** The config with a newly added field in it (a table's column), or null to leave it as it is. */
   onFieldAdded(config: Static<S>, fieldKey: string): Static<S> | null;
   /** What removing a field of another collection it reads does to it. Default "keep". */
-  onRelatedFieldRemoved(config: Static<S>, collectionKey: string, fieldKey: string): FieldRemoval<Static<S>>;
+  onRelatedFieldRemoved(config: Static<S>, collectionKey: string, fieldKey: string, types?: RemovalTypes): FieldRemoval<Static<S>>;
 }
 
 type Definition<T extends string, S extends TSchema> = {
@@ -87,9 +87,14 @@ type Definition<T extends string, S extends TSchema> = {
   lintRelated?: (config: Static<S>, collections: LintCollections) => string[];
   fieldKeys: (config: Static<S>) => (string | undefined)[];
   /** Default: removed when it reads the field, kept otherwise. */
-  onFieldRemoved?: (config: Static<S>, fieldKey: string, remainingKeys: string[]) => FieldRemoval<Static<S>>;
+  onFieldRemoved?: (config: Static<S>, fieldKey: string, remainingKeys: string[], types?: RemovalTypes) => FieldRemoval<Static<S>>;
   onFieldAdded?: (config: Static<S>, fieldKey: string) => Static<S> | null;
-  onRelatedFieldRemoved?: (config: Static<S>, collectionKey: string, fieldKey: string) => FieldRemoval<Static<S>>;
+  onRelatedFieldRemoved?: (
+    config: Static<S>,
+    collectionKey: string,
+    fieldKey: string,
+    types?: RemovalTypes,
+  ) => FieldRemoval<Static<S>>;
 };
 
 export function defineComponent<const T extends string, S extends TSchema>(def: Definition<T, S>): ComponentModule<T, S> {
@@ -132,6 +137,13 @@ export const literals = <V extends string>(values: readonly V[], description?: s
 
 export const NUMERIC = ["number", "currency"] as const;
 export const DATED = ["date", "datetime"] as const;
+
+/**
+ * The field types around a column's removal, when the caller knows them: the removed column's and the remaining
+ * columns'. A component that reads a field it does not name (a widget bucketing by the table's own date field) needs
+ * them to tell whether it still can.
+ */
+export type RemovalTypes = { removed: string; remaining: readonly string[] };
 export const GROUPABLE = ["select", "boolean"] as const;
 
 // ---- only: one kind of entry ----------------------------------------------------------------------------------------

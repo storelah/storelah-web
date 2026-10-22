@@ -56,7 +56,7 @@ tags: [home]
     id: "home-open"
 - extendedWaitUntil:
     visible:
-      id: "app-header"
+      id: "app-bar"
     timeout: 30000
 - tapOn:
     id: "tab-apps"

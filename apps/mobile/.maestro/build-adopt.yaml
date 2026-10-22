@@ -51,7 +51,7 @@ tags: [build]
     id: "build-create"
 - extendedWaitUntil:
     visible:
-      id: "app-header"
+      id: "app-bar"
     timeout: 60000
 - assertNotVisible:
     id: "build-adopt-error"

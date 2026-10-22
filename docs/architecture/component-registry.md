@@ -19,6 +19,7 @@ The registry (`src/lib/registry/components.ts`, built from one module per type i
 | `kanban` | `collection`, `groupField` (select/boolean), `titleField`, optional `subtitleField`, `amountField`, `sumField`, `dateField`, `order` newest/date_asc, `perColumn` (≤10) | a read-only board: one column per choice with its count (and sum) and its top cards (`KanbanComponent.tsx`) |
 | `filter_chips` | `collection`, `field` (select/boolean), optional `counts` (default true) | a row of chips that sets the page filters (`?f=`) for the other cards of its collection (`FilterChips.tsx`) |
 | `custom` | `collection`, `wide`, `queries[]`, `blocks[]` (see below) | a view designed for one app (`CustomComponent.tsx`) |
+| `widget` | `collection`, `kind` (total, daily_bars, group_share, entries, open_items, item_board, week_bars, week_days, heatmap, top_values), what it reads (`aggregate` sum/count/max, `field`, `dateField`, `period` today/week/month or `days`, `groupBy`, `titleField`, `metaFields`, `trailingField`, `dueField`, `doneField`, `doneAtField`, `related {collection, dateField?, label}`), its thresholds (`limit`, `goal`, `streakMin`, `recentDays`), `compare`, `goodDirection`, `status` (trend/streak/overdue/per_day_limit), and per surface `home {order 1/2, …}` / `page {…} \| false` (title, unit, caption, valueLabels, height, layout, rows, weeks, cell, gap, scale, bare) | a template's card configured by data: the Expo app draws it from generic blocks (`apps/mobile/src/renderer/widgets/`), the web a plain fallback card (`WidgetFallback.tsx`). Templates only (`builder: false`) |
 
 Configs reference collections and fields by `key`, never by id, so a config is portable between environments and readable by the LLM.
 
@@ -26,7 +27,7 @@ Each type is one **component module** (`src/lib/registry/types/<type>.ts`, inter
 
 ## Shared foundation
 
-- **Loaders**: every data component runs its own bounded, parameterised query through `src/lib/records.ts` (`seriesData`, `dayBuckets`, `periodRange`, `streakDays`, `upcomingRows`, `groupedRows`, …). `records-charts.ts`, `metrics-data.ts` and `records-lists.ts` are thin compositions of those loaders per group.
+- **Loaders**: every data component runs its own bounded, parameterised query through `src/lib/records.ts` (`seriesData`, `dayBuckets`, `periodRange`, `streakDays`, `upcomingRows`, `groupedRows`, and for widgets `rangeValue`, `itemRows`, `groupMaxRows`, `relatedDayCounts`, …). `records-charts.ts`, `metrics-data.ts`, `records-lists.ts` and `widget-data.ts` are thin compositions of those loaders per group.
 - **Page filters** (`src/lib/page-filters.ts`): `?f=<field>:<value>` or `?f=<collection>.<field>:<value>`, repeatable (same field = OR, different fields = AND). Parsed once on the app page, narrowed per collection (`filtersFor`) and ANDed into every loader (`pageWhere`); invalid ones are dropped. A card's Suspense key includes its collection's filters, so it re-streams when they change, except `filter_chips`, keyed by its id because it updates optimistically. The Renderer moves chips to just before the first other card of their collection.
 - **Charts** (`src/components/renderer/echarts-base.ts`): the shared ECharts look (series colours, schemes, tooltip, grid, axes, `SHADE_MIX`), drawn by `<EChart>`. `heat-scale.ts` holds the shading steps shared by the CSS-grid heatmap and the calendar heatmap: counts that are mostly small (75th percentile at most 4, such as sessions per day) get one shade per count, 1, 2, 3 and 4+, and the legend says so (`heatLegendLabels`: "1", "2", "3", "4+"); larger values split at their quartiles.
 - **Views** (`src/components/renderer/views`): `Renderer` and `TemplatePreview` both dispatch through `viewFor(type)`; Renderer wraps each `load` in its own Suspense boundary and error card, and times it (`src/lib/usage/card-timing.ts`: a `card.<type>` latency sample per load, and a `slow_card` JSON log line at or above `SLOW_CARD_MS`, default 300 ms).
@@ -79,3 +80,29 @@ Two files, then one line in each registry list. Everything else (ComponentType, 
 - **values**: `{number}`, `{query}` (a value query), `{field}` (inside repeat items), `{series, pick}` (the highest or lowest group of a series query: a value query's `max` is the single largest entry, not the best group), or one arithmetic step `{op, a, b}`. Text takes `{query_name}` / `{field_key}` placeholders, and `{series_name.top}` / `{series_name.bottom}` for the name of that group.
 
 The schema is not recursive on purpose (blocks hold items, items hold nothing). `lintCustom` checks every reference against the collection's real fields; it runs on the model's reply (with one repair) and again in `saveView` whatever the caller sent. Removing a field removes any custom view that reads it (`customFieldKeys`). Any component can be removed from the page (hold or right-click it, `DELETE /api/components/[id]`); its table and entries stay.
+
+## Widgets: templates as data
+
+A `widget` (`packages/shared/src/registry/types/widget.ts`, re-exported at `src/lib/registry/types/widget.ts` like every other type) is how a template configures a card without new code: the kind picks the shape, the rest of the config says what it reads and its thresholds, so Finance's budget is `limit: 3000` on two widgets (the month's total and the per-day limit; `packages/shared/test/blueprint.test.ts` keeps them equal), Exercise's weekly goal `goal: 4`. Three files hold everything that is not drawing:
+
+- `packages/shared/src/widgets/data.ts`: what each kind's read returns (`WidgetData`), the same on Home and the app page;
+- `packages/shared/src/widgets/derive.ts`: the derived numbers (trend, daily limit, budget share, streak, week days, heatmap columns, personal bests, day groups), pure and unit-tested;
+- `packages/shared/src/widgets/surface.ts`: each surface's look (`surfaceOf`) and which two widgets go on Home (`homeWidgets`).
+
+`src/lib/widget-data.ts` reads each kind from the database (`agent/tests/widget-data.test.ts` holds it to the template preview's `previewWidget` on the same entries). Its windows:
+
+| Kind | Reads |
+| --- | --- |
+| `total` | the aggregate over the period (default month); with `compare`, the previous period to the same day; `count` = entries in the period |
+| `daily_bars` | per-day buckets of the last `days` (default 7) days, today last |
+| `group_share` | the period's groups, largest first (at most 50), and the period's exact total |
+| `entries` | the newest 50 by the collection's date, how many in all, and with `related` the other table's entries per local day shown |
+| `open_items`, `item_board` | up to 50 open to-dos (doneField not true), soonest due first and undated last, then (item_board) the 20 newest done; `due`/`time` from `dueField` (time only for a datetime), `doneAt` as stored; `total` = every open one |
+| `week_bars`, `week_days` | per-day buckets of this week, Monday to Sunday; week_bars the previous week to the same day, week_days the streak (`streakDays`) |
+| `heatmap` | per-day buckets from the Monday 51 weeks back to today (52 columns) |
+| `top_values` | each group's max of `field` on the first day it was reached, up to 20; a text group matched without case or spaces |
+
+Day buckets are by `dateField`, else the collection's date field; `max` is summed per day. A ticked to-do is written through `PATCH /api/records/[id]` (`src/lib/record-change.ts`) with the values its done rule gives (`packages/shared/src/records/mark-done.ts` `flagRule`: `doneField` true and `doneAtField` now, both cleared when unticked), the same write Home's band makes when it checks a row off: the values given are merged over the entry's and the whole entry is checked again.
+
+**Customise** (`/build`, a template adapted in the build chat): the design model writes only builder types, so the template's widgets are left out of the base it adapts (`src/lib/ai/build-chat.ts` `baseOf`) and put back on its answer (`packages/shared/src/build/carry-widgets.ts` `carryWidgets`): each fitted to the tables it settled on by the widget's own field-removal rules and lint (a widget on a dropped table, or missing its measured field, date or a key its kind requires, is left out; one missing an optional key keeps going without it). The prompt lists the kept cards with their limits and goals (`keptThresholds`), and the reply's optional `kept` sets them from the person's numbers: a limit given for one card sets every kept widget of that table that shared it, so Finance's two budgets stay equal. A card the model adds that measures a kept threshold again is dropped: a burndown or a goal "down" for the same amount over the same period as a kept limit, or a goal "up" for the same count or sum and period as a kept goal (same table, aggregate and field, no `only` filter). One measuring something else (another field, one category, today, a fixed span) stays.
+

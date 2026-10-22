@@ -19,6 +19,7 @@ import { upcomingView } from "./upcoming";
 import { kanbanView } from "./kanban";
 import { filterChipsView } from "./filter_chips";
 import { customView } from "./custom";
+import { widgetView } from "./widget";
 import type { MobileView } from "./view";
 
 export type { Collection, Field, MobileView, RenderCtx, ViewProps } from "./view";
@@ -39,6 +40,7 @@ export const VIEWS: { [K in ComponentType]: MobileView<ConfigOf<K>, ComponentDat
   kanban: kanbanView,
   filter_chips: filterChipsView,
   custom: customView,
+  widget: widgetView,
 };
 
 // Erased once here for the dispatcher (Renderer), which hands a view only a config the server validated against its

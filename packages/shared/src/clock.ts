@@ -150,3 +150,30 @@ export function addDays(date: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+/** The months' full names, January first: a calendar's heading, a "{month}" title, Home's date. */
+export const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/**
+ * A stored date or datetime as its day in the app zone (YYYY-MM-DD): a date as is, an ISO time in APP_TZ; null for
+ * none or anything that is not one.
+ */
+export function localDayOf(value: unknown): string | null {
+  if (typeof value !== "string" || value === "") return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : localDate(APP_TZ, new Date(ms));
+}

@@ -48,6 +48,8 @@ import { pickDateFieldKey } from "../registry/fields";
 import type { Period } from "../registry/vocab";
 import type { SampleRow } from "./sample";
 import type { TemplateCollection, TemplateSpec } from "./spec";
+import type { WidgetConfig } from "../registry/types/widget";
+import type { ItemRow, TopValue, WidgetData } from "../widgets/data";
 
 // ---- tables in memory ------------------------------------------------------------------------------------------------
 
@@ -623,4 +625,161 @@ export function previewCustom(t: PreviewTable, queries: CustomQuery[], today: st
     }
   }
   return out;
+}
+
+// ---- widget ----------------------------------------------------------------------------------------------------------
+
+/** Most entries an entries widget or a to-do list reads (the most a page surface lists). */
+const WIDGET_ROWS = 50;
+/** Most done to-dos an item board reads, and most groups a top_values widget reads (records.ts MAX_DONE_ITEMS, MAX_TOP_VALUES). */
+const WIDGET_DONE_ROWS = 20;
+const WIDGET_TOPS = 20;
+
+/**
+ * widget: what src/lib/widget-data.ts reads for each kind, over the sample entries. `tables` (every table of the spec)
+ * is for an entries widget's `related` counts. Days are by `dateField`, else the table's own date.
+ */
+export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string, tables: ReadonlyMap<string, PreviewTable> = new Map()): WidgetData {
+  const dateField = cfg.dateField ?? t.col.dateFieldKey ?? undefined;
+  const agg = cfg.aggregate === "max" ? "sum" : cfg.aggregate === "sum" ? "sum" : "count";
+  const days = (range: DayRange): DayBucket[] =>
+    dateField ? dayBuckets(t, { dateField, range, aggregate: agg, field: agg === "sum" ? cfg.field : undefined }) : [];
+  const dayOfEntry = (e: PreviewEntry) => {
+    const ms = dateField ? tsOf(t, e, dateField) : e.at;
+    return ms === null ? null : local(ms).day;
+  };
+  const inDays = (range: DayRange) => (e: PreviewEntry) => {
+    const ms = dateField ? tsOf(t, e, dateField) : e.at;
+    return inRange(ms, range);
+  };
+  const total = (keep: (e: PreviewEntry) => boolean) => round2(aggregate(t.entries.filter(keep), cfg.aggregate ?? "count", cfg.field));
+
+  switch (cfg.kind) {
+    case "total": {
+      const period = cfg.period ?? "month";
+      const range = periodRange(period, 0, today)!;
+      const before = previousPeriodToDate(period, today);
+      return {
+        kind: "total",
+        value: total(inDays(range)),
+        previous: cfg.compare === "previous" && before ? total(inDays(before)) : null,
+        range,
+        count: t.entries.filter(inDays(range)).length,
+      };
+    }
+    case "daily_bars": {
+      const n = cfg.days ?? 7;
+      return { kind: "daily_bars", days: days({ from: addLocalDays(today, 1 - n), to: addLocalDays(today, 1) }) };
+    }
+    case "group_share": {
+      const how = cfg.aggregate ?? "count";
+      const groups = seriesData(t, { x: { field: cfg.groupBy!, bucket: "value" }, y: { aggregate: how, field: how === "count" ? undefined : cfg.field }, order: "value_desc", period: cfg.period }, today);
+      // The period's exact total (not just the groups returned); a max has no total, so its groups are summed.
+      const sum = how === "max" ? round2(groups.reduce((s, g) => s + g.value, 0)) : round2(aggregate(t.entries.filter((e) => inPeriod(e, cfg.period, today)), how, cfg.field));
+      return { kind: "group_share", groups, total: sum };
+    }
+    case "entries": {
+      const sorted = [...t.entries].sort((a, b) => b.at - a.at || b.seq - a.seq);
+      const rows = sorted.slice(0, WIDGET_ROWS).map((e) => ({ id: e.id, seq: e.seq, data: e.data, source: "voice" }));
+      const other = cfg.related ? tables.get(cfg.related.collection) : undefined;
+      if (!cfg.related || !other) return { kind: "entries", rows, total: t.entries.length };
+      const relDate = cfg.related.dateField ?? other.col.dateFieldKey ?? undefined;
+      const related: Record<string, number> = {};
+      const shown = new Set(rows.map((r) => dayOfEntry(t.entries.find((e) => e.id === r.id)!)).filter((d): d is string => !!d));
+      for (const e of other.entries) {
+        const ms = relDate ? tsOf(other, e, relDate) : e.at;
+        if (ms === null) continue;
+        const day = local(ms).day;
+        if (shown.has(day)) related[day] = (related[day] ?? 0) + 1;
+      }
+      return { kind: "entries", rows, total: t.entries.length, related };
+    }
+    case "open_items":
+    case "item_board": {
+      // itemRows: the due field's own value (an undated to-do has none, not its entry's time), open ones soonest first and
+      // undated last, then (item board only) the newest done by doneAtField; `total` counts every open one, `any` says
+      // the table has any to-do at all.
+      const datetime = fieldOf(t, cfg.dueField)?.type === "datetime";
+      const dueMs = (e: PreviewEntry) => (cfg.dueField ? recordTs(text(e.data[cfg.dueField]) || null) : null);
+      const doneMs = (e: PreviewEntry) => (cfg.doneAtField ? recordTs(text(e.data[cfg.doneAtField]) || null) : null);
+      const toItem = (e: PreviewEntry, done: boolean): ItemRow => {
+        const ms = dueMs(e);
+        const due = ms === null ? null : local(ms);
+        return {
+          id: e.id,
+          title: cfg.titleField ? (e.data[cfg.titleField] ?? null) : null,
+          due: due?.day ?? null,
+          time: due && datetime ? due.time : null,
+          done,
+          doneAt: cfg.doneAtField ? text(e.data[cfg.doneAtField]) || null : null,
+        };
+      };
+      const isDone = (e: PreviewEntry) => !!cfg.doneField && e.data[cfg.doneField] === true;
+      const nullsLast = (a: number | null, b: number | null, sign: 1 | -1) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : sign * (a - b));
+      const open = t.entries.filter((e) => !isDone(e)).sort((a, b) => nullsLast(dueMs(a), dueMs(b), 1) || a.seq - b.seq);
+      const done =
+        cfg.kind === "item_board"
+          ? t.entries
+              .filter(isDone)
+              .sort((a, b) => nullsLast(doneMs(a), doneMs(b), -1) || b.seq - a.seq)
+              .slice(0, WIDGET_DONE_ROWS)
+          : [];
+      return { kind: cfg.kind, items: [...open.slice(0, WIDGET_ROWS).map((e) => toItem(e, false)), ...done.map((e) => toItem(e, true))], total: open.length, any: t.entries.length > 0 };
+    }
+    case "week_bars": {
+      const range = periodRange("week", 0, today)!;
+      const before = previousPeriodToDate("week", today)!;
+      return { kind: "week_bars", days: days(range), previous: cfg.compare === "previous" ? total(inDays(before)) : null };
+    }
+    case "week_days": {
+      const range = periodRange("week", 0, today)!;
+      const window = { from: addLocalDays(today, 1 - MAX_DAY_SPAN), to: addLocalDays(today, 1) };
+      const active = [...new Set(t.entries.filter(inDays(window)).map(dayOfEntry).filter((d): d is string => !!d))].sort(cmp);
+      const runs: { stop: string; len: number }[] = [];
+      for (const day of active) {
+        const last = runs[runs.length - 1];
+        if (last && addLocalDays(last.stop, 1) === day) {
+          last.stop = day;
+          last.len++;
+        } else runs.push({ stop: day, len: 1 });
+      }
+      const yesterday = addLocalDays(today, -1);
+      const streak: Streak = {
+        current: Math.max(0, ...runs.filter((r) => r.stop >= yesterday).map((r) => r.len)),
+        best: Math.max(0, ...runs.map((r) => r.len)),
+        lastDay: runs.length ? runs[runs.length - 1].stop : null,
+      };
+      return { kind: "week_days", days: days(range), streak };
+    }
+    case "heatmap": {
+      const monday = periodRange("week", 0, today)!.from;
+      return { kind: "heatmap", days: days({ from: addLocalDays(monday, -7 * 51), to: addLocalDays(today, 1) }) };
+    }
+    case "top_values": {
+      // groupMaxRows: a text group matched without case or surrounding spaces and shown as last written (a select by its
+      // choice label); the best value, first reached (earliest day, then entry); nothing dated after today.
+      const labels = cfg.groupBy ? choiceLabels(t, cfg.groupBy) : new Map<string, string>();
+      const groups = new Map<string, { label: string; labelSeq: number; best: { value: number; day: string; seq: number } }>();
+      for (const e of t.entries) {
+        const group = cfg.groupBy ? text(e.data[cfg.groupBy])?.trim() : undefined;
+        const value = cfg.field ? num(e.data[cfg.field]) : null;
+        const day = dayOfEntry(e);
+        if (!group || value === null || !day || day > today) continue;
+        const key = group.toLowerCase();
+        const g = groups.get(key);
+        if (!g) {
+          groups.set(key, { label: group, labelSeq: e.seq, best: { value, day, seq: e.seq } });
+          continue;
+        }
+        if (e.seq > g.labelSeq) Object.assign(g, { label: group, labelSeq: e.seq });
+        const b = g.best;
+        if (value > b.value || (value === b.value && (day < b.day || (day === b.day && e.seq < b.seq)))) g.best = { value, day, seq: e.seq };
+      }
+      const tops: TopValue[] = [...groups]
+        .sort(([ka, a], [kb, b]) => b.best.value - a.best.value || cmp(ka, kb))
+        .slice(0, WIDGET_TOPS)
+        .map(([, g]) => ({ group: labels.get(g.label) ?? g.label, value: round2(g.best.value), day: g.best.day }));
+      return { kind: "top_values", tops };
+    }
+  }
 }

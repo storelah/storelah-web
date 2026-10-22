@@ -86,6 +86,8 @@ export function previewComponentData(
         (config as { queries?: Parameters<typeof P.previewCustom>[1] }).queries ?? [],
         today,
       );
+    case "widget":
+      return P.previewWidget(table, cfg, today, tables);
     default: {
       // A new component type fails here at compile time, and loudly at run time, until it has a preview.
       const never: never = type;

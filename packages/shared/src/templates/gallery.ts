@@ -22,17 +22,11 @@ export const categoryOptions = TEMPLATE_CATEGORIES.map((value) => ({ value, labe
 export const TEMPLATES_INTRO = "Ready-made apps. Pick one and start adding. Each comes with its tables and charts.";
 
 /**
- * The six of Storelah's templates the galleries list, in this order. Every other default stays seeded and published
- * (apps made from it, a link to its page and adopting it keep working); it is only left out of the lists.
+ * The three of Storelah's templates the galleries list, in this order: Finance, To-do list and Exercise. Every other
+ * default stays seeded and published (apps made from it, a link to its page and adopting it keep working); it is only
+ * left out of the lists.
  */
-export const FEATURED_TEMPLATE_SLUGS = [
-  "gym-dashboard",
-  "todo-list",
-  "work-list",
-  "personal-finance",
-  "medication-schedule",
-  "booth-orders",
-] as const;
+export const FEATURED_TEMPLATE_SLUGS = ["personal-finance", "todo-list", "exercise"] as const;
 
 /** Storelah's featured templates out of a published list, in FEATURED_TEMPLATE_SLUGS order; nothing else. */
 export function featured<T extends { slug: string; isDefault: boolean }>(published: T[]): T[] {
@@ -43,7 +37,7 @@ export function featured<T extends { slug: string; isDefault: boolean }>(publish
   });
 }
 
-/** Storelah's own templates as the Build page's grid and the empty Apps page list them: the featured six. */
+/** Storelah's own templates as the Build page's grid and the empty Apps page list them: the featured three. */
 export const builtIn = featured;
 
 /** How many apps were made from a template, in plain words: "14 uses", "1 use", or "New" before anyone has. */

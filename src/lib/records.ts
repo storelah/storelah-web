@@ -59,6 +59,7 @@ import type {
   UpcomingRow,
   WeekdayHourBucket,
 } from "@storelah/shared/records/component-data";
+import type { ItemRow, TopValue } from "@storelah/shared/widgets/data";
 export type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesOrder, SeriesPoint, Streak, TablePage, TableRow, UpcomingRow, WeekdayHourBucket };
 
 // The pure half (periods, bounds) lives in records-shape.ts, shared with the template preview; re-exported here so
@@ -561,6 +562,147 @@ export async function streakDays(
   );
   const r = rows[0];
   return { current: r?.current ?? 0, best: r?.best ?? 0, lastDay: r?.last_day ?? null };
+}
+
+// ---- widgets: a total over any date, to-dos, best values, related counts ------
+
+/**
+ * One aggregate (count, sum or max of `field`) over the entries whose `dateField` (default the collection's date) falls
+ * in `range` (null: all of them). summaryValue's twin for a widget that dates by another field (to-dos done this week
+ * by `done_at`) or over a range that is not a period. One row back.
+ */
+export async function rangeValue(
+  tenantId: string,
+  col: Col,
+  opts: { aggregate: "count" | "sum" | "max"; field?: string; dateField?: string; range: DayRange | null },
+  filters?: PageFilter[],
+): Promise<number> {
+  const when = opts.dateField ? ts(col, opts.dateField) : sql`occurred_at`;
+  const where = sql`${rangeSql(opts.range, when)} ${pageWhere(col, filters)}`;
+  const { rows } = await withTenant(tenantId, (tx) => tx.execute<AggregateRow>(aggregateSql(tenantId, col, opts.field, where)));
+  return round2(rows[0]?.[opts.aggregate]);
+}
+
+/** Most open to-dos itemRows returns, and most done ones. */
+export const MAX_OPEN_ITEMS = 50;
+export const MAX_DONE_ITEMS = 20;
+
+/**
+ * A to-do list: the open entries (`doneField` not true), soonest due first and those without a due date last, and the
+ * newest done ones (by `doneAtField`, else by entry number). `due` is the local day of `dueField` and `time` its local
+ * HH:MM when it is a datetime (null without a due date: an entry's own date column falls back to when it was made, so
+ * the value is read, not occurred_at); `doneAt` is `doneAtField`'s stored value (an ISO time, as written). `total` counts every
+ * open entry, not just those returned. Two bounded reads in one tenant transaction.
+ */
+export async function itemRows(
+  tenantId: string,
+  col: Col,
+  opts: { titleField: string; dueField: string; doneField: string; doneAtField?: string; open?: number; done?: number },
+  filters?: PageFilter[],
+): Promise<{ items: ItemRow[]; total: number; any: boolean }> {
+  const hasDue = sql`coalesce(${text(opts.dueField)}, '') <> ''`;
+  const dueLocal = sql`(${ts(col, opts.dueField)} at time zone ${APP_TZ})`;
+  const datetime = col.fields.find((f) => f.key === opts.dueField)?.type === "datetime";
+  const isDone = sql`${json(opts.doneField)} = 'true'::jsonb`;
+  const select = sql`
+    select id, ${json(opts.titleField)} as title,
+      case when ${hasDue} then to_char(${dueLocal}, 'YYYY-MM-DD') end as due,
+      ${datetime ? sql`case when ${hasDue} then to_char(${dueLocal}, 'HH24:MI') end` : sql`null`} as time,
+      ${opts.doneAtField ? sql`nullif(${text(opts.doneAtField)}, '')` : sql`null`} as done_at`;
+  const scope = sql`${inCollection(tenantId, col.id)} ${pageWhere(col, filters)}`;
+  const openLimit = Math.max(0, Math.min(opts.open ?? MAX_OPEN_ITEMS, MAX_OPEN_ITEMS));
+  const doneLimit = Math.max(0, Math.min(opts.done ?? MAX_DONE_ITEMS, MAX_DONE_ITEMS));
+  type Row = { id: string; title: unknown; due: string | null; time: string | null; done_at: string | null };
+  const { open, done, total, any } = await withTenant(tenantId, async (tx) => {
+    const open = await tx.execute<Row & { total: number }>(sql`
+      ${select}, count(*) over ()::int as total
+      from records where ${scope} and ${json(opts.doneField)} is distinct from 'true'::jsonb
+      order by case when ${hasDue} then ${ts(col, opts.dueField)} end asc nulls last, seq asc
+      limit ${Math.max(1, openLimit)}`);
+    const done = doneLimit
+      ? await tx.execute<Row>(sql`
+          ${select} from records where ${scope} and ${isDone}
+          order by ${opts.doneAtField ? sql`${ts(col, opts.doneAtField)} desc nulls last,` : sql``} seq desc
+          limit ${doneLimit}`)
+      : { rows: [] as Row[] };
+    const total = open.rows[0]?.total ?? 0;
+    // Whether the table has any to-do, open or done: known from the rows already read unless both came back empty.
+    const any =
+      total > 0 ||
+      done.rows.length > 0 ||
+      (
+        await tx.execute<{ any: boolean }>(sql`select exists (select 1 from records where ${scope}) as any`)
+      ).rows[0]?.any === true;
+    return { open: openLimit ? open.rows : [], done: done.rows, total, any };
+  });
+  const item = (r: Row, isDoneRow: boolean): ItemRow => ({ id: r.id, title: r.title, due: r.due, time: r.time, done: isDoneRow, doneAt: r.done_at });
+  return { items: [...open.map((r) => item(r, false)), ...done.map((r) => item(r, true))], total, any };
+}
+
+/** Most groups groupMaxRows returns. */
+export const MAX_TOP_VALUES = 20;
+
+/**
+ * Each group's best value: the max of `field` per value of `groupBy` (a lift's heaviest weight), highest first, with
+ * the local day (by `dateField`, default the collection's date) it was first reached. A text group is matched without
+ * case or surrounding spaces ("bench press" and "Bench Press " are one lift) and shown as it was last written; a select
+ * by its choice label. Entries without a group or a number, or dated after today, are left out. At most `limit` (MAX_TOP_VALUES) groups.
+ */
+export async function groupMaxRows(
+  tenantId: string,
+  col: Col,
+  opts: { groupBy: string; field: string; dateField?: string; limit?: number },
+  filters?: PageFilter[],
+): Promise<TopValue[]> {
+  const g = fieldText(col, opts.groupBy);
+  const when = opts.dateField ? ts(col, opts.dateField) : sql`occurred_at`;
+  const { rows } = await withTenant(tenantId, (tx) =>
+    tx.execute<{ label: string; value: string; day: string }>(sql`
+      select label, value, day from (
+        select k, first_value(g) over (partition by k order by seq desc) as label, v as value, day,
+          row_number() over (partition by k order by v desc, day asc nulls last, seq asc) as rn
+        from (
+          select btrim(${g}) as g, lower(btrim(${g})) as k, ${num(opts.field)} as v, seq,
+            to_char(${when} at time zone ${APP_TZ}, 'YYYY-MM-DD') as day
+          from records where ${inCollection(tenantId, col.id)} and ${when} < ${dayStart(addLocalDays(localToday(), 1)).toISOString()}::timestamptz ${pageWhere(col, filters)}
+        ) s
+        where coalesce(g, '') <> '' and v is not null
+      ) r
+      where rn = 1
+      order by value desc, k asc
+      limit ${Math.max(1, Math.min(opts.limit ?? MAX_TOP_VALUES, MAX_TOP_VALUES))}`),
+  );
+  const labels = choiceLabels(col, opts.groupBy);
+  return rows.map((r) => ({ group: labels.get(r.label) ?? r.label, value: round2(r.value), day: r.day ?? "" }));
+}
+
+/**
+ * How many entries of a collection fall on each of `days` (local YYYY-MM-DD, by `dateField`, default its date field):
+ * "5 exercises" beside a workout of that day. Days with none are left out. One read grouped by local day and kept to
+ * exactly those days (however far apart: no span is clamped), bounded by the first and last for the date index.
+ */
+export async function relatedDayCounts(
+  tenantId: string,
+  col: Col,
+  opts: { days: string[]; dateField?: string },
+  filters?: PageFilter[],
+): Promise<Record<string, number>> {
+  const dateField = opts.dateField ?? col.dateFieldKey;
+  const days = [...new Set(opts.days)].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  if (!dateField || days.length === 0) return {};
+  const when = ts(col, dateField);
+  const day = sql`to_char(${when} at time zone ${APP_TZ}, 'YYYY-MM-DD')`;
+  const range = { from: days[0], to: addLocalDays(days[days.length - 1], 1) };
+  const { rows } = await withTenant(tenantId, (tx) =>
+    tx.execute<{ day: string; count: number }>(sql`
+      select ${day} as day, count(*)::int as count
+      from records
+      where ${inCollection(tenantId, col.id)} ${rangeSql(range, when)}
+        and ${text(dateField)} is not null ${pageWhere(col, filters)}
+        and ${day} in (${sql.join(days.map((d) => sql`${d}`), sql`, `)})
+      group by 1`),
+  );
+  return Object.fromEntries(rows.filter((r) => r.count > 0).map((r) => [r.day, r.count]));
 }
 
 // ---- lists: upcoming, kanban -------------------------------------------------

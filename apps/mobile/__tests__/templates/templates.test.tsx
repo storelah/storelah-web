@@ -118,12 +118,12 @@ describe("preview from the shared preview-data", () => {
 });
 
 describe("gallery", () => {
-  const gym = template({ slug: "gym-dashboard", name: "Gym", description: "Runs and gym sessions", adoptCount: 14 });
+  const gym = template({ slug: "exercise", name: "Exercise", description: "Workouts and personal bests", adoptCount: 14 });
   const todos = template({ slug: "todo-list", name: "To-dos", description: "Tasks by due date", adoptCount: 1 });
   const booth = template({
-    slug: "booth-orders",
-    name: "Booth orders",
-    description: "Orders at your stall",
+    slug: "personal-finance",
+    name: "Finance",
+    description: "Spending against a budget",
     adoptCount: 0,
   });
   // A default left out of the gallery, and someone else's published template.
@@ -142,20 +142,20 @@ describe("gallery", () => {
     fetchMock.mockResolvedValue(json(200, { templates: [community, hidden, booth, todos, gym], mine: [] }));
     show(<Gallery />);
     expect(screen.getByTestId("templates-loading", HIDDEN)).toBeTruthy();
-    await screen.findByText("Gym");
+    await screen.findByText("Exercise");
     expect(calls()).toEqual(["GET /api/templates?detail=1"]);
     expect(
       screen.getByText("Ready-made apps. Pick one and start adding. Each comes with its tables and charts."),
     ).toBeOnTheScreen();
     expect(screen.getAllByTestId(/^template-card-/).map((n) => n.props.testID)).toEqual([
-      "template-card-gym-dashboard",
+      "template-card-personal-finance",
       "template-card-todo-list",
-      "template-card-booth-orders",
+      "template-card-exercise",
     ]);
     expect(screen.queryByText("Habit tracker")).toBeNull();
     expect(screen.queryByText("Budget")).toBeNull();
     // Name, one small line, then the meta row: Storelah's avatar, its name and the verified badge, then the uses.
-    expect(screen.getByText("Runs and gym sessions")).toBeOnTheScreen();
+    expect(screen.getByText("Workouts and personal bests")).toBeOnTheScreen();
     expect(screen.getByText("14 uses")).toBeOnTheScreen();
     expect(screen.getByText("1 use")).toBeOnTheScreen();
     expect(screen.getByText("New")).toBeOnTheScreen();
@@ -163,11 +163,11 @@ describe("gallery", () => {
     expect(screen.getAllByText("Storelah", HIDDEN)).toHaveLength(3);
     expect(screen.getAllByTestId("verified-badge", HIDDEN)).toHaveLength(3);
     expect(screen.getAllByLabelText("Verified", HIDDEN)).toHaveLength(3);
-    expect(screen.getByTestId("template-card-gym-dashboard").props.accessibilityLabel).toBe(
-      "Gym, Runs and gym sessions, by Storelah, verified, 14 uses",
+    expect(screen.getByTestId("template-card-exercise").props.accessibilityLabel).toBe(
+      "Exercise, Workouts and personal bests, by Storelah, verified, 14 uses",
     );
     expect(screen.queryByText(/Adopted|Stores /)).toBeNull();
-    // Six cards need no category chips; with nothing of the reader's own there is no "Yours" either.
+    // Three cards need no category chips; with nothing of the reader's own there is no "Yours" either.
     expect(screen.queryByTestId("template-chips")).toBeNull();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     fireEvent.press(screen.getByTestId("template-card-todo-list"));
@@ -188,14 +188,14 @@ describe("gallery", () => {
     expect(screen.queryByText("Storelah", HIDDEN)).toBeNull();
     expect(screen.queryAllByTestId("storelah-mark", HIDDEN)).toHaveLength(0);
     expect(screen.queryAllByTestId("verified-badge", HIDDEN)).toHaveLength(0);
-    expect(screen.queryByText("Gym")).toBeNull();
+    expect(screen.queryByText("Exercise")).toBeNull();
     fireEvent.press(screen.getByTestId("chip-all"));
-    await screen.findByText("Gym");
+    await screen.findByText("Exercise");
     expect(screen.queryByText("My gym")).toBeNull();
     first.unmount();
     show(<Gallery initialCategory="health" />);
     await screen.findByText("To-dos");
-    expect(screen.getByText("Gym")).toBeOnTheScreen();
+    expect(screen.getByText("Exercise")).toBeOnTheScreen();
     expect(screen.queryByTestId("chip-health")).toBeNull();
   });
 

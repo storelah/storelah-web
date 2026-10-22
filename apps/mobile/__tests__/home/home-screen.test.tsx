@@ -126,10 +126,32 @@ let mockPending: { captureId: string; transcript: string }[] = [];
 /** Today's entries the summary returns (one by default). */
 let todayRows: { id: string; seq: number; source: string; data: Record<string, unknown> }[] | null = null;
 let seedSummary = true;
+/** The expenses table's first page of rows (newest first), seeded as read; left unseeded, it is read when asked. */
+let tableRows: { id: string; seq: number; source: string; data: Record<string, unknown> }[] | null = null;
+/** The table's entry count, its summary's total. */
+let moneyTotal = 19;
 /** The to-do app's Overview batch (its list): left unseeded, its list is still loading. */
 let seedTodos = true;
 /** Money's Overview has a figure card, so its glance reads the batch (left unseeded). */
 let moneyGlance = false;
+/** The to-do app is made from the To-do template: its band and sheet read a to-do widget (a done flag and when). */
+let widgetTodos = false;
+const flagTasks = {
+  ...tasks,
+  fields: [field("task", "text", 0), field("due", "date", 1), field("done", "boolean", 2), field("done_at", "datetime", 3)],
+};
+const todoWidget = comp("today", "widget", {
+  collection: "tasks",
+  kind: "open_items",
+  titleField: "task",
+  dueField: "due",
+  doneField: "done",
+  doneAtField: "done_at",
+  status: "overdue",
+  home: { order: 1, rows: 3, unit: " left" },
+  page: false,
+});
+const openTask = (id: string, title: string, due: string) => ({ id, title, due, time: null, done: false, doneAt: null });
 function seed() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(qk.apps, {
@@ -154,7 +176,30 @@ function seed() {
       [comp("spent", moneyGlance ? "summary_card" : "table", { collection: "expenses" })],
     ),
   );
-  client.setQueryData(
+  if (widgetTodos) {
+    client.setQueryData(qk.apps, {
+      apps: [
+        { ...app("money", "Money", "wallet"), collections: [expenses] },
+        { ...app("todos", "To-dos", "check"), collections: [flagTasks] },
+      ],
+    });
+    client.setQueryData(qk.app("todos"), bundle(app("todos", "To-dos", "check"), [flagTasks], [todoWidget]));
+    client.setQueryData(qk.appData("todos", []), {
+      components: {
+        today: {
+          ok: true,
+          data: {
+            kind: "open_items",
+            items: [openTask("t1", "Renew road tax", "2026-10-17"), openTask("t2", "Pay TNB", "2026-10-18")],
+            total: 2,
+            any: true,
+          },
+        },
+      },
+      today: TODAY,
+      filters: [],
+    });
+  } else client.setQueryData(
     qk.app("todos"),
     bundle(
       app("todos", "To-dos", "check"),
@@ -171,7 +216,7 @@ function seed() {
     ),
   );
   // The to-do list is the Upcoming card's own rows, from the Overview batch.
-  if (seedTodos)
+  if (seedTodos && !widgetTodos)
     client.setQueryData(qk.appData("todos", []), {
       components: {
         next: {
@@ -195,7 +240,7 @@ function seed() {
   // Today's entries and the day's sum come with the table's summary (todayEntries on the server).
   if (seedSummary)
     client.setQueryData(qk.collectionSummary("c-exp"), {
-      total: 19,
+      total: moneyTotal,
       pending: mockPending,
       today: {
         rows: todayRows ?? [
@@ -203,6 +248,11 @@ function seed() {
         ],
         sum: 121,
       },
+    });
+  if (tableRows)
+    client.setQueryData(qk.collectionRows("c-exp"), {
+      pages: [{ rows: tableRows, nextCursor: null }],
+      pageParams: [null],
     });
   client.setQueryData(qk.collectionSummary("c-tasks"), { total: 7, pending: [], today: { rows: [], sum: null } });
   return client;
@@ -234,7 +284,10 @@ beforeEach(() => {
   seedSummary = true;
   seedTodos = true;
   moneyGlance = false;
+  widgetTodos = false;
   todayRows = null;
+  tableRows = null;
+  moneyTotal = 19;
   mockPush.mockClear();
   useHomeStore.setState({ focused: false, slug: null });
 });
@@ -296,8 +349,9 @@ describe("Home", () => {
   });
 
   it("holds the sheet at one height whatever the glance holds, scrolling a tall glance inside it", () => {
-    // An 852 pt screen: the sheet is 55 % of it, 469 pt. Its own parts take 193 pt (59 status bar, 62 for the date
-    // with the wordmark beside it, 44 for "Open Money", two 8 pt steps and the 12 pt foot), leaving the glance 276 pt.
+    // An 852 pt screen: the sheet is 59 % of it, 503 pt. Its own parts take 197 pt (59 status bar, 62 for the date
+    // with the wordmark beside it, 44 for "Open Money", the 8 pt step under the date, 12 pt over "Open Money" and the
+    // 12 pt foot), leaving the glance 306 pt.
     todayRows = Array.from({ length: 8 }, (_, i) => ({
       id: `r${i}`,
       seq: 20 - i,
@@ -309,18 +363,20 @@ describe("Home", () => {
     const listed = () => within(screen.getByTestId("home-today")).queryAllByText(/^Entry \d$/).length;
     const glance = (height: number) =>
       act(() => {
-        fireEvent(screen.getByTestId("home-glance-box"), "layout", { nativeEvent: { layout: { height: 276 } } });
+        fireEvent(screen.getByTestId("home-glance-box"), "layout", { nativeEvent: { layout: { height: 306 } } });
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
-    // The band: 852 − 469 sheet − 94 down to the orb's top = 289 pt, less the 44 pt switcher and the 17, 12 and 24 pt
-    // gaps: 192 pt, less the card's 30 pt head: 2 whole rows of 56 pt, never most of a third.
+    // The band: 852 − 503 sheet − 85 down to the dock's top = 264 pt, less the 44 pt switcher and the 11, 12 and 24 pt
+    // gaps: 173 pt, less the card's 30 pt head: 143 pt, 3 whole rows of 47 pt, never most of a fourth. The table holds
+    // 19, so the "↓ N more" line takes its 20 pt (reaching 12 pt into the gap over the dock): 135 pt, 2 rows.
     glance(120);
-    expect(sheet()).toHaveStyle({ height: 469 });
+    expect(sheet()).toHaveStyle({ height: 503 });
     expect(listed()).toBe(2);
+    expect(within(screen.getByTestId("home-today-more-line")).getByText("17 more")).toBeOnTheScreen();
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
     // A tall glance changes nothing below: it scrolls inside the sheet, its foot fading.
     glance(600);
-    expect(sheet()).toHaveStyle({ height: 469 });
+    expect(sheet()).toHaveStyle({ height: 503 });
     expect(listed()).toBe(2);
     expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
   });
@@ -328,15 +384,16 @@ describe("Home", () => {
   it("keeps the band's spacing fixed", () => {
     show();
     const gaps = screen.getAllByTestId("home-band-gap");
-    // Sheet to switcher 17 pt, switcher to card 12 pt (an even 18 pt to the eye round the pill); the foot runs to the bar's top edge, 20 pt at least (the orb
-    // sits 4 pt into the 64 pt pill).
+    // Sheet to switcher 11 pt (12 pt to its pill), switcher to card 12 pt; the foot runs to the dock's top, 12 pt at
+    // least (the card's rows stop 24 pt over it; its "↓ N more" line may take 12 of them).
     expect(gaps).toHaveLength(3);
-    expect(gaps[0]).toHaveStyle({ height: 17 });
+    expect(gaps[0]).toHaveStyle({ height: 11 });
     expect(gaps[1]).toHaveStyle({ height: 12 });
-    expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 20 });
-    // The page runs to the bar's top edge (64 pt pill over the 34 pt home indicator), not to the inset rows clear.
+    expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 12 });
+    // The page runs to the dock's top (its 69 pt over a 16 pt gap above the 34 pt home indicator), not to the inset
+    // rows clear.
     expect(screen.getByTestId("home-scroll").props.contentContainerStyle).toEqual(
-      expect.arrayContaining([{ flexGrow: 1 }, { paddingBottom: 98 }]),
+      expect.arrayContaining([{ flexGrow: 1 }, { paddingBottom: 85 }]),
     );
   });
 
@@ -554,12 +611,52 @@ describe("Home", () => {
     }
   });
 
-  it('heads an empty day with just its one line, no zero total over "Nothing yet today"', () => {
+  it('says "Nothing yet" only for a table with no entries at all, no zero total over it', () => {
     todayRows = [];
+    tableRows = [];
+    moneyTotal = 0;
     show();
-    expect(screen.getByText("Nothing yet today")).toBeOnTheScreen();
+    expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
     expect(screen.getByText("Recently in Money")).toBeOnTheScreen();
     expect(screen.queryByText(/RM\s0\.00/)).toBeNull();
+    expect(screen.queryByTestId("home-today-more-line")).toBeNull();
+  });
+
+  it("lists the newest entries whatever their day, newest first, with the rest as a quiet ↓ N more", () => {
+    todayRows = [];
+    tableRows = [
+      { id: "y1", seq: 18, source: "form", data: { date: "2026-10-15", item: "Nasi lemak", amount: 5, payment: "cash" } },
+      { id: "y0", seq: 17, source: "form", data: { date: "2026-10-14", item: "Roti canai", amount: 3, payment: "cash" } },
+      { id: "y9", seq: 16, source: "form", data: { date: "2026-10-13", item: "Kopi", amount: 2, payment: "cash" } },
+    ];
+    moneyTotal = 18;
+    show();
+    const today = within(screen.getByTestId("home-today"));
+    expect(today.queryByText(/Nothing yet/)).toBeNull();
+    // Two rows fit over the line on this screen: the newest two, each saying its day.
+    expect(today.getByText("Nasi lemak")).toBeOnTheScreen();
+    expect(today.getByText("Roti canai")).toBeOnTheScreen();
+    expect(today.queryByText("Kopi")).toBeNull();
+    expect(today.getByText(/^Cash · \w+, 15 Oct$/)).toBeOnTheScreen();
+    // 18 in the table, 2 shown.
+    const more = screen.getByTestId("home-today-more-line");
+    expect(within(more).getByText("16 more")).toHaveStyle({ fontSize: 14, lineHeight: 20 });
+    // Tapping it raises the band into the full list.
+    act(() => {
+      fireEvent(screen.getByRole("button", { name: "16 more" }), "accessibilityAction", {
+        nativeEvent: { actionName: "activate" },
+      });
+    });
+    expect(screen.getByText("Kopi")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-today-more-line")).toBeNull();
+  });
+
+  it("hides the more line when every entry is shown", () => {
+    moneyTotal = 1;
+    tableRows = [];
+    show();
+    expect(screen.getByText("Teh tarik")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-today-more-line")).toBeNull();
   });
 
   it("says when today's entries did not load, instead of showing an empty day", async () => {
@@ -613,6 +710,8 @@ describe("Home's band raised and its to-dos checked off", () => {
     return summary ? qk.collectionSummary(summary[1]) : null;
   };
   const seeded = (url: string) => {
+    // A table's page nobody answered: empty, the end.
+    if (/\/api\/collections\/[\w-]+\/rows/.test(url)) return { rows: [], nextCursor: null };
     const key = keyOf(url);
     return key ? client?.getQueryCache().find({ queryKey: key, exact: true })?.state.data : undefined;
   };
@@ -649,7 +748,7 @@ describe("Home's band raised and its to-dos checked off", () => {
       });
     });
 
-  it("raised, goes on past today's entries into the table's pages, each older one saying its day", async () => {
+  it("at rest and raised, goes on past today's entries into the table's pages, each older one saying its day", async () => {
     show();
     serve((url) =>
       url.includes("/api/collections/c-exp/rows")
@@ -673,19 +772,21 @@ describe("Home's band raised and its to-dos checked off", () => {
           }
         : undefined,
     );
-    // At rest the table is not paged through.
-    expect(calls.some((c) => c.url.includes("/rows"))).toBe(false);
-    raise();
+    // At rest the table's first page is read too: its newest entries show whatever their day.
     expect(await screen.findByText("Nasi lemak")).toBeOnTheScreen();
+    expect(calls.filter((c) => c.url.includes("/rows"))).toHaveLength(1);
     expect(screen.getAllByText("Teh tarik")).toHaveLength(1);
     expect(screen.getByText(/^Cash · \w+, 14 Oct$/)).toBeOnTheScreen();
-    // Lowered again by VoiceOver's other action.
+    raise();
+    expect(screen.getByText("Nasi lemak")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-today-more-line")).toBeNull();
+    // Lowered again by VoiceOver's other action: the more line is back (19 in the table, 2 shown).
     act(() => {
       fireEvent(within(screen.getByTestId("home-today")).getByRole("header"), "accessibilityAction", {
         nativeEvent: { actionName: "collapse" },
       });
     });
-    await waitFor(() => expect(screen.queryByText("Nasi lemak")).toBeNull());
+    await waitFor(() => expect(screen.getByText("17 more")).toBeOnTheScreen());
   });
 
   it("raised, lists a to-do table's open tasks past its card's own, in the card's order", async () => {
@@ -726,12 +827,23 @@ describe("Home's band raised and its to-dos checked off", () => {
     act(async () => {
       fireEvent(screen.getByRole("button", { name }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
     });
-  const pressUndo = () =>
-    act(async () => {
-      fireEvent(screen.getByRole("button", { name: "Undo" }), "accessibilityAction", {
-        nativeEvent: { actionName: "activate" },
+  /**
+   * Holds every Reanimated timing (a check's ring, a row's rest and fade): each ends only when the test runs the end it
+   * pushed. `ends` in the order they started.
+   */
+  const holdTimings = () => {
+    const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
+    const ends: (() => void)[] = [];
+    const spy = jest.spyOn(R, "withTiming").mockImplementation(((to: number, _c: unknown, done?: (f: boolean) => void) => {
+      if (done) ends.push(() => done(true));
+      return to;
+    }) as typeof R.withTiming);
+    const finish = () =>
+      act(async () => {
+        for (const end of ends.splice(0)) end();
       });
-    });
+    return { ends, finish, restore: () => spy.mockRestore() };
+  };
 
   it("keeps the loaded pages when a row of the card's own is checked off (its last row changes)", async () => {
     show();
@@ -773,68 +885,189 @@ describe("Home's band raised and its to-dos checked off", () => {
     });
   });
 
-  it("hides the row again, and says so, when Undo's change is refused", async () => {
-    show();
-    let patches = 0;
-    serve((_url, method) => {
-      if (method !== "PATCH") return undefined;
-      patches += 1;
-      return patches === 1 ? { ok: true, id: "t1" } : json({ ok: false, errors: ["No."] }, 400);
-    });
-    openTodos();
-    await check("Mark Renew road tax Done");
-    expect(screen.queryByTestId("home-today-row-t1")).toBeNull();
-    await pressUndo();
-    await waitFor(() => expect(screen.getByText("Couldn't undo it. Try again.")).toBeOnTheScreen());
-    expect(patches).toBe(2);
-    expect(screen.queryByTestId("home-today-row-t1")).toBeNull();
-    expect(screen.queryByText("Renew road tax marked Done")).toBeNull();
-  });
-
-  it("waits for a check still on its way before Undo writes the old status back", async () => {
-    show();
-    let finish: (r: Response) => void = () => {};
-    const bodies: unknown[] = [];
-    serve((_url, method) => {
-      if (method !== "PATCH") return undefined;
-      bodies.push(calls.at(-1)?.body);
-      if (bodies.length === 1) return new Promise<Response>((resolve) => (finish = resolve));
-      return { ok: true, id: "t1" };
-    });
-    openTodos();
-    await check("Mark Renew road tax Done");
-    await pressUndo();
-    // Nothing is written back before the first change lands.
-    expect(bodies).toEqual([{ data: { status: "done" } }]);
-    await act(async () => finish(json({ ok: true, id: "t1" })));
-    await waitFor(() => expect(bodies).toEqual([{ data: { status: "done" } }, { data: { status: "todo" } }]));
-    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
-    expect(screen.queryByText("Couldn't undo it. Try again.")).toBeNull();
-  });
-
-  it("checks a to-do off with the card's own done value, and Undo writes back the status it had", async () => {
+  it("a to-do widget's row checked on the band rests checked and fades out in place, while the sheet's card counts it at once", async () => {
+    widgetTodos = true;
     show();
     serve((_url, method) => (method === "PATCH" ? { ok: true, id: "t1" } : undefined));
+    // The check's ring and the row's leave animation, held: each ends only when the test lets it.
+    const timing = holdTimings();
+    openTodos();
+    const card = () => client!.getQueryData<{ components: { today: { data: { items: { id: string; done: boolean }[] } } } }>(qk.appData("todos", []))!.components.today.data;
+    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
+    await check("Mark Renew road tax Done");
+    // The ring runs: the title reads done, the check is still open, nothing is saved and the sheet's card is unchanged.
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-ring")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Marking Done, tap to cancel" })).toBeOnTheScreen();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    expect(within(screen.getByTestId("home-sheet")).getByTestId("stat-value")).toHaveTextContent("2 left");
+    // The ring closes: the change is made. The cached item reads done at once (the sheet's card has one fewer left)...
+    await timing.finish();
+    expect(card().items.find((i) => i.id === "t1")?.done).toBe(true);
+    expect(within(screen.getByTestId("home-sheet")).getByTestId("stat-value")).toHaveTextContent("1 left");
+    // ...while the band's row stays, in place, with its check filled, until it has faded.
+    const row = screen.getByTestId("home-today-row-t1");
+    expect(within(row).getByTestId("task-check-on")).toBeOnTheScreen();
+    const rows = () => within(screen.getByTestId("home-today")).queryAllByTestId(/^home-today-row-/).map((r) => r.props.testID);
+    expect(rows()).toEqual(["home-today-row-t1", "home-today-row-t2"]);
+    // The fade ends: it leaves the list. No popup offers it back at any point.
+    await timing.finish();
+    await waitFor(() => expect(screen.queryByTestId("home-today-row-t1")).toBeNull());
+    expect(rows()).toEqual(["home-today-row-t2"]);
+    expect(screen.queryByText("Undo")).toBeNull();
+    expect(screen.queryByText("Renew road tax marked Done")).toBeNull();
+    timing.restore();
+  });
+
+  it("takes a tick back with a second tap while its ring runs: nothing is saved and the row stays open", async () => {
+    widgetTodos = true;
+    show();
+    serve((_url, method) => (method === "PATCH" ? { ok: true, id: "t1" } : undefined));
+    const timing = holdTimings();
+    openTodos();
+    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
+    await check("Mark Renew road tax Done");
+    await check("Marking Done, tap to cancel");
+    // The cancelled ring closing late confirms nothing.
+    await timing.finish();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    const row = screen.getByTestId("home-today-row-t1");
+    expect(within(row).getByTestId("task-check-off")).toBeOnTheScreen();
+    expect(within(row).queryByTestId("task-ring")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark Renew road tax Done" })).toBeOnTheScreen();
+    expect(within(screen.getByTestId("home-sheet")).getByTestId("stat-value")).toHaveTextContent("2 left");
+    timing.restore();
+  });
+
+  it("a checked row fades in place though the refetch without it lands mid-fade, then leaves, and a later reopen shows it open", async () => {
+    widgetTodos = true;
+    show();
+    let reopened = false;
+    const overview = (items: unknown[]) => ({
+      components: { today: { ok: true, data: { kind: "open_items", items, total: items.length, any: true } } },
+      today: TODAY,
+      filters: [],
+    });
+    serve((url, method) => {
+      if (method === "PATCH") return { ok: true, id: "t1" };
+      // An open_items read sends no done rows: after the check t1 is not in it at all, until it is opened again.
+      if (url.includes("/apps/todos/data"))
+        return reopened
+          ? overview([openTask("t1", "Renew road tax", "2026-10-17"), openTask("t2", "Pay TNB", "2026-10-18")])
+          : overview([openTask("t2", "Pay TNB", "2026-10-18")]);
+      return undefined;
+    });
+    const timing = holdTimings();
+    const { ends } = timing;
+    openTodos();
+    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
+    await check("Mark Renew road tax Done");
+    // Its ring closes: the change is made, and the row starts on its way out.
+    await timing.finish();
+    const rows = () =>
+      within(screen.getByTestId("home-today"))
+        .queryAllByTestId(/^home-today-row-/)
+        .map((r) => r.props.testID);
+    // The PATCH settles and the Overview is read again without t1, while the fade is still running.
+    await waitFor(() => expect(calls.filter((c) => c.url.includes("/apps/todos/data")).length).toBeGreaterThan(0));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    // Still there, in place, checked: drawn from its snapshot.
+    expect(rows().sort()).toEqual(["home-today-row-t1", "home-today-row-t2"]);
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-on")).toBeOnTheScreen();
+    // The fade ends: it leaves.
+    await act(async () => {
+      for (const end of ends.splice(0)) end();
+    });
+    await waitFor(() => expect(rows()).toEqual(["home-today-row-t2"]));
+    // Opened again elsewhere: the band lists it open and unchecked, and nothing fades it away.
+    reopened = true;
+    await act(async () => {
+      await client!.invalidateQueries({ queryKey: qk.appData("todos", []) });
+    });
+    await waitFor(() => expect(rows()).toContain("home-today-row-t1"));
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    await act(async () => {
+      for (const end of ends.splice(0)) end();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(rows().sort()).toEqual(["home-today-row-t1", "home-today-row-t2"]);
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    timing.restore();
+  });
+
+  it("a row unmounted mid-fade is no longer leaving: opened again later, the band shows it open", async () => {
+    widgetTodos = true;
+    show();
+    let reopened = false;
+    const overview = (items: unknown[]) => ({
+      components: { today: { ok: true, data: { kind: "open_items", items, total: items.length, any: true } } },
+      today: TODAY,
+      filters: [],
+    });
+    serve((url, method) => {
+      if (method === "PATCH") return { ok: true, id: "t1" };
+      if (url.includes("/apps/todos/data"))
+        return reopened
+          ? overview([openTask("t1", "Renew road tax", "2026-10-17"), openTask("t2", "Pay TNB", "2026-10-18")])
+          : overview([openTask("t2", "Pay TNB", "2026-10-18")]);
+      return undefined;
+    });
+    // The fade never ends on its own here (the ring is let close).
+    const timing = holdTimings();
+    openTodos();
+    expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
+    await check("Mark Renew road tax Done");
+    await timing.finish();
+    // Away to Money mid-fade (the to-do band and its row unmount), the to-do opened again elsewhere, then back.
+    act(() => {
+      fireEvent(screen.getByRole("tab", { name: "Money" }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    reopened = true;
+    await act(async () => {
+      await client!.invalidateQueries({ queryKey: qk.appData("todos", []) });
+    });
+    openTodos();
+    const row = await screen.findByTestId("home-today-row-t1");
+    expect(within(row).getByTestId("task-check-off")).toBeOnTheScreen();
+    timing.restore();
+  });
+
+  it("checks an older app's to-do off with the card's own done value once its ring closes, never before", async () => {
+    show();
+    serve((_url, method) => (method === "PATCH" ? { ok: true, id: "t1" } : undefined));
+    const timing = holdTimings();
     openTodos();
     // Named with the done choice's own label.
-    const check = screen.getByRole("button", { name: "Mark Renew road tax Done" });
-    await act(async () => {
-      fireEvent(check, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
-    });
+    await check("Mark Renew road tax Done");
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    expect(screen.getByTestId("home-today-row-t1")).toBeOnTheScreen();
+    // The ring closes: the status is written, and the row goes once its fade ends.
+    await timing.finish();
     const patch = calls.find((c) => c.method === "PATCH");
     expect(patch?.url).toMatch(/\/api\/records\/t1$/);
     expect(patch?.body).toEqual({ data: { status: "done" } });
-    // It no longer matches "open": out of the list at once, and Undo is offered until dismissed.
-    expect(screen.queryByTestId("home-today-row-t1")).toBeNull();
-    expect(screen.getByText("Renew road tax marked Done")).toBeOnTheScreen();
-    calls = [];
-    await act(async () => {
-      fireEvent(screen.getByRole("button", { name: "Undo" }), "accessibilityAction", {
-        nativeEvent: { actionName: "activate" },
-      });
-    });
-    await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ data: { status: "todo" } }));
-    expect(screen.queryByText("Renew road tax marked Done")).toBeNull();
+    await timing.finish();
+    await waitFor(() => expect(screen.queryByTestId("home-today-row-t1")).toBeNull());
+    expect(screen.queryByText("Undo")).toBeNull();
+    timing.restore();
+  });
+
+  it("takes an older app's tick back during its ring: no PATCH", async () => {
+    show();
+    serve((_url, method) => (method === "PATCH" ? { ok: true, id: "t1" } : undefined));
+    const timing = holdTimings();
+    openTodos();
+    await check("Mark Renew road tax Done");
+    await check("Marking Done, tap to cancel");
+    await timing.finish();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    timing.restore();
   });
 
   it("brings a checked to-do back when the server refuses it", async () => {
@@ -847,7 +1080,11 @@ describe("Home's band raised and its to-dos checked off", () => {
       });
     });
     await waitFor(() => expect(screen.getByText("Couldn't mark it Done. Try again.")).toBeOnTheScreen());
+    // Back, open and tickable again: the quiet toast, no popup.
     expect(within(screen.getByTestId("home-today")).getByText("Renew road tax")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("home-today-row-t1")).getByTestId("task-check-off")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Mark Renew road tax Done" })).toBeOnTheScreen();
     expect(screen.queryByText("Renew road tax marked Done")).toBeNull();
+    expect(screen.queryByText("Undo")).toBeNull();
   });
 });

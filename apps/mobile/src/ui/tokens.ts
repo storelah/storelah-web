@@ -17,17 +17,21 @@ export const SPACE = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
 
 /**
  * A card drawn as a glance on Home's top sheet (renderer/glance.ts): its inset at the sides (`pad`) and at its top and
- * foot (`padY`, less by the leading its first and last lines carry, so the words sit as far from every edge), the
- * sheet's one step (`stack`: between its cards, and between them and the rows above and below), the gap between the
- * parts inside a card, the gap between a chip and the words beside it, and a chip's height.
+ * foot (`padY`), the sheet's one step (`stack`: between its cards, and between the date and the first), the room
+ * above and below "Open <app>" (`around`), the gap between the parts inside a card, the gap between a chip and the
+ * words beside it, a chip's height, and the title row's height (`head`: the title on the left, the card's status in
+ * the corner on the right, both centred in it), with the figure `belowHead` under it.
  */
 export const GLANCE = {
-  pad: SPACE.sm + SPACE.xs,
-  padY: SPACE.sm + SPACE.xs,
+  pad: SPACE.md,
+  padY: 14,
   stack: SPACE.sm,
+  around: SPACE.sm + SPACE.xs,
   gap: SPACE.sm,
   chipGap: 6,
   chip: 22,
+  head: 22,
+  belowHead: SPACE.xs,
 } as const;
 
 /** Type sizes in pt. Hierarchy comes from weight and colour, not from more sizes. */
@@ -76,6 +80,19 @@ export const TEXT = {
 } as const;
 
 export type TextRole = keyof typeof TEXT;
+
+/**
+ * The glance cards' own type (renderer/GlanceParts.tsx), the Home reference's: the title and a card's one grey line at
+ * 14/20 Regular, the figure at the display role's 30/36 SemiBold, the word after it (" left") at the body's 16, and a
+ * trend's percentage at the label role's 14/20 Medium.
+ */
+export const GLANCE_TEXT = {
+  title: { fontFamily: FONTS.regular, fontSize: TYPE.md, lineHeight: 20 },
+  line: { fontFamily: FONTS.regular, fontSize: TYPE.md, lineHeight: 20 },
+  figure: TEXT.display,
+  unit: { fontFamily: FONTS.regular, fontSize: TYPE.lg, letterSpacing: 0 },
+  trend: TEXT.label,
+} as const;
 
 /** The one elevation in the system: cards. */
 export const CARD_SHADOW = "0 1px 2px rgba(0, 0, 0, 0.08)";
@@ -276,8 +293,11 @@ export const ORB = {
   rimLight: ["#e6f8fff2", "#8fdcffb3", "#c8f0fff2"],
   innerRim: "#ffffff2e",
   bar: "#fffffff7",
-  /** The orb's halo on the page (web `.glass-orb` box-shadow). */
-  halo: "0 0 0 1px rgba(150, 220, 255, 0.55), 0 0 16px 1px rgba(70, 150, 255, 0.55), 0 10px 22px -8px rgba(30, 80, 220, 0.55)",
+  /**
+   * The orb's halo in the dock: a 2 pt ring of the band's black, so it reads cleanly where it crosses the pill's edge,
+   * a faint blue line round that, and a soft glow cast mostly downward.
+   */
+  halo: "0 0 0 2px #0a0a0a, 0 0 0 2.5px rgba(150, 220, 255, 0.25), 0 8px 16px -4px rgba(70, 150, 255, 0.45)",
 } as const;
 
 /**
@@ -341,11 +361,18 @@ export const HOME = {
   /** A hairline on the dark ground (the "Aa" badge's edge). */
   hairline: "rgba(255, 255, 255, 0.10)",
   /**
+   * A dark wash over the dock's glass: the dark material alone turns a mid grey over a white page; with it the pill is
+   * the same near-black over Home's band (rgb 20) and a dark smoke over a white app page (about rgb 67), as the mock has.
+   */
+  dockTint: "rgba(20, 20, 20, 0.65)",
+  /**
    * The bottom scroll edge where a list on the band runs under the floating bar (Notifications, TabBarEdge): the band's
    * black (rgb 10, 10, 10), clear a little above the bar, at about half strength by the bar's top edge, and solid by
    * its foot and below it.
    */
   edge: "linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, rgba(10, 10, 10, 0.14) 12%, rgba(10, 10, 10, 0.45) 25%, rgba(10, 10, 10, 0.8) 45%, rgba(10, 10, 10, 0.96) 70%, #0a0a0a 100%)",
+  /** The band's black faded in behind the dock on Home (FloatingTabBar's DockFade): clear at its top, the band's black at the foot. */
+  dockFade: "linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, #0a0a0a 100%)",
   /** The foot of the sheet's glance when it scrolls (past the fixed sheet's room): the cards fade into the sheet's white. */
   sheetEdge: "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)",
 } as const;
@@ -439,9 +466,93 @@ const BADGE_DARK: Record<BadgeTone, BadgeLook> = {
   neutral: { bg: "rgba(255, 255, 255, 0.08)", text: DARK_INK.ink2 },
 };
 
+/** The tones a glance card's status takes in its corner (renderer/GlanceParts.tsx `StatusBadge`). */
+export type StatusTone = "ok" | "warn" | "bad" | "neutral";
+
+/**
+ * A glance card's status badge: the status colour itself at 10 % behind the words in that colour, no outline ("On
+ * track" in the ok green, "1 overdue" in the bad red), unlike the list badges' deepened words. On a colour card, its
+ * translucent white with the card's re-declared inks.
+ */
+const STATUS_LIGHT: Record<StatusTone, BadgeLook> = {
+  ok: { bg: "rgba(22, 163, 74, 0.10)", text: COLORS.ok },
+  warn: { bg: "rgba(217, 119, 6, 0.10)", text: COLORS.warn },
+  bad: { bg: "rgba(220, 38, 38, 0.10)", text: COLORS.bad },
+  neutral: { bg: "rgba(10, 10, 10, 0.05)", text: COLORS.ink2 },
+};
+
+/** How a glance card's status badge of `tone` is drawn where `ink` is (the sheet's page, or a colour card). */
+export function statusLook(tone: StatusTone, ink: Ink): BadgeLook {
+  if (ink === BASE_INK) return STATUS_LIGHT[tone];
+  return { bg: ON_COLOR_RAISED, text: tone === "neutral" ? ink.ink : ink[tone] };
+}
+
+/** A glance budget's even-pace line on the page (GlancePlot): a mid grey, lighter than the axis words. */
+export const GLANCE_PACE = "#b5b5bb";
+
 /** How a badge of `tone` is drawn where `ink` is (the page, the dark band, or a colour card's re-declared inks). */
 export function badgeLook(tone: BadgeTone, ink: Ink): BadgeLook {
   if (onDark(ink)) return BADGE_DARK[tone];
   if (ink === BASE_INK) return BADGE_LIGHT[tone];
   return { bg: ON_COLOR_RAISED, text: tone === "bad" ? ink.bad : ink.ink };
 }
+
+/**
+ * The heatmap's green ramp (renderer/blocks/Heatmap.tsx), level 0 to 3: an empty day in the hairline grey, then a
+ * light, a mid and the ok green.
+ */
+export const HEAT_RAMP = [COLORS.line, "#bbf7d0", "#4ade80", COLORS.ok] as const;
+
+/**
+ * The widget blocks' sizes (renderer/blocks): the grey card and its inset, the gaps between its parts, a progress bar,
+ * the bar chart's bars, bands and dotted limit line, the week's day dots, the heatmap's cells, a list row's height by
+ * where it is drawn (`band` on Home's dark band, `page` on an app page, `card` inside a grey card), a to-do's
+ * checkbox, and the segmented control.
+ */
+export const WIDGET = {
+  card: { radius: RADII.lg, padX: GLANCE.pad, padY: GLANCE.padY, bodyGap: SPACE.sm, bodyGapTight: SPACE.xs, subtitleGap: 6 },
+  progress: { height: 6 },
+  bar: {
+    /** Bar width: a value over every bar, a value over today's only, a timeline across the card, a timeline inline. */
+    width: { all: 26, some: 20, timeline: 28, inline: 12 },
+    /** An inline chart's width, beside the card's figure. */
+    inlineWidth: 172,
+    radius: 4,
+    radiusSmall: 3,
+    /** A zero day's flat stub, and a timeline's (and a timeline bar's least height). */
+    stub: 2,
+    stubTimeline: 3,
+    /** Room over the plot for the values, and under it for the day labels (their baseline `labelBase` below the plot). */
+    valueBand: 18,
+    valueGap: 6,
+    labelBand: 22,
+    labelBase: 18,
+    /** A timeline's day labels sit closer (M T W …): the band and the baseline under the plot. */
+    labelBandTimeline: 20,
+    labelBaseTimeline: 16,
+    limitStroke: 1.5,
+    limitDash: "1 4",
+  },
+  dots: { size: 28, check: 16, ring: 1.5, labelGap: 2 },
+  heat: { monthBand: 18, monthBandSmall: 14, monthBase: 6, bigCell: 16, radius: 5, radiusSmall: 3, scaleCell: 12, scaleRadius: 3 },
+  category: { padTop: 6, padBottom: 8, barGap: 6, shareWidth: 40 },
+  row: { band: 47, page: 56, card: 46 },
+  task: {
+    band: 47,
+    page: 56,
+    card: 32,
+    check: { band: 20, page: 20, card: 18 },
+    gap: { band: SPACE.sm, page: SPACE.md - SPACE.xs, card: 10 },
+    /**
+     * A tick confirms itself: a ring draws round the check for `confirmMs` (a tap meanwhile takes it back), then the
+     * change is made; `ring` is the ring's stroke. Under Reduce Motion the ring stands whole for the same hold.
+     */
+    confirmMs: 2000,
+    ring: 2,
+  },
+  /** A section's head on the page: its room above (over the page's gap) and to its rows below. */
+  section: { above: SPACE.sm, below: SPACE.xs, groupGap: 12 },
+  segmented: { height: 36, pad: 3, radius: 12, innerRadius: 9 },
+  /** The ↗ beside a recent personal best. */
+  trendIcon: 16,
+} as const;

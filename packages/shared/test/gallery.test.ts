@@ -15,8 +15,9 @@ type T = { slug: string; isDefault: boolean };
 const t = (slug: string, isDefault = true): T => ({ slug, isDefault });
 const slugs = (list: T[]) => list.map((x) => x.slug);
 
-// Every default, the featured six among the hidden ones, in seed order.
+// Every default, the featured three among the hidden ones, in seed order.
 const published = [
+  t("exercise"),
   t("gym-dashboard"),
   t("shop-sales"),
   t("personal-finance"),
@@ -30,11 +31,8 @@ const published = [
 ];
 const mine = [t("mine-b70e24", false)];
 
-test("the featured six are Gym, To-dos, Work list, Finance, Medication and Booth orders", () => {
-  assert.deepEqual(
-    [...FEATURED_TEMPLATE_SLUGS],
-    ["gym-dashboard", "todo-list", "work-list", "personal-finance", "medication-schedule", "booth-orders"],
-  );
+test("the featured three are Finance, To-do list and Exercise", () => {
+  assert.deepEqual([...FEATURED_TEMPLATE_SLUGS], ["personal-finance", "todo-list", "exercise"]);
 });
 
 test("every featured template is one Storelah seeds", async () => {
@@ -42,13 +40,13 @@ test("every featured template is one Storelah seeds", async () => {
   for (const slug of FEATURED_TEMPLATE_SLUGS) assert.ok(seeded.has(slug), slug);
 });
 
-test("featured keeps only Storelah's six, in their order, and never a community template with a featured slug", () => {
+test("featured keeps only Storelah's three, in their order, and never a community template with a featured slug", () => {
   assert.deepEqual(slugs(featured(published)), [...FEATURED_TEMPLATE_SLUGS]);
-  assert.deepEqual(slugs(featured([t("todo-list", false), t("gym-dashboard")])), ["gym-dashboard"]);
-  assert.deepEqual(featured([t("habit-tracker")]), []);
+  assert.deepEqual(slugs(featured([t("todo-list", false), t("exercise")])), ["exercise"]);
+  assert.deepEqual(featured([t("habit-tracker"), t("gym-dashboard")]), []);
 });
 
-test("galleryView lists the six under All and the reader's own under Yours", () => {
+test("galleryView lists the three under All and the reader's own under Yours", () => {
   const all = galleryView(published, mine, "all");
   assert.deepEqual(all.chips, [
     { value: "all", label: "All" },
@@ -63,7 +61,7 @@ test("galleryView falls back to All for a chip that is not offered", () => {
   for (const asked of ["yours", "health", "starters", "nonsense"]) {
     const view = galleryView(published, [], asked);
     assert.equal(view.active, "all", asked);
-    assert.equal(view.shown.length, 6);
+    assert.equal(view.shown.length, 3);
   }
   assert.deepEqual(
     galleryView(published, [], "all").chips.map((c) => c.value),

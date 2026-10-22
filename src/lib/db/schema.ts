@@ -761,7 +761,7 @@ export const templates = pgTable(
     /** One of TEMPLATE_CATEGORIES, picked when it is drafted. */
     category: text("category", { enum: TEMPLATE_CATEGORIES }).notNull().default("other"),
     /**
-     * A starter: one of Storelah's general bases (an expense tracker, a to-do list), listed on the Build page. Only the six featured
+     * A starter: one of Storelah's general bases (an expense tracker, a to-do list), listed on the Build page. Only the three featured
      * templates show in the gallery. Only the seed sets it (templates_guard).
      */
     starter: boolean("starter").notNull().default(false),

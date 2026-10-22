@@ -1,6 +1,6 @@
 /**
  * Storelah's templates as compact cards: a line glyph, the name and one short line, each opening `hrefOf(slug)`
- * (default: its template page). The empty Apps page lists the six featured ones, opening the Build page with the
+ * (default: its template page). The empty Apps page lists the three featured ones, opening the Build page with the
  * template picked. `glyphOf` also marks the picked template in the Build page's prompt bar.
  * No state: renders on the server.
  */
@@ -33,6 +33,7 @@ import { templateHref } from "./links";
 /** The seeded templates' glyphs, by slug. */
 const BY_SLUG: Record<string, IconSvgElement> = {
   "gym-dashboard": Dumbbell01Icon,
+  exercise: Dumbbell01Icon,
   "work-list": Briefcase01Icon,
   "personal-finance": Wallet01Icon,
   "booth-orders": ShoppingBasket01Icon,

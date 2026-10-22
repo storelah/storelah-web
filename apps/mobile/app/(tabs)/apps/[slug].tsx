@@ -3,12 +3,12 @@ import { useCallback, useMemo } from "react";
 
 import type { AppViewName } from "@storelah/shared/app/views";
 
-import { AppPage } from "@/features/app/AppPage";
-import { parseView } from "@/features/app/ViewSwitcher";
+import { AppPage, parseView } from "@/features/app/AppPage";
 
-// storelah://apps/<slug>?view=<overview|data|recordings|structure>&f=<filter>&table=<key> lands here on that view. The
+// storelah://apps/<slug>?view=<overview|data|structure>&f=<filter>&table=<key> lands here on that view (an old
+// `recordings` link opens the Overview). The
 // view and the Overview's page filters (`f`, repeatable) stay in the route, so the overview keeps a clean URL as on the
-// web; `table` is the table My data opens on, dropped on a change of view so it applies once.
+// web; `table` is the table Data opens on, dropped on a change of view so it applies once.
 export default function AppScreen() {
   const router = useRouter();
   const { slug, view, f, table } = useLocalSearchParams<{

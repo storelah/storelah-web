@@ -1,11 +1,16 @@
 // The pure half of Home (app/(tabs)/apps/index.tsx): which of an app's Overview cards its top sheet shows, which table
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
-import { formatValue, MONTHS } from "@storelah/shared/format";
+import { MONTH_NAMES } from "@storelah/shared/clock";
+import { formatValue } from "@storelah/shared/format";
 import { dayKey, dayLabel, timeOfDay } from "@storelah/shared/logs/days";
-import type { UpcomingRow } from "@storelah/shared/records/component-data";
-import { doneRule, type DoneRule } from "@storelah/shared/records/mark-done";
+import type { TableRow, UpcomingRow } from "@storelah/shared/records/component-data";
+import { doneRule, flagRule, type DoneRule } from "@storelah/shared/records/mark-done";
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
+import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
+import type { WidgetData } from "@storelah/shared/widgets/data";
+import { dueBand, openItems, openItemsFromRows } from "@storelah/shared/widgets/derive";
+import { homeWidgets } from "@storelah/shared/widgets/surface";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { dueBadge, type DueTone } from "@storelah/shared/render/due";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
@@ -13,6 +18,7 @@ import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
 import { cardStatus, entryName } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { entryLine, itemTitle } from "@/renderer/widgets/lines";
 
 type Comp = AppBundle["components"][number];
 type Collection = AppBundle["collections"][number];
@@ -37,6 +43,8 @@ const GLANCE_MAX = 4;
  * the sheet's cap and scrolls inside it (features/home/layout.ts).
  */
 export function glanceComponents(components: readonly Comp[]): Comp[] {
+  // An app made from a template names its own two: the widgets it puts on Home, by their order.
+  if (components.some(isHomeWidget)) return homeWidgets([...components]);
   const start = components.findIndex((c) => FIGURES.has(c.type));
   const figures: Comp[] = [];
   for (let i = start; i >= 0 && i < components.length && figures.length < GLANCE_FIGURES; i++) {
@@ -48,6 +56,9 @@ export function glanceComponents(components: readonly Comp[]): Comp[] {
     detail || figures.length !== 1 ? undefined : components.find((c) => c !== figures[0] && DETAILS.has(c.type));
   return [...figures, detail ?? rest].filter((c): c is Comp => c != null).slice(0, GLANCE_MAX);
 }
+
+/** A widget its template puts on Home (`home: {order}`). */
+const isHomeWidget = (c: Comp) => c.type === "widget" && (c.config as Partial<WidgetConfig> | null)?.home != null;
 
 const collectionKey = (c: Comp): string | undefined => {
   const key = (c.config as { collection?: unknown }).collection;
@@ -75,12 +86,210 @@ export function todoCard(col: Collection, components: readonly Comp[]): Comp | n
 }
 
 /**
- * How a to-do row is finished from Home (records/mark-done.ts): the rule its Upcoming card's config gives on the
- * table's fields, or null when the table cannot (its status is not a select with the done value among its choices),
- * and then the row keeps its plain circle.
+ * How a to-do row is finished from Home (records/mark-done.ts): the rule its card's config gives on the table's fields.
+ * An Upcoming card's status select and done value (doneRule), or a template's to-do widget's done flag and when
+ * (flagRule, the same rule its own tick uses). Null when the table cannot (a status that is not a select with the done
+ * value among its choices, a widget without a boolean doneField, a widget that lists no to-dos), and then the row keeps
+ * its plain circle.
  */
 export function todoRule(col: Collection, card: Comp): DoneRule | null {
-  return doneRule(card.config as Partial<UpcomingConfig>, col.fields);
+  if (card.type !== "widget") return doneRule(card.config as Partial<UpcomingConfig>, col.fields);
+  const cfg = card.config as Partial<WidgetConfig>;
+  if (!BAND_ITEMS.includes(cfg.kind ?? "")) return null;
+  const flag = col.fields.find((f) => f.key === cfg.doneField);
+  if (flag?.type !== "boolean") return null;
+  return flagRule({ doneField: cfg.doneField, doneAtField: cfg.doneAtField }, col.fields);
+}
+
+/** The kinds of widget whose rows Home's band lists: a to-do's open items, else an entry list. */
+const BAND_ITEMS = ["open_items", "item_board"];
+
+/**
+ * The widget whose rows Home's band lists for a table, for an app made from a template: its open to-dos (the "Today"
+ * card's, else the board's), else its entry list ("Recent transactions"). Null for an app without one: the band keeps
+ * its own read (todoCard, else the summary's today).
+ */
+export function bandSource(col: Collection, components: readonly Comp[]): Comp | null {
+  const on = components.filter((c) => c.type === "widget" && collectionKey(c) === col.key);
+  const kind = (c: Comp) => (c.config as Partial<WidgetConfig>).kind ?? "";
+  for (const k of BAND_ITEMS) {
+    const found = on.find((c) => kind(c) === k);
+    if (found) return found;
+  }
+  return on.find((c) => kind(c) === "entries") ?? null;
+}
+
+/** The band's tones for a due badge (dueBand): late red, today amber, later grey, as the list badges draw them. */
+const BAND_TONE = { bad: "late", warn: "soon", neutral: "later" } as const;
+
+/**
+ * A row checked off on the band and on its way out (its check resting, then fading): the row as the band drew it and
+ * the ids drawn above it then (nearest last), so it stays in place through its fade even once a read no longer returns
+ * it (an open_items read leaves out done ones), below the nearest of them still drawn.
+ */
+export type LeavingRow = { item: TodayItem; above: readonly string[] };
+/** The rows leaving, by id. */
+export type Leaving = ReadonlyMap<string, LeavingRow>;
+/** Nothing leaving. */
+const NO_IDS: Leaving = new Map();
+
+/** The ids drawn above `id` in `list`, nearest last: where a row checked now goes back while it fades (withLeaving). */
+export function aboveOf(list: TodayList, id: string): string[] {
+  const at = list.items.findIndex((i) => i.id === id);
+  return at < 0 ? [] : list.items.slice(0, at).map((i) => i.id);
+}
+
+/**
+ * `list` with every leaving row it no longer holds put back as it was: right below the nearest row drawn above it
+ * that is still there (a leaving one put back too, so rows checked one after another keep their order), else first.
+ */
+export function withLeaving(list: TodayList, leaving: Leaving): TodayList {
+  if (leaving.size === 0) return list;
+  const items = [...list.items];
+  const shown = new Set(items.map((i) => i.id));
+  // Higher rows first (fewer above them), so a row's anchor that is leaving too is back before it.
+  const missing = [...leaving.entries()].filter(([id]) => !shown.has(id)).sort(([, a], [, b]) => a.above.length - b.above.length);
+  for (const [, { item, above }] of missing) {
+    let at = 0;
+    for (let k = above.length - 1; k >= 0; k--) {
+      const i = items.findIndex((x) => x.id === above[k]);
+      if (i >= 0) {
+        at = i + 1;
+        break;
+      }
+    }
+    items.splice(at, 0, item);
+  }
+  return { ...list, items };
+}
+
+/**
+ * The band's list from a widget's data: a to-do's open items, overdue first (openItems), each with its due badge ("1d
+ * ago", "Today", "Tomorrow"); an entry list's newest rows with their detail line and value ("Food · Cash", "RM 9.50").
+ */
+export function widgetList(
+  col: Collection,
+  widget: Comp,
+  data: WidgetData,
+  today: string,
+  now: string,
+  leaving: Leaving = NO_IDS,
+): TodayList {
+  const cfg = widget.config as WidgetConfig;
+  if (data.kind === "open_items" || data.kind === "item_board") {
+    // A row checked off here stays in place, as it was, while its check rests and it fades (`leaving`), though the
+    // cached item already reads done (the change shows at once in every widget); then the band lets it go.
+    // One the read no longer returns at all goes back from its snapshot, in its place (withLeaving).
+    const items = leaving.size ? data.items.map((i) => (i.done && leaving.has(i.id) ? { ...i, done: false } : i)) : data.items;
+    return withLeaving({
+      kind: "todo",
+      items: openItems(items, today).next.map((item) => {
+        const due = item.due ? dueBand(now, { date: item.due, time: item.time }) : null;
+        return {
+          id: item.id,
+          title: itemTitle(item, cfg, col),
+          meta: "",
+          trailing: due?.label ?? "",
+          late: due?.tone === "bad",
+          due: due ? BAND_TONE[due.tone] : undefined,
+        };
+      }),
+    }, leaving);
+  }
+  if (data.kind === "entries") {
+    return {
+      kind: "log",
+      items: data.rows.map((row) => {
+        const line = entryLine(row, cfg, col, data.related);
+        return { id: line.id, title: line.title, meta: line.meta, trailing: line.trailing };
+      }),
+    };
+  }
+  return { kind: "log", items: [] };
+}
+
+/**
+ * The entries a template app's band reads still hold, for pruning what the band hid (a row checked off, a row removed):
+ * a hidden id stays hidden only while some read still lists it (onlyHeld). For a to-do widget only its OPEN rows count:
+ * the widget's own and, only while the band is paging them (`paging`: the rows query is live), the table's pages'
+ * (openItemsFromRows). A disabled rows query keeps stale pages (shared with My data, persisted), which would hold a row
+ * checked off here as open for ever. So a to-do checked off here and later opened again (from the board's Done tab)
+ * is listed again once the server says it is done. An entry list holds every row it read.
+ */
+export function widgetHeld(
+  col: Collection,
+  widget: Comp,
+  data: WidgetData | null,
+  tableRows: readonly TableRow[],
+  paging: boolean,
+  leaving: Leaving = NO_IDS,
+): Set<string> {
+  // A row on its way out (checked here, its check resting and fading) is held until it has left (onLeft).
+  const ids = new Set<string>(leaving.keys());
+  if (data && (data.kind === "open_items" || data.kind === "item_board")) {
+    for (const r of data.items) if (!r.done) ids.add(r.id);
+    const cfg = widget.config as WidgetConfig;
+    if (paging && cfg.titleField && cfg.dueField && cfg.doneField) {
+      const dueType = col.fields.find((f) => f.key === cfg.dueField)?.type;
+      const fields = { titleField: cfg.titleField, dueField: cfg.dueField, doneField: cfg.doneField };
+      for (const r of openItemsFromRows(tableRows, fields, dueType)) ids.add(r.id);
+    }
+    return ids;
+  }
+  if (data?.kind === "entries") for (const r of data.rows) ids.add(r.id);
+  for (const r of tableRows) ids.add(r.id);
+  return ids;
+}
+
+/**
+ * A to-do widget's band list with the table's pages merged in (the band raised and paging past the widget's read):
+ * the widget's own rows, then the pages' open rows it does not list, all in due order (widgetList). The cached pages
+ * already show a check made here (useUpdateRecord patches them at once, and back on a refusal), so a to-do
+ * checked off with the band down is done in them when the band is raised, before they are read again.
+ */
+export function pagedTodoList(
+  col: Collection,
+  widget: Comp,
+  data: Extract<WidgetData, { kind: "open_items" | "item_board" }>,
+  tableRows: readonly TableRow[],
+  today: string,
+  now: string,
+  leaving: Leaving = NO_IDS,
+): TodayList {
+  const cfg = widget.config as WidgetConfig;
+  const listed = new Set(data.items.map((i) => i.id));
+  // A paged row on its way out stays as it was, open, like the widget's own (widgetList).
+  const rows =
+    leaving.size && cfg.doneField
+      ? tableRows.map((r) => (leaving.has(r.id) ? { ...r, data: { ...r.data, [cfg.doneField as string]: false } } : r))
+      : tableRows;
+  const dueType = col.fields.find((f) => f.key === cfg.dueField)?.type;
+  const rest =
+    cfg.titleField && cfg.dueField && cfg.doneField
+      ? openItemsFromRows(
+          rows,
+          { titleField: cfg.titleField, dueField: cfg.dueField, doneField: cfg.doneField },
+          dueType,
+          listed,
+        )
+      : [];
+  return widgetList(col, widget, { ...data, items: [...data.items, ...rest] }, today, now, leaving);
+}
+
+/**
+ * How many entries the band leaves out at rest, for its "↓ N more" line: everything its list stands for (`total`: the
+ * table's entries for an entry list, its open to-dos for a to-do list; null while unknown) less the rows it shows. Zero
+ * when none are left out, or the total is not known.
+ */
+export function moreCount(total: number | null | undefined, shown: number): number {
+  if (total == null || !Number.isFinite(total)) return 0;
+  return Math.max(0, Math.floor(total) - shown);
+}
+
+/** `s` without the ids `held` no longer holds (the same set when it keeps them all). */
+export function onlyHeld(s: ReadonlySet<string>, held: ReadonlySet<string>): ReadonlySet<string> {
+  if ([...s].every((id) => held.has(id))) return s;
+  return new Set([...s].filter((id) => held.has(id)));
 }
 
 export type TodayItem = {
@@ -96,8 +305,6 @@ export type TodayItem = {
   late?: boolean;
   /** A to-do's due badge tone (dueBadge: later, soon, late): its badge's colour. */
   due?: DueTone;
-  /** A to-do's stored status value (null for none): what an Undo of marking it done puts back. */
-  status?: string | null;
 };
 
 /** What the Today list holds: a to-do table's open tasks, or any other table's entries. Its head reads "Recently in <app>". */
@@ -124,7 +331,6 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
         trailingLabel: badge?.a11y,
         late: badge?.tone === "late",
         due: badge?.tone,
-        status: r.status,
       };
     }),
   };
@@ -189,15 +395,6 @@ function withDay(time: string | null, day: string | null, older: { day: string; 
   return time ? `${label}, ${time}` : label;
 }
 
-const MONTH_NAME = (() => {
-  try {
-    const f = new Intl.DateTimeFormat("en-MY", { month: "long", timeZone: "UTC" });
-    return (month: number) => f.format(new Date(Date.UTC(2026, month - 1, 1)));
-  } catch {
-    return (month: number) => MONTHS[month - 1];
-  }
-})();
-
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /**
@@ -208,7 +405,7 @@ export function homeDate(day: string): { weekday: string; date: string } {
   const [y, m, d] = day.split("-").map(Number);
   return {
     weekday: WEEKDAY_NAMES[new Date(Date.UTC(y, m - 1, d)).getUTCDay()],
-    date: `${d} ${MONTH_NAME(m)}`,
+    date: `${d} ${MONTH_NAMES[m - 1]}`,
   };
 }
 

@@ -86,14 +86,14 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_UR
 | --------------------- | --------------------------------------------------------------------------------------- |
 | `sign-in.yaml`        | dev session link → Apps tab                                                             |
 | `apps-grid.yaml`      | seeded grid → an app's Overview                                                         |
-| `app-views.yaml`      | every view type draws (Gym, Kedai, Money)                                               |
-| `records.yaml`        | My data: add two entries, delete, undo, delete                                          |
+| `app-views.yaml`      | every view type draws (Gym, Kedai, Finance)                                             |
+| `records.yaml`        | Data: add two entries, delete, undo, delete                                             |
 | `structure.yaml`      | tile menu, the app's Settings view, identity sheet                                      |
 | `edit-mode.yaml`      | the grid's edit menu                                                                    |
-| `notifications.yaml`  | Notifications by day, an app's Recordings                                               |
+| `notifications.yaml`  | Notifications by day                                                                    |
 | `settings.yaml`       | usage bars, Chats, Delete Account (opened, not done)                                    |
 | `templates.yaml`      | Settings → Templates gallery → a template's page                                        |
-| `capture-text.yaml`   | in Gym: "Type instead" → send → card "Saved to …" → its data, Recordings, Notifications |
+| `capture-text.yaml`   | in Gym: "Type instead" → send → card "Saved to …" → its data, Notifications            |
 | `capture-held.yaml`   | "twenty" → the held sheet opens → pick a place → saved → in Notifications               |
 | `capture-detail.yaml` | a Notifications row's detail sheet (stored data), a held row's picker                   |
 | `offline-outbox.yaml` | airplane mode → card "Waiting for a connection" → online → saved (Android only)         |

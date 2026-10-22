@@ -23,12 +23,15 @@ tags: [apps, structure]
     point: "75%,35%"
 - assertNotVisible:
     id: "component-menu-later"
+# The bar's gear opens Settings, headed by About and App Colour.
 - tapOn:
-    id: "app-view-structure"
+    id: "app-settings-button"
 - extendedWaitUntil:
     visible:
       id: "structure-view"
     timeout: 15000
+- assertVisible:
+    id: "app-colour"
 - takeScreenshot: SIM-M4-structure-1
 - swipe:
     start: 50%, 80%

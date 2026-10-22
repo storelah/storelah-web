@@ -9,9 +9,13 @@ import { APP_ROOT as ROOT, basename, join, read, relative, sources } from "../..
 
 const MOTION_MD = read(join(ROOT, "MOTION.md"));
 
-/** A file animates when it drives a value over time, mounts with a layout animation, or morphs a chart. */
+/**
+ * A file animates when it drives a value over time, mounts or unmounts with a layout animation, moves with a layout
+ * transition (Reanimated's `*Transition`, whatever prop or variable carries it), or morphs a chart. A plain prop named
+ * `layout` (a chart's "inline" or "fill") is not one.
+ */
 const ANIMATES =
-  /\b(withTiming|withSpring|withRepeat|withDecay|useFrameCallback)\(|new Keyframe\(|\b(entering|exiting|layout)=\{|type: "timing"/;
+  /\b(withTiming|withSpring|withRepeat|withDecay|useFrameCallback)\(|new Keyframe\(|\b(entering|exiting)=\{|\b(Linear|Fading|Sequenced|Jumping|Curved|EntryExit)Transition\b|type: "timing"/;
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -22,6 +26,14 @@ describe("MOTION.md", () => {
 
   it("finds the app's animations", () => {
     expect(animated.length).toBeGreaterThan(10);
+  });
+
+  it("counts a layout transition however it is passed, but not a plain prop named layout", () => {
+    expect(ANIMATES.test("<Animated.View layout={LinearTransition.duration(200)} />")).toBe(true);
+    expect(ANIMATES.test("const layout = reduced ? undefined : LinearTransition.duration(300);")).toBe(true);
+    expect(ANIMATES.test("<Animated.View entering={FADE_IN} />")).toBe(true);
+    expect(ANIMATES.test('<BarChart layout={inline ? "inline" : "fill"} />')).toBe(false);
+    expect(ANIMATES.test("<Bento layout={plan} />")).toBe(false);
   });
 
   it.each(animated.map((f) => [relative(ROOT, f), basename(f)]))("names %s", (_path, name) => {

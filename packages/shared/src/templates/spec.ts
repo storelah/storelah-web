@@ -22,7 +22,7 @@ import { validateAgainst, validateComponentConfig, validators, type Validator } 
 
 const bp = BlueprintSchema.properties;
 
-export const TEMPLATE_COMPONENT_TYPES: ComponentType[] = [...BUILDER_TYPES, "custom"];
+export const TEMPLATE_COMPONENT_TYPES: ComponentType[] = [...BUILDER_TYPES, "custom", "widget"];
 
 export const TemplateSpecSchema = Type.Object(
   {

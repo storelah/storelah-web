@@ -9,11 +9,13 @@
  *    left out, a task checked off between pages skips nothing, another tenant's card or a card that is not an Upcoming
  *    one is not found.
  *
- * Built from the To-dos template (src/lib/templates/defaults.ts) through applyBlueprint, as adopting it does.
+ * Built from a status-select to-do app (TODOS below: the Upcoming and Kanban To-dos template from before the widget
+ * templates replaced it) through applyBlueprint, as adopting a template does.
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -21,31 +23,51 @@ const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgr
 if (url) process.env.DATABASE_URL = url;
 
 async function load() {
-  const [{ db, withTenant }, t, drizzle, blueprint, defaults, spec, format, change, componentData] = await Promise.all([
+  const [{ db, withTenant }, t, drizzle, blueprint, spec, format, change, componentData] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
     import("@/lib/ai/blueprint"),
-    import("@/lib/templates/defaults"),
     import("@storelah/shared/templates/spec"),
     import("@/lib/format"),
     import("@/lib/record-change"),
     import("@/lib/component-data"),
   ]);
-  return { db, withTenant, t, ...drizzle, ...blueprint, ...defaults, ...spec, ...format, ...change, ...componentData };
+  return { db, withTenant, t, ...drizzle, ...blueprint, ...spec, ...format, ...change, ...componentData };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
+
+/** A to-do table whose Upcoming card finishes a task by its status select (doneValue "done"), over a 30-day window. */
+const choices = (...pairs: [string, string][]) => ({ choices: pairs.map(([value, label]) => ({ value, label })) });
+const TODOS: TemplateSpec = {
+  app: { name: "To-dos", slug: "todos", description: "Tasks by due date and status.", icon: "check", color: "purple", themed: true },
+  collections: [
+    {
+      key: "tasks",
+      label: "Tasks",
+      description: "Something to do: what, by when, how urgent and how far along.",
+      fields: [
+        { key: "task", label: "Task", type: "text", description: "What needs doing", options: {} },
+        { key: "due", label: "Due", type: "date", description: "Day it is due", options: {} },
+        { key: "priority", label: "Priority", type: "select", description: "How urgent", options: choices(["high", "High"], ["medium", "Medium"], ["low", "Low"]) },
+        { key: "status", label: "Status", type: "select", description: "Where it is", options: choices(["todo", "To do"], ["doing", "Doing"], ["done", "Done"]) },
+      ],
+    },
+  ],
+  components: [
+    { type: "upcoming", version: 1, title: "Due next", config: { collection: "tasks", dateField: "due", titleField: "task", subtitleField: "priority", statusField: "status", doneValue: "done", overdueDays: 30, limit: 8 } },
+    { type: "kanban", version: 1, title: "Board", config: { collection: "tasks", groupField: "status", titleField: "task", subtitleField: "priority", dateField: "due", order: "date_asc", perColumn: 5 } },
+  ],
+};
 
 /** One tenant with the To-dos app: its tasks table and the ids of its Upcoming and Kanban components. */
 type Todos = { tenantId: string; collectionId: string; upcomingId: string; kanbanId: string };
 
 async function todos(lib: Lib, name: string): Promise<Todos> {
-  const { db, withTenant, t, and, eq, DEFAULT_TEMPLATES, toBlueprint, applyBlueprint } = lib;
-  const template = DEFAULT_TEMPLATES.find((d) => d.slug === "todo-list");
-  assert.ok(template, "the To-dos template");
+  const { db, withTenant, t, and, eq, toBlueprint, applyBlueprint } = lib;
   const [tenant] = await db.insert(t.tenants).values({ name: `record-change ${name}` }).returning({ id: t.tenants.id });
   const tenantId = tenant.id;
-  const { appId } = await applyBlueprint(tenantId, "test", toBlueprint(template.spec));
+  const { appId } = await applyBlueprint(tenantId, "test", toBlueprint(TODOS));
   return withTenant(tenantId, async (tx) => {
     const [col] = await tx.select().from(t.collections).where(and(eq(t.collections.appId, appId), eq(t.collections.key, "tasks")));
     const comps = await tx.select().from(t.components).where(eq(t.components.appId, appId));

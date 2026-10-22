@@ -1,6 +1,6 @@
-# Notifications: the feed grouped by day shows the seeded capture; an app's Recordings view shows that app's captures.
+# Notifications: the feed grouped by day shows the seeded capture. (An app page has no Recordings view any more.)
 appId: com.storelah.app
-name: Notifications and Recordings
+name: Notifications
 tags: [notifications]
 ---
 - tapOn:
@@ -12,15 +12,6 @@ tags: [notifications]
 - assertNotVisible: "Couldn't load notifications"
 - assertVisible: ".*bench press.*"
 - takeScreenshot: SIM-M4-notifications
-- runFlow:
-    file: subflows/open-app.yaml
-    env:
-      SLUG: gym
-- tapOn:
-    id: "app-view-recordings"
-- extendedWaitUntil:
-    visible:
-      id: "log-.*"
-    timeout: 20000
-- assertNotVisible: "Couldn't load recordings"
-- takeScreenshot: SIM-M4-recordings
+# No Data button beside the dock here: it shows only while an app page is open.
+- assertNotVisible:
+    id: "app-data-button"

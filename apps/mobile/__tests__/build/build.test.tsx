@@ -45,7 +45,7 @@ jest.mock("expo-router", () => {
   return {
     Stack,
     Redirect: () => null,
-    useLocalSearchParams: () => ({ slug: "gym-dashboard" }),
+    useLocalSearchParams: () => ({ slug: "exercise" }),
     useIsFocused: () => true,
     useNavigation: () => mockNavigation,
     useRoute: () => mockRoute,
@@ -90,7 +90,7 @@ function template(over: Partial<Template> = {}): Template {
   };
 }
 
-const gym = template({ slug: "gym-dashboard", name: "Gym log" });
+const gym = template({ slug: "exercise", name: "Gym log" });
 const todo = template({ slug: "todo-list", name: "To-do list", starter: true, category: "habits" });
 const community = template({ slug: "budget", name: "Budget", isDefault: false, authorName: "Ada" });
 /** Listed nowhere Build reads: only its own read finds it. */
@@ -200,23 +200,23 @@ describe("pick grid", () => {
     expect(screen.getByText("Gym log")).toBeOnTheScreen();
     expect(screen.queryByText("Budget")).toBeNull();
     const names = screen.getAllByTestId(/^template-card-/).map((n) => n.props.testID);
-    expect(names).toEqual(["template-card-gym-dashboard", "template-card-todo-list"]);
-    fireEvent.press(screen.getByTestId("template-card-gym-dashboard"));
-    expect(mockPush).toHaveBeenCalledWith("/build/preview/gym-dashboard");
+    expect(names).toEqual(["template-card-todo-list", "template-card-exercise"]);
+    fireEvent.press(screen.getByTestId("template-card-exercise"));
+    expect(mockPush).toHaveBeenCalledWith("/build/preview/exercise");
     fireEvent.press(screen.getByTestId("build-browse"));
     expect(mockPush).toHaveBeenCalledWith("/templates");
   });
 
   it("rings the picked card and offers Create App and Customise; ✕ un-picks", async () => {
     serve();
-    useBuildPick.setState({ picked: { slug: "gym-dashboard", name: "Gym log" }, mode: "choose" });
+    useBuildPick.setState({ picked: { slug: "exercise", name: "Gym log" }, mode: "choose" });
     show(<BuildScreen />);
-    await screen.findByTestId("build-pick-picked-gym-dashboard");
+    await screen.findByTestId("build-pick-picked-exercise");
     expect(screen.getByTestId("build-chosen")).toBeOnTheScreen();
     expect(screen.getByLabelText("Gym log (picked), Track it, by Storelah, verified, 12 uses")).toBeOnTheScreen();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     fireEvent.press(screen.getByTestId("build-chosen-preview"));
-    expect(mockPush).toHaveBeenCalledWith("/build/preview/gym-dashboard");
+    expect(mockPush).toHaveBeenCalledWith("/build/preview/exercise");
     fireEvent.press(screen.getByTestId("build-unpick"));
     await waitFor(() => expect(screen.queryByTestId("build-chosen")).toBeNull());
     expect(useBuildPick.getState().picked).toBeNull();
@@ -264,7 +264,7 @@ describe("pick grid", () => {
 
   it("forgets the pick when Build closes", async () => {
     serve();
-    useBuildPick.setState({ picked: { slug: "gym-dashboard", name: "Gym log" }, mode: "choose" });
+    useBuildPick.setState({ picked: { slug: "exercise", name: "Gym log" }, mode: "choose" });
     const view = show(<BuildScreen />);
     await screen.findByTestId("build-chosen");
     view.unmount();
@@ -275,7 +275,7 @@ describe("pick grid", () => {
 describe("adopt", () => {
   it("makes the app as it is, then closes Build into the new app", async () => {
     serve();
-    useBuildPick.setState({ picked: { slug: "gym-dashboard", name: "Gym log" }, mode: "choose" });
+    useBuildPick.setState({ picked: { slug: "exercise", name: "Gym log" }, mode: "choose" });
     show(<BuildScreen />);
     fireEvent.press(await screen.findByTestId("build-create"));
     expect(await screen.findByText("Making your app from Gym log")).toBeOnTheScreen();
@@ -288,18 +288,18 @@ describe("adopt", () => {
     // While it is made, the grid and its empty line give way.
     expect(screen.queryByTestId("build-pick-empty")).toBeNull();
     await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps/gym-2"));
-    expect(calls()).toContain("POST /api/templates/gym-dashboard/adopt");
+    expect(calls()).toContain("POST /api/templates/exercise/adopt");
   });
 
   it("says why it could not, tries again, or goes back to the grid", async () => {
-    serve({ "POST /api/templates/gym-dashboard/adopt": () => json(400, { error: "You already have 20 apps." }) });
-    useBuildPick.setState({ picked: { slug: "gym-dashboard", name: "Gym log" }, mode: "choose" });
+    serve({ "POST /api/templates/exercise/adopt": () => json(400, { error: "You already have 20 apps." }) });
+    useBuildPick.setState({ picked: { slug: "exercise", name: "Gym log" }, mode: "choose" });
     show(<BuildScreen />);
     fireEvent.press(await screen.findByTestId("build-create"));
     await screen.findByText("You already have 20 apps.");
     expect(mockDismissTo).not.toHaveBeenCalled();
     fireEvent.press(screen.getByText("Try Again"));
-    await waitFor(() => expect(calls().filter((c) => c === "POST /api/templates/gym-dashboard/adopt")).toHaveLength(2));
+    await waitFor(() => expect(calls().filter((c) => c === "POST /api/templates/exercise/adopt")).toHaveLength(2));
     await screen.findByText("You already have 20 apps.");
     fireEvent.press(screen.getByTestId("build-adopt-other"));
     await screen.findByText("To-do list");
@@ -309,9 +309,9 @@ describe("adopt", () => {
   it("lets a read-only session look but not make an app", async () => {
     (useSession as jest.Mock).mockReturnValue({ state: "readOnly" });
     serve();
-    useBuildPick.setState({ picked: { slug: "gym-dashboard", name: "Gym log" }, mode: "customise" });
+    useBuildPick.setState({ picked: { slug: "exercise", name: "Gym log" }, mode: "customise" });
     show(<BuildScreen />);
-    await screen.findByTestId("build-pick-picked-gym-dashboard");
+    await screen.findByTestId("build-pick-picked-exercise");
     expect(screen.getByTestId("read-only-notice")).toBeOnTheScreen();
     expect(screen.getByTestId("build-chosen")).toBeOnTheScreen();
     expect(screen.queryByTestId("build-prompt")).toBeNull();
@@ -323,14 +323,14 @@ describe("adopt", () => {
 describe("preview sheet", () => {
   it("shows the template and picks it to choose, or to customise", async () => {
     serve();
-    show(<BuildPreview slug="gym-dashboard" />);
+    show(<BuildPreview slug="exercise" />);
     await screen.findByText("Gym log");
     expect(screen.getByText("What you'll store")).toBeOnTheScreen();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.getByText("Shown with sample entries")).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId("build-preview-use"));
     expect(useBuildPick.getState()).toMatchObject({
-      picked: { slug: "gym-dashboard", name: "Gym log" },
+      picked: { slug: "exercise", name: "Gym log" },
       mode: "choose",
     });
     expect(mockBack).toHaveBeenCalledTimes(1);
@@ -356,7 +356,7 @@ describe("preview sheet", () => {
 
   it("tries again after a failed load", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
-    show(<BuildPreview slug="gym-dashboard" />);
+    show(<BuildPreview slug="exercise" />);
     await screen.findByTestId("build-preview-error");
     serve();
     fireEvent.press(screen.getByText("Try Again"));
@@ -365,7 +365,7 @@ describe("preview sheet", () => {
 });
 
 describe("prompt", () => {
-  const picked = { slug: "gym-dashboard", name: "Gym log" };
+  const picked = { slug: "exercise", name: "Gym log" };
 
   it("sends the trimmed words once there are some, then clears the box", async () => {
     serve();

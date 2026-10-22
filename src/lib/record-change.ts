@@ -1,5 +1,6 @@
 /**
- * Changing some of an entry's values in place (PATCH /api/records/[id]; the phone's Home marks a to-do done with it).
+ * Changing some of an entry's values in place (PATCH /api/records/[id]): the phone's Home marks a to-do done with it,
+ * and a template's widgets tick a to-do off (its done flag and when), or any other partial edit.
  */
 import { and, eq, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
@@ -16,7 +17,8 @@ export type RecordChange = { ok: true; id: string } | { ok: false; errors: strin
  */
 export async function changeRecord(tenantId: string, id: string, patch: Readonly<Record<string, unknown>>): Promise<RecordChange | null> {
   return withTenant(tenantId, async (tx) => {
-    const [row] = await tx.select().from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, id))).limit(1);
+    // Locked until the change is written: two changes at once (a tick and its Undo) never lose one another's values.
+    const [row] = await tx.select().from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, id))).limit(1).for("update");
     if (!row) return null;
     const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.collectionId)));
     const known = new Set(fieldRows.map((f) => f.key));

@@ -41,7 +41,7 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
 }
 
 /**
- * No apps yet (a new account): Storelah's six featured templates to begin from, the same ones the Build page lists,
+ * No apps yet (a new account): Storelah's three featured templates to begin from, the same ones the Build page lists,
  * each opening the Build page with it picked, and a way on to the whole gallery.
  */
 async function NoAppsYet() {

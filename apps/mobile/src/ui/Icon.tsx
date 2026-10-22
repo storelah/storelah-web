@@ -37,6 +37,7 @@ import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
 import Sent02Icon from "@hugeicons/core-free-icons/Sent02Icon";
 import Share01Icon from "@hugeicons/core-free-icons/Share01Icon";
 import TextFontIcon from "@hugeicons/core-free-icons/TextFontIcon";
+import GridTableIcon from "@hugeicons/core-free-icons/GridTableIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
 import UserIcon from "@hugeicons/core-free-icons/UserIcon";
@@ -50,6 +51,7 @@ export const ICONS = {
   alert: Alert02Icon,
   apps: DashboardSquare01Icon,
   arrowUp: ArrowUp02Icon,
+  arrowDown: ArrowDown02Icon,
   arrowUpRight: ArrowUpRight01Icon,
   back: ArrowLeft01Icon,
   check: Tick02Icon,
@@ -85,6 +87,7 @@ export const ICONS = {
   settings: Settings01Icon,
   share: Share01Icon,
   signOut: Logout01Icon,
+  table: GridTableIcon,
   text: TextFontIcon,
   undo: Undo02Icon,
   voice: VoiceIcon,

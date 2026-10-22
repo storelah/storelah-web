@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { CaptureQueue } from "@storelah/shared/capture/queue-core";
 
-import { dockBottom, ORB_SIZE, TAB_BAR_HEIGHT } from "@/features/shell/FloatingTabBar";
+import { BADGE_INSET, DOCK_HEIGHT, dockBottom, ORB_BADGE, ORB_SIZE } from "@/features/shell/FloatingTabBar";
 import { qk } from "@/lib/api/queries/keys";
 import { invalidateRecords } from "@/lib/api/queries/records";
 import { useSession } from "@/lib/auth/session";
@@ -282,7 +282,7 @@ export function DockOrb() {
         >
           <View pointerEvents="none" style={styles.badgeFill} />
           <DarkInkProvider>
-            <Icon name="text" size={16} tone="ink2" strokeWidth={1.8} />
+            <Icon name="text" size={14} tone="ink" strokeWidth={1.8} />
           </DarkInkProvider>
         </PressableScale>
       ) : null}
@@ -297,7 +297,7 @@ export function DockOverlay() {
   const cards = useCaptureCards(queue);
   const note = useDockStore((s) => s.note);
   const insets = useSafeAreaInsets();
-  const above = TAB_BAR_HEIGHT + dockBottom(insets.bottom) + SPACE.sm;
+  const above = DOCK_HEIGHT + dockBottom(insets.bottom) + SPACE.sm;
   // Home draws the listening state in its band, and the capture rows in its Today card while that card is there.
   const home = useHomeFocused();
   const rows = useHomeRows();
@@ -337,8 +337,6 @@ export function DockOverlay() {
   );
 }
 
-const BADGE = 32;
-
 // The waveform follows the veil in, so its words never sit on the unblurred page; it leaves faster than it came.
 const WAVE_IN = new Keyframe({
   0: { opacity: 0, transform: [{ translateY: 12 }] },
@@ -356,12 +354,13 @@ const WAVE_OUT = new Keyframe({
 
 const styles = StyleSheet.create({
   orbSlot: { alignItems: "center", justifyContent: "center" },
+  // On the orb's top-right edge (FloatingTabBar BADGE_INSET); PressableScale grows its touch to MIN_TARGET.
   badge: {
     position: "absolute",
-    top: -SPACE.xs,
-    right: -BADGE / 2 - SPACE.xs,
-    width: BADGE,
-    height: BADGE,
+    top: BADGE_INSET,
+    right: BADGE_INSET,
+    width: ORB_BADGE,
+    height: ORB_BADGE,
     borderRadius: RADII.pill,
     borderCurve: "continuous",
     alignItems: "center",
@@ -376,7 +375,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    backgroundColor: DARK_INK.bg,
+    backgroundColor: DARK_INK.surface2,
     borderColor: DARK_INK.line,
   },
   dim: { opacity: 0.4 },

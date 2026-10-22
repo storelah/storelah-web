@@ -106,7 +106,7 @@ let backHandlers: (() => boolean | null | undefined)[] = [];
 /** A page that keeps A first, as Renderer keeps filter chips above the first card they narrow. */
 const A_FIRST: Arrange = (ids) => [A, ...ids.filter((id) => id !== A)];
 
-function show(arrange?: Arrange) {
+function show(arrange?: Arrange, stack?: { gap: number }) {
   client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: Infinity, gcTime: Infinity },
@@ -119,7 +119,7 @@ function show(arrange?: Arrange) {
     <QueryClientProvider client={client}>
       <SafeAreaProvider initialMetrics={METRICS}>
         <PortalScope>
-          <SortableBento slug="gym" tiles={tiles()} arrange={arrange} onDragging={onDragging} />
+          <SortableBento slug="gym" tiles={tiles()} arrange={arrange} onDragging={onDragging} stack={stack} />
         </PortalScope>
       </SafeAreaProvider>
     </QueryClientProvider>,
@@ -238,6 +238,22 @@ describe("ordering helpers", () => {
 });
 
 describe("SortableBento", () => {
+  it("stacks a widget page's cards full width, 12 pt apart, and a hold opens the same menu that saves its moves", async () => {
+    fetchMock.mockResolvedValue(json(200, { ok: true }));
+    show(undefined, { gap: 12 });
+    // A column, not a bento: every card its own full-width row.
+    expect(screen.queryByTestId("bento")).toBeNull();
+    expect(screen.getByTestId("widget-stack")).toHaveStyle({ gap: 12 });
+    for (const id of [A, B, C]) expect(screen.getByTestId(`stack-item-${id}`)).toBeOnTheScreen();
+    await hold(A);
+    expect(screen.getByTestId(`component-menu-${A}`)).toBeOnTheScreen();
+    expect(screen.getByRole("menuitem", { name: "Move Earlier" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole("menuitem", { name: "Move Later" }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toEqual({ path: "/api/apps/gym/components/order", method: "PUT", body: { ids: [B, A, C] } });
+  });
+
   it("a hold opens the tile's menu; Move Later saves the new order", async () => {
     fetchMock.mockResolvedValue(json(200, { ok: true }));
     const onDragging = show();

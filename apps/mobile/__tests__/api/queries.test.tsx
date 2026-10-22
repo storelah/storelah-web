@@ -2,6 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
+import { donePatch, flagItem, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
+import type { WidgetData } from "@storelah/shared/widgets/data";
+import { openLeft } from "@storelah/shared/widgets/derive";
+
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { serverNow, unsavedOf, useCaptures, useUnsavedCount } from "@/lib/api/queries/captures";
@@ -9,6 +13,7 @@ import { useComponentData, useOverviewData } from "@/lib/api/queries/data";
 import { useAddColumn, useRemoveColumn } from "@/lib/api/queries/fields";
 import { qk } from "@/lib/api/queries/keys";
 import { useMe } from "@/lib/api/queries/me";
+import { useUpdateRecord } from "@/lib/api/queries/records";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -136,4 +141,210 @@ describe("column changes", () => {
       expect([stale(qk.apps), stale(qk.app("gym")), stale(qk.app("reads"))]).toEqual([true, true, false]);
     },
   );
+});
+
+describe("useUpdateRecord: a change shown at once in the collection's cached pages", () => {
+  const row = (id: string, done: boolean) => ({ id, seq: 1, source: "form", data: { title: id, done } });
+  const pages = () => ({
+    pages: [
+      { rows: [row("a", false), row("b", false)], nextCursor: "c1" },
+      { rows: [row("x", false)], nextCursor: null },
+    ],
+    pageParams: [null, "c1"],
+  });
+  type Pages = ReturnType<typeof pages>;
+  function setup() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    client.setQueryData(qk.collectionRows("col1"), pages());
+    const hook = renderHook(() => useUpdateRecord(), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    const rows = () => client.getQueryData<Pages>(qk.collectionRows("col1"))!.pages.flatMap((p) => p.rows);
+    return { client, hook, rows };
+  }
+
+  it("patches the row in the pages before the server answers; the other rows stay, and Undo opens it again", async () => {
+    const { hook, rows } = setup();
+    let answer!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)));
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: { done: true } });
+    });
+    await waitFor(() => expect(rows().find((r) => r.id === "x")?.data.done).toBe(true));
+    expect(rows().map((r) => [r.id, r.data.done])).toEqual([["a", false], ["b", false], ["x", true]]);
+    await act(async () => {
+      answer(new Response(JSON.stringify({ ok: true, id: "x" }), { status: 200, headers: { "content-type": "application/json" } }));
+      await pending;
+    });
+    // Nothing observes the pages here, so the invalidation leaves them as patched: the other rows are still there.
+    expect(rows().map((r) => r.id)).toEqual(["a", "b", "x"]);
+    // Undo: the undone patch puts it back open.
+    respond(200, { ok: true, id: "x" });
+    await act(async () => {
+      await hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: { done: false } });
+    });
+    expect(rows().find((r) => r.id === "x")?.data.done).toBe(false);
+  });
+
+  it("puts the pages back when the server refuses", async () => {
+    const { hook, rows } = setup();
+    respond(422, { ok: false, error: "Not valid", errors: [] });
+    await act(async () => {
+      await hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: { done: true } }).catch(() => undefined);
+    });
+    expect(rows().find((r) => r.id === "x")?.data.done).toBe(false);
+  });
+});
+
+describe("useUpdateRecord: overlapping changes take back only their own row", () => {
+  const row = (id: string) => ({ id, seq: 1, source: "form", data: { title: id, done: false, done_at: null } });
+  const item = (id: string) => ({ id, title: id, due: null, time: null, done: false, doneAt: null });
+  type Pages = { pages: { rows: ReturnType<typeof row>[] }[] };
+  type Board = { kind: "item_board"; items: (ReturnType<typeof item> & { ticked?: boolean })[] };
+  function setup() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    client.setQueryData(qk.collectionRows("col1"), { pages: [{ rows: [row("x"), row("y")], nextCursor: null }], pageParams: [null] });
+    client.setQueryData(qk.appData("todo", []), {
+      components: { w: { ok: true, data: { kind: "item_board", items: [item("x"), item("y")], total: 2, any: true } } },
+      today: "2026-10-21",
+      filters: [],
+    });
+    const wrap = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const a = renderHook(() => useUpdateRecord(), { wrapper: wrap });
+    const b = renderHook(() => useUpdateRecord(), { wrapper: wrap });
+    const pageDone = () =>
+      Object.fromEntries(client.getQueryData<Pages>(qk.collectionRows("col1"))!.pages[0].rows.map((r) => [r.id, r.data.done]));
+    const boardDone = () =>
+      Object.fromEntries(
+        (client.getQueryData<{ components: { w: { data: Board } } }>(qk.appData("todo", []))!.components.w.data.items).map(
+          (i) => [i.id, [i.done, i.ticked ?? false]],
+        ),
+      );
+    const rowsInvalidated = () => client.getQueryState(qk.collectionRows("col1"))?.isInvalidated;
+    // How many times the collection was read again (invalidateRecords invalidates it by its prefix).
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+    const reads = () =>
+      invalidate.mock.calls.filter(([f]) => JSON.stringify((f as { queryKey?: unknown })?.queryKey) === JSON.stringify(qk.collection("col1"))).length;
+    return { a, b, pageDone, boardDone, rowsInvalidated, reads };
+  }
+  const reply = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const tick = (id: string) => ({ id, collectionId: "col1", data: { done: true, done_at: "2026-10-21T10:00:00+08:00" }, item: { done: true, doneAt: "2026-10-21T10:00:00+08:00" } });
+
+  it("X refused while Y goes through: Y stays done in the pages and the Overview, X goes back; one read, after the last", async () => {
+    const { a, b, pageDone, boardDone, rowsInvalidated, reads } = setup();
+    let answerX!: (r: Response) => void;
+    let answerY!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answerX = r)));
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answerY = r)));
+    let px!: Promise<unknown>;
+    let py!: Promise<unknown>;
+    act(() => {
+      px = a.result.current.mutateAsync(tick("x")).catch(() => "refused");
+    });
+    await waitFor(() => expect(pageDone().x).toBe(true));
+    act(() => {
+      py = b.result.current.mutateAsync(tick("y"));
+    });
+    await waitFor(() => expect(pageDone()).toEqual({ x: true, y: true }));
+    await act(async () => {
+      answerX(reply(422, { ok: false, error: "Not valid", errors: [] }));
+      await px;
+    });
+    expect(pageDone()).toEqual({ x: false, y: true });
+    expect(boardDone()).toEqual({ x: [false, false], y: [true, true] });
+    // Y is still on its way: X's settling does not read the table again (that read could take Y's tick back).
+    expect(rowsInvalidated()).toBe(false);
+    await act(async () => {
+      answerY(reply(200, { ok: true, id: "y" }));
+      await py;
+    });
+    expect(pageDone()).toEqual({ x: false, y: true });
+    expect(rowsInvalidated()).toBe(true);
+    expect(reads()).toBe(1);
+  });
+
+  it("both refused: both go back, and the collection is read again once", async () => {
+    const { a, b, pageDone, boardDone, rowsInvalidated, reads } = setup();
+    respond(422, { ok: false, error: "Not valid", errors: [] });
+    respond(422, { ok: false, error: "Not valid", errors: [] });
+    await act(async () => {
+      await Promise.all([
+        a.result.current.mutateAsync(tick("x")).catch(() => undefined),
+        b.result.current.mutateAsync(tick("y")).catch(() => undefined),
+      ]);
+    });
+    expect(pageDone()).toEqual({ x: false, y: false });
+    expect(boardDone()).toEqual({ x: [false, false], y: [false, false] });
+    expect(rowsInvalidated()).toBe(true);
+    expect(reads()).toBe(1);
+  });
+
+  it.each([200, 422])("two changes answered in the same task (%i): the collection is read again exactly once", async (status) => {
+    const { a, b, rowsInvalidated, reads } = setup();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const body = status === 200 ? { ok: true, id: "x" } : { ok: false, error: "Not valid", errors: [] };
+    fetchMock.mockImplementation(() => gate.then(() => reply(status, body)));
+    let both!: Promise<unknown>;
+    act(() => {
+      both = Promise.all([
+        a.result.current.mutateAsync(tick("x")).catch(() => undefined),
+        b.result.current.mutateAsync(tick("y")).catch(() => undefined),
+      ]);
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(reads()).toBe(0);
+    await act(async () => {
+      release();
+      await both;
+    });
+    expect(rowsInvalidated()).toBe(true);
+    expect(reads()).toBe(1);
+  });
+});
+
+describe("useUpdateRecord with the band's check: the sheet's to-do card shows it at once", () => {
+  it("a check with flagItem marks the item done in the cached Overview (one fewer left), and Undo opens it again", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const open = (id: string) => ({ id, title: id, due: "2026-10-21", time: null, done: false, doneAt: null });
+    client.setQueryData(qk.appData("todo", []), {
+      components: { w: { ok: true, data: { kind: "open_items", items: [open("x"), open("y")], total: 2, any: true } } },
+      today: "2026-10-21",
+      filters: [],
+    });
+    const hook = renderHook(() => useUpdateRecord(), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    type Open = Extract<WidgetData, { items: unknown }>;
+    const card = () => client.getQueryData<{ components: { w: { data: Open } } }>(qk.appData("todo", []))!.components.w.data;
+    const rule = flagRule({ doneField: "done", doneAtField: "done_at" })!;
+    // The band's check (TodayCard markDone): the patch, and the item it leaves.
+    const data = donePatch(rule, "2026-10-21T10:00:00+08:00");
+    let answer!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)));
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data, item: flagItem(rule, data) });
+    });
+    // Before the server answers: done in the sheet's card, one fewer left.
+    await waitFor(() => expect(card().items[0].done).toBe(true));
+    expect(card().items[0].doneAt).toBe("2026-10-21T10:00:00+08:00");
+    expect(openLeft(card())).toBe(1);
+    await act(async () => {
+      answer(new Response(JSON.stringify({ ok: true, id: "x" }), { status: 200, headers: { "content-type": "application/json" } }));
+      await pending;
+    });
+    // Undo (TodayCard onUndo): open again at once.
+    const back = undonePatch(rule, null);
+    respond(200, { ok: true, id: "x" });
+    await act(async () => {
+      await hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: back, item: flagItem(rule, back) });
+    });
+    expect([card().items[0].done, card().items[0].doneAt]).toEqual([false, null]);
+    expect(openLeft(card())).toBe(2);
+  });
 });

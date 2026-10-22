@@ -6,6 +6,7 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { and, eq } from "drizzle-orm";
 import { BlueprintSchema, lintBlueprint as lintShared, type Blueprint } from "@storelah/shared/build/blueprint";
+import { KeptValuesSchema, type KeptThreshold, type KeptValues } from "@storelah/shared/build/carry-widgets";
 import * as t from "@/lib/db/schema";
 import { withTenant } from "@/lib/db/client";
 import { validateComponentConfig } from "@/lib/registry/validate";
@@ -30,7 +31,11 @@ export const lintBlueprint = (bp: Blueprint): string[] => lintShared(bp, validat
  * What the model replies with: the person's need first (pain point, decision, rules; src/lib/ai/need.ts), then the
  * blueprint. JSON is written in order, so the tables and components are designed after the need is spelled out.
  */
-const BlueprintReplySchema = Type.Object({ need: NeedSchema, ...BlueprintSchema.properties }, { additionalProperties: false });
+const BlueprintReplySchema = Type.Object(
+  // `kept`: from a template, the person's numbers for its kept cards (their budget, their weekly goal), by title.
+  { need: NeedSchema, ...BlueprintSchema.properties, kept: Type.Optional(KeptValuesSchema) },
+  { additionalProperties: false },
+);
 type BlueprintReply = Static<typeof BlueprintReplySchema>;
 
 /** One app build, prompt to validated blueprint, as one LangSmith run in STORELAH-BUILD-APP. */
@@ -43,9 +48,22 @@ export type BuildStep = (label: string) => void;
  * What a build starts from when the conversation began with a template: its name, its blueprint (designed views left
  * out: a build cannot make those) and the tables the person agreed to in the chat, if any were shown.
  */
-export type BlueprintBase = { name: string; blueprint: Blueprint; agreed: Structure | null };
+export type BlueprintBase = {
+  name: string;
+  blueprint: Blueprint;
+  agreed: Structure | null;
+  /**
+   * The template's own cards left out of `blueprint` and put back after the build (its widgets): each by title, with
+   * the limit or goal it holds now, which the reply's `kept` may set from the person's numbers.
+   */
+  kept?: KeptThreshold[];
+};
 
-async function generateBlueprintInner(prompt: string, onStep?: BuildStep, base?: BlueprintBase): Promise<{ blueprint: Blueprint; need: Need; attempts: number }> {
+async function generateBlueprintInner(
+  prompt: string,
+  onStep?: BuildStep,
+  base?: BlueprintBase,
+): Promise<{ blueprint: Blueprint; need: Need; attempts: number; kept: KeptValues }> {
   onStep?.(base ? `Starting from ${base.name}, then fitting it to how you work` : "Working out what you need, then the tables and components");
   // Logged as app building, also when the build chat's build_app tool runs it inside a chat turn.
   const { value, attempts } = await withUsageStep("blueprint", () => generateValidatedJson<BlueprintReply>({
@@ -59,8 +77,8 @@ async function generateBlueprintInner(prompt: string, onStep?: BuildStep, base?:
     onRepair: (errors) => onStep?.(`Fixing ${errors.length === 1 ? "1 problem" : `${errors.length} problems`} the checks found`),
   }), "build_app");
   onStep?.("Checked against the component registry");
-  const { need, ...blueprint } = value;
-  return { blueprint, need, attempts };
+  const { need, kept = [], ...blueprint } = value;
+  return { blueprint, need, attempts, kept };
 }
 
 /**

@@ -51,11 +51,12 @@ const WORDMARK_H = 16;
 const NO_FILTERS: readonly string[] = [];
 
 /**
- * The sheet's spacing, from the tokens: its inset at the sides (SHEET_INSET), one step between the date, each glance
- * card and "Open <app>" (GLANCE.stack), and the rounded foot under "Open <app>".
+ * The sheet's spacing, from the tokens: its inset at the sides (SHEET_INSET), one step between the date and the glance
+ * and between its cards (GLANCE.stack), and the same room (GLANCE.around) above "Open <app>" and under it to the
+ * sheet's rounded foot.
  */
 const SHEET_INSET = SPACE.md;
-const SHEET_FOOT = SPACE.sm + SPACE.xs;
+const SHEET_FOOT = GLANCE.around;
 /** "Open <app>": a full-width button as grey as a glance card, at the 44 pt touch height. */
 const MORE_HEIGHT = 44;
 /** The sheet's bottom corners (the design's 36 pt). */
@@ -268,7 +269,8 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: SHEET_RADIUS,
     borderCurve: "continuous",
   },
-  // The date, the glance and "Open <app>", one step (GLANCE.stack) apart; the glance takes what the others leave.
+  // The date and the glance one step (GLANCE.stack) apart, "Open <app>" GLANCE.around under the glance; the glance
+  // takes what the others leave.
   body: { flex: 1, gap: GLANCE.stack },
   // The day on the left; the wordmark on the right, centred on the weekday's line. At the default text size it is
   // SHEET_HEADER_HEIGHT tall, so the glance starts at SHEET_GLANCE_TOP, where an app page anchors its card; under
@@ -296,6 +298,7 @@ const styles = StyleSheet.create({
   stack: { gap: GLANCE.stack },
   nothing: { paddingVertical: SPACE.lg, textAlign: "center" },
   more: {
+    marginTop: GLANCE.around - GLANCE.stack,
     height: MORE_HEIGHT,
     flexDirection: "row",
     alignItems: "center",

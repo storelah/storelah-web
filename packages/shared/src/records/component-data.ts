@@ -3,6 +3,7 @@
 // on the server. Every day is a local YYYY-MM-DD string in the app time zone.
 import type { PendingEntry } from "../domain/dto";
 import type { PageFilter } from "./filters";
+import type { WidgetData } from "../widgets/data";
 import type { DayRange } from "./shape";
 
 /**
@@ -94,6 +95,7 @@ export type ComponentDataByType = {
   kanban: { groups: RowGroup[]; sums?: Record<string, number> };
   filter_chips: { choices: { value: string; label: string }[]; counts?: Record<string, number> };
   custom: Record<string, CustomResult>;
+  widget: WidgetData;
 };
 export type ComponentData = ComponentDataByType[keyof ComponentDataByType];
 

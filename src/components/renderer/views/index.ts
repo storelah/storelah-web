@@ -18,6 +18,7 @@ import { streakView } from "./streak";
 import { summaryCardView } from "./summary_card";
 import { tableView } from "./table";
 import { upcomingView } from "./upcoming";
+import { widgetView } from "./widget";
 import type { ComponentView } from "./view";
 
 export type { ComponentView, LoadCtx, RelatedCol, RenderCtx, ViewMode } from "./view";
@@ -38,6 +39,7 @@ const VIEWS: { [K in ComponentType]: ComponentView<ConfigOf<K>> } = {
   kanban: kanbanView,
   filter_chips: filterChipsView,
   custom: customView,
+  widget: widgetView,
 };
 
 const ERASED = new Map<string, ComponentView<unknown>>(Object.entries(VIEWS));

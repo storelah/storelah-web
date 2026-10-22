@@ -1,11 +1,10 @@
 /**
  * Storelah's default templates, seeded by scripts/templates-seed.ts (tenant_id null, author "Storelah"): the specific
- * templates (a worked case each) and, at the end, the starters (general bases). The galleries list only six of them
- * (FEATURED_TEMPLATE_SLUGS in packages/shared/src/templates/gallery.ts: Gym, To-dos, Work list, Finance, Medication,
- * Booth orders); the rest stay seeded and published, so apps made from them and links to them keep working. Each is a
- * full TemplateSpec that passes lintBlueprint and the registry with no warnings, built to show the newer components
- * (goal, streak, leaderboard, heatmap, burndown, funnel, upcoming, kanban, filter chips, charts with series, summary
- * cards with a comparison) plus one designed view where it adds something no component draws.
+ * templates (a worked case each) and the starters (general bases). The galleries list only three of them
+ * (FEATURED_TEMPLATE_SLUGS in packages/shared/src/templates/gallery.ts: Finance, To-do list, Exercise), each built from
+ * widgets (src/lib/registry/types/widget.ts): cards configured by data, drawn by the generic widget renderer. The rest
+ * stay seeded and published, so apps made from them and links to them keep working. Each is a full TemplateSpec that
+ * passes lintBlueprint and the registry with no warnings.
  */
 import type { TemplateCategory } from "@/lib/db/schema";
 import type { CustomConfig } from "@/lib/registry/custom";
@@ -86,39 +85,6 @@ const pillScheduleView: CustomConfig = {
           ],
         },
         { type: "text", text: "{medicine}", muted: true },
-      ],
-    },
-  ],
-};
-
-/** Savings jars: per jar, an icon by kind, what is still to save and a badge once it is full. */
-const savingsJarsView: CustomConfig = {
-  collection: "jars",
-  wide: false,
-  queries: [
-    { name: "saved", kind: "value", aggregate: "sum", field: "saved" },
-    { name: "jars", kind: "rows", limit: 6 },
-  ],
-  blocks: [
-    { type: "text", text: "{saved} saved across every jar.", muted: true },
-    {
-      type: "repeat",
-      rows: "jars",
-      columns: 3,
-      items: [
-        {
-          type: "icon",
-          icon: "piggy_bank",
-          cases: [
-            { field: "kind", equals: "travel", icon: "plane" },
-            { field: "kind", equals: "home", icon: "home" },
-            { field: "kind", equals: "gift", icon: "gift" },
-          ],
-        },
-        { type: "heading", text: "{goal}" },
-        { type: "stat", label: "Still to save", value: { op: "sub", a: { field: "target" }, b: { field: "saved" } }, format: "auto" },
-        { type: "progress", label: "Saved", value: { field: "saved" }, max: { field: "target" }, style: "bar", format: "percent" },
-        { type: "badge", text: "Jar full", tone: "ok", when: { value: { field: "saved" }, op: "gte", than: { field: "target" } } },
       ],
     },
   ],
@@ -311,52 +277,70 @@ const gym: DefaultTemplate = {
   },
 };
 
+/** Finance's monthly budget: both widgets that read it (the month's total and the per-day limit) carry the same `limit`. */
+export const FINANCE_BUDGET = 3000;
+
 const finance: DefaultTemplate = {
   slug: "personal-finance",
   name: "Finance",
-  description: "Spending against a budget, bills and savings.",
-  goodFor: "Anyone living on a monthly budget who also has bills to pay on time and a few things to save up for.",
+  description: "Spending against a monthly budget: how much is left, the last 7 days and where it goes.",
+  goodFor: "Anyone living on a monthly budget who wants to see at a glance how much is left and what each day cost.",
   category: "money",
   spec: {
-    app: { name: "Money", slug: "money", description: "Spending, bills and savings jars.", icon: "wallet", iconColor: "green", color: "green", themed: true },
+    app: { name: "Finance", slug: "finance", description: "Spending against a RM 3,000 monthly budget.", icon: "wallet", iconColor: "green", color: "green", themed: true },
     collections: [
-      col("expenses", "Expenses", "Money spent on one thing: what, how much, which category, how it was paid and where.", [
+      col("expenses", "Expenses", 'Money spent on one thing, such as "nasi lemak RM 8.50 cash" or "Grab to work 14 ringgit": the day, what, how much, which category, how it was paid, and a note.', [
         f("date", "Date", "date", "Day of the spend", now),
-        f("item", "Item", "text", "What was bought"),
+        f("item", "What", "text", "What the money was spent on, e.g. groceries"),
         f("amount", "Amount", "currency", "Amount in ringgit, digits only", myr),
-        f("category", "Category", "select", "Spending category", choices(["food", "Food"], ["transport", "Transport"], ["bills", "Bills"], ["shopping", "Shopping"], ["fun", "Fun"], ["health", "Health"])),
-        f("payment", "Paid by", "select", "How it was paid", choices(["card", "Card"], ["ewallet", "E-wallet"], ["cash", "Cash"])),
-        f("where", "Where", "location", 'Where it was spent, as said, e.g. "Village Park"; otherwise where the phone was'),
-      ]),
-      col("bills", "Bills", "A bill to pay by a due date: who, how much, and whether it is paid.", [
-        f("payee", "Bill", "text", "Who the bill is from, e.g. TNB"),
-        f("amount", "Amount", "currency", "Amount due in ringgit", myr),
-        f("due", "Due", "date", "Day the bill is due"),
-        f("status", "Status", "select", "Paid or not yet", choices(["unpaid", "Unpaid"], ["paid", "Paid"])),
-      ]),
-      col("jars", "Savings jars", "A savings goal: what it is for, the target and how much is saved so far.", [
-        f("goal", "Goal", "text", "What the money is for"),
-        f("kind", "Kind", "select", "Kind of goal", choices(["travel", "Travel"], ["home", "Home"], ["gift", "Gift"], ["tech", "Tech"])),
-        f("saved", "Saved", "currency", "Saved so far in ringgit", myr),
-        f("target", "Target", "currency", "Amount to reach in ringgit", myr),
-        f("updated", "Updated", "date", "Day the amount was last updated"),
+        f(
+          "category",
+          "Category",
+          "select",
+          "Spending category",
+          choices(["food", "Food"], ["transport", "Transport"], ["bills", "Bills"], ["shopping", "Shopping"], ["fun", "Fun"], ["health", "Health"], ["other", "Other"]),
+        ),
+        f("payment", "Paid by", "select", 'How it was paid: "Touch \'n Go" or "GrabPay" is E-wallet, a transfer is Online banking', choices(["cash", "Cash"], ["card", "Card"], ["ewallet", "E-wallet"], ["online_banking", "Online banking"])),
+        notes(),
       ]),
     ],
     components: [
-      c("summary_card", "Spent this month", { collection: "expenses", label: "Spent this month", aggregate: "sum", field: "amount", period: "month", compare: "previous", goodDirection: "down" }),
-      c("burndown", "Monthly budget", { collection: "expenses", field: "amount", dateField: "date", budget: 3000, period: "month" }),
-      c("goal", "Spending limit", { collection: "expenses", aggregate: "sum", field: "amount", period: "month", target: 3000, direction: "down", style: "gauge", label: "Spent" }),
-      c("filter_chips", "Category", { collection: "expenses", field: "category" }),
-      c("chart", "Where it goes", { collection: "expenses", kind: "pie", x: { field: "category", bucket: "value" }, y: { aggregate: "sum", field: "amount" } }),
-      c("chart", "Weekly spending", { collection: "expenses", kind: "bar", x: { field: "date", bucket: "week" }, y: { aggregate: "sum", field: "amount" }, series: "payment", stack: "grouped" }),
-      c("leaderboard", "Biggest spends this month", { collection: "expenses", groupBy: "item", aggregate: "sum", field: "amount", period: "month", limit: 5 }),
-      c("heatmap", "Spending days", { collection: "expenses", layout: "year", dateField: "date", aggregate: "sum", field: "amount" }),
-      c("upcoming", "Bills due", { collection: "bills", dateField: "due", titleField: "payee", subtitleField: "amount", statusField: "status", doneValue: "paid", overdueDays: 30, limit: 6 }),
-      c("custom", "My jars", savingsJarsView as unknown as Record<string, unknown>),
+      c("widget", "Spent this month", {
+        collection: "expenses",
+        kind: "total",
+        aggregate: "sum",
+        field: "amount",
+        period: "month",
+        compare: "previous",
+        goodDirection: "down",
+        status: "trend",
+        limit: FINANCE_BUDGET,
+        home: { order: 1, caption: ["of_limit", "days_left"] },
+        page: { title: "{month}", unit: " spent", caption: ["of_limit", "left", "days_left"] },
+      }),
+      c("widget", "Last 7 days", {
+        collection: "expenses",
+        kind: "daily_bars",
+        aggregate: "sum",
+        field: "amount",
+        days: 7,
+        limit: FINANCE_BUDGET,
+        status: "per_day_limit",
+        home: { order: 2, valueLabels: "today", height: 72 },
+        page: { valueLabels: "all", height: 120 },
+      }),
+      c("widget", "By category", { collection: "expenses", kind: "group_share", groupBy: "category", aggregate: "sum", field: "amount", period: "month", page: { rows: 4 } }),
+      c("widget", "Recent transactions", {
+        collection: "expenses",
+        kind: "entries",
+        titleField: "item",
+        metaFields: ["category", "payment"],
+        trailingField: "amount",
+        groupByDay: true,
+        page: { rows: 20, bare: true },
+      }),
       c("form", "Add expense", { collection: "expenses", submitLabel: "Add expense" }),
-      c("form", "Add bill", { collection: "bills", submitLabel: "Add bill" }),
-      c("form", "Add jar", { collection: "jars", submitLabel: "Save jar" }),
-      c("table", "Recent spending", { collection: "expenses", columns: ["date", "item", "amount", "category", "payment", "where"], sort: { field: "date", direction: "desc" } }),
+      c("table", "All expenses", { collection: "expenses", columns: ["date", "item", "amount", "category", "payment", "note"], sort: { field: "date", direction: "desc" } }),
     ],
   },
 };
@@ -657,27 +641,40 @@ const savingsGoals: DefaultTemplate = {
 
 const todoList: DefaultTemplate = {
   slug: "todo-list",
-  name: "To-dos",
-  description: "Tasks by due date: what is overdue and what is next.",
-  goodFor: "Keeping on top of tasks at work, at home or for a project, so nothing slips past its due date.",
+  name: "To-do list",
+  description: "Tasks by when they are due: what is left today, what is overdue, and what got done this week.",
+  goodFor: "Keeping on top of tasks at work, at home or for a project, and ticking them off as they get done.",
   category: "other",
   starter: true,
   spec: {
-    app: app("To-dos", "todos", "Tasks by due date and status.", "check", "purple"),
+    // `due` is the table's date field (the first date column, as none defaults to now): entries file by when they are due.
+    app: app("To-do", "todo", "Tasks by due date, ticked off when done.", "check", "purple"),
     collections: [
-      col("tasks", "Tasks", "Something to do: what, by when, how urgent and how far along.", [
-        f("task", "Task", "text", "What needs doing"),
-        f("due", "Due", "date", "Day it is due"),
-        f("priority", "Priority", "select", "How urgent", choices(["high", "High"], ["medium", "Medium"], ["low", "Low"])),
-        f("status", "Status", "select", "Where it is", choices(["todo", "To do"], ["doing", "Doing"], ["done", "Done"])),
+      col("tasks", "Tasks", 'Something to do, such as "call the bank tomorrow at 10" or "pay the TNB bill by Friday": what, when it is due, whether it is done and when it was done.', [
+        f("title", "Task", "text", "What needs doing"),
+        f("due", "Due", "datetime", 'When it is due, with a time when one is said: "tomorrow at 10" is tomorrow 10:00; a day alone is that day'),
+        f("done", "Done", "boolean", "Whether it is done; false for a new task"),
+        f("done_at", "Done at", "datetime", "When it was done; empty while it is not"),
+        notes(),
       ]),
     ],
     components: [
-      c("upcoming", "Due next", { collection: "tasks", dateField: "due", titleField: "task", subtitleField: "priority", statusField: "status", doneValue: "done", overdueDays: 30, limit: 8 }),
-      c("kanban", "Board", { collection: "tasks", groupField: "status", titleField: "task", subtitleField: "priority", dateField: "due", order: "date_asc", perColumn: 5 }),
-      c("summary_card", "Due this week", { collection: "tasks", label: "Due this week", aggregate: "count", period: "week" }),
+      c("widget", "Today", { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done", doneAtField: "done_at", status: "overdue", home: { order: 1, rows: 3, unit: " left" }, page: false }),
+      c("widget", "Tasks", { collection: "tasks", kind: "item_board", titleField: "title", dueField: "due", doneField: "done", doneAtField: "done_at", page: { bare: true } }),
+      c("widget", "Done this week", {
+        collection: "tasks",
+        kind: "week_bars",
+        aggregate: "count",
+        dateField: "done_at",
+        period: "week",
+        compare: "previous",
+        goodDirection: "up",
+        status: "trend",
+        home: { order: 2, layout: "inline", valueLabels: "none" },
+        page: { valueLabels: "all", height: 72 },
+      }),
       c("form", "Add task", { collection: "tasks", submitLabel: "Add task" }),
-      c("table", "All tasks", { collection: "tasks", columns: ["due", "task", "priority", "status"], sort: { field: "due", direction: "asc" } }),
+      c("table", "All tasks", { collection: "tasks", columns: ["due", "title", "done", "done_at", "note"], sort: { field: "due", direction: "asc" } }),
     ],
   },
 };
@@ -902,6 +899,85 @@ const upkeepSchedule: DefaultTemplate = {
   },
 };
 
+const exercise: DefaultTemplate = {
+  slug: "exercise",
+  name: "Exercise",
+  description: "Workouts against a weekly goal, every day you trained, and your personal bests.",
+  goodFor: "Anyone who trains a few times a week and wants to keep a streak going and see their lifts go up.",
+  category: "health",
+  spec: {
+    app: { name: "Exercise", slug: "exercise", description: "Workouts towards 4 a week, and personal bests per lift.", icon: "dumbbell", iconColor: "orange", color: "red", themed: true },
+    // Two tables joined by the day: a workout, and the lifts done in it (personal bests, "N exercises" per workout).
+    collections: [
+      col(
+        "workouts",
+        "Workouts",
+        'One training session, such as "leg day, 50 minutes at Anytime Fitness" or "30 minute run": the day, its name, the muscle group, how many minutes, where, and a note. Not a single lift: those go in Lifts.',
+        [
+          f("date", "Date", "date", "Day of the session", now),
+          f("name", "Workout", "text", 'What the session was called, e.g. "Leg day" or "Morning run"'),
+          f(
+            "muscle_group",
+            "Muscle group",
+            "select",
+            'Which muscle group it trained: "leg day" is Legs, "push day" is Chest, a run or a swim is Cardio',
+            choices(["chest", "Chest"], ["back", "Back"], ["legs", "Legs"], ["shoulders", "Shoulders"], ["arms", "Arms"], ["core", "Core"], ["full_body", "Full body"], ["cardio", "Cardio"]),
+          ),
+          f("duration", "Duration", "number", 'Minutes the session took: "an hour" is 60', { unit: "min" }),
+          f("where", "Where", "location", 'Where it was, as said, e.g. "Anytime Fitness Bangsar"; otherwise where the phone was'),
+          notes("Anything worth remembering about the session"),
+        ],
+      ),
+      col("lifts", "Lifts", 'One exercise in a session, such as "bench press 4 sets of 8 at 60 kg": the day, the exercise, sets, reps, the weight, and which workout.', [
+        f("date", "Date", "date", "Day it was done", now),
+        f("exercise", "Exercise", "text", "The exercise, e.g. Bench press"),
+        f("sets", "Sets", "number", 'How many sets: "4 by 8" is 4 sets'),
+        f("reps", "Reps", "number", 'Reps per set: "4 by 8" is 8 reps'),
+        f("weight", "Weight", "number", "Weight lifted per rep in kg", { unit: "kg" }),
+        f("workout", "Workout", "text", 'The session it was part of, e.g. "Push day"'),
+      ]),
+    ],
+    components: [
+      c("widget", "This week", {
+        collection: "workouts",
+        kind: "week_days",
+        aggregate: "count",
+        period: "week",
+        goal: 4,
+        status: "streak",
+        streakMin: 2,
+        home: { order: 1, unit: " workouts" },
+        page: { unit: " workouts" },
+      }),
+      c("widget", "Last 6 months", {
+        collection: "workouts",
+        kind: "heatmap",
+        aggregate: "sum",
+        field: "duration",
+        compare: "previous",
+        goodDirection: "up",
+        status: "trend",
+        home: { order: 2, weeks: 26, cell: 11, gap: 2 },
+        page: { title: "Last 12 weeks", weeks: 12, gap: 3, scale: true },
+      }),
+      c("widget", "Personal bests", { collection: "lifts", kind: "top_values", groupBy: "exercise", aggregate: "max", field: "weight", recentDays: 30, page: { rows: 3 } }),
+      c("widget", "Recent workouts", {
+        collection: "workouts",
+        kind: "entries",
+        titleField: "name",
+        metaFields: ["muscle_group"],
+        related: { collection: "lifts", label: "exercises" },
+        trailingField: "duration",
+        page: { rows: 10, bare: true },
+      }),
+      c("form", "Log workout", { collection: "workouts", submitLabel: "Log workout" }),
+      c("form", "Log lift", { collection: "lifts", submitLabel: "Log lift" }),
+      c("table", "All workouts", { collection: "workouts", columns: ["date", "name", "muscle_group", "duration", "where", "note"], sort: { field: "date", direction: "desc" } }),
+      c("table", "All lifts", { collection: "lifts", columns: ["date", "exercise", "sets", "reps", "weight", "workout"], sort: { field: "date", direction: "desc" } }),
+    ],
+  },
+};
+
 /** The general bases, in the order the Build page lists them. */
 export const STARTER_TEMPLATES: DefaultTemplate[] = [
   expenseTracker,
@@ -922,7 +998,8 @@ export const STARTER_TEMPLATES: DefaultTemplate[] = [
 export const SPECIFIC_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits, workList, boothOrders];
 
 /**
- * Everything the seed writes: the specific templates, then the starters, then the two added with the featured six
- * (Work list, Booth orders), last so the apps scripts/mobile-e2e-seed.ts makes from the others keep their order.
+ * Everything the seed writes: the specific templates, then the starters, then those added later (Work list, Booth
+ * orders, and Exercise, one of the three featured), last so the apps scripts/mobile-e2e-seed.ts makes from the others
+ * keep their order.
  */
-export const DEFAULT_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits, ...STARTER_TEMPLATES, workList, boothOrders];
+export const DEFAULT_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits, ...STARTER_TEMPLATES, workList, boothOrders, exercise];

@@ -17,6 +17,7 @@ import {
   OVERVIEW_TYPES,
   typed,
 } from "@storelah/shared/registry/components";
+import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { useOverviewData } from "@/lib/api/queries/data";
@@ -25,7 +26,7 @@ import { Banner } from "@/ui/Banner";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
 
-import { Bento, bentoColumns } from "./Bento";
+import { Bento, bentoColumns, Stack } from "./Bento";
 import { Fit } from "./Fit";
 import { CardBoundary, Problem } from "./Problem";
 import { CardSkeleton } from "./Skeleton";
@@ -35,10 +36,28 @@ import { viewFor, type Collection, type RenderCtx } from "./views";
 type Comp = AppBundle["components"][number];
 type Overview = ResponseOf<"appData">;
 
-/** The Overview's components, in the person's order: only the types the Overview draws (forms and tables live in My data). */
+/** A widget that leaves the app page to Home (`page: false`, a to-do's "Today": its board says the same). */
+const homeOnly = (c: Comp) => c.type === "widget" && (c.config as Partial<WidgetConfig> | null)?.page === false;
+
+/**
+ * The Overview's components, in the person's order: only the types the Overview draws (forms and tables live in My
+ * data), less the widgets drawn on Home only.
+ */
 export function overviewComponents(bundle: AppBundle): Comp[] {
-  return bundle.components.filter((c) => (OVERVIEW_TYPES as string[]).includes(c.type));
+  return bundle.components.filter((c) => (OVERVIEW_TYPES as string[]).includes(c.type) && !homeOnly(c));
 }
+
+/**
+ * A page of template widgets is a column, not a bento: every card full width, 12 pt apart, a bare one (a list drawn
+ * straight on the page) as much as a grey card. An app without widgets keeps its bento.
+ */
+export function stacksCards(components: readonly Comp[]): boolean {
+  return components.some((c) => c.type === "widget");
+}
+
+/** The gap between a widget page's cards. */
+export const STACK_GAP = SPACE.sm + SPACE.xs;
+const STACK = { gap: STACK_GAP };
 
 /** The skeleton's lines for a component: its view's, or three for a type or config this build cannot read. */
 function skeletonLines(comp: Comp): number {
@@ -195,22 +214,37 @@ export function Renderer({
   const { shown, formFor } = arrangeOverview(components);
   const stale = query.isPlaceholderData;
 
-  const tile = (comp: Comp): SortableTile => {
+  const cardOf = (comp: Comp) =>
+    cardNode(comp, { bundle, overview, stale, current, byKey, f, onFilters, formFor, colors });
+  const tile = (comp: Comp, stacked: boolean): SortableTile => {
     const { size, fit } = tileOf(comp);
-    const node = cardNode(comp, { bundle, overview, stale, current, byKey, f, onFilters, formFor, colors });
+    const node = cardOf(comp);
     return {
       id: comp.id,
       size,
-      node: fit ? <Fit width={fit}>{node}</Fit> : node,
+      // A widget page's card is full width as drawn: never fitted to a tile's width.
+      node: fit && !stacked ? <Fit width={fit}>{node}</Fit> : node,
       title: comp.title,
       kind: isComponentType(comp.type) ? KIND[comp.type] : comp.type,
     };
   };
 
-  const tiles = shown.map(tile);
   // A saved order as this page draws it: the chips go back above the cards they narrow (arrangeOverview).
   const byId = new Map(shown.map((c) => [c.id, c]));
   const arrange = (ids: readonly string[]) => withChipsFirst(ids.flatMap((id) => byId.get(id) ?? [])).map((c) => c.id);
+
+  // A page of template widgets is a column, every card full width; held, a card opens the same menu as a bento tile
+  // (Move Earlier, Move Later, Delete) and can be dragged within the column.
+  if (stacksCards(shown)) {
+    const tiles = shown.map((c) => tile(c, true));
+    return canEdit ? (
+      <SortableBento slug={slug} tiles={tiles} stack={STACK} arrange={arrange} onDragging={onDragging} />
+    ) : (
+      <Stack tiles={tiles} gap={STACK_GAP} />
+    );
+  }
+
+  const tiles = shown.map((c) => tile(c, false));
   return canEdit ? (
     <SortableBento slug={slug} tiles={tiles} columns={bentoColumns(width)} arrange={arrange} onDragging={onDragging} />
   ) : (

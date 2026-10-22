@@ -6,7 +6,7 @@ import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import NotificationsScreen from "../../app/(tabs)/notifications/index";
-import { TAB_BAR_HEIGHT } from "@/features/shell/FloatingTabBar";
+import { DOCK_HEIGHT } from "@/features/shell/FloatingTabBar";
 import { HOME } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/session", () => ({
@@ -34,8 +34,9 @@ it("fades its rows into the black at the bar and pads the list's end past the fa
   const edge = screen.getByTestId("tab-bar-edge");
   const fade = StyleSheet.flatten(edge.props.style);
   expect(fade.experimental_backgroundImage).toBe(HOME.edge);
-  // The bar (64), its gap to the screen's edge (the home indicator, 34), breathing room (8), and the fade above it (24).
-  expect(fade.height).toBe(TAB_BAR_HEIGHT + 34 + 8 + 24);
+  // The dock up to its badge (69), its gap to the screen's edge over the home indicator (16), breathing room (8), and
+  // the fade above it (24).
+  expect(fade.height).toBe(DOCK_HEIGHT + 16 + 8 + 24);
   const list = screen.UNSAFE_getByType(FlashList);
   expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom).toBe(fade.height);
   expect(list.props.scrollIndicatorInsets).toEqual({ bottom: fade.height });

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
+import type { SharedValue } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { router } from "expo-router";
@@ -10,9 +11,18 @@ import { DARK_INK, HOME } from "@/ui/tokens";
 
 import {
   atHome,
+  DOCK_FADE,
+  DOCK_HEIGHT,
+  DockSideButton,
   FloatingTabBar,
+  ORB_RISE,
+  ORB_SIZE,
+  SIDE_GAP,
+  SIDE_SIZE,
   TAB_BAR_HEIGHT,
+  TAB_BAR_WIDTH,
   TabBarEdge,
+  UNSAVED_DOT,
   useFloatingTabBarInset,
   useTabBarEdgeInset,
   type FloatingTabBarProps,
@@ -60,6 +70,8 @@ describe("FloatingTabBar", () => {
     const { toJSON } = render(<FloatingTabBar {...props().p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
     expect(screen.getByTestId("tab-bar-blur")).toBeOnTheScreen();
+    // A dark wash over the glass, so the pill stays dark over a white app page.
+    expect(screen.getByTestId("tab-bar-tint")).toHaveStyle({ backgroundColor: HOME.dockTint });
     expect(toJSON()).toMatchSnapshot();
   });
 
@@ -130,13 +142,18 @@ describe("FloatingTabBar", () => {
     expect(atHome(route({ routes: [{ name: "index" }] } as never))).toBe(true);
   });
 
-  const glyph = (id: string) => screen.getByTestId(id).findAll((n) => n.props.color !== undefined)[0]?.props.color;
+  // The opacity the glyph is drawn at (none: full).
+  const opacity = (id: string) =>
+    screen
+      .getByTestId(id)
+      .findAll((n) => StyleSheet.flatten(n.props.style)?.opacity !== undefined)
+      .map((n) => StyleSheet.flatten(n.props.style).opacity)[0];
 
   // One look on every page, Notifications' own, so switching tabs or pushing a page never changes the bar.
   it.each([
     ["Notifications", 1, "notifications", "apps"],
     ["Home and the Apps pages", 0, "apps", "notifications"],
-  ] as const)("is dark glass with a hairline edge and the selected tab's capsule on %s", async (_, index, on, off) => {
+  ] as const)("is dark glass with a hairline edge and a dot under the current tab on %s", async (_, index, on, off) => {
     mockReduceTransparency(false);
     render(<FloatingTabBar {...props(index).p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
@@ -148,13 +165,56 @@ describe("FloatingTabBar", () => {
     expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
     expect(glass.borderColor).toBe(DARK_INK.line);
     expect(screen.queryByTestId("tab-bar-band")).toBeNull();
-    // The selected tab sits in the dark ground's raised capsule, in white; the other is grey.
-    expect(StyleSheet.flatten(screen.getByTestId(`tab-${on}-capsule`).props.style).backgroundColor).toBe(
-      DARK_INK.surface2,
-    );
-    expect(screen.queryByTestId(`tab-${off}-capsule`)).toBeNull();
-    expect(glyph(`tab-${on}-glyph`)).toBe(DARK_INK.ink);
-    expect(glyph(`tab-${off}-glyph`)).toBe(DARK_INK.ink2);
+    // No capsule: bare white glyphs, the current one with a white dot under it, the other at 60 %.
+    expect(screen.queryByTestId(`tab-${on}-capsule`)).toBeNull();
+    const dot = StyleSheet.flatten(screen.getByTestId(`tab-${on}-dot`).props.style);
+    expect(dot).toMatchObject({ width: 4, height: 4, backgroundColor: DARK_INK.ink });
+    expect(screen.queryByTestId(`tab-${off}-dot`)).toBeNull();
+    const color = (id: string) => screen.getByTestId(id).findAll((n) => n.props.color !== undefined)[0]?.props.color;
+    expect(color(`tab-${on}-glyph`)).toBe(DARK_INK.ink);
+    expect(color(`tab-${off}-glyph`)).toBe(DARK_INK.ink);
+    expect(opacity(`tab-${on}-glyph`)).toBeUndefined();
+    expect(opacity(`tab-${off}-glyph`)).toBe(0.6);
+  });
+
+  it("is a compact dock: a 216 × 52 pill with the orb raised over its top edge, a tab either side of it", async () => {
+    mockReduceTransparency(false);
+    render(<FloatingTabBar {...props().p} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    const bar = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
+    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
+    const orb = StyleSheet.flatten(screen.getByTestId("tab-bar-orb").props.style);
+    expect(bar).toMatchObject({ width: TAB_BAR_WIDTH, height: DOCK_HEIGHT });
+    expect(pill).toMatchObject({ height: TAB_BAR_HEIGHT, left: 0, right: 0, top: DOCK_HEIGHT - TAB_BAR_HEIGHT });
+    expect(pill.borderRadius).toBeGreaterThanOrEqual(TAB_BAR_HEIGHT / 2);
+    // The orb's top 12 pt over the pill's, its centre 16 pt under it, centred across.
+    expect(pill.top - orb.top).toBe(ORB_RISE);
+    expect(orb.top + ORB_SIZE / 2 - pill.top).toBe(16);
+    expect(orb.left + ORB_SIZE / 2).toBe(TAB_BAR_WIDTH / 2);
+    // Two 44 pt targets centred in the pill, their glyph centres 40 pt from the orb's edge.
+    const apps = StyleSheet.flatten(screen.getByTestId("tab-apps").props.style);
+    const bell = StyleSheet.flatten(screen.getByTestId("tab-notifications").props.style);
+    for (const t of [apps, bell]) {
+      expect(t).toMatchObject({ width: 44, height: 44 });
+      expect(t.top + 22).toBe(pill.top + TAB_BAR_HEIGHT / 2);
+    }
+    expect(orb.left - (apps.left + 22)).toBe(40);
+    expect(TAB_BAR_WIDTH - bell.right - 22 - (orb.left + ORB_SIZE)).toBe(40);
+  });
+
+  it("fades the band's black in behind the dock as strongly as it is told, letting touches through", async () => {
+    mockReduceTransparency(false);
+    const { unmount } = render(<FloatingTabBar {...props().p} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    expect(screen.queryByTestId("tab-bar-fade")).toBeNull();
+    unmount();
+
+    render(<FloatingTabBar {...props().p} fade={{ value: 1, get: () => 1 } as unknown as SharedValue<number>} />);
+    const fade = screen.getByTestId("tab-bar-fade");
+    const style = StyleSheet.flatten(fade.props.style);
+    expect(fade.props.pointerEvents).toBe("none");
+    expect(style).toMatchObject({ position: "absolute", left: 0, right: 0, bottom: 0, height: DOCK_FADE });
+    expect(style.experimental_backgroundImage).toBe("linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, #0a0a0a 100%)");
   });
 
   it("is the dark ground's raised surface under Reduce Transparency, edge kept", async () => {
@@ -185,9 +245,9 @@ describe("FloatingTabBar", () => {
     expect(edge.props.pointerEvents).toBe("none");
     expect(style).toMatchObject({ position: "absolute", left: 0, right: 0, bottom: 0 });
     expect(style.experimental_backgroundImage).toBe(HOME.edge);
-    // It starts 24 pt above the bar's own inset (pill, its gap to the edge, breathing room), and a list drawn with it
-    // pads its end by all of it, so the last row comes to rest clear of the fade.
-    expect(bar).toBe(TAB_BAR_HEIGHT + 34 + 8);
+    // It starts 24 pt above the bar's own inset (the dock up to its badge, its gap to the edge, breathing room), and a
+    // list drawn with it pads its end by all of it, so the last row comes to rest clear of the fade.
+    expect(bar).toBe(DOCK_HEIGHT + 16 + 8);
     expect(style.height).toBe(bar + 24);
     expect(list).toBe(style.height);
   });
@@ -214,14 +274,62 @@ describe("FloatingTabBar", () => {
     expect(screen.getByRole("tab", { name: "Notifications, 2 unsaved" })).toBeOnTheScreen();
     const dot = StyleSheet.flatten(screen.getByTestId("tab-notifications-unsaved").props.style);
     expect(dot).toMatchObject({ backgroundColor: DARK_INK.bad, borderColor: DARK_INK.surface });
-    // In front, the ring takes the selected capsule's grey.
+    // 8 pt with a 2 pt ring, at the glyph's top right, in the glyph's own box: never dimmed with an idle glyph.
+    expect(dot).toMatchObject({ width: UNSAVED_DOT + 4, height: UNSAVED_DOT + 4, top: -1, right: -1 });
+    const glyph = screen.getByTestId("tab-notifications-glyph");
+    expect(screen.getByTestId("tab-notifications-unsaved").parent?.parent).toBe(glyph);
+    expect(StyleSheet.flatten(glyph.props.style)?.opacity).toBeUndefined();
+    // In front (no dot under an idle glyph's dim either way), the ring stays the bar's dark.
     rerender(<FloatingTabBar {...props(1).p} unsaved={1} />);
     expect(StyleSheet.flatten(screen.getByTestId("tab-notifications-unsaved").props.style).borderColor).toBe(
-      DARK_INK.surface2,
+      DARK_INK.surface,
     );
     rerender(<FloatingTabBar {...p} unsaved={0} />);
     expect(screen.queryByTestId("tab-notifications-unsaved")).toBeNull();
     expect(screen.getByRole("tab", { name: "Notifications" })).toBeOnTheScreen();
+  });
+
+  it("floats a round side button beside the pill on its right, level with it, only when given one", async () => {
+    mockReduceTransparency(false);
+    const onPress = jest.fn();
+    const { rerender } = render(<FloatingTabBar {...props().p} />);
+    expect(screen.queryByTestId("tab-bar-side")).toBeNull();
+    rerender(
+      <FloatingTabBar
+        {...props().p}
+        side={<DockSideButton icon="table" label="Data" active={false} onPress={onPress} testID="app-data-button" />}
+      />,
+    );
+    await act(async () => {});
+    // 52 pt round, as tall as the pill, its left edge 12 pt past the pill's right end: right of the centre by half
+    // the pill and the gap. On a 375 pt phone that leaves 375 / 2 − 108 − 12 − 52 = 15.5 pt to the screen's edge.
+    expect(SIDE_SIZE).toBe(TAB_BAR_HEIGHT);
+    expect(SIDE_GAP).toBe(12);
+    expect(screen.getByTestId("tab-bar-side")).toHaveStyle({
+      position: "absolute",
+      top: DOCK_HEIGHT - TAB_BAR_HEIGHT,
+      left: "50%",
+      marginLeft: TAB_BAR_WIDTH / 2 + SIDE_GAP,
+      width: 52,
+      height: 52,
+    });
+    expect(375 / 2 - TAB_BAR_WIDTH / 2 - SIDE_GAP - SIDE_SIZE).toBe(15.5);
+    const button = screen.getByRole("button", { name: "Data" });
+    expect(button.props.accessibilityState).toMatchObject({ selected: false });
+    expect(screen.queryByTestId("app-data-button-dot")).toBeNull();
+    fireEvent.press(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the side button active with the tabs' white dot, and is opaque under Reduce Transparency", async () => {
+    mockReduceTransparency(true);
+    render(<DockSideButton icon="table" label="Back to overview" active onPress={() => {}} testID="app-data-button" />);
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Back to overview" }).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    expect(screen.getByTestId("app-data-button-dot")).toHaveStyle({ backgroundColor: DARK_INK.ink });
+    expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialDark" })).toHaveLength(0);
   });
 
   it("steps aside when hidden", () => {
@@ -231,9 +339,10 @@ describe("FloatingTabBar", () => {
   });
 
   it.each([
-    [34, 34],
+    // 8 pt over the home indicator, whose top is about 8 pt over the screen's edge.
+    [34, 16],
     [0, 12],
-  ])("reserves the pill's space for tab screens (inset bottom %i)", (insetBottom, dock) => {
+  ])("reserves the dock's space for tab screens (inset bottom %i)", (insetBottom, dock) => {
     mockReduceTransparency(false);
     const metrics = {
       frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -246,11 +355,11 @@ describe("FloatingTabBar", () => {
 
     const p = props().p;
     render(<FloatingTabBar {...p} insets={{ ...p.insets, bottom: insetBottom }} />);
-    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
+    const bar = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
     const dockStyle = StyleSheet.flatten(screen.getByTestId("tab-bar-dock").props.style);
-    expect(pill.height).toBe(TAB_BAR_HEIGHT);
+    expect(bar.height).toBe(DOCK_HEIGHT);
     expect(dockStyle.bottom).toBe(dock);
-    // Pill plus its gap to the edge, plus breathing room above it.
-    expect(result.current).toBe(pill.height + dockStyle.bottom + 8);
+    // The dock up to the badge's top plus its gap to the edge, plus breathing room above it.
+    expect(result.current).toBe(bar.height + dockStyle.bottom + 8);
   });
 });

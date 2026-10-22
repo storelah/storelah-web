@@ -1,4 +1,4 @@
-// The Build screen (web src/app/(app)/build/page.tsx + BuildPrompt.tsx). Templates come first: Storelah's six
+// The Build screen (web src/app/(app)/build/page.tsx + BuildPrompt.tsx). Templates come first: Storelah's three
 // featured ones (FEATURED_TEMPLATE_SLUGS), in that order, as the pick grid; a card opens the template's preview in a
 // sheet (app/build/preview/[slug].tsx) with "Use This Template" and "Customise". Picked, the template stands at the
 // top with two ways on:

@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
  * One template (TemplateOverview, which the Build page's preview sheet shows too), with the actions that fit the reader
  * ("Customise template", which opens the Build page with it picked, and "Use template"; the author also gets Unpublish
  * and Delete, or Publish while it is a draft). A draft is the publish preview: only its author can open it. A
- * featured template's way back is the Build page, where the featured six are listed; any other (a hidden starter
+ * featured template's way back is the Build page, where the featured three are listed; any other (a hidden starter
  * opened from an old link, someone else's template) goes back to the templates gallery, the author's own to theirs.
  */
 export default async function TemplatePage({ params }: { params: Promise<{ slug: string }> }) {

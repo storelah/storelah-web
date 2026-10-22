@@ -43,6 +43,10 @@ Rows. A per-user physical table would need DDL at runtime, per-table RLS, per-ta
 
 **No field is mandatory.** An entry can carry a single value. `validateRecord` returns exactly one key per field and stores null for whatever was not given (absent, undefined or ""). The only refusals are a wrong type, a value outside a choice list, and an entry with nothing in it at all. A date field with `defaultNow` still fills itself with today when left blank. App generation never emits `required`; the `fields.required` column is reserved.
 
+## Editing an entry
+
+`PATCH /api/records/[id]` (`src/lib/record-change.ts` `changeRecord`, contract `recordUpdate`) changes some values of one entry, as checking a to-do off does (an Upcoming card's status set to its done value, or a widget's `done` and `done_at`; `packages/shared/src/records/mark-done.ts` gives both): the values given are merged over the stored ones, null or "" clears one, keys that are not the table's fields are ignored (a patch with none of them is refused), and the merged entry goes through `validateRecord` like a new one (an entry left blank is refused). The entry's row is locked until it is written, and another tenant's entry is not found. `occurred_at` follows by trigger.
+
 ## Dynamic columns
 
 `src/lib/schema-edit.ts`, used by the Schema view (web and phone) and `POST /api/collections/[id]/fields`, `PATCH|DELETE /api/collections/[id]/fields/[fieldId]`.
@@ -73,6 +77,7 @@ Rows. A per-user physical table would need DDL at runtime, per-table RLS, per-ta
 | table | one page of 50, keyset on `(occurred_at, seq)` when sorted by the date field, on `seq` when unsorted; offset when sorted by another field | 50 rows + a cursor |
 | calendar | the visible month, grouped by day in SQL | up to 31 rows |
 | apps grid | newest 6 rows of each app's first table, one lateral query | 6 rows per app |
+| widget | one read per kind (`src/lib/widget-data.ts`): an aggregate, per-day buckets of a week, 7 days or 52 weeks, a page of 50 entries, up to 50 open and 20 done to-dos, or each group's max | one shape per kind (`WidgetData`) |
 
 `occurred_at` exists because JSONB cannot give an index for a key that differs per collection. The trigger `records_set_occurred_at` copies the value of the collection's date field into it (falling back to `created_at`), so period filters, calendar ranges and date sorting are plain index range scans. `record_ts(text)` parses a stored date and returns null instead of failing. Dates resolve, display and group in one zone, Asia/Kuala_Lumpur (`APP_TZ` in `src/lib/format.ts` and inside `record_ts`): the form, the records routes, the period queries and the capture pipeline's "today" (`ENTRY_TZ` in `src/lib/ingest/record.ts`). The tenant's own time zone (`tenants.time_zone`, adopted from the device) is stored but does not date entries yet; it moves to it only together with display and queries.
 
