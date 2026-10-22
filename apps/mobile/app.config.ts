@@ -99,7 +99,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-apple-authentication",
     ["expo-build-properties", { android: { usesCleartextTraffic: IS_DEV_VARIANT } }],
     "@livekit/react-native-expo-plugin",
-    ["expo-splash-screen", { backgroundColor: "#ffffff", resizeMode: "contain" }],
+    // Android's splash theme always points at a logo drawable, so it gets a transparent one (plain white, like iOS).
+    [
+      "expo-splash-screen",
+      {
+        backgroundColor: "#ffffff",
+        resizeMode: "contain",
+        android: { image: "./assets/images/splash-android.png" },
+      },
+    ],
     // iOS 27 requires the UIScene life cycle; the SDK 57 template doesn't adopt it yet.
     "./plugins/with-scene-lifecycle",
   ],
