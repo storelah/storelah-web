@@ -14,8 +14,8 @@
  *    fresh iat. Refused here, Better Auth never sees it, so its reuse detection does not revoke the new connection.
  *
  * The per-IP limits use the app's own counter (src/lib/rate-limit.ts: Postgres, shared by every replica) with the
- * address hashed (src/lib/ip-hash.ts). Better Auth's built-in limiter is not used: it is off outside production, counts
- * in each process's memory, and needs trusted-proxy settings to see Railway's client address.
+ * address hashed (src/lib/ip-hash.ts). Better Auth's built-in limiter (on in production, per process) is configured in
+ * src/lib/auth.ts: it is switched off for /oauth2/register (counted here instead), /oauth2/token and /oauth2/revoke.
  */
 import { createHash } from "node:crypto";
 import { createCimdClientDiscovery, type CimdOptions } from "@better-auth/cimd";
@@ -28,16 +28,23 @@ import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { ipSubject } from "@/lib/ip-hash";
 import { rateLimit } from "@/lib/rate-limit";
-import type { RateAction } from "@/lib/rate-limit-core";
+import type { HitStore, RateAction } from "@/lib/rate-limit-core";
 
-/** Counts one hit of the caller's IP for `action`; throws Better Auth's 429 (with the app's message) when over. */
-async function limitIp(action: RateAction, request: Request | undefined): Promise<void> {
+/**
+ * Counts one hit of the caller's IP for `action`. Over the limit: Better Auth's 429 with the app's message and
+ * Retry-After. The counter could not be read (the limiter answers 503 rather than let a request through unmetered):
+ * that 503, as it is. `store` is for tests.
+ */
+export async function limitIp(action: RateAction, request: Request | undefined, store?: HitStore): Promise<void> {
   // A server-side call (auth.api.* from the app's own code) has no request and no caller to limit.
   if (!request) return;
-  const limited = await rateLimit(action, ipSubject(clientIp((n) => request.headers.get(n))));
+  const limited = await rateLimit(action, ipSubject(clientIp((n) => request.headers.get(n))), store);
   if (!limited) return;
   const body = (await limited.json().catch(() => ({}))) as { error?: string; retryAfter?: number };
-  throw new APIError("TOO_MANY_REQUESTS", { error: "rate_limited", error_description: body.error, message: body.error, retryAfter: body.retryAfter }, { "retry-after": limited.headers.get("retry-after") ?? "60" });
+  const retryAfter = limited.headers.get("retry-after") ?? (limited.status === 429 ? "60" : "5");
+  if (limited.status !== 429)
+    throw new APIError("SERVICE_UNAVAILABLE", { error: "temporarily_unavailable", error_description: body.error, message: body.error }, { "retry-after": retryAfter });
+  throw new APIError("TOO_MANY_REQUESTS", { error: "rate_limited", error_description: body.error, message: body.error, retryAfter: body.retryAfter }, { "retry-after": retryAfter });
 }
 
 /** How Better Auth stores a token (storeTokens "hashed", the default): base64url SHA-256, no padding. */

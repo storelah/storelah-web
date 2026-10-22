@@ -195,9 +195,37 @@ in the query of a POST whose body named another, `?grant_type=x` beside the real
   does not revoke the new connection's tokens.
 
 The per-IP limits count in the app's own Postgres counter (`src/lib/rate-limit.ts`, shared by every replica) under
-`ip:<salted hash>` (`src/lib/ip-hash.ts`, the waitlist's hashing): the address is never stored or logged. Better
-Auth's built-in limiter is not used: it is off outside production, counts in each process's memory, and needs
-trusted-proxy settings to see Railway's client address.
+`ip:<salted hash>` (`src/lib/ip-hash.ts`, the waitlist's hashing): the address is never stored or logged. A counter
+that cannot be read answers 503 (`temporarily_unavailable`), never a 429.
+
+### Better Auth's built-in limiter
+
+It is on in production (`rateLimit.enabled` defaults to `NODE_ENV === "production"`), counting per IP in each
+process's memory, with its own defaults (sign-in 3 per 10 s, everything else 100 per 10 s) and the OAuth provider's
+per-path rules (token 20, authorize 30, register 5, revoke 30, introspect 100, userinfo 60, each per minute).
+`src/lib/auth.ts` configures it:
+
+- **The caller's address is X-Real-IP** (`advanced.ipAddress.ipAddressHeaders`), the one header Railway documents for
+  the client IP. Before, Better Auth read X-Forwarded-For and, with more than one hop and no trusted proxies, found no
+  address and put every caller of a path in one shared bucket. Whether production's sign-ins already hit that shared
+  bucket (3 sign-ins per 10 s for the whole site) depends on how many X-Forwarded-For hops Railway's edge sends, which
+  its docs do not say and was not observed here; with X-Real-IP it no longer depends on it.
+- **`/oauth2/token` is not limited per IP**: Claude's and ChatGPT's servers refresh every user's tokens from their own
+  shared egress addresses (Anthropic's 160.79.104.0/21), so 20 a minute per IP would throttle all their users at a
+  few dozen people. Codes are single-use with PKCE and refresh tokens are long random values stored hashed: nothing to
+  brute-force. First-sight discovery on this path is limited by the guards.
+- **`/oauth2/register` is not limited by it**: the guards limit it per IP in Postgres instead (one counter for every
+  replica, not 5 per process).
+- **`/oauth2/revoke` is not limited by it**: AI providers revoke from the same shared addresses; revoking is harmless.
+- **`/oauth2/authorize` keeps its 30 a minute per IP**: a person's browser calls it, from their own address.
+- **Storage stays memory**: database storage would write a row on every auth request (its default rule covers every
+  path, `get-session` included); the abuse-sensitive OAuth paths are counted in Postgres by the guards, and what is
+  left (sign-in, authorize) is coarse enough to hold per replica.
+
+`agent/tests/auth-rate-limits.test.ts` runs Better Auth as in production (`NODE_ENV=production`, in its own process)
+through `auth.handler` with real tokens: 50 refreshes from one IP in a minute all succeed (without this config the
+20th is refused), the 31st authorize from one IP is refused while another IP goes through, registration is refused
+after its limit per IP, and a failing counter answers 503.
 
 Better Auth's own `POST /oauth2/delete-consent` is disabled (`disabledPaths`): it deletes only the consent and leaves
 refresh tokens live. Disconnecting is `POST /api/connections/disconnect`.

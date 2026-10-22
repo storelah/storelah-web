@@ -1086,6 +1086,7 @@ async function main() {
       const known = await fetch(`${ISSUER}/oauth2/authorize?${new URLSearchParams({ ...authQuery(CLAUDE_CODE_CIMD), redirect_uri: "http://127.0.0.1:41234/callback" })}`, { redirect: "manual", headers: { cookie: alice.cookie } });
       assert(known.status !== 429, `a stored client got ${known.status}`);
       const stored = (await sq<{ n: number }>(`select count(*)::int as n from auth_oauth_clients where client_id like 'https://cimd-check-%'`, []))[0].n;
+      assert(stored === 0, `${stored} client rows were stored for the unknown URLs`);
       return `${out.join("; ")}; a stored client while over: ${known.status}; documents stored for the unknown URLs: ${stored}`;
     });
   } finally {

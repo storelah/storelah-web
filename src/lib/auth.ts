@@ -115,6 +115,25 @@ export const auth = betterAuth({
   // plain words (src/lib/sign-in-error.ts), instead of Better Auth's developer error page at /api/auth/error. The web
   // sign-ins pass their own errorCallbackURL to keep `?next=`; this covers the rest (an unreadable state, the app).
   onAPIError: { errorURL: SIGN_IN_ERROR_URL },
+  // The caller's address for Better Auth (its rate limiter, sessions' ipAddress): Railway's edge sets X-Real-IP, the
+  // one header its docs name for the client IP (https://docs.railway.com/networking/public-networking/specs-and-limits).
+  // Without this Better Auth reads X-Forwarded-For and, finding more than one hop and no trusted proxies, no address at
+  // all: every caller of a path then shares one bucket (all sign-ins at 3 per 10 s for the whole site, all token calls
+  // at 20 a minute). Outside production, with no header, it falls back to 127.0.0.1 itself.
+  advanced: { ipAddress: { ipAddressHeaders: ["x-real-ip"] } },
+  // Better Auth's built-in limiter is on in production (NODE_ENV), counting per IP in each process's memory, with the
+  // OAuth provider's per-path rules on top of its defaults. Three of those are switched off; the rest stand:
+  //  - /oauth2/token (20 a minute per IP): Claude's and ChatGPT's servers refresh every user's tokens from their own
+  //    shared egress addresses, so a per-IP cap throttles all their users at once. Codes are single-use with PKCE and
+  //    refresh tokens are long random values stored hashed, so there is nothing to brute-force; first-sight client
+  //    discovery on this path is limited by the MCP guards (src/lib/mcp/auth-plugin.ts).
+  //  - /oauth2/register (5 a minute per IP): limited by the MCP guards per IP in Postgres, shared by every replica.
+  //  - /oauth2/revoke (30 a minute per IP): AI providers revoke from the same shared egress; revoking is harmless.
+  // /oauth2/authorize (30 a minute per IP) stays: a person's browser calls it, from their own address. Memory storage
+  // stays too: Better Auth's database storage would write a row on every auth request (its default rule covers every
+  // path), the abuse-sensitive OAuth paths are limited in Postgres by the guards, and the remaining built-in limits
+  // (sign-in, authorize) are coarse enough to hold per replica.
+  rateLimit: { customRules: { "/oauth2/token": false, "/oauth2/register": false, "/oauth2/revoke": false } },
   user: {
     additionalFields: {
       // Set only by admit() (src/lib/prerelease-pass.ts: POST /api/prerelease/pass, GET /api/prerelease/claim), never from client input.
