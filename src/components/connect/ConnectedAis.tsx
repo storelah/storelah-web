@@ -3,12 +3,9 @@ import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/format";
 import { ACTIVITY_DAYS, listConnections, recentActivity } from "@/lib/mcp/connections";
 import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
-import { Chip } from "@/components/ui";
+import { ButtonLink, Chip } from "@/components/ui";
+import { claudeConnectUrl } from "@storelah/shared/mcp/connected-ais";
 import { ClearActivityButton, CopyLink, DisconnectButton } from "./ConnectedAisClient";
-
-/** Claude's own "add a custom connector" dialog, filled in with Storelah and this server's link. */
-export const claudeConnectUrl = (mcpUrl: string) =>
-  `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Storelah&connectorUrl=${encodeURIComponent(mcpUrl)}`;
 
 /**
  * Settings → Connected AIs: connect Claude in one tap, the link and two lines of steps for ChatGPT and other apps, the
@@ -30,9 +27,9 @@ export async function ConnectedAis({ userId, tenantId, readOnly }: { userId: str
         <div className="space-y-3 p-5">
           <p className="text-base text-ink">Claude</p>
           <p className="text-sm text-ink-2">Opens Claude with Storelah filled in. Add it, then sign in here with Google.</p>
-          <a href={claudeConnectUrl(mcpUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center justify-center rounded-[var(--radius-pill)] bg-accent px-5 text-sm font-medium text-accent-ink transition hover:bg-accent-hover">
+          <ButtonLink href={claudeConnectUrl(mcpUrl)} target="_blank" rel="noopener noreferrer" prefetch={false}>
             Connect Claude
-          </a>
+          </ButtonLink>
         </div>
         <div className="space-y-3 p-5">
           <p className="text-base text-ink">ChatGPT</p>

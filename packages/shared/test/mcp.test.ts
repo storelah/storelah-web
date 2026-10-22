@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { clientIp } from "../src/http/client-ip";
 import { bearerChallenge, inBandAuthBody, isChatGptClient, rateLimitedBody } from "../src/mcp/challenge";
 import { clientView, hostOf, scopeWords, UNNAMED_CLIENT } from "../src/mcp/client-view";
+import { claudeConnectUrl, TOOL_WORDS } from "../src/mcp/connected-ais";
 import { mcpResourceUrl, OAUTH_SCOPES, SCOPE_READ, SCOPE_WRITE } from "../src/mcp/scopes";
 
 test("the MCP resource is the public origin plus /mcp, and offline_access is spelled out", () => {
@@ -119,4 +120,26 @@ test("clientIp: x-real-ip, else the last forwarded hop (the proxy's), never the 
   assert.equal(clientIp(h({ "x-real-ip": " 203.0.113.9 ", "x-forwarded-for": "1.1.1.1" })), "203.0.113.9");
   assert.equal(clientIp(h({ "x-forwarded-for": "6.6.6.6, 198.51.100.4" })), "198.51.100.4");
   assert.equal(clientIp(h({})), "unknown");
+});
+
+test("Connect Claude opens Claude's dialog with the server link encoded; every tool has words", () => {
+  assert.equal(
+    claudeConnectUrl("https://storelah.com/mcp"),
+    "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Storelah&connectorUrl=https%3A%2F%2Fstorelah.com%2Fmcp",
+  );
+  for (const tool of [
+    "list_apps",
+    "describe_app",
+    "query_entries",
+    "aggregate_entries",
+    "get_entry",
+    "get_profile",
+    "search",
+    "fetch",
+    "add_entry",
+    "log_entry",
+    "update_entry",
+    "delete_entry",
+  ])
+    assert.ok(TOOL_WORDS[tool], tool);
 });

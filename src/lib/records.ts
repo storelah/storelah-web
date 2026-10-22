@@ -842,7 +842,9 @@ function datedSql(when: SQL, op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte", v: 
     return sql`${when} ${cmp} record_ts(${v})`;
   }
   const start = sql`record_ts(${day})`;
-  const next = sql`record_ts(${addLocalDays(day, 1)})`;
+  // 9999-12-31 has no day after it with a four-digit year (record_ts would read it as nothing): its end is infinity.
+  const after = addLocalDays(day, 1);
+  const next = /^\d{4}-\d{2}-\d{2}$/.test(after) ? sql`record_ts(${after})` : sql`'infinity'::timestamptz`;
   switch (op) {
     case "eq":
       return sql`(${when} >= ${start} and ${when} < ${next})`;

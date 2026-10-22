@@ -52,12 +52,12 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
       </ConnectText>
       <ul className="mt-6 w-full space-y-2 text-left">
         {scopeLines(param(params, "scope")).map((line) => (
-          <li key={line} className="rounded-[var(--radius-lg)] border border-line px-4 py-3 text-[15px] text-ink">
+          <li key={line} className="rounded-[var(--radius-lg)] border border-line px-4 py-3 text-base text-ink">
             {line}
           </li>
         ))}
       </ul>
-      {client.redirectHost ? <p className="mt-4 text-[13px] text-ink-2">You’ll be sent back to {client.redirectHost}.</p> : null}
+      {client.redirectHost ? <p className="mt-4 text-xs text-ink-2">You’ll be sent back to {client.redirectHost}.</p> : null}
       <ConsentButtons oauthQuery={query} />
     </ConnectShell>
   );

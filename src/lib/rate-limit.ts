@@ -71,12 +71,9 @@ function cleanup() {
 }
 
 /**
- * Counts one request of `userId` for `action`. Null when it may go ahead; otherwise the response to return: 429 with
- * the message for the person and Retry-After, or 503 when the count could not be read.
- */
-/**
- * `subject` is who is counted: a user id, or "ip:<address>" for the MCP layer's per-IP limits. Only the subject is
- * logged with a refusal.
+ * Counts one request of `subject` for `action`: a user id, or "ip:<salted hash>" for the MCP layer's per-IP limits
+ * (src/lib/ip-hash.ts; the address itself is never stored or logged). Null when it may go ahead; otherwise the response
+ * to return: 429 with the message for the person and Retry-After, or 503 when the count could not be read.
  */
 export async function rateLimit(action: RateAction, subject: string, store: HitStore = pgHitStore): Promise<NextResponse | null> {
   try {

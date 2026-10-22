@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { ConnectShell, ConnectText, ConnectTitle, primaryButton } from "@/components/connect/ConnectShell";
+import { ConnectShell, ConnectText, ConnectTitle } from "@/components/connect/ConnectShell";
+import { buttonClass } from "@/components/ui";
 import { ConnectSignIn } from "@/components/connect/ConnectSignIn";
 import { auth } from "@/lib/auth";
 import { describeClient, param, rawQuery, signedQueryValid } from "@/lib/mcp/connect";
@@ -49,7 +50,8 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
           <ConnectSignIn retryHref={`/connect?${query}`} />
         </>
       ) : session ? (
-        <a href={`/api/auth/oauth2/authorize?${resume.toString()}`} className={`${primaryButton} mt-8`}>
+        // A plain link (an API route, a full navigation), drawn as the primary Button.
+        <a href={`/api/auth/oauth2/authorize?${resume.toString()}`} className={buttonClass("primary", "lg", "mt-8 w-full")}>
           Continue as {session.user.name || session.user.email}
         </a>
       ) : (

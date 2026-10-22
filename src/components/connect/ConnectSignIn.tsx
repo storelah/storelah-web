@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { connectAuthClient } from "@/lib/connect-auth-client";
-import { primaryButton } from "./ConnectShell";
+import { Button } from "@/components/ui";
 
 /**
  * "Continue with Google" on /connect. The client adds the signed OAuth query to the sign-in request, Better Auth keeps
@@ -15,10 +15,10 @@ export function ConnectSignIn({ retryHref }: { retryHref: string }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="mt-8 w-full">
-      <button
-        type="button"
+      <Button
+        size="lg"
+        className="w-full"
         disabled={busy}
-        className={primaryButton}
         onClick={async () => {
           setBusy(true);
           setError(null);
@@ -32,9 +32,9 @@ export function ConnectSignIn({ retryHref }: { retryHref: string }) {
         }}
       >
         {busy ? "Opening Google…" : "Continue with Google"}
-      </button>
+      </Button>
       {error ? (
-        <p role="alert" className="mt-3 text-[14px] text-ink-2">
+        <p role="alert" className="mt-3 text-sm text-ink-2">
           {error}
         </p>
       ) : null}

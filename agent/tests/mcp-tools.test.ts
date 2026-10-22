@@ -385,7 +385,12 @@ describe("MCP tools through an MCP client", { skip }, () => {
     const app = (await lib.tools.loadSchema(a.tenantId)).cols.find((c) => c.id === made[0])!;
     const custom = await records.customData(a.tenantId, app, [{ name: "upto", kind: "rows", filters: [{ field: "at", op: "lte", value: "2026-10-05" }], limit: 24 }]);
     assert.equal((custom.upto as { rows: unknown[] }).rows.length, 3, "a custom view's lte keeps the whole day too");
-    // A value shaped like a day that does not exist matches nothing (record_ts gives NULL), for every operator.
+    // The last day there is: its end is infinity, so lte keeps everything and gt nothing (no error).
+    const lastDay = async (op: "lte" | "gt") => ((await records.customData(a.tenantId, app, [{ name: "x", kind: "rows", filters: [{ field: "at", op, value: "9999-12-31" }], limit: 24 }])).x as { rows: unknown[] }).rows.length;
+    assert.equal(await lastDay("lte"), 4);
+    assert.equal(await lastDay("gt"), 0);
+    assert.match(errorText(await asA.call("query_entries", { app: "visits", table: "plain", period: { from: "2026-01-01", to: "9999-12-31" } })), /9998-12-31 at the latest/);
+        // A value shaped like a day that does not exist matches nothing (record_ts gives NULL), for every operator.
     for (const op of ["eq", "neq", "lt", "lte", "gt", "gte"] as const) {
       const r = await records.customData(a.tenantId, app, [{ name: "bad", kind: "rows", filters: [{ field: "at", op, value: "2026-13-01" }], limit: 24 }]);
       assert.equal((r.bad as { rows: unknown[] }).rows.length, 0, `custom view ${op} 2026-13-01`);

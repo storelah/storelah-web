@@ -48,6 +48,8 @@ export function resolvePeriod(
   if (typeof p === "object") {
     const bad = [p.from, p.to].find((d) => typeof d !== "string" || (DAY.test(d) && !isDay(d)));
     if (bad !== undefined) return { error: `${JSON.stringify(bad)} is not a real day. ${PERIOD_HELP}` };
+    // The day after the last one bounds the range, so the last day must have one with a four-digit year.
+    if (isDay(p.to) && p.to > LAST_DAY) return { error: `Dates run to ${LAST_DAY} at the latest. ${PERIOD_HELP}` };
     if (!isDay(p.from) || !isDay(p.to) || p.from > p.to)
       return { error: `A period range needs "from" and "to" as YYYY-MM-DD with from <= to. ${PERIOD_HELP}` };
     range = { from: p.from, to: addLocalDays(p.to, 1) };
@@ -91,5 +93,8 @@ export function resolvePeriod(
     resolved: { preset, from: range?.from ?? null, to: range ? addLocalDays(range.to, -1) : null, time_zone: APP_TZ },
   };
 }
+
+/** The latest day a period may end on: its next day still has a four-digit year. */
+export const LAST_DAY = "9998-12-31";
 
 export const PERIOD_HELP = `Use one of ${PERIOD_PRESETS.join(", ")}, or { "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" } (both days included, ${APP_TZ}).`;

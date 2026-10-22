@@ -1,0 +1,1 @@
+CREATE INDEX "mcp_calls_created" ON "mcp_calls" USING btree ("created_at");

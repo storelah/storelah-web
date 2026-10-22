@@ -11,6 +11,9 @@ import { and, desc, eq, gt, inArray, isNull, lt, max, or, sql } from "drizzle-or
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { clientView, scopeWords, UNNAMED_CLIENT } from "@storelah/shared/mcp/client-view";
+import { TOOL_WORDS } from "@storelah/shared/mcp/connected-ais";
+
+export { TOOL_WORDS };
 
 export type Connection = {
   clientId: string;
@@ -29,21 +32,6 @@ export type Activity = { id: string; clientName: string; tool: string; what: str
 /** Most activity rows shown. */
 export const ACTIVITY_ROWS = 20;
 
-/** Each tool in the person's words. */
-export const TOOL_WORDS: Record<string, string> = {
-  list_apps: "Looked at your apps",
-  describe_app: "Read how an app is set up",
-  query_entries: "Read entries",
-  aggregate_entries: "Added up entries",
-  get_entry: "Read an entry",
-  get_profile: "Checked which account it is",
-  search: "Searched your data",
-  fetch: "Opened a search result",
-  add_entry: "Added an entry",
-  log_entry: "Logged an entry from text",
-  update_entry: "Changed an entry",
-  delete_entry: "Deleted an entry",
-};
 
 /** A scope list in the person's words (the consent page's words: @storelah/shared/mcp/client-view). */
 export const allowsOf = scopeWords;

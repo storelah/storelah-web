@@ -5,9 +5,9 @@
  * rows. A new address gets one short confirmation email, sent after the response (Resend; skipped without
  * RESEND_API_KEY), so the email can never slow down or fail the signup.
  */
-import { createHmac } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { clientIp } from "@storelah/shared/http/client-ip";
+import { hashIp } from "@/lib/ip-hash";
 import { addToWaitlist, maskEmail, sendWaitlistConfirmation, waitlistSender } from "@/lib/waitlist";
 
 const WINDOW_MS = 60 * 1000;
@@ -29,12 +29,6 @@ function rateLimited(ip: string, now: number) {
   }
   h.count += 1;
   return h.count > MAX_PER_WINDOW;
-}
-
-/** Salted hash of the IP, kept only to spot abuse; the raw address is never stored. */
-function hashIp(ip: string) {
-  const secret = process.env.BETTER_AUTH_SECRET;
-  return secret && ip !== "unknown" ? createHmac("sha256", secret).update(`storelah:waitlist:${ip}`).digest("hex") : null;
 }
 
 export async function POST(req: Request) {
@@ -59,7 +53,7 @@ export async function POST(req: Request) {
   const source = typeof body?.source === "string" && body.source.trim() ? body.source.trim().slice(0, MAX_SOURCE) : null;
 
   try {
-    const id = await addToWaitlist({ email, source, userAgent: req.headers.get("user-agent")?.slice(0, 512) ?? null, ipHash: hashIp(ip) });
+    const id = await addToWaitlist({ email, source, userAgent: req.headers.get("user-agent")?.slice(0, 512) ?? null, ipHash: hashIp(ip, "waitlist") });
     // Only a new address gets the email; joining again answers the same and sends nothing. No RESEND_API_KEY: no sender.
     const send = id !== null ? waitlistSender() : null;
     if (id !== null && send) after(() => sendWaitlistConfirmation(id, email, send));

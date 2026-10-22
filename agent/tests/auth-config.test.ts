@@ -63,10 +63,10 @@ describe("auth configuration", () => {
 
   test("the running instance: expo() first, the MCP OAuth plugins, nextCookies() last; Google and Apple accounts link", () => {
     const options = mod.auth.options;
-    // jwt, mcp (its id is the OAuth provider's) and cimd: the MCP layer's authorization server (docs/architecture/mcp.md).
+    // jwt, mcp (its id is the OAuth provider's), cimd (guarded) and the guards: the MCP layer's authorization server (docs/architecture/mcp.md).
     assert.deepEqual(
       options.plugins?.map((p) => p.id),
-      ["expo", "jwt", "oauth-provider", "cimd", "next-cookies"],
+      ["expo", "jwt", "oauth-provider", "cimd", "storelah-mcp-guards", "next-cookies"],
     );
     assert.deepEqual(options.disabledPaths, ["/token", "/oauth2/delete-consent"]);
     assert.deepEqual(options.account?.accountLinking, { enabled: true, trustedProviders: ["google", "apple"] });

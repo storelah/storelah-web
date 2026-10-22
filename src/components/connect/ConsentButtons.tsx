@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { primaryButton, secondaryButton } from "./ConnectShell";
+import { Button } from "@/components/ui";
 
 /**
  * Allow or Cancel on /connect/consent: POST /api/auth/oauth2/consent with the page's signed query, then go where the
@@ -33,15 +33,15 @@ export function ConsentButtons({ oauthQuery, allow = true }: { oauthQuery: strin
   return (
     <div className="mt-8 flex w-full flex-col gap-3">
       {allow ? (
-        <button type="button" disabled={busy !== null} className={primaryButton} onClick={() => answer(true)}>
+        <Button size="lg" className="w-full" disabled={busy !== null} onClick={() => answer(true)}>
           {busy === "allow" ? "Connecting…" : "Allow"}
-        </button>
+        </Button>
       ) : null}
-      <button type="button" disabled={busy !== null} className={secondaryButton} onClick={() => answer(false)}>
+      <Button variant="secondary" size="lg" className="w-full" disabled={busy !== null} onClick={() => answer(false)}>
         {busy === "deny" ? "Cancelling…" : "Cancel"}
-      </button>
+      </Button>
       {error ? (
-        <p role="alert" className="mt-1 text-[14px] text-ink-2">
+        <p role="alert" className="mt-1 text-sm text-ink-2">
           {error}
         </p>
       ) : null}

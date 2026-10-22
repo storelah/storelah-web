@@ -935,6 +935,13 @@ async function main() {
       return `${rows.length} consent row(s) after a double submit; token ${before}, after one row narrowed ${after}`;
     });
 
+    await check("the 90-day purge has its index, and a period ending 9999-12-31 is a clear error", async () => {
+      const [ix] = await sq<{ n: number }>(`select count(*)::int as n from pg_indexes where tablename = 'mcp_calls' and indexdef like '%(created_at)'`, []);
+      const r = await call(client, "query_entries", { app: "spending", period: { from: "2026-01-01", to: "9999-12-31" } });
+      assert(ix.n === 1 && r.isError && /9998-12-31 at the latest/.test(r.content[0].text ?? ""), `index ${ix.n}; ${r.content[0].text}`);
+      return `mcp_calls (created_at) index present; far period -> tool error naming 9998-12-31`;
+    });
+
     await check("Disconnect then reconnect: the old token and an unexchanged code stay dead, the new token works", async () => {
       const cid = await registerClient("MCP check reconnecting client", redirectUri);
       clients.push(cid);
@@ -960,6 +967,16 @@ async function main() {
       assert(oldRes.status === 401 && newRes.status === 200 && code.status === 400 && code.body.error === "invalid_grant", `old ${oldRes.status}, new ${newRes.status}, stale code ${code.status} ${JSON.stringify(code.body)}`);
       // The old connection's refresh token is refused before Better Auth sees it, so its reuse detection does not revoke
       // the new connection's tokens: the new refresh token still works afterwards.
+      // The same stale token, sent the ways a second parser could misread: grant_type=x in the query with the real grant
+      // in the body, and a mixed-case Content-Type. The guard reads Better Auth's own parsed body, so all are refused.
+      const sneaky = async (url: string, contentType: string) => {
+        const res = await fetch(url, { method: "POST", headers: { "content-type": contentType }, body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: first.tokens.refresh_token!, client_id: cid, resource: MCP_URL }) });
+        return { status: res.status, body: (await res.json().catch(() => ({}))) as { error?: string; error_description?: string } };
+      };
+      const viaQuery = await sneaky(`${ISSUER}/oauth2/token?grant_type=x`, "application/x-www-form-urlencoded");
+      const viaCase = await sneaky(`${ISSUER}/oauth2/token`, "Application/X-WWW-Form-Urlencoded");
+      for (const [how, r] of [["query grant_type=x", viaQuery], ["mixed-case content-type", viaCase]] as const)
+        assert(r.body.error === "invalid_grant" && /before the app was connected again/.test(r.body.error_description ?? ""), `${how}: ${r.status} ${JSON.stringify(r.body)}`);
       const oldRefresh = await tokenRequest({ grant_type: "refresh_token", refresh_token: first.tokens.refresh_token!, client_id: cid, resource: MCP_URL });
       const newRefresh = await tokenRequest({ grant_type: "refresh_token", refresh_token: again.tokens.refresh_token!, client_id: cid, resource: MCP_URL });
       assert(oldRefresh.status === 400 && oldRefresh.body.error === "invalid_grant" && newRefresh.status === 200, `old refresh ${oldRefresh.status} ${JSON.stringify(oldRefresh.body)}, new refresh ${newRefresh.status} ${JSON.stringify(newRefresh.body)}`);
@@ -1028,27 +1045,48 @@ async function main() {
         body = (await res.json().catch(() => ({}))) as { error?: string };
         if (res.ok) clients.push((body as { client_id?: string }).client_id ?? "");
       }
-      assert(status === 429 && retry && /app registrations/.test(body.error ?? ""), `${status} ${JSON.stringify(body)}`);
-      return `429 after at most ${limit} per minute: "${body.error}", Retry-After ${retry}`;
+      const said = (body as { error_description?: string }).error_description ?? "";
+      assert(status === 429 && retry && /app registrations/.test(said), `${status} ${JSON.stringify(body)}`);
+      // The counter is keyed by a salted hash of the address, never the address itself.
+      const subjects = (await sq<{ subject: string }>(`select distinct subject from rate_limits where bucket = 'burst:register'`, [])).map((r) => r.subject);
+      assert(subjects.length > 0 && subjects.every((x) => /^ip:([0-9a-f]{64}|unknown)$/.test(x)), `subjects ${subjects}`);
+      return `429 after at most ${limit} per minute: "${said}", Retry-After ${retry}; counters keyed ${subjects.map((x) => x.slice(0, 15) + "…").join(", ")}`;
     });
 
-    await check("authorize requests for unknown metadata-document clients are limited per IP; a stored client is not", async () => {
+    await check("first-sight client discovery is limited per IP on every endpoint that resolves a client; a stored client is not", async () => {
       const limit = Number(process.env.RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE || 10);
+      const fresh = () => `https://cimd-check-${randomUUID()}.invalid/client.json`;
       const { challenge } = pkce();
-      let status = 0;
-      let body: { error?: string } = {};
-      let tries = 0;
-      for (let i = 0; i <= limit + 1 && status !== 429; i++, tries++) {
-        const q = new URLSearchParams({ response_type: "code", client_id: `https://cimd-check-${randomUUID()}.invalid/client.json`, redirect_uri: "https://x.invalid/cb", scope: "data:read", state: "d", code_challenge: challenge, code_challenge_method: "S256", resource: MCP_URL });
-        const res = await fetch(`${ISSUER}/oauth2/authorize?${q}`, { redirect: "manual", headers: { cookie: alice.cookie } });
-        status = res.status;
-        body = (await res.json().catch(() => ({}))) as { error?: string };
+      const authQuery = (clientId: string) => ({ response_type: "code", client_id: clientId, redirect_uri: "https://x.invalid/cb", scope: "data:read", state: "d", code_challenge: challenge, code_challenge_method: "S256", resource: MCP_URL });
+      const form = { "content-type": "application/x-www-form-urlencoded" };
+      // Each way an unknown https client_id reaches Better Auth's getClient(), which fetches and stores its document.
+      const ways: [string, () => Promise<Response>][] = [
+        ["GET /oauth2/authorize", () => fetch(`${ISSUER}/oauth2/authorize?${new URLSearchParams(authQuery(fresh()))}`, { redirect: "manual", headers: { cookie: alice.cookie } })],
+        // A known client in the query, the unknown one in the body Better Auth reads.
+        ["POST /oauth2/authorize, known client_id in the query", () => fetch(`${ISSUER}/oauth2/authorize?client_id=${encodeURIComponent(CLAUDE_CODE_CIMD)}`, { method: "POST", redirect: "manual", headers: { ...form, cookie: alice.cookie, origin: BASE }, body: new URLSearchParams(authQuery(fresh())) })],
+        ["POST /oauth2/token", () => fetch(`${ISSUER}/oauth2/token`, { method: "POST", headers: form, body: new URLSearchParams({ grant_type: "authorization_code", code: "x", code_verifier: "x".repeat(43), redirect_uri: "https://x.invalid/cb", client_id: fresh() }) })],
+        ["POST /oauth2/revoke", () => fetch(`${ISSUER}/oauth2/revoke`, { method: "POST", headers: form, body: new URLSearchParams({ token: "x", client_id: fresh() }) })],
+      ];
+      const out: string[] = [];
+      for (const [name, send] of ways) {
+        await pg.query(`delete from rate_limits where bucket = 'burst:discover'`);
+        let status = 0;
+        let tries = 0;
+        let body = "";
+        while (tries <= limit + 1 && status !== 429) {
+          const res = await send();
+          status = res.status;
+          body = await res.text();
+          tries++;
+        }
+        assert(status === 429 && /new apps connecting/.test(body), `${name}: no 429 after ${tries} (${status} ${body.slice(0, 160)})`);
+        out.push(`${name}: 429 after ${tries}`);
       }
-      // Claude Code's document is stored already (the CIMD check above): it costs nothing and still goes through.
-      const known = new URLSearchParams({ response_type: "code", client_id: CLAUDE_CODE_CIMD, redirect_uri: "http://127.0.0.1:41234/callback", scope: "data:read", state: "k", code_challenge: challenge, code_challenge_method: "S256", resource: MCP_URL });
-      const ok = await fetch(`${ISSUER}/oauth2/authorize?${known}`, { redirect: "manual", headers: { cookie: alice.cookie } });
-      assert(status === 429 && /new apps connecting/.test(body.error ?? "") && ok.status !== 429, `${status} ${JSON.stringify(body)}; known client ${ok.status}`);
-      return `unknown client URLs: 429 after ${tries} ("${body.error}"); a stored client: ${ok.status}`;
+      // Claude Code's document is stored already: it costs nothing and still goes through while the IP is over its limit.
+      const known = await fetch(`${ISSUER}/oauth2/authorize?${new URLSearchParams({ ...authQuery(CLAUDE_CODE_CIMD), redirect_uri: "http://127.0.0.1:41234/callback" })}`, { redirect: "manual", headers: { cookie: alice.cookie } });
+      assert(known.status !== 429, `a stored client got ${known.status}`);
+      const stored = (await sq<{ n: number }>(`select count(*)::int as n from auth_oauth_clients where client_id like 'https://cimd-check-%'`, []))[0].n;
+      return `${out.join("; ")}; a stored client while over: ${known.status}; documents stored for the unknown URLs: ${stored}`;
     });
   } finally {
     // The DCR client's consent is revoked by the last check; Claude Code's (CIMD, data:read) is still connected.

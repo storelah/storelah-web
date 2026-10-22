@@ -3,10 +3,9 @@
  * Sessions live in Postgres (auth_* tables) and are read with `auth.api.getSession({ headers })` on the server.
  *
  * It is also the OAuth 2.1 authorization server of the MCP layer (docs/architecture/mcp.md): jwt() signs the access
- * tokens, mcp() issues them for `<BETTER_AUTH_URL>/mcp`, cimd() accepts clients that name themselves by a metadata URL
+ * tokens, mcp() issues them for `<BETTER_AUTH_URL>/mcp`, cimd() (guardedCimd) accepts clients that name themselves by a metadata URL
  * (Claude, Claude Code, ChatGPT), and DCR stays on for the clients that register instead (Cursor, Gemini CLI).
  */
-import { cimd } from "@better-auth/cimd";
 import { expo } from "@better-auth/expo";
 import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
@@ -32,6 +31,7 @@ import {
   authVerifications,
 } from "@/lib/db/schema";
 import { env } from "@/lib/env";
+import { guardedCimd, mcpAuthGuards } from "@/lib/mcp/auth-plugin";
 import { fetchClientMetadataResource } from "@/lib/mcp/cimd-fetch";
 import { CONNECT_CONSENT_PAGE, CONNECT_LOGIN_PAGE, mcpResourceUrl, OAUTH_SCOPES } from "@storelah/shared/mcp/scopes";
 
@@ -149,7 +149,10 @@ export const auth = betterAuth({
     }),
     // The fetch transport resolves the document's host once, refuses private addresses, never follows a redirect and
     // prefers IPv4 (src/lib/mcp/cimd-fetch.ts says why).
-    cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
+    guardedCimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
+    // Per-IP limits on registration and first-sight client discovery, and the stale-refresh refusal, on Better Auth's
+    // own parsed input (src/lib/mcp/auth-plugin.ts).
+    mcpAuthGuards(),
     nextCookies(),
   ],
 });

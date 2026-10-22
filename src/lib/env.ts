@@ -180,14 +180,13 @@ export const env = {
   prereleaseGate: () => process.env.PRERELEASE_GATE?.trim().toLowerCase() !== "off",
 
   /**
-   * Per-user limits on the routes that spend money on models (src/lib/rate-limit.ts). Two layers:
-   *  - burst, per action and minute (internal, against scripts and stuck clients): `capture` covers recordings, typed
-   *    entries and confirming a held entry; `build` the Build chat; `generate` one-shot app builds; `design` designed
-   *    views; `voice` voice-session tokens; `mcp` every request an AI client makes to /mcp (no weekly quota);
-   *    `register` an AI client registering itself and `discover` an authorize request for a metadata-document client not
-   *    stored yet (both per IP address, no weekly quota). Their variables: RATE_LIMIT_REGISTER_PER_MINUTE,
-   *    RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE.
-   *    RATE_LIMIT_<ACTION>_PER_MINUTE.
+   * Request limits (src/lib/rate-limit.ts). Two layers:
+   *  - burst, per action and minute (internal, against scripts and stuck clients), RATE_LIMIT_<ACTION>_PER_MINUTE:
+   *    `capture` covers recordings, typed entries and confirming a held entry; `build` the Build chat; `generate`
+   *    one-shot app builds; `design` designed views; `voice` voice-session tokens; `mcp` every request an AI client
+   *    makes to /mcp (per user, no weekly quota); `register` an AI client registering itself and `discover` the first
+   *    sight of a metadata-document client (both per IP address, no weekly quota; RATE_LIMIT_REGISTER_PER_MINUTE,
+   *    RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE).
    *  - the weekly quota the person sees on Settings, per kind of work, from Monday 00:00 Kuala Lumpur time: Build
    *    (build chat turns, app builds, view designs) and Ingest (entries, confirmations, voice sessions).
    *    QUOTA_BUILD_PER_WEEK, QUOTA_INGEST_PER_WEEK.

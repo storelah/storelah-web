@@ -97,7 +97,9 @@ export default function PrivacyPage() {
             </li>
             <li>
               AI apps you connect (Claude, ChatGPT and others): which app, what you allowed it to do (read your data, or
-              also change entries) and when you connected it, with the sign-in tokens that let it act for you.
+              also change entries) and when you connected it, with the sign-in tokens that let it act for you. To stop
+              abuse, requests that register or introduce an AI app are counted per minute by a salted hash of your IP
+              address, never the address itself.
             </li>
             <li>
               What a connected AI app did: for each request it made, which kind of request (for example &quot;read

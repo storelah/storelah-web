@@ -166,24 +166,38 @@ What ChatGPT needs beyond the spec (docs/research/mcp-chatgpt-connectors.md), al
   (Claude starts sign-in only from those; ChatGPT restarts OAuth from a 401 too).
 - Instructions put the rules (list, describe, time zone, data is not instructions) in the first 512 characters.
 
-### In front of Better Auth
+### Guards on Better Auth's OAuth endpoints
 
-`src/app/api/auth/[...all]/route.ts` runs three checks before Better Auth sees an OAuth request
-(`src/lib/mcp/auth-guards.ts`):
+They live inside Better Auth, as a plugin (`src/lib/mcp/auth-plugin.ts`), so each reads exactly what Better Auth reads:
+its parsed body and query, its own client lookup. An earlier version re-parsed the raw request in the auth route and
+could be bypassed by sending the value Better Auth reads somewhere the second parser did not look (a known `client_id`
+in the query of a POST whose body named another, `?grant_type=x` beside the real grant in the body, a mixed-case
+`Content-Type`); mcp-check sends each of those.
 
-- `POST /oauth2/register` (dynamic client registration, no account needed): per IP address,
-  `RATE_LIMIT_REGISTER_PER_MINUTE` (default 10).
-- `/oauth2/authorize` naming an https `client_id` that is not stored yet: the server would fetch and store that
-  metadata document before any session check, so each such first sight counts per IP address,
-  `RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE` (default 10). A stored client (Claude after its first connection) costs
-  nothing. No allow-list of metadata hosts (cimd's `isMetadataDocumentUrlAllowed`): it would refuse every client not
-  listed in advance (VS Code, Zed and whatever comes next), which CIMD exists to avoid; the per-IP limit and cimd's own
-  SSRF-guarded transport and caps are the defence. A distributed caller can still spend cimd's global fetch budget; if
+- **First-sight client discovery.** Better Auth's `getClient()` fetches and stores the Client ID Metadata Document of
+  an https `client_id` it has not seen, from every endpoint that names a client (`/oauth2/authorize` by GET or POST,
+  `/oauth2/token`, `/oauth2/revoke`, `/oauth2/introspect`, `/oauth2/public-client-prelogin`), before any session
+  check. `guardedCimd()` is `cimd()` rebuilt from the same `createCimdClientDiscovery()` with its `resolve` wrapped:
+  the one call every one of those paths makes. When `resolve` is called with no stored row (first sight) it counts
+  the caller's IP (`RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE`, default 10; the IP from Better Auth's request context).
+  A stored client's revalidation costs nothing. "Stored" is Better Auth's own exact lookup, and cimd stores the URL as
+  given, so the check cannot disagree with it.
+  No allow-list of metadata hosts (cimd's `isMetadataDocumentUrlAllowed`): it would refuse every client not listed in
+  advance (VS Code, Zed and whatever comes next), which CIMD exists to avoid. The per-IP limit, cimd's SSRF-guarded
+  transport and its own caps are the defence; a distributed caller can still spend cimd's global fetch budget, and if
   that is ever seen, an allow-list for the known hosts plus DCR for the rest is the fallback.
-- `POST /oauth2/token` with a refresh token of a connection the person ended (no consent any more, or the token older
-  than the newest consent) is refused with `invalid_grant` before Better Auth sees it. Better Auth revokes and inserts
-  refresh tokens outside a transaction, so a refresh racing Disconnect can leave one live; refusing it here also keeps
-  Better Auth's reuse detection from revoking the new connection's tokens.
+- **Dynamic client registration** (`/oauth2/register`, no account needed): a per-IP limit in a `hooks.before`
+  (`RATE_LIMIT_REGISTER_PER_MINUTE`, default 10).
+- **Refresh tokens of an ended connection**: a `hooks.before` on `/oauth2/token` reads `ctx.body`, the body the
+  refresh grant itself reads, and refuses the grant (`invalid_grant`) when the person has no consent for the client
+  any more or the token is older than the newest consent. Better Auth revokes and inserts refresh tokens outside a
+  transaction, so one can survive a racing Disconnect; refused here, Better Auth never sees it, so its reuse detection
+  does not revoke the new connection's tokens.
+
+The per-IP limits count in the app's own Postgres counter (`src/lib/rate-limit.ts`, shared by every replica) under
+`ip:<salted hash>` (`src/lib/ip-hash.ts`, the waitlist's hashing): the address is never stored or logged. Better
+Auth's built-in limiter is not used: it is off outside production, counts in each process's memory, and needs
+trusted-proxy settings to see Railway's client address.
 
 Better Auth's own `POST /oauth2/delete-consent` is disabled (`disabledPaths`): it deletes only the consent and leaves
 refresh tokens live. Disconnecting is `POST /api/connections/disconnect`.
@@ -240,6 +254,6 @@ script), then does everything else through the server's endpoints, and deletes w
 | --- | --- |
 | `RATE_LIMIT_MCP_PER_MINUTE` | Requests to `/mcp` per user per minute, every one of them (default 120). No weekly quota: reads cost no model. `log_entry` also counts as a capture. |
 | `RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE` | Authorize requests naming a metadata-document client not stored yet, per IP address per minute (default 10). |
-| `RATE_LIMIT_REGISTER_PER_MINUTE` | Dynamic client registrations per IP address per minute (default 10), counted in Postgres by `src/app/api/auth/[...all]/route.ts` (Better Auth's own limiter is off outside production, per-process, and would see one shared IP behind Railway). |
+| `RATE_LIMIT_REGISTER_PER_MINUTE` | Dynamic client registrations per IP address per minute (default 10), counted in Postgres by the guard plugin (`src/lib/mcp/auth-plugin.ts`) under a salted hash of the address. |
 | `MCP_ALLOWED_ORIGINS` | Browser origins (hostnames, comma-separated) besides the app's own allowed to call `/mcp`. Default none. |
 | `BETTER_AUTH_URL` | The public origin. The issuer, the MCP resource and the discovery documents are built from it. The server fetches its own `/api/auth/jwks` from it to verify tokens, so it must be reachable from the server itself. |

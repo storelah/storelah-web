@@ -669,7 +669,8 @@ export const mcpCalls = pgTable(
     ms: integer("ms").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("mcp_calls_tenant_created").on(t.tenantId, t.createdAt), tenantPolicy("mcp_calls")],
+  // created_at alone for the 90-day purge, which runs across every tenant (src/lib/mcp/connections.ts).
+  (t) => [index("mcp_calls_tenant_created").on(t.tenantId, t.createdAt), index("mcp_calls_created").on(t.createdAt), tenantPolicy("mcp_calls")],
 ).enableRLS();
 
 export type App = typeof apps.$inferSelect;
@@ -952,7 +953,7 @@ export const rateLimits = pgTable(
   "rate_limits",
   {
     bucket: text("bucket").notNull(),
-    /** Who is counted: the user id. */
+    /** Who is counted: the user id, or "ip:<salted hash>" for a per-IP limit (src/lib/ip-hash.ts; never the address). */
     subject: text("subject").notNull(),
     windowSeconds: integer("window_seconds").notNull(),
     windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
