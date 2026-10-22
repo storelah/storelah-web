@@ -43,6 +43,7 @@ Only these differ from `.env.example`:
 | `APPLE_CLIENT_ID`, `APPLE_CLIENT_SECRET` | unset | Services ID, client-secret JWT | Sign in with Apple for the iOS app (the app sends Apple's idToken; its audience is the bundle id `com.storelah.app`). Optional: unset, Apple sign-in is off. The secret is a JWT signed with the Apple key and expires within 6 months (the iOS sign-in never sends it, but the provider stays off without it): generate it with `pnpm auth:apple-secret` and rotate it before then, see [Apple client secret](#apple-client-secret). |
 | `MOBILE_DEV_ORIGINS` | exact `exp://` URLs of dev builds | unset | Extra origins an Expo dev build may sign in from. Ignored in production. The app's own `storelah://` is always trusted. |
 | `PRERELEASE_CODE` | 6 digits | 6 digits | Checked server-side only by `POST /api/prerelease/pass` (the landing page: hold the wordmark for 3 s; a signed-in user is admitted there at once, anyone else after Google sign-in). Every app page needs it. Must be exactly 6 digits. |
+| `MCP_ALLOWED_ORIGINS` | unset | unset | Browser origins allowed to call `/mcp` besides the app's own; AI clients send none. `RATE_LIMIT_MCP_PER_MINUTE` (default 120) caps tool calls per user. |
 | `RESEND_API_KEY` | unset (no email) | the Resend key | Sends the waitlist confirmation. Exactly this name (not `RESEND_API_KEYS`). Unset: signups work, nothing is sent. |
 | `WAITLIST_FROM_EMAIL`, `WAITLIST_REPLY_TO` | defaults | `storelah <team@storelah.com>`, `team@storelah.com` | The From domain must be verified in Resend, see below. |
 

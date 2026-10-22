@@ -15,14 +15,18 @@
  * Usage is a count of requests, not tokens: the header of src/lib/rate-limit.ts says why.
  */
 
-/** The model-spending actions; each has its own burst limit. */
-export const RATE_ACTIONS = ["capture", "build", "generate", "design", "voice"] as const;
+/**
+ * The limited actions; each has its own burst limit. All but "mcp" spend money on models; "mcp" (one tool call from an AI
+ * client over MCP) is limited per minute only, against a stuck or looping client, and counts against no weekly quota
+ * (limitsFor in ./rate-limit.ts). A tool that does call a model (log_entry) also counts as a "capture".
+ */
+export const RATE_ACTIONS = ["capture", "build", "generate", "design", "voice", "mcp"] as const;
 export type RateAction = (typeof RATE_ACTIONS)[number];
 
 /** The weekly quotas the person sees, and which actions count against each. */
 export const QUOTAS = ["build", "ingest"] as const;
 export type Quota = (typeof QUOTAS)[number];
-export const QUOTA_OF: Record<RateAction, Quota> = { build: "build", generate: "build", design: "build", capture: "ingest", voice: "ingest" };
+export const QUOTA_OF: Record<RateAction, Quota> = { build: "build", generate: "build", design: "build", capture: "ingest", voice: "ingest", mcp: "ingest" };
 /** The names the person sees on Settings and in the quota-used message: plain words, so "ingest" stays internal. */
 export const QUOTA_LABEL: Record<Quota, string> = { build: "Build", ingest: "Entries" };
 
@@ -72,6 +76,7 @@ const NOUN: Record<RateAction, string> = {
   generate: "app builds",
   design: "view designs",
   voice: "voice sessions",
+  mcp: "requests from your AI app",
 };
 
 function wait(seconds: number): string {

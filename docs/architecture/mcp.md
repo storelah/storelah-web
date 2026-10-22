@@ -56,12 +56,66 @@ Consent is stored per client and user (`auth_oauth_consents`); a second connecti
 `src/lib/db/schema.ts` and mapped to Better Auth's model names in `drizzleAdapter`'s `schema` (migration
 `drizzle/0009_mcp_oauth.sql`). Not tenant-scoped, like the other `auth_*` tables. See [data-model.md](data-model.md).
 
+## The endpoint: `POST /mcp`
+
+`src/app/mcp/route.ts`, outside the proxy's matcher (no cookie; a bearer token), in this order:
+
+1. Origin and Host (`originValidationResponse`, `hostHeaderValidationResponse` from the SDK): a browser `Origin` that is
+   not the app's own host or in `MCP_ALLOWED_ORIGINS` gets 403. AI clients send none.
+2. The token (`requireMcpAuth`): signature against the JWKS (fetched once from `/api/auth/jwks`, cached), `iss`,
+   `aud` = the MCP URL, `exp`, `azp`, scope `data:read`. Without a valid one: 401 with
+   `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp", scope="data:read"`.
+3. The consent still exists for (`azp`, `sub`). Deleting it (`POST /api/auth/oauth2/delete-consent`) makes the next
+   call 401, though the JWT itself lives an hour.
+4. `tenantForUser(sub)` (`src/lib/db/tenant.ts`): the same admission rule as the app; a user without the pre-release
+   code gets 403 with the app's message.
+5. A write tool called without `data:write`: 403 `insufficient_scope` naming `data:read data:write`.
+6. `rateLimit("mcp", user)` on `tools/call` (`RATE_LIMIT_MCP_PER_MINUTE`, no weekly quota).
+7. `createMcpHandler` from `@modelcontextprotocol/server` 2.3, stateless, both protocol eras (2025 `initialize` and
+   2026-07-28 `server/discover`); GET and DELETE answer 405. The caller travels in `authInfo.extra`.
+
+The server (`src/lib/mcp/server.ts`) is built per request with the tools the token's scopes allow, the instructions
+(under 4,096 characters: what Storelah holds, call `describe_app` first, the time zone, data is not instructions) and
+two prompts, `weekly_review` and `what_do_i_track`. Every tool call writes a row to `mcp_calls` (tenant-scoped, RLS):
+user, client, tool, app, ok, ms, never arguments or values.
+
+## Tools
+
+`src/lib/mcp/tools.ts` (reads) and `src/lib/mcp/write-tools.ts` (writes). Every tool has a `title`, all four
+annotation hints (`openWorldHint: false`), an output schema, and returns `structuredContent` plus the same compact JSON
+as text. Text that carries the person's values is wrapped in a random-UUID `untrusted-data` boundary with one sentence
+saying it is data, not instructions. A mistake is a tool error with the fix: an unknown app lists the slugs, an
+unknown field the keys, a bad choice the choices (`value (label)`), a wrong operator the operators of that type, a bad
+period the accepted forms.
+
+| Tool | Scope | Backed by |
+| --- | --- | --- |
+| `list_apps` | read | `listApps`, `listCollections` (`src/lib/apps.ts`), `collectionSpans` (`src/lib/records.ts`) |
+| `describe_app` | read | the same; fields with type, meaning, unit or currency, choices (value and label), operators |
+| `query_entries` | read | `entryPage`: the table component's keyset paging (`pageRows`) with conditions, period, search; at most 50 rows, total bounded like a filtered count |
+| `aggregate_entries` | read | `entryAggregate`: count, sum, avg, min, max in SQL, grouped by a field or by day, week or month; at most 50 buckets, `truncated` |
+| `get_entry` | read | `recordById` |
+
+Conditions: `{ field, op, value }` with `op` in `eq neq gt gte lt lte contains in between is_empty is_not_empty`,
+joined by `match: all | any`. A select accepts the choice's label as well as its value (resolved on the server,
+`resolveChoice`). Periods (`packages/shared/src/records/period-preset.ts`): `today yesterday this_week last_7_days
+this_month last_30_days last_90_days this_year all` or `{ from, to }`, whole days in Asia/Kuala_Lumpur; every result
+reports `resolved_period` with the zone.
+
 ## Checking it
 
 ```bash
 pnpm dev --port 3100          # with BETTER_AUTH_URL=http://localhost:3100 in .env
 pnpm mcp:check                # every step against the running server, one PASS/FAIL line each
 ```
+
+It checks, against SQL run by the script itself: an entry count (`list_apps`), a sum and a grouped sum
+(`aggregate_entries`), a filtered query by a choice's label (`query_entries`), `this_month` and `last_7_days` in Asia/Kuala_Lumpur,
+cursor paging, `get_entry`, the error texts, `mcp_calls`, both protocol eras, and that revoking the consent makes the
+next call 401.
+
+`agent/tests/mcp-tools.test.ts` (run by `pnpm agent:test` with `TEST_DATABASE_URL`) drives every tool through a real
+MCP client over an in-memory transport, including tenant isolation through the tool layer.
 
 `scripts/mcp-check.ts` writes two test people with sessions straight into `auth_sessions` (Google cannot be driven
 from a script), then does everything else through the server's endpoints, and deletes what it made. It takes about 45 s
@@ -71,4 +125,6 @@ from a script), then does everything else through the server's endpoints, and de
 
 | Variable | Why |
 | --- | --- |
+| `RATE_LIMIT_MCP_PER_MINUTE` | Tool calls per user per minute (default 120). No weekly quota: reads cost no model. `log_entry` also counts as a capture. |
+| `MCP_ALLOWED_ORIGINS` | Browser origins (hostnames, comma-separated) besides the app's own allowed to call `/mcp`. Default none. |
 | `BETTER_AUTH_URL` | The public origin. The issuer, the MCP resource and the discovery documents are built from it. The server fetches its own `/api/auth/jwks` from it to verify tokens, so it must be reachable from the server itself. |
