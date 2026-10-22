@@ -166,8 +166,10 @@ const KL_DAY = (offsetDays: number) => new Date(Date.now() + 8 * 3_600_000 - off
  * connection as the app's own writes would leave them (the triggers number the entries and date them).
  */
 async function seed(p: Person) {
-  const tenant = (await pg.query<{ id: string }>(`insert into tenants (name) values ('MCP check workspace') returning id`)).rows[0].id;
-  await pg.query(`update auth_users set tenant_id = $1 where id = $2`, [tenant, p.id]);
+  // The person's first /mcp call already made their workspace (tenantForUser -> ensureWorkspace); else make it here.
+  const existing = (await pg.query<{ tenant_id: string | null }>(`select tenant_id from auth_users where id = $1`, [p.id])).rows[0]?.tenant_id;
+  const tenant = existing ?? (await pg.query<{ id: string }>(`insert into tenants (name) values ('MCP check workspace') returning id`)).rows[0].id;
+  if (!existing) await pg.query(`update auth_users set tenant_id = $1 where id = $2`, [tenant, p.id]);
   const app = (await pg.query<{ id: string }>(`insert into apps (tenant_id, slug, name, description, prompt) values ($1, 'spending', 'Spending', 'What I spend', '') returning id`, [tenant])).rows[0].id;
   const col = (await pg.query<{ id: string }>(`insert into collections (tenant_id, app_id, key, label, description, date_field_key) values ($1, $2, 'expenses', 'Expenses', 'Money spent', 'when') returning id`, [tenant, app])).rows[0].id;
   const fields: [string, string, string, object][] = [
@@ -578,7 +580,8 @@ async function main() {
     await client.close();
     await modern.close();
   } finally {
-    if (KEEP) console.log(`kept test data; access token:\n${state.accessToken}`);
+    // The DCR client's consent is revoked by the last check; Claude Code's (CIMD, data:read) is still connected.
+    if (KEEP) console.log(`kept test data; a live data:read access token (Claude Code's CIMD client):\n${state.readToken}`);
     else await cleanup(people, clients).catch((e) => console.log(`cleanup failed: ${(e as Error).message}`));
     await pg.end();
   }
