@@ -106,4 +106,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   experiments: {
     typedRoutes: true,
   },
+  // EAS project @itsnotlijie/storelah (cloud builds: app-development/iphone-install.md "Android").
+  owner: "itsnotlijie",
+  extra: {
+    ...config.extra,
+    eas: { projectId: "0bb5440c-4c3a-4a52-9ab7-dd64bdae44f8" },
+  },
 });
