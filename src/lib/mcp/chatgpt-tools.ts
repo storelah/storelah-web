@@ -13,7 +13,7 @@ import { db } from "@/lib/db/client";
 import { authUsers, type Field } from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { SCOPE_READ } from "@/lib/mcp/scopes";
-import { entryWithTable, findTable, loadSchema, localIso, ToolError, type Col, type McpCaller, type ToolAnnotations, type ToolDef } from "@/lib/mcp/tools";
+import { entryWithTable, findTable, loadSchema, localIso, ToolError, type Col, type ToolAnnotations, type ToolDef } from "@/lib/mcp/tools";
 import { entryPage, type EntryRow } from "@/lib/records";
 
 const READ: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
