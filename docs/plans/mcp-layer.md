@@ -45,7 +45,7 @@ The plugin serves the discovery documents from `onRequest` hooks that match **ro
 | --- | --- |
 | `/.well-known/oauth-protected-resource/mcp` (and `/.well-known/oauth-protected-resource`) | RFC 9728; `requireMcpAuth`'s 401 points here |
 | `/.well-known/oauth-authorization-server/api/auth` | RFC 8414 path-inserted form; first URL every client probes for an issuer with a path |
-| `/.well-known/openid-configuration/api/auth` | second probe in the spec's fixed order |
+| `/.well-known/oauth-authorization-server` (bare root) | Claude fetches the AS metadata at the host root (Claude connector docs). Built: no OpenID document is served (no ID tokens; the spec's first probe always answers), see architecture/mcp.md |
 
 The `/mcp` route sits outside `src/proxy.ts`'s matcher, so the cookie gate never answers it. The well-known paths are outside it too.
 

@@ -57,7 +57,7 @@ export async function runTool(def: ToolDef, caller: McpCaller, input: unknown): 
     const out = await def.run(caller, input);
     return { result: toolResult(out.result, out.userData), appSlug: out.appSlug ?? null, ok: true };
   } catch (e) {
-    if (e instanceof ToolError) return { result: toolError(e.message), appSlug: appOf(input), ok: false };
+    if (e instanceof ToolError) return { result: toolError(e.userData ? untrustedText(e.message) : e.message), appSlug: appOf(input), ok: false };
     console.error(`[mcp] ${def.name} failed for ${caller.userId}: ${(e as Error).message}`);
     return { result: toolError("Storelah could not do that just now. Try again in a moment."), appSlug: appOf(input), ok: false };
   }

@@ -29,9 +29,17 @@ request reaching Better Auth runs (`src/lib/mcp/discovery.ts`):
 | --- | --- |
 | `/.well-known/oauth-protected-resource/mcp` (and without `/mcp`) | RFC 9728: `resource`, `authorization_servers: [issuer]`, `scopes_supported: [data:read, data:write]` |
 | `/.well-known/oauth-authorization-server/api/auth` (and the bare root) | RFC 8414: endpoints, S256, `none`, `client_id_metadata_document_supported`, `offline_access`, `authorization_response_iss_parameter_supported` |
-| `/.well-known/openid-configuration/api/auth` | The same RFC 8414 document. Storelah asks for no `openid` scope, so Better Auth has no OpenID document; this is the second URL the MCP spec has clients try. |
+| `/.well-known/openid-configuration/...` | Not served (404). Storelah issues no ID tokens, so an OpenID document's required fields could not be filled truthfully; every client finds the RFC 8414 document first. |
+
+The bare-root RFC 8414 document is kept although RFC 8414 §3.3 ties the root to an issuer without a path: Claude's
+docs say it fetches the host's `/.well-known/oauth-authorization-server` (then `/.well-known/openid-configuration`) and
+never mention the path-inserted form (docs/research/mcp-claude-connectors.md). The document's `issuer` is still the
+exact `authorization_servers[0]` of the protected-resource metadata, which is what ChatGPT and Codex compare.
 
 ### The two pages
+
+Both answer with `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` (`next.config.ts`):
+pages that ask to allow access never render inside another site's frame.
 
 `loginPage` is `/connect`, `consentPage` is `/connect/consent`. Both live in the `(marketing)` route group: its layout
 has no member gate and the proxy's matcher does not list them, so a person without a session (or without the
@@ -61,16 +69,20 @@ Consent is stored per client and user (`auth_oauth_consents`); a second connecti
 `src/app/mcp/route.ts`, outside the proxy's matcher (no cookie; a bearer token), in this order:
 
 1. Origin and Host (`originValidationResponse`, `hostHeaderValidationResponse` from the SDK): a browser `Origin` that is
-   not the app's own host or in `MCP_ALLOWED_ORIGINS` gets 403. AI clients send none.
+   not the app's own host or in `MCP_ALLOWED_ORIGINS` gets 403. AI clients send none. Nothing reads the body yet.
 2. The token (`requireMcpAuth`): signature against the JWKS (fetched once from `/api/auth/jwks`, cached), `iss`,
    `aud` = the MCP URL, `exp`, `azp`, scope `data:read`. Without a valid one: 401 with
-   `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp", scope="data:read"`.
-3. The consent still exists for (`azp`, `sub`). Deleting it (`POST /api/auth/oauth2/delete-consent`) makes the next
-   call 401, though the JWT itself lives an hour.
-4. `tenantForUser(sub)` (`src/lib/db/tenant.ts`): the same admission rule as the app; a user without the pre-release
+   `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp", scope="data:read data:write"`:
+   a spec client asks for the scopes the challenge names, so both are named, or Claude would never get write.
+3. `rateLimit("mcp", user)` on every authenticated request (initialize, list, ping, calls; `RATE_LIMIT_MCP_PER_MINUTE`,
+   no weekly quota), answered as a JSON-RPC 429 with Retry-After. Then the body, at most 1 MB (413), by declared length
+   and by bytes read.
+4. The consent still exists for (`azp`, `sub`) and covers every scope the token carries. Deleting or narrowing it
+   (Disconnect, `POST /api/auth/oauth2/delete-consent` or `update-consent`) makes the next call 401, though the JWT
+   itself lives an hour.
+5. `tenantForUser(sub)` (`src/lib/db/tenant.ts`): the same admission rule as the app; a user without the pre-release
    code gets 403 with the app's message.
-5. A write tool called without `data:write`: 403 `insufficient_scope` naming `data:read data:write`.
-6. `rateLimit("mcp", user)` on `tools/call` (`RATE_LIMIT_MCP_PER_MINUTE`, no weekly quota).
+6. A write tool called without `data:write`: 403 `insufficient_scope` naming `data:read data:write` (ChatGPT: in band).
 7. `createMcpHandler` from `@modelcontextprotocol/server` 2.3, stateless, both protocol eras (2025 `initialize` and
    2026-07-28 `server/discover`); GET and DELETE answer 405. The caller travels in `authInfo.extra`.
 
@@ -83,8 +95,10 @@ user, client, tool, app, ok, ms, never arguments or values.
 
 `src/lib/mcp/tools.ts` (reads) and `src/lib/mcp/write-tools.ts` (writes). Every tool has a `title`, all four
 annotation hints (`openWorldHint: false`), an output schema, and returns `structuredContent` plus the same compact JSON
-as text. Text that carries the person's values is wrapped in a random-UUID `untrusted-data` boundary with one sentence
-saying it is data, not instructions. A mistake is a tool error with the fix: an unknown app lists the slugs, an
+as text. Text that carries anything the person wrote (entry values, and also app and table names, descriptions and
+choice labels, so `list_apps` and `describe_app` too) is wrapped in a random-UUID `untrusted-data` boundary with one
+sentence saying it is data, not instructions. So is a tool error that names their slugs, keys, labels or the
+validator's words about their values (`ToolError` wraps unless marked `userData: false`). A mistake is a tool error with the fix: an unknown app lists the slugs, an
 unknown field the keys, a bad choice the choices (`value (label)`), a wrong operator the operators of that type, a bad
 period the accepted forms.
 

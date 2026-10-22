@@ -26,14 +26,28 @@ import {
   type DayRange,
   type EntryRow,
 } from "@/lib/records";
-import { PERIOD_HELP, PERIOD_PRESETS, resolvePeriod, type PeriodInput, type ResolvedPeriod } from "@storelah/shared/records/period-preset";
+import { isDay, PERIOD_HELP, PERIOD_PRESETS, resolvePeriod, type PeriodInput, type ResolvedPeriod } from "@storelah/shared/records/period-preset";
 import { SCOPE_READ } from "@/lib/mcp/scopes";
 
 /** Who is calling: the token's user and client, the workspace resolved from the user, and the granted scopes. */
 export type McpCaller = { tenantId: string; userId: string; clientId: string; scopes: readonly string[] };
 
-/** A mistake in the input, said so the model can fix it. Never an internal error's text. */
-export class ToolError extends Error {}
+/**
+ * A mistake in the input, said so the model can fix it. Never an internal error's text. Most such messages name the
+ * person's own slugs, keys, labels or the validator's words about their values, so the text goes back inside the
+ * untrusted-data boundary unless `userData: false` says it is all ours.
+ */
+export class ToolError extends Error {
+  constructor(
+    message: string,
+    readonly opts: { userData?: boolean } = {},
+  ) {
+    super(message);
+  }
+  get userData(): boolean {
+    return this.opts.userData !== false;
+  }
+}
 
 export type ToolAnnotations = { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: false };
 
@@ -139,7 +153,9 @@ function conditionValue(f: Field, v: unknown): unknown {
     }
     case "date":
     case "datetime":
-      if (typeof v !== "string" || Number.isNaN(Date.parse(v))) throw new ToolError(`"${f.key}" takes a date as YYYY-MM-DD (or an ISO time); ${JSON.stringify(v)} is not.`);
+      // A day must be a real one ("2026-02-30" parses, rolled over to March); a time must parse.
+      if (typeof v !== "string" || Number.isNaN(Date.parse(v)) || (/^\d{4}-\d{2}-\d{2}/.test(v) && !isDay(v.slice(0, 10))))
+        throw new ToolError(`"${f.key}" takes a date as YYYY-MM-DD (or an ISO time); ${JSON.stringify(v)} is not a real one.`);
       return v;
     default:
       if (typeof v !== "string" && typeof v !== "number") throw new ToolError(`"${f.key}" takes text; ${JSON.stringify(v)} is not.`);
@@ -229,7 +245,8 @@ const listAppsTool: ToolDef<z.ZodObject<Record<string, never>>> = {
           return { key: c.key, label: c.label, entry_count: c.recordCount, oldest: span ? localIso(span.oldest) : null, newest: span ? localIso(span.newest) : null };
         }),
     }));
-    return { result: { apps, time_zone: APP_TZ }, userData: false };
+    // Names and descriptions are the person's words: returned inside the untrusted-data boundary like entry values.
+    return { result: { apps, time_zone: APP_TZ }, userData: true };
   },
 };
 
@@ -264,7 +281,7 @@ const describeAppTool: ToolDef<z.ZodObject<{ app: typeof appArg }>> = {
           operators: opsOf(f),
         })),
       }));
-    return { result: { app: { slug: app.slug, name: app.name, description: app.description }, tables, time_zone: APP_TZ }, appSlug: app.slug, userData: false };
+    return { result: { app: { slug: app.slug, name: app.name, description: app.description }, tables, time_zone: APP_TZ }, appSlug: app.slug, userData: true };
   },
 };
 

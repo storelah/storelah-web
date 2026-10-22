@@ -48,7 +48,7 @@ function tableValues(col: Col, values: Record<string, unknown>): Record<string, 
 /** The stored entry, as get_entry returns it, after a write. */
 async function stored(caller: McpCaller, col: Col, id: string) {
   const rec = await recordById(caller.tenantId, id);
-  if (!rec) throw new ToolError("The entry was saved but could not be read back. Use query_entries to see it.");
+  if (!rec) throw new ToolError("The entry was saved but could not be read back. Use query_entries to see it.", { userData: false });
   return entryDetail(col, rec);
 }
 
@@ -74,7 +74,7 @@ const addEntryTool: ToolDef<typeof addInput> = {
       return { result: { saved: true, entry: await stored(caller, col, r.id) }, appSlug: col.app.slug, userData: true };
     } catch (e) {
       const limit = limitErrorMessage(e);
-      if (limit) throw new ToolError(limit);
+      if (limit) throw new ToolError(limit, { userData: false });
       throw e;
     }
   },
@@ -117,7 +117,7 @@ const deleteEntryTool: ToolDef<typeof deleteInput> = {
     return {
       result: { deleted: true, id: rec.id, app: col.app.slug, table: col.key, seq: rec.seq, restorable_for_hours: TRASH_HOURS, batch_id: gone.batchId },
       appSlug: col.app.slug,
-      userData: false,
+      userData: true,
     };
   },
 };
@@ -139,7 +139,7 @@ const logEntryTool: ToolDef<typeof logInput> = {
   run: async (caller, { text }) => {
     // It calls the same paid models as a typed capture, so it counts against the same limits and weekly quota.
     const limited = await rateLimit("capture", caller.userId);
-    if (limited) throw new ToolError(((await limited.json()) as { error?: string }).error ?? "Too many entries in a short time. Try again later.");
+    if (limited) throw new ToolError(((await limited.json()) as { error?: string }).error ?? "Too many entries in a short time. Try again later.", { userData: false });
     let filed: Awaited<ReturnType<typeof runCapture>>;
     try {
       filed = await withUsageRequest({ flow: "ingest", userId: caller.userId, tenantId: caller.tenantId }, () =>
@@ -148,7 +148,7 @@ const logEntryTool: ToolDef<typeof logInput> = {
     } catch (e) {
       // A model that did not answer (or refused the key) is said plainly, with the way around it; the cause is logged.
       console.error(`[mcp] log_entry could not file a sentence for ${caller.userId}: ${(e as Error).message}`);
-      throw new ToolError("Storelah could not file that sentence just now. Try again later, or call add_entry with the values.");
+      throw new ToolError("Storelah could not file that sentence just now. Try again later, or call add_entry with the values.", { userData: false });
     }
     const { capture, collection } = filed;
     const status = OUTCOME[capture.status] ?? "refused";

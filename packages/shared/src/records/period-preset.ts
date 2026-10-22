@@ -26,7 +26,12 @@ export type PeriodInput = PeriodPreset | { from: string; to: string };
 export type ResolvedPeriod = { preset: string; from: string | null; to: string | null; time_zone: string };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const isDay = (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+/** A real calendar day as YYYY-MM-DD: "2026-02-30" parses (it rolls over to 2 March), so the day must survive a round trip. */
+export const isDay = (s: string) => {
+  if (!DAY.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
 
 /**
  * The half-open DayRange of a period (null for "all"), and its description for the result. An explicit range must be
@@ -41,6 +46,8 @@ export function resolvePeriod(
   let range: DayRange | null;
   let preset: string;
   if (typeof p === "object") {
+    const bad = [p.from, p.to].find((d) => typeof d !== "string" || (DAY.test(d) && !isDay(d)));
+    if (bad !== undefined) return { error: `${JSON.stringify(bad)} is not a real day. ${PERIOD_HELP}` };
     if (!isDay(p.from) || !isDay(p.to) || p.from > p.to)
       return { error: `A period range needs "from" and "to" as YYYY-MM-DD with from <= to. ${PERIOD_HELP}` };
     range = { from: p.from, to: addLocalDays(p.to, 1) };

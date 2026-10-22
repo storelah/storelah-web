@@ -16,6 +16,7 @@
 import "dotenv/config";
 import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID, sign, type KeyObject } from "node:crypto";
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { request as httpRequest } from "node:http";
 import { Client as Pg } from "pg";
 
 const BASE = (process.env.MCP_CHECK_URL || process.env.BETTER_AUTH_URL || "http://localhost:3100").replace(/\/$/, "");
@@ -167,6 +168,46 @@ async function codeFor(p: Person, clientId: string, redirectUri: string, scope: 
   return { code, verifier, redirect };
 }
 
+/**
+ * POST /mcp over a connection of its own (no pool): the server answers an oversize body before it has all arrived and
+ * drops the connection, which would otherwise poison a pooled socket for the next check. `declare`: send a
+ * content-length; else stream it chunked. Resolves with the status and body as soon as the answer comes.
+ */
+function rawPost(headers: Record<string, string>, body: string, declare: boolean): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(MCP_URL, { method: "POST", agent: false, headers: declare ? { ...headers, "content-length": String(Buffer.byteLength(body)) } : headers }, (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (d: string) => (text += d));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body: text }));
+    });
+    req.on("error", (e) => (req.writableFinished ? undefined : reject(e)));
+    // Written in chunks; a server that has already answered may reset the socket mid-write, which is the point.
+    const chunk = 64_000;
+    let at = 0;
+    const pump = () => {
+      while (at < body.length) {
+        const ok = req.write(body.slice(at, (at += chunk)));
+        if (!ok) return void req.once("drain", pump);
+      }
+      req.end();
+    };
+    pump();
+  });
+}
+
+/** The same dance without `resource`: Better Auth then issues an opaque access token, which is not a JWT for /mcp. */
+async function connectOpaque(p: Person, clientId: string, redirectUri: string): Promise<string> {
+  const { verifier, challenge } = pkce();
+  const q = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: redirectUri, scope: "data:read", state: "op", code_challenge: challenge, code_challenge_method: "S256" });
+  const a = (await (await fetch(`${ISSUER}/oauth2/authorize?${q}`, { headers: { cookie: p.cookie } })).json()) as { url?: string };
+  let to = new URL(a.url ?? "", BASE);
+  if (to.pathname === "/connect/consent") to = await consent(p.cookie, a.url!, true);
+  const t = await tokenRequest({ grant_type: "authorization_code", code: to.searchParams.get("code") ?? "", redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier });
+  assert(t.status === 200 && t.body.access_token && t.body.access_token.split(".").length !== 3, `opaque token: ${t.status} ${JSON.stringify(t.body)}`);
+  return t.body.access_token;
+}
+
 /** POST /oauth2/register as an MCP client with a loopback callback (no application_type: "infer" decides). */
 async function registerClient(name: string, redirectUri: string): Promise<string> {
   const res = await fetch(`${ISSUER}/oauth2/register`, {
@@ -262,7 +303,15 @@ async function main() {
       return `resource=${doc.resource} issuer=${doc.authorization_servers[0]} scopes=${doc.scopes_supported.join(" ")}`;
     });
 
-    for (const path of ["/.well-known/oauth-authorization-server/api/auth", "/.well-known/openid-configuration/api/auth"]) {
+    await check("no OpenID document (no ID tokens); the root RFC 8414 document stays for Claude", async () => {
+      const oidc = await fetch(`${BASE}/.well-known/openid-configuration/api/auth`);
+      const root = await fetch(`${BASE}/.well-known/oauth-authorization-server`);
+      const doc = (await root.json()) as { issuer: string };
+      assert(oidc.status === 404 && root.status === 200 && doc.issuer === ISSUER, `oidc ${oidc.status}, root ${root.status} ${doc.issuer}`);
+      return `openid-configuration/api/auth ${oidc.status}; root oauth-authorization-server ${root.status}, issuer ${doc.issuer}`;
+    });
+
+    for (const path of ["/.well-known/oauth-authorization-server/api/auth"]) {
       await check(`authorization-server metadata at ${path}`, async () => {
         const res = await fetch(`${BASE}${path}`);
         assert(res.status === 200, `status ${res.status}`);
@@ -373,7 +422,41 @@ async function main() {
       assert(res.status === 401 && header.startsWith("Bearer ") && url, `${res.status} ${header}`);
       const doc = (await (await fetch(url)).json()) as { resource: string; authorization_servers: string[] };
       assert(doc.resource === MCP_URL && doc.authorization_servers[0] === ISSUER, `metadata ${JSON.stringify(doc)}`);
+      assert(/scope="data:read data:write"/.test(header), `the challenge asks for ${/scope="([^"]*)"/.exec(header)?.[1]}, not both scopes`);
       return header;
+    });
+
+    await check("a client that follows the 401's scope gets read and write", async () => {
+      const res = await fetch(MCP_URL, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const asked = /scope="([^"]*)"/.exec(res.headers.get("www-authenticate") ?? "")?.[1] ?? "";
+      // What a spec client does (Claude appends offline_access when the authorization server lists it).
+      const cid = await registerClient("MCP check challenge-following client", redirectUri);
+      clients.push(cid);
+      const r = await connect(alice, cid, redirectUri, `${asked} offline_access`);
+      const granted = String(decodeJwt(r.tokens.access_token).scope).split(" ");
+      assert(granted.includes("data:read") && granted.includes("data:write"), `granted ${granted}`);
+      return `asked "${asked} offline_access", token scope "${granted.join(" ")}"`;
+    });
+
+    await check("the body is never read before the token, and is capped at 1 MB", async () => {
+      const auth = { authorization: `Bearer ${state.accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" };
+      const started = Date.now();
+      const anon = await rawPost({ "content-type": "application/json" }, "x".repeat(5_000_000), true);
+      const anonMs = Date.now() - started;
+      assert(anon.status === 401, `anonymous 5 MB body: ${anon.status}`);
+      const declared = await rawPost(auth, "x".repeat(2_000_000), true);
+      const streamed = await rawPost(auth, "x".repeat(2_000_000), false);
+      assert(declared.status === 413 && streamed.status === 413 && JSON.parse(streamed.body).error?.message === "Request too large.", `declared ${declared.status}, streamed ${streamed.status} ${streamed.body}`);
+      return `anonymous 5 MB -> 401 in ${anonMs} ms; signed-in 2 MB with content-length -> 413; 2 MB chunked without one -> 413`;
+    });
+
+    await check("every authenticated request is counted by the rate limiter, not only tool calls", async () => {
+      const hits = async () => (await sq<{ n: number }>(`select coalesce(sum(hits), 0)::int as n from rate_limits where subject = $1 and bucket = 'burst:mcp'`, [alice.id]))[0].n;
+      const before = await hits();
+      const res = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${state.accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) });
+      const after = await hits();
+      assert(after === before + 1, `ping counted ${after - before}`);
+      return `ping ${res.status}; burst:mcp ${before} -> ${after}`;
     });
 
     await check("a request with a foreign Origin is refused", async () => {
@@ -383,11 +466,46 @@ async function main() {
       return `foreign 403, own origin ${own.status}`;
     });
 
-    await check("a token for another resource is refused", async () => {
-      // The same signature and issuer, but minted for a resource that is not /mcp: requireMcpAuth checks aud.
-      const res = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${state.accessToken!.split(".").slice(0, 2).join(".")}.AAAA`, "content-type": "application/json" }, body: "{}" });
-      assert(res.status === 401, `tampered token answered ${res.status}`);
-      return "tampered signature 401";
+    await check("a real token minted for another resource is refused, and so is an opaque one", async () => {
+      // A second protected resource on the same authorization server: its tokens carry the same issuer and signature,
+      // only aud differs, which is what requireMcpAuth must check.
+      const other = `${BASE}/mcp-check-other`;
+      await pg.query(`insert into auth_oauth_resources (id, identifier, name, created_at, updated_at) values ($1, $2, 'mcp-check other', now(), now()) on conflict (identifier) do nothing`, [randomUUID(), other]);
+      const cid = await registerClient("MCP check other-resource client", redirectUri);
+      clients.push(cid);
+      // Clients are linked to the resources they may ask for (registration links them to /mcp only).
+      await pg.query(`insert into auth_oauth_client_resources (id, client_id, resource_id, created_at) values ($1, $2, $3, now())`, [randomUUID(), cid, other]);
+      const { verifier, challenge } = pkce();
+      const q = new URLSearchParams({ response_type: "code", client_id: cid, redirect_uri: redirectUri, scope: "data:read", state: "o1", code_challenge: challenge, code_challenge_method: "S256", resource: other });
+      const a = await fetch(`${ISSUER}/oauth2/authorize?${q}`, { headers: { cookie: alice.cookie } });
+      const first = (await a.json()) as { url?: string };
+      let to = new URL(first.url ?? "", BASE);
+      if (to.pathname === "/connect/consent") to = await consent(alice.cookie, first.url!, true);
+      const code = to.searchParams.get("code");
+      assert(code, `no code: ${JSON.stringify(first)} ${to}`);
+      const t = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: cid, code_verifier: verifier, resource: other });
+      assert(t.status === 200, `token for the other resource: ${t.status} ${JSON.stringify(t.body)}`);
+      const aud = decodeJwt(t.body.access_token).aud;
+      assert(aud === other, `aud ${aud}`);
+      const res = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${t.body.access_token}`, "content-type": "application/json" }, body: "{}" });
+      // Without resource the token is opaque (not a JWT for /mcp).
+      const opaque = await connectOpaque(alice, cid, redirectUri);
+      const res2 = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${opaque}`, "content-type": "application/json" }, body: "{}" });
+      await pg.query(`delete from auth_oauth_resources where identifier = $1`, [other]);
+      assert(res.status === 401 && res2.status === 401, `aud=${aud} -> ${res.status}; opaque -> ${res2.status}`);
+      return `JWT with aud=${aud} (same issuer, valid signature) -> 401; opaque token -> 401`;
+    });
+
+    await check("a person without the pre-release code is refused at /mcp with the app's message", async () => {
+      await pg.query(`update auth_users set prerelease_at = null where id = $1`, [alice.id]);
+      try {
+        const res = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${state.accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+        const body = (await res.json()) as { error?: { message?: string } };
+        assert(res.status === 403 && body.error?.message === "Enter the pre-release code to continue.", `${res.status} ${JSON.stringify(body)}`);
+        return `403 ${body.error?.message}`;
+      } finally {
+        await pg.query(`update auth_users set prerelease_at = now() where id = $1`, [alice.id]);
+      }
     });
 
     const data = await seed(alice);
@@ -659,23 +777,31 @@ async function main() {
       const [row] = await sq<{ source: string; data: Record<string, unknown> }>(`select source, data from records where id = $1`, [body.id]);
       assert(row.source === "form" && row.data.amount === 3.2 && row.data.when === KL_DAY(0), JSON.stringify(row));
       const blank = await fetch(`${BASE}/api/records`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ collectionId: data.col, data: { zzz: 1 } }) });
-      return `200 ${JSON.stringify(row.data)}; blank entry -> ${blank.status} ${JSON.stringify(await blank.json())}`;
+      const blankBody = await blank.json();
+      assert(blank.status === 400 && JSON.stringify(blankBody) === JSON.stringify({ ok: false, errors: ["Fill in at least one field."] }), `blank entry ${blank.status} ${JSON.stringify(blankBody)}`);
+      return `200 ${JSON.stringify(row.data)}; blank entry -> ${blank.status} ${JSON.stringify(blankBody)}`;
     });
 
     await check("log_entry files a sentence through the capture pipeline", async () => {
       const raw = await call(client, "log_entry", { text: "nasi lemak 7 ringgit for lunch" });
-      if (raw.isError) return `tool error (reported, not a failure of the tool layer): ${raw.content[0].text}`;
+      // With a working DASHSCOPE_API_KEY it saves into Expenses with source mcp; with the rejected key in this
+      // checkout's .env the extraction model answers 401 and the tool says exactly this, nothing else.
+      const failure = "Storelah could not file that sentence just now. Try again later, or call add_entry with the values.";
+      if (raw.isError) {
+        assert(raw.content[0].text === failure, `unexpected tool error: ${raw.content[0].text}`);
+        return `the extraction model refused the key; tool error: ${raw.content[0].text}`;
+      }
       const r = raw.structuredContent as { status: string; table: string | null; values: unknown; entry_ids: string[]; reason?: string };
       const rows = r.entry_ids.length ? await sq<{ source: string; data: unknown }>(`select source, data from records where id = any($1)`, [r.entry_ids]) : [];
-      if (r.status === "saved") assert(rows.length > 0 && rows.every((x) => x.source === "mcp"), `saved rows ${JSON.stringify(rows)}`);
-      return `status=${r.status} table=${r.table} values=${JSON.stringify(r.values)} rows=${JSON.stringify(rows)}${r.reason ? ` reason=${r.reason}` : ""}`;
+      assert(r.status === "saved" && r.table === "expenses" && rows.length > 0 && rows.every((x) => x.source === "mcp"), `outcome ${JSON.stringify(r)} rows ${JSON.stringify(rows)}`);
+      return `status=${r.status} table=${r.table} values=${JSON.stringify(r.values)} rows=${JSON.stringify(rows)}`;
     });
 
     await check("log_entry with nothing to record (the refused path)", async () => {
       const raw = await call(client, "log_entry", { text: "hello, how are you?" });
-      if (raw.isError) return `tool error: ${raw.content[0].text}`;
-      const r = raw.structuredContent as { status: string; entry_ids: string[]; reason?: string };
-      assert(r.status !== "saved" && r.entry_ids.length === 0, `saved something: ${JSON.stringify(r)}`);
+      const r = raw.structuredContent as { status: string; entry_ids: string[]; reason?: string } | undefined;
+      // Routing (Jev) refuses it before any extraction, so this outcome does not depend on the DashScope key.
+      assert(!raw.isError && r?.status === "refused" && r.entry_ids.length === 0 && r.reason === "This did not match any of your apps.", `outcome ${JSON.stringify(raw)}`);
       return `status=${r.status}${r.reason ? ` reason=${r.reason}` : ""}`;
     });
 
@@ -696,6 +822,27 @@ async function main() {
       const again = (await (await fetch(`${BASE}/api/connections`, { headers: { cookie: alice.cookie } })).json()) as { connections: { clientId: string }[] };
       assert(!again.connections.some((c) => c.clientId === s.clientId), "still listed");
       return `listed ${listed.connections.map((c) => `${c.name}${c.host ? ` (${c.host})` : ""}`).join(", ")}; ${listed.activity.length} activity rows; after Disconnect: /mcp ${after.status}, refresh ${refresh.body.error}`;
+    });
+
+    await check("a consent narrowed to read cuts off a token that still carries write", async () => {
+      const cid = await registerClient("MCP check narrowed client", redirectUri);
+      clients.push(cid);
+      const r = await connect(alice, cid, redirectUri, "data:read data:write offline_access");
+      const list = (await (await fetch(`${ISSUER}/oauth2/get-consents`, { headers: { cookie: alice.cookie } })).json()) as { id: string; clientId: string }[];
+      const mine = list.find((c) => c.clientId === cid)!;
+      const upd = await fetch(`${ISSUER}/oauth2/update-consent`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ id: mine.id, update: { scopes: ["data:read", "offline_access"] } }) });
+      assert(upd.ok, `update-consent ${upd.status} ${await upd.text()}`);
+      const res = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${r.tokens.access_token}`, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-11-25" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "add_entry", arguments: { app: "spending", values: { item: "narrowed" } } } }) });
+      const [n] = await sq<{ n: number }>(`select count(*)::int as n from records where data->>'item' = 'narrowed'`, []);
+      assert(res.status === 401 && n.n === 0, `${res.status}, rows ${n.n}`);
+      return `token scope "${decodeJwt(r.tokens.access_token).scope}", consent now data:read -> 401 ${res.headers.get("www-authenticate")}`;
+    });
+
+    await check("Connected AIs pages refuse to be framed", async () => {
+      const r = await fetch(`${BASE}/connect`);
+      const c = await fetch(`${BASE}/connect/consent`);
+      for (const res of [r, c]) assert(res.headers.get("content-security-policy") === "frame-ancestors 'none'" && res.headers.get("x-frame-options") === "DENY", `${res.url}: ${res.headers.get("content-security-policy")} / ${res.headers.get("x-frame-options")}`);
+      return "/connect and /connect/consent: frame-ancestors 'none', X-Frame-Options DENY";
     });
 
     await check("revoking the consent makes the next call 401", async () => {

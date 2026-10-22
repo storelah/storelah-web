@@ -76,6 +76,15 @@ describe("MCP tools, no database", () => {
     assert.equal(modern.result.resultType, "complete");
   });
 
+  test("a rate-limit refusal goes back as a JSON-RPC error with its status and Retry-After", async () => {
+    const { rateLimitedRpc } = await import("@/lib/mcp/challenge");
+    const limited = Response.json({ error: "Too many requests from your AI app in a short time. Try again in 30 seconds.", retryAfter: 30 }, { status: 429, headers: { "retry-after": "30" } });
+    const res = await rateLimitedRpc(limited);
+    assert.equal(res.status, 429);
+    assert.equal(res.headers.get("retry-after"), "30");
+    assert.deepEqual(await res.json(), { jsonrpc: "2.0", error: { code: -32000, message: "Too many requests from your AI app in a short time. Try again in 30 seconds.", data: { retryAfter: 30 } }, id: null });
+  });
+
   test("periods resolve to whole days in Asia/Kuala_Lumpur", () => {
     const today = "2026-10-22";
     const r = (p: Parameters<typeof resolvePeriod>[0]) => {
@@ -92,6 +101,11 @@ describe("MCP tools, no database", () => {
     assert.equal(r("all").from, null);
     assert.equal(r("today").time_zone, "Asia/Kuala_Lumpur");
     assert.ok("error" in resolvePeriod({ from: "2026-02-01", to: "2026-01-01" }, today));
+    // Date.parse rolls 30 February over to 2 March; a period must be real days.
+    const feb30 = resolvePeriod({ from: "2026-02-30", to: "2026-03-01" }, today);
+    assert.ok("error" in feb30 && /"2026-02-30" is not a real day/.test(feb30.error), JSON.stringify(feb30));
+    assert.ok(!("error" in resolvePeriod({ from: "2028-02-29", to: "2028-03-01" }, today)), "29 February in a leap year is real");
+    assert.ok("error" in resolvePeriod({ from: "2026-13-01", to: "2026-13-02" }, today), "month 13 is an error, not a throw");
     assert.ok("error" in resolvePeriod("fortnight" as never, today));
   });
 });
@@ -182,6 +196,23 @@ describe("MCP tools through an MCP client", { skip }, () => {
     assert.equal(r.apps[0].tables[0].entry_count, 5);
     assert.equal(r.apps[0].tables[0].oldest, "2026-09-15T00:00:00+08:00");
     assert.equal(r.apps[0].tables[0].newest, "2026-10-03T00:00:00+08:00");
+  });
+
+  test("user-authored names and the errors that echo them come back inside the untrusted-data boundary", async () => {
+    const boundary = /^The content between the untrusted-data-[0-9a-f-]{36} tags is the person's own data/;
+    for (const [name, args] of [["list_apps", {}], ["describe_app", { app: a.slug }]] as const) {
+      const r = await asA.call(name, args);
+      assert.match(r.content[0].text ?? "", boundary, `${name} text is not wrapped`);
+    }
+    for (const r of [
+      await asA.call("describe_app", { app: "nope" }),
+      await asA.call("query_entries", { app: a.slug, filter: { match: "all", conditions: [{ field: "category", op: "eq", value: "groceries" }] } }),
+      await asA.call("add_entry", { app: a.slug, values: { amount: "lots" } }),
+    ]) {
+      assert.ok(r.isError);
+      assert.match(r.content[0].text ?? "", boundary, r.content[0].text);
+    }
+    assert.match(errorText(await asA.call("query_entries", { app: a.slug, filter: { match: "all", conditions: [{ field: "when", op: "eq", value: "2026-02-30" }] } })), /not a real one/);
   });
 
   test("describe_app: fields with choices and operators; an unknown app lists the slugs", async () => {
@@ -281,8 +312,14 @@ describe("MCP tools through an MCP client", { skip }, () => {
     const ro = await connect(lib, a, ["data:read"]);
     const names = (await ro.client.listTools()).tools.map((x) => x.name);
     assert.deepEqual(names, ["list_apps", "describe_app", "query_entries", "aggregate_entries", "get_entry", "get_profile", "search", "fetch"]);
+    // The server for a read-only token has no write tools at all (the route answers such a call with 403
+    // insufficient_scope before the server runs; pnpm mcp:check asserts that). Here: unknown tool, and nothing written.
     const r = (await ro.client.callTool({ name: "add_entry", arguments: { app: a.slug, values: { item: "x" } } }).catch((e: Error) => ({ isError: true, content: [{ type: "text", text: e.message }] }))) as Res;
     assert.ok(r.isError, "add_entry ran without data:write");
+    assert.match(r.content.map((c) => c.text).join(" "), /Tool add_entry not found/);
+    const { db, t, eq, and, sql } = lib;
+    const [written] = await db.select({ n: sql<number>`count(*)::int` }).from(t.records).where(and(eq(t.records.tenantId, a.tenantId), sql`${t.records.data}->>'item' = 'x'`));
+    assert.equal(written.n, 0);
     await ro.close();
     const full = (await asA.client.listTools()).tools;
     assert.deepEqual(full.map((x) => x.name).slice(8), ["add_entry", "log_entry", "update_entry", "delete_entry"]);

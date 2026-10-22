@@ -63,7 +63,7 @@ const getProfileTool: ToolDef<z.ZodObject<Record<string, never>>> = {
   meta: { "openai/profile": true },
   run: async (caller) => {
     const [u] = await db.select({ name: authUsers.name, email: authUsers.email }).from(authUsers).where(eq(authUsers.id, caller.userId)).limit(1);
-    if (!u) throw new ToolError("This Storelah account no longer exists.");
+    if (!u) throw new ToolError("This Storelah account no longer exists.", { userData: false });
     // The Better Auth user id: random, never reassigned, the same across refresh and reconnection. Not the email.
     return { result: { id: caller.userId, name: u.name, email: u.email }, userData: false };
   },

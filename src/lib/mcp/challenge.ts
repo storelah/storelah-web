@@ -36,3 +36,15 @@ export function inBandAuthError(rpcId: unknown, message: string, challenges: str
   };
   return Response.json({ jsonrpc: "2.0", id: rpcId ?? null, result }, { status: 200 });
 }
+
+/**
+ * The rate limiter's 429 (src/lib/rate-limit.ts: JSON { error, retryAfter }) as a JSON-RPC error body, keeping the
+ * status and Retry-After, so an MCP client reads the reason the way it reads every other refusal.
+ */
+export async function rateLimitedRpc(limited: Response): Promise<Response> {
+  const body = (await limited.json().catch(() => ({}))) as { error?: string; retryAfter?: number };
+  const headers = new Headers({ "content-type": "application/json" });
+  const retry = limited.headers.get("retry-after");
+  if (retry) headers.set("retry-after", retry);
+  return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: body.error ?? "Too many requests. Try again shortly.", data: { retryAfter: body.retryAfter ?? null } }, id: null }), { status: limited.status, headers });
+}
