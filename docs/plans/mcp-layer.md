@@ -2,7 +2,7 @@
 
 Status: final plan, 2026-10-22, after six research passes. Being built on branch `feat/mcp-layer`. Positioning depends on it ([positioning.md](../marketing/positioning.md)).
 
-One remote MCP server at `https://storelah.com/mcp`. A person connects it once from Claude, ChatGPT or another MCP client, signs in with their Storelah account, and that AI can read and, with permission, add to their own apps, tables and entries. Client by client: [mcp-supported-platforms.md](mcp-supported-platforms.md).
+One remote MCP server at `https://www.storelah.com/mcp`. A person connects it once from Claude, ChatGPT or another MCP client, signs in with their Storelah account, and that AI can read and, with permission, add to their own apps, tables and entries. Client by client: [mcp-supported-platforms.md](mcp-supported-platforms.md).
 
 Research behind every decision below (primary sources, with links):
 
@@ -23,7 +23,7 @@ The data layer is already shaped for a model. Every user's tables are rows (sche
 
 ```text
 Claude / ChatGPT / Claude Code / Cursor / Gemini CLI …
-   │ POST https://storelah.com/mcp   Authorization: Bearer <JWT>
+   │ POST https://www.storelah.com/mcp   Authorization: Bearer <JWT>
    ▼
 src/app/mcp/route.ts
    1. Origin + Host validation (spec MUST; the SDK handler does none)
@@ -37,7 +37,7 @@ tools → withTenant(tenantId) → src/lib/apps.ts, records.ts, record-create.ts
 
 ### Discovery and OAuth endpoints
 
-Better Auth's issuer is `https://storelah.com/api/auth` (base URL including the base path). Its endpoints live under it: `/oauth2/authorize`, `/oauth2/token`, `/oauth2/register`, `/oauth2/consent`, `/oauth2/userinfo`, `/jwks`.
+Better Auth's issuer is `https://www.storelah.com/api/auth` (base URL including the base path). Its endpoints live under it: `/oauth2/authorize`, `/oauth2/token`, `/oauth2/register`, `/oauth2/consent`, `/oauth2/userinfo`, `/jwks`.
 
 The plugin serves the discovery documents from `onRequest` hooks that match **root** paths, which the `/api/auth/[...all]` route never receives. Root route handlers forward them to `auth.handler(request)`:
 
@@ -67,6 +67,7 @@ The `/mcp` route sits outside `src/proxy.ts`'s matcher, so the cookie gate never
 | Tenant | `tenantForUser(userId)` in `src/lib/db/tenant.ts`: same admitted check and `ensureWorkspace` as `currentTenantId()`, no cookie, no simulation | |
 | Time zone | `Asia/Kuala_Lumpur` (`APP_TZ`) in server instructions and every date result | same as the app |
 | Result size | ≤ 50 rows or buckets per call with a cursor; compact JSON | Claude: ~150k chars, 240 s; Claude Code: 25k tokens |
+| Production host | `https://www.storelah.com/mcp`. The bare `storelah.com` answers 308 to `www`, and Claude drops `Authorization` on a cross-host redirect, so every client and the Add-to-Claude button must use the `www` URL. Production `BETTER_AUTH_URL` is `https://www.storelah.com` (read from Google's `redirect_uri`, 2026-10-23), so the issuer and resource already match | Claude connector docs; checked live |
 | Network | `/mcp` must answer directly (no 3xx to another host drops `Authorization`), needs an IPv4 A record, OAuth endpoints under 10 s | Claude connector docs |
 
 ### Database

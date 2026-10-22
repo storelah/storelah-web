@@ -2,7 +2,7 @@
 
 Which AI clients can connect to a person's Storelah data, how each one connects, and what our server does for it. Companion to [mcp-layer.md](mcp-layer.md). Checked 2026-10-22 against vendor docs; details and links per client are in the research files: [Claude](../research/mcp-claude-connectors.md), [ChatGPT and Codex](../research/mcp-chatgpt-connectors.md), [everyone else](../research/mcp-other-clients.md).
 
-Server: `https://storelah.com/mcp`, Streamable HTTP, OAuth 2.1 with PKCE S256, client identity by Client ID Metadata Document (CIMD) or Dynamic Client Registration (DCR), access tokens bound to the `/mcp` resource.
+Server: `https://www.storelah.com/mcp`, Streamable HTTP, OAuth 2.1 with PKCE S256, client identity by Client ID Metadata Document (CIMD) or Dynamic Client Registration (DCR), access tokens bound to the `/mcp` resource.
 
 ## Who can connect today
 
@@ -10,9 +10,9 @@ Server: `https://storelah.com/mcp`, Streamable HTTP, OAuth 2.1 with PKCE S256, c
 | --- | --- | --- | --- | --- |
 | Claude (web, Desktop) | Free (one custom connector), Pro, Max; Team and Enterprise via an Owner | Our "Add to Claude" button opens the prefilled dialog; or Customize → Connectors → Add custom connector → paste URL | CIMD | **Primary.** Works for consumers today |
 | Claude mobile, Cowork | anyone who added it on web or Desktop | uses the same connector | same | yes, after adding on web |
-| Claude Code | anyone | `claude mcp add --transport http storelah https://storelah.com/mcp`, then `/mcp` to sign in | CIMD, loopback redirect | developers |
+| Claude Code | anyone | `claude mcp add --transport http storelah https://www.storelah.com/mcp`, then `/mcp` to sign in | CIMD, loopback redirect | developers |
 | ChatGPT (web) | Business, Enterprise, Edu (full); Pro (read only). Free, Go, Plus: only once our plugin is in OpenAI's directory | chatgpt.com/plugins → + → Add custom MCP server | CIMD (`https://chatgpt.com/oauth/client.json` when we return `iss`) or DCR | **Blocked for most consumers until listed** |
-| Codex | Codex users | `codex mcp add --url https://storelah.com/mcp` or `config.toml` | CIMD `https://chatgpt.com/oauth/codex/client.json`, loopback | developers |
+| Codex | Codex users | `codex mcp add --url https://www.storelah.com/mcp` or `config.toml` | CIMD `https://chatgpt.com/oauth/codex/client.json`, loopback | developers |
 | Gemini app | US personal accounts, 18+, English; plan not stated | gemini.google.com → Connected apps → Add a custom app (web only), then `@` in chat | DCR | **Not available in Malaysia or Singapore** |
 | Gemini CLI | anyone | `httpUrl` in settings; OAuth on 401 | DCR, `http://localhost:<port>/oauth/callback` | developers |
 | Antigravity | anyone | `serverUrl` (not `url` or `httpUrl`) | DCR, `https://antigravity.google/oauth-callback` | developers |
