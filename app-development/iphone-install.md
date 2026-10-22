@@ -38,5 +38,6 @@ npx eas-cli build --platform android --profile preview
 ```
 
 It asks you to log in to Expo the first time only, and to generate an Android keystore: say yes. The build runs in
-Expo's cloud (~15 min) and ends with a QR code: scan it with the phone's camera, download the APK and install it
-(allow installs from the browser when Android asks). Run again after app updates; the app keeps working until then.
+Expo's cloud (~25 min on the free plan, mostly queue and compiling native code) and ends with a QR code: scan it
+with the phone's camera, download the APK and install it (allow installs from the browser when Android asks). Run
+again after app updates; the app keeps working until then.
