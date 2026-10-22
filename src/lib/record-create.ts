@@ -1,0 +1,43 @@
+/**
+ * Adding one entry with known values: the typed form (POST /api/records) and an AI client's add_entry over MCP
+ * (src/lib/mcp/write-tools.ts) share this one path, so both store exactly what the other would.
+ */
+import { and, eq } from "drizzle-orm";
+import { withTenant } from "@/lib/db/client";
+import * as t from "@/lib/db/schema";
+import { givenValues } from "@/lib/form-entry";
+import { localToday } from "@/lib/format";
+import { tableRoomError } from "@/lib/record-limits";
+import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
+
+export type RecordCreate = { ok: true; id: string; seq: number } | { ok: false; errors: string[] };
+
+/**
+ * Inserts an entry into the tenant's collection: only the collection's own fields count, blanks ("" or null) mean "not
+ * given", a date field with defaultNow left blank becomes today (a date-time one, now), the values go through the same
+ * validator as every other write, and a full table says so. `source` is how it came in ("form", "mcp"). Null when the
+ * collection is not the tenant's. A table filling up between the check and the insert is refused by the trigger: that
+ * error is thrown, for the caller to translate with limitErrorMessage.
+ */
+export async function createRecord(tenantId: string, collectionId: string, data: Readonly<Record<string, unknown>> | null | undefined, source: string): Promise<RecordCreate | null> {
+  return withTenant(tenantId, async (tx) => {
+    const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId)));
+    if (fieldRows.length === 0) return null;
+    // Only this table's fields count; blank strings from an HTML form mean "not provided".
+    const cleaned = givenValues(fieldRows, data);
+    // No field is mandatory, but an entry with nothing in it is not an entry.
+    if (isBlankRecord(cleaned)) return { ok: false, errors: ["Fill in at least one field."] };
+    for (const f of fieldRows) {
+      if ((f.type === "date" || f.type === "datetime") && cleaned[f.key] == null && f.options.defaultNow) {
+        cleaned[f.key] = f.type === "date" ? localToday() : new Date().toISOString();
+      }
+    }
+    const v = validateRecord(fieldRows, cleaned);
+    if (!v.ok) return { ok: false, errors: v.errors };
+    // A full table (MAX_ROWS_PER_TABLE) says so; the insert trigger refuses it anyway.
+    const full = await tableRoomError(tx, tenantId, collectionId);
+    if (full) return { ok: false, errors: [full] };
+    const [rec] = await tx.insert(t.records).values({ tenantId, collectionId, data: v.value, source }).returning({ id: t.records.id, seq: t.records.seq });
+    return { ok: true, id: rec.id, seq: rec.seq };
+  });
+}

@@ -95,6 +95,15 @@ period the accepted forms.
 | `query_entries` | read | `entryPage`: the table component's keyset paging (`pageRows`) with conditions, period, search; at most 50 rows, total bounded like a filtered count |
 | `aggregate_entries` | read | `entryAggregate`: count, sum, avg, min, max in SQL, grouped by a field or by day, week or month; at most 50 buckets, `truncated` |
 | `get_entry` | read | `recordById` |
+| `add_entry` | write | `createRecord` (`src/lib/record-create.ts`), the typed form's own path, lifted out of `POST /api/records`: only the table's fields, blanks dropped, `defaultNow` dates filled, `validateRecord`, the table limit; `source: "mcp"` |
+| `log_entry` | write | `runCapture` with `kind: "text"` and `source: "mcp"`: the same decide-and-extract pipeline as a typed capture. Returns `saved`, `held` (confirm in the app, or `add_entry`) or `refused`. Counts against the `capture` rate limit and the weekly Entries quota. |
+| `update_entry` | write | `changeRecord` (`src/lib/record-change.ts`): merged over the stored values, null clears, validated again |
+| `delete_entry` | write | `trashRecords` (`src/lib/record-trash.ts`): 24 h in the trash, restored by the app's Undo (`POST /api/records/restore`) |
+
+Write tools need `data:write`: without it they are not registered (absent from `tools/list`), and the route answers a
+call to one with 403 `insufficient_scope` before the server runs. A select value may be given by its label, and a
+date-time without a zone is read in Asia/Kuala_Lumpur (`formEntryData`), as the form does. No tool changes structure
+(apps, tables, fields).
 
 Conditions: `{ field, op, value }` with `op` in `eq neq gt gte lt lte contains in between is_empty is_not_empty`,
 joined by `match: all | any`. A select accepts the choice's label as well as its value (resolved on the server,
@@ -111,8 +120,10 @@ pnpm mcp:check                # every step against the running server, one PASS/
 
 It checks, against SQL run by the script itself: an entry count (`list_apps`), a sum and a grouped sum
 (`aggregate_entries`), a filtered query by a choice's label (`query_entries`), `this_month` and `last_7_days` in Asia/Kuala_Lumpur,
-cursor paging, `get_entry`, the error texts, `mcp_calls`, both protocol eras, and that revoking the consent makes the
-next call 401.
+cursor paging, `get_entry`, the error texts, `mcp_calls`, both protocol eras; then that a read-only token neither
+sees nor can call the write tools, `add_entry` / `update_entry` / `delete_entry` against the rows (source `mcp`), the
+restore, the typed form on the same path, `log_entry` (it needs a working `DASHSCOPE_API_KEY`; without one it reports
+the tool error) and its refused path; and last that revoking the consent makes the next call 401.
 
 `agent/tests/mcp-tools.test.ts` (run by `pnpm agent:test` with `TEST_DATABASE_URL`) drives every tool through a real
 MCP client over an in-memory transport, including tenant isolation through the tool layer.

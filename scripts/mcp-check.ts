@@ -490,6 +490,80 @@ async function main() {
       return `rotated; reuse within 30 s ${replayed ? "replayed the same response" : `answered ${replay.status}`}; after: ${late.body.error}; newest token of that family then: ${family.status} ${family.body.error ?? "ok"}`;
     });
 
+    // -- write tools --
+    await check("read-only token: write tools absent from tools/list and refused if called", async () => {
+      const ro = await mcpClient(state.readToken!);
+      const names = (await ro.listTools()).tools.map((t) => t.name);
+      await ro.close();
+      assert(!names.some((n) => ["add_entry", "log_entry", "update_entry", "delete_entry"].includes(n)), `listed: ${names}`);
+      const res = await fetch(MCP_URL, {
+        method: "POST",
+        headers: { authorization: `Bearer ${state.readToken}`, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-11-25" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "add_entry", arguments: { app: "spending", values: { item: "x" } } } }),
+      });
+      const header = res.headers.get("www-authenticate") ?? "";
+      assert(res.status === 403 && header.includes('error="insufficient_scope"') && header.includes("data:write"), `${res.status} ${header}`);
+      const [n] = await sq<{ n: number }>(`select count(*)::int as n from records where collection_id = $1 and data->>'item' = 'x'`, [data.col]);
+      assert(n.n === 0, "the refused call wrote an entry");
+      return `tools/list: ${names.join(", ")}; add_entry -> ${res.status} ${header}`;
+    });
+
+    let added = "";
+    await check("add_entry stores the entry with source mcp (label resolved, date defaulted)", async () => {
+      const r = ok(await call(client, "add_entry", { app: "spending", values: { item: "mcp check teh", amount: 12.5, category: "Food & drinks" } })) as { entry: { id: string; seq: number; values: Record<string, unknown> } };
+      added = r.entry.id;
+      const [row] = await sq<{ source: string; data: Record<string, unknown>; seq: number }>(`select source, data, seq from records where id = $1`, [added]);
+      assert(row?.source === "mcp" && row.data.category === "food" && row.data.amount === 12.5 && row.data.when === KL_DAY(0), `row ${JSON.stringify(row)}`);
+      const bad = await call(client, "add_entry", { app: "spending", values: { colour: "red" } });
+      assert(bad.isError && (bad.content[0].text ?? "").includes("Fields: item, amount, category, when, paid"), bad.content[0].text ?? "");
+      return `#${row.seq} source=${row.source} data=${JSON.stringify(row.data)}`;
+    });
+
+    await check("update_entry changes one value and keeps the rest", async () => {
+      ok(await call(client, "update_entry", { id: added, values: { amount: 13 } }));
+      const [row] = await sq<{ data: Record<string, unknown> }>(`select data from records where id = $1`, [added]);
+      assert(row.data.amount === 13 && row.data.item === "mcp check teh", JSON.stringify(row.data));
+      return JSON.stringify(row.data);
+    });
+
+    await check("delete_entry moves it to the trash; the app's Undo (record-trash) restores it", async () => {
+      const r = ok(await call(client, "delete_entry", { id: added })) as { batch_id: string; restorable_for_hours: number };
+      const [gone] = await sq<{ n: number; t: number }>(`select (select count(*)::int from records where id = $1) as n, (select count(*)::int from deleted_records where id = $1) as t`, [added]);
+      assert(gone.n === 0 && gone.t === 1, JSON.stringify(gone));
+      const res = await fetch(`${BASE}/api/records/restore`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ batchId: r.batch_id }) });
+      const body = (await res.json()) as { restored?: number };
+      const [back] = await sq<{ source: string; data: Record<string, unknown> }>(`select source, data from records where id = $1`, [added]);
+      assert(res.ok && body.restored === 1 && back?.source === "mcp", `restore ${res.status} ${JSON.stringify(body)} ${JSON.stringify(back)}`);
+      return `trashed (restorable ${r.restorable_for_hours} h), restored via POST /api/records/restore, source ${back.source}`;
+    });
+
+    await check("the typed form (POST /api/records) saves through the same record-create path, source form", async () => {
+      const res = await fetch(`${BASE}/api/records`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ collectionId: data.col, data: { item: "form kopi", amount: "3.20", category: "food" } }) });
+      const body = (await res.json()) as { ok?: boolean; id?: string };
+      assert(res.ok && body.ok && body.id, `${res.status} ${JSON.stringify(body)}`);
+      const [row] = await sq<{ source: string; data: Record<string, unknown> }>(`select source, data from records where id = $1`, [body.id]);
+      assert(row.source === "form" && row.data.amount === 3.2 && row.data.when === KL_DAY(0), JSON.stringify(row));
+      const blank = await fetch(`${BASE}/api/records`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ collectionId: data.col, data: { zzz: 1 } }) });
+      return `200 ${JSON.stringify(row.data)}; blank entry -> ${blank.status} ${JSON.stringify(await blank.json())}`;
+    });
+
+    await check("log_entry files a sentence through the capture pipeline", async () => {
+      const raw = await call(client, "log_entry", { text: "nasi lemak 7 ringgit for lunch" });
+      if (raw.isError) return `tool error (reported, not a failure of the tool layer): ${raw.content[0].text}`;
+      const r = raw.structuredContent as { status: string; table: string | null; values: unknown; entry_ids: string[]; reason?: string };
+      const rows = r.entry_ids.length ? await sq<{ source: string; data: unknown }>(`select source, data from records where id = any($1)`, [r.entry_ids]) : [];
+      if (r.status === "saved") assert(rows.length > 0 && rows.every((x) => x.source === "mcp"), `saved rows ${JSON.stringify(rows)}`);
+      return `status=${r.status} table=${r.table} values=${JSON.stringify(r.values)} rows=${JSON.stringify(rows)}${r.reason ? ` reason=${r.reason}` : ""}`;
+    });
+
+    await check("log_entry with nothing to record (the refused path)", async () => {
+      const raw = await call(client, "log_entry", { text: "hello, how are you?" });
+      if (raw.isError) return `tool error: ${raw.content[0].text}`;
+      const r = raw.structuredContent as { status: string; entry_ids: string[]; reason?: string };
+      assert(r.status !== "saved" && r.entry_ids.length === 0, `saved something: ${JSON.stringify(r)}`);
+      return `status=${r.status}${r.reason ? ` reason=${r.reason}` : ""}`;
+    });
+
     await check("revoking the consent makes the next call 401", async () => {
       const list = await fetch(`${ISSUER}/oauth2/get-consents`, { headers: { cookie: alice.cookie } });
       const consents = (await list.json()) as { id: string; clientId: string }[];

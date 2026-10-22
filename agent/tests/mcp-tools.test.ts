@@ -229,6 +229,49 @@ describe("MCP tools through an MCP client", { skip }, () => {
     assert.equal(mine.total, 0);
   });
 
+  test("a token without data:write: the write tools are not listed and cannot be called", async () => {
+    const ro = await connect(lib, a, ["data:read"]);
+    const names = (await ro.client.listTools()).tools.map((x) => x.name);
+    assert.deepEqual(names, ["list_apps", "describe_app", "query_entries", "aggregate_entries", "get_entry"]);
+    const r = (await ro.client.callTool({ name: "add_entry", arguments: { app: a.slug, values: { item: "x" } } }).catch((e: Error) => ({ isError: true, content: [{ type: "text", text: e.message }] }))) as Res;
+    assert.ok(r.isError, "add_entry ran without data:write");
+    await ro.close();
+    const full = (await asA.client.listTools()).tools;
+    assert.deepEqual(full.map((x) => x.name).slice(5), ["add_entry", "log_entry", "update_entry", "delete_entry"]);
+    const del = full.find((x) => x.name === "delete_entry")!;
+    assert.equal(del.annotations?.destructiveHint, true);
+    assert.equal(full.find((x) => x.name === "add_entry")!.annotations?.destructiveHint, false);
+  });
+
+  test("add_entry: stored through the form's path with source mcp; unknown field and bad choice are refused", async () => {
+    const r = data(await asA.call("add_entry", { app: a.slug, values: { item: "teh", amount: "4.5", category: "Food & drinks", when: "2026-10-05" } })) as { entry: { id: string; seq: number; values: Record<string, unknown> } };
+    assert.deepEqual(r.entry.values, { item: "teh", amount: 4.5, category: "food", when: "2026-10-05" });
+    assert.equal(r.entry.seq, 6);
+    const { db, t, eq } = lib;
+    const [row] = await db.select().from(t.records).where(eq(t.records.id, r.entry.id));
+    assert.equal(row.source, "mcp");
+    assert.match(errorText(await asA.call("add_entry", { app: a.slug, values: { colour: "red" } })), /Fields: item, amount, category, when/);
+    assert.match(errorText(await asA.call("add_entry", { app: a.slug, values: { category: "groceries" } })), /Choices: food \(Food & drinks\)/);
+    assert.match(errorText(await asA.call("add_entry", { app: a.slug, values: {} })), /at least one field/);
+  });
+
+  test("update_entry merges, delete_entry trashes, record-trash restores; B cannot touch A's entry", async () => {
+    const { db, t, eq, restoreRecords } = { ...lib, restoreRecords: (await import("@/lib/record-trash")).restoreRecords };
+    const id = a.recordIds[1];
+    assert.match(errorText(await asB.call("update_entry", { id, values: { amount: 99 } })), /No entry with id/);
+    assert.match(errorText(await asB.call("delete_entry", { id })), /No entry with id/);
+    const u = data(await asA.call("update_entry", { id, values: { amount: 3, category: "Bills" } })) as { entry: { values: Record<string, unknown> } };
+    assert.deepEqual(u.entry.values, { item: "kopi", amount: 3, category: "bills", when: "2026-10-02" });
+    assert.match(errorText(await asA.call("update_entry", { id, values: {} })), /at least one value/);
+    const d = data(await asA.call("delete_entry", { id })) as { deleted: boolean; batch_id: string; restorable_for_hours: number };
+    assert.equal(d.restorable_for_hours, 24);
+    assert.equal((await db.select().from(t.records).where(eq(t.records.id, id))).length, 0);
+    assert.match(errorText(await asA.call("get_entry", { id })), /No entry with id/);
+    assert.equal(await restoreRecords(a.tenantId, d.batch_id), 1);
+    const back = data(await asA.call("get_entry", { id })) as { values: Record<string, unknown> };
+    assert.equal(back.values.amount, 3);
+  });
+
   test("every call lands in mcp_calls under the caller's own workspace", async () => {
     const { db, t, eq } = lib;
     const rows = await db.select().from(t.mcpCalls).where(eq(t.mcpCalls.tenantId, a.tenantId));

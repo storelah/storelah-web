@@ -140,6 +140,11 @@ export type CaptureInput = {
   tenantId: string;
   kind: "voice" | "text";
   text?: string;
+  /**
+   * records.source of the entries this capture saves, when it is not the kind: "mcp" for a sentence an AI client sent
+   * (log_entry, src/lib/mcp/write-tools.ts). A held entry confirmed later in the app is saved with the capture's kind.
+   */
+  source?: string;
   audio?: {
     buffer: Buffer;
     mimeType: "audio/wav" | "audio/mpeg";
@@ -1092,7 +1097,7 @@ async function writeOutcome(
       ? (
           await tx
             .insert(t.records)
-            .values(records.map((data) => ({ tenantId: d.input.tenantId, collectionId: values.collectionId!, data, source: d.input.kind })))
+            .values(records.map((data) => ({ tenantId: d.input.tenantId, collectionId: values.collectionId!, data, source: d.input.source ?? d.input.kind })))
             .returning({ id: t.records.id })
         ).map((r) => r.id)
       : [];
