@@ -23,18 +23,26 @@ export function bearerChallenge(resourceMetadata: string, error: string, descrip
   return `Bearer resource_metadata="${q(resourceMetadata)}", error="${q(error)}", error_description="${q(description)}"${scope ? `, scope="${q(scope)}"` : ""}`;
 }
 
+type Message = { id?: unknown; method?: string; params?: { name?: unknown } };
+
 /**
- * A tools/call answered in band with ChatGPT's auth challenge. `modern`: the request was on the 2026-07-28 revision,
- * whose results carry `resultType`.
+ * A tools/call answered in band with ChatGPT's auth challenge. `messages`: the request's one message, or a batch (an
+ * older client's array), which gets an array back: each refused call its challenge, every other request with an id a
+ * JSON-RPC error saying it was not run (the batch is answered as a whole), notifications nothing. `modern`: the
+ * request was on the 2026-07-28 revision, whose results carry `resultType`.
  */
-export function inBandAuthError(rpcId: unknown, message: string, challenges: string[], modern: boolean): Response {
+export function inBandAuthError(messages: Message | Message[], refused: (m: Message) => boolean, message: string, challenges: string[], modern: boolean): Response {
   const result = {
     content: [{ type: "text", text: message }],
     _meta: { "mcp/www_authenticate": challenges },
     isError: true,
     ...(modern ? { resultType: "complete" } : {}),
   };
-  return Response.json({ jsonrpc: "2.0", id: rpcId ?? null, result }, { status: 200 });
+  if (!Array.isArray(messages)) return Response.json({ jsonrpc: "2.0", id: messages.id ?? null, result }, { status: 200 });
+  const answers = messages
+    .filter((m) => m.id !== undefined)
+    .map((m) => (refused(m) ? { jsonrpc: "2.0", id: m.id, result } : { jsonrpc: "2.0", id: m.id, error: { code: -32000, message: `Not run: ${message}` } }));
+  return Response.json(answers, { status: 200 });
 }
 
 /**

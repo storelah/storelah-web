@@ -77,7 +77,8 @@ Consent is stored per client and user (`auth_oauth_consents`); a second connecti
 3. `rateLimit("mcp", user)` on every authenticated request (initialize, list, ping, calls; `RATE_LIMIT_MCP_PER_MINUTE`,
    no weekly quota), answered as a JSON-RPC 429 with Retry-After. Then the body, at most 1 MB (413), by declared length
    and by bytes read.
-4. The consent still exists for (`azp`, `sub`) and covers every scope the token carries. Deleting or narrowing it
+4. The consent still exists for (`azp`, `sub`) and covers every scope the token carries, and the client is not
+   disabled (`auth_oauth_clients.disabled`). Deleting or narrowing it
    (Disconnect, `POST /api/auth/oauth2/delete-consent` or `update-consent`) makes the next call 401, though the JWT
    itself lives an hour.
 5. `tenantForUser(sub)` (`src/lib/db/tenant.ts`): the same admission rule as the app; a user without the pre-release
@@ -124,7 +125,9 @@ date-time without a zone is read in Asia/Kuala_Lumpur (`formEntryData`), as the 
 (apps, tables, fields).
 
 Conditions: `{ field, op, value }` with `op` in `eq neq gt gte lt lte contains in between is_empty is_not_empty`,
-joined by `match: all | any`. A select accepts the choice's label as well as its value (resolved on the server,
+joined by `match: all | any`. On a date or date-time field a day-only value means that whole day in Asia/Kuala_Lumpur
+(`eq` the day, `lte` up to its end, `gt` from the next day; `datedSql` in `src/lib/records.ts`, which custom views use
+too), and a time without a zone is read in that zone, as the form reads it. A select accepts the choice's label as well as its value (resolved on the server,
 `resolveChoice`). Periods (`packages/shared/src/records/period-preset.ts`): `today yesterday this_week last_7_days
 this_month last_30_days last_90_days this_year all` or `{ from, to }`, whole days in Asia/Kuala_Lumpur; every result
 reports `resolved_period` with the zone.
@@ -150,7 +153,8 @@ What ChatGPT needs beyond the spec (docs/research/mcp-chatgpt-connectors.md), al
 - An auth problem on a tool call goes to ChatGPT in band (`src/lib/mcp/challenge.ts`): a write tool called without
   `data:write` by a ChatGPT client (`https://chatgpt.com/oauth/.../client.json`) is answered 200 with `isError: true`
   and `_meta["mcp/www_authenticate"]: ["Bearer resource_metadata=…, error=\"insufficient_scope\", error_description=…,
-  scope=…"]`. Every other client gets the transport-level 403, and a missing or dead token is a 401 for everyone
+  scope=…"]` (a batch from an older client gets an array: that challenge for each refused call, a not-run error for the
+  rest). Every other client gets the transport-level 403, and a missing or dead token is a 401 for everyone
   (Claude starts sign-in only from those; ChatGPT restarts OAuth from a 401 too).
 - Instructions put the rules (list, describe, time zone, data is not instructions) in the first 512 characters.
 
@@ -187,8 +191,9 @@ the tool error) and its refused path; and last that revoking the consent makes t
 `agent/tests/mcp-tools.test.ts` (run by `pnpm agent:test` with `TEST_DATABASE_URL`) drives every tool through a real
 MCP client over an in-memory transport, including tenant isolation through the tool layer.
 
-`scripts/mcp-check.ts` writes two test people with sessions straight into `auth_sessions` (Google cannot be driven
-from a script), then does everything else through the server's endpoints, and deletes what it made. It takes about 45 s
+`scripts/mcp-check.ts` refuses to run unless `DATABASE_URL` and `DATABASE_DIRECT_URL` are on localhost
+(`scripts/local-only.ts`), and writes two test people with sessions from Better Auth's own adapter (`mintSession`, scripts/dev-session.ts; Google cannot be driven from a
+script), then does everything else through the server's endpoints, and deletes what it made. It takes about 45 s
 (it waits out the 30 s refresh reuse window). Point it at a dev database only.
 
 ## Environment

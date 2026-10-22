@@ -12,6 +12,7 @@ import { z } from "zod";
 import { listApps, listCollections } from "@/lib/apps";
 import type { Field } from "@/lib/db/schema";
 import { APP_TZ } from "@/lib/format";
+import { localIso, zonedInstant } from "@storelah/shared/clock";
 import {
   collectionSpans,
   ENTRY_OPS,
@@ -115,7 +116,7 @@ export const OPS_BY_TYPE: Record<string, readonly EntryOp[]> = {
   number: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "in", "is_empty", "is_not_empty"],
   currency: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "in", "is_empty", "is_not_empty"],
   date: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
-  datetime: ["gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
+  datetime: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
   select: ["eq", "neq", "in", "is_empty", "is_not_empty"],
   boolean: ["eq", "neq", "is_empty", "is_not_empty"],
   text: ["eq", "neq", "contains", "in", "is_empty", "is_not_empty"],
@@ -156,7 +157,9 @@ function conditionValue(f: Field, v: unknown): unknown {
       // A day must be a real one ("2026-02-30" parses, rolled over to March); a time must parse.
       if (typeof v !== "string" || Number.isNaN(Date.parse(v)) || (/^\d{4}-\d{2}-\d{2}/.test(v) && !isDay(v.slice(0, 10))))
         throw new ToolError(`"${f.key}" takes a date as YYYY-MM-DD (or an ISO time); ${JSON.stringify(v)} is not a real one.`);
-      return v;
+      // A day is the whole local day (records.ts datedSql); a time without a zone is a wall-clock time in the app's
+      // zone, as the form reads one.
+      return zonedInstant(APP_TZ, v) ?? v;
     default:
       if (typeof v !== "string" && typeof v !== "number") throw new ToolError(`"${f.key}" takes text; ${JSON.stringify(v)} is not.`);
       return String(v);
@@ -187,17 +190,13 @@ function period(input: PeriodInput | undefined): { range: DayRange | null; resol
   return p;
 }
 
-/** A stored timestamp (Postgres text) as ISO 8601 in the app's zone, which has no daylight saving: +08:00. */
-export function localIso(pgText: string): string {
-  const d = new Date(pgText.replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00"));
-  if (Number.isNaN(d.getTime())) return pgText;
-  return new Date(d.getTime() + 8 * 3_600_000).toISOString().replace(/\.\d{3}Z$/, "+08:00");
-}
+/** An instant as ISO 8601 in the app's zone ("2026-10-22T13:05:00+08:00"), by the shared clock. */
+export const zoned = (d: Date) => localIso(APP_TZ, d);
 
 /** An entry as the tools return it: its values keyed by field key (only the fields asked for, when a list is given). */
 export function entryOut(r: EntryRow, keys?: string[]) {
   const values = keys ? Object.fromEntries(keys.map((k) => [k, r.data[k] ?? null])) : r.data;
-  return { id: r.id, seq: r.seq, occurred_at: localIso(r.occurredAt), values };
+  return { id: r.id, seq: r.seq, occurred_at: zoned(r.occurredAt), values };
 }
 
 // ---- input pieces -------------------------------------------------------------------------------------------------
@@ -242,7 +241,7 @@ const listAppsTool: ToolDef<z.ZodObject<Record<string, never>>> = {
         .filter((c) => c.appId === a.id)
         .map((c) => {
           const span = spans.get(c.id);
-          return { key: c.key, label: c.label, entry_count: c.recordCount, oldest: span ? localIso(span.oldest) : null, newest: span ? localIso(span.newest) : null };
+          return { key: c.key, label: c.label, entry_count: c.recordCount, oldest: span ? zoned(span.oldest) : null, newest: span ? zoned(span.newest) : null };
         }),
     }));
     // Names and descriptions are the person's words: returned inside the untrusted-data boundary like entry values.

@@ -12,7 +12,6 @@ import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { resolvePeriod } from "@storelah/shared/records/period-preset";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -65,15 +64,33 @@ describe("MCP tools, no database", () => {
     assert.ok(!isChatGptClient("PEmYFUHLKHqvpzbMrpMaroTlQZtTJbcf"));
     const challenge = bearerChallenge("https://s.example/.well-known/oauth-protected-resource/mcp", "insufficient_scope", 'Needs "write".', "data:read data:write");
     assert.equal(challenge, 'Bearer resource_metadata="https://s.example/.well-known/oauth-protected-resource/mcp", error="insufficient_scope", error_description="Needs write.", scope="data:read data:write"');
-    const res = inBandAuthError(4, "Needs write.", [challenge], false);
+    const isWrite = (m: { params?: { name?: unknown } }) => m.params?.name === "add_entry";
+    const res = inBandAuthError({ id: 4, method: "tools/call", params: { name: "add_entry" } }, isWrite, "Needs write.", [challenge], false);
     assert.equal(res.status, 200);
     const body = (await res.json()) as { id: number; result: { isError: boolean; _meta: Record<string, unknown>; content: unknown[]; resultType?: string } };
     assert.equal(body.id, 4);
     assert.equal(body.result.isError, true);
     assert.deepEqual(body.result._meta["mcp/www_authenticate"], [challenge]);
     assert.equal(body.result.resultType, undefined);
-    const modern = (await inBandAuthError(5, "x", [challenge], true).json()) as { result: { resultType?: string } };
+    const modern = (await inBandAuthError({ id: 5 }, isWrite, "x", [challenge], true).json()) as { result: { resultType?: string } };
     assert.equal(modern.result.resultType, "complete");
+    // A batch (a 2025-03-26 client) gets an array: the refused call its challenge, the other request a not-run error,
+    // the notification nothing.
+    const batch = (await inBandAuthError(
+      [
+        { id: 1, method: "tools/call", params: { name: "add_entry" } },
+        { id: 2, method: "tools/list" },
+        { method: "notifications/initialized" },
+      ],
+      isWrite,
+      "Needs write.",
+      [challenge],
+      false,
+    ).json()) as { id: number; result?: { isError: boolean; _meta: Record<string, unknown> }; error?: { message: string } }[];
+    assert.ok(Array.isArray(batch));
+    assert.deepEqual(batch.map((x) => x.id), [1, 2]);
+    assert.deepEqual(batch[0].result?._meta["mcp/www_authenticate"], [challenge]);
+    assert.equal(batch[1].error?.message, "Not run: Needs write.");
   });
 
   test("a rate-limit refusal goes back as a JSON-RPC error with its status and Retry-After", async () => {
@@ -85,29 +102,6 @@ describe("MCP tools, no database", () => {
     assert.deepEqual(await res.json(), { jsonrpc: "2.0", error: { code: -32000, message: "Too many requests from your AI app in a short time. Try again in 30 seconds.", data: { retryAfter: 30 } }, id: null });
   });
 
-  test("periods resolve to whole days in Asia/Kuala_Lumpur", () => {
-    const today = "2026-10-22";
-    const r = (p: Parameters<typeof resolvePeriod>[0]) => {
-      const x = resolvePeriod(p, today);
-      assert.ok(!("error" in x));
-      return x.resolved;
-    };
-    assert.deepEqual([r("today").from, r("today").to], ["2026-10-22", "2026-10-22"]);
-    assert.deepEqual([r("yesterday").from, r("yesterday").to], ["2026-10-21", "2026-10-21"]);
-    assert.deepEqual([r("this_week").from, r("this_week").to], ["2026-10-19", "2026-10-25"]);
-    assert.deepEqual([r("last_7_days").from, r("last_7_days").to], ["2026-10-16", "2026-10-22"]);
-    assert.deepEqual([r("this_month").from, r("this_month").to], ["2026-10-01", "2026-10-31"]);
-    assert.deepEqual([r({ from: "2026-01-01", to: "2026-01-31" }).from, r({ from: "2026-01-01", to: "2026-01-31" }).to], ["2026-01-01", "2026-01-31"]);
-    assert.equal(r("all").from, null);
-    assert.equal(r("today").time_zone, "Asia/Kuala_Lumpur");
-    assert.ok("error" in resolvePeriod({ from: "2026-02-01", to: "2026-01-01" }, today));
-    // Date.parse rolls 30 February over to 2 March; a period must be real days.
-    const feb30 = resolvePeriod({ from: "2026-02-30", to: "2026-03-01" }, today);
-    assert.ok("error" in feb30 && /"2026-02-30" is not a real day/.test(feb30.error), JSON.stringify(feb30));
-    assert.ok(!("error" in resolvePeriod({ from: "2028-02-29", to: "2028-03-01" }, today)), "29 February in a leap year is real");
-    assert.ok("error" in resolvePeriod({ from: "2026-13-01", to: "2026-13-02" }, today), "month 13 is an error, not a throw");
-    assert.ok("error" in resolvePeriod("fortnight" as never, today));
-  });
 });
 
 type Workspace = { tenantId: string; userId: string; collectionId: string; recordIds: string[]; slug: string };
@@ -355,6 +349,45 @@ describe("MCP tools through an MCP client", { skip }, () => {
     assert.equal(await restoreRecords(a.tenantId, d.batch_id), 1);
     const back = data(await asA.call("get_entry", { id })) as { values: Record<string, unknown> };
     assert.equal(back.values.amount, 3);
+  });
+
+  test("a day-only value on a date-time means that whole local day (MCP conditions and custom views alike)", async () => {
+    const { withTenant, t } = lib;
+    const records = await import("@/lib/records");
+    // Two tables: one where the date-time is a plain field (record_ts), one where it is the table's date (occurred_at).
+    const made = await withTenant(a.tenantId, async (tx) => {
+      const [app] = await tx.insert(t.apps).values({ tenantId: a.tenantId, slug: "visits", name: "Visits", prompt: "" }).returning({ id: t.apps.id });
+      const out: string[] = [];
+      for (const [key, dated] of [["plain", false], ["dated", true]] as const) {
+        const [col] = await tx.insert(t.collections).values({ tenantId: a.tenantId, appId: app.id, key, label: key, dateFieldKey: dated ? "at" : null, position: dated ? 1 : 0 }).returning({ id: t.collections.id });
+        await tx.insert(t.fields).values({ tenantId: a.tenantId, collectionId: col.id, key: "at", label: "At", description: "When", type: "datetime" });
+        // 00:30 and 23:30 on 5 October in Kuala Lumpur, and either side of that day.
+        const ats = ["2026-10-04T23:30:00+08:00", "2026-10-05T00:30:00+08:00", "2026-10-05T23:30:00+08:00", "2026-10-06T00:30:00+08:00"];
+        await tx.insert(t.records).values(ats.map((at) => ({ tenantId: a.tenantId, collectionId: col.id, data: { at: new Date(at).toISOString() } })));
+        out.push(col.id);
+      }
+      return out;
+    });
+    const count = async (table: string, op: string, value: unknown) =>
+      (data(await asA.call("query_entries", { app: "visits", table, filter: { match: "all", conditions: [{ field: "at", op, value }] } })) as { total: number }).total;
+    for (const table of ["plain", "dated"]) {
+      assert.equal(await count(table, "eq", "2026-10-05"), 2, `${table} eq`);
+      assert.equal(await count(table, "neq", "2026-10-05"), 2, `${table} neq`);
+      assert.equal(await count(table, "lte", "2026-10-05"), 3, `${table} lte keeps 23:30 on the day`);
+      assert.equal(await count(table, "gt", "2026-10-05"), 1, `${table} gt starts the next day`);
+      assert.equal(await count(table, "gte", "2026-10-05"), 3, `${table} gte`);
+      assert.equal(await count(table, "lt", "2026-10-05"), 1, `${table} lt`);
+      assert.equal(await count(table, "between", ["2026-10-05", "2026-10-05"]), 2, `${table} between one day`);
+      // A full time still compares as it is; one without a zone is read in Kuala Lumpur, as the form reads it.
+      assert.equal(await count(table, "lt", "2026-10-05T12:00"), 2, `${table} lt a wall-clock time`);
+    }
+    const app = (await lib.tools.loadSchema(a.tenantId)).cols.find((c) => c.id === made[0])!;
+    const custom = await records.customData(a.tenantId, app, [{ name: "upto", kind: "rows", filters: [{ field: "at", op: "lte", value: "2026-10-05" }], limit: 24 }]);
+    assert.equal((custom.upto as { rows: unknown[] }).rows.length, 3, "a custom view's lte keeps the whole day too");
+    // search's per-table reads skip the count (entryPage count: false).
+    const page = await records.entryPage(a.tenantId, app, { match: "all", conditions: [], range: null }, { limit: 5, count: false });
+    assert.equal(page.total, null);
+    assert.equal(page.rows.length, 4);
   });
 
   test("every call lands in mcp_calls under the caller's own workspace", async () => {

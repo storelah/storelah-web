@@ -1,5 +1,5 @@
 /**
- * Settings → Connected AIs (src/components/ConnectedAis.tsx, POST /api/connections/disconnect): which AI apps a person
+ * Settings → Connected AIs (src/components/connect/ConnectedAis.tsx, POST /api/connections/disconnect): which AI apps a person
  * has connected, when each was last used, the recent tool calls, and Disconnect.
  *
  * A connection is a client the person allowed (auth_oauth_consents) or one still holding a live refresh token for them.
@@ -10,7 +10,7 @@
 import { and, desc, eq, gt, inArray, isNull, max, or } from "drizzle-orm";
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { SCOPE_READ, SCOPE_WRITE } from "@/lib/mcp/scopes";
+import { clientView, scopeWords, UNNAMED_CLIENT } from "@/lib/mcp/client-view";
 
 export type Connection = {
   clientId: string;
@@ -45,27 +45,8 @@ export const TOOL_WORDS: Record<string, string> = {
   delete_entry: "Deleted an entry",
 };
 
-/** A scope list in the person's words. */
-export function allowsOf(scopes: readonly string[]): string[] {
-  const out: string[] = [];
-  if (scopes.includes(SCOPE_READ)) out.push("Read your apps and entries");
-  if (scopes.includes(SCOPE_WRITE)) out.push("Add, change and delete entries");
-  return out;
-}
-
-function hostOf(url: string | undefined | null): string | null {
-  try {
-    return url ? new URL(url).hostname : null;
-  } catch {
-    return null;
-  }
-}
-
-/** A client's display: its name, and the host that vouches for it (CIMD) or that receives its codes (DCR). */
-function clientView(c: { clientId: string; name: string | null; clientDiscoveryId: string | null; redirectUris: string[] | null }) {
-  const discovered = c.clientDiscoveryId === "cimd" || c.clientId.startsWith("https://");
-  return { name: c.name?.trim() || "An AI app", host: discovered ? hostOf(c.clientId) : hostOf(c.redirectUris?.[0]) };
-}
+/** A scope list in the person's words (the consent page's words: src/lib/mcp/client-view.ts). */
+export const allowsOf = scopeWords;
 
 /** The person's connected AI apps, most recently used (else connected) first. */
 export async function listConnections(userId: string, tenantId: string): Promise<Connection[]> {
@@ -150,7 +131,7 @@ export async function recentActivity(userId: string, tenantId: string, limit = A
     const c = clients.find((x) => x.clientId === r.clientId);
     return {
       id: r.id,
-      clientName: c ? clientView(c).name : "An AI app",
+      clientName: c ? clientView(c).name : UNNAMED_CLIENT,
       tool: r.tool,
       what: TOOL_WORDS[r.tool] ?? r.tool,
       appSlug: r.appSlug,

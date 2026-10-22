@@ -207,10 +207,6 @@ export const env = {
   voiceTokenTtl: () => optional("VOICE_TOKEN_TTL", "5m"),
 
   /**
-   * The app's public origin, for absolute links in emails: BETTER_AUTH_URL, else Railway's public domain (as auth and
-   * the marketing layout derive it), else localhost. Never throws.
-   */
-  /**
    * Browser origins (hostnames) besides the app's own that may call /mcp, comma-separated (MCP_ALLOWED_ORIGINS). AI
    * clients call from servers or terminals and send no Origin; a browser-based client (the MCP Inspector's web UI)
    * sends one, and the MCP spec requires refusing origins not allowed. Default: none.
@@ -221,6 +217,10 @@ export const env = {
       .map((s) => s.trim())
       .filter(Boolean),
 
+  /**
+   * The app's public origin, for absolute links in emails and the MCP endpoint's URL: BETTER_AUTH_URL, else Railway's
+   * public domain (as auth and the marketing layout derive it), else localhost. Never throws.
+   */
   publicBaseUrl: () =>
     (process.env.BETTER_AUTH_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "http://localhost:3000")).replace(/\/$/, ""),
 

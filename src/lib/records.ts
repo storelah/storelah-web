@@ -414,8 +414,8 @@ async function pageRows(tenantId: string, col: Col, sort: PageSort, size: number
   }
 
   const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<TableRow & { oc: string }>(sql`
-      select id, seq, data, source, occurred_at::text as oc
+    tx.execute<TableRow & { oc: string; occurred_at: Date }>(sql`
+      select id, seq, data, source, occurred_at::text as oc, occurred_at
       from records where ${where} order by ${order} limit ${size + 1} ${offset}`),
   );
   const page = rows.slice(0, size);
@@ -824,6 +824,37 @@ export async function groupedRows(
 
 // ---- custom component -------------------------------------------------------
 
+/**
+ * A date or date-time compared with a value. A day-only value ("2026-10-05") means that whole local day: record_ts
+ * reads it as its midnight, so on a date-time `lte` and `<=` midnight would drop the day itself, `gt` would keep the
+ * rest of it, and `eq` would match only 00:00. So the day's bounds are used: eq is [day, next day), lte is < next day,
+ * gt is >= next day, gte and lt start at the day's midnight. A full time compares as it is. Custom views (customData)
+ * and MCP conditions both come through here.
+ */
+function datedSql(when: SQL, op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte", v: string): SQL {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+  if (!day) {
+    const cmp = { eq: sql`=`, neq: sql`<>`, gt: sql`>`, gte: sql`>=`, lt: sql`<`, lte: sql`<=` }[op];
+    return sql`${when} ${cmp} record_ts(${v})`;
+  }
+  const start = sql`record_ts(${day})`;
+  const next = sql`record_ts(${addLocalDays(day, 1)})`;
+  switch (op) {
+    case "eq":
+      return sql`(${when} >= ${start} and ${when} < ${next})`;
+    case "neq":
+      return sql`not (${when} >= ${start} and ${when} < ${next})`;
+    case "gt":
+      return sql`${when} >= ${next}`;
+    case "gte":
+      return sql`${when} >= ${start}`;
+    case "lt":
+      return sql`${when} < ${start}`;
+    case "lte":
+      return sql`${when} < ${next}`;
+  }
+}
+
 /** One filter as a WHERE fragment. Numbers compare as numbers, dates as timestamps, everything else as text; values are bound. */
 function filterSql(col: Col, f: CustomFilter): SQL {
   const field = col.fields.find((x) => x.key === f.field);
@@ -839,7 +870,7 @@ function filterSql(col: Col, f: CustomFilter): SQL {
   const numeric = field && (field.type === "number" || field.type === "currency");
   const dated = field && (field.type === "date" || field.type === "datetime");
   if (numeric) return sql`${num(f.field)} ${cmp} ${Number(v)}::numeric`;
-  if (dated) return sql`${ts(col, f.field)} ${cmp} record_ts(${String(v)})`;
+  if (dated) return datedSql(ts(col, f.field), f.op as "eq" | "neq" | "gt" | "gte" | "lt" | "lte", String(v));
   if (typeof v === "boolean") return sql`(${json(f.field)} = ${String(v)}::jsonb) = ${f.op !== "neq"}`;
   return f.op === "neq" ? sql`${text(f.field)} is distinct from ${String(v)}` : sql`${text(f.field)} ${cmp} ${String(v)}`;
 }
@@ -921,24 +952,25 @@ function entryWhereSql(col: Col, w: EntryWhere): SQL {
   return sql.join(parts, sql` `);
 }
 
-export type EntryRow = { id: string; seq: number; data: Record<string, unknown>; occurredAt: string };
+/** `occurredAt`: the instant; show it with localIso(APP_TZ, …) from the shared clock. */
+export type EntryRow = { id: string; seq: number; data: Record<string, unknown>; occurredAt: Date };
 
 /**
  * One page of a collection's entries matching `w`, in pageRows' order and paging, plus how many match in all (bounded
- * like a filtered count). At most MAX_PAGE_SIZE rows, whatever `limit` says.
+ * like a filtered count; skipped with `count: false`, then null). At most MAX_PAGE_SIZE rows, whatever `limit` says.
  */
 export async function entryPage(
   tenantId: string,
   col: Col,
   w: EntryWhere,
-  opts: { sort?: PageSort; limit: number; cursor?: string | null },
-): Promise<{ rows: EntryRow[]; nextCursor: string | null; total: number }> {
+  opts: { sort?: PageSort; limit: number; cursor?: string | null; count?: boolean },
+): Promise<{ rows: EntryRow[]; nextCursor: string | null; total: number | null }> {
   const where = entryWhereSql(col, w);
   const [page, total] = await Promise.all([
     pageRows(tenantId, col, opts.sort, Math.max(1, Math.min(opts.limit, MAX_PAGE_SIZE)), opts.cursor, where),
-    boundedCount(tenantId, col.id, where),
+    opts.count === false ? null : boundedCount(tenantId, col.id, where),
   ]);
-  return { rows: page.rows.map((r) => ({ id: r.id, seq: r.seq, data: r.data as Record<string, unknown>, occurredAt: r.oc })), nextCursor: page.nextCursor, total };
+  return { rows: page.rows.map((r) => ({ id: r.id, seq: r.seq, data: r.data as Record<string, unknown>, occurredAt: new Date(r.occurred_at) })), nextCursor: page.nextCursor, total };
 }
 
 export type EntryMetric = { fn: "count" | "sum" | "avg" | "min" | "max"; field?: string };
@@ -1003,24 +1035,25 @@ export async function entryAggregate(
 }
 
 /** The oldest and newest occurred_at of each of the tenant's collections that has entries (two index reads per table). */
-export async function collectionSpans(tenantId: string, collectionIds: string[]): Promise<Map<string, { oldest: string; newest: string }>> {
+export async function collectionSpans(tenantId: string, collectionIds: string[]): Promise<Map<string, { oldest: Date; newest: Date }>> {
   if (collectionIds.length === 0) return new Map();
   const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<{ id: string; oldest: string; newest: string }>(sql`
-      select c.id, (select min(occurred_at) from records r where r.collection_id = c.id)::text as oldest,
-        (select max(occurred_at) from records r where r.collection_id = c.id)::text as newest
+    tx.execute<{ id: string; oldest: Date | null; newest: Date | null }>(sql`
+      select c.id,
+        (select min(occurred_at) from records r where r.tenant_id = ${tenantId}::uuid and r.collection_id = c.id) as oldest,
+        (select max(occurred_at) from records r where r.tenant_id = ${tenantId}::uuid and r.collection_id = c.id) as newest
       from collections c where c.tenant_id = ${tenantId}::uuid and c.id in (${sql.join(collectionIds.map((id) => sql`${id}::uuid`), sql`, `)})`),
   );
-  return new Map(rows.filter((r) => r.oldest).map((r) => [r.id, { oldest: r.oldest, newest: r.newest }]));
+  return new Map(rows.filter((r) => r.oldest && r.newest).map((r) => [r.id, { oldest: new Date(r.oldest!), newest: new Date(r.newest!) }]));
 }
 
 /** One entry of the tenant by id, with its collection, or null when it is not theirs (or not an entry at all). */
 export async function recordById(tenantId: string, id: string): Promise<(EntryRow & { collectionId: string; source: string }) | null> {
   if (!isUuid(id)) return null;
   const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<{ id: string; seq: number; data: Record<string, unknown>; oc: string; collection_id: string; source: string }>(sql`
-      select id, seq, data, occurred_at::text as oc, collection_id, source from records where tenant_id = ${tenantId}::uuid and id = ${id}::uuid`),
+    tx.execute<{ id: string; seq: number; data: Record<string, unknown>; occurred_at: Date; collection_id: string; source: string }>(sql`
+      select id, seq, data, occurred_at, collection_id, source from records where tenant_id = ${tenantId}::uuid and id = ${id}::uuid`),
   );
   const r = rows[0];
-  return r ? { id: r.id, seq: r.seq, data: r.data, occurredAt: r.oc, collectionId: r.collection_id, source: r.source } : null;
+  return r ? { id: r.id, seq: r.seq, data: r.data, occurredAt: new Date(r.occurred_at), collectionId: r.collection_id, source: r.source } : null;
 }

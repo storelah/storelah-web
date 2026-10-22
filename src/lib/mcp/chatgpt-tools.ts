@@ -13,7 +13,7 @@ import { db } from "@/lib/db/client";
 import { authUsers, type Field } from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { SCOPE_READ } from "@/lib/mcp/scopes";
-import { entryWithTable, findTable, loadSchema, localIso, ToolError, type Col, type ToolAnnotations, type ToolDef } from "@/lib/mcp/tools";
+import { entryWithTable, findTable, loadSchema, ToolError, zoned, type Col, type ToolAnnotations, type ToolDef } from "@/lib/mcp/tools";
 import { entryPage, type EntryRow } from "@/lib/records";
 
 const READ: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -64,8 +64,9 @@ const getProfileTool: ToolDef<z.ZodObject<Record<string, never>>> = {
   run: async (caller) => {
     const [u] = await db.select({ name: authUsers.name, email: authUsers.email }).from(authUsers).where(eq(authUsers.id, caller.userId)).limit(1);
     if (!u) throw new ToolError("This Storelah account no longer exists.", { userData: false });
-    // The Better Auth user id: random, never reassigned, the same across refresh and reconnection. Not the email.
-    return { result: { id: caller.userId, name: u.name, email: u.email }, userData: false };
+    // The Better Auth user id: random, never reassigned, the same across refresh and reconnection. Not the email. The
+    // name is the person's own (from Google), so the text goes back inside the untrusted-data boundary.
+    return { result: { id: caller.userId, name: u.name, email: u.email }, userData: true };
   },
 };
 
@@ -87,7 +88,7 @@ const searchTool: ToolDef<z.ZodObject<{ query: z.ZodString }>> = {
     }
     for (const col of schema.cols) {
       if (results.length >= MAX_SEARCH_RESULTS) break;
-      const page = await entryPage(caller.tenantId, col, { match: "all", conditions: [], range: null, search: query.trim() }, { limit: PER_TABLE });
+      const page = await entryPage(caller.tenantId, col, { match: "all", conditions: [], range: null, search: query.trim() }, { limit: PER_TABLE, count: false });
       for (const r of page.rows) results.push({ id: `entry:${r.id}`, title: `${col.app.name} · ${entryTitle(col, r)}`, url: appDataUrl(col.app.slug) });
     }
     return { result: { results: results.slice(0, MAX_SEARCH_RESULTS) }, userData: true };
@@ -106,9 +107,9 @@ const fetchTool: ToolDef<z.ZodObject<{ id: z.ZodString }>> = {
   run: async (caller, { id }) => {
     if (id.startsWith("entry:")) {
       const { rec, col } = await entryWithTable(caller, id.slice("entry:".length));
-      const text = [`${col.app.name} · ${col.label} #${rec.seq}, ${localIso(rec.occurredAt)}`, ...entryLines(col, rec)].join("\n");
+      const text = [`${col.app.name} · ${col.label} #${rec.seq}, ${zoned(rec.occurredAt)}`, ...entryLines(col, rec)].join("\n");
       return {
-        result: { id, title: `${col.app.name} · ${entryTitle(col, rec)}`, text, url: appDataUrl(col.app.slug), metadata: { app: col.app.slug, table: col.key, seq: rec.seq, occurred_at: localIso(rec.occurredAt), entry_id: rec.id } },
+        result: { id, title: `${col.app.name} · ${entryTitle(col, rec)}`, text, url: appDataUrl(col.app.slug), metadata: { app: col.app.slug, table: col.key, seq: rec.seq, occurred_at: zoned(rec.occurredAt), entry_id: rec.id } },
         appSlug: col.app.slug,
         userData: true,
       };
@@ -121,7 +122,7 @@ const fetchTool: ToolDef<z.ZodObject<{ id: z.ZodString }>> = {
       `${col.app.name} · ${col.label}: ${col.description || "a table"}. ${page.total} entries.`,
       `Fields: ${col.fields.map((f) => `${f.label} (${f.type})`).join(", ")}.`,
       `Newest ${page.rows.length}:`,
-      ...page.rows.map((r) => `- #${r.seq} ${localIso(r.occurredAt).slice(0, 10)}: ${entryLines(col, r).join("; ")}`),
+      ...page.rows.map((r) => `- #${r.seq} ${zoned(r.occurredAt).slice(0, 10)}: ${entryLines(col, r).join("; ")}`),
     ].join("\n");
     return { result: { id, title: `${col.app.name} · ${col.label}`, text, url: appDataUrl(col.app.slug), metadata: { app: col.app.slug, table: col.key, entry_count: page.total } }, appSlug: col.app.slug, userData: true };
   },

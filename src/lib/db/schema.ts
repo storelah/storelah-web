@@ -185,7 +185,7 @@ export const records = pgTable(
     /** Human-facing entry number within its collection (#1, #2, …). Set by the records_assign_seq trigger on insert. */
     seq: integer("seq").notNull().default(0),
     data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
-    /** How the record was created: "form" | "voice" | "text". */
+    /** How the record was created: "form" | "voice" | "text" | "mcp" (an AI client over /mcp). */
     source: text("source").notNull().default("form"),
     /**
      * When the entry happened: the value of the collection's date field, or created_at when the

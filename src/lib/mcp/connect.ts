@@ -8,7 +8,8 @@ import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { SCOPE_READ, SCOPE_WRITE } from "@/lib/mcp/scopes";
+import { clientView, hostOf, scopeWords } from "@/lib/mcp/client-view";
+import { SCOPE_READ } from "@/lib/mcp/scopes";
 
 type PageQuery = Record<string, string | string[] | undefined>;
 
@@ -32,41 +33,24 @@ export async function signedQueryValid(query: string): Promise<boolean> {
 export type ClientView = { name: string; host: string | null; redirectHost: string | null; discovered: boolean };
 
 /**
- * A client named by its metadata document (CIMD: client_id is an https URL such as
- * https://claude.ai/oauth/claude-code-client-metadata) is shown with that URL's host, which the plugin checked the
- * document against; a registered (DCR) client only has the name it gave itself, so the redirect's host is shown
- * beside it (the MCP spec asks for it: a name alone can be anything).
+ * The client as the consent page names it (src/lib/mcp/client-view.ts): by its metadata URL's host when it has one;
+ * a registered client only has the name it gave itself, so the page shows the redirect's host beside it (the MCP spec
+ * asks for it: a name alone can be anything).
  */
 export async function describeClient(clientId: string, redirectUri: string | null): Promise<ClientView> {
   const [row] = await db
-    .select({ name: t.authOauthClients.name, discovery: t.authOauthClients.clientDiscoveryId })
+    .select({ name: t.authOauthClients.name, clientDiscoveryId: t.authOauthClients.clientDiscoveryId })
     .from(t.authOauthClients)
     .where(eq(t.authOauthClients.clientId, clientId))
     .limit(1);
-  const discovered = row?.discovery === "cimd" || /^https:\/\//.test(clientId);
-  return {
-    name: row?.name?.trim() || "An AI app",
-    host: discovered ? hostOf(clientId) : null,
-    redirectHost: redirectUri ? hostOf(redirectUri) : null,
-    discovered,
-  };
+  const v = clientView({ clientId, name: row?.name ?? null, clientDiscoveryId: row?.clientDiscoveryId ?? null }, redirectUri);
+  return { name: v.name, host: v.discovered ? v.host : null, redirectHost: hostOf(redirectUri), discovered: v.discovered };
 }
 
-function hostOf(url: string): string | null {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return null;
-  }
-}
-
-/** What each scope lets the client do, in the person's words. Unknown scopes are not shown (offline_access included). */
+/** What the requested scopes let the client do, in the person's words (no scope asked: the server's default, read). */
 export function scopeLines(scope: string | null): string[] {
-  const asked = new Set((scope ?? "").split(" ").filter(Boolean));
-  const lines: string[] = [];
-  if (asked.has(SCOPE_READ) || asked.size === 0) lines.push("Read your apps, tables and entries");
-  if (asked.has(SCOPE_WRITE)) lines.push("Add, change and delete entries");
-  return lines;
+  const asked = (scope ?? "").split(" ").filter(Boolean);
+  return scopeWords(asked.length ? asked : [SCOPE_READ]);
 }
 
 /** The first value of a page parameter. */

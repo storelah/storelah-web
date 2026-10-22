@@ -21,7 +21,7 @@ import { and, eq } from "drizzle-orm";
 import { PRERELEASE_MESSAGE } from "@storelah/shared/api/errors";
 import { auth, MCP_RESOURCE } from "@/lib/auth";
 import { db } from "@/lib/db/client";
-import { authOauthConsents } from "@/lib/db/schema";
+import { authOauthClients, authOauthConsents } from "@/lib/db/schema";
 import { tenantForUser } from "@/lib/db/tenant";
 import { env } from "@/lib/env";
 import { bearerChallenge, inBandAuthError, isChatGptClient, rateLimitedRpc } from "@/lib/mcp/challenge";
@@ -99,11 +99,14 @@ async function serve(request: Request): Promise<Response> {
       // The consent must still stand and cover every scope the token carries: one narrowed or deleted since the token
       // was issued (it lives an hour) cuts the token off now.
       const [consent] = await db
-        .select({ scopes: authOauthConsents.scopes })
+        .select({ scopes: authOauthConsents.scopes, disabled: authOauthClients.disabled })
         .from(authOauthConsents)
+        .innerJoin(authOauthClients, eq(authOauthClients.clientId, authOauthConsents.clientId))
         .where(and(eq(authOauthConsents.clientId, clientId), eq(authOauthConsents.userId, userId)))
         .limit(1);
       if (!consent) return signInAgain("This app is no longer connected to Storelah. Connect it again.");
+      // A client switched off (auth_oauth_clients.disabled) gets no new tokens from Better Auth; its live JWTs stop here.
+      if (consent.disabled) return signInAgain("This app has been switched off for Storelah.");
       if (!scopes.every((sc) => consent.scopes.includes(sc))) return signInAgain("What this app may do has changed. Connect it again.");
       const tenant = await tenantForUser(userId);
       if ("refused" in tenant) return tenant.refused === "no_user" ? signInAgain("This Storelah account no longer exists.") : rpcError(403, PRERELEASE_MESSAGE);
@@ -115,7 +118,8 @@ async function serve(request: Request): Promise<Response> {
         // ChatGPT shows its linking UI from an in-band challenge; every other client steps up from the 403.
         if (isChatGptClient(clientId)) {
           const modern = req.headers.get("mcp-protocol-version") === "2026-07-28" || !!denied.params?._meta?.["io.modelcontextprotocol/protocolVersion"];
-          return inBandAuthError(denied.id, why, [bearerChallenge(resourceMetadata(), "insufficient_scope", why, CHALLENGE_SCOPES.join(" "))], modern);
+          const challenge = bearerChallenge(resourceMetadata(), "insufficient_scope", why, CHALLENGE_SCOPES.join(" "));
+          return inBandAuthError(Array.isArray(parsedBody) ? messages(parsedBody) : denied, (m) => WRITE_TOOL_NAMES.has(String(m.params?.name)) && m.method === "tools/call", why, [challenge], modern);
         }
         throw createInsufficientScopeError(CHALLENGE_SCOPES, why);
       }

@@ -4,8 +4,8 @@
  * and the usage read for the Settings page live in src/lib/rate-limit.ts.
  *
  * Two layers, checked in this order for every request:
- *  - a burst limit per ACTION (capture, build, generate, design, voice), per minute: internal, it only stops a script
- *    or a stuck client from firing requests in a loop;
+ *  - a burst limit per ACTION (capture, build, generate, design, voice, mcp), per minute: internal, it only stops a
+ *    script or a stuck client from firing requests in a loop (mcp: every request an AI client makes to /mcp);
  *  - a weekly QUOTA per user-facing kind of work, the one the person sees on Settings: "Build" (the Build chat, one-shot
  *    app builds, designed views) and "Entries" (the `ingest` quota: captures, confirming a held capture, voice
  *    sessions). The week starts Monday 00:00 in Kuala Lumpur.

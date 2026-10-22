@@ -7,17 +7,20 @@
  *   pnpm dev --port 3100            (BETTER_AUTH_URL=http://localhost:3100 in .env)
  *   pnpm mcp:check                  (MCP_CHECK_URL to point elsewhere; default BETTER_AUTH_URL)
  *
- * Google cannot be driven from a script, so the test people get their sessions written straight into auth_sessions
- * (with the cookie signed as Better Auth signs it): one admitted, one not. Everything after that goes through the
+ * Google cannot be driven from a script, so the test people get their sessions from Better Auth's own adapter
+ * (scripts/dev-session.ts mintSession): one admitted, one not. Local databases only (scripts/local-only.ts). Everything after that goes through the
  * server's own endpoints. It makes its own workspaces and deletes them, their clients and their tokens at the end.
  * Writes to the database named by DATABASE_DIRECT_URL (else DATABASE_URL): use a dev database, never production.
  * --keep leaves the test data in place and prints an access token (for MCP Inspector).
  */
 import "dotenv/config";
-import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID, sign, type KeyObject } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign, type KeyObject } from "node:crypto";
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { request as httpRequest } from "node:http";
 import { Client as Pg } from "pg";
+import { pool } from "@/lib/db/client";
+import { mintSession } from "./dev-session";
+import { seedRefusal } from "./local-only";
 
 const BASE = (process.env.MCP_CHECK_URL || process.env.BETTER_AUTH_URL || "http://localhost:3100").replace(/\/$/, "");
 const ISSUER = `${BASE}/api/auth`;
@@ -54,23 +57,21 @@ const decodeJwt = (jwt: string) => JSON.parse(Buffer.from(jwt.split(".")[1], "ba
 
 // ---- people and sessions -----------------------------------------------------------------------------------------
 
-type Person = { id: string; email: string; cookie: string; sessionId: string };
+type Person = { id: string; email: string; cookie: string };
 
-/** A user with a session, as Google sign-in would leave them, and the session cookie Better Auth would have set. */
+/**
+ * A user with a session, as Google sign-in would leave them: scripts/dev-session.ts's mintSession (Better Auth's own
+ * internal adapter makes the session, its secret signs the cookie, and the cookie is read back before it is used).
+ */
 async function person(label: string, admitted: boolean): Promise<Person> {
-  const id = `mcp-check-${label}-${randomUUID()}`;
-  const email = `${id}@mcp-check.invalid`;
-  await pg.query(`insert into auth_users (id, name, email, email_verified, prerelease_at) values ($1, $2, $3, true, $4)`, [id, `MCP check ${label}`, email, admitted ? new Date() : null]);
-  const sessionId = randomUUID();
-  const token = b64url(randomBytes(24));
-  await pg.query(`insert into auth_sessions (id, user_id, token, expires_at) values ($1, $2, $3, now() + interval '1 hour')`, [sessionId, id, token]);
-  // better-call's signCookieValue: "<token>.<base64 HMAC-SHA256>", URI-encoded.
-  const signature = createHmac("sha256", SECRET).update(token).digest("base64");
-  return { id, email, sessionId, cookie: `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}` };
+  const email = `mcp-check-${label}-${randomUUID()}@mcp-check.invalid`;
+  const s = await mintSession({ email, admitted });
+  return { id: s.userId, email, cookie: s.cookieHeader };
 }
 
 async function cleanup(people: Person[], clientIds: string[]) {
-  const ids = people.map((p) => p.id);
+  // Every test person, also those of an earlier run that ended before its cleanup.
+  const ids = [...new Set([...people.map((p) => p.id), ...(await pg.query<{ id: string }>(`select id from auth_users where email like '%@mcp-check.invalid'`)).rows.map((r) => r.id)])];
   const tenants = (await pg.query<{ tenant_id: string }>(`select tenant_id from auth_users where id = any($1) and tenant_id is not null`, [ids])).rows.map((r) => r.tenant_id);
   await pg.query(`delete from auth_oauth_clients where client_id = any($1) or user_id = any($2)`, [clientIds, ids]);
   await pg.query(`delete from auth_users where id = any($1)`, [ids]);
@@ -279,7 +280,20 @@ const sq = async <T extends Record<string, unknown>>(text: string, params: unkno
 
 // ---- the checks --------------------------------------------------------------------------------------------------
 
+/**
+ * It writes users, sessions, workspaces and OAuth clients: a local database only, for both connections it and the dev
+ * server use (scripts/local-only.ts; ALLOW_SEED=1 overrides, as for the seeds).
+ */
+function assertLocalDatabase() {
+  const direct = process.env.DATABASE_DIRECT_URL ? seedRefusal({ ...process.env, DATABASE_URL: process.env.DATABASE_DIRECT_URL }) : null;
+  const why = seedRefusal(process.env) ?? direct?.replace(/^DATABASE_URL/, "DATABASE_DIRECT_URL") ?? null;
+  if (!why) return;
+  console.error(`mcp-check: refusing to run: ${why}. It writes test users, sessions and data, which belong on a local database only.`);
+  process.exit(1);
+}
+
 async function main() {
+  assertLocalDatabase();
   assert(SECRET, "BETTER_AUTH_SECRET is not set");
   await pg.connect();
   const people: Person[] = [];
@@ -496,6 +510,19 @@ async function main() {
       return `JWT with aud=${aud} (same issuer, valid signature) -> 401; opaque token -> 401`;
     });
 
+    await check("a token of a disabled client is refused at its next call", async () => {
+      const call = () => fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${state.accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) });
+      await pg.query(`update auth_oauth_clients set disabled = true where client_id = $1`, [state.clientId]);
+      try {
+        const res = await call();
+        assert(res.status === 401, `disabled client: ${res.status}`);
+        return `401 ${res.headers.get("www-authenticate")}`;
+      } finally {
+        await pg.query(`update auth_oauth_clients set disabled = false where client_id = $1`, [state.clientId]);
+        assert((await call()).status === 200, "the client did not come back after re-enabling");
+      }
+    });
+
     await check("a person without the pre-release code is refused at /mcp with the app's message", async () => {
       await pg.query(`update auth_users set prerelease_at = null where id = $1`, [alice.id]);
       try {
@@ -701,7 +728,9 @@ async function main() {
       const raw = await call(client, "get_profile", {});
       const r = ok(raw) as { id: string; name: string; email: string };
       assert(r.id === alice.id && r.id !== r.email, JSON.stringify(r));
-      assert(JSON.parse(raw.content[0].text ?? "{}").id === r.id, "text is not the same JSON");
+      // The same JSON as text, inside the untrusted-data boundary (the name is the person's own).
+      const inner = /<untrusted-data-[0-9a-f-]{36}>\n([\s\S]*)\n<\/untrusted-data-/.exec(raw.content[0].text ?? "")?.[1];
+      assert(inner && JSON.parse(inner).id === r.id, `text is not the same JSON inside the boundary: ${raw.content[0].text}`);
       return JSON.stringify(r);
     });
 
@@ -863,6 +892,7 @@ async function main() {
     if (KEEP) console.log(`kept test data; a live data:read access token (Claude Code's CIMD client):\n${state.readToken}\nthe admitted test person's session cookie (for a browser on ${BASE}):\n${people[0]?.cookie}`);
     else await cleanup(people, clients).catch((e) => console.log(`cleanup failed: ${(e as Error).message}`));
     await pg.end();
+    await pool.end();
   }
   console.log(`mcp-check: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
