@@ -29,8 +29,13 @@ const buttonSize: Record<ButtonSize, string> = {
   lg: "h-12 px-6 text-base",
 };
 
+/** The Button look for an element that cannot be a Button or ButtonLink (a plain <a> to an API route or another site). */
+export function buttonClass(variant: ButtonVariant = "primary", size: ButtonSize = "md", className?: string) {
+  return cx(buttonBase, buttonVariant[variant], buttonSize[size], className);
+}
+
 export function Button({ variant = "primary", size = "md", className, ...props }: ComponentProps<"button"> & { variant?: ButtonVariant; size?: ButtonSize }) {
-  return <button className={cx(buttonBase, buttonVariant[variant], buttonSize[size], className)} {...props} />;
+  return <button className={buttonClass(variant, size, className)} {...props} />;
 }
 
 export function ButtonLink({

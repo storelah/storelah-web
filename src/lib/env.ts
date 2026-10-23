@@ -180,10 +180,13 @@ export const env = {
   prereleaseGate: () => process.env.PRERELEASE_GATE?.trim().toLowerCase() !== "off",
 
   /**
-   * Per-user limits on the routes that spend money on models (src/lib/rate-limit.ts). Two layers:
-   *  - burst, per action and minute (internal, against scripts and stuck clients): `capture` covers recordings, typed
-   *    entries and confirming a held entry; `build` the Build chat; `generate` one-shot app builds; `design` designed
-   *    views; `voice` voice-session tokens. RATE_LIMIT_<ACTION>_PER_MINUTE.
+   * Request limits (src/lib/rate-limit.ts). Two layers:
+   *  - burst, per action and minute (internal, against scripts and stuck clients), RATE_LIMIT_<ACTION>_PER_MINUTE:
+   *    `capture` covers recordings, typed entries and confirming a held entry; `build` the Build chat; `generate`
+   *    one-shot app builds; `design` designed views; `voice` voice-session tokens; `mcp` every request an AI client
+   *    makes to /mcp (per user, no weekly quota); `register` an AI client registering itself and `discover` the first
+   *    sight of a metadata-document client (both per IP address, no weekly quota; RATE_LIMIT_REGISTER_PER_MINUTE,
+   *    RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE).
    *  - the weekly quota the person sees on Settings, per kind of work, from Monday 00:00 Kuala Lumpur time: Build
    *    (build chat turns, app builds, view designs) and Ingest (entries, confirmations, voice sessions).
    *    QUOTA_BUILD_PER_WEEK, QUOTA_INGEST_PER_WEEK.
@@ -195,6 +198,9 @@ export const env = {
     generate: count("RATE_LIMIT_GENERATE_PER_MINUTE", 10),
     design: count("RATE_LIMIT_DESIGN_PER_MINUTE", 10),
     voice: count("RATE_LIMIT_VOICE_PER_MINUTE", 3),
+    mcp: count("RATE_LIMIT_MCP_PER_MINUTE", 120),
+    register: count("RATE_LIMIT_REGISTER_PER_MINUTE", 10),
+    discover: count("RATE_LIMIT_CLIENT_DISCOVERY_PER_MINUTE", 10),
   }),
   quotas: () => ({
     build: count("QUOTA_BUILD_PER_WEEK", 200),
@@ -205,8 +211,19 @@ export const env = {
   voiceTokenTtl: () => optional("VOICE_TOKEN_TTL", "5m"),
 
   /**
-   * The app's public origin, for absolute links in emails: BETTER_AUTH_URL, else Railway's public domain (as auth and
-   * the marketing layout derive it), else localhost. Never throws.
+   * Browser origins (hostnames) besides the app's own that may call /mcp, comma-separated (MCP_ALLOWED_ORIGINS). AI
+   * clients call from servers or terminals and send no Origin; a browser-based client (the MCP Inspector's web UI)
+   * sends one, and the MCP spec requires refusing origins not allowed. Default: none.
+   */
+  mcpAllowedOrigins: () =>
+    (process.env.MCP_ALLOWED_ORIGINS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+
+  /**
+   * The app's public origin, for absolute links in emails and the MCP endpoint's URL: BETTER_AUTH_URL, else Railway's
+   * public domain (as auth and the marketing layout derive it), else localhost. Never throws.
    */
   publicBaseUrl: () =>
     (process.env.BETTER_AUTH_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "http://localhost:3000")).replace(/\/$/, ""),

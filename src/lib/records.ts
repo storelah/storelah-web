@@ -16,9 +16,10 @@ import { sql, type SQL } from "drizzle-orm";
 import type { CollectionWithFields } from "@/lib/apps";
 import { withTenant } from "@/lib/db/client";
 import { addLocalDays, APP_TZ, localToday } from "@/lib/format";
+import { isDay } from "@storelah/shared/records/period-preset";
 import { MAX_ROWS_PER_TABLE } from "@/lib/limits";
 import type { PageFilter } from "@/lib/page-filters";
-import { isSeq, isTimestampText } from "@/lib/route-checks";
+import { isSeq, isTimestampText, isUuid } from "@/lib/route-checks";
 import { pickAmountFieldKey } from "@/lib/registry/fields";
 import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
 import type { CustomFilter, CustomQuery } from "@/lib/registry/custom";
@@ -379,23 +380,26 @@ function decodeCursor(raw: string | null | undefined): Cursor {
   }
 }
 
+/** A page's order: newest first by entry number, or by a field (the collection's date field pages by keyset). */
+type PageSort = { field: string; direction?: "asc" | "desc" } | undefined;
+
 /**
- * One page of a table.
+ * One page of a collection's rows matching `where` (an `and ...` fragment), with its cursor. Shared by table
+ * components (tablePage) and the MCP query tool (entryPage), so both page the same way:
  *  - no sort: newest first by entry number; keyset on (collection_id, seq).
  *  - sorted by the collection's date field: keyset on (collection_id, occurred_at, seq).
  *    Both read exactly one page from an index, however deep the page is.
  *  - sorted by any other field: ordered by the JSON value inside this collection's rows
  *    and paged by offset. Bounded by the collection, not by the whole records table.
  */
-export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cursor?: string | null, filters?: PageFilter[]): Promise<TablePage> {
-  const size = Math.min(cfg.limit ?? PAGE_SIZE, MAX_PAGE_SIZE);
+async function pageRows(tenantId: string, col: Col, sort: PageSort, size: number, cursor: string | null | undefined, extra: SQL) {
   const c = decodeCursor(cursor);
-  const desc = (cfg.sort?.direction ?? "desc") === "desc";
+  const desc = (sort?.direction ?? "desc") === "desc";
   const dir = desc ? sql`desc` : sql`asc`;
-  let where = sql`${inCollection(tenantId, col.id)} ${pageWhere(col, filters)}`;
+  let where = sql`${inCollection(tenantId, col.id)} ${extra}`;
   let order: SQL;
   let offset = sql``;
-  const mode = !cfg.sort ? "seq" : cfg.sort.field === col.dateFieldKey ? "date" : "field";
+  const mode = !sort ? "seq" : sort.field === col.dateFieldKey ? "date" : "field";
 
   if (mode === "seq") {
     if (c.s != null) where = sql`${where} and seq < ${c.s}`;
@@ -404,15 +408,15 @@ export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cu
     if (c.o != null && c.s != null) where = sql`${where} and (occurred_at, seq) ${desc ? sql`<` : sql`>`} (${c.o}::timestamptz, ${c.s})`;
     order = sql`occurred_at ${dir}, seq ${dir}`;
   } else {
-    const field = col.fields.find((f) => f.key === cfg.sort!.field);
-    const expr = field && (field.type === "number" || field.type === "currency") ? num(field.key) : fieldText(col, cfg.sort!.field);
+    const field = col.fields.find((f) => f.key === sort!.field);
+    const expr = field && (field.type === "number" || field.type === "currency") ? num(field.key) : fieldText(col, sort!.field);
     order = sql`${expr} ${dir} nulls last, seq desc`;
     if (c.n) offset = sql`offset ${c.n}`;
   }
 
   const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<TableRow & { oc: string }>(sql`
-      select id, seq, data, source, occurred_at::text as oc
+    tx.execute<TableRow & { oc: string; occurred_at: Date }>(sql`
+      select id, seq, data, source, occurred_at::text as oc, occurred_at
       from records where ${where} order by ${order} limit ${size + 1} ${offset}`),
   );
   const page = rows.slice(0, size);
@@ -421,7 +425,22 @@ export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cu
     rows.length <= size || !last
       ? null
       : encodeCursor(mode === "seq" ? { s: last.seq } : mode === "date" ? { o: last.oc, s: last.seq } : { n: (c.n ?? 0) + size });
-  return { rows: page.map(({ id, seq, data, source }) => ({ id, seq, data, source })), nextCursor };
+  return { rows: page, nextCursor };
+}
+
+/** One page of a table component (pageRows, with the page filters). */
+export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cursor?: string | null, filters?: PageFilter[]): Promise<TablePage> {
+  const size = Math.min(cfg.limit ?? PAGE_SIZE, MAX_PAGE_SIZE);
+  const { rows, nextCursor } = await pageRows(tenantId, col, cfg.sort, size, cursor, pageWhere(col, filters));
+  return { rows: rows.map(({ id, seq, data, source }) => ({ id, seq, data, source })), nextCursor };
+}
+
+/** An exact count of a collection's rows matching `where`, bounded at MAX_ROWS_PER_TABLE rows scanned. */
+async function boundedCount(tenantId: string, collectionId: string, where: SQL): Promise<number> {
+  const { rows } = await withTenant(tenantId, (tx) =>
+    tx.execute<{ n: number }>(sql`select count(*)::int as n from (select 1 from records where ${inCollection(tenantId, collectionId)} ${where} limit ${MAX_ROWS_PER_TABLE}) s`),
+  );
+  return rows[0]?.n ?? 0;
 }
 
 /**
@@ -435,11 +454,7 @@ export async function countRecords(tenantId: string, collectionId: string, filte
     const { rows } = await withTenant(tenantId, (tx) => tx.execute<{ n: number }>(sql`select record_count as n from collections where tenant_id = ${tenantId}::uuid and id = ${collectionId}::uuid`));
     return rows[0]?.n ?? 0;
   }
-  const where = pageWhere({ id: collectionId }, filters);
-  const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<{ n: number }>(sql`select count(*)::int as n from (select 1 from records where ${inCollection(tenantId, collectionId)} ${where} limit ${MAX_ROWS_PER_TABLE}) s`),
-  );
-  return rows[0]?.n ?? 0;
+  return boundedCount(tenantId, collectionId, pageWhere({ id: collectionId }, filters));
 }
 
 // ---- calendar and day buckets ------------------------------------------------
@@ -810,6 +825,42 @@ export async function groupedRows(
 
 // ---- custom component -------------------------------------------------------
 
+/**
+ * A date or date-time compared with a value. A day-only value ("2026-10-05") means that whole local day: record_ts
+ * reads it as its midnight, so on a date-time `lte` and `<=` midnight would drop the day itself, `gt` would keep the
+ * rest of it, and `eq` would match only 00:00. So the day's bounds are used: eq is [day, next day), lte is < next day,
+ * gt is >= next day, gte and lt start at the day's midnight. A full time compares as it is. Custom views (customData)
+ * and MCP conditions both come through here.
+ */
+function datedSql(when: SQL, op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte", v: string): SQL {
+  const dayShaped = /^\d{4}-\d{2}-\d{2}$/.test(v);
+  // A day that does not exist ("2026-13-01") matches nothing, as record_ts's NULL always made it (and every op).
+  if (dayShaped && !isDay(v)) return sql`false`;
+  const day = dayShaped ? v : null;
+  if (!day) {
+    const cmp = { eq: sql`=`, neq: sql`<>`, gt: sql`>`, gte: sql`>=`, lt: sql`<`, lte: sql`<=` }[op];
+    return sql`${when} ${cmp} record_ts(${v})`;
+  }
+  const start = sql`record_ts(${day})`;
+  // 9999-12-31 has no day after it with a four-digit year (record_ts would read it as nothing): its end is infinity.
+  const after = addLocalDays(day, 1);
+  const next = /^\d{4}-\d{2}-\d{2}$/.test(after) ? sql`record_ts(${after})` : sql`'infinity'::timestamptz`;
+  switch (op) {
+    case "eq":
+      return sql`(${when} >= ${start} and ${when} < ${next})`;
+    case "neq":
+      return sql`not (${when} >= ${start} and ${when} < ${next})`;
+    case "gt":
+      return sql`${when} >= ${next}`;
+    case "gte":
+      return sql`${when} >= ${start}`;
+    case "lt":
+      return sql`${when} < ${start}`;
+    case "lte":
+      return sql`${when} < ${next}`;
+  }
+}
+
 /** One filter as a WHERE fragment. Numbers compare as numbers, dates as timestamps, everything else as text; values are bound. */
 function filterSql(col: Col, f: CustomFilter): SQL {
   const field = col.fields.find((x) => x.key === f.field);
@@ -825,7 +876,7 @@ function filterSql(col: Col, f: CustomFilter): SQL {
   const numeric = field && (field.type === "number" || field.type === "currency");
   const dated = field && (field.type === "date" || field.type === "datetime");
   if (numeric) return sql`${num(f.field)} ${cmp} ${Number(v)}::numeric`;
-  if (dated) return sql`${ts(col, f.field)} ${cmp} record_ts(${String(v)})`;
+  if (dated) return datedSql(ts(col, f.field), f.op as "eq" | "neq" | "gt" | "gte" | "lt" | "lte", String(v));
   if (typeof v === "boolean") return sql`(${json(f.field)} = ${String(v)}::jsonb) = ${f.op !== "neq"}`;
   return f.op === "neq" ? sql`${text(f.field)} is distinct from ${String(v)}` : sql`${text(f.field)} ${cmp} ${String(v)}`;
 }
@@ -864,4 +915,159 @@ export async function customData(tenantId: string, col: Col, queries: CustomQuer
     }
     return out;
   });
+}
+
+// ---- entries for an AI client (MCP) -------------------------------------------
+
+/** The operators a condition may use (src/lib/mcp/tools.ts says which apply to which field type). */
+export const ENTRY_OPS = ["eq", "neq", "gt", "gte", "lt", "lte", "contains", "in", "between", "is_empty", "is_not_empty"] as const;
+export type EntryOp = (typeof ENTRY_OPS)[number];
+/** One condition, its value already checked against the field (a select's label resolved to its value). */
+export type EntryCondition = { field: string; op: EntryOp; value?: unknown };
+/** Conditions joined by and ("all") or or ("any"), a period, and free text over the table's text fields. */
+export type EntryWhere = { match: "all" | "any"; conditions: EntryCondition[]; range: DayRange | null; search?: string };
+
+/** One condition as SQL: the custom view's filterSql, plus `in` (any of the values) and `between` (both ends included). */
+function conditionSql(col: Col, c: EntryCondition): SQL {
+  if (c.op === "is_not_empty") return filterSql(col, { field: c.field, op: "not_empty" });
+  if (c.op === "in") {
+    const values = Array.isArray(c.value) ? c.value : [c.value];
+    if (values.length === 0) return sql`false`;
+    return sql`(${sql.join(
+      values.map((v) => filterSql(col, { field: c.field, op: "eq", value: v as CustomFilter["value"] })),
+      sql` or `,
+    )})`;
+  }
+  if (c.op === "between") {
+    const [lo, hi] = c.value as [CustomFilter["value"], CustomFilter["value"]];
+    return sql`(${filterSql(col, { field: c.field, op: "gte", value: lo })} and ${filterSql(col, { field: c.field, op: "lte", value: hi })})`;
+  }
+  return filterSql(col, { field: c.field, op: c.op, value: c.value as CustomFilter["value"] });
+}
+
+/** An EntryWhere as `and ...`: the period on the collection's date, the conditions, and the text search. */
+function entryWhereSql(col: Col, w: EntryWhere): SQL {
+  const parts: SQL[] = [rangeSql(w.range)];
+  if (w.conditions.length) parts.push(sql`and (${sql.join(w.conditions.map((c) => conditionSql(col, c)), w.match === "any" ? sql` or ` : sql` and `)})`);
+  const term = w.search?.trim();
+  if (term) {
+    const like = `%${term.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
+    const lower = term.toLowerCase();
+    const matches = col.fields.flatMap((f) => {
+      if (f.type === "text" || f.type === "location") return [sql`${fieldText(col, f.key)} ilike ${like}`];
+      if (f.type !== "select") return [];
+      // A select stores the choice's value; the person (and the model) know it by its label. Both match: the labels
+      // that contain the words are mapped to their values here, bound like any value.
+      const values = (f.options.choices ?? []).filter((c) => c.label.toLowerCase().includes(lower)).map((c) => c.value);
+      return [sql`${text(f.key)} ilike ${like}`, ...(values.length ? [sql`${text(f.key)} in (${sql.join(values.map((v) => sql`${v}`), sql`, `)})`] : [])];
+    });
+    parts.push(matches.length ? sql`and (${sql.join(matches, sql` or `)})` : sql`and false`);
+  }
+  return sql.join(parts, sql` `);
+}
+
+/** `occurredAt`: the instant; show it with localIso(APP_TZ, …) from the shared clock. */
+export type EntryRow = { id: string; seq: number; data: Record<string, unknown>; occurredAt: Date };
+
+/**
+ * One page of a collection's entries matching `w`, in pageRows' order and paging, plus how many match in all (bounded
+ * like a filtered count; skipped with `count: false`, then null). At most MAX_PAGE_SIZE rows, whatever `limit` says.
+ */
+export async function entryPage(
+  tenantId: string,
+  col: Col,
+  w: EntryWhere,
+  opts: { sort?: PageSort; limit: number; cursor?: string | null; count?: boolean },
+): Promise<{ rows: EntryRow[]; nextCursor: string | null; total: number | null }> {
+  const where = entryWhereSql(col, w);
+  const [page, total] = await Promise.all([
+    pageRows(tenantId, col, opts.sort, Math.max(1, Math.min(opts.limit, MAX_PAGE_SIZE)), opts.cursor, where),
+    opts.count === false ? null : boundedCount(tenantId, col.id, where),
+  ]);
+  return { rows: page.rows.map((r) => ({ id: r.id, seq: r.seq, data: r.data as Record<string, unknown>, occurredAt: new Date(r.occurred_at) })), nextCursor: page.nextCursor, total };
+}
+
+export type EntryMetric = { fn: "count" | "sum" | "avg" | "min" | "max"; field?: string };
+export type EntryGroup = { field: string } | { time: "day" | "week" | "month" } | undefined;
+/** Values per metric, in the order asked, keyed `count` or `<fn>_<field>`. */
+export type MetricValues = Record<string, number | null>;
+export type AggregateBucket = { key: string; label: string; count: number; values: MetricValues };
+
+/** Most buckets an aggregate returns. */
+export const MAX_AGGREGATE_BUCKETS = 50;
+
+/** A metric's key in the result: `count` (entries, whatever field is named), else `<fn>_<field>` ("sum_amount"). */
+export const metricKey = (m: EntryMetric) => (m.fn === "count" ? "count" : `${m.fn}_${m.field ?? ""}`);
+
+/** The stand-in date "field" of a collection without one: its rows date by occurred_at (when they were made). */
+const OCCURRED = "(occurred)";
+
+/**
+ * Aggregates over a collection's entries matching `w`, computed by Postgres: every metric for each bucket of
+ * `group` (a field's values, or the local day / week (its Monday) / month of the collection's date), and once over
+ * everything as `total`. Value buckets come largest first by the first metric, date buckets oldest first (the newest
+ * MAX_AGGREGATE_BUCKETS); `truncated` says there were more. A select's buckets carry their choice label.
+ */
+export async function entryAggregate(
+  tenantId: string,
+  col: Col,
+  w: EntryWhere,
+  metrics: EntryMetric[],
+  group: EntryGroup,
+): Promise<{ buckets: AggregateBucket[]; total: { count: number; values: MetricValues }; truncated: boolean }> {
+  const where = entryWhereSql(col, w);
+  const vs = metrics.map((m, i) => sql`${m.field ? num(m.field) : sql`null::numeric`} as v${sql.raw(String(i))}`);
+  const aggs = metrics.map((m, i) => {
+    const v = sql.raw(`v${i}`);
+    const expr = { count: sql`count(*)`, sum: sql`coalesce(sum(${v}), 0)`, avg: sql`avg(${v})`, min: sql`min(${v})`, max: sql`max(${v})` }[m.fn];
+    return sql`${expr} as m${sql.raw(String(i))}`;
+  });
+  const cols = sql.join([sql`count(*)::int as n`, ...aggs], sql`, `);
+  const inner = (bucket: SQL) => sql`select ${sql.join([sql`${bucket} as x`, ...vs], sql`, `)} from records where ${inCollection(tenantId, col.id)} ${where}`;
+  type Row = { x: string; n: number } & Record<string, string | number | null>;
+  const valuesOf = (r: Row): MetricValues => Object.fromEntries(metrics.map((m, i) => [metricKey(m), r[`m${i}`] == null ? null : round2(r[`m${i}`])]));
+
+  const { totalRow, groupRows } = await withTenant(tenantId, async (tx) => {
+    const totalRow = (await tx.execute<Row>(sql`select ${cols} from (${inner(sql`null`)}) s`)).rows[0];
+    if (!group) return { totalRow, groupRows: [] as Row[] };
+    const byTime = "time" in group;
+    const dated = byTime && !col.dateFieldKey ? { ...col, dateFieldKey: OCCURRED } : col;
+    const x = byTime ? bucketSql(dated, { field: dated.dateFieldKey!, bucket: group.time }) : bucketSql(col, { field: group.field, bucket: "value" });
+    const order = byTime ? sql`x desc` : metrics.length ? sql`m0 desc nulls last, x asc` : sql`n desc, x asc`;
+    const rows = (await tx.execute<Row>(sql`select x, ${cols} from (${inner(x)}) s group by x order by ${order} limit ${MAX_AGGREGATE_BUCKETS + 1}`)).rows;
+    return { totalRow, groupRows: rows };
+  });
+  const truncated = groupRows.length > MAX_AGGREGATE_BUCKETS;
+  const kept = groupRows.slice(0, MAX_AGGREGATE_BUCKETS);
+  if (group && "time" in group) kept.reverse();
+  const labels = group && "field" in group ? choiceLabels(col, group.field) : new Map<string, string>();
+  return {
+    buckets: kept.map((r) => ({ key: r.x, label: labels.get(r.x) ?? bucketLabel(r.x), count: r.n, values: valuesOf(r) })),
+    total: { count: totalRow?.n ?? 0, values: totalRow ? valuesOf(totalRow) : {} },
+    truncated,
+  };
+}
+
+/** The oldest and newest occurred_at of each of the tenant's collections that has entries (two index reads per table). */
+export async function collectionSpans(tenantId: string, collectionIds: string[]): Promise<Map<string, { oldest: Date; newest: Date }>> {
+  if (collectionIds.length === 0) return new Map();
+  const { rows } = await withTenant(tenantId, (tx) =>
+    tx.execute<{ id: string; oldest: Date | null; newest: Date | null }>(sql`
+      select c.id,
+        (select min(occurred_at) from records r where r.tenant_id = ${tenantId}::uuid and r.collection_id = c.id) as oldest,
+        (select max(occurred_at) from records r where r.tenant_id = ${tenantId}::uuid and r.collection_id = c.id) as newest
+      from collections c where c.tenant_id = ${tenantId}::uuid and c.id in (${sql.join(collectionIds.map((id) => sql`${id}::uuid`), sql`, `)})`),
+  );
+  return new Map(rows.filter((r) => r.oldest && r.newest).map((r) => [r.id, { oldest: new Date(r.oldest!), newest: new Date(r.newest!) }]));
+}
+
+/** One entry of the tenant by id, with its collection, or null when it is not theirs (or not an entry at all). */
+export async function recordById(tenantId: string, id: string): Promise<(EntryRow & { collectionId: string; source: string }) | null> {
+  if (!isUuid(id)) return null;
+  const { rows } = await withTenant(tenantId, (tx) =>
+    tx.execute<{ id: string; seq: number; data: Record<string, unknown>; occurred_at: Date; collection_id: string; source: string }>(sql`
+      select id, seq, data, occurred_at, collection_id, source from records where tenant_id = ${tenantId}::uuid and id = ${id}::uuid`),
+  );
+  const r = rows[0];
+  return r ? { id: r.id, seq: r.seq, data: r.data, occurredAt: new Date(r.occurred_at), collectionId: r.collection_id, source: r.source } : null;
 }

@@ -6,6 +6,7 @@
  * Wrong codes are limited per IP (5 per 10 minutes), as the code is short.
  */
 import { headers } from "next/headers";
+import { clientIp } from "@storelah/shared/http/client-ip";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { admit, codeMatches, makePass, PASS_COOKIE, PASS_TTL_MS } from "@/lib/prerelease-pass";
@@ -16,15 +17,8 @@ const MAX_TRIES = 5;
 /** Per-IP wrong-code counter. In memory: enough for one instance during the pre-release. */
 const tries = new Map<string, { count: number; since: number }>();
 
-/** x-real-ip when the platform sets it, else the LAST x-forwarded-for hop (the first can be spoofed by the client). */
-function clientIp(req: Request) {
-  const real = req.headers.get("x-real-ip")?.trim();
-  if (real) return real;
-  return req.headers.get("x-forwarded-for")?.split(",").map((h) => h.trim()).filter(Boolean).at(-1) || "unknown";
-}
-
 export async function POST(req: Request) {
-  const ip = clientIp(req);
+  const ip = clientIp((n) => req.headers.get(n));
   const now = Date.now();
   if (tries.size > 10_000) for (const [k, v] of tries) if (now - v.since >= WINDOW_MS) tries.delete(k);
   const t = tries.get(ip);

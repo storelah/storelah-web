@@ -17,10 +17,18 @@ tenants ─┬─ apps ─┬─ collections ─┬─ fields
 | `apps` | a mini-app | `tenant_id`, `slug` (unique per tenant), `name`, `description`, `prompt` (original request), `color` (one of five colour palettes, or null), `themed` (whether the palette colours the app's components; false = the app looks uncoloured) |
 | `collections` | a user-defined table | `app_id`, `key` (stable, unique per app), `label` (cosmetic), `description` (one sentence the decision model reads), `date_field_key` (which field says when an entry happened), `position` |
 | `fields` | a column of a collection | `collection_id`, `key` (stable, unique per collection), `label`, `type`, `required` (reserved, never set: no field is mandatory), `options` JSONB, `description` (the field's context: one line saying what its value is, which the extraction model fills the field from; mandatory, see "Field context" below), `position` |
-| `records` | one entry | `collection_id`, `seq` (entry number per collection), `data` JSONB `{ [field.key]: value or null }`, `occurred_at` (typed copy of the date field, set by trigger), `source` (form, voice, text), timestamps; indexes `(collection_id, occurred_at, seq)`, unique `(collection_id, seq)`, GIN `jsonb_path_ops` on `data` |
+| `records` | one entry | `collection_id`, `seq` (entry number per collection), `data` JSONB `{ [field.key]: value or null }`, `occurred_at` (typed copy of the date field, set by trigger), `source` (form, voice, text, mcp: added by an AI client over MCP), timestamps; indexes `(collection_id, occurred_at, seq)`, unique `(collection_id, seq)`, GIN `jsonb_path_ops` on `data` |
 | `components` | one UI block on the app page | `app_id`, `type`, `version`, `title`, `config` JSONB, `position` |
 | `captures` | one ingestion attempt | `kind`, `media_key` (S3), `recorded_at` (when the client recorded it, clamped; only for the location window), `transcript`, `decision` JSONB, `extraction` JSONB, `entries` JSONB (one row per item), `confidence`, `status`, `collection_id`, `record_ids`, `error`, `timings` JSONB |
+| `mcp_calls` | one tool call from an AI client over MCP ([mcp.md](mcp.md)) | `user_id`, `client_id` (the OAuth client), `tool`, `app_slug`, `ok`, `ms`, `created_at`; never the arguments or values; index `(tenant_id, created_at)` |
 | `conversations` | one chat with the builder on the Build page (`/build`) | `id` (made in the browser, in the URL as `/build?c=<id>`), `user_id` (owner), `title` (first message, shortened), `template_slug` (the template it starts from, written on the first save and kept; null for chats from before templates came first), `messages` JSONB (AI SDK UI messages, saved after every reply); index `(user_id, updated_at)` |
+
+Besides these, the auth tables (`auth_*`, Better Auth's) hang off the user, not a workspace, and are not under RLS.
+The MCP layer ([mcp.md](mcp.md)) adds eight of them: `auth_jwks` (token signing keys), `auth_oauth_clients` (AI apps,
+registered or discovered from a metadata URL), `auth_oauth_resources` and `auth_oauth_client_resources` (the `/mcp`
+resource and which client may ask for it), `auth_oauth_refresh_tokens`, `auth_oauth_access_tokens` (opaque tokens only;
+`/mcp` tokens are JWTs and never stored), `auth_oauth_consents` (what a person allowed which client) and
+`auth_oauth_client_assertions` (replay guard for signed client assertions).
 
 Field types: `text`, `number`, `currency`, `date`, `datetime`, `boolean`, `select`, `location`. Options: `choices[{value,label,description}]` for select (value is stable, label cosmetic), `unit`, `currency` (ISO 4217), `defaultNow` for date fields.
 

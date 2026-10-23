@@ -64,6 +64,27 @@
       "when": 1792573587354,
       "tag": "0008_captures_tenant_unsaved",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792681695419,
+      "tag": "0009_mcp_oauth",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792683370448,
+      "tag": "0010_mcp_oauth_owner_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792684424974,
+      "tag": "0011_mcp_calls_created_at",
+      "breakpoints": true
     }
   ]
 }
