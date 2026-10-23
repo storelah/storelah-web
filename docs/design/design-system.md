@@ -114,6 +114,15 @@ An app's Overview is one grid (`Renderer.tsx`, `SortableBento.tsx`): 2 columns o
 
 Tiles keep their own height (a pair of small tiles shares the taller one's), except where a tile stretches to close its lane, so a summary card anchors its number at the bottom (`Stat`). Tiles with a design width (`Fit`: summary cards 220px, small block views 240px, roomier block views without charts 360px) shrink as a whole with CSS `zoom` when their column is narrower, keeping their proportions instead of wrapping; they never enlarge. Charts are left to size themselves. Inside block views, repeat grids follow the card's own width (container queries): two cards a row in a narrow card or on a phone, the full count only where there is room.
 
+### One fact, once
+
+Before designing or reviewing any component or screen, list every value and label it shows. Each fact appears once:
+
+- A value never repeats. If the same value appears in a card and again in its subline, or on two cards of one screen, drop one copy. Don't put a summary card on a screen whose chart already shows the same thing, and don't repeat on an app page what Home already showed.
+- Each value gets one encoding. A bar doesn't also carry a % of the same share, and a count in a selected tab doesn't also appear as "N rows" text.
+- Nothing labels the obvious. Drop a suffix that restates the title (e.g. "spent" after the value under "Spent this month"), and drop a subline that explains what a progress bar or chart already draws.
+- Prefer the chart to a text summary.
+
 ### Numbers in components
 
 Components show numbers shortened from 1,000 up (RM 1.2K, 12.5K, RM 3.4M, 1.3B), so a long figure never overflows its tile; the exact figure is a hover away with a mouse (tooltip) and a tap away on a touch screen (tap again to shorten). One rule everywhere: `shortNumber` / `shortValue` in `src/lib/format.ts`, drawn by `Short` (`src/components/ui/Short.tsx`) in summary cards and block views, used for chart axes (tooltips show the exact value) and the heatmap legend. Tables and forms keep exact values: they are for reading and editing entries.

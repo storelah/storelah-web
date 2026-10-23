@@ -1,6 +1,6 @@
 # Plan: the MCP layer (your data, readable by every AI)
 
-Status: final plan, 2026-10-22, after six research passes. Being built on branch `feat/mcp-layer`. Positioning depends on it ([positioning.md](../marketing/positioning.md)).
+Status: shipped in PR #70 (merged 2026-10-23), after six research passes; what was built is in [mcp.md](../architecture/mcp.md). Positioning depends on it ([positioning.md](../business/marketing/positioning.md)).
 
 One remote MCP server at `https://www.storelah.com/mcp`. A person connects it once from Claude, ChatGPT or another MCP client, signs in with their Storelah account, and that AI can read and, with permission, add to their own apps, tables and entries. Client by client: [mcp-supported-platforms.md](mcp-supported-platforms.md).
 
