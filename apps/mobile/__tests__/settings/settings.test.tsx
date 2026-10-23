@@ -179,6 +179,12 @@ describe("Settings", () => {
     expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
 
+  it("opens Connected AIs from its row", () => {
+    show(me());
+    fireEvent.press(screen.getByTestId("settings-connected-ais"));
+    expect(mockPush).toHaveBeenCalledWith("/settings/connected-ais");
+  });
+
   it("opens the template gallery from its row", () => {
     show(me());
     fireEvent.press(screen.getByTestId("settings-templates"));

@@ -39,4 +39,6 @@ export const qk = {
   conversations: ["conversations"] as const,
   conversation: (id: string) => ["conversations", id] as const,
   models: ["models"] as const,
+  /** Settings → Connected AIs: the server's link, the connected AI apps and their recent activity. */
+  connections: ["connections"] as const,
 };

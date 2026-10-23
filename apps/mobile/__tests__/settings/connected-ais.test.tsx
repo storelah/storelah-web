@@ -1,0 +1,219 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Alert, Linking, TurboModuleRegistry } from "react-native";
+
+import type { ConnectionsResponse } from "@storelah/shared/api/contracts";
+import { claudeConnectUrl, CONNECT_COPY } from "@storelah/shared/mcp/connected-ais";
+import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
+
+import { COPIED_MS, ConnectedAis, MCP_URL } from "@/features/profile/ConnectedAis";
+import { PRODUCTION_API_URL, resolveApiUrl } from "@/lib/api/config";
+import { copyText } from "@/lib/clipboard";
+import { DarkInkProvider } from "@/ui/tokens";
+
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+
+const CLAUDE_CODE = "https://claude.ai/oauth/claude-code-client-metadata";
+
+/** A fake server: GET /api/connections answers `state`; disconnect and clear change it, as the routes do. */
+let state: ConnectionsResponse;
+const requests: { method: string; path: string; body: unknown }[] = [];
+const fetchMock = jest.fn(async (url: string, init: RequestInit = {}) => {
+  const path = url.replace(/^https?:\/\/[^/]+/, "");
+  const method = init.method ?? "GET";
+  const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+  requests.push({ method, path, body });
+  const json = (status: number, b: unknown) =>
+    new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+  if (path === "/api/apps") return json(200, { apps: [{ slug: "money", name: "Money", collections: [] }] });
+  if (path === "/api/connections" && method === "GET") return json(200, state);
+  if (path === "/api/connections/disconnect" && method === "POST") {
+    state = { ...state, connections: state.connections.filter((c) => c.clientId !== body.clientId) };
+    return json(200, { disconnected: true });
+  }
+  if (path === "/api/connections/activity" && method === "DELETE") {
+    const cleared = state.activity.length;
+    state = { ...state, activity: [] };
+    return json(200, { cleared });
+  }
+  return json(404, { error: "Not found" });
+});
+globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+function connected(): ConnectionsResponse {
+  return {
+    connections: [
+      {
+        clientId: CLAUDE_CODE,
+        name: "Claude Code",
+        host: "claude.ai",
+        allows: ["Read your apps and entries", "Add, change and delete entries"],
+        connectedAt: "2026-10-23T06:15:00.000Z",
+        lastUsedAt: "2026-10-23T08:02:00.000Z",
+      },
+    ],
+    activity: [
+      {
+        id: "a1",
+        clientName: "Claude Code",
+        tool: "aggregate_entries",
+        what: "Added up entries",
+        appSlug: "money",
+        ok: true,
+        at: "2026-10-23T08:02:00.000Z",
+      },
+      {
+        id: "a2",
+        clientName: "Claude Code",
+        tool: "get_entry",
+        what: "Read an entry",
+        appSlug: null,
+        ok: false,
+        at: "2026-10-23T08:01:00.000Z",
+      },
+    ],
+  };
+}
+
+function show(readOnly = false) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <DarkInkProvider>
+        <ConnectedAis readOnly={readOnly} />
+      </DarkInkProvider>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  state = connected();
+  requests.length = 0;
+  fetchMock.mockClear();
+});
+
+describe("Connected AIs", () => {
+  it("builds the link from the server this build talks to", () => {
+    // A jest run is a development bundle without EXPO_PUBLIC_API_URL: the local dev server.
+    expect(MCP_URL).toBe("http://localhost:3000/mcp");
+  });
+
+  it("opens Claude's add-connector dialog for the live server in a build pointed at it", () => {
+    for (const base of [PRODUCTION_API_URL, resolveApiUrl({ envUrl: "https://www.storelah.com", isDev: true })])
+      expect(claudeConnectUrl(mcpResourceUrl(base))).toBe(
+        "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Storelah&connectorUrl=https%3A%2F%2Fwww.storelah.com%2Fmcp",
+      );
+  });
+
+  it("connects Claude on the web with the server's own link, and says so", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    show();
+    await waitFor(() => expect(screen.getByTestId("connect-claude")).toBeOnTheScreen());
+    expect(screen.getByText(CONNECT_COPY.claudePhone)).toBeOnTheScreen();
+    expect(CONNECT_COPY.claudePhone).toMatch(/^Opens Claude on the web\./);
+    fireEvent.press(screen.getByTestId("connect-claude"));
+    expect(open).toHaveBeenCalledWith(claudeConnectUrl(MCP_URL));
+    expect(open.mock.calls[0]?.[0]).toContain("connectorUrl=http%3A%2F%2Flocalhost%3A3000%2Fmcp");
+    open.mockRestore();
+  });
+
+  it("shows the link once, for ChatGPT and other apps, never naming the protocol", async () => {
+    show();
+    await waitFor(() => expect(screen.getByTestId("connect-url")).toBeOnTheScreen());
+    expect(screen.getAllByText(MCP_URL)).toHaveLength(1);
+    expect(screen.getByText(CONNECT_COPY.chatgpt)).toBeOnTheScreen();
+    expect(screen.getByText(CONNECT_COPY.otherApps)).toBeOnTheScreen();
+    expect(screen.queryByText(/\bMCP\b/)).toBeNull();
+  });
+
+  it("lists a connected app with its host, what it may do and its dates", async () => {
+    show();
+    await waitFor(() => expect(screen.getByTestId("connection-Claude Code")).toBeOnTheScreen());
+    expect(screen.getByText(" · claude.ai")).toBeOnTheScreen();
+    expect(screen.getByText("Read your apps and entries")).toBeOnTheScreen();
+    expect(screen.getByText("Add, change and delete entries")).toBeOnTheScreen();
+    expect(screen.getByText("Connected 23 Oct 2026, 2:15 pm · Last used 23 Oct 2026, 4:02 pm")).toBeOnTheScreen();
+  });
+
+  it("asks once in place (no alert), then disconnects and shows the empty state", async () => {
+    const alert = jest.spyOn(Alert, "alert");
+    show();
+    await waitFor(() => expect(screen.getByTestId("disconnect")).toBeOnTheScreen());
+    fireEvent.press(screen.getByTestId("disconnect"));
+    expect(alert).not.toHaveBeenCalled();
+    expect(requests.some((r) => r.path === "/api/connections/disconnect")).toBe(false);
+    // Keep goes back without sending anything.
+    fireEvent.press(screen.getByTestId("disconnect-keep"));
+    expect(screen.getByTestId("disconnect")).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("disconnect"));
+    fireEvent.press(screen.getByTestId("disconnect-confirm"));
+    await waitFor(() => expect(screen.getByTestId("connections-empty")).toBeOnTheScreen());
+    expect(screen.getByText(CONNECT_COPY.none)).toBeOnTheScreen();
+    expect(requests.find((r) => r.path === "/api/connections/disconnect")).toEqual({
+      method: "POST",
+      path: "/api/connections/disconnect",
+      body: { clientId: CLAUDE_CODE },
+    });
+    alert.mockRestore();
+  });
+
+  it("names the app of each activity row, marks a failed call, and clears after asking once", async () => {
+    show();
+    await waitFor(() => expect(screen.getByTestId("activity-a1")).toBeOnTheScreen());
+    expect(screen.getByText(" in Money")).toBeOnTheScreen();
+    expect(screen.getByText(" (didn't work)")).toBeOnTheScreen();
+    expect(screen.getByText(CONNECT_COPY.activityNote)).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("clear-activity"));
+    expect(requests.some((r) => r.method === "DELETE")).toBe(false);
+    fireEvent.press(screen.getByTestId("clear-confirm"));
+    await waitFor(() => expect(screen.queryByTestId("activity-a1")).toBeNull());
+    expect(requests.find((r) => r.method === "DELETE")?.path).toBe("/api/connections/activity");
+  });
+
+  it("lets a read-only session see everything and change nothing", async () => {
+    show(true);
+    await waitFor(() => expect(screen.getByTestId("connection-Claude Code")).toBeOnTheScreen());
+    expect(screen.getByTestId("activity-a1")).toBeOnTheScreen();
+    expect(screen.queryByTestId("disconnect")).toBeNull();
+    expect(screen.queryByTestId("clear-activity")).toBeNull();
+  });
+
+  it("says when the list did not load, with the server's reason and a retry", async () => {
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ error: "Something broke." }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    show();
+    await waitFor(() => expect(screen.getByTestId("connected-ais-error")).toBeOnTheScreen());
+    expect(screen.getByText("Something broke.")).toBeOnTheScreen();
+    fireEvent.press(screen.getByText("Try Again"));
+    await waitFor(() => expect(screen.getByTestId("connect-claude")).toBeOnTheScreen());
+  });
+});
+
+describe("Copy", () => {
+  it("puts the link on the clipboard and says Copied for a moment", async () => {
+    const setString = jest.fn();
+    const get = jest.spyOn(TurboModuleRegistry, "get").mockImplementation(((name: string) =>
+      name === "Clipboard" ? { setString } : null) as typeof TurboModuleRegistry.get);
+    jest.useFakeTimers();
+    show();
+    await waitFor(() => expect(screen.getByTestId("connect-copy")).toBeOnTheScreen());
+    fireEvent.press(screen.getByTestId("connect-copy"));
+    expect(setString).toHaveBeenCalledWith(MCP_URL);
+    expect(screen.getByText("Copied")).toBeOnTheScreen();
+    act(() => jest.advanceTimersByTime(COPIED_MS));
+    expect(screen.getByText("Copy")).toBeOnTheScreen();
+    jest.useRealTimers();
+    get.mockRestore();
+  });
+
+  it("copies nothing, and says nothing was copied, where the platform has no clipboard", () => {
+    const get = jest.spyOn(TurboModuleRegistry, "get").mockReturnValue(null);
+    expect(copyText("x")).toBe(false);
+    get.mockRestore();
+  });
+});
