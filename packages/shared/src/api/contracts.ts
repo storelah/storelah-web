@@ -416,6 +416,37 @@ export const ConversationResponse = Type.Object({
   messages: Type.Array(Json),
 });
 
+// Settings → Connected AIs (docs/architecture/mcp.md): the AI apps a person connected and their recent tool calls. The
+// MCP link is not in the body: a client builds it from the origin it talks to (mcpResourceUrl in mcp/scopes.ts).
+export const Connection = Type.Object({
+  clientId: Type.String(),
+  /** The client's own name ("Claude Code", "ChatGPT"), else "An AI app". */
+  name: Type.String(),
+  /** The host that vouches for it (claude.ai, chatgpt.com), else the host its codes go to. */
+  host: Nullable(Type.String()),
+  /** What it may do, in the person's words (scopeWords in mcp/client-view.ts). */
+  allows: Type.Array(Type.String()),
+  connectedAt: Nullable(Iso),
+  lastUsedAt: Nullable(Iso),
+});
+export const ConnectionActivity = Type.Object({
+  id: Type.String(),
+  clientName: Type.String(),
+  tool: Type.String(),
+  /** The tool in words (TOOL_WORDS in mcp/connected-ais.ts). */
+  what: Type.String(),
+  appSlug: Nullable(Type.String()),
+  ok: Type.Boolean(),
+  at: Iso,
+});
+export const ConnectionsResponse = Type.Object({
+  connections: Type.Array(Connection),
+  activity: Type.Array(ConnectionActivity),
+});
+export const DisconnectRequest = Type.Object({ clientId: Type.String({ minLength: 1, maxLength: 2048 }) });
+export const DisconnectResponse = Type.Object({ disconnected: Type.Literal(true) });
+export const ClearActivityResponse = Type.Object({ cleared: Type.Number() });
+
 export type CaptureViewBody = Static<typeof CaptureView>;
 export type AuthRequest = Static<typeof AuthRequest>;
 export type AuthResponse = Static<typeof AuthResponse>;
@@ -473,6 +504,12 @@ export type ComponentDataResponse = Static<typeof ComponentDataResponse>;
 export type CollectionSummaryResponse = Static<typeof CollectionSummaryResponse>;
 export type ConversationsResponse = Static<typeof ConversationsResponse>;
 export type ConversationResponse = Static<typeof ConversationResponse>;
+export type Connection = Static<typeof Connection>;
+export type ConnectionActivity = Static<typeof ConnectionActivity>;
+export type ConnectionsResponse = Static<typeof ConnectionsResponse>;
+export type DisconnectRequest = Static<typeof DisconnectRequest>;
+export type DisconnectResponse = Static<typeof DisconnectResponse>;
+export type ClearActivityResponse = Static<typeof ClearActivityResponse>;
 
 // ---- the table ------------------------------------------------------------------------------------------------------
 
@@ -550,6 +587,10 @@ export const CONTRACTS = {
   collectionSummary: c("GET", "/api/collections/[id]/summary", null, CollectionSummaryResponse),
   conversations: c("GET", "/api/conversations", null, ConversationsResponse),
   conversation: c("GET", "/api/conversations/[id]", null, ConversationResponse),
+  // Settings → Connected AIs
+  connections: c("GET", "/api/connections", null, ConnectionsResponse),
+  connectionDisconnect: c("POST", "/api/connections/disconnect", DisconnectRequest, DisconnectResponse),
+  connectionActivityClear: c("DELETE", "/api/connections/activity", null, ClearActivityResponse),
 } satisfies Record<string, Contract>;
 
 export type ContractName = keyof typeof CONTRACTS;

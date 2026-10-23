@@ -231,6 +231,28 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
   conversation: {
     response: { id: uuid, title: "Gym log", templateSlug: null, messages: [{ id: "m1", role: "user" }] },
   },
+  connections: {
+    response: {
+      connections: [
+        {
+          clientId: "https://claude.ai/oauth/claude-code-client-metadata",
+          name: "Claude Code",
+          host: "claude.ai",
+          allows: ["Read your apps and entries"],
+          connectedAt: at,
+          lastUsedAt: null,
+        },
+      ],
+      activity: [
+        { id: uuid, clientName: "Claude Code", tool: "list_apps", what: "Looked at your apps", appSlug: null, ok: true, at },
+      ],
+    },
+  },
+  connectionDisconnect: {
+    request: { clientId: "https://claude.ai/oauth/claude-code-client-metadata" },
+    response: { disconnected: true },
+  },
+  connectionActivityClear: { response: { cleared: 3 } },
 };
 
 const errorsOf = (schema: TSchema, v: unknown) =>

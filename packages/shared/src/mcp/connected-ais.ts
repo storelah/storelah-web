@@ -1,8 +1,10 @@
 /**
  * Settings → Connected AIs, the pure parts (the web's src/components/connect/ConnectedAis.tsx and
- * src/lib/mcp/connections.ts use them; a phone screen would too): Claude's add-connector link and each MCP tool in
- * the person's words.
+ * src/lib/mcp/connections.ts and the Expo app's src/features/profile/ConnectedAis.tsx use them): Claude's add-connector link and each MCP tool in
+ * the person's words, the screen's copy, and how a connection's dates and an activity row's app read.
  */
+
+import { formatDateTime } from "../format";
 
 /** Claude's own "add a custom connector" dialog, filled in with Storelah and this server's link. */
 export const claudeConnectUrl = (mcpUrl: string) =>
@@ -23,3 +25,34 @@ export const TOOL_WORDS: Record<string, string> = {
   update_entry: "Changed an entry",
   delete_entry: "Deleted an entry",
 };
+
+/** How long a tool call stays in the activity list (mcp_calls; the privacy page says so; change both together). */
+export const ACTIVITY_DAYS = 90;
+
+/**
+ * What each way to connect says. `claude` is the web's line (the dialog opens in this browser); `claudePhone` the
+ * phone's: Claude adds a custom connector on the web or the desktop app only, then the Claude phone app uses it
+ * (docs/research/mcp-claude-connectors.md), so the phone says the button opens Claude on the web.
+ */
+export const CONNECT_COPY = {
+  intro:
+    "Let Claude, ChatGPT and other AI apps read your apps and entries, and add to them if you allow it. You sign in and choose what each may do.",
+  claude: "Opens Claude with Storelah filled in. Add it, then sign in here with Google.",
+  claudePhone: "Opens Claude on the web. Add it there once and the Claude app on your phone can use it.",
+  chatgpt:
+    "In ChatGPT, open Plugins, choose + then Add custom server, and paste this link. Needs a ChatGPT Business or Pro plan until Storelah is in ChatGPT's directory.",
+  otherApps: "Claude Code, Cursor, VS Code and others: add a remote server with this link, then sign in when it asks.",
+  none: "No AI app is connected yet.",
+  activityNote: `What each app did, without what it asked or what it got back. Kept for ${ACTIVITY_DAYS} days.`,
+} as const;
+
+/** "Connected 23 Oct 2026, 2:15 pm · Last used 23 Oct 2026, 4:02 pm": a connected app's two dates, as one line. */
+export function connectionWhen(c: { connectedAt: Date | string | null; lastUsedAt: Date | string | null }): string {
+  const connected = c.connectedAt ? `Connected ${formatDateTime(c.connectedAt)}` : "Connected";
+  return `${connected} · ${c.lastUsedAt ? `Last used ${formatDateTime(c.lastUsedAt)}` : "Not used yet"}`;
+}
+
+/** The app an activity row names: its name from `names` (slug → name), else the slug; null for no app. */
+export function activityApp(slug: string | null, names: ReadonlyMap<string, string>): string | null {
+  return slug ? (names.get(slug) ?? slug) : null;
+}

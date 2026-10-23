@@ -152,6 +152,9 @@ Every entry of `CONTRACTS` in `api/contracts.ts`, in its order (§4.1 first, the
 | `collectionSummary` | GET | `/api/collections/[id]/summary` | none | `CollectionSummaryResponse` |  |
 | `conversations` | GET | `/api/conversations` | none | `ConversationsResponse` |  |
 | `conversation` | GET | `/api/conversations/[id]` | none | `ConversationResponse` |  |
+| `connections` | GET | `/api/connections` | none | `ConnectionsResponse` |  |
+| `connectionDisconnect` | POST | `/api/connections/disconnect` | `DisconnectRequest` | `DisconnectResponse` |  |
+| `connectionActivityClear` | DELETE | `/api/connections/activity` | none | `ClearActivityResponse` |  |
 
 `meConsent` is P1: the route arrives with T14b (`aiConsentAt`), and `pnpm smoke:mobile` does not call it until then.
 

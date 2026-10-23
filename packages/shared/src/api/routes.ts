@@ -61,6 +61,9 @@ export const routes = {
   templateUnpublish: (slug: string) => `/api/templates/${seg(slug)}/unpublish`,
   models: () => "/api/models",
   livekitToken: () => "/api/livekit/token",
+  connections: () => "/api/connections",
+  connectionDisconnect: () => "/api/connections/disconnect",
+  connectionActivity: () => "/api/connections/activity",
 } as const;
 
 export type RouteName = keyof typeof routes;
