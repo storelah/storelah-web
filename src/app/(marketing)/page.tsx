@@ -64,7 +64,7 @@ export default async function LandingPage() {
             <SignInNotice />
           </Suspense>
           <h1 style={step(0)} className="enter max-w-[13ch] text-balance text-[2.6rem] font-bold leading-[1.02] tracking-[-0.045em] text-ink sm:text-6xl lg:text-[4.25rem]">
-            Say what you want to track.
+            The simplest way to store data.
           </h1>
           <div style={step(1)} id="join" className="enter mt-8 flex w-full justify-center">
             <WaitlistForm source="landing-hero" note="First 1,000 users get free credits." />
@@ -74,22 +74,28 @@ export default async function LandingPage() {
         <div className="phone-rise relative mt-9 w-[min(72vw,340px)] shrink-0 sm:mt-10 lg:w-[400px]">
           <HeroPhone />
 
-          {/* Real pieces of the app beside the phone; they overlap only its frame. */}
-          <div className="drift absolute right-[97%] top-[33%] hidden w-max items-center gap-3 rounded-2xl border border-[#e6e6e9] bg-white py-2.5 pl-2.5 pr-4 shadow-[0_10px_30px_-14px_rgb(10_10_10/0.22)] sm:flex">
-            <Image src="/app-icons/wallet.webp" alt="" width={36} height={36} className="size-9" />
-            <div className="text-left">
-              <p className="text-[13px] font-semibold leading-tight tracking-[-0.01em] text-ink">Nasi lemak</p>
-              <p className="text-[12px] leading-tight text-ink-2">RM 5.00 · Cash</p>
+          {/* Real pieces of the app beside the phone, in the app's face; they overlap only its frame. A capture's row as
+              Home's dark band draws it once saved, and a to-do as a light card on the sheet lists it. */}
+          <div className="drift absolute right-[97%] top-[33%] hidden w-60 items-center gap-2 rounded-[20px] bg-[#0a0a0a] px-4 py-3 text-left font-[family-name:var(--font-geist-sans)] shadow-[0_10px_30px_-14px_rgb(10_10_10/0.45)] sm:flex">
+            <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <circle cx="12" cy="12" r="10" />
+              <path d="m8 12.5 2.8 2.8L16.2 9.6" />
+            </svg>
+            <div className="min-w-0 flex-1">
+              <p className="text-[16px] leading-[22px] text-white">Leg day</p>
+              <p className="text-[12px] leading-4 text-[#8b8b94]">Saved to Exercise</p>
             </div>
-            <span className="ml-1 rounded-full bg-[#eef2ff] px-2 py-1 text-[11px] font-semibold text-brand">Spending</span>
+            <span className="text-[16px] text-white">45 min</span>
           </div>
-          <div className="drift-late absolute left-[97%] top-[22%] hidden w-max items-center gap-3 rounded-2xl border border-[#e6e6e9] bg-white py-2.5 pl-2.5 pr-4 shadow-[0_10px_30px_-14px_rgb(10_10_10/0.22)] lg:flex">
-            <Image src="/app-icons/dumbbell.webp" alt="" width={36} height={36} className="size-9" />
-            <div className="text-left">
-              <p className="text-[13px] font-semibold leading-tight tracking-[-0.01em] text-ink">Bench press</p>
-              <p className="text-[12px] leading-tight text-ink-2">3 × 8 · 60 kg</p>
+          <div className="drift-late absolute left-[97%] top-[22%] hidden w-60 rounded-[20px] border border-[#ececee] bg-[#f6f6f7] px-4 pb-3 pt-3 text-left font-[family-name:var(--font-geist-sans)] shadow-[0_10px_30px_-14px_rgb(10_10_10/0.22)] lg:block">
+            <p className="text-[14px] leading-5 text-[#52525b]">Upcoming</p>
+            <div className="mt-2 flex items-center gap-3">
+              <span aria-hidden className="size-5 shrink-0 rounded-full border-[1.5px] border-[#c4c4cc]" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[16px] leading-[22px] text-ink">Book the car service</p>
+                <p className="text-[12px] leading-4 text-[#8b8b94]">Tomorrow</p>
+              </div>
             </div>
-            <span className="ml-1 rounded-full bg-[#eef2ff] px-2 py-1 text-[11px] font-semibold text-brand">Gym</span>
           </div>
         </div>
       </section>
@@ -135,7 +141,7 @@ export default async function LandingPage() {
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 border-t border-white/10 py-6 text-[12px] text-white/45 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <Image src="/brand/storelah-wordmark-reverse.svg" alt="storelah" width={81} height={16} className="h-4 w-auto" />
-            <p className="mt-2">Apps within an app.</p>
+            <p className="mt-2">The simplest way to store data.</p>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1">
             <a href="mailto:team@storelah.com" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">

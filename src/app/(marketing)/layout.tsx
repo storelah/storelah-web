@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Manrope } from "next/font/google";
+import { Geist, Manrope } from "next/font/google";
 import "./marketing.css";
 
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], display: "swap" });
+/** The app's own face, for the words the hero phone draws over its capture of the app (HeroPhone.tsx). */
+const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"], display: "swap" });
 
-const title = "storelah — Apps within an app";
-const description = "Say what you want to track. Apps within an app. Just speak. Join the waitlist.";
+const title = "storelah — The simplest way to store data";
+const description = "The simplest way to store data. Join the waitlist.";
 
 /** Absolute base for the share image: the app's origin (BETTER_AUTH_URL, or Railway's public domain, as auth uses). */
 const origin =
@@ -31,7 +33,7 @@ export const viewport: Viewport = { themeColor: "#ffffff" };
 /** The marketing site's own root layout: no app shell, no sign-in, just the page. */
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={manrope.variable}>
+    <html lang="en" className={`${manrope.variable} ${geist.variable}`}>
       <body className="min-h-full overflow-x-clip bg-white text-ink">
         {/* Without script the entrance never runs, so show everything. */}
         <noscript>

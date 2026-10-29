@@ -1,5 +1,7 @@
 # Positioning: your personal database, connected to every AI
 
+**Current consumer slogan (2026-10-30):** "The simplest way to store data." It replaces "Apps within an app" and "Say what you want to track."
+
 Storelah is the integration layer between a person and the AI models they use. The consumer app captures daily life by voice and camera into the person's own structured database. Any AI model (Claude, ChatGPT, Gemini or an agent harness) connects to that database over MCP. The app fills the database; MCP is how it gets used.
 
 Written 2026-10-20 from the founder's notes. Revised 2026-10-21: Storelah is the user-owned data layer for AI, not a tracking or finance app.

@@ -5,7 +5,7 @@
  * Its look is the landing page's, not a new one: white, the wordmark, Manrope bold set tight in ink (#0a0a0a) with
  * ink-2/ink-3 for quieter lines, and the hero visual itself (public/email/waitlist-hero@2x.jpg, captured from the
  * landing hero: the phone with the real apps, the "Nasi lemak" and "Bench press" cards, the grid, the record orb).
- * The lines under it are the landing's own: "Say what you want to track." and "Apps within an app."
+ * The line under it is the landing's own slogan: "The simplest way to store data."
  * Built for email clients: one 560px column of tables, inline styles, absolute image URLs with alt text, Manrope as a
  * web font where the client allows it and the system font elsewhere. No dashes, no thanks. The footer's unsubscribe
  * link (PDPA) goes to /unsubscribe, which asks once before it acts.
@@ -69,8 +69,7 @@ export function WaitlistJoinedEmail({ email, unsubscribeUrl }: { email: string; 
           </Section>
 
           <Section style={{ padding: "32px 24px 0", textAlign: "center" }}>
-            <Text style={{ ...p, fontSize: "22px", lineHeight: "26px", fontWeight: 700, letterSpacing: "-0.035em", color: C.ink }}>Say what you want to track.</Text>
-            <Text style={{ ...p, fontSize: "22px", lineHeight: "26px", fontWeight: 700, letterSpacing: "-0.035em", color: C.ink3 }}>Apps within an app.</Text>
+            <Text style={{ ...p, fontSize: "22px", lineHeight: "26px", fontWeight: 700, letterSpacing: "-0.035em", color: C.ink }}>The simplest way to store data.</Text>
           </Section>
 
           <Section style={{ padding: "48px 24px 40px" }}>
@@ -97,6 +96,6 @@ export const waitlistJoinedText = (email: string, unsubscribeUrl: string) =>
   [
     "Your early access is confirmed.",
     `Your spot is held for ${email}. Your invite will arrive here when storelah opens.`,
-    "Say what you want to track.\nApps within an app.",
+    "The simplest way to store data.",
     `You received this because ${email} joined the waitlist at ${SITE}.\nUnsubscribe: ${unsubscribeUrl}`,
   ].join("\n\n");
