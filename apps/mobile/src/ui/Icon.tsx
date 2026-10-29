@@ -1,6 +1,7 @@
 // Icons by name. Each one is imported from its own subpath: Metro does not tree-shake, and the package index pulls
 // in every icon.
 import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+import AiNetworkIcon from "@hugeicons/core-free-icons/AiNetworkIcon";
 import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowDown02Icon from "@hugeicons/core-free-icons/ArrowDown02Icon";
@@ -48,6 +49,7 @@ import { toneColor, useAppTheme, useInk, type Tone } from "./tokens";
 
 export const ICONS = {
   add: Add01Icon,
+  ai: AiNetworkIcon,
   alert: Alert02Icon,
   apps: DashboardSquare01Icon,
   arrowUp: ArrowUp02Icon,

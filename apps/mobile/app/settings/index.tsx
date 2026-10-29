@@ -9,6 +9,7 @@ import { UsageQuotas } from "@/features/profile/UsageQuotas";
 import { YourTemplates } from "@/features/profile/YourTemplates";
 import { useMe } from "@/lib/api/queries/me";
 import { useTemplates } from "@/lib/api/queries/templates";
+import { LINKS } from "@/lib/links";
 import { openPrivacyPolicy } from "@/lib/auth/privacy";
 import { signOut } from "@/lib/auth/sign-out";
 import { ListRow, ListSection } from "@/ui/ListRow";
@@ -18,7 +19,10 @@ import { RADII, SPACE } from "@/ui/tokens";
 
 const DELETE_ACCOUNT = "/settings/delete-account" as Href;
 
-/** Settings (web src/app/(app)/profile/page.tsx): who is signed in, this week's quotas, other places, templates. */
+/**
+ * Settings (web src/app/(app)/profile/page.tsx): who is signed in, this week's quotas, Connected AIs, other places,
+ * templates.
+ */
 export default function SettingsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -40,6 +44,15 @@ export default function SettingsScreen() {
     <Screen contentContainerStyle={styles.content} testID="settings-screen">
       {me ? <ProfileCard user={me.user} /> : <Skeleton height={96} radius={RADII.lg} />}
       <UsageQuotas usage={me?.usage ?? []} />
+      <ListSection>
+        <ListRow
+          icon="ai"
+          title="Connected AIs"
+          subtitle="Let Claude, ChatGPT and others use your data"
+          onPress={() => router.push(LINKS.connectedAis)}
+          testID="settings-connected-ais"
+        />
+      </ListSection>
       <Places admin={me?.user.role === "admin" && !me.readOnly} />
       <YourTemplates templates={templates?.mine ?? []} />
       <ListSection>

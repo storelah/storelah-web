@@ -11,9 +11,9 @@ import { and, desc, eq, gt, inArray, isNull, lt, max, or, sql } from "drizzle-or
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { clientView, scopeWords, UNNAMED_CLIENT } from "@storelah/shared/mcp/client-view";
-import { TOOL_WORDS } from "@storelah/shared/mcp/connected-ais";
+import { ACTIVITY_DAYS, TOOL_WORDS } from "@storelah/shared/mcp/connected-ais";
 
-export { TOOL_WORDS };
+export { ACTIVITY_DAYS, TOOL_WORDS };
 
 export type Connection = {
   clientId: string;
@@ -140,8 +140,6 @@ export async function recentActivity(userId: string, tenantId: string, limit = A
   });
 }
 
-/** How long a tool call stays in mcp_calls (the privacy page says so; change both together). */
-export const ACTIVITY_DAYS = 90;
 const PURGE_EVERY_MS = 60 * 60 * 1000;
 const PURGE_CHUNK = 1000;
 const PURGE_CHUNKS = 20;

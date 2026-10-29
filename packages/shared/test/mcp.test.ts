@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { clientIp } from "../src/http/client-ip";
 import { bearerChallenge, inBandAuthBody, isChatGptClient, rateLimitedBody } from "../src/mcp/challenge";
 import { clientView, hostOf, scopeWords, UNNAMED_CLIENT } from "../src/mcp/client-view";
-import { claudeConnectUrl, TOOL_WORDS } from "../src/mcp/connected-ais";
+import { activityApp, claudeConnectUrl, CONNECT_COPY, connectionWhen, TOOL_WORDS } from "../src/mcp/connected-ais";
 import { mcpResourceUrl, OAUTH_SCOPES, SCOPE_READ, SCOPE_WRITE } from "../src/mcp/scopes";
 
 test("the MCP resource is the public origin plus /mcp, and offline_access is spelled out", () => {
@@ -142,4 +142,26 @@ test("Connect Claude opens Claude's dialog with the server link encoded; every t
     "delete_entry",
   ])
     assert.ok(TOOL_WORDS[tool], tool);
+});
+
+test("a connection's dates read as one line, in Kuala Lumpur time, from Date or ISO; a missing one says so", () => {
+  // 06:15Z is 2:15 pm in Asia/Kuala_Lumpur.
+  assert.equal(
+    connectionWhen({ connectedAt: "2026-10-23T06:15:00.000Z", lastUsedAt: new Date("2026-10-23T08:02:00.000Z") }),
+    "Connected 23 Oct 2026, 2:15 pm · Last used 23 Oct 2026, 4:02 pm",
+  );
+  assert.equal(connectionWhen({ connectedAt: null, lastUsedAt: null }), "Connected · Not used yet");
+});
+
+test("an activity row names its app by name, else by slug, and no app as null", () => {
+  const names = new Map([["money", "Money"]]);
+  assert.equal(activityApp("money", names), "Money");
+  assert.equal(activityApp("gone", names), "gone");
+  assert.equal(activityApp(null, names), null);
+});
+
+test("the Connected AIs copy never names the protocol, and the phone says Connect Claude opens the web", () => {
+  for (const [key, text] of Object.entries(CONNECT_COPY)) assert.doesNotMatch(text, /\bMCP\b/, key);
+  assert.match(CONNECT_COPY.claudePhone, /on the web/);
+  assert.match(CONNECT_COPY.activityNote, /90 days/);
 });

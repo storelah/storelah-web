@@ -253,6 +253,11 @@ In `/profile` (web), `src/components/connect/ConnectedAis.tsx`, data from `src/l
   deleted by `purgeOldActivity` (`src/lib/mcp/connections.ts`): lazily after a call is logged, at most hourly per
   process, in bounded chunks (the AI request log's purge pattern). The privacy page says so; change both together.
 - `GET /api/connections` returns the same lists as JSON.
+- The phone has the same screen (Settings → Connected AIs, `apps/mobile/src/features/profile/ConnectedAis.tsx`) on these
+  three routes (contracts `connections`, `connectionDisconnect`, `connectionActivityClear`). It builds the link from the
+  origin it talks to (`mcpResourceUrl(API_URL)`), shows it once with Copy, and its Connect Claude opens Claude on the
+  web: Claude adds a custom connector only on the web or desktop, and its phone app then uses it. Copy and the pure
+  helpers are shared with the web (`packages/shared/src/mcp/connected-ais.ts`).
 
 ## Checking it
 

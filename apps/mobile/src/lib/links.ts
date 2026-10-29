@@ -10,6 +10,8 @@ export const OPENED_FROM_SHEET = "sheet";
 
 export const LINKS = {
   settings: unbuilt("/settings"),
+  /** Settings → Connected AIs: connect Claude and other AI apps, see and end their access. */
+  connectedAis: unbuilt("/settings/connected-ais"),
   build: unbuilt("/build"),
   templates: unbuilt("/templates"),
   /** One template's page: its preview and what the reader can do with it. */

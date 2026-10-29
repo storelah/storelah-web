@@ -46,6 +46,7 @@ export default function SettingsLayout() {
           name="index"
           options={{ title: headerTitle("Settings"), headerLargeTitleEnabled: true, headerLeft: () => <BackToTabs /> }}
         />
+        <Stack.Screen name="connected-ais" options={{ title: headerTitle("Connected AIs") }} />
         <Stack.Screen name="delete-account" options={{ title: headerTitle("Delete Account") }} />
       </Stack>
     </DarkInkProvider>

@@ -1,10 +1,10 @@
 import { listApps } from "@/lib/apps";
 import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/format";
-import { ACTIVITY_DAYS, listConnections, recentActivity } from "@/lib/mcp/connections";
+import { listConnections, recentActivity } from "@/lib/mcp/connections";
 import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
 import { ButtonLink, Chip } from "@/components/ui";
-import { claudeConnectUrl } from "@storelah/shared/mcp/connected-ais";
+import { claudeConnectUrl, CONNECT_COPY, connectionWhen } from "@storelah/shared/mcp/connected-ais";
 import { ClearActivityButton, CopyLink, DisconnectButton } from "./ConnectedAisClient";
 
 /**
@@ -21,33 +21,31 @@ export async function ConnectedAis({ userId, tenantId, readOnly }: { userId: str
       <h2 id="connected-ais" className="text-xl font-normal tracking-tight text-ink">
         Connected AIs
       </h2>
-      <p className="text-sm text-ink-2">Let Claude, ChatGPT and other AI apps read your apps and entries, and add to them if you allow it. You sign in and choose what each may do.</p>
+      <p className="text-sm text-ink-2">{CONNECT_COPY.intro}</p>
 
       <div className="surface divide-y divide-line">
         <div className="space-y-3 p-5">
           <p className="text-base text-ink">Claude</p>
-          <p className="text-sm text-ink-2">Opens Claude with Storelah filled in. Add it, then sign in here with Google.</p>
+          <p className="text-sm text-ink-2">{CONNECT_COPY.claude}</p>
           <ButtonLink href={claudeConnectUrl(mcpUrl)} target="_blank" rel="noopener noreferrer" prefetch={false}>
             Connect Claude
           </ButtonLink>
         </div>
         <div className="space-y-3 p-5">
           <p className="text-base text-ink">ChatGPT</p>
-          <p className="text-sm text-ink-2">
-            In ChatGPT, open Plugins, choose + then Add custom server, and paste this link. Needs a ChatGPT Business or Pro plan until Storelah is in ChatGPT&apos;s directory.
-          </p>
+          <p className="text-sm text-ink-2">{CONNECT_COPY.chatgpt}</p>
           <CopyLink url={mcpUrl} />
         </div>
         <div className="space-y-3 p-5">
           <p className="text-base text-ink">Other apps</p>
-          <p className="text-sm text-ink-2">Claude Code, Cursor, VS Code and others: add a remote server with this link, then sign in when it asks.</p>
+          <p className="text-sm text-ink-2">{CONNECT_COPY.otherApps}</p>
           <CopyLink url={mcpUrl} />
         </div>
       </div>
 
       <h3 className="pt-2 text-base text-ink">Connected now</h3>
       {connections.length === 0 ? (
-        <p className="surface p-5 text-sm text-ink-3">No AI app is connected yet.</p>
+        <p className="surface p-5 text-sm text-ink-3">{CONNECT_COPY.none}</p>
       ) : (
         <ul className="surface divide-y divide-line">
           {connections.map((c) => (
@@ -64,11 +62,7 @@ export async function ConnectedAis({ userId, tenantId, readOnly }: { userId: str
                     </Chip>
                   ))}
                 </div>
-                <p className="text-xs text-ink-3">
-                  {c.connectedAt ? `Connected ${formatDateTime(c.connectedAt)}` : "Connected"}
-                  {" · "}
-                  {c.lastUsedAt ? `Last used ${formatDateTime(c.lastUsedAt)}` : "Not used yet"}
-                </p>
+                <p className="text-xs text-ink-3">{connectionWhen(c)}</p>
               </div>
               {readOnly ? null : <DisconnectButton clientId={c.clientId} name={c.name} />}
             </li>
@@ -82,7 +76,7 @@ export async function ConnectedAis({ userId, tenantId, readOnly }: { userId: str
             <h3 className="text-base text-ink">Recent activity</h3>
             {readOnly ? null : <ClearActivityButton />}
           </div>
-          <p className="text-xs text-ink-3">What each app did, without what it asked or what it got back. Kept for {ACTIVITY_DAYS} days.</p>
+          <p className="text-xs text-ink-3">{CONNECT_COPY.activityNote}</p>
           <ul className="surface divide-y divide-line">
             {activity.map((a) => (
               <li key={a.id} className="flex items-baseline gap-3 px-5 py-3">
