@@ -13,7 +13,7 @@ export function Segmented<T extends string>({
   onChange,
   testID,
 }: {
-  options: SegmentedOption<T>[];
+  options: readonly SegmentedOption<T>[];
   value: T;
   onChange: (value: T) => void;
   testID?: string;

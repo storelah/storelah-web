@@ -107,7 +107,7 @@ export const CaptureView = Type.Object({
   places: Type.Optional(Type.Array(Json)),
   transcript: Type.Optional(Nullable(Type.String())),
 });
-const TableRow = Type.Object({ id: Type.String(), seq: Type.Number(), data: Json, source: Type.String() });
+const TableRow = Type.Object({ id: Type.String(), seq: Type.Number(), data: Json, source: Type.String(), createdAt: Type.Optional(Type.String()) });
 export const TablePage = Type.Object({
   rows: Type.Array(TableRow),
   nextCursor: Nullable(Type.String()),
@@ -290,9 +290,10 @@ export const RecordRequest = Type.Object({ collectionId: Type.String(), data: Js
 export const RecordResponse = Type.Union([Type.Object({ ok: Type.Literal(true), id: Type.String() }), RecordsFailure]);
 /**
  * PATCH /api/records/[id]: some of an entry's values (keys of its table's fields; the rest are dropped), merged over
- * the ones it holds and checked again against the table's fields as a whole. A null clears a value.
+ * the ones it holds and checked again against the table's fields as a whole. A null clears a value. `intent` "tick"
+ * marks a done or status quick-set from a card or row, so a capture's admin metrics don't count it as a correction.
  */
-export const RecordPatchRequest = Type.Object({ data: Json });
+export const RecordPatchRequest = Type.Object({ data: Json, intent: Type.Optional(Type.Literal("tick")) });
 export const RestoreRequest = Type.Object({ batchId: Uuid });
 export const RestoreResponse = Type.Object({ restored: Type.Number() });
 export const CursorQuery = Type.Object({ cursor: Type.Optional(Type.String()) });

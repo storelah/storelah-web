@@ -38,6 +38,14 @@ export const LINKS = {
   notificationsEntry: (id: string) => unbuilt(`/notifications?entry=${encodeURIComponent(id)}`),
   /** One Notifications entry in its detail sheet (app/capture/[id].tsx). */
   capture: (id: string) => unbuilt(`/capture/${encodeURIComponent(id)}`),
+  /**
+   * One entry in its sheet (app/record/[id].tsx): the app, the table (by key) and the entry's id. `dark` draws it on
+   * the band's dark ground (opened from Home's band).
+   */
+  record: (slug: string, table: string, id: string, dark = false) =>
+    unbuilt(
+      `/record/${encodeURIComponent(id)}?app=${encodeURIComponent(slug)}&table=${encodeURIComponent(table)}${dark ? "&dark=1" : ""}`,
+    ),
   /** The Build screen with a starter picked. */
   buildFrom: (template: string) => unbuilt(`/build?template=${encodeURIComponent(template)}`),
   /** A template previewed over Build, in a sheet, to be used or customised. */

@@ -342,13 +342,13 @@ describe("Home", () => {
   it("holds its words to TEXT_SCALE_CAP under Dynamic Type, so the largest sizes are not cut off", () => {
     show();
     // The sheet's date row, a Today row and its head: laid out in fixed shares of the screen, so capped.
-    for (const text of [screen.getByText("Teh tarik"), screen.getByText("Cash"), screen.getByText("Recently in Money")])
+    for (const text of [screen.getByText("Teh tarik"), screen.getByText("Cash"), screen.getByText("Recent")])
       expect(text.props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
     for (const text of within(screen.getByTestId("home-date")).UNSAFE_getAllByType(RNText))
       expect(text.props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
   });
 
-  it("holds the sheet at one height whatever the glance holds, scrolling a tall glance inside it", () => {
+  it("sizes the sheet to its glance up to 59 % of the screen, scrolling a taller glance inside it", () => {
     // An 852 pt screen: the sheet is 59 % of it, 503 pt. Its own parts take 197 pt (59 status bar, 62 for the date
     // with the wordmark beside it, 44 for "Open Money", the 8 pt step under the date, 12 pt over "Open Money" and the
     // 12 pt foot), leaving the glance 306 pt.
@@ -367,29 +367,38 @@ describe("Home", () => {
         fireEvent(screen.getByTestId("home-glance-content"), "layout", { nativeEvent: { layout: { height } } });
       });
     // The band: 852 − 503 sheet − 85 down to the dock's top = 264 pt, less the 44 pt switcher and the 11, 12 and 24 pt
-    // gaps: 173 pt, less the card's 30 pt head: 143 pt, 3 whole rows of 47 pt, never most of a fourth. The table holds
-    // 19, so the "↓ N more" line takes its 20 pt (reaching 12 pt into the gap over the dock): 135 pt, 2 rows.
+    // gaps: 173 pt, less the card's 30 pt head: 143 pt, 3 whole rows of 47 pt, never most of a fourth. Nothing under
+    // them repeats the table's count (the head's "19 ›" says it).
     glance(120);
-    expect(sheet()).toHaveStyle({ height: 503 });
-    expect(listed()).toBe(2);
-    expect(within(screen.getByTestId("home-today-more-line")).getByText("17 more")).toBeOnTheScreen();
+    expect(sheet()).toHaveStyle({ maxHeight: 503 });
+    expect(listed()).toBe(3);
+    expect(screen.queryByText(/more$/)).toBeNull();
     expect(screen.queryByTestId("home-glance-edge")).toBeNull();
-    // A tall glance changes nothing below: it scrolls inside the sheet, its foot fading.
+    // A shorter glance: "Open" sits right under it and the band takes the room it leaves. A 380 pt sheet leaves the
+    // band 852 − 380 − 85 = 387 pt, 296 pt for the card, 266 pt under its head: 5 whole rows.
+    act(() => {
+      fireEvent(sheet(), "layout", { nativeEvent: { layout: { height: 380 } } });
+    });
+    expect(listed()).toBe(5);
+    // A tall glance scrolls inside the capped sheet, its foot fading.
+    act(() => {
+      fireEvent(sheet(), "layout", { nativeEvent: { layout: { height: 503 } } });
+    });
     glance(600);
-    expect(sheet()).toHaveStyle({ height: 503 });
-    expect(listed()).toBe(2);
+    expect(sheet()).toHaveStyle({ maxHeight: 503 });
+    expect(listed()).toBe(3);
     expect(screen.getByTestId("home-glance-edge")).toBeOnTheScreen();
   });
 
   it("keeps the band's spacing fixed", () => {
     show();
     const gaps = screen.getAllByTestId("home-band-gap");
-    // Sheet to switcher 11 pt (12 pt to its pill), switcher to card 12 pt; the foot runs to the dock's top, 12 pt at
-    // least (the card's rows stop 24 pt over it; its "↓ N more" line may take 12 of them).
+    // Sheet to switcher 11 pt (12 pt to its pill), switcher to card 12 pt; the foot runs to the dock's top, 24 pt at
+    // least (the card's rows stop that far over it).
     expect(gaps).toHaveLength(3);
     expect(gaps[0]).toHaveStyle({ height: 11 });
     expect(gaps[1]).toHaveStyle({ height: 12 });
-    expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 12 });
+    expect(gaps[2]).toHaveStyle({ flexGrow: 1, flexBasis: 24 });
     // The page runs to the dock's top (its 69 pt over a 16 pt gap above the 34 pt home indicator), not to the inset
     // rows clear.
     expect(screen.getByTestId("home-scroll").props.contentContainerStyle).toEqual(
@@ -406,7 +415,7 @@ describe("Home", () => {
     });
     expect(useHomeStore.getState().slug).toBe("todos");
     expect(screen.getByRole("tab", { name: "To-dos", selected: true })).toBeOnTheScreen();
-    expect(screen.getByText("Recently in To-dos")).toBeOnTheScreen();
+    expect(screen.getByText("Recent")).toBeOnTheScreen();
     expect(screen.queryByText("4 open")).toBeNull();
     // The sheet's glance draws the same Upcoming card: the Today card lists its rows too.
     const today = within(screen.getByTestId("home-today"));
@@ -441,21 +450,23 @@ describe("Home", () => {
     expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
 
-  it("heads the sheet with the day in words and ends it with Open and the app's name", () => {
+  it("heads the sheet with the day in words and ends it with Open, the app named only for VoiceOver", () => {
     show();
     const date = within(screen.getByTestId("home-date"));
     expect(date.getByText("Friday")).toBeOnTheScreen();
     expect(date.getByText("16 October")).toBeOnTheScreen();
     expect(screen.getByTestId("home-date").props.accessibilityLabel).toBe("Friday, 16 October");
     expect(screen.getByTestId("home-open")).toBeOnTheScreen();
-    expect(screen.getByText("Open Money")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("home-open")).getByText("Open")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Open Money" })).toBeOnTheScreen();
+    expect(screen.queryByText("Open Money")).toBeNull();
     expect(screen.queryByText("View more")).toBeNull();
   });
 
-  it("titles Today in one line, Recently in <app>, with the table's count beside it as a link to its full list", () => {
+  it("titles Today in one line, Recent, with the table's count beside it as a link to its full list", () => {
     show();
     const today = within(screen.getByTestId("home-today"));
-    expect(today.getByRole("header")).toHaveTextContent(/^Recently in Money$/);
+    expect(today.getByRole("header")).toHaveTextContent(/^Recent$/);
     expect(within(today.getByTestId("home-today-all")).getByText("19")).toBeOnTheScreen();
     // On the heading's one line: as tall as it, so the head stays one line high.
     expect(today.getByTestId("home-today-all")).toHaveStyle({ height: TEXT.heading.lineHeight });
@@ -566,7 +577,7 @@ describe("Home", () => {
     try {
       show();
       expect(screen.getByTestId("home-today")).toBeOnTheScreen();
-      expect(screen.getByText("Recently in Money")).toBeOnTheScreen();
+      expect(screen.getByText("Recent")).toBeOnTheScreen();
       expect(screen.queryByText(/RM 0\.00/)).toBeNull();
       expect(screen.queryByText("Nothing yet today")).toBeNull();
     } finally {
@@ -594,7 +605,7 @@ describe("Home", () => {
           nativeEvent: { actionName: "activate" },
         });
       });
-      expect(screen.getByText("Recently in To-dos")).toBeOnTheScreen();
+      expect(screen.getByText("Recent")).toBeOnTheScreen();
       heights.push(headHeight(screen.getByTestId("home-today-head")));
       // Loaded.
       screen.unmount();
@@ -617,46 +628,42 @@ describe("Home", () => {
     moneyTotal = 0;
     show();
     expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
-    expect(screen.getByText("Recently in Money")).toBeOnTheScreen();
+    expect(screen.getByText("Recent")).toBeOnTheScreen();
     expect(screen.queryByText(/RM\s0\.00/)).toBeNull();
     expect(screen.queryByTestId("home-today-more-line")).toBeNull();
   });
 
-  it("lists the newest entries whatever their day, newest first, with the rest as a quiet ↓ N more", () => {
+  it("lists the newest entries whatever their day, newest first, and nothing under them repeats the count", () => {
     todayRows = [];
     tableRows = [
       { id: "y1", seq: 18, source: "form", data: { date: "2026-10-15", item: "Nasi lemak", amount: 5, payment: "cash" } },
       { id: "y0", seq: 17, source: "form", data: { date: "2026-10-14", item: "Roti canai", amount: 3, payment: "cash" } },
       { id: "y9", seq: 16, source: "form", data: { date: "2026-10-13", item: "Kopi", amount: 2, payment: "cash" } },
+      { id: "y8", seq: 15, source: "form", data: { date: "2026-10-12", item: "Milo", amount: 2, payment: "cash" } },
     ];
     moneyTotal = 18;
     show();
     const today = within(screen.getByTestId("home-today"));
     expect(today.queryByText(/Nothing yet/)).toBeNull();
-    // Two rows fit over the line on this screen: the newest two, each saying its day.
+    // Three rows fit on this screen: the newest three, each saying its day.
     expect(today.getByText("Nasi lemak")).toBeOnTheScreen();
-    expect(today.getByText("Roti canai")).toBeOnTheScreen();
-    expect(today.queryByText("Kopi")).toBeNull();
+    expect(today.getByText("Kopi")).toBeOnTheScreen();
+    expect(today.queryByText("Milo")).toBeNull();
     expect(today.getByText(/^Cash · \w+, 15 Oct$/)).toBeOnTheScreen();
-    // 18 in the table, 2 shown.
-    const more = screen.getByTestId("home-today-more-line");
-    expect(within(more).getByText("16 more")).toHaveStyle({ fontSize: 14, lineHeight: 20 });
-    // Tapping it raises the band into the full list.
+    // The head's "18 ›" is the count: no "↓ N more" line repeats it.
+    expect(within(today.getByTestId("home-today-all")).getByText("18")).toBeOnTheScreen();
+    expect(today.queryByText(/more$/)).toBeNull();
+  });
+
+  it("opens a row's entry in the record sheet, on the band's dark", () => {
+    tableRows = [];
+    show();
     act(() => {
-      fireEvent(screen.getByRole("button", { name: "16 more" }), "accessibilityAction", {
+      fireEvent(screen.getByRole("button", { name: /^Teh tarik/ }), "accessibilityAction", {
         nativeEvent: { actionName: "activate" },
       });
     });
-    expect(screen.getByText("Kopi")).toBeOnTheScreen();
-    expect(screen.queryByTestId("home-today-more-line")).toBeNull();
-  });
-
-  it("hides the more line when every entry is shown", () => {
-    moneyTotal = 1;
-    tableRows = [];
-    show();
-    expect(screen.getByText("Teh tarik")).toBeOnTheScreen();
-    expect(screen.queryByTestId("home-today-more-line")).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith("/record/r1?app=money&table=expenses&dark=1");
   });
 
   it("says when today's entries did not load, instead of showing an empty day", async () => {
@@ -748,7 +755,7 @@ describe("Home's band raised and its to-dos checked off", () => {
       });
     });
 
-  it("at rest and raised, goes on past today's entries into the table's pages, each older one saying its day", async () => {
+  it("at rest and raised, goes on past today's entries into the table's pages, under day headers once raised", async () => {
     show();
     serve((url) =>
       url.includes("/api/collections/c-exp/rows")
@@ -779,14 +786,19 @@ describe("Home's band raised and its to-dos checked off", () => {
     expect(screen.getByText(/^Cash · \w+, 14 Oct$/)).toBeOnTheScreen();
     raise();
     expect(screen.getByText("Nasi lemak")).toBeOnTheScreen();
-    expect(screen.queryByTestId("home-today-more-line")).toBeNull();
-    // Lowered again by VoiceOver's other action: the more line is back (19 in the table, 2 shown).
+    // Raised, the entries sit under day headers carrying each day's total; the rows no longer repeat their day.
+    // Each of these days holds one entry: its row shows the amount, so the header carries the day alone.
+    expect(screen.getByTestId(`home-today-day-${TODAY}`)).toHaveTextContent(/^Today$/);
+    expect(screen.getByTestId("home-today-day-2026-10-14")).toHaveTextContent(/^\w+, 14 Oct$/);
+    expect(screen.queryByText(/^Cash · \w+, 14 Oct$/)).toBeNull();
+    // Lowered again by VoiceOver's other action: no headers, each older row says its day again.
     act(() => {
       fireEvent(within(screen.getByTestId("home-today")).getByRole("header"), "accessibilityAction", {
         nativeEvent: { actionName: "collapse" },
       });
     });
-    await waitFor(() => expect(screen.getByText("17 more")).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByText(/^Cash · \w+, 14 Oct$/)).toBeOnTheScreen());
+    expect(screen.queryByTestId("home-today-day-2026-10-14")).toBeNull();
   });
 
   it("raised, lists a to-do table's open tasks past its card's own, in the card's order", async () => {
@@ -1050,7 +1062,8 @@ describe("Home's band raised and its to-dos checked off", () => {
     await timing.finish();
     const patch = calls.find((c) => c.method === "PATCH");
     expect(patch?.url).toMatch(/\/api\/records\/t1$/);
-    expect(patch?.body).toEqual({ data: { status: "done" } });
+    // A tick, never counted as a correction of what a capture saved.
+    expect(patch?.body).toEqual({ data: { status: "done" }, intent: "tick" });
     await timing.finish();
     await waitFor(() => expect(screen.queryByTestId("home-today-row-t1")).toBeNull());
     expect(screen.queryByText("Undo")).toBeNull();

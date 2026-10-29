@@ -272,16 +272,17 @@ describe("Heatmap", () => {
 });
 
 describe("CategoryBars", () => {
-  it("draws each label, amount, grey share and a bar by ratio", () => {
+  it("draws each label, amount and a bar by ratio, with no share in words", () => {
     render(
       <CategoryBars
         items={[
-          { label: "A", amount: "512", share: "40%", ratio: 1 },
-          { label: "B", amount: "304", share: "24%", ratio: 0.59 },
+          { label: "A", amount: "512", ratio: 1 },
+          { label: "B", amount: "304", ratio: 0.59 },
         ]}
       />,
     );
-    expect(screen.getByLabelText("B, 304, 24%")).toBeOnTheScreen();
+    expect(screen.getByLabelText("B, 304")).toBeOnTheScreen();
+    expect(screen.queryByText(/%$/)).toBeNull();
     const fills = screen.getAllByTestId("progress-fill", { includeHiddenElements: true });
     expect(flat(fills[1].props.style).width).toBe("59%");
   });

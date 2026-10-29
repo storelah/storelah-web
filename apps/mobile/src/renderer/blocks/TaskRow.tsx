@@ -54,11 +54,15 @@ export type TaskRowProps = {
     role?: "button";
   };
   size: RowSize;
+  /** Taller than the size's own row (Home's band spreads its rows over its room); the words stay centred in it. */
+  minHeight?: number;
   divider?: boolean;
   /** A 1 pt line on the row's top edge, its whole width. */
   topLine?: boolean;
   /** After everything: its own button (remove, dismiss). */
   accessory?: ReactNode;
+  /** The row's words (title and due) open it: their own button beside the check, which only ticks. */
+  onOpen?: () => void;
   /** Slides out when it leaves its list after its own tick was confirmed (a list that drops done rows). */
   slideOut?: boolean;
   onLayout?: (e: LayoutChangeEvent) => void;
@@ -80,9 +84,11 @@ export function TaskRow({
   onToggle,
   toggle,
   size,
+  minHeight,
   divider = false,
   topLine = false,
   accessory,
+  onOpen,
   slideOut = false,
   onLayout,
   testID,
@@ -142,7 +148,11 @@ export function TaskRow({
     progress.set(
       reduced
         ? // No sweep: the ring stands whole for the hold, then confirms.
-          withDelay(T.confirmMs, withTiming(1, { duration: 0, reduceMotion: ReduceMotion.Never }, end), ReduceMotion.Never)
+          withDelay(
+            T.confirmMs,
+            withTiming(1, { duration: 0, reduceMotion: ReduceMotion.Never }, end),
+            ReduceMotion.Never,
+          )
         : withTiming(1, { duration: T.confirmMs, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, end),
     );
   }, [done, phase, onToggle, progress, reduced, confirm]);
@@ -181,12 +191,39 @@ export function TaskRow({
       ) : null}
     </View>
   );
-  const label =
-    phase === "ring" ? (toggle?.pendingLabel ?? `${title}, tap to cancel`) : (toggle?.label ?? title);
+  const words = (
+    <>
+      <Text
+        tone={looksDone ? "ink3" : "ink"}
+        style={[styles.title, looksDone ? styles.struck : null]}
+        numberOfLines={1}
+        accessibilityLabel={due ? `${title}, ${due.label}` : title}
+      >
+        {title}
+      </Text>
+      {due ? (
+        dueStyle === "badge" ? (
+          <Badge tone={badgeTone(due.tone)} testID="task-due">
+            {due.label}
+          </Badge>
+        ) : (
+          <Text
+            tabular
+            style={[GLANCE_TEXT.line, { color: due.tone === "bad" ? ink.bad : ink.ink3 }]}
+            numberOfLines={1}
+            testID="task-due"
+          >
+            {due.label}
+          </Text>
+        )
+      ) : null}
+    </>
+  );
+  const label = phase === "ring" ? (toggle?.pendingLabel ?? `${title}, tap to cancel`) : (toggle?.label ?? title);
   return (
     <Animated.View
       exiting={slideOut && phase === "set" && !reduced ? SLIDE_OUT : undefined}
-      style={[styles.row, { minHeight: T[size], gap: T.gap[size] }]}
+      style={[styles.row, { minHeight: Math.max(minHeight ?? 0, T[size]), gap: T.gap[size] }]}
       onLayout={onLayout}
       testID={testID ?? "task-row"}
     >
@@ -213,30 +250,21 @@ export function TaskRow({
           {circle}
         </View>
       )}
-      <Text
-        tone={looksDone ? "ink3" : "ink"}
-        style={[styles.title, looksDone ? styles.struck : null]}
-        numberOfLines={1}
-        accessibilityLabel={due ? `${title}, ${due.label}` : title}
-      >
-        {title}
-      </Text>
-      {due ? (
-        dueStyle === "badge" ? (
-          <Badge tone={badgeTone(due.tone)} testID="task-due">
-            {due.label}
-          </Badge>
-        ) : (
-          <Text
-            tabular
-            style={[GLANCE_TEXT.line, { color: due.tone === "bad" ? ink.bad : ink.ink3 }]}
-            numberOfLines={1}
-            testID="task-due"
-          >
-            {due.label}
-          </Text>
-        )
-      ) : null}
+      {onOpen ? (
+        <PressableScale
+          onPress={onOpen}
+          feedback="opacity"
+          accessibilityRole="button"
+          accessibilityLabel={due ? `${title}, ${due.label}` : title}
+          accessibilityHint="Opens this entry"
+          style={[styles.open, { gap: T.gap[size] }]}
+          testID={testID ? `${testID}-open` : "task-open"}
+        >
+          {words}
+        </PressableScale>
+      ) : (
+        words
+      )}
       {accessory}
       {divider ? (
         <View pointerEvents="none" testID="row-divider" style={[styles.divider, { backgroundColor: ink.line }]} />
@@ -250,6 +278,7 @@ const styles = StyleSheet.create({
   box: { alignItems: "center", justifyContent: "center" },
   ring: { position: "absolute", top: -1.5, left: -1.5 },
   title: { flex: 1, minWidth: 0 },
+  open: { flex: 1, minWidth: 0, alignSelf: "stretch", flexDirection: "row", alignItems: "center" },
   struck: { textDecorationLine: "line-through" },
   divider: { position: "absolute", left: 0, right: 0, bottom: 0, height: 1 },
   topLine: { position: "absolute", left: 0, right: 0, top: 0, height: 1 },

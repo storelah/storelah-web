@@ -175,7 +175,13 @@ export function accentShows(theme: ThemeTokens, ground: string): boolean {
   return contrast(theme.accent, ground) >= MIN_GRAPHIC_CONTRAST;
 }
 
-const readable = new Map<string, string>();
+/**
+ * Secondary text on the phone's light surfaces (ink3 as words): 4.8:1 on `surface`, 5.3:1 on white. The ink3 token
+ * itself stays the web's #8b8b94 for icons, hints and the dark band, where it already reads.
+ */
+export const SECONDARY_TEXT = "#6b6b73";
+
+const readable = new Map<string, string>([[COLORS.ink3, SECONDARY_TEXT]]);
 
 /**
  * `color` as text on the page's neutrals: deepened toward ink in 5 % steps until it reads at 4.5:1 on `surface2`, the
@@ -377,6 +383,9 @@ export const HOME = {
   sheetEdge: "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)",
 } as const;
 
+/** A light page's white faded in behind the dock (FloatingTabBar): clear at its top, the page's white at the foot. */
+export const PAGE_DOCK_FADE = "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)";
+
 /** The neutrals on the dark band: white ink, the band's own surfaces, status colours lifted to read on black. */
 export const DARK_INK: Ink = {
   bg: HOME.band,
@@ -535,7 +544,7 @@ export const WIDGET = {
   },
   dots: { size: 28, check: 16, ring: 1.5, labelGap: 2 },
   heat: { monthBand: 18, monthBandSmall: 14, monthBase: 6, bigCell: 16, radius: 5, radiusSmall: 3, scaleCell: 12, scaleRadius: 3 },
-  category: { padTop: 6, padBottom: 8, barGap: 6, shareWidth: 40 },
+  category: { padTop: 6, padBottom: 8, barGap: 6 },
   row: { band: 47, page: 56, card: 46 },
   task: {
     band: 47,
@@ -553,6 +562,22 @@ export const WIDGET = {
   /** A section's head on the page: its room above (over the page's gap) and to its rows below. */
   section: { above: SPACE.sm, below: SPACE.xs, groupGap: 12 },
   segmented: { height: 36, pad: 3, radius: 12, innerRadius: 9 },
+  /**
+   * The Data page's grid (renderer/blocks/DataGrid.tsx): its header row and rows, their type (13 Medium names, 15 body,
+   * the ID in 12 mono), the table tabs' underline, and the soft shadow on the pinned column's edge while it scrolls.
+   */
+  grid: {
+    head: 32,
+    row: 44,
+    headText: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 18 },
+    cellText: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
+    idText: { fontFamily: FONTS.mono, fontSize: TYPE.sm, lineHeight: 16 },
+    hintIcon: 13,
+    checkbox: 18,
+    pinShadow: "4px 0 8px rgba(0, 0, 0, 0.06)",
+    tabUnderline: 2,
+    tabHeight: 40,
+  },
   /** The ↗ beside a recent personal best. */
   trendIcon: 16,
 } as const;

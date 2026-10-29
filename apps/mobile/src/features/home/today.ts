@@ -18,6 +18,7 @@ import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
 import { cardStatus, entryName } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { valueText } from "@/renderer/widgets/format";
 import { entryLine, itemTitle } from "@/renderer/widgets/lines";
 
 type Comp = AppBundle["components"][number];
@@ -197,12 +198,21 @@ export function widgetList(
     }, leaving);
   }
   if (data.kind === "entries") {
+    const amount = numericField(col.fields.find((f) => f.key === cfg.trailingField));
     return {
       kind: "log",
       items: data.rows.map((row) => {
         const line = entryLine(row, cfg, col, data.related);
-        return { id: line.id, title: line.title, meta: line.meta, trailing: line.trailing };
+        return {
+          id: line.id,
+          title: line.title,
+          meta: line.meta,
+          trailing: line.trailing,
+          day: line.day,
+          amount: amount ? numberOf(row.data[amount.key]) : null,
+        };
       }),
+      sum: amount ? (n) => valueText(n, amount) : undefined,
     };
   }
   return { kind: "log", items: [] };
@@ -276,16 +286,6 @@ export function pagedTodoList(
   return widgetList(col, widget, { ...data, items: [...data.items, ...rest] }, today, now, leaving);
 }
 
-/**
- * How many entries the band leaves out at rest, for its "↓ N more" line: everything its list stands for (`total`: the
- * table's entries for an entry list, its open to-dos for a to-do list; null while unknown) less the rows it shows. Zero
- * when none are left out, or the total is not known.
- */
-export function moreCount(total: number | null | undefined, shown: number): number {
-  if (total == null || !Number.isFinite(total)) return 0;
-  return Math.max(0, Math.floor(total) - shown);
-}
-
 /** `s` without the ids `held` no longer holds (the same set when it keeps them all). */
 export function onlyHeld(s: ReadonlySet<string>, held: ReadonlySet<string>): ReadonlySet<string> {
   if ([...s].every((id) => held.has(id))) return s;
@@ -305,10 +305,63 @@ export type TodayItem = {
   late?: boolean;
   /** A to-do's due badge tone (dueBadge: later, soon, late): its badge's colour. */
   due?: DueTone;
+  /** The local day an entry is dated (YYYY-MM-DD), for the raised list's day headers; null without one. */
+  day?: string | null;
+  /** Its amount, summed into its day's header; null without one. */
+  amount?: number | null;
 };
 
 /** What the Today list holds: a to-do table's open tasks, or any other table's entries. Its head reads "Recently in <app>". */
-export type TodayList = { kind: "log" | "todo"; items: TodayItem[] };
+export type TodayList = {
+  kind: "log" | "todo";
+  items: TodayItem[];
+  /** How a day's summed amounts read on its header ("RM 34.00"); without it the headers carry no total. */
+  sum?: (n: number) => string;
+};
+
+/** A number field (an amount or a measure), whose values a day header can sum. */
+function numericField<F extends { type: string }>(f: F | undefined): F | undefined {
+  return f && (f.type === "currency" || f.type === "number") ? f : undefined;
+}
+
+function numberOf(v: unknown): number | null {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** One line of the raised entry list: a day's header (its label and total) or an entry under it. */
+export type DayLine = { kind: "day"; day: string; label: string; total: string | null } | { kind: "item"; item: TodayItem };
+
+/**
+ * The raised entry list under day headers ("Today  RM 34.00", "Yesterday", "Mon, 19 Oct"), in the list's order (newest
+ * first): a header where the day changes, carrying the sum of that day's entries the list holds (`sum`'s words; none
+ * without it, nor for a day with fewer than two amounts, whose one row already shows it). Entries with no day sit under no header.
+ */
+export function dayLines(items: readonly TodayItem[], today: string, sum?: (n: number) => string): DayLine[] {
+  // Labelled against the server's day (`today`, YYYY-MM-DD), as the rest of Home is: its midday (UTC), which is that
+  // same day in the app's zone.
+  const now = new Date(`${today}T12:00:00Z`);
+  const out: DayLine[] = [];
+  const totals = new Map<string, { n: number; count: number }>();
+  for (const it of items) {
+    if (!it.day) continue;
+    const t = totals.get(it.day) ?? { n: 0, count: 0 };
+    totals.set(it.day, it.amount != null ? { n: t.n + it.amount, count: t.count + 1 } : t);
+  }
+  let last: string | null | undefined;
+  for (const it of items) {
+    const day = it.day ?? null;
+    if (day && day !== last) {
+      const t = totals.get(day);
+      // One amount alone is its row's own figure: the header would only repeat it.
+      out.push({ kind: "day", day, label: dayLabel(day, now), total: sum && t && t.count > 1 ? sum(t.n) : null });
+    }
+    last = day;
+    out.push({ kind: "item", item: it });
+  }
+  return out;
+}
 
 const filled = (v: unknown) => v != null && v !== "";
 
@@ -345,20 +398,23 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
 export function todayList(
   col: Collection,
   today: { rows: ResponseOf<"collectionSummary">["today"]["rows"]; sum?: number | null },
-  older?: { day: string; now: Date },
+  older?: { day: string; now: Date; grouped?: boolean },
 ): TodayList {
   const fields = [...col.fields].sort((a, b) => a.position - b.position);
   const dateField = fields.find((f) => f.key === col.dateFieldKey);
   const amountKey = pickAmountFieldKey(fields);
   const amount = fields.find((f) => f.key === amountKey);
   const choices = fields.filter((f) => f.type === "select");
+  const numeric = numericField(amount);
   return {
     kind: "log",
     items: today.rows.map((r) => {
       const at = dateField?.type === "datetime" && filled(r.data[dateField.key]) ? String(r.data[dateField.key]) : null;
       const valid = at != null && !Number.isNaN(new Date(at).getTime());
       const clock = valid ? timeOfDay(at) : null;
-      const time = older ? withDay(clock, entryDay(dateField, r.data, valid ? at : null), older) : clock;
+      const day = entryDay(dateField, r.data, valid ? at : null);
+      // Under day headers (the raised list) the day is the header's: the row keeps only its time.
+      const time = older && !older.grouped ? withDay(clock, day, older) : clock;
       const picked = choices.map((f) => formatValue(r.data[f.key], f)).filter(Boolean);
       // Named by its words or its place (a run: "Taman Tasik Titiwangsa"); a table with neither (a drink: a time and
       // an amount) by its first choice, else its time. A place that is not the title joins the meta line.
@@ -376,8 +432,11 @@ export function todayList(
         title,
         meta: meta.join(" · "),
         trailing: amount && filled(r.data[amount.key]) ? formatValue(r.data[amount.key], amount) : "",
+        day,
+        amount: numeric ? numberOf(r.data[numeric.key]) : null,
       };
     }),
+    sum: numeric ? (n) => formatValue(n, numeric) : undefined,
   };
 }
 

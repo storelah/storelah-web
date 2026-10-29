@@ -335,6 +335,39 @@ export const captures = pgTable(
 ).enableRLS();
 
 /**
+ * A person changing an entry that a capture saved (voice or text), within a day of it being saved: each one says the
+ * capture did not store what they meant. The admin users page counts them as "misses" in a window chosen when it reads
+ * (src/lib/admin/misses.ts), so the window is never frozen here. Written by changeRecord on a person's PATCH only (an AI
+ * client's change over /mcp is not a correction). No foreign key to the entry: a delete and its Undo keep the history.
+ */
+export const recordEdits = pgTable(
+  "record_edits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    collectionId: uuid("collection_id")
+      .notNull()
+      .references(() => collections.id, { onDelete: "cascade" }),
+    recordId: uuid("record_id").notNull(),
+    /** The entry's source when it was changed: "voice" | "text". */
+    source: text("source").notNull(),
+    /** When the capture saved the entry (records.created_at). */
+    recordCreatedAt: timestamp("record_created_at", { withTimezone: true }).notNull(),
+    /** The fields the change set to a different value, by key and type: never their values. */
+    changes: jsonb("changes").$type<RecordEditChange[]>().notNull(),
+    /** Sent as a tick (PATCH intent "tick": a card or row's done or status quick-set), not a correction. Kept, never counted as a miss. */
+    tick: boolean("tick").notNull(),
+    editedAt: timestamp("edited_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("record_edits_edited").on(t.editedAt), index("record_edits_tenant_record").on(t.tenantId, t.recordId), tenantPolicy("record_edits", [["collection_id", "collections"]])],
+).enableRLS();
+
+export type RecordEditChange = { key: string; type: string };
+
+/**
  * A conversation with the builder on the home page (src/lib/ai/build-chat.ts), stored as the AI SDK's
  * UI messages so it can be reopened exactly as it was drawn: questions, build progress, view previews.
  * Owned by one signed-in user within the tenant.

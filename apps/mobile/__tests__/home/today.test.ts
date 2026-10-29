@@ -9,8 +9,8 @@ import {
   glanceComponents,
   homeCollection,
   homeDate,
+  dayLines,
   homeStage,
-  moreCount,
   todayList,
   todoCard,
   todoList,
@@ -369,16 +369,30 @@ describe("homeStage", () => {
   });
 });
 
-describe("moreCount: the band's ↓ N more", () => {
-  it("is everything the list stands for less the rows shown", () => {
-    expect(moreCount(19, 3)).toBe(16);
-    expect(moreCount(5, 2)).toBe(3);
+describe("dayLines: the raised list under day headers", () => {
+  const item = (id: string, day: string | null, amount: number | null) => ({ id, title: id, meta: "", trailing: "", day, amount });
+  const rm = (n: number) => `RM ${n.toFixed(2)}`;
+
+  it("heads each day once, newest first, with the sum of its entries", () => {
+    const lines = dayLines([item("a", "2026-10-16", 15.5), item("b", "2026-10-16", 18.5), item("c", "2026-10-15", 42)], "2026-10-16", rm);
+    expect(lines.map((l) => (l.kind === "day" ? `${l.label}|${l.total}` : l.item.id))).toEqual([
+      "Today|RM 34.00",
+      "a",
+      "b",
+      // One entry: its row already shows the amount, so the header does not repeat it.
+      "Yesterday|null",
+      "c",
+    ]);
   });
-  it("is zero when every one is shown, more are shown than counted, or the total is unknown", () => {
-    expect(moreCount(3, 3)).toBe(0);
-    expect(moreCount(2, 3)).toBe(0);
-    expect(moreCount(0, 0)).toBe(0);
-    expect(moreCount(null, 2)).toBe(0);
-    expect(moreCount(undefined, 0)).toBe(0);
+
+  it("names older days by weekday and date, and leaves the total out without amounts or a format", () => {
+    const [head] = dayLines([item("a", "2026-10-12", null)], "2026-10-16", rm);
+    expect(head).toEqual({ kind: "day", day: "2026-10-12", label: "Mon, 12 Oct", total: null });
+    const [plain] = dayLines([item("a", "2026-10-16", 5), item("b", "2026-10-16", 2)], "2026-10-16");
+    expect(plain).toMatchObject({ kind: "day", total: null });
+  });
+
+  it("puts an entry with no day under no header", () => {
+    expect(dayLines([item("a", null, 3)], "2026-10-16", rm)).toEqual([{ kind: "item", item: item("a", null, 3) }]);
   });
 });

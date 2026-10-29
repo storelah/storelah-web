@@ -9,6 +9,7 @@ import { HOME } from "@/ui/tokens";
 
 /** Every entry's sheet shares one id, so whichever entry is pushed, the open sheet is the one that shows it. */
 const oneEntrySheet = () => "capture";
+const oneRecordSheet = () => "record";
 
 export function RootStack() {
   const motion = useStackMotion();
@@ -36,6 +37,19 @@ export function RootStack() {
           sheetAllowedDetents: "fitToContents",
           contentStyle: { backgroundColor: HOME.card },
         }}
+      />
+      {/* One entry of a table (the Data grid's row, Home's band row): about 85% tall over the dimmed page, on the
+          page's white, or on the band's dark ground when opened from Home (`dark=1`). One at a time, as an entry's
+          capture sheet is. */}
+      <Stack.Screen
+        name="record/[id]"
+        dangerouslySingular={oneRecordSheet}
+        options={({ route }) => ({
+          ...sheet([0.85, 1]),
+          ...((route.params as { dark?: string } | undefined)?.dark === "1"
+            ? { contentStyle: { backgroundColor: HOME.card } }
+            : null),
+        })}
       />
     </Stack>
   );
