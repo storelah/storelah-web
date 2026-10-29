@@ -29,6 +29,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: "storelah",
   orientation: "portrait",
   userInterfaceStyle: "light",
+  // The sphere mark from the web's src/app/icon.svg on white: opaque, as the App Store requires.
+  icon: "./assets/images/icon.png",
   ios: {
     bundleIdentifier: "com.storelah.app",
     supportsTablet: false,
@@ -67,6 +69,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: "com.storelah.app",
+    // The same sphere, transparent and inside the adaptive icon's safe zone, so the launcher's mask never clips it.
+    adaptiveIcon: { foregroundImage: "./assets/images/adaptive-icon.png", backgroundColor: "#ffffff" },
     // The voice session's microphone foreground service (modules/voice-session): voice sessions only.
     permissions: ["android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE"],
     blockedPermissions: [
