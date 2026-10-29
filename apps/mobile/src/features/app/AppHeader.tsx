@@ -1,7 +1,7 @@
 // The top of an app page (web AppHeader.tsx), as the templates mock draws it: one fixed native bar with "‹ Apps" on the
 // left (the stack's back button, headerBackTitle), the app's name centred, and the Settings button (a gear) on the
-// right, which opens the app's Settings view and, tapped there, goes back to the Overview. Data has its own button
-// beside the dock (features/shell/FloatingTabBar.tsx DockSideButton). The cards start straight under the bar. The name
+// right, which opens the app's Settings view and, tapped there, goes back to the Overview. Overview and Data are the
+// "Overview | Data" switch under the bar (AppPage). The cards start straight under the bar. The name
 // in the bar is where an entry filed into this app flies to after a capture. The app's description ("About") and its
 // colour ("App Colour", for a writable session) head its Settings view (AppAbout).
 import { StyleSheet, View } from "react-native";

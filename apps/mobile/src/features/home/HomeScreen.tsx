@@ -13,8 +13,8 @@
 //
 // The band keeps fixed spacing (features/home/layout.ts HOME_BAND): 12 pt from the sheet's edge to the switcher's pill
 // (an 11 pt gap over its 44 pt row), 12 pt from the row to the Today card, and the card's foot at least 24 pt over the
-// dock's top. The sheet is one fixed height
-// (layout.ts sheetHeight), and the Today card lists as many whole rows as fit between it and the dock.
+// dock's top. The sheet is as tall as its glance, at most sheetHeight (layout.ts), and the Today card lists as many
+// whole rows as fit between it and the dock.
 //
 // "Open <app>" at the sheet's foot opens the app page: it fades in over Home as the sheet's content fades out, driven by
 // Home's own transition progress, which also turns the tab bar from the band's look to the glass in step
@@ -67,7 +67,7 @@ import { AppSwitcher, SWITCHER_HEIGHT } from "./AppSwitcher";
 import { BinLayer } from "./BinFlight";
 import { DrawerScrollProvider, useBandDrawer } from "./drawer";
 import { ListenCard, ListeningHeader } from "./Listening";
-import { BAND_MORE, drawerLift, HOME_BAND, openRoom, sheetHeight, todayRoom } from "./layout";
+import { drawerLift, HOME_BAND, openRoom, sheetHeight, todayRoom } from "./layout";
 import { TodayCard, TodayCardLoading, type TodayDrawer } from "./TodayCard";
 import { glanceComponents, homeCollection } from "./today";
 import { TopSheet } from "./TopSheet";
@@ -320,13 +320,13 @@ export function HomeScreen() {
   }, [router, slug, opening]);
   const leave = useDerivedValue(() => (opening.get() ? 1 - homeShown.get() : 0));
 
-  // Today's room: the band under the fixed sheet down to the dock's top (the bar's height ends there, the raised orb
-  // included), less the switcher and the band's fixed gaps, plus the share of the gap over the dock the card's "↓ N more"
-  // line may reach into (BAND_MORE.overlap: its rows alone stop short of it, bandRows).
+  // Today's room: the band under the sheet (as tall as its glance, at most sheetHeight) down to the dock's top (the bar's
+  // height ends there, the raised orb included), less the switcher and the band's fixed gaps.
   const [switcherH, setSwitcherH] = useState<number>(SWITCHER_HEIGHT);
   const [noticeH, setNoticeH] = useState(0);
+  const [sheetH, setSheetH] = useState(() => sheetHeight(screen));
   const reach = screen - barHeight - noticeH;
-  const room = todayRoom(reach - sheetHeight(screen), switcherH) + BAND_MORE.overlap;
+  const room = todayRoom(reach - sheetH, switcherH);
   // The page itself scrolls only when it is taller than the screen (very large text, the starters): otherwise a drag
   // up on the sheet is the glance's own scroll, never the page's.
   const [pageH, setPageH] = useState({ content: 0, view: 0 });
@@ -381,6 +381,7 @@ export function HomeScreen() {
               onOpen={app ? open : null}
               today={today}
               leave={leave}
+              onHeight={setSheetH}
             >
               {/* A failed refetch over cached data keeps the data (Today does the same); only nothing at all is a failure. */}
               {isError && !data ? (
@@ -457,14 +458,13 @@ const styles = StyleSheet.create({
   overscroll: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000, backgroundColor: COLORS.bg },
   content: { flexGrow: 1 },
   // Fills the screen under the sheet down to the bar's top edge. The gaps above and below the switcher are fixed; the
-  // foot runs from the card to the dock (rows stop HOME_BAND.aboveOrb over its top; the card's "more" line may take
-  // BAND_MORE.overlap of that, so the foot itself is at least the rest).
+  // foot runs from the card to the dock (rows stop HOME_BAND.aboveOrb over its top).
   band: { flexGrow: 1 },
   // The band's own dark, behind its content: raised, it covers the light sheet as a sheet of its own. It runs a screen
   // past the band's box, since the raised list reaches past the band's resting height (TodayCard's absolute list).
   bandFill: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: HOME.band },
   aboveSwitcher: { height: HOME_BAND.aboveSwitcher },
   belowSwitcher: { height: HOME_BAND.belowSwitcher },
-  foot: { flexGrow: 1, flexShrink: 0, flexBasis: HOME_BAND.aboveOrb - BAND_MORE.overlap },
+  foot: { flexGrow: 1, flexShrink: 0, flexBasis: HOME_BAND.aboveOrb },
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
 });

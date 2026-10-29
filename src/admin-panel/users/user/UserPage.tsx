@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { Chip, Empty } from "@/components/ui";
 import { requireAdminPage } from "@/lib/access";
 import { auditAbout } from "@/lib/admin/audit";
+import { missesByTenant } from "@/lib/admin/misses";
+import { MISS_WINDOWS, missRate } from "@/lib/admin/misses-shape";
 import { getAdminUser, spendByModel } from "@/lib/admin/users";
 import { formatDateTime } from "@/lib/format";
-import { ago, count, money } from "../../admin-format";
+import { ago, count, money, percent } from "../../admin-format";
 import { Avatar } from "../../UsersTable";
 import { SimulateBox } from "./SimulateBox";
 
@@ -27,6 +29,7 @@ export async function UserPage({ params }: { params: Promise<{ id: string }> }) 
   const user = await getAdminUser(decodeURIComponent(id));
   if (!user) notFound();
   const [models, audit] = [await spendByModel(user.id), await auditAbout(user.id)];
+  const misses = user.tenantId ? (await missesByTenant(user.tenantId)).get(user.tenantId) : undefined;
 
   return (
     <div className="space-y-6">
@@ -68,6 +71,14 @@ export async function UserPage({ params }: { params: Promise<{ id: string }> }) 
               <Row label="Last active">{user.lastActiveAt ? `${formatDateTime(user.lastActiveAt)} (${ago(user.lastActiveAt.toISOString()).toLowerCase()})` : "Never"}</Row>
               <Row label="Model calls">
                 {count(user.calls)} calls · {count(user.tokens)} tokens
+              </Row>
+              <Row label="Capture misses">
+                {misses && misses.captured > 0
+                  ? MISS_WINDOWS.map((w) => {
+                      const rate = missRate(misses.misses[w.key], misses.captured);
+                      return `${count(misses.misses[w.key])} in ${w.label}${rate == null ? "" : ` (${percent(rate)})`}`;
+                    }).join(" · ") + ` of ${count(misses.captured)} captured`
+                  : "Nothing captured yet"}
               </Row>
               <Row label="Workspace">{user.tenantId ? <code className="font-mono text-xs">{user.tenantId}</code> : "Not created yet (first visit)"}</Row>
               <Row label="User id">

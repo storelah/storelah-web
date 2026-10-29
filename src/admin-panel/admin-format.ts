@@ -13,6 +13,11 @@ export function count(value: number) {
   return new Intl.NumberFormat("en-US", { notation: value >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
 }
 
+/** A share from 0 to 1 as a whole percent, or one decimal under 10% ("4.2%"). */
+export function percent(share: number) {
+  return new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: share < 0.1 ? 1 : 0 }).format(share);
+}
+
 export function initial(name: string, email: string) {
   return (name.trim() || email).slice(0, 1).toUpperCase();
 }

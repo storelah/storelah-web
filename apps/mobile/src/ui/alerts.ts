@@ -67,3 +67,17 @@ export function chooseAction(title: string, message: string, actions: readonly s
     );
   });
 }
+
+/**
+ * A destructive action confirmed in an action sheet (HIG "Action sheets": its red action over Cancel), as a promise:
+ * true when it is chosen. Android, which has none, asks in an Alert.
+ */
+export function confirmInSheet(action: string, message?: string): Promise<boolean> {
+  if (Platform.OS !== "ios") return confirmDestructive(`${action}?`, message ?? "", action);
+  return new Promise((resolve) => {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { message, options: [action, "Cancel"], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
+      (index) => resolve(index === 0),
+    );
+  });
+}

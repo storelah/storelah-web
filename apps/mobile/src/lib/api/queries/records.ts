@@ -73,6 +73,8 @@ export type RecordUpdate = {
   data: Record<string, unknown>;
   /** How the entry's to-do rows read once saved, shown at once in every cached widget that lists it. */
   item?: Partial<Pick<ItemRow, "done" | "doneAt">>;
+  /** "tick": a done or status quick-set from a card or row, not a correction of what a capture saved. */
+  intent?: "tick";
 };
 
 /** What one record change put aside to take itself back: that row's previous fields, per cache that showed it. */
@@ -119,10 +121,10 @@ export function useUpdateRecord() {
   const client = useQueryClient();
   return useMutation({
     mutationKey: UPDATE_RECORD,
-    mutationFn: ({ id, data }: RecordUpdate) =>
+    mutationFn: ({ id, data, intent }: RecordUpdate) =>
       apiFetch<Extract<ResponseOf<"recordUpdate">, { ok: true }>>(routes.record(id), {
         method: "PATCH",
-        body: JSON.stringify({ data } satisfies RequestOf<"recordUpdate">),
+        body: JSON.stringify({ data, intent } satisfies RequestOf<"recordUpdate">),
       }),
     onMutate: async ({ id, collectionId, data, item }): Promise<UpdateUndo> => {
       countUp(client, collectionId);

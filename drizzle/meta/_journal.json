@@ -85,6 +85,13 @@
       "when": 1792684424974,
       "tag": "0011_mcp_calls_created_at",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792744174676,
+      "tag": "0012_record_edits",
+      "breakpoints": true
     }
   ]
 }

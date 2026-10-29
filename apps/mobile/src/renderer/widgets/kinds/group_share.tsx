@@ -1,5 +1,5 @@
-// group_share: the largest groups as horizontal bars (a month's spend by category), each with its amount and its grey
-// share; bar length against the largest.
+// group_share: the largest groups as horizontal bars (a month's spend by category), each with its amount; bar length
+// against the largest draws the share.
 import { groupShare } from "@storelah/shared/widgets/derive";
 
 import { CategoryBars, StatCard } from "../../blocks";
@@ -9,10 +9,9 @@ import { byOf, type KindProps } from "./types";
 export function GroupShareKind({ cfg, data, ctx, look, title }: KindProps<"group_share">) {
   const fmt = fmtFor(byOf(cfg) === "count" ? undefined : ctx.field(cfg.field));
   const groupField = ctx.field(cfg.groupBy);
-  const items = groupShare(data.groups, look.rows ?? 4).map(({ label, value, share, ratio }) => ({
+  const items = groupShare(data.groups, look.rows ?? 4).map(({ label, value, ratio }) => ({
     label: valueText(label, groupField) || label,
     amount: fmt.whole(value),
-    share,
     ratio,
   }));
   return (

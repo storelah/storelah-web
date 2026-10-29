@@ -1,16 +1,15 @@
-// Home's layout maths (features/home/layout.ts): the sheet is one fixed share of the screen, the Today card lists whole
-// rows only, and a scrolled glance is remembered by the card at its top.
+// Home's layout maths (features/home/layout.ts): the sheet is at most one share of the screen, the Today card lists
+// whole rows only, and a scrolled glance is remembered by the card at its top.
 import {
   anchorAt,
-  BAND_MORE,
-  BAND_MORE_MIN_ROWS,
-  bandLayout,
   bandRows,
   DRAWER_FLICK,
   drawerLift,
   drawerTarget,
   openRoom,
   glanceScrolls,
+  restRow,
+  SPREAD_MAX,
   HOME_BAND,
   HOME_SHEET_SHARE,
   offsetOf,
@@ -35,7 +34,7 @@ describe("SHEET_GLANCE_TOP", () => {
 });
 
 describe("sheetHeight", () => {
-  it("is one fixed share of the screen, whatever the glance holds: the larger share from 850 pt up", () => {
+  it("is at most one share of the screen: the larger share from 850 pt up", () => {
     expect(HOME_SHEET_SHARE).toEqual({ tall: 0.59, short: 0.55, from: 850 });
     expect(sheetShare(874)).toBe(0.59);
     expect(sheetShare(850)).toBe(0.59);
@@ -101,61 +100,30 @@ describe("todayRoom", () => {
   });
 });
 
-describe("bandRows: the band's rows at rest, with or without the ↓ N more line", () => {
+describe("bandRows: the band's rows at rest", () => {
   const band = (screen: number, insetBottom: number) => screen - sheetHeight(screen) - (DOCK_HEIGHT + dockBottom(insetBottom));
-  // The card's room as HomeScreen hands it (todayRoom plus the line's overlap), its head 30 pt, rows 47 pt.
-  const room = (screen: number) => todayRoom(band(screen, 34), 44) + BAND_MORE.overlap;
-  const rows = (screen: number, more: boolean) => bandRows(room(screen), 30, WIDGET.row.band, 8, more);
-  const used = (screen: number) => 30 + rows(screen, true) * WIDGET.row.band + BAND_MORE.height;
+  // The card's room as HomeScreen hands it (todayRoom), its head 30 pt, rows 47 pt.
+  const rows = (screen: number, insetBottom = 34) =>
+    bandRows(todayRoom(band(screen, insetBottom), 44), 30, WIDGET.row.band, 8);
 
-  it("is one 14/20 line that may reach half the gap over the dock", () => {
-    expect(BAND_MORE).toEqual({ height: 20, overlap: 12 });
+  it("fits the whole rows under the head, clear of the dock's gap", () => {
+    for (const screen of [874, 852, 812]) {
+      expect(rows(screen)).toBe(rowsThatFit(todayRoom(band(screen, 34), 44) - 30, 47, 1, 8));
+      expect(30 + rows(screen) * WIDGET.row.band).toBeLessThanOrEqual(todayRoom(band(screen, 34), 44) + 0.5);
+    }
+    expect(rows(874)).toBe(3);
+    expect(rows(852)).toBe(3);
+    expect(rows(812)).toBe(3);
+    expect(rows(667, 0)).toBe(2);
   });
 
-  it("without the line, fits exactly the rows that fit over the full gap", () => {
-    for (const screen of [874, 852, 812]) expect(rows(screen, false)).toBe(rowsThatFit(room(screen) - 12 - 30, 47, 1, 8));
-    expect(rows(874, false)).toBe(3);
-    expect(rows(812, false)).toBe(3);
+  it("gains rows when a shorter glance leaves the band more room", () => {
+    // A 400 pt sheet on the 874 pt screen: 874 − 400 − 85 = 389 pt band, 298 pt room, 268 under the head.
+    expect(bandRows(todayRoom(874 - 400 - 85, 44), 30, 47, 8)).toBe(5);
   });
 
-  it("keeps 3 rows and the line on the 874 pt and 812 pt screens, clear of the dock", () => {
-    // 874 pt: 182 + 12 = 194 pt of room, less the 30 pt head: 164 pt, 3 rows (141) and the line (20) in 161.
-    // 812 pt: 159 + 12 = 171 pt under the head: 3 rows and the line in 161.
-    expect(rows(874, true)).toBe(3);
-    expect(rows(812, true)).toBe(3);
-    // Rows and line stay inside the card's room: at least 12 pt over the dock's top is left.
-    for (const screen of [874, 852, 812]) expect(used(screen)).toBeLessThanOrEqual(room(screen));
-    expect(room(874) - used(874)).toBe(3);
-    expect(room(812) - used(812)).toBe(10);
-  });
-
-  it("drops a row where the line would not fit beside 3 (852 pt)", () => {
-    expect(rows(852, false)).toBe(3);
-    expect(rows(852, true)).toBe(2);
-  });
-});
-
-describe("bandLayout: the line shows only beside at least two rows", () => {
-  const band = (screen: number, insetBottom: number) => screen - sheetHeight(screen) - (DOCK_HEIGHT + dockBottom(insetBottom));
-  const layout = (screen: number, insetBottom: number, wantMore = true) =>
-    bandLayout(todayRoom(band(screen, insetBottom), 44) + BAND_MORE.overlap, 30, WIDGET.row.band, 8, wantMore);
-
-  it("keeps 3 rows and the line on 874 and 812 pt, 2 rows and the line on 852 pt", () => {
-    expect(BAND_MORE_MIN_ROWS).toBe(2);
-    expect(layout(874, 34)).toEqual({ rows: 3, more: true });
-    expect(layout(852, 34)).toEqual({ rows: 2, more: true });
-    expect(layout(812, 34)).toEqual({ rows: 3, more: true });
-  });
-
-  it("leaves the line out on 667 pt rather than drop to one row", () => {
-    // 98 pt under the head: 2 rows; with the line only 90 pt, 1 row.
-    expect(bandRows(todayRoom(band(667, 0), 44) + BAND_MORE.overlap, 30, WIDGET.row.band, 8, true)).toBe(1);
-    expect(layout(667, 0)).toEqual({ rows: 2, more: false });
-  });
-
-  it("never shows the line when nothing is left out", () => {
-    for (const screen of [874, 852, 812]) expect(layout(screen, 34, false).more).toBe(false);
-    expect(layout(874, 34, false).rows).toBe(3);
+  it("keeps one row however little room is left", () => {
+    expect(bandRows(10, 30, 47, 8)).toBe(1);
   });
 });
 
@@ -200,5 +168,26 @@ describe("the band's drawer", () => {
     // 0.4 up, moving up at 500 pt/s: carried 0.15 further, past half.
     expect(drawerTarget(0.4, -500, 400)).toBe(1);
     expect(drawerTarget(0.6, 500, 400)).toBe(0);
+  });
+});
+
+describe("restRow: the band's rows spread over its room", () => {
+  it("shares the room evenly between the rows that fill it, so they run down to the dock", () => {
+    // 143 pt for 3 rows of 47: each 47 (the pt left over is under a row, not over).
+    expect(restRow(143, 3, 47, true)).toBe(47);
+    // 160 pt for 3 rows of 47: each 53, no gap left at the foot.
+    expect(restRow(160, 3, 47, true)).toBe(53);
+  });
+  it("keeps the rows' own height for a list that does not fill the room, or no room", () => {
+    expect(restRow(160, 3, 47, false)).toBe(47);
+    expect(restRow(0, 3, 47, true)).toBe(47);
+    expect(restRow(160, 0, 47, true)).toBe(47);
+  });
+  it("never grows a row past SPREAD_MAX of its height", () => {
+    expect(restRow(400, 2, 47, true)).toBe(47 * SPREAD_MAX);
+  });
+  it("is stable once applied: the rows that fit at the spread height are the same rows", () => {
+    const spread = restRow(160, 3, 47, true);
+    expect(Math.floor((160 + 0.5) / spread)).toBe(3);
   });
 });

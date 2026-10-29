@@ -23,7 +23,8 @@ export type GroupedSeries = {
   series: { key: string; label: string; values: number[] }[];
 };
 
-export type TableRow = { id: string; seq: number; data: Record<string, unknown>; source: string };
+/** `createdAt` (ISO) is when the entry was saved; table pages carry it, other reads may not. */
+export type TableRow = { id: string; seq: number; data: Record<string, unknown>; source: string; createdAt?: string };
 /** `nextCursor` is opaque to the client. */
 export type TablePage = { rows: TableRow[]; nextCursor: string | null };
 

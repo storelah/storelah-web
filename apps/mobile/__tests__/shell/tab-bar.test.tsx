@@ -7,18 +7,15 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { router } from "expo-router";
 
-import { DARK_INK, HOME } from "@/ui/tokens";
+import { DARK_INK, HOME, PAGE_DOCK_FADE } from "@/ui/tokens";
 
 import {
   atHome,
   DOCK_FADE,
   DOCK_HEIGHT,
-  DockSideButton,
   FloatingTabBar,
   ORB_RISE,
   ORB_SIZE,
-  SIDE_GAP,
-  SIDE_SIZE,
   TAB_BAR_HEIGHT,
   TAB_BAR_WIDTH,
   TabBarEdge,
@@ -289,47 +286,16 @@ describe("FloatingTabBar", () => {
     expect(screen.getByRole("tab", { name: "Notifications" })).toBeOnTheScreen();
   });
 
-  it("floats a round side button beside the pill on its right, level with it, only when given one", async () => {
+  it("fades a light page's white in behind the dock, as strong as it is given, and has no button beside the pill", () => {
     mockReduceTransparency(false);
-    const onPress = jest.fn();
     const { rerender } = render(<FloatingTabBar {...props().p} />);
+    expect(screen.queryByTestId("tab-bar-page-fade")).toBeNull();
+    const shown = { get: () => 1, value: 1 } as unknown as SharedValue<number>;
+    rerender(<FloatingTabBar {...props().p} pageFade={shown} />);
+    const fade = screen.getByTestId("tab-bar-page-fade");
+    expect(fade).toHaveStyle({ position: "absolute", bottom: 0, height: DOCK_FADE, experimental_backgroundImage: PAGE_DOCK_FADE });
+    expect(fade.props.pointerEvents).toBe("none");
     expect(screen.queryByTestId("tab-bar-side")).toBeNull();
-    rerender(
-      <FloatingTabBar
-        {...props().p}
-        side={<DockSideButton icon="table" label="Data" active={false} onPress={onPress} testID="app-data-button" />}
-      />,
-    );
-    await act(async () => {});
-    // 52 pt round, as tall as the pill, its left edge 12 pt past the pill's right end: right of the centre by half
-    // the pill and the gap. On a 375 pt phone that leaves 375 / 2 − 108 − 12 − 52 = 15.5 pt to the screen's edge.
-    expect(SIDE_SIZE).toBe(TAB_BAR_HEIGHT);
-    expect(SIDE_GAP).toBe(12);
-    expect(screen.getByTestId("tab-bar-side")).toHaveStyle({
-      position: "absolute",
-      top: DOCK_HEIGHT - TAB_BAR_HEIGHT,
-      left: "50%",
-      marginLeft: TAB_BAR_WIDTH / 2 + SIDE_GAP,
-      width: 52,
-      height: 52,
-    });
-    expect(375 / 2 - TAB_BAR_WIDTH / 2 - SIDE_GAP - SIDE_SIZE).toBe(15.5);
-    const button = screen.getByRole("button", { name: "Data" });
-    expect(button.props.accessibilityState).toMatchObject({ selected: false });
-    expect(screen.queryByTestId("app-data-button-dot")).toBeNull();
-    fireEvent.press(button);
-    expect(onPress).toHaveBeenCalledTimes(1);
-  });
-
-  it("marks the side button active with the tabs' white dot, and is opaque under Reduce Transparency", async () => {
-    mockReduceTransparency(true);
-    render(<DockSideButton icon="table" label="Back to overview" active onPress={() => {}} testID="app-data-button" />);
-    await act(async () => {});
-    expect(screen.getByRole("button", { name: "Back to overview" }).props.accessibilityState).toMatchObject({
-      selected: true,
-    });
-    expect(screen.getByTestId("app-data-button-dot")).toHaveStyle({ backgroundColor: DARK_INK.ink });
-    expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialDark" })).toHaveLength(0);
   });
 
   it("steps aside when hidden", () => {

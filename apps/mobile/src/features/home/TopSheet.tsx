@@ -1,10 +1,10 @@
 // Home's top sheet: the light half of the screen. The day at the top left ("Tuesday" large over "20 October") with the
 // wordmark level with it on the right, the app's glance (its first figure cards and the card that pictures them, drawn
 // by the app page's own views from the same data; features/home/today.ts picks them, renderer/glance.ts flattens them),
-// and "Open <app>" at its foot (the selected app full screen). Its bottom corners round off into the dark band below.
+// and "Open ›" at its foot (the selected app full screen; the switcher under the sheet names it). Its bottom corners round off into the dark band below.
 //
-// The sheet is one fixed height whatever the app (sheetHeight, features/home/layout.ts): the glance takes what the
-// date and "Open <app>" leave it and scrolls inside it when its cards are taller. Where the glance was scrolled to is
+// The sheet is as tall as its glance, "Open ›" right under the cards, up to sheetHeight (features/home/layout.ts): past
+// that the glance takes what the date and "Open ›" leave it and scrolls inside it. Where the glance was scrolled to is
 // kept per app (store/home.ts `useScrollAnchors`), so it opens there again.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
@@ -78,9 +78,11 @@ type Props = {
    * first half, so it never sits on the page fading in over it.
    */
   leave: SharedValue<number>;
+  /** The sheet's height as laid out (pt): the band under it takes the rest of the screen. */
+  onHeight?: (height: number) => void;
 };
 
-export function TopSheet({ bundle, appName, onOpen, today, children, leave }: Props) {
+export function TopSheet({ bundle, appName, onOpen, today, children, leave, onHeight }: Props) {
   const { top } = useSafeAreaInsets();
   const { height: screen } = useWindowDimensions();
   const date = homeDate(today);
@@ -143,9 +145,14 @@ export function TopSheet({ bundle, appName, onOpen, today, children, leave }: Pr
 
   const onGlance = useCallback((e: LayoutChangeEvent) => setBox(e.nativeEvent.layout.height), []);
   const onContent = useCallback((e: LayoutChangeEvent) => setContent(e.nativeEvent.layout.height), []);
+  const onSheet = useCallback((e: LayoutChangeEvent) => onHeight?.(e.nativeEvent.layout.height), [onHeight]);
 
   return (
-    <View style={[styles.sheet, { paddingTop: top, height: sheetHeight(screen) }]} testID="home-sheet">
+    <View
+      style={[styles.sheet, { paddingTop: top, maxHeight: sheetHeight(screen) }]}
+      onLayout={onSheet}
+      testID="home-sheet"
+    >
       <Animated.View style={[styles.body, contentStyle]}>
         <View style={styles.header}>
           <View accessible accessibilityLabel={`${date.weekday}, ${date.date}`} style={styles.date} testID="home-date">
@@ -186,8 +193,9 @@ export function TopSheet({ bundle, appName, onOpen, today, children, leave }: Pr
             style={styles.more}
             testID="home-open"
           >
+            {/* "Open" alone: the switcher under the sheet already names the app (VoiceOver still hears it). */}
             <Text variant="heading" accessibilityRole="none" style={styles.moreText} numberOfLines={1}>
-              {appName ? `Open ${appName}` : "Open"}
+              Open
             </Text>
             <Icon name="chevronRight" size={18} tone="ink" strokeWidth={1.7} />
           </PressableScale>
@@ -269,9 +277,9 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: SHEET_RADIUS,
     borderCurve: "continuous",
   },
-  // The date and the glance one step (GLANCE.stack) apart, "Open <app>" GLANCE.around under the glance; the glance
-  // takes what the others leave.
-  body: { flex: 1, gap: GLANCE.stack },
+  // The date and the glance one step (GLANCE.stack) apart, "Open <app>" GLANCE.around under the glance; capped, the
+  // glance gives way and takes what the others leave.
+  body: { flexShrink: 1, gap: GLANCE.stack },
   // The day on the left; the wordmark on the right, centred on the weekday's line. At the default text size it is
   // SHEET_HEADER_HEIGHT tall, so the glance starts at SHEET_GLANCE_TOP, where an app page anchors its card; under
   // Dynamic Type the date's lines grow it.
@@ -284,7 +292,7 @@ const styles = StyleSheet.create({
   },
   date: { flex: 1, minWidth: 0 },
   wordmark: { minHeight: SHEET_HEADER.weekday, justifyContent: "center" },
-  tiles: { flex: 1, minHeight: 0 },
+  tiles: { flexShrink: 1, minHeight: 0 },
   // The cards' rounded corners stay whole at the glance's edges: it clips only what scrolls past them.
   glance: { overflow: "hidden", borderRadius: RADII.lg, borderCurve: "continuous" },
   edge: {

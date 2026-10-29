@@ -181,7 +181,7 @@ exports[`Text renders every variant 1`] = `
         },
         undefined,
         {
-          "color": "#6b6b71",
+          "color": "#6b6b73",
         },
         undefined,
         undefined,
@@ -201,7 +201,7 @@ exports[`Text renders every variant 1`] = `
         },
         undefined,
         {
-          "color": "#6b6b71",
+          "color": "#6b6b73",
         },
         undefined,
         undefined,
@@ -221,7 +221,7 @@ exports[`Text renders every variant 1`] = `
         },
         undefined,
         {
-          "color": "#6b6b71",
+          "color": "#6b6b73",
         },
         undefined,
         undefined,

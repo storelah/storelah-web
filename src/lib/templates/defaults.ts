@@ -288,9 +288,10 @@ const finance: DefaultTemplate = {
   category: "money",
   spec: {
     app: { name: "Finance", slug: "finance", description: "Spending against a RM 3,000 monthly budget.", icon: "wallet", iconColor: "green", color: "green", themed: true },
+    // Three tables, as the Data page shows them: Expenses (what each spend was), Income (money in) and Budgets (a
+    // monthly limit per category). The widgets read Expenses; the budget they measure against is their own `limit`.
     collections: [
-      col("expenses", "Expenses", 'Money spent on one thing, such as "nasi lemak RM 8.50 cash" or "Grab to work 14 ringgit": the day, what, how much, which category, how it was paid, and a note.', [
-        f("date", "Date", "date", "Day of the spend", now),
+      col("expenses", "Expenses", 'Money spent on one thing, such as "nasi lemak RM 8.50 cash" or "Grab to work 14 ringgit": what, how much, which category, how it was paid, the day, where, and a note.', [
         f("item", "What", "text", "What the money was spent on, e.g. groceries"),
         f("amount", "Amount", "currency", "Amount in ringgit, digits only", myr),
         f(
@@ -300,7 +301,31 @@ const finance: DefaultTemplate = {
           "Spending category",
           choices(["food", "Food"], ["transport", "Transport"], ["bills", "Bills"], ["shopping", "Shopping"], ["fun", "Fun"], ["health", "Health"], ["other", "Other"]),
         ),
-        f("payment", "Paid by", "select", 'How it was paid: "Touch \'n Go" or "GrabPay" is E-wallet, a transfer is Online banking', choices(["cash", "Cash"], ["card", "Card"], ["ewallet", "E-wallet"], ["online_banking", "Online banking"])),
+        f("payment", "Payment", "select", 'How it was paid: "Touch \'n Go" or "GrabPay" is E-wallet, a transfer is Online banking', choices(["cash", "Cash"], ["card", "Card"], ["ewallet", "E-wallet"], ["online_banking", "Online banking"])),
+        f("date", "Date", "date", "Day of the spend", now),
+        f("merchant", "Merchant", "text", 'The shop or seller, e.g. "Madam Kwan\'s"; empty when not said'),
+        f("location", "Location", "location", "Where it was spent, as said; otherwise where the phone was"),
+        f("reimbursable", "Reimbursable", "boolean", "Whether someone pays it back (work, a shared bill); false unless said"),
+        notes(),
+      ]),
+      col("income", "Income", 'Money coming in, such as "salary RM 4,500" or "freelance job 800": what, how much, its kind, the day, and a note.', [
+        f("source", "What", "text", "Where the money came from, e.g. Salary"),
+        f("amount", "Amount", "currency", "Amount in ringgit, digits only", myr),
+        f("kind", "Category", "select", "Kind of income", choices(["salary", "Salary"], ["freelance", "Freelance"], ["gift", "Gift"], ["refund", "Refund"], ["other", "Other"])),
+        f("date", "Date", "date", "Day it came in", now),
+        notes(),
+      ]),
+      col("budgets", "Budgets", 'A monthly limit for one category, such as "food budget RM 800": the category, the limit, and a note.', [
+        f("name", "Budget", "text", 'What the budget is for, e.g. "Food"'),
+        f("limit", "Limit", "currency", "The most to spend in a month, in ringgit", myr),
+        f(
+          "category",
+          "Category",
+          "select",
+          "The spending category it limits",
+          choices(["food", "Food"], ["transport", "Transport"], ["bills", "Bills"], ["shopping", "Shopping"], ["fun", "Fun"], ["health", "Health"], ["other", "Other"]),
+        ),
+        f("date", "From", "date", "The day the budget starts", now),
         notes(),
       ]),
     ],
@@ -315,8 +340,10 @@ const finance: DefaultTemplate = {
         goodDirection: "down",
         status: "trend",
         limit: FINANCE_BUDGET,
-        home: { order: 1, caption: ["of_limit", "days_left"] },
-        page: { title: "{month}", unit: " spent", caption: ["of_limit", "left", "days_left"] },
+        // Home: the figure, the trend and the bar alone (the bar draws the share of the budget). The app page leaves it
+        // to Home (the Overview never repeats Home's summary).
+        home: { order: 1, caption: [] },
+        page: false,
       }),
       c("widget", "Last 7 days", {
         collection: "expenses",
@@ -340,6 +367,8 @@ const finance: DefaultTemplate = {
         page: { rows: 20, bare: true },
       }),
       c("form", "Add expense", { collection: "expenses", submitLabel: "Add expense" }),
+      c("form", "Add income", { collection: "income", submitLabel: "Add income" }),
+      c("form", "Add budget", { collection: "budgets", submitLabel: "Add budget" }),
       c("table", "All expenses", { collection: "expenses", columns: ["date", "item", "amount", "category", "payment", "note"], sort: { field: "date", direction: "desc" } }),
     ],
   },
@@ -650,12 +679,18 @@ const todoList: DefaultTemplate = {
     // `due` is the table's date field (the first date column, as none defaults to now): entries file by when they are due.
     app: app("To-do", "todo", "Tasks by due date, ticked off when done.", "check", "purple"),
     collections: [
-      col("tasks", "Tasks", 'Something to do, such as "call the bank tomorrow at 10" or "pay the TNB bill by Friday": what, when it is due, whether it is done and when it was done.', [
+      col("tasks", "Tasks", 'Something to do, such as "call the bank tomorrow at 10" or "pay the TNB bill by Friday": what, whether it is done, its list, when it is due and when it was done.', [
         f("title", "Task", "text", "What needs doing"),
-        f("due", "Due", "datetime", 'When it is due, with a time when one is said: "tomorrow at 10" is tomorrow 10:00; a day alone is that day'),
         f("done", "Done", "boolean", "Whether it is done; false for a new task"),
+        f("list", "List", "text", 'Which list it belongs to, by a name in Lists, e.g. "Work" or "Personal"; "Personal" unless said'),
+        f("due", "Due", "datetime", 'When it is due, with a time when one is said: "tomorrow at 10" is tomorrow 10:00; a day alone is that day'),
         f("done_at", "Done at", "datetime", "When it was done; empty while it is not"),
         notes(),
+      ]),
+      col("lists", "Lists", 'A list tasks are kept in, such as "Work", "Personal" or "Groceries": its name and what it is for.', [
+        f("name", "List", "text", 'The list\'s name, e.g. "Work"'),
+        f("date", "Made", "date", "Day the list was made", now),
+        notes("What the list is for"),
       ]),
     ],
     components: [
@@ -674,6 +709,7 @@ const todoList: DefaultTemplate = {
         page: { valueLabels: "all", height: 72 },
       }),
       c("form", "Add task", { collection: "tasks", submitLabel: "Add task" }),
+      c("form", "Add list", { collection: "lists", submitLabel: "Add list" }),
       c("table", "All tasks", { collection: "tasks", columns: ["due", "title", "done", "done_at", "note"], sort: { field: "due", direction: "asc" } }),
     ],
   },
@@ -914,27 +950,36 @@ const exercise: DefaultTemplate = {
         "Workouts",
         'One training session, such as "leg day, 50 minutes at Anytime Fitness" or "30 minute run": the day, its name, the muscle group, how many minutes, where, and a note. Not a single lift: those go in Lifts.',
         [
-          f("date", "Date", "date", "Day of the session", now),
           f("name", "Workout", "text", 'What the session was called, e.g. "Leg day" or "Morning run"'),
+          f("duration", "Duration", "number", 'Minutes the session took: "an hour" is 60', { unit: "min" }),
           f(
             "muscle_group",
             "Muscle group",
             "select",
             'Which muscle group it trained: "leg day" is Legs, "push day" is Chest, a run or a swim is Cardio',
-            choices(["chest", "Chest"], ["back", "Back"], ["legs", "Legs"], ["shoulders", "Shoulders"], ["arms", "Arms"], ["core", "Core"], ["full_body", "Full body"], ["cardio", "Cardio"]),
+            choices(["chest", "Chest"], ["back", "Back"], ["legs", "Legs"], ["shoulders", "Shoulders"], ["arms", "Arms"], ["core", "Core"], ["full_body", "Full body"], ["cardio", "Cardio"], ["mobility", "Mobility"]),
           ),
-          f("duration", "Duration", "number", 'Minutes the session took: "an hour" is 60', { unit: "min" }),
+          f("date", "Date", "date", "Day of the session", now),
           f("where", "Where", "location", 'Where it was, as said, e.g. "Anytime Fitness Bangsar"; otherwise where the phone was'),
           notes("Anything worth remembering about the session"),
         ],
       ),
-      col("lifts", "Lifts", 'One exercise in a session, such as "bench press 4 sets of 8 at 60 kg": the day, the exercise, sets, reps, the weight, and which workout.', [
-        f("date", "Date", "date", "Day it was done", now),
+      // Shown as Exercises; its key stays `lifts`, which the widgets and apps made from earlier versions read.
+      col("lifts", "Exercises", 'One exercise in a session, such as "bench press 4 sets of 8 at 60 kg": the exercise, sets, reps, the weight, which workout, and the day.', [
         f("exercise", "Exercise", "text", "The exercise, e.g. Bench press"),
         f("sets", "Sets", "number", 'How many sets: "4 by 8" is 4 sets'),
         f("reps", "Reps", "number", 'Reps per set: "4 by 8" is 8 reps'),
         f("weight", "Weight", "number", "Weight lifted per rep in kg", { unit: "kg" }),
         f("workout", "Workout", "text", 'The session it was part of, e.g. "Push day"'),
+        f("date", "Date", "date", "Day it was done", now),
+      ]),
+      col("goals", "Goals", 'Something to train towards, such as "run 5 km under 30 minutes" or "bench 80 kg": the goal, the target, by when, and whether it is reached.', [
+        f("name", "Goal", "text", 'The goal in a few words, e.g. "Bench 80 kg"'),
+        f("target", "Target", "number", "The number to reach, e.g. 80"),
+        f("date", "Set", "date", "The day the goal was set", now),
+        f("by", "By", "date", "The day to reach it by; empty when none was said"),
+        f("reached", "Reached", "boolean", "Whether it is reached; false for a new goal"),
+        notes(),
       ]),
     ],
     components: [
@@ -971,7 +1016,8 @@ const exercise: DefaultTemplate = {
         page: { rows: 10, bare: true },
       }),
       c("form", "Log workout", { collection: "workouts", submitLabel: "Log workout" }),
-      c("form", "Log lift", { collection: "lifts", submitLabel: "Log lift" }),
+      c("form", "Log exercise", { collection: "lifts", submitLabel: "Log exercise" }),
+      c("form", "Add goal", { collection: "goals", submitLabel: "Add goal" }),
       c("table", "All workouts", { collection: "workouts", columns: ["date", "name", "muscle_group", "duration", "where", "note"], sort: { field: "date", direction: "desc" } }),
       c("table", "All lifts", { collection: "lifts", columns: ["date", "exercise", "sets", "reps", "weight", "workout"], sort: { field: "date", direction: "desc" } }),
     ],

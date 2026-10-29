@@ -1,13 +1,5 @@
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  waitForElementToBeRemoved,
-  within,
-} from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 
 import { addFormsFor, DataTables, forgetPickedTables, landed } from "@/features/app/DataTables";
 import type { AppBundle } from "@/lib/api/queries/apps";
@@ -16,6 +8,8 @@ import { formFields } from "@/renderer/views/form";
 import { usePendingStore } from "@/store/pending";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 notifyManager.setNotifyFunction((fn) => act(fn));
 
@@ -29,7 +23,6 @@ const ISO = "2026-10-01T00:00:00Z";
 const C1 = "11111111-1111-4111-8111-111111111111";
 const R1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const R2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const BATCH = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const C2 = "22222222-2222-4222-8222-222222222222";
 
 const field = (key: string, label: string, type: string, options: unknown, position: number) => ({
@@ -94,6 +87,7 @@ let routes: Route[] = [];
 const sent: { path: string; method: string; body: unknown }[] = [];
 
 beforeEach(() => {
+  mockPush.mockClear();
   forgetPickedTables();
   routes = [];
   sent.length = 0;
@@ -149,16 +143,50 @@ function twoTables() {
   return bundle;
 }
 
-describe("My data", () => {
-  it("draws every field as a column, newest first, with the summary's total", async () => {
+describe("Data", () => {
+  it("draws the table as a grid: the ID gutter, the identifying column pinned, every field a column under its type hint", async () => {
     show();
     await screen.findByText("Squat");
+    // Column names alone (the unit is in the cells), each after its type hint.
     expect(screen.getByText("Lift")).toBeTruthy();
     expect(screen.getByText("Weight")).toBeTruthy();
-    expect(screen.getByText("100 kg")).toBeTruthy();
-    expect(screen.getByText("#2")).toBeTruthy();
-    expect(screen.getByText("voice")).toBeTruthy();
-    await waitFor(() => expect(screen.getByTestId("table-sets-count")).toHaveTextContent("2 entries"));
+    expect(screen.getByText("Day")).toBeTruthy();
+    expect(screen.getByText("T", { includeHiddenElements: true })).toBeTruthy();
+    // The scrolling half is the same button for a finger; VoiceOver reads the whole row once, on the pinned half.
+    expect(screen.getByText("100 kg", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText("15 Oct 2026", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Entry 2, Lift: Squat, Weight: 100 kg, Day: 15 Oct 2026" })).toBeTruthy();
+    // The pinned half: the ID and the identifying field, newest insert first.
+    const pinned = within(screen.getByTestId("table-sets-grid-pinned"));
+    expect(pinned.getAllByText(/^#\d$/).map((t) => t.props.children)).toEqual(["#2", "#1"]);
+    expect(pinned.getByText("Squat")).toBeTruthy();
+    // No source column, no "N entries" line: the tab carries the count.
+    expect(screen.queryByText("voice")).toBeNull();
+    expect(screen.queryByText(/entries$/)).toBeNull();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Sets, 2", selected: true })).toBeOnTheScreen());
+  });
+
+  it("opens a row's entry in the record sheet", async () => {
+    show();
+    await screen.findByText("Squat");
+    fireEvent(screen.getByRole("button", { name: /^Entry 2,/ }), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
+    expect(mockPush).toHaveBeenCalledWith(`/record/${R1}?app=gym&table=sets`);
+  });
+
+  it("narrows the rows read so far from the search button, and says when nothing matches", async () => {
+    show();
+    await screen.findByText("Squat");
+    fireEvent.press(screen.getByTestId("table-sets-search"));
+    fireEvent.changeText(screen.getByTestId("table-sets-search-input"), "ben");
+    expect(screen.queryByText("Squat")).toBeNull();
+    expect(screen.getByText("Bench")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("table-sets-search-input"), "deadlift");
+    expect(screen.getByText("Nothing matches.")).toBeTruthy();
+    // Closing the search clears it.
+    fireEvent.press(screen.getByTestId("table-sets-search"));
+    expect(screen.getByText("Squat")).toBeTruthy();
   });
 
   it("lists entries still being saved first: the server's and this phone's own", async () => {
@@ -169,71 +197,15 @@ describe("My data", () => {
         : undefined,
     );
     show();
-    await screen.findByTestId("pending-cap-srv");
-    expect(screen.getByText("Saving… “bench 85”")).toBeTruthy();
+    expect(await screen.findByText("Saving… “bench 85”")).toBeTruthy();
     expect(screen.getByText("Saving… “deadlift 140”")).toBeTruthy();
-  });
-
-  it("deletes the selected rows at once and Undo restores the batch", async () => {
-    // The server's side: deleted rows leave the table until their batch is restored.
-    let gone: string[] = [];
-    routes.push((p, init) => {
-      if (p === `/api/collections/${C1}/records/delete`) {
-        gone = JSON.parse(String(init.body)).ids;
-        return json(200, { batchId: BATCH, count: gone.length });
-      }
-      if (p === "/api/records/restore") {
-        gone = [];
-        return json(200, { restored: 1 });
-      }
-      if (p === `/api/collections/${C1}/rows`)
-        return json(200, { ...ROWS, rows: ROWS.rows.filter((r) => !gone.includes(r.id)) });
-      if (p === `/api/collections/${C1}/summary`) return json(200, { total: 2 - gone.length, pending: [] });
-      return undefined;
-    });
-    show();
-    await screen.findByText("Squat");
-    fireEvent.press(screen.getByTestId(`row-${R1}`));
-    expect(screen.getByTestId(`row-${R1}`).props.accessibilityState).toMatchObject({ selected: true });
-    expect(screen.getByTestId("table-sets-count")).toHaveTextContent("1 selected");
-    fireEvent.press(screen.getByTestId("table-sets-delete"));
-    // Gone from the table before the server answers; Undo is offered until dismissed. The rows are hidden only after
-    // the delete's onMutate awaits cancelQueries, so the first check sees them; waitForElementToBeRemoved retries
-    // cheaply, where a failed `expect(element).toBeNull()` pretty-prints the whole rendered tree on every poll
-    // (hundreds of ms, seconds under a loaded run, which is what pushed this test past jest's 5 s).
-    await waitForElementToBeRemoved(() => screen.queryByText("Squat"));
-    const banner = await screen.findByTestId("table-sets-undo");
-    expect(within(banner).getByText("1 entry deleted")).toBeTruthy();
-    await waitFor(() => expect(posts(`/api/collections/${C1}/records/delete`)).toHaveLength(1));
-    expect(posts(`/api/collections/${C1}/records/delete`)[0].body).toEqual({ ids: [R1] });
-
-    fireEvent.press(within(banner).getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(posts("/api/records/restore")).toHaveLength(1));
-    expect(posts("/api/records/restore")[0].body).toEqual({ batchId: BATCH });
-    expect(screen.queryByTestId("table-sets-undo")).toBeNull();
-    await screen.findByText("Squat");
-    await waitFor(() => expect(screen.getByTestId("table-sets-count")).toHaveTextContent("2 entries"));
-  });
-
-  it("brings the rows back and offers no Undo when the delete is refused", async () => {
-    routes.push((p) =>
-      p === `/api/collections/${C1}/records/delete`
-        ? json(400, { error: "ids must be a list of entry ids" })
-        : undefined,
-    );
-    show();
-    await screen.findByText("Squat");
-    fireEvent.press(screen.getByTestId(`row-${R1}`));
-    fireEvent.press(screen.getByTestId("table-sets-delete"));
-    await screen.findByText("ids must be a list of entry ids");
-    expect(screen.queryByTestId("table-sets-undo")).toBeNull();
-    await screen.findByText("Squat");
   });
 
   it("adds an entry: empty is refused inline, a wrong number says how to fix it, a good one is posted", async () => {
     routes.push((p) => (p === "/api/records" ? json(200, { ok: true, id: "new" }) : undefined));
     show();
     await screen.findByText("Squat");
+    expect(screen.getByRole("button", { name: "Add row" })).toBeTruthy();
     fireEvent.press(screen.getByTestId("table-sets-add"));
     const form = "table-sets-form";
     fireEvent.press(screen.getByTestId(`${form}-submit`));
@@ -286,73 +258,34 @@ describe("My data", () => {
     expect(await screen.findByText("Sets did not load")).toBeTruthy();
   });
 
-  it("shows one table at a time when the app has more, the first at first, and keeps the one picked", async () => {
+  it("shows one table at a time as underline tabs with their counts, the first at first, and keeps the one picked", async () => {
     const bundle = twoTables();
     const view = show(bundle);
     await screen.findByText("Squat");
-    expect(screen.getByRole("tab", { name: "Sets", selected: true })).toBeOnTheScreen();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Sets, 2", selected: true })).toBeOnTheScreen());
+    expect(screen.getByRole("tab", { name: "Runs, 1", selected: false })).toBeOnTheScreen();
     expect(screen.queryByTestId("table-runs")).toBeNull();
-    fireEvent.press(screen.getByTestId("data-table-pick-runs"));
+    fireEvent.press(screen.getByTestId("tab-runs"));
     expect(await screen.findByText("5 km")).toBeOnTheScreen();
-    expect(screen.getByRole("tab", { name: "Runs", selected: true })).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "Runs, 1", selected: true })).toBeOnTheScreen();
     expect(screen.queryByTestId("table-sets")).toBeNull();
-    // "Add Entry" adds to the table shown.
-    expect(within(screen.getByTestId("table-runs")).getByText("Runs")).toBeOnTheScreen();
-    // Back on My data later, the app shows the table picked last.
+    // Back on Data later, the app shows the table picked last.
     view.unmount();
     show(bundle);
     expect(await screen.findByText("5 km")).toBeOnTheScreen();
-  });
-
-  it("keeps a table's Undo across switching to another table and back", async () => {
-    let gone: string[] = [];
-    const bundle = twoTables();
-    routes.unshift((p, init) => {
-      if (p === `/api/collections/${C1}/records/delete`) {
-        gone = JSON.parse(String(init.body)).ids;
-        return json(200, { batchId: BATCH, count: gone.length });
-      }
-      if (p === "/api/records/restore") {
-        gone = [];
-        return json(200, { restored: 1 });
-      }
-      if (p === `/api/collections/${C1}/rows`)
-        return json(200, { ...ROWS, rows: ROWS.rows.filter((r) => !gone.includes(r.id)) });
-      return undefined;
-    });
-    show(bundle);
-    await screen.findByText("Squat");
-    fireEvent.press(screen.getByTestId(`row-${R1}`));
-    fireEvent.press(screen.getByTestId("table-sets-delete"));
-    await screen.findByTestId("table-sets-undo");
-    await waitFor(() => expect(posts(`/api/collections/${C1}/records/delete`)).toHaveLength(1));
-
-    fireEvent.press(screen.getByTestId("data-table-pick-runs"));
-    expect(await screen.findByText("5 km")).toBeOnTheScreen();
-    // Sets is hidden, from sight and from VoiceOver, while Runs is shown.
-    expect(screen.queryByTestId("table-sets")).toBeNull();
-    expect(screen.queryByTestId("table-sets-undo")).toBeNull();
-
-    fireEvent.press(screen.getByTestId("data-table-pick-sets"));
-    const banner = await screen.findByTestId("table-sets-undo");
-    expect(within(banner).getByText("1 entry deleted")).toBeTruthy();
-    fireEvent.press(within(banner).getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(posts("/api/records/restore")).toHaveLength(1));
-    expect(posts("/api/records/restore")[0].body).toEqual({ batchId: BATCH });
-    await screen.findByText("Squat");
   });
 
   it("opens on the table a link names over the one picked last, and keeps it as the pick", async () => {
     const bundle = twoTables();
     const view = show(bundle);
     await screen.findByText("Squat");
-    fireEvent.press(screen.getByTestId("data-table-pick-runs"));
+    fireEvent.press(screen.getByTestId("tab-runs"));
     expect(await screen.findByText("5 km")).toBeOnTheScreen();
     view.unmount();
-    // Home's Today card links to Sets: My data opens there although Runs was picked.
+    // Home's band links to Sets: Data opens there although Runs was picked.
     const linked = show(bundle, "sets");
     expect(await screen.findByText("Squat")).toBeOnTheScreen();
-    expect(screen.getByRole("tab", { name: "Sets", selected: true })).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: /^Sets/, selected: true })).toBeOnTheScreen();
     linked.unmount();
     show(bundle);
     expect(await screen.findByText("Squat")).toBeOnTheScreen();
@@ -362,18 +295,12 @@ describe("My data", () => {
     const bundle = twoTables();
     const view = show(bundle);
     await screen.findByText("Squat");
-    fireEvent.press(screen.getByTestId("data-table-pick-runs"));
+    fireEvent.press(screen.getByTestId("tab-runs"));
     expect(await screen.findByText("5 km")).toBeOnTheScreen();
     view.unmount();
     show(bundle, "gone");
     expect(await screen.findByText("5 km")).toBeOnTheScreen();
-    expect(screen.getByRole("tab", { name: "Runs", selected: true })).toBeOnTheScreen();
-  });
-
-  it("has no table picker for an app with one table", async () => {
-    show();
-    await screen.findByText("Squat");
-    expect(screen.queryByTestId("data-tables-picker")).toBeNull();
+    expect(screen.getByRole("tab", { name: /^Runs/, selected: true })).toBeOnTheScreen();
   });
 
   it("says when an app has no tables", () => {

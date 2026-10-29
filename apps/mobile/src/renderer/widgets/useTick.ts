@@ -27,7 +27,7 @@ export function useTick(
       if (!rule) return;
       const done = !item.done;
       const data = done ? donePatch(rule, doneAtNow()) : undonePatch(rule);
-      mutate({ id: item.id, collectionId, data, item: flagItem(rule, data) });
+      mutate({ id: item.id, collectionId, data, item: flagItem(rule, data), intent: "tick" });
     },
     [mutate, collectionId, rule],
   );

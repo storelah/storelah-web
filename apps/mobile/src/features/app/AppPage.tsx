@@ -1,8 +1,8 @@
 // One app's page (web apps/[slug]/page.tsx + AppView.tsx): the bundle from GET /api/apps/:slug, the app's palette on
 // its components (the canvas stays white), the bar ("‹ Apps", the name, the Settings button) and the view itself, its
 // cards stacked under the bar, in a plain ScrollView padded clear of the floating dock. While the page is focused the
-// capture dock files into this app, and the dock's Data button beside the pill (store/app-page.ts) switches it to Data
-// and back. Three views: Overview, Data, Settings; an old link to Recordings opens the Overview.
+// capture dock files into this app. Three views: Overview and Data, switched by the "Overview | Data" control under
+// the bar, and Settings behind the bar's gear; an old link to Recordings opens the Overview.
 import { Stack, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, type ReactElement } from "react";
@@ -17,8 +17,8 @@ import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
+import { Segmented } from "@/renderer/blocks/Segmented";
 import { TileRegistryContext } from "@/renderer/tile-registry";
-import { useAppPageClaim } from "@/store/app-page";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
@@ -41,6 +41,12 @@ export type PageView = (typeof PAGE_VIEWS)[number];
 export function parseView(raw: string | string[] | undefined): PageView {
   return PAGE_VIEWS.find((v) => v === raw) ?? "overview";
 }
+
+/** The control under the bar: the Overview and the tables' Data (Settings is the bar's gear). */
+const SWITCH = [
+  { value: "overview", label: "Overview" },
+  { value: "data", label: "Data" },
+] as const satisfies { value: PageView; label: string }[];
 
 function Loading() {
   return (
@@ -110,9 +116,6 @@ export function AppPage({
     () => <SettingsButton on={settings} onPress={() => onView(settings ? "overview" : "structure")} />,
     [settings, onView],
   );
-  // The dock's Data button: Data, or back to the Overview from it.
-  const toggleData = useCallback(() => onView(view === "data" ? "overview" : "data"), [view, onView]);
-  useAppPageClaim(app ? slug : "", view === "data", toggleData);
 
   const screen = (
     <Stack.Screen
@@ -192,6 +195,9 @@ export function AppPage({
           >
             <View ref={content} collapsable={false} style={styles.content}>
               {hasTop ? top : null}
+              {bundle && !settings ? (
+                <Segmented options={SWITCH} value={view as "overview" | "data"} onChange={onView} testID="app-view-switch" />
+              ) : null}
               {bundle ? (
                 <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
                   <ViewBody

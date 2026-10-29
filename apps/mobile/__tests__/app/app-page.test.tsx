@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { useEffect, type ReactElement, type ReactNode } from "react";
 import { Switch } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -8,7 +8,6 @@ import AppScreen from "../../app/(tabs)/apps/[slug]";
 import { parseView } from "@/features/app/AppPage";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
-import { useAppPageStore } from "@/store/app-page";
 import { useDockTargetStore } from "@/store/dock-target";
 
 /**
@@ -179,7 +178,6 @@ beforeEach(() => {
   mockOptions = {};
   (useSession as jest.Mock).mockReturnValue({ state: "ready" });
   useDockTargetStore.setState({ appId: null });
-  useAppPageStore.setState({ front: null });
 });
 afterEach(() => client?.clear());
 
@@ -257,28 +255,31 @@ describe("app page frame", () => {
     expect(screen.getByTestId("app-appearance")).toBeTruthy();
   });
 
-  it("offers the dock's Data button while focused: Data, then back to the Overview, handed back on blur", async () => {
+  it("switches Overview and Data with the control under the bar, which Settings leaves out", async () => {
     respond(200, bundle());
     const { rerender } = show();
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
-    await waitFor(() => expect(useAppPageStore.getState().front).toMatchObject({ slug: "gym", data: false }));
-    act(() => useAppPageStore.getState().front?.toggleData());
+    const switcher = within(screen.getByTestId("app-view-switch"));
+    expect(switcher.getByRole("tab", { name: "Overview" }).props.accessibilityState).toMatchObject({ selected: true });
+    fireEvent(switcher.getByRole("tab", { name: "Data" }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
     expect(mockSetParams).toHaveBeenLastCalledWith({ view: "data", table: undefined });
     mockParams = { slug: "gym", view: "data" };
     rerender(<Page />);
-    await waitFor(() => expect(useAppPageStore.getState().front?.data).toBe(true));
-    act(() => useAppPageStore.getState().front?.toggleData());
+    const onData = within(screen.getByTestId("app-view-switch"));
+    expect(onData.getByRole("tab", { name: "Data" }).props.accessibilityState).toMatchObject({ selected: true });
+    fireEvent(onData.getByRole("tab", { name: "Overview" }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
     expect(mockSetParams).toHaveBeenLastCalledWith({ view: undefined, table: undefined });
-    act(() => mockBlur());
-    expect(useAppPageStore.getState().front).toBeNull();
+    mockParams = { slug: "gym", view: "structure" };
+    rerender(<Page />);
+    await screen.findByTestId("structure-view");
+    expect(screen.queryByTestId("app-view-switch")).toBeNull();
   });
 
   it("shows Data and Settings from the bundle", async () => {
     mockParams = { slug: "gym", view: "data" };
     respond(200, bundle());
     const { rerender } = show();
-    await screen.findByText("3 entries");
-    expect(screen.getByText("Bench")).toBeTruthy();
+    expect(await screen.findByText("Bench")).toBeTruthy();
     mockParams = { slug: "gym", view: "structure" };
     rerender(<Page />);
     expect(screen.getByText("Lift")).toBeTruthy();
@@ -350,7 +351,6 @@ describe("app page frame", () => {
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
     expect(screen.getByTestId("read-only-notice")).toBeTruthy();
     expect(settingsButton()).toBeTruthy();
-    await waitFor(() => expect(useAppPageStore.getState().front?.slug).toBe("gym"));
     mockParams = { slug: "gym", view: "structure" };
     rerender(<Page />);
     await screen.findByTestId("structure-view");
@@ -359,7 +359,7 @@ describe("app page frame", () => {
     expect(screen.queryByText("App Colour")).toBeNull();
     mockParams = { slug: "gym", view: "data" };
     rerender(<Page />);
-    await screen.findByText("3 entries");
+    await screen.findByText("Bench");
   });
 
   it("says when the app is not there", async () => {

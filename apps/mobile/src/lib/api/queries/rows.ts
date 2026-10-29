@@ -1,4 +1,5 @@
 import { useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
@@ -95,4 +96,25 @@ export function hideRows(client: QueryClient, ids: readonly string[]): [readonly
 /** Puts back what `hideRows` returned. */
 export function restoreRows(client: QueryClient, snapshot: [readonly unknown[], Rows | undefined][]): void {
   for (const [key, data] of snapshot) client.setQueryData(key, data);
+}
+
+/** The most pages useRecordRow reads to find an entry that is not on the ones already loaded. */
+const FIND_PAGES = 20;
+
+/**
+ * One entry of a collection, as its table's pages hold it (so an edit made anywhere shows here at once): found in the
+ * cached pages, reading the next ones until it turns up (an open to-do far down a long table) or the table ends.
+ * `missing` once every page is read without it (deleted meanwhile).
+ */
+export function useRecordRow(collectionId: string, id: string) {
+  const query = useCollectionRows(collectionId);
+  const rows = flattenRows(query.data);
+  const row = rows.find((r) => r.id === id) ?? null;
+  const pages = query.data?.pages.length ?? 0;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  useEffect(() => {
+    if (!row && hasNextPage && !isFetchingNextPage && pages < FIND_PAGES) void fetchNextPage();
+  }, [row, hasNextPage, isFetchingNextPage, pages, fetchNextPage]);
+  const searching = !row && (query.isPending || hasNextPage === true) && pages < FIND_PAGES;
+  return { row, loading: searching, missing: !row && !searching, error: query.error };
 }

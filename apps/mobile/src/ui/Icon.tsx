@@ -9,10 +9,13 @@ import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
 import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
+import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
+import CheckmarkSquare02Icon from "@hugeicons/core-free-icons/CheckmarkSquare02Icon";
 import CircleIcon from "@hugeicons/core-free-icons/CircleIcon";
+import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 import Comment01Icon from "@hugeicons/core-free-icons/Comment01Icon";
 import DashboardSquare01Icon from "@hugeicons/core-free-icons/DashboardSquare01Icon";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
@@ -37,6 +40,7 @@ import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
 import Sent02Icon from "@hugeicons/core-free-icons/Sent02Icon";
 import Share01Icon from "@hugeicons/core-free-icons/Share01Icon";
+import Tag01Icon from "@hugeicons/core-free-icons/Tag01Icon";
 import TextFontIcon from "@hugeicons/core-free-icons/TextFontIcon";
 import GridTableIcon from "@hugeicons/core-free-icons/GridTableIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
@@ -56,12 +60,15 @@ export const ICONS = {
   arrowDown: ArrowDown02Icon,
   arrowUpRight: ArrowUpRight01Icon,
   back: ArrowLeft01Icon,
+  calendar: Calendar03Icon,
   check: Tick02Icon,
+  checkbox: CheckmarkSquare02Icon,
   checkCircle: CheckmarkCircle02Icon,
   chevronDown: ArrowDown01Icon,
   chevronRight: ArrowRight01Icon,
   chats: Comment01Icon,
   circle: CircleIcon,
+  clock: Clock01Icon,
   close: Cancel01Icon,
   delete: Delete02Icon,
   drag: DragDropVerticalIcon,
@@ -90,6 +97,7 @@ export const ICONS = {
   share: Share01Icon,
   signOut: Logout01Icon,
   table: GridTableIcon,
+  tag: Tag01Icon,
   text: TextFontIcon,
   undo: Undo02Icon,
   voice: VoiceIcon,

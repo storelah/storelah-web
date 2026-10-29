@@ -154,13 +154,15 @@ describe("total", () => {
     expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
   });
 
-  it("on Home: the figure, spending up in red, the budget bar and its line", () => {
+  it("on Home: the figure, spending up in red and the budget bar, with no line under it", () => {
     draw(expenses, cfg, data, { home: true, title: "Spent this month" });
     expect(screen.getByText("Spent this month")).toBeOnTheScreen();
     expect(screen.getByTestId("stat-value")).toHaveTextContent("RM 1,284");
     expect(screen.getByTestId("trend-pct")).toHaveStyle({ color: COLORS.bad });
     expect(screen.getByTestId("glance-trend-up")).toBeOnTheScreen();
-    expect(screen.getByTestId("stat-subtitle")).toHaveTextContent("of RM 3,000 · 10 days left");
+    expect(screen.getByTestId("progress-bar")).toBeOnTheScreen();
+    // The bar already draws the share of the budget: nothing under it says it again.
+    expect(screen.queryByTestId("stat-subtitle")).toBeNull();
   });
 
   it("on the page: the month as its title, ' spent' after the figure and what is left", () => {
@@ -406,7 +408,8 @@ describe("item_board", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toMatch(/\/api\/records\/t2$/);
     expect(init.method).toBe("PATCH");
-    const body = JSON.parse(String(init.body)) as { data: Record<string, unknown> };
+    const body = JSON.parse(String(init.body)) as { data: Record<string, unknown>; intent?: string };
+    expect(body.intent).toBe("tick");
     expect(body.data.done).toBe(true);
     expect(typeof body.data.done_at).toBe("string");
   });
