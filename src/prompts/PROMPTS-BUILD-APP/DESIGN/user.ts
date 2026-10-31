@@ -8,12 +8,19 @@ import { localToday } from "@/lib/format";
 
 export const designUserPrompt = (request: string, today = localToday()) => `Today is ${today}.\nDesign an app for this request:\n"""${request}"""`;
 
-/** A kept card as the prompt shows it: its title, then the number the person may set (a limit or a goal) and its value. */
-type KeptCard = { title: string; limit?: number; goal?: number; period?: string };
+/** A kept card as the prompt shows it: its title, then the number the person may set (a limit, a goal or a cost) and its value. */
+type KeptCard = { title: string; limit?: number; goal?: number; cost?: number; period?: string };
 
 const keptCard = (k: KeptCard) => {
   const per = k.period ? ` for the ${k.period}` : "";
-  const n = k.limit !== undefined ? `: limit${per} ${k.limit}` : k.goal !== undefined ? `: goal${per} ${k.goal}` : "";
+  const n =
+    k.limit !== undefined
+      ? `: limit${per} ${k.limit}`
+      : k.goal !== undefined
+        ? `: goal${per} ${k.goal}`
+        : k.cost !== undefined
+          ? `: cost${per} ${k.cost}`
+          : "";
   return `- "${k.title}"${n}`;
 };
 
@@ -27,9 +34,9 @@ have their columns, so do not add components that repeat them, and no other card
 goal over the same amount and period. Cards that measure something else are welcome: another field, one category,
 another period (a goal for food alone, minutes a week, today's ceiling):
 ${kept.map(keptCard).join("\n")}
-When the person's request names their own number for one of these (their budget, their weekly goal), put it in "kept" as
-{"title": <the card's title>, "limit": <number>} or {"title": <title>, "goal": <number>}: cards with the same limit take it
-together. Leave "kept" out when the request names no such number.
+When the person's request names their own number for one of these (their budget, their weekly goal, what they pay for it), put
+it in "kept" as {"title": <the card's title>, "limit": <number>}, {"title": <title>, "goal": <number>} or {"title": <title>,
+"cost": <number>}: cards with the same limit take it together. Leave "kept" out when the request names no such number.
 `;
 
 /**

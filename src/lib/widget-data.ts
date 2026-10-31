@@ -8,32 +8,39 @@
  * Windows, by kind:
  *  - total: the period (default month) and, with compare, the previous period to the same day; count = entries in it;
  *  - daily_bars: the last `days` (default 7) days, today last;
- *  - group_share: the period's groups, largest first (at most 50), and the period's exact total;
+ *  - group_share: the period's groups, largest first or most frequent first (at most 50), each with its count and
+ *    latest day, and the period's exact total;
  *  - entries: the newest 50 by the collection's date, how many there are in all, and `related` counts per day shown;
- *  - open_items / item_board: up to 50 open to-dos (soonest due first) and the 20 newest done;
- *  - week_bars / week_days: this week, Monday to Sunday (week_bars: previous = last week to the same day);
+ *  - open_items / item_board: up to 50 open to-dos (soonest due first) and the 20 newest done; an open_items list with
+ *    a period only those due by its end, with waitingDays only those added before it, longest waiting first;
+ *  - week_bars / week_days: this week, Monday to Sunday (week_bars: previous = last week to the same day; week_days
+ *    with a weekly streak reads the 51 weeks before too);
  *  - heatmap: this week and the 51 before it (52 columns);
- *  - top_values: each group's best value, up to 20.
+ *  - top_values: each group's best value, up to 20;
+ *  - progress: the 5 groups with the most entries over the weeks drawn, each its figure per week;
+ *  - cost_per_use: the days of the period so far (default month) with an entry.
  */
 import { localDayOf } from "@storelah/shared/clock";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { DayRange } from "@storelah/shared/records/shape";
 import type { WidgetData } from "@storelah/shared/widgets/data";
+import { addedBefore, dueBefore, progressRange, progressWeeks, weekStreak } from "@storelah/shared/widgets/derive";
 import type { LoadCtx } from "@/components/renderer/views/view";
 import { addLocalDays } from "@/lib/format";
 import {
   countRecords,
   dayBuckets,
   groupMaxRows,
+  groupStats,
   itemRows,
+  progressRows,
   rangeValue,
   relatedDayCounts,
-  seriesData,
   streakDays,
   tablePage,
   type DayBucket,
 } from "@/lib/records";
-import { MAX_VALUE_BUCKETS, periodRange, previousPeriodToDate } from "@/lib/records-shape";
+import { periodRange, previousPeriodToDate } from "@/lib/records-shape";
 
 /** Most entries an entries widget reads (the most a surface lists). */
 export const WIDGET_ENTRY_ROWS = 50;
@@ -70,10 +77,10 @@ export async function widgetData(ctx: LoadCtx<WidgetConfig>): Promise<WidgetData
       const range = cfg.period ? periodRange(cfg.period, 0, today) : null;
       const aggregate = cfg.aggregate ?? "count";
       const [groups, total] = await Promise.all([
-        seriesData(
+        groupStats(
           tenantId,
           col,
-          { x: { field: cfg.groupBy!, bucket: "value" }, y: { aggregate, field: aggregate === "count" ? undefined : cfg.field }, order: "value_desc", limit: MAX_VALUE_BUCKETS, period: cfg.period },
+          { groupBy: cfg.groupBy!, aggregate, field: aggregate === "count" ? undefined : cfg.field, dateField: cfg.dateField, range, order: cfg.rank },
           filters,
         ),
         aggregate === "max" ? Promise.resolve(null) : value(range),
@@ -97,7 +104,15 @@ export async function widgetData(ctx: LoadCtx<WidgetConfig>): Promise<WidgetData
       const { items, total, any } = await itemRows(
         tenantId,
         col,
-        { titleField: cfg.titleField!, dueField: cfg.dueField!, doneField: cfg.doneField!, doneAtField: cfg.doneAtField, done: cfg.kind === "open_items" ? 0 : undefined },
+        {
+          titleField: cfg.titleField!,
+          dueField: cfg.dueField!,
+          doneField: cfg.doneField!,
+          doneAtField: cfg.doneAtField,
+          done: cfg.kind === "open_items" ? 0 : undefined,
+          dueBefore: dueBefore(cfg, today),
+          addedBefore: addedBefore(cfg, today),
+        },
         filters,
       );
       return { kind: cfg.kind, items, total, any };
@@ -108,6 +123,15 @@ export async function widgetData(ctx: LoadCtx<WidgetConfig>): Promise<WidgetData
       return { kind: "week_bars", days: d, previous };
     }
     case "week_days": {
+      // A weekly streak reads the 51 weeks before this one too, in the same read as this week's days.
+      if (cfg.status === "week_streak") {
+        const [history, streak] = await Promise.all([
+          days({ from: addLocalDays(week.from, -7 * HEATMAP_WEEKS_BEFORE), to: addLocalDays(today, 1) }),
+          streakDays(tenantId, col, { dateField }, filters),
+        ]);
+        const d = history.filter((b) => b.day >= week.from && b.day < week.to);
+        return { kind: "week_days", days: d, streak, weeks: weekStreak(today, history, cfg.goal ?? 1) };
+      }
       const [d, streak] = await Promise.all([days(week), streakDays(tenantId, col, { dateField }, filters)]);
       return { kind: "week_days", days: d, streak };
     }
@@ -115,5 +139,22 @@ export async function widgetData(ctx: LoadCtx<WidgetConfig>): Promise<WidgetData
       return { kind: "heatmap", days: await days({ from: addLocalDays(week.from, -7 * HEATMAP_WEEKS_BEFORE), to: addLocalDays(today, 1) }) };
     case "top_values":
       return { kind: "top_values", tops: await groupMaxRows(tenantId, col, { groupBy: cfg.groupBy!, field: cfg.field!, dateField }, filters) };
+    case "progress": {
+      const range = progressRange(today, progressWeeks(cfg));
+      const aggregate = cfg.aggregate ?? "count";
+      const lines = await progressRows(
+        tenantId,
+        col,
+        { groupBy: cfg.groupBy!, aggregate, field: aggregate === "count" ? undefined : cfg.field, detailField: cfg.detailField, dateField, range },
+        filters,
+      );
+      return { kind: "progress", lines };
+    }
+    case "cost_per_use": {
+      // The days so far: a period's days still to come hold no use yet.
+      const range = periodRange(cfg.period ?? "month", 0, today)!;
+      const to = range.to < addLocalDays(today, 1) ? range.to : addLocalDays(today, 1);
+      return { kind: "cost_per_use", used: (await days({ from: range.from, to })).filter((b) => b.count > 0).length };
+    }
   }
 }

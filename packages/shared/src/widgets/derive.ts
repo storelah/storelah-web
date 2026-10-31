@@ -1,18 +1,19 @@
 /**
- * The numbers a widget shows that its data does not hold as is: a trend, a daily limit, a budget's share, a streak,
- * a week's days, a heatmap's columns, personal bests, an entry list's day groups. Pure functions of (config, data,
- * today), so both apps and the template previews derive the same figures, and the tests pin them without a renderer.
+ * The numbers a widget shows that its data does not hold as is: a trend, a daily limit, a budget's share, a streak of
+ * days or of weeks, a week's days, a heatmap's columns (or a calendar month), personal bests, a progress line's weeks,
+ * a cost per use, an entry list's day groups, how long ago something was. Pure functions of (config, data, today), so
+ * both apps and the template previews derive the same figures, and the tests pin them without a renderer.
  * Every day is a local YYYY-MM-DD string in the app time zone; `now` is the app zone's wall clock "YYYY-MM-DDTHH:MM"
  * (render/due.ts appNow).
  */
-import { addDays, APP_TZ, localIso, MONTH_NAMES } from "../clock";
+import { addDays, APP_TZ, localDayOf, localIso, MONTH_NAMES } from "../clock";
 import { formatDate, MONTHS, WEEKDAYS } from "../format";
-import type { DayBucket, SeriesPoint, TableRow } from "../records/component-data";
-import type { DayRange } from "../records/shape";
+import type { DayBucket, SeriesPoint, Streak, TableRow } from "../records/component-data";
+import { periodRange, type DayRange } from "../records/shape";
 import type { WidgetConfig } from "../registry/types/widget";
 import { heatLevel, heatThresholds } from "../render/heat-scale";
 import { compareChip } from "../render/summary";
-import type { ItemRow, TopValue, WidgetData } from "./data";
+import type { GroupPoint, ItemRow, ProgressLine, ProgressPoint, TopValue, WidgetData } from "./data";
 import { surfaceOf } from "./surface";
 
 const dayNumber = (day: string) => Date.parse(`${day.slice(0, 10)}T00:00:00Z`) / 86_400_000;
@@ -142,32 +143,83 @@ export function weekTotal(days: { value: number }[]): number {
   return round2(days.reduce((sum, d) => sum + d.value, 0));
 }
 
-/** "4-day streak", or null below `min` days. */
-export function streakLabel(n: number, min = 2): string | null {
-  return n >= Math.max(1, min) ? `${n}-day streak` : null;
+/** "4-day streak" ("3-week streak" by weeks), or null below `min`. */
+export function streakLabel(n: number, min = 2, unit: "day" | "week" = "day"): string | null {
+  return n >= Math.max(1, min) ? `${n}-${unit} streak` : null;
+}
+
+/**
+ * Weeks in a row (Monday to Sunday) with at least `goal` days that had an entry, from per-day buckets, counted as a
+ * streak of days is: `current` runs to this week when it has reached the goal, else to last week (this one can still
+ * make it); `best` is the longest run in the buckets; `lastDay` the Monday of the latest week that reached it.
+ */
+export function weekStreak(today: string, buckets: DayBucket[], goal: number): Streak {
+  const days = new Map<string, number>();
+  for (const b of buckets) {
+    if (!(b.count > 0) || b.day > today) continue;
+    const monday = mondayOf(b.day);
+    days.set(monday, (days.get(monday) ?? 0) + 1);
+  }
+  const met = [...days]
+    .filter(([, n]) => n >= Math.max(1, goal))
+    .map(([monday]) => monday)
+    .sort();
+  const runs: { stop: string; len: number }[] = [];
+  for (const monday of met) {
+    const last = runs[runs.length - 1];
+    if (last && addDays(last.stop, 7) === monday) {
+      last.stop = monday;
+      last.len++;
+    } else runs.push({ stop: monday, len: 1 });
+  }
+  const lastWeek = addDays(mondayOf(today), -7);
+  return {
+    current: Math.max(0, ...runs.filter((r) => r.stop >= lastWeek).map((r) => r.len)),
+    best: Math.max(0, ...runs.map((r) => r.len)),
+    lastDay: runs.length ? runs[runs.length - 1].stop : null,
+  };
 }
 
 /**
  * The largest `top` groups, largest first (ties by label), each with its share of the total of every group ("40%")
  * and its bar's length against the largest (`ratio`, 0..1). The rest are left out, not folded into an "Other" bar,
- * so the shares of the shown groups can add up to less than 100%. Groups of 0 or less are left out.
+ * so the shares of the shown groups can add up to less than 100%. Groups of 0 or less are left out. Ranked by `count`
+ * (the most frequent first, then the largest), a group counts while it holds any entry. Each keeps its count and its
+ * latest day as the read gave them.
  */
 export function groupShare(
-  groups: SeriesPoint[],
+  groups: (SeriesPoint | GroupPoint)[],
   top = 4,
-): { label: string; value: number; share: string; ratio: number }[] {
-  const positive = groups.filter((g) => g.value > 0);
-  const total = positive.reduce((sum, g) => sum + g.value, 0);
-  const sorted = [...positive]
-    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+  rank: "value" | "count" = "value",
+): { label: string; value: number; share: string; ratio: number; count: number; last: string | null }[] {
+  const countOf = (g: SeriesPoint | GroupPoint) => ("count" in g ? (g.count ?? 0) : 0);
+  const kept = groups.filter((g) => g.value > 0 || (rank === "count" && countOf(g) > 0));
+  const total = kept.reduce((sum, g) => sum + Math.max(0, g.value), 0);
+  const sorted = [...kept]
+    .sort(
+      (a, b) => (rank === "count" ? countOf(b) - countOf(a) : 0) || b.value - a.value || a.label.localeCompare(b.label),
+    )
     .slice(0, Math.max(0, top));
-  const max = sorted[0]?.value ?? 0;
+  const max = Math.max(0, ...sorted.map((g) => g.value));
   return sorted.map((g) => ({
     label: g.label,
     value: g.value,
-    share: `${Math.round((g.value / total) * 100)}%`,
-    ratio: max > 0 ? g.value / max : 0,
+    share: `${total > 0 ? Math.round((Math.max(0, g.value) / total) * 100) : 0}%`,
+    ratio: max > 0 ? Math.max(0, g.value) / max : 0,
+    count: countOf(g),
+    last: ("last" in g ? g.last : null) ?? null,
   }));
+}
+
+/** How often something came up, in words: "once", "twice", "9 times". */
+export function timesText(n: number): string {
+  return n === 1 ? "once" : n === 2 ? "twice" : `${n} times`;
+}
+
+/** How long ago a day was, in words: "Today", "Yesterday", "11 days ago" (a day to come reads as today). */
+export function agoText(today: string, day: string): string {
+  const n = daysBetween(day, today);
+  return n <= 0 ? "Today" : n === 1 ? "Yesterday" : `${n} days ago`;
 }
 
 /** A to-do's due moment for sorting: undated last. */
@@ -251,9 +303,11 @@ export function openItemsFromRows(
   cfg: { titleField: string; dueField: string; doneField: string; doneAtField?: string },
   dueType: string | undefined,
   except: ReadonlySet<string> = new Set(),
+  /** Only those due before this local day (dueBefore: a list of what is due by the end of its period). */
+  before: string | null = null,
 ): ItemRow[] {
   const out: ItemRow[] = [];
-  for (const { id, data } of rows) {
+  for (const { id, data, createdAt } of rows) {
     if (except.has(id) || data[cfg.doneField] === true) continue;
     const raw = data[cfg.dueField];
     let due: string | null = null;
@@ -266,50 +320,80 @@ export function openItemsFromRows(
         time = local.slice(11, 16);
       } else due = raw.slice(0, 10);
     }
-    out.push({ id, title: data[cfg.titleField], due, time, done: false, doneAt: null });
+    if (before && !(due && due < before)) continue;
+    out.push({ id, title: data[cfg.titleField], due, time, done: false, doneAt: null, added: createdAt ?? null });
   }
   return out;
 }
 
-export type BoardSectionKey = "overdue" | "today" | "tomorrow" | "later" | "done";
+/**
+ * The local day (exclusive) a to-do list's to-dos are due before: the end of its `period` (an open_items list of
+ * today's: tomorrow), so the earlier ones roll in; null for a list of every open one.
+ */
+export function dueBefore(cfg: Pick<WidgetConfig, "kind" | "period">, today: string): string | null {
+  if (cfg.kind !== "open_items" || !cfg.period) return null;
+  return periodRange(cfg.period, 0, today)?.to ?? null;
+}
 
 /**
- * A to-do board's sections for one segment, in order, empty ones left out. today: overdue, then due today. upcoming:
- * due tomorrow, then later (undated ones last). done: every done one, most recently done first. Open sections are
- * soonest first.
+ * The local day (exclusive) a waiting list's to-dos were added before: `waitingDays` days before today, so "added 8
+ * days ago" is the newest a 7-day list holds; null without waitingDays.
+ */
+export function addedBefore(cfg: Pick<WidgetConfig, "waitingDays">, today: string): string | null {
+  return cfg.waitingDays ? addDays(today, -cfg.waitingDays) : null;
+}
+
+/** A waiting list's open to-dos, longest waiting first (by when each was added; none known last), ties by id. */
+export function waitingItems(items: ItemRow[]): ItemRow[] {
+  const at = (i: ItemRow) => instantMs(i.added) ?? Infinity;
+  return items.filter((i) => !i.done).sort((a, b) => at(a) - at(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** How long a to-do has waited, as its grey line: "added 23 days ago", "added yesterday", "added today". Null when unknown. */
+export function waitedText(today: string, added: string | null | undefined): string | null {
+  const day = localDayOf(added);
+  if (!day) return null;
+  const n = daysBetween(day, today);
+  return n <= 0 ? "added today" : n === 1 ? "added yesterday" : `added ${n} days ago`;
+}
+
+export type BoardSectionKey = "today" | "week" | "later" | "undated" | "done";
+export type BoardSegment = "open" | "done";
+
+/**
+ * A to-do board's sections for one segment, in order, empty ones left out. open: Today (due today, the overdue ones
+ * rolled in first), This week (due after today up to Sunday), Later, then No date; each soonest first. done: every
+ * done one, most recently done first.
  */
 export function boardSections(
   items: ItemRow[],
-  segment: "today" | "upcoming" | "done",
+  segment: BoardSegment,
   today: string,
 ): { key: BoardSectionKey; count: number; items: ItemRow[] }[] {
-  const tomorrow = addDays(today, 1);
+  const nextMonday = addDays(mondayOf(today), 7);
   const open = items.filter((i) => !i.done).sort(byDue);
   const section = (key: BoardSectionKey, rows: ItemRow[]) => ({ key, count: rows.length, items: rows });
   const sections =
-    segment === "today"
+    segment === "open"
       ? [
           section(
-            "overdue",
-            open.filter((i) => isOverdue(i, today)),
+            "today",
+            open.filter((i) => !!i.due && i.due <= today),
           ),
           section(
-            "today",
-            open.filter((i) => i.due === today),
+            "week",
+            open.filter((i) => !!i.due && i.due > today && i.due < nextMonday),
+          ),
+          section(
+            "later",
+            open.filter((i) => !!i.due && i.due >= nextMonday),
+          ),
+          section(
+            "undated",
+            open.filter((i) => !i.due),
           ),
         ]
-      : segment === "upcoming"
-        ? [
-            section(
-              "tomorrow",
-              open.filter((i) => i.due === tomorrow),
-            ),
-            section(
-              "later",
-              open.filter((i) => !i.due || i.due > tomorrow),
-            ),
-          ]
-        : [section("done", items.filter((i) => i.done).sort(byDoneAtDesc))];
+      : [section("done", items.filter((i) => i.done).sort(byDoneAtDesc))];
   return sections.filter((s) => s.count > 0);
 }
 
@@ -345,6 +429,32 @@ export function dueText(
   return { label: weekdayDate(due.date, today), tone: "neutral" };
 }
 
+/**
+ * A due date on a list that rolls the earlier ones in (a "Today" list, a board's Today): before today it is when it
+ * came from, in grey ("from yesterday", "from Tue" within the week before, then "from 13 Oct"), never a red overdue;
+ * today its time ("10:00") or nothing (the list already says today); later as dueText says it.
+ */
+export function rolledDueText(
+  now: string,
+  due: { date: string; time?: string | null },
+): { label: string; tone: "neutral" } | null {
+  if (!due?.date) return null;
+  const today = now.slice(0, 10);
+  const n = daysBetween(today, due.date);
+  if (n < 0) {
+    const from =
+      n === -1
+        ? "yesterday"
+        : n >= -6
+          ? WEEKDAYS[weekdayOf(due.date)]
+          : formatDate(due.date, due.date.slice(0, 4) !== today.slice(0, 4));
+    return { label: `from ${from}`, tone: "neutral" };
+  }
+  if (n === 0) return due.time ? { label: clockTime(due.time), tone: "neutral" } : null;
+  const later = dueText(now, due);
+  return later ? { label: later.label, tone: "neutral" } : null;
+}
+
 /** A due date as a badge on Home's band: "1d ago" (bad), "Today" (warn), "Tomorrow", then "Mon 27 Oct". Null without a date. */
 export function dueBand(
   now: string,
@@ -367,8 +477,11 @@ const MONTH_LABEL_GAP = 3;
  * and the column each month's label starts at: the first column whose Monday is in that month. The first column's
  * month is only labelled when the next label is MONTH_LABEL_GAP or more columns away.
  */
-/** A heatmap day: what it summed (or counted), how many entries it held, and whether it is still to come. */
-export type HeatCell = { day: string; value: number; count: number; future: boolean };
+/**
+ * A heatmap day: what it summed (or counted), how many entries it held, whether it is still to come, and (a calendar
+ * month's) whether it lies outside the month, drawn blank.
+ */
+export type HeatCell = { day: string; value: number; count: number; future: boolean; outside?: boolean };
 
 export function heatWeeks(
   today: string,
@@ -392,6 +505,36 @@ export function heatWeeks(
   });
   const months = starts.length > 1 && starts[1].col < MONTH_LABEL_GAP ? starts.slice(1) : starts;
   return { columns, months };
+}
+
+/**
+ * The current calendar month as a heatmap: one column per weekday, Monday first, each holding the Monday-aligned weeks
+ * that cover the month top to bottom (a calendar's grid), the days before the 1st and after its last day `outside`,
+ * the days after today `future`; labelled by weekday initials ("M", "T"…) along the top.
+ */
+export function heatMonth(
+  today: string,
+  buckets: DayBucket[],
+): { columns: HeatCell[][]; months: { col: number; label: string }[] } {
+  const byDay = new Map(buckets.map((b) => [b.day, b]));
+  const { from, to } = periodRange("month", 0, today)!;
+  const first = mondayOf(from);
+  const weeks = Math.ceil(daysBetween(first, to) / 7);
+  const columns = Array.from({ length: 7 }, (_, c) =>
+    Array.from({ length: weeks }, (_, r) => {
+      const day = addDays(first, r * 7 + c);
+      const b = byDay.get(day);
+      const outside = day < from || day >= to;
+      return {
+        day,
+        value: outside ? 0 : (b?.value ?? 0),
+        count: outside ? 0 : (b?.count ?? 0),
+        future: day > today,
+        ...(outside ? { outside } : {}),
+      };
+    }),
+  );
+  return { columns, months: columns.map((col, c) => ({ col: c, label: WEEKDAYS[weekdayOf(col[0].day)][0] })) };
 }
 
 /** How many columns of `cell` and `gap` fit in `width` (at least 1). */
@@ -439,13 +582,15 @@ export function activeDays(cells: readonly { value: number; count: number }[]): 
  * lowest shade, so it shows.
  */
 export function heatCellLevels(columns: readonly (readonly HeatCell[])[], whole = false): number[][] {
-  const past = columns.flat().filter((c) => !c.future);
+  const past = columns.flat().filter((c) => !c.future && !c.outside);
   const level = heatLevels(
     past.map((c) => c.value),
     3,
     whole,
   );
-  return columns.map((col) => col.map((c) => (c.future ? -1 : isActive(c) ? Math.max(1, level(c.value)) : 0)));
+  return columns.map((col) =>
+    col.map((c) => (c.future || c.outside ? -1 : isActive(c) ? Math.max(1, level(c.value)) : 0)),
+  );
 }
 
 /**
@@ -494,6 +639,36 @@ export function personalBests(
     .map((r) => ({ ...r, recent: r.day.slice(0, 10) >= since && r.day.slice(0, 10) <= opts.today }));
 }
 
+/** Most lines a progress read holds: the groups a chooser offers. */
+export const PROGRESS_LINES = 5;
+
+/** The weeks a progress widget reads: the most either surface draws (its page's or Home's), else 12. */
+export function progressWeeks(cfg: WidgetConfig): number {
+  return Math.max(surfaceOf(cfg, "page")?.weeks ?? 0, surfaceOf(cfg, "home")?.weeks ?? 0) || 12;
+}
+
+/** The days a progress read spans: from the Monday `weeks - 1` weeks before this one to today (half-open). */
+export function progressRange(today: string, weeks: number): DayRange {
+  return { from: addDays(mondayOf(today), -7 * (Math.max(1, weeks) - 1)), to: addDays(today, 1) };
+}
+
+/** A line's points within the last `weeks` weeks (a surface that draws fewer than were read), oldest first. */
+export function progressPoints(line: ProgressLine, today: string, weeks: number): ProgressPoint[] {
+  const from = progressRange(today, weeks).from;
+  return line.points.filter((p) => p.week >= from);
+}
+
+/** A cost spread over the days it was used, to the cent; null before the first use. */
+export function costPerUse(cost: number, used: number): number | null {
+  return used > 0 ? round2(cost / used) : null;
+}
+
+/** "16 visits" ("1 visit") from the plural label (default "days"); "No visits yet" for none. */
+export function usesText(used: number, label = "days"): string {
+  if (used <= 0) return `No ${label} yet`;
+  return `${used} ${used === 1 ? label.replace(/s$/, "") : label}`;
+}
+
 /** Rows under day headings, newest day first, rows in their given order: "Today", "Yesterday", "19 Oct". */
 export function entryGroups<T>(
   rows: T[],
@@ -531,8 +706,10 @@ const plain = (n: number) => String(round2(n)).replace(/\B(?=(\d{3})+(?!\d))/g, 
  * The card's big figure (null for a list) and a plain caption under it (no currency: the web's fallback card and
  * accessibility labels; the Expo blocks build their own words). total: the period's figure ("of 3,000 · 10 days
  * left" with a limit); daily_bars: today's; group_share: the total; open_items / item_board: open ones ("1
- * overdue"); week_bars: the week's total; week_days: the week's total ("of 4" with a goal); heatmap: the total over
- * the card's own weeks (heatmapWeeks, Monday-aligned as the phone draws them); entries and top_values: none.
+ * overdue", never for a list that rolls the overdue ones in); week_bars: the week's total; week_days: the week's total
+ * ("of 4" with a goal); heatmap: the total over the card's own weeks (heatmapWeeks, Monday-aligned as the phone draws
+ * them) or its month; progress: the default line's latest figure, captioned by its group; cost_per_use: the cost per
+ * use ("16 visits"), the cost itself before the first; entries and top_values: none.
  */
 export function widgetHeadline(
   cfg: WidgetConfig,
@@ -555,7 +732,8 @@ export function widgetHeadline(
     case "open_items":
     case "item_board": {
       const { overdue } = openItems(data.items, today);
-      return { value: openLeft(data), ...(overdue > 0 ? { caption: `${overdue} overdue` } : {}) };
+      const rolled = !!cfg.period || !!cfg.waitingDays;
+      return { value: openLeft(data), ...(overdue > 0 && !rolled ? { caption: `${overdue} overdue` } : {}) };
     }
     case "week_bars":
       return { value: weekTotal(weekDays(today, data.days, cfg.aggregate === "count" ? "count" : "value")) };
@@ -565,12 +743,31 @@ export function widgetHeadline(
     }
     case "heatmap":
       // The weeks the card is titled by (the page's, else Home's): the same Monday-aligned window the phone draws and
-      // trends over (windowTrendTotals), not the 52 weeks the data holds.
+      // trends over (windowTrendTotals), not the 52 weeks the data holds; or its calendar month.
+      if (cfg.period === "month")
+        return { value: round2(heatMonthCells(today, data.days).reduce((sum, c) => sum + c.value, 0)) };
       return { value: windowTrendTotals(data.days, today, heatmapWeeks(cfg)).current };
+    case "progress": {
+      const line = data.lines[0];
+      const latest = line?.points[line.points.length - 1];
+      return latest ? { value: latest.value, caption: line.group } : { value: null };
+    }
+    case "cost_per_use":
+      return {
+        value: costPerUse(cfg.cost ?? 0, data.used) ?? cfg.cost ?? 0,
+        caption: usesText(data.used, cfg.dayLabel),
+      };
     case "entries":
     case "top_values":
       return { value: null };
   }
+}
+
+/** A calendar-month heatmap's days in the month up to today (heatMonth without the days outside it or to come). */
+function heatMonthCells(today: string, buckets: DayBucket[]): HeatCell[] {
+  return heatMonth(today, buckets)
+    .columns.flat()
+    .filter((c) => !c.outside && !c.future);
 }
 
 /** The weeks a heatmap widget spans: its page's, else its Home's, else its kind's page default. */
@@ -587,10 +784,10 @@ export function emptyText(data: WidgetData): string {
 }
 
 /**
- * What an empty segment of a to-do board says: Today and Upcoming as an empty card does (emptyText: "All done" once the
+ * What an empty segment of a to-do board says: the open one as an empty card does (emptyText: "All done" once the
  * table has any to-do), Done "Nothing yet" (none finished yet is not all done).
  */
-export function boardEmptyText(data: WidgetData, segment: "today" | "upcoming" | "done"): string {
+export function boardEmptyText(data: WidgetData, segment: BoardSegment): string {
   return segment === "done" ? "Nothing yet" : emptyText(data);
 }
 
@@ -606,9 +803,19 @@ export function widgetIsEmpty(cfg: WidgetConfig, data: WidgetData, today?: strin
     case "week_bars":
     case "heatmap": {
       // Within the weeks the card spans, given today (the phone draws those): any day with an entry, minutes or not.
-      const shown = today ? heatWeeks(today, heatmapWeeks(cfg), data.days).columns.flat() : data.days;
+      const month = data.kind === "heatmap" && cfg.period === "month";
+      const shown = today
+        ? month
+          ? heatMonthCells(today, data.days)
+          : heatWeeks(today, heatmapWeeks(cfg), data.days).columns.flat()
+        : data.days;
       return !shown.some((d) => d.count > 0 || d.value !== 0);
     }
+    case "progress":
+      return !data.lines.some((l) => l.points.length > 0);
+    case "cost_per_use":
+      // The cost itself is the figure before the first use: never empty.
+      return false;
     case "week_days":
       return data.streak.lastDay === null && !data.days.some((d) => d.count > 0);
     case "group_share":

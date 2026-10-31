@@ -2,7 +2,8 @@
  * The web's card for a `widget` (src/lib/registry/types/widget.ts): the Expo app draws widgets as their own blocks; the
  * web keeps one plain card for every kind (its title, the headline figure with its caption from the shared
  * widgetHeadline, or the first few lines of a list) so an app made from a widget template still reads on the web.
- * Nothing in here knows a template, a field or a currency: the config names the fields, the field formats its values.
+ * Nothing in here knows a template, a field or a currency: the config names the fields, the field formats its values
+ * (a cost per use its own `currency`).
  */
 import type { Field } from "@/lib/db/schema";
 import { Card, CardTitle, Stat } from "@/components/ui";
@@ -10,7 +11,7 @@ import { Short } from "@/components/ui/Short";
 import { formatValue, shortNumber, shortValue } from "@/lib/format";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { WidgetData } from "@storelah/shared/widgets/data";
-import { emptyText, expandTitle, widgetHeadline, widgetIsEmpty } from "@storelah/shared/widgets/derive";
+import { emptyText, expandTitle, groupShare, rolledDueText, timesText, waitedText, waitingItems, widgetHeadline, widgetIsEmpty } from "@storelah/shared/widgets/derive";
 
 /** Most lines a list kind shows here. */
 const LINES = 5;
@@ -32,7 +33,7 @@ export function WidgetFallback({
   field: (key: string | undefined) => Field | undefined;
 }) {
   const name = expandTitle(config.page && config.page.title ? config.page.title : title, today);
-  const lines = listLines(config, data, field);
+  const lines = listLines(config, data, field, today);
   if (lines) {
     return (
       <Card className="flex flex-col">
@@ -53,17 +54,34 @@ export function WidgetFallback({
     );
   }
   const { value, caption } = widgetHeadline(config, data, today);
-  const money = config.aggregate !== "count" ? field(config.field) : undefined;
+  // A cost is in the config's own currency; any other figure is the field it aggregates.
+  const money =
+    config.kind === "cost_per_use"
+      ? ({ type: "currency", options: { currency: config.currency } } as Pick<Field, "type" | "options">)
+      : config.aggregate !== "count"
+        ? field(config.field)
+        : undefined;
   const shown = value === null ? null : money ? shortValue(value, money) : shortNumber(value);
   // Given today, a heatmap counts only the weeks it is titled by, as the phone draws them.
   const empty = widgetIsEmpty(config, data, today);
   return <Stat label={name} value={shown ? <Short {...shown} /> : "–"} sub={empty ? emptyText(data) : caption} />;
 }
 
-/** The lines of a list kind (entries, to-dos, best values), or null for a kind that shows a figure. */
-function listLines(cfg: WidgetConfig, data: WidgetData, field: (key: string | undefined) => Field | undefined): Line[] | null {
+/**
+ * The lines of a list kind (entries, to-dos, best values, the most frequent groups), or null for a kind that shows a
+ * figure.
+ */
+function listLines(cfg: WidgetConfig, data: WidgetData, field: (key: string | undefined) => Field | undefined, today: string): Line[] | null {
   const fmt = (key: string | undefined, v: unknown) => (v == null || v === "" ? "" : formatValue(v, field(key)));
   switch (data.kind) {
+    case "group_share":
+      // Ranked by how often: each group with its count and its total ("9 times · RM 25.20"); by value it is a figure.
+      if (cfg.rank !== "count") return null;
+      return groupShare(data.groups, LINES, "count").map((g) => ({
+        key: g.label,
+        title: fmt(cfg.groupBy, g.label) || g.label,
+        trailing: `${timesText(g.count)} · ${cfg.aggregate === "count" ? g.value : fmt(cfg.field, g.value)}`,
+      }));
     case "entries":
       return data.rows.slice(0, LINES).map((r) => ({
         key: r.id,
@@ -71,11 +89,19 @@ function listLines(cfg: WidgetConfig, data: WidgetData, field: (key: string | un
         trailing: cfg.trailingField ? fmt(cfg.trailingField, r.data[cfg.trailingField]) : undefined,
       }));
     case "open_items":
-    case "item_board":
+    case "item_board": {
+      // A waiting list says how long each has waited; a list that rolls the overdue ones in says where one came from.
+      if (cfg.waitingDays)
+        return waitingItems(data.items)
+          .slice(0, LINES)
+          .map((i) => ({ key: i.id, title: fmt(cfg.titleField, i.title) || "Untitled", trailing: waitedText(today, i.added) ?? undefined }));
+      const due = (i: (typeof data.items)[number]) =>
+        !i.due ? undefined : cfg.period ? rolledDueText(today, { date: i.due, time: i.time })?.label : formatValue(i.due, { type: "date", options: {} });
       return data.items
         .filter((i) => !i.done)
         .slice(0, LINES)
-        .map((i) => ({ key: i.id, title: fmt(cfg.titleField, i.title) || "Untitled", trailing: i.due ? formatValue(i.due, { type: "date", options: {} }) : undefined }));
+        .map((i) => ({ key: i.id, title: fmt(cfg.titleField, i.title) || "Untitled", trailing: due(i) }));
+    }
     case "top_values":
       return data.tops.slice(0, LINES).map((t) => ({ key: t.group, title: t.group, trailing: fmt(cfg.field, t.value) }));
     default:

@@ -60,7 +60,7 @@ import type {
   UpcomingRow,
   WeekdayHourBucket,
 } from "@storelah/shared/records/component-data";
-import type { ItemRow, TopValue } from "@storelah/shared/widgets/data";
+import type { GroupPoint, ItemRow, ProgressLine, TopValue } from "@storelah/shared/widgets/data";
 export type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesOrder, SeriesPoint, Streak, TablePage, TableRow, UpcomingRow, WeekdayHourBucket };
 
 // The pure half (periods, bounds) lives in records-shape.ts, shared with the template preview; re-exported here so
@@ -606,13 +606,24 @@ export const MAX_DONE_ITEMS = 20;
  * A to-do list: the open entries (`doneField` not true), soonest due first and those without a due date last, and the
  * newest done ones (by `doneAtField`, else by entry number). `due` is the local day of `dueField` and `time` its local
  * HH:MM when it is a datetime (null without a due date: an entry's own date column falls back to when it was made, so
- * the value is read, not occurred_at); `doneAt` is `doneAtField`'s stored value (an ISO time, as written). `total` counts every
- * open entry, not just those returned. Two bounded reads in one tenant transaction.
+ * the value is read, not occurred_at); `doneAt` is `doneAtField`'s stored value (an ISO time, as written); `added` when
+ * the entry was saved. `total` counts every open entry, not just those returned. Two bounded reads in one tenant
+ * transaction. `dueBefore` (a local day) keeps the open ones due before it (a list of today's, the overdue ones rolled
+ * in); `addedBefore` (a local day) those saved before it, longest waiting first.
  */
 export async function itemRows(
   tenantId: string,
   col: Col,
-  opts: { titleField: string; dueField: string; doneField: string; doneAtField?: string; open?: number; done?: number },
+  opts: {
+    titleField: string;
+    dueField: string;
+    doneField: string;
+    doneAtField?: string;
+    open?: number;
+    done?: number;
+    dueBefore?: string | null;
+    addedBefore?: string | null;
+  },
   filters?: PageFilter[],
 ): Promise<{ items: ItemRow[]; total: number; any: boolean }> {
   const hasDue = sql`coalesce(${text(opts.dueField)}, '') <> ''`;
@@ -623,16 +634,18 @@ export async function itemRows(
     select id, ${json(opts.titleField)} as title,
       case when ${hasDue} then to_char(${dueLocal}, 'YYYY-MM-DD') end as due,
       ${datetime ? sql`case when ${hasDue} then to_char(${dueLocal}, 'HH24:MI') end` : sql`null`} as time,
-      ${opts.doneAtField ? sql`nullif(${text(opts.doneAtField)}, '')` : sql`null`} as done_at`;
+      ${opts.doneAtField ? sql`nullif(${text(opts.doneAtField)}, '')` : sql`null`} as done_at, created_at`;
   const scope = sql`${inCollection(tenantId, col.id)} ${pageWhere(col, filters)}`;
+  const dueBy = opts.dueBefore ? sql`and ${hasDue} and ${ts(col, opts.dueField)} < ${dayStart(opts.dueBefore).toISOString()}::timestamptz` : sql``;
+  const addedBy = opts.addedBefore ? sql`and created_at < ${dayStart(opts.addedBefore).toISOString()}::timestamptz` : sql``;
   const openLimit = Math.max(0, Math.min(opts.open ?? MAX_OPEN_ITEMS, MAX_OPEN_ITEMS));
   const doneLimit = Math.max(0, Math.min(opts.done ?? MAX_DONE_ITEMS, MAX_DONE_ITEMS));
-  type Row = { id: string; title: unknown; due: string | null; time: string | null; done_at: string | null };
+  type Row = { id: string; title: unknown; due: string | null; time: string | null; done_at: string | null; created_at: Date };
   const { open, done, total, any } = await withTenant(tenantId, async (tx) => {
     const open = await tx.execute<Row & { total: number }>(sql`
       ${select}, count(*) over ()::int as total
-      from records where ${scope} and ${json(opts.doneField)} is distinct from 'true'::jsonb
-      order by case when ${hasDue} then ${ts(col, opts.dueField)} end asc nulls last, seq asc
+      from records where ${scope} and ${json(opts.doneField)} is distinct from 'true'::jsonb ${dueBy} ${addedBy}
+      order by ${opts.addedBefore ? sql`created_at asc,` : sql``} case when ${hasDue} then ${ts(col, opts.dueField)} end asc nulls last, seq asc
       limit ${Math.max(1, openLimit)}`);
     const done = doneLimit
       ? await tx.execute<Row>(sql`
@@ -650,8 +663,101 @@ export async function itemRows(
       ).rows[0]?.any === true;
     return { open: openLimit ? open.rows : [], done: done.rows, total, any };
   });
-  const item = (r: Row, isDoneRow: boolean): ItemRow => ({ id: r.id, title: r.title, due: r.due, time: r.time, done: isDoneRow, doneAt: r.done_at });
+  const item = (r: Row, isDoneRow: boolean): ItemRow => ({
+    id: r.id,
+    title: r.title,
+    due: r.due,
+    time: r.time,
+    done: isDoneRow,
+    doneAt: r.done_at,
+    added: new Date(r.created_at).toISOString(),
+  });
   return { items: [...open.map((r) => item(r, false)), ...done.map((r) => item(r, true))], total, any };
+}
+
+/**
+ * A group_share widget's groups over `range` (by `dateField`, default the collection's date; null: all time): per value
+ * of `groupBy`, the aggregate of `field`, how many entries it holds and the local day of its latest one up to today. A
+ * text group is matched without case or surrounding spaces ("teh tarik" and "Teh Tarik " are one) and shown as it was
+ * last written; a select by its stored value, shown by its choice label; no value is "(none)", as a series names it.
+ * Largest first, or most entries first (`order: "count"`, then largest), at most MAX_VALUE_BUCKETS (50). One read.
+ */
+export async function groupStats(
+  tenantId: string,
+  col: Col,
+  opts: { groupBy: string; aggregate: "sum" | "count" | "max"; field?: string; dateField?: string; range: DayRange | null; order?: "value" | "count" },
+  filters?: PageFilter[],
+): Promise<GroupPoint[]> {
+  const when = opts.dateField ? ts(col, opts.dateField) : sql`occurred_at`;
+  const g = sql`coalesce(nullif(btrim(${fieldText(col, opts.groupBy)}), ''), '(none)')`;
+  const isText = col.fields.find((f) => f.key === opts.groupBy)?.type !== "select";
+  const v = opts.field ? num(opts.field) : sql`null::numeric`;
+  const tomorrow = dayStart(addLocalDays(localToday(), 1)).toISOString();
+  const { rows } = await withTenant(tenantId, (tx) =>
+    tx.execute<{ label: string; value: string; count: number; last: string | null }>(sql`
+      select (array_agg(g order by seq desc))[1] as label, ${aggSql(opts.aggregate)} as value, count(*)::int as count,
+        to_char(max(w at time zone ${APP_TZ}) filter (where w < ${tomorrow}::timestamptz), 'YYYY-MM-DD') as last
+      from (
+        select ${g} as g, ${isText ? sql`lower(${g})` : g} as k, ${v} as v, seq, ${when} as w
+        from records where ${inCollection(tenantId, col.id)} ${rangeSql(opts.range, when)} ${pageWhere(col, filters)}
+      ) s
+      group by k
+      order by ${opts.order === "count" ? sql`count(*) desc,` : sql``} ${aggSql(opts.aggregate)} desc, k asc
+      limit ${MAX_VALUE_BUCKETS}`),
+  );
+  const labels = choiceLabels(col, opts.groupBy);
+  return rows.map((r) => ({ label: labels.get(r.label) ?? r.label, value: round2(r.value), count: r.count, last: r.last ?? null }));
+}
+
+/** Most lines progressRows returns: the groups a progress card's chooser offers. */
+export const MAX_PROGRESS_LINES = 5;
+
+/**
+ * A progress widget's lines over `range` (by `dateField`, default the collection's date): the groups of `groupBy` with
+ * the most entries that hold a value of `field` (any entry for a count), most first (then by key), each its aggregate per
+ * week (the local Monday), oldest first, with `detailField`'s value from the entry that set the week's max (the most
+ * of it on a tie, then the latest: the heaviest set's reps). Groups matched as groupMaxRows matches them, shown as last
+ * written. One read, at most MAX_PROGRESS_LINES groups of at most 52 weeks.
+ */
+export async function progressRows(
+  tenantId: string,
+  col: Col,
+  opts: { groupBy: string; aggregate: "sum" | "count" | "max"; field?: string; detailField?: string; dateField?: string; range: DayRange },
+  filters?: PageFilter[],
+): Promise<ProgressLine[]> {
+  const when = opts.dateField ? ts(col, opts.dateField) : sql`occurred_at`;
+  const g = fieldText(col, opts.groupBy);
+  const isText = col.fields.find((f) => f.key === opts.groupBy)?.type !== "select";
+  const v = opts.field ? num(opts.field) : sql`null::numeric`;
+  const d = opts.detailField ? num(opts.detailField) : sql`null::numeric`;
+  const valued = opts.aggregate === "count" ? sql`` : sql`and v is not null`;
+  const { rows } = await withTenant(tenantId, (tx) =>
+    tx.execute<{ k: string; label: string; n: number; week: string; value: string; detail: string | null }>(sql`
+      with base as (
+        select btrim(${g}) as g, ${isText ? sql`lower(btrim(${g}))` : sql`btrim(${g})`} as k, ${v} as v, ${d} as d, seq,
+          to_char(date_trunc('week', ${when} at time zone ${APP_TZ}), 'YYYY-MM-DD') as week
+        from records
+        where ${inCollection(tenantId, col.id)} and ${when} is not null ${rangeSql(clampDays(opts.range), when)} ${pageWhere(col, filters)}
+      ),
+      kept as (select * from base where coalesce(g, '') <> '' ${valued}),
+      top as (
+        select k, (array_agg(g order by seq desc))[1] as label, count(*)::int as n
+        from kept group by k order by n desc, k asc limit ${MAX_PROGRESS_LINES}
+      )
+      select top.k, top.label, top.n, kept.week, ${aggSql(opts.aggregate)} as value,
+        (array_agg(kept.d order by kept.v desc nulls last, kept.d desc nulls last, kept.seq desc))[1] as detail
+      from kept join top using (k)
+      group by top.k, top.label, top.n, kept.week
+      order by top.n desc, top.k asc, kept.week asc`),
+  );
+  const labels = choiceLabels(col, opts.groupBy);
+  const lines = new Map<string, ProgressLine>();
+  for (const r of rows) {
+    const line = lines.get(r.k) ?? { group: labels.get(r.label) ?? r.label, count: r.n, points: [] };
+    line.points.push({ week: r.week, value: round2(r.value), detail: opts.detailField && r.detail != null ? round2(r.detail) : null });
+    lines.set(r.k, line);
+  }
+  return [...lines.values()];
 }
 
 /** Most groups groupMaxRows returns. */
