@@ -9,7 +9,7 @@ import { doneRule, flagRule, type DoneRule } from "@storelah/shared/records/mark
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { WidgetData } from "@storelah/shared/widgets/data";
-import { dueBand, openItems, openItemsFromRows } from "@storelah/shared/widgets/derive";
+import { dueBand, dueBefore, openItems, openItemsFromRows, rolledDueText } from "@storelah/shared/widgets/derive";
 import { homeWidgets } from "@storelah/shared/widgets/surface";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { dueBadge, type DueTone } from "@storelah/shared/render/due";
@@ -107,11 +107,13 @@ const BAND_ITEMS = ["open_items", "item_board"];
 
 /**
  * The widget whose rows Home's band lists for a table, for an app made from a template: its open to-dos (the "Today"
- * card's, else the board's), else its entry list ("Recent transactions"). Null for an app without one: the band keeps
- * its own read (todoCard, else the summary's today).
+ * card's, else the board's; never a list of the ones waiting longest), else its entry list ("Recent transactions").
+ * Null for an app without one: the band keeps its own read (todoCard, else the summary's today).
  */
 export function bandSource(col: Collection, components: readonly Comp[]): Comp | null {
-  const on = components.filter((c) => c.type === "widget" && collectionKey(c) === col.key);
+  const on = components.filter(
+    (c) => c.type === "widget" && collectionKey(c) === col.key && !(c.config as Partial<WidgetConfig>).waitingDays,
+  );
   const kind = (c: Comp) => (c.config as Partial<WidgetConfig>).kind ?? "";
   for (const k of BAND_ITEMS) {
     const found = on.find((c) => kind(c) === k);
@@ -166,7 +168,8 @@ export function withLeaving(list: TodayList, leaving: Leaving): TodayList {
 
 /**
  * The band's list from a widget's data: a to-do's open items, overdue first (openItems), each with its due badge ("1d
- * ago", "Today", "Tomorrow"); an entry list's newest rows with their detail line and value ("Food · Cash", "RM 9.50").
+ * ago", "Today", "Tomorrow"; a list that rolls the earlier ones in, a "Today" card's, says where one came from in
+ * grey instead: "from Tue"); an entry list's newest rows with their detail line and value ("Food · Cash", "RM 9.50").
  */
 export function widgetList(
   col: Collection,
@@ -185,7 +188,11 @@ export function widgetList(
     return withLeaving({
       kind: "todo",
       items: openItems(items, today).next.map((item) => {
-        const due = item.due ? dueBand(now, { date: item.due, time: item.time }) : null;
+        const due = !item.due
+          ? null
+          : cfg.period && item.due < today
+            ? rolledDueText(now, { date: item.due, time: item.time })
+            : dueBand(now, { date: item.due, time: item.time });
         return {
           id: item.id,
           title: itemTitle(item, cfg, col),
@@ -281,6 +288,8 @@ export function pagedTodoList(
           { titleField: cfg.titleField, dueField: cfg.dueField, doneField: cfg.doneField },
           dueType,
           listed,
+          // A list of what is due by its period's end pages on through those alone.
+          dueBefore(cfg, today),
         )
       : [];
   return widgetList(col, widget, { ...data, items: [...data.items, ...rest] }, today, now, leaving);

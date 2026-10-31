@@ -61,7 +61,14 @@ const workouts = collection("workouts", "date", [
   fld("muscle_group", "select", choices("chest", "back")),
   fld("duration", "number", { unit: "min" }),
 ]);
-const lifts = collection("lifts", "date", [fld("date", "date"), fld("exercise", "text"), fld("weight", "number", { unit: "kg" })]);
+const lifts = collection("lifts", "date", [
+  fld("date", "date"),
+  fld("exercise", "text"),
+  fld("muscle_group", "select", choices("chest", "back", "legs")),
+  fld("sets", "number"),
+  fld("reps", "number"),
+  fld("weight", "number", { unit: "kg" }),
+]);
 
 function ctxFor(col: Collection, config: WidgetConfig, title = "Card"): RenderCtx<WidgetConfig> {
   return {
@@ -241,6 +248,99 @@ describe("group_share", () => {
     draw(expenses, cfg, { kind: "group_share", groups: [], total: 0 });
     expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
   });
+
+  it("with lastEntry, says how long ago each group's last entry was", () => {
+    draw(lifts, { collection: "lifts", kind: "group_share", groupBy: "muscle_group", aggregate: "sum", field: "sets", period: "month", lastEntry: true }, {
+      kind: "group_share",
+      groups: [
+        { label: "Chest", value: 38, count: 9, last: day(-2) },
+        { label: "Legs", value: 9, count: 2, last: day(-11) },
+      ],
+      total: 47,
+    });
+    expect(screen.getByTestId("category-note-1")).toHaveTextContent("11 days ago");
+    expect(screen.getByLabelText("Legs, 9, 11 days ago")).toBeOnTheScreen();
+  });
+
+  it("ranked by count, lists the most frequent with how often and what they came to", () => {
+    draw(
+      expenses,
+      { collection: "expenses", kind: "group_share", groupBy: "item", aggregate: "sum", field: "amount", period: "month", rank: "count" },
+      {
+        kind: "group_share",
+        groups: [
+          { label: "GrabFood", value: 268, count: 9, last: TODAY },
+          { label: "Teh tarik", value: 25.2, count: 9, last: TODAY },
+          { label: "Kopi", value: 8, count: 2, last: TODAY },
+        ],
+        total: 301.2,
+      },
+      { title: "Adds up" },
+    );
+    expect(screen.getAllByTestId(/^group-\d$/)).toHaveLength(3);
+    expect(screen.getByText("Teh tarik")).toBeOnTheScreen();
+    expect(screen.getAllByText("9 times")).toHaveLength(2);
+    expect(screen.getByText("twice")).toBeOnTheScreen();
+    expect(screen.getByText("RM 25.20")).toBeOnTheScreen();
+    expect(screen.queryByTestId("category-bars")).toBeNull();
+  });
+});
+
+describe("progress", () => {
+  const cfg: WidgetConfig = {
+    collection: "lifts",
+    kind: "progress",
+    groupBy: "exercise",
+    aggregate: "max",
+    field: "weight",
+    detailField: "reps",
+    home: { order: 2, weeks: 12 },
+    page: { weeks: 12 },
+  };
+  const data: WidgetData = {
+    kind: "progress",
+    lines: [
+      { group: "Bench press", count: 6, points: [{ week: "2026-10-05", value: 50, detail: 8 }, { week: "2026-10-12", value: 52.5, detail: 8 }, { week: "2026-10-19", value: 55, detail: 8 }] },
+      { group: "Squat", count: 3, points: [{ week: "2026-10-19", value: 80, detail: 6 }] },
+    ],
+  };
+
+  it("on Home: the latest heaviest with its reps, the group in the corner, a line", () => {
+    draw(lifts, cfg, data, { home: true, title: "Heaviest set" });
+    expect(screen.getByTestId("stat-value")).toHaveTextContent("55 kg × 8");
+    expect(screen.getByTestId("status-note")).toHaveTextContent("Bench press");
+    expect(screen.queryByTestId("progress-choices")).toBeNull();
+    expect(screen.getByText("This week")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Heaviest set, Bench press: 55 kg × 8 lately, 55 kg at best")).toBeOnTheScreen();
+  });
+
+  it("on the page: chips for the most-logged, a tap switches the line", () => {
+    draw(lifts, cfg, data, { title: "Heaviest set" });
+    expect(screen.queryByTestId("status-note")).toBeNull();
+    fireEvent.press(screen.getByTestId("choice-Squat"));
+    expect(screen.getByTestId("stat-value")).toHaveTextContent("80 kg × 6");
+  });
+
+  it("says Nothing yet without a line", () => {
+    draw(lifts, cfg, { kind: "progress", lines: [] }, { home: true });
+    expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
+  });
+});
+
+describe("cost_per_use", () => {
+  const cfg: WidgetConfig = { collection: "lifts", kind: "cost_per_use", cost: 200, currency: "MYR", period: "month", dayLabel: "visits" };
+
+  it("divides the cost by the days used, the visits under it", () => {
+    draw(lifts, cfg, { kind: "cost_per_use", used: 16 }, { title: "Cost per visit" });
+    expect(screen.getByTestId("stat-value")).toHaveTextContent(/^RM\s12\.50$/);
+    expect(screen.getByTestId("stat-subtitle")).toHaveTextContent("16 visits");
+  });
+
+  it("before the first visit, the cost itself and No visits yet", () => {
+    draw(lifts, cfg, { kind: "cost_per_use", used: 0 }, { title: "Cost per visit" });
+    expect(screen.getByTestId("stat-value")).toHaveTextContent(/^RM\s200$/);
+    expect(screen.getByTestId("stat-subtitle")).toHaveTextContent("No visits yet");
+  });
 });
 
 describe("entries", () => {
@@ -355,6 +455,61 @@ describe("open_items", () => {
   });
 });
 
+describe("open_items over today, and the longest waiting", () => {
+  const today: WidgetConfig = {
+    collection: "tasks",
+    kind: "open_items",
+    titleField: "title",
+    dueField: "due",
+    doneField: "done",
+    doneAtField: "done_at",
+    period: "today",
+    home: { order: 1, rows: 3, unit: " left" },
+    page: false,
+  };
+
+  it("rolls the overdue in with where it came from, in grey, and no red count", () => {
+    draw(tasks, today, { kind: "open_items", items: items.slice(0, 3), total: 3, any: true }, { home: true, title: "Today" });
+    expect(screen.queryByTestId("status-badge")).toBeNull();
+    expect(screen.getByTestId("stat-value")).toHaveTextContent("3 left");
+    expect(screen.getByText("from yesterday")).toBeOnTheScreen();
+    expect(screen.getByText("9:00")).toBeOnTheScreen();
+    expect(screen.queryByText("Yesterday")).toBeNull();
+    // Due today without a time: the card already says today.
+    expect(within(screen.getByTestId("task-t3")).queryByText("Today")).toBeNull();
+  });
+
+  const waiting: WidgetConfig = {
+    collection: "tasks",
+    kind: "open_items",
+    titleField: "title",
+    dueField: "due",
+    doneField: "done",
+    doneAtField: "done_at",
+    waitingDays: 7,
+    page: { rows: 3 },
+  };
+
+  it("lists the longest waiting, each with how long ago it was added, and no figure", () => {
+    const old = [
+      { ...items[3], added: "2026-10-08T02:00:00Z" },
+      { ...items[0], added: "2026-09-28T02:00:00Z" },
+    ];
+    draw(tasks, waiting, { kind: "open_items", items: old, total: 2, any: true }, { title: "Putting off" });
+    expect(screen.getByText("Putting off")).toBeOnTheScreen();
+    expect(screen.queryByTestId("stat-value")).toBeNull();
+    const rows = screen.getAllByTestId(/^task-t\d$/).map((r) => r.props.testID);
+    expect(rows).toEqual(["task-t1", "task-t4"]);
+    expect(screen.getByText("added 23 days ago")).toBeOnTheScreen();
+    expect(screen.getByText("added 13 days ago")).toBeOnTheScreen();
+  });
+
+  it("draws no card while nothing has waited that long", () => {
+    draw(tasks, waiting, { kind: "open_items", items: [], total: 0, any: true }, { title: "Putting off" });
+    expect(screen.toJSON()).toBeNull();
+  });
+});
+
 describe("item_board", () => {
   const cfg: WidgetConfig = {
     collection: "tasks",
@@ -371,23 +526,31 @@ describe("item_board", () => {
     globalThis.fetch = fetchMock;
   });
 
-  it("shows Today's sections with the overdue count, then Upcoming with times under Tomorrow", () => {
-    draw(tasks, cfg, { kind: "item_board", items, total: 4, any: true }, { title: "Tasks" });
-    expect(screen.getByTestId("board-overdue")).toBeOnTheScreen();
-    expect(screen.getByTestId("board-today")).toBeOnTheScreen();
-    expect(screen.getByText("9:00")).toBeOnTheScreen();
-    fireEvent.press(screen.getByText("Upcoming"));
-    expect(screen.getByTestId("board-tomorrow")).toBeOnTheScreen();
-    expect(screen.getByText("9:30")).toBeOnTheScreen();
+  it("shows Today with the overdue rolled in (no red count), This week and Later, then Done", () => {
+    const later = { id: "t6", title: "Renew passport", due: day(12), time: null, done: false, doneAt: null };
+    const someday = { id: "t7", title: "Fix the wardrobe door", due: null, time: null, done: false, doneAt: null };
+    draw(tasks, cfg, { kind: "item_board", items: [...items, later, someday], total: 6, any: true }, { title: "Tasks" });
+    expect(screen.queryByTestId("board-overdue")).toBeNull();
+    const today = within(screen.getByTestId("board-today"));
+    expect(today.getByText("Renew road tax")).toBeOnTheScreen();
+    expect(today.getByText("from yesterday")).toBeOnTheScreen();
+    expect(today.getByText("9:00")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("board-week")).getByText("Tomorrow")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("board-later")).getByText("Renew passport")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("board-undated")).getByText("Fix the wardrobe door")).toBeOnTheScreen();
+    expect(screen.getAllByTestId("section-header").map((h) => (h.props.children as unknown[])[0])).toEqual([
+      "Today",
+      "This week",
+      "Later",
+      "No date",
+    ]);
     fireEvent.press(screen.getByText("Done"));
     expect(screen.getByText("Old one")).toBeOnTheScreen();
   });
 
-  it("says All done for Today and Upcoming when every to-do is done", () => {
+  it("says All done for To do when every to-do is done", () => {
     const finished = items.map((i) => ({ ...i, done: true, doneAt: i.doneAt ?? "2026-10-21T09:00:00+08:00" }));
     draw(tasks, cfg, { kind: "item_board", items: finished, total: 0, any: true });
-    expect(screen.getByText("All done")).toBeOnTheScreen();
-    fireEvent.press(screen.getByText("Upcoming"));
     expect(screen.getByText("All done")).toBeOnTheScreen();
   });
 
@@ -482,6 +645,22 @@ describe("week_days", () => {
     expect(screen.getAllByTestId("day-dot-off")).toHaveLength(4);
   });
 
+  it("with a weekly streak, counts weeks that reached the goal", () => {
+    draw(
+      lifts,
+      { ...cfg, collection: "lifts", status: "week_streak", home: { order: 1, unit: " days" } },
+      {
+        kind: "week_days",
+        days: [0, -1].map((n) => ({ day: day(n), count: 4, value: 4 })),
+        streak: { current: 2, best: 4, lastDay: TODAY },
+        weeks: { current: 3, best: 5, lastDay: "2026-10-12" },
+      },
+      { home: true, title: "This week" },
+    );
+    expect(screen.getByTestId("stat-value")).toHaveTextContent("2 of 4 days");
+    expect(screen.getByTestId("status-badge")).toHaveTextContent("3-week streak");
+  });
+
   it("keeps 0 of 4 but no circles and no streak for a table without workouts", () => {
     draw(workouts, cfg, { kind: "week_days", days: [], streak: { current: 0, best: 0, lastDay: null } }, { home: true });
     expect(screen.getByTestId("stat-value")).toHaveTextContent("0 of 4 workouts");
@@ -530,6 +709,20 @@ describe("heatmap", () => {
     });
     // Both days in the lowest shade.
     expect(screen.getAllByTestId("heat-1")).toHaveLength(2);
+  });
+
+  it("over the month: a calendar of weekday columns, the days outside it blank, no trend", () => {
+    const month: WidgetConfig = { collection: "lifts", kind: "heatmap", aggregate: "sum", field: "sets", period: "month", page: { gap: 3 } };
+    draw(lifts, month, { kind: "heatmap", days: [{ day: TODAY, count: 3, value: 12 }, { day: "2026-10-01", count: 3, value: 9 }, { day: "2026-09-30", count: 3, value: 9 }] }, { title: "This month" });
+    expect(screen.queryByTestId("trend-indicator")).toBeNull();
+    act(() => {
+      fireEvent(screen.getByTestId("heatmap"), "layout", { nativeEvent: { layout: { width: 329, height: 260 } } });
+    });
+    const labels = screen.UNSAFE_root.findAll((n) => n.props.testID === "heatmap-month" && n.type === SvgText).map((n) => n.props.children);
+    expect(labels).toEqual(["M", "T", "W", "T", "F", "S", "S"]);
+    // 1 to 21 October drawn (the 30 Sep beside them is outside the month): two active, the rest empty.
+    expect(screen.getAllByTestId(/^heat-[123]$/)).toHaveLength(2);
+    expect(screen.getAllByTestId(/^heat-[0123]$/)).toHaveLength(21);
   });
 
   it("says Nothing yet with no workouts", () => {

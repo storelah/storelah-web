@@ -100,6 +100,12 @@ describe("bandSource", () => {
     expect(bandSource(tasks, [board])?.id).toBe("w-board");
   });
 
+  it("never lists the to-dos waiting longest (a Putting off card)", () => {
+    const waiting = comp("w-waiting", "widget", { collection: "tasks", kind: "open_items", titleField: "title", waitingDays: 7 });
+    expect(bandSource(tasks, [waiting, board])?.id).toBe("w-board");
+    expect(bandSource(tasks, [waiting])).toBeNull();
+  });
+
   it("lists an entry table's entry widget, and nothing for an app without one", () => {
     expect(bandSource(expenses, [total, recent])?.id).toBe("w-recent");
     expect(bandSource(expenses, [total, bars])).toBeNull();
@@ -131,6 +137,29 @@ describe("widgetList", () => {
       ["Renew road tax", "1d ago", "late"],
       ["Call TNB", "Today", "soon"],
       ["Book dentist", "Tomorrow", "later"],
+    ]);
+  });
+
+  it("a Today card that rolls the overdue in says where one came from, in grey, never late", () => {
+    const today = comp("w-today", "widget", { collection: "tasks", kind: "open_items", titleField: "title", period: "today", home: { order: 1 } });
+    const list = widgetList(
+      tasks,
+      today,
+      {
+        kind: "open_items",
+        items: [
+          { id: "a", title: "Renew road tax", due: "2026-10-16", time: null, done: false, doneAt: null },
+          { id: "c", title: "Call TNB", due: TODAY, time: null, done: false, doneAt: null },
+        ],
+        total: 2,
+        any: true,
+      },
+      TODAY,
+      NOW,
+    );
+    expect(list.items.map((i) => [i.title, i.trailing, i.due, i.late])).toEqual([
+      ["Renew road tax", "from Fri", "later", false],
+      ["Call TNB", "Today", "soon", false],
     ]);
   });
 
@@ -269,6 +298,14 @@ describe("pagedTodoList: the raised band's pages past a to-do widget's read", ()
   it("merges the cached pages' open rows in due order", () => {
     // X and Y are due at 09:00 today, "a" today with no time.
     expect(ids(cached)).toEqual(["X", "Y", "a"]);
+  });
+
+  it("a list of today's pages on through the rows due by today's end alone", () => {
+    const today = comp("w", "widget", { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done", period: "today" });
+    const later = { id: "L", seq: 1, source: "form", data: { title: "L", due: "2026-10-28T01:00:00Z", done: false } };
+    const undated = { id: "U", seq: 1, source: "form", data: { title: "U", due: null, done: false } };
+    const rows = [...cached.pages[0].rows, later, undated];
+    expect(pagedTodoList(tasks, today, own, rows, TODAY, NOW).items.map((i) => i.id)).toEqual(["X", "Y", "a"]);
   });
 
   it("a to-do checked off with the band down is done in the cached pages (useUpdateRecord patches them): not shown when raised", () => {
