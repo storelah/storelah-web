@@ -4,7 +4,8 @@
  *
  * Its look is the landing page's, not a new one: white, the wordmark, Manrope bold set tight in ink (#0a0a0a) with
  * ink-2/ink-3 for quieter lines, and the hero visual itself (public/email/waitlist-hero@2x.jpg, captured from the
- * landing hero: the phone with Home in the app, the "Leg day" and "Book the car service" cards beside it, the grid).
+ * landing hero at 1440 wide, still: the phone with Home in the app, the "Leg day" and "Book the car service" cards
+ * beside it, the grid, the record orb; 1120 × 695, shown at 560 wide).
  * The line under it is the landing's own slogan: "The simplest way to store data."
  * Built for email clients: one 560px column of tables, inline styles, absolute image URLs with alt text, Manrope as a
  * web font where the client allows it and the system font elsewhere. No dashes, no thanks. The footer's unsubscribe
