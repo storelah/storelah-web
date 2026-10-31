@@ -147,6 +147,10 @@ export const Template = Type.Object({
   name: Type.String(),
   description: Type.String(),
   goodFor: Type.String(),
+  /** One person's use of it, told on its page (templates/describe.ts templateCopy); empty bar the featured three. */
+  story: Type.String(),
+  /** Things to say to it, as said ("Squat 3x8 at 80"): its page's "Say it like this"; none hides the section. */
+  examples: Type.Array(Type.String()),
   category: literals(TEMPLATE_CATEGORIES),
   starter: Type.Boolean(),
   color: Nullable(literals(APP_COLORS)),

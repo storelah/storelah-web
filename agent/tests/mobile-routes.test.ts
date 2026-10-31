@@ -75,6 +75,8 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
       name: d.name,
       description: d.description,
       goodFor: d.goodFor,
+      story: d.story ?? "",
+      examples: d.examples ?? [],
       category: d.category,
       starter: d.starter ?? false,
       icon: d.spec.app.icon ?? null,

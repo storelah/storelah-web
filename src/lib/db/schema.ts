@@ -1026,8 +1026,15 @@ export const templates = pgTable(
      * templates show in the gallery. Only the seed sets it (templates_guard).
      */
     starter: boolean("starter").notNull().default(false),
-    /** Who or what it is for, in a line or two ("Good for" on its page). Empty = the description stands in. */
+    /** Who or what it is for, in a line or two (its page's paragraph when it has no story). Empty = the description stands in. */
     goodFor: text("good_for").notNull().default(""),
+    /**
+     * One person's use of it in a short paragraph, told on its page in place of good_for. Only the seed writes it
+     * (Storelah's featured templates); a published template has none.
+     */
+    story: text("story").notNull().default(""),
+    /** Things to say to it, as said ("Squat 3x8 at 80"): its page's "Say it like this". Only the seed writes them. */
+    examples: text("examples").array().notNull().default(sql`'{}'::text[]`),
     /** The app's home-screen icon and its colour (src/lib/app-icons.ts keys). */
     icon: text("icon"),
     iconColor: text("icon_color"),

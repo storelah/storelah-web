@@ -1,10 +1,10 @@
 /**
  * Storelah's default templates, seeded by scripts/templates-seed.ts (tenant_id null, author "Storelah"): the specific
  * templates (a worked case each) and the starters (general bases). The galleries list only three of them
- * (FEATURED_TEMPLATE_SLUGS in packages/shared/src/templates/gallery.ts: Finance, To-do list, Exercise), each built from
- * widgets (src/lib/registry/types/widget.ts): cards configured by data, drawn by the generic widget renderer. The rest
- * stay seeded and published, so apps made from them and links to them keep working. Each is a full TemplateSpec that
- * passes lintBlueprint and the registry with no warnings.
+ * (FEATURED_TEMPLATE_SLUGS in packages/shared/src/templates/gallery.ts: Expenses, To-do, Gym), each built from
+ * widgets (src/lib/registry/types/widget.ts): cards configured by data, drawn by the generic widget renderer, and each
+ * with a story and things to say for its page. The rest stay seeded and published, so apps made from them and links to
+ * them keep working. Each is a full TemplateSpec that passes lintBlueprint and the registry with no warnings.
  */
 import type { TemplateCategory } from "@/lib/db/schema";
 import type { CustomConfig } from "@/lib/registry/custom";
@@ -14,8 +14,15 @@ export type DefaultTemplate = {
   slug: string;
   name: string;
   description: string;
-  /** Who or what it is for, in a line or two: "Good for" on its page. */
+  /** Who or what it is for, in a line or two: its page's paragraph when it has no story. */
   goodFor: string;
+  /**
+   * One person's use of it in a short paragraph, told on its page in place of goodFor (the featured three). None: the
+   * page falls back to goodFor, then the description.
+   */
+  story?: string;
+  /** Things to say to it, as a person would say them ("Squat 3x8 at 80"): its page's "Say it like this". None: no such section. */
+  examples?: string[];
   category: TemplateCategory;
   /** A general base (STARTER_TEMPLATES), not a specific case. */
   starter?: boolean;
@@ -282,9 +289,12 @@ export const FINANCE_BUDGET = 3000;
 
 const finance: DefaultTemplate = {
   slug: "personal-finance",
-  name: "Finance",
-  description: "Spending against a monthly budget: how much is left, the last 7 days and where it goes.",
+  name: "Expenses",
+  description: "What you spend this month, where it goes and what adds up.",
   goodFor: "Anyone living on a monthly budget who wants to see at a glance how much is left and what each day cost.",
+  story:
+    "Aina gets paid on the 25th. By the 18th she's wondering where it all went. Now she says each spend as she pays, and the app adds it up: what's gone, what's left, where it goes, and the small buys that keep adding up.",
+  examples: ["Nasi lemak RM8.50", "Grab to the office, 14", "Paid TNB 96", "Dinner 120, split 4", "Teh tarik 2.80, roti canai 1.80", "Shopee 89, shoes", "Salary in, 3,300"],
   category: "money",
   spec: {
     app: { name: "Finance", slug: "finance", description: "Spending against a RM 3,000 monthly budget.", icon: "wallet", iconColor: "green", color: "green", themed: true },
@@ -670,9 +680,12 @@ const savingsGoals: DefaultTemplate = {
 
 const todoList: DefaultTemplate = {
   slug: "todo-list",
-  name: "To-do list",
-  description: "Tasks by when they are due: what is left today, what is overdue, and what got done this week.",
+  name: "To-do",
+  description: "Today's list, what got done this week and what you keep putting off.",
   goodFor: "Keeping on top of tasks at work, at home or for a project, and ticking them off as they get done.",
+  story:
+    "Priya keeps her life admin in her head until something slips: road tax, the dentist, a parcel to return. Now she says it the moment she thinks of it. Each morning she sees a short list for today, what she got done this week, and the few things she keeps putting off.",
+  examples: ["Dentist tomorrow 10am", "Pay TNB by Friday", "Buy cat food, return the Shopee parcel, email the landlord", "Renew road tax end of the month", "Someday fix the wardrobe door", "Called the bank, done"],
   category: "other",
   starter: true,
   spec: {
@@ -937,9 +950,12 @@ const upkeepSchedule: DefaultTemplate = {
 
 const exercise: DefaultTemplate = {
   slug: "exercise",
-  name: "Exercise",
-  description: "Workouts against a weekly goal, every day you trained, and your personal bests.",
+  name: "Gym",
+  description: "Days at the gym, muscles trained and your heaviest sets.",
   goodFor: "Anyone who trains a few times a week and wants to keep a streak going and see their lifts go up.",
+  story:
+    "Joe trains four days a week, but some weeks he skips legs. Between sets he just says what he did. Now he knows how many days he made it, which muscles he trains most, what each visit costs out of his RM 200, and how heavy his bench is getting.",
+  examples: ["Bench, 5 sets of 8. 45, 50, then 55kg", "Squat 3x8 at 80", "Pull-ups, 3 sets: 10, 8, 6", "Chest day: bench 4x8 at 60, pushdowns 3x12 at 25", "Shoulder press 3x10, 20kg dumbbells", "Treadmill 20 minutes"],
   category: "health",
   spec: {
     app: { name: "Exercise", slug: "exercise", description: "Workouts towards 4 a week, and personal bests per lift.", icon: "dumbbell", iconColor: "orange", color: "red", themed: true },
@@ -1045,7 +1061,7 @@ export const SPECIFIC_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, 
 
 /**
  * Everything the seed writes: the specific templates, then the starters, then those added later (Work list, Booth
- * orders, and Exercise, one of the three featured), last so the apps scripts/mobile-e2e-seed.ts makes from the others
- * keep their order.
+ * orders, and Gym, slug "exercise", one of the three featured), last so the apps scripts/mobile-e2e-seed.ts makes from
+ * the others keep their order.
  */
 export const DEFAULT_TEMPLATES: DefaultTemplate[] = [gym, finance, shop, trip, habits, ...STARTER_TEMPLATES, workList, boothOrders, exercise];

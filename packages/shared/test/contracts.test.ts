@@ -85,6 +85,8 @@ const template = {
   name: "Spending",
   description: "",
   goodFor: "",
+  story: "",
+  examples: [],
   category: "money",
   starter: true,
   color: "blue",

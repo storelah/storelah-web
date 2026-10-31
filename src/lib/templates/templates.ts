@@ -1,7 +1,8 @@
 /**
  * Templates: an app's structure, shared. A person exports one of their apps as a draft, previews it, publishes it for
  * everyone (under their name) and may unpublish it again; anyone adopts a published template into a new app of their
- * own. Storelah's defaults (tenant_id null) are seeded by scripts/templates-seed.ts.
+ * own. Storelah's defaults (tenant_id null) are seeded by scripts/templates-seed.ts, the only writer of a template's
+ * story and things to say: a draft or a published template has none.
  *
  * Every read and write runs inside withTenant, so RLS (drizzle/0000_baseline.sql) decides: published rows are
  * readable by all, a tenant writes only its own. Adopting builds the app through applyBlueprint, the same insert a
@@ -29,6 +30,10 @@ export type TemplateSummary = {
   description: string;
   /** Who or what it is for, in a line or two; empty when the author gave none (the description stands in). */
   goodFor: string;
+  /** One person's use of it, told on its page in place of goodFor; empty for all but Storelah's featured templates. */
+  story: string;
+  /** Things to say to it, as said: its page's "Say it like this". Empty for all but Storelah's featured templates. */
+  examples: string[];
   category: t.TemplateCategory;
   /** One of Storelah's general bases (listed on the Build page), not a specific case. */
   starter: boolean;
@@ -61,6 +66,8 @@ function summary(row: t.Template, tenantId: string): TemplateSummary {
     name: row.name,
     description: row.description,
     goodFor: row.goodFor,
+    story: row.story,
+    examples: row.examples,
     category: row.category,
     starter: row.starter,
     icon: row.icon,
