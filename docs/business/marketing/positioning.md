@@ -60,7 +60,7 @@ Privacy and security of personal data. Even if ownership is not about privacy fo
 - In user copy, lead with the outcome (tell it once, every AI knows), not the category words "data layer", "integration layer" or "personal database". Those belong in the company and investor statements.
 - Don't use "memory layer": AI wearables and ChatGPT memory own that phrase, and it means passive recording.
 - Show ownership as something you do: export it, plug it into ChatGPT or Claude.
-- Only claim what is live. MCP access is planned, not shipped (as of 2026-10-20), so say "soon" until it ships.
+- Only claim what is live. MCP access is live for Claude (the connector at https://www.storelah.com/mcp, /claude explains it); name another AI only once its connector ships.
 - Keep "first" out of public copy and in investor material only; it invites comparison with ChatGPT and Claude memory, Mem0, Supermemory and Personal.ai.
 - Storelah is a data layer for AI, not a tracking, habit or finance app. Use cases (workouts, to-dos and the rest) are examples of what goes in, never the pitch.
 - Keep the market (Malaysia and Singapore) for investor material.
