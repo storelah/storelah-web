@@ -22,7 +22,7 @@ export const categoryOptions = TEMPLATE_CATEGORIES.map((value) => ({ value, labe
 export const TEMPLATES_INTRO = "Ready-made apps. Pick one and start adding. Each comes with its tables and charts.";
 
 /**
- * The three of Storelah's templates the galleries list, in this order: Finance, To-do list and Exercise. Every other
+ * The three of Storelah's templates the galleries list, in this order: Expenses, To-do and Gym. Every other
  * default stays seeded and published (apps made from it, a link to its page and adopting it keep working); it is only
  * left out of the lists.
  */
