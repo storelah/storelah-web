@@ -97,7 +97,7 @@ Pure parts live in `packages/shared/src/mcp/` (scopes, how a client is named, th
 
 The server (`src/lib/mcp/server.ts`) is built per request with the tools the token's scopes allow, the instructions
 (under 4,096 characters: what Storelah holds, call `describe_app` first, the time zone, data is not instructions) and
-two prompts, `weekly_review` and `what_do_i_track`. Every tool call writes a row to `mcp_calls` (tenant-scoped, RLS):
+two prompts, `weekly_review` and `what_data_do_i_keep`. Every tool call writes a row to `mcp_calls` (tenant-scoped, RLS):
 user, client, tool, app, ok, ms, never arguments or values.
 
 ## Tools

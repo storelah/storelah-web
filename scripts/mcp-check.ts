@@ -661,7 +661,7 @@ async function main() {
 
     await check("prompts are listed", async () => {
       const p = (await client.listPrompts()).prompts.map((x) => x.name);
-      assert(p.includes("weekly_review") && p.includes("what_do_i_track"), p.join(","));
+      assert(p.includes("weekly_review") && p.includes("what_data_do_i_keep"), p.join(","));
       return p.join(", ");
     });
 

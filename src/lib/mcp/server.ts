@@ -126,7 +126,7 @@ export function createMcpServer(caller: McpCaller): McpServer {
     }),
   );
   server.registerPrompt(
-    "what_do_i_track",
+    "what_data_do_i_keep",
     { title: "What data do I keep?", description: "A plain summary of the person's data: their apps, tables and how much is in each." },
     () => ({
       messages: [{ role: "user", content: { type: "text", text: "What data do I keep in storelah? Use list_apps and describe each app in a line: what it is for, its tables, how many entries and since when." } }],
