@@ -1,31 +1,25 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Manrope } from "next/font/google";
+import { DESCRIPTION, SITE_NAME, siteOrigin } from "@/lib/site";
 import "./marketing.css";
 
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], display: "swap" });
 /** The app's own face, for the words the hero phone draws over its capture of the app (HeroPhone.tsx). */
 const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"], display: "swap" });
 
-const title = "storelah — The simplest way to store data";
-const description = "The simplest way to store data. Join the waitlist.";
-
-/** Absolute base for the share image: the app's origin (BETTER_AUTH_URL, or Railway's public domain, as auth uses). */
-const origin =
-  process.env.BETTER_AUTH_URL ||
-  (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "http://localhost:3000");
+/**
+ * Every marketing page: the home page's title and description (the positioning's own words, src/lib/site.ts), and a
+ * title template so the others read "<Page> — storelah". The share card is opengraph-image.tsx / twitter-image.tsx.
+ */
+const title = `${SITE_NAME} — The simplest way to store data`;
 
 export const metadata: Metadata = {
-  metadataBase: new URL(origin),
-  title,
-  description,
-  openGraph: {
-    title,
-    description,
-    siteName: "storelah",
-    type: "website",
-    images: [{ url: "/landing/og.png", width: 1200, height: 630, alt: "storelah on a laptop: a Spending app" }],
-  },
-  twitter: { card: "summary_large_image", title, description, images: ["/landing/og.png"] },
+  metadataBase: new URL(siteOrigin()),
+  title: { default: title, template: `%s — ${SITE_NAME}` },
+  description: DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: { title, description: DESCRIPTION, siteName: SITE_NAME, type: "website", locale: "en_MY" },
+  twitter: { card: "summary_large_image", title, description: DESCRIPTION },
 };
 
 export const viewport: Viewport = { themeColor: "#ffffff" };

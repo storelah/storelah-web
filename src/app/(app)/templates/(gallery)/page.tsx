@@ -10,7 +10,7 @@ import { NothingYet, PageTitle } from "@/components/ui";
 import { requirePageAccess } from "@/lib/access";
 import { localToday } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Templates · storelah" };
+export const metadata: Metadata = { title: "Templates" };
 export const dynamic = "force-dynamic";
 
 /**

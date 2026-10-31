@@ -9,7 +9,7 @@ import { NotificationsFeed } from "./NotificationsFeed";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Notifications · storelah" };
+export const metadata: Metadata = { title: "Notifications" };
 
 /**
  * Everything the user has said or typed across all apps, as a notifications screen (NotificationsFeed). The page was

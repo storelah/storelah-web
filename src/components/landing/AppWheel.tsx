@@ -1,34 +1,34 @@
 "use client";
 
 /**
- * The footer's centrepiece: every kind of app people could build, on a slowly turning drum (after the word-wheel
- * references). The middle line is bright with its 3D icon; lines above and below fade and tip away. It steps every
- * 1.8 s (anime.js) while on screen, endlessly (the list is drawn three times and jumps back unseen). Reduced motion:
- * still, the same faded list.
+ * The footer's centrepiece: kinds of data people keep, on a slowly turning drum (after the word-wheel references).
+ * Decorative: hidden from screen readers and kept out of search snippets (data-nosnippet), so it never reads as a
+ * list. The middle line is bright with its 3D icon; lines above and below fade and tip away. It steps every 1.8 s
+ * (anime.js) while on screen, endlessly (the list is drawn three times and jumps back unseen). Reduced motion: still,
+ * the same faded list.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { animate, utils } from "animejs";
 import { cx } from "@/components/ui";
 
-const APPS: { name: string; icon?: string }[] = [
-  { name: "Spending", icon: "wallet" },
+const KINDS: { name: string; icon?: string }[] = [
+  { name: "Notes", icon: "note" },
+  { name: "Contacts", icon: "user" },
+  { name: "Ideas", icon: "lightbulb" },
+  { name: "Books", icon: "book" },
+  { name: "Recipes", icon: "coffee" },
+  { name: "Plans", icon: "calendar" },
   { name: "Workouts", icon: "dumbbell" },
-  { name: "Invoices", icon: "invoice" },
-  { name: "Savings jars", icon: "piggy_bank" },
-  { name: "Car care", icon: "tool" },
-  { name: "Meds", icon: "heart" },
-  { name: "Groceries", icon: "shopping" },
-  { name: "Shop sales", icon: "chart" },
-  { name: "Meal plans", icon: "coffee" },
-  { name: "Habits", icon: "check" },
-  { name: "Bills", icon: "money" },
-  { name: "Travel" },
-  { name: "Study", icon: "book" },
-  { name: "Pet care" },
+  { name: "Music", icon: "music" },
+  { name: "Sleep", icon: "sleep" },
+  { name: "Gifts", icon: "gift" },
+  { name: "Goals", icon: "target" },
+  { name: "Places" },
+  { name: "Health", icon: "heart" },
 ];
-const N = APPS.length;
-const LOOP = [...APPS, ...APPS, ...APPS];
+const N = KINDS.length;
+const LOOP = [...KINDS, ...KINDS, ...KINDS];
 const STEP_MS = 1800;
 const FADE = [1, 0.34, 0.16, 0.07, 0];
 
@@ -108,8 +108,7 @@ export function AppWheel({ className }: { className?: string }) {
   }, [reduced]);
 
   return (
-    <div ref={frame} className={cx("relative w-full overflow-hidden [perspective:900px]", className ?? "h-[min(30rem,58svh)]")}>
-      <p className="sr-only">Apps you could build: {APPS.map((a) => a.name).join(", ")}.</p>
+    <div ref={frame} aria-hidden data-nosnippet className={cx("relative w-full overflow-hidden [perspective:900px]", className ?? "h-[min(30rem,58svh)]")}>
       <div ref={column} aria-hidden className="absolute inset-x-0 top-0 [transform-style:preserve-3d]">
         {LOOP.map((app, i) => (
           <div key={i} className="flex h-[clamp(3.25rem,8vw,5.25rem)] items-center justify-center gap-[0.35em] text-[clamp(2.25rem,6vw,4rem)] font-bold leading-none tracking-[-0.045em] text-white">

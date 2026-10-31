@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * "Anything you track. On any device.", driven by scrolling. The scene is pinned (sticky, one screen tall) inside a
- * taller track; as the page scrolls through the track, the next thing people track becomes active: its word darkens and
- * the browser window crossfades to that app's Overview, as storelah's own template for it draws it (Personal finance,
- * Gym dashboard, Shop sales, Trip budget, with their sample entries), with a short anime.js transition. Then the page carries on to the next section. Clicking a word scrolls to
- * its step. On a phone the same whole screen shows, scaled to the width. Reduced motion: no pin, no tweening; the
- * four screens are simply listed one after another.
+ * "Any data. On any device.", driven by scrolling. The scene is pinned (sticky, one screen tall) inside a taller
+ * track; as the page scrolls through the track, the next kind of data becomes active: its word darkens and the browser
+ * window crossfades to its Overview, as storelah's own template for it draws it (Trip budget, Gym dashboard, Shop
+ * sales, with their sample entries), with a short anime.js transition. Then the page carries on to the next section.
+ * Clicking a word scrolls to its step. On a phone the same whole screen shows, scaled to the width. Reduced motion:
+ * no pin, no tweening; the three screens are simply listed one after another.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
@@ -23,24 +23,19 @@ type Item = {
 
 const ITEMS: Item[] = [
   {
-    name: "Spending",
-    screen: "/landing/screen-finance.png",
-    alt: "A Spending app: spent this month, a monthly budget burn-down, a spending limit gauge and where the money goes",
+    name: "Trips",
+    screen: "/landing/screen-trips.png",
+    alt: "Trip data in storelah: what is left of the budget, spent per day, this week and by category",
   },
   {
     name: "Workouts",
     screen: "/landing/screen-workouts.png",
-    alt: "A Gym app: workouts and calories this week, a streak, minutes per week by muscle and when you train",
+    alt: "Workout data in storelah: workouts and calories this week, a streak, minutes per week by muscle and when you train",
   },
   {
     name: "Sales",
     screen: "/landing/screen-sales.png",
-    alt: "A shop sales app: today's sales and orders, the monthly target, daily sales by payment and busy hours",
-  },
-  {
-    name: "Trips",
-    screen: "/landing/screen-trips.png",
-    alt: "A trip budget app: budget left, spent per day, spent this week and spending by category",
+    alt: "Shop sales data in storelah: today's sales and orders, the monthly target, daily sales by payment and busy hours",
   },
 ];
 const N = ITEMS.length;

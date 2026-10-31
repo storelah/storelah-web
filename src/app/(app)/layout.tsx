@@ -8,13 +8,16 @@ import { TabBar } from "@/components/TabBar";
 import { PhoneHeader } from "@/components/PhoneHeader";
 import { SimulationBanner } from "@/components/SimulationBanner";
 import { requirePageAccess } from "@/lib/access";
+import { DESCRIPTION, SITE_NAME } from "@/lib/site";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
+/** Members-only pages: "<Page> — storelah", never indexed (robots.ts disallows them too). */
 export const metadata: Metadata = {
-  title: "storelah",
-  description: "Describe a tracker, get an app. Speak an entry, it lands in the right table.",
+  title: { default: SITE_NAME, template: `%s — ${SITE_NAME}` },
+  description: DESCRIPTION,
+  robots: { index: false, follow: false },
 };
 
 /**

@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
+/** The share card stays the site's own (the marketing layout's openGraph and opengraph-image.tsx). */
 export const metadata: Metadata = {
-  title: "Privacy policy · storelah",
+  title: "Privacy policy",
   description: "What storelah collects, who processes it, how long it is kept and how to delete it.",
+  alternates: { canonical: "/privacy" },
 };
 
 const EFFECTIVE_DATE = "4 November 2026";
@@ -55,8 +57,8 @@ export default function PrivacyPage() {
         <h1 className="text-balance text-[2rem] font-bold leading-[1.05] tracking-[-0.045em] text-ink sm:text-[2.5rem]">Privacy policy</h1>
         <p className="mt-3 text-[13px] text-ink-3">Effective {EFFECTIVE_DATE}</p>
         <p className={body}>
-          storelah turns what you say into entries in your apps. This page explains what we collect to do that, how we use
-          it, who we provide it to, how long we keep it, and how you see and delete it.
+          storelah keeps what you say or type as structured data you own. This page explains what we collect to do that,
+          how we use it, who we provide it to, how long we keep it, and how you see and delete it.
         </p>
 
         <section className="mt-10">

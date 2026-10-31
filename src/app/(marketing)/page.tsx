@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -14,6 +15,32 @@ import { TravelOrb } from "@/components/landing/TravelOrb";
 import { HoldUnlock } from "@/components/landing/HoldUnlock";
 import { OpenAppButton } from "@/components/landing/OpenAppButton";
 import { SignInNotice } from "@/components/landing/SignInNotice";
+import { DESCRIPTION, SITE_NAME, siteOrigin } from "@/lib/site";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+/** Structured data for search engines: who we are (Organization), the site (WebSite) and what it is (SoftwareApplication). */
+function JsonLd() {
+  const url = siteOrigin();
+  const data = {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "Organization", "@id": `${url}/#organization`, name: SITE_NAME, url, logo: `${url}/brand/storelah-sphere.svg`, email: "team@storelah.com" },
+      { "@type": "WebSite", "@id": `${url}/#website`, name: SITE_NAME, url, description: DESCRIPTION, publisher: { "@id": `${url}/#organization` } },
+      {
+        "@type": "SoftwareApplication",
+        name: SITE_NAME,
+        url,
+        description: DESCRIPTION,
+        applicationCategory: "ProductivityApplication",
+        operatingSystem: "Web",
+        publisher: { "@id": `${url}/#organization` },
+      },
+    ],
+  };
+  // "<" escaped so nothing in the payload can close the script tag (docs: guides/json-ld).
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />;
+}
 
 /** Order in the hero's CSS entrance (`.enter` in marketing.css): each step starts 80 ms after the last. */
 const step = (i: number) => ({ "--i": i }) as React.CSSProperties;
@@ -31,13 +58,14 @@ const GRID_SQUARES: [number, number][] = [
 const H2 = "text-balance text-[2.5rem] font-bold leading-[1.02] tracking-[-0.045em] sm:text-6xl";
 
 /**
- * The waitlist landing page: three scenes, each one screen tall (svh, so a phone's browser bars never cut one) and each
- * on its own background. Say it; you just speak; the footer.
+ * The waitlist landing page: four scenes, each one screen tall (svh, so a phone's browser bars never cut one) and each
+ * on its own background. Say it; you just speak; any data, on any device; the footer.
  */
 export default async function LandingPage() {
   const positions = await getOpenPositions();
   return (
     <main>
+      <JsonLd />
       {/* The record button that travels with the scroll from the hero to "You just speak.". */}
       <TravelOrb />
       {/* 1. Hero (white): the line, the waitlist, and the app itself on a phone rising from the bottom of the screen. */}
@@ -117,18 +145,18 @@ export default async function LandingPage() {
         </div>
       </Reveal>
 
-      {/* 3. Anything, on any device. (off-white): pinned while scrolling steps through the things people track. */}
+      {/* 3. Any data, on any device. (off-white): pinned while scrolling steps through kinds of data people keep. */}
       <DeviceScene
         heading={
           <>
-            Anything you track.
+            Any data.
             <br />
             <span className="text-ink-3">On any device.</span>
           </>
         }
       />
 
-      {/* 4. Footer (black, one screen): the apps people could build, turning slowly; the co-founder line; the basics. */}
+      {/* 4. Footer (black, one screen): kinds of data people keep, turning slowly; the co-founder line; the basics. */}
       <footer className="relative flex h-svh min-h-128 snap-start snap-always flex-col overflow-hidden bg-[#0a0a0a] px-5 max-sm:h-auto max-sm:min-h-svh sm:px-8">
         {/* The drum takes whatever height is left, so it gives way when the roles open below it. On a phone the roles
             are too long for one screen, so the drum keeps its height and the footer grows to fit them. */}

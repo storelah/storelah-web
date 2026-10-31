@@ -36,7 +36,7 @@ export function PhoneHeader() {
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-center px-3 sm:h-16 sm:px-6">
         <Link
           href="/"
-          aria-label="Storelah home"
+          aria-label="storelah home"
           className="rounded-[var(--radius-md)] px-2 py-1.5 outline-none focus-visible:ring-4 focus-visible:ring-surface-2"
         >
           <Wordmark height={20} priority />

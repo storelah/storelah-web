@@ -6,7 +6,7 @@ import { ConnectSignIn } from "@/components/connect/ConnectSignIn";
 import { auth } from "@/lib/auth";
 import { describeClient, param, rawQuery, signedQueryValid } from "@/lib/mcp/connect";
 
-export const metadata: Metadata = { title: "Connect · storelah", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Connect", robots: { index: false, follow: false } };
 
 /** The signature's own parameters, and `prompt`: what is left is the AI app's original authorization request. */
 const SIGNATURE_PARAMS = ["sig", "exp", "ba_iat", "ba_param", "ba_pl", "prompt"];
