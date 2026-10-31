@@ -109,9 +109,9 @@ async function serve(request: Request): Promise<Response> {
         .innerJoin(authOauthClients, eq(authOauthClients.clientId, authOauthConsents.clientId))
         .where(and(eq(authOauthConsents.clientId, clientId), eq(authOauthConsents.userId, userId)))
         .orderBy(desc(authOauthConsents.createdAt));
-      if (consents.length === 0) return signInAgain("This app is no longer connected to Storelah. Connect it again.");
+      if (consents.length === 0) return signInAgain("This app is no longer connected to storelah. Connect it again.");
       // A client switched off (auth_oauth_clients.disabled) gets no new tokens from Better Auth; its live JWTs stop here.
-      if (consents[0].disabled) return signInAgain("This app has been switched off for Storelah.");
+      if (consents[0].disabled) return signInAgain("This app has been switched off for storelah.");
       if (!consents.every((c) => scopes.every((sc) => c.scopes.includes(sc)))) return signInAgain("What this app may do has changed. Connect it again.");
       // A token from before this consent belongs to an earlier connection the person ended (Disconnect deletes the
       // consent; connecting again makes a new one). iat is in whole seconds, so it is compared with the consent's
@@ -121,7 +121,7 @@ async function serve(request: Request): Promise<Response> {
       const newest = consents[0].createdAt;
       if (newest && issuedAt < Math.floor(newest.getTime() / 1000)) return signInAgain("This app was disconnected since. Connect it again.");
       const tenant = await tenantForUser(userId);
-      if ("refused" in tenant) return tenant.refused === "no_user" ? signInAgain("This Storelah account no longer exists.") : rpcError(403, PRERELEASE_MESSAGE);
+      if ("refused" in tenant) return tenant.refused === "no_user" ? signInAgain("This storelah account no longer exists.") : rpcError(403, PRERELEASE_MESSAGE);
 
       const calls = messages(parsedBody).filter((m) => m.method === "tools/call");
       const denied = calls.find((m) => WRITE_TOOL_NAMES.has(String(m.params?.name)));

@@ -125,7 +125,7 @@ test("clientIp: x-real-ip, else the last forwarded hop (the proxy's), never the 
 test("Connect Claude opens Claude's dialog with the server link encoded; every tool has words", () => {
   assert.equal(
     claudeConnectUrl("https://storelah.com/mcp"),
-    "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Storelah&connectorUrl=https%3A%2F%2Fstorelah.com%2Fmcp",
+    "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=storelah&connectorUrl=https%3A%2F%2Fstorelah.com%2Fmcp",
   );
   for (const tool of [
     "list_apps",

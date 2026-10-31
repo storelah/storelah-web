@@ -101,7 +101,7 @@ describe("Connected AIs", () => {
   it("opens Claude's add-connector dialog for the live server in a build pointed at it", () => {
     for (const base of [PRODUCTION_API_URL, resolveApiUrl({ envUrl: "https://www.storelah.com", isDev: true })])
       expect(claudeConnectUrl(mcpResourceUrl(base))).toBe(
-        "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Storelah&connectorUrl=https%3A%2F%2Fwww.storelah.com%2Fmcp",
+        "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=storelah&connectorUrl=https%3A%2F%2Fwww.storelah.com%2Fmcp",
       );
   });
 

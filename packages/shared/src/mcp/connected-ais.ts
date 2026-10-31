@@ -6,9 +6,9 @@
 
 import { formatDateTime } from "../format";
 
-/** Claude's own "add a custom connector" dialog, filled in with Storelah and this server's link. */
+/** Claude's own "add a custom connector" dialog, filled in with storelah and this server's link. */
 export const claudeConnectUrl = (mcpUrl: string) =>
-  `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Storelah&connectorUrl=${encodeURIComponent(mcpUrl)}`;
+  `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=storelah&connectorUrl=${encodeURIComponent(mcpUrl)}`;
 
 /** Each tool in the person's words, for the activity list. */
 export const TOOL_WORDS: Record<string, string> = {
@@ -38,10 +38,10 @@ export const ACTIVITY_DAYS = 90;
 export const CONNECT_COPY = {
   intro:
     "Let Claude, ChatGPT and other AI apps read your apps and entries, and add to them if you allow it. You sign in and choose what each may do.",
-  claude: "Opens Claude with Storelah filled in. Add it, then sign in here with Google.",
+  claude: "Opens Claude with storelah filled in. Add it, then sign in here with Google.",
   claudePhone: "Opens Claude on the web. Add it there once and the Claude app on your phone can use it.",
   chatgpt:
-    "In ChatGPT, open Plugins, choose + then Add custom server, and paste this link. Needs a ChatGPT Business or Pro plan until Storelah is in ChatGPT's directory.",
+    "In ChatGPT, open Plugins, choose + then Add custom server, and paste this link. Needs a ChatGPT Business or Pro plan until storelah is in ChatGPT's directory.",
   otherApps: "Claude Code, Cursor, VS Code and others: add a remote server with this link, then sign in when it asks.",
   none: "No AI app is connected yet.",
   activityNote: `What each app did, without what it asked or what it got back. Kept for ${ACTIVITY_DAYS} days.`,
